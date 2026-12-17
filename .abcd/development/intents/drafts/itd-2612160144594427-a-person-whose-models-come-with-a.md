@@ -28,15 +28,17 @@ We expect the drive's wall to serve an experiment unchanged, because a try is la
 
 ## Scope Conditions
 
-- The person has a subscription whose vendor lets them run its own unmodified harness under their own login, and has made the separate login a drive uses.
+- The person has a subscription whose vendor lets them run its own unmodified harness under their own login, and has made the separate login a drive uses. Today that harness is the claude runner, the one the drive's walls cover; another vendor's subscription is out of scope until those walls cover its harness (dcn-2612170918259932).
 - The start is typed by the person at a terminal; each yes covers one experiment and is never remembered.
 - No key is set in the environment, so nothing can be billed through one by accident.
 
 ## Acceptance Criteria
 
-- **Given** an enabled harness, one separate login and no key in the environment, **when** the person reaches the Reviewer and Builders steps, **then** their subscription models can be chosen in both; where any of the three is missing, those rows are grey with the reason and the command to run.
-- **Given** an experiment with a subscription builder, a local builder and a subscription reviewer, **when** the person types `y`, **then** every wall is proved live before the run is recorded, each try and each review runs on its own route and on no other's login or environment, and the run's record names the route as a subscription.
-- **Given** a wall that fails, a login refused or a limit reached, **when** a subscription try would start, **then** it is reported as not run with the reason, nothing is handed to the host session, and the other builders' tries go on.
+- **Given** an enabled claude harness, one separate login and no key in the environment, **when** the person starts an experiment, **then** their subscription models are checked before the first question, and can be chosen on the Reviewer and Builders screens; where any of the three is missing, that is named before the first question, and the rows sit below a grey line with one short reason each and the one thing to do said once under the list (dcn-2612170850473379, dcn-2612170855207979).
+- **Given** a subscription of another vendor, **when** the person reaches the Reviewer and Builders screens, **then** its models are grey with a short reason, and as reviewer stay refused until the sandbox confines a reviewer there (dcn-2612170850460975).
+- **Given** an experiment with a subscription builder, a local builder and a subscription reviewer, **when** the person types `y`, **then** the plan the yes answers names the subscription route and how many subscription agent runs, tries and reviews alike, it allows (adr-2610222222326104, condition 2), every wall is proved live before the run is recorded, each try and each review runs on its own route and on no other's login or environment, and the run's record names the route as a subscription.
+- **Given** a wall that fails, a login refused or a limit reached, **when** a subscription try or review would start, **then** it is reported as not run with the reason, nothing is handed to the host session, a review not made counts neither as a defect nor as clean, and the other builders' tries go on.
+- **Given** a stopped experiment with subscription tries, **when** the person resumes it, **then** every wall is proved live again before any subscription try restarts.
 - **Given** a repository's own configuration, **when** it names a subscription model for an experiment, **then** it can neither offer nor start one.
 
 ## Decomposition
@@ -44,9 +46,13 @@ We expect the drive's wall to serve an experiment unchanged, because a try is la
 | Part | Type | Home |
 | --- | --- | --- |
 | subscription models offered and run in an experiment | capability | this intent |
-| the drive's four conditions applied to a second command | trust rule | dcn-2612160134342588, then an amendment of adr-2610222222326104, the runner's chapter of the brief, and the repository's boundary that calls the drive the one written exception |
+| the drive's four conditions applied to a second command | trust rule | dcn-2612160134342588; this intent's shipping change carries the amendment of adr-2610222222326104, the runner chapter of the brief (34-build.md), the repository boundary that calls the drive the one written exception, and a note widening the key-only rule dcn-2610020000000016 (dcn-2612170918259932) |
 
-Verdict: FILE-AS-IS. Typed links: builds on itd-2612141509467149; refines the third part of itd-2612131718202044. Advisory reversal flag, for the product thinker to confirm: decision 2 of itd-2610161733316518, that frontier models run on the host only.
+Verdict: FILE-AS-IS. Typed links: builds on itd-2612141509467149; refines the third part of itd-2612131718202044. Reversal of decision 2 of itd-2610161733316518, that frontier models run on the host only: settled by the product thinker's approval (dcn-2612170853051210).
+
+## Decisions
+
+- 2026-12-17: Both plan reviews of the first auto-plan asked for fixes; each is settled by dcn-2612170918259932 and written into the scope, the criteria and the decomposition above.
 
 ## Open Questions
 
