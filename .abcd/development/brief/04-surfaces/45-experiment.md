@@ -170,7 +170,7 @@ stopped. One that cannot be bundled is kept and named, and does not fail the run
 
 ## Coming back
 
-`abcd experiment resume [<run id>]` is for the person at a terminal only, as the
+Coming back to a stopped run is for the person at a terminal only, as the
 start is, and is refused wherever the start is. With no id it takes the one unfinished
 run; where several are unfinished it lists them by id and starts nothing, and a run
 that is finished, one no lab holds, and no run at all each say so.
@@ -191,8 +191,8 @@ leader's process id and the time that leader started, on the boot clock where th
 platform records one and on the wall clock where it does not. A group is the run's only
 where the two match: an id another program now holds is neither ended nor taken for the
 run's, and where that cannot be told (an unreadable process table or record, or, where ages come from the boot
-clock (Linux), a number that still leads a group of its own and started at another
-time than the record says; on macOS such a miss means another program holds the
+clock (Linux), a number that still leads a group of its own and misses the
+wall-clock time is refused by name, never taken for another program's; on macOS such a miss means another program holds the
 number, and a group is recorded with the boot session, so a reboot ends it) the resume is refused by name. Nothing is ever signalled. A
 refusal after the `y` reads nothing, packs nothing and writes nothing: a group that
 lives is named, exit 2, and a run held by another resume or launch is exit 3. A try
@@ -221,8 +221,8 @@ the registry as `abcd-experiment-start` and under other program names as
 `abcd-experiment-start-any-program`, and a write below a run's records as
 `lab-matrix-store-write`, since an experiment's runs are recorded where every lab
 run is. The report is allowed, with any word after it. A help flag on the command
-or on a return is refused with them; an agent reads the help with
-`abcd explain experiment` or `abcd help experiment`.
+or on a return is refused with them; an agent reads the help through
+the explain and help commands.
 
 Both are a filter for a cooperating agent's mistakes and no more (adr-42). An
 agent of the same account that clears the variables, or opens a pseudo-terminal

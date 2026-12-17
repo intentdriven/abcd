@@ -295,7 +295,7 @@ func (x *experimentScreens) resume(run string) error {
 		unscored: func(res matrix.LaunchResult) []string {
 			var out []string
 			for _, k := range res.Unscored {
-				out = append(out, fmt.Sprintf("a try's copy is kept unscored (%s): its runner finished and its check did not reach an outcome, and it is not made again, and no resume can score it, so it is kept as it is",
+				out = append(out, fmt.Sprintf("a try's copy is kept unscored (%s): its runner finished and its check did not reach an outcome, and it is not made again, so it is kept as it is, and a later resume tries it again where abcd can score it",
 					k))
 			}
 			return out
