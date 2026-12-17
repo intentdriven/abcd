@@ -207,7 +207,11 @@ func (h Host) declaration(a Answers) ([]byte, []string, error) {
 		Experiment:    &matrix.Experiment{LimitMinutes: a.LimitMinutes, Metrics: []matrix.Metric{}, Levels: map[string]string{}, Check: check},
 	}
 	for _, w := range a.Work {
-		d.Tasks = append(d.Tasks, matrix.Task{ID: w.ID, Kind: matrix.KindCode, Intent: w.ID})
+		t := matrix.Task{ID: w.ID, Kind: matrix.KindCode, Intent: w.ID}
+		if h, ok := a.Hidden[w.ID]; ok {
+			t.HiddenTests, t.TestCommand = h.Folder, slices.Clone(h.Command)
+		}
+		d.Tasks = append(d.Tasks, t)
 	}
 	ids := newCellIDs()
 	cell := func(prefix string, role matrix.Role, m ModelAnswer) (matrix.Cell, error) {
