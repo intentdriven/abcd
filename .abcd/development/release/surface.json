@@ -4146,7 +4146,7 @@
       "hidden": false,
       "group": "release",
       "block": "people",
-      "sentence": "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
+      "sentence": "Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run.",
       "flags": [
         {
           "name": "baseline",

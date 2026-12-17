@@ -64,8 +64,9 @@ func newReflectCommand(asJSON *bool) *cobra.Command {
 		Use: "reflect <release-tag>",
 		Long: "Open the retrospective for a cut release: render the seed the interview opens from —\n" +
 			"the intents the tag shipped, which of them carry audit notes, the intents targeted at\n" +
-			"the release that have not shipped, the changelog section and the computed metrics —\n" +
-			"and write nothing. `reflect write` writes the retrospective from the answers.\n\n" +
+			"the release that have not shipped, the changelog section, the computed metrics and the\n" +
+			"release's cut timing beside the previous release's, read from the cut-timing log\n" +
+			"`abcd launch` keeps in the main checkout's local tier — and write nothing. `reflect write` writes the retrospective from the answers.\n\n" +
 			"The release is the only grain: an intent id is refused, because per-intent\n" +
 			"reflection is the intent audit's (`abcd intent audit <itd-N>`).",
 		Args: func(_ *cobra.Command, args []string) error {
@@ -367,10 +368,38 @@ func renderReflectSeed(w io.Writer, v reflectSeedView) {
 	m := s.Metrics
 	fmt.Fprintf(w, "metrics (computed, not asked): %d shipped, %d audited, %d without audit notes; tagged %s\n",
 		m.IntentsShipped, m.Audited, m.Unaudited, orDash(m.TagDate))
+	fmt.Fprintln(w, "cut timing (the phases abcd launch ran, from the local tier):")
+	fmt.Fprintf(w, "  this cut:     %s\n", cutTimingLine(s.CutTiming.This))
+	if s.Metrics.PreviousTag != "" {
+		fmt.Fprintf(w, "  previous cut: %s\n", cutTimingLine(s.CutTiming.Previous))
+	}
+	if s.CutTiming.Unreadable != "" {
+		fmt.Fprintf(w, "  the timing log was not read: %s\n", termsafe.Sanitize(scrubPaths(errors.New(s.CutTiming.Unreadable))))
+	}
 	fmt.Fprintln(w, "\nthe interview asks, one at a time:")
 	for i, q := range v.Questions {
 		fmt.Fprintf(w, "  %d. %s — %s\n", i+1, q.Heading, q.Question)
 	}
+}
+
+// cutTimingLine is one cut's timing on a line: its start, its span, and each
+// phase's runs and time.
+func cutTimingLine(t *reflect.CutTiming) string {
+	if t == nil {
+		return "not timed"
+	}
+	secs := func(n int64) string { return (time.Duration(n) * time.Second).String() }
+	line := fmt.Sprintf("started %s, %s to its last timed phase —", t.Start.UTC().Format("2006-01-02 15:04Z"), secs(t.ElapsedSeconds))
+	for i, p := range t.Phases {
+		if i > 0 {
+			line += " ·"
+		}
+		line += fmt.Sprintf(" %s %d× %s", termsafe.Sanitize(p.Phase), p.Runs, secs(p.Seconds))
+		if p.Refused > 0 {
+			line += fmt.Sprintf(" (%d refused)", p.Refused)
+		}
+	}
+	return line
 }
 
 func orDash(s string) string {

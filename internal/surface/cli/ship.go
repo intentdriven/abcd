@@ -502,7 +502,12 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"branch (HEAD's merge base with it) must be the freeze commit, or the ship is refused before it\n" +
 			"writes anything; a noted freeze that cannot be read or judged is refused the same way, naming the\n" +
 			"way past it. --refreeze <reason> cuts past either, and the report carries the reason. A copy that\n" +
-			"holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.",
+			"holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.\n\n" +
+			"Each phase the verb runs is timed: the emit step, and the ingest step's pre-flight, release\n" +
+			"record and payload render each append one line, refused or not, to\n" +
+			".abcd/.work.local/logs/launch/cut-timing.jsonl in the main checkout, under the cut's base tag;\n" +
+			"`abcd launch --dry-run` times its preview there too. `abcd reflect` shows the cut beside the\n" +
+			"previous one. A practice run times nothing.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := os.Getwd()
@@ -540,7 +545,7 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			// refused rather than ignored.
 			if dryRun && changelogJSON == "" {
 				return &exitError{Code: 2, Msg: "abcd launch ship: --dry-run checks a composed changelog, and the deterministic " +
-					"emit step reads none and writes nothing already; pass --changelog-json <file|-> to practise the ingest, " +
+					"emit step reads none and writes nothing but its timing line; pass --changelog-json <file|-> to practise the ingest, " +
 					"or run `abcd launch --dry-run` to preview the cut"}
 			}
 			// A fetch lays the downloaded baseline on disk, and a practice run
@@ -595,10 +600,15 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 				return err
 			}
 
+			// The emit step is timed once it reports a cut, a refused cut
+			// timed refused; a fault that reports none writes nothing.
+			clock := newCutClock(cmd, root)
+			clock.begin(reflect.PhaseEmit)
 			cut, err := emitCut(root)
 			if err != nil {
 				return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
 			}
+			clock.end(!cut.Ready)
 			// The emit step ends with the receipts protocol (itd-93 AC8), so a
 			// first-time operator learns it from the verb, not a failed release.
 			proto, err := release.ReceiptsProtocolFor(root)
@@ -764,6 +774,13 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	// ingest below refuses without writing, so skipping the pre-flight keeps
 	// nothing from a cut that could have landed.
 	res.cutFreeze = freeze
+	// Each phase this run makes is timed; a practice run times nothing, as it
+	// writes nothing. A phase a refusal returns from is timed as refused.
+	var clock *cutClock
+	if !dryRun {
+		clock = newCutClock(cmd, cwd)
+	}
+	defer clock.close()
 	precheck := stage
 	if stage {
 		inFlight, _, err := changelog.ReleaseInFlight(cwd)
@@ -773,6 +790,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 		precheck = !inFlight
 	}
 	if precheck {
+		clock.begin(reflect.PhasePreflight)
 		if archive {
 			scratch, err := os.MkdirTemp("", "abcd-ship-")
 			if err != nil {
@@ -850,6 +868,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 					"the archive the release renders from the commit; commit or discard them first"}
 			}
 		}
+		clock.end(false)
 	}
 	at := time.Now()
 	var ingested release.IngestResult
@@ -860,7 +879,9 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 		planned.Writes = append(planned.Writes, plan.Plan.Writes...)
 		planned.Effects = append(planned.Effects, plan.Plan.Effects...)
 	} else {
+		clock.begin(reflect.PhaseIngest)
 		ingested, err = ingestCut(cwd, raw, at)
+		clock.end(err != nil || !ingested.Written)
 	}
 	var refused *release.PayloadRefusal
 	if errors.As(err, &refused) {
@@ -894,6 +915,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	// stamp, and a refused document must leave the filesystem exactly as it
 	// found it.
 	if stage && ingested.Written {
+		clock.begin(reflect.PhaseRender)
 		// The staging directory is removed on a refusal only when the operator
 		// named it; the scratch one goes with the deferred cleanup regardless.
 		var rerr error
@@ -922,6 +944,7 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 			return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(rerr) +
 				rollbackCut(cwd, payloadDir, ingested.Undo)}
 		}
+		clock.end(false)
 	}
 	if ingested.Written && ingested.Cut.NextTag != "" {
 		res.RetrospectiveOwed = reflect.Nudge(ingested.Cut.NextTag)

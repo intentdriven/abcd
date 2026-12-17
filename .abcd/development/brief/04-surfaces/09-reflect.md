@@ -77,6 +77,13 @@ hidden from a person's `/abcd:` menu (the product thinker's placement of
   the cut and the tagger use.
 - The **metrics**: intents shipped, audited and not, the verdict and gap
   distributions, and the dates of this tag and the previous one.
+- The **cut timing** (iss-2612170911480630): this release's cut beside the
+  previous release's, read from the cut-timing log `abcd launch` appends to in
+  the main checkout's local tier. Each cut shows its first start, its span to
+  its last timed phase, and each phase's runs, refusals and time. A cut is
+  named by its base tag, so this release's cut is the one measured from the
+  previous tag. A cut the log does not hold is not timed, and an unreadable log
+  is named. Neither stops the seed.
 - The four questions the interview asks.
 
 ## The interview
