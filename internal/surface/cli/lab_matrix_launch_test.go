@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
 // startedMatrixRun is matrixRunLab's run, consented and started from the CLI.
@@ -108,6 +109,9 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+":/usr/bin:/bin")
 	clearOpenCodeConfig(t)
+	// A cell is started only with a key abcd hands it (iss-2612170927133953);
+	// the store holds none for the block, so the shell's own is the one.
+	t.Setenv("OPENROUTER_API_KEY", testsecret.Synthetic(972, 40))
 
 	for key, want := range map[string]string{"feature-a/host-big/1": "host", "feature-a/or-cheap/9": "no copy", "nope": "key"} {
 		if code, _, errOut := runLab(t, "lab", "matrix", "launch", id, run, key); code != 2 || !strings.Contains(errOut, want) {
