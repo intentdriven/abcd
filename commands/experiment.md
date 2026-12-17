@@ -1,7 +1,7 @@
 ---
 name: experiment
 description: "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by."
-argument-hint: "[report [<run-id>]]"
+argument-hint: "[report [<run-id>] | resume [<run-id>]]"
 block: people
 ---
 
@@ -40,6 +40,30 @@ and in the JSON `run.flagged` lists it. Name those tries with the rate.
 
 Relay the limitations with any figure you quote: a pass rate from few tries has a
 wide interval, and the report says when it cannot rank two models.
+
+## Coming back to a stopped run is the person's act
+
+`abcd experiment resume [<run-id>]` goes on with a run that was stopped: by Ctrl-C,
+a closed window, or abcd ended outright. It is the person's own act, as the start
+is: **never run it for them.** Where a stopped run's end screen says
+`abcd experiment resume <run-id>`, relay that line and let them type it.
+
+It refuses, with exit 2 and nothing started, wherever the start does (an agent's
+session, no terminal, outside a checkout), and for a run that is finished, one this
+repository's labs do not hold, and no run at all. With no id it takes the one
+unfinished run; where several are, it lists them by id and starts nothing. It shows
+the plan again with what is left of the tries, the time and the cost, and only `y`
+starts anything; ESC, Ctrl-C and the end of input start nothing. The plan is rebuilt
+from the run and must give the digest the person first said yes to: a changed check,
+route, price, cap or commit is named and the run is not resumed. Before a copy is
+made, every process group the run recorded is proved gone by its leader and the time
+that leader started; one that lives is named and nothing is made, and a recorded
+number another program holds is neither ended nor taken for the run's. A try that
+finished is kept as it is, a try that was cut short is made again in a fresh copy
+and marked as made again, and what it already spent still counts against the cap.
+A second resume, or one beside a running launch, is refused with exit 3. It ends on
+the same end screen as the start, and Ctrl-C stops it as the start is stopped, exit
+130.
 
 ## Starting one is the person's act
 
@@ -87,7 +111,8 @@ the last try. It ends with the run's id, the time taken, a row for each model th
 built, and the line that reads the run back. `Failed` there means that at least one
 try never ran, or that the run broke off; a try that ran and did not pass is a
 result, not a failure. Ctrl-C while it runs stops every runner and keeps the
-finished tries, and draws no rows; Ctrl-Z does nothing while it runs.
+finished tries, says how many are kept and the command that comes back to the run, and
+draws no rows; Ctrl-Z does nothing while it runs.
 
 A row says
 how many tries passed of those that counted, the median minutes a try took, in how
@@ -130,6 +155,7 @@ an earlier one. `abcd experiment`: 0 when the run ended, whatever its tries came
 to, and when the person left with ESC; 130 on Ctrl-C, before the run or during it;
 2 on a refusal, with nothing started; 1 when the repository's configuration cannot
 be read, or when a recorded run could not be carried through.
+`abcd experiment resume`: the same, and 3 when another resume or a launch holds the run.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a
@@ -152,4 +178,5 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd experiment report mx-260901000000-0a1b`.
   - What usually follows:
     - `abcd lab --list`, to see the labs this repository's runs are recorded in.
+- `abcd experiment resume [<run-id>] [flags]`
 <!-- /generated -->

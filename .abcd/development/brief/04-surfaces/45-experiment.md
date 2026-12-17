@@ -21,6 +21,7 @@ the checks group beside the lab verb, whose labs hold its runs
 | Verb | Bucket | Status |
 |---|---|---|
 | `report` | — | shipped |
+| `resume` | — | shipped |
 
 ## The report
 
@@ -152,6 +153,32 @@ reviewer, whose task's review was drawn, and deletes it ([`31-lab.md`](31-lab.md
 Every other try's clone stays whole, and so does every clone of a run that was
 stopped. One that cannot be bundled is kept and named, and does not fail the run.
 
+## Coming back
+
+`abcd experiment resume [<run id>]` is for the person at a terminal only, as the
+start is, and is refused wherever the start is. With no id it takes the one unfinished
+run; where several are unfinished it lists them by id and starts nothing, and a run
+that is finished, one no lab holds, and no run at all each say so.
+
+It first shows the Start plan again, with what is left of the tries, the time and the
+cost, and the tries that will be made again, and waits for `y`. ESC, Ctrl-C and the
+end of input start nothing. The plan is rebuilt from the run's records and must give
+the digest first approved, which the run keeps: where it does not, the refusal names
+what changed (a check, a route, a price, a cap or the commit) and nothing runs.
+
+Before a copy is made, every process group the run recorded is proved gone, by its
+leader's process id and the time that leader started. A group is the run's only where
+the two match: an id another program now holds is neither ended nor taken for the
+run's, and where that cannot be told (an unreadable process table or record) the
+resume is refused by name. Nothing is ever signalled. A try that finished is kept
+and never made again; a try that was cut short is made again in a fresh copy of its
+own and marked as made again in its record, and what it spent before still counts
+against the cap. A copy packed away before the stop stays packed. Two resumes, or a
+resume beside a running launch, never both run: the second is refused, exit 3. The
+run then goes on with its recorder and ends on the end screen the start ends on,
+saying `Resumed` where the start says `Started`. The stopped line of a start that is
+cut short names this command, with the run's id.
+
 ## Who may not start one
 
 The shell guard refuses an agent the same act
@@ -176,11 +203,17 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd experiment`
 
-Sub-verbs: `abcd experiment report`.
+Sub-verbs: `abcd experiment report`, `abcd experiment resume`.
 
 Flags: none.
 
 ### `abcd experiment report`
+
+Sub-verbs: none.
+
+Flags: none.
+
+### `abcd experiment resume`
 
 Sub-verbs: none.
 

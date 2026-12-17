@@ -2312,6 +2312,11 @@
       "flags": []
     },
     {
+      "path": "abcd experiment resume",
+      "hidden": false,
+      "flags": []
+    },
+    {
       "path": "abcd explain",
       "hidden": false,
       "group": "agents",

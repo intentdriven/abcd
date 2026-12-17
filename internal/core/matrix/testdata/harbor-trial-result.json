@@ -160,7 +160,8 @@
             "field": "asked.seed",
             "reason": "not_configured"
           }
-        ]
+        ],
+        "made_again": 1
       }
     }
   },

@@ -2788,6 +2788,34 @@ earlier run is shown in its place.
 abcd experiment report mx-260901000000-0a1b
 ```
 
+#### `abcd experiment resume`
+
+**Usage:** `abcd experiment resume [<run-id>]`
+
+Come back to a run that was stopped: with Ctrl-C, a closed window, or abcd
+ended outright. Without a run id it is the one unfinished run, and where more
+than one is unfinished it lists them by id and starts nothing. Coming back is
+the person's own act, as the start is: it spends their money and their
+machine's time.
+
+It shows the plan again with what is left of the tries, the time and the cost,
+and nothing is started until you type y there; ESC, Ctrl-C and the end of input
+start nothing. The plan is rebuilt from the run and must be the one you first
+said yes to: a check, a route, a price, a cap or the commit that changed is
+named, and the run is not resumed. Every process group the run recorded is
+proved gone, by its leader and the time that leader started, before a copy is
+made; one that lives is named and nothing is made. A try that finished is kept
+as it is and never made again. A try that was cut short is made again in a fresh
+copy, and marked as made again, and what it already spent still counts against
+the cap. A run is resumed by one command at a time: a second, or one beside a
+running launch, is refused, exit 3.
+
+It is refused, exit 2, wherever starting one is: where an agent host's session
+marker or a run's ABCD_STAGE_ variable is set, where standard input or output is
+not a terminal, and outside a git checkout; and for a run that is finished, one
+this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and
+keeps the ones that finished, exit 130, and names this command again.
+
 ### `abcd explain`
 
 Print how to call one command, an input's shape, or what a refusal code means: Writes nothing; refuses a command path or a code the binary does not have.

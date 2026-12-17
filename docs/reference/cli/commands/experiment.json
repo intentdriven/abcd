@@ -9,7 +9,8 @@
       "inputs": [],
       "example": "abcd experiment",
       "subcommands": [
-        "report"
+        "report",
+        "resume"
       ],
       "next": [
         {
@@ -31,6 +32,12 @@
           "when": "to see the labs this repository's runs are recorded in"
         }
       ]
+    },
+    {
+      "path": "abcd experiment resume",
+      "usage": "abcd experiment resume [<run-id>] [flags]",
+      "flags": [],
+      "inputs": []
     }
   ]
 }
