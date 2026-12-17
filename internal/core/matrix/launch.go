@@ -209,6 +209,11 @@ type LaunchResult struct {
 	// Again is the tries a resume made again in a fresh copy, because the copy
 	// before was cut short (resume.go).
 	Again []TrialKey `json:"made_again,omitempty"`
+	// Scored is the tries a resume scored itself, under the run's lock: copies
+	// whose runner had finished and whose check had not reached an outcome. Unscored
+	// is those it could not score unattended, which keep their clones.
+	Scored   []TrialKey `json:"scored_by_resume,omitempty"`
+	Unscored []TrialKey `json:"unscored,omitempty"`
 	// Load is the peaks of what an experiment's run recorded of the machine, over
 	// every launch of it, and LoadLost why some of its readings are not there.
 	Load     *LoadPeaks `json:"load,omitempty"`

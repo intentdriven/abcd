@@ -56,6 +56,9 @@ type drivenRun struct {
 	announce func(rec matrix.RunRecord) []string
 	// refuse says how a run that could not start is refused; nil is the start's.
 	refuse func(err error) error
+	// unscored names the copies kept unscored once the launch res has ended, each
+	// with the command that scores it; nil names none.
+	unscored func(res matrix.LaunchResult) []string
 }
 
 // drive starts d's run, or returns to it, and waits for its last try and the last
@@ -141,6 +144,11 @@ func (x *experimentScreens) drive(d drivenRun) error {
 	// stands: a note, and no failure of it.
 	for _, c := range unpacked {
 		fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine(fmt.Sprintf("a try's copy of the project is kept unpacked (%s): %s", c.Key, c.Reason)))
+	}
+	if d.unscored != nil {
+		for _, n := range d.unscored(res) {
+			fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine(n))
+		}
 	}
 	if berr != nil {
 		fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine("some tries' copies of the project are kept unpacked: "+scrubPaths(berr)))
@@ -270,7 +278,15 @@ func (x *experimentScreens) resume(run string) error {
 			return x.ending("Resumed", true, rec.RunID,
 				fmt.Sprintf("%d of %d tries left (%s)", r.Estimate.Tries, r.Total(), hoursAtMost(r.Estimate)))
 		},
-		refuse: x.refusedResume})
+		refuse: x.refusedResume,
+		unscored: func(res matrix.LaunchResult) []string {
+			var out []string
+			for _, k := range res.Unscored {
+				out = append(out, fmt.Sprintf("a try's copy is kept unscored (%s): its runner finished and its check did not reach an outcome, and it is not made again; score it with %s",
+					k, matrix.ScoreByHand(r.Lab, r.Run, k)))
+			}
+			return out
+		}})
 }
 
 // resumeView is what the tree draws of a return: the run it is to.
@@ -315,6 +331,10 @@ func (x *experimentScreens) resumeRows(r experiment.Resuming) []ask.PlanRow {
 	rows := []ask.PlanRow{{Label: "Tries", Value: fmt.Sprintf("%d left of %d", r.Estimate.Tries, r.Tries)}}
 	if r.Again > 0 {
 		rows = append(rows, ask.PlanRow{Label: "Again", Value: fmt.Sprintf("%d of them", r.Again), Note: "(cut short, made again from the start)"})
+	}
+	if n := len(r.Unscored); n > 0 {
+		rows = append(rows, ask.PlanRow{Label: "Unscored", Value: fmt.Sprintf("%d of them", n),
+			Note: "(their runner finished and their check did not end; never made again, scored first where abcd can, else kept and named at the end)"})
 	}
 	rows = append(rows,
 		ask.PlanRow{Label: "Time", Value: hoursAtMost(r.Estimate), Note: "(at most)"},

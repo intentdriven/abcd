@@ -716,7 +716,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 			return TrialRecord{}, err
 		}
 		if abcdRuns {
-			return scoreLaunchedByAbcd(repoRoot, home, labID, rec, task, hidden, alias, h, rc, back)
+			return scoreLaunchedByAbcd(context.Background(), repoRoot, home, labID, rec, task, hidden, alias, h, rc, back)
 		}
 		return scoreLaunched(repoRoot, labID, h, rc, back)
 	default:
@@ -884,7 +884,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 // nothing, a receipt that is not a made copy's or that carries a score or
 // anything the launch recorded itself, and a hand-back with a transcript or
 // an answer, which the launch read.
-func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task, hidden []ContentRef, alias string, h HandOff, rc CopyReceipt, back CopyBack) (TrialRecord, error) {
+func scoreLaunchedByAbcd(ctx context.Context, repoRoot, home, labID string, rec RunRecord, task Task, hidden []ContentRef, alias string, h HandOff, rc CopyReceipt, back CopyBack) (TrialRecord, error) {
 	key := h.Key
 	switch {
 	case h.Trial == nil:
@@ -901,7 +901,7 @@ func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task,
 		return TrialRecord{}, fmt.Errorf("copy %s's kept trial does not read as its own, awaiting abcd's run of its hidden tests", key)
 	}
 	store := cloneStore(home, rec.RootSHA)
-	return scoreByAbcd(context.Background(), repoRoot, labID, store, rec.Declaration,
+	return scoreByAbcd(ctx, repoRoot, labID, store, rec.Declaration,
 		copyChecks{by: ScoredByHiddenTests, tests: hidden, command: task.TestCommand}, cloneDir(store, rec.RunID, alias), t)
 }
 

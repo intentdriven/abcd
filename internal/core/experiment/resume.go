@@ -125,6 +125,12 @@ type Resuming struct {
 	Tries, Done, Again int
 	// ReviewsLeft says a review is still to be drawn or answered.
 	ReviewsLeft bool
+	// Unscored is the tries whose runner finished and whose check did not reach
+	// an outcome: never made again, their clones kept, scored by the resume where
+	// that can run unattended (matrix.Progress.Unscored).
+	Unscored []matrix.TrialKey
+	// Lab is the run's lab, for the command that scores a copy by hand.
+	Lab string
 	// Metrics are what the run records of the machine while its local models run.
 	Metrics []matrix.Metric
 	// Notes are the configuration reader's, for the front door to print.
@@ -180,7 +186,7 @@ func (h Host) PrepareResume(ctx context.Context, run string) (Resuming, error) {
 		return Resuming{}, err
 	}
 	p := r.Progress
-	return Resuming{Run: at.run, Plan: r.Plan, Tries: p.Planned, Done: p.Done + p.Ended, Again: len(p.Cut), ReviewsLeft: p.ReviewsLeft, Metrics: r.Declaration.Experiment.Metrics,
+	return Resuming{Run: at.run, Plan: r.Plan, Tries: p.Planned, Done: p.Done + p.Ended, Again: len(p.Cut), ReviewsLeft: p.ReviewsLeft, Unscored: p.Unscored, Lab: at.lab, Metrics: r.Declaration.Experiment.Metrics,
 		Estimate: estimateLeft(r), Notes: r.Notes, host: h, r: r}, nil
 }
 
@@ -272,8 +278,11 @@ func (p Resuming) Bundle(ctx context.Context, rec matrix.RunRecord) ([]matrix.Bu
 }
 
 // KeptTries is how many of the run's tries have a result: those it had when it
-// was read back, and those the launch res made.
-func (p Resuming) KeptTries(res matrix.LaunchResult) int { return p.r.Progress.Kept + Kept(res) }
+// was read back, those the launch res made, and the unscored copies the resume
+// scored itself.
+func (p Resuming) KeptTries(res matrix.LaunchResult) int {
+	return p.r.Progress.Kept + Kept(res) + len(res.Scored)
+}
 
 // Total is every try the run planned.
 func (p Resuming) Total() int { return p.Tries }

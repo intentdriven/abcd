@@ -468,3 +468,182 @@ func TestACopyKeptForAnUndrawnReviewIsNotFaultyAndAPackedOneStaysPacked(t *testi
 		}
 	}
 }
+
+// stoppedInTheCheck is a run stopped while abcd runs the declared check on its
+// first try's copy, as Ctrl-C does: the copy's runner finished and was paid for,
+// its hand-off says launched, and it has no trial. The check is held where it
+// stands while the file it names is there, and the file is removed once the run
+// has ended.
+func stoppedInTheCheck(t *testing.T) (Host, matrix.RunRecord) {
+	t.Helper()
+	r, h := machine(t)
+	dir := t.TempDir()
+	hold, pids := filepath.Join(dir, "hold"), filepath.Join(dir, "pids")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := "if [ -e '" + hold + "' ]; then echo $$ >> '" + pids + "'; exec /bin/sleep 600; fi; test -f made.txt"
+	raw, err := json.Marshal(map[string]any{"experiment": map[string]any{"check": []string{"sh", "-c", script}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Write(".abcd/config.json", string(raw))
+	r.Commit("declare the check")
+	standInRunner(t)
+	a := chosen()
+	a.Work, a.Tries = a.Work[:1], 3
+	p, err := Prepare(context.Background(), h, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	type ended struct {
+		rec matrix.RunRecord
+		err error
+	}
+	done := make(chan ended, 1)
+	go func() {
+		rec, _, err := p.Start(ctx, p.Plan.Digest, nil, nil)
+		done <- ended{rec, err}
+	}()
+	waitUntil(t, 120*time.Second, "the first copy's check to be held at work", func() bool { _, err := os.Stat(pids); return err == nil })
+	stop()
+	var out ended
+	select {
+	case out = <-done:
+	case <-time.After(60 * time.Second):
+		t.Fatal("the run did not end within a minute of its stop")
+	}
+	if out.err == nil {
+		t.Fatal("the run ended whole, with its first check held")
+	}
+	list, err := os.ReadFile(pids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range strings.Fields(string(list)) {
+		pid, err := strconv.Atoi(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitUntil(t, 20*time.Second, "the held check's process to be gone", func() bool { return syscall.Kill(pid, 0) != nil })
+	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	return h, out.rec
+}
+
+// launchEnds is the records of run that say how each launched copy's launch
+// ended, by path.
+func launchEnds(t *testing.T, h Host, run string) map[string]map[string]any {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(labs(t, h.Home)[0], "state", "matrix", run, "launches", "*", "*", "*.ended.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]any{}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		out[f] = m
+	}
+	return out
+}
+
+// A copy whose runner finished and whose check did not reach an outcome is not
+// one cut short: a resume never makes it again, and scores it under the run's
+// lock, so it ends with its one trial, not marked as made again, and the same
+// clone it had.
+func TestACopyWhoseCheckDidNotEndIsScoredByTheResumeAndNeverMadeAgain(t *testing.T) {
+	h, rec := stoppedInTheCheck(t)
+	if got := len(trialsOf(t, h, rec.RunID)); got != 0 {
+		t.Fatalf("the stopped run holds %d trials; want none, its one finished copy unscored", got)
+	}
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Again != 0 || len(r.Unscored) != 1 || r.Estimate.Tries != 5 {
+		t.Fatalf("the resumption makes %d tries again, holds %d unscored and has %d to make; want 0, 1 and 5", r.Again, len(r.Unscored), r.Estimate.Tries)
+	}
+	if _, res, err := r.Start(context.Background(), r.Plan.Digest, nil, nil); err != nil {
+		t.Fatal(err)
+	} else if len(res.Scored) != 1 || res.Scored[0] != r.Unscored[0] || len(res.Unscored) != 0 || len(res.Again) != 0 {
+		t.Errorf("the resume scored %v, left %v unscored and made %v again; want the one copy scored and none again", res.Scored, res.Unscored, res.Again)
+	}
+	after := trialsOf(t, h, rec.RunID)
+	if len(after) != 6 {
+		t.Fatalf("the resumed run holds %d trials; want all 6, each once", len(after))
+	}
+	if t0 := after[r.Unscored[0].String()]; t0 == nil || t0["status"] != "passed" {
+		t.Errorf("the unscored copy's trial is %v; want it scored and passed", t0)
+	} else if _, again := t0["made_again"]; again {
+		t.Error("the unscored copy was made again")
+	}
+	copies, err := filepath.Glob(filepath.Join(labs(t, h.Home)[0], "state", "matrix", rec.RunID, "copies", "*", "*", "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range copies {
+		if strings.Contains(name, ".again") {
+			t.Errorf("a copy was made again: %s", name)
+		}
+	}
+}
+
+// Where a copy's score cannot be run unattended, the resume keeps it: its clone
+// stays, the try is counted as present and unscored, and the run is not made to
+// spend on it again.
+func TestACopyThatCannotBeScoredUnattendedKeepsItsCloneAndIsNamed(t *testing.T) {
+	h, rec := stoppedInTheCheck(t)
+	var clone string
+	for name, m := range launchEnds(t, h, rec.RunID) {
+		if m["state"] != "launched" {
+			continue
+		}
+		// The kept trial it would be scored from is lost.
+		delete(m, "trial")
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		clone, _ = m["clone"].(string)
+	}
+	if clone == "" {
+		t.Fatal("no copy is launched")
+	}
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Again != 0 || len(r.Unscored) != 1 {
+		t.Fatalf("the resumption makes %d tries again and holds %d unscored; want 0 and 1", r.Again, len(r.Unscored))
+	}
+	_, res, err := r.Start(context.Background(), r.Plan.Digest, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Unscored) != 1 || res.Unscored[0] != r.Unscored[0] || len(res.Scored) != 0 || len(res.Again) != 0 {
+		t.Errorf("the resume left %v unscored, scored %v and made %v again; want the one copy unscored", res.Unscored, res.Scored, res.Again)
+	}
+	if _, err := os.Stat(clone); err != nil {
+		t.Errorf("the unscored copy's clone is not kept: %v", err)
+	}
+	if got := len(trialsOf(t, h, rec.RunID)); got != 5 {
+		t.Errorf("the resumed run holds %d trials; want 5, the sixth present and unscored", got)
+	}
+	if kept := r.KeptTries(res); kept != 5 {
+		t.Errorf("%d tries are kept; want the 5 with a result", kept)
+	}
+}

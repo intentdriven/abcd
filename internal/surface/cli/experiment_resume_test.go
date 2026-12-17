@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -334,5 +335,64 @@ func TestASecondResumeThatPressesYBesideARunningOneIsRefusedWithExit3(t *testing
 	first.exitsWith(130)
 	for _, pid := range pids {
 		gone(t, pid)
+	}
+}
+
+// A run stopped while abcd runs the declared check on a copy whose runner had
+// finished and been paid for: coming back shows the copy as unscored, never as
+// one made again, scores it first, and starts only the try that never began.
+func TestAResumeNeverMakesAgainACopyWhoseCheckDidNotEnd(t *testing.T) {
+	w := newExperimentWorld(t)
+	writeRel(t, w.repo, "Makefile", strings.ReplaceAll("test:\n\t@if [ -e BIN/holdcheck ]; then echo $$$$ >> BIN/checkpids; exec sleep 600; fi; test -f made.txt\n", "BIN", w.bin))
+	w.commit(t, "a check that can be held")
+	if err := os.WriteFile(filepath.Join(w.bin, "holdcheck"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	var pids []int
+	for deadline := time.Now().Add(experimentWait); len(pids) == 0; time.Sleep(20 * time.Millisecond) {
+		raw, _ := os.ReadFile(filepath.Join(w.bin, "checkpids"))
+		for _, f := range strings.Fields(string(raw)) {
+			n, err := strconv.Atoi(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pids = append(pids, n)
+		}
+		if len(pids) == 0 && time.Now().After(deadline) {
+			t.Fatalf("no check is held; the terminal shows:\n%q", s.pty.Output())
+		}
+	}
+	s.pty.Type(t, typeCtrlC)
+	s.exitsWith(130)
+	for _, pid := range pids {
+		gone(t, pid)
+	}
+	if err := os.Remove(filepath.Join(w.bin, "holdcheck")); err != nil {
+		t.Fatal(err)
+	}
+	_, runs := w.labs(t)
+	if len(runs) != 1 || builderStarts(t, w) != 1 {
+		t.Fatalf("the runs are %v after %d starts; want one run, its first try started once", runs, builderStarts(t, w))
+	}
+
+	r := w.startArgs(t, underAShell, []string{"experiment", "resume"}, 80, 40)
+	r.asks("Resume the experiment?")
+	screen := strings.Join(r.screen().Rows(), "\n")
+	if !strings.Contains(screen, "Unscored") || strings.Contains(screen, "Again") || !strings.Contains(screen, "1 left of 2") {
+		t.Errorf("the plan does not show the copy as unscored and one try left, or shows one made again:\n%s", screen)
+	}
+	r.presses("y")
+	r.exitsWith(0)
+	if got := builderStarts(t, w); got != 2 {
+		t.Errorf("the runner was started %d times in all; want 2, the copy whose check did not end never made again", got)
+	}
+	if got := trialsPassed(t, runs[0]); got != 2 {
+		t.Errorf("%d tries are recorded as passed, want 2", got)
+	}
+	if again, _ := filepath.Glob(filepath.Join(runs[0], "copies", "*", "*", "*.again*.json")); len(again) != 0 {
+		t.Errorf("a copy was made again: %v", again)
 	}
 }

@@ -181,6 +181,11 @@ type Progress struct {
 	// Left is the tries still to make, and Cut those of them whose copy was
 	// started and cut short, which a resume makes again in a fresh copy.
 	Left, Cut []TrialKey
+	// Unscored is the tries whose runner finished and was paid for, and whose
+	// hidden tests or declared check did not reach an outcome: a copy in the
+	// launched state with no trial. It is never made again and its clone is
+	// kept; a resume scores it where that can run unattended.
+	Unscored []TrialKey
 	// LeftByCell counts Left for each builder cell.
 	LeftByCell map[string]int
 	// Unreviewed is how many tries belong to a task whose review is not drawn
@@ -194,10 +199,12 @@ type Progress struct {
 func (p Progress) Finished() bool { return len(p.Left) == 0 && !p.ReviewsLeft }
 
 // cutShortCopy reports whether a copy at state was started and left without a
-// trial. A launch that began and is not at work reads as interrupted; one read
-// as launching is cut short too where the caller holds the run's lock.
+// trial, its runner not known to have finished. A launch that began and is not
+// at work reads as interrupted; one read as launching is cut short too where the
+// caller holds the run's lock. A copy launched, whose runner finished and was
+// paid for, is none of these: it is never made again (Progress.Unscored).
 func cutShortCopy(state HandOffState) bool {
-	return state == HandOffLaunching || state == HandOffInterrupted || state == HandOffLaunched
+	return state == HandOffLaunching || state == HandOffInterrupted
 }
 
 // ReadProgress reads how far run in lab labID has come. It writes nothing.
@@ -262,6 +269,10 @@ func readProgress(proc *lab.Procedure, repoRoot, home, labID string, rec RunReco
 					out.Done++
 				case handedOff && h.State == HandOffRefused:
 					out.Ended++
+				case handedOff && h.State == HandOffLaunched:
+					// Its runner finished and was paid for; its check did not reach an
+					// outcome. It is neither left to make nor made again.
+					out.Unscored = append(out.Unscored, key)
 				default:
 					out.Left = append(out.Left, key)
 					out.LeftByCell[pin.Cell]++
@@ -341,6 +352,10 @@ func PlanResume(ctx context.Context, repoRoot, home, labID, run string, cores in
 		return Resumption{}, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab", run)
 	}
 	if progress.Finished() {
+		if n := len(progress.Unscored); n > 0 {
+			return Resumption{}, fmt.Errorf("%w: the run %s is finished, bar %d copies its runners finished and no check scored, whose clones are kept: %s",
+				ErrFinished, run, n, unscoredWords(labID, run, progress.Unscored))
+		}
 		return Resumption{}, fmt.Errorf("%w: the run %s is finished", ErrFinished, run)
 	}
 	if runLockHeld(launchLockPath(handoffStore(home, entry.RootSHA), run)) {
@@ -377,19 +392,22 @@ func (r Resumption) Resume(ctx context.Context, approve string, began, reading f
 	if approve != r.Plan.Digest {
 		return LaunchResult{}, fmt.Errorf("the approval %s is not the plan's digest %s: it names another plan; show the person this one", clip(approve), r.Plan.Digest)
 	}
-	var again []TrialKey
+	var again, scored, unscored []TrialKey
 	res, err := launchCopiesWith(ctx, r.repoRoot, r.home, r.Rec.Lab, lab.DriverExperiment, r.Rec.RunID, &r.Rec, reading,
 		func(ctx context.Context, l *copyLauncher, rec RunRecord, d Declaration) error {
 			if err := groupsGone(ctx, l.repoRoot, l.labID, rec.RunID); err != nil {
 				return err
 			}
 			var err error
+			if scored, unscored, err = l.scoreUnfinished(ctx, rec, d); err != nil {
+				return err
+			}
 			if again, err = l.remakeCut(ctx, rec, d); err == nil && began != nil {
 				began()
 			}
 			return err
 		})
-	res.Again = again
+	res.Again, res.Scored, res.Unscored = again, scored, unscored
 	return res, err
 }
 
@@ -467,4 +485,93 @@ func (l *copyLauncher) remakeCut(ctx context.Context, rec RunRecord, d Declarati
 		}
 	}
 	return made, nil
+}
+
+// scoreUnfinished scores, under the run's lock, each copy whose runner finished
+// and was paid for and whose hidden tests or declared check did not reach an
+// outcome (a copy launched with no trial), with the scoring the hand-back uses
+// (scoreLaunchedByAbcd for hidden tests, and scoreByAbcd, which it wraps, for the
+// declared check), against the tree its launch read and the clone it kept. A copy
+// is never made again and its clone is never removed here: one that cannot be
+// scored unattended (no trial kept to score from, no check abcd runs, a clone
+// gone, a check that again reached no outcome) stays, counted as present and
+// unscored, and is named in unscored for its owner to score by hand. A stop of
+// ctx ends the work with its error.
+func (l *copyLauncher) scoreUnfinished(ctx context.Context, rec RunRecord, d Declaration) (scored, unscored []TrialKey, err error) {
+	proc, err := lab.OpenProcedureAs(l.repoRoot, l.labID, l.driver)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer proc.Close()
+	run := rec.RunID
+	handed, err := readHandOffs(proc, run)
+	if err != nil {
+		return nil, nil, err
+	}
+	trials, err := readTrials(proc, run, run+"/trials")
+	if err != nil {
+		return nil, nil, err
+	}
+	tried := map[TrialKey]bool{}
+	for _, t := range trials {
+		tried[t.Key] = true
+	}
+	store := cloneStore(l.home, rec.RootSHA)
+	for _, h := range handed {
+		if tried[h.Key] || h.State != HandOffLaunched {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return scored, unscored, err
+		}
+		task, _, err := taskAndPin(rec, d, h.Key)
+		if err != nil {
+			return scored, unscored, err
+		}
+		hidden, abcdRuns, err := readHiddenRecord(proc, run, h.Key.Task)
+		if err != nil {
+			return scored, unscored, err
+		}
+		alias, aerr := readAliasAt(proc, run, h.Key, h.Again)
+		checks := checksOf(d, task, hidden)
+		if h.Trial == nil || h.Kind != KindCode || checks == nil || aerr != nil || h.Clone != cloneDir(store, run, alias) {
+			unscored = append(unscored, h.Key)
+			continue
+		}
+		sctx := l.recordGroups(ctx, run, "scores/"+h.Key.Task+"/"+h.Key.Cell+"/"+againName(h.Key.Repeat, h.Again))
+		if abcdRuns {
+			_, err = scoreLaunchedByAbcd(sctx, l.repoRoot, l.home, l.labID, rec, task, hidden, alias, h, CopyReceipt{SchemaVersion: HandOffSchema, Outcome: OutcomeMade}, CopyBack{})
+		} else {
+			_, err = scoreByAbcd(sctx, l.repoRoot, l.labID, store, rec.Declaration, *checks, h.Clone, *h.Trial)
+		}
+		switch {
+		case ctx.Err() != nil:
+			return scored, unscored, ctx.Err()
+		case err != nil && !errors.Is(err, ErrWrittenInPart):
+			unscored = append(unscored, h.Key)
+		default:
+			scored = append(scored, h.Key)
+		}
+	}
+	return scored, unscored, nil
+}
+
+// ScoreByHand is the command that scores a launched copy no resume could score
+// unattended, from the made receipt it is handed back with (a file the person
+// writes: abcd lab matrix copy reads its shape).
+func ScoreByHand(labID, run string, key TrialKey) string {
+	return fmt.Sprintf("abcd lab matrix copy %s %s %s --receipt <receipt-file>", labID, run, key)
+}
+
+// unscoredWords names each of keys with the command that scores it, bounded.
+func unscoredWords(labID, run string, keys []TrialKey) string {
+	var out []string
+	for i, k := range keys {
+		if i == 3 {
+			out = append(out, fmt.Sprintf("and %d more", len(keys)-3))
+			break
+		}
+		out = append(out, termsafe.SanitizeLine(clip(k.String()))+" ("+ScoreByHand(labID, run, k)+")")
+	}
+	return strings.Join(out, "; ")
 }
