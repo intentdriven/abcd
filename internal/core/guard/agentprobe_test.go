@@ -15,8 +15,8 @@ import (
 // ran. The only control was a sentence in the brief that dispatched it; a
 // brief written by another session need not carry that sentence. So the rule
 // lives in the definitions themselves, read whatever brief an agent is given:
-// every definition that can run a shell (runsShell: Bash among its tools, or
-// no tools line, which some hosts read as every tool) carries the block below,
+// every definition that can run a shell (runsShell, which fails closed: all
+// but a plain list of tools known to start nothing) carries the block below,
 // rendered from probeRuleText, and one that cannot carries none. This test
 // fails until a new or changed definition carries it; -update (the flag the
 // guard-lessons test declares) writes it in.
