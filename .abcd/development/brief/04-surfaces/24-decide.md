@@ -97,7 +97,7 @@ outside its shape reads as absent rather than refusing the record.
   acted on, and the verb tells the agent so.
 
 **The review mark** (D39). The reviewed flag, given a decision's id, writes
-`reviewed_by`, the checkout's git author name, and `reviewed_at`, the instant in
+`reviewed_by`, the fixed words `the person` (never a name or login), and `reviewed_at`, the instant in
 UTC. It is a person's act: it refuses, exit 2 with nothing written, while the
 away record holds, inside a run or under an agent host's session marker, and
 unless standard input and standard output are both a terminal. It prints the

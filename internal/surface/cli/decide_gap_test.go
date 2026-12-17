@@ -362,8 +362,8 @@ func TestDecideMarksReviewed(t *testing.T) {
 	if !strings.Contains(out, "Keep the reader strict") || !strings.Contains(out, "type its id") {
 		t.Errorf("the decision's line and the ask were not printed:\n%s", out)
 	}
-	if !strings.Contains(out, "reviewed by: Ada Example") {
-		t.Errorf("the mark's author is not named:\n%s", out)
+	if !strings.Contains(out, "reviewed by: the person") || strings.Contains(out, "Ada Example") {
+		t.Errorf("the mark does not read as the fixed words:\n%s", out)
 	}
 	var listed []decisions.Decision
 	if err := json.Unmarshal(runCLI(t, "decide", "--json"), &listed); err != nil {
@@ -379,8 +379,8 @@ func TestDecideMarksReviewed(t *testing.T) {
 		}
 	}
 	at, err := time.Parse(time.RFC3339, got.ReviewedAt)
-	if got.ReviewedBy != "Ada Example" || err != nil || at.Before(before) || at.After(after) || at.Location() != time.UTC {
-		t.Errorf("the mark is not the author and the instant in UTC: %+v (%v)", got, err)
+	if got.ReviewedBy != "the person" || err != nil || at.Before(before) || at.After(after) || at.Location() != time.UTC {
+		t.Errorf("the mark is not the fixed words and the instant in UTC: %+v (%v)", got, err)
 	}
 
 	snapshot := folderState(t, root)
@@ -536,7 +536,7 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 			t.Fatalf("exit %d:\n%s%s", code, out, errOut)
 		}
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(d.Path)))
-		if err != nil || !strings.Contains(string(raw), "\nreviewed_by: \"Ada Example\"\n") || !strings.Contains(string(raw), "\nreviewed_at: ") {
+		if err != nil || !strings.Contains(string(raw), "\nreviewed_by: \"the person\"\n") || strings.Contains(string(raw), "Ada Example") || !strings.Contains(string(raw), "\nreviewed_at: ") {
 			t.Errorf("the mark was not written with the author and the instant (%v):\n%s", err, raw)
 		}
 	})

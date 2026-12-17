@@ -178,7 +178,7 @@ host's session; standard input and output are both a terminal; and, shown the
 decision's line, the person types its id back. A failed check is refused at
 exit 2 with `decide/person-only`, naming the check, and nothing is written.
 There is no `--yes`, and no flag answers for the person. The mark stamps
-`reviewed_by` (the checkout's git author name) and `reviewed_at` (the instant,
+`reviewed_by` (the fixed words `the person`, never a name or login) and `reviewed_at` (the instant,
 UTC); a decision already marked is refused (`decide/already-reviewed`), and an
 id naming no decision is refused (`decide/unknown-decision`).
 

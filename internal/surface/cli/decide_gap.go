@@ -22,7 +22,6 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/decisions"
-	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/refusal"
@@ -214,13 +213,6 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	if err := refuseSharedMainCheckout(cmd, verb, root); err != nil {
 		return err
 	}
-	who, err := identity.EffectiveIdentity(root)
-	if err != nil {
-		return exitWith(1, refusal.None, verb+": reading the git author identity: "+scrubPaths(err)+" (nothing written)")
-	}
-	if strings.TrimSpace(who.Name) == "" {
-		return refused(2, refusal.DecideNoAcceptor, verb+": git has no author name here, so there is no one to record as reviewing the decision; set user.name and run it again (nothing written)")
-	}
 	d, err := decisions.Find(root, id)
 	if err != nil {
 		if errors.Is(err, decisions.ErrUnknownDecision) {
@@ -247,15 +239,13 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 	case typed != d.ID:
 		return person("what was typed is not the decision's id")
 	}
-	marked, err := decisions.MarkReviewed(root, d.ID, d.Text, who.Name, time.Now().UTC())
+	marked, err := decisions.MarkReviewed(root, d.ID, d.Text, time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, decisions.ErrAlreadyReviewed):
 			return refused(2, refusal.DecideAlreadyReviewed, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing written)")
 		case errors.Is(err, decisions.ErrUnknownDecision):
 			return refused(2, refusal.DecideUnknownDecision, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing written)")
-		case errors.Is(err, decisions.ErrNoReviewer):
-			return refused(2, refusal.DecideNoAcceptor, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing written)")
 		}
 		return exitWith(1, refusal.None, verb+": "+termsafe.Sanitize(scrubPaths(err)))
 	}
