@@ -2790,6 +2790,8 @@ abcd experiment report mx-260901000000-0a1b
 
 #### `abcd experiment resume`
 
+Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.
+
 **Usage:** `abcd experiment resume [<run-id>]`
 
 Come back to a run that was stopped: with Ctrl-C, a closed window, or abcd

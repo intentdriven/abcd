@@ -35,6 +35,7 @@
     },
     {
       "path": "abcd experiment resume",
+      "sentence": "Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.",
       "usage": "abcd experiment resume [<run-id>] [flags]",
       "flags": [],
       "inputs": []
