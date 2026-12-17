@@ -10,6 +10,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
+blocked_by: [iss-2612170927133953]
 ---
 
 # A person compares their subscription models with local ones in an experiment
@@ -28,14 +29,16 @@ We expect the drive's wall to serve an experiment unchanged, because a try is la
 
 ## Scope Conditions
 
-- The person has a subscription whose vendor lets them run its own unmodified harness under their own login, and has made the separate login a drive uses. Today that harness is the claude runner, the one the drive's walls cover; another vendor's subscription is out of scope until those walls cover its harness (dcn-2612170918259932).
+- The person has a subscription whose vendor lets them run its own unmodified harness under their own login, and has made the separate login a drive uses. Today that harness is the claude runner, the one the drive's walls cover; no other route is offered as a subscription, since abcd cannot tell which login another tool uses (dcn-2612170918259932, dcn-2612170927295470).
 - The start is typed by the person at a terminal; each yes covers one experiment and is never remembered.
 - No key is set in the environment, so nothing can be billed through one by accident.
 
 ## Acceptance Criteria
 
 - **Given** an enabled claude harness, one separate login and no key in the environment, **when** the person starts an experiment, **then** their subscription models are checked before the first question, and can be chosen on the Reviewer and Builders screens; where any of the three is missing, that is named before the first question, and the rows sit below a grey line with one short reason each and the one thing to do said once under the list (dcn-2612170850473379, dcn-2612170855207979).
-- **Given** a subscription of another vendor, **when** the person reaches the Reviewer and Builders screens, **then** its models are grey with a short reason, and as reviewer stay refused until the sandbox confines a reviewer there (dcn-2612170850460975).
+- **Given** a route on a runner that needs a key, other than the claude runner's separate login, **when** abcd holds no key for it, **then** its row is grey with a short reason and it is never started; as reviewer such a route stays refused until the sandbox confines a reviewer there (dcn-2612170850460975, iss-2612170927133953).
+- **Given** more than one separate login, **when** the person starts an experiment, **then** the up-front check names the login it will use and the one command that chooses another (dcn-2612170927295470).
+- **Given** a key exported only in the shell, **when** the subscription rows are grey for it, **then** the line under the list says to keep the key in abcd's credential store instead, so the paid rows stay usable (dcn-2612170927295470).
 - **Given** an experiment with a subscription builder, a local builder and a subscription reviewer, **when** the person types `y`, **then** the plan the yes answers names the subscription route and how many subscription agent runs, tries and reviews alike, it allows (adr-2610222222326104, condition 2), every wall is proved live before the run is recorded, each try and each review runs on its own route and on no other's login or environment, and the run's record names the route as a subscription.
 - **Given** a wall that fails, a login refused or a limit reached, **when** a subscription try or review would start, **then** it is reported as not run with the reason, nothing is handed to the host session, a review not made counts neither as a defect nor as clean, and the other builders' tries go on.
 - **Given** a stopped experiment with subscription tries, **when** the person resumes it, **then** every wall is proved live again before any subscription try restarts.
@@ -52,6 +55,7 @@ Verdict: FILE-AS-IS. Typed links: builds on itd-2612141509467149; refines the th
 
 ## Decisions
 
+- 2026-12-17: The second auto-plan's design review asked that the draft name only states abcd can check; settled by dcn-2612170927295470, with the keyless launch it found filed as iss-2612170927133953.
 - 2026-12-17: Both plan reviews of the first auto-plan asked for fixes; each is settled by dcn-2612170918259932 and written into the scope, the criteria and the decomposition above.
 
 ## Open Questions
