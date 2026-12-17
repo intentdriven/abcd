@@ -21,16 +21,34 @@ import (
 )
 
 // TestMain points HOME at a throwaway directory before any test runs, so no
-// test in this package can reach the operator's real lab or configuration.
+// test in this package can reach the operator's real lab or configuration. It
+// also takes off PATH every folder holding an opencode program: a cell's start
+// asks the opencode it finds for its settings (runner's key-address check), and
+// an operator's own install would answer for a home this package does not
+// hold, so the tests run as they do where none is installed.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "abcd-experiment-home-")
 	if err != nil {
 		panic(err)
 	}
 	os.Setenv("HOME", dir)
+	os.Setenv("PATH", withoutProgram(os.Getenv("PATH"), "opencode"))
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// withoutProgram is the search path list with every folder that holds a file
+// named name left out.
+func withoutProgram(list, name string) string {
+	var kept []string
+	for _, d := range filepath.SplitList(list) {
+		if fi, err := os.Stat(filepath.Join(d, name)); err == nil && !fi.IsDir() {
+			continue
+		}
+		kept = append(kept, d)
+	}
+	return strings.Join(kept, string(os.PathListSeparator))
 }
 
 // machineConfig runs two OpenRouter builders, four local ones and a reviewer
