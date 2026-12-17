@@ -2164,7 +2164,9 @@ span there, holding a quote, a backtick, a `$(` or a backslash before
 anything but a word character, a space or that inert punctuation is
 refused, since zsh reads its word by the arithmetic rules
 (`${a[${b:-' … '}]}` runs what the apostrophes enclose), while
-`${m[${k//\//_}]}` reads on. A subscript is
+`${m[${k//\//_}]}` reads on, and so does a `$(` in one nested directly in
+arithmetic, `$(( ${start:-$(date +%s)} ))`, which is read as the command
+it runs. A subscript is
 the `[` straight after a `${…}`'s name and each `[` after a subscript's
 close (`${a[1][' … ']}`, and after a string, `${a[1]"$b"[…]}`, which bash
 3.2 subscripts); the `[` straight after a bare parameter, `$a[…]` or
@@ -2191,18 +2193,27 @@ a substitution under the promptsubst option; `P`, which evaluates a
 subscript in the name it reads; `#`, which evaluates the value as
 arithmetic; and a first argument of the `l`, `r` or `I` flag holding more
 than word characters, spaces and inert punctuation, which zsh evaluates as
-arithmetic (`${(l:8:)n}` reads on). So are zsh's `~` prefix, `${~…}` or
+arithmetic (`${(l:8:)n}` reads on); a flag after an argument the reading
+cannot place (`${(j.$.e)…}`) is still read, and a quote, a backslash, a
+backtick or a `$` among the flags is refused. A value-reading `${(e)x}` or
+a width held in a variable, `${(l:$w:)x}`, is refused with them, since zsh
+runs code from the value. So are zsh's `~` prefix, `${~…}` or
 `$~x`, which globs the value, and a parenthesis in an unquoted word holding
 an `e` (`*(e:'…':)`), which zsh reads as a glob qualifier that runs its
 quoted string, while one holding none (`*(.om[1,3])`) reads on. A colon followed by a
 letter or `#` opens zsh's modifier or filter and bash's offset, where a
 backslash before inert punctuation or a word character reads on
-(`${PWD:gs/\//_/}`). A process substitution in a `${…}`'s word or
-subscript, `${b:-<(…)}`, is read as the command bash runs. A bare `{` in a
-`${…}` (`${x:-{}`) is nesting to zsh outside double quotes and a character
-to bash, and to zsh in double quotes, which close the expansion at the
-first `}`, so where the two closes are apart by more than closing braces
-the line is refused; `"${JSON:-{}}"` reads on. bash 5.3's command substitution in braces, `${ …; }`
+(`${PWD:gs/\//_/}`). A process substitution in an unquoted `${…}`'s word
+or subscript, `${b:-<(…)}`, is read as the command bash runs, and refused
+where it holds a `}`, a quote or a backtick, at which bash 3.2 and zsh close
+the expansion and bash 5.3 does not; in a double-quoted `${…}` it is
+refused. A line continuation inside a `${…}` is refused, since it can hide
+flags, a subscript or an offset. A bare `{` in an unquoted `${…}`
+(`${x:-{}`) is nesting to zsh and a character to bash, which closes the
+expansion at the first `}`, so where the two closes are apart by more than
+closing braces the line is refused; in double quotes every shell closes at
+the first `}`, and so does the reading (`"${x:-{a} b}"`,
+`"${JSON:-{}}"`). bash 5.3's command substitution in braces, `${ …; }`
 or `${| …; }`, is read as the command it runs. Square-bracket arithmetic, `$[…]`,
 which both shells deprecate and the reading does not read; the process id
 before a paren, `$$(`, which a shell finding a word's end reads as a

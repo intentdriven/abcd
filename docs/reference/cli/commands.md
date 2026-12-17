@@ -3159,8 +3159,8 @@ opening an assignment word or an array assignment's key) and an offset
 or length in a brace expansion are read the same way, except that a
 quoted key holding only word characters, spaces and inert punctuation
 reads on, and a nested brace expansion holding a quote, a backtick, a
-substitution or a backslash before anything else is refused there and
-in arithmetic; in double quotes a double
+substitution or a backslash before anything else is refused there, and
+in arithmetic the same but for the substitution; in double quotes a double
 quote in a bare parameter's subscript is refused. So are an apostrophe inside a
 brace expansion within double quotes or arithmetic;
 square-bracket arithmetic, the process id before a paren (in double
