@@ -164,6 +164,10 @@ func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec Run
 	for _, p := range rec.Cells {
 		reviewed = reviewed || p.Role == RoleReviewer
 	}
+	// An experiment's launch draws every review itself, so a review not drawn
+	// there is one it could not draw; a hand-made run's is merely not asked for
+	// yet, which says nothing.
+	asksItself := reviewed && d.Experiment != nil
 	drawn := map[string]bool{}
 	sort.Slice(trials, func(i, j int) bool { return trials[i].Key.String() < trials[j].Key.String() })
 	store := cloneStore(home, rec.RootSHA)
@@ -186,6 +190,10 @@ func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec Run
 					drawn[t.Key.Task] = d
 				}
 				if !d {
+					if asksItself {
+						out = append(out, BundledCopy{Key: t.Key, State: BundleKept,
+							Reason: "the review of its task was not drawn, so its clone is kept"})
+					}
 					continue
 				}
 			}
