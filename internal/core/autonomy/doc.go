@@ -20,6 +20,11 @@
 //     branches, a session's start copy), read and written through
 //     Store.ReadFile and Store.WriteFile inside Store.WithLock.
 //
+// Outside the folder, SetAway lays the repository's sentinel,
+// `away-sentinels/<root-sha>` below abcd's home (SentinelDir), and the record
+// says it did (sentinel_laid); the stop check reports its absence while the
+// record holds (Store.SentinelAlarm, sentinel.go).
+//
 // Every file in it is used only when it is a regular file this account owns
 // that no one else can write, within MaxFileBytes (64 KiB), and only through
 // folders no one else can change: the checks a user-layer rules.json gets.
@@ -73,6 +78,8 @@
 //	                refuses the next step (ErrQueueFull) instead
 //	closed          *Closing: once ended by word, who ended it and from
 //	                which copy
+//	sentinel_laid   the sentinel was laid when the mode began, so the stop
+//	                check looks for it
 //
 // A record holds (Record.Holds) while it is not closed and now is before
 // Record.Ends, which is never more than MaxWindow (seven days) after its

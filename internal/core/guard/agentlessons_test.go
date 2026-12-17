@@ -14,8 +14,8 @@ import (
 // a sub-agent the session starts is handed none of it: it reads its own
 // definition under agents/ and nothing else, so an rm the guard refuses
 // reaches it only as a refusal after the fact. Every definition that can run
-// a shell — one that declares Bash among its tools, or declares no tools and
-// so is given all of them — carries a generated block restating the lessons
+// a shell — every one but a definition whose tools line lists only tools known
+// to start nothing (runsShell, which fails closed) — carries a generated block restating the lessons
 // named in agentLessonEntries, rendered from the registry exactly as the
 // SHELL domain renders them (Entry.Lesson), so the two planes teach one text.
 // An entry's words are edited in defaults/guard.json; this test then fails
@@ -67,9 +67,17 @@ func renderAgentLessons(t *testing.T, r Registry) string {
 	return b.String()
 }
 
-// runsShell reports whether an agent definition can run a shell: its
-// frontmatter declares no tools line, which gives it every tool, or declares
-// Bash among them.
+// shellFreeTools are the tools known to start nothing: no shell, no other
+// agent, no server's tool. A definition is shell-free only when every tool it
+// declares is one of these.
+var shellFreeTools = map[string]bool{"Read": true, "Grep": true, "Glob": true, "WebSearch": true, "WebFetch": true}
+
+// runsShell reports whether an agent definition can run a shell, failing
+// closed: it is shell-free only when its frontmatter carries exactly one
+// tools line, a plain comma list whose every entry is in shellFreeTools. No
+// tools line (which some hosts read as every tool), a flow or block list, a
+// scoped or unknown tool, a tool that starts another agent, a server's tool,
+// an empty entry or a second tools line all read as able to run a shell.
 func runsShell(def string) bool {
 	if !strings.HasPrefix(def, "---\n") {
 		return true
@@ -78,17 +86,24 @@ func runsShell(def string) bool {
 	if !ok {
 		return true
 	}
+	var tools []string
 	for _, line := range strings.Split(front, "\n") {
 		if v, found := strings.CutPrefix(line, "tools:"); found {
-			for _, tool := range strings.Split(v, ",") {
-				if strings.TrimSpace(tool) == "Bash" {
-					return true
-				}
+			if tools != nil {
+				return true
 			}
-			return false
+			tools = strings.Split(v, ",")
 		}
 	}
-	return true
+	if tools == nil {
+		return true
+	}
+	for _, tool := range tools {
+		if !shellFreeTools[strings.TrimSpace(tool)] {
+			return true
+		}
+	}
+	return false
 }
 
 // spliceAgentLessons is def with its guard-lessons block replaced by block,
@@ -169,7 +184,10 @@ func TestAgentDefinitionsCarryTheGuardLessons(t *testing.T) {
 }
 
 // TestRunsShellReadsTheToolsLine pins the frontmatter reading the test above
-// rests on.
+// rests on. It fails closed: a definition is shell-free only when its tools
+// line is a plain comma list of tools known to start nothing, so a shape the
+// reading does not know (a flow list, a block list, a scoped Bash, a tool that
+// starts another agent, a server's tool, an unknown name) carries the blocks.
 func TestRunsShellReadsTheToolsLine(t *testing.T) {
 	for _, tc := range []struct {
 		def  string
@@ -178,7 +196,20 @@ func TestRunsShellReadsTheToolsLine(t *testing.T) {
 		{"---\nname: a\n---\nbody\n", true},
 		{"---\nname: a\ntools: Read, Grep, Glob, Bash\n---\nbody\n", true},
 		{"---\nname: a\ntools: WebSearch, Read, Grep\n---\nbody\n", false},
-		{"---\nname: a\ntools: Bashful\n---\nbody\n", false},
+		{"---\nname: a\ntools: WebSearch, WebFetch, Read, Grep, Glob\n---\nbody\n", false},
+		{"---\nname: a\ntools: Read\n---\nbody\n", false},
+		{"---\nname: a\ntools: Bashful\n---\nbody\n", true},
+		{"---\nname: a\ntools: [Read, Bash]\n---\nbody\n", true},
+		{"---\nname: a\ntools: [Read, Grep]\n---\nbody\n", true},
+		{"---\nname: a\ntools:\n  - Read\n  - Bash\n---\nbody\n", true},
+		{"---\nname: a\ntools:\n  - Read\n---\nbody\n", true},
+		{"---\nname: a\ntools: Read, Bash(git:*)\n---\nbody\n", true},
+		{"---\nname: a\ntools: Read, Task\n---\nbody\n", true},
+		{"---\nname: a\ntools: Read, Agent\n---\nbody\n", true},
+		{"---\nname: a\ntools: Read, mcp__server__run\n---\nbody\n", true},
+		{"---\nname: a\ntools: \"Read, Grep\"\n---\nbody\n", true},
+		{"---\nname: a\ntools: Read,\n---\nbody\n", true},
+		{"---\nname: a\ntools: Read\ntools: Bash\n---\nbody\n", true},
 		{"no frontmatter\n", true},
 	} {
 		if got := runsShell(tc.def); got != tc.want {
