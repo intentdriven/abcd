@@ -133,7 +133,7 @@ type Resuming struct {
 	// spending records (what each try spent, or held where it was cut off before
 	// it said), and Cap the cap itself; both nil where the run names none.
 	CapLeft, Cap *matrix.Money
-	// Lab is the run's lab, for the command that scores a copy by hand.
+	// Lab is the run's lab.
 	Lab string
 	// Metrics are what the run records of the machine while its local models run.
 	Metrics []matrix.Metric
@@ -184,7 +184,9 @@ func (h Host) PrepareResume(ctx context.Context, run string) (Resuming, error) {
 	}
 	r, err := matrix.PlanResume(ctx, h.RepoRoot, h.Home, at.lab, at.run, h.Cores)
 	if errors.Is(err, matrix.ErrFinished) {
-		return Resuming{}, fmt.Errorf("%w: the run %s is finished", ErrNothingToResume, at.run)
+		// The matrix's wording is kept: it names the copies left unscored that no
+		// resume can score, which a bare "finished" would drop.
+		return Resuming{}, fmt.Errorf("%w: %s", ErrNothingToResume, strings.TrimPrefix(err.Error(), matrix.ErrFinished.Error()+": "))
 	}
 	if err != nil {
 		return Resuming{}, err

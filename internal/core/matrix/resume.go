@@ -194,6 +194,10 @@ type Progress struct {
 	// launched state with no trial. It is never made again and its clone is
 	// kept; a resume scores it where that can run unattended.
 	Unscored []TrialKey
+	// Scorable is those of Unscored a resume can score unattended (its kept
+	// trial, a check abcd runs and its clone's alias are on record): the run is
+	// not finished while any is unscored, as the resume is what scores it.
+	Scorable []TrialKey
 	// LeftByCell counts Left for each builder cell.
 	LeftByCell map[string]int
 	// Unreviewed is how many tries belong to a task whose review is not drawn
@@ -203,8 +207,30 @@ type Progress struct {
 	ReviewsLeft bool
 }
 
-// Finished says nothing of the run is left to do.
-func (p Progress) Finished() bool { return len(p.Left) == 0 && !p.ReviewsLeft }
+// Finished says nothing of the run is left to do: no try to make, no review to
+// draw and no copy a resume could still score unattended. A copy no resume can
+// score does not hold a run unfinished, as resuming it would change nothing.
+func (p Progress) Finished() bool { return len(p.Left) == 0 && !p.ReviewsLeft && len(p.Scorable) == 0 }
+
+// scorableUnattended says a resume can score the launched copy h, which has no
+// trial, without anyone's hand: the trial its runner kept is on record, it is a
+// code copy, the declared or hidden check is one abcd runs, and the clone is
+// the one recorded for its alias. scoreUnfinished scores exactly these.
+func scorableUnattended(proc *lab.Procedure, store string, rec RunRecord, d Declaration, h HandOff) (bool, error) {
+	task, _, err := taskAndPin(rec, d, h.Key)
+	if err != nil {
+		return false, err
+	}
+	hidden, _, err := readHiddenRecord(proc, rec.RunID, h.Key.Task)
+	if err != nil {
+		return false, err
+	}
+	alias, aerr := readAliasAt(proc, rec.RunID, h.Key, h.Again)
+	if h.Trial == nil || h.Kind != KindCode || checksOf(d, task, hidden) == nil || aerr != nil || h.Clone != cloneDir(store, rec.RunID, alias) {
+		return false, nil
+	}
+	return true, nil
+}
 
 // cutShortCopy reports whether a copy at state was started and left without a
 // trial, its runner not known to have finished. A launch that began and is not
@@ -251,6 +277,7 @@ func readProgress(proc *lab.Procedure, repoRoot, home, labID string, rec RunReco
 	for _, h := range handed {
 		byKey[h.Key] = h
 	}
+	store := cloneStore(home, rec.RootSHA)
 	unread := map[string]int{}
 	reviewed := reviewedTasks(rec, d)
 	drawn := map[string]bool{}
@@ -281,6 +308,13 @@ func readProgress(proc *lab.Procedure, repoRoot, home, labID string, rec RunReco
 					// Its runner finished and was paid for; its check did not reach an
 					// outcome. It is neither left to make nor made again.
 					out.Unscored = append(out.Unscored, key)
+					ok, err := scorableUnattended(proc, store, rec, d, h)
+					if err != nil {
+						return Progress{}, err
+					}
+					if ok {
+						out.Scorable = append(out.Scorable, key)
+					}
 				default:
 					out.Left = append(out.Left, key)
 					out.LeftByCell[pin.Cell]++
@@ -373,8 +407,8 @@ func PlanResume(ctx context.Context, repoRoot, home, labID, run string, cores in
 	}
 	if progress.Finished() {
 		if n := len(progress.Unscored); n > 0 {
-			return Resumption{}, fmt.Errorf("%w: the run %s is finished, bar %d copies its runners finished and no check scored, whose clones are kept: %s",
-				ErrFinished, run, n, unscoredWords(labID, run, progress.Unscored))
+			return Resumption{}, fmt.Errorf("%w: the run %s is finished, bar %d copies its runners finished and no check scored, which no resume can score unattended (no kept trial, no check abcd runs or no clone to score from), so their clones are kept: %s",
+				ErrFinished, run, n, unscoredWords(progress.Unscored))
 		}
 		return Resumption{}, fmt.Errorf("%w: the run %s is finished", ErrFinished, run)
 	}
@@ -569,6 +603,14 @@ func (l *copyLauncher) scoreUnfinished(ctx context.Context, rec RunRecord, d Dec
 		if err := ctx.Err(); err != nil {
 			return scored, unscored, err
 		}
+		ok, err := scorableUnattended(proc, store, rec, d, h)
+		if err != nil {
+			return scored, unscored, err
+		}
+		if !ok {
+			unscored = append(unscored, h.Key)
+			continue
+		}
 		task, _, err := taskAndPin(rec, d, h.Key)
 		if err != nil {
 			return scored, unscored, err
@@ -577,12 +619,8 @@ func (l *copyLauncher) scoreUnfinished(ctx context.Context, rec RunRecord, d Dec
 		if err != nil {
 			return scored, unscored, err
 		}
-		alias, aerr := readAliasAt(proc, run, h.Key, h.Again)
+		alias, _ := readAliasAt(proc, run, h.Key, h.Again)
 		checks := checksOf(d, task, hidden)
-		if h.Trial == nil || h.Kind != KindCode || checks == nil || aerr != nil || h.Clone != cloneDir(store, run, alias) {
-			unscored = append(unscored, h.Key)
-			continue
-		}
 		sctx := l.recordGroups(ctx, run, "scores/"+h.Key.Task+"/"+h.Key.Cell+"/"+againName(h.Key.Repeat, h.Again))
 		if abcdRuns {
 			_, err = scoreLaunchedByAbcd(sctx, l.repoRoot, l.home, l.labID, rec, task, hidden, alias, h, CopyReceipt{SchemaVersion: HandOffSchema, Outcome: OutcomeMade}, CopyBack{})
@@ -601,24 +639,22 @@ func (l *copyLauncher) scoreUnfinished(ctx context.Context, rec RunRecord, d Dec
 	return scored, unscored, nil
 }
 
-// ScoreByHand is the command that scores a launched copy no resume could score
-// unattended, from the made receipt it is handed back with (a file the person
-// writes: abcd lab matrix copy reads its shape).
-func ScoreByHand(labID, run string, key TrialKey) string {
-	return fmt.Sprintf("abcd lab matrix copy %s %s %s --receipt <receipt-file>", labID, run, key)
-}
+// ScoreCommand is the command that scores a launched copy again where abcd can
+// score it unattended: a resume of its run. The by-hand copy command is no way,
+// as it refuses every lab an experiment minted.
+func ScoreCommand(run string) string { return "abcd experiment resume " + run }
 
-// unscoredWords names each of keys with the command that scores it, bounded.
-func unscoredWords(labID, run string, keys []TrialKey) string {
+// unscoredWords names each of keys, bounded.
+func unscoredWords(keys []TrialKey) string {
 	var out []string
 	for i, k := range keys {
 		if i == 3 {
 			out = append(out, fmt.Sprintf("and %d more", len(keys)-3))
 			break
 		}
-		out = append(out, termsafe.SanitizeLine(clip(k.String()))+" ("+ScoreByHand(labID, run, k)+")")
+		out = append(out, termsafe.SanitizeLine(clip(k.String())))
 	}
-	return strings.Join(out, "; ")
+	return strings.Join(out, ", ")
 }
 
 // capRemainder is what is left under rec's spending cap, counted from its

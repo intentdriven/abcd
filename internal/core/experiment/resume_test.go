@@ -648,6 +648,101 @@ func TestACopyThatCannotBeScoredUnattendedKeepsItsCloneAndIsNamed(t *testing.T) 
 	}
 }
 
+// finishedWithOneCopyUnscored is a run resumed to its end whose one launched
+// copy has then lost its trial, so that copy alone is left unscored. With
+// keepTrial false the kept trial its score would be read from is lost as well.
+func finishedWithOneCopyUnscored(t *testing.T, keepTrial bool) (Host, matrix.RunRecord, matrix.TrialKey) {
+	t.Helper()
+	h, rec := stoppedInTheCheck(t)
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Start(context.Background(), r.Plan.Digest, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	key := r.Unscored[0]
+	files, err := filepath.Glob(filepath.Join(labs(t, h.Home)[0], "state", "matrix", rec.RunID, "trials", key.Task, key.Cell, "*.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("the trial of %s is not on record: %v", key, err)
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct {
+			Key struct{ Repeat int } `json:"key"`
+		}
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m.Key.Repeat == key.Repeat {
+			if err := os.Remove(f); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, ok := trialsOf(t, h, rec.RunID)[key.String()]; ok {
+		t.Fatalf("the trial of %s is still on record", key)
+	}
+	if !keepTrial {
+		for name, m := range launchEnds(t, h, rec.RunID) {
+			if m["state"] != "launched" {
+				continue
+			}
+			delete(m, "trial")
+			raw, err := json.Marshal(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(name, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return h, rec, key
+}
+
+// A run whose only leftover is a copy a resume can score unattended is not
+// finished: the resume that scores it is not refused.
+func TestARunWhoseOnlyLeftoverIsAScorableCopyIsUnfinishedAndResumes(t *testing.T) {
+	h, rec, key := finishedWithOneCopyUnscored(t, true)
+	open, _, err := h.Unfinished(context.Background())
+	if err != nil || len(open) != 1 || open[0].Run != rec.RunID {
+		t.Fatalf("the unfinished runs are %+v (%v); want the run, its one copy unscored", open, err)
+	}
+	r, err := h.PrepareResume(context.Background(), rec.RunID)
+	if err != nil {
+		t.Fatalf("the resume of a run left with one scorable copy was refused: %v", err)
+	}
+	if len(r.Unscored) != 1 || r.Unscored[0] != key {
+		t.Fatalf("the resumption holds %v unscored; want %s", r.Unscored, key)
+	}
+	if _, res, err := r.Start(context.Background(), r.Plan.Digest, nil, nil); err != nil {
+		t.Fatal(err)
+	} else if len(res.Scored)+len(res.Unscored) != 1 || len(res.Again) != 0 {
+		t.Errorf("the resume scored %v, left %v and made %v again; want the one copy dealt with and none again", res.Scored, res.Unscored, res.Again)
+	}
+}
+
+// A run whose only leftover is a copy no resume can score is finished, and the
+// refusal says so in the matrix's words, naming the copy and no by-hand command
+// an experiment's lab refuses.
+func TestARunLeftOnlyWithAnUnscorableCopyIsFinishedAndTheRefusalNamesIt(t *testing.T) {
+	h, rec, key := finishedWithOneCopyUnscored(t, false)
+	_, err := h.PrepareResume(context.Background(), rec.RunID)
+	if !errors.Is(err, ErrNothingToResume) {
+		t.Fatalf("the resume ended with %v; want nothing to resume", err)
+	}
+	if !strings.Contains(err.Error(), key.String()) || !strings.Contains(err.Error(), "no resume can score") {
+		t.Errorf("the refusal %q does not name the unscored copy %s and say no resume can score it", err, key)
+	}
+	if strings.Contains(err.Error(), "lab matrix copy") {
+		t.Errorf("the refusal %q names the by-hand command an experiment's lab refuses", err)
+	}
+}
+
 // spentOf is what run's spending records count against its cap: each try's last
 // word, spent where it says so and held where it does not.
 func spentOf(t *testing.T, h Host, run string) float64 {
