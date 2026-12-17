@@ -416,6 +416,67 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a brace group closed after an inner group, printing into a file", "{ printf 'x $(y)\\n'; { echo b; } } > out.txt", heldBody},
 		{"a brace group opened before an inner group, printing into a file", "{ { echo b; }; printf 'x $(y)\\n'; } > out.txt", heldBody},
 		{"brace groups opened and closed together, printing into a file", "{ { printf 'x $(y)\\n'; } } > out.txt", heldBody},
+		// A bare `{` in a `${…}` is nesting to zsh outside double quotes and
+		// a character to bash, and to zsh in double quotes, which close the
+		// expansion at the first `}`: a delete after that close runs in every
+		// shell that closes there (round 10).
+		{"an open brace in a quoted default, then a delete on the next line",
+			"echo \"${x:-{}\"\nrm -rf \"$D\"", heldUnreadable},
+		{"an open brace in a quoted default, then a delete and a quoted closing brace",
+			`echo "${x:-{}"; rm -rf "$D"; echo "}"`, heldUnreadable},
+		{"an open brace in a default, then a delete and a closing brace",
+			`echo ${x:-{}; rm -rf "$D"; echo }`, heldUnreadable},
+		{"an open brace and a blank in a default, then a delete on the next line",
+			"echo ${x:-{ }\nrm -rf \"$D\"\n: }", heldUnreadable},
+		{"an open brace in an assigned default, then a delete on the next line",
+			"payload=\"${1:-{}\"\nrm -rf \"$D\"\necho \"{\\\"a\\\": 1}\"", heldUnreadable},
+		{"an open brace in an alternative word, then a delete",
+			`x=1; echo "${x:+{a}"; rm -rf "$D"; echo "}"`, heldUnreadable},
+		{"an open brace in a brace command substitution in double quotes, then a delete",
+			"echo \"${ { }\"\nrm -rf \"$D\"\n: \"}\"", heldUnreadable},
+		// An array key after a brace word in the array (round 10).
+		{"a single-quoted substitution in an array key after a brace word", `a=( { [' $(rm -rf "$D") ']=1 )`, heldUnreadable},
+		{"a single-quoted substitution in a declared array key after a brace word", `declare -a a=( { ['$(rm -rf "$D")']=1 )`, heldUnreadable},
+		// A nested expansion holding a backslash in a double-quoted span of a
+		// subscript, an offset or a key, or in arithmetic (round 10).
+		{"a backslash in a nested expansion in a quoted assignment subscript",
+			`x=(1 2); a["${b:-x[\$(rm -rf "$D")]}"]=1`, heldUnreadable},
+		{"a backslash in a nested expansion in a quoted subscript",
+			`x=(1 2); a=(x y); echo ${a["${b:-x[\$(rm -rf "$D")]}"]}`, heldUnreadable},
+		{"a backslash in a nested expansion in a quoted offset",
+			`x=(1 2); s=abcdef; echo ${s:"${b:-x[\$(rm -rf "$D")]}"}`, heldUnreadable},
+		{"a backslash in a nested expansion in arithmetic",
+			`x=(1 2); echo $(( ${b:-x[\$(rm -rf "$D")]} ))`, heldUnreadable},
+		{"a backslash in a nested expansion in a quoted operand in arithmetic",
+			`x=(1 2); echo $(( "${b:-x[\$(rm -rf "$D")]}" ))`, heldUnreadable},
+		{"a backslash in a nested expansion in a quoted array key",
+			`x=(1 2); a=(["${b:-x[\$(rm -rf "$D")]}"]=1)`, heldUnreadable},
+		// zsh's prefixes before a special parameter, and a continuation inside
+		// the name or after the prefix (round 10).
+		{"an apostrophe in a subscript of a length-prefixed at", `set -- x y; echo $#@[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a split-prefixed at", `set -- x y; echo $=@[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a join-prefixed at", `set -- x y; echo $^@[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a glob-prefixed star", `set -- x y; echo $~*[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a length-prefixed question mark", `echo $#?[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a split-prefixed question mark", `echo $=?[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"a double quote in a subscript of a split-prefixed at in double quotes",
+			`set -- x y; echo "$=@["' $(rm -rf "$D") '"]"`, heldUnreadable},
+		{"an apostrophe in a subscript after a continuation inside the name",
+			"ab=(x y); echo $a\\\nb[' $(rm -rf \"$D\") ']", heldUnreadable},
+		{"an apostrophe in a subscript after a continuation after the prefix",
+			"a=(x y); echo $=\\\na[' $(rm -rf \"$D\") ']", heldUnreadable},
+		// zsh parses the text of the e flag and the first argument of the l,
+		// r and I flags again, where an apostrophe quotes nothing (round 10).
+		{"an apostrophe in the l flag's argument", `x=abc; echo ${(l.' $(rm -rf "$D") '.)x}`, heldUnreadable},
+		{"an apostrophe after a sign in the l flag's argument", `x=abc; echo ${(l:-' $(rm -rf "$D") ':)x}`, heldUnreadable},
+		{"an apostrophe in the r flag's argument", `x=abc; echo ${(r.' $(rm -rf "$D") '.)x}`, heldUnreadable},
+		{"an apostrophe in the I flag's argument", `x=abc; echo ${(I.' $(rm -rf "$D") '.)x}`, heldUnreadable},
+		{"a single-quoted substitution under the e flag", `echo ${(e):-'$(rm -rf "$D")'}`, heldUnreadable},
+		// A process substitution in an expansion's word or subscript, which
+		// bash runs (round 10).
+		{"a delete in a process substitution in a default", `echo ${b:-<(rm -rf "$D")}`, heldDelete},
+		{"a delete in an output process substitution in a default", `echo ${b:->(rm -rf "$D")}`, heldDelete},
+		{"a delete in a process substitution in a subscript", `a=(x y); echo ${a[<(rm -rf "$D")]}`, heldDelete},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -568,6 +629,18 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo "$dir["`,
 		`echo ${(ps:\t:)x} ${(pj:\0:)arr} ${(j:\t:)a} ${(ps:\n:)"$(cat f)"}`,
 		`echo ${PWD:gs/\//_/} ${arr:#*\.go} ${a[1]:-[x]}`,
+		// Round 16: a balanced brace in a default, a backslash before inert
+		// punctuation in a nested expansion in a subscript, an ampersand in
+		// a quoted key, the l and r flags' plain widths, and a brace word in
+		// an array.
+		`echo "${JSON:-{}}" ${x:-{}} "${x:-{a}}"`,
+		`data="${DATA:-{\"a\": 1}}"`,
+		`echo ${m[${k//\//_}]} ${m[${f%\.go}]} ${m[${k:-\ x}]}`,
+		`m["${f%.*}"]=1; m["${f//\//_}"]=1`,
+		`m=( ["key:1"]=a ["http://x?y=1&z"]=b ); echo "${m["http://x?y=1&z"]}"`,
+		`echo ${(l:10::0:)n} ${(r:20:: :)x} ${(l:2:)x} ${(I:2:)x}`,
+		`a=( {1..3} ); b=( x y ); c=( { } )`,
+		`echo $(( ${#arr[@]} - 1 )) $(( ${x:-0} + 1 ))`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
