@@ -1552,8 +1552,9 @@ reviews are the only gate on what it says.
   sections (a scope condition not yet stamped passes, since the plan stamps
   it), is one the plan takes (a kebab-case slug, no `spec_id` set), carries
   `pursued:` as its last ground no run's pick wrote, states its `origin` and
-  `production_mode`, is not held and names no unsettled blocker; the peers
-  check is the build's. A draft short of any is refused, writing nothing. An
+  `production_mode`, is not held, names no unsettled blocker and cites no
+  decision the person's review kept as in force (`kept_decisions`, the
+  build's row); the peers check is the build's. A draft short of any is refused, writing nothing. An
   intent already planned has nothing to plan, so the build runs as without
   the flag.
 - **The lane** takes two stages instead of five. `plan-review` hands the

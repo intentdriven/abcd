@@ -464,6 +464,8 @@ other work), and writes nothing:
   present and in the vocabulary. The row checks that they are stated and
   known, not that they are true.
 - `hold`, `blocked` and `peers` — as above.
+- `kept_decisions` — as above, read on the draft alone, since a draft has no
+  spec.
 
 These rows show that the record is complete. For a draft an agent wrote end to
 end, its grounds and provenance included, the two reviews below are the only
