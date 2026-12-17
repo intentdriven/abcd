@@ -58,17 +58,10 @@ func decideRaiserProbes(t *testing.T) []raiserProbe {
 		[]byte("---\nid: "+reviewed+"\nslug: a-reviewed-decision\ndate: 2026-12-04\nreviewed_by: \"Someone\"\nreviewed_at: 2026-12-04T09:00:00Z\n---\n2026-12-04 — A reviewed decision\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// accept stamps the git author's name, so each of its probes but the
-	// nameless one runs under a name of its own.
+	// The probes run under a name of their own, as a commit of the change would.
 	named := func(t *testing.T) {
 		t.Chdir(tiered)
 		t.Setenv("GIT_AUTHOR_NAME", "Ada Example")
-	}
-	nameless := func(t *testing.T) {
-		t.Chdir(tiered)
-		t.Setenv("GIT_AUTHOR_NAME", "")
-		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-		t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "absent-gitconfig"))
 	}
 	return []raiserProbe{
 		probe("decide/outside-checkout", "decide", "we keep the parser as it stands").from(outside),
@@ -84,7 +77,6 @@ func decideRaiserProbes(t *testing.T) []raiserProbe {
 		probe("decide/unknown-adr", "decide", "accept", "dcn-2601010101010101").apart(named),
 		probe("decide/not-proposed", "decide", "accept", "adr-58").apart(named),
 		probe("decide/malformed-adr", "decide", "accept", "adr-56").apart(named),
-		probe("decide/no-acceptor", "decide", "accept", "adr-57").apart(nameless),
 		probe("usage/missing-argument", "decide", "accept").from(inDir(tiered)),
 		probe("decide/unknown-decision", "decide", "--reviewed", "dcn-x").from(inDir(tiered)),
 		probe("decide/person-only", "decide", "--reviewed", reviewed).from(inDir(tiered)),

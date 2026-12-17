@@ -274,12 +274,12 @@ After the mint:
   "${CLAUDE_PLUGIN_ROOT}/abcd" decide accept <adr-id> --json
   ```
 
-  It sets `status: accepted` and stamps `accepted_by` (the checkout's git author
-  name) and `accepted_at` (the instant, UTC) beneath it, touching nothing else.
+  It sets `status: accepted` and stamps `accepted_by` (the fixed words
+  `the person`, never a name or login) and `accepted_at` (the instant, UTC) beneath it, touching nothing else.
   Show those three values from the JSON. Both id vintages resolve. It refuses at
   exit 2, writing nothing, when the record is not `proposed` (an accepted record
   is never accepted twice, so its stamp is never overwritten), when the id names
-  no record, and when git has no author name to stamp: relay the diagnostic and
+  no record: relay the diagnostic and
   its code. An agent may run it as well as a person: the commit that lands the
   acceptance carries the agent's `Assisted-by:` trailer, and that trailer is the
   disclosure, so the guard does not hold it back. Run it once the decision is in

@@ -540,4 +540,21 @@ func TestDecideReviewedIsAPersonsAct(t *testing.T) {
 			t.Errorf("the mark was not written with the fixed words and the instant (%v):\n%s", err, raw)
 		}
 	})
+
+	t.Run("at a terminal with no git author name", func(t *testing.T) {
+		root := gapRepo(t)
+		d := decideJSON(t, "Keep the reader strict")
+		t.Setenv("GIT_AUTHOR_NAME", "")
+		t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+		t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "absent-gitconfig"))
+		atPersonsTerminal(t, true, true)
+		code, out, errOut := reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID, "--json")
+		if code != 0 {
+			t.Fatalf("exit %d, want 0 with no author name:\n%s%s", code, out, errOut)
+		}
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(d.Path)))
+		if err != nil || !strings.Contains(string(raw), "\nreviewed_by: \"the person\"\n") {
+			t.Errorf("the mark was not written with the fixed words (%v):\n%s", err, raw)
+		}
+	})
 }

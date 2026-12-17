@@ -179,8 +179,8 @@ func agentOrStageMarker() (name string, stage bool) {
 // marker is set. Third, standard input and standard output are both a terminal.
 // Fourth, the decision's line is printed, made inert as the listing prints it,
 // and the person types its id back. No flag supplies the answer, and --json
-// changes only the output's form. The mark records the fixed words the person
-// and the instant in UTC.
+// changes only the output's form. The mark records the fixed words the
+// person and the instant in UTC.
 //
 // keep answers the review keep rather than accept (iss-2612162232239900): the
 // same checks, in the same order, guard it, and the person types the id back

@@ -95,7 +95,8 @@
       "code": "decide/missing-shared-tier"
     },
     {
-      "code": "decide/no-acceptor"
+      "code": "decide/no-acceptor",
+      "retired": "v0.19.2"
     },
     {
       "code": "decide/not-proposed"

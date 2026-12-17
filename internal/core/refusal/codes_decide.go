@@ -71,12 +71,13 @@ func init() {
 		},
 		Entry{
 			Code:    DecideNoAcceptor,
-			Summary: "git has no author name here to stamp as the one accepting the decision",
-			Explanation: "decide accept stamps accepted_by with the checkout's git author name, the name\n" +
-				"a commit of the change would carry, and none is set, or it is blank or carries a\n" +
-				"control character. Set user.name and run it again. Nothing was written.",
+			Summary: "retired: decide accept no longer needs a git author name to stamp",
+			Explanation: "Once raised when git had no author name to stamp as the one accepting the\n" +
+				"decision. decide accept now records the fixed words the person, so nothing\n" +
+				"raises this code any more; it is kept so explain still answers.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd decide accept"},
+			Retired:  "v0.19.2",
 		},
 		Entry{
 			Code:    DecideMalformedADR,

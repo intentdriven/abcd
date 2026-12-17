@@ -41,14 +41,14 @@ func TestAcceptStampsAProposedRecordAndRefusesASecondAccept(t *testing.T) {
 	at := time.Date(2026, 10, 7, 21, 30, 5, 0, time.UTC)
 	setClock(t, at)
 
-	a, err := Accept(root, d.ID, "Ada Example")
+	a, err := Accept(root, d.ID)
 	if err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
 	if a.ID != d.ID || a.Path != d.Path {
 		t.Errorf("acceptance names %s at %s, want %s at %s", a.ID, a.Path, d.ID, d.Path)
 	}
-	if a.AcceptedBy != "Ada Example" || a.AcceptedAt != "2026-10-07T21:30:05Z" {
+	if a.AcceptedBy != AcceptedByWords || a.AcceptedAt != "2026-10-07T21:30:05Z" {
 		t.Errorf("acceptance stamp = %q at %q", a.AcceptedBy, a.AcceptedAt)
 	}
 
@@ -56,8 +56,8 @@ func TestAcceptStampsAProposedRecordAndRefusesASecondAccept(t *testing.T) {
 	if got := fields["status"].Value; got != "accepted" {
 		t.Errorf("status = %q, want accepted\n%s", got, text)
 	}
-	if got, ok := frontmatter.ScalarString(fields["accepted_by"].Value); !ok || got != "Ada Example" {
-		t.Errorf("accepted_by = %q, want \"Ada Example\"\n%s", fields["accepted_by"].Value, text)
+	if got, ok := frontmatter.ScalarString(fields["accepted_by"].Value); !ok || got != "the person" {
+		t.Errorf("accepted_by = %q, want \"the person\"\n%s", fields["accepted_by"].Value, text)
 	}
 	if got := fields["accepted_at"].Value; got != "2026-10-07T21:30:05Z" {
 		t.Errorf("accepted_at = %q, want 2026-10-07T21:30:05Z\n%s", got, text)
@@ -70,7 +70,7 @@ func TestAcceptStampsAProposedRecordAndRefusesASecondAccept(t *testing.T) {
 	// A second accept is refused, names the status it found, and writes nothing.
 	before := text
 	setClock(t, at.Add(time.Hour))
-	_, err = Accept(root, d.ID, "Someone Else")
+	_, err = Accept(root, d.ID)
 	if err == nil {
 		t.Fatal("a second accept succeeded; an accepted record must be refused")
 	}
@@ -84,7 +84,7 @@ func TestAcceptStampsAProposedRecordAndRefusesASecondAccept(t *testing.T) {
 
 // TestAcceptRefusesWhatIsNotAProposedRecord covers the refusals a caller meets
 // before anything is written: a record in any other status, an id naming no
-// record, a malformed id, and no one to stamp.
+// record, a malformed id.
 func TestAcceptRefusesWhatIsNotAProposedRecord(t *testing.T) {
 	root := t.TempDir()
 	seedOrdinals(t, root) // adr-57 and adr-58, both accepted
@@ -96,25 +96,23 @@ func TestAcceptRefusesWhatIsNotAProposedRecord(t *testing.T) {
 	}
 
 	cases := []struct {
-		name, id, by string
-		want         error
+		name, id string
+		want     error
 	}{
-		{"accepted ordinal", "adr-58", "Ada Example", ErrNotProposed},
-		{"superseded ordinal", "adr-42", "Ada Example", ErrNotProposed},
-		{"absent", "adr-2601010000000001", "Ada Example", ErrNotFound},
-		{"malformed", "itd-5", "Ada Example", ErrMalformedID},
-		{"nobody", d.ID, "   ", ErrNoAcceptor},
-		{"control character", d.ID, "Ada\nstatus: deprecated", ErrNoAcceptor},
+		{"accepted ordinal", "adr-58", ErrNotProposed},
+		{"superseded ordinal", "adr-42", ErrNotProposed},
+		{"absent", "adr-2601010000000001", ErrNotFound},
+		{"malformed", "itd-5", ErrMalformedID},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := Accept(root, c.id, c.by)
+			_, err := Accept(root, c.id)
 			if !errors.Is(err, c.want) {
-				t.Fatalf("Accept(%s, %q) = %v, want %v", c.id, c.by, err, c.want)
+				t.Fatalf("Accept(%s) = %v, want %v", c.id, err, c.want)
 			}
 		})
 	}
-	// The proposal the last two cases named is still proposed and unstamped.
+	// The proposal is still proposed and unstamped.
 	fields, text := readHead(t, root, d.Path)
 	if fields["status"].Value != "proposed" {
 		t.Errorf("a refused accept changed the status:\n%s", text)
@@ -132,7 +130,7 @@ func TestAcceptAdmitsAnOrdinalProposal(t *testing.T) {
 	writeFile(t, root, ADRsRelDir+"/0007-a-hand-numbered-proposal.md",
 		"---\nid: adr-7\nslug: a-hand-numbered-proposal\nstatus: proposed\ndate: 2026-01-01\n---\n\n# ADR-7: A hand-numbered proposal\n")
 	setClock(t, time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC))
-	if _, err := Accept(root, "ADR-0007", "Ada Example"); err != nil {
+	if _, err := Accept(root, "ADR-0007"); err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
 	fields, text := readHead(t, root, ADRsRelDir+"/0007-a-hand-numbered-proposal.md")
@@ -152,7 +150,7 @@ func acceptOne(t *testing.T, eol string, head ...string) (before, after string, 
 	writeFile(t, root, rel, strings.Join(lines, eol))
 	_, before = readHead(t, root, rel)
 	setClock(t, time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC))
-	_, err = Accept(root, "adr-7", "Ada Example")
+	_, err = Accept(root, "adr-7")
 	_, after = readHead(t, root, rel)
 	return before, after, err
 }

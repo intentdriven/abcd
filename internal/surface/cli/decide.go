@@ -32,7 +32,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/decide"
 	"github.com/intentdriven/abcd/internal/core/decisions"
-	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -169,9 +168,9 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 }
 
 // newDecideAcceptCommand builds `decide accept <adr-id>`: the proposed →
-// accepted move, stamped with who accepted the decision and when. The acceptor
-// is the git author identity of the checkout — the name a commit of the change
-// would carry — so the stamp and the commit that lands it name one person. An
+// accepted move, stamped with the fixed words the person and the instant: never
+// a git author name or login, since the commit that lands it already names its
+// author. An
 // agent may run it too: the commit's Assisted-by trailer is the disclosure, so
 // the guard does not hold it as the person's own act (the product thinker's
 // ruling of 2026-10-09, dcn-2610090000000001). Exit 0 when the record was
@@ -181,7 +180,7 @@ func newDecideAcceptCommand(asJSON *bool) *cobra.Command {
 	return &cobra.Command{
 		Use: "accept <adr-id>",
 		Long: "Accept a proposed architecture decision record: set `status: accepted` and stamp\n" +
-			"`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)\n" +
+			"`accepted_by` (the fixed words the person, never a git name or login) and `accepted_at` (the instant, UTC)\n" +
 			"beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.\n\n" +
 			"Only a proposed record is accepted. A record that is already accepted, superseded or\n" +
 			"deprecated is refused, so the stamp that says who accepted a decision is never\n" +
@@ -201,14 +200,7 @@ func newDecideAcceptCommand(asJSON *bool) *cobra.Command {
 			if err := refuseSharedMainCheckout(cmd, "abcd decide accept", repoRoot); err != nil {
 				return err
 			}
-			who, err := identity.EffectiveIdentity(repoRoot)
-			if err != nil {
-				return exitWith(1, refusal.None, "decide accept: reading the git author identity: "+scrubPaths(err)+" (nothing written)")
-			}
-			if strings.TrimSpace(who.Name) == "" {
-				return refused(2, refusal.DecideNoAcceptor, "decide accept: git has no author name here, so there is no one to record as accepting the decision; set user.name and run it again (nothing written)")
-			}
-			a, err := decide.Accept(repoRoot, args[0], who.Name)
+			a, err := decide.Accept(repoRoot, args[0])
 			if err != nil {
 				code := acceptRefusalCode(err)
 				exit := 2
@@ -232,8 +224,6 @@ func acceptRefusalCode(err error) refusal.Code {
 		return refusal.DecideUnknownADR
 	case errors.Is(err, decide.ErrNotProposed):
 		return refusal.DecideNotProposed
-	case errors.Is(err, decide.ErrNoAcceptor):
-		return refusal.DecideNoAcceptor
 	case errors.Is(err, decide.ErrMalformedRecord):
 		return refusal.DecideMalformedADR
 	}

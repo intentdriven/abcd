@@ -439,14 +439,16 @@ const ReviewedByWords = "the person"
 
 // Review stamps the decision id names reviewed by the person (the fixed
 // ReviewedByWords, never a git author name or a forge login) at at, with the
-// person's answer, before its frontmatter closes, and returns the record as read back.
+// person's answer, before its frontmatter closes, and returns the record as
+// read back.
 // VerdictAccepted puts the decision in force, VerdictKept withdraws it so the
 // earlier rule stands; the verdict is written as the mark's third line,
 // `verdict: <answer>`. shown is the line the person was shown: the mark is
 // bound to it, and a record whose line is no longer shown is refused
 // (ErrUnknownDecision). It refuses a record already marked
 // (ErrAlreadyReviewed), so a mark is never overwritten, an unknown id
-// (ErrUnknownDecision) and a verdict outside the closed set (ErrInvalidField); nothing is written on any refusal.
+// (ErrUnknownDecision) and a verdict outside the closed set (ErrInvalidField);
+// nothing is written on any refusal.
 //
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this.

@@ -1644,7 +1644,7 @@ Accept a proposed ADR, stamping who accepted it and when: Writes its status and 
 **Usage:** `abcd decide accept <adr-id>`
 
 Accept a proposed architecture decision record: set `status: accepted` and stamp
-`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)
+`accepted_by` (the fixed words the person, never a git name or login) and `accepted_at` (the instant, UTC)
 beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.
 
 Only a proposed record is accepted. A record that is already accepted, superseded or
