@@ -245,9 +245,10 @@ exit **3** in a main checkout two or more live sessions started in, or one an
 agent's session runs it in.
 
 An agent may run it as well as a person (the product thinker's ruling of
-2026-10-09, dcn-2610090000000001). The stamp names the checkout's git author,
-the person the change is committed as, and the commit that lands the acceptance
-carries the agent's `Assisted-by:` trailer, which is the disclosure; so the
+2026-10-09, dcn-2610090000000001). The stamp is the fixed words
+`the person`, whoever ran the verb; the commit that lands the acceptance names
+its own author and carries the agent's `Assisted-by:` trailer, which is the
+disclosure; so the
 guard does not hold the verb back as one of the person's own acts, the way it
 holds the flip of a sources-ledger line.
 
