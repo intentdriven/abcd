@@ -10,7 +10,6 @@ const (
 	ExperimentNoCheck          Code = "experiment/no-check"
 	ExperimentNotStarted       Code = "experiment/not-started"
 	ExperimentUnknownRun       Code = "experiment/unknown-run"
-	ExperimentRunHeld          Code = "experiment/run-held"
 )
 
 func init() {
@@ -59,9 +58,12 @@ func init() {
 				"and the experiment still could not be started from it. The message names the\n" +
 				"reason, such as an experiment.check that is set and cannot run, a machine with\n" +
 				"no model set up, or a plan that changed between the last screen and the yes.\n" +
-				"Nothing was started, and the lab made for it is cleared away.",
+				"Nothing was started, and the lab made for it is cleared away. A return to a run\n" +
+				"raises it too: when the run is finished, when several are unfinished, when the\n" +
+				"plan rebuilt from the run is no longer the one first approved (the message\n" +
+				"names what changed), and when a process group the run recorded may still live.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment"},
+			RaisedBy: []string{"abcd experiment", "abcd experiment resume"},
 		},
 		Entry{
 			Code:    ExperimentUnknownRun,
@@ -71,16 +73,6 @@ func init() {
 				"none. A lab that could not be read is counted in the message.",
 			Next:     "abcd lab --list",
 			RaisedBy: []string{"abcd experiment report", "abcd experiment resume"},
-		},
-		Entry{
-			Code:    ExperimentRunHeld,
-			Summary: "another resume, or a launch, holds the run, so it is not resumed beside it",
-			Explanation: "A run is gone on with by one command at a time: a second resume of it, or a\n" +
-				"resume while a launch of the run is at work, is refused, exit 3, and nothing is\n" +
-				"made. Wait for the one that holds it to end, or stop it, and run the command\n" +
-				"again.",
-			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment resume"},
 		},
 	)
 }

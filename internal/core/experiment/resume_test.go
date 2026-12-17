@@ -330,7 +330,7 @@ func TestAPlanChangedSinceTheApprovalIsRefusedNamingWhatChanged(t *testing.T) {
 				return strings.ReplaceAll(d, "openrouter/vendor/other", "openrouter/vendor/model")
 			})
 		}},
-		"a check": {names: "the check", change: func(t *testing.T, h Host, run string) {
+		"a check": {names: "declaration's check", change: func(t *testing.T, h Host, run string) {
 			rewriteDeclaration(t, h, run, func(d string) string { return strings.Replace(d, `"test -f made.txt"`, `"test -d made.txt"`, 1) })
 		}},
 		"a cap": {names: "the spending cap", change: func(t *testing.T, h Host, _ string) {

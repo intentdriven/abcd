@@ -243,12 +243,9 @@ func resumeExperiment(cmd *cobra.Command, root, run string) error {
 // resume reads the run and asks for the yes.
 func (x *experimentScreens) resume(run string) error {
 	x.resuming = &resumeView{run: run}
-	var r experiment.Resuming
-	err := x.wait(expResume, func() ([]string, error) {
-		var err error
-		r, err = x.host.PrepareResume(x.ctx, run)
-		return r.Notes, err
-	})
+	// The run is read before a screen is drawn: a refusal (no run, several, a
+	// plan that changed) is said at once, with nothing on the screen to erase.
+	r, err := x.host.PrepareResume(x.ctx, run)
 	if x.ctx.Err() != nil || errors.Is(err, ask.ErrInterrupted) {
 		return exitWith(ask.ExitInterrupted, refusal.None, "abcd experiment resume: interrupted; nothing was started")
 	}
@@ -298,13 +295,13 @@ func (x *experimentScreens) refusedResume(err error) error {
 		var b strings.Builder
 		b.WriteString(msg)
 		for _, r := range several.Runs {
-			fmt.Fprintf(&b, "\n  %s  %d of %d tries done", termsafe.Sanitize(r.Run), r.Done, r.Planned)
+			b.WriteString("\n  " + wholeField(summaryFrame(x.cmd.ErrOrStderr(), false), r.Run) + fmt.Sprintf("  %d of %d tries done", r.Done, r.Planned))
 		}
 		return refused(2, refusal.ExperimentNotStarted, b.String()+"\nrun abcd experiment resume with one of these ids"+experimentNothing)
 	case errors.Is(err, experiment.ErrNoRun):
 		return refused(2, refusal.ExperimentUnknownRun, msg+experimentNothing)
 	case errors.Is(err, matrix.ErrLaunchHeld):
-		return refused(3, refusal.ExperimentRunHeld, msg+experimentNothing)
+		return matrixHeld(verb, err)
 	case errors.Is(err, experiment.ErrNothingToResume), errors.Is(err, matrix.ErrPlanChanged), errors.Is(err, matrix.ErrNotApproved),
 		errors.Is(err, matrix.ErrGroupsLive):
 		return refused(2, refusal.ExperimentNotStarted, msg+experimentNothing)
