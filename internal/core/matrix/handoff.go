@@ -51,6 +51,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -204,7 +205,27 @@ type Launcher struct {
 // builder cell, repeats one to the pilot. A clone that cannot be made, or a
 // hand-off that cannot be written, is the run's error; a cell its clone's
 // scan refuses is recorded refused and the run goes on.
+// handingOff is called by Start once it is at work on a run's copies, with the
+// run's id; a test replaces it to look at the run in that window.
+var handingOff = func(run string) {}
+
 func (l *Launcher) Start(_ Plan, rec RunRecord) error {
+	// The run's launch lock is held while its copies are made and filled, so a
+	// resume typed beside the start is refused (ErrLaunchHeld) and cannot remove
+	// a clone the start is still filling; a start killed outright gives it back.
+	store := handoffStore(l.Home, rec.RootSHA)
+	if err := runFolder(store, rec.RunID); err != nil {
+		return err
+	}
+	err := fsutil.WithFileLock(launchLockPath(store, rec.RunID), 0, func() error { return l.handOffAll(rec) })
+	if errors.Is(err, fsutil.ErrLockContention) {
+		return fmt.Errorf("%w: the run %s is held by a launch or a resume, so its copies are not handed off beside it", ErrLaunchHeld, rec.RunID)
+	}
+	return err
+}
+
+// handOffAll is Start's work, run while it holds the run's launch lock.
+func (l *Launcher) handOffAll(rec RunRecord) error {
 	proc, err := lab.OpenProcedure(l.RepoRoot, rec.Lab)
 	if err != nil {
 		return err
@@ -214,6 +235,7 @@ func (l *Launcher) Start(_ Plan, rec RunRecord) error {
 	if err != nil {
 		return err
 	}
+	handingOff(rec.RunID)
 	store := cloneStore(l.Home, rec.RootSHA)
 	placed, err := l.placeHidden(rec, d, store)
 	if err != nil {
