@@ -67,9 +67,11 @@ group of its own and misses the wall-clock time is refused by name, never taken 
 another program's. A refusal after the `y` reads, packs and writes nothing. A try that
 finished is kept as it is. A try whose model finished and was paid for and whose
 check did not reach an outcome is never made again: the resume scores it where that
-can run unattended, and otherwise keeps its clone, counts it as present and unscored,
-and names it on the plan and the end screen with `abcd lab matrix copy <lab> <run>
-<task>/<cell>/<repeat> --receipt <file>`, which scores it by hand. A try that was cut
+can run unattended, and a run with such a copy still unscored is unfinished, so
+`abcd experiment resume <run>` is how it is scored (the by-hand `abcd lab matrix copy`
+refuses a lab an experiment minted). Otherwise it keeps the clone, counts the try as
+present and unscored, and names it on the plan, the end screen and the refusal of a
+finished run. A try that was cut
 short is made again in a fresh copy and marked as made again, and what it already
 spent still counts against the cap.
 A second resume, or one beside a running launch, is refused with exit 3. It ends on

@@ -197,9 +197,11 @@ refusal after the `y` reads nothing, packs nothing and writes nothing: a group t
 lives is named, exit 2, and a run held by another resume or launch is exit 3. A try
 that finished is kept and never made again, and so is a try whose model finished and
 was paid for and whose check did not reach an outcome: it is scored under the run's
-lock the way a copy is handed back where that can run unattended, and where it cannot
-its clone is kept, the try is counted as present and unscored, and it is named on the
-plan and the end screen with the command that scores it by hand. A try that was cut
+lock the way a copy is handed back where that can run unattended, and a run counts as
+unfinished while any such copy is unscored, so the resume is the way to score it (the
+by-hand hand-back refuses a lab an experiment minted). Where it cannot be scored
+unattended its clone is kept, the try is counted as present and unscored, and it is
+named on the plan, the end screen and the refusal of a finished run. A try that was cut
 short is made again in a fresh copy of its own and marked as made again in its record,
 and what it spent before still counts against the cap; a clone a killed abcd left for
 that copy is made again too. A copy packed away before the stop stays packed. Two
