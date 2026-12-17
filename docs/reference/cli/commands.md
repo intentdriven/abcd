@@ -2837,6 +2837,12 @@ not a terminal, and outside a git checkout; and for a run that is finished, one
 this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and
 keeps the ones that finished, exit 130, and names this command again.
 
+**Example:**
+
+```
+abcd experiment resume mx-260901000000-0a1b
+```
+
 ### `abcd explain`
 
 Print how to call one command, an input's shape, or what a refusal code means: Writes nothing; refuses a command path or a code the binary does not have.

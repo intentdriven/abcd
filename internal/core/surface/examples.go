@@ -190,6 +190,7 @@ var examples = map[string]string{
 
 	"abcd experiment":        "abcd experiment",
 	"abcd experiment report": "abcd experiment report mx-260901000000-0a1b",
+	"abcd experiment resume": "abcd experiment resume mx-260901000000-0a1b",
 
 	"abcd lab":               "abcd lab",
 	"abcd lab harvest":       "abcd lab harvest lab-260901000000-0123abc",
