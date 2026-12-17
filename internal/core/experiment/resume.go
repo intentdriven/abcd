@@ -237,13 +237,24 @@ func estimateLeft(r matrix.Resumption) Estimate {
 // recorded is called once, when every group the run recorded is proved gone and
 // each cut-short try is made again, before any copy runs; reading as Prepared.Start takes it. The error is
 // matrix.ErrGroupsLive where a process group the run recorded still lives, and
-// matrix.ErrLaunchHeld where another launch or resume holds the run.
+// matrix.ErrLaunchHeld where another launch or resume holds the run; a refusal
+// before the run began returns the zero record, so a caller reads nothing of the
+// run and packs nothing.
 func (p Resuming) Start(ctx context.Context, approve string, recorded func(matrix.RunRecord), reading func()) (matrix.RunRecord, matrix.LaunchResult, error) {
-	var began func()
-	if recorded != nil {
-		began = func() { recorded(p.r.Rec) }
+	started := false
+	began := func() {
+		started = true
+		if recorded != nil {
+			recorded(p.r.Rec)
+		}
 	}
 	res, err := p.r.Resume(ctx, approve, began, reading)
+	if err != nil && !started {
+		// Refused after the yes and before any copy was made again: the run was
+		// recorded long before, and nothing of this call began, so the caller
+		// reads a refusal, reads no findings and packs nothing.
+		return matrix.RunRecord{}, res, err
+	}
 	return p.r.Rec, res, err
 }
 

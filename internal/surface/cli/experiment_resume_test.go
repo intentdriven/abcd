@@ -1,9 +1,14 @@
 package cli
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -230,5 +235,104 @@ func TestAFinishedRunSaysSoAtTheResumeCommand(t *testing.T) {
 	}
 	if got := builderStarts(t, w); got != before {
 		t.Errorf("the refused resume started %d tries", got-before)
+	}
+}
+
+// snapshotNames is the path of every file and folder under dir, with its size,
+// to compare what a command wrote.
+func snapshotNames(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		out = append(out, fmt.Sprintf("%s %d", p, info.Size()))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// A resume refused after the y because a process group the run recorded still
+// lives is refused by name, exit 2, with nothing read, packed or written and no
+// try started: the person is not told the run is "recorded and none of it was
+// launched".
+func TestAResumeRefusedAfterTheYByALiveGroupNamesItAndWritesNothing(t *testing.T) {
+	w := newExperimentWorld(t)
+	run := stopped(t, w)
+	_, runs := w.labs(t)
+	// A process this test starts, in a group of its own, is the leader the run
+	// is made to have recorded; the test ends it by the handle it holds.
+	started := time.Now().UTC().Add(-time.Second)
+	live := exec.Command("sleep", "120")
+	live.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := live.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = live.Process.Kill(); _ = live.Wait() })
+	leader := live.Process.Pid
+	record := fmt.Sprintf(`{"schema_version":1,"run":%q,"leader":%d,"started_at":%q}`, run, leader, started.Format(time.RFC3339Nano))
+	dir := filepath.Join(runs[0], "groups", "copies", "a")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "0123456789abcdef.began.json"), []byte(record), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	labs, _ := w.labs(t)
+	before, tries := snapshotNames(t, labs[0]), builderStarts(t, w)
+
+	r := w.startArgs(t, underAShell, []string{"experiment", "resume"}, 80, 40)
+	r.asks("Resume the experiment?")
+	r.presses("y")
+	r.exitsWith(2)
+	out := r.pty.Output()
+	if !strings.Contains(out, "experiment/not-started") || !strings.Contains(out, fmt.Sprintf("process %d", leader)) || strings.Contains(out, "none of it was launched") {
+		t.Errorf("the refusal does not name the live group, or says the run was recorded and not launched: %q", out)
+	}
+	if got := builderStarts(t, w); got != tries {
+		t.Errorf("the refused resume started %d tries", got-tries)
+	}
+	if after := snapshotNames(t, labs[0]); !slices.Equal(before, after) {
+		t.Errorf("the refused resume wrote to the lab:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+// Two resumes that both reach the y: the second finds the run held, and is
+// refused with exit 3, naming it, with nothing started.
+func TestASecondResumeThatPressesYBesideARunningOneIsRefusedWithExit3(t *testing.T) {
+	w := newExperimentWorld(t)
+	stopped(t, w)
+	tries := builderStarts(t, w)
+	first := w.startArgs(t, underAShell, []string{"experiment", "resume"}, 80, 40)
+	first.asks("Resume the experiment?")
+	second := w.startArgs(t, underAShell, []string{"experiment", "resume"}, 80, 40)
+	second.asks("Resume the experiment?")
+	// The first's try never ends, so it holds the run while the second answers.
+	w.holdAfter(t, 2)
+	if err := os.Remove(filepath.Join(w.bin, "pids")); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	first.presses("y")
+	pids := w.held(t, first)
+	second.presses("y")
+	second.exitsWith(3)
+	if out := second.pty.Output(); !strings.Contains(out, "holds it") {
+		t.Errorf("the refusal does not say the run is held: %q", out)
+	}
+	if got := builderStarts(t, w); got != tries+1 {
+		t.Errorf("%d tries were started beside the one held, want 1", got-tries)
+	}
+	first.pty.Type(t, typeCtrlC)
+	first.exitsWith(130)
+	for _, pid := range pids {
+		gone(t, pid)
 	}
 }
