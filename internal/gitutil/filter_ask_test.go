@@ -10,6 +10,7 @@ package gitutil_test
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -463,7 +464,7 @@ func TestTheOptionsThatStartAProgramAreReadAsGitTakesThem(t *testing.T) {
 
 // TestTheCheckIsGivenTheDirectoryEachGitRunsIn: the check
 // SetBeforeHookedGitAt sets is given, with the command's arguments, the
-// directory each runner was given for it: a hooked one (LocalGit, Net), a
+// directory git runs in, the runner's own with its links resolved: a hooked one (LocalGit, Net), a
 // bounded commit one (RunCommitCommandBounded), a working-tree one
 // (WorkingTreeCommand, WorkingTreeCommandContext), a networked limited one
 // (RunLimitedNetContext) and an isolated one that can start a filter (Run of
@@ -481,7 +482,10 @@ func TestTheCheckIsGivenTheDirectoryEachGitRunsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unset()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, run := range map[string]func() error{
 		"LocalGit": func() error { _, err := gitutil.LocalGit(dir, "commit", "-q", "-m", "x"); return err },
 		"Net":      func() error { _, err := gitutil.Net(dir, "fetch", "origin"); return err },

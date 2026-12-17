@@ -85,6 +85,24 @@ func OtherModel(writer, reviewer string) bool {
 	return w.version[:n] != r.version[:n]
 }
 
+// SameModel says a and b name one model, for a sentence that tells a person
+// one model did two jobs: they are the same name, or two known names of the
+// same family and the same, non-empty version, so a provider prefix or a date
+// stamp does not make two models. Unlike OtherModel it does not count a version
+// that is a prefix of the other's (`opus-5` and `opus-5-5`), or a name that
+// carries no version, or an unknown name, as the same model.
+func SameModel(a, b string) bool {
+	if a == b {
+		return true
+	}
+	x, ok := readModel(a)
+	if !ok {
+		return false
+	}
+	y, ok := readModel(b)
+	return ok && x.family == y.family && x.version != "" && x.version == y.version
+}
+
 // KnownModel reports whether s is a name OtherModel can compare: ASCII, with
 // no control character, no longer than maxComparedModel, and naming exactly
 // one model family of modelFamilies in its last segment after a slash or, where

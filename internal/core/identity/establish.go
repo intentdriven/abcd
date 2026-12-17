@@ -116,6 +116,10 @@ func WriteLocal(root string, id Effective) error {
 	if strings.TrimSpace(id.Name) == "" || strings.TrimSpace(id.Email) == "" {
 		return fmt.Errorf("a git identity needs both a name and an email")
 	}
+	root, err := gitutil.RefuseHeldLane(root, []string{"config"})
+	if err != nil {
+		return err
+	}
 	for _, kv := range [][2]string{{"user.name", id.Name}, {"user.email", id.Email}} {
 		cmd := exec.Command("git", "-C", root, "config", "--local", kv[0], kv[1])
 		cmd.Env = gitutil.ScrubbedEnv()
@@ -129,6 +133,10 @@ func WriteLocal(root string, id Effective) error {
 // gitConfigScope is gitConfig restricted to one config file scope (--global,
 // --local), with the same unset-is-empty reading.
 func gitConfigScope(root, scope, key string) (string, error) {
+	root, err := gitutil.RefuseHeldLane(root, []string{"config"})
+	if err != nil {
+		return "", err
+	}
 	cmd := exec.Command("git", "-C", root, "config", scope, "--get", key)
 	cmd.Env = gitutil.ScrubbedEnv()
 	out, err := cmd.Output()

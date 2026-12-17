@@ -1,0 +1,27 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       1 picked
+  «grey»├─ Reviewer   «blue»…
+  «grey»├─ Builders   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»Which model «bold yellow»reviews «bold»every try?
+  «grey»no reviewer can run here: the experiment runs without reviews
+    «grey»○ claude-fable-5      your subscription cannot be used yet
+    «grey»○ claude-opus-5-5     your subscription cannot be used yet
+    «grey»○ claude-sonnet-5-5   your subscription cannot be used yet
+    «grey»○ claude-haiku-4-5    your subscription cannot be used yet
+    «grey»○ Ornith-1.0-35B      only an Anthropic model can review
+    «grey»○ Inkling-2-Mini      only an Anthropic model can review
+    «grey»○ vendor/model        only an Anthropic model can review
+    «grey»○ vendor/other        only an Anthropic model can review
+
+  «grey»To have reviews, connect an Anthropic model with a key of its own
+  «grey»(abcd ahoy connect), then set runner.claude, matrix.cost_per_copy
+  «grey»and matrix.spend_cap in ~/.abcd.noindex/config.json.
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done

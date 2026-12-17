@@ -7,8 +7,9 @@ package matrix
 // to the rest. Only the experiment's own entries here take a declaration with
 // the block, in the lab it minted for itself, and every entry a person starts a
 // run through refuses both the block (planAt) and that lab
-// (lab.OpenProcedureAs): nothing in this package acts on the block yet, and a
-// person must not write, or launch, a limit that nothing keeps.
+// (lab.OpenProcedureAs). The launch keeps the limit and the levels (launch.go)
+// and records the metrics (load.go); a person must not write, or launch, what
+// nothing keeps.
 
 import (
 	"context"
@@ -22,24 +23,25 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // Metric is one reading of the machine an experiment may record.
-type Metric string
+type Metric = machineload.Metric
 
 // The metrics an experiment may record, in the order a person is shown them.
 const (
-	MetricGPUUse          Metric = "gpu_use"
-	MetricGPUMemory       Metric = "gpu_memory"
-	MetricServerMemory    Metric = "server_memory"
-	MetricFreeMemory      Metric = "free_memory"
-	MetricSwap            Metric = "swap"
-	MetricCPULoad         Metric = "cpu_load"
-	MetricTokensPerSecond Metric = "tokens_per_second"
-	MetricPowerDraw       Metric = "power_draw"
+	MetricGPUUse          = machineload.GPUUse
+	MetricGPUMemory       = machineload.GPUMemory
+	MetricServerMemory    = machineload.ServerMemory
+	MetricFreeMemory      = machineload.FreeMemory
+	MetricSwap            = machineload.Swap
+	MetricCPULoad         = machineload.CPULoad
+	MetricTokensPerSecond = machineload.TokensPerSecond
+	MetricPowerDraw       = machineload.PowerDraw
 )
 
 var metrics = []Metric{MetricGPUUse, MetricGPUMemory, MetricServerMemory, MetricFreeMemory,
@@ -47,7 +49,7 @@ var metrics = []Metric{MetricGPUUse, MetricGPUMemory, MetricServerMemory, Metric
 
 // thinkingLevels are the levels a cell may be set to: the efforts a runner
 // may be asked for, and on and off for a model with only a switch. Which of
-// them a cell's route accepts is the runner's to say.
+// them a cell's route accepts is the runner's to say (runner.CheckThinking).
 var thinkingLevels = append([]string{"off", "on"}, runner.EffortLevels...)
 
 // Experiment is the declaration's experiment block.
@@ -60,6 +62,10 @@ type Experiment struct {
 	// Levels is each cell's thinking level, by the cell's id. A cell it does
 	// not name had none chosen, and runs as its route does by itself.
 	Levels map[string]string `json:"levels,omitempty"`
+	// Check is the repository's own check as the frozen commit sets it
+	// (ExperimentCheck), run on each code copy whose task has no hidden
+	// tests; nil where the commit sets none.
+	Check []string `json:"check,omitempty"`
 }
 
 // validate holds the block to the cells declared beside it.
@@ -83,13 +89,58 @@ func (e Experiment) validate(cells []roleCell) error {
 			return fmt.Errorf("levels sets the cell %s to %q; a level is one of %s", id, clip(l), strings.Join(thinkingLevels, ", "))
 		}
 	}
-	return nil
+	if e.Check != nil && len(e.Check) == 0 {
+		return errors.New("check is empty; a run with no check of the repository's own leaves it out")
+	}
+	return commandWords("check", e.Check)
+}
+
+// level is the thinking level d sets cell to, "" where it sets none.
+func (d Declaration) level(cell string) string {
+	if d.Experiment == nil {
+		return ""
+	}
+	return d.Experiment.Levels[cell]
+}
+
+// cellLevel is the level d sets pc's cell to, refused where its route passes no
+// such level. A host cell runs in the host's own session, at the session's.
+func cellLevel(d Declaration, pc PlannedCell, api *oracle.APIConfig) (string, error) {
+	level := d.level(pc.Cell)
+	if level == "" {
+		return "", nil
+	}
+	if pc.Source == SourceHost {
+		return "", fmt.Errorf("the host runs this cell at its own session's thinking level, so abcd cannot set it to %q; leave the level out", level)
+	}
+	return level, runner.CheckThinking(api, pc.Runner, pc.Model, level)
 }
 
 // errExperimentBlock refuses a declaration's experiment block in a lab no
 // experiment minted.
 var errExperimentBlock = errors.New("the declaration's experiment block holds what an experiment asked the person (a limit for each copy, " +
 	"metrics, thinking levels), and only a lab an experiment minted for itself takes it; leave the block out")
+
+// costReportOf is runner.CostReportOf, and a test's seam: every runner this
+// build ships can be held to a cap.
+var costReportOf = runner.CostReportOf
+
+// experimentSpends refuses an experiment a cell of which spends money abcd could
+// not hold to the cap: one with no price (refuseUnpriced), which is what its copies are
+// counted at where its harness reports none, or on a runner that neither reports
+// a cost nor takes a limit. That it names a cap is every plan's rule (buildPlan).
+func experimentSpends(d Declaration, p Plan) error {
+	if err := refuseUnpriced(d, p.Cells); err != nil {
+		return err
+	}
+	for _, c := range p.Cells {
+		if c.Source.Metered() && costReportOf(c.Runner) == "" {
+			return fmt.Errorf("cell %s: it spends money on the runner %q, which reports no cost and takes no limit, so an experiment could not hold it to the spending cap",
+				c.Cell, clip(c.Runner))
+		}
+	}
+	return nil
+}
 
 // PlanExperiment is the plan of an experiment's declaration at commit before
 // any lab is minted for it: what PlanForLab then gives in the experiment's own
@@ -119,7 +170,7 @@ func ExperimentReady(ctx context.Context, repoRoot string, declaration []byte, p
 		if c.Source == SourceHost {
 			continue
 		}
-		if err := cellReady(ctx, repoRoot, cell, c.pin()); err != nil {
+		if err := cellReady(ctx, repoRoot, cell, c.pin(), d.level(c.Cell)); err != nil {
 			return err
 		}
 	}
@@ -131,11 +182,18 @@ func StartExperiment(repoRoot, labID string, declaration []byte, approve string,
 	return startRun(repoRoot, labID, lab.DriverExperiment, declaration, approve, cores, executable, version, s)
 }
 
-// LaunchExperiment is LaunchCopies, every copy of it, for a run in the lab an
-// experiment minted for itself.
-func LaunchExperiment(ctx context.Context, repoRoot, home, labID, run string) (LaunchResult, error) {
-	return launchCopies(ctx, repoRoot, home, labID, lab.DriverExperiment, run, nil)
+// LaunchExperiment is LaunchCopies, every copy of it, for the run rec in the lab
+// an experiment minted for itself. rec is what StartExperiment wrote on the
+// person's yes: a run whose stored record or declaration is another is not
+// launched. reading, where given, is called at most once, when every copy is
+// in and the run's reviewer still has copies to read.
+func LaunchExperiment(ctx context.Context, repoRoot, home string, rec RunRecord, reading func()) (LaunchResult, error) {
+	return launchCopies(ctx, repoRoot, home, rec.Lab, lab.DriverExperiment, rec.RunID, &rec, nil, reading)
 }
+
+// ExperimentLoadCap is the cores an experiment's local cells may load on a
+// machine of cores cores.
+func ExperimentLoadCap(cores int) int { return max(1, cores/4) }
 
 // RunnerRoute is the route of a cell that runs model, its <provider>/<model>,
 // through the runner named, in role. It refuses a pair no route carries: one

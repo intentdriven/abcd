@@ -1,0 +1,23 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Manual
+  |- Work       2 picked
+  |- Reviewer   ...
+  |- Builders   .
+  |- Tries      .
+  |- Time       .
+  `- Start      .
+
+  Which model reviews every try?
+    [ ] claude-sonnet-5-5   anthropic (~$0.10 a try)
+  > [x] claude-opus-5-5     anthropic (~$0.15 a try)
+    [ ] Ornith-1.0-35B      only an Anthropic model can review
+    [ ] Inkling-2-Mini      only an Anthropic model can review
+    [ ] vendor/model        only an Anthropic model can review
+    [ ] vendor/other        only an Anthropic model can review
+
+  To have a model review, connect an Anthropic
+  model with a key of its own (abcd ahoy connect).
+
+  ESC back   UP/DOWN choose   SPACE select   ENTER done

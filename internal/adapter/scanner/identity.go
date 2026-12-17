@@ -208,7 +208,8 @@ type configEntry struct{ key, value string }
 // non-zero is discarded whole, never half-read. git runs under ctx and is
 // killed when it ends; a listing ctx ended is no entries too.
 func configListing(ctx context.Context, repoRoot string, env []string, pattern string) []configEntry {
-	if ctx.Err() != nil {
+	repoRoot, err := gitutil.RefuseHeldLane(repoRoot, []string{"config"})
+	if ctx.Err() != nil || err != nil {
 		return nil
 	}
 	cmd := exec.CommandContext(ctx, "git", "-C", repoRoot, "config", "-z", "--get-regexp", pattern)

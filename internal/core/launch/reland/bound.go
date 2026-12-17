@@ -133,6 +133,11 @@ func runScript(root, mode string, vars map[string]string) (string, error) {
 	for k, v := range vars {
 		env = append(env, k+"="+v)
 	}
+	// The script runs git in root.
+	root, err = gitutil.HeldLane(root)
+	if err != nil {
+		return "", err
+	}
 	cmd := exec.Command("bash", script, mode)
 	cmd.Dir = root
 	cmd.Env = gitutil.AsStoredEnv(env)

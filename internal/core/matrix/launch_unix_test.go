@@ -74,11 +74,11 @@ func TestAStopEndsTheLaunchAsTheRunsErrorAndKillsItsGroupWhole(t *testing.T) {
 		done <- err
 	}()
 	leader, child := readPid(t, filepath.Join(logs, "leader")), readPid(t, filepath.Join(logs, "child"))
-	if pgid, err := syscall.Getpgid(child); err != nil || pgid != leader {
-		t.Fatalf("the runner's background process is in group %d (%v); want the runner's own group %d", pgid, err, leader)
+	group, err := syscall.Getpgid(leader)
+	if pgid, cerr := syscall.Getpgid(child); err != nil || cerr != nil || pgid != group || group == syscall.Getpgrp() {
+		t.Fatalf("the runner's background process is in group %d (%v); want the runner's own group %d (%v)", pgid, cerr, group, err)
 	}
 	cancel()
-	var err error
 	select {
 	case err = <-done:
 	case <-time.After(30 * time.Second):

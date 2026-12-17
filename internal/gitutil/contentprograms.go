@@ -791,12 +791,12 @@ func mergerJudge(g gitArgs, blanked bool) bool { return !blanked || !g.driversBu
 // command that LeavesContentProgramsOn says can start a program the
 // repository names, setting its error as cmd.Err so Run, Output and Start
 // return it and git never starts; root is the directory the command runs
-// in. With no check set it does nothing.
+// in, which the runner has looked at (RefuseHeldLane). With no check set it does nothing.
 func askIfContentRuns(cmd *exec.Cmd, root string, args []string) {
 	if cmd.Err != nil || !LeavesContentProgramsOn(args) {
 		return
 	}
-	if err := askBeforeHooked(root, args); err != nil {
+	if err := askCheck(root, args); err != nil {
 		cmd.Err = err
 	}
 }

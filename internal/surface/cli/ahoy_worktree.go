@@ -106,10 +106,11 @@ func newAhoyWorktreeCommand(asJSON *bool) *cobra.Command {
 			return worktreeFault("list", err)
 		}
 		return render(cmd.OutOrStdout(), *asJSON, got, func(w io.Writer) {
-			fmt.Fprintf(w, "lane %s\n", got.Lane)
+			f := summaryFrame(w, false)
+			fmt.Fprintf(w, "lane %s\n", wholeField(f, got.Lane))
 			renderWorktreeRows(w, got.Worktrees)
 			if got.ForgeNote != "" {
-				fmt.Fprintf(w, "note: %s\n", got.ForgeNote)
+				fmt.Fprintf(w, "note: %s\n", wholeField(f, got.ForgeNote))
 			}
 		})
 	}
@@ -602,35 +603,36 @@ func hereOrNone() string {
 // renderWorktreeRows lays out one line a row: a judged row's state columns,
 // or the reason it is not judged, then git's lock and prune reasons.
 func renderWorktreeRows(w io.Writer, rows []worktree.Row) {
+	f := summaryFrame(w, false)
 	if len(rows) == 0 {
 		fmt.Fprintln(w, "  (no worktrees)")
 	}
 	for _, r := range rows {
-		branch := r.Branch
-		if branch == "" {
-			branch = "-"
+		branch := "-"
+		if r.Branch != "" {
+			branch = wholeField(f, r.Branch)
 		}
-		cols := []string{r.Name, branch}
+		cols := []string{wholeField(f, r.Name), branch}
 		if r.Reason == "" {
-			merged := r.Merged
+			merged := wholeField(f, r.Merged)
 			if r.JudgedBy != "" {
-				merged += " (" + r.JudgedBy + ")"
+				merged += " (" + wholeField(f, r.JudgedBy) + ")"
 			}
-			cols = append(cols, r.State, merged)
+			cols = append(cols, wholeField(f, r.State), merged)
 		}
-		cols = append(cols, r.Where, r.Path)
+		cols = append(cols, wholeField(f, r.Where), wholeField(f, r.Path))
 		line := "  " + strings.Join(cols, "  ")
 		if r.Reason != "" {
-			line += "; " + r.Reason
+			line += "; " + wholeField(f, r.Reason)
 		}
 		if r.Locked {
 			line += "  locked"
 			if r.LockReason != "" {
-				line += ": " + r.LockReason
+				line += ": " + wholeField(f, r.LockReason)
 			}
 		}
 		if r.Prunable && r.PrunableReason != "" {
-			line += "  prunable: " + r.PrunableReason
+			line += "  prunable: " + wholeField(f, r.PrunableReason)
 		}
 		fmt.Fprintln(w, line)
 	}
@@ -639,17 +641,18 @@ func renderWorktreeRows(w io.Writer, rows []worktree.Row) {
 // renderAllLanes lays out --all: each lane under its label, its reason when
 // it is not read, and its rows.
 func renderAllLanes(w io.Writer, got worktree.AllListing) {
-	fmt.Fprintf(w, "store %s\n", got.Store)
+	f := summaryFrame(w, false)
+	fmt.Fprintf(w, "store %s\n", wholeField(f, got.Store))
 	if len(got.Lanes) == 0 {
 		fmt.Fprintln(w, "  (no lanes)")
 	}
 	for _, l := range got.Lanes {
-		head := l.Label
+		head := wholeField(f, l.Label)
 		if l.Label != l.Key {
-			head += " (" + l.Key + ")"
+			head += " (" + wholeField(f, l.Key) + ")"
 		}
 		if l.Reason != "" {
-			fmt.Fprintf(w, "%s: %s\n", head, l.Reason)
+			fmt.Fprintf(w, "%s: %s\n", head, wholeField(f, l.Reason))
 		} else {
 			fmt.Fprintln(w, head)
 		}
@@ -658,6 +661,6 @@ func renderAllLanes(w io.Writer, got worktree.AllListing) {
 		}
 	}
 	if got.ForgeNote != "" {
-		fmt.Fprintf(w, "note: %s\n", got.ForgeNote)
+		fmt.Fprintf(w, "note: %s\n", wholeField(f, got.ForgeNote))
 	}
 }

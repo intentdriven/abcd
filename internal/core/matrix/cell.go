@@ -13,11 +13,14 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // outageTries is how many times a copy is tried on its pin while the provider
@@ -38,6 +41,9 @@ type copyResult struct {
 	Outcome runner.Outcome
 	// Fallbacks are the fallback receipts the copy carries, which exclude it.
 	Fallbacks []runner.FallbackReceipt
+	// RefusedOn is the path its session ended on, refused, where that is a
+	// path its model chose: a failed copy is flagged with it.
+	RefusedOn string
 	// NotStarted counts the tries the outage ended before the copy began.
 	NotStarted int
 }
@@ -50,8 +56,8 @@ func (r copyResult) Made() bool { return r.Status == "" }
 type makeCopy func(ctx context.Context, pin CellPin) (runner.Outcome, error)
 
 // runCopy makes one copy on pin, trying at most tries times while the
-// provider is down, or throttles the call, with nothing spent
-// (runner.Failure.ProviderDown), and waiting wait(ctx, n) before try n+1.
+// provider is down, or throttles the call, before its model began
+// (runner.Failure.ProviderDown, Began), and waiting wait(ctx, n) before try n+1.
 // The pin is the same value on every try, since a fallback to another
 // provider would change the cell (decision 6). A copy anything else apart from
 // its model refused or ended is not tried again: its clone holds what its
@@ -80,7 +86,7 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 			res.Reason = "a fallback ran the copy (" + string(out.Fallback.Reason) + " on " + out.Fallback.Asked +
 				"); it counts as the cell's failure"
 			return res, nil
-		case out.Failure != nil && out.Failure.ProviderDown():
+		case out.Failure != nil && out.Failure.ProviderDown() && !out.Failure.Began():
 			res.NotStarted++
 			if n >= tries {
 				res.Status = StatusNotStarted
@@ -96,6 +102,12 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 		case out.Failure != nil:
 			res.Status = StatusFailed
 			res.Reason = "runner " + out.Failure.Runner + " " + string(out.Failure.Reason) + " inside the cell: " + out.Failure.Detail
+			if at := out.Failure.RefusedOn; at != "" {
+				// The model's own text: screened and masked where it is
+				// kept, and the person's home never shown.
+				res.RefusedOn = clipTo(termsafe.SanitizeLine(fsutil.RedactHome(at)), maxReasonBytes)
+				res.Reason += "; its session ended on a path it chose, which the harness refused: " + res.RefusedOn
+			}
 			return res, nil
 		default:
 			return res, nil
@@ -114,6 +126,9 @@ func notRunReason(f *runner.Failure) string {
 		why = "the login or key it ran on was refused"
 	case runner.NotRunCap:
 		why = "its route refused it at a spending cap"
+		if errors.Is(f, runner.ErrSpendCap) {
+			why = "it was ended over what it spends and not over its work"
+		}
 	case runner.NotRunProvider:
 		why = "its provider went down or throttled it once it had begun"
 	case runner.NotRunNamedPath:

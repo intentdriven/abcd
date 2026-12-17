@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,15 +98,17 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 		name   string
 		stream func(t *testing.T, clone, hand string) string
 		status TrialStatus
+		// flagged says the failed copy names the path its session ended on.
+		flagged bool
 	}{
 		{"its receipt", func(t *testing.T, clone, hand string) string {
 			return refusedSession(t, clone, filepath.Join(hand, receiptName(KindCode)))
-		}, StatusNotStarted},
+		}, StatusNotStarted, false},
 		{"a sibling of its receipt", func(t *testing.T, clone, hand string) string {
 			return refusedSession(t, clone, filepath.Join(hand, "notes.json"))
-		}, StatusFailed},
-		{"a path elsewhere", func(t *testing.T, clone, _ string) string { return refusedSession(t, clone, "/nowhere/notes") }, StatusFailed},
-		{"no refusal, and nothing changed", func(t *testing.T, _, _ string) string { return openCodeStream(t) }, StatusFailed},
+		}, StatusFailed, true},
+		{"a path elsewhere", func(t *testing.T, clone, _ string) string { return refusedSession(t, clone, "/nowhere/notes") }, StatusFailed, true},
+		{"no refusal, and nothing changed", func(t *testing.T, _, _ string) string { return openCodeStream(t) }, StatusFailed, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, home, m, rec, _ := checkLab(t)
@@ -128,6 +131,22 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 				if !got.Failed() {
 					t.Error("the copy is not its cell's failure")
 				}
+				if (got.RefusedPath != "") != tc.flagged || tc.flagged && !strings.Contains(got.Reason, got.RefusedPath) {
+					t.Errorf("the failed copy is flagged with %q (%q); want a path named: %v", got.RefusedPath, got.Reason, tc.flagged)
+				}
+				if tc.flagged {
+					f, err := ReadFindings(r.Root(), m.ID, rec.RunID, LaunchResult{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					var noted []TryNote
+					for _, b := range f.Builders {
+						noted = append(noted, b.Refused...)
+					}
+					if len(noted) != 1 || noted[0].Key != key || len(noted[0].Files) != 1 || noted[0].Files[0] != got.RefusedPath {
+						t.Errorf("the findings flag %+v; want %s with its path %q", noted, key, got.RefusedPath)
+					}
+				}
 				return
 			}
 			if got.Attempted() || got.Failed() || got.Compliance != nil || !strings.Contains(got.Reason, "receipt") {
@@ -135,6 +154,9 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 			}
 			if got.Usage.PromptTokens != 2 || got.Cost == nil || got.ModelTimeMS < 1 || !got.began() {
 				t.Errorf("what the copy had spent is not recorded: %+v", got)
+			}
+			if got.RefusedPath != "" || strings.Contains(got.Reason, "chose") {
+				t.Errorf("a copy that did not run is flagged with a path: %+v", got)
 			}
 			if strings.Contains(got.Reason, home) {
 				t.Errorf("the reason names a path of this machine: %q", got.Reason)
@@ -230,6 +252,119 @@ func TestTheReportNamesEachCopyThatDidNotRunWithItsReason(t *testing.T) {
 	}
 }
 
+// addTrial writes tr beside its run's others.
+func addTrial(t *testing.T, root, labID string, tr TrialRecord) {
+	t.Helper()
+	if err := writeTrial(root, labID, tr); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// cutShortTrial is copy repeat of cell on feature-a, ended by its provider once
+// its model had begun.
+func cutShortTrial(t *testing.T, rec RunRecord, cell string, repeat int) TrialRecord {
+	t.Helper()
+	tr := codeTrial(t, rec, cell, repeat, StatusNotStarted)
+	tr.Reason, tr.ModelTimeMS = "its provider went down once it had begun", 1
+	return tr
+}
+
+// TestACellWithACopyCutShortIsUnrankedUntilItIsMadeAgain: a copy something apart
+// from its model ended once the model had begun is in no rate, and the cell's
+// comparisons are not ranked: the report names the copy and why, and how it is
+// made again. A copy whose model never began changes no ranking.
+func TestACellWithACopyCutShortIsUnrankedUntilItIsMadeAgain(t *testing.T) {
+	r, _, m, rec := reportLab(t, func(in *runInputs) {
+		in.Declaration = []byte(strings.Replace(string(in.Declaration), `"max": 20}`, `"max": 20, "min_difference": 0.95}`, 1))
+	})
+	addTrial(t, r.Root(), m.ID, codeTrial(t, rec, "or-cheap", 6, StatusNotStarted))
+	before, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := before.Code[0].Comparisons[0]; !c.Ranked || len(before.CutShort) != 0 {
+		t.Fatalf("with copies that never began the comparison = %+v, cut short %+v; want it ranked and none", c, before.CutShort)
+	}
+	addTrial(t, r.Root(), m.ID, cutShortTrial(t, rec, "or-cheap", 7))
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := rep.Code[0].Comparisons[0]
+	if c.Ranked || c.Ahead != "" || !strings.Contains(c.Note, "or-cheap is not ranked until repeat 7") || strings.Contains(c.Note, "chance") {
+		t.Errorf("the comparison = %+v; want it unranked until repeat 7 is made again", c)
+	}
+	if was := before.Code[0].Comparisons[0]; *c.Difference != *was.Difference || codeCell(t, rep, "or-cheap").PassAt1.Attempts != codeCell(t, before, "or-cheap").PassAt1.Attempts {
+		t.Errorf("the copy moved a rate: %+v, was %+v", c, was)
+	}
+	if got := rep.CutShortOf("feature-a", "or-cheap"); len(got) != 1 || got[0] != 7 || len(rep.CutShortOf("feature-a", "host-big")) != 0 {
+		t.Errorf("or-cheap's copies cut short = %v; want repeat 7, and none of host-big's", got)
+	}
+	if said := strings.Join(rep.Limitations, "\n"); !strings.Contains(said, "1 copies of feature-a on or-cheap (repeat 7) did not run: its provider went down once it had begun") ||
+		!strings.Contains(said, "or-cheap is not ranked on feature-a") {
+		t.Errorf("the limitations do not name the copy, why, and that its cell is unranked:\n%s", said)
+	}
+	if said := strings.Join(rep.Improvements, "\n"); !strings.Contains(said, "abcd lab matrix rerun") {
+		t.Errorf("the improvements do not say how the copy is made again:\n%s", said)
+	}
+	// An experiment's lab is not run again, so there it is a new experiment's.
+	b := reportBuilder{decl: Declaration{Experiment: &Experiment{}}, cutShort: rep.CutShort}
+	b.cutShortLimits()
+	if said := strings.Join(b.improves, "\n"); !strings.Contains(said, "in a new experiment") || strings.Contains(said, "rerun") {
+		t.Errorf("an experiment's improvements = %q; want a new experiment named", said)
+	}
+}
+
+// TestAWritersRatingWithACopyCutShortIsUnranked: the same of a written page's
+// ratings: the model is separable from none and none from it.
+func TestAWritersRatingWithACopyCutShortIsUnranked(t *testing.T) {
+	b := reportBuilder{cutShort: []CutShortCopies{{Task: "doc-page", Cell: "b", Repeats: []int{2}}}}
+	ratings := []BTRating{{Model: "a", Separable: true, SeparableFrom: []string{"b", "c"}}, {Model: "b", Separable: true, SeparableFrom: []string{"a", "c"}},
+		{Model: "c", Separable: true, SeparableFrom: []string{"b"}}}
+	b.unrankModels("doc-page", ratings)
+	if raw, err := json.Marshal(ratings); err != nil || strings.Contains(string(raw), `"separable_from":null`) {
+		t.Errorf("a rating's separable_from is null where it is separable from none: %s %v", raw, err)
+	}
+	for i, want := range []BTRating{{Model: "a", Separable: true, SeparableFrom: []string{"c"}}, {Model: "b", Unranked: true}, {Model: "c"}} {
+		got := ratings[i]
+		if got.Unranked != want.Unranked || got.Separable != want.Separable || strings.Join(got.SeparableFrom, " ") != strings.Join(want.SeparableFrom, " ") {
+			t.Errorf("%s = %+v, want %+v", want.Model, got, want)
+		}
+	}
+
+	r, _, m, rec := reportLab(t)
+	writingRun(t, r, m, rec, 3)
+	tr := cutShortTrial(t, rec, "or-cheap", 4)
+	tr.Key.Task, tr.Kind, tr.Intent = "doc-page", KindWriting, ""
+	addTrial(t, r.Root(), m.ID, tr)
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range rep.Writing[0].Ratings {
+		if got.Unranked != (got.Model == "or-cheap") || got.Separable {
+			t.Errorf("%+v; want or-cheap alone unranked, and neither separable", got)
+		}
+	}
+	if said := strings.Join(rep.Limitations, "\n"); strings.Contains(said, "the model or-cheap cannot be separated") {
+		t.Errorf("an unranked model is also called one that cannot be separated:\n%s", said)
+	}
+}
+
+// TestACopyWhoseModelWorkedIsNotTriedAgain: a provider that went down once the
+// model had worked leaves its copy cut short after one try, in a session that
+// reports no spend, since its clone holds what the model left there.
+func TestACopyWhoseModelWorkedIsNotTriedAgain(t *testing.T) {
+	s := &scripted{outs: []runner.Outcome{failing(runner.Failure{Reason: runner.ReasonRefused, Worked: true, Seen: seen("503", false)})}}
+	res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != StatusNotStarted || len(s.pins) != 1 || !strings.Contains(res.Reason, "once it had begun") {
+		t.Errorf("%+v after %d tries; want the copy not started after one, its model begun", res, len(s.pins))
+	}
+}
+
 // TestAnOlderRunsRecordsReadAsTheyWereScored: the trials an abcd before this
 // change wrote still load: a copy it scored failed on a launch fault stays a
 // failure, since its record says no more than that its runner failed, and one
@@ -303,5 +438,30 @@ func TestARunnerJudgeALaunchFaultStoppedIsAskedAgainUnlessItSpent(t *testing.T) 
 				t.Fatalf("the cap's reckoning has %.2f spent, %v; want the matcher's 30 counted", b.spent, err)
 			}
 		})
+	}
+}
+
+// TestAModelsOwnFailureIsNeverNotStarted: a launch that reached its limit, one
+// whose answer does not hold, one whose output cannot be read and one whose
+// request was too long are the copy's failure after one try, however far its
+// model had got, so a copy is never taken out of its cell's count on a guess.
+func TestAModelsOwnFailureIsNeverNotStarted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fl   runner.Failure
+	}{
+		{"a limit reached", runner.Failure{Reason: runner.ReasonFailed, Worked: true, Seen: &runner.HarnessSeen{ExitCode: -1, Spent: true}}},
+		{"an answer that does not validate", runner.Failure{Reason: runner.ReasonInvalid}},
+		{"an output that does not parse", runner.Failure{Reason: runner.ReasonUnparsable}},
+		{"a request too long", runner.Failure{Reason: runner.ReasonRefused, Seen: seen("400", true)}},
+	} {
+		s := &scripted{outs: []runner.Outcome{failing(tc.fl)}}
+		res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != StatusFailed || len(s.pins) != 1 {
+			t.Errorf("%s: %+v after %d tries; want the copy failed after one", tc.name, res, len(s.pins))
+		}
 	}
 }

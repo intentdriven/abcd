@@ -373,7 +373,7 @@ func localLab(t *testing.T, concurrency int) (*gittest.Repo, string, lab.Minted,
 }
 
 // TestLocalCellsAreServedByOneServerAtATime: a launch serves each local cell's
-// copies from that cell's server alone, the copies of a cell together; a
+// copies from that cell's server alone, one copy after another; a
 // second cell's server starts only once the first's has stopped; and no
 // server outlives the launch.
 func TestLocalCellsAreServedByOneServerAtATime(t *testing.T) {
@@ -395,7 +395,7 @@ func TestLocalCellsAreServedByOneServerAtATime(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var order []string
-	f := &fakeCell{answer: madeReceipt, meet: 2, transcript: func(req runner.Request) string { return "read " + req.Brief + "\n" }}
+	f := &fakeCell{answer: madeReceipt, transcript: func(req runner.Request) string { return "read " + req.Brief + "\n" }}
 	l.configure = func(pin CellPin) (cellDispatch, error) {
 		return func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
 			// The copy's own server serves it, and no other cell's runs.
@@ -421,10 +421,10 @@ func TestLocalCellsAreServedByOneServerAtATime(t *testing.T) {
 		t.Fatalf("every copy is launched: %+v", res.Copies)
 	}
 	if strings.Join(order, " ") != "local-a local-a local-b local-b" {
-		t.Errorf("each cell's copies are made together: %v", order)
+		t.Errorf("each cell's copies are made one after another, before the next cell's: %v", order)
 	}
-	if f.peak != 2 {
-		t.Errorf("a cell's two copies run together beside its one server: peak %d", f.peak)
+	if f.peak != 1 {
+		t.Errorf("the local copies run one at a time: peak %d", f.peak)
 	}
 	if servers["local-a"] != 1 || servers["local-b"] != 1 {
 		// Each cell's server is read once, before any copy runs.

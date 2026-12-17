@@ -1120,3 +1120,200 @@ func TestNeedsStorePathNamesWhatTheFileToolsMayNotWrite(t *testing.T) {
 		}
 	}
 }
+
+// TestStartingAnExperimentIsThePersonsAct: `abcd experiment`, with or without a
+// word after it, is refused under any name that carries abcd's, and the
+// resumption under any program name at all, since a run spends the person's money
+// and machine. A help word changes none of it, however it is written. The report,
+// `abcd explain experiment` and a line that only holds the word are left alone
+// (itd-2612141509467149).
+func TestStartingAnExperimentIsThePersonsAct(t *testing.T) {
+	const entry = "abcd-experiment-start"
+	reg := Defaults()
+	for _, c := range []struct{ cmd, entry string }{
+		{`abcd experiment`, entry},
+		{`abcd experiment --json`, entry},
+		{`abcd --json experiment`, entry},
+		{`abcd experiment resume`, entry},
+		{`abcd experiment resume mx-261214150600-ab12`, entry},
+		{`abcd experiment resume report`, entry},
+		{`abcd experiment "$X"`, entry},
+		{`abcd experiment "$X" report`, entry},
+		{`abcd experiment repor?`, entry},
+		{`/usr/local/bin/abcd experiment`, entry},
+		{`"${CLAUDE_PLUGIN_ROOT}/abcd" experiment`, entry},
+		{`go run ./cmd/abcd experiment`, entry},
+		{`yes | abcd experiment`, entry},
+		{`script -q /dev/null abcd experiment`, experimentStartAnyEntryID},
+		{`sh -c 'abcd experiment'`, entry},
+		{`env -u CLAUDECODE abcd experiment`, entry},
+
+		{`scripts/abcd.sh experiment`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh --json experiment`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh experiment "$X"`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh experiment "$X" report`, experimentStartAnyEntryID},
+		{`scripts/abcd.sh "$F" experiment`, experimentStartAnyEntryID},
+		{`bash scripts/abcd.sh experiment`, experimentStartAnyEntryID},
+		{`script -q /dev/null scripts/abcd.sh experiment`, experimentStartAnyEntryID},
+		{`bin/abcd-darwin-arm64 experiment`, experimentStartAnyEntryID},
+		{`nohup bin/abcd-darwin-arm64 experiment`, experimentStartAnyEntryID},
+		{`cd cmd/abcd && go run . experiment`, experimentStartAnyEntryID},
+		{`go run -C cmd/abcd . experiment`, experimentStartAnyEntryID},
+		{`go run cmd/abcd/main.go experiment`, experimentStartAnyEntryID},
+		{`B=scripts/abcd.sh; "$B" experiment`, experimentStartAnyEntryID},
+		{`B=./renamed; "$B" experiment resume`, experimentStartAnyEntryID},
+		{`"$B" experiment`, unknownProgramEntryID},
+
+		{`scripts/abcd.sh experiment resume`, experimentStartAnyEntryID},
+		{`./renamed experiment resume`, experimentStartAnyEntryID},
+		{`bash wrapper.sh experiment resume mx-261214150600-ab12`, experimentStartAnyEntryID},
+		{`cd /src/tool && go run . experiment resume`, experimentStartAnyEntryID},
+		{`./renamed '' experiment "" resume`, experimentStartAnyEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry && !containsString(d.Matches, c.entry) {
+			t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, d.Matches, err, c.entry)
+		}
+	}
+	for program, id := range map[string]string{
+		`abcd`:                         entry,
+		`/usr/local/bin/abcd`:          entry,
+		`"${CLAUDE_PLUGIN_ROOT}/abcd"`: entry,
+		`scripts/abcd.sh`:              experimentStartAnyEntryID,
+	} {
+		for _, verb := range []string{`experiment`, `experiment resume`} {
+			for _, cmd := range []string{
+				program + ` ` + verb + ` --help`,
+				program + ` ` + verb + ` -h`,
+				program + ` ` + verb + ` --help=false`,
+				program + ` ` + verb + ` -h=false`,
+				program + ` ` + verb + ` --help --help=false`,
+				program + ` ` + verb + ` -- --help`,
+				program + ` --help ` + verb,
+				program + ` -h ` + verb + ` --help=false`,
+				program + ` ` + verb + ` -- report`,
+				program + ` -- ` + verb + ` report`,
+				program + ` '' ` + verb,
+				program + ` "" ` + verb + ` mx-261214150600-ab12`,
+				program + ` --json '' "" ` + verb,
+				program + ` ` + strings.Replace(verb, ` `, ` '' `, 1) + ` ''`,
+			} {
+				d, err := reg.Check(cmd)
+				if err != nil || d.Verdict != VerdictBlock || d.EntryID != id && !containsString(d.Matches, id) {
+					t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", cmd, d.Verdict, d.EntryID, d.Matches, err, id)
+				} else if !strings.Contains(d.Successor, "`abcd explain experiment`") {
+					t.Errorf("Check(%q) does not say how an agent reads the help: %q", cmd, d.Successor)
+				}
+			}
+		}
+	}
+	for _, program := range []string{
+		`abcd`, `scripts/abcd.sh`, `bash scripts/abcd.sh`, `go run ./cmd/abcd`, `bin/abcd-darwin-arm64`,
+		`"${CLAUDE_PLUGIN_ROOT}/abcd"`, `nice -n 5 abcd`,
+	} {
+		for _, args := range []string{
+			`experiment report`,
+			`experiment report mx-261214150600-ab12`,
+			`experiment report "$RUN"`,
+			`experiment report $(cat run.txt) --json`,
+			`experiment --json report`,
+			`--json experiment report`,
+			`experiment report | head -20`,
+			`help experiment`,
+			`explain experiment`,
+			`explain experiment report`,
+			`explain experiment/no-check`,
+			`intent "an experiment compares models"`,
+			`capture "an agent ran abcd experiment"`,
+			`lab matrix report "$LAB" "$RUN"`,
+			`"$VERB"`,
+		} {
+			cmd := program + " " + args
+			if d, err := reg.Check(cmd); err != nil || containsString(d.Matches, entry) || containsString(d.Matches, experimentStartAnyEntryID) {
+				t.Errorf("Check(%q) = %+v, %v; want the experiment's rule silent", cmd, d, err)
+			}
+		}
+	}
+	for _, cmd := range []string{
+		`git checkout experiment`,
+		`git switch -c experiment`,
+		`git commit -m experiment`,
+		`git commit -m 'abcd experiment resume'`,
+		`git log --grep experiment`,
+		`cd experiment && ls`,
+		`mkdir -p experiment`,
+		`ls internal/core/experiment`,
+		`go test ./internal/core/experiment`,
+		`python train.py experiment`,
+		`dvc experiment`,
+		`./run.sh experiment`,
+		`go run ./cmd/other experiment`,
+		`grep -rn 'abcd experiment' commands`,
+		`echo abcd experiment`,
+		`cat scripts/abcd.sh experiment`,
+		`EDITOR=vi; "$EDITOR" experiment`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
+		}
+	}
+}
+
+// TestAnEmptyWordHidesNoSubVerb: a command line's parser may drop an empty word
+// on its way to a sub-command, so one before the words an entry is keyed on, or
+// between them, leaves the entry standing under either reader.
+func TestAnEmptyWordHidesNoSubVerb(t *testing.T) {
+	reg := Defaults()
+	for _, c := range []struct{ cmd, entry string }{
+		{`abcd '' needs waive jq`, "abcd-needs-waive"},
+		{`abcd needs "" waive jq`, "abcd-needs-waive"},
+		{`scripts/abcd.sh '' needs waive jq`, needsWaiveAnyEntryID},
+		{`scripts/abcd.sh needs "" waive jq`, needsWaiveAnyEntryID},
+		{`gh '' repo delete owner/name`, "gh-repo-delete"},
+		{`gh repo "" delete owner/name`, "gh-repo-delete"},
+		{`scripts/abcd.sh '' update v1.2.3`, updateTagAnyEntryID},
+		{`XDG_CONFIG_HOME=/x scripts/abcd.sh "" implement '' step`, runnerXDGAnyEntryID},
+	} {
+		d, err := reg.Check(c.cmd)
+		if err != nil || d.Verdict != VerdictBlock || d.EntryID != c.entry && !containsString(d.Matches, c.entry) {
+			t.Errorf("Check(%q) = %q via %q %v, %v; want a block via %q", c.cmd, d.Verdict, d.EntryID, d.Matches, err, c.entry)
+		}
+	}
+	for _, cmd := range []string{
+		`git commit --allow-empty-message -m ''`,
+		`git log --author '' --grep push`,
+		`gh repo list '' --json name`,
+		`scripts/abcd.sh needs --why '' list`,
+		`grep '' notes.txt`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %+v, %v; want it allowed", cmd, d, err)
+		}
+	}
+}
+
+// TestNotSubcommand2StandsAnEntryDownOnAFixedWordAlone holds the pattern's own
+// rules: it belongs to an entry with a subcommand and no subcommand2, and names a
+// word that is no flag.
+func TestNotSubcommand2StandsAnEntryDownOnAFixedWordAlone(t *testing.T) {
+	for name, p := range map[string]Pattern{
+		"no subcommand": {Command: "x", NotSubcommand2: []string{"read"}},
+		"a subcommand2": {Command: "x", Subcommand: "a", Subcommand2: "b", NotSubcommand2: []string{"read"}},
+		"an empty word": {Command: "x", Subcommand: "a", NotSubcommand2: []string{" "}},
+		"a flag":        {Command: "x", Subcommand: "a", NotSubcommand2: []string{"--read"}},
+	} {
+		if err := validatePattern("e", p); !errors.Is(err, ErrInvalidEntry) {
+			t.Errorf("%s = %v; want it refused", name, err)
+		}
+	}
+	p := Pattern{Command: "x", Subcommand: "a", NotSubcommand2: []string{"read"}}
+	if err := validatePattern("e", p); err != nil {
+		t.Error(err)
+	}
+	if got := p.Describe(); got != "`x a`, unless the next word is `read`" {
+		t.Errorf("the pattern is taught as %q", got)
+	}
+	if got := mergePattern(p, Pattern{NotSubcommand2: []string{"show"}}); got.NotSubcommand2[0] != "show" || p.NotSubcommand2[0] != "read" {
+		t.Errorf("an override gives %v", got.NotSubcommand2)
+	}
+}

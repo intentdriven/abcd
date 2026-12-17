@@ -930,6 +930,10 @@ func tipOf(l gitutil.RefListing, branch string) (string, error) {
 // hasCommit reports whether repo holds commit as a commit object, read with
 // replacement objects off and nothing fetched.
 func hasCommit(repo, commit string) bool {
+	repo, err := gitutil.RefuseHeldLane(repo, []string{"cat-file"})
+	if err != nil {
+		return false
+	}
 	cmd := exec.Command("git", append(gitutil.ExecPins(), "-C", repo, "cat-file", "-t", commit)...)
 	cmd.Env = builderEnv()
 	out, err := cmd.Output()
@@ -1027,6 +1031,10 @@ func verifiedTree(ctx context.Context, repo, commit string) (map[string]treeEntr
 // repository configures blanked (gitutil.FilterOverrides), so no program the
 // repository names runs.
 func export(ctx context.Context, repo, commit, dst string, log io.Writer) error {
+	repo, err := gitutil.RefuseHeldLane(repo, []string{"archive"})
+	if err != nil {
+		return err
+	}
 	tarBin, err := tools.LookPath("tar", repo)
 	if errors.Is(err, tools.ErrInsideWorkingTree) {
 		return fmt.Errorf("the tar PATH finds is never run: %w", tools.ErrInsideWorkingTree)

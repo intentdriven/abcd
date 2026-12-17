@@ -30,11 +30,12 @@ const numberedPage = 20
 //
 // A typed number chooses the answer with that number, which is its place in
 // the full list, Later being the last. "n" and "p" page a long list 20 at a
-// time; on a list with one page they narrow, like other text. Other typed text narrows the list by question.Matches and lists it
-// again, numbered as before; an empty line clears the narrowing. On a
-// question with a typed part, a line that is not a number (nor a page key on
-// a list with pages) is the typed answer instead (spc-2610031241482088). Each part of
-// a tabbed Ask is asked in turn. What was typed at a terminal before a part
+// time; on a list with one page they narrow, like other text. Other typed text
+// narrows the list as the arrow-key list's does (narrow) and lists it again,
+// numbered as before; an empty line clears the narrowing. On a question with a
+// typed part, a line that is not a number (nor a page key on a list with
+// pages) is the typed answer instead (spc-2610031241482088). Each part of a
+// tabbed Ask is asked in turn. What was typed at a terminal before a part
 // appeared is dropped. Input that ends before an answer is an error, never a
 // default taken silently.
 func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
@@ -53,7 +54,7 @@ func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 
 		filter, page := "", 0
 		show := func(note string) {
-			matches := narrow(filter, answers)
+			matches := narrow(filter, answers, q)
 			pages := max(1, (len(matches)+numberedPage-1)/numberedPage)
 			page = max(0, min(page, pages-1))
 			pad := strings.Repeat(" ", indent)
@@ -67,7 +68,7 @@ func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 			if note != "" {
 				ls = append(ls, pad+note)
 			}
-			if len(matches) == 0 {
+			if len(matches) == 0 && !namesLater(filter, q) {
 				ls = append(ls, pad+fmt.Sprintf("nothing matches %q", echo))
 			}
 			from, to := page*numberedPage, min(len(matches), (page+1)*numberedPage)
@@ -93,7 +94,7 @@ func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 		// paged reports whether the list on screen has pages: only then is a
 		// lone "n" or "p" paging, as its paging line says; otherwise it
 		// narrows like any other text.
-		paged := func() bool { return len(narrow(filter, answers)) > numberedPage }
+		paged := func() bool { return len(narrow(filter, answers, q)) > numberedPage }
 		show("")
 		if err := discard(t.In); err != nil {
 			return nil, err

@@ -175,6 +175,24 @@ func gitOptionTable(p Pattern) []string {
 	return gitLongOptions[p.Subcommand]
 }
 
+// gitNextValue is, for a git subcommand whose entry a flag stands down, the
+// subcommand's options that take the next word as their value: that word is no
+// flag, whatever it looks like.
+var gitNextValue = map[string][]string{
+	"prune": {"--expire"},
+}
+
+// gitTakesNext reports whether arg, a word after the subcommand, takes the word
+// after it as its value: one of takers, written in full or as git abbreviates it.
+func gitTakesNext(takers []string, arg string, opts []string) bool {
+	for _, f := range takers {
+		if arg == f || (!strings.Contains(arg, "=") && abbreviatesAlternative(arg, f, []string{f}, opts)) {
+			return true
+		}
+	}
+	return false
+}
+
 // abbreviatesAlternative reports whether arg is a long option git would read as
 // an abbreviation of alt: a strict prefix of it, past the `--`, with or without
 // a `=value`, that no option in opts outside the group's own alternatives

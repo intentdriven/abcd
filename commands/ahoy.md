@@ -2109,7 +2109,12 @@ ignored local tier never makes a tree dirty. A row that fails the proof of
 belonging below shows its reason in place of the clean and merged columns:
 "checkout not found; run `git worktree repair` from the checkout", "directory
 gone; git still lists it", "not a worktree of this repository", or that its
-common directory is another checkout's. A directory in the store whose name
+common directory is another checkout's. A worktree a fenced launch holds says
+"in a fenced launch; its state is unknown until the launch ends": the agent in
+it can write the git directory its `.git` file names, so abcd starts no git
+there, takes the branch from the checkout's own list of worktrees, and `prune`
+keeps it. One whose `.git` file cannot be read is kept the same way and says
+so. Do not run git in either yourself. A directory in the store whose name
 abbreviates this repository's root commit is "not a lane": its row names the
 full-key lane and says its worktrees are retired by hand with
 `git worktree remove`. git's lock and prune reasons follow the row. `--json`
@@ -2214,8 +2219,9 @@ dry run. `--json` gives `lane`, `dry_run`, `rows` (each with `name`,
 `dossier`), `forge_note` and `cache_trim`.
 
 The `/abcd` board's `worktrees` line counts the worktrees in this repository's
-lane and how many can be cleared, from the scan the board already runs and
-without asking the forge. That second number is an estimate; the rows `prune`
+lane, how many can be cleared and, where there are any, how many are in a
+fenced launch, from the scan the board already runs and without asking the
+forge. The second number is an estimate; the rows `prune`
 reports are what was cleared.
 
 ## `worktree trim-cache` — keep the Go build cache under its limit

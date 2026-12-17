@@ -41,8 +41,9 @@ var terminalReads = map[string]string{
 	"internal/surface/cli/ask/confirm.go: Ask":                   "the shared line reader",
 	"internal/surface/cli/ask/confirm.go: ConfirmKey":            "the shared one-key confirm",
 	"internal/surface/cli/ask/confirm.go: NewLines":              "the shared line reader",
-	"internal/surface/cli/ask/loop.go: arrows":                   "the shared list",
-	"internal/surface/cli/ask/multi.go: MultiSelect":             "ticks uses; nothing is ticked to start",
+	"internal/surface/cli/ask/cursor.go: startSession":           "raw mode for the shared loop; reads no key",
+	"internal/surface/cli/ask/cursor.go: Quiet":                  "keeps typed keys off the screen; reads none",
+	"internal/surface/cli/ask/loop.go: run":                      "the shared loop of every drawn list",
 	"internal/surface/cli/ask/multi.go: WaitBackOrDone":          "back or done on a finished screen",
 	"internal/surface/cli/ask/numbered.go: line":                 "the shared numbered list",
 	"internal/surface/cli/drain_drive.go: driveAskKeys":          "the drive's start, read by the approval's rule (ask.KeyGate)",
@@ -54,7 +55,8 @@ var terminalReads = map[string]string{
 }
 
 // terminalCallers is every function that calls one of terminalReads and is not
-// in confirmFuncs, and what it asks there.
+// in confirmFuncs, and what it asks there. What calls PutList or MultiSelect,
+// a plain list put on the terminal, is held with them (plainLists).
 var terminalCallers = map[string]string{
 	"cmd/ci-watchdog/main.go: main":                                 "runs a command; asks nothing",
 	"cmd/precheck-audits/main.go: main":                             "runs the audits; asks nothing",
@@ -69,10 +71,26 @@ var terminalCallers = map[string]string{
 	"internal/surface/cli/ahoy_connect_flow.go: connectBackOrDone":  "leaves a finished screen",
 	"internal/surface/cli/ahoy_connect_flow.go: terminalChooseUses": "ticks uses; nothing is ticked to start",
 	"internal/surface/cli/ask/confirm.go: Confirm":                  "the shared line confirm",
-	"internal/surface/cli/ask/loop.go: Put":                         "the shared list",
+	"internal/surface/cli/ask/list.go: PutList":                     "the shared plain list",
+	"internal/surface/cli/ask/plan.go: PutPlan":                     "the shared plan to say yes to",
+	"internal/surface/cli/experiment_screens.go: askStart":          "an experiment's start, on the shared plan",
+	"internal/surface/cli/experiment_screens.go: list":              "an experiment's questions, on the shared plain list",
+	"internal/surface/cli/experiment_screens.go: start":             "keeps the keys quiet while the tries run",
+	"internal/surface/cli/experiment_screens.go: wait":              "keeps the keys quiet while a question is made ready",
+	"internal/surface/cli/ask/loop.go: arrows":                      "the shared numbered list",
+	"internal/surface/cli/ask/loop.go: run":                         "the shared loop of every drawn list",
+	"internal/surface/cli/ask/multi.go: MultiSelect":                "the shared list of ticks; nothing is ticked to start but what its caller says",
 	"internal/surface/cli/ask/numbered.go: numbered":                "the shared numbered list",
 	"internal/surface/cli/cli.go: Plan":                             "the plan's typed answer, through the shared line reader",
 	"internal/surface/cli/cli.go: ask":                              "a value's typed answer, through the shared line reader",
+}
+
+// plainLists are the functions that put a plain list on the terminal through
+// the shared loop; whatever calls one is listed in terminalCallers.
+var plainLists = map[string]string{
+	"internal/surface/cli/ask/list.go: PutList":      "the shared plain list",
+	"internal/surface/cli/ask/plan.go: PutPlan":      "the shared plan to say yes to",
+	"internal/surface/cli/ask/multi.go: MultiSelect": "the shared list of ticks",
 }
 
 // pipedReads is every function that reads a whole document from standard input,
@@ -388,7 +406,9 @@ func isFalse(e ast.Expr) bool {
 // package, or calls its question a plain choice, and holds each to the lists
 // above: a confirm that skips package ask fails here.
 func TestEveryTerminalReadIsListed(t *testing.T) {
-	f := findSites(siteDecls(t, moduleRoot(t)), terminalReads)
+	listed := maps.Clone(terminalReads)
+	maps.Copy(listed, plainLists)
+	f := findSites(siteDecls(t, moduleRoot(t)), listed)
 	for _, name := range confirmFuncs {
 		delete(f.callers, name)
 	}

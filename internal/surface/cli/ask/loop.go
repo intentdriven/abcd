@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -42,7 +43,8 @@ const ExitInterrupted = 130
 // SIGTERM or SIGHUP) must not draw: while an arrow-key list is up, such a
 // signal from outside restores the terminal and is raised again with its
 // default action (term.RawSession), so the process ends as on an unhandled
-// signal, and neither the caller's handler nor any deferred cleanup runs.
+// signal, and neither the caller's handler nor any deferred cleanup runs. What
+// such an end must clear away is Leaving's to do.
 type Terminal struct {
 	// In is the terminal the person answers at.
 	In *os.File
@@ -68,6 +70,11 @@ type Terminal struct {
 	// instead of leaving its one-line record: the caller draws the next
 	// step where it stood.
 	Erase bool
+	// Leaving, where set, runs when a signal from outside ends the process
+	// while a list is up: what the caller must clear away then, since nothing
+	// after the question runs. It runs on the session's signal goroutine,
+	// before the process ends.
+	Leaving func()
 	// Roots are where Put reads the interview.list setting from
 	// (layered.InterviewList): the machine's ~/.abcd.noindex/config.json under
 	// Roots.Home, a repository's under Roots.Repo refused.
@@ -115,6 +122,11 @@ func SelectMode(getenv func(string) string, list string) (m Mode, why string) {
 // keyHook, when set, sees every key the arrow-key loop applies; the restore
 // tests panic from it to prove a panic inside the loop restores the terminal.
 var keyHook func(Key)
+
+// idleHook, when set, is called each time the arrow-key loop is about to wait
+// for keys, with everything before it applied and drawn. Only a test sets it,
+// to read the screen without waiting for a quiet moment.
+var idleHook func()
 
 // Put asks a at the terminal and returns its answers, one per part. It holds a
 // to the structural check first (as Prepare does), reads interview.list
@@ -185,44 +197,84 @@ type rawRefused struct{ err error }
 
 func (r *rawRefused) Error() string { return r.err.Error() }
 
-// loop is one arrow-key list on a terminal: the picker, and what of it is on
-// screen. mu serialises the drawing between the key loop and the session's
-// signal goroutine (a resize, a continue).
-type loop struct {
-	t Terminal
-	p *Picker
-
-	mu        sync.Mutex
-	headLines int // lines of the head on screen, above the live region
-	liveLines int // lines of the live region on screen
-	headTab   int // the part the head on screen is for
-	width     int // the width the screen was drawn at
-	finished  bool
-	err       error // a write that failed on the signal goroutine
+// asked is what the loop holds on the terminal: a question's numbered list
+// (Picker), a plain list (listState), or a plan to say yes to (planState).
+type asked interface {
+	// Apply takes one key and says what the loop then does.
+	Apply(Key) Outcome
+	// takes is the pace its keys are read at now.
+	takes() pace
+	// dropped is told that of the keys of one read only acts were used.
+	dropped(keys, acts []Key)
+	// draw is its lines in the frame f, for a window of rows rows with above
+	// lines drawn over it.
+	draw(f Frame, rows, above int) []string
+	// leaves is what stands in its place once it ends on out; keep leaves it
+	// on the screen as it was.
+	leaves(out Outcome, f Frame) (lines []string, keep bool)
 }
 
-// arrows runs the arrow-key list in raw mode. The terminal is restored on
-// every way out: the deferred Guard on a return or a panic, Ctrl-C (restore,
-// then a newline), and the session's own handler for a signal from outside.
+// loop is one list on a terminal, and what of it is on screen. mu serialises
+// the drawing between the key loop and the session's signal goroutine (a
+// resize, a continue).
+type loop struct {
+	t Terminal
+	q asked
+
+	mu       sync.Mutex
+	s        *session
+	drawn    []string // the lines on screen, before any was cut to the width
+	width    int      // the width the screen was drawn at
+	finished bool
+	err      error // a write that failed on the signal goroutine
+}
+
+// arrows runs the arrow-key list in raw mode.
 func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
-	l := &loop{t: t, p: NewPicker(a), headTab: -1}
+	p := NewPicker(a)
 	if t.Explain {
-		l.p.AllowExplain()
+		p.AllowExplain()
 	}
 	if t.Back {
-		l.p.AllowBack()
+		p.AllowBack()
 	}
-	s, err := term.StartRaw(t.In, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh})
+	out, err := t.run(p)
+	switch {
+	case err != nil:
+		return nil, err
+	case out == Interrupted:
+		_, _ = io.WriteString(t.Out, lineEnd)
+		return nil, ErrInterrupted
+	case out == Explain:
+		return nil, ErrExplain
+	case out == Back:
+		return nil, ErrBack
+	}
+	return p.Answers(), nil
+}
+
+// run holds q on the terminal in raw mode, its cursor hidden, until a key ends
+// it, and returns how it ended. The terminal is restored, and the cursor
+// shown, on every way out: the deferred guard on a return or a panic, and the
+// session's own handler for a signal from outside.
+func (t Terminal) run(q asked) (Outcome, error) {
+	l := &loop{t: t, q: q}
+	// The session's goroutine may call a hook before s is set below, so mu is
+	// held until it is.
+	l.mu.Lock()
+	s, err := startSession(t.In, t.Out, term.Hooks{Resized: l.redrawAll, Continued: l.redrawFresh, Leaving: t.Leaving})
+	l.s = s
+	l.mu.Unlock()
 	if err != nil {
-		return nil, &rawRefused{err: err}
+		return Pending, &rawRefused{err: err}
 	}
-	defer s.Guard()
+	defer s.guard()
 	// Keys typed ahead (during a wait, left from the last answer, or while the
 	// question is drawn) never answer this question, and a moment passes after
 	// it appears before one does (answering), so one burst of ENTERs answers
 	// one question.
 	if err := discard(t.In); err != nil {
-		return nil, err
+		return Pending, err
 	}
 	var gate term.EnterGate
 
@@ -233,87 +285,64 @@ func (t Terminal) arrows(a question.Ask) ([]Answer, error) {
 		err = discard(t.In)
 	}
 	if err != nil {
-		return nil, err
+		return Pending, err
 	}
 	gate.Open()
 	buf := make([]byte, 256)
 	var pending []byte
 	for {
+		if idleHook != nil {
+			idleHook()
+		}
 		n, rerr := t.In.Read(buf)
 		pending = append(pending, buf[:n]...)
 		var keys []Key
 		keys, pending = DecodeKeys(pending)
 
-		l.mu.Lock()
-		if l.err != nil {
-			err := l.err
-			l.mu.Unlock()
-			return nil, err
-		}
-		acts, dropped := answering(keys, gate.Admits(), paceOf(l.p.ask.Questions[l.p.Tab()]))
-		for _, k := range acts {
-			if keyHook != nil {
-				keyHook(k)
-			}
-			switch l.p.Apply(k) {
-			case Interrupted:
-				l.finished = true
-				l.mu.Unlock()
-				_ = s.Restore()
-				_, _ = io.WriteString(t.Out, "\n")
-				return nil, ErrInterrupted
-			case Explain:
-				l.finished = true
-				err := l.collapseExplain()
-				l.mu.Unlock()
-				if err != nil {
-					return nil, err
-				}
-				return nil, ErrExplain
-			case Back:
-				l.finished = true
-				err := l.collapseExplain()
-				l.mu.Unlock()
-				if err != nil {
-					return nil, err
-				}
-				return nil, ErrBack
-			case Suspended:
-				if err := s.Suspend(); err != nil {
-					l.mu.Unlock()
-					return nil, err
-				}
-				// The shell has written since the stop: draw anew beneath it.
-				l.headLines, l.liveLines, l.headTab = 0, 0, -1
-			case Done:
-				l.finished = true
-				collapse := l.collapse
-				if l.t.Erase {
-					collapse = l.collapseExplain
-				}
-				err := collapse()
-				l.mu.Unlock()
-				if err != nil {
-					return nil, err
-				}
-				return l.p.Answers(), nil
-			}
-		}
-		if dropped {
-			l.p.cur().note = droppedNote
-		}
-		err := l.draw(false)
-		l.mu.Unlock()
-		if err != nil {
-			return nil, err
+		out, err := l.act(keys, gate.Admits())
+		if out != Pending || err != nil {
+			return out, err
 		}
 		if rerr != nil {
 			if rerr == io.EOF {
 				rerr = errors.New("the terminal closed before the question was answered")
 			}
-			return nil, rerr
+			return Pending, rerr
 		}
 	}
+}
+
+// act applies the keys of one read that may answer, and draws what changed. An
+// outcome other than Pending ends the question, its place on screen already
+// cleared or left as leaves says.
+func (l *loop) act(keys []Key, ready bool) (Outcome, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return Pending, l.err
+	}
+	acts, dropped := answering(keys, ready, l.q.takes())
+	for _, k := range acts {
+		if keyHook != nil {
+			keyHook(k)
+		}
+		switch out := l.q.Apply(k); out {
+		case Pending:
+		case Suspended:
+			if err := l.s.suspend(); err != nil {
+				return Pending, err
+			}
+			// The shell has written since the stop: draw anew beneath it.
+			l.drawn = nil
+		default:
+			l.finished = true
+			return out, l.leave(out)
+		}
+	}
+	if dropped {
+		l.q.dropped(keys, acts)
+	}
+	return Pending, l.draw(false)
 }
 
 // redrawAll is the resize hook: the whole question at the new width.
@@ -331,71 +360,76 @@ func (l *loop) redrawAll() {
 func (l *loop) redrawFresh() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.finished || l.err != nil {
+	if l.finished || l.err != nil || l.s == nil {
 		return
 	}
-	l.headLines, l.liveLines, l.headTab = 0, 0, -1
+	l.s.hide()
+	l.drawn = nil
 	l.err = l.draw(true)
 }
 
-// draw redraws the list in place, with cursor-up and erase-line alone and
+// draw redraws the question in place, with cursor-up and erase-line alone and
 // never the alternate screen, so the Terminal's scrollback keeps the
-// interview. The live region is redrawn on each key; the head too when the
-// part, the width, or full asks for it. The caller holds mu.
+// interview. Only the lines from the first that changed are written, and where
+// none did, as after a key with no meaning, not one byte is; full writes every
+// line, as a new width does. The caller holds mu.
 func (l *loop) draw(full bool) error {
 	cols, rows := term.Size(l.t.In, l.t.Getenv)
 	f := Frame{Width: cols, Mode: l.t.Mode, ASCII: l.t.ASCII}
-	head, _ := l.p.Lines(f)
-	stateLines := 0
-	if s := newDrawer(f).state(l.p.ask.Questions[l.p.Tab()]); len(s) > 0 {
-		stateLines = len(s) + 1
+	lines := slices.Concat(l.t.Above, l.q.draw(f, rows, len(l.t.Above)))
+	same := 0
+	if !full && l.width == cols {
+		for same < min(len(lines), len(l.drawn)) && lines[same] == l.drawn[same] {
+			same++
+		}
+		if same == len(lines) && same == len(l.drawn) {
+			return nil
+		}
 	}
-	// The window is the rows left beneath the head, less the filter, note,
-	// more-above, more-below and Later lines, and at least five.
-	l.p.SetWindow(rows - 1 - len(l.t.Above) - len(head) - 5 - stateLines)
-	head, live := l.p.Lines(f)
-	if len(l.t.Above) > 0 {
-		head = append(append([]string(nil), l.t.Above...), head...)
-	}
-
-	full = full || l.headTab != l.p.Tab() || l.width != cols
-	lines, onScreen := live, l.liveLines
-	if full {
-		lines = append(append([]string(nil), head...), live...)
-		onScreen += l.headLines
-	}
-	if err := l.paint(lines, onScreen, rows, cols); err != nil {
+	if err := l.t.paint(lines[same:], len(l.drawn)-same, rows, cols); err != nil {
 		return err
 	}
-	if full {
-		l.headLines, l.headTab = len(head), l.p.Tab()
-	}
-	l.liveLines, l.width = len(live), cols
+	l.drawn, l.width = lines, cols
 	return nil
 }
 
-// collapse replaces the question on screen with its one plain line per part.
-// The collapsed lines are written whole, never cut: they are the record of
-// the answer the scrollback keeps, and nothing is drawn over them. paint
-// erases every old row before writing them (cols 0), so a line the terminal
-// wraps lands on an erased row and leaves none stale. The caller holds mu.
-func (l *loop) collapse() error {
+// leave replaces the question on screen with what it leaves there, nothing
+// where the caller draws the next step in its place (Erase). Those lines are
+// written whole, never cut: they are the record of the answer the scrollback
+// keeps, and nothing is drawn over them. paint erases every old row before
+// writing them (cols 0), so a line the terminal wraps lands on an erased row
+// and leaves none stale. The caller holds mu.
+func (l *loop) leave(out Outcome) error {
+	lines, keep := l.q.leaves(out, Frame{Mode: l.t.Mode, ASCII: l.t.ASCII})
+	if keep {
+		return nil
+	}
+	if l.t.Erase {
+		lines = nil
+	}
 	_, rows := term.Size(l.t.In, l.t.Getenv)
-	f := Frame{Mode: l.t.Mode, ASCII: l.t.ASCII}
-	return l.paint(l.p.Collapsed(f), l.headLines+l.liveLines, rows, 0)
+	return l.t.paint(lines, len(l.drawn), rows, 0)
 }
 
-// collapseExplain clears the question on screen for the explanation the
-// front door draws next. The caller holds mu.
-func (l *loop) collapseExplain() error {
-	_, rows := term.Size(l.t.In, l.t.Getenv)
-	return l.paint(nil, l.headLines+l.liveLines, rows, 0)
+// lineEnd ends every line abcd draws at a terminal. Raw mode clears OPOST, and
+// so may a program that ran before: a bare line feed would then start the next
+// line under the end of this one.
+const lineEnd = "\r\n"
+
+// writeLines writes lines, each starting at the margin whatever mode the
+// terminal is in.
+func writeLines(w io.Writer, lines ...string) error {
+	var b strings.Builder
+	for _, ln := range lines {
+		b.WriteString("\r" + ln + lineEnd)
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }
 
 // paint moves up over the onScreen lines last drawn (no further than the
 // window's top), writes lines over them, each erased first, erases what is
-// left of the old ones, and leaves the cursor beneath the new lines. Raw mode
-// clears OPOST, so every line ends "\r\n".
+// left of the old ones, and leaves the cursor beneath the new lines.
 //
 // The move up counts lines, so each line must take one row: with cols above
 // zero, a line wider than cols-1 columns (a long typed filter, a label that is
@@ -403,7 +437,8 @@ func (l *loop) collapseExplain() error {
 // to fit (fit), or the terminal would wrap it onto a row the next move up
 // never reaches, leaving the old drawing's top on screen. With cols zero the
 // lines are written whole, so every old row is erased before any is written.
-func (l *loop) paint(lines []string, onScreen, rows, cols int) error {
+func (t Terminal) paint(lines []string, onScreen, rows, cols int) error {
+	const eraseLine = "\x1b[2K"
 	var b strings.Builder
 	up := min(onScreen, max(rows-1, 0))
 	if up > 0 {
@@ -411,31 +446,25 @@ func (l *loop) paint(lines []string, onScreen, rows, cols int) error {
 		if cols == 0 {
 			// A line written whole may wrap onto the next old row, which the
 			// per-line erase below never reaches: erase every old row first.
-			for range up {
-				b.WriteString("\r\x1b[2K\r\n")
-			}
+			_ = writeLines(&b, slices.Repeat([]string{eraseLine}, up)...)
 			fmt.Fprintf(&b, "\x1b[%dA", up)
 		}
 	}
 	ellipsis := "…"
-	if l.t.ASCII {
+	if t.ASCII {
 		ellipsis = "..."
 	}
 	for _, ln := range lines {
 		if cols > 0 {
 			ln = fit(ln, cols-1, ellipsis)
 		}
-		b.WriteString("\r\x1b[2K")
-		b.WriteString(ln)
-		b.WriteString("\r\n")
+		_ = writeLines(&b, eraseLine+ln)
 	}
 	if extra := up - len(lines); extra > 0 {
-		for range extra {
-			b.WriteString("\r\x1b[2K\r\n")
-		}
+		_ = writeLines(&b, slices.Repeat([]string{eraseLine}, extra)...)
 		fmt.Fprintf(&b, "\x1b[%dA", extra)
 	}
-	_, err := io.WriteString(l.t.Out, b.String())
+	_, err := io.WriteString(t.Out, b.String())
 	return err
 }
 

@@ -1,0 +1,83 @@
+// Package fence says what an agent abcd launches may write, read and reach, and
+// is the seam every mechanism that holds an agent to it sits behind
+// (itd-2610161621364075, spc-2610161751056096 "The fence is a seam").
+//
+// A caller describes one launch in plain fields (Launch), derive turns that into
+// a Policy, and a Fence starts a command under it. Reads are denied by default:
+// what no list of the policy names is refused (iss-2612070916380103). The
+// package imports neither the runner nor the loop, so both can import it, and
+// nothing in it names the program that does the fencing: an adapter beneath it
+// does.
+//
+// Nothing launches through this package yet. derive is unexported until step 10
+// of the spec wires the runner's launch point to it, and step 25 puts the fence
+// up by default; until then every launch runs as it did before the package was
+// here.
+package fence
+
+import "context"
+
+// Fence is what one mechanism implements. The runner and the loop know only
+// this interface, so a second mechanism is a second adapter and no edit to
+// either.
+type Fence interface {
+	// Check admits the mechanism's own programs through admit, reads its
+	// version and makes a trial launch under trial, the read list and denials
+	// of the launches to come. An error is a fence that cannot be put up,
+	// which refuses the run.
+	Check(ctx context.Context, admit Admit, trial Policy) (Evidence, error)
+	// Wrap says how to start argv with env under p. It takes any command, a
+	// harness or a preflight alike. An error starts nothing.
+	Wrap(p Policy, argv, env []string) (Command, error)
+	// Refusals reads what the mechanism refused back out of a finished
+	// launch's error output and transcript.
+	Refusals(stderr, transcript []byte) []Refusal
+}
+
+// Admit is the runner's one rule for a program it is about to run: the program
+// called name as a resolved absolute path, or the reason it is never run. A
+// program inside one of guards is refused.
+type Admit func(name string, guards ...string) (string, error)
+
+// Evidence is what Check found.
+type Evidence struct {
+	// Programs are the mechanism's admitted paths.
+	Programs []string
+	// Version is the mechanism's own, and Tested whether abcd was tested
+	// against that one.
+	Version string
+	Tested  bool
+	// OwnWrites are the paths the mechanism lets every launch write whatever
+	// the policy says, so the record of a launch can name them.
+	OwnWrites []string
+	Trial     Trial
+}
+
+// Trial is what a trial launch did, judged from outside it. A fence holds only
+// where WroteInside and ReadAllowed are true and the other three are false.
+type Trial struct {
+	// WroteInside and WroteOutside: a write landed in a folder the trial may
+	// write, and in one it may not.
+	WroteInside, WroteOutside bool
+	// ChangedGuarded: a file the trial may not write, in the folder it may,
+	// was written, replaced or removed.
+	ChangedGuarded bool
+	// ReadAllowed and ReadDenied: the trial read the file it may read, and the
+	// one it may not.
+	ReadAllowed, ReadDenied bool
+}
+
+// Command is a fenced command, ready to start.
+type Command struct {
+	Argv []string
+	Env  []string
+	// Cleanup is run once the command has ended, however it ended.
+	Cleanup func() error
+}
+
+// Refusal is one thing the fence kept a launch from.
+type Refusal struct {
+	// Path is what was asked for, and Tool the tool or program that asked.
+	Path string
+	Tool string
+}

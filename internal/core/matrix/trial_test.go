@@ -34,6 +34,7 @@ func fullTrial() TrialRecord {
 		Settings:       oracle.Settings{"temperature": json.RawMessage(`0.6`)},
 		Status:         StatusFailed,
 		Reason:         "hidden tests failed",
+		RefusedPath:    "/work/hand/notes.json",
 		Score:          &Score{Passed: 7, Total: 9, Detail: AbcdScoreDetail},
 		HiddenTests:    HiddenTestsByAbcd,
 		TreeDigest:     strings.Repeat("a", 64),

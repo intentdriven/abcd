@@ -52,6 +52,11 @@ type Pattern struct {
 	// (`gh repo list` and `gh repo delete` share their first level, and only one
 	// of them is a hazard).
 	Subcommand2 string `json:"subcommand2,omitempty"`
+	// NotSubcommand2 stands the entry down where the SECOND non-flag argument is
+	// one of these words: `abcd experiment` starts a run, whatever follows it, and
+	// `abcd experiment report` only reads one. Only a word the line fixes, with
+	// none it leaves open before it, stands the entry down (namesAnother).
+	NotSubcommand2 []string `json:"not_subcommand2,omitempty"`
 	// SubcommandNamed, when true, requires the line's own text to name
 	// Subcommand and Subcommand2: a word that is nothing but substitutions
 	// stands for neither. By default such a word is read as every subcommand,
@@ -453,6 +458,13 @@ func validatePattern(id string, p Pattern) error {
 	}
 	if strings.HasPrefix(p.Subcommand2, "-") {
 		return fmt.Errorf("%w: entry %s subcommand2 %q starts with a dash and could never match a non-flag argument", ErrInvalidEntry, id, p.Subcommand2)
+	}
+	// A word of not_subcommand2 is an operand, after a subcommand, where no
+	// subcommand2 is asked for: any other describes a line nothing can be.
+	for i, w := range p.NotSubcommand2 {
+		if p.Subcommand == "" || p.Subcommand2 != "" || strings.TrimSpace(w) == "" || strings.HasPrefix(w, "-") {
+			return fmt.Errorf("%w: entry %s not_subcommand2 %d is %q; it takes a word that is no flag, in an entry with a subcommand and no subcommand2", ErrInvalidEntry, id, i, w)
+		}
 	}
 	// An empty flag group can never be satisfied, so it would silently
 	// defang the entry rather than fail loudly — the one failure mode a
@@ -1271,6 +1283,7 @@ func clonePattern(p Pattern) Pattern {
 	out.ValueFlags = append([]string(nil), p.ValueFlags...)
 	out.Flags = append([]string(nil), p.Flags...)
 	out.NotFlags = append([]string(nil), p.NotFlags...)
+	out.NotSubcommand2 = append([]string(nil), p.NotSubcommand2...)
 	out.ArgPrefixes = append([]string(nil), p.ArgPrefixes...)
 	out.ArgValues = append([]string(nil), p.ArgValues...)
 	out.ArgShapes = append([]string(nil), p.ArgShapes...)

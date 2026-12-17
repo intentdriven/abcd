@@ -1,0 +1,6 @@
++-o AGXAcceleratorG16X  <class AGXAcceleratorG16X, registered, matched, active, busy 0 (7379 ms), retain 99>
+    {
+      "CommandSubmissionEnabled" = Yes
+      "PerformanceStatistics" = {"In use system memory (driver)"=0,"Alloc system memory"=24617713664,"Tiler Utilization %"=2,"recoveryCount"=0,"lastRecoveryTime"=0,"Renderer Utilization %"=3,"TiledSceneBytes"=2490368,"Device Utilization %"=3,"SplitSceneCount"=0,"Allocated PB Size"=146014208,"In use system memory"=20947681280}
+      "IOSourceVersion" = "362.5.1"
+    }

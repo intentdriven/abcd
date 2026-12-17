@@ -136,12 +136,15 @@ var helpPlacements = map[string]helpPlacement{
 	// status is the people's view of what everyone else is doing
 	// (itd-2609151838312703 decision 21): the announcements, who holds which
 	// reservation and any release being cut.
-	"status":    {group: groupRecords},
-	"lab":       {group: groupChecks},
-	"reading":   {group: groupChecks},
-	"disembark": {group: groupPortability},
-	"embark":    {group: groupPortability},
-	"launch":    {group: groupRelease},
+	"status": {group: groupRecords},
+	// experiment is a person's verb under checks, beside lab, whose runs its
+	// report reads (itd-2612141509467149).
+	"experiment": {group: groupChecks},
+	"lab":        {group: groupChecks},
+	"reading":    {group: groupChecks},
+	"disembark":  {group: groupPortability},
+	"embark":     {group: groupPortability},
+	"launch":     {group: groupRelease},
 	// embargo is a person's verb under release (spc-2610120557432880, step
 	// 10): the person decides every verdict and approves every act on GitHub.
 	"embargo": {group: groupRelease},

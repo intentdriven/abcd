@@ -77,10 +77,10 @@ import (
 // KeySession and a RawSession never stand at once: both act on a stop and
 // its continue, and their writes after it land in no fixed order.
 type KeySession struct {
-	f        *os.File
-	hooks    Hooks
-	orig     termAttrs
-	controls bool // PassControls: IXON and IEXTEN cleared too
+	f     *os.File
+	hooks Hooks
+	orig  termAttrs
+	opts  KeyOption // PassControls and NoSuspend, as asked
 
 	mu        sync.Mutex
 	closed    bool
@@ -124,6 +124,14 @@ type KeyOption int
 // as keys: the drive's key mode. Restore puts both back as found.
 const PassControls KeyOption = 1
 
+// NoSuspend also switches off the terminal's suspend character (VSUSP, and
+// VDSUSP on macOS) while key mode stands, so Ctrl-Z reaches the program as a
+// key and makes no signal: nothing is stopped, and SIGTSTP is not ignored for
+// the children the program starts (the session still ignores SIGTTIN, which
+// they inherit). Restore puts it back as found. A command's
+// questions keep their Ctrl-Z by not asking for it.
+const NoSuspend KeyOption = 2
+
 // StartKeys puts f, the terminal the program reads keys from and keeps
 // writing to, into key mode and returns the session that restores it. It
 // refuses a descriptor that is not a terminal, a process outside the
@@ -155,9 +163,7 @@ func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 		done:  make(chan struct{}),
 	}
 	for _, o := range opts {
-		if o == PassControls {
-			s.controls = true
-		}
+		s.opts |= o
 	}
 	err := withFd(f, func(fd int) error {
 		a, err := getAttrs(fd)
@@ -189,7 +195,7 @@ func StartKeys(f *os.File, h Hooks, opts ...KeyOption) (*KeySession, error) {
 		claimStops(s.tstp)
 	}
 	go s.watch()
-	wrote, err := s.put(keyAttrs(s.orig, s.controls))
+	wrote, err := s.put(keyAttrs(s.orig, s.opts))
 	if err == nil && !wrote {
 		err = errNotForeground // the foreground moved since the check
 	}
@@ -338,7 +344,7 @@ func (s *KeySession) resume() bool {
 		default:
 		}
 	}
-	wrote, err := s.put(keyAttrs(s.orig, s.controls))
+	wrote, err := s.put(keyAttrs(s.orig, s.opts))
 	s.waiting = err == nil && !wrote
 	if wrote {
 		s.inKeys = true
