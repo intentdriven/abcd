@@ -65,6 +65,9 @@ type Record struct {
 	HandedBack    []HandBack   `json:"handed_back"`
 	Stops         []Stop       `json:"stops"`
 	Closed        *Closing     `json:"closed,omitempty"`
+	// SentinelLaid says the away mode laid its sentinel under abcd's home
+	// when it began (sentinel.go); only then does the stop check look for it.
+	SentinelLaid bool `json:"sentinel_laid,omitempty"`
 	// DroppedStops, DroppedHandBacks and DroppedSteps count what was let go
 	// to keep the record within MaxFileBytes: the oldest stops (by their
 	// counts) and hand-backs as new ones arrive, and, only when a record

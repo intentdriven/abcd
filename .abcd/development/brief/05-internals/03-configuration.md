@@ -1981,7 +1981,8 @@ when it is absent). It keeps abcd's own working records there too: the builds
 of the reviewed default branch in `dogfood/<root-sha>/` ([the dogfood
 store](#the-dogfood-store)), the private idea verdicts in `ideas/<root-sha>/`,
 the away mode's record in `away/<root-sha>/`
-([`../04-surfaces/26-mode.md`](../04-surfaces/26-mode.md#the-away-mode)), the
+([`../04-surfaces/26-mode.md`](../04-surfaces/26-mode.md#the-away-mode)) and
+the sentinel its stop check looks for in `away-sentinels/<root-sha>`, the
 one-shot allows `abcd guard allow --once` writes in `guard-allow/<root-sha>/`,
 each repository's answer to the offer after an update and the newest release
 whose news was shown in `after-update/`

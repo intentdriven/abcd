@@ -51,6 +51,14 @@ quoted delimiter (`<<'ABCD_GUARD_EOF'`, quotes included) switches expansion off,
 so the candidate reaches the guard as written. Use `--command` only for a literal
 you typed yourself.
 
+A line that could do harm (a delete, a write outside one scratch folder, anything
+naming the home folder) is judged here or by the repository's tests, never by
+running it. A probe in a real shell runs only inside an operating-system sandbox
+that denies every write outside one scratch folder, with an `echo` or a `touch`
+of a marker file as its only payload. Never write a driver that feeds a file of
+lines to a shell: the lines this check judges and the text a shell runs are
+never the same file.
+
 Then report the JSON to the user:
 
 - `verdict` — `allow`, `warn`, or `block`.
