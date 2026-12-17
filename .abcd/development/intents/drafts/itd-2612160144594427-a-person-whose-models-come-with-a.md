@@ -55,3 +55,7 @@ Verdict: FILE-AS-IS. Typed links: builds on itd-2612141509467149; refines the th
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Grounds
+
+- pursued: the product thinker approved it on 17 Dec so an experiment can compare the models they already have through their subscription beside their local ones, with no key bought for it; the expectation is that a subscription try runs unattended inside the drive's four walls at no cost beyond the subscription, and it is shown wrong if such a try cannot start without a person, or runs outside a wall
