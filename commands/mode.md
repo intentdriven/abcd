@@ -173,6 +173,12 @@ it is allowed, and on stderr either way. On that alarm stop starting programs,
 check what is left of the home folder, and leave the rest for the person. An
 ended record is never checked, and the file stays when the mode ends.
 
+The alarm fires only while the away record itself still stands. A delete that
+removes abcd's whole home folder takes the record with it, and the check then
+reads the person as present and says nothing. When the sentinel cannot be laid,
+`autonomous` says so in one line on stderr, and the check stays off until the
+mode is set again.
+
 **The away mode grants no rights.** The person's own standing instruction
 stays what decides whether a session commits, pushes, or opens or merges a
 pull request, exactly as before. Never read the away mode as permission.

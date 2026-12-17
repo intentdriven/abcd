@@ -213,16 +213,24 @@ nothing.`,
 			// drop it.
 			var fh *autonomy.FindingsHold
 			var in autonomy.StopInput
+			// The away sentinel's alarm, once read (iss-2612170710530084):
+			// every exit after it carries it, the early allows included, so a
+			// stop let go on abcd's own fault still tells the person.
+			var sentinelAlarm string
 			allow := func(format string, a ...any) error {
 				if fh == nil {
-					return stopAllow(cmd, format, a...)
+					if sentinelAlarm == "" {
+						return stopAllow(cmd, format, a...)
+					}
+					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: "+format+"; the stop is allowed", a...)
+					return emitStop(cmd, autonomy.FoldSentinelAlarm(autonomy.Verdict{}, sentinelAlarm))
 				}
 				tail := "; the stop is allowed"
 				if fh.Hold {
 					tail = "; the away check allows the stop"
 				}
 				diagnosticLine(cmd.ErrOrStderr(), "abcd stop: "+format+tail, a...)
-				return emitStop(cmd, autonomy.JudgeFindings(autonomy.Verdict{}, *fh, in, autonomy.SessionState{}, false))
+				return emitStop(cmd, autonomy.FoldSentinelAlarm(autonomy.JudgeFindings(autonomy.Verdict{}, *fh, in, autonomy.SessionState{}, false), sentinelAlarm))
 			}
 			// A panic allows the stop: exit 2 is the host's block on this
 			// event, and a stop is never blocked on abcd's own fault.
@@ -258,10 +266,9 @@ nothing.`,
 			}
 			now, loc := stopClock()
 			rec, away, awayErr := st.Away(now)
-			// The away sentinel (iss-2612170710530084): one Lstat while the
-			// record holds, named on stderr at once so every way out below
-			// carries it, and put first in the answer the check gives.
-			var sentinelAlarm string
+			// The away sentinel: one Lstat while the record holds, named on
+			// stderr at once, and put first in the answer every exit below
+			// gives, allow's included.
 			if away && awayErr == nil {
 				if sentinelAlarm = st.SentinelAlarm(rec, now); sentinelAlarm != "" {
 					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: %s", sentinelAlarm)

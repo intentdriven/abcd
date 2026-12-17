@@ -41,6 +41,9 @@ type Options struct {
 	// SessionID is the host session acting, which RecordCreated keeps on
 	// each branch it records; "" (or an id ValidSessionID refuses) keeps none.
 	SessionID string
+	// SentinelErr, when set, is told why SetAway could not lay the away
+	// sentinel, so the front door can say the check is off; nil says nothing.
+	SentinelErr func(error)
 }
 
 func (o Options) now() time.Time {
@@ -176,8 +179,15 @@ func SetAway(cwd, until string, holdPushes bool, o Options) (*Record, error) {
 		// The sentinel is laid under the store's lock, before the record
 		// that says so is written, so no stop check reads the record
 		// claiming a sentinel not yet there. One that cannot be laid leaves
-		// the record without the claim, and the check without the look.
-		r.SentinelLaid = st.laySentinel(now) == nil
+		// the record without the claim, and the check without the look; the
+		// caller is told why (Options.SentinelErr).
+		if err := st.laySentinel(now); err != nil {
+			if o.SentinelErr != nil {
+				o.SentinelErr(err)
+			}
+		} else {
+			r.SentinelLaid = true
+		}
 		return r, nil
 	})
 }

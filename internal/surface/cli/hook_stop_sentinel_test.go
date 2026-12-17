@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -10,7 +12,41 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 )
 
-// TestHookStopSentinelAlarm: the away mode lays a sentinel under abcd's home
+// TestModeAutonomousSaysWhenTheSentinelIsNotLaid: a sentinel that cannot be
+// laid leaves the mode set and the check off, and the person is told so on
+// stderr; a sentinel laid says nothing.
+func TestModeAutonomousSaysWhenTheSentinelIsNotLaid(t *testing.T) {
+	root := awayCheckout(t)
+	t.Chdir(root)
+	// A plain file where the sentinels' folder goes: the folder cannot be
+	// made, so the sentinel cannot be laid.
+	blocker := abcdhome.Path(os.Getenv("HOME"), "away-sentinels")
+	if err := os.MkdirAll(abcdhome.Path(os.Getenv("HOME")), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blocker, []byte("not a folder\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr, err := runSplit(t, "", "mode", "autonomous", "--until", "09:00")
+	if err != nil {
+		t.Fatalf("mode autonomous: %v (%s)", err, stderr)
+	}
+	if !strings.Contains(stderr, "sentinel could not be laid") {
+		t.Errorf("sentinel not laid: stderr %q; want one line saying so", stderr)
+	}
+	if readAway(t, root).SentinelLaid {
+		t.Error("the record claims a sentinel that was not laid")
+	}
+
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, err = runSplit(t, "", "mode", "autonomous", "--until", "09:00"); err != nil || strings.Contains(stderr, "sentinel") {
+		t.Errorf("sentinel laid: err %v stderr %q; want silence about it", err, stderr)
+	}
+}
+
+// TestHookStopSentinelAlarm:the away mode lays a sentinel under abcd's home
 // as it begins, and the stop check, while the mode holds, says loudly when
 // that file has gone: part of the home folder may have been deleted
 // (iss-2612170710530084, the retrospective's fix 6). It says so to the person
@@ -55,6 +91,23 @@ func TestHookStopSentinelAlarm(t *testing.T) {
 	if out.Decision != "block" || !strings.HasPrefix(out.Reason, "abcd: ") ||
 		!strings.Contains(out.Reason, "home folder may have been deleted") || !strings.Contains(out.Reason, "feat/behind") {
 		t.Errorf("sentinel gone, stop held: %s; want the alarm first, then the owed work", so)
+	}
+
+	// The sentinel gone and the check leaving early: an unreadable session
+	// state and a session id the store cannot key both allow the stop
+	// without judging it, and the alarm still reaches the person.
+	prevLoader := stopStateLoader
+	stopStateLoader = func(context.Context, string, string) (autonomy.SessionState, error) {
+		return autonomy.SessionState{}, errors.New("state file corrupt")
+	}
+	out, so, se = runStop(t, stopHookPayload(t, "s3", root, false, "Done.", "*/10 * * * *"))
+	stopStateLoader = prevLoader
+	if out.Decision != "" || !strings.Contains(out.SystemMessage, "home folder may have been deleted") || !strings.Contains(se, "state file corrupt") {
+		t.Errorf("sentinel gone, session state unreadable: stdout %q stderr %q; want the stop allowed with the alarm as the person's line", so, se)
+	}
+	out, so, se = runStop(t, stopHookPayload(t, "../evil", root, false, "Done."))
+	if out.Decision != "" || !strings.Contains(out.SystemMessage, "home folder may have been deleted") || !strings.Contains(se, "session id") {
+		t.Errorf("sentinel gone, bad session id: stdout %q stderr %q; want the stop allowed with the alarm as the person's line", so, se)
 	}
 
 	// The person ends the mode: no alarm, whatever is missing.
