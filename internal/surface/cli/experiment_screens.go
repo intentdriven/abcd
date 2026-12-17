@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/experiment"
 	"github.com/intentdriven/abcd/internal/core/matrix"
@@ -596,7 +597,7 @@ var noReviewerLines = []string{"no reviewer can run here: the experiment runs wi
 
 // noReviewerSetUp is what to set up, said once under the rows.
 var noReviewerSetUp = "To have reviews, connect an Anthropic model with a key of its own (abcd ahoy connect), then set runner.claude, " +
-	matrix.CostPerCopyKey + " and " + matrix.CapKey + " in ~/.abcd.noindex/config.json."
+	matrix.CostPerCopyKey + " and " + matrix.CapKey + " in " + abcdhome.Display("config.json") + "."
 
 // reviewerSetUp is what to do about every model the Reviewer step greys.
 const reviewerSetUp = "To have a model review, connect an Anthropic model with a key of its own (abcd ahoy connect)."
