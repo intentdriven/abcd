@@ -219,6 +219,11 @@ func TestSameModelIsSureBeforeItSaysOneModelDidTwoJobs(t *testing.T) {
 		{"claude-opus-5-5", "claude-sonnet-5-5", false},
 		{"vendor/model", "local/qwen", false},
 		{"vendor/model", "vendor/model", true},
+		{"claude-opus-5", "claude-opus-5-5", false},
+		{"claude-fable-5", "claude-fable-5-1", false},
+		{"claude-opus-5-5", "claude-opus-5-5-20261014", true},
+		{"anthropic/claude-opus-5-5", "claude-opus-5-5-20261014", true},
+		{"claude-opus", "claude-opus-5-5", false},
 	} {
 		if got := SameModel(c.a, c.b); got != c.want || SameModel(c.b, c.a) != c.want {
 			t.Errorf("SameModel(%q, %q) = %v; want %v", c.a, c.b, got, c.want)
