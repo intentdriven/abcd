@@ -58,6 +58,7 @@ func verbPhrase(cmd *cobra.Command) string {
 var personFlagPhrases = map[string]string{
 	"abcd build --take-over":         "Move your own reservation here; never another person's",
 	"abcd decide --reviewed":         "Mark a decision reviewed; the person's own act",
+	"abcd decide --keep":             "With --reviewed, keep the earlier rule; the person's own act",
 	"abcd drain --take-over":         "Move your own reservations here; never another person's",
 	"abcd embargo close --approve":   "The text's digest; only on the person's yes to it",
 	"abcd embargo publish --approve": "The plan's digest; only on the person's yes to it",

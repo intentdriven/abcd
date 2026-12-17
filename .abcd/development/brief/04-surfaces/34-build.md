@@ -141,6 +141,13 @@ No run is created until every check passes, and each is a read (criteria 1 and 2
 - **steps** — the open spec's `## Steps`, read through the spec store's own
   reader, parses and leaves at least one step unlanded. A spec listing no steps
   is one step, the whole spec.
+- **kept decisions** (`kept_decisions`) — neither the intent's body nor its
+  open spec's cites, as in force, a decision the person's review answered keep
+  (iss-2612162232239900): the plan leaned on a change the person declined, so
+  it owes rework first. A mention is reconciled when it is written
+  `<dcn-id> (kept)`; the refusal names each kept decision, the criteria that
+  cite it by number and any other section by its heading. The readiness gate
+  reports the same row, so the record is NOT READY until it is reworked.
 - **peers** — no peer holds the intent: no sibling worktree or local branch
   holds it in a bucket other than this checkout's (a lane that shipped or
   re-drafted it), read through the peer listing, and no session other than the
@@ -466,7 +473,15 @@ classes; a stored judge carries its `status`, `waiting` or `active`, fixed when
 the run starts; and each class, await and validator carries its `effort`. A
 file of version 24 or lower is migrated on read, each label taking its new name
 and each reviewer keeping its model, and one carrying a label outside the old
-four, a judge's status or an effort is refused. Version 20 keyed a validation round by reviewer (a validator's `reviewer`, `class`, `model` and `model_status`, an await's `reviewer`, `class` and `model`, and a round's `comparisons`), version 19 added a fallback receipt's `spent`, version 18 an await's `paused` and `running`, and version 17 a lane's `auto_plan`; each version before them reads as the next one's strict subset, and a file of an earlier version carrying what only a later one writes is refused. Version 16
+four, a judge's status or an effort is refused. Version 24 kept each
+reviewer's located findings (itd-2610240922461281): a validator's `located`
+count and its `findings`, each a file and line with the fix report's `status`
+and the round's reviewers citing it (`cited_by`). Version 23 added a landing's
+`spec_settled`, set when the first step took an uncommitted change to the lane's
+own spec record, which its records commit carries; version 22 the run's
+`profile`, the profile a drive runs the run on; and version 21 a round's
+`resolves_shown` and a landing's `gate_unread_since`, what the round was shown
+and how long a gate went unread. Version 20 keyed a validation round by reviewer (a validator's `reviewer`, `class`, `model` and `model_status`, an await's `reviewer`, `class` and `model`, and a round's `comparisons`), version 19 added a fallback receipt's `spent`, version 18 an await's `paused` and `running`, and version 17 a lane's `auto_plan`; each version before them reads as the next one's strict subset, and a file of an earlier version carrying what only a later one writes is refused. Version 16
 added a route's pins: a pinned opencode run's `route` carries its pin and the
 SHA-256 of the sealed configuration that held it (`provider_pin`,
 `pin_config_sha256`, iss-2610161734413178), and a route to a model on this
@@ -554,7 +569,7 @@ added the fix-round cap (ruling DR1): the pace's `fix_rounds` and a lane's
 `validation`). Each earlier version is the next one's strict subset, read as a
 run that predates the addition (a version-5 run runs on the bundled cap, a
 version-7 run is one the host ran every agent of) and
-written back at the current version, 34, by its next mutation; an earlier version carrying what
+written back at the current version, 35, by its next mutation; an earlier version carrying what
 only a later one writes is refused. Version 4
 renamed the lane's stage (BU1, iss-2609291313276243): a lane's and a record
 line's `step` became `stage`, so "step" names only the spec's steps (`spec_step`,
@@ -1545,8 +1560,9 @@ reviews are the only gate on what it says.
   sections (a scope condition not yet stamped passes, since the plan stamps
   it), is one the plan takes (a kebab-case slug, no `spec_id` set), carries
   `pursued:` as its last ground no run's pick wrote, states its `origin` and
-  `production_mode`, is not held and names no unsettled blocker; the peers
-  check is the build's. A draft short of any is refused, writing nothing. An
+  `production_mode`, is not held, names no unsettled blocker and cites no
+  decision the person's review kept as in force (`kept_decisions`, the
+  build's row); the peers check is the build's. A draft short of any is refused, writing nothing. An
   intent already planned has nothing to plan, so the build runs as without
   the flag.
 - **The lane** takes two stages instead of five. `plan-review` hands the

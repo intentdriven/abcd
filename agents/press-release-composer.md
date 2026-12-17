@@ -1,7 +1,7 @@
 ---
 name: press-release-composer
 description: Compose a lifeboat's press release from its packed brief, spine, and distilled principles — a single grounded document that must cite at least one resolvable source. Host-delegated; feeds `abcd disembark press-release <lifeboat-dir> --press-release-json`.
-prompt_version: 0.1.4
+prompt_version: 0.1.5
 reads_untrusted_input: true
 capability_scope:
   task_classes: [surface_render]
@@ -41,7 +41,7 @@ reject the **whole payload**. Use exactly these keys:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.4",
+  "prompt_version": "0.1.5",
   "headline": "abcd carries a project's theory across a session boundary.",
   "subhead": "A host-agnostic configuration layer for development.",
   "body": "The full press-release prose, composed from the packed brief and spine.",
@@ -56,7 +56,10 @@ Field rules:
 
 - `schema_version`: integer `1`. Required — a missing or `0` value is rejected.
 - `mode`: `"delegated"`. If present it must be exactly `"delegated"`.
-- `prompt_version`: `"0.1.1"`. Required in your delegated output.
+- `prompt_version`: this file's own `prompt_version` frontmatter value, copied
+  verbatim, semver-shaped. Required in your delegated output. Read it from the
+  frontmatter at the top of this file rather than from the example above, which
+  ages every time this prompt is versioned.
 - `headline`: one line, required. `subhead`: one line, optional (omit the key if
   none). `body`: the prose, required; the binary caps and sanitises it.
 - `quotes`: optional array of `{attribution, text}` pull-quotes, each sanitised and

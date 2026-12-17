@@ -206,25 +206,62 @@ func TestAGroupWithNoBackstopIsRefused(t *testing.T) {
 	}
 }
 
+// superviseEscapeEnv names the folder the escaping helper below writes in;
+// unset, that test does nothing.
+const superviseEscapeEnv = "ABCD_TEST_SUPERVISE_ESCAPE"
+
+// TestSuperviseEscapeHelperProcess is the command the next test supervises, not
+// a test of its own: it starts a sleeping child in a process group of that
+// child's own (Setpgid, a system call, so no shell and no job control is
+// involved), writes the child's process id to $dir/left, and waits.
+func TestSuperviseEscapeHelperProcess(t *testing.T) {
+	dir := os.Getenv(superviseEscapeEnv)
+	if dir == "" {
+		return
+	}
+	child := exec.Command("/bin/sleep", "300")
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := child.Start(); err != nil {
+		os.Exit(3)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "left"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+	_ = child.Wait()
+	os.Exit(4)
+}
+
 // TestAProcessThatLeftTheGroupIsTheKnownLimit: a child that made a group of its
 // own is out of the supervisor's reach and lives on past its end. No supervisor
 // without a privilege of its own can do better, and this test says so rather
-// than leaving it to be found.
+// than leaving it to be found. The child leaves by a system call in a helper
+// process (this test binary run again), so the test does not depend on what a
+// shell's job control does without a terminal.
 func TestAProcessThatLeftTheGroupIsTheKnownLimit(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	s, err := Supervise(context.Background(), time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.End()
-	// A shell with job control starts each job in a group of its own.
-	cmd := exec.Command("/bin/sh", "-c", `set -m; sleep 300 & echo $! > "$1/left"; wait`, "sh", dir)
+	cmd := exec.Command(self, "-test.run=^TestSuperviseEscapeHelperProcess$")
+	cmd.Env = append(os.Environ(), superviseEscapeEnv+"="+dir)
 	s.Take(cmd)
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
 	left := awaitPid(t, filepath.Join(dir, "left"))
 	t.Cleanup(func() { _ = syscall.Kill(left, syscall.SIGKILL) })
+	// The escape must have happened, or the assertion below proves nothing.
+	leaderGroup, err := syscall.Getpgid(cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if leftGroup, err := syscall.Getpgid(left); err != nil || leftGroup == leaderGroup {
+		t.Fatalf("the child is in group %d (%v), want one other than the supervised command's %d: it did not leave", leftGroup, err, leaderGroup)
+	}
 	s.End()
 	_ = cmd.Wait()
 	if errors.Is(syscall.Kill(left, 0), syscall.ESRCH) {

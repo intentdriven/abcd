@@ -6,9 +6,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -22,23 +24,24 @@ import (
 // limit, the known limit of killing a group, so the run's failure says it may
 // still be running rather than leaving that to be found.
 func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
-	shell, err := exec.LookPath("sh")
+	self, err := os.Executable()
 	if err != nil {
-		t.Skip("no sh on PATH")
+		t.Fatal(err)
 	}
 	for _, left := range []bool{true, false} {
 		dir := t.TempDir()
 		l := defaultLauncher()
 		l.gateWaiting, l.grace = nil, 300*time.Millisecond
-		work := `sleep 60 & echo $! > "$1/left.pid"; wait`
-		if left {
-			// A shell with job control starts each job in a group of its own.
-			work = `set -m; ` + work
-		}
-		_, err := l.run(context.Background(), Claude, shell, []string{"-c", work, "sh", dir}, nil, dir, 2*time.Second)
+		// The harness is this test binary run again as the helper below, which
+		// starts the child by a system call: no shell, so no job control.
+		_, err := l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, 5*time.Second)
 		pid := leftChild(t, dir)
 		if left {
 			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			// The escape must have happened, or the assertions prove nothing.
+			if pgid, err := syscall.Getpgid(pid); err != nil || pgid != pid {
+				t.Fatalf("the child is in group %d (%v), want a group of its own, %d: it did not leave", pgid, err, pid)
+			}
 		}
 		if err == nil || !strings.Contains(err.Error(), "within the time allowed") {
 			t.Fatalf("a run past its limit = %v", err)
@@ -47,6 +50,33 @@ func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
 			t.Errorf("with a process out of the group %v, the failure says so %v: %v", left, said, err)
 		}
 	}
+}
+
+// escapeHelperArg is the first argument after "--" that makes the helper below
+// act; run on its own, as part of the whole suite, it does nothing.
+const escapeHelperArg = "escaping-harness"
+
+// TestEscapingHarnessHelperProcess is the harness the test above runs, not a
+// test of its own. Its arguments after "--" are the marker, the folder to write
+// in and whether the child it starts leaves the group. It starts a sleeping
+// child (in a group of its own with Setpgid when asked), writes the child's
+// process id to $dir/left.pid, and waits to be killed.
+func TestEscapingHarnessHelperProcess(t *testing.T) {
+	args := flag.Args()
+	if len(args) != 3 || args[0] != escapeHelperArg {
+		return
+	}
+	child := exec.Command("/bin/sleep", "60")
+	// The child holds the harness's output, as a real escaped process does:
+	// the run notices a leaver by the pipe still open after the group is killed.
+	child.Stdout, child.Stderr = os.Stdout, os.Stderr
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: args[2] == "true"}
+	if err := child.Start(); err != nil {
+		os.Exit(3)
+	}
+	_ = os.WriteFile(filepath.Join(args[1], "left.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+	_ = child.Wait()
+	os.Exit(4)
 }
 
 // asSupervised runs args through a launcher with no supervisor and through one
@@ -134,7 +164,8 @@ func TestACellsHarnessIsSupervised(t *testing.T) {
 		f := newFake(t, "ok", Claude, OpenCode)
 		t.Setenv("ANTHROPIC_API_KEY", "stand-in")
 		for _, cell := range []bool{true, false} {
-			h := newHarness(t, mustLoad(t, `{"roles":{"ruthless-reviewer":{"runner":"`+name+`"}},"runner":{"claude":{},"opencode":{}}}`, ""), !cell)
+			h := newHarness(t, mustLoad(t, `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["qwen"]}}},`+
+				`"roles":{"ruthless-reviewer":{"runner":"`+name+`"}},"runner":{"claude":{},"opencode":{"model":"local/qwen"}}}`, ""), !cell)
 			h.d.Cell = cell
 			groups := 0
 			ctx := procgroup.OnGroup(context.Background(), func(int, time.Time) (func(), error) { groups++; return nil, nil })

@@ -200,13 +200,14 @@ func launchCell(t *testing.T, home, script string) cellDispatch {
 	if err := os.MkdirAll(filepath.Dir(machine), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(machine, []byte(`{"roles":{"implementer":{"runner":"opencode"}},"runner":{"opencode":{}}}`), 0o600); err != nil {
+	if err := os.WriteFile(machine, []byte(localCellConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c, err := runner.Load(roots)
 	if err != nil {
 		t.Fatal(err)
 	}
+	onLocalModel(t, c)
 	return dispatchOn(c)
 }
 

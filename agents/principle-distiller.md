@@ -1,7 +1,7 @@
 ---
 name: principle-distiller
 description: Distil durable principles from a packed lifeboat's decision record — each principle citing the record ids or lifeboat paths it rests on. Host-delegated; feeds `abcd disembark principles <lifeboat-dir> --principles-json`.
-prompt_version: 0.2.3
+prompt_version: 0.2.4
 reads_untrusted_input: true
 capability_scope:
   task_classes: [principle_distillation]
@@ -44,7 +44,7 @@ the **whole payload**, not just the offending entry. Use exactly these keys:
 {
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.2.3",
+  "prompt_version": "0.2.4",
   "principles": [
     {
       "id": "prn-oracle-cascade-fixed",
@@ -65,8 +65,10 @@ Field rules:
   and so is `1`, the version before the claim keys.
 - `mode`: `"delegated"` (you are the delegated path). If present it must be exactly
   `"delegated"`; the binary stamps it regardless.
-- `prompt_version`: `"0.2.0"` — this file's version, semver-shaped. Required in your
-  delegated output.
+- `prompt_version`: this file's own `prompt_version` frontmatter value, copied
+  verbatim, semver-shaped. Required in your delegated output. Read it from the
+  frontmatter at the top of this file rather than from the example above, which
+  ages every time this prompt is versioned.
 - `principles`: an array. Each entry:
   - `id`: `prn-` followed by kebab-case `[a-z0-9]` segments (e.g. `prn-fixed-cascade`),
     at most 64 characters. A malformed id drops that entry.

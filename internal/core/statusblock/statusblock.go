@@ -275,7 +275,8 @@ func Read(repoRoot string, lanes LaneReader, peers PeerReader) (Block, error) {
 		// The head is the first READY intent in pick order the build would
 		// start: not one its record-only pre-start checks refuse (an open
 		// question, an unanswered claim section, a hold, an unshipped blocker,
-		// no step left to build), nor one the build's peers check finds another
+		// no step left to build, a kept decision still cited), nor one the
+		// build's peers check finds another
 		// checkout holding when the caller handed that check in; one already
 		// in a lane is not in readies at all.
 		if head == nil && rd.startable {

@@ -1,0 +1,65 @@
+---
+id: itd-2612161516090811
+slug: setting-which-model-meets-each-of-abcd-s
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: [itd-2611101419006280, itd-2610030821294016, itd-2612092118041024]
+related_intents: [itd-2612100728152309, itd-2612161234177016, itd-2612161516007424, itd-2611040344170206, itd-2610032150577708, itd-2610030810370060, itd-2612141858405723]
+related_adrs: [adr-2612100728170293, adr-2610241101463288]
+severity: minor
+origin: researcher-authored
+production_mode: hand-written
+---
+
+# abcd ahoy finds the models a person can reach and helps them map each class
+
+## Press Release
+
+> Setting which model meets each of abcd's classes is easy. During abcd ahoy, abcd finds out which model services and subscriptions the person can already reach, shows abcd's suggested model for each class beside what is available, asks the person what they want each class to mean, and offers to help put the answer in their own settings, showing every file it would change before anything is written. For now the command line gives the basic picture: each class, the model it resolves to on this machine, where that came from, and the routes found. A fuller guided setup, with comparisons and walkthroughs, comes later in abcd's web interface or a native app. abcd's classes stay suggestions; the map is the person's.
+
+## Why This Matters
+
+> The product thinker ruled on 16 December that abcd's classes are only suggestions and that each person sets which model meets each class in their own settings; they added that this must be easy, with abcd finding the person's options during setup, asking what they want and offering to help, the full guidance most likely in a later web interface or native app and only basic information on the command line for now (dcn-2612161515497836).
+>
+> Today the map is `models.classes` and `models.effort` in `~/.abcd.noindex/config.json`, read over a bundled map of one vendor's models (the brief's configuration chapter, The model classes and their effort). A person learns of it from that chapter, and nothing in setup says which class resolves to which model on their machine, where that came from, or which other routes they could point a class at. `abcd ahoy connect` already verifies a provider and offers its models (itd-2610030821294016), and the planned itd-2612092118041024 lets a person name their vendor once; neither shows the whole map or asks the person what they want it to be.
+
+## Mechanism
+
+> We expect a person to set a map they understand, rather than run on one they never saw, because setup already reaches every place the routes are recorded (the person's file, the providers `ahoy connect` verified, the profiles a person registered) and can show them beside abcd's suggestion in one screen, under the transparent-prompts rule setup already meets. This would be shown wrong if, after setup, a person could not say which model their research and default classes run, or if setup wrote any part of the map without the person's own act.
+
+## Scope Conditions
+
+- The map is `models.classes` and `models.effort` in the person's own file, read under adr-2612100728170293 point 2; a repository's value is skipped as it is today.
+- The routes found are those abcd can see without a network call the person did not agree to: the person's file, the providers already connected and the profiles registered. Asking a vendor which models it serves stays the person's explicit act, as it is in `ahoy connect`.
+- This intent covers the command line's basic information and the setup questions. The full guided setup belongs to abcd's web interface or a native app, neither of which has a record for this yet.
+
+## Acceptance Criteria
+
+- **Given** a person with no `models.classes` in their own file, **when** they run `abcd ahoy`, **then** the report names each class, the model abcd suggests for it, that the suggestion is abcd's and not theirs, and the one step that lets them set their own. *(Proposed; unconfirmed.)*
+- **Given** a person whose file maps some classes, **when** they ask ahoy for the model map, **then** it lists each class with the model and effort it resolves to on this machine and the file that set each, and lists the connected providers and registered profiles a class could be pointed at. *(Proposed; unconfirmed.)*
+- **Given** a person who answers the setup questions on what each class should mean, **when** abcd offers to put the answer in place, **then** it shows the command and every file it would change, for the person to run themselves, and an agent never writes the person's file (adr-2612100728170293 point 6). *(Proposed; unconfirmed.)*
+- **Given** a class mapped to a model on a route the person has not connected, **when** ahoy reports the map, **then** it names the class, the model and the missing connection, and the step that connects it. *(Proposed; unconfirmed.)*
+- **Given** a host session, **when** ahoy asks the setup questions, **then** each question follows the asking rules and the transparent-prompts invariant, one thing at a time, with what each option means and how to change it later. *(Proposed; unconfirmed.)*
+
+## What's Out of Scope
+
+- The full guided setup with comparisons and walkthroughs: the later web interface (the dashboard of itd-2610032150577708) or a native app, which no record yet owns.
+- A list of tested models abcd ships as authoritative: the ruling keeps abcd's classes as suggestions (dcn-2612161515497836).
+- Assigning a role to a route or a class per context: itd-2612100728152309.
+
+## Open Questions
+
+- **The suggestion's force.** Whether a run with no class map in the person's file runs on abcd's suggested map after one line saying so, as today, or waits until the person has set or accepted it.
+- **The native app.** No record carries a native app for abcd; whether one is filed, or the web interface is the only later home, is for the product thinker.
+
+## Typed Links
+
+- builds on itd-2611101419006280: the classes and the person's map this setup fills in.
+- builds on itd-2610030821294016: the connection step whose verified providers setup lists as routes.
+- builds on itd-2612092118041024: naming a vendor once, which becomes one answer setup can offer.
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._

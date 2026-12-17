@@ -12,6 +12,27 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-17 (the prompt_version field rule names the frontmatter)
+
+Each entry below makes one change: the field rule for `prompt_version` named a
+literal version older than the prompt's own, and now says to copy the
+frontmatter value verbatim, as release-changelog-composer's rule does.
+
+### lifeboat-reviewer 0.1.5
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+### press-release-composer 0.1.5
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+### principle-distiller 0.2.4
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
 ## 2026-12-16 (itd-2610161621364075 — a file that cannot be read ends the interview)
 
 ### planning-interviewer 0.4.0

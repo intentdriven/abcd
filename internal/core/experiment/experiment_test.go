@@ -49,8 +49,9 @@ const localPin = `{"runtime":"ollama","runtime_version":"0.17.7","weights_sha256
 // machine is abcd's own repository (as far as the lab can tell) with no work
 // binary built anywhere, an account whose configuration is machineConfig, and
 // a driving binary that is no build of the repository: the test's own. Of the
-// vendors' key variables its shell holds the reviewer's alone, made up, so no
-// result depends on the shell the tests run in.
+// vendors' key variables its shell holds the reviewer's and the builders'
+// OpenRouter one, both made up (a cell starts only with a key abcd hands it,
+// iss-2612170927133953), so no result depends on the shell the tests run in.
 func machine(t *testing.T) (*gittest.Repo, Host) {
 	t.Helper()
 	home := filepath.Join(t.TempDir(), "xq9zhome")
@@ -62,9 +63,10 @@ func machine(t *testing.T) (*gittest.Repo, Host) {
 		t.Fatal(err)
 	}
 	t.Setenv("HOME", home)
-	for _, v := range []string{"OPENAI_API_KEY", "OPENROUTER_API_KEY", "LOCAL_API_KEY"} {
+	for _, v := range []string{"OPENAI_API_KEY", "LOCAL_API_KEY"} {
 		t.Setenv(v, "")
 	}
+	t.Setenv("OPENROUTER_API_KEY", testsecret.Synthetic(997, 40))
 	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(996, 40))
 	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	for _, v := range runner.PersonsConfigVarsForTest() {
@@ -530,12 +532,11 @@ func TestACellThatCannotRunLeavesNoRunAndNoLab(t *testing.T) {
 	}
 }
 
-// With the shell holding a key for the builders' provider too, opencode is
-// asked where it would go, and the experiment runs as it does without.
+// With the shell holding a key for the builders' provider, the experiment
+// starts a copy for each builder.
 func TestAnExperimentRunsOnAKeyTheShellHolds(t *testing.T) {
 	_, h := machine(t)
 	standInRunner(t)
-	t.Setenv("OPENROUTER_API_KEY", testsecret.Synthetic(997, 40))
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
 	p, err := Prepare(context.Background(), h, a)
@@ -544,6 +545,21 @@ func TestAnExperimentRunsOnAKeyTheShellHolds(t *testing.T) {
 	}
 	if _, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil); err != nil || len(res.Copies) != 2 {
 		t.Errorf("the experiment made %d copies (%v); want 2", len(res.Copies), err)
+	}
+}
+
+// A builder on a provider whose key neither abcd's store nor the shell holds
+// is refused before the run is recorded, naming the provider.
+func TestABuilderWithNoKeyIsRefusedBeforeAnyRun(t *testing.T) {
+	_, h := machine(t)
+	standInRunner(t)
+	t.Setenv("OPENROUTER_API_KEY", "")
+	_, err := Prepare(context.Background(), h, chosen())
+	if err == nil || !strings.Contains(err.Error(), "abcd ahoy credential openrouter") {
+		t.Errorf("the experiment is prepared: %v; want it refused naming abcd ahoy credential openrouter", err)
+	}
+	if runs := runDirs(t, h); len(runs) != 0 {
+		t.Errorf("the refusal recorded %v", runs)
 	}
 }
 

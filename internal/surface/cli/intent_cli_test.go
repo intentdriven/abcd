@@ -423,9 +423,11 @@ func TestIntentReadyRefusesAnOpenQuestion(t *testing.T) {
 	if err := json.Unmarshal([]byte(jsonOut), &got); err != nil {
 		t.Fatalf("ready --json not JSON: %v\n%s", err, jsonOut)
 	}
-	last := got.Checks[len(got.Checks)-1]
+	// The open-questions row is ninth, before the kept-decisions row
+	// (iss-2612162232239900).
+	last := got.Checks[len(got.Checks)-2]
 	if got.Ready || last.Name != "open_questions" || last.OK || last.Advisory || last.Remedy == "" {
-		t.Fatalf("ready --json = %+v, want ready=false with a gating open_questions row carrying a remedy last", got)
+		t.Fatalf("ready --json = %+v, want ready=false with a gating open_questions row carrying a remedy, ninth", got)
 	}
 }
 
@@ -460,8 +462,8 @@ func TestIntentReadyJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("ready --json not JSON: %v\n%s", err, out)
 	}
-	if got.Ready || len(got.Checks) != 9 {
-		t.Fatalf("ready --json = %+v, want ready=false with 9 checks", got)
+	if got.Ready || len(got.Checks) != 10 {
+		t.Fatalf("ready --json = %+v, want ready=false with 10 checks", got)
 	}
 	if got.Checks[0].Name != "bucket" || got.Checks[0].OK || got.Checks[0].Remedy == "" {
 		t.Fatalf("bucket check = %+v, want fail with remedy", got.Checks[0])
@@ -762,8 +764,8 @@ func TestIntentReadyGroundsJSONCarriesTheWriteReceipt(t *testing.T) {
 	if strings.Contains(out, "/Users/alice") {
 		t.Fatalf("the envelope echoed the raw home path:\n%s", out)
 	}
-	if !env.Ready.Ready || len(env.Ready.Checks) != 9 {
-		t.Fatalf("readiness half = %+v, want the unchanged 9-check result", env.Ready)
+	if !env.Ready.Ready || len(env.Ready.Checks) != 10 {
+		t.Fatalf("readiness half = %+v, want the unchanged 10-check result", env.Ready)
 	}
 	// And the write is announced on stderr too, so a later readiness fault — which
 	// carries no envelope at all — can never hide that a write happened.

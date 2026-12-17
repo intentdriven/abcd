@@ -16,6 +16,37 @@ some carry a **Breaking** heading.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-17
+
+These notes list what was added and what was fixed; a breaking change is an Added line that states the break, and nothing else is claimed about earlier behaviour until the composer can see the previous release.
+
+Targeted and not shipped in this release, so each targets the next release (`next`): itd-2612041215520761 (targeted `next`), itd-2612041215537886 (targeted `next`).
+
+### Added
+
+- **An unattended run is no longer left waiting on a confirmation nobody is there to give.** `abcd agents held` names each sub-agent tool call that has gone past its limit with no result, with the agent and the command, and `--watch` keeps reading for the session that dispatched the agents; while nobody is attending, the guard refuses the command shapes a host holds for a person's confirmation, naming the plain form to write instead. (iss-2612011407194598)
+- **A lane finished by hand no longer leaves a drain stuck.** `abcd implement adopt --pr <number>` records a pull request opened outside the loop as a stuck lane's landing, after proving it carries the lane's work, so the drain moves on; the drain's next line names the command, and a discard ends an adopted lane without touching its pull request. (iss-2610261739363732)
+- `abcd launch receipts write` writes each gate's release receipt from its reviewer's return, computing the manifest hash, the policy and `carriedFrom` itself, and keeps a receipt only once the release gate admits it, so no receipt is assembled by hand at a cut. (iss-2612130843500460)
+- A docs review owed is reported ahead of the cut: once a merge on the default branch has touched the brief, the commands or the docs since the commit the docs-currency review and the brief cross-check last read, the facilitator's board warns that a review is owed and names `abcd launch receipts --carry` with that commit, and the cut's report, its dry run and the launch preview add a docs owed line for HEAD; it is a report and never a refusal. (iss-2612130843507901)
+- The retrospective is the cut's closing step: the launch page's release day ends by running `abcd reflect` and filing the result with `abcd reflect write`, the cut's last line names those commands, and the board names each release that shipped an intent and has no retrospective, newest first. (iss-2612130843545293)
+
+### Fixed
+
+- **A drive survives a hand update of the main checkout.** `abcd drain --drive` takes in a hooks file changed to the bytes the tip of origin's default branch holds, re-recording its hold and every held run's configuration, also at a restart; any other change keeps the drive waiting and naming the change instead of ending it. (iss-2612131638030281)
+- **A role run through the `opencode` runner reaches its own brief and receipt.** Every such run, pinned or not, starts under a configuration sealed for it that allows the folders of its own brief and receipt alone, and any other refused path reaches the model as a tool error instead of ending the session. It is shown on a stub model; a run on a real local model is still owed. (iss-2612160104546713)
+- The model matrix records a copy whose launch was refused or ended by something apart from its model as not started, with the reason, and never scores it, reviews it or counts it in a rate; copies an earlier run scored read as they were scored. (iss-2612160134060530)
+- A drain writes one `handed_back:` line on the open issue for a user-visible hand-back, for a person or the technical facilitator on auto to decide; it no longer promotes the issue into a draft intent, and mints no draft and no issue. (iss-2612161143570676)
+- `abcd update` and `abcd update --check` hold a release until the host plugin catalogue on the default branch names that release's archive with the sha256 the release publishes, failing closed when the catalogue or the digest cannot be read; while held, update installs nothing and says what the release waits on, so the binary and the plugin are not left on different releases. (iss-2612131157019899)
+- `abcd update` refreshes the host's copy of abcd's marketplace before it levels each plugin copy from it, confirmed with the levelling or run under `--yes`, and runs no plugin update when that refresh fails, saying so; the host no longer answers that an older version is already the latest. (iss-2612131308578377)
+- The guard allows a line that sources a stock uv or virtualenv bash activate script and then writes a relative file, such as `source .venv/bin/activate && pip freeze > requirements.txt`: an activate script filled as either tool fills it is read as one that sets PATH and cannot change the shell's directory, and an edited copy is judged as before. A source inside a `bash -c` or `zsh -c` string is judged as one on the line is. (iss-2612130631094297)
+- A start of `abcd drain --drive` that the person stops with Ctrl-C ends as stopped, not refused: a git command the start was running that died of the interrupt is read as the stop, the state records a stop by the person, and the stop notice names the step the drive finishes first. (iss-2612131550010961)
+- `abcd land` reads the review receipt before it announces or pushes: in auto mode declared by the repository, a head no standing receipt names is refused with nothing pushed, saying the review pair must be recorded with `abcd land --record-review` first, or the branch pushed unarmed with `--no-enqueue`. (iss-2612130843513687)
+- A question at a terminal counts an answer only once it is on screen and can be read. At a question that approves a change, letters move nothing: the answer is chosen with the arrow keys or its number, and Enter takes the highlighted answer. (iss-2612161108112883)
+- The shell guard's pull-request mention check warns when a body it read whole names an issue id it does not declare, even where the title is a command substitution it cannot read, naming the id and the declaration line to add. (iss-2612152303037818)
+- The guard's refusals for an agent running `abcd needs add`, `register` or `waive` say what each act records today, and no longer state the PATH placement of registered programs as current behaviour. (iss-2612130843524194)
+- A shipped intent's next move, on an ingested fidelity review whose verdict left a check owed, names the owed check, the issue carrying it and the re-emit for the re-run, instead of saying nothing is left to do. (iss-2610262033235782)
+- The launch page's list of release failures names a test failing after the ship pull request merged: nothing was tagged, the version is still free, the way on is a re-run or a fix whose merge re-runs the release, and installs keep the previous release meanwhile. (iss-2612040958346494)
+
 ## [0.19.0] - 2026-12-13
 
 These notes list what was added and what was fixed; a breaking change is an Added line that states the break, and nothing else is claimed about earlier behaviour until the composer can see the previous release.

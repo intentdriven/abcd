@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -125,13 +126,14 @@ func TestAGaugeThatHangsHoldsUpNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		k := &kept{}
 		began := time.Now()
-		asked := 0
+		// Counted by a call that never ends, so nothing else orders the count.
+		var asked atomic.Int32
 		release := make(chan struct{})
 		defer close(release)
 		stop := Recorder{Tries: noTries, Keep: k.keep, Gauges: map[Metric]Gauge{
 			CPULoad: reads(1),
 			GPUUse: func(context.Context) (Value, error) {
-				asked++
+				asked.Add(1)
 				<-release
 				return Value{}, nil
 			},
@@ -143,8 +145,8 @@ func TestAGaugeThatHangsHoldsUpNothing(t *testing.T) {
 		if took := time.Since(began); took != 41*time.Second {
 			t.Errorf("stopping took %s", took-41*time.Second)
 		}
-		if len(k.all) != 3 || asked != 1 {
-			t.Fatalf("%d readings and %d calls of the gauge that hangs, want 3 and 1", len(k.all), asked)
+		if n := asked.Load(); len(k.all) != 3 || n != 1 {
+			t.Fatalf("%d readings and %d calls of the gauge that hangs, want 3 and 1", len(k.all), n)
 		}
 		for i, r := range k.all {
 			if r.At.Sub(began) != time.Duration(i)*15*time.Second {

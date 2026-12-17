@@ -124,7 +124,9 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"A release is offered only once every host plugin catalogue abcd publishes\n" +
 			"to, read from the release repository's default branch, names its plugin\n" +
 			"archive and checksum; until then the run is held: it installs nothing,\n" +
-			"says what it waits on, and exits 0. --check reports the same hold.\n\n" +
+			"says what it waits on, and exits 0. --check reports the same hold. A\n" +
+			"named release older than the one installed, the way back, reads no\n" +
+			"catalogue for the binary's swap and is never held.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +
