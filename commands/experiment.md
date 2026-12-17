@@ -96,13 +96,17 @@ and where the spending cap was reached. A local model's row also gives the peak 
 the memory it filled and the least that was left beside it.
 
 Each try works in a copy of the project of its own. When the run has ended, the copy
-of every try that has its result and its review is packed into one file and deleted:
+of every try that has its result, once its task's review has been asked for, is packed
+into one file and deleted:
 `~/.abcd.noindex/matrix/<root-commit>/<run-id>/bundles/copy_<hex>.tar.gz`, which
 `tar -xzf` unpacks. It holds the files as the try left them, without the git history.
 Which file is which try is in the run's records, under the lab's
-`state/matrix/<run-id>/bundles/<task>/<builder>/<n>.json`. A try that did not run or
+`state/matrix/<run-id>/bundles/<task>/<builder>/<n>.json`. A try whose review did not
+come is packed too, and its files are in the pack. A try that did not run or
 was set aside keeps its copy whole beside `bundles/`, and so does every try of a run
-that was stopped; so does one that could not be packed, which a line names.
+that was stopped; so does one that could not be packed, which a line names. Ctrl-C
+while the copies are packed stops there too: what was packed stays packed, the copy
+being packed and the rest stay whole, and the run ends stopped.
 
 The shell guard also refuses an agent the bare command and a return to a run
 (`abcd-experiment-start`, and `abcd-experiment-start-any-program` under other
