@@ -463,9 +463,10 @@ other work), and writes nothing:
 - `criteria_provenance` — the record's `origin` and `production_mode` are
   present and in the vocabulary. The row checks that they are stated and
   known, not that they are true.
-- `hold`, `blocked` and `peers` — as above.
+- `hold` and `blocked` — as above.
 - `kept_decisions` — as above, read on the draft alone, since a draft has no
   spec.
+- `peers` — as above.
 
 These rows show that the record is complete. For a draft an agent wrote end to
 end, its grounds and provenance included, the two reviews below are the only

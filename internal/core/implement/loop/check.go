@@ -2,7 +2,8 @@ package loop
 
 // check.go is the pre-start checks (spec piece 4; criteria 1 and 2): the
 // readiness gate, the open-question count, the claim sections, the hold, the
-// spec's steps, and the peers. Every check reads; none writes. A run starts
+// blockers, the spec's steps, the kept decisions the plan still cites, and the
+// peers. Every check reads; none writes. A run starts
 // only when every row passes, and a refusal carries every row, so the caller
 // sees the whole picture rather than the first failure.
 
