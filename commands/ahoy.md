@@ -1880,7 +1880,9 @@ routed through opencode is refused while the person's environment sets
 `OPENCODE_REPO_CLONE_GITHUB_BASE_URL`, pinned or not: opencode is started with
 none of yours set, so a role runs under the configuration in your home and one
 abcd writes for the run, which gives it access to the folders its own brief and
-receipt sit in and is deleted after it.
+receipt sit in and is deleted after it. Where your own opencode rules deny one
+of those folders, or still do not allow it once that access is written, the run
+is refused before it starts.
 `HOME` and the `XDG_*` variables pass through as your environment holds them;
 the guard refuses a line that sets `XDG_CONFIG_HOME`, `XDG_DATA_HOME`,
 `XDG_STATE_HOME` or `XDG_CACHE_HOME` for an abcd command that starts a runner

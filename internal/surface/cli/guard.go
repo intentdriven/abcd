@@ -301,22 +301,24 @@ func newGuardHookCommand() *cobra.Command {
 			"text the host cannot read with certainty is refused with the host's deny\n" +
 			"(host-held-shape), since the host would stop to ask a person about it\n" +
 			"and nobody is there to answer: a sh -c or bash -c string it cannot read\n" +
-			"whole, an assignment to IFS, a delete of a path built from a variable or\n" +
-			"beside a substitution, and a here-document, printf or echo whose text\n" +
-			"holds a substitution, $${ or a backtick and that writes a file or feeds an\n" +
-			"interpreter, a double-quoted $$ followed by a brace, and a here-document\n" +
-			"in a substitution whose delimiter line goes on to a close paren. Only a\n" +
-			"quoted delimiter makes a here-document's body data; an unquoted one's\n" +
-			"body expands and is read too. A command the reading cannot finish is\n" +
-			"refused as unreadable: strings or substitutions nested more than two\n" +
-			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
-			"the reading's work budget, or a reading that fails. A reading the hook\n" +
-			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
-			"the guard could not finish reading the command in time; send it again,\n" +
-			"or split it into plain commands. In both cases an attended call keeps\n" +
-			"the registry's verdict alone. The reason names the plain form: write the file with the\n" +
-			"editor tool and run the steps as separate plain commands. An attended\n" +
-			"session keeps the verdict it had.\n\n" +
+			"whole, an eval of a string holding one of these shapes, an assignment to\n" +
+			"IFS, a delete (rm, rmdir, unlink, shred or find -delete) of a path built\n" +
+			"from a variable or beside a substitution, a here-document, printf or echo\n" +
+			"whose text holds a substitution, $${ or a backtick and that writes a file\n" +
+			"or feeds an interpreter, a here-document holding a backslash that feeds an\n" +
+			"interpreter, whatever its delimiter, a double-quoted $$ followed by a\n" +
+			"brace, and a here-document in a substitution whose delimiter line goes on\n" +
+			"to a close paren. Only a quoted delimiter makes a here-document's body\n" +
+			"data; an unquoted one's body expands and is read too. A command the\n" +
+			"reading cannot finish is refused as unreadable: strings or substitutions\n" +
+			"nested more than two levels deep, text longer than 64 KiB (not read at\n" +
+			"all), text that spends the reading's work budget, or a reading that\n" +
+			"fails. A reading the hook gives up on after its 2 s deadline is refused\n" +
+			"with a reason of its own: the guard could not finish reading the command\n" +
+			"in time; send it again, or split it into plain commands. In both cases an\n" +
+			"attended call keeps the registry's verdict alone. The reason names the\n" +
+			"plain form: write the file with the editor tool and run the steps as\n" +
+			"separate plain commands. An attended session keeps the verdict it had.\n\n" +
 			"A call through any other tool never reaches the guard: a command a tool from\n" +
 			"another extension runs is neither checked nor warned about. That is the guard's\n" +
 			"standing scope, not a degradation, and the guard: line of abcd ahoy does\n" +
