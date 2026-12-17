@@ -826,6 +826,7 @@ func (x *experimentScreens) start() error {
 	var ferr, berr error
 	var took time.Duration
 	var reading []string
+	var skipped bool
 	// The suspend key is off while the run goes: a stop of abcd would leave the
 	// harnesses, the hidden tests and the local server running with nothing
 	// reading costs or ending a try at its limit, and Ctrl-C is the way to
@@ -850,12 +851,14 @@ func (x *experimentScreens) start() error {
 			_ = ask.WriteLines(out, packing...)
 			unpacked, berr = p.Bundle(x.ctx, rec)
 			_ = ask.EraseLines(out, len(packing))
+		} else if rec.RunID != "" {
+			skipped = true // a stop after the run ended: no findings, no packing
 		}
 		return err
 	}, term.NoSuspend)
 	// A stop while the copies are packed is a stop as well, though the run
 	// itself ended whole: what was packed stays packed, the rest stays whole.
-	stopped := (err != nil || berr != nil) && x.ctx.Err() != nil
+	stopped := (err != nil || berr != nil || skipped) && x.ctx.Err() != nil
 	if rec.RunID == "" {
 		if stopped {
 			return ask.ErrInterrupted
