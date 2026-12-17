@@ -61,8 +61,10 @@ import (
 //     or in a double-quoted span, holding a quote, a backtick, a `$(` or a
 //     backslash before anything but a heldKeyByte is unreadable
 //     (heldNestedRuns), since zsh reads its word by the arithmetic rules.
-//     zsh's `e` flag and an evaluated `l`, `r` or `I` argument holding more
-//     than heldKeyBytes are unreadable (heldFlagsEnd), and so is a bare `{`
+//     zsh's `e`, `%`, `P` and `#` flags, an evaluated `l`, `r` or `I`
+//     argument holding more than heldKeyBytes and the `~` prefix are
+//     unreadable (heldFlagsEnd, heldTildeParam), and so are a glob
+//     qualifier's `e` in an unquoted word (heldQualifierRuns) and a bare `{`
 //     in a `${…}` where zsh's close and bash's are apart by more than
 //     closing braces; a process substitution in a `${…}` is read as a
 //     command. In a `${…}` the `[`
@@ -721,6 +723,9 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			}
 		case c == '`' || c == '$' && i+1 < len(text) && (text[i+1] == '(' || text[i+1] == '{'):
 			i = substitution(i, heldBare)
+		case c == '$' && heldTildeParam(text, i+1):
+			// zsh globs the value, and a qualifier in it runs.
+			r.unsure(true)
 		case c == '$' && i+1 < len(text) && (heldParamStart(text[i+1]) || heldBareBracket(text, i+1) >= 0):
 			// A `[` straight after the name is a subscript to zsh.
 			if b := heldBareBracket(text, i+1); b >= 0 {
@@ -775,6 +780,9 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			// (heldContinues).
 			r.unsure(heldContinues(text, i+1))
 			array := inWord && heldArrayOpen(raw.String())
+			// Inside a word, zsh reads it as glob qualifiers, whose `e`
+			// runs code (heldQualifierRuns).
+			r.unsure(inWord && !array && heldQualifierRuns(r, text, i))
 			endCmd(true)
 			groups = append(groups, heldOpen{cmd: len(res.cmds), paren: true, array: array})
 		case c == ')':
@@ -1155,6 +1163,14 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			if !runs && j+1 < len(text) && text[j+1] == '[' {
 				bracket = j + 1
 			}
+		case !runs && c == '$' && heldTildeParam(text, j+1):
+			// zsh globs the value, and a qualifier in it runs
+			// (heldTildeParam); refused in double quotes too.
+			s.unsure = true
+		case !runs && !literalApostrophe && c == '(' && j >= from && j > i+2 && subscript == 0 && !offset && heldQualifierRuns(r, text, j):
+			// An unquoted word's glob qualifiers (heldQualifierRuns):
+			// zsh globs a default's text (`${x:-*(e:'…':)}`).
+			s.unsure = true
 		case !runs && c == '$' && j+1 < len(text) && (heldParamStart(text[j+1]) || heldBareBracket(text, j+1) >= 0):
 			// A bare parameter: a `[` straight after its name, or its
 			// prefixed name, is a subscript to zsh (heldBareBracket).
@@ -1583,7 +1599,9 @@ func heldUnescapeBackticks(r *heldRead, s string, inString bool) string {
 // is no offset (`${(ps:\t:)x}`); from is where the name's reading starts,
 // past them, and nothing before it is a subscript or an offset. Flags whose
 // end the reading cannot place leave every `[` and colon counting, from the
-// flags on. evaluates reports flags zsh runs text from (heldFlagsEnd).
+// flags on. evaluates reports flags zsh runs text from (heldFlagsEnd), and
+// the `~` prefix, under which zsh globs the expansion and a glob qualifier's
+// `e` in its word runs (`${~:-'*(e:…:)'}`).
 func heldSubscriptAt(text string, k int) (at int, every bool, from int, evaluates bool) {
 	from = k
 	if k < len(text) && text[k] == '(' {
@@ -1594,6 +1612,7 @@ func heldSubscriptAt(text string, k int) (at int, every bool, from int, evaluate
 		k, from, evaluates = e, e, ev
 	}
 	for k < len(text) && strings.IndexByte("#!=^~+", text[k]) >= 0 {
+		evaluates = evaluates || text[k] == '~'
 		k++
 	}
 	name := k
@@ -1875,6 +1894,43 @@ func heldBareBracket(text string, k int) int {
 	return -1
 }
 
+// heldTildeParam reports whether the bare parameter whose text starts at
+// text[k], just past its `$`, carries zsh's `~` prefix (`$~x`), under which
+// zsh globs its value unquoted, so a glob qualifier's `e` in the value runs
+// (`x='*(e:…:)'; echo $~x`), a value an apostrophe hid from the reading.
+func heldTildeParam(text string, k int) bool {
+	tilde, p := false, k
+	for p < len(text) {
+		if heldContinues(text, p) {
+			p += 2
+			continue
+		}
+		if strings.IndexByte("=#+~^", text[p]) < 0 {
+			break
+		}
+		tilde = tilde || text[p] == '~'
+		p++
+	}
+	return tilde && p < len(text) && heldParamStart(text[p])
+}
+
+// heldQualifierRuns reports whether the `(` at text[k], inside an unquoted
+// word, holds an `e` before its first `)`: zsh reads a parenthesis after
+// glob text as glob qualifiers, and `e` runs the string after it as code,
+// apostrophes and all (`*(e:'…':)`, `*(.e:'…':)`, `*(#qe:'…':)`), where its
+// delimiter may be any character. A word's parenthesis holding no `e`
+// (`*(.om[1,3])`) reads on. Each byte looked at draws on r's budget.
+func heldQualifierRuns(r *heldRead, text string, k int) bool {
+	span := text[k+1:]
+	if e := strings.IndexByte(span, ')'); e >= 0 {
+		span = span[:e]
+	}
+	if !r.spend(len(span)) {
+		return true
+	}
+	return strings.IndexByte(span, 'e') >= 0
+}
+
 // heldNameEnd is heldParamEnd read across line continuations inside a name or
 // a positional parameter's digits (`$a\` newline `b`), which the shells drop.
 func heldNameEnd(text string, k int) int {
@@ -1913,18 +1969,27 @@ func heldArrayOpen(raw string) bool {
 // `I` take arguments between delimiters (`l` and `r` up to three), and a
 // delimiter may be any character, a `)` or a colon among them
 // (`${(j:):)a}`, `${(ps:\t:)x}`), so the argument is passed over whole.
-// evaluates reports flags whose text zsh parses again and runs what it finds
-// there, where an apostrophe quotes nothing: the `e` flag, which expands the
-// word again (`${(e):-'$(…)'}`), and the first argument of `l`, `r` and `I`,
-// an arithmetic expression (`${(l.' $(…) '.)x}`), unless it holds heldKeyBytes
-// alone (`${(l:8:)n}`). It is reported wherever the end is placed or not.
+// evaluates reports flags under which zsh runs code it finds in a value or in
+// their own text, where an apostrophe quotes nothing: `e`, which expands the
+// word again (`${(e):-'$(…)'}`); `%`, whose prompt expansion runs a
+// substitution under the promptsubst option (`${(%%):-'$(…)'}`), refused
+// single or doubled since an option set anywhere before it changes it; `P`,
+// which reads the value as a name and evaluates a subscript in it
+// (`${(P)${:-'a[$(…)]'}}`); `#`, which evaluates the value as arithmetic,
+// subscripts included (`${(#):-'a[$(…)]'}`); and the first argument of `l`,
+// `r` and `I`, an arithmetic expression (`${(l.' $(…) '.)x}`), unless it
+// holds heldKeyBytes alone (`${(l:8:)n}`). The other flags were probed on
+// 17 Dec and run nothing: quoting and unquoting (`q`, `Q`), splitting (`z`,
+// `Z`, `s`, `f`, `0`), escapes (`g`, and `p` in an argument), `~` on a
+// delimited argument, and the case, sorting and listing flags. It is
+// reported wherever the end is placed or not.
 func heldFlagsEnd(text string, k int) (end int, evaluates bool) {
 	for j := k + 1; j < len(text); j++ {
 		c := text[j]
 		switch {
 		case c == ')':
 			return j + 1, evaluates
-		case c == 'e':
+		case strings.IndexByte("e%P#", c) >= 0:
 			evaluates = true
 		case strings.IndexByte("jslrZ_gI", c) >= 0:
 			if j+1 >= len(text) {

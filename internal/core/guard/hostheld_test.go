@@ -472,6 +472,23 @@ func TestHostHeldShapes(t *testing.T) {
 		{"an apostrophe in the r flag's argument", `x=abc; echo ${(r.' $(rm -rf "$D") '.)x}`, heldUnreadable},
 		{"an apostrophe in the I flag's argument", `x=abc; echo ${(I.' $(rm -rf "$D") '.)x}`, heldUnreadable},
 		{"a single-quoted substitution under the e flag", `echo ${(e):-'$(rm -rf "$D")'}`, heldUnreadable},
+		// zsh runs code from a value under the `%` flag (with promptsubst,
+		// which an option set anywhere before may turn on), `P`, `#` and the
+		// `~` prefix, and from a glob qualifier's `e` (round 11).
+		{"a single-quoted substitution under the doubled prompt flag", `setopt promptsubst; echo ${(%%):-'$(rm -rf "$D")'}`, heldUnreadable},
+		{"a single-quoted substitution under the prompt flag", `setopt promptsubst; echo ${(%):-'$(rm -rf "$D")'}`, heldUnreadable},
+		{"a single-quoted substitution under the prompt flag among others", `echo ${(U%%):-'$(rm -rf "$D")'}`, heldUnreadable},
+		{"a subscript holding a substitution under the indirection flag", `a=(x y); echo ${(P)${:-'a[$(rm -rf "$D")]'}}`, heldUnreadable},
+		{"a subscript holding a substitution under the character flag", `a=(65 66); echo ${(#):-'a[$(rm -rf "$D")]'}`, heldUnreadable},
+		{"a glob qualifier running a delete under the tilde prefix", `echo ${~:-'*(e:rm -rf "$D":)'}`, heldUnreadable},
+		{"a glob qualifier under the tilde prefix with a name", `echo ${~x:-'*(e:rm -rf "$D":)'}`, heldUnreadable},
+		{"a glob qualifier under the tilde prefix on a nested word", `echo ${~${:-'*(e:rm -rf "$D":)'}}`, heldUnreadable},
+		{"a glob qualifier in a value read with the bare tilde prefix", `x='*(e:rm -rf "$D":)'; echo $~x`, heldUnreadable},
+		{"a glob qualifier in a value read with the bare tilde prefix in a default", `z='*(e:rm -rf "$D":)'; echo ${x:-$~z}`, heldUnreadable},
+		{"a glob qualifier running a quoted delete", `echo *(e:'rm -rf "$D"':)`, heldUnreadable},
+		{"a glob qualifier after a dot running a quoted delete", `echo ./*(.e:'rm -rf "$D"':)`, heldUnreadable},
+		{"an extended glob qualifier running a quoted delete", `setopt extendedglob; echo *(#qe:'rm -rf "$D"':)`, heldUnreadable},
+		{"a glob qualifier in a default word running a quoted delete", `echo ${x:-*(e:'rm -rf "$D"':)}`, heldUnreadable},
 		// A process substitution in an expansion's word or subscript, which
 		// bash runs (round 10).
 		{"a delete in a process substitution in a default", `echo ${b:-<(rm -rf "$D")}`, heldDelete},
@@ -641,6 +658,11 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo ${(l:10::0:)n} ${(r:20:: :)x} ${(l:2:)x} ${(I:2:)x}`,
 		`a=( {1..3} ); b=( x y ); c=( { } )`,
 		`echo $(( ${#arr[@]} - 1 )) $(( ${x:-0} + 1 ))`,
+		// Round 17: the flags that run nothing, glob qualifiers holding no
+		// `e`, and a function definition.
+		`echo ${(q)x} ${(Q)x} ${(z)x} ${(j:,:)a} ${(s: :)x} ${(f)"$(cat f)"} ${(U)x} ${(o)a} ${(k)m}`,
+		`print -l *(.om[1,3]) **/*.go(.N) ${x:(-2)}`,
+		`cleanup() { echo done; }; cleanup`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
