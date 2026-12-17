@@ -8,7 +8,7 @@ source: "user-observation"
 found_during: "2026-12-17 home-folder delete follow-up with the person"
 origin: researcher-authored
 production_mode: hand-written
-remedy: "After the review verb of iss-235 ships, add a rule to the bundled rules domains and a guard warning on a host sub-agent dispatch whose brief asks for a review or build pass, naming the abcd verb that runs it through the runner (dcn on records-1217c sets the order)."
+remedy: "After the review verb of iss-235 ships, add a rule to the bundled rules domains and a guard warning on a host sub-agent dispatch whose brief asks for a review or build pass, naming the abcd verb that runs it through the runner, in the order dcn-2612170910000611 sets."
 blocked_by: [iss-235]
 ---
 
