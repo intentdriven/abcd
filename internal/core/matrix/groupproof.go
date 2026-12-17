@@ -110,7 +110,7 @@ func readOpenGroups(proc stateReader, run string) ([]openGroup, error) {
 				var g groupRecord
 				if err := jsonstrict.Decode(raw, &g); err != nil || g.SchemaVersion != groupSchema || g.Run != run || g.Leader < 2 ||
 					g.StartedAt.IsZero() || g.EndedAt != nil {
-					return fmt.Errorf("the group record %s does not read as the run's own, so no group of the run can be proved gone", rel)
+					return fmt.Errorf("the group record %s does not read as the run's own, so no group of the run can be proved gone", termsafe.SanitizeLine(clip(rel)))
 				}
 				out = append(out, openGroup{rel: rel, groupRecord: g})
 			case strings.HasSuffix(n, "."+groupEnded+".json"):

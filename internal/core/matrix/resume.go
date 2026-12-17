@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"os"
 	"slices"
 	"strings"
 
@@ -499,6 +500,19 @@ func (l *copyLauncher) remakeCut(ctx context.Context, rec RunRecord, d Declarati
 				hidden, _, err := readHiddenRecord(proc, run, task.ID)
 				if err != nil {
 					return made, err
+				}
+				// An abcd killed outright after this copy's alias and clone were made,
+				// and before its hand-off was written, left a clone no record holds
+				// under the alias recorded for it: it is removed, at the path the alias
+				// record names and nowhere else, and the copy made again under that
+				// alias, or every later resume would be refused for it.
+				if alias, err := readAliasAt(proc, run, key, again); err == nil {
+					left := cloneDir(store, run, alias)
+					if _, err := os.Lstat(left); err == nil {
+						if err := removeClone(left); err != nil {
+							return made, afterWrite(fmt.Errorf("copy %s is not made again: what an earlier resume left of its next clone cannot be removed: %w", key, err))
+						}
+					}
 				}
 				if _, err := maker.handOffAgain(rec, store, task, pin, key, hidden, again); err != nil {
 					return made, afterWrite(fmt.Errorf("copy %s is not made again: %w", key, err))

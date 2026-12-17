@@ -301,3 +301,18 @@ func TestAGroupIsRecordedWithItsLeadersBootClockStart(t *testing.T) {
 		t.Errorf("a platform with no boot clock start recorded %+v", g)
 	}
 }
+
+// A group record's path is built from folder names, so what a refusal says of a
+// record that does not read is masked as the other names in it are: no escape or
+// control byte reaches a terminal.
+func TestARefusalNamingAGroupRecordMasksItsPath(t *testing.T) {
+	name := "copy \x1b[31mred\x1b[0m‮"
+	bad := files{path.Join("mx-1", "groups", name, "bbbb."+groupBegan+".json"): `{"schema_version":1}`}
+	err := proveGroupsGone(context.Background(), bad, "mx-1")
+	if !errors.Is(err, ErrGroupsLive) {
+		t.Fatalf("a record that does not read ended with %v; want a refusal", err)
+	}
+	if got := err.Error(); strings.ContainsAny(got, "\x1b‮") || !strings.Contains(got, "bbbb") {
+		t.Errorf("the refusal is %q; want the record named with no escape in it", got)
+	}
+}

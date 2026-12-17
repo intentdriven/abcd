@@ -758,3 +758,68 @@ func TestAPlanChangedWhileTheScreenWasOpenIsRefusedAtTheYes(t *testing.T) {
 		t.Errorf("the refused start made copies again: %v", again)
 	}
 }
+
+// An abcd killed outright (a kill, a power cut) after the alias and the clone of
+// the next copy were made, and before that copy's hand-off was written, leaves a
+// clone no record holds: the next resume makes the copy again in it, and the run
+// is not left unresumable.
+func TestAResumeAfterAKillBeforeTheHandOffWasWrittenMakesTheCopyAgain(t *testing.T) {
+	h, rec, _ := stoppedRun(t)
+	standInRunner(t)
+	state := filepath.Join(labs(t, h.Home)[0], "state", "matrix", rec.RunID)
+	begun, err := filepath.Glob(filepath.Join(state, "launches", "*", "*", "*.launching.json"))
+	if err != nil || len(begun) == 0 {
+		t.Fatalf("no copy was begun (%v)", err)
+	}
+	// The copy that was cut short: begun, and with no trial.
+	var cut, cell, task, repeat string
+	for _, b := range begun {
+		parts := strings.Split(filepath.ToSlash(b), "/")
+		n := len(parts)
+		task, cell, repeat = parts[n-3], parts[n-2], strings.TrimSuffix(parts[n-1], ".launching.json")
+		if _, err := os.Stat(filepath.Join(state, "trials", task, cell, repeat+".json")); err != nil {
+			cut = b
+			break
+		}
+	}
+	if cut == "" {
+		t.Fatal("no copy was cut short")
+	}
+	raw, err := os.ReadFile(filepath.Join(state, "copies", task, cell, repeat+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first struct{ Clone string }
+	if err := json.Unmarshal(raw, &first); err != nil {
+		t.Fatal(err)
+	}
+	alias := "copy_" + strings.Repeat("ab", 16)
+	leftover := filepath.Join(filepath.Dir(first.Clone), alias)
+	if err := os.MkdirAll(leftover, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(leftover, "left.txt"), []byte("what a killed abcd left\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(leftover) })
+	rel := filepath.Join(state, "aliases", task, cell, repeat+".again1.json")
+	if err := os.MkdirAll(filepath.Dir(rel), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rel, []byte(`{"schema_version":1,"alias":"`+alias+`"}`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r, err := h.PrepareResume(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Start(context.Background(), r.Plan.Digest, nil, nil); err != nil {
+		t.Fatalf("a resume after a kill before the hand-off was written ended with %v; want it to make the copy again", err)
+	}
+	if got := len(trialsOf(t, h, rec.RunID)); got != 6 {
+		t.Errorf("the resumed run holds %d trials; want all 6", got)
+	}
+	if _, err := os.Stat(filepath.Join(leftover, "left.txt")); err == nil {
+		t.Error("what the killed abcd left in the clone was kept, not made again")
+	}
+}
