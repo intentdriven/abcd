@@ -52,6 +52,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recall"
 	"github.com/intentdriven/abcd/internal/core/record"
 	"github.com/intentdriven/abcd/internal/core/record/match"
+	"github.com/intentdriven/abcd/internal/core/reflect"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/core/runner"
@@ -615,6 +616,11 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			if launchDeepSmoke {
 				deep = subprocessPageRunner
 			}
+			// The preview is the first phase of a cut, and is timed as one
+			// (iss-2612170911480630) once it reports: a refused cut is timed
+			// refused, and a preview that cannot report writes nothing.
+			clock := newCutClock(cmd, cwd)
+			clock.begin(reflect.PhasePreview)
 			rep, err := launch.DryRun(launch.DryRunRequest{
 				RepoRoot:  cwd,
 				Parity:    parity,
@@ -644,6 +650,7 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 			// (spc-2610100613109045, decision 5). It is read after the bundle
 			// report, so a dry run that refuses still refuses as it did.
 			cut, cutErr := previewCut(cwd)
+			clock.end(cut == nil || !cut.Ready)
 			// Every preview leaves its pre-flight report in the local logs tier
 			// (itd-65), the cut's tags and guard findings in it
 			// (spc-2610040741034208 step 4); the preview still refuses nothing

@@ -21,7 +21,7 @@ package decisions
 //	intent: itd-<digits>
 //	on_auto: true
 //	held_for: facilitator
-//	reviewed_by: "<the git author name of the checkout it was marked in>"
+//	reviewed_by: "the person"
 //	reviewed_at: <RFC 3339 instant, UTC>
 //	verdict: accepted | kept
 //
@@ -87,8 +87,6 @@ var (
 	// ErrAlreadyReviewed: the record carries a review mark already, which is
 	// never overwritten.
 	ErrAlreadyReviewed = errors.New("the decision is already marked reviewed")
-	// ErrNoReviewer: the name to stamp is blank or carries a control character.
-	ErrNoReviewer = errors.New("no reviewer to stamp")
 )
 
 const (
@@ -433,27 +431,32 @@ func Find(dir, id string) (Decision, error) {
 	return Decision{}, fmt.Errorf("%w: no record in %s carries %s", ErrUnknownDecision, RelDir, id)
 }
 
-// Review stamps the decision id names reviewed by by at at, with the person's
-// answer, before its frontmatter closes, and returns the record as read back.
+// ReviewedByWords is what a review mark records as the reviewer: the fixed
+// words, never a git author name or a forge login. The verb refuses every agent
+// session, so the field only ever means a person at a terminal, and the commit
+// that carries the mark already names its author.
+const ReviewedByWords = "the person"
+
+// Review stamps the decision id names reviewed by the person (the fixed
+// ReviewedByWords, never a git author name or a forge login) at at, with the
+// person's answer, before its frontmatter closes, and returns the record as
+// read back.
 // VerdictAccepted puts the decision in force, VerdictKept withdraws it so the
 // earlier rule stands; the verdict is written as the mark's third line,
 // `verdict: <answer>`. shown is the line the person was shown: the mark is
 // bound to it, and a record whose line is no longer shown is refused
 // (ErrUnknownDecision). It refuses a record already marked
 // (ErrAlreadyReviewed), so a mark is never overwritten, an unknown id
-// (ErrUnknownDecision), a blank name (ErrNoReviewer) and a verdict outside the
-// closed set (ErrInvalidField); nothing is written on any refusal.
+// (ErrUnknownDecision) and a verdict outside the closed set (ErrInvalidField);
+// nothing is written on any refusal.
 //
 // The core makes no judgement of who is acting: the front door runs D39's
-// checks before it calls this, and by is the name it resolved.
-func Review(dir, id, shown, by, verdict string, at time.Time) (Decision, error) {
+// checks before it calls this.
+func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
 	if !slices.Contains(verdicts(), verdict) {
 		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(verdicts(), ", "))
 	}
-	who := strings.Join(strings.Fields(by), " ")
-	if who == "" || strings.IndexFunc(by, func(r rune) bool { return (unicode.IsControl(r) && r != ' ' && r != '\t') || termsafe.IsHidden(r) }) >= 0 {
-		return Decision{}, fmt.Errorf("%w: the reviewer's name is blank or carries a control character", ErrNoReviewer)
-	}
+	who := ReviewedByWords
 	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
 	if err != nil {
 		return Decision{}, err

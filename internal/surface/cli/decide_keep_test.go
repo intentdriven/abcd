@@ -52,7 +52,7 @@ func TestDecideReviewedKeep(t *testing.T) {
 		}
 	}
 	raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(d.Path)))
-	if err != nil || !strings.Contains(string(raw), "\nverdict: kept\n") || !strings.Contains(string(raw), "\nreviewed_by: \"Ada Example\"\n") {
+	if err != nil || !strings.Contains(string(raw), "\nverdict: kept\n") || !strings.Contains(string(raw), "\nreviewed_by: \"the person\"\n") {
 		t.Fatalf("the mark is not the reviewer and the verdict kept (%v):\n%s", err, raw)
 	}
 

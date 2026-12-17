@@ -32,14 +32,14 @@ func TestReviewStoresTheVerdict(t *testing.T) {
 
 	abs := filepath.Join(root, filepath.FromSlash(kept.Path))
 	before, _ := os.ReadFile(abs)
-	if _, err := Review(root, kept.ID, kept.Text, "Ada Example", "maybe", time.Now()); !errors.Is(err, ErrInvalidField) {
+	if _, err := Review(root, kept.ID, kept.Text, "maybe", time.Now()); !errors.Is(err, ErrInvalidField) {
 		t.Fatalf("Review with an unknown verdict = %v, want ErrInvalidField", err)
 	}
 	if after, _ := os.ReadFile(abs); string(after) != string(before) {
 		t.Fatalf("a refused verdict wrote the record:\n%s", after)
 	}
 
-	k, err := Review(root, kept.ID, kept.Text, "Ada Example", VerdictKept, time.Now())
+	k, err := Review(root, kept.ID, kept.Text, VerdictKept, time.Now())
 	if err != nil || k.Verdict != VerdictKept {
 		t.Fatalf("Review keep = %+v, %v", k, err)
 	}
@@ -47,10 +47,10 @@ func TestReviewStoresTheVerdict(t *testing.T) {
 	if !strings.Contains(string(raw), "\nverdict: kept\n") {
 		t.Errorf("the verdict line is not in the record:\n%s", raw)
 	}
-	if a, err := Review(root, accepted.ID, accepted.Text, "Ada Example", VerdictAccepted, time.Now()); err != nil || a.Verdict != VerdictAccepted {
+	if a, err := Review(root, accepted.ID, accepted.Text, VerdictAccepted, time.Now()); err != nil || a.Verdict != VerdictAccepted {
 		t.Fatalf("Review accepted = %+v, %v, want verdict accepted", a, err)
 	}
-	if _, err := Review(root, kept.ID, kept.Text, "Ada Example", VerdictAccepted, time.Now()); !errors.Is(err, ErrAlreadyReviewed) {
+	if _, err := Review(root, kept.ID, kept.Text, VerdictAccepted, time.Now()); !errors.Is(err, ErrAlreadyReviewed) {
 		t.Fatalf("a second answer = %v, want ErrAlreadyReviewed", err)
 	}
 

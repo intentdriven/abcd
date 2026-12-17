@@ -120,7 +120,7 @@ var sentences = map[string]string{
 	"abcd decide": "Record a decision, list them bare, or mint an ADR with --adr: " +
 		"Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.",
 	"abcd decide accept": "Accept a proposed ADR, stamping who accepted it and when: " +
-		"Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+		"Writes its status and the stamp; refuses a record that is not proposed.",
 
 	"abcd disembark": "Pack a repository into a lifeboat, probing and planning first: " +
 		"Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb.",
@@ -384,7 +384,7 @@ var sentences = map[string]string{
 		"Writes the sweep artefact, and a finding and halt on an unapplied correction; refuses an unknown lab.",
 
 	"abcd launch": "Preview the release cut, the launch bundle, its secret scan and the gates: " +
-		"Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
+		"Writes its pre-flight report and timing to the local tier; refuses without --dry-run.",
 	"abcd launch archive": "Render the release's plugin archive: " +
 		"Writes the archive into --out; refuses a dirty tree without --verify, and exits 1 when --verify finds it unpinned.",
 	"abcd launch pin": "Move the marketplace entry to a published release archive: " +

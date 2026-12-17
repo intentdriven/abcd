@@ -1610,7 +1610,7 @@ abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act,
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the git author name, the instant and the
+No flag answers for the person. The mark records the fixed words the person, the instant and the
 verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
 same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
 have changed stands. An intent or open spec still citing it is named as needing rework, and
@@ -1639,12 +1639,12 @@ abcd decide "Decisions are one flat file each"
 
 #### `abcd decide accept`
 
-Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.
+Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed.
 
 **Usage:** `abcd decide accept <adr-id>`
 
 Accept a proposed architecture decision record: set `status: accepted` and stamp
-`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)
+`accepted_by` (the fixed words the person, never a git name or login) and `accepted_at` (the instant, UTC)
 beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.
 
 Only a proposed record is accepted. A record that is already accepted, superseded or
@@ -6436,7 +6436,7 @@ abcd landings --since v0.11.0
 
 ### `abcd launch`
 
-Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.
+Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run.
 
 **Usage:** `abcd launch [--dry-run [--list | --show <part>]] [flags]`
 
@@ -6731,6 +6731,13 @@ branch (HEAD's merge base with it) must be the freeze commit, or the ship is ref
 writes anything; a noted freeze that cannot be read or judged is refused the same way, naming the
 way past it. --refreeze <reason> cuts past either, and the report carries the reason. A copy that
 holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.
+
+Each phase the verb runs is timed: the emit step, and the ingest step's pre-flight, release
+record and payload render each append one line, a gate's refusal timed as refused, to
+.abcd/.work.local/logs/launch/cut-timing.jsonl in the main checkout, under the cut's base tag;
+`abcd launch --dry-run` times its preview there too. `abcd reflect` shows the cut beside the
+previous one. A practice run times nothing, and an ingest that refuses the composed changelog adds
+no line of its own; a pre-flight that ran before it keeps its line.
 
 **Flags:**
 
@@ -7775,8 +7782,9 @@ Render the seed a cut release's retrospective interview opens from: Writes nothi
 
 Open the retrospective for a cut release: render the seed the interview opens from —
 the intents the tag shipped, which of them carry audit notes, the intents targeted at
-the release that have not shipped, the changelog section and the computed metrics —
-and write nothing. `reflect write` writes the retrospective from the answers.
+the release that have not shipped, the changelog section, the computed metrics and the
+release's cut timing beside the previous release's, read from the cut-timing log
+`abcd launch` keeps in the main checkout's local tier — and write nothing. `reflect write` writes the retrospective from the answers.
 
 The release is the only grain: an intent id is refused, because per-intent
 reflection is the intent audit's (`abcd intent audit <itd-N>`).
