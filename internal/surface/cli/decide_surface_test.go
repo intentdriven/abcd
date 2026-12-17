@@ -100,7 +100,7 @@ func TestDecideRefusalsExitTwo(t *testing.T) {
 
 // TestDecideAcceptWiredFromTheCLI is iss-2610040758569116 at the front door:
 // `abcd decide accept <adr-id>` flips a proposed record to accepted and stamps
-// the git author's name and the instant, and a second accept is refused at
+// the fixed words the person and the instant, and a second accept is refused at
 // exit 2 with nothing written.
 func TestDecideAcceptWiredFromTheCLI(t *testing.T) {
 	repo := decideRepo(t)
@@ -116,14 +116,14 @@ func TestDecideAcceptWiredFromTheCLI(t *testing.T) {
 	if err := json.Unmarshal(out, &res); err != nil {
 		t.Fatalf("decode result: %v\n%s", err, out)
 	}
-	if res.ID != minted.ID || res.Status != "accepted" || res.AcceptedBy != "Ada Example" || res.AcceptedAt == "" {
+	if res.ID != minted.ID || res.Status != "accepted" || res.AcceptedBy != "the person" || res.AcceptedAt == "" {
 		t.Fatalf("accept result = %+v", res)
 	}
 	body, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(minted.Path)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"\nstatus: accepted\n", "\naccepted_by: \"Ada Example\"\n", "\naccepted_at: " + res.AcceptedAt + "\n"} {
+	for _, want := range []string{"\nstatus: accepted\n", "\naccepted_by: \"the person\"\n", "\naccepted_at: " + res.AcceptedAt + "\n"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("record is missing %q:\n%s", want, body)
 		}
@@ -145,9 +145,9 @@ func TestDecideAcceptWiredFromTheCLI(t *testing.T) {
 	}
 }
 
-// TestDecideAcceptRefusesWithNoOneToStamp: with no git author name there is no
-// one to record as the acceptor, so the verb refuses rather than stamp a blank.
-func TestDecideAcceptRefusesWithNoOneToStamp(t *testing.T) {
+// TestDecideAcceptNeedsNoAuthorName: accept records the fixed words the person,
+// never a git author name, so a checkout with no author name accepts too.
+func TestDecideAcceptNeedsNoAuthorName(t *testing.T) {
 	repo := decideRepo(t)
 	t.Chdir(repo)
 	t.Setenv("GIT_AUTHOR_NAME", "")
@@ -155,19 +155,19 @@ func TestDecideAcceptRefusesWithNoOneToStamp(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "absent-gitconfig"))
 
 	var minted decide.Decision
-	if err := json.Unmarshal(runCLI(t, "decide", "--adr", "A decision nobody can accept yet", "--json"), &minted); err != nil {
+	if err := json.Unmarshal(runCLI(t, "decide", "--adr", "A decision anyone can accept", "--json"), &minted); err != nil {
 		t.Fatal(err)
 	}
 	var stdout, stderr strings.Builder
-	if code := Run([]string{"decide", "accept", minted.ID}, &stdout, &stderr); code != 2 {
-		t.Fatalf("accept with no author name exited %d, want 2\nstderr:\n%s", code, stderr.String())
+	if code := Run([]string{"decide", "accept", minted.ID}, &stdout, &stderr); code != 0 {
+		t.Fatalf("accept with no author name exited %d, want 0\nstderr:\n%s", code, stderr.String())
 	}
 	body, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(minted.Path)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), "\nstatus: proposed\n") || strings.Contains(string(body), "accepted_by") {
-		t.Errorf("a refused accept changed the record:\n%s", body)
+	if !strings.Contains(string(body), "\nstatus: accepted\n") || !strings.Contains(string(body), "\naccepted_by: \"the person\"\n") {
+		t.Errorf("the accept did not stamp the fixed words:\n%s", body)
 	}
 }
 

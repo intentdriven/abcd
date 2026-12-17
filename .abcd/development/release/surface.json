@@ -1628,7 +1628,7 @@
     {
       "path": "abcd decide accept",
       "hidden": false,
-      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed.",
       "flags": []
     },
     {
@@ -4173,7 +4173,7 @@
       "hidden": false,
       "group": "release",
       "block": "people",
-      "sentence": "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
+      "sentence": "Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run.",
       "flags": [
         {
           "name": "baseline",

@@ -1169,10 +1169,9 @@ chapter key the table does not hold.
   that is not the record's, and asks for its id, and the person types it back on the terminal; a different answer, an
   empty one or an end of input refuses. No flag supplies the answer, there
   is no `--yes`, and `--json` changes only the output's form. The mark
-  records who and when: who is the checkout's git author name
-  (`identity.EffectiveIdentity`), as `decide accept` stamps an ADR's
-  acceptor, and when is the instant in UTC; the timeline's "by whom" reads
-  that name. The name says whose checkout the mark was made in; what makes
+  records who and when: who is the fixed words the person
+  (never a git author name or login), and when is the instant in UTC; the field names no one, and the commit
+  that lands it names its author; what makes
   the mark a person's is the four checks, and the record claims no more. The
   line naming the act among `personOnlyActs` (`internal/core/autonomy`) stays
   as prose that routes an away agent's wish to `abcd mode queue`; it is
@@ -1198,7 +1197,7 @@ chapter key the table does not hold.
   holds a control sequence, printed for confirmation with the sequence made
   inert; and at a terminal with
   no marker, no stage and no away record, the id typed back, the mark written
-  with the git author name and the instant. `TestDecideFileTakesRepositoryPathsOnly`.
+  with the fixed words the person and the instant. `TestDecideFileTakesRepositoryPathsOnly`.
   To reverse (dcn-2612021747502168): drop the terminal and typed-id checks,
   keeping the away and run refusals, which lets a host session mark
   decisions reviewed.
@@ -1585,11 +1584,11 @@ dcn-2612021650339711), each theirs to reverse._
    - landed: 9019772fd
 6. Gap: a decision's door, risk, reversal, origin and review, kept by `abcd decide`
    - criteria: the source of the decisions timeline and its tiles (decision 53, D25)
-   - adds: `--door one-way|two-way`, `--risk high|low`, `--reverse <steps>` and `--file <path>` (repeatable, a repository-relative path only) on a recording; the run, the agent and the intent stamped from the live run when there is one; a mark on a decision recorded while the facilitator's mode is auto, and on auto a one-way door recorded as held for the facilitator, as decision 53 rules, with a line telling the agent it waits; and `abcd decide --reviewed <dcn-id>`, which marks one reviewed only when the away record does not hold, no run, launched agent or host session runs it, standard input and output are a terminal and the person types the id back, and records who marked it, the checkout's git author name, and when (D39). `decisions.ReadListing` reads every new field as optional
+   - adds: `--door one-way|two-way`, `--risk high|low`, `--reverse <steps>` and `--file <path>` (repeatable, a repository-relative path only) on a recording; the run, the agent and the intent stamped from the live run when there is one; a mark on a decision recorded while the facilitator's mode is auto, and on auto a one-way door recorded as held for the facilitator, as decision 53 rules, with a line telling the agent it waits; and `abcd decide --reviewed <dcn-id>`, which marks one reviewed only when the away record does not hold, no run, launched agent or host session runs it, standard input and output are a terminal and the person types the id back, and records who marked it, the fixed words the person, and when (D39). `decisions.ReadListing` reads every new field as optional
    - decided: D39, a review mark is a person's act typed at a terminal
    - security review: required before landing (a new person-only act, and paths written into a committed record)
    - packages: internal/core/decisions, internal/core/autonomy, internal/surface/cli, commands/decide.md, docs/reference
-   - tests: TestDecideRecordsDoorRiskAndReversal, TestDecideStampsTheRunAndIntent, TestDecideMarksDecisionsTakenOnAuto, TestDecideHoldsAOneWayDoorOnAuto, TestDecideMarksReviewed, TestDecideReviewedIsAPersonsAct (each case D39 names: a host session with the away record holding and no live run, the away record holding or unreadable, a run's stage, a host session marker, input or output not a terminal, the id typed wrong or empty or input ended, a `--yes` flag, each refused with nothing written; and the mark written with the git author name and the instant once the id is typed back at a terminal), TestDecideFileTakesRepositoryPathsOnly, TestReadListingAcceptsTheOlderShape; the surface parity test; the command reference regenerated
+   - tests: TestDecideRecordsDoorRiskAndReversal, TestDecideStampsTheRunAndIntent, TestDecideMarksDecisionsTakenOnAuto, TestDecideHoldsAOneWayDoorOnAuto, TestDecideMarksReviewed, TestDecideReviewedIsAPersonsAct (each case D39 names: a host session with the away record holding and no live run, the away record holding or unreadable, a run's stage, a host session marker, input or output not a terminal, the id typed wrong or empty or input ended, a `--yes` flag, each refused with nothing written; and the mark written with the fixed words the person and the instant once the id is typed back at a terminal), TestDecideFileTakesRepositoryPathsOnly, TestReadListingAcceptsTheOlderShape; the surface parity test; the command reference regenerated
    - needs: none
    - landed: 0e5061007
 7. Gap: a request's agent and its end, kept by `abcd hook permission-request`

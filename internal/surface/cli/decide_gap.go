@@ -22,7 +22,6 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/decisions"
-	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -180,8 +179,8 @@ func agentOrStageMarker() (name string, stage bool) {
 // marker is set. Third, standard input and standard output are both a terminal.
 // Fourth, the decision's line is printed, made inert as the listing prints it,
 // and the person types its id back. No flag supplies the answer, and --json
-// changes only the output's form. The mark records the checkout's git author
-// name and the instant in UTC.
+// changes only the output's form. The mark records the fixed words the
+// person and the instant in UTC.
 //
 // keep answers the review keep rather than accept (iss-2612162232239900): the
 // same checks, in the same order, guard it, and the person types the id back
@@ -225,13 +224,6 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 	if err := refuseSharedMainCheckout(cmd, verb, root); err != nil {
 		return err
 	}
-	who, err := identity.EffectiveIdentity(root)
-	if err != nil {
-		return exitWith(1, refusal.None, verb+": reading the git author identity: "+scrubPaths(err)+" (nothing written)")
-	}
-	if strings.TrimSpace(who.Name) == "" {
-		return refused(2, refusal.DecideNoAcceptor, verb+": git has no author name here, so there is no one to record as reviewing the decision; set user.name and run it again (nothing written)")
-	}
 	d, err := decisions.Find(root, id)
 	if err != nil {
 		if errors.Is(err, decisions.ErrUnknownDecision) {
@@ -262,15 +254,13 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 	case typed != d.ID:
 		return person("what was typed is not the decision's id")
 	}
-	marked, err := decisions.Review(root, d.ID, d.Text, who.Name, verdict, time.Now().UTC())
+	marked, err := decisions.Review(root, d.ID, d.Text, verdict, time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, decisions.ErrAlreadyReviewed):
 			return refused(2, refusal.DecideAlreadyReviewed, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing written)")
 		case errors.Is(err, decisions.ErrUnknownDecision):
 			return refused(2, refusal.DecideUnknownDecision, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing written)")
-		case errors.Is(err, decisions.ErrNoReviewer):
-			return refused(2, refusal.DecideNoAcceptor, verb+": "+termsafe.Sanitize(scrubPaths(err))+" (nothing written)")
 		}
 		return exitWith(1, refusal.None, verb+": "+termsafe.Sanitize(scrubPaths(err)))
 	}
