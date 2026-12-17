@@ -1,0 +1,470 @@
+package matrix
+
+// resume.go is coming back to an experiment's run (spc-2612160118357936 step
+// 25). A run an experiment started can be stopped in the middle (Ctrl-C, a
+// closed window, abcd killed outright), leaving finished tries and tries cut
+// short. Resuming it is the person's own act, as the start was: it rebuilds the
+// plan from the run's records and refuses unless that is the plan the person
+// first said yes to (the plan is kept beside the run when the yes is given, and
+// a refusal names what changed), proves every process group the run recorded
+// gone (groupproof.go), makes each cut-short try again in a fresh copy of its
+// own, and launches what is left, holding the run to what it had already spent.
+// A try that has its trial is never made again.
+//
+// The records of a lab are written once, so a copy made again is named for the
+// times it was made again, in its hand-off, its alias and its launch's records
+// (HandOff.Again); the copy it replaces keeps its own and is not read again, and
+// its clone is removed. The trial the new copy writes says how many times it was
+// made again (TrialRecord.MadeAgain).
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+
+	"github.com/intentdriven/abcd/internal/core/jsonstrict"
+	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// ErrNotApproved is a run that kept no record of the plan its person said yes
+// to, so none can be shown to have changed or not.
+var ErrNotApproved = errors.New("the run kept no record of the plan it was approved with")
+
+// ErrPlanChanged is a resume refused because the plan rebuilt from the run is
+// no longer the one the person first approved.
+var ErrPlanChanged = errors.New("the plan is no longer the one that was approved")
+
+// PlanChanged is what differs between the approved plan and the one rebuilt.
+type PlanChanged struct {
+	// Changes names each thing that differs, in words for the person.
+	Changes []string
+}
+
+func (e PlanChanged) Error() string {
+	return ErrPlanChanged.Error() + ": " + strings.Join(e.Changes, "; ") + "; the run is not resumed, and a new experiment is started instead"
+}
+
+func (e PlanChanged) Is(target error) bool { return target == ErrPlanChanged }
+
+// planRecordSchema is the approved plan's record's shape version.
+const planRecordSchema = 1
+
+// approvedPlanRel is the plan a run was approved with, in its directory.
+func approvedPlanRel(run string) string { return run + "/plan.json" }
+
+// approvedPlan is the plan the person said yes to, as kept beside the run.
+type approvedPlan struct {
+	SchemaVersion int    `json:"schema_version"`
+	Run           string `json:"run"`
+	Plan          Plan   `json:"plan"`
+}
+
+// keepApproved is a Starter that writes the plan the yes was given to beside the
+// run's record, before the next starter hands any copy off: a run that keeps no
+// such record cannot be resumed.
+type keepApproved struct {
+	repoRoot, labID string
+	next            Starter
+}
+
+func (k keepApproved) Start(p Plan, rec RunRecord) error {
+	data, err := encodeCheck(approvedPlan{SchemaVersion: planRecordSchema, Run: rec.RunID, Plan: p})
+	if err != nil {
+		return err
+	}
+	proc, err := lab.OpenProcedure(k.repoRoot, k.labID)
+	if err != nil {
+		return err
+	}
+	err = proc.WriteState(approvedPlanRel(rec.RunID), data)
+	proc.Close()
+	if err != nil {
+		return fmt.Errorf("the plan approved is not kept, so the run could never be resumed: %w", err)
+	}
+	return k.next.Start(p, rec)
+}
+
+// readApproved is the plan run was approved with, held to its own digest.
+func readApproved(proc stateReader, run string) (Plan, error) {
+	raw, err := proc.ReadState(approvedPlanRel(run))
+	if errors.Is(err, fs.ErrNotExist) {
+		return Plan{}, fmt.Errorf("%w, so it cannot be resumed", ErrNotApproved)
+	}
+	if err != nil {
+		return Plan{}, err
+	}
+	var a approvedPlan
+	if err := jsonstrict.Decode(raw, &a); err != nil || a.SchemaVersion != planRecordSchema || a.Run != run {
+		return Plan{}, fmt.Errorf("the plan kept for the run %s does not read as its own", run)
+	}
+	if got, err := a.Plan.digest(); err != nil || got != a.Plan.Digest {
+		return Plan{}, fmt.Errorf("the plan kept for the run %s is not the plan its digest names, so it is not taken for what the person approved", run)
+	}
+	return a.Plan, nil
+}
+
+// changesBetween names what differs between the plan approved and the plan now
+// rebuilt: the commit, the check, the routes, the prices, the cap and the rest.
+func changesBetween(was, now Plan) []string {
+	var out []string
+	if was.FrozenCommit != now.FrozenCommit {
+		out = append(out, "the commit, "+was.FrozenCommit+" then and "+now.FrozenCommit+" now")
+	}
+	if !equalJSON(was.DeclaredCheck, now.DeclaredCheck) {
+		out = append(out, "the check that scores a try")
+	}
+	if !equalJSON(was.HiddenTests, now.HiddenTests) {
+		out = append(out, "the hidden tests")
+	}
+	byCell := func(p Plan) map[string]PlannedCell {
+		m := map[string]PlannedCell{}
+		for _, c := range p.Cells {
+			m[c.Cell] = c
+		}
+		return m
+	}
+	a, b := byCell(was), byCell(now)
+	for _, c := range was.Cells {
+		n, ok := b[c.Cell]
+		switch {
+		case !ok:
+			out = append(out, "the model "+termsafe.SanitizeLine(clip(c.Cell))+" is no longer in the plan")
+		case !equalJSON(c, n):
+			out = append(out, "the route of "+termsafe.SanitizeLine(clip(c.Cell))+" ("+termsafe.SanitizeLine(clip(c.Model))+")")
+		}
+	}
+	for _, c := range now.Cells {
+		if _, ok := a[c.Cell]; !ok {
+			out = append(out, "the model "+termsafe.SanitizeLine(clip(c.Cell))+" is new to the plan")
+		}
+	}
+	if !equalJSON(was.Cost, now.Cost) {
+		out = append(out, "the price of a copy")
+	}
+	if !equalJSON(was.SpendCap, now.SpendCap) || was.SpendCapOrigin != now.SpendCapOrigin {
+		out = append(out, "the spending cap")
+	}
+	if was.Cores != now.Cores || !equalJSON(was.LoadCap, now.LoadCap) || was.Concurrency != now.Concurrency {
+		out = append(out, "the machine's cores or the load it may carry")
+	}
+	if was.Declaration != now.Declaration {
+		out = append(out, "the declaration the run was started from")
+	}
+	if len(out) == 0 && was.Digest != now.Digest {
+		out = append(out, "the plan's own figures")
+	}
+	return out
+}
+
+func equalJSON(a, b any) bool {
+	x, err1 := encodeCheck(a)
+	y, err2 := encodeCheck(b)
+	return err1 == nil && err2 == nil && string(x) == string(y)
+}
+
+// Progress is how far a run has come, from its records alone.
+type Progress struct {
+	Lab, Run string
+	// Planned is every try the run planned: each task on each builder cell,
+	// repeat by repeat to its pilot.
+	Planned int
+	// Done is the tries with a trial; Ended those that ended with none and never
+	// will (a copy refused before it started).
+	Done, Ended int
+	// Kept is the tries whose trial says the copy was made and has its result,
+	// a copy that never ran not among them.
+	Kept int
+	// Left is the tries still to make, and Cut those of them whose copy was
+	// started and cut short, which a resume makes again in a fresh copy.
+	Left, Cut []TrialKey
+	// LeftByCell counts Left for each builder cell.
+	LeftByCell map[string]int
+	// Unreviewed is how many tries belong to a task whose review is not drawn
+	// yet, which the reviewer is still to read.
+	Unreviewed int
+	// ReviewsLeft says a review is still to be drawn or answered.
+	ReviewsLeft bool
+}
+
+// Finished says nothing of the run is left to do.
+func (p Progress) Finished() bool { return len(p.Left) == 0 && !p.ReviewsLeft }
+
+// cutShortCopy reports whether a copy at state was started and left without a
+// trial. A launch that began and is not at work reads as interrupted; one read
+// as launching is cut short too where the caller holds the run's lock.
+func cutShortCopy(state HandOffState) bool {
+	return state == HandOffLaunching || state == HandOffInterrupted || state == HandOffLaunched
+}
+
+// ReadProgress reads how far run in lab labID has come. It writes nothing.
+func ReadProgress(repoRoot, home, labID, run string) (Progress, error) {
+	proc, err := lab.OpenProcedure(repoRoot, labID)
+	if err != nil {
+		return Progress{}, err
+	}
+	defer proc.Close()
+	rec, d, err := readRun(proc, run)
+	if err != nil {
+		return Progress{}, err
+	}
+	return readProgress(proc, repoRoot, home, labID, rec, d)
+}
+
+func readProgress(proc *lab.Procedure, repoRoot, home, labID string, rec RunRecord, d Declaration) (Progress, error) {
+	run := rec.RunID
+	handed, err := readHandOffs(proc, run)
+	if err != nil {
+		return Progress{}, err
+	}
+	trials, err := readTrials(proc, run, run+"/trials")
+	if err != nil {
+		return Progress{}, err
+	}
+	tried := map[TrialKey]bool{}
+	out := Progress{Lab: labID, Run: run, LeftByCell: map[string]int{}}
+	for _, t := range trials {
+		tried[t.Key] = true
+		if t.Status != StatusNotStarted {
+			out.Kept++
+		}
+	}
+	byKey := map[TrialKey]HandOff{}
+	for _, h := range handed {
+		byKey[h.Key] = h
+	}
+	unread := map[string]int{}
+	reviewed := reviewedTasks(rec, d)
+	drawn := map[string]bool{}
+	for _, t := range reviewed {
+		if drawn[t], err = stateExists(proc, reviewAskRel(run, t, "asked.json")); err != nil {
+			return Progress{}, err
+		}
+		out.ReviewsLeft = out.ReviewsLeft || !drawn[t]
+	}
+	for _, task := range d.Tasks {
+		for _, pin := range rec.Cells {
+			if pin.Role != RoleBuilder {
+				continue
+			}
+			for r := 1; r <= d.Repeats.Pilot; r++ {
+				key := TrialKey{Task: task.ID, Cell: pin.Cell, Repeat: r}
+				out.Planned++
+				if slices.Contains(reviewed, task.ID) && !drawn[task.ID] {
+					unread[task.ID]++
+				}
+				h, handedOff := byKey[key]
+				switch {
+				case tried[key]:
+					out.Done++
+				case handedOff && h.State == HandOffRefused:
+					out.Ended++
+				default:
+					out.Left = append(out.Left, key)
+					out.LeftByCell[pin.Cell]++
+					if handedOff && cutShortCopy(h.State) {
+						out.Cut = append(out.Cut, key)
+					}
+				}
+			}
+		}
+	}
+	for _, n := range unread {
+		out.Unreviewed += n
+	}
+	if !out.ReviewsLeft && len(reviewed) > 0 {
+		l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID}
+		jobs, err := l.judgeJobs(rec, d)
+		if err != nil {
+			return Progress{}, err
+		}
+		out.ReviewsLeft = len(jobs) > 0
+	}
+	return out, nil
+}
+
+// Resumption is a run ready to be resumed: its plan rebuilt and held to the one
+// first approved, and what is left of it. Nothing is written or started until
+// Resume.
+type Resumption struct {
+	// Rec is the run's record, and Plan the plan rebuilt from it, whose digest
+	// is the approved plan's.
+	Rec  RunRecord
+	Plan Plan
+	// Declaration is the run's declaration, as recorded.
+	Declaration Declaration
+	Progress    Progress
+	// Notes are the configuration reader's.
+	Notes []string
+
+	repoRoot, home string
+}
+
+// PlanResume reads run in lab labID and holds it to what the person approved:
+// the plan rebuilt from its records, on this machine, must give the digest the
+// run was approved with, or the resume is refused naming what changed
+// (PlanChanged). It refuses a run that is finished, a run a launch holds
+// (ErrLaunchHeld), and one a cell of which cannot run here. It writes nothing.
+func PlanResume(ctx context.Context, repoRoot, home, labID, run string, cores int) (Resumption, error) {
+	if !runIDRe.MatchString(run) {
+		return Resumption{}, fmt.Errorf("%q is not a run id", clip(run))
+	}
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, lab.DriverExperiment)
+	if err != nil {
+		return Resumption{}, err
+	}
+	entry := proc.Entry()
+	rec, d, err := readRun(proc, run)
+	if err != nil {
+		proc.Close()
+		return Resumption{}, err
+	}
+	approved, err := readApproved(proc, run)
+	if err != nil {
+		proc.Close()
+		return Resumption{}, err
+	}
+	decl, err := proc.ReadState(run + "/declaration.json")
+	if err != nil {
+		proc.Close()
+		return Resumption{}, err
+	}
+	progress, err := readProgress(proc, repoRoot, home, labID, rec, d)
+	proc.Close()
+	if err != nil {
+		return Resumption{}, err
+	}
+	if rec.RootSHA != entry.RootSHA {
+		return Resumption{}, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab", run)
+	}
+	if progress.Finished() {
+		return Resumption{}, fmt.Errorf("%w: the run %s is finished", ErrFinished, run)
+	}
+	if runLockHeld(launchLockPath(handoffStore(home, entry.RootSHA), run)) {
+		return Resumption{}, fmt.Errorf("%w: a launch of the run %s is at work, so it cannot be resumed beside it", ErrLaunchHeld, run)
+	}
+	plan, notes, err := planIn(repoRoot, labID, lab.DriverExperiment, decl, cores)
+	if err != nil {
+		return Resumption{}, fmt.Errorf("%w: the plan rebuilt from the run is refused now: %w", ErrPlanChanged, err)
+	}
+	if plan.Digest != approved.Digest {
+		return Resumption{}, PlanChanged{Changes: changesBetween(approved, plan)}
+	}
+	if err := ExperimentReady(ctx, repoRoot, decl, plan); err != nil {
+		return Resumption{}, err
+	}
+	return Resumption{Rec: rec, Plan: plan, Declaration: d, Progress: progress, Notes: notes, repoRoot: repoRoot, home: home}, nil
+}
+
+// ErrFinished is a resume of a run with nothing left to do.
+var ErrFinished = errors.New("nothing is left to do")
+
+// Resume makes each cut-short try again in a fresh copy and launches what is
+// left, with the person's yes to the plan PlanResume showed; reading is as
+// LaunchExperiment takes it, and began, where given, called once the groups are
+// proved gone and each cut-short try is made again, before any copy runs. It runs while it holds the run's launch lock, so
+// two resumes, or one beside a launch, never both run: the second is refused
+// (ErrLaunchHeld). It proves every group the run recorded gone first, and
+// makes no copy while one lives (ErrGroupsLive). The result names the tries it
+// made again.
+func (r Resumption) Resume(ctx context.Context, approve string, began, reading func()) (LaunchResult, error) {
+	if approve == "" {
+		return LaunchResult{}, ErrNotConsented
+	}
+	if approve != r.Plan.Digest {
+		return LaunchResult{}, fmt.Errorf("the approval %s is not the plan's digest %s: it names another plan; show the person this one", clip(approve), r.Plan.Digest)
+	}
+	var again []TrialKey
+	res, err := launchCopiesWith(ctx, r.repoRoot, r.home, r.Rec.Lab, lab.DriverExperiment, r.Rec.RunID, &r.Rec, reading,
+		func(ctx context.Context, l *copyLauncher, rec RunRecord, d Declaration) error {
+			if err := groupsGone(ctx, l.repoRoot, l.labID, rec.RunID); err != nil {
+				return err
+			}
+			var err error
+			if again, err = l.remakeCut(ctx, rec, d); err == nil && began != nil {
+				began()
+			}
+			return err
+		})
+	res.Again = again
+	return res, err
+}
+
+// remakeCut makes every try of the run that has no trial and whose copy was
+// started again in a fresh copy of its own, as the run began each one, and a
+// try the run never handed off for the first time. The copy it replaces has its
+// clone removed. A launch that began and is not at work reads as interrupted;
+// here the run's lock is held, so no launch is at work.
+func (l *copyLauncher) remakeCut(ctx context.Context, rec RunRecord, d Declaration) ([]TrialKey, error) {
+	proc, err := lab.OpenProcedureAs(l.repoRoot, l.labID, l.driver)
+	if err != nil {
+		return nil, err
+	}
+	defer proc.Close()
+	run := rec.RunID
+	handed, err := readHandOffs(proc, run)
+	if err != nil {
+		return nil, err
+	}
+	trials, err := readTrials(proc, run, run+"/trials")
+	if err != nil {
+		return nil, err
+	}
+	tried := map[TrialKey]bool{}
+	for _, t := range trials {
+		tried[t.Key] = true
+	}
+	byKey := map[TrialKey]HandOff{}
+	for _, h := range handed {
+		byKey[h.Key] = h
+	}
+	store := cloneStore(l.home, rec.RootSHA)
+	maker := &Launcher{RepoRoot: l.repoRoot, Home: l.home}
+	var made []TrialKey
+	for _, task := range d.Tasks {
+		for _, pin := range rec.Cells {
+			if pin.Role != RoleBuilder || pin.Source == SourceHost {
+				continue
+			}
+			for r := 1; r <= d.Repeats.Pilot; r++ {
+				key := TrialKey{Task: task.ID, Cell: pin.Cell, Repeat: r}
+				if err := ctx.Err(); err != nil {
+					return made, err
+				}
+				h, handedOff := byKey[key]
+				again := 0
+				switch {
+				case tried[key]:
+					continue
+				case !handedOff:
+				case cutShortCopy(h.State):
+					if again = h.Again + 1; again > maxAgain {
+						return made, fmt.Errorf("copy %s was made again %d times already, which is as often as a copy is", key, h.Again)
+					}
+				default:
+					continue
+				}
+				hidden, _, err := readHiddenRecord(proc, run, task.ID)
+				if err != nil {
+					return made, err
+				}
+				if _, err := maker.handOffAgain(rec, store, task, pin, key, hidden, again); err != nil {
+					return made, afterWrite(fmt.Errorf("copy %s is not made again: %w", key, err))
+				}
+				if !handedOff {
+					continue
+				}
+				made = append(made, key)
+				if alias, err := readAliasAt(proc, run, key, h.Again); err == nil && h.Clone == cloneDir(store, run, alias) {
+					// What its runner left in the clone is not read again; a clone
+					// that cannot be removed stays, and no copy depends on it.
+					_ = removeClone(h.Clone)
+				}
+			}
+		}
+	}
+	return made, nil
+}

@@ -144,7 +144,12 @@ type TrialRecord struct {
 	// passed, and flagged with it. Empty for every other copy, and for every
 	// record an earlier abcd wrote.
 	RefusedPath string `json:"refused_path,omitempty"`
-	Score       *Score `json:"score"`
+	// MadeAgain is how many times the copy was made again, in a fresh clone,
+	// before this one, because a resume found the one before cut short
+	// (resume.go); 0 for a copy made once, and for every record an earlier abcd
+	// wrote.
+	MadeAgain int    `json:"made_again,omitempty"`
+	Score     *Score `json:"score"`
 	// HiddenTests is HiddenTestsByAbcd for a code copy whose hidden tests are
 	// abcd's to place and run (step 10): placed outside every clone at the
 	// run's start and run by abcd in an export of the copy, so its score is
@@ -267,6 +272,9 @@ func (t TrialRecord) validate() error {
 	}
 	if !t.Status.valid() {
 		return fmt.Errorf("the trial %s has status %q", t.Key, clip(string(t.Status)))
+	}
+	if t.MadeAgain < 0 || t.MadeAgain > maxAgain {
+		return fmt.Errorf("the trial %s was made again %d times; a copy is made again at most %d", t.Key, t.MadeAgain, maxAgain)
 	}
 	if t.Status == StatusNotStarted && t.Score != nil {
 		return fmt.Errorf("the trial %s did not run, so it carries no score", t.Key)

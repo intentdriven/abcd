@@ -28,7 +28,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -215,9 +214,12 @@ const copyAliasSchema = 1
 // can be (an id holds no underscore).
 var aliasRe = regexp.MustCompile(`^copy_[0-9a-f]{32}$`)
 
-// aliasRel is copy key's alias record in its run's directory, in the lab.
-func aliasRel(run string, key TrialKey) string {
-	return run + "/aliases/" + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + ".json"
+// aliasRel is copy key's first alias record in its run's directory, in the lab.
+func aliasRel(run string, key TrialKey) string { return aliasRelAt(run, key, 0) }
+
+// aliasRelAt is the alias record of copy key made again times again.
+func aliasRelAt(run string, key TrialKey, again int) string {
+	return run + "/aliases/" + key.Task + "/" + key.Cell + "/" + againName(key.Repeat, again) + ".json"
 }
 
 // makeCopyClone makes copy key's clone of frozen under the copy's alias. The
@@ -226,6 +228,12 @@ func aliasRel(run string, key TrialKey) string {
 // made is made again under the alias its copy was given, and one that is there
 // is refused. The run's record must be written first.
 func makeCopyClone(labID, repoRoot, store, run, frozen string, key TrialKey) (string, error) {
+	return makeCopyCloneAgain(labID, repoRoot, store, run, frozen, key, 0)
+}
+
+// makeCopyCloneAgain is makeCopyClone for the copy made again times again,
+// under an alias of its own: the copy it replaces keeps its alias and its clone.
+func makeCopyCloneAgain(labID, repoRoot, store, run, frozen string, key TrialKey, again int) (string, error) {
 	if err := cloneArgs(repoRoot, run, frozen, key); err != nil {
 		return "", err
 	}
@@ -237,9 +245,9 @@ func makeCopyClone(labID, repoRoot, store, run, frozen string, key TrialKey) (st
 	if _, err := proc.ReadState(run + "/run.json"); err != nil {
 		return "", fmt.Errorf("copy %s is not made: its run's record is not written: %w", key, err)
 	}
-	alias, err := readAlias(proc, run, key)
+	alias, err := readAliasAt(proc, run, key, again)
 	if errors.Is(err, fs.ErrNotExist) {
-		alias, err = mintAlias(proc, run, key)
+		alias, err = mintAlias(proc, run, key, again)
 	}
 	if err != nil {
 		return "", err
@@ -247,8 +255,9 @@ func makeCopyClone(labID, repoRoot, store, run, frozen string, key TrialKey) (st
 	return makeClone(repoRoot, store, run, frozen, key, alias)
 }
 
-// mintAlias mints copy key's alias and records it, once.
-func mintAlias(proc *lab.Procedure, run string, key TrialKey) (string, error) {
+// mintAlias mints the alias of copy key made again times again and records it,
+// once.
+func mintAlias(proc *lab.Procedure, run string, key TrialKey, again int) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("copy %s's alias could not be minted: %w", key, err)
@@ -258,16 +267,25 @@ func mintAlias(proc *lab.Procedure, run string, key TrialKey) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := proc.WriteState(aliasRel(run, key), append(data, '\n')); err != nil {
+	if err := proc.WriteState(aliasRelAt(run, key, again), append(data, '\n')); err != nil {
 		return "", fmt.Errorf("copy %s's alias is not recorded: %w", key, err)
 	}
 	return alias, nil
 }
 
-// readAlias is copy key's alias as its run's state records it; an error
-// wrapping fs.ErrNotExist where none is recorded.
+// readAlias is the alias of the latest copy made for key, as its run's state
+// records it; an error wrapping fs.ErrNotExist where none is recorded.
 func readAlias(proc *lab.Procedure, run string, key TrialKey) (string, error) {
-	raw, err := proc.ReadState(aliasRel(run, key))
+	again := 0
+	if names, err := proc.ListState(run + "/aliases/" + key.Task + "/" + key.Cell); err == nil {
+		again = latestAgain(names, ".json", key.Repeat)
+	}
+	return readAliasAt(proc, run, key, again)
+}
+
+// readAliasAt is the alias of copy key made again times again.
+func readAliasAt(proc *lab.Procedure, run string, key TrialKey, again int) (string, error) {
+	raw, err := proc.ReadState(aliasRelAt(run, key, again))
 	if err != nil {
 		return "", err
 	}

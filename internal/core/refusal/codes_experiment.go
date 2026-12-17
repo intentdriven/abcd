@@ -10,6 +10,7 @@ const (
 	ExperimentNoCheck          Code = "experiment/no-check"
 	ExperimentNotStarted       Code = "experiment/not-started"
 	ExperimentUnknownRun       Code = "experiment/unknown-run"
+	ExperimentRunHeld          Code = "experiment/run-held"
 )
 
 func init() {
@@ -23,7 +24,7 @@ func init() {
 				"own terminal and outside any session. The check catches a cooperating agent's\n" +
 				"mistake and is no more than that. Nothing was read or started.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment"},
+			RaisedBy: []string{"abcd experiment", "abcd experiment resume"},
 		},
 		Entry{
 			Code:    ExperimentOutsideATerminal,
@@ -32,14 +33,14 @@ func init() {
 				"routine's, CI's and an agent's shell's are not. The person runs the command in\n" +
 				"their own terminal, with neither piped. Nothing was read or started.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment"},
+			RaisedBy: []string{"abcd experiment", "abcd experiment resume"},
 		},
 		Entry{
 			Code:        ExperimentOutsideCheckout,
 			Summary:     "experiments belong to one repository, and this call was made outside a checkout",
 			Explanation: outsideCheckout,
 			Next:        NoNext,
-			RaisedBy:    []string{"abcd experiment", "abcd experiment report"},
+			RaisedBy:    []string{"abcd experiment", "abcd experiment report", "abcd experiment resume"},
 		},
 		Entry{
 			Code:    ExperimentNoCheck,
@@ -69,7 +70,17 @@ func init() {
 				"repository's labs recorded it. With no id the latest run is read, and there is\n" +
 				"none. A lab that could not be read is counted in the message.",
 			Next:     "abcd lab --list",
-			RaisedBy: []string{"abcd experiment report"},
+			RaisedBy: []string{"abcd experiment report", "abcd experiment resume"},
+		},
+		Entry{
+			Code:    ExperimentRunHeld,
+			Summary: "another resume, or a launch, holds the run, so it is not resumed beside it",
+			Explanation: "A run is gone on with by one command at a time: a second resume of it, or a\n" +
+				"resume while a launch of the run is at work, is refused, exit 3, and nothing is\n" +
+				"made. Wait for the one that holds it to end, or stop it, and run the command\n" +
+				"again.",
+			Next:     NoNext,
+			RaisedBy: []string{"abcd experiment resume"},
 		},
 	)
 }

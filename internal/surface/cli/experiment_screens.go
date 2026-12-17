@@ -31,7 +31,6 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
-	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
@@ -133,6 +132,10 @@ type experimentScreens struct {
 	// levelsFor the levels each route takes, read once.
 	levels    map[string]string
 	levelsFor map[string][]string
+
+	// resuming is set where the command comes back to a run (experiment_resume.go)
+	// and not to the questions: its tree is the one step.
+	resuming *resumeView
 
 	// mu guards unstarted, the lab made for the Start screen until its run is
 	// recorded: a signal while that screen is up clears it on the terminal
@@ -370,6 +373,9 @@ func (x *experimentScreens) shown(step string) string {
 // step that names the work follows from how it is picked, so it is not drawn
 // before that is answered.
 func (x *experimentScreens) tree(step string) []string {
+	if x.resuming != nil {
+		return x.resumeTree(step == expResume)
+	}
 	cols, _ := term.Size(x.in, os.Getenv)
 	var rows []stepRow
 	for _, s := range x.steps() {
@@ -956,95 +962,10 @@ func (x *experimentScreens) start() error {
 	if x.ctx.Err() != nil || p == nil {
 		return ask.ErrInterrupted
 	}
-	out := x.cmd.OutOrStdout()
-	var began time.Time
-	var rec matrix.RunRecord
-	var res matrix.LaunchResult
-	var found matrix.Findings
-	var unpacked []matrix.BundledCopy
-	var ferr, berr error
-	var took time.Duration
-	var reading []string
-	var skipped bool
-	// The suspend key is off while the run goes: a stop of abcd would leave the
-	// harnesses, the hidden tests and the local server running with nothing
-	// reading costs or ending a try at its limit, and Ctrl-C is the way to
-	// stop. The terminal's stop signal (SIGTSTP) is not ignored, only its key is off:
-	// the key session still ignores SIGTTIN, and what the run starts inherits that.
-	err := ask.Quiet(x.in, out, func() (err error) {
-		rec, res, err = p.Start(x.ctx, p.Plan.Digest, func(rec matrix.RunRecord) {
-			began = time.Now()
-			x.holds(nil)
-			_ = ask.WriteLines(out, append(x.tree(""), x.ending("Started", true, rec.RunID,
-				fmt.Sprintf("%d tries (%s)", p.Estimate.Tries, hoursAtMost(p.Estimate)))...)...)
-		}, func() {
-			reading = x.underEnding("the reviewer is reading the tries")
-			_ = ask.WriteLines(out, reading...)
-		})
-		if len(reading) > 0 {
-			_ = ask.EraseLines(out, len(reading))
-		}
-		if took = time.Since(began); rec.RunID != "" && x.ctx.Err() == nil {
-			found, ferr = p.Findings(rec, res)
-			packing := x.underEnding("packing the copies away")
-			_ = ask.WriteLines(out, packing...)
-			unpacked, berr = p.Bundle(x.ctx, rec)
-			_ = ask.EraseLines(out, len(packing))
-		} else if rec.RunID != "" {
-			skipped = true // a stop after the run ended: no findings, no packing
-		}
-		return err
-	}, term.NoSuspend)
-	// A stop while the copies are packed is a stop as well, though the run
-	// itself ended whole: what was packed stays packed, the rest stays whole.
-	stopped := (err != nil || berr != nil || skipped) && x.ctx.Err() != nil
-	if rec.RunID == "" {
-		if stopped {
-			return ask.ErrInterrupted
-		}
-		return experimentNotStarted(err)
-	}
-	x.holds(nil)
-	kept := experiment.Kept(res)
-	if stopped {
-		return exitWith(ask.ExitInterrupted, refusal.None, fmt.Sprintf("abcd experiment: stopped; %d of %d tries are kept", kept, p.Estimate.Tries))
-	}
-	if began.IsZero() {
-		return experimentFault("abcd experiment", fmt.Errorf("the run %s is recorded and none of it was launched: %w", rec.RunID, err))
-	}
-	good := err == nil && kept == p.Estimate.Tries
-	if ferr == nil {
-		good = err == nil && found.AllRan
-	}
-	word := "Finished"
-	if !good {
-		word = "Failed"
-	}
-	lines := x.ending(word, good, rec.RunID, tookWords(took))
-	if ferr == nil {
-		cols, _ := term.Size(x.in, os.Getenv)
-		lines = append(append(lines, ""), findingsLines(summaryFrame(out, false), cols, found)...)
-	}
-	lines = append(lines,
-		summary.Render(summary.Model{Run: summary.Run{Command: "abcd experiment report " + rec.RunID}}, summaryFrame(out, false))[1:]...)
-	if werr := ask.WriteLines(out, lines...); werr != nil {
-		return werr
-	}
-	// What could not be packed is kept whole, so nothing is lost and the run
-	// stands: a note, and no failure of it.
-	for _, c := range unpacked {
-		fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine(fmt.Sprintf("a try's copy of the project is kept unpacked (%s): %s", c.Key, c.Reason)))
-	}
-	if berr != nil {
-		fmt.Fprintln(x.cmd.ErrOrStderr(), noteLine("some tries' copies of the project are kept unpacked: "+scrubPaths(berr)))
-	}
-	if err == nil && ferr != nil {
-		err = fmt.Errorf("the run ended, and what it found could not be read: %w", ferr)
-	}
-	if err != nil {
-		return experimentFault("abcd experiment", err)
-	}
-	return nil
+	return x.drive(drivenRun{job: p, digest: p.Plan.Digest, tries: p.Estimate.Tries, kept: experiment.Kept,
+		announce: func(rec matrix.RunRecord) []string {
+			return x.ending("Started", true, rec.RunID, fmt.Sprintf("%d tries (%s)", p.Estimate.Tries, hoursAtMost(p.Estimate)))
+		}})
 }
 
 // ending is one result of the run: its mark and word, the run's id, and a grey

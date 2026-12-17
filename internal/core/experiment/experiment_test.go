@@ -109,7 +109,11 @@ func localBuilders(models ...string) []ModelAnswer {
 // shows, and a receipt saying so; and a claude
 // that finds no defect in any copy it is asked to read, and gives no verdict on
 // the first where a file fail-one stands beside it.
-func standInRunner(t *testing.T) {
+func standInRunner(t *testing.T) { t.Helper(); standInRunnerWith(t, "") }
+
+// standInRunnerWith is standInRunner whose opencode runs prelude, shell text of
+// the test's, before it makes its copy: it may hold the copy, or end it.
+func standInRunnerWith(t *testing.T, prelude string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "runner", "testdata", "opencode-run-1.18.31.jsonl"))
 	if err != nil {
@@ -124,6 +128,7 @@ func standInRunner(t *testing.T) {
 		"case \"$1\" in --version|-v) echo 1.18.31; exit 0;; esac\n" +
 		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
+		prelude +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"echo changed > made.txt\necho changed > made.md\n" +
 		`printf '{"schema_version": 1, "outcome": "made"}' > "$r"` + "\n" +
