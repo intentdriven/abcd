@@ -390,9 +390,10 @@ writes to `.abcd/development/retrospectives/<release-tag>/` like any other
 record. A release that shipped no intent has nothing to reflect on and owes
 none.
 
-Until it is written, the board (bare `abcd`, either view) names every release
-whose retrospective is owed, newest first, with `abcd reflect <release-tag>`
-for the newest. A release whose retrospective is present is never named, and
+Until it is written, the board (bare `abcd`, either view) names the releases
+whose retrospective is owed, newest first: the newest three, a count of the
+rest, and `abcd reflect <release-tag>` for the newest. It reads at most the 40
+newest release tags. A release whose retrospective is present is never named, and
 the store starts at its oldest retrospective: a release cut before the
 repository kept retrospectives is not owed, and a store that holds none yet
 owes the newest release's alone.
