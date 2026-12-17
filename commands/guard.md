@@ -2199,14 +2199,25 @@ backtick or a `$` among the flags is refused. A value-reading `${(e)x}` or
 a width held in a variable, `${(l:$w:)x}`, is refused with them, since zsh
 runs code from the value. So are zsh's `~` prefix, `${~…}` or
 `$~x`, which globs the value, and a parenthesis in an unquoted word, or
-straight after a `)` (`/de(v)(e:'…':)`), holding an `e` or a `+` before
-any byte a name may hold, a digit or a byte past ASCII included
+straight after a `)` (`/de(v)(e:'…':)`), holding an `e` or a `+`
 (`*(e:'…':)`, `/dev/null(+cmd)`, `/dev/null(+7z)`), which zsh reads as glob
-qualifiers that run their string or the command they name. A `+` reads on
-only as a size, link-count or time range's sign before digits, in a group
-holding nothing but flags, sorts, subscripts and such ranges (`*(Lk+10)`,
-`*(l+1)`); after a sort's key (`*(om+1f)`) it is refused. One holding
-neither (`*(.om[1,3])`) reads on, and so do the parentheses zsh never
+qualifiers that run their string or the command they name, or holding a
+`$`, a backtick, a quote or a backslash, since zsh expands the group and
+drops its quotes before it reads the qualifiers, so a parameter or a
+quoted name may supply either (`/dev/null($y:'…':)`, `/dev/null(+$x)`,
+`a(+"id")`). A `+` reads on only as a size, link-count or time range's
+sign before digits, in a group holding nothing but flags, sorts,
+subscripts and such ranges (`*(Lk+10)`, `*(l+1)`); after a sort's key
+(`*(om+1f)`) it is refused. A word ending in `name=` or `name+=` opens an
+array only in assignment position, where every word before it in the
+command is a keyword that may open one, an assignment, or a declarator
+(`typeset`, `declare`, `local`, `export`, `readonly`, `integer`, `float`)
+and its options (`a=(x y)`, `local a=(x)`, `typeset -a a=(x y)`, `do
+files+=("$f")`); after any other word (`echo a=(…)`, `ls a=(…)`) zsh reads
+the parenthesis as a glob group, and its qualifiers are checked as any
+word's. zsh's numeric range glob, `<0-2>` or `<->`, is refused wherever it
+stands unquoted, since the reading would take it for two redirections. One
+holding neither (`*(.om[1,3])`) reads on, and so do the parentheses zsh never
 reads as qualifiers: a group holding an unquoted `|` and no quote,
 backslash, backtick, `$`, `(` or `#`, a pattern's alternatives
 (`ls *.@(jpeg|png)`); a `(` no `)` closes (`${x//(/}`); a `(` opening the
@@ -2217,9 +2228,12 @@ before it (`./a\;${x:-(…)}`); a function's subshell body (`f()(…)`); and a
 group inside `[[ … ]]`, where no shell globs
 (`[[ $b =~ ^(feature|release)/ ]]`), except one opening with `#`, since
 zsh globs a `(#q…)` there under extendedglob. A `[[` inside an array's
-parentheses (`a=([[ …)`) or straight after the close of a glob group or an
+parentheses (`a=([[ …)`), inside a list after a command's words (the short
+`for x ( [[ … )`), or straight after the close of a glob group or an
 array (`echo /de(v|x) [[ x`) is an element or a word to zsh, never a
-conditional, and the reading checks the qualifiers after it. bash's negated extended
+conditional, and the reading checks the qualifiers after it; straight after
+such a list's close it may be either (`for x (a b) [[ -n $x ]]` opens a
+conditional, `echo (a|b) [[ x` does not), and it is refused. bash's negated extended
 glob, `ls !(node_modules)`, stays refused: zsh reads it as qualifiers on a
 file named `!`, which run when that file exists, and telling an `e` that
 runs from one that does not would take zsh's whole qualifier grammar. A colon followed by a
@@ -2243,11 +2257,16 @@ newline or `;` (`$(git log -1 --format=%h # the last` newline `)`), and
 refuses a `#` there after an escaped separator, a parenthesis or another
 operator (`$(echo a\;#b)`, `$(echo /dev/nul(#|l))`), which a shell may
 read as a word's or a pattern's. A `#` that would open a comment inside
-`[[ … ]]`, straight after any `(`, or inside a glob group or a paren after
-a command's words is refused too, since zsh may read it as a pattern's
+`[[ … ]]`, straight after any `(`, while any glob group or paren after a
+command's words is open, at any depth (`/dev/nul(l|(x #b))`), inside any
+paren nested in an array's (`a=( (M| #b))`), or straight after the `)`
+that closed a glob group or such a paren, or after line continuations
+glued to one (`/dev/nul(l)#`, the closure operator under extendedglob), is
+refused too, since zsh may read it as a pattern's or the word's
 (`[[ x == (#i)abc ]]`, `/dev/nul(#|l)`, `echo (#i)x`, which runs the rest
 of its line under nonomatch) and a comment would take the closing brackets
-or parenthesis with it; so is a line continuation straight before a `(` or
+or parenthesis with it; a comment between an array's elements, at its own
+top level, reads on. So is a line continuation straight before a `(` or
 an unquoted `${`, which glues it to the text before the continuation.
 Where the reading cannot be sure of such a form it refuses it rather than
 copy more of zsh's grammar (dcn-2612170501579827), and some everyday forms
@@ -2258,9 +2277,15 @@ wherever they stand (`[[ $f == (#i)*.jpg ]]`, `ls *(#q.)`,
 `print -l (#i)readme*`); a comment in a `$(…)` after an operator or inside
 a subshell nested in it (`$(a &# note` newline `)`); a line continuation
 with no blank before a `(` or an unquoted `${` (`cmd \` newline
-`${ARGS}`); and a `+` in a qualifier group holding anything but flags,
-sorts, subscripts and size, link-count or time ranges (`*(om+1f)`). A
-line continuation inside a `${…}` is refused, since it can hide
+`${ARGS}`); a `+` in a qualifier group holding anything but flags,
+sorts, subscripts and size, link-count or time ranges (`*(om+1f)`); a
+parameter or a quote inside a qualifier group (`*(om[1,$n])`); a comment
+inside a subshell nested in a glob group or a list after a command's words
+(`echo (a|(b #c))`); zsh's numeric range glob (`ls file<1-3>.txt`); a `[[`
+straight after a short for's list (`for x (a b) [[ -n $x ]]`); and a
+function defined with the keyword and a subshell body,
+`function build()(cd x; make)`, which zsh runs (`build() (cd x; make)`
+reads on). A line continuation inside a `${…}` is refused, since it can hide
 flags, a subscript or an offset. A bare `{` in an unquoted `${…}`
 (`${x:-{}`) is nesting to zsh and a character to bash, which closes the
 expansion at the first `}`, so where the two closes are apart by more than

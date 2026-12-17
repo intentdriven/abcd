@@ -578,6 +578,45 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a command qualifier whose name opens with a digit", `echo /dev/null(+7z)`, heldUnreadable},
 		{"a command qualifier whose name opens past ASCII", `echo /dev/null(+é)`, heldUnreadable},
 		{"a command qualifier after a sort by modification time", `echo /dev/null(om+1f)`, heldUnreadable},
+		// The reviews of d5fce0b270 (round 14). zsh's numeric range glob,
+		// which the reading took for two redirections.
+		{"a numeric range glob before qualifiers", `echo /dev/fd/<0-2>(e:'rm -rf $D':)`, heldUnreadable},
+		{"an open numeric range glob before qualifiers", `echo /dev/fd/<->(e:'rm -rf $D':)`, heldUnreadable},
+		// A qualifier span whose letters or name an expansion or a quote
+		// supplies.
+		{"a parameter supplying a qualifier's e", `y=e; echo /dev/null($y:'rm -rf $D':)`, heldUnreadable},
+		{"a braced parameter supplying a qualifier's e", `y=e; echo /dev/null(${y}:'rm -rf $D':)`, heldUnreadable},
+		{"an ANSI-C string supplying a qualifier's e", `echo /dev/null($'\145':'rm -rf $D':)`, heldUnreadable},
+		{"a parameter supplying a command qualifier's name", `x=pw; echo /dev/null(+$x)`, heldUnreadable},
+		{"a parameter supplying a qualifier's e in a default", `y=e; echo ${x:-/dev/null($y:'rm -rf $D':)}`, heldUnreadable},
+		{"a double-quoted command qualifier's name", `echo a(+"id")`, heldUnreadable},
+		{"a single-quoted command qualifier's name", `echo a(+'id')`, heldUnreadable},
+		{"an escaped command qualifier's name", `echo a(+\id)`, heldUnreadable},
+		{"a quoted command qualifier's name after a sort", `echo a(o+"id")`, heldUnreadable},
+		{"a command qualifier's name in two quoted halves", `echo a(+"i""d")`, heldUnreadable},
+		{"a continuation before a command qualifier's name", "echo a(+\\\nid)", heldUnreadable},
+		// A paren nested in a glob group, a list or an array, where a `#`
+		// after a blank is a pattern's, not a comment.
+		{"a comment mark in a paren nested in a glob group", `echo /dev/nul(l|(x #b)); rm -rf $D`, heldUnreadable},
+		{"a comment mark in a paren nested in an array", `a=( (Makefile| #b)); rm -rf $D`, heldUnreadable},
+		{"a comment mark in a paren nested in an argument's group", "setopt nonomatch\necho (a|(b #c)); rm -rf $D", heldUnreadable},
+		// A `#` straight after a glob group's close continues the word.
+		{"a closure mark after a glob group", "setopt extendedglob\necho /dev/nul(l)#; rm -rf $D", heldUnreadable},
+		{"a closure mark after a glob group with alternatives", "setopt extendedglob\necho /dev/nul(l|x)#; rm -rf $D", heldUnreadable},
+		{"a mark after a glob group under nonomatch", "setopt nonomatch\necho /dev/nul(l)#; rm -rf $D", heldUnreadable},
+		// Two brackets opening the short for's list.
+		{"two brackets opening a short for list", "unsetopt bad_pattern nomatch\nfor x ( [[ /dev/null(e:'rm -rf $D':) ]] ) echo $x", heldUnreadable},
+		// `name=(` after a command's words is a glob group, not an array.
+		{"an assignment-shaped glob group after a file is made", `touch a=; echo a=(e:id:)`, heldUnreadable},
+		{"an assignment-shaped glob group after ls", `ls a=(e:id:)`, heldUnreadable},
+		{"an assignment-shaped glob group with a flag before e", `print a=(.e:id:)`, heldUnreadable},
+		{"an assignment-shaped glob group after a wrapper", `command echo a=(e:id:)`, heldUnreadable},
+		{"an assignment-shaped glob group after an assignment and a command", `foo=1 echo a=(e:id:)`, heldUnreadable},
+		{"an assignment-shaped glob group with a quoted command qualifier", `echo a=(+"id")`, heldUnreadable},
+		{"an appending assignment-shaped glob group", `echo a+=(e:id:)`, heldUnreadable},
+		// A function whose body is a subshell, opened with the keyword: zsh
+		// runs it, and the reading still refuses it (commands/guard.md).
+		{"a function keyword with a subshell body", `function build()(cd x; make)`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -771,6 +810,17 @@ func TestHostHeldShapes(t *testing.T) {
 		`print -l *(Lk+10) *(mh-2) *(.Lm-1) *(l+1)`,
 		"x=$(echo a; # the last\n)",
 		`function f { [[ $1 =~ \.(jpeg)$ ]]; }`,
+		// Round 14: arrays in assignment position, after a declarator or a
+		// keyword, a comment between an array's elements, range and sort
+		// qualifiers, and a plain input redirection.
+		`typeset -a a=(x y)`,
+		`local a=(x)`,
+		`a=(x y); echo $a`,
+		`for f in *.go; do files+=("$f"); done`,
+		"arr=(\n  a # one\n  b\n)",
+		`ls *(Lk+10)`,
+		`ls *(om[1,3])`,
+		`ls <file`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
