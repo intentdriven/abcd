@@ -36,6 +36,7 @@ const (
 	CheckHold          = intent.StartCheckHold
 	CheckBlocked       = intent.StartCheckBlocked
 	CheckSteps         = intent.StartCheckSteps
+	CheckKeptDecisions = intent.StartCheckKeptDecisions
 	CheckPeers         = "peers"
 	// CheckEligible is an issue key's row: the drained repository's own rule
 	// takes the issue (itd-82 scope 2; decision 10 on the parent).
@@ -125,6 +126,9 @@ const maxIntentBytes = 256 * 1024
 //     `superseded_by` to its replacement, transitively (ruling BZ2 of
 //     2026-09-29).
 //   - steps: the spec's `## Steps` reads, and leaves a step to build.
+//   - kept_decisions: neither the intent nor its open spec cites, as in
+//     force, a decision the person's review kept (iss-2612162232239900); a
+//     mention written `<dcn-id> (kept)` is reconciled.
 //   - peers: no peer holds the record — no sibling worktree or local branch
 //     holds it in another bucket having changed it since its merge-base with
 //     this checkout (a branch no worktree has checked out holding nothing,

@@ -29,6 +29,7 @@ const (
 	StartCheckHold          = "hold"
 	StartCheckBlocked       = "blocked"
 	StartCheckSteps         = "steps"
+	// StartCheckKeptDecisions (keptcite.go) is reported last.
 )
 
 // StartRow is one record-only pre-start check's verdict.
@@ -89,6 +90,13 @@ func StartChecksIn(repoRoot string, corpus Corpus, store spec.Store, r ReadyResu
 	}
 	res.Rows = append(res.Rows, stepsRow)
 	res.Steps = steps
+	// A decision the person's review kept, which the record or its spec still
+	// cites as in force, is owed rework before a run (iss-2612162232239900).
+	kept, err := keptRow(repoRoot, r.IntentID, content, sp.ID, specContent)
+	if err != nil {
+		return res, err
+	}
+	res.Rows = append(res.Rows, kept)
 	return res, nil
 }
 

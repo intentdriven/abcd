@@ -141,6 +141,13 @@ No run is created until every check passes, and each is a read (criteria 1 and 2
 - **steps** — the open spec's `## Steps`, read through the spec store's own
   reader, parses and leaves at least one step unlanded. A spec listing no steps
   is one step, the whole spec.
+- **kept decisions** (`kept_decisions`) — neither the intent's body nor its
+  open spec's cites, as in force, a decision the person's review answered keep
+  (iss-2612162232239900): the plan leaned on a change the person declined, so
+  it owes rework first. A mention is reconciled when it is written
+  `<dcn-id> (kept)`; the refusal names each kept decision, the criteria that
+  cite it by number and any other section by its heading. `abcd intent ready`
+  reports the same row, so the record is NOT READY until it is reworked.
 - **peers** — no peer holds the intent: no sibling worktree or local branch
   holds it in a bucket other than this checkout's (a lane that shipped or
   re-drafted it), read through the peer listing, and no session other than the

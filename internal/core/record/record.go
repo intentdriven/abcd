@@ -801,7 +801,7 @@ func describeDecision(repoRoot, id string) (Description, error) {
 		return Description{}, fmt.Errorf("record: %w", &recordid.AmbiguousIDError{ID: canonical, Paths: paths})
 	case len(hits) == 1:
 		dec := hits[0]
-		return Description{
+		desc := Description{
 			ID:        canonical,
 			Family:    "decision",
 			Title:     termsafe.Sanitize(firstLine(dec.Text, dec.Slug)),
@@ -809,7 +809,18 @@ func describeDecision(repoRoot, id string) (Description, error) {
 			Path:      termsafe.Sanitize(dec.Path),
 			Links:     map[string]string{"date": dec.Date},
 			NextMoves: []string{"none — a decision is immutable; a correction is a new decision"},
-		}, nil
+		}
+		// The review's answer (iss-2612162232239900): accepted puts the
+		// decision in force; kept withdraws it, the earlier rule standing, and
+		// a plan still citing it owes rework before it is ready.
+		if dec.Verdict != "" {
+			desc.Status = dec.Verdict
+			desc.Links["verdict"] = dec.Verdict
+		}
+		if dec.Verdict == decisions.VerdictKept {
+			desc.NextMoves = []string{"none — kept by the person's review: the decision is withdrawn and the earlier rule stands; a plan still citing it is refused by `abcd intent ready` until reworked"}
+		}
+		return desc, nil
 	}
 	for _, sk := range skipped {
 		fileID, _, ok := recordid.SplitRecordFilename(decisions.Family, path.Base(sk.Path))

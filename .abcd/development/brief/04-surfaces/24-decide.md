@@ -105,6 +105,23 @@ decision's line and writes the mark only when the person types the id back. A
 mark is never overwritten, and a record whose line changed after it was shown is
 refused.
 
+**The keep answer** (iss-2612162232239900). The mark carries a third line,
+`verdict`, the person's answer: `accepted` puts the decision in force, and a
+mark written before the verdict existed reads as accepted. The keep flag beside
+the reviewed flag answers `kept` instead, behind the same checks and the same
+typed id: the decision is withdrawn and the earlier rule it would have changed
+stands. The verdict shows in the record's own view (its status), in the list's
+rows as a `[kept]` or `[accepted]` tail, and in the bare summary as a count of
+decisions kept. A kept decision that a draft or planned intent, or an open
+spec, still cites in its body is owed work on that plan: the build's
+`kept_decisions` check and `abcd intent ready` refuse the intent, naming each
+kept decision and the criteria, by number, or the sections that cite it, until
+the plan is reconciled. A mention is reconciled when the record writes it
+`<dcn-id> (kept)`, or names it no more (dcn-2612162343092142). The keep flag
+goes on the reviewed flag until the review's rename to a sub-verb is built
+(dcn-2612162343149532). The keep answer ends naming the earlier rule kept, each plan that needs rework and where it
+relied on the decision, and the `abcd intent ready` command to run.
+
 The writer resolves the checkout root as the ADR form does, and refuses, exit
 **2** with nothing written, outside a checkout, in a repository without the
 shared tier `.abcd/work/` (naming ahoy's install, which lays it; the writer
@@ -281,6 +298,7 @@ Sub-verbs: `abcd decide accept`.
 | `--all` | bool |
 | `--door` | string |
 | `--file` | stringArray |
+| `--keep` | bool |
 | `--list` | bool |
 | `--reverse` | string |
 | `--reviewed` | string |
