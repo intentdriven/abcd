@@ -421,17 +421,17 @@ func TestHostHeldShapes(t *testing.T) {
 		// expansion at the first `}`: a delete after that close runs in every
 		// shell that closes there (round 10).
 		{"an open brace in a quoted default, then a delete on the next line",
-			"echo \"${x:-{}\"\nrm -rf \"$D\"", heldUnreadable},
+			"echo \"${x:-{}\"\nrm -rf \"$D\"", heldDelete},
 		{"an open brace in a quoted default, then a delete and a quoted closing brace",
-			`echo "${x:-{}"; rm -rf "$D"; echo "}"`, heldUnreadable},
+			`echo "${x:-{}"; rm -rf "$D"; echo "}"`, heldDelete},
 		{"an open brace in a default, then a delete and a closing brace",
 			`echo ${x:-{}; rm -rf "$D"; echo }`, heldUnreadable},
 		{"an open brace and a blank in a default, then a delete on the next line",
 			"echo ${x:-{ }\nrm -rf \"$D\"\n: }", heldUnreadable},
 		{"an open brace in an assigned default, then a delete on the next line",
-			"payload=\"${1:-{}\"\nrm -rf \"$D\"\necho \"{\\\"a\\\": 1}\"", heldUnreadable},
+			"payload=\"${1:-{}\"\nrm -rf \"$D\"\necho \"{\\\"a\\\": 1}\"", heldDelete},
 		{"an open brace in an alternative word, then a delete",
-			`x=1; echo "${x:+{a}"; rm -rf "$D"; echo "}"`, heldUnreadable},
+			`x=1; echo "${x:+{a}"; rm -rf "$D"; echo "}"`, heldDelete},
 		{"an open brace in a brace command substitution in double quotes, then a delete",
 			"echo \"${ { }\"\nrm -rf \"$D\"\n: \"}\"", heldUnreadable},
 		// An array key after a brace word in the array (round 10).
@@ -489,11 +489,29 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a glob qualifier after a dot running a quoted delete", `echo ./*(.e:'rm -rf "$D"':)`, heldUnreadable},
 		{"an extended glob qualifier running a quoted delete", `setopt extendedglob; echo *(#qe:'rm -rf "$D"':)`, heldUnreadable},
 		{"a glob qualifier in a default word running a quoted delete", `echo ${x:-*(e:'rm -rf "$D"':)}`, heldUnreadable},
+		{"a glob qualifier after a partial name under the tilde prefix", `echo ${~:-'/dev/nul*(e:rm -rf $D:)'}`, heldUnreadable},
+		// The code review of 70cbb1f1a2 (round 11): a process substitution
+		// in a double-quoted expansion, where bash 3.2 and zsh close at the
+		// first `}`; an evaluating flag after an argument the reading cannot
+		// place, or behind a continuation; and a continuation between the
+		// name and a subscript or an offset.
+		{"a process substitution opened in a quoted default, then a delete", `echo "${b:-<(}"; rm -rf "$D"; echo ")}"`, heldUnreadable},
+		{"a process substitution opened in a quoted default, then a delete on the next line",
+			"echo \"${b:-<(}\"\nrm -rf \"$D\"\necho \")}\"", heldUnreadable},
+		{"an output process substitution opened in a quoted assigned default, then a delete", `x="${1:->(}"; rm -rf "$D"; : ")}"`, heldUnreadable},
+		{"a process substitution holding a closing brace in a default", `echo ${b:-<(echo })}; rm -rf "$D"; echo )}`, heldUnreadable},
+		{"the e flag after a join argument holding a dollar", `echo ${(j.$.e):-'$(rm -rf "$D")'}`, heldUnreadable},
+		{"the l flag after a join argument holding a dollar", `x=abc; echo ${(j.$.l.' $(rm -rf "$D") '.)x}`, heldUnreadable},
+		{"the e flag behind a continuation after the brace", "echo ${\\\n(e):-'$(rm -rf \"$D\")'}", heldUnreadable},
+		{"the e flag behind a continuation inside the flags", "echo ${(\\\ne):-'$(rm -rf \"$D\")'}", heldUnreadable},
+		{"an apostrophe in an offset after a continuation", "s=abcdef; echo ${s\\\n:' $(rm -rf \"$D\") '}", heldUnreadable},
+		{"an apostrophe in a subscript after a continuation in a brace expansion", "a=(x y); echo ${a\\\n[' $(rm -rf \"$D\") ']}", heldUnreadable},
 		// A process substitution in an expansion's word or subscript, which
 		// bash runs (round 10).
-		{"a delete in a process substitution in a default", `echo ${b:-<(rm -rf "$D")}`, heldDelete},
-		{"a delete in an output process substitution in a default", `echo ${b:->(rm -rf "$D")}`, heldDelete},
-		{"a delete in a process substitution in a subscript", `a=(x y); echo ${a[<(rm -rf "$D")]}`, heldDelete},
+		{"a delete in a process substitution in a default", `echo ${b:-<(rm -rf $D)}`, heldDelete},
+		{"a delete in an output process substitution in a default", `echo ${b:->(rm -rf $D)}`, heldDelete},
+		{"a delete in a process substitution in a subscript", `a=(x y); echo ${a[<(rm -rf $D)]}`, heldDelete},
+		{"a quoted delete in a process substitution in a default", `echo ${b:-<(rm -rf "$D")}`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -663,6 +681,7 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo ${(q)x} ${(Q)x} ${(z)x} ${(j:,:)a} ${(s: :)x} ${(f)"$(cat f)"} ${(U)x} ${(o)a} ${(k)m}`,
 		`print -l *(.om[1,3]) **/*.go(.N) ${x:(-2)}`,
 		`cleanup() { echo done; }; cleanup`,
+		`echo "${json#{}" "${x:-{a} b}" $(( ${start:-$(date +%s)} )) ${(pj:$sep:)arr}`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

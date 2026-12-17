@@ -66,8 +66,11 @@ import (
 //     unreadable (heldFlagsEnd, heldTildeParam), and so are a glob
 //     qualifier's `e` in an unquoted word (heldQualifierRuns) and a bare `{`
 //     in a `${…}` where zsh's close and bash's are apart by more than
-//     closing braces; a process substitution in a `${…}` is read as a
-//     command. In a `${…}` the `[`
+//     closing braces unquoted (in double quotes every shell closes at the
+//     first `}`, and so does the reading); a process substitution in an
+//     unquoted `${…}` is read as a command, and refused in double quotes or
+//     holding a `}`, a quote or a backtick; a line continuation inside a
+//     `${…}` is unreadable. In a `${…}` the `[`
 //     straight after the name and each `[` after a subscript's close (with
 //     no plain name any `[`, and any colon opens an offset; zsh's flags are
 //     passed over, heldFlagsEnd, and a backslash in a zsh modifier,
@@ -1153,6 +1156,12 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			// either shell runs.
 			plain := modifier && subscript == 0 && j+1 < len(text) && heldKeyByte(text[j+1])
 			s.unsure = s.unsure || arithmetic && !plain
+			// A line continuation in a `${…}`, which every shell drops, can
+			// stand between `${` and its flags, inside them, or between the
+			// name and a subscript or an offset, where it moves what the
+			// reading looks for off the byte it looks at
+			// (`${s\` newline `:' … '}`).
+			s.unsure = s.unsure || !runs && heldContinues(text, j)
 			j++
 		case c == '$' && heldDollarUnread(text, j):
 			r.stop()
@@ -1208,10 +1217,19 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			continue
 		case !runs && (c == '<' || c == '>') && j+1 < len(text) && text[j+1] == '(':
 			// A process substitution in a `${…}`'s word or subscript, which
-			// bash runs (`${b:-<(…)}`); in double quotes it is text, and
-			// read as a command all the same.
+			// bash runs (`${b:-<(…)}`). bash 5.3 nests it and bash 3.2 and
+			// zsh close the expansion at the first `}` in it, and in double
+			// quotes run nothing, so the reading refuses it there, and
+			// unquoted where its text holds a `}`, a quote or a backtick,
+			// at which the shells part.
+			if literalApostrophe {
+				s.unsure = true
+				break
+			}
 			n := t.substIn(j, heldBare)
 			keep(n)
+			r.spend(n.end - j)
+			s.unsure = s.unsure || strings.ContainsAny(text[j:n.end], "}'\"`")
 			j = n.end - 1
 			continue
 		case runs && j > i+1 && c == '(' && j+1 < len(text) && text[j+1] == '(':
@@ -1285,6 +1303,9 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 				sq = heldInBrace
 			}
 			j, _ = t.dquote(j, sq, false, keep)
+		case c == open && open == '{' && j > i+1 && !runs && (q == heldInString || q == heldInBrace):
+			// In double quotes all three shells read a bare `{` as a
+			// character and close at the first `}` (`"${x:-{a} b}"`).
 		case c == open:
 			depth++
 			if open == '{' && j > i+1 {
@@ -1444,7 +1465,7 @@ func (t *heldText) readArith(k int) (a heldArithRead) {
 				// zsh reads a nested expansion's word by the arithmetic
 				// rules around it (heldNestedRuns).
 				r.spend(n.end - j)
-				a.unsure = a.unsure || heldNestedRuns(text[j:n.end])
+				a.unsure = a.unsure || heldNestedQuotes(text[j:n.end])
 			}
 			j = n.end - 1
 		case c == '(':
@@ -1843,7 +1864,16 @@ func heldKeySpan(s string) bool {
 // shell that reads the backslash as an escape and to one that reads it as a
 // character, so both read the same inert bytes.
 func heldNestedRuns(s string) bool {
-	if strings.ContainsAny(s, "'\"`") || strings.Contains(s, "$(") {
+	return strings.Contains(s, "$(") || heldNestedQuotes(s)
+}
+
+// heldNestedQuotes is heldNestedRuns less its `$(`, for a `${…}` nested
+// directly in arithmetic, `$(( ${start:-$(date +%s)} ))`: a substitution
+// there opens quoting afresh in every shell and is read and judged as the
+// command it runs, while a quote, a backtick or a backslash before anything
+// but a heldKeyByte is still refused.
+func heldNestedQuotes(s string) bool {
+	if strings.ContainsAny(s, "'\"`") {
 		return true
 	}
 	for k := 0; k < len(s); k++ {
@@ -1982,18 +2012,30 @@ func heldArrayOpen(raw string) bool {
 // 17 Dec and run nothing: quoting and unquoting (`q`, `Q`), splitting (`z`,
 // `Z`, `s`, `f`, `0`), escapes (`g`, and `p` in an argument), `~` on a
 // delimited argument, and the case, sorting and listing flags. It is
-// reported wherever the end is placed or not.
+// reported wherever the end is placed or not: an argument the reading
+// cannot place (`${(j.$.e)…}`) or a byte it does not know is passed over and
+// the flags after it are still read, and a quote, a backslash (a line
+// continuation inside the flags among them), a backtick or a `$` outside an
+// argument, an argument that never closes, or flags that never close report
+// evaluates, since what follows them cannot be read.
 func heldFlagsEnd(text string, k int) (end int, evaluates bool) {
+	unplaced := false
+	done := func(j int) (int, bool) {
+		if unplaced {
+			return -1, evaluates
+		}
+		return j + 1, evaluates
+	}
 	for j := k + 1; j < len(text); j++ {
 		c := text[j]
 		switch {
 		case c == ')':
-			return j + 1, evaluates
+			return done(j)
 		case strings.IndexByte("e%P#", c) >= 0:
 			evaluates = true
 		case strings.IndexByte("jslrZ_gI", c) >= 0:
 			if j+1 >= len(text) {
-				return -1, evaluates || c == 'l' || c == 'r' || c == 'I'
+				return -1, true
 			}
 			open := text[j+1]
 			shut := open
@@ -2010,18 +2052,20 @@ func heldFlagsEnd(text string, k int) (end int, evaluates bool) {
 				if a == 0 && (c == 'l' || c == 'r' || c == 'I') && (e < 0 || !heldKeySpan(text[p+1:p+1+e])) {
 					evaluates = true
 				}
-				if e < 0 || strings.ContainsAny(text[p+1:p+1+e], "'\"`${}\n") {
-					return -1, evaluates
+				if e < 0 {
+					return -1, true
 				}
+				unplaced = unplaced || strings.ContainsAny(text[p+1:p+1+e], "'\"`${}\n")
 				p += e + 2
 			}
 			j = p - 1
 		case heldWordByte(c) || strings.IndexByte("@#%*~^=+-.!?", c) >= 0:
 		default:
-			return -1, evaluates
+			unplaced = true
+			evaluates = evaluates || strings.IndexByte("'\"\\`$", c) >= 0
 		}
 	}
-	return -1, evaluates
+	return -1, true
 }
 
 // heldParamStart reports whether c, after a `$`, opens a parameter the shell
