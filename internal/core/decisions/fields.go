@@ -433,25 +433,19 @@ func Find(dir, id string) (Decision, error) {
 	return Decision{}, fmt.Errorf("%w: no record in %s carries %s", ErrUnknownDecision, RelDir, id)
 }
 
-// markReviewed stamps the decision id names reviewed by by at at, as two lines
-// before its frontmatter closes, and returns the record as read back. shown is
-// the line the person was shown: the mark is bound to it, and a record whose
-// line is no longer shown is refused (ErrUnknownDecision). It refuses a record
-// already marked (ErrAlreadyReviewed), so a mark is never overwritten, an
-// unknown id (ErrUnknownDecision) and a blank name (ErrNoReviewer); nothing is
-// written on any refusal.
+// Review stamps the decision id names reviewed by by at at, with the person's
+// answer, before its frontmatter closes, and returns the record as read back.
+// VerdictAccepted puts the decision in force, VerdictKept withdraws it so the
+// earlier rule stands; the verdict is written as the mark's third line,
+// `verdict: <answer>`. shown is the line the person was shown: the mark is
+// bound to it, and a record whose line is no longer shown is refused
+// (ErrUnknownDecision). It refuses a record already marked
+// (ErrAlreadyReviewed), so a mark is never overwritten, an unknown id
+// (ErrUnknownDecision), a blank name (ErrNoReviewer) and a verdict outside the
+// closed set (ErrInvalidField); nothing is written on any refusal.
 //
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this, and by is the name it resolved.
-func markReviewed(dir, id, shown, by string, at time.Time) (Decision, error) {
-	return Review(dir, id, shown, by, VerdictAccepted, at)
-}
-
-// Review is markReviewed with the person's answer: VerdictAccepted puts the
-// decision in force, VerdictKept withdraws it so the earlier rule stands. The
-// verdict is written as a third line of the mark, `verdict: <answer>`, and a
-// record that already carries one is refused as already reviewed. A verdict
-// outside the closed set is refused (ErrInvalidField) with nothing written.
 func Review(dir, id, shown, by, verdict string, at time.Time) (Decision, error) {
 	if !slices.Contains(verdicts(), verdict) {
 		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(verdicts(), ", "))
