@@ -37,7 +37,7 @@ const LessonsExample = `{
 const PrinciplesExample = `{
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.2.3",
+  "prompt_version": "0.2.4",
   "principles": [
     {"id": "prn-oracle-cascade-fixed",
      "principle": "The oracle cascade is fixed; capability routing is a pre-cascade selector.",
@@ -54,7 +54,7 @@ const PrinciplesExample = `{
 const PressReleaseExample = `{
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.4",
+  "prompt_version": "0.1.5",
   "headline": "The project's theory crosses a session boundary.",
   "subhead": "A configuration layer for development.",
   "body": "The press-release prose, composed from the packed brief and spine.",
@@ -69,7 +69,7 @@ const PressReleaseExample = `{
 const ReviewExample = `{
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.4",
+  "prompt_version": "0.1.5",
   "verdict": "NEEDS_WORK",
   "findings": [
     {"id": "fnd-coverage-thin",
