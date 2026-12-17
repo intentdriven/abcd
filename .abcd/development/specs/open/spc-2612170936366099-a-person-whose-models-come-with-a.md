@@ -187,6 +187,10 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
   key, that means a key is present (a variable of `credentialVars` is set), and the
   row's reason says so in those words. For the login, a profile the harness reports
   signed out counts as missing.
+- **Criterion six's other builders.** The other builders whose tries go on are the
+  ones on other routes: a local or keyed builder. A wall, login or limit stopping one
+  subscription try ends the rest of that run's subscription work too, since they share
+  one login and one lane (dcn-2612170943170660), and each is reported not run.
 - **The drive's lock.** The experiment takes the checkout's drive lock from its `y`
   to its end whenever its plan holds a subscription cell. While an experiment holds
   it, a drive in the checkout is refused with exit 3, and an experiment is refused
