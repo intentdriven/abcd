@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/testsecret"
@@ -58,6 +59,24 @@ const openCodeDown = `{"type":"step_start","timestamp":1,"sessionID":"ses_down",
 // no launch itself: a question until the run's configuration gives access.
 const openCodeRules = `case "$1 $2" in "debug config") read -r c < "$OPENCODE_CONFIG"; printf '%s\n' "$c"; exit 0;; esac; case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n"
 
+// localCellConfig is a machine whose builder runs on opencode, and a block for a
+// server on this machine, the one route a cell is started on with no key
+// (iss-2612170927133953).
+const localCellConfig = `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["qwen"]}}},` +
+	`"roles":{"implementer":{"runner":"opencode"}},"runner":{"opencode":{}}}`
+
+// onLocalModel routes the builder cell of c to that block's model.
+func onLocalModel(t *testing.T, c *runner.Config) {
+	t.Helper()
+	routes, err := oracle.ParseRunnerRoutes([]string{"implementer=runner:opencode@local/qwen"}, []string{"implementer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.OverrideCell(routes); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // realCell is a copy's dispatch through the runners' real cell mode: the
 // builder role routed to opencode on the person's own layer, and on PATH a
 // fake opencode that answers every launch with stream and exits with exit,
@@ -84,13 +103,14 @@ func newRealCell(t *testing.T, stream string, exit int) *realCell {
 	if err := os.MkdirAll(filepath.Dir(machine), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(machine, []byte(`{"roles":{"implementer":{"runner":"opencode"}},"runner":{"opencode":{}}}`), 0o600); err != nil {
+	if err := os.WriteFile(machine, []byte(localCellConfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c, err := runner.Load(r)
 	if err != nil {
 		t.Fatal(err)
 	}
+	onLocalModel(t, c)
 	return &realCell{
 		d: &runner.Dispatcher{Config: c, HostSession: true, Cell: true, Transcripts: discard{},
 			Validate: func(string, runner.Request, runner.Answer) error { return nil },

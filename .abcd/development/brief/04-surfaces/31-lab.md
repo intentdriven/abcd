@@ -277,7 +277,11 @@ key is handed over only where both are as written. That shows no later file
 changed them, not where opencode's own code sends a key, so a block under a name
 opencode signs in to by itself (`gitlab`, `google-vertex`,
 `google-vertex-anthropic`), or one the person is signed in to in opencode, is
-refused. Under 34 other names opencode 1.18.31 was watched by hand sending a
+refused. An opencode cell is started only with a key abcd hands it: where abcd
+holds none, the cell is refused with how to store one, never started on a
+sign-in of opencode's own in the person's home, which abcd cannot tell from a
+subscription (iss-2612170927133953); a server on this machine needs no key.
+Under 34 other names opencode 1.18.31 was watched by hand sending a
 made-up key to the block's address; what it would have sent the other hosts it
 tried, which were cut off, was not seen. The launch
 ledger records the key's name, never its value: its name in the store, or the

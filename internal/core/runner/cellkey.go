@@ -116,10 +116,12 @@ func (k *handedKey) carry(env []string) []string {
 // keep it in one, and otherwise the provider's name with _API_KEY, as opencode
 // names most providers' own.
 //
-// opencode is started with none where neither the store nor the shell holds
-// one, since it may hold a sign-in of its own in the person's home, and a
-// server on this machine whose block names none needs none. The claude harness
-// in print mode has no other sign-in, so there it is refused. Nor is the shell's
+// A cell is started only with a key abcd hands it: where neither the store nor
+// the shell holds one, or the provider has no block, the cell is refused, saying
+// how to store one, since opencode may hold a sign-in of its own in the person's
+// home, outside every wall abcd keeps, which abcd cannot tell from a
+// subscription (iss-2612170927133953). The one exception is a server on this
+// machine, whose block needs no key, so it is started with none. Nor is the shell's
 // value taken for a block that names no key, but a vendor's own at its own
 // address: nothing says any other is meant for that block.
 func (c *Config) cellKey(rc RunnerConfig) (*handedKey, error) {
@@ -127,10 +129,16 @@ func (c *Config) cellKey(rc RunnerConfig) (*handedKey, error) {
 	provider, _, _ := strings.Cut(rc.Model, "/")
 	p, ok := c.providerOf(provider)
 	if !ok {
-		if !claude {
-			return nil, nil
+		if claude {
+			p = oracle.Provider{Name: claudeVendor, BaseURL: claudeBase}
+		} else {
+			// Nothing here says which key, or which address, is meant: opencode
+			// is not started to find a sign-in of its own.
+			p = oracle.Provider{Name: provider}
+			if provider == "" {
+				p.Name = OpenCode
+			}
 		}
-		p = oracle.Provider{Name: claudeVendor, BaseURL: claudeBase}
 	}
 	refuse := func(format string, args ...any) (*handedKey, error) {
 		return nil, fmt.Errorf("runner: the cell's %s is not started on provider %s: %w", rc.Name, p.Name, fmt.Errorf(format, args...))
@@ -174,14 +182,17 @@ func (c *Config) cellKey(rc RunnerConfig) (*handedKey, error) {
 	if k.value == "" {
 		value := os.Getenv(k.env)
 		if value == "" {
-			if claude {
-				return refuse("a claude cell signs in with a key alone, and there is none in the credential store or in %s; %s", k.env, storeOne)
+			if !claude && c.api.IsLocal(p.Name) {
+				return nil, nil
 			}
-			return nil, nil
+			return refuse("a %s cell is started only with a key abcd hands it, and there is none in the credential store or in %s; %s", rc.Name, k.env, storeOne)
 		}
 		host := vendorHosts[k.env]
 		if p.Key == "" && host == "" {
-			return nil, nil
+			if !claude && c.api.IsLocal(p.Name) {
+				return nil, nil
+			}
+			return refuse("a %s cell is started only with a key abcd hands it, and the block names none, and your shell's %s is not a vendor's own; %s", rc.Name, k.env, storeOne)
 		}
 		if host != "" && !atHost(p.BaseURL, host) {
 			return refuse("the store holds no key for it, and your shell's %s is a key for %s, which is not handed to another address; %s", k.env, host, storeOne)

@@ -404,7 +404,12 @@ claude takes those over the cell's: the refusal names the file and the setting,
 to take out for the run. An opencode cell handed a key is refused on a block
 named `gitlab`, `google-vertex` or `google-vertex-anthropic`, which opencode
 signs in to by itself, and on one you are signed in to in opencode
-(`opencode auth logout` signs out). Each such refusal comes before a copy is
+(`opencode auth logout` signs out). An opencode cell is started only with a key
+abcd hands it: where abcd holds none (a provider no block names, a block whose
+key is in neither the store nor the shell, or a block with no key whose shell
+variable is no vendor's), it is refused, saying how to store one, and never
+started on whatever sign-in opencode holds in your home; only a model server on
+this machine needs no key. Each such refusal comes before a copy is
 claimed, so none is spent.
 The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
