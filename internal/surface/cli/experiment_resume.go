@@ -167,7 +167,7 @@ func (x *experimentScreens) drive(d drivenRun) error {
 func (x *experimentScreens) stopped(run string, kept, tries int) error {
 	out := x.cmd.OutOrStdout()
 	lines := append([]string{fmt.Sprintf("abcd experiment: stopped; %d of %d tries are kept", kept, tries)},
-		summary.Render(summary.Model{Run: summary.Run{Command: "abcd experiment resume " + run}}, summaryFrame(out, false))[1:]...)
+		summary.Render(summary.Model{Run: summary.Run{Command: matrix.ScoreCommand(run)}}, summaryFrame(out, false))[1:]...)
 	if err := ask.WriteLines(out, lines...); err != nil {
 		return exitWith(ask.ExitInterrupted, refusal.None, lines[0])
 	}
