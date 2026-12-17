@@ -234,6 +234,33 @@ func listenerMemory(ctx context.Context, run Tool, s Server) (float64, error) {
 	return memoryOf(ctx, run, pids)
 }
 
+// memoryBeforeUp says whether the memory of the server s could be read here
+// before the server is up, nil where it could: lsof is asked for s's own
+// address, as listenerMemory asks it, where nothing listening is the expected
+// answer and no fault, and a tool that cannot run is one; then, where nothing
+// listens, the memory of abcd's own process (pid) is read through memoryOf,
+// the tool that reads a server's, and where something does listen, that is
+// read as the gauge reads it. Nothing it reads is recorded.
+func memoryBeforeUp(ctx context.Context, run Tool, s Server, pid int) error {
+	if s.URL == "" {
+		return errNoServer
+	}
+	port, err := localPort(s.URL)
+	if err != nil {
+		return err
+	}
+	out, err := run(ctx, lsofPath, "-nP", "-iTCP:"+port, "-sTCP:LISTEN", "-Fpn")
+	if err != nil && !failed(err) {
+		return err
+	}
+	pids := parseListeners(out)
+	if len(pids) == 0 {
+		pids = []int{pid}
+	}
+	_, err = memoryOf(ctx, run, pids)
+	return err
+}
+
 // localPort is the port base, a URL on this machine, is served at.
 func localPort(base string) (string, error) {
 	u, err := url.Parse(base)

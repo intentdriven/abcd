@@ -169,6 +169,12 @@ func TestTheServerReadIsTheRunningLocalTrys(t *testing.T) {
 // them.
 func TestEachMetricIsTriedOnceBeforeItIsOffered(t *testing.T) {
 	tried := map[Metric][]string{}
+	var beforeUpAsked []string
+	var beforeUpWhy error
+	beforeUp := func(_ context.Context, _ machineload.Tool, s machineload.Server) error {
+		beforeUpAsked = append(beforeUpAsked, s.URL)
+		return beforeUpWhy
+	}
 	gauges := func(_ machineload.Tool, server func() machineload.Server) map[Metric]machineload.Gauge {
 		out := map[Metric]machineload.Gauge{}
 		for _, m := range metrics[1:] {
@@ -193,7 +199,7 @@ func TestEachMetricIsTriedOnceBeforeItIsOffered(t *testing.T) {
 	offers := func(servers ...modelServer) map[Metric]string {
 		t.Helper()
 		clear(tried)
-		got, err := offersOf(t.Context(), servers, nil, gauges)
+		got, err := offersOf(t.Context(), servers, nil, gauges, beforeUp)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -225,12 +231,22 @@ func TestEachMetricIsTriedOnceBeforeItIsOffered(t *testing.T) {
 	if !strings.Contains(refused[MetricTokensPerSecond], "abcd starts") || len(tried[MetricTokensPerSecond]) != 0 {
 		t.Errorf("the speed of a server abcd starts: %q, asked of %v", refused[MetricTokensPerSecond], tried[MetricTokensPerSecond])
 	}
-	if got := tried[MetricServerMemory]; len(got) != 1 || !strings.HasPrefix(got[0], "http://127.0.0.1:") || refused[MetricServerMemory] != "" {
-		t.Errorf("the memory of a server abcd starts is tried at %v: %q", got, refused[MetricServerMemory])
+	if len(tried[MetricServerMemory]) != 0 || !slices.Equal(beforeUpAsked, []string{"http://two"}) || refused[MetricServerMemory] != "" {
+		t.Errorf("the memory of a server abcd starts is asked of its gauge %v and of the before-up try at %v: %q", tried[MetricServerMemory], beforeUpAsked, refused[MetricServerMemory])
+	}
+	// Where it cannot be read before the server is up, the reason is the offer's.
+	beforeUpWhy = errors.New("no \x1b[31mfootprint")
+	if refused = offers(modelServer{url: "http://two", started: true}); !strings.Contains(refused[MetricServerMemory], "no ") || strings.Contains(refused[MetricServerMemory], "\x1b") {
+		t.Errorf("the memory that cannot be tried before the server is up is offered: %q", refused[MetricServerMemory])
+	}
+	// A server that is up is read by its own gauge, the before-up try not asked.
+	beforeUpAsked, beforeUpWhy = nil, nil
+	if offers(modelServer{url: "http://two"}); len(beforeUpAsked) != 0 || len(tried[MetricServerMemory]) != 1 {
+		t.Errorf("a server that is up is tried at %v, before-up at %v", tried[MetricServerMemory], beforeUpAsked)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if got, err := offersOf(ctx, []modelServer{{url: "http://one"}}, nil, gauges); err == nil {
+	if got, err := offersOf(ctx, []modelServer{{url: "http://one"}}, nil, gauges, beforeUp); err == nil {
 		t.Errorf("a try that was stopped offers %v", got)
 	}
 }

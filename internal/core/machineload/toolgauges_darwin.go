@@ -4,6 +4,7 @@ package machineload
 
 import (
 	"context"
+	"os"
 	"time"
 )
 
@@ -34,4 +35,13 @@ func toolGauges(run Tool, server func() Server) map[Metric]Gauge {
 			return parsePower(out, time.Now())
 		},
 	}
+}
+
+// ServerMemoryBeforeUp says why the memory of the model server s, which abcd
+// has not started yet, could not be read here: nil where it could. Nothing
+// listening at the server's address is the expected answer and no fault, and
+// abcd's own process then stands in for it, read by the same tools. Nothing it
+// reads is recorded.
+func ServerMemoryBeforeUp(ctx context.Context, run Tool, s Server) error {
+	return memoryBeforeUp(ctx, run, s, os.Getpid())
 }

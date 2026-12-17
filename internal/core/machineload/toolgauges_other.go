@@ -22,3 +22,9 @@ func toolGauges(Tool, func() Server) map[Metric]Gauge {
 		PowerDraw:    none("what the machine draws"),
 	}
 }
+
+// ServerMemoryBeforeUp answers, as the gauge of the model server's memory
+// does, that abcd reads it on macOS alone.
+func ServerMemoryBeforeUp(context.Context, Tool, Server) error {
+	return errors.New("abcd reads the model server's memory on macOS alone")
+}

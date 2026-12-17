@@ -7,7 +7,6 @@ package matrix
 import (
 	"context"
 	"errors"
-	"net"
 	"slices"
 	"strings"
 	"time"
@@ -36,6 +35,10 @@ var errNoGauge = errors.New("this abcd has no way to read it")
 // gaugesOf is machineload.Gauges, or a test's stand-in for it.
 type gaugesOf func(machineload.Tool, func() machineload.Server) map[Metric]machineload.Gauge
 
+// beforeUpOf is machineload.ServerMemoryBeforeUp, or a test's stand-in for it:
+// whether the memory of a server abcd has not started yet could be read here.
+type beforeUpOf func(context.Context, machineload.Tool, machineload.Server) error
+
 // modelServer is where a local model is served, and whether abcd starts it.
 type modelServer struct {
 	url     string
@@ -47,9 +50,11 @@ type modelServer struct {
 // is shown them; none where no model is local, since nobody is asked then. A
 // metric of the model server is offered where the server of any of the models
 // gives it: a try on another has it missing, with the reason. The server abcd
-// starts for a model is not up yet, so its memory is tried on abcd's own
-// process, read by the same tools, and its speed, which only the server can
-// tell, is not offered.
+// starts for a model is not up yet, so whether its memory can be read is asked
+// of machineload (ServerMemoryBeforeUp), which tries the tools on the server's
+// own address and, where nothing listens there, on abcd's own process; its
+// speed, which only the server can tell, is not offered. Nothing read is
+// recorded, and no listener is opened.
 func MetricOffers(ctx context.Context, repoRoot string, models []string) ([]MetricOffer, error) {
 	servers, err := serversOf(repoRoot, models)
 	if err != nil || len(servers) == 0 {
@@ -57,7 +62,7 @@ func MetricOffers(ctx context.Context, repoRoot string, models []string) ([]Metr
 	}
 	box := &toolbox{ctx: ctx, backstop: time.Duration(2*len(servers)*len(metrics)) * offerWithin}
 	defer box.close()
-	return offersOf(ctx, servers, box.run, machineload.Gauges)
+	return offersOf(ctx, servers, box.run, machineload.Gauges, machineload.ServerMemoryBeforeUp)
 }
 
 // serversOf is the server of each of models that is local, each once.
@@ -96,19 +101,8 @@ func localBase(api *oracle.APIConfig, model string) string {
 	return p.BaseURL
 }
 
-// offersOf is MetricOffers over servers, through run and gauges.
-func offersOf(ctx context.Context, servers []modelServer, run machineload.Tool, gauges gaugesOf) ([]MetricOffer, error) {
-	own := ""
-	if slices.ContainsFunc(servers, func(s modelServer) bool { return s.started }) {
-		// abcd's own process stands at an address of its own for the server it
-		// has not started, so the try goes the whole way a reading does.
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			return nil, err
-		}
-		defer l.Close()
-		own = "http://" + l.Addr().String()
-	}
+// offersOf is MetricOffers over servers, through run, gauges and beforeUp.
+func offersOf(ctx context.Context, servers []modelServer, run machineload.Tool, gauges gaugesOf, beforeUp beforeUpOf) ([]MetricOffer, error) {
 	var out []MetricOffer
 	for _, m := range metrics {
 		ask := servers
@@ -117,7 +111,7 @@ func offersOf(ctx context.Context, servers []modelServer, run machineload.Tool, 
 		}
 		o := MetricOffer{Metric: m}
 		for _, s := range ask {
-			if o.Reason = tryMetric(ctx, m, s, own, run, gauges); o.Reason == "" {
+			if o.Reason = tryMetric(ctx, m, s, run, gauges, beforeUp); o.Reason == "" {
 				break
 			}
 		}
@@ -129,21 +123,25 @@ func offersOf(ctx context.Context, servers []modelServer, run machineload.Tool, 
 	return out, nil
 }
 
-// tryMetric reads m once beside the server s, with own the address of abcd's own
-// process, and answers why it does not read, "" where it does.
-func tryMetric(ctx context.Context, m Metric, s modelServer, own string, run machineload.Tool, gauges gaugesOf) string {
-	if s.started {
-		if m == MetricTokensPerSecond {
-			return "abcd starts this model's server only as its tries begin, so whether it tells its speed cannot be tried before"
+// tryMetric reads m once beside the server s and answers why it does not read,
+// "" where it does. The memory of a server abcd starts, which is not up yet, is
+// asked of beforeUp.
+func tryMetric(ctx context.Context, m Metric, s modelServer, run machineload.Tool, gauges gaugesOf, beforeUp beforeUpOf) string {
+	if s.started && m == MetricTokensPerSecond {
+		return "abcd starts this model's server only as its tries begin, so whether it tells its speed cannot be tried before"
+	}
+	ctx, cancel := context.WithTimeout(ctx, offerWithin)
+	defer cancel()
+	if s.started && m == MetricServerMemory {
+		if err := beforeUp(ctx, run, machineload.Server{URL: s.url}); err != nil {
+			return clipTo(termsafe.SanitizeLine(err.Error()), maxReasonBytes)
 		}
-		s.url = own
+		return ""
 	}
 	gauge := gauges(run, func() machineload.Server { return machineload.Server{URL: s.url} })[m]
 	if gauge == nil {
 		return errNoGauge.Error()
 	}
-	ctx, cancel := context.WithTimeout(ctx, offerWithin)
-	defer cancel()
 	if _, err := gauge(ctx); err != nil && !errors.Is(err, machineload.ErrFirstReading) {
 		return clipTo(termsafe.SanitizeLine(err.Error()), maxReasonBytes)
 	}

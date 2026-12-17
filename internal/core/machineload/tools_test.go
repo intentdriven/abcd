@@ -247,3 +247,51 @@ func TestTheSpeedIsWhatWasWrittenSinceTheReadingBefore(t *testing.T) {
 		}
 	}
 }
+
+// TestTheMemoryOfAServerNotUpYetIsTriedOnAbcdsOwnProcess: nothing listening at
+// the server's address is no fault and abcd's own process is read in its place;
+// a tool that cannot run, or a footprint that fails, is the reason; and where
+// something does listen, that is read.
+func TestTheMemoryOfAServerNotUpYetIsTriedOnAbcdsOwnProcess(t *testing.T) {
+	const own = 4242
+	s := Server{URL: "http://127.0.0.1:8123/v1"}
+	listening, footprintFails := 0, false
+	var footprints []string
+	run := func(_ context.Context, path string, args ...string) ([]byte, error) {
+		switch {
+		case path == lsofPath && args[1] != "-iTCP:8123":
+			t.Errorf("lsof is asked %v", args)
+		case path == lsofPath && listening == 0:
+			return nil, exited
+		case path == lsofPath:
+			return fmt.Appendf(nil, "p%d\nf3\nn*:8123\n", listening), nil
+		case path == footprintPath && footprintFails:
+			return nil, exited
+		case path == footprintPath:
+			pid := args[len(args)-1]
+			footprints = append(footprints, pid)
+			return fmt.Appendf(nil, "x [%s]: 64-bit    Footprint: 1000 B (16384 bytes per page)\n", pid), nil
+		}
+		return nil, fmt.Errorf("%s %v is not expected", path, args)
+	}
+	if err := memoryBeforeUp(context.Background(), run, s, own); err != nil || fmt.Sprint(footprints) != "[4242]" {
+		t.Errorf("with nothing listening: %v, read %v; want offered, on abcd's own process", err, footprints)
+	}
+	listening, footprints = 77, nil
+	if err := memoryBeforeUp(context.Background(), run, s, own); err != nil || fmt.Sprint(footprints) != "[77]" {
+		t.Errorf("with a process listening: %v, read %v; want its memory read", err, footprints)
+	}
+	listening, footprintFails = 0, true
+	if err := memoryBeforeUp(context.Background(), run, s, own); err == nil || !strings.Contains(err.Error(), "administrator") {
+		t.Errorf("with footprint failing: %v; want its reason", err)
+	}
+	broken := errors.New("lsof could not be run")
+	if err := memoryBeforeUp(context.Background(), func(context.Context, string, ...string) ([]byte, error) { return nil, broken }, s, own); !errors.Is(err, broken) {
+		t.Errorf("a tool that could not be run reads as %v", err)
+	}
+	for name, bad := range map[string]Server{"no server": {}, "another machine": {URL: "http://192.0.2.1:8123/v1"}} {
+		if err := memoryBeforeUp(context.Background(), run, bad, own); err == nil {
+			t.Errorf("%s is offered", name)
+		}
+	}
+}
