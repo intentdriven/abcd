@@ -2184,10 +2184,17 @@ nested `${…}`, `@`, `*`), where zsh reads a subscript wherever their text
 ends, so every `[` in it counts, and every colon not followed by `-`, `=`,
 `?` or `+` opens an offset. zsh's flags are passed over, delimited
 arguments included (`${(ps:\t:)x}`), and only where their end cannot be
-placed does every `[` and colon after them count; the `e` flag, which
-expands the word again, and a first argument of the `l`, `r` or `I` flag
-holding more than word characters, spaces and inert punctuation, which zsh
-evaluates as arithmetic, are refused (`${(l:8:)n}` reads on). A colon followed by a
+placed does every `[` and colon after them count. The flags under which
+zsh runs code from a value or from their own text are refused: `e`, which
+expands the word again; `%`, single or doubled, whose prompt expansion runs
+a substitution under the promptsubst option; `P`, which evaluates a
+subscript in the name it reads; `#`, which evaluates the value as
+arithmetic; and a first argument of the `l`, `r` or `I` flag holding more
+than word characters, spaces and inert punctuation, which zsh evaluates as
+arithmetic (`${(l:8:)n}` reads on). So are zsh's `~` prefix, `${~…}` or
+`$~x`, which globs the value, and a parenthesis in an unquoted word holding
+an `e` (`*(e:'…':)`), which zsh reads as a glob qualifier that runs its
+quoted string, while one holding none (`*(.om[1,3])`) reads on. A colon followed by a
 letter or `#` opens zsh's modifier or filter and bash's offset, where a
 backslash before inert punctuation or a word character reads on
 (`${PWD:gs/\//_/}`). A process substitution in a `${…}`'s word or
