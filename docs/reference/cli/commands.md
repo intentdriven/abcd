@@ -3155,9 +3155,12 @@ parentheses, is read as an allowlist, in an unquoted here-document's
 body too: an apostrophe, a backslash, or a double-quoted span holding
 anything but word characters, spaces, parameters and substitutions is
 refused, and a subscript (in a brace expansion, after a bare parameter,
-or opening an assignment word) and an offset or length in a brace
-expansion are read the same way; in double quotes a double quote in a
-bare parameter's subscript is refused. So are an apostrophe inside a
+opening an assignment word or an array assignment's key) and an offset
+or length in a brace expansion are read the same way, except that a
+quoted key holding only word characters, spaces and inert punctuation
+reads on, and a nested brace expansion holding a quote, a backslash, a
+backtick or a substitution is refused there; in double quotes a double
+quote in a bare parameter's subscript is refused. So are an apostrophe inside a
 brace expansion within double quotes or arithmetic;
 square-bracket arithmetic, the process id before a paren (in double
 quotes, before a square bracket too), and a line continuation straight

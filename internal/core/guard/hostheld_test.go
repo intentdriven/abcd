@@ -323,6 +323,80 @@ func TestHostHeldShapes(t *testing.T) {
 		{"an apostrophe in a declared assignment's subscript", `typeset a[' $(rm -rf "$D") ']=v`, heldUnreadable},
 		{"an escaped double quote in quoted backticks in an assignment's subscript",
 			"a[\"`echo \\\"; rm -rf $D; \\\"`\"]=1", heldUnreadable},
+		// Round 15. A nested expansion in a subscript or an offset is read
+		// by zsh, and by bash 5 in most of these places, under the
+		// arithmetic rules, so an apostrophe in its word quotes nothing and
+		// the substitution between two runs. One holding a quote, a
+		// backslash, a backtick or a `$(` there is refused.
+		{"an apostrophe in a nested expansion's default in a subscript",
+			`a=(x y); echo ${a[${b:-' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in an offset",
+			`x=abcdef; echo ${x:${b:-' $(rm -rf "$D") '}}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in a length",
+			`echo ${x:1:${b:-' $(rm -rf "$D") '}}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in a bare parameter's subscript",
+			`echo $a[${b:-' $(rm -rf "$D") '}]`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in an assignment's subscript",
+			`a[${b:-' $(rm -rf "$D") '}]=1`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in a declared assignment's subscript",
+			`typeset a[${b:-' $(rm -rf "$D") '}]=v`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in a second subscript",
+			`echo ${a[1][${b:-' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's default in a subscript after flags",
+			`echo ${(@)a[${b:-' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's unset default in a subscript",
+			`echo ${a[${b-' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's alternative in a subscript",
+			`echo ${a[${b:+' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's assigned default in a subscript",
+			`echo ${a[${b:=' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's replacement in a subscript",
+			`echo ${a[${b/x/' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion's pattern in a subscript",
+			`echo ${a[${b#' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"an apostrophe two expansions deep in a subscript",
+			`echo ${a[${b:-${c:-' $(rm -rf "$D") '}}]}`, heldUnreadable},
+		{"an apostrophe in a nested expansion in a bare parameter's subscript in a default",
+			`echo ${u:-$a[${b:-' $(rm -rf "$D") '}]}`, heldUnreadable},
+		{"a double quote in a nested expansion in a subscript", `echo ${a[${b:-"x"}]}`, heldUnreadable},
+		{"a backslash in a nested expansion in a subscript", `echo ${a[${b:-\$(echo x)}]}`, heldUnreadable},
+		{"a backtick in a nested expansion in an offset", "echo ${x:${b:-`echo 1`}}", heldUnreadable},
+		{"a substitution in a nested expansion in an assignment's subscript", `a[${b:-$(echo 1)}]=1`, heldUnreadable},
+		// bash evaluates an indexed array's key in a compound assignment once
+		// more, so a substitution a quote or a backslash hid from the first
+		// expansion runs; zsh does not.
+		{"a single-quoted substitution in an array assignment's key", `a=(['$(rm -rf "$D")']=1)`, heldUnreadable},
+		{"a single-quoted substitution in a later array key", `a=(x [' $(rm -rf "$D") ']=1)`, heldUnreadable},
+		{"a single-quoted substitution in an appended array key", `a+=(['$(rm -rf "$D")']=1)`, heldUnreadable},
+		{"a single-quoted substitution in a declared array key", `declare -a a=(['$(rm -rf "$D")']=1)`, heldUnreadable},
+		{"an escaped substitution in an array key", `a=([\$(echo RAN)]=1)`, heldUnreadable},
+		{"an escaped substitution in a double-quoted array key", `a=(["\$(echo RAN)"]=1)`, heldUnreadable},
+		{"a single-quoted backtick in an array key", "a=(['`echo RAN`']=1)", heldUnreadable},
+		// zsh subscripts a bare parameter written with a prefix, and drops a
+		// line continuation between the name and the bracket.
+		{"an apostrophe in a subscript of a split-prefixed parameter", `a=(x y); echo $=a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a length-prefixed parameter", `echo $#a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a set-prefixed parameter", `echo $+a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a glob-prefixed parameter", `echo $~a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a join-prefixed parameter", `echo $^a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"an apostrophe in a subscript of a twice-prefixed parameter", `echo $==a[' $(rm -rf "$D") ']`, heldUnreadable},
+		{"a double quote in a subscript of a prefixed parameter in double quotes",
+			`echo "$#a["' $(rm -rf "$D") '"]"`, heldUnreadable},
+		{"an apostrophe in a subscript of a prefixed parameter in a default",
+			`echo ${u:-$=a[' $(rm -rf "$D") ']}`, heldUnreadable},
+		{"an apostrophe in a subscript after a continuation", "a=(x y); echo $a\\\n[' $(rm -rf \"$D\") ']", heldUnreadable},
+		// bash 5.3 reads an assignment's subscript through a semicolon, a
+		// pipe, an ampersand and a newline.
+		{"an apostrophe after a semicolon in an assignment's subscript", `a[1;' $(rm -rf "$D") ']=1`, heldUnreadable},
+		{"an apostrophe after a pipe in an assignment's subscript", `a[1|' $(rm -rf "$D") ']=1`, heldUnreadable},
+		{"an apostrophe after an ampersand in an assignment's subscript", `a[1&' $(rm -rf "$D") ']=1`, heldUnreadable},
+		{"an apostrophe after a newline in an assignment's subscript", "a[1\n' $(rm -rf \"$D\") ']=1", heldUnreadable},
+		// bash 3.2 subscripts again after a string that follows a subscript.
+		{"an apostrophe in a subscript after a string after a subscript",
+			`echo ${a[1]"${b}"[' $(rm -rf "$D") ']}`, heldUnreadable},
+		// bash 5.3 runs a command in `${ …; }` and `${| …; }`.
+		{"a delete in a brace command substitution", `echo ${ rm -rf "$D"; }`, heldDelete},
+		{"a delete in a brace value substitution", `echo ${| rm -rf "$D"; }`, heldDelete},
 		// A body's apostrophe quotes nothing, so the delete after it is read.
 		{"an apostrophe in an expansion in an unquoted here-document body, a delete after it",
 			"X=1; cat <<EOF\n${X:-'} $(rm -rf \"$D\") '\nEOF", heldDelete},
@@ -478,6 +552,22 @@ func TestHostHeldShapes(t *testing.T) {
 		`echo "$a[1] ok" $a[2] "$HOME/x"`,
 		`a[1]=v; m[key]=1; a["$k"]=v`,
 		`echo x['a'] "price: $5"`,
+		// Round 15: nested expansions in subscripts and offsets, and array
+		// keys, that hide nothing.
+		`echo ${a[${i}]} ${a[${#a[@]}-1]} ${x:${n}:${len:-2}} ${a[i+${j:-0}]}`,
+		`a[${i}]=v; echo $a[${i}] "${a[${i:-0}]}"`,
+		`declare -A m=(['my key']=1 [other]=2 ["$k"]=3 ["${k}"]=4)`,
+		`a=([0]=x [1]="$y" [2]='z'); a+=([3]=w)`,
+		`echo ${x:-'$(not run)'} ${a[1]:-'it is'}`,
+		// A quoted key holding nothing a shell runs, zsh's flag delimiters
+		// and modifiers, and a bracket after a parameter in prose.
+		`m['key']=v; m["a-b"]=1; seen["$d/$f"]=1; urls["https://x"]=1`,
+		`echo ${m["a.b"]} "${colors["dark-red"]}" ${m["$a.$b"]} ${m['key']} $x['a']`,
+		`echo "$json[\"k\"]"; jq ".$field[\"x\"]" f; awk "{print $1[\"x\"]}" f`,
+		`sed -E "s/$pat[\"']//" f`,
+		`echo "$dir["`,
+		`echo ${(ps:\t:)x} ${(pj:\0:)arr} ${(j:\t:)a} ${(ps:\n:)"$(cat f)"}`,
+		`echo ${PWD:gs/\//_/} ${arr:#*\.go} ${a[1]:-[x]}`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

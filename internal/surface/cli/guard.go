@@ -316,9 +316,12 @@ func newGuardHookCommand() *cobra.Command {
 			"body too: an apostrophe, a backslash, or a double-quoted span holding\n" +
 			"anything but word characters, spaces, parameters and substitutions is\n" +
 			"refused, and a subscript (in a brace expansion, after a bare parameter,\n" +
-			"or opening an assignment word) and an offset or length in a brace\n" +
-			"expansion are read the same way; in double quotes a double quote in a\n" +
-			"bare parameter's subscript is refused. So are an apostrophe inside a\n" +
+			"opening an assignment word or an array assignment's key) and an offset\n" +
+			"or length in a brace expansion are read the same way, except that a\n" +
+			"quoted key holding only word characters, spaces and inert punctuation\n" +
+			"reads on, and a nested brace expansion holding a quote, a backslash, a\n" +
+			"backtick or a substitution is refused there; in double quotes a double\n" +
+			"quote in a bare parameter's subscript is refused. So are an apostrophe inside a\n" +
 			"brace expansion within double quotes or arithmetic;\n" +
 			"square-bracket arithmetic, the process id before a paren (in double\n" +
 			"quotes, before a square bracket too), and a line continuation straight\n" +

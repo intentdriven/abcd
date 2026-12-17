@@ -450,7 +450,7 @@ var wordReaders = map[string]string{
 	"heldDocDelimAt":   "exempt: reads the `-` of `<<-` in the raw text only to strip a here-document's tabs while passing over its body; it reads no word's option or command name",
 	"heldInterpreter":  "exempt: reads a command's name and make's -f only to refuse an expanding body fed to an interpreter unattended; a name it misses leaves Check's verdict",
 	"readSubst":        "exempt: reads the `-` of `${x:-…}` in the raw text only to tell a default word from an offset it refuses unattended; it reads no word's option or command name",
-	"heldShellName":    "exempt:reads a word's base name for a shell only to read its -c string for the unattended refusal; a name it misses leaves Check's verdict",
+	"heldShellName":    "exempt: reads a word's base name for a shell only to read its -c string for the unattended refusal; a name it misses leaves Check's verdict",
 	"heldShellUnread":  "exempt: steps a shell's option words as written only to find a -c string to refuse unattended; it approves no word",
 	"heldStringUnread": "exempt: reads find's -exec words and eval only to refuse a string the host cannot read unattended; it approves no word",
 	"heldWritesFile":   "exempt: reads a redirection or a writer's name (tee, sponge, dd of=) only to refuse an expanding body unattended; a writer it misses leaves Check's verdict",

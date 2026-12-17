@@ -2153,20 +2153,37 @@ nothing in it is passed over. A `}` in the middle of a command inside a
 brace group (`{ echo a } > out.txt`) closes the group in zsh and is a word
 in bash. A subscript, which zsh reads as arithmetic, and the offset and
 length of `${x:offset:length}`, which every shell does, are read as
-arithmetic is: an apostrophe or a backslash in one is refused, and so is a
-double-quoted span holding anything but word characters, spaces,
-parameters and substitutions (`${m["$k"]}` reads on). A subscript is the
-`[` straight after a `${…}`'s name and each `[` straight after a
-subscript's close (`${a[1][' … ']}`); the `[` straight after a bare
-parameter, `$a[…]` or `$$[…]`, which zsh subscripts and bash reads as a
-pattern's bracket, where in double quotes any double quote in it is
-refused, since zsh reads it as opening a string and bash as closing one;
-and the `[` an assignment word opens with, `a[' … ']=1`, which both shells
-read as arithmetic. A `[` elsewhere in a `${…}` (`${x:-['a']}`) is no
-subscript, except where no plain name opens it (a nested `${…}`, `@`, `*`)
-or zsh's flags do, where zsh reads a subscript wherever their text ends, so
-every `[` in it counts, and every colon not followed by `-`, `=`, `?` or `+`
-opens an offset. Square-bracket arithmetic, `$[…]`,
+arithmetic is, with one widening for keys: a backslash in one is refused,
+and so is a quoted span holding anything but word characters, spaces and
+inert punctuation (`-.,:/+=@%^~!?*#`), beside parameters and substitutions
+in a double-quoted one, so `m['key']=v`, `seen["$d/$f"]=1` and
+`${m["a.b"]}` read on while `${m[' $(…) ']}` is refused. A `${…}` nested
+in a subscript or an offset holding a quote, a backslash, a backtick or a
+`$(` is refused, since zsh reads its word by the arithmetic rules
+(`${a[${b:-' … '}]}` runs what the apostrophes enclose). A subscript is
+the `[` straight after a `${…}`'s name and each `[` after a subscript's
+close (`${a[1][' … ']}`, and after a string, `${a[1]"$b"[…]}`, which bash
+3.2 subscripts); the `[` straight after a bare parameter, `$a[…]` or
+`$$[…]`, or after one of zsh's prefixed forms, `$=a[…]`, `$#a[…]`,
+`$+a[…]`, `$~a[…]`, `$^a[…]`, or across a line continuation, which zsh
+subscripts and bash reads as a pattern's bracket, where in double quotes
+a double quote in it is refused when a `]` follows, since zsh reads it as
+opening a string and bash as closing one, while an escaped one
+(`"$json[\"k\"]"`) reads on; the `[` an assignment word opens with,
+`a[' … ']=1`, which both shells read as arithmetic, and which bash 5.3
+reads on through blanks, semicolons, pipes, ampersands and newlines; and
+the `[` an element of an array assignment opens with, `a=([' … ']=1)`,
+whose key bash evaluates once more. A `[` elsewhere in a `${…}`
+(`${x:-['a']}`) is no subscript, except where no plain name opens it (a
+nested `${…}`, `@`, `*`), where zsh reads a subscript wherever their text
+ends, so every `[` in it counts, and every colon not followed by `-`, `=`,
+`?` or `+` opens an offset. zsh's flags are passed over, delimited
+arguments included (`${(ps:\t:)x}`), and only where their end cannot be
+placed does every `[` and colon after them count. A colon followed by a
+letter or `#` opens zsh's modifier or filter and bash's offset, where a
+backslash before inert punctuation or a word character reads on
+(`${PWD:gs/\//_/}`). bash 5.3's command substitution in braces, `${ …; }`
+or `${| …; }`, is read as the command it runs. Square-bracket arithmetic, `$[…]`,
 which both shells deprecate and the reading does not read; the process id
 before a paren, `$$(`, which a shell finding a word's end reads as a
 substitution, and in double quotes before a square bracket, `"$$[`, which
