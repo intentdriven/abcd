@@ -46,8 +46,13 @@ func handPull(repo *gittest.Repo) {
 func heldTerminal(t *testing.T, repo *gittest.Repo, onSleep func()) (*terminal, *[]string) {
 	t.Helper()
 	said := &[]string{}
-	tm := newTerminal(repo.Root(), TerminalOptions{Stages: DefaultStages(), Say: sayInto(said),
-		Sleep: func(context.Context, time.Duration) {
+	// The drive's clock moves only when it sleeps, as the terminal world's
+	// does: on the real clock a wait set up across a second boundary leaves a
+	// one-second remainder, and the no-op sleep is called again.
+	c := &clock{t: time.Now().UTC().Truncate(time.Second)}
+	tm := newTerminal(repo.Root(), TerminalOptions{Options: Options{Now: c.now}, Stages: DefaultStages(), Say: sayInto(said),
+		Sleep: func(_ context.Context, d time.Duration) {
+			c.t = c.t.Add(d)
 			if onSleep != nil {
 				onSleep()
 			}
