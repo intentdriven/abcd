@@ -50,7 +50,7 @@ Verdict: FILE-AS-IS. Typed links: builds on itd-2612141509467149; refines the th
 
 ## Open Questions
 
-- Does the product thinker agree that an experiment may run their subscription as an unattended drive does, under dcn-2612160134342588? This draft is not planned until they say yes.
+- resolved: Does the product thinker agree that an experiment may run their subscription as an unattended drive does, under dcn-2612160134342588? This draft is not planned until they say yes. Settled on 17 Dec: the product thinker said yes in session (dcn-2612170853051210), and asked that the draft be planned through the build's auto-plan route (dcn-2612170858250619).
 
 ## Audit Notes
 
