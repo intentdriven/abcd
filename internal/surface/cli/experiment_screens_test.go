@@ -521,7 +521,7 @@ const (
 	asksWork     = "Which should it build?"
 	asksReviewer = " every try?"
 	asksBuilders = " every try?"
-	asksThinking = "How much should each model think?"
+	asksThinking = "How much should each model "
 	asksTries    = "How many times should each builder try each task?"
 	asksTime     = "How long may each try run before it is stopped?"
 	asksStart    = "Start the experiment?"
@@ -561,6 +561,16 @@ func (s *experimentSession) toBuilders() {
 	s.asks(asksReviewer)
 	s.presses(typeEnter)
 	s.asks(asksBuilders)
+}
+
+// fromTriesAfterThinking is fromTries for a session already past the Thinking step.
+func (s *experimentSession) fromTriesAfterThinking() {
+	s.t.Helper()
+	s.asks(asksTries)
+	s.presses(typeUp, typeEnter)
+	s.asks(asksTime)
+	s.presses(typeEnter)
+	s.asks(asksStart)
 }
 
 // fromTries answers the questions from the Tries step on, one try each, and

@@ -72,6 +72,8 @@ var terminalCallers = map[string]string{
 	"internal/surface/cli/ahoy_connect_flow.go: terminalChooseUses": "ticks uses; nothing is ticked to start",
 	"internal/surface/cli/ask/confirm.go: Confirm":                  "the shared line confirm",
 	"internal/surface/cli/ask/list.go: PutList":                     "the shared plain list",
+	"internal/surface/cli/ask/details.go: PutLines":                 "lines to read until ESC; asks nothing",
+	"internal/surface/cli/ask/levels.go: PutLevels":                 "the shared list of levels, set where the person chooses",
 	"internal/surface/cli/ask/plan.go: PutPlan":                     "the shared plan to say yes to",
 	"internal/surface/cli/experiment_screens.go: askStart":          "an experiment's start, on the shared plan",
 	"internal/surface/cli/experiment_screens.go: list":              "an experiment's questions, on the shared plain list",

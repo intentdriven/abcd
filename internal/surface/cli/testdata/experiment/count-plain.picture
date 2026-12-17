@@ -1,0 +1,18 @@
+
+  abcd experiment  dev
+  ├─ Build      Intents
+  ├─ Pick       Random
+  ├─ Sizes      Small, Medium
+  ├─ How many   …
+  ├─ Reviewer   ·
+  ├─ Builders   ·
+  ├─ Thinking   ·
+  ├─ Tries      ·
+  ├─ Time       ·
+  └─ Start      ·
+
+  How many should it pick?
+    1   1 item, picked at random
+  › 2   2 items, picked at random
+
+  ESC back   ↑↓ choose   ENTER select

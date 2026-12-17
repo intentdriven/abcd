@@ -61,9 +61,10 @@ The command refuses, with exit 2 and nothing started:
   it is not a list of words, is empty, or names a program this machine or the
   commit does not hold. The message gives the reason.
 
-Past those it asks the person, one screen at a time: what to build, which intents,
-which model reviews every try, which models build each, how many tries, and how
-long each may run. With a local model among the builders it also asks what to record
+Past those it asks the person, one screen at a time: what to build, which intents
+(by hand, drawn at random from the sizes ticked, or repeating an earlier experiment of
+this repository, whose details d shows), which model reviews every try, which models
+build each, how much each model thinks, how many tries, and how long each may run. With a local model among the builders it also asks what to record
 of the machine while it runs, and with two or more, how they take turns. Where no model
 can review on this machine, the reviewer's step says so and what to set up, and the
 experiment runs without reviews. One model may be both the reviewer and a builder:

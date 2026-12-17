@@ -16,6 +16,7 @@ import (
 	"os/user"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -793,7 +794,7 @@ func (x *experimentScreens) answers() (experiment.Answers, error) {
 		for _, s := range x.answer[expSizes].chosen {
 			a.Sizes = append(a.Sizes, experiment.Size(s))
 		}
-		fmt.Sscan(x.first(expCount), &a.Count)
+		a.Count, _ = strconv.Atoi(x.first(expCount))
 		var err error
 		if a.Work, err = x.draw(a.Build); err != nil {
 			return a, err

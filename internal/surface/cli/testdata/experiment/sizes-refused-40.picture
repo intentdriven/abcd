@@ -1,0 +1,24 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Random
+  «grey»├─ Sizes      «blue»…
+  «grey»├─ How many   ·
+  «grey»├─ Reviewer   ·
+  «grey»├─ Builders   ·
+  «grey»├─ Thinking   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «red»✗ tick at least one size
+
+  «bold»Which sizes may it pick from?
+  «yellow»› «plain»○ «yellow»Small    «grey»a few files · 1 ready
+    ○ Medium
+      «grey»a package or two · 1 ready
+    ○ Large
+      «grey»across packages · 1 ready
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select
+  «bold»ENTER «grey»done

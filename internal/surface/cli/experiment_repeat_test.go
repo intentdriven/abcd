@@ -153,6 +153,9 @@ func TestRepeatingWithAnotherBuilderChangesOnlyTheBuilders(t *testing.T) {
 	}
 	for _, d := range []*matrix.Declaration{&was, &now} {
 		d.Name, d.Builders, d.Concurrency, d.LoadCap = "", nil, 0, nil
+		// A level belongs to its cell: the new builder's is its own, the
+		// others' and the reviewer's are the earlier run's.
+		d.Experiment.Levels = map[string]string{"reviewer-claude-opus-5-5": d.Experiment.Levels["reviewer-claude-opus-5-5"], "vendor-model": d.Experiment.Levels["vendor-model"]}
 	}
 	if string(mustMarshal(t, was)) != string(mustMarshal(t, now)) {
 		t.Errorf("another builder changed more than the builders:\n%s\nagainst\n%s", mustMarshal(t, now), mustMarshal(t, was))
