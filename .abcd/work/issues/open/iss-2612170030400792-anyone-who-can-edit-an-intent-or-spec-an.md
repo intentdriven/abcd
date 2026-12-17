@@ -13,3 +13,5 @@ remedy: "Tie the (kept) marker to a recorded rework act (the spec or intent's co
 ---
 
 Anyone who can edit an intent or spec, an agent included, can clear the kept-decision readiness row by writing (kept) after the citation without reworking the plan, and a citation made only in frontmatter, or by title without the id, is not read at all.
+
+abcd added the kept-decision row, so the gap would not exist without abcd and abcd fixes it (principle abcd-fixes-what-it-adds); no trust boundary is crossed, since the same editor can already clear the row by deleting the citation.

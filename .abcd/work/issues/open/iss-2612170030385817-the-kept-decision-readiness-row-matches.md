@@ -12,4 +12,4 @@ found_at: "internal/core/intent"
 remedy: "Read the marker after the id's code span or link and across a soft line wrap within the same paragraph, with tests for each form."
 ---
 
-The kept-decision readiness row matches the (kept) marker byte for byte on the citing line, so a citation written as a code span or a link followed by (kept), or with (kept) wrapped to the next line, still reads as in force. It fails closed (a build is held, never let through), and 9 of the 1713 decision mentions in the plan corpus use those forms.
+The kept-decision readiness row matches the (kept) marker byte for byte on the citing line, so a citation written as a code span or a link followed by (kept), or with (kept) wrapped to the next line, still reads as in force. It fails closed (a build is held, never let through); the implementation review found a handful of such citations in the existing plans.
