@@ -142,6 +142,7 @@ if [ -e BIN/tstp ]; then
 	if [ -e BIN/ranon ]; then echo went-on > BIN/tstpresult; else echo stopped > BIN/tstpresult; fi
 	kill -CONT $c; wait $c
 fi
+if [ -e BIN/slowpack ]; then dd if=/dev/urandom of=big.txt bs=1048576 count=200 2>/dev/null; fi # a copy that takes a while to pack
 echo changed > made.txt
 echo changed > made.md # a review reads no .txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
@@ -877,6 +878,39 @@ func TestStoppingAReviewKeepsEveryTry(t *testing.T) {
 	}
 	if whole, packed := w.copies(t); len(whole) != 2 || len(packed) != 0 {
 		t.Errorf("a stopped run leaves the copies %v whole and %v packed; want both whole", whole, packed)
+	}
+}
+
+// While the copies are packed the screen says so, and Ctrl-C then ends the
+// packing: the copy being packed and those after it stay whole, no half-written
+// pack is left, and the run ends stopped, with 130, its results kept.
+func TestStoppingWhileTheCopiesArePackedKeepsEveryTry(t *testing.T) {
+	w := newExperimentWorld(t)
+	if err := os.WriteFile(filepath.Join(w.bin, "slowpack"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	s.at = s.pty.WaitFor(t, s.at, "packing the copies away", experimentWait)
+	// Past the sweep's own first reads (git among them, which the terminal's
+	// Ctrl-C ends as well), so it is the packing that is stopped.
+	time.Sleep(500 * time.Millisecond)
+	s.pty.Type(t, typeCtrlC)
+	s.exitsWith(130)
+	if out := s.pty.Output(); !strings.Contains(out, "stopped; 2 of 2 tries are kept") {
+		t.Errorf("the stop does not say what is kept: %q", out[s.at:])
+	}
+	rows := strings.Join(s.screen().Rows(), "\n")
+	if strings.Contains(rows, "Finished") || strings.Contains(rows, "packing the copies away") {
+		t.Errorf("the last screen is\n%s\nwant a stop, with the packing line erased", rows)
+	}
+	whole, packed := w.copies(t)
+	if len(whole) == 0 || len(whole)+len(packed) != 2 {
+		t.Errorf("a stopped packing leaves the copies %v whole and %v packed; want the one it ended whole", whole, packed)
+	}
+	if left, _ := filepath.Glob(filepath.Join(abcdhome.Path(w.home, "matrix", "*", "mx-*"), "bundles", "*")); len(left) != len(packed) {
+		t.Errorf("the bundles folder holds %v beside the packs %v", left, packed)
 	}
 }
 

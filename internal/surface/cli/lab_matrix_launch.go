@@ -127,7 +127,7 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 				renderLaunch(cmd.ErrOrStderr(), verb, res)
 				return sizingFailure(verb, "the launch's copies are written", err)
 			}
-			if res.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+			if res.Bundled, err = bundleScored(ctx, root, home, args[0], args[1]); err != nil {
 				renderLaunch(cmd.ErrOrStderr(), verb, res)
 				return bundleFailure(verb, "the launch's copies are written", err)
 			}

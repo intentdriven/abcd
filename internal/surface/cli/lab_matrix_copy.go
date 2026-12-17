@@ -1,15 +1,20 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -108,6 +113,8 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			ctx, stop := verbContext(cmd)
+			defer stop()
 			key, err := matrix.ParseTrialKey(args[2])
 			if err != nil {
 				return verbFailure(verb, err)
@@ -158,7 +165,7 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
 				}
 			}
-			if out.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+			if out.Bundled, err = bundleScored(ctx, root, home, args[0], args[1]); err != nil {
 				return bundleFailure(verb, "copy "+key.String()+"'s trial is written", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
@@ -192,8 +199,8 @@ type labMatrixCopied struct {
 // bundleScored bundles and deletes the clone of every scored copy of the run
 // nothing reads again (matrix.BundleScored), each shown with its bundle's
 // path spelled from the home directory.
-func bundleScored(root, home, lab, run string) ([]matrix.BundledCopy, error) {
-	out, err := matrix.BundleScored(root, home, lab, run)
+func bundleScored(ctx context.Context, root, home, lab, run string) ([]matrix.BundledCopy, error) {
+	out, err := matrix.BundleScored(ctx, root, home, lab, run)
 	for i := range out {
 		out[i].Bundle, out[i].Reason = fsutil.RedactHome(out[i].Bundle), fsutil.RedactHome(out[i].Reason)
 	}
@@ -204,7 +211,13 @@ func bundleScored(root, home, lab, run string) ([]matrix.BundledCopy, error) {
 // written: exit 2, saying what was written and where the sweep is asked again,
 // the message masked and with no home path.
 func bundleFailure(verb, written string, err error) error {
-	return &exitError{Code: 2, Msg: verb + ": " + written + ", and the scored copies' clones are not bundled: " +
+	code := 2
+	if errors.Is(err, context.Canceled) {
+		// A stop (Ctrl-C, a termination, a closed terminal) leaves what was
+		// packed packed and the rest whole: exit 130, as every other stop does.
+		code = ask.ExitInterrupted
+	}
+	return &exitError{Code: code, Msg: verb + ": " + written + ", and the scored copies' clones are not bundled: " +
 		termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; abcd lab matrix launch bundles them again"}
 }
 
@@ -338,13 +351,15 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			ctx, stop := verbContext(cmd)
+			defer stop()
 			out := labMatrixReview{Task: args[2]}
 			if answers == "" {
 				if out.Requests, err = matrix.ReviewRequests(root, home, args[0], args[1], args[2]); err != nil {
 					return verbFailure(verb, err)
 				}
 				// The draw read each copy's clone for the last time.
-				if out.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+				if out.Bundled, err = bundleScored(ctx, root, home, args[0], args[1]); err != nil {
 					return bundleFailure(verb, "the review of "+args[2]+" is drawn", err)
 				}
 			} else {
@@ -704,4 +719,15 @@ func renderCheckTable(w io.Writer, verb string, t matrix.CheckTable) {
 			fmt.Fprintf(w, "  matcher's agreement: %s labelled pairs\n", rate(a.Agreed))
 		}
 	}
+}
+
+// verbContext is the context a verb that packs the copies runs under: the
+// command's own, ended by an interrupt, a termination or a hangup, as a launch
+// is, so a stop is a stop while the clones are packed.
+func verbContext(cmd *cobra.Command) (context.Context, context.CancelFunc) {
+	parent := cmd.Context()
+	if parent == nil {
+		parent = context.Background()
+	}
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 }

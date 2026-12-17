@@ -803,11 +803,16 @@ func (x *experimentScreens) start() error {
 		}
 		if took = time.Since(began); rec.RunID != "" && x.ctx.Err() == nil {
 			found, ferr = p.Findings(rec, res)
-			unpacked, berr = p.Bundle(rec)
+			packing := x.underEnding("packing the copies away")
+			_ = ask.WriteLines(out, packing...)
+			unpacked, berr = p.Bundle(x.ctx, rec)
+			_ = ask.EraseLines(out, len(packing))
 		}
 		return err
 	}, term.NoSuspend)
-	stopped := err != nil && x.ctx.Err() != nil
+	// A stop while the copies are packed is a stop as well, though the run
+	// itself ended whole: what was packed stays packed, the rest stays whole.
+	stopped := (err != nil || berr != nil) && x.ctx.Err() != nil
 	if rec.RunID == "" {
 		if stopped {
 			return ask.ErrInterrupted

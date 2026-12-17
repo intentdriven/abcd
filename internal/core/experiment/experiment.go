@@ -142,10 +142,13 @@ func (p Prepared) Findings(rec matrix.RunRecord, res matrix.LaunchResult) (matri
 }
 
 // Bundle packs each scored try's copy of the project into one file and deletes
-// the copy, once its result and its review are in (matrix.BundleScored). It
-// answers with the copies that could not be packed, which stay as they are.
-func (p Prepared) Bundle(rec matrix.RunRecord) ([]matrix.BundledCopy, error) {
-	copies, err := matrix.BundleScored(p.host.RepoRoot, p.host.Home, rec.Lab, rec.RunID)
+// the copy, once its task's review has been asked for (matrix.BundleScored): a
+// copy whose review did not come is packed too. It answers with the copies that
+// could not be packed, which stay as they are. ctx ends it: the copy being
+// packed and the ones after it stay whole, what was packed stays packed, and
+// the error is ctx's.
+func (p Prepared) Bundle(ctx context.Context, rec matrix.RunRecord) ([]matrix.BundledCopy, error) {
+	copies, err := matrix.BundleScored(ctx, p.host.RepoRoot, p.host.Home, rec.Lab, rec.RunID)
 	return slices.DeleteFunc(copies, func(c matrix.BundledCopy) bool { return c.State != matrix.BundleKept }), err
 }
 
