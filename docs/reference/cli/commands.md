@@ -2798,17 +2798,25 @@ than one is unfinished it lists them by id and starts nothing. Coming back is
 the person's own act, as the start is: it spends their money and their
 machine's time.
 
-It shows the plan again with what is left of the tries, the time and the cost,
-and nothing is started until you type y there; ESC, Ctrl-C and the end of input
-start nothing. The plan is rebuilt from the run and must be the one you first
-said yes to: a check, a route, a price, a cap or the commit that changed is
-named, and the run is not resumed. Every process group the run recorded is
-proved gone, by its leader and the time that leader started, before a copy is
-made; one that lives is named and nothing is made. A try that finished is kept
-as it is and never made again. A try that was cut short is made again in a fresh
-copy, and marked as made again, and what it already spent still counts against
-the cap. A run is resumed by one command at a time: a second, or one beside a
-running launch, is refused, exit 3.
+It shows the plan again with what is left of the tries, the time, the cost and
+the spending cap (counted from the spending records), and nothing is started
+until you type y there; ESC, Ctrl-C and the end of input start nothing. The plan
+is rebuilt from the run, and again at the y under the run's lock, and must be
+the one you first said yes to: a check, a route, a price, a cap or the commit
+that changed is named, and the run is not resumed. Where what is left under the
+cap cannot cover one copy of any metered model that still has work left, it is
+refused by name before the y. Every process group the run recorded is proved
+gone, by its leader and the time that leader started (on the boot clock where
+the platform records one), before a copy is made; one that lives, or a number
+that leads a group of its own and cannot be told from the run's, is named,
+exit 2, and nothing is made, read or packed. A try that finished is kept as it
+is and never made again, and so is one whose model finished and whose check did
+not reach an outcome: it is scored where that can run unattended, and otherwise
+kept unscored with its copy, and named with the command that scores it by hand.
+A try that was cut short is made again in a fresh copy, and marked as made
+again, and what it already spent still counts against the cap. A run is resumed
+by one command at a time: a second, or one beside a running launch, is refused,
+exit 3.
 
 It is refused, exit 2, wherever starting one is: where an agent host's session
 marker or a run's ABCD_STAGE_ variable is set, where standard input or output is

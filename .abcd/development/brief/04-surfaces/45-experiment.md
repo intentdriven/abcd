@@ -176,20 +176,35 @@ run; where several are unfinished it lists them by id and starts nothing, and a 
 that is finished, one no lab holds, and no run at all each say so.
 
 It first shows the Start plan again, with what is left of the tries, the time and the
-cost, and the tries that will be made again, and waits for `y`. ESC, Ctrl-C and the
-end of input start nothing. The plan is rebuilt from the run's records and must give
-the digest first approved, which the run keeps: where it does not, the refusal names
-what changed (a check, a route, a price, a cap or the commit) and nothing runs.
+cost, what is left under the spending cap, counted from the spending records, the
+tries that will be made again and the copies kept unscored, and waits for `y`. ESC,
+Ctrl-C and the end of input start nothing. The plan is rebuilt from the run's records
+and must give the digest first approved, which the run keeps: where it does not, the
+refusal names what changed (a check, a route, a price, a cap or the commit) and
+nothing runs. It is rebuilt again at the `y`, under the run's lock, so a change made
+while the plan was on the screen is refused the same way. Where what is left under the
+cap cannot cover one copy of any metered model that still has work left, the resume is
+refused by name before the `y`, since every such try would be refused.
 
 Before a copy is made, every process group the run recorded is proved gone, by its
-leader's process id and the time that leader started. A group is the run's only where
-the two match: an id another program now holds is neither ended nor taken for the
-run's, and where that cannot be told (an unreadable process table or record) the
-resume is refused by name. Nothing is ever signalled. A try that finished is kept
-and never made again; a try that was cut short is made again in a fresh copy of its
-own and marked as made again in its record, and what it spent before still counts
-against the cap. A copy packed away before the stop stays packed. Two resumes, or a
-resume beside a running launch, never both run: the second is refused, exit 3. The
+leader's process id and the time that leader started, on the boot clock where the
+platform records one and on the wall clock where it does not. A group is the run's only
+where the two match: an id another program now holds is neither ended nor taken for the
+run's, and where that cannot be told (an unreadable process table or record, or, by the
+wall clock alone, a number that still leads a group of its own and started at another
+time than the record says) the resume is refused by name. Nothing is ever signalled. A
+refusal after the `y` reads nothing, packs nothing and writes nothing: a group that
+lives is named, exit 2, and a run held by another resume or launch is exit 3. A try
+that finished is kept and never made again, and so is a try whose model finished and
+was paid for and whose check did not reach an outcome: it is scored under the run's
+lock the way a copy is handed back where that can run unattended, and where it cannot
+its clone is kept, the try is counted as present and unscored, and it is named on the
+plan and the end screen with the command that scores it by hand. A try that was cut
+short is made again in a fresh copy of its own and marked as made again in its record,
+and what it spent before still counts against the cap; a clone a killed abcd left for
+that copy is made again too. A copy packed away before the stop stays packed. Two
+resumes, or a resume beside a running launch, never both run: the second is refused,
+exit 3. The
 run then goes on with its recorder and ends on the end screen the start ends on,
 saying `Resumed` where the start says `Started`. The stopped line of a start that is
 cut short names this command, with the run's id.

@@ -186,17 +186,25 @@ func newExperimentResumeCommand() *cobra.Command {
 			"than one is unfinished it lists them by id and starts nothing. Coming back is\n" +
 			"the person's own act, as the start is: it spends their money and their\n" +
 			"machine's time.\n\n" +
-			"It shows the plan again with what is left of the tries, the time and the cost,\n" +
-			"and nothing is started until you type y there; ESC, Ctrl-C and the end of input\n" +
-			"start nothing. The plan is rebuilt from the run and must be the one you first\n" +
-			"said yes to: a check, a route, a price, a cap or the commit that changed is\n" +
-			"named, and the run is not resumed. Every process group the run recorded is\n" +
-			"proved gone, by its leader and the time that leader started, before a copy is\n" +
-			"made; one that lives is named and nothing is made. A try that finished is kept\n" +
-			"as it is and never made again. A try that was cut short is made again in a fresh\n" +
-			"copy, and marked as made again, and what it already spent still counts against\n" +
-			"the cap. A run is resumed by one command at a time: a second, or one beside a\n" +
-			"running launch, is refused, exit 3.\n\n" +
+			"It shows the plan again with what is left of the tries, the time, the cost and\n" +
+			"the spending cap (counted from the spending records), and nothing is started\n" +
+			"until you type y there; ESC, Ctrl-C and the end of input start nothing. The plan\n" +
+			"is rebuilt from the run, and again at the y under the run's lock, and must be\n" +
+			"the one you first said yes to: a check, a route, a price, a cap or the commit\n" +
+			"that changed is named, and the run is not resumed. Where what is left under the\n" +
+			"cap cannot cover one copy of any metered model that still has work left, it is\n" +
+			"refused by name before the y. Every process group the run recorded is proved\n" +
+			"gone, by its leader and the time that leader started (on the boot clock where\n" +
+			"the platform records one), before a copy is made; one that lives, or a number\n" +
+			"that leads a group of its own and cannot be told from the run's, is named,\n" +
+			"exit 2, and nothing is made, read or packed. A try that finished is kept as it\n" +
+			"is and never made again, and so is one whose model finished and whose check did\n" +
+			"not reach an outcome: it is scored where that can run unattended, and otherwise\n" +
+			"kept unscored with its copy, and named with the command that scores it by hand.\n" +
+			"A try that was cut short is made again in a fresh copy, and marked as made\n" +
+			"again, and what it already spent still counts against the cap. A run is resumed\n" +
+			"by one command at a time: a second, or one beside a running launch, is refused,\n" +
+			"exit 3.\n\n" +
 			"It is refused, exit 2, wherever starting one is: where an agent host's session\n" +
 			"marker or a run's ABCD_STAGE_ variable is set, where standard input or output is\n" +
 			"not a terminal, and outside a git checkout; and for a run that is finished, one\n" +

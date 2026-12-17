@@ -52,15 +52,26 @@ It refuses, with exit 2 and nothing started, wherever the start does (an agent's
 session, no terminal, outside a checkout), and for a run that is finished, one this
 repository's labs do not hold, and no run at all. With no id it takes the one
 unfinished run; where several are, it lists them by id and starts nothing. It shows
-the plan again with what is left of the tries, the time and the cost, and only `y`
-starts anything; ESC, Ctrl-C and the end of input start nothing. The plan is rebuilt
+the plan again with what is left of the tries, the time, the cost and the spending
+cap (counted from the spending records), and only `y` starts anything; ESC, Ctrl-C and the end of input start nothing. The plan is rebuilt
 from the run and must give the digest the person first said yes to: a changed check,
-route, price, cap or commit is named and the run is not resumed. Before a copy is
-made, every process group the run recorded is proved gone by its leader and the time
-that leader started; one that lives is named and nothing is made, and a recorded
-number another program holds is neither ended nor taken for the run's. A try that
-finished is kept as it is, a try that was cut short is made again in a fresh copy
-and marked as made again, and what it already spent still counts against the cap.
+route, price, cap or commit is named and the run is not resumed; it is rebuilt again
+at the `y`, under the run's lock, so a change made while the plan was shown is
+refused the same way. Where what is left under the cap cannot cover one copy of any
+metered model that still has work left, it is refused by name before the `y`. Before
+a copy is made, every process group the run recorded is proved gone by its leader
+and the time that leader started (on the boot clock where the platform records one);
+one that lives is named, exit 2, and nothing is made, and a recorded number another
+program holds is neither ended nor taken for the run's. A number that still leads a
+group of its own and misses the wall-clock time is refused by name, never taken for
+another program's. A refusal after the `y` reads, packs and writes nothing. A try that
+finished is kept as it is. A try whose model finished and was paid for and whose
+check did not reach an outcome is never made again: the resume scores it where that
+can run unattended, and otherwise keeps its clone, counts it as present and unscored,
+and names it on the plan and the end screen with `abcd lab matrix copy <lab> <run>
+<task>/<cell>/<repeat> --receipt <file>`, which scores it by hand. A try that was cut
+short is made again in a fresh copy and marked as made again, and what it already
+spent still counts against the cap.
 A second resume, or one beside a running launch, is refused with exit 3. It ends on
 the same end screen as the start, and Ctrl-C stops it as the start is stopped, exit
 130.
