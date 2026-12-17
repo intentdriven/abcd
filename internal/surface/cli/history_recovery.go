@@ -12,7 +12,6 @@ package cli
 // without telling anyone.
 
 import (
-	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,6 +25,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/history"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -245,13 +245,11 @@ func askAdoptions(cmd *cobra.Command, orphans []history.Orphan) []string {
 	fmt.Fprintf(err, "abcd history ingest: %d transcript(s) belong to %d project(s) whose repository is not on this machine.\n",
 		len(orphans), len(order))
 	fmt.Fprintln(err, "Adopting one stores its transcripts HERE, redacted under THIS repository's configuration.")
-	reader := bufio.NewReader(cmd.InOrStdin())
+	in := ask.NewLines(cmd.InOrStdin())
 	var chosen []string
 	for _, project := range order {
-		fmt.Fprintf(err, "  adopt %q (%d transcripts)? [y/N] ", termsafe.Sanitize(project), seen[project])
-		line, readErr := reader.ReadString('\n')
-		answer := strings.ToLower(strings.TrimSpace(line))
-		if answer == "y" || answer == "yes" {
+		answer, readErr := in.Ask(err, fmt.Sprintf("  adopt %q (%d transcripts)? [y/N] ", termsafe.Sanitize(project), seen[project]))
+		if ask.Yes(answer) {
 			chosen = append(chosen, project)
 		}
 		if readErr != nil {

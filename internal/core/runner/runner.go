@@ -21,8 +21,9 @@
 //
 // The package never prints. It starts processes only through Dispatch and the
 // adapters' Run, and never logs a harness in: a harness's credential is its
-// own, read from its own environment or configuration, and abcd never puts one
-// on a command line, in an error or in a receipt.
+// own, read from its own environment or configuration, save a model-matrix
+// cell's, which is handed the one key its route names (cellenv.go), and abcd
+// never puts one on a command line, in an error or in a receipt.
 package runner
 
 import (
@@ -177,6 +178,9 @@ type Answer struct {
 	// longer finite): each stays unread for the rest of the run.
 	lost     counted
 	costLost bool
+	// endedOn is Failure.EndedOn, read with the events: it fails the launch
+	// only where the contract's validator refuses the answer.
+	endedOn string
 }
 
 // Runner is one route a role can run through.
@@ -279,6 +283,18 @@ type Failure struct {
 	// Model is the model route the failed launch asked for, "" for the
 	// harness's own default.
 	Model string
+	// Unstarted says the failure came before the role's harness was started,
+	// so no model was called.
+	Unstarted bool
+	// EndedOn is which of the two things abcd told the model to do the harness
+	// refused and ended its session on, "brief" (reading it) or "receipt"
+	// (writing it); "" for neither.
+	EndedOn string
+	// Used is what a model-matrix cell's launch had spent when it ended for a
+	// reason that is not its model's (NotRun); nil for every other failure,
+	// and where its stream shows none. It is apart from Spent, which a
+	// fallback receipt carries and a budget is charged by.
+	Used *Spend
 	// cause is the launch stage that failed (ErrNotOnPath, ErrRefused,
 	// ErrNotStarted), nil for every other failure; errors.Is reads it.
 	cause error
@@ -415,8 +431,9 @@ func (f *Failure) Outage() bool {
 // throttling answer (429), with nothing spent. A model-matrix copy that ends
 // so never started (decision 6 of itd-2610161733316518): it is retried on the
 // same pin and never scored as the model's failure, since a rate limit is the
-// window's and not the model's. One that spent had begun, and an account's
-// refusal (401, 403) is no outage.
+// window's and not the model's. One that spent had begun, so it is not retried
+// on what it left behind, and an account's refusal (401, 403) is no outage;
+// NotRun keeps both apart from the model's failures.
 func (f *Failure) ProviderDown() bool {
 	s := f.Seen
 	if s == nil || s.Spent {

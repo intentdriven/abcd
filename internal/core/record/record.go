@@ -449,7 +449,7 @@ func describeIntent(repoRoot, id string) (Description, error) {
 			return Description{}, err
 		}
 		d.NextMoves = []string{shippedReviewMove(review)}
-		if review.State == intent.ReviewOwed || review.State == intent.ReviewNone {
+		if review.State == intent.ReviewOwed || review.State == intent.ReviewNone || (review.State == intent.ReviewIngested && review.AuditOwed) {
 			d.NextCommand = nextCommand(verbIntentAudit, id)
 		}
 	case intent.BucketSuperseded:
@@ -506,10 +506,21 @@ func onlyOpenQuestionsFails(r intent.ReadyResult) (intent.ReadyCheck, bool) {
 // no marker owes the review too, and the re-emit mints its receipt, unless its
 // Audit Notes read as a hand-written audit (intent.HandAudited: they name the
 // criteria and give a verdict on them), which owes nothing and has no receipt; a
-// dead-lettered review is unreviewed and says why; an ingested one owes nothing.
+// dead-lettered review is unreviewed and says why; an ingested one owes
+// nothing, unless its verdict left a check owed (ruling DQ1c), when the move
+// names the owed check, the issue carrying it, and the re-emit that rewrites
+// the request for the re-run (iss-2610262033235782).
 // The re-emit command is the reader's own (intent.ReEmitCommand), built from
 // verbIntentAudit.
 func shippedReviewMove(r intent.ReviewEntry) string {
+	if r.State == intent.ReviewIngested && r.AuditOwed {
+		carried := "no issue carries it"
+		if r.AuditOwedIssue != "" {
+			carried = "carried by " + r.AuditOwedIssue
+		}
+		return "fidelity review ingested (receipt " + r.ReceiptID + "), and its verdict left a check owed, " + carried +
+			" — re-run it with `" + r.ReEmit + "`"
+	}
 	switch r.State {
 	case intent.ReviewOwed:
 		return "fidelity review owed, receipt " + r.ReceiptID + " — re-emit the request with `" + r.ReEmit + "`"

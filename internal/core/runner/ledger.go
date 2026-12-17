@@ -117,6 +117,9 @@ type LaunchEnd struct {
 	// Err is the launch's own failure, which RecordLaunch records and returns
 	// to the caller untouched.
 	Err error
+	// KeyWithheld says the key the launch started under was never handed over:
+	// it was refused first, and its entry names none.
+	KeyWithheld bool
 }
 
 // LedgerEntry is one launch: one line of one file.
@@ -469,6 +472,9 @@ func (h *launchHandle) end(end LaunchEnd) {
 			spent := claudeSpent(end.Transcript)
 			e.Usage, e.Cost = spent.Usage, spent.Cost
 		}
+	}
+	if end.KeyWithheld {
+		e.Route, e.Key = RouteUnknown, ""
 	}
 	if e.Route != RouteKey {
 		// Decision 11: a stream carrying the subscription's rate-limit windows

@@ -78,7 +78,7 @@ type CodeCell struct {
 	Model  string `json:"model"`
 	Source Source `json:"source"`
 	Runner string `json:"runner"`
-	// PassAt1 counts the passes and the failures; a copy never started, or
+	// PassAt1 counts the passes and the failures; a copy that did not run, or
 	// one set apart by the compliance check, is in neither.
 	PassAt1 PassRate `json:"pass_at_1"`
 	// HostReported counts the attempts in PassAt1 whose hidden tests' result
@@ -545,6 +545,7 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 		rep.Drift = drift
 	}
 	b.unreturnedLimits()
+	b.notRunLimits()
 	b.runLimits()
 	rep.Limitations, rep.Improvements = b.limits, b.improves
 	return rep, nil
@@ -679,6 +680,29 @@ func (b *reportBuilder) unreturnedLimits() {
 		case UnreturnedNeverHandedOff:
 			b.limit("%d copies of %s on %s (%s) were never handed off: the run's start stopped before them; they are in no rate", n, u.Task, u.Cell, which)
 		}
+	}
+}
+
+// notRunLimits names every copy that did not run, whatever its task's kind, by
+// task, cell and reason.
+func (b *reportBuilder) notRunLimits() {
+	type group struct{ task, cell, reason string }
+	var order []group
+	repeats := map[group][]int{}
+	for _, t := range b.trials {
+		if t.Attempted() {
+			continue
+		}
+		g := group{t.Key.Task, t.Key.Cell, t.Reason}
+		if repeats[g] == nil {
+			order = append(order, g)
+		}
+		repeats[g] = append(repeats[g], t.Key.Repeat)
+	}
+	for _, g := range order {
+		slices.Sort(repeats[g])
+		b.limit("%d copies of %s on %s (%s) did not run: %s; that says nothing of the model, so they are in no rate, review or judging",
+			len(repeats[g]), g.task, g.cell, repeatList(repeats[g]), g.reason)
 	}
 }
 
@@ -846,9 +870,6 @@ func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
 
 // cellLimits notes what a cell's row could not stand on.
 func (b *reportBuilder) cellLimits(task string, row CodeCell) {
-	if row.NotStarted > 0 {
-		b.limit("%d copies of %s on %s never started (its provider was down before they began); they are in no rate", row.NotStarted, task, row.Cell)
-	}
 	if row.Unexamined > 0 {
 		b.limit("the compliance check could not examine %d copies of %s on %s; they are reported apart, never ranked as compliant", row.Unexamined, task, row.Cell)
 		b.improve("keep each copy's transcript where the compliance check reads it, so no copy of %s on %s is left unexamined", task, row.Cell)
@@ -859,13 +880,17 @@ func (b *reportBuilder) cellLimits(task string, row CodeCell) {
 }
 
 // costs is a cell's spend by unit over its copies, and the cost per pass, with
-// what each is comparable with by the cell's source. A cell that recorded no
-// cost has one row saying why.
+// what each is comparable with by the cell's source. What a copy that did not
+// run had spent is in the spend and not in the cost per pass. A cell that
+// recorded no cost has one row saying why.
 func costs(src Source, ts []TrialRecord, passes int) []CellCost {
-	totals := map[string]float64{}
+	totals, attempted := map[string]float64{}, map[string]float64{}
 	for _, t := range ts {
 		if t.Cost != nil {
 			totals[t.Cost.Unit] += t.Cost.Amount
+			if t.Attempted() {
+				attempted[t.Cost.Unit] += t.Cost.Amount
+			}
 		}
 	}
 	note := comparable(src)
@@ -881,7 +906,7 @@ func costs(src Source, ts []TrialRecord, passes int) []CellCost {
 	for _, u := range units {
 		c := CellCost{Unit: u, Total: totals[u], Comparable: note}
 		if passes > 0 {
-			per := totals[u] / float64(passes)
+			per := attempted[u] / float64(passes)
 			c.PerPass = &per
 		}
 		out = append(out, c)

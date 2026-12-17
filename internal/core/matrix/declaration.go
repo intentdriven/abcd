@@ -33,7 +33,8 @@ const DeclarationSchema = 1
 const MaxDeclarationBytes = 256 << 10
 
 // The pilot's bounds (decision 8): three to five runs a cell estimate the
-// spread the repeat count is then sized from.
+// spread the repeat count is then sized from. A run of fewer is a quick look,
+// and is declared as one (Repeats.QuickLook).
 const (
 	MinPilot = 3
 	MaxPilot = 5
@@ -120,6 +121,9 @@ type Declaration struct {
 	// stay rows of their own, and without a proposer no verdict is proposed.
 	Matcher  *Cell `json:"matcher,omitempty"`
 	Proposer *Cell `json:"proposer,omitempty"`
+	// Experiment is what an experiment asked the person beyond the matrix,
+	// nil in a declaration a person wrote (experiment.go).
+	Experiment *Experiment `json:"experiment,omitempty"`
 }
 
 // Task is one task the matrix does. Which fields apply follows its kind: a code
@@ -172,6 +176,10 @@ type Repeats struct {
 	// where none is declared: no comparison is ranked, and each states the
 	// smallest difference it could have detected.
 	MinDifference *float64 `json:"min_difference,omitempty"`
+	// QuickLook marks a run of one or two copies a cell, fewer than a pilot
+	// estimates a spread from: it makes those copies and no more, so it is
+	// never sized, and a comparison resting on it is never ranked.
+	QuickLook bool `json:"quick_look,omitempty"`
 }
 
 // Money is an amount in a unit. The only unit is usd: a cap is the person's
@@ -266,15 +274,8 @@ func (d Declaration) validate() error {
 	if err := d.judgesConfined(); err != nil {
 		return err
 	}
-	r := d.Repeats
-	if r.Pilot < MinPilot || r.Pilot > MaxPilot {
-		return fmt.Errorf("repeats.pilot is %d; a pilot runs %d to %d copies a cell", r.Pilot, MinPilot, MaxPilot)
-	}
-	if r.Max < r.Pilot || r.Max > MaxRepeats {
-		return fmt.Errorf("repeats.max is %d; it is at least the pilot (%d) and at most %d", r.Max, r.Pilot, MaxRepeats)
-	}
-	if m := r.MinDifference; m != nil && (!(*m > 0) || *m > 1) {
-		return fmt.Errorf("repeats.min_difference is %v; it is a difference in pass rate, above nought and at most one", *m)
+	if err := d.Repeats.validate(); err != nil {
+		return err
 	}
 	if d.SpendCap != nil {
 		if err := d.SpendCap.validate(); err != nil {
@@ -286,6 +287,38 @@ func (d Declaration) validate() error {
 	}
 	if d.Concurrency < 1 || d.Concurrency > MaxConcurrency {
 		return fmt.Errorf("concurrency is %d; from 1 to %d copies run at a time", d.Concurrency, MaxConcurrency)
+	}
+	if d.Experiment != nil {
+		if err := d.Experiment.validate(d.cells()); err != nil {
+			return fmt.Errorf("experiment: %w", err)
+		}
+	}
+	return nil
+}
+
+// validate holds the repeats to a pilot and the most it may be sized up to,
+// or to a quick look: one or two copies a cell, made and never added to, with
+// no smallest difference declared, since no estimate of one rests on them.
+func (r Repeats) validate() error {
+	if r.QuickLook {
+		switch {
+		case r.Pilot < 1 || r.Pilot >= MinPilot:
+			return fmt.Errorf("repeats.pilot is %d; a quick look makes 1 to %d copies a cell, and more than that is a pilot, declared without quick_look", r.Pilot, MinPilot-1)
+		case r.Max != r.Pilot:
+			return fmt.Errorf("repeats.max is %d; a quick look makes the %d copies a cell it declares and no more", r.Max, r.Pilot)
+		case r.MinDifference != nil:
+			return errors.New("repeats.min_difference does not apply to a quick look: its copies are too few to size repeats from, and no comparison of them is ranked")
+		}
+		return nil
+	}
+	if r.Pilot < MinPilot || r.Pilot > MaxPilot {
+		return fmt.Errorf("repeats.pilot is %d; a pilot runs %d to %d copies a cell, and fewer are declared a quick look (repeats.quick_look)", r.Pilot, MinPilot, MaxPilot)
+	}
+	if r.Max < r.Pilot || r.Max > MaxRepeats {
+		return fmt.Errorf("repeats.max is %d; it is at least the pilot (%d) and at most %d", r.Max, r.Pilot, MaxRepeats)
+	}
+	if m := r.MinDifference; m != nil && (!(*m > 0) || *m > 1) {
+		return fmt.Errorf("repeats.min_difference is %v; it is a difference in pass rate, above nought and at most one", *m)
 	}
 	return nil
 }
@@ -478,7 +511,8 @@ func judgeUnpinned(c roleCell, fr oracle.FlagRoute, api *oracle.APIConfig) error
 	}
 	takes := fmt.Sprintf("a judge cell on the %s runner takes a model with no provider or local pin, named in its route, since the runner "+
 		"holds neither and a matrix cell on OpenRouter or a local model must hold one; name, unpinned under another provider your "+
-		"configuration lists, a model the %s CLI serves under its own login, which is handed the model's name alone", fr.Runner, fr.Runner)
+		"configuration lists, a model the %s CLI serves, that provider's base_url being https://api.anthropic.com/v1 and its key stored with "+
+		"`abcd ahoy credential <name>`", fr.Runner, fr.Runner)
 	// A route naming no model would take the runner's own from the
 	// machine's layer, which can be pinned and can change before the run.
 	if fr.Model == "" {
@@ -630,7 +664,7 @@ func (t Task) validateHiddenTests() error {
 		return fmt.Errorf("test_command has %d words; at most %d", len(t.TestCommand), maxCommandWords)
 	}
 	for i, w := range t.TestCommand {
-		if w == "" || len(w) > maxCommandWord || !utf8.ValidString(w) || strings.IndexFunc(w, unicode.IsControl) >= 0 || termsafe.Sanitize(w) != w {
+		if !PlainWord(w) {
 			return fmt.Errorf("test_command word %d is empty, longer than %d bytes or carries a control, bidirectional or zero-width character", i+1, maxCommandWord)
 		}
 	}

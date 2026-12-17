@@ -122,7 +122,7 @@ func TestPickerTakesTypedTextWhenNothingMatches(t *testing.T) {
 	}
 
 	plain := typedAsk()
-	plain.Questions[0].Typed = ""
+	plain.Questions[0].Typed, plain.Questions[0].Choice = "", true
 	p = NewPicker(plain)
 	typeText(p, "mistral-7b")
 	press(p, KeyEnter)

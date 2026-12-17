@@ -213,7 +213,8 @@ func writerCallName(c *ast.CallExpr) (string, string) {
 // fmt.Fprint* (past the writer), fmt.Print*, io.WriteString (past the
 // writer), and a Print, Println, Printf, PrintErr, PrintErrln, PrintErrf,
 // Write, WriteString, WriteRune or WriteByte method (a command's, a
-// writer's, a bufio or strings writer's).
+// writer's, a bufio or strings writer's), and the prompt package ask writes
+// for its Ask, Confirm and ConfirmKey, their last argument.
 func writtenArgs(c *ast.CallExpr) []ast.Expr {
 	x, n := writerCallName(c)
 	switch {
@@ -225,6 +226,10 @@ func writtenArgs(c *ast.CallExpr) []ast.Expr {
 		return c.Args
 	case x != "fmt" && x != "":
 		switch n {
+		case "Ask", "Confirm", "ConfirmKey":
+			if len(c.Args) > 1 {
+				return c.Args[len(c.Args)-1:]
+			}
 		case "Print", "Println", "Printf", "PrintErr", "PrintErrln", "PrintErrf", "Write", "WriteString", "WriteRune", "WriteByte":
 			return c.Args
 		}

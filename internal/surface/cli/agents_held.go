@@ -87,8 +87,8 @@ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
 			"agent: stopping or answering the held one stays with the session that started it.\n\n" +
 			"It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:\n" +
 			"no --session-dir, since abcd cannot know a session's transcripts from inside it, a\n" +
-			"folder it cannot read, an --after under " + heldDuration(heldcall.Floor) + ", a minute past the host's own limit, or\n" +
-			"a --poll under " + heldDuration(heldMinPoll) + ".",
+			"folder it cannot read, an --after under " + heldDuration(heldcall.Floor) + ", a minute past the host's own limit,\n" +
+			"a --poll under " + heldDuration(heldMinPoll) + " with --watch, or a watch stopped before any call was held.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const prefix = "abcd agents held: "

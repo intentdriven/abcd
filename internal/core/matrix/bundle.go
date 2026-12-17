@@ -11,7 +11,7 @@ package matrix
 // the run pins a reviewer cell a code copy's clone is bundled only once its
 // task's review is drawn; with no reviewer cell, once it is scored. A writing
 // copy's text is kept in the run's state as it is handed back, so its clone is
-// bundled once it is scored. A copy unexamined, excluded or never started
+// bundled once it is scored. A copy unexamined, excluded or never run
 // keeps its clone, for the person to look into.
 //
 // The bundle is the copy's tree read as an export reads it (hiddenrun.go):

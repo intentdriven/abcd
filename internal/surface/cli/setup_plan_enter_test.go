@@ -1,12 +1,12 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 )
 
 // TestPlanScreenBareEnterAsksAgain: at the stdin door's plan screen a bare
@@ -14,7 +14,7 @@ import (
 // again rather than proceeding; end of input cancels.
 func TestPlanScreenBareEnterAsksAgain(t *testing.T) {
 	var w bytes.Buffer
-	p := &stdinPrompter{r: bufio.NewReader(strings.NewReader("\nproceed\n")), w: &w, tty: true}
+	p := &stdinPrompter{r: ask.NewLines(strings.NewReader("\nproceed\n")), w: &w, tty: true}
 	c, asked := p.Plan(ahoy.SetupPlan{})
 	if !asked || c != ahoy.PlanProceed {
 		t.Fatalf("choice %q asked %v", c, asked)
@@ -23,7 +23,7 @@ func TestPlanScreenBareEnterAsksAgain(t *testing.T) {
 		t.Fatalf("a bare Enter was taken as an answer (asked %d times):\n%s", n, w.String())
 	}
 	w.Reset()
-	p = &stdinPrompter{r: bufio.NewReader(strings.NewReader("\n")), w: &w, tty: true}
+	p = &stdinPrompter{r: ask.NewLines(strings.NewReader("\n")), w: &w, tty: true}
 	if c, _ := p.Plan(ahoy.SetupPlan{}); c != ahoy.PlanCancel {
 		t.Fatalf("a bare Enter then end of input took %q, want cancel", c)
 	}
@@ -39,7 +39,7 @@ func TestPlanScreenQuestionMarkListsEveryItem(t *testing.T) {
 		AsksYou:  []string{"the commit identity"},
 	}
 	var w bytes.Buffer
-	p := &stdinPrompter{r: bufio.NewReader(strings.NewReader("?\nproceed\n")), w: &w, tty: true}
+	p := &stdinPrompter{r: ask.NewLines(strings.NewReader("?\nproceed\n")), w: &w, tty: true}
 	if c, asked := p.Plan(plan); !asked || c != ahoy.PlanProceed {
 		t.Fatalf("choice %q asked %v", c, asked)
 	}

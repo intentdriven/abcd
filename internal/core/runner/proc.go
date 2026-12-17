@@ -480,7 +480,8 @@ var stageEnvNames = []string{
 // stageProxyNames are carried with any credentials in their URLs taken out.
 var stageProxyNames = []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy"}
 
-// stageEnv is what a walled launch carries of env.
+// stageEnv is what a walled launch carries of env, and what a model-matrix
+// cell does beside its route's key (cellEnv).
 func stageEnv(env []string) []string {
 	var out []string
 	for _, kv := range env {

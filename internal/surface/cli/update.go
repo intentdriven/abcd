@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/term"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -124,7 +124,9 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"A release is offered only once every host plugin catalogue abcd publishes\n" +
 			"to, read from the release repository's default branch, names its plugin\n" +
 			"archive and checksum; until then the run is held: it installs nothing,\n" +
-			"says what it waits on, and exits 0. --check reports the same hold.\n\n" +
+			"says what it waits on, and exits 0. --check reports the same hold. A\n" +
+			"named release older than the one installed, the way back, reads no\n" +
+			"catalogue for the binary's swap and is never held.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +
@@ -165,7 +167,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				return runUpdateCheck(cmd, *asJSON, verbose)
 			}
 			res := updateResult{Verbose: verbose}
-			in := bufio.NewReader(cmd.InOrStdin())
+			in := ask.NewLines(cmd.InOrStdin())
 			requested := ""
 			if len(args) == 1 {
 				requested = args[0]
@@ -253,10 +255,8 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 					res.head.done()
 					errw := cmd.ErrOrStderr()
 					st := updateStyleFor(errw)
-					fmt.Fprintf(errw, "%sUpdate %s to %s? [y/N] ", updateMargin,
-						st.bold(wholeField(wf, installedVersion(rep))), st.bold(wholeField(wf, tag)))
-					line, _ := in.ReadString('\n')
-					if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+					if !in.Confirm(errw, fmt.Sprintf("%sUpdate %s to %s? [y/N] ", updateMargin,
+						st.bold(wholeField(wf, installedVersion(rep))), st.bold(wholeField(wf, tag)))) {
 						fmt.Fprintf(errw, "\n%sDeclined: nothing was changed.\n\n", updateMargin)
 						return nil
 					}

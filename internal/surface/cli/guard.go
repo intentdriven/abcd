@@ -301,13 +301,15 @@ func newGuardHookCommand() *cobra.Command {
 			"text the host cannot read with certainty is refused with the host's deny\n" +
 			"(host-held-shape), since the host would stop to ask a person about it\n" +
 			"and nobody is there to answer: a sh -c or bash -c string it cannot read\n" +
-			"whole, an assignment to IFS, a delete of a path built from a variable or\n" +
-			"beside a substitution, and a here-document, printf or echo whose text\n" +
-			"holds a substitution, $${ or a backtick and that writes a file or feeds an\n" +
-			"interpreter, a double-quoted $$ followed by a brace, and a here-document\n" +
-			"in a substitution whose delimiter line goes on to a close paren. Only a\n" +
-			"quoted delimiter makes a here-document's body data; an unquoted one's\n" +
-			"body expands and is read too. A command the reading cannot finish is\n" +
+			"whole, an eval of a string holding one of these shapes, an assignment to\n" +
+			"IFS, a delete (rm, rmdir, unlink, shred or find -delete) of a path built\n" +
+			"from a variable or beside a substitution, a here-document, printf or echo\n" +
+			"whose text holds a substitution, $${ or a backtick and that writes a file\n" +
+			"or feeds an interpreter, a here-document holding a backslash that feeds an\n" +
+			"interpreter, whatever its delimiter, a double-quoted $$ followed by a\n" +
+			"brace, and a here-document in a substitution whose delimiter line goes on\n" +
+			"to a close paren. Only a quoted delimiter makes a here-document's body\n" +
+			"data; an unquoted one's body expands and is read too. A command the reading cannot finish is\n" +
 			"refused as unreadable: strings or substitutions nested more than two\n" +
 			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
 			"the reading's work budget, text shells do not all read alike, or a\n" +

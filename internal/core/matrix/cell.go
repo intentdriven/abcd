@@ -3,10 +3,12 @@ package matrix
 // cell.go makes one copy inside its cell (decisions 4 and 6,
 // spc-2610161949559050 step 3). The cell is the route under test: the copy is
 // dispatched with the runner package's cell mode (runner.Dispatcher.Cell), so
-// a runner that fails, refuses or answers unparsably is the cell's failure and
-// nothing else runs the role. A provider that is down before the copy began is
-// retried on the same pin, its attempts counted as not started and never
-// scored. A clone bound for a provider passes the launch bundle's scan first.
+// nothing else runs the role, and a runner that fails, refuses or answers
+// unparsably is the cell's failure, unless something apart from the model
+// refused or ended the launch (runner.Failure.NotRun): that copy is not
+// started, whatever its model had done, and never scored. A provider that is
+// down before the copy began is retried on the same pin. A clone bound for a
+// provider passes the launch bundle's scan first.
 // The launch (launch.go) makes each runner cell's copy through runCopy.
 
 import (
@@ -51,12 +53,14 @@ type makeCopy func(ctx context.Context, pin CellPin) (runner.Outcome, error)
 // provider is down, or throttles the call, with nothing spent
 // (runner.Failure.ProviderDown), and waiting wait(ctx, n) before try n+1.
 // The pin is the same value on every try, since a fallback to another
-// provider would change the cell (decision 6). A dispatch error is the run's,
-// never the copy's score: a rate limit the runner names as one, or a route
-// the configuration refuses. So is the end of a wait, which is how a stopped
-// run ends a copy waiting out an outage, and so is a stop that comes while a
-// try runs: the runner kills a launch whose run ended, and that failure is
-// the run's, never the copy's score.
+// provider would change the cell (decision 6). A copy anything else apart from
+// its model refused or ended is not tried again: its clone holds what its
+// model left there. A dispatch error is the run's, never the copy's score: a
+// rate limit the runner names as one, or a route the configuration refuses. So
+// is the end of a wait, which is how a stopped run ends a copy waiting out an
+// outage, and so is a stop that comes while a try runs: the runner kills a
+// launch whose run ended, and that failure is the run's, never the copy's
+// score.
 func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.Context, n int) error, make makeCopy) (copyResult, error) {
 	var res copyResult
 	for n := 1; ; n++ {
@@ -86,6 +90,9 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 			if err := wait(ctx, n); err != nil {
 				return copyResult{}, err
 			}
+		case out.Failure != nil && out.Failure.NotRun() != "":
+			res.Status, res.Reason = StatusNotStarted, notRunReason(out.Failure)
+			return res, nil
 		case out.Failure != nil:
 			res.Status = StatusFailed
 			res.Reason = "runner " + out.Failure.Runner + " " + string(out.Failure.Reason) + " inside the cell: " + out.Failure.Detail
@@ -94,6 +101,25 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 			return res, nil
 		}
 	}
+}
+
+// notRunReason says why a copy whose launch failed as f did not run, which is
+// f's own account of why that is not the model's failure.
+func notRunReason(f *runner.Failure) string {
+	why := ""
+	switch f.NotRun() {
+	case runner.NotRunUnstarted:
+		why = "its runner was not started"
+	case runner.NotRunLogin:
+		why = "the login or key it ran on was refused"
+	case runner.NotRunCap:
+		why = "its route refused it at a spending cap"
+	case runner.NotRunProvider:
+		why = "its provider went down or throttled it once it had begun"
+	case runner.NotRunNamedPath:
+		why = "its harness refused the " + f.EndedOn + " abcd named in its launch, and ended the session there"
+	}
+	return why + " (runner " + f.Runner + " " + string(f.Reason) + ": " + f.Detail + ")"
 }
 
 // admitClone passes a copy's clone through the launch bundle's scan unless

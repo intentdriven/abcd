@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/tools"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 )
 
 // TestTerminalToolConfirmAsksOnlyAPersonAtATerminal is the gh offer's
@@ -20,12 +20,12 @@ func TestTerminalToolConfirmAsksOnlyAPersonAtATerminal(t *testing.T) {
 	e := tools.Explain("gh", tools.GitHubSettings)
 	var w bytes.Buffer
 
-	piped := &stdinPrompter{r: bufio.NewReader(strings.NewReader("y\n")), w: &w}
+	piped := &stdinPrompter{r: ask.NewLines(strings.NewReader("y\n")), w: &w}
 	if ans := terminalToolConfirm(piped, false, &w)(e); ans.Yes ||
 		!strings.Contains(ans.Why, "no terminal to ask at") || !strings.Contains(ans.Why, "gh_2.103.2_") {
 		t.Fatalf("a piped y: %+v", ans)
 	}
-	tty := &stdinPrompter{r: bufio.NewReader(strings.NewReader("y\n")), w: &w, tty: true}
+	tty := &stdinPrompter{r: ask.NewLines(strings.NewReader("y\n")), w: &w, tty: true}
 	if ans := terminalToolConfirm(tty, true, &w)(e); ans.Yes ||
 		!strings.Contains(ans.Why, "--yes") || !strings.Contains(ans.Why, "gh_2.103.2_") {
 		t.Fatalf("--yes at a terminal: %+v", ans)
@@ -37,12 +37,12 @@ func TestTerminalToolConfirmAsksOnlyAPersonAtATerminal(t *testing.T) {
 		t.Fatalf("a decline asked a question anyway:\n%s", w.String())
 	}
 
-	tty = &stdinPrompter{r: bufio.NewReader(strings.NewReader("n\n")), w: &w, tty: true}
+	tty = &stdinPrompter{r: ask.NewLines(strings.NewReader("n\n")), w: &w, tty: true}
 	if ans := terminalToolConfirm(tty, false, &w)(e); ans.Yes {
 		t.Fatal("an n typed at a terminal was a yes")
 	}
 	w.Reset()
-	tty = &stdinPrompter{r: bufio.NewReader(strings.NewReader("y\n")), w: &w, tty: true}
+	tty = &stdinPrompter{r: ask.NewLines(strings.NewReader("y\n")), w: &w, tty: true}
 	ans := terminalToolConfirm(tty, false, &w)(e)
 	if !ans.Yes {
 		t.Fatalf("a y typed at a terminal was not a yes: %+v", ans)

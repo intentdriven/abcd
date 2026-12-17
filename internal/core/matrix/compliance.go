@@ -323,7 +323,7 @@ func (c Compliance) asserted(rule ComplianceRule) bool {
 // apply records the result on t and gives t the status it makes: a copy that
 // broke a rule is excluded and one the check could not examine is
 // unexamined, each with a reason naming the rules; a compliant copy keeps the
-// status its judging gave. A copy that never started has nothing to check and
+// status its judging gave. A copy that did not run has nothing to check and
 // is returned as it is; one a fallback excluded stays its cell's failure, and
 // so does a failed copy the check could not examine (a runner that crashed
 // leaves no transcript): a failure is never set apart from the score for
@@ -373,7 +373,7 @@ func (t TrialRecord) compliance() error {
 		return nil
 	}
 	if t.Status == StatusNotStarted {
-		return fmt.Errorf("the trial %s never started, so it carries no compliance result", t.Key)
+		return fmt.Errorf("the trial %s did not run, so it carries no compliance result", t.Key)
 	}
 	if err := c.validate(); err != nil {
 		return fmt.Errorf("the trial %s: %w", t.Key, err)

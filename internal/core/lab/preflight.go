@@ -95,11 +95,11 @@ func Preflight(repoRoot, id string) (Preflighted, error) {
 		l.checkRemotes(),
 		l.checkHooks(realDir),
 	}
-	if l.studiesAbcd() {
+	if why := l.noWorkBinary(); why == "" {
 		work, workHash := l.checkWorkBinary()
 		checks = append(checks, work, l.checkPinned(work.OK, workHash), l.checkTestBinary())
 	} else {
-		checks = append(checks, dualBinaryNotApplicable()...)
+		checks = append(checks, dualBinaryNotApplicable(why)...)
 	}
 
 	res := Preflighted{ID: id, Passed: true, Checks: checks, Artefact: l.display(preflightMD)}
@@ -318,17 +318,22 @@ func (l *lab) checkHooks(realDir string) Check {
 // and a probe record both say it.
 const notAbcdWhy = "this repository is not abcd's own (its root commit is not abcd's, and its pin carries no cmd/abcd/main.go), so no bin/abcd can be built from the snapshot"
 
-// dualBinaryNotApplicable is the dual-binary group for a lab of a repository
-// that is not abcd's own, whose snapshot no bin/abcd can be built from: each
-// check passes marked not applicable and says why, so the artefact shows the
-// group was judged rather than dropped.
-func dualBinaryNotApplicable() []Check {
-	const why = "not applicable: " + notAbcdWhy
+// driverPinnedWhy is why the work binary does not apply to an experiment's lab.
+const driverPinnedWhy = "an experiment minted this lab and drives it with the abcd the person runs, whose sha256 each of its runs records, so the lab builds and pins none of its own"
+
+// dualBinaryNotApplicable is the dual-binary group for a lab the gate does not
+// apply to (noWorkBinary): each check passes marked not applicable and says
+// why, so the artefact shows the group was judged rather than dropped.
+func dualBinaryNotApplicable(why string) []Check {
 	na := func(id, rest string) Check {
-		return Check{ID: id, Group: GroupDualBinary, OK: true, NotApplicable: true, Detail: why + rest}
+		return Check{ID: id, Group: GroupDualBinary, OK: true, NotApplicable: true, Detail: "not applicable: " + why + rest}
+	}
+	byHand := ""
+	if why == notAbcdWhy {
+		byHand = "; build and pin any binary the lab drives by hand, as itd-2609251624540864 sets out"
 	}
 	return []Check{
-		na("binary.work", "; build and pin any binary the lab drives by hand, as itd-2609251624540864 sets out"),
+		na("binary.work", byHand),
 		na("binary.pinned", ", and there is no work binary to pin"),
 		na("binary.test", ", and no test binary to keep apart from it"),
 	}

@@ -28,6 +28,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -167,9 +168,6 @@ func agentOrStageMarker() (name string, stage bool) {
 	return "", false
 }
 
-// decideReviewIDBytes bounds the line the person types back.
-const decideReviewIDBytes = 256
-
 // reviewDecision is `abcd decide --reviewed <dcn-id>`: the review mark, written
 // only when every check D39 sets passes, in its order, and nothing written when
 // one fails, the refusal naming it. First, the away record for this checkout
@@ -234,18 +232,18 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 		return refused(2, refusal.DecideAlreadyReviewed, fmt.Sprintf("%s: %s is already marked reviewed, by %s at %s, and a mark is never overwritten (nothing written)",
 			verb, d.ID, termsafe.Sanitize(d.ReviewedBy), termsafe.Sanitize(d.ReviewedAt)))
 	}
-	ask := cmd.OutOrStdout()
+	w := cmd.OutOrStdout()
 	if asJSON {
-		ask = cmd.ErrOrStderr()
+		w = cmd.ErrOrStderr()
 	}
-	fmt.Fprintf(ask, "Mark this decision reviewed?\n  %s\n  %s\nTo mark it, type its id and press Enter: ", d.ID, wholeField(summaryFrame(ask, false), d.Text))
-	typed, ended, err := readTypedLine(cmd.InOrStdin(), decideReviewIDBytes)
-	fmt.Fprintln(ask)
+	typed, err := ask.NewLines(cmd.InOrStdin()).Ask(w, fmt.Sprintf("Mark this decision reviewed?\n  %s\n  %s\nTo mark it, type its id and press Enter: ",
+		d.ID, wholeField(summaryFrame(w, false), d.Text)))
+	fmt.Fprintln(w)
 	switch {
+	case errors.Is(err, io.EOF):
+		return person("the input ended before an id was typed and Enter pressed")
 	case err != nil:
 		return exitWith(1, refusal.None, verb+": reading the answer: "+termsafe.Sanitize(err.Error())+" (nothing written)")
-	case ended:
-		return person("the input ended before an id was typed and Enter pressed")
 	case typed != d.ID:
 		return person("what was typed is not the decision's id")
 	}
@@ -276,31 +274,6 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string) error {
 
 // decisionIDRe is a decision id's shape, judged before anything is read.
 var decisionIDRe = regexp.MustCompile(`^` + decisions.Family + `-[0-9]{1,32}$`)
-
-// readTypedLine reads one line, at most limit bytes, from in, one byte at a
-// time so nothing past the line is taken from a terminal. ended reports that
-// the input ended before a newline; the line comes back trimmed.
-func readTypedLine(in io.Reader, limit int) (line string, ended bool, err error) {
-	var b strings.Builder
-	one := make([]byte, 1)
-	for b.Len() <= limit {
-		n, err := in.Read(one)
-		if n == 1 {
-			if one[0] == '\n' {
-				return strings.TrimSpace(b.String()), false, nil
-			}
-			b.WriteByte(one[0])
-			continue
-		}
-		if errors.Is(err, io.EOF) {
-			return strings.TrimSpace(b.String()), true, nil
-		}
-		if err != nil {
-			return "", false, err
-		}
-	}
-	return "", false, nil
-}
 
 // renderHeld writes the held line where the agent reads it: in the text form on
 // standard output, beside --json on standard error.

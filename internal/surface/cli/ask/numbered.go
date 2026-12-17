@@ -34,12 +34,13 @@ const numberedPage = 20
 // again, numbered as before; an empty line clears the narrowing. On a
 // question with a typed part, a line that is not a number (nor a page key on
 // a list with pages) is the typed answer instead (spc-2610031241482088). Each part of
-// a tabbed Ask is asked in turn. Input that ends before an answer is an
-// error, never a default taken silently.
+// a tabbed Ask is asked in turn. What was typed at a terminal before a part
+// appeared is dropped. Input that ends before an answer is an error, never a
+// default taken silently.
 func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 	safe := Safe(a)
 	cols, _ := term.Size(t.In, t.Getenv)
-	in := lineReader{r: t.In}
+	in := lineReader{r: t.In, tty: term.IsTerminal(t.In)}
 	var out []Answer
 	for i, q := range safe.Questions {
 		f := Frame{Width: cols, Mode: t.Mode, ASCII: t.ASCII, Tab: i, Current: -1}
@@ -94,6 +95,10 @@ func (t Terminal) numbered(a question.Ask) ([]Answer, error) {
 		// narrows like any other text.
 		paged := func() bool { return len(narrow(filter, answers)) > numberedPage }
 		show("")
+		if err := discard(t.In); err != nil {
+			return nil, err
+		}
+		term.LineReady()
 		chosen, typed := -1, ""
 		for chosen < 0 && typed == "" {
 			if w.err != nil {
@@ -169,8 +174,10 @@ func (e *errWriter) lines(ls []string) {
 
 // lineReader reads whole lines a byte at a time, so it never reads past the
 // line it returns: what follows stays in the input for the next question.
+// At a terminal a line the input ended, with no ENTER, is no line.
 type lineReader struct {
-	r io.Reader
+	r   io.Reader
+	tty bool
 }
 
 func (l *lineReader) line() (string, error) {
@@ -186,7 +193,7 @@ func (l *lineReader) line() (string, error) {
 			continue
 		}
 		if err != nil {
-			if errors.Is(err, io.EOF) && len(b) > 0 {
+			if errors.Is(err, io.EOF) && len(b) > 0 && !l.tty {
 				return string(b), nil
 			}
 			return "", err

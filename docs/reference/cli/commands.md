@@ -120,8 +120,8 @@ agent: stopping or answering the held one stays with the session that started it
 
 It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:
 no --session-dir, since abcd cannot know a session's transcripts from inside it, a
-folder it cannot read, an --after under 11m, a minute past the host's own limit, or
-a --poll under 30s.
+folder it cannot read, an --after under 11m, a minute past the host's own limit,
+a --poll under 30s with --watch, or a watch stopped before any call was held.
 
 **Flags:**
 
@@ -1930,7 +1930,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 ### `abcd drain`
 
-Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
+Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a hand-back line; refuses without the rule's record.
 
 **Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
@@ -2151,9 +2151,9 @@ release, as the first commit of a branch no one has made again since. A record
 changed or finished on origin's default branch since, one origin holds in no one
 file, or a tombstone the hand-back would take past its cap drops it, and the move
 says it was dropped and why; a default branch that could not be read keeps it
-pending. A promotion
-this checkout cannot make, not holding the record as origin does, is left to a
-checkout that can. The reservation is taken once per request: one unanswered when it lapses is
+pending. A handed_back:
+line this checkout cannot write, not holding the record as origin does, is not
+written here and is left to a checkout that holds the record. The reservation is taken once per request: one unanswered when it lapses is
 dropped and the issue asked again only after the drain's other eligible work, and no
 sooner than five minutes after it was dropped. The
 judgement can never make an issue eligible:
@@ -2232,26 +2232,28 @@ lane back naming the files, nothing pushed, and a pull request that starts to
 conflict on generated files alone, or in no file when this checkout merges, enters
 the sync again, an armed merge withdrawn first; one whose head already holds the
 default branch waits at exit 3. A lane
-that finds a decision in its issue hands it back by kind, its work discarded: a
-user-visible change is promoted to an intent draft (`capture promote`, which
-stamps the issue's related_intents and nothing else); a trust or safety rule is
-flagged as needing a decision record, with the question written onto the open issue
-as its decision_needed: marker; a design finding or a second package is flagged with
-the home the lane names. Every issue the rule hands back is flagged naming the rule,
-less one this drain promoted or marked itself, which is counted once, as its
-promotion or decision record. Nothing but the promotion, the decision_needed:
-marker and a drive's handed_back: line is written to the ledger, and every hand-back
-is in the summary. A drive in a checkout with a remote named origin writes nothing
-in the checkout: it keeps each user-visible, trust-rule, stuck and closed hand-back
+that finds a decision in its issue hands it back by kind, its work discarded, and
+mints nothing, no intent and no issue: a user-visible change is routed home with
+what to look at written onto the open issue as its handed_back: line, for a person,
+or the technical facilitator under facilitator.mode auto, to decide; a trust or
+safety rule is flagged as needing a decision record, with the question written onto
+the open issue as its decision_needed: marker; a design finding or a second package
+is flagged with the home the lane names. Every issue the rule hands back is flagged
+naming the rule, less one this drain marked itself, which is counted once, as its
+decision record. Nothing but the handed_back: line and the decision_needed: marker
+is written to the ledger, and every hand-back is in the summary;
+`abcd capture promote <iss-N>` stays a person's verb, or the technical
+facilitator's under facilitator.mode auto. A drive in a checkout with a
+remote named origin writes nothing in the checkout: it keeps each user-visible,
+trust-rule, stuck and closed hand-back
 as a note in ~/.abcd.noindex/handbacks/, under the repository's root commit, and
 routes the hand-back home. A later `abcd drain` without --drive takes each note in,
 where this checkout holds the issue's record as origin's default branch does at the
 blob judged, and removes it: a trust rule's question as the marker; a user-visible
-change promoted, with what to look at as the issue's handed_back: line; a stuck or
-closed lane's stage, refusal and run's log command as handed_back:, which no rule
-of the drain reads;
-`abcd capture promote <iss-N>` promotes one by hand. Every move that plans, a
-drive's included, removes a note whose issue is no longer open there, whose record
+change's what to look at as the issue's handed_back: line, no draft minted; a stuck
+or closed lane's stage, refusal and run's log command as handed_back:, which no
+rule of the drain reads. Every move that plans, a drive's included, removes a note
+whose issue is no longer open there, whose record
 changed, or which origin shows promoted or marked, in one line. A note that cannot
 be trusted is left where it is, and `abcd drain` without --drive names it on stderr.
 
@@ -3140,13 +3142,15 @@ agent_id) or any call while the away mode holds, a shell command whose
 text the host cannot read with certainty is refused with the host's deny
 (host-held-shape), since the host would stop to ask a person about it
 and nobody is there to answer: a sh -c or bash -c string it cannot read
-whole, an assignment to IFS, a delete of a path built from a variable or
-beside a substitution, and a here-document, printf or echo whose text
-holds a substitution, $${ or a backtick and that writes a file or feeds an
-interpreter, a double-quoted $$ followed by a brace, and a here-document
-in a substitution whose delimiter line goes on to a close paren. Only a
-quoted delimiter makes a here-document's body data; an unquoted one's
-body expands and is read too. A command the reading cannot finish is
+whole, an eval of a string holding one of these shapes, an assignment to
+IFS, a delete (rm, rmdir, unlink, shred or find -delete) of a path built
+from a variable or beside a substitution, a here-document, printf or echo
+whose text holds a substitution, $${ or a backtick and that writes a file
+or feeds an interpreter, a here-document holding a backslash that feeds an
+interpreter, whatever its delimiter, a double-quoted $$ followed by a
+brace, and a here-document in a substitution whose delimiter line goes on
+to a close paren. Only a quoted delimiter makes a here-document's body
+data; an unquoted one's body expands and is read too. A command the reading cannot finish is
 refused as unreadable: strings or substitutions nested more than two
 levels deep, text longer than 64 KiB (not read at all), text that spends
 the reading's work budget, text shells do not all read alike, or a
@@ -4254,7 +4258,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
+      --narrow-sequence string           with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness
@@ -5606,7 +5610,10 @@ cell route the runner rung or this machine's runner configuration refuses, a
 cell on a runner that names no model, a model its provider does not list, an
 OpenRouter or local cell with no pin, a metered cell with no spending cap, a
 local cell with no load cap or one at or above the cores, and an approval that
-is not the plan's digest. A halted lab exits 1.
+is not the plan's digest. So is any lab an experiment minted for its own run,
+here and in rerun, launch, copy's hand-back and review: its runs keep limits
+these verbs do not, so mint a lab of your own at its commit; report still
+reads it. A halted lab exits 1.
 
 **Flags:**
 
@@ -5766,9 +5773,12 @@ key, that one copy alone. Each copy's runner is started in its own clone, in the
 runners' cell mode, on the blind brief a host cell's copy is made from, with the
 cell's route for this launch alone. Nothing stands in for the runner: one that
 fails, refuses or answers unparsably is the cell's failure, never handed to the
-host; a provider down before the copy began is tried again on the same pin and
-recorded as not started, never scored. A provider-bound clone passes the secret
-scan again first. The brief and the receipt sit in the hand-off store, outside
+host; a provider down before the copy began is tried again on the same pin. A
+copy something apart from its model refused or ended (its program missing, its
+login or key refused, a spending cap, its provider down, or its harness refusing
+the read of its brief or the write of its receipt) is recorded as not
+started, with its reason, and never scored. A provider-bound clone passes the
+secret scan again first. The brief and the receipt sit in the hand-off store, outside
 the clone, the clone store and the lab's state. A made copy is checked for
 compliance and written as its trial through the secret screen, as a host copy's
 hand-back is; a made code copy waits for its hidden tests' result, handed back
@@ -5971,8 +5981,10 @@ pin, unmodified; it is the same binary the first passing preflight pinned,
 since the work binary is never rebuilt; and bin/abcd-test, when present, is a
 separate file. The group holds a lab of abcd's own repository: its root
 commit is abcd's, or the pin carries cmd/abcd/main.go. For any other
-repository no bin/abcd can be built from the snapshot, so each binary check
-passes marked not applicable (n/a, and not_applicable in --json), saying why.
+repository no bin/abcd can be built from the snapshot, and a lab an experiment
+minted for its own run is driven by the abcd the person runs, whatever
+repository it studies: in both, each binary check passes marked not applicable
+(n/a, and not_applicable in --json), saying why.
 
 A failed check halts the lab naming it: exit 1, the refusal recorded as a
 gate finding. A preflight that passes lifts that halt.
@@ -5994,7 +6006,9 @@ input, argv, exit, stdout and stderr, empty, and record.md naming the
 artefact observed (the work binary's vintage and sha256, when there is one).
 The verb runs nothing: the probe's command is run by whoever runs the lab, with
 its output redirected into the scaffold. A probe is recorded once and never
-overwritten; a re-run is a new probe. Refused on a halted lab.
+overwritten; a re-run is a new probe. Refused on a halted lab, and in a lab an
+experiment minted for its own run (exit 2): that lab can be read, and work by
+hand goes in a lab of your own, minted at the same commit.
 
 **Example:**
 
@@ -8903,7 +8917,9 @@ the older tag installs it and records it, which is the one way back.
 A release is offered only once every host plugin catalogue abcd publishes
 to, read from the release repository's default branch, names its plugin
 archive and checksum; until then the run is held: it installs nothing,
-says what it waits on, and exits 0. --check reports the same hold.
+says what it waits on, and exits 0. --check reports the same hold. A
+named release older than the one installed, the way back, reads no
+catalogue for the binary's swap and is never held.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this

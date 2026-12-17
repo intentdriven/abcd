@@ -36,7 +36,7 @@ func labDrainMove() loop.DrainResult {
 			res.HandBacks = append(res.HandBacks, r)
 		}
 	}
-	add(22, loop.DrainRoute{From: "lane", Kind: claim.HandBackUserVisible, Route: loop.RoutePromoted})
+	add(22, loop.DrainRoute{From: "lane", Kind: claim.HandBackUserVisible, Route: loop.RouteHome})
 	add(14, loop.DrainRoute{From: "lane", Kind: claim.HandBackTrustRule, Route: loop.RouteDecisionRecord})
 	add(9, loop.DrainRoute{From: "lane", Kind: claim.HandBackDesignFinding, Route: loop.RouteHome})
 	add(3, loop.DrainRoute{From: "lane", Kind: claim.HandBackSecondPackage, Route: loop.RouteHome})
@@ -75,8 +75,8 @@ func TestDrainMoveSummaryIsTheApprovedStyle(t *testing.T) {
 		"",
 		"  ✓ Pull requests  120",
 		"  ✗ Handed back     61",
-		"     ├─ Intents to plan      22",
-		"     │  abcd intent interview <id>",
+		"     ├─ To look at           22",
+		"     │  abcd <id>",
 		"     ├─ Needs a decision     14",
 		`     │  abcd decide --adr "<title>"`,
 		"     ├─ Needs a build        12",
@@ -101,8 +101,8 @@ func TestDrainMoveSummaryAtFortyColumns(t *testing.T) {
 	sameLines(t, "the tree at 40 columns", got[9:13], []string{
 		"  ✓ Pull requests  120",
 		"  ✗ Handed back     61",
-		"     ├─ Intents to plan      22",
-		"     │  abcd intent interview <id>",
+		"     ├─ To look at           22",
+		"     │  abcd <id>",
 	})
 	if w := widest(got); w > 52 {
 		t.Errorf("a line at 40 columns is %d wide:\n%s", w, strings.Join(got, "\n"))
@@ -163,7 +163,7 @@ func TestDrainMoveSummaryWaits(t *testing.T) {
 	res = labDrainMove()
 	res.Start, res.Lane, res.Stopped = nil, nil, loop.DrainStoppedEmpty
 	m = drainMoveSummary(res, false, drainNow)
-	if m.Title.Mode != "ended" || m.Facts[0].Sub != "nothing eligible is left" || m.Run.Command != drainInterviewCmd {
+	if m.Title.Mode != "ended" || m.Facts[0].Sub != "nothing eligible is left" || m.Run.Command != drainLookCmd {
 		t.Errorf("an ended drain: %+v", m)
 	}
 	res.Stopped = loop.DrainStoppedOutage

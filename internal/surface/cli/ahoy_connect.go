@@ -490,7 +490,7 @@ func terminalPick(cmd *cobra.Command, roots layered.Roots, baseURL string, above
 			host = u.Host
 		}
 		t := ask.Terminal{In: in, Out: cmd.ErrOrStderr(), Getenv: os.Getenv,
-			Mode: term.ResolveColorMode(os.Getenv, false), ASCII: !term.UTF8Locale(os.Getenv), Roots: roots, Fresh: true}
+			Mode: term.ResolveColorMode(os.Getenv, false), ASCII: !term.UTF8Locale(os.Getenv), Roots: roots}
 		put := func(a question.Ask) (string, error) {
 			// Under a setup's answers, the list draws them above it, goes
 			// back on ESC and leaves no record line, as every step does.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/question"
 	"github.com/intentdriven/abcd/internal/term"
 )
 
@@ -12,7 +13,8 @@ import (
 // a setup question is shown on one line, and answering ? asks for the full
 // explanation, which the front door then shows before asking again. In both
 // modes ? alone is the request; in the numbered reader it is a whole line, in
-// the arrow-key list the first key typed.
+// the arrow-key list the first key typed, or any key at an approval, where
+// typing narrows nothing.
 func TestQuestionMarkAsksForTheExplanation(t *testing.T) {
 	t.Run("numbered", func(t *testing.T) {
 		var out bytes.Buffer
@@ -37,11 +39,21 @@ func TestQuestionMarkAsksForTheExplanation(t *testing.T) {
 		if got := p.Apply(Key{Kind: KeyRune, Rune: '?'}); got != Explain {
 			t.Fatalf("? as the first key = %v, want Explain", got)
 		}
-		p = NewPicker(fixture(t, "key-home"))
+		a := fixture(t, "key-home")
+		a.Questions[0].Choice = true
+		p = NewPicker(a)
 		p.AllowExplain()
 		p.Apply(Key{Kind: KeyRune, Rune: 'f'})
 		if got := p.Apply(Key{Kind: KeyRune, Rune: '?'}); got != Pending {
 			t.Fatalf("? after other typing = %v, want Pending (it narrows)", got)
+		}
+		for _, typed := range []rune{'1', '2', '9', 'f'} {
+			p = NewPicker(question.Ask{Questions: []question.Question{approval()}})
+			p.AllowExplain()
+			p.Apply(Key{Kind: KeyRune, Rune: typed})
+			if got := p.Apply(Key{Kind: KeyRune, Rune: '?'}); got != Explain {
+				t.Errorf("? at an approval after %c = %v, want Explain", typed, got)
+			}
 		}
 		p = NewPicker(fixture(t, "key-home"))
 		if got := p.Apply(Key{Kind: KeyRune, Rune: '?'}); got != Pending {

@@ -55,9 +55,14 @@ func MultiSelect(in *os.File, out io.Writer, above []string, title string, opts 
 			fmt.Fprintf(out, "\x1b[%dA\r\x1b[J", drawn)
 		}
 	}
-	_ = term.DiscardInput(in)
+	if err := discard(in); err != nil {
+		return nil, err
+	}
 	var gate term.EnterGate
 	if err := draw(); err != nil {
+		return nil, err
+	}
+	if err := discard(in); err != nil {
 		return nil, err
 	}
 	gate.Open()
@@ -68,10 +73,12 @@ func MultiSelect(in *os.File, out io.Writer, above []string, title string, opts 
 		pending = append(pending, buf[:n]...)
 		var keys []Key
 		keys, pending = DecodeKeys(pending)
-		for _, k := range keys {
-			if k.Kind == KeyEnter && !gate.Admits() {
-				continue
-			}
+		acts, dropped := answering(keys, gate.Admits(), moves)
+		m.note = ""
+		if dropped {
+			m.note = droppedNote
+		}
+		for _, k := range acts {
 			if out := m.apply(k); out != multiGoOn {
 				erase()
 				_ = s.Restore()
@@ -95,6 +102,7 @@ type multi struct {
 	opts   []MultiOption
 	ticked []bool
 	cursor int
+	note   string // what is said of keys that were not used
 }
 
 func newMulti(opts []MultiOption, ticked []string) *multi {
@@ -192,6 +200,9 @@ func (m *multi) lines(title string, mode term.ColorMode, ascii bool) []string {
 		}
 		out = append(out, "    "+mark+" "+label+"   "+note)
 	}
+	if m.note != "" {
+		out = append(out, "  "+m.note)
+	}
 	out = append(out, "", KeyLine(mode, "ESC", "back", "↑↓", "choose", "SPACE", "select", "ENTER", "done"))
 	return out
 }
@@ -222,7 +233,9 @@ func WaitBackOrDone(in *os.File) (back bool, err error) {
 		return false, err
 	}
 	defer s.Guard()
-	_ = term.DiscardInput(in)
+	if err := discard(in); err != nil {
+		return false, err
+	}
 	var gate term.EnterGate
 	gate.Open()
 	buf := make([]byte, 64)
@@ -232,10 +245,8 @@ func WaitBackOrDone(in *os.File) (back bool, err error) {
 		pending = append(pending, buf[:n]...)
 		var keys []Key
 		keys, pending = DecodeKeys(pending)
-		for _, k := range keys {
-			if k.Kind == KeyEnter && !gate.Admits() {
-				continue
-			}
+		acts, _ := answering(keys, gate.Admits(), oneKey)
+		for _, k := range acts {
 			switch k.Kind {
 			case KeyInterrupt:
 				_ = s.Restore()

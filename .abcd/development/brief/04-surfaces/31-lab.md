@@ -46,6 +46,16 @@ cap comes from the declaration's `spend_cap` or the machine's
 `matrix.spend_cap`, never from the repository's configuration. A refusal
 exits 2 with nothing written; a halted lab exits 1.
 
+A pilot is three to five copies a cell. A declaration of one or two says so
+itself, as a quick look (`repeats.quick_look`): the run makes those copies and
+no more, and takes no smallest difference, so it is never sized and none of its
+comparisons is ranked. A declaration may also carry what an experiment asked
+the person beyond the matrix (its `experiment` block, itd-2612141509467149: each
+copy's time limit, the metrics to record and each cell's thinking level). The
+digest covers the block. Only the experiment itself, in the lab it minted for its
+own run, starts such a declaration; every verb a person drives a lab with
+refuses it, since nothing in their launch acts on it.
+
 A consented run hands off every pilot copy (spc-2610161949559050 step 8): each
 copy's clone of the frozen commit is made under a random alias in the clone
 store outside every checkout, the record of which alias is which copy is kept
@@ -96,7 +106,22 @@ the same blind brief a host cell's copy is made from, so within a task the
 cells differ only by model and harness. Nothing stands in for the runner: one
 that fails, refuses or answers unparsably is the cell's failure, never handed
 to the host, and a provider down before the copy began is tried again on the
-same pin and recorded as not started, never scored. Before its runner starts, a
+same pin. A copy something apart from its model refused or ended did not run
+(iss-2612160134060530): it is recorded as not started with its reason, however
+far its model had got, and is never scored, checked, reviewed or used as a
+seed. Those reasons are a program missing or a launch abcd did not start, a
+login or key refused, a route refusing it at a spending cap, a provider down,
+and a harness that refused one of the two things abcd told the model to do,
+reading its brief or writing its receipt, and ended the session there. That is
+read from the refused call's own path, compared as the model wrote it, and
+counts only where no other call of the session reached it. Every other refusal
+is the model's: a folder, the one its brief sits in among them, a sibling of
+the receipt, a link to it, a path in the model's text, and any shell call,
+whatever folder it started in, since what its command reaches is the model's
+choice. So are a limit reached and a copy that changed nothing. What a copy
+that did not run had spent is kept on its record and held against the spending cap. A run
+recorded before the two were told apart is read as it was scored, since its
+records do not say whose failure one was. Before its runner starts, a
 cell's route and pin are read again and held to the ones the person consented
 to, a provider-bound clone passes the secret scan again, and a metered copy
 waits while the spending cap's remainder, less what the copies in flight may
@@ -198,24 +223,24 @@ runs on any runner. Claude holds no provider or local pin, and a matrix cell on
 OpenRouter or a local model must hold one, so a runner judge names another
 provider the person's configuration lists, its model unpinned, and one on
 OpenRouter, a local model or a pinned one is refused as the declaration's
-routes are read, naming the cell (dcn-2611290148091216). That provider is only
-the label the plan files the judge's source and cost under: the claude runner
-hands its CLI the model's name alone, so the judge is served by whatever the
-claude CLI's own login serves under that name. Its answer is untrusted: it is held to the shape the request
+routes are read, naming the cell (dcn-2611290148091216). That provider's block
+sits at Anthropic's own address, `https://api.anthropic.com/v1`, since the
+claude runner hands its CLI the model's name and that block's key, and the CLI
+sends both there. Its answer is untrusted: it is held to the shape the request
 asks for by the parser a host judge's answer passes, as the runner's validator,
 and again before it is recorded, and it then moves the judging on from
 `awaiting_matcher` or `awaiting_proposer` as a host answer does. Nothing stands
-in for it: one whose runner fails, refuses or answers what does not validate
-is recorded failed with why, as is one whose answer the secret screen refuses,
+in for it: one whose runner fails, refuses or answers what does not validate is
+recorded failed with why, as is one whose answer the secret screen refuses,
 never asked again and never handed to the host (where the screen refuses the
 reason its runner's words make, the failure is recorded under a reason that
-carries none of them, its spend kept),
-and the judging says why it stops there. A metered judge is held to the
-spending cap's remainder at its declared cost per answer, and every judge
-answer recorded counts in the remainder a launch and a sizing reckon; one whose
-brief the screen refused was never sent, and counts as spending nothing. The
-plan counts a reviewer at an answer for each copy a code task's review can ask
-about: every builder's copies at the most, and a seeded copy of each.
+carries none of them, its spend kept), and the judging says why it stops there.
+A metered judge is held to the spending cap's remainder at its declared cost
+per answer, and every judge answer recorded counts in the remainder a launch
+and a sizing reckon; one whose brief the screen refused was never sent, and
+counts as spending nothing. The plan counts a reviewer at an answer for each
+copy a code task's review can ask about: every builder's copies at the most,
+and a seeded copy of each.
 
 A scored copy's clone is bundled and then deleted once nothing reads it again,
 as a check copy's clone is deleted once its findings are recorded: a writing
@@ -231,6 +256,54 @@ must be a real directory, for a run keyed on its lab's root commit, a link
 there removed as the link it is and never followed. A copy not yet scored keeps
 its clone, and one that cannot be bundled whole is kept and says why. The
 hand-back, the review draw and every launch sweep the run after their own step.
+
+A launched cell's harness, a builder's and a judge's alike, is started with a
+named part of the person's environment (spc-2612160118357936 step 3): the list
+a drive's walled launch carries, proxy addresses without their credentials,
+the one key of its own route, and the runner's own switches. The key is the one
+the route's provider block names, resolved from the person's credential store.
+Where the store holds none for the route, it is the value the person's shell
+holds of the one variable that key would arrive in, and nothing else of the
+shell's (dcn-2612161057230220). `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and
+`OPENROUTER_API_KEY` in a shell are their vendors' keys, so they are handed to
+no other address, and a block that names no key is handed nothing else of the
+shell's: nothing says another value is meant for it.
+
+A key is handed over only for its block's address. The claude harness calls
+Anthropic's, so its block sits there. For opencode abcd writes the block's
+address, and the package that calls it, into the file it makes for the run and
+asks opencode, without the key, what its settings for that block come to; the
+key is handed over only where both are as written. That shows no later file
+changed them, not where opencode's own code sends a key, so a block under a name
+opencode signs in to by itself (`gitlab`, `google-vertex`,
+`google-vertex-anthropic`), or one the person is signed in to in opencode, is
+refused. Under 34 other names opencode 1.18.31 was watched by hand sending a
+made-up key to the block's address; what it would have sent the other hosts it
+tried, which were cut off, was not seen. The launch
+ledger records the key's name, never its value: its name in the store, or the
+variable's for the shell's own. The value is in no argument or error, and is
+taken out, as it stands, of the transcript, the answer and a failure's text,
+since the model can read it; a cell that spells it so that it cannot be taken
+out fails, and what holds it is not kept. A value under eight characters is not
+looked for, so it is handed to a server on this machine alone, where it is the
+word a server that checks no key is given. What a copy writes in its clone, and
+anything but its answer in the hand-off folder, is screened by shape alone when
+it is handed back (iss-2612161502123022).
+
+What ends the launch as the run's error, with nothing started, rather than a
+copy scored without its key or the person's settings: a key the store refuses
+to give or one that would go to another address; a claude cell with no key in
+the store or the shell, which names the command that stores one; claude settings
+in the home, or an organisation's, that name a key, a token, a key helper or
+another address, which claude takes over what it is started with, and whose
+value is never said; and a variable that moves
+a folder the harness reads from the home (`CLAUDE_CONFIG_DIR` for claude, the
+`XDG_*_HOME` variables for opencode) or names opencode a configuration, none of
+which the list carries. A launch asks all of it of every builder cell it would
+start, and of every runner judge of a run launched whole, before it claims a
+copy, so the copy still waits for its runner; the dispatch asks it again. A
+harness still reads the person's home, so a sign-in kept in a file there is in
+its reach.
 
 A launch serves its local cells from one local inference server at a time
 (spc-2610161949559050 step 12). A local cell's copies are made together, after
@@ -255,8 +328,9 @@ A recorded run's report is read from its records in the lab and writes nothing
 its hidden tests with a 95% interval and its pass^k, what the reviewers caught
 of its copies, its cost per passing build stated by source with what that cost
 is comparable with, and its model time apart from the time spent waiting on
-gates; a copy that never started, or one the compliance check set apart, is
-counted apart and in no rate. A pass rate resting on hidden tests' results the
+gates; a copy that did not run, or one the compliance check set apart, is
+counted apart and in no rate, and each that did not run is named with its
+reason. A pass rate resting on hidden tests' results the
 host reported counts them, a limitation names their copies, and every
 comparison on them says so, so no ranking on the host's word is shown
 unqualified; a result abcd placed and ran is counted as abcd's and takes no
@@ -275,7 +349,7 @@ it suggests for the next run.
 
 A check task is judged in two phases (spc-2610161949559050 step 9). The run
 first joins its copies' findings by their exact keys; a copy the compliance
-check set apart, or one never started, is in no comparison. Where the
+check set apart, or one that did not run, is in no comparison. Where the
 declaration names a matcher cell, the findings no key joins go to it alone, each
 under an opaque id with nothing of the copy, cell or model that raised it, and
 its answer is read as untrusted input, refused whole when any part of it fails;
@@ -349,7 +423,8 @@ The lab store is machine-scoped and keyed on the repository's root commit, as
 the transcript store is
 ([`../05-internals/03-configuration.md` § The lab store](../05-internals/03-configuration.md#the-lab-store)):
 one registry line per lab in the repository's lane, and one lab home per lab
-beside it. Every level is created one real directory at a time and never
+beside it. The registry is only added to: a lab that is discarded has a second
+line saying when, and a lab's last line is what it is. Every level is created one real directory at a time and never
 through a symlink, the store is private to the account (directories `0700`,
 files `0600`), and every write inside a lab home goes through a containment root
 opened on that home, so a link planted inside it cannot carry a write out.
@@ -395,7 +470,23 @@ of abcd never skips it. In a
 lab of any other repository each binary check passes marked not applicable,
 saying why, in the artefact and the JSON alike; the mint's next steps and the
 INTENTION's lifecycle map name no `bin/abcd`, and a probe record names the work
-binary not applicable rather than absent.
+binary not applicable rather than absent. So it is too in a lab an experiment
+minted for its own run, whatever repository it studies, the registry line naming
+the experiment as its driver: the abcd that drives it is the person's own, its
+sha256 recorded by each run, so the lab builds and pins none. A lab a person
+mints is never marked so, and holds its runs to its pinned binary.
+
+An experiment's lab is the experiment's alone, so the exemption never covers
+hand work and no run in it escapes the experiment's limits. Recording a probe,
+planning or approving a matrix run, re-running one, launching copies, handing
+one back, and drawing or recording a review are each refused there by hand, with
+the mint that gives the person a lab of their own at the same commit; the
+listing and a run's report still read it. The decision adapter's shadow pairs go
+to the newest lab a person minted. An experiment that is prepared and never
+started discards its lab: the home is removed, following no link, unless a run is
+recorded in it or it holds anything the mint and the preflight did not make
+(the snapshot goes whole, being the mint's clone), and the listing's payload
+then names it among the discarded.
 
 **Recording** a probe scaffolds its record — the input, the command line, the
 exit status and the two output streams, empty, and a note naming the artefact

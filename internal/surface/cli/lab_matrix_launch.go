@@ -28,9 +28,12 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"runners' cell mode, on the blind brief a host cell's copy is made from, with the\n" +
 			"cell's route for this launch alone. Nothing stands in for the runner: one that\n" +
 			"fails, refuses or answers unparsably is the cell's failure, never handed to the\n" +
-			"host; a provider down before the copy began is tried again on the same pin and\n" +
-			"recorded as not started, never scored. A provider-bound clone passes the secret\n" +
-			"scan again first. The brief and the receipt sit in the hand-off store, outside\n" +
+			"host; a provider down before the copy began is tried again on the same pin. A\n" +
+			"copy something apart from its model refused or ended (its program missing, its\n" +
+			"login or key refused, a spending cap, its provider down, or its harness refusing\n" +
+			"the read of its brief or the write of its receipt) is recorded as not\n" +
+			"started, with its reason, and never scored. A provider-bound clone passes the\n" +
+			"secret scan again first. The brief and the receipt sit in the hand-off store, outside\n" +
 			"the clone, the clone store and the lab's state. A made copy is checked for\n" +
 			"compliance and written as its trial through the secret screen, as a host copy's\n" +
 			"hand-back is; a made code copy waits for its hidden tests' result, handed back\n" +

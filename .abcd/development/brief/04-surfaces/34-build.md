@@ -466,7 +466,15 @@ classes; a stored judge carries its `status`, `waiting` or `active`, fixed when
 the run starts; and each class, await and validator carries its `effort`. A
 file of version 24 or lower is migrated on read, each label taking its new name
 and each reviewer keeping its model, and one carrying a label outside the old
-four, a judge's status or an effort is refused. Version 20 keyed a validation round by reviewer (a validator's `reviewer`, `class`, `model` and `model_status`, an await's `reviewer`, `class` and `model`, and a round's `comparisons`), version 19 added a fallback receipt's `spent`, version 18 an await's `paused` and `running`, and version 17 a lane's `auto_plan`; each version before them reads as the next one's strict subset, and a file of an earlier version carrying what only a later one writes is refused. Version 16
+four, a judge's status or an effort is refused. Version 24 kept each
+reviewer's located findings (itd-2610240922461281): a validator's `located`
+count and its `findings`, each a file and line with the fix report's `status`
+and the round's reviewers citing it (`cited_by`). Version 23 added a landing's
+`spec_settled`, set when the first step took an uncommitted change to the lane's
+own spec record, which its records commit carries; version 22 the run's
+`profile`, the profile a drive runs the run on; and version 21 a round's
+`resolves_shown` and a landing's `gate_unread_since`, what the round was shown
+and how long a gate went unread. Version 20 keyed a validation round by reviewer (a validator's `reviewer`, `class`, `model` and `model_status`, an await's `reviewer`, `class` and `model`, and a round's `comparisons`), version 19 added a fallback receipt's `spent`, version 18 an await's `paused` and `running`, and version 17 a lane's `auto_plan`; each version before them reads as the next one's strict subset, and a file of an earlier version carrying what only a later one writes is refused. Version 16
 added a route's pins: a pinned opencode run's `route` carries its pin and the
 SHA-256 of the sealed configuration that held it (`provider_pin`,
 `pin_config_sha256`, iss-2610161734413178), and a route to a model on this
@@ -554,7 +562,7 @@ added the fix-round cap (ruling DR1): the pace's `fix_rounds` and a lane's
 `validation`). Each earlier version is the next one's strict subset, read as a
 run that predates the addition (a version-5 run runs on the bundled cap, a
 version-7 run is one the host ran every agent of) and
-written back at the current version, 34, by its next mutation; an earlier version carrying what
+written back at the current version, 35, by its next mutation; an earlier version carrying what
 only a later one writes is refused. Version 4
 renamed the lane's stage (BU1, iss-2609291313276243): a lane's and a record
 line's `step` became `stage`, so "step" names only the spec's steps (`spec_step`,
