@@ -1917,7 +1917,7 @@ func heldArrayOpen(raw string) bool {
 // there, where an apostrophe quotes nothing: the `e` flag, which expands the
 // word again (`${(e):-'$(…)'}`), and the first argument of `l`, `r` and `I`,
 // an arithmetic expression (`${(l.' $(…) '.)x}`), unless it holds heldKeyBytes
-// alone (`${(l:10::0:)n}`). It is reported wherever the end is placed or not.
+// alone (`${(l:8:)n}`). It is reported wherever the end is placed or not.
 func heldFlagsEnd(text string, k int) (end int, evaluates bool) {
 	for j := k + 1; j < len(text); j++ {
 		c := text[j]

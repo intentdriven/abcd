@@ -2187,7 +2187,7 @@ arguments included (`${(ps:\t:)x}`), and only where their end cannot be
 placed does every `[` and colon after them count; the `e` flag, which
 expands the word again, and a first argument of the `l`, `r` or `I` flag
 holding more than word characters, spaces and inert punctuation, which zsh
-evaluates as arithmetic, are refused (`${(l:10::0:)n}` reads on). A colon followed by a
+evaluates as arithmetic, are refused (`${(l:8:)n}` reads on). A colon followed by a
 letter or `#` opens zsh's modifier or filter and bash's offset, where a
 backslash before inert punctuation or a word character reads on
 (`${PWD:gs/\//_/}`). A process substitution in a `${…}`'s word or
