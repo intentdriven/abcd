@@ -16,8 +16,8 @@ The preview never blocks on what it finds: every finding a cut would refuse
 on, and a refused cut, is reported and the preview exits 0. It exits non-zero
 only when it cannot run at all: an undeclared or unknown artefact kind and a
 plugin with no launch payload are refused, and a named baseline that is not a
-release tag exits 2. Its one write is its pre-flight
-report in the gitignored local tier. Beside the bundle report it renders the
+release tag exits 2. Its writes are its pre-flight
+report and its line in the cut-timing log (§4), both in the gitignored local tier. Beside the bundle report it renders the
 release cut the next ship would make, the deterministic emit with no prose
 (spc-2610100613109045, decision 5): the preview shows the cut with nothing
 composed and nothing started, the practice run below shows it against a composed
@@ -167,7 +167,7 @@ named, not made, because the render needs the version a written heading
 carries, so a practice run that passes can still be refused there, where the real
 cut rolls its writes back. The practice run reads the parity baseline already in
 the checkout, so asking it to fetch one is refused, and it is refused with no
-composed changelog, since the emit step reads none and writes nothing already;
+composed changelog, since the emit step reads none and writes nothing but its timing line;
 that refusal names the preview.
 
 **The archive render is the release gate's half of the pin.** It renders the
@@ -1034,7 +1034,7 @@ Three facts decided that, with the least change:
   moment in the ship sub-verb to release the hold "at the tag". The hold ends by
   itself instead, once the tag is on origin as last fetched, so no step has to
   remember to release it.
-- The ship sub-verb's emit step writes nothing and its ingest step writes the
+- The ship sub-verb's emit step writes only its timing line and its ingest step writes the
   checkout alone; neither touches the network except through an explicit flag,
   and invariant 7 names the verbs whose meaning is a fetch or a push of the
   reservations. A push from it would change what the verb means,
@@ -1129,6 +1129,18 @@ preview's JSON carries `report_path`, the cut's `preflight_report`. A detector
 fails the build if any non-test Go source under `internal/` so much as names the
 retired runtime location.
 
+Every phase of a cut that abcd runs is also timed (iss-2612170911480630). Each
+phase appends one line to `.abcd/.work.local/logs/launch/cut-timing.jsonl` in
+the main checkout, so a cut made in a linked worktree outlives the worktree.
+The phases are the preview, the emit step, and the ingest step's pre-flight,
+release record and payload render. Each line holds the phase, its start, its
+end, whether it was refused, and the cut's base tag, the newest release tag,
+which names the cut before any version is derived. A practice run times
+nothing. The steps abcd does not run, from the docs review to the publish, are
+not timed; the gaps between the timed phases hold them. A failed timing write
+is one line on stderr, never a refusal. `abcd reflect` shows the release's cut
+beside the previous release's (`09-reflect.md`).
+
 ## 5. Bootstrap exception
 
 The first release cut of abcd itself is a manual tag and GitHub Release: the
@@ -1156,7 +1168,8 @@ performed by a human and by CI.
 - **Given** a clean tree with a deliberate PII fixture inside the resolved
   artefact, **when** the preview runs, **then** the report-only gate prints that
   it *would* refuse on that finding, naming the offending file and line, still
-  exits 0, and writes no artefact beyond its pre-flight report. **When** a cut
+  exits 0, and writes no artefact beyond its pre-flight report and its timing
+  line. **When** a cut
   that renders a payload runs on the same tree, **then** it refuses before it
   writes anything.
 - **Given** a clean tree, **when** the preview runs, **then** the report lists

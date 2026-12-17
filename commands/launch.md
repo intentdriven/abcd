@@ -1,6 +1,6 @@
 ---
 name: launch
-description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run."
+description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run."
 argument-hint: "[--dry-run [--list | --show <part>] [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
@@ -19,8 +19,9 @@ Two flows over the abcd binary, kept apart on purpose:
 
 - **preview** (`dry-run`) — the bundle, the scan, the pre-flight gates, and the
   release cut: the version the release would carry, the records it is made of,
-  and the guard verdict. Its one write is its pre-flight report, under the
-  gitignored `.abcd/.work.local/logs/launch/`.
+  and the guard verdict. Its writes are its pre-flight report, under the
+  gitignored `.abcd/.work.local/logs/launch/`, and its line in the cut-timing
+  log (below).
 - **ship** — the release cut: derive the version from what shipped, compose the
   changelog prose and the release page, write them. It writes the dated section
   of `CHANGELOG.md`, the release page `RELEASE.md`, the outgoing page's copy
@@ -397,6 +398,22 @@ newest release tags. A release whose retrospective is present is never named, an
 the store starts at its oldest retrospective: a release cut before the
 repository kept retrospectives is not owed, and a store that holds none yet
 owes the newest release's alone.
+
+The seed shows how long the cut took beside the previous cut. Each phase abcd
+runs appends one line to `.abcd/.work.local/logs/launch/cut-timing.jsonl` in
+the main checkout, so a cut made in a linked worktree outlives the worktree:
+the preview (`launch --dry-run`), the emit step, and the ingest step's
+pre-flight, release record and payload render, each with its start, its end
+and whether it was refused. A practice run (`--dry-run` beside
+`--changelog-json`) times nothing, and an ingest that refuses the composed
+changelog adds no line of its own; a pre-flight that ran before it keeps its
+line, and a practice run's plan names the log wherever the real run would
+append to it. The lines are filed under the cut's base
+tag, the newest release tag when the phase ran, so every run before the tag
+counts toward the same cut. abcd does not time the steps it does not run: the
+docs review, the fixes, CI, the merge queue, the tag and the publish. The
+gaps between the timed phases hold them. A failed timing write prints one
+line on stderr and refuses nothing.
 
 ### When it goes wrong
 
@@ -806,7 +823,7 @@ release run is spent, and the fix is another pull request. The emit step ends
 with this protocol as a numbered checklist, so the report you read before
 composing already says what follows it.
 
-### 1. Emit the cut (deterministic, writes nothing)
+### 1. Emit the cut (deterministic, writes only its timing line)
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" launch ship --json
@@ -1152,7 +1169,7 @@ rendered archive or staged payload. It reads the parity baseline already in the
 checkout, so `--fetch-baseline` with `--dry-run` is refused (exit 2); where the
 checkout cannot read the baseline, the parity gate's refusal says the real run
 needs `--fetch-baseline`. `--dry-run` without `--changelog-json` is refused too:
-the emit step writes nothing already.
+the emit step writes nothing but its timing line.
 With `--json` the result carries the usual fields plus `"dry_run": true`,
 `would_write` and `would_do`.
 

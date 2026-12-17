@@ -113,8 +113,23 @@ type Seed struct {
 	Unshipped []TargetedIntent `json:"unshipped_targets"`
 	Changelog ChangelogSection `json:"changelog"`
 	Metrics   MetricsBlock     `json:"metrics"`
+	// CutTiming is the release's cut as the cut-timing log timed it, beside
+	// the previous release's (iss-2612170911480630).
+	CutTiming SeedCutTiming `json:"cut_timing"`
 	// Output is the repo-relative path the retrospective is written to.
 	Output string `json:"output"`
+}
+
+// SeedCutTiming pairs the release's cut timing with the previous release's.
+// A cut the log does not hold is nil, and a log that cannot be read is kept
+// in Err; neither stops the seed. Err stays typed, because it names the main
+// checkout's absolute path: the front door renders it, path-scrubbed, into
+// Unreadable, which the seed never fills itself.
+type SeedCutTiming struct {
+	This       *CutTiming `json:"this,omitempty"`
+	Previous   *CutTiming `json:"previous,omitempty"`
+	Unreadable string     `json:"unreadable,omitempty"`
+	Err        error      `json:"-"`
 }
 
 // BuildSeed reads what the release tag shipped. It refuses a malformed tag, a
@@ -181,7 +196,36 @@ func BuildSeed(root, tag string) (Seed, error) {
 		s.Metrics.PreviousTag = prev
 		s.Metrics.PreviousTagDate = tagDate(root, prev)
 	}
+	s.CutTiming = seedCutTiming(root, prev)
 	return s, nil
+}
+
+// seedCutTiming reads the timing of the cut measured from prev (this
+// release's) and of the cut measured from the tag before prev (the previous
+// release's). The first release's cut is measured from no tag, so it has no
+// previous cut.
+func seedCutTiming(root, prev string) SeedCutTiming {
+	var st SeedCutTiming
+	read := func(base string) *CutTiming {
+		t, ok, err := readCutTiming(root, base)
+		if err != nil && st.Err == nil {
+			st.Err = err
+		}
+		if !ok {
+			return nil
+		}
+		return &t
+	}
+	st.This = read(prev)
+	if prev != "" {
+		before, err := previousTag(root, prev)
+		if err != nil {
+			st.Err = err
+			return st
+		}
+		st.Previous = read(before)
+	}
+	return st
 }
 
 // movedTargetRe is one entry of the cut's target-move note: `<id> (targeted …)`.

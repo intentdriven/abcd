@@ -6358,7 +6358,7 @@ abcd landings --since v0.11.0
 
 ### `abcd launch`
 
-Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.
+Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run.
 
 **Usage:** `abcd launch [--dry-run [--list | --show <part>]] [flags]`
 
@@ -6653,6 +6653,13 @@ branch (HEAD's merge base with it) must be the freeze commit, or the ship is ref
 writes anything; a noted freeze that cannot be read or judged is refused the same way, naming the
 way past it. --refreeze <reason> cuts past either, and the report carries the reason. A copy that
 holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.
+
+Each phase the verb runs is timed: the emit step, and the ingest step's pre-flight, release
+record and payload render each append one line, a gate's refusal timed as refused, to
+.abcd/.work.local/logs/launch/cut-timing.jsonl in the main checkout, under the cut's base tag;
+`abcd launch --dry-run` times its preview there too. `abcd reflect` shows the cut beside the
+previous one. A practice run times nothing, and an ingest that refuses the composed changelog adds
+no line of its own; a pre-flight that ran before it keeps its line.
 
 **Flags:**
 
@@ -7697,8 +7704,9 @@ Render the seed a cut release's retrospective interview opens from: Writes nothi
 
 Open the retrospective for a cut release: render the seed the interview opens from —
 the intents the tag shipped, which of them carry audit notes, the intents targeted at
-the release that have not shipped, the changelog section and the computed metrics —
-and write nothing. `reflect write` writes the retrospective from the answers.
+the release that have not shipped, the changelog section, the computed metrics and the
+release's cut timing beside the previous release's, read from the cut-timing log
+`abcd launch` keeps in the main checkout's local tier — and write nothing. `reflect write` writes the retrospective from the answers.
 
 The release is the only grain: an intent id is refused, because per-intent
 reflection is the intent audit's (`abcd intent audit <itd-N>`).
