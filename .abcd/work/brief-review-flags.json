@@ -52,7 +52,7 @@
     {
       "chapter": "05-intent.md",
       "sentence": "four bench drafts and seven of the fourteen disciplines carry no section",
-      "replacement": "four bench drafts and ten of the seventeen disciplines carry no section",
+      "replacement": "three bench drafts and ten of the seventeen disciplines carry no section",
       "evidence": ".abcd/development/intents/disciplines/itd-2610271130017437-a-finding-with-a-safe-fix-is-fixed-where.md:1",
       "commit": "6538ab4a6ec349b800ef4b7f8b03819d84c055c4",
       "applied": "2026-10-04T23:45:50Z"
