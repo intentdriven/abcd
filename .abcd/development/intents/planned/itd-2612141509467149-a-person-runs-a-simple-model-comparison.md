@@ -196,6 +196,7 @@ The screens, their order and their keys are as approved on 14 Dec. These lines d
 - Where no reviewer can run, the Reviewer step, the Start plan and the end screen each say that the experiment runs without reviews. An earlier run made so reads `no reviews` in its details, and repeating it asks for a reviewer, with nothing preselected, where one can run now.
 - The end screen gains one row per builder between `Finished` and the `Run` line, because the press release promises the findings there.
 - A run that is stopped, and one in which no pair could be ranked, each gain a line.
+- Where the reviewer is also a builder's model, the Builders step notes that model's row, the Start plan gains a row naming it and the end screen says it reviewed its own tries, because a model's reading of its own tries is weaker evidence than another's. The plan row is the technical facilitator's addition; the product thinker has not seen it (dcn-2612170042393857).
 
 ## Evidence (2026-12-14, read again on 2026-12-16)
 

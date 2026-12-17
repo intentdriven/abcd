@@ -49,6 +49,13 @@ func findingsLines(f summary.Frame, cols int, found matrix.Findings) []string {
 	case found.Read == 0:
 		e.grey(2, "nothing could be reviewed")
 	}
+	if found.SelfReviewed {
+		_, own, ok := strings.Cut(found.Reviewer, "/")
+		if !ok {
+			own = found.Reviewer
+		}
+		e.grey(2, inertReason(own)+" reviewed its own tries")
+	}
 	if !found.Ranked {
 		e.grey(2, "too few tries to rank the builders")
 	}

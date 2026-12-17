@@ -515,8 +515,16 @@ func (x *experimentScreens) ask(step string) error {
 		}
 		return x.list(step, l)
 	case expBuilders:
-		return x.list(step, ask.List{Title: "Which model(s) build every try?", Strong: "build",
-			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Builder }), Refuse: atLeast(2, "select at least two models")})
+		l := ask.List{Title: "Which model(s) build every try?", Strong: "build",
+			Opts: x.modelRows(func(m matrix.ModelOffer) matrix.Seat { return m.Builder }), Refuse: atLeast(2, "select at least two models")}
+		// One model may be both reviewer and builder: it is allowed, and said
+		// where the person decides it.
+		for i, m := range x.models {
+			if m.Builder.Runner != "" && x.reviewsItself(m.Model) {
+				l.Opts[i].Note = alsoTheReviewer(l.Opts[i].Note)
+			}
+		}
+		return x.list(step, l)
 	case expLocal:
 		return x.list(step, ask.List{Kind: ask.PickOne, Title: "How should the local models run?", Opts: []ask.MultiOption{
 			{Value: string(experiment.LocalOneAtATime), Label: "One model at a time", Note: "steadiest timings; the slowest"},
@@ -631,6 +639,37 @@ func (x *experimentScreens) modelRows(role func(matrix.ModelOffer) matrix.Seat) 
 	return rows
 }
 
+// reviewsItself says model is the chosen reviewer, read as matrix.SameModel
+// (OtherModel's reading) reads two names, so one model reached by two routes is the same.
+func (x *experimentScreens) reviewsItself(model string) bool {
+	chosen := x.answer[expReviewer].chosen
+	return len(chosen) == 1 && !x.unreviewed() && matrix.SameModel(model, chosen[0])
+}
+
+// alsoTheReviewer adds to a model's note, written `<route> (<detail>)`, that it
+// is the reviewer as well.
+func alsoTheReviewer(note string) string {
+	if body, ok := strings.CutSuffix(note, ")"); ok {
+		return body + ", also the reviewer)"
+	}
+	return note + " (also the reviewer)"
+}
+
+// selfReviewer is the name of the reviewer's model where a builder ticked is
+// that model too, "" where none is.
+func (x *experimentScreens) selfReviewer() string {
+	for _, b := range x.answer[expBuilders].chosen {
+		if x.reviewsItself(b) {
+			for _, m := range x.models {
+				if m.Model == x.answer[expReviewer].chosen[0] {
+					return m.Name
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // atLeast refuses fewer than n chosen, by rule.
 func atLeast(n int, rule string) func([]string) string {
 	return func(chosen []string) string {
@@ -718,6 +757,9 @@ func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
 	within := "(at most, before the reviews)"
 	if x.unreviewed() {
 		rows, within = append(rows, ask.PlanRow{Label: "Reviews", Value: "no reviews", Note: "(no reviewer can run here)"}), "(at most)"
+	}
+	if own := x.selfReviewer(); own != "" {
+		rows = append(rows, ask.PlanRow{Label: "Reviewer", Value: own, Note: "(also a builder: reviews its own tries too)"})
 	}
 	rows = append(rows,
 		ask.PlanRow{Label: "Time", Value: hoursAtMost(p.Estimate), Note: within},

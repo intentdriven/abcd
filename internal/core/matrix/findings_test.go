@@ -215,3 +215,41 @@ func TestTheFindingsHoldThePeaksOfARunWithReadings(t *testing.T) {
 		t.Errorf("the reading that does not read is not named: %q", f.LoadLost)
 	}
 }
+
+// TestTheFindingsSayWhenTheReviewerReadItsOwnTries: a reviewer that is also a
+// builder's model, as SameModel reads two names, and read that builder's tries,
+// is said to have read its own; another model's, or one that read none of
+// them, is not.
+func TestTheFindingsSayWhenTheReviewerReadItsOwnTries(t *testing.T) {
+	opus := BuilderFindings{Model: "anthropic/claude-opus-5-5", Read: 2}
+	for name, c := range map[string]struct {
+		builders []BuilderFindings
+		reviewer string
+		want     bool
+	}{
+		"one model by two routes": {[]BuilderFindings{{Model: "openrouter/vendor/model", Read: 1}, opus}, "claude-opus-5-5", true},
+		"another model":           {[]BuilderFindings{{Model: "claude-sonnet-5-5", Read: 1}}, "claude-opus-5-5", false},
+		"a builder it read none":  {[]BuilderFindings{{Model: "claude-sonnet-5-5", Read: 1}, {Model: "claude-opus-5-5"}}, "claude-opus-5-5", false},
+		"unknown names":           {[]BuilderFindings{{Model: "openrouter/vendor/model", Read: 1}}, "local/qwen", false},
+		"no reviewer":             {[]BuilderFindings{opus}, "", false},
+	} {
+		if got := readItsOwn(c.builders, c.reviewer); got != c.want {
+			t.Errorf("%s: readItsOwn = %v; want %v", name, got, c.want)
+		}
+	}
+	r, m, rec := findingsLab(t, func(rec RunRecord) []TrialRecord {
+		return []TrialRecord{took(codeTrial(t, rec, "or-cheap", 1, StatusPassed), 1)}
+	})
+	if err := recordReviews(r.Root(), m.ID, rec.RunID, "feature-a",
+		[]ReviewedCopy{{Label: "copy-00000001", Key: TrialKey{"feature-a", "or-cheap", 1}, Truth: TruthPassing}},
+		[]ReviewVerdict{{Reviewer: "local-rev", Label: "copy-00000001"}}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := ReadFindings(r.Root(), m.ID, rec.RunID, LaunchResult{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Reviewer != "local/qwen" || f.Read != 1 || f.SelfReviewed {
+		t.Errorf("the findings say reviewer %q, read %d, self-reviewed %v; want local/qwen, one, no", f.Reviewer, f.Read, f.SelfReviewed)
+	}
+}

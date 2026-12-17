@@ -143,3 +143,22 @@ func TestABuildersRowSaysNoMoreThanItHas(t *testing.T) {
 		t.Errorf("a count of no tries is drawn %+v, want plain", got)
 	}
 }
+
+// A run whose reviewer is also a builder's model says so on the end screen, in
+// the place and style of the line that says there were no reviews.
+func TestTheEndScreenSaysAModelReviewedItsOwnTries(t *testing.T) {
+	for _, cols := range []int{80, 40} {
+		found := threeBuilders()
+		found.Reviewer, found.SelfReviewed = "anthropic/claude-opus-5-5", true
+		v := drawFindings(t, summary.Frame{Mode: term.Ansi16}, cols, found)
+		rows := strings.Join(v.Rows(), "\n")
+		if !strings.Contains(rows, "claude-opus-5-5 reviewed its own tries") && !strings.Contains(rows, "reviewed its own") {
+			t.Errorf("at %d columns the end screen is\n%s\nwant it to say the model reviewed its own tries", cols, rows)
+		}
+		holdPicture(t, fmt.Sprintf("findings-own-%d", cols), picture(t, v))
+		found.SelfReviewed = false
+		if rows := strings.Join(drawFindings(t, summary.Frame{Mode: term.Ansi16}, cols, found).Rows(), "\n"); strings.Contains(rows, "own tries") {
+			t.Errorf("a reviewer that is no builder's model is said to have reviewed its own tries:\n%s", rows)
+		}
+	}
+}

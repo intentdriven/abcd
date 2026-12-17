@@ -205,3 +205,23 @@ func TestOtherModelIsSymmetricAndNeverOtherThanItself(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// SameModel says one model did two jobs only where it is sure: one name, or two
+// names of one known model; an unknown pair is not told apart by OtherModel and
+// is not said to be one.
+func TestSameModelIsSureBeforeItSaysOneModelDidTwoJobs(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"claude-opus-5-5", "claude-opus-5-5", true},
+		{"anthropic/claude-opus-5-5", "claude-opus-5-5", true},
+		{"claude-opus-5-5", "claude-sonnet-5-5", false},
+		{"vendor/model", "local/qwen", false},
+		{"vendor/model", "vendor/model", true},
+	} {
+		if got := SameModel(c.a, c.b); got != c.want || SameModel(c.b, c.a) != c.want {
+			t.Errorf("SameModel(%q, %q) = %v; want %v", c.a, c.b, got, c.want)
+		}
+	}
+}

@@ -79,6 +79,13 @@ says that the experiment runs without reviews and what would have to be set up,
 and it is passed without an answer. The plan and the last screen say it again. It
 is never a choice: where a model can review, an experiment without one is refused.
 
+One model may be both the reviewer and a builder, by decision dcn-2612170042393857:
+the intent gives a model a thinking level for each role and asks for no separation.
+It is said wherever the person decides or reads a result, since a model's reading
+of its own tries is weaker evidence than another's: in grey, on that model's row in
+the Builders step, in a row of the plan under Start naming it, and on the end screen
+beside the line for no reviews. One model reached by two routes counts as the same.
+
 Two questions are asked only of local builders. With two or more, how they run: one
 at a time is the only answer, and running them together is shown grey, since the lab
 does not. With any, what to record of the machine meanwhile: every metric is read

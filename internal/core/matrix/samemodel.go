@@ -85,6 +85,14 @@ func OtherModel(writer, reviewer string) bool {
 	return w.version[:n] != r.version[:n]
 }
 
+// SameModel says a and b name one model, for a sentence that tells a person
+// one model did two jobs: they are the same name, or OtherModel does not tell
+// them apart and both are names it knows. A pair OtherModel counts as the same
+// only because a name is unknown is not said to be one model.
+func SameModel(a, b string) bool {
+	return a == b || KnownModel(a) && KnownModel(b) && !OtherModel(a, b)
+}
+
 // KnownModel reports whether s is a name OtherModel can compare: ASCII, with
 // no control character, no longer than maxComparedModel, and naming exactly
 // one model family of modelFamilies in its last segment after a slash or, where

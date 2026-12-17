@@ -980,3 +980,34 @@ func TestAnItemsTitleIsDrawnMasked(t *testing.T) {
 	s.presses(typeCtrlC)
 	s.exitsWith(130)
 }
+
+// One model may be both reviewer and builder, and abcd says so where the person
+// decides it: on that model's row in the Builders step, and in the plan the
+// person says yes to, at both widths.
+func TestAModelThatReviewsAndBuildsIsSaidWhereThePersonDecides(t *testing.T) {
+	for _, cols := range []int{80, 40} {
+		t.Run(strconv.Itoa(cols), func(t *testing.T) {
+			w := newExperimentWorld(t)
+			s := w.start(t, cols, 70)
+			s.toBuilders()
+			s.pictured("builders-own-" + strconv.Itoa(cols))
+			if n := s.screen().Wrapped(); n != 0 {
+				t.Errorf("%d rows of the Builders screen run into the window's edge", n)
+			}
+			s.presses(" ", typeDown, " ", typeEnter) // Sonnet and Opus, the reviewer
+			// A narrow window wraps a question's title, so each is waited for
+			// by its being ready to take an answer.
+			s.drawn()
+			s.presses(typeUp, typeEnter)
+			s.drawn()
+			s.presses(typeEnter)
+			s.drawn()
+			s.pictured("start-own-" + strconv.Itoa(cols))
+			if n := s.screen().Wrapped(); n != 0 {
+				t.Errorf("%d rows of the plan run into the window's edge", n)
+			}
+			s.presses(typeCtrlC)
+			s.exitsWith(130)
+		})
+	}
+}

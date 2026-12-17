@@ -66,7 +66,9 @@ which model reviews every try, which models build each, how many tries, and how
 long each may run. With a local model among the builders it also asks what to record
 of the machine while it runs, and with two or more, how they take turns. Where no model
 can review on this machine, the reviewer's step says so and what to set up, and the
-experiment runs without reviews.
+experiment runs without reviews. One model may be both the reviewer and a builder:
+that stays allowed, and the Builders step, the last screen and the end screen say
+so, since a model's reading of its own tries is weaker evidence than another's.
 
 The last screen shows how many tries that comes to, the most time they take (not counting
 each try's check, a local model's server starting, or any wait at the load gate or

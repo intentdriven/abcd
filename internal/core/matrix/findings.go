@@ -25,6 +25,13 @@ type Findings struct {
 	// none of them, in a run with one, is a run in which nothing was reviewed.
 	Reviewed bool `json:"reviewed"`
 	Read     int  `json:"read"`
+	// Reviewer is the reviewer's model, "" in a run without one, and
+	// SelfReviewed says it is also a builder's model, read as SameModel reads
+	// two names, so one model reached by two routes is the same: its readings
+	// of that builder's tries are a model's reading of its own, which is weaker
+	// evidence than another's.
+	Reviewer     string `json:"reviewer,omitempty"`
+	SelfReviewed bool   `json:"self_reviewed,omitempty"`
 	// Ranked says the report ranks at least one pair of builders; where it does
 	// not, there are too few tries to rank them.
 	Ranked bool `json:"ranked"`
@@ -122,6 +129,9 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	}
 	f := Findings{Run: run, AllRan: true, CapReached: last.CapReached || capSpent(rec, kept), Builders: []BuilderFindings{},
 		Reviewed: slices.ContainsFunc(rec.Cells, func(p CellPin) bool { return p.Role == RoleReviewer })}
+	if i := slices.IndexFunc(rec.Cells, func(p CellPin) bool { return p.Role == RoleReviewer }); i >= 0 {
+		f.Reviewer = rec.Cells[i].Model
+	}
 	// A reading the launch could not keep is on no record, so only it says so.
 	if f.LoadLost = last.LoadLost; f.LoadLost == "" && perr != nil {
 		f.LoadLost = clipTo(termsafe.SanitizeLine(perr.Error()), maxReasonBytes)
@@ -183,7 +193,16 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 		f.AllRan = f.AllRan && len(row.NotRun) == 0
 		f.Builders = append(f.Builders, row)
 	}
+	f.SelfReviewed = readItsOwn(f.Builders, f.Reviewer)
 	return f, nil
+}
+
+// readItsOwn says the reviewer, a model, read the tries of a builder of the
+// same model (SameModel).
+func readItsOwn(builders []BuilderFindings, reviewer string) bool {
+	return reviewer != "" && slices.ContainsFunc(builders, func(b BuilderFindings) bool {
+		return b.Read > 0 && SameModel(b.Model, reviewer)
+	})
 }
 
 // review counts t, a try that counts, by how its review came out.

@@ -13,7 +13,8 @@
     ○ claude-sonnet-5-5
       «grey»anthropic (~$0.10 a try)
     ○ claude-opus-5-5
-      «grey»anthropic (~$0.15 a try)
+      «grey»anthropic (~$0.15 a
+      «grey»try, also the reviewer)
     ○ Ornith-1.0-35B
       «grey»local (Q4_K_M)
     «grey»○ Inkling-2-Mini

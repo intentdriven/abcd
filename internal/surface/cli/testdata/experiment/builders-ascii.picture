@@ -11,7 +11,7 @@
 
   Which model(s) build every try?
     [ ] claude-sonnet-5-5   anthropic (~$0.10 a try)
-    [ ] claude-opus-5-5     anthropic (~$0.15 a try)
+    [ ] claude-opus-5-5     anthropic (~$0.15 a try, also the reviewer)
     [ ] Ornith-1.0-35B      local (Q4_K_M)
     [ ] Inkling-2-Mini
         the local model Inkling-2-Mini on local has no pin in
