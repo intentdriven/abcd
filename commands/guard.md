@@ -2202,10 +2202,10 @@ runs code from the value. So are zsh's `~` prefix, `${~…}` or
 straight after a `)` (`/de(v)(e:'…':)`), holding an `e` or a `+`
 (`*(e:'…':)`, `/dev/null(+cmd)`, `/dev/null(+7z)`), which zsh reads as glob
 qualifiers that run their string or the command they name, or holding a
-`$`, a backtick, a quote or a backslash, since zsh expands the group and
-drops its quotes before it reads the qualifiers, so a parameter or a
-quoted name may supply either (`/dev/null($y:'…':)`, `/dev/null(+$x)`,
-`a(+"id")`). A `+` reads on only as a size, link-count or time range's
+`$`, a backtick, a quote, a backslash or a `{`, since zsh expands the
+group and drops its quotes before it reads the qualifiers, so a
+parameter, a quoted name or a brace range or list may supply either
+(`/dev/null($y:'…':)`, `/dev/null(+$x)`, `a(+"id")`, `a({f..d}:…:)`). A `+` reads on only as a size, link-count or time range's
 sign before digits, in a group holding nothing but flags, sorts,
 subscripts and such ranges (`*(Lk+10)`, `*(l+1)`); after a sort's key
 (`*(om+1f)`) it is refused. A word ending in `name=` or `name+=` opens an
@@ -2213,13 +2213,19 @@ array only in assignment position, where every word before it in the
 command is a keyword that may open one, an assignment, or a declarator
 (`typeset`, `declare`, `local`, `export`, `readonly`, `integer`, `float`)
 and its options (`a=(x y)`, `local a=(x)`, `typeset -a a=(x y)`, `do
-files+=("$f")`); after any other word (`echo a=(…)`, `ls a=(…)`) zsh reads
-the parenthesis as a glob group, and its qualifiers are checked as any
-word's. zsh's numeric range glob, `<0-2>` or `<->`, is refused wherever it
+files+=("$f")`); after any other word (`echo a=(…)`, `ls a=(…)`), and as
+a redirection's target wherever it stands (`<a=(…) cat`, `2>a=(…) echo
+x`), zsh reads the parenthesis as a glob group, and its qualifiers are
+checked as any word's. A `(` straight before `)` after one name that opens
+a command, with or without a blank between (`f() { … }`, `cleanup () {
+[[ -d $t ]]; }`), is a function's, and its body opens a command. A `(`
+after a blank, after a command's words or after a group that closed in
+the same command (`echo a(.) (a|b)`), is a pattern word to zsh, never a
+subshell. zsh's numeric range glob, `<0-2>` or `<->`, is refused wherever it
 stands unquoted, since the reading would take it for two redirections. One
 holding neither (`*(.om[1,3])`) reads on, and so do the parentheses zsh never
 reads as qualifiers: a group holding an unquoted `|` and no quote,
-backslash, backtick, `$`, `(` or `#`, a pattern's alternatives
+backslash, backtick, `$`, `(`, `#` or brace, a pattern's alternatives
 (`ls *.@(jpeg|png)`); a `(` no `)` closes (`${x//(/}`); a `(` opening the
 word of a `${…}` that starts a word of its own (`${VERSION:-(none)}`), a
 pattern or qualifiers on an empty pattern, which match no file, unless a
@@ -2258,7 +2264,8 @@ refuses a `#` there after an escaped separator, a parenthesis or another
 operator (`$(echo a\;#b)`, `$(echo /dev/nul(#|l))`), which a shell may
 read as a word's or a pattern's. A `#` that would open a comment inside
 `[[ … ]]`, straight after any `(`, while any glob group or paren after a
-command's words is open, at any depth (`/dev/nul(l|(x #b))`), inside any
+command's words (or after a group that closed in the same command,
+`echo a(.) (a|x #y)`) is open, at any depth (`/dev/nul(l|(x #b))`), inside any
 paren nested in an array's (`a=( (M| #b))`), or straight after the `)`
 that closed a glob group or such a paren, or after line continuations
 glued to one (`/dev/nul(l)#`, the closure operator under extendedglob), is
@@ -2279,7 +2286,17 @@ a subshell nested in it (`$(a &# note` newline `)`); a line continuation
 with no blank before a `(` or an unquoted `${` (`cmd \` newline
 `${ARGS}`); a `+` in a qualifier group holding anything but flags,
 sorts, subscripts and size, link-count or time ranges (`*(om+1f)`); a
-parameter or a quote inside a qualifier group (`*(om[1,$n])`); a comment
+parameter, a quote or a brace inside a qualifier group (`*(om[1,$n])`),
+or a brace in a pattern's alternatives (`ls *.@({jpeg,png}|gif)`), since
+brace expansion may take the `|` away from one of the words it makes; an
+array in a function's body opened with the keyword and a brace
+(`function f { arr=(one two); }`; `f() { arr=(one two); }` reads on), an
+array after a case pattern written with its open paren or a case arm
+inside a subshell (`case $x in (a) arr=($y) ;; esac`,
+`( case $x in a) arr=($y) ;; esac )`), and an array after a declarator's
+bare name (`local a b=(x $y)`; `local a; local b=(x $y)` reads on), where
+the reading takes the parenthesis for a glob group and refuses what its
+elements hold; a comment
 inside a subshell nested in a glob group or a list after a command's words
 (`echo (a|(b #c))`); zsh's numeric range glob (`ls file<1-3>.txt`); a `[[`
 straight after a short for's list (`for x (a b) [[ -n $x ]]`); and a

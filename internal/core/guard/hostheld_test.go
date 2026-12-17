@@ -617,6 +617,25 @@ func TestHostHeldShapes(t *testing.T) {
 		// A function whose body is a subshell, opened with the keyword: zsh
 		// runs it, and the reading still refuses it (commands/guard.md).
 		{"a function keyword with a subshell body", `function build()(cd x; make)`, heldUnreadable},
+		// The reviews of 4d783b0d06 (round 15). A redirection's target is
+		// never an array, so its qualifiers are checked.
+		{"an assignment-shaped redirection target after the file is made", ": >a=\n<a=(e:'rm -rf $D':) :", heldUnreadable},
+		{"an assignment-shaped input redirection target", `<a=(e:'rm -rf $D':) cat`, heldUnreadable},
+		{"an assignment-shaped target after a numbered redirection", `2>a=(e:'rm -rf $D':) echo x`, heldUnreadable},
+		{"an assignment-shaped redirection target after a separator", `echo x; >a=(e:'rm -rf $D':)`, heldUnreadable},
+		// A paren after a blank, after a group closed in the same command,
+		// is a pattern word, not a subshell.
+		{"a comment mark in a paren after a glob group's close", `echo a(.) (a|x #y); rm -rf $D`, heldUnreadable},
+		{"a comment mark in a paren after a glob star's qualifiers", `ls *(.) (a|x #y); rm -rf $D`, heldUnreadable},
+		{"a comment mark in a paren after an argument's group", "setopt nonomatch\necho (a) (b #c); rm -rf $D", heldUnreadable},
+		{"two brackets in a paren after a glob group's close", `echo a(.) (a| [[ y])(e:'rm -rf $D':)`, heldUnreadable},
+		{"two brackets left open in a paren after a glob group's close", `echo a(.) (a| [[ y)(e:'rm -rf $D':)`, heldUnreadable},
+		// A brace in a qualifier span, whose expansion may make the `e` or
+		// the `+`, or take a pattern's `|` away.
+		{"a brace range making a qualifier's e", `echo a({f..d}:a-x:)`, heldUnreadable},
+		{"a brace range making a command qualifier's plus", `N() { touch m; }; echo a({-..*}N)`, heldUnreadable},
+		{"a brace list taking a pattern's bar away", `echo {a(e:id:,|}x)`, heldUnreadable},
+		{"a brace list inside a group with a bar", `echo a({e:id:,|})`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -821,6 +840,29 @@ func TestHostHeldShapes(t *testing.T) {
 		`ls *(Lk+10)`,
 		`ls *(om[1,3])`,
 		`ls <file`,
+		// Round 15: a function written with a blank before its parentheses,
+		// whose body opens with two brackets or an array, a conditional
+		// after `name()`, redirections that look like ranges, and commands
+		// that follow a group's close after a separator.
+		`f () { [[ -n $1 ]] && echo y; }`,
+		`cleanup () { [[ -d $tmp ]] && echo gone; }; trap cleanup EXIT`,
+		`check () { if [[ -n $1 ]]; then echo y; fi; }`,
+		`f () { local a=("$@"); echo ${#a}; }`,
+		`foo () { arr=("$@"); }`,
+		`f () { a=(one); }`,
+		`f() { [[ $1 =~ \.(jpeg)$ ]]; }`,
+		`f() { local a=("$@"); [[ -n $1 ]] && echo y; }`,
+		`greet () { echo hi; }; greet`,
+		`die () { echo "$*" >&2; exit 1; }`,
+		"f ()\n{\n  [[ -n $1 ]]\n}",
+		`cmd <1-in.txt >out`,
+		`[[ $a < -1 && $b > 2 ]]`,
+		`if true; then a=(x $y); else b=("$z"); fi`,
+		`ls *(.) | (cat); a=(x y); (cd sub && make)`,
+		// The rewrites commands/guard.md names for the forms that stay
+		// refused.
+		`f() { arr=(one two); }`,
+		`local a; local b=(x $y)`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {

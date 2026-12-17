@@ -534,10 +534,15 @@ func heldScan(r *heldRead, text string) heldScanResult {
 	// array's, a glob group or a list after a command's words: inside one a
 	// separator starts no command. globCloseAt is the `)` that last closed a
 	// glob group or such a list, after which a `#` continues the word.
-	assignPos, declared, keywords, wordGroups, globCloseAt := true, false, true, 0, -1
+	// wordsBefore is whether the command already has words that a group's
+	// close took out of cur.words (`echo a(.)`, `a=(x)`): a `(` after a blank
+	// there stands after a command's words (`echo a(.) (a|x #y)`), which zsh
+	// reads as one pattern word, never a subshell. Only a command's real
+	// start clears it.
+	assignPos, declared, keywords, wordGroups, globCloseAt, wordsBefore := true, false, true, 0, -1, false
 	startCmd := func() {
 		if wordGroups == 0 {
-			assignPos, declared, keywords = true, false, true
+			assignPos, declared, keywords, wordsBefore = true, false, true, false
 		}
 	}
 
@@ -889,7 +894,20 @@ func heldScan(r *heldRead, text string) heldScanResult {
 			// elements bash may still read as an array's (`declare x a=(…)`),
 			// so keys records the shape either way.
 			keys := inWord && heldArrayOpen(raw.String())
-			array := keys && assignPos
+			// A word straight after a redirection operator is its target,
+			// which zsh never reads as an array (`<a=(e:…:) :` runs the
+			// qualifier when a file `a=` exists), whatever stands before it.
+			target := len(cur.words) > 0 && cur.words[len(cur.words)-1].op != ""
+			array := keys && assignPos && !target
+			// `name()` and `name ()` opening a command, one name and nothing
+			// else, define a function in bash and zsh: the parentheses open
+			// its body's command, not qualifiers nor a pattern, whether a
+			// blank stands before them or not (`cleanup () { [[ -d $t ]];
+			// }`). After an earlier group's close in the same command
+			// (wordsBefore) the name is a word of that command.
+			funcParen := i+1 < len(text) && text[i+1] == ')' && !globClosed && !wordsBefore &&
+				(inWord && heldName(raw.String()) && len(cur.words) == opens ||
+					!inWord && len(cur.words) == opens+1 && heldFuncName(cur.words[opens].raw))
 			// Inside a word, and straight after a `)` (`/de(v)(…)`,
 			// `/dev/(null|sda)(…)`), zsh reads it as glob qualifiers, whose
 			// `e` and `+` run code (heldQualifierRuns), except inside a
@@ -901,12 +919,14 @@ func heldScan(r *heldRead, text string) heldScanResult {
 				// `[[ ( … ) ]]` and `[[ x(…) ]]` open the conditional too.
 				cond, condNext = true, false
 			}
-			glob := inWord && !array || !inWord && i > 0 && text[i-1] == ')' && i-1 != funcClose
+			glob := !funcParen && (inWord && !array || !inWord && i > 0 && text[i-1] == ')' && i-1 != funcClose)
 			r.unsure(glob && (!cond || strings.HasPrefix(text[i+1:], "#")) && heldQualifierRuns(r, text, i))
 			// A `(` after a command's words, not after keywords alone, is a
-			// pattern to zsh (`echo (a|b)`) and a syntax error to bash.
-			arg := !inWord && !glob && len(cur.words) > 0 && !heldCondOpens(cur.words)
-			if inWord && i+1 < len(text) && text[i+1] == ')' && heldName(raw.String()) && len(cur.words) == opens && !globClosed {
+			// pattern to zsh (`echo (a|b)`) and a syntax error to bash, and
+			// so is one after a group that closed in the same command
+			// (wordsBefore), whose words cur.words no longer holds.
+			arg := !funcParen && !inWord && !glob && (len(cur.words) > 0 && !heldCondOpens(cur.words) || wordsBefore)
+			if funcParen {
 				funcClose = i + 1
 			}
 			endCmd(true)
@@ -943,14 +963,18 @@ func heldScan(r *heldRead, text string) heldScanResult {
 				}
 				// An array's close leaves the command in assignment position
 				// where it was (`a=(x) b=(y)`); a function's `()` opens a
-				// command, its body; any other close leaves a word behind.
+				// command, its body, though a `#` straight after it may still
+				// be read as the word's (globCloseAt); any other close leaves
+				// a word behind. Either way the command now has words
+				// (wordsBefore).
 				switch {
 				case g.array:
-					assignPos, declared, keywords = g.assign, g.declared, false
+					assignPos, declared, keywords, wordsBefore = g.assign, g.declared, false, true
 				case i == funcClose:
 					startCmd()
+					globCloseAt = i
 				default:
-					assignPos = false
+					assignPos, wordsBefore = false, true
 				}
 			} else {
 				// A case pattern's close opens a command.
@@ -2299,12 +2323,12 @@ func heldTildeParam(text string, k int) bool {
 // all (`*(e:'…':)`, `*(.e:'…':)`, `*(#qe:'…':)`), its delimiter any
 // character, and `+` runs the command or function named after it
 // (`/dev/null(+cmd)`, `(o+cmd)`). A word's parenthesis holding neither, and
-// no `$`, backtick, quote or backslash, through which an expansion or a
-// dropped quote may supply either (`*(.om[1,3])`, `*(Lk+10)`), reads on, and
+// no `$`, backtick, quote, backslash or `{`, through which an expansion, a
+// brace range or a dropped quote may supply either (`*(.om[1,3])`, `*(Lk+10)`), reads on, and
 // so do two that zsh never reads
 // as qualifiers: one no `)` closes anywhere after it (`${x//(/}`), and one
-// holding an unquoted `|` and no quote, backslash, backtick, `$`, `(` or
-// `#`, which zsh reads as a pattern's alternatives (`*.@(jpeg|png)`,
+// holding an unquoted `|` and no quote, backslash, backtick, `$`, `(`, `#`
+// or brace, which zsh reads as a pattern's alternatives (`*.@(jpeg|png)`,
 // probed on 17 Dec), unlike `(#q…)`, which stays qualifiers whatever it
 // holds. Each byte looked at draws on r's budget.
 func heldQualifierRuns(r *heldRead, text string, k int) bool {
@@ -2319,16 +2343,20 @@ func heldQualifierRuns(r *heldRead, text string, k int) bool {
 	if e < 0 {
 		return false
 	}
-	if strings.IndexByte(span, '|') >= 0 && !strings.ContainsAny(span, "'\"`$\\(#") {
+	// A brace in the span may take the `|` away in one of the words brace
+	// expansion makes (`{a(e:id:,|}x)` makes `a(e:id:x)`), so a span holding
+	// one is no pattern's alternatives.
+	if strings.IndexByte(span, '|') >= 0 && !strings.ContainsAny(span, "'\"`$\\(#{}") {
 		return false
 	}
 	// zsh expands the span before it reads the qualifiers, so a parameter,
 	// a substitution or a dollar-quoted string may supply the `e` or a
-	// command's name (`($y:…:)`, `($'\145':…:)`, `(+$x)`), and drops quotes,
-	// backslashes and line continuations, so a quoted or escaped name after
-	// `+` runs (`(+"id")`, `(+\id)`): a span holding any of them is
-	// unreadable (dcn-2612170501579827).
-	if strings.ContainsAny(span, "$`'\"\\") {
+	// command's name (`($y:…:)`, `($'\145':…:)`, `(+$x)`), a brace range or
+	// list may make either (`({f..d}:a-x:)`, `({-..*}N)`, which makes
+	// `(+N)`), and zsh drops quotes, backslashes and line continuations, so
+	// a quoted or escaped name after `+` runs (`(+"id")`, `(+\id)`): a span
+	// holding any of them is unreadable (dcn-2612170501579827).
+	if strings.ContainsAny(span, "$`'\"\\{") {
 		return true
 	}
 	if strings.IndexByte(span, 'e') >= 0 {
@@ -2482,6 +2510,17 @@ func heldAllDigits(s string) bool {
 var heldReserved = map[string]bool{
 	"!": true, "{": true, "}": true, "if": true, "then": true, "else": true, "elif": true, "fi": true,
 	"do": true, "done": true, "while": true, "until": true, "time": true, "esac": true,
+}
+
+// heldFuncName reports whether s may name a function in `s ()`: a plain name
+// that is no reserved word, before which the parentheses would be a pattern
+// or a syntax error rather than a definition's.
+func heldFuncName(s string) bool {
+	switch s {
+	case "case", "for", "foreach", "select", "function", "coproc", "repeat", "in":
+		return false
+	}
+	return heldName(s) && !heldReserved[s]
 }
 
 // heldWrappers run the command after their own options; the value names the
