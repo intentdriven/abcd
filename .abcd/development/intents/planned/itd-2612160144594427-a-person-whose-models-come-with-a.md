@@ -1,8 +1,8 @@
 ---
 id: itd-2612160144594427
 slug: a-person-whose-models-come-with-a
-spec_id: null
-kind: null
+spec_id: spc-2612170936366099
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2612141509467149]
@@ -28,9 +28,9 @@ We expect the drive's wall to serve an experiment unchanged, because a try is la
 
 ## Scope Conditions
 
-- The person has a subscription whose vendor lets them run its own unmodified harness under their own login, and has made the separate login a drive uses. Today that harness is the claude runner, the one the drive's walls cover; no other route is offered as a subscription, since abcd cannot tell which login another tool uses (dcn-2612170918259932, dcn-2612170927295470).
-- The start is typed by the person at a terminal; each yes covers one experiment and is never remembered.
-- No key is set in the environment, so nothing can be billed through one by accident.
+- The person has a subscription whose vendor lets them run its own unmodified harness under their own login, and has made the separate login a drive uses. Today that harness is the claude runner, the one the drive's walls cover; no other route is offered as a subscription, since abcd cannot tell which login another tool uses (dcn-2612170918259932, dcn-2612170927295470). <!-- cond: cond-2612170936366999 -->
+- The start is typed by the person at a terminal; each yes covers one experiment and is never remembered. <!-- cond: cond-2612170936362947 -->
+- No key is set in the environment, so nothing can be billed through one by accident. <!-- cond: cond-2612170936368521 -->
 
 ## Acceptance Criteria
 
