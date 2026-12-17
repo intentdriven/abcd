@@ -27,6 +27,26 @@ Unmeasured, in the `0.x` band.
 
 MINOR: in a plain Terminal the receipt takes the same `{"unread": "<path>"}`
 shape, with the same end. Unmeasured, in the `0.x` band.
+## 2026-12-17 (the prompt_version field rule names the frontmatter)
+
+Each entry below makes one change: the field rule for `prompt_version` named a
+literal version older than the prompt's own, and now says to copy the
+frontmatter value verbatim, as release-changelog-composer's rule does.
+
+### lifeboat-reviewer 0.1.5
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+### press-release-composer 0.1.5
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+### principle-distiller 0.2.4
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
 
 ## 2026-12-14 (iss-2612011407194598 — the unattended exception, said shorter)
 

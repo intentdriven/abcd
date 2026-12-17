@@ -1,0 +1,69 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "023e2652ca3f68e27703f04a16f103214ce2aabc"
+    }
+  },
+  "verifier": {
+    "id": "iss35-brief-surface-crosscheck@release"
+  },
+  "timeVerified": "2026-12-17T03:32:06Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-fable-5-2+claude-sonnet-5-5",
+  "tier": "full",
+  "manifestHash": "sha256:dbf8298d9a95ce0e2ed7839af1623380051baa1cf1c488a001a8f061f523cd14",
+  "policy": {
+    "detector": "iss35-brief-surface-crosscheck",
+    "version": "1",
+    "promptHash": "sha256:b93e557f8c9958a71b769599d6093b4860ec0f24542bf3c7403ab65b2bee0c08",
+    "briefVersion": "0.19.1"
+  },
+  "carriedFrom": "e1d348dd7d5e0cb86d6b2140b320d9b420beb5c1",
+  "fixCommits": [
+    "88788bdbaefda6567821eee9b97d6b935c03a01e",
+    "0521c8ab472f5195d3f3c6c122b530c39af4f708",
+    "39c1d9f350e0d676ebd3e243bc03efd3050a2469",
+    "237749282fa206cf3e1ebf0f8df49ec95e7dca83",
+    "7aacbeb1ad5501ddc0e561984160ad3bcf1d92cf",
+    "e1dea742ce77a20bf428ef39aea90f86a1ff0e26",
+    "130ef61e6cc3c8c633f549b8f9e9033642dab674",
+    "b7b4712e9a5d2d937233c27150dfd874f3c8b22a",
+    "08dd22eba15ecc9cb21ca72c749fb3cd8ce4a355",
+    "023e2652ca3f68e27703f04a16f103214ce2aabc"
+  ],
+  "categories": {
+    "stale-count": 2,
+    "undocumented-surface": 1
+  },
+  "failing": [
+    {
+      "id": "A1-05-01",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/05-intent.md:532",
+      "summary": "The chapter said four bench drafts carry no Acceptance Criteria section; the tree holds three (itd-75, itd-77, itd-78).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 237749282f, its review flag in e1dea742ce"
+    },
+    {
+      "id": "A-34-1",
+      "category": "stale-count",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/34-build.md:557",
+      "summary": "The chapter said the run state's current version is 34; the code says 35 (internal/core/implement/loop/state.go).",
+      "disposition": "fixed",
+      "note": "fixed in 237749282f, its review flag in 7aacbeb1ad"
+    },
+    {
+      "id": "A-34-2",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": ".abcd/development/brief/04-surfaces/34-build.md:412-469",
+      "summary": "The state-version walk omitted versions 21 to 24 and the fields each added (internal/core/implement/loop/state.go:277-304).",
+      "disposition": "fixed",
+      "note": "fixed in 237749282f"
+    }
+  ],
+  "_reviewProvenance": "Full tier for an additive release, both directions, over an exact export of main e1d348dd7d with the binary built from it, scoped to what changed since v0.19.0 (dcn-2612170147127125); each checker read the manifest's pinned context and direction template from files filled for its items. Direction A ran on the 12 pinned chapters changed since v0.19.0 plus 05-internals/02-adapters, in three Fable 5.2 groups, with a fourth Fable 5.2 pass over the changed lines the third group left unread; direction B ran on the five surfaces by Sonnet 5.5 and found none. It raised 3 minor findings, each re-verified; all 3 are fixed on the release branch before the roll, and a Fable 5.2 and Sonnet 5.5 delta pair read the fixes.",
+  "writtenBy": "abcd launch receipts write"
+}

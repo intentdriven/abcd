@@ -120,8 +120,8 @@ agent: stopping or answering the held one stays with the session that started it
 
 It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:
 no --session-dir, since abcd cannot know a session's transcripts from inside it, a
-folder it cannot read, an --after under 11m, a minute past the host's own limit, or
-a --poll under 30s.
+folder it cannot read, an --after under 11m, a minute past the host's own limit,
+a --poll under 30s with --watch, or a watch stopped before any call was held.
 
 **Flags:**
 
@@ -3208,22 +3208,24 @@ agent_id) or any call while the away mode holds, a shell command whose
 text the host cannot read with certainty is refused with the host's deny
 (host-held-shape), since the host would stop to ask a person about it
 and nobody is there to answer: a sh -c or bash -c string it cannot read
-whole, an assignment to IFS, a delete of a path built from a variable or
-beside a substitution, and a here-document, printf or echo whose text
-holds a substitution, $${ or a backtick and that writes a file or feeds an
-interpreter, a double-quoted $$ followed by a brace, and a here-document
-in a substitution whose delimiter line goes on to a close paren. Only a
-quoted delimiter makes a here-document's body data; an unquoted one's
-body expands and is read too. A command the reading cannot finish is
-refused as unreadable: strings or substitutions nested more than two
-levels deep, text longer than 64 KiB (not read at all), text that spends
-the reading's work budget, or a reading that fails. A reading the hook
-gives up on after its 2 s deadline is refused with a reason of its own:
-the guard could not finish reading the command in time; send it again,
-or split it into plain commands. In both cases an attended call keeps
-the registry's verdict alone. The reason names the plain form: write the file with the
-editor tool and run the steps as separate plain commands. An attended
-session keeps the verdict it had.
+whole, an eval of a string holding one of these shapes, an assignment to
+IFS, a delete (rm, rmdir, unlink, shred or find -delete) of a path built
+from a variable or beside a substitution, a here-document, printf or echo
+whose text holds a substitution, $${ or a backtick and that writes a file
+or feeds an interpreter, a here-document holding a backslash that feeds an
+interpreter, whatever its delimiter, a double-quoted $$ followed by a
+brace, and a here-document in a substitution whose delimiter line goes on
+to a close paren. Only a quoted delimiter makes a here-document's body
+data; an unquoted one's body expands and is read too. A command the
+reading cannot finish is refused as unreadable: strings or substitutions
+nested more than two levels deep, text longer than 64 KiB (not read at
+all), text that spends the reading's work budget, or a reading that
+fails. A reading the hook gives up on after its 2 s deadline is refused
+with a reason of its own: the guard could not finish reading the command
+in time; send it again, or split it into plain commands. In both cases an
+attended call keeps the registry's verdict alone. The reason names the
+plain form: write the file with the editor tool and run the steps as
+separate plain commands. An attended session keeps the verdict it had.
 
 A call through any other tool never reaches the guard: a command a tool from
 another extension runs is neither checked nor warned about. That is the guard's
@@ -4293,7 +4295,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
+      --narrow-sequence string           with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness
@@ -8964,7 +8966,9 @@ the older tag installs it and records it, which is the one way back.
 A release is offered only once every host plugin catalogue abcd publishes
 to, read from the release repository's default branch, names its plugin
 archive and checksum; until then the run is held: it installs nothing,
-says what it waits on, and exits 0. --check reports the same hold.
+says what it waits on, and exits 0. --check reports the same hold. A
+named release older than the one installed, the way back, reads no
+catalogue for the binary's swap and is never held.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
