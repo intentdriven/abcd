@@ -1170,8 +1170,8 @@ chapter key the table does not hold.
   empty one or an end of input refuses. No flag supplies the answer, there
   is no `--yes`, and `--json` changes only the output's form. The mark
   records who and when: who is the fixed words the person
-  (never a git author name or login), and when is the instant in UTC; the timeline's "by whom" reads
-  that name. The name says whose checkout the mark was made in; what makes
+  (never a git author name or login), and when is the instant in UTC; the field names no one, and the commit
+  that lands it names its author; what makes
   the mark a person's is the four checks, and the record claims no more. The
   line naming the act among `personOnlyActs` (`internal/core/autonomy`) stays
   as prose that routes an away agent's wish to `abcd mode queue`; it is

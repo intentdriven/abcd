@@ -1639,7 +1639,7 @@ abcd decide "Decisions are one flat file each"
 
 #### `abcd decide accept`
 
-Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.
+Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed.
 
 **Usage:** `abcd decide accept <adr-id>`
 

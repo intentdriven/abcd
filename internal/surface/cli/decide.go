@@ -20,8 +20,8 @@ package cli
 // Exit codes follow the house shape: 0 when the record landed or the listing
 // rendered, 2 for every operand refusal (a missing title for --adr, a text with
 // nothing slug-able in it, a repository without the shared tier, no checkout,
-// and for accept an id naming no ADR, a record not proposed, no author name to
-// stamp), and 1 when the folder or a record could not be read or written.
+// and for accept an id naming no ADR, a record not proposed), and 1 when the
+// folder or a record could not be read or written.
 
 import (
 	"errors"
@@ -170,8 +170,8 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 // newDecideAcceptCommand builds `decide accept <adr-id>`: the proposed →
 // accepted move, stamped with the fixed words the person and the instant: never
 // a git author name or login, since the commit that lands it already names its
-// author. An
-// agent may run it too: the commit's Assisted-by trailer is the disclosure, so
+// author. An agent
+// may run it too: the commit's Assisted-by trailer is the disclosure, so
 // the guard does not hold it as the person's own act (the product thinker's
 // ruling of 2026-10-09, dcn-2610090000000001). Exit 0 when the record was
 // accepted, 2 on every refusal, 1 on a fault reading or writing it; nothing is

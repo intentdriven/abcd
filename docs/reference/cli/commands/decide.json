@@ -73,7 +73,7 @@
     },
     {
       "path": "abcd decide accept",
-      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+      "sentence": "Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed.",
       "usage": "abcd decide accept <adr-id> [flags]",
       "flags": [],
       "inputs": [],
