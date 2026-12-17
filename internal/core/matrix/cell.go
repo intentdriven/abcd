@@ -19,6 +19,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // outageTries is how many times a copy is tried on its pin while the provider
@@ -39,6 +41,9 @@ type copyResult struct {
 	Outcome runner.Outcome
 	// Fallbacks are the fallback receipts the copy carries, which exclude it.
 	Fallbacks []runner.FallbackReceipt
+	// RefusedOn is the path its session ended on, refused, where that is a
+	// path its model chose: a failed copy is flagged with it.
+	RefusedOn string
 	// NotStarted counts the tries the outage ended before the copy began.
 	NotStarted int
 }
@@ -97,6 +102,12 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 		case out.Failure != nil:
 			res.Status = StatusFailed
 			res.Reason = "runner " + out.Failure.Runner + " " + string(out.Failure.Reason) + " inside the cell: " + out.Failure.Detail
+			if at := out.Failure.RefusedOn; at != "" {
+				// The model's own text: screened and masked where it is
+				// kept, and the person's home never shown.
+				res.RefusedOn = clipTo(termsafe.SanitizeLine(fsutil.RedactHome(at)), maxReasonBytes)
+				res.Reason += "; its session ended on a path it chose, which the harness refused: " + res.RefusedOn
+			}
 			return res, nil
 		default:
 			return res, nil

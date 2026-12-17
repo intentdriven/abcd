@@ -98,15 +98,17 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 		name   string
 		stream func(t *testing.T, clone, hand string) string
 		status TrialStatus
+		// flagged says the failed copy names the path its session ended on.
+		flagged bool
 	}{
 		{"its receipt", func(t *testing.T, clone, hand string) string {
 			return refusedSession(t, clone, filepath.Join(hand, receiptName(KindCode)))
-		}, StatusNotStarted},
+		}, StatusNotStarted, false},
 		{"a sibling of its receipt", func(t *testing.T, clone, hand string) string {
 			return refusedSession(t, clone, filepath.Join(hand, "notes.json"))
-		}, StatusFailed},
-		{"a path elsewhere", func(t *testing.T, clone, _ string) string { return refusedSession(t, clone, "/nowhere/notes") }, StatusFailed},
-		{"no refusal, and nothing changed", func(t *testing.T, _, _ string) string { return openCodeStream(t) }, StatusFailed},
+		}, StatusFailed, true},
+		{"a path elsewhere", func(t *testing.T, clone, _ string) string { return refusedSession(t, clone, "/nowhere/notes") }, StatusFailed, true},
+		{"no refusal, and nothing changed", func(t *testing.T, _, _ string) string { return openCodeStream(t) }, StatusFailed, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, home, m, rec, _ := checkLab(t)
@@ -129,6 +131,22 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 				if !got.Failed() {
 					t.Error("the copy is not its cell's failure")
 				}
+				if (got.RefusedPath != "") != tc.flagged || tc.flagged && !strings.Contains(got.Reason, got.RefusedPath) {
+					t.Errorf("the failed copy is flagged with %q (%q); want a path named: %v", got.RefusedPath, got.Reason, tc.flagged)
+				}
+				if tc.flagged {
+					f, err := ReadFindings(r.Root(), m.ID, rec.RunID, LaunchResult{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					var noted []TryNote
+					for _, b := range f.Builders {
+						noted = append(noted, b.Refused...)
+					}
+					if len(noted) != 1 || noted[0].Key != key || len(noted[0].Files) != 1 || noted[0].Files[0] != got.RefusedPath {
+						t.Errorf("the findings flag %+v; want %s with its path %q", noted, key, got.RefusedPath)
+					}
+				}
 				return
 			}
 			if got.Attempted() || got.Failed() || got.Compliance != nil || !strings.Contains(got.Reason, "receipt") {
@@ -136,6 +154,9 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 			}
 			if got.Usage.PromptTokens != 2 || got.Cost == nil || got.ModelTimeMS < 1 || !got.began() {
 				t.Errorf("what the copy had spent is not recorded: %+v", got)
+			}
+			if got.RefusedPath != "" || strings.Contains(got.Reason, "chose") {
+				t.Errorf("a copy that did not run is flagged with a path: %+v", got)
 			}
 			if strings.Contains(got.Reason, home) {
 				t.Errorf("the reason names a path of this machine: %q", got.Reason)
@@ -417,5 +438,30 @@ func TestARunnerJudgeALaunchFaultStoppedIsAskedAgainUnlessItSpent(t *testing.T) 
 				t.Fatalf("the cap's reckoning has %.2f spent, %v; want the matcher's 30 counted", b.spent, err)
 			}
 		})
+	}
+}
+
+// TestAModelsOwnFailureIsNeverNotStarted: a launch that reached its limit, one
+// whose answer does not hold, one whose output cannot be read and one whose
+// request was too long are the copy's failure after one try, however far its
+// model had got, so a copy is never taken out of its cell's count on a guess.
+func TestAModelsOwnFailureIsNeverNotStarted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fl   runner.Failure
+	}{
+		{"a limit reached", runner.Failure{Reason: runner.ReasonFailed, Worked: true, Seen: &runner.HarnessSeen{ExitCode: -1, Spent: true}}},
+		{"an answer that does not validate", runner.Failure{Reason: runner.ReasonInvalid}},
+		{"an output that does not parse", runner.Failure{Reason: runner.ReasonUnparsable}},
+		{"a request too long", runner.Failure{Reason: runner.ReasonRefused, Seen: seen("400", true)}},
+	} {
+		s := &scripted{outs: []runner.Outcome{failing(tc.fl)}}
+		res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != StatusFailed || len(s.pins) != 1 {
+			t.Errorf("%s: %+v after %d tries; want the copy failed after one", tc.name, res, len(s.pins))
+		}
 	}
 }

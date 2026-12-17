@@ -1290,6 +1290,9 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 		t.Status, t.Reason = StatusNotStarted, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	case StatusExcluded, StatusFailed:
 		t.Status, t.Reason = res.Status, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
+		if res.Status == StatusFailed {
+			t.RefusedPath = res.RefusedOn
+		}
 	}
 	if t.FinishedAt.IsZero() {
 		t.FinishedAt = started

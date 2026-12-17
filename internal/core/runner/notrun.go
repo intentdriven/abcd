@@ -181,6 +181,53 @@ func openCodeEndedOn(req Request, out []byte) string {
 	return on
 }
 
+// maxRefusedOn bounds the path a failure names, which the model wrote.
+const maxRefusedOn = 300
+
+// openCodeRefusedOn is the path of the file call opencode refused as the last
+// thing its session did, as the model wrote it: the first rejected call of the
+// last step, with the step's other calls and every earlier step left aside, the
+// same end as openCodeEndedOn reads. "" where the session went on, ended on a
+// call with no path (a shell), or ended on no refusal. It says nothing of whose
+// path it is: Failure.EndedOn is set where abcd named it.
+func openCodeRefusedOn(out []byte) string {
+	on := ""
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev struct {
+			Type string `json:"type"`
+			Part struct {
+				Tool  string `json:"tool"`
+				State struct {
+					Status string                     `json:"status"`
+					Error  string                     `json:"error"`
+					Input  map[string]json.RawMessage `json:"input"`
+				} `json:"state"`
+			} `json:"part"`
+		}
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) != nil {
+			continue
+		}
+		if ev.Type == "step_start" {
+			on = ""
+		}
+		st := ev.Part.State
+		if ev.Type != "tool_use" || on != "" || ev.Part.Tool == "bash" || st.Status != "error" || !strings.HasPrefix(st.Error, openCodeRejected) {
+			continue
+		}
+		for _, key := range []string{"filePath", "path"} {
+			var at string
+			if json.Unmarshal(st.Input[key], &at) == nil && at != "" {
+				on = strings.ToValidUTF8(at, "")
+				break
+			}
+		}
+	}
+	if len(on) > maxRefusedOn {
+		on = strings.ToValidUTF8(on[:maxRefusedOn], "") + "..."
+	}
+	return on
+}
+
 // namedPaths is what a launch named, as it stood just before the launch: the
 // brief's file, and the folder each of the two paths leads to.
 type namedPaths struct {

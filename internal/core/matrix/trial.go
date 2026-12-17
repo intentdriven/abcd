@@ -139,7 +139,12 @@ type TrialRecord struct {
 	// Reason is abcd's own account of the status: one line of plain text of
 	// at most maxReasonBytes.
 	Reason string `json:"reason"`
-	Score  *Score `json:"score"`
+	// RefusedPath is the path, as the model wrote it, its session ended on
+	// refused, on a failed copy whose model chose it: the copy is tried, not
+	// passed, and flagged with it. Empty for every other copy, and for every
+	// record an earlier abcd wrote.
+	RefusedPath string `json:"refused_path,omitempty"`
+	Score       *Score `json:"score"`
 	// HiddenTests is HiddenTestsByAbcd for a code copy whose hidden tests are
 	// abcd's to place and run (step 10): placed outside every clone at the
 	// run's start and run by abcd in an export of the copy, so its score is
@@ -316,6 +321,12 @@ func (t TrialRecord) validate() error {
 		if err := line(field, v, maxServedBytes); err != nil {
 			return fmt.Errorf("the trial %s: %w", t.Key, err)
 		}
+	}
+	if err := line("refused_path", t.RefusedPath, maxReasonBytes); err != nil {
+		return fmt.Errorf("the trial %s: %w", t.Key, err)
+	}
+	if t.RefusedPath != "" && t.Status != StatusFailed {
+		return fmt.Errorf("the trial %s names a refused path and is %s, not failed", t.Key, t.Status)
 	}
 	if err := line("reason", t.Reason, maxReasonBytes); err != nil {
 		return fmt.Errorf("the trial %s: %w", t.Key, err)
