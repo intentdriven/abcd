@@ -720,10 +720,10 @@ const retiredFourthConditionSentence = "Items come back unordered and unweighted
 // change to the guard lesson their generated block carries (the unattended
 // exception for a delete of a variable path, then its shorter wording).
 var promptVersions = map[Position]string{
-	PositionWidening:    "0.2.6",
-	PositionEntailment:  "0.1.6",
-	PositionComparative: "0.1.7",
-	PositionDetection:   "0.1.7",
+	PositionWidening:    "0.2.7",
+	PositionEntailment:  "0.1.7",
+	PositionComparative: "0.1.8",
+	PositionDetection:   "0.1.8",
 }
 
 // TestComparativeItemShapeAsksForTheCriterionNameAlone is iss-2609022226104492.

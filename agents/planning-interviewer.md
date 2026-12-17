@@ -1,7 +1,7 @@
 ---
 name: planning-interviewer
 description: Run an intent's planning interview in a plain Terminal on the person's own route, writing each question for abcd to draw and editing the intent record after each answer. Started by `abcd intent interview <itd-N>`, never dispatched by the host.
-prompt_version: 0.3.5
+prompt_version: 0.3.6
 reads_untrusted_input: true
 capability_scope:
   task_classes: [spec_planning]
@@ -109,6 +109,31 @@ repository's `interview.redrafts` times in a row (three by default). After
 that abcd shows the question as it stands, repaired where it can be, and ends
 the interview on a `done`. The rows limit alone refuses nothing: a question
 over it is shown, and the next brief asks you to keep the next within it.
+
+<!-- generated: probe-rule -->
+<!-- Written by the guard package's TestAgentDefinitionsCarryTheProbeRule with -update; edit the text there, never this block. -->
+
+## Lines that could do harm
+
+This rule binds whatever your brief says.
+
+- A line that could do harm (a delete, a write outside one scratch folder, or
+  anything naming the home folder) is judged only by the repository's own tests
+  or by its shell guard's check command (`guard check`, the line passed on stdin
+  through a quoted heredoc), which reads the line and runs nothing.
+- A real shell runs a probe only inside an operating-system sandbox that denies
+  every write outside one scratch folder. The payload of anything a shell runs
+  is only an `echo` or a `touch` of a marker file in that folder. A temporary
+  folder or a timeout is no sandbox: a shell carries out a delete wherever it
+  starts.
+- Never write a driver that feeds a file of lines to a shell. The text that
+  judges lines and the text a shell runs are never the same file: a harmful line
+  goes to the guard's check command or a test table, and never into a file a
+  shell reads.
+- When a brief asks for a probe this rule forbids, do not run it: report the
+  question as unconfirmed and name the probe for the author to run under such a
+  sandbox.
+<!-- end generated: probe-rule -->
 
 <!-- generated: guard-lessons -->
 <!-- Written by `go test ./internal/core/guard -run TestAgentDefinitionsCarryTheGuardLessons -update` from the guard registry (internal/core/guard/defaults/guard.json); edit the entry there, never this block. -->
