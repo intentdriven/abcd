@@ -174,7 +174,7 @@ func TestAcceptReadsAQuotedStatusAndID(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Accept: %v", err)
 			}
-			if !strings.Contains(after, "\n"+c.want+"\naccepted_by: \"Ada Example\"\naccepted_at: 2026-10-07T00:00:00Z\ndate: 2026-01-01\n") {
+			if !strings.Contains(after, "\n"+c.want+"\naccepted_by: \""+AcceptedByWords+"\"\naccepted_at: 2026-10-07T00:00:00Z\ndate: 2026-01-01\n") {
 				t.Errorf("record after the accept does not carry %q and the stamp beneath it:\n%s", c.want, after)
 			}
 			fields := frontmatter.Fields(strings.Split(after, "\n"))
@@ -193,7 +193,7 @@ func TestAcceptKeepsCRLF(t *testing.T) {
 		t.Fatalf("Accept: %v", err)
 	}
 	want := strings.Replace(before, "status: proposed\r\n",
-		"status: accepted\r\naccepted_by: \"Ada Example\"\r\naccepted_at: 2026-10-07T00:00:00Z\r\n", 1)
+		"status: accepted\r\naccepted_by: \""+AcceptedByWords+"\"\r\naccepted_at: 2026-10-07T00:00:00Z\r\n", 1)
 	if after != want {
 		t.Errorf("CRLF record after the accept:\n%q\nwant:\n%q", after, want)
 	}
@@ -206,7 +206,7 @@ func TestAcceptKeepsAStatusComment(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Accept: %v", err)
 	}
-	if !strings.Contains(after, "\nstatus: accepted  # until the spike lands\naccepted_by: \"Ada Example\"\n") {
+	if !strings.Contains(after, "\nstatus: accepted  # until the spike lands\naccepted_by: \""+AcceptedByWords+"\"\n") {
 		t.Errorf("the status comment was not kept:\n%s", after)
 	}
 }
