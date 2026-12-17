@@ -449,7 +449,9 @@ copy's clone is bundled once it is scored, a code copy's once its task's review
 is drawn (or once scored where the run pins no reviewer cell), and a copy not
 scored keeps its clone. `lab matrix copy --receipt` and `lab matrix review`
 bundle too, after their own step; a bundling that fails exits 2 saying what
-was written, and the next launch bundles again.
+was written, a stop while it packs (an interrupt, a termination, a hangup) exits
+130 with what was packed kept and the rest whole, and the next launch bundles
+again.
 
 **Review a code task's copies**, once every copy of it handed to you is back:
 the review is drawn once, so it is refused while one is out.

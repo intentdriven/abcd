@@ -5704,8 +5704,8 @@ copy's findings are recorded, or a writing copy's document is kept, says so
 instead, as does a sizing that fails once the trial is written, which `abcd lab
 matrix launch` asks again. Last, the hand-back bundles and deletes the clone of
 every scored copy of the run nothing reads again, as `abcd lab matrix launch`
-does; a bundling that fails exits 2 and says what was written. A halted lab
-exits 1.
+does; a bundling that fails exits 2 and says what was written, and a stop while
+it packs (an interrupt, a termination, a hangup) exits 130. A halted lab exits 1.
 
 **Flags:**
 
@@ -5837,7 +5837,8 @@ handed to the host. Last, every scored copy's clone nothing reads again is
 bundled beside the run's clones and deleted, as `abcd lab matrix copy` and `abcd
 lab matrix review` do: a writing copy's once it is scored, a code copy's once
 its task's review is drawn (or once scored where no reviewer cell is pinned);
-one not yet scored keeps its clone.
+one not yet scored keeps its clone. A stop while it packs exits 130, with what was
+packed kept and the rest whole.
 
 An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left
@@ -5964,7 +5965,8 @@ tests judged, an answer that does not validate or names a label never asked
 about, an answer for a runner reviewer cell, reviews already recorded, a task
 with a copy handed to the host and not handed back, and a request the secret
 screen refuses. A bundling that fails once the review is drawn exits 2 and says
-so; `abcd lab matrix launch` bundles again. A halted lab exits 1.
+so, and a stop while it packs exits 130; `abcd lab matrix launch` bundles
+again. A halted lab exits 1.
 
 **Flags:**
 

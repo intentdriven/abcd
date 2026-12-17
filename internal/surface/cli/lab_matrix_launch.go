@@ -59,7 +59,8 @@ func newLabMatrixLaunchCommand(asJSON *bool) *cobra.Command {
 			"bundled beside the run's clones and deleted, as `abcd lab matrix copy` and `abcd\n" +
 			"lab matrix review` do: a writing copy's once it is scored, a code copy's once\n" +
 			"its task's review is drawn (or once scored where no reviewer cell is pinned);\n" +
-			"one not yet scored keeps its clone.\n\n" +
+			"one not yet scored keeps its clone. A stop while it packs exits 130, with what was\n" +
+			"packed kept and the rest whole.\n\n" +
 			"An interrupt, a termination or a hangup stops the launch: every runner at work\n" +
 			"is killed with its process group, and each copy it was making is left\n" +
 			"interrupted, which is the run's error and never the copy's score; such a copy is\n" +

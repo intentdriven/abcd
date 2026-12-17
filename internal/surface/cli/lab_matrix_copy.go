@@ -100,8 +100,8 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			"instead, as does a sizing that fails once the trial is written, which `abcd lab\n" +
 			"matrix launch` asks again. Last, the hand-back bundles and deletes the clone of\n" +
 			"every scored copy of the run nothing reads again, as `abcd lab matrix launch`\n" +
-			"does; a bundling that fails exits 2 and says what was written. A halted lab\n" +
-			"exits 1.",
+			"does; a bundling that fails exits 2 and says what was written, and a stop while\n" +
+			"it packs (an interrupt, a termination, a hangup) exits 130. A halted lab exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix copy"
@@ -199,11 +199,25 @@ type labMatrixCopied struct {
 // path spelled from the home directory.
 func bundleScored(ctx context.Context, root, home, lab, run string) ([]matrix.BundledCopy, error) {
 	out, err := matrix.BundleScored(ctx, root, home, lab, run)
+	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Canceled) {
+		// A stop also kills what the sweep runs beside its own work (a git
+		// call), whose failure is not the stop's error: the stop is judged by the
+		// sweep's context as well. It is read here, before any caller's deferred
+		// stop cancels it.
+		err = stoppedSweep{err: err, stop: ctx.Err()}
+	}
 	for i := range out {
 		out[i].Bundle, out[i].Reason = fsutil.RedactHome(out[i].Bundle), fsutil.RedactHome(out[i].Reason)
 	}
 	return out, err
 }
+
+// stoppedSweep is a sweep's failure that came with a stop of its context: it
+// reads as its own text and as the stop.
+type stoppedSweep struct{ err, stop error }
+
+func (s stoppedSweep) Error() string   { return s.err.Error() }
+func (s stoppedSweep) Unwrap() []error { return []error{s.stop, s.err} }
 
 // bundleFailure is a bundling sweep that failed once what came before it was
 // written: exit 2, saying what was written and where the sweep is asked again,
@@ -337,7 +351,8 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			"about, an answer for a runner reviewer cell, reviews already recorded, a task\n" +
 			"with a copy handed to the host and not handed back, and a request the secret\n" +
 			"screen refuses. A bundling that fails once the review is drawn exits 2 and says\n" +
-			"so; `abcd lab matrix launch` bundles again. A halted lab exits 1.",
+			"so, and a stop while it packs exits 130; `abcd lab matrix launch` bundles\n" +
+			"again. A halted lab exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix review"
