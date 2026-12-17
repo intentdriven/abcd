@@ -2157,32 +2157,45 @@ arithmetic is, with one widening for keys: a backslash in one is refused,
 and so is a quoted span holding anything but word characters, spaces and
 inert punctuation (`-.,:/+=@%^~!?*#`), beside parameters and substitutions
 in a double-quoted one, so `m['key']=v`, `seen["$d/$f"]=1` and
-`${m["a.b"]}` read on while `${m[' $(…) ']}` is refused. A `${…}` nested
-in a subscript or an offset holding a quote, a backslash, a backtick or a
-`$(` is refused, since zsh reads its word by the arithmetic rules
-(`${a[${b:-' … '}]}` runs what the apostrophes enclose). A subscript is
+`${m["a.b"]}` read on while `${m[' $(…) ']}` is refused; a double-quoted
+key may hold an ampersand too (`m=(["http://x?y=1&z"]=b)`). A `${…}` nested
+in a subscript, an offset or arithmetic, bare or inside a double-quoted
+span there, holding a quote, a backtick, a `$(` or a backslash before
+anything but a word character, a space or that inert punctuation is
+refused, since zsh reads its word by the arithmetic rules
+(`${a[${b:-' … '}]}` runs what the apostrophes enclose), while
+`${m[${k//\//_}]}` reads on. A subscript is
 the `[` straight after a `${…}`'s name and each `[` after a subscript's
 close (`${a[1][' … ']}`, and after a string, `${a[1]"$b"[…]}`, which bash
 3.2 subscripts); the `[` straight after a bare parameter, `$a[…]` or
-`$$[…]`, or after one of zsh's prefixed forms, `$=a[…]`, `$#a[…]`,
-`$+a[…]`, `$~a[…]`, `$^a[…]`, or across a line continuation, which zsh
-subscripts and bash reads as a pattern's bracket, where in double quotes
+`$$[…]`, or after one of zsh's prefixed forms before a name or a special
+parameter, `$=a[…]`, `$#a[…]`, `$+a[…]`, `$~a[…]`, `$^a[…]`, `$=@[…]`,
+or across a line continuation after the prefix, inside the name or before
+the bracket, which zsh subscripts and bash reads as a pattern's bracket, where in double quotes
 a double quote in it is refused when a `]` follows, since zsh reads it as
 opening a string and bash as closing one, while an escaped one
 (`"$json[\"k\"]"`) reads on; the `[` an assignment word opens with,
 `a[' … ']=1`, which both shells read as arithmetic, and which bash 5.3
 reads on through blanks, semicolons, pipes, ampersands and newlines; and
 the `[` an element of an array assignment opens with, `a=([' … ']=1)`,
-whose key bash evaluates once more. A `[` elsewhere in a `${…}`
+`a=( { [' … ']=1 )` included, whose key bash evaluates once more. A `[` elsewhere in a `${…}`
 (`${x:-['a']}`) is no subscript, except where no plain name opens it (a
 nested `${…}`, `@`, `*`), where zsh reads a subscript wherever their text
 ends, so every `[` in it counts, and every colon not followed by `-`, `=`,
 `?` or `+` opens an offset. zsh's flags are passed over, delimited
 arguments included (`${(ps:\t:)x}`), and only where their end cannot be
-placed does every `[` and colon after them count. A colon followed by a
+placed does every `[` and colon after them count; the `e` flag, which
+expands the word again, and a first argument of the `l`, `r` or `I` flag
+holding more than word characters, spaces and inert punctuation, which zsh
+evaluates as arithmetic, are refused (`${(l:10::0:)n}` reads on). A colon followed by a
 letter or `#` opens zsh's modifier or filter and bash's offset, where a
 backslash before inert punctuation or a word character reads on
-(`${PWD:gs/\//_/}`). bash 5.3's command substitution in braces, `${ …; }`
+(`${PWD:gs/\//_/}`). A process substitution in a `${…}`'s word or
+subscript, `${b:-<(…)}`, is read as the command bash runs. A bare `{` in a
+`${…}` (`${x:-{}`) is nesting to zsh outside double quotes and a character
+to bash, and to zsh in double quotes, which close the expansion at the
+first `}`, so where the two closes are apart by more than closing braces
+the line is refused; `"${JSON:-{}}"` reads on. bash 5.3's command substitution in braces, `${ …; }`
 or `${| …; }`, is read as the command it runs. Square-bracket arithmetic, `$[…]`,
 which both shells deprecate and the reading does not read; the process id
 before a paren, `$$(`, which a shell finding a word's end reads as a
