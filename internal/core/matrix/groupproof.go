@@ -7,7 +7,10 @@ package matrix
 // leader is the process that started when the record says: a recorded number
 // now held by another program is neither the run's nor ended, and where the
 // table that would tell cannot be read, or a record cannot, the group is named
-// and the resume refused. Nothing is ever signalled here: a group that lives is
+// and the resume refused. A leader is told by its start on the boot clock where
+// the record and the table both have one, which no setting of the wall clock
+// moves; where only the wall clock tells, a miss on a number that still leads a
+// group of its own is refused by name, never taken for another program's. Nothing is ever signalled here: a group that lives is
 // the person's to end, and a number another program holds is none of abcd's.
 
 import (
@@ -50,6 +53,8 @@ type processTable struct {
 	procs []machineload.Proc
 	at    time.Time
 	took  time.Duration
+	// bootID names the boot the table was read in, "" where the reader has none.
+	bootID string
 }
 
 // readProcessTable reads the table; a var so a test can hold it.
@@ -59,7 +64,7 @@ var readProcessTable = func(ctx context.Context) (processTable, error) {
 	if err == nil && !snap.HasProcs {
 		err = errors.New("this system's process table is not read")
 	}
-	return processTable{procs: snap.Procs, at: at, took: time.Since(at)}, err
+	return processTable{procs: snap.Procs, at: at, took: time.Since(at), bootID: snap.BootID}, err
 }
 
 // openGroup is a group record with no end.
@@ -138,6 +143,10 @@ type liveness struct {
 // program's, and the group, whose id it could not have been given, is gone.
 func judgeGroup(t processTable, g openGroup) liveness {
 	out := liveness{g: g}
+	if g.BootID != "" && t.bootID != "" && g.BootID != t.bootID {
+		out.why = "the machine has started again since the group began, which ended it"
+		return out
+	}
 	var leader *machineload.Proc
 	members := 0
 	for i := range t.procs {
@@ -149,12 +158,30 @@ func judgeGroup(t processTable, g openGroup) liveness {
 		}
 	}
 	switch {
+	case leader != nil && g.StartTicks > 0 && g.BootID != "" && g.BootID == t.bootID && leader.StartTicks > 0:
+		// Both are readings of the boot clock, which no setting of the wall clock
+		// moves: the leader is the group's where its start is the one recorded.
+		if leader.StartTicks != g.StartTicks {
+			out.why = fmt.Sprintf("process %d is another program's, started at another time than the group's leader", g.Leader)
+			return out
+		}
+		out.alive = true
+		out.why = fmt.Sprintf("its leader, process %d (%s), is running", g.Leader, termsafe.SanitizeLine(leader.Name))
 	case leader != nil:
 		// The table's start is its read's moment less the process's age, early
 		// by up to the read's length and by the whole second an age is given in.
 		start := t.at.Add(-leader.Age)
 		slack := time.Duration(machineload.StartTolerance)*time.Second + min(max(t.took, 0), 30*time.Second)
 		if start.Before(g.StartedAt.Add(-slack)) || start.After(g.StartedAt.Add(startLate+slack)) {
+			if leader.PGID == leader.PID {
+				// Only the wall clock tells it, and a wall clock that was set since
+				// the record makes the run's own leader look like this: one that
+				// still leads a group cannot be told from the run's own.
+				out.unknown = true
+				out.why = fmt.Sprintf("process %d leads a group of its own and started at another time than the record says, which cannot be told from the run's own leader "+
+					"after a change of the clock, so it is not taken for another program's", g.Leader)
+				return out
+			}
 			out.why = fmt.Sprintf("process %d is another program's, started at another time than the group's leader", g.Leader)
 			return out
 		}

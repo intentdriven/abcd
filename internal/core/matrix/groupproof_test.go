@@ -52,8 +52,16 @@ func (f files) group(run, what, name, stage string, g groupRecord) {
 // fixedTable holds the process table for the duration of a test.
 func fixedTable(t *testing.T, at time.Time, procs ...machineload.Proc) {
 	t.Helper()
+	fixedTableOfBoot(t, at, "", procs...)
+}
+
+// fixedTableOfBoot is fixedTable read in the boot boot.
+func fixedTableOfBoot(t *testing.T, at time.Time, boot string, procs ...machineload.Proc) {
+	t.Helper()
 	was, wasGrace, wasPoll := readProcessTable, groupGrace, groupPoll
-	readProcessTable = func(context.Context) (processTable, error) { return processTable{procs: procs, at: at}, nil }
+	readProcessTable = func(context.Context) (processTable, error) {
+		return processTable{procs: procs, at: at, bootID: boot}, nil
+	}
 	groupGrace, groupPoll = 150*time.Millisecond, 20*time.Millisecond
 	t.Cleanup(func() { readProcessTable, groupGrace, groupPoll = was, wasGrace, wasPoll })
 }
@@ -74,11 +82,11 @@ func TestAGroupIsTheRunsOnlyWhereItsLeaderStartedWhenRecorded(t *testing.T) {
 		live  bool
 	}{
 		"the leader there, as recorded":          {[]machineload.Proc{{PID: 4242, PGID: 4242, Age: time.Minute, Name: "opencode"}}, true},
-		"a number another program holds":         {[]machineload.Proc{{PID: 4242, PGID: 4242, Age: 3 * time.Hour, Name: "other"}}, false},
-		"a number started after the group":       {[]machineload.Proc{{PID: 4242, PGID: 4242, Age: time.Second, Name: "other"}}, false},
+		"a number another program holds":         {[]machineload.Proc{{PID: 4242, PGID: 100, Age: 3 * time.Hour, Name: "other"}}, false},
+		"a number started after the group":       {[]machineload.Proc{{PID: 4242, PGID: 100, Age: time.Second, Name: "other"}}, false},
 		"the leader gone, a member there":        {[]machineload.Proc{{PID: 4300, PGID: 4242, Age: time.Minute, Name: "sleep"}}, true},
 		"neither the leader nor a member":        {[]machineload.Proc{{PID: 1, PGID: 1, Age: time.Hour, Name: "init"}}, false},
-		"another program's group of that number": {[]machineload.Proc{{PID: 4242, PGID: 4242, Age: 3 * time.Hour, Name: "other"}, {PID: 4300, PGID: 4242, Age: time.Minute, Name: "sleep"}}, false},
+		"another program's group of that number": {[]machineload.Proc{{PID: 4242, PGID: 100, Age: 3 * time.Hour, Name: "other"}, {PID: 4300, PGID: 4242, Age: time.Minute, Name: "sleep"}}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixedTable(t, now, c.procs...)
@@ -151,12 +159,14 @@ func TestARealGroupIsRefusedWhileItLivesAndNeverSignalled(t *testing.T) {
 		t.Error("the proof ended the group")
 	}
 
-	// The same number, recorded as started an hour before the process: the
-	// process is another program's, and left alone.
+	// The same number, recorded as started an hour before the process, where only
+	// the wall clock can tell: the process leads a group of its own, so it cannot
+	// be told from the run's own after a clock step, and is refused by name and
+	// left alone.
 	other := files{}
 	other.group("mx-1", "copy t/c/1", "aaaa", groupBegan, began(pid, started.Add(-time.Hour)))
-	if err := proveGroupsGone(context.Background(), other, "mx-1"); err != nil {
-		t.Errorf("a number held by another program was taken for the run's: %v", err)
+	if err := proveGroupsGone(context.Background(), other, "mx-1"); !errors.Is(err, ErrGroupsLive) || !strings.Contains(err.Error(), "process ") {
+		t.Errorf("a number that leads its own group and misses the wall clock was not refused by name: %v", err)
 	}
 	if !alive(pid) {
 		t.Error("the process another program holds was ended")
@@ -211,5 +221,83 @@ func TestMadeAgainRecordNamesAreTold(t *testing.T) {
 	}
 	if got := latestAgain([]string{"1.json", "1.again1.json", "1.again3.json", "2.again7.json"}, ".json", 1); got != 3 {
 		t.Errorf("the latest of repeat 1 is %d, want 3", got)
+	}
+}
+
+// Where the platform records a leader's start on the boot clock, that is what is
+// compared, whatever the wall clock did since the record: the run's own leader is
+// still alive after the wall clock stepped by minutes, a number another program
+// holds is gone however near the wall-clock time looks, and a reboot ends every
+// group.
+func TestAGroupIsJudgedByTheBootClockWhereTheRecordHasOne(t *testing.T) {
+	now := time.Now()
+	const boot = "boot-a"
+	rec := func(ticks int64, bootID string) groupRecord {
+		g := began(4242, now.Add(-time.Minute))
+		g.StartTicks, g.BootID = ticks, bootID
+		return g
+	}
+	for name, c := range map[string]struct {
+		g     groupRecord
+		table string
+		proc  machineload.Proc
+		live  bool
+	}{
+		"the same start, the wall clock stepped an hour": {rec(1000, boot), boot, machineload.Proc{PID: 4242, PGID: 4242, Age: 3 * time.Hour, StartTicks: 1000, Name: "opencode"}, true},
+		"another start, the wall clock agreeing":         {rec(1000, boot), boot, machineload.Proc{PID: 4242, PGID: 4242, Age: time.Minute, StartTicks: 2000, Name: "other"}, false},
+		"another boot":                                   {rec(1000, boot), "boot-b", machineload.Proc{PID: 4242, PGID: 4242, Age: time.Minute, StartTicks: 1000, Name: "other"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := files{}
+			f.group("mx-1", "copy t/c/1", "aaaa", groupBegan, c.g)
+			fixedTableOfBoot(t, now, c.table, c.proc)
+			err := proveGroupsGone(context.Background(), f, "mx-1")
+			switch {
+			case c.live && !errors.Is(err, ErrGroupsLive):
+				t.Errorf("a group that lives was proved gone: %v", err)
+			case !c.live && err != nil:
+				t.Errorf("a group that is gone was refused: %v", err)
+			}
+		})
+	}
+}
+
+// Where only the wall-clock comparison exists and it misses, a number that still
+// leads its own group cannot be told from the run's own after a clock step, so
+// it is refused by name; one that leads none is another program's, and the group
+// is gone.
+func TestAWallClockMissOnAProcessThatLeadsItsOwnGroupIsRefusedByName(t *testing.T) {
+	now := time.Now()
+	f := files{}
+	f.group("mx-1", "copy t/c/1", "aaaa", groupBegan, began(4242, now.Add(-time.Minute)))
+	fixedTable(t, now, machineload.Proc{PID: 4242, PGID: 4242, Age: 3 * time.Hour, Name: "other"})
+	if err := proveGroupsGone(context.Background(), f, "mx-1"); !errors.Is(err, ErrGroupsLive) || !strings.Contains(err.Error(), "4242") || !strings.Contains(err.Error(), "cannot be told") {
+		t.Errorf("a miss on a process that leads its own group ended with %v; want a refusal naming it", err)
+	}
+	fixedTable(t, now, machineload.Proc{PID: 4242, PGID: 100, Age: 3 * time.Hour, Name: "other"})
+	if err := proveGroupsGone(context.Background(), f, "mx-1"); err != nil {
+		t.Errorf("a miss on a process that leads no group was refused: %v", err)
+	}
+}
+
+// A group is recorded with its leader's start on the boot clock where the
+// platform reads one.
+func TestAGroupIsRecordedWithItsLeadersBootClockStart(t *testing.T) {
+	was := leaderBootStart
+	t.Cleanup(func() { leaderBootStart = was })
+	leaderBootStart = func(_ context.Context, pid int) (int64, string) {
+		if pid != 4242 {
+			t.Errorf("the start of process %d was read", pid)
+		}
+		return 777, "boot-a"
+	}
+	at := time.Now().UTC()
+	g := newGroupRecord(context.Background(), "mx-1", 4242, at)
+	if g.StartTicks != 777 || g.BootID != "boot-a" || g.Leader != 4242 || g.Run != "mx-1" || !g.StartedAt.Equal(at) {
+		t.Errorf("the record is %+v; want the leader's boot-clock start in it", g)
+	}
+	leaderBootStart = func(context.Context, int) (int64, string) { return 0, "" }
+	if g := newGroupRecord(context.Background(), "mx-1", 4242, at); g.StartTicks != 0 || g.BootID != "" {
+		t.Errorf("a platform with no boot clock start recorded %+v", g)
 	}
 }
