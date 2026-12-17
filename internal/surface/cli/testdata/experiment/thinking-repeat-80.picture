@@ -1,0 +1,19 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Repeat
+  «grey»├─ Earlier    14 Dec
+  «grey»├─ Reviewer   claude-opus-5-5          (as before)
+  «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   «blue»…
+  «grey»├─ Tries      1 each
+  «grey»├─ Time       60 min each
+  «grey»└─ Start      ·
+
+  «bold»How much should each model «bold yellow»think«bold»?
+
+  «yellow»› claude-opus-5-5 (reviewer)   ‹ max ›
+    vendor/model (builder)       high
+    vendor/other (builder)       medium
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»←→ «grey»level   «bold»ENTER «grey»done

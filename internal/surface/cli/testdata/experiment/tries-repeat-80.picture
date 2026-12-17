@@ -1,0 +1,18 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Repeat
+  «grey»├─ Earlier    14 Dec
+  «grey»├─ Reviewer   claude-opus-5-5          (as before)
+  «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   set per model
+  «grey»├─ Tries      «blue»3 each
+  «grey»├─ Time       90 min each
+  «grey»└─ Start      ·
+
+  «bold»How many times should each builder try each task?
+    1 try     «grey»quickest; one result per builder
+  «yellow»› 3 tries   «grey»shows whether a builder's result holds up
+    5 tries   «grey»the firmest comparison, and the longest
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

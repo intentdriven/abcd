@@ -211,6 +211,8 @@ func TestEveryExperimentScreenIsDrawnNarrowAndPlain(t *testing.T) {
 			s.presses(typeEnter)
 			screen("builders", twoPriced...)
 			s.presses(typeEnter)
+			screen("thinking")
+			s.presses(typeEnter)
 			screen("tries")
 			s.presses(typeUp, typeEnter)
 			screen("time")

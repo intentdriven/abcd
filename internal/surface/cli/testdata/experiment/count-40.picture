@@ -1,0 +1,18 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Random
+  «grey»├─ Sizes      Small, Medium
+  «grey»├─ How many   «blue»…
+  «grey»├─ Reviewer   ·
+  «grey»├─ Builders   ·
+  «grey»├─ Thinking   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»How many should it pick?
+    1   «grey»1 item, picked at random
+  «yellow»› 2   «grey»2 items, picked at random
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

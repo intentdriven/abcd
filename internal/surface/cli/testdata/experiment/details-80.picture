@@ -1,0 +1,31 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Repeat
+  «grey»├─ Earlier    «blue»…
+  «grey»├─ Reviewer   ·
+  «grey»├─ Builders   ·
+  «grey»├─ Thinking   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»14 Dec, 60 min
+  «grey»├─ Run        «plain»mx-261216120000-0000   «grey»14 Dec 15:06
+  «grey»├─ Work       «plain»The handover store     «grey»itd-2612130913387452
+  «grey»├─ Builders   «plain»vendor/model
+  «grey»│             «plain»vendor/other
+  «grey»├─ Reviewer   «plain»claude-opus-5-5
+  «grey»├─ Tries      «plain»1 try each             «grey»up to 60 min
+  «grey»├─ Results    «plain»vendor/model           «green»1/1   «grey»(median 1 min)
+  «grey»│             «plain»vendor/other           «green»1/1   «grey»(median 1 min)
+  «grey»└─ Metrics    «plain»GPU use                99%
+                GPU memory             61 GB
+                model server memory    «grey»not recorded
+                lowest free memory     45%
+                swap                   0 GB
+                CPU load               «grey»not recorded
+                tokens per second      «grey»not recorded
+                power draw             «grey»not recorded
+
+  «bold»ESC «grey»back

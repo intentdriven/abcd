@@ -7,12 +7,14 @@
   «grey»├─ Builders   2 builders
   «grey»├─ Local      one at a time
   «grey»├─ Metrics    6 of 8
+  «grey»├─ Thinking   set per model
   «grey»├─ Tries      1 each
   «grey»├─ Time       60 min each
   «grey»└─ Start      «blue»…
 
   «bold»Start the experiment?
   «grey»├─ Tries     «plain»2
+  «grey»├─ Thinking  «plain»reviewer high, builders off
   «grey»├─ Time      «plain»~2 h «grey»(at most, before the reviews)
   «grey»├─ Cost      «plain»~$0.30 «grey»(estimated)
   «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)

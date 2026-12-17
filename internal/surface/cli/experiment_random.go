@@ -7,6 +7,7 @@ package cli
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/experiment"
@@ -109,8 +110,7 @@ type drawing struct {
 // draws again; going back and forward with them as they were does not.
 func (x *experimentScreens) draw(build experiment.Build) ([]experiment.Item, error) {
 	sizes := x.answer[expSizes].chosen
-	count := 0
-	fmt.Sscan(x.first(expCount), &count)
+	count, _ := strconv.Atoi(x.first(expCount))
 	from := fmt.Sprintf("%s|%s|%d|%s", build, strings.Join(sizes, ","), count, x.commit)
 	if x.drawn.from == from && x.drawn.items != nil {
 		return x.drawn.items, nil

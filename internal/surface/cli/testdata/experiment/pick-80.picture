@@ -4,11 +4,14 @@
   «grey»├─ Pick       «blue»…
   «grey»├─ Reviewer   ·
   «grey»├─ Builders   ·
+  «grey»├─ Thinking   ·
   «grey»├─ Tries      ·
   «grey»├─ Time       ·
   «grey»└─ Start      ·
 
   «bold»Which intents to build?
-  «yellow»› Manual   «grey»select the ones to build
+  «yellow»› Random   «grey»you choose the sizes and how many
+    «grey»Repeat   no earlier experiment is recorded in this repository's labs
+    Manual   «grey»select the ones to build
 
   «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

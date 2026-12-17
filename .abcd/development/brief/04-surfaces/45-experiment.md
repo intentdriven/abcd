@@ -67,12 +67,27 @@ Past those it asks the person, at that terminal.
 
 Each question is one screen, under a tree of the steps with the answers so far:
 what to build, how to choose it, which work, which model reviews every try, which
-models build it, how many times each, and how long a try may run. The commit
+models build it, how much each model thinks, how many times each, and how long a try
+may run. The commit
 checked out when the command was typed is the one the work is read at and every try
 starts from. Work that is not ready is not listed. Work the lab cannot take, and a
 model that cannot have the part asked about, is drawn grey with the reason the lab
 would give, and cannot be chosen.
-Work is chosen by hand.
+Work is chosen in one of three ways. By hand: the person ticks it. At random: the
+person ticks the sizes to draw from (a size with nothing ready cannot be ticked) and how
+many, and the work drawn is shown as the work of the plan. Or by repeating an earlier
+experiment of this repository: the list shows each by its date and limit, d opens its
+details (what it ran, each builder's results and the peaks of what was recorded of the
+machine, or that none was), and the one chosen supplies the work, the reviewer, the
+builders, the tries, the limit and the thinking levels as answers the person can still
+change. A model of the earlier run that is no longer available is named in red where its
+step is asked, and a run that cannot be repeated is grey with the reason. A lab or run
+that cannot be read is left out with a note and never stops the command.
+
+The Thinking step has a row for each model that runs, the reviewer first. Left and right
+change a row's level among those its route takes, a model with no such control says so and
+is passed over, and the levels start at high for the reviewer and medium for a builder (on
+for a model with a switch alone).
 
 The reviewer is exactly one model, and the question opens on the usual one where it
 can review. Where no model can, every row is grey with its reason, the question
