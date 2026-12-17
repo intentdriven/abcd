@@ -190,17 +190,19 @@ Before a copy is made, every process group the run recorded is proved gone, by i
 leader's process id and the time that leader started, on the boot clock where the
 platform records one and on the wall clock where it does not. A group is the run's only
 where the two match: an id another program now holds is neither ended nor taken for the
-run's, and where that cannot be told (an unreadable process table or record, or, by the
-wall clock alone, a number that still leads a group of its own and started at another
-time than the record says) the resume is refused by name. Nothing is ever signalled. A
+run's, and where that cannot be told (an unreadable process table or record, or, where ages come from the boot
+clock (Linux), a number that still leads a group of its own and started at another
+time than the record says; on macOS such a miss means another program holds the
+number, and a group is recorded with the boot session, so a reboot ends it) the resume is refused by name. Nothing is ever signalled. A
 refusal after the `y` reads nothing, packs nothing and writes nothing: a group that
 lives is named, exit 2, and a run held by another resume or launch is exit 3. A try
 that finished is kept and never made again, and so is a try whose model finished and
 was paid for and whose check did not reach an outcome: it is scored under the run's
 lock the way a copy is handed back where that can run unattended, and a run counts as
 unfinished while any such copy is unscored, so the resume is the way to score it (the
-by-hand hand-back refuses a lab an experiment minted). Where it cannot be scored
-unattended its clone is kept, the try is counted as present and unscored, and it is
+by-hand hand-back refuses a lab an experiment minted). Where no resume can score it
+unattended its clone is kept, the try is counted as present and unscored, it does not
+hold the run unfinished, and it is
 named on the plan, the end screen and the refusal of a finished run. A try that was cut
 short is made again in a fresh copy of its own and marked as made again in its record,
 and what it spent before still counts against the cap; a clone a killed abcd left for

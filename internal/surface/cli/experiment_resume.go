@@ -196,11 +196,16 @@ func newExperimentResumeCommand() *cobra.Command {
 			"refused by name before the y. Every process group the run recorded is proved\n" +
 			"gone, by its leader and the time that leader started (on the boot clock where\n" +
 			"the platform records one), before a copy is made; one that lives, or a number\n" +
-			"that leads a group of its own and cannot be told from the run's, is named,\n" +
-			"exit 2, and nothing is made, read or packed. A try that finished is kept as it\n" +
+			"that cannot be told from the run's, is named, exit 2, and nothing is made,\n" +
+			"read or packed. Where ages come from the boot clock (Linux), a number that\n" +
+			"leads a group of its own and misses the wall-clock time is refused too; on\n" +
+			"macOS such a miss means another program holds the number, and a group is\n" +
+			"recorded with the boot session, so a reboot ends it. A try that finished is kept as it\n" +
 			"is and never made again, and so is one whose model finished and whose check did\n" +
 			"not reach an outcome: it is scored where that can run unattended, and otherwise\n" +
-			"kept unscored with its copy, and named with the command that scores it by hand.\n" +
+			"kept unscored with its copy, counted as present and unscored, never made\n" +
+			"again, and named on the plan, the end screen and the refusal of a finished\n" +
+			"run; it does not hold the run unfinished.\n" +
 			"A try that was cut short is made again in a fresh copy, and marked as made\n" +
 			"again, and what it already spent still counts against the cap. A run is resumed\n" +
 			"by one command at a time: a second, or one beside a running launch, is refused,\n" +
@@ -290,8 +295,8 @@ func (x *experimentScreens) resume(run string) error {
 		unscored: func(res matrix.LaunchResult) []string {
 			var out []string
 			for _, k := range res.Unscored {
-				out = append(out, fmt.Sprintf("a try's copy is kept unscored (%s): its runner finished and its check did not reach an outcome, and it is not made again; %s scores it again where abcd can",
-					k, matrix.ScoreCommand(r.Run)))
+				out = append(out, fmt.Sprintf("a try's copy is kept unscored (%s): its runner finished and its check did not reach an outcome, and it is not made again, and no resume can score it, so it is kept as it is",
+					k))
 			}
 			return out
 		}})

@@ -2808,11 +2808,16 @@ cap cannot cover one copy of any metered model that still has work left, it is
 refused by name before the y. Every process group the run recorded is proved
 gone, by its leader and the time that leader started (on the boot clock where
 the platform records one), before a copy is made; one that lives, or a number
-that leads a group of its own and cannot be told from the run's, is named,
-exit 2, and nothing is made, read or packed. A try that finished is kept as it
+that cannot be told from the run's, is named, exit 2, and nothing is made,
+read or packed. Where ages come from the boot clock (Linux), a number that
+leads a group of its own and misses the wall-clock time is refused too; on
+macOS such a miss means another program holds the number, and a group is
+recorded with the boot session, so a reboot ends it. A try that finished is kept as it
 is and never made again, and so is one whose model finished and whose check did
 not reach an outcome: it is scored where that can run unattended, and otherwise
-kept unscored with its copy, and named with the command that scores it by hand.
+kept unscored with its copy, counted as present and unscored, never made
+again, and named on the plan, the end screen and the refusal of a finished
+run; it does not hold the run unfinished.
 A try that was cut short is made again in a fresh copy, and marked as made
 again, and what it already spent still counts against the cap. A run is resumed
 by one command at a time: a second, or one beside a running launch, is refused,

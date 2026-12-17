@@ -62,16 +62,18 @@ metered model that still has work left, it is refused by name before the `y`. Be
 a copy is made, every process group the run recorded is proved gone by its leader
 and the time that leader started (on the boot clock where the platform records one);
 one that lives is named, exit 2, and nothing is made, and a recorded number another
-program holds is neither ended nor taken for the run's. A number that still leads a
-group of its own and misses the wall-clock time is refused by name, never taken for
-another program's. A refusal after the `y` reads, packs and writes nothing. A try that
+program holds is neither ended nor taken for the run's. Where process ages come from
+the boot clock (Linux), a number that still leads a group of its own and misses the
+wall-clock time is refused by name, never taken for another program's; on macOS such
+a miss means another program holds the number, and a group is recorded with the boot
+session, so a reboot ends it. A refusal after the `y` reads, packs and writes nothing. A try that
 finished is kept as it is. A try whose model finished and was paid for and whose
 check did not reach an outcome is never made again: the resume scores it where that
 can run unattended, and a run with such a copy still unscored is unfinished, so
 `abcd experiment resume <run>` is how it is scored (the by-hand `abcd lab matrix copy`
-refuses a lab an experiment minted). Otherwise it keeps the clone, counts the try as
-present and unscored, and names it on the plan, the end screen and the refusal of a
-finished run. A try that was cut
+refuses a lab an experiment minted). Otherwise no resume can score it: it keeps the
+clone, counts the try as present and unscored, does not hold the run unfinished, and
+names it on the plan, the end screen and the refusal of a finished run. A try that was cut
 short is made again in a fresh copy and marked as made again, and what it already
 spent still counts against the cap.
 A second resume, or one beside a running launch, is refused with exit 3. It ends on
