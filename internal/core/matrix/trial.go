@@ -325,9 +325,6 @@ func (t TrialRecord) validate() error {
 	if err := line("refused_path", t.RefusedPath, maxReasonBytes); err != nil {
 		return fmt.Errorf("the trial %s: %w", t.Key, err)
 	}
-	if t.RefusedPath != "" && t.Status != StatusFailed {
-		return fmt.Errorf("the trial %s names a refused path and is %s, not failed", t.Key, t.Status)
-	}
 	if err := line("reason", t.Reason, maxReasonBytes); err != nil {
 		return fmt.Errorf("the trial %s: %w", t.Key, err)
 	}

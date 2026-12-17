@@ -30,6 +30,7 @@
       },
       "status": "failed",
       "reason": "hidden tests failed",
+      "refused_path": "/work/hand/notes.json",
       "score": {
         "passed": 7,
         "total": 9,
