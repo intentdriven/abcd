@@ -67,10 +67,10 @@ Beside the path, every runner a role can be handed to meets the fail-closed guar
 ## What's Out of Scope
 
 - **Step 7, the budget.** itd-2611011230226453 under adr-2611011231015519, with the cap raise of itd-2611012123486967. The spend metrics draft itd-2612100702043707 follows it and reads spend first. Together they unlock key routes in a drive. <!-- record-lint: forward-looking -->
-- **Step 8, Antigravity, Vertex and Codex, in that order.** Antigravity is itd-2612081252093459 (spc-2612081330318399). Vertex is itd-2612081243126597 (spc-2612081304326083, steps 3 to 6 open). Codex has no record yet; it is owed as a new intent modelled on the Antigravity one, probes first. DeepSeek has no record either: today it is reachable only as an OpenAI-compatible provider block, for single-answer steps, and whether it needs a harness is decided after a state-of-the-art check.
+- **Step 8, Antigravity, Vertex and Codex, in that order.** Antigravity is itd-2612081252093459 (spc-2612081330318399). Vertex is itd-2612081243126597 (spc-2612081304326083, steps 3 to 6 open). Codex is the draft itd-2612090324132384, revised on 2026-12-16 to a reviewer on a ChatGPT sign-in first, modelled on the Antigravity one, probes first; the person placed it right after the Vertex work (dcn-2612161407004227). DeepSeek has no record either: today it is reachable only as an OpenAI-compatible provider block, for single-answer steps, and whether it needs a harness is decided after a state-of-the-art check.
 - **Step 9, an API builder, last.** The draft itd-2612100707088457. It needs adr-2612100728177286 and the budget first. File-reading reviewers on an API route are the draft itd-2609301918174237. (Amended on 2026-12-13 by dcn-2612131637296665: the person moved the harness-less loop of itd-2612100707088457 to second in the build order, for the builder and the reviewers, so a reviewer on an API route follows that loop's opt-in, and itd-2609301918174237 stays the design for a file bundle sent in a single call; inside a drive a route that spends money still waits on the budget.) <!-- record-lint: forward-looking -->
 - A vendor or family diversity option for reviewers (`review.independence`). The survey proposed it; the person's build order does not include it.
-- A stance principle that roles name a need, never a vendor. The survey proposed it; it is held for the person.
+- A stance principle that roles name a need, never a vendor: prn-roles-name-a-need-not-a-vendor (`.abcd/development/principles/roles-name-a-need-not-a-vendor.md`), confirmed on 2026-12-16 (dcn-2612161240062877).
 
 ## Open Questions
 
@@ -86,7 +86,7 @@ Beside the path, every runner a role can be handed to meets the fail-closed guar
 | Only the person's own layer may make a route spend money; a repository names routes and classes but never enables a spending route | trust rule | adr-2612100728170293 and brief invariant 33 |
 | Every runner abcd starts meets a fail-closed guard, or gets no write access to a lane | trust rule | adr-2612100728177286, extending adr-2612081326465073 |
 | The budget, the cap raise and spend metrics | capability | itd-2611011230226453, itd-2611012123486967, and the draft itd-2612100702043707 <!-- record-lint: forward-looking --> |
-| Gemini through Antigravity; Gemini on Vertex; Codex | capability | itd-2612081252093459; itd-2612081243126597; none yet |
+| Gemini through Antigravity; Gemini on Vertex; Codex | capability | itd-2612081252093459; itd-2612081243126597; the draft itd-2612090324132384 <!-- record-lint: forward-looking --> |
 | A builder on an API-only model | capability | the draft itd-2612100707088457 <!-- record-lint: forward-looking --> |
 | One resolver section for roles, routes, classes and contexts | plumbing | the brief's configuration chapter, at planning |
 
