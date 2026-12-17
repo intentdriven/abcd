@@ -295,8 +295,9 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 	repoRoot := root
 	rework, err := intent.KeptCitationsOf(repoRoot, []string{marked.ID})
 	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "%s: the plans citing %s could not be read (%s); `abcd intent ready <itd-N>` names what each owes\n",
-			verb, marked.ID, termsafe.Sanitize(scrubPaths(err)))
+		errw := cmd.ErrOrStderr()
+		fmt.Fprintf(errw, "%s: the plans citing %s could not be read (%s); `abcd intent ready <itd-N>` names what each owes\n",
+			verb, marked.ID, wholeField(summaryFrame(errw, false), scrubPaths(err)))
 	}
 	if rework == nil {
 		rework = []intent.KeptCitation{}
