@@ -1169,7 +1169,11 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 	// `?` kin starts, straight after the operator that follows the name or
 	// its subscript (`${a[2]:-…}`), or -1 when no such operator follows
 	// them. zsh reads `=(…)` there as a process substitution (`${b:-=(…)}`,
-	// `${x:==(…)}`). Where no plain name opens the expansion (`${@:-=(…)}`, everyBracket),
+	// `${x:==(…)}`), and a `(` there as a pattern or as qualifiers on an
+	// empty pattern, which match no file, so nothing they hold runs, where
+	// the `${` opens a word of its own (wordOpens); glued to text before it
+	// (`/dev/null${x:-(e:…:)}`) the qualifiers apply to that text and run.
+	// Where no plain name opens the expansion (`${@:-=(…)}`, everyBracket),
 	// the word's start is not placed, and a `=(` anywhere in it is refused.
 	wordAfter := func(p int) int {
 		if runs || p < 0 {
@@ -1184,6 +1188,7 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 		return -1
 	}
 	wordAt := wordAfter(next)
+	wordOpens := i == 0 || strings.IndexByte(" \t\n;&|", text[i-1]) >= 0
 	// afterSubst is the byte just past the last substitution passed over
 	// whole inside a `$(…)`: a `#` there continues the word, as in
 	// `$(date)#x`, and opens no comment.
@@ -1250,7 +1255,7 @@ func (t *heldText) readSubst(i int, q heldQuoting) heldSubstRead {
 			}
 			r.spend(k)
 			j += k - 1
-		case !runs && !literalApostrophe && c == '(' && j >= from && j > i+2 && subscript == 0 && !offset && heldQualifierRuns(r, text, j):
+		case !runs && !literalApostrophe && c == '(' && j >= from && j > i+2 && subscript == 0 && !offset && !(j == wordAt && wordOpens) && heldQualifierRuns(r, text, j):
 			// An unquoted word's glob qualifiers (heldQualifierRuns):
 			// zsh globs a default's text (`${x:-*(e:'…':)}`).
 			s.unsure = true
@@ -2035,15 +2040,26 @@ func heldTildeParam(text string, k int) bool {
 // all (`*(e:'…':)`, `*(.e:'…':)`, `*(#qe:'…':)`), its delimiter any
 // character, and `+` runs the command or function named after it
 // (`/dev/null(+cmd)`, `(o+cmd)`). A word's parenthesis holding neither
-// (`*(.om[1,3])`, `*(Lk+10)`) reads on. Each byte looked at draws on r's
-// budget.
+// (`*(.om[1,3])`, `*(Lk+10)`) reads on, and so do two that zsh never reads
+// as qualifiers: one no `)` closes anywhere after it (`${x//(/}`), and one
+// holding an unquoted `|` and no quote, backslash, backtick, `$`, `(` or
+// `#`, which zsh reads as a pattern's alternatives (`*.@(jpeg|png)`,
+// probed on 17 Dec), unlike `(#q…)`, which stays qualifiers whatever it
+// holds. Each byte looked at draws on r's budget.
 func heldQualifierRuns(r *heldRead, text string, k int) bool {
 	span := text[k+1:]
-	if e := strings.IndexByte(span, ')'); e >= 0 {
+	e := strings.IndexByte(span, ')')
+	if e >= 0 {
 		span = span[:e]
 	}
 	if !r.spend(len(span)) {
 		return true
+	}
+	if e < 0 {
+		return false
+	}
+	if strings.IndexByte(span, '|') >= 0 && !strings.ContainsAny(span, "'\"`$\\(#") {
+		return false
 	}
 	if strings.IndexByte(span, 'e') >= 0 {
 		return true

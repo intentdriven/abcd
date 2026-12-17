@@ -533,6 +533,11 @@ func TestHostHeldShapes(t *testing.T) {
 		{"a delete after a comment in a substitution in a default", "echo ${x:-$(echo a # )\n rm -rf $D )}", heldDelete},
 		{"a delete after a comment in a substitution in a quoted default", "echo \"${x:-$(echo a # )\n rm -rf $D )}\"", heldDelete},
 		{"a delete after a comment opened after a semicolon in a substitution in a default", "echo ${x:-$(echo a;# )\n rm -rf $D )}", heldDelete},
+		// What still reads as qualifiers beside the forms that now read on
+		// (round 12): a default opening with a paren glued to text before it,
+		// and zsh's reading of bash's negated extended glob.
+		{"a glob qualifier glued after a default opening with a paren", `echo /dev/null${x:-(e:'rm -rf $D':)}`, heldUnreadable},
+		{"zsh's extended glob negation read as qualifiers", `ls !(node_modules)`, heldUnreadable},
 		// A budget spent inside a shell's string is unreadable, not a shell
 		// string (round 5).
 		{"a shell string that spends the budget", "bash -c '" + strings.Repeat("((", 2000) + "true" + strings.Repeat(" )", 4000) + "'", heldUnreadable},
@@ -714,6 +719,11 @@ func TestHostHeldShapes(t *testing.T) {
 		`print -l *(Lk+10)`,
 		// A comment in a substitution.
 		"x=$(git log -1 --format=%h # the last\n)",
+		// bash's extended globs with alternatives, a default in parentheses
+		// and an unclosed paren in a pattern.
+		`ls *.@(jpeg|png)`,
+		`echo ${VERSION:-(none)} ${x:=(unset)}`,
+		`echo ${x//(/} ${y:-e}`,
 	}
 	for _, command := range plain {
 		t.Run("plain "+command, func(t *testing.T) {
