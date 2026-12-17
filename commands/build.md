@@ -261,6 +261,10 @@ pass:
   superseded record naming no successor; the reason names the chain, and a
   settled chain is named in the passing row.
 - `steps` — the spec's `## Steps` reads, and at least one step is not landed.
+- `kept_decisions` — neither the intent nor its open spec cites, as in force,
+  a decision the person's review kept (`abcd decide --reviewed <dcn-id>
+  --keep`): the row names each one and the criteria or sections citing it.
+  The plan is reworked, and every mention left is written `<dcn-id> (kept)`.
 - `peers` — no peer holds the intent: no sibling worktree or local branch holds
   it in another bucket having changed it since its merge-base with this
   checkout, no session other than `--session` holds a live
@@ -459,7 +463,10 @@ other work), and writes nothing:
 - `criteria_provenance` — the record's `origin` and `production_mode` are
   present and in the vocabulary. The row checks that they are stated and
   known, not that they are true.
-- `hold`, `blocked` and `peers` — as above.
+- `hold` and `blocked` — as above.
+- `kept_decisions` — as above, read on the draft alone, since a draft has no
+  spec.
+- `peers` — as above.
 
 These rows show that the record is complete. For a draft an agent wrote end to
 end, its grounds and provenance included, the two reviews below are the only

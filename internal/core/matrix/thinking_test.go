@@ -27,6 +27,7 @@ func thinkingMachine(t *testing.T) *gittest.Repo {
 		t.Setenv(v, "")
 	}
 	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(971, 40))
+	t.Setenv("OPENROUTER_API_KEY", testsecret.Synthetic(972, 40)) // a cell starts only with a key abcd hands it (iss-2612170927133953)
 	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	return r
 }

@@ -4,7 +4,8 @@ package intent
 // (itd-2609211116005482; iss-2609291803334904): the checks `abcd build
 // <itd-N>` and `abcd build next` run past the readiness gate that read only
 // the intent's record, its corpus and its spec — the open questions, the claim
-// sections, the hold, the blockers and the spec's steps. It is the one
+// sections, the hold, the blockers, the spec's steps and the decisions the
+// person's review kept that the plan still cites. It is the one
 // statement of them, so the build (loop.Check) and the status board's "next
 // up" (statusblock.Read) exclude the same intents for the same reasons. The
 // check that reads other checkouts, the peers, stays with the build, and the
@@ -29,6 +30,7 @@ const (
 	StartCheckHold          = "hold"
 	StartCheckBlocked       = "blocked"
 	StartCheckSteps         = "steps"
+	// StartCheckKeptDecisions (keptcite.go) is reported last.
 )
 
 // StartRow is one record-only pre-start check's verdict.
@@ -89,6 +91,13 @@ func StartChecksIn(repoRoot string, corpus Corpus, store spec.Store, r ReadyResu
 	}
 	res.Rows = append(res.Rows, stepsRow)
 	res.Steps = steps
+	// A decision the person's review kept, which the record or its spec still
+	// cites as in force, is owed rework before a run (iss-2612162232239900).
+	kept, err := keptRow(repoRoot, r.IntentID, content, sp.ID, specContent)
+	if err != nil {
+		return res, err
+	}
+	res.Rows = append(res.Rows, kept)
 	return res, nil
 }
 

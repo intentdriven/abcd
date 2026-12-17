@@ -1575,7 +1575,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1610,7 +1610,12 @@ abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act,
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the git author name and the instant.
+No flag answers for the person. The mark records the git author name, the instant and the
+verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
+same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
+have changed stands. An intent or open spec still citing it is named as needing rework, and
+abcd intent ready and the build refuse it until each mention is reworked or written
+`<dcn-id> (kept)`.
 
 **Flags:**
 
@@ -1619,6 +1624,7 @@ No flag answers for the person. The mark records the git author name and the ins
       --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
       --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
       --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
+      --keep[=true|false]   with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
       --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
       --reverse string      the steps that reverse the decision, in one line
       --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
@@ -3216,16 +3222,45 @@ or feeds an interpreter, a here-document holding a backslash that feeds an
 interpreter, whatever its delimiter, a double-quoted $$ followed by a
 brace, and a here-document in a substitution whose delimiter line goes on
 to a close paren. Only a quoted delimiter makes a here-document's body
-data; an unquoted one's body expands and is read too. A command the
-reading cannot finish is refused as unreadable: strings or substitutions
-nested more than two levels deep, text longer than 64 KiB (not read at
-all), text that spends the reading's work budget, or a reading that
-fails. A reading the hook gives up on after its 2 s deadline is refused
-with a reason of its own: the guard could not finish reading the command
-in time; send it again, or split it into plain commands. In both cases an
-attended call keeps the registry's verdict alone. The reason names the
-plain form: write the file with the editor tool and run the steps as
-separate plain commands. An attended session keeps the verdict it had.
+data; an unquoted one's body expands and is read too. A command the reading cannot finish is
+refused as unreadable: strings or substitutions nested more than two
+levels deep, text longer than 64 KiB (not read at all), text that spends
+the reading's work budget, text shells do not all read alike, or a
+reading that fails. Arithmetic, and a subshell opened with two
+parentheses, is read as an allowlist, in an unquoted here-document's
+body too: an apostrophe, a backslash, or a double-quoted span holding
+anything but word characters, spaces, parameters and substitutions is
+refused, and a subscript (in a brace expansion, after a bare parameter,
+opening an assignment word or an array assignment's key) and an offset
+or length in a brace expansion are read the same way, except that a
+quoted key holding only word characters, spaces and inert punctuation
+reads on, and a nested brace expansion holding a quote, a backtick, a
+substitution or a backslash before anything else is refused there, and
+in arithmetic the same but for the substitution; in double quotes a double
+quote in a bare parameter's subscript is refused. So are an apostrophe inside a
+brace expansion within double quotes or arithmetic;
+square-bracket arithmetic, the process id before a paren (in double
+quotes, before a square bracket too), and a line continuation straight
+after a dollar sign, a paren or a dollar and a paren, where the shell
+reads them, at every depth, never in single quotes or behind a
+backslash; and a closing brace in the middle of a command inside a
+brace group. Text between backticks is read one level down with the
+backslash taken off before a dollar sign, a backtick or a backslash,
+and before a double quote when the backticks open directly in a
+double-quoted string; in a brace expansion within double quotes, in a
+double-quoted string inside one, and in a double-quoted span in
+arithmetic, a subscript or an offset, where the shells part on that
+last, an escaped double
+quote is refused. The
+reading refuses the forms named here; it is no proof against every
+line written to fool it, since the guard is a mistake filter, not a
+boundary. A reading the hook gives up on after its 2 s deadline is
+refused with a reason of its own:
+the guard could not finish reading the command in time; send it again,
+or split it into plain commands. In both cases an attended call keeps
+the registry's verdict alone. The reason names the plain form: write the file with the
+editor tool and run the steps as separate plain commands. An attended
+session keeps the verdict it had.
 
 A call through any other tool never reaches the guard: a command a tool from
 another extension runs is neither checked nor warned about. That is the guard's

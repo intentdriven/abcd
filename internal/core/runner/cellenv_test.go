@@ -106,10 +106,9 @@ var cellRoutes = []struct{ name, runner, model, key string }{
 	{"opencode on OpenRouter", OpenCode, "openrouter/vendor/model", "OPENROUTER_API_KEY"},
 	{"opencode on claude's vendor", OpenCode, "anthropic/claude-opus", "ANTHROPIC_API_KEY"},
 	{"opencode on a key kept in a variable", OpenCode, "pointed/m", "WORK_LLM_KEY"},
-	{"opencode on a block that names no key", OpenCode, "open/m", ""},
+	{"opencode on a vendor's own key the store lacks", OpenCode, "openai/m", "OPENAI_API_KEY"},
 	{"opencode on a local server with a key", OpenCode, "home-server/qwen", "HOME_SERVER_API_KEY"},
 	{"opencode on a local server with none", OpenCode, "local/qwen", ""},
-	{"opencode on its own default model", OpenCode, "", ""},
 }
 
 // allKeyVars are the variables any route of cellProviders could be handed its
@@ -229,8 +228,10 @@ func ranWith(t *testing.T, f fakeEnv, runner string) string {
 
 // TestACellsKeyIsItsOwnRoutes: the value a cell is handed is the one its own
 // block names in the store, over whatever the person's shell holds under that
-// name, and where neither holds one, or the block names no key, opencode is
-// started with none.
+// name; where the store holds none it is the shell's own value of a vendor's
+// variable at that vendor's address, and where neither does, or the block
+// names no key, opencode is refused (TestAnOpencodeCellWithNoKeyAbcdHoldsIsRefused),
+// but for a server on this machine.
 func TestACellsKeyIsItsOwnRoutes(t *testing.T) {
 	for _, tc := range []struct{ name, runner, model, env, want, from string }{
 		{"claude's from the store", Claude, "anthropic/claude-opus", "theirs", "ANTHROPIC_API_KEY", "anthropic-main"},
@@ -238,8 +239,6 @@ func TestACellsKeyIsItsOwnRoutes(t *testing.T) {
 		{"one kept in a variable", OpenCode, "pointed/m", "theirs", "WORK_LLM_KEY", "pointed"},
 		{"a local server's from the store", OpenCode, "home-server/qwen", "theirs", "HOME_SERVER_API_KEY", "home-server"},
 		{"a vendor's own the store lacks, from the shell", OpenCode, "openai/m", "theirs", "OPENAI_API_KEY", ""},
-		{"one no block names, held by the shell", OpenCode, "open/m", "theirs", "", ""},
-		{"one neither holds", OpenCode, "unset/m", "", "", ""},
 		{"one a local server does not need", OpenCode, "local/qwen", "theirs", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1027,7 +1026,7 @@ func TestABlockThatNamesNoKeyTakesOnlyItsVendorsOwnFromTheShell(t *testing.T) {
 	for _, tc := range []struct{ provider, variable, host, want string }{
 		{"openrouter", "OPENROUTER_API_KEY", "openrouter.ai", "handed"},
 		{"openrouter", "OPENROUTER_API_KEY", "gateway.example.invalid", "refused"},
-		{"groq", "GROQ_API_KEY", "gateway.example.invalid", "none"},
+		{"groq", "GROQ_API_KEY", "gateway.example.invalid", "refused"},
 	} {
 		t.Run(tc.provider+" at "+tc.host, func(t *testing.T) {
 			f := newFake(t, "names", OpenCode)
@@ -1097,5 +1096,59 @@ func TestAnErrorThatCarriedTheKeyKeepsWhatItIs(t *testing.T) {
 	}
 	if err := k.cleanErr(fmt.Errorf("it ended, under %s: %w", k.value, context.Canceled)); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), k.value) {
 		t.Errorf("an error that wraps no failure lost what it is: %v", err)
+	}
+}
+
+// TestAnOpencodeCellWithNoKeyAbcdHoldsIsRefused: a cell on opencode is started
+// only with a key abcd hands it, since opencode may otherwise use a sign-in of
+// its own, outside every wall abcd keeps (iss-2612170927133953). Each of the
+// three places that once launched it keyless refuses, with the way to store a
+// key, and nothing is started; a server on this machine needs none.
+func TestAnOpencodeCellWithNoKeyAbcdHoldsIsRefused(t *testing.T) {
+	for _, tc := range []struct{ name, model, shell, says string }{
+		{"a model that names no provider block (opencode's own default)", "", "", "abcd ahoy credential"},
+		{"a block whose key neither the store nor the shell holds", "unset/m", "", "abcd ahoy credential unset"},
+		{"a block with no key name, its variable no vendor's", "open/m", "OPEN_API_KEY", "abcd ahoy credential open"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t, "names", OpenCode)
+			for _, n := range allKeyVars {
+				t.Setenv(n, "")
+			}
+			shell := ""
+			if tc.shell != "" {
+				shell = testsecret.Synthetic(971, 40)
+				t.Setenv(tc.shell, shell)
+			}
+			c, keys := cellMachine(t)
+			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, tc.model)
+			keys["shell"] = shell
+			cellRefused(t, f, OpenCode, out, err, keys, tc.says)
+		})
+	}
+}
+
+// TestALocalOpencodeBlockStartsWithNoKey: a block for a server on this machine
+// needs no key, whether it names one the store lacks or none.
+func TestALocalOpencodeBlockStartsWithNoKey(t *testing.T) {
+	for _, model := range []string{"local/qwen", "home-server/qwen"} {
+		t.Run(model, func(t *testing.T) {
+			f := newFake(t, "names", OpenCode)
+			for _, n := range allKeyVars {
+				t.Setenv(n, "")
+			}
+			r := roots(t, cellProviders, "")
+			c, err := Load(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, model)
+			if err != nil || out.Failure != nil {
+				t.Fatalf("the local cell did not run: %v %+v", err, out.Failure)
+			}
+			if got := ranWith(t, f, OpenCode); got != "" {
+				t.Errorf("the local cell held %q, want none", got)
+			}
+		})
 	}
 }

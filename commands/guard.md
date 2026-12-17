@@ -2143,7 +2143,201 @@ those); it reads no command longer than 64 KiB at all; the work that can
 repeat over the same text (each character a scan visits, and each word a
 walk steps, charged its length) draws on a work budget proportional to the
 command's length, and the passes that read each word once more add no more
-than that; and the hook waits on it for 2 seconds at most. The registry's
+than that; and the hook waits on it for 2 seconds at most. Text shells do
+not all read alike is refused as unreadable too, since the reading does not
+choose one shell's answer. Arithmetic, `((…))` or `$((…))`, is read as an
+allowlist, since zsh and bash read it apart: wherever it stands, an
+unquoted here-document's body included, and in a `((` that proves a
+subshell opened with two parentheses, an apostrophe or a backslash in it is
+refused, and so is a double-quoted span holding anything but word
+characters, spaces, parameters and substitutions, while a quoted operand
+reads on (`(( "$n" > 0 ))`, `$(( "${#arr[@]}" - 1 ))`); a `((` that holds a
+double quote and proves a subshell is refused too. An apostrophe in a
+`${…}` within double quotes or arithmetic (`"${X:-it's}"`) is a character to
+zsh and may be a quote to bash; one directly in an unquoted here-document's
+body is not refused, since the body is read character by character and
+nothing in it is passed over. A `}` in the middle of a command inside a
+brace group (`{ echo a } > out.txt`) closes the group in zsh and is a word
+in bash. A subscript, which zsh reads as arithmetic, and the offset and
+length of `${x:offset:length}`, which every shell does, are read as
+arithmetic is, with one widening for keys: a backslash in one is refused,
+and so is a quoted span holding anything but word characters, spaces and
+inert punctuation (`-.,:/+=@%^~!?*#`), beside parameters and substitutions
+in a double-quoted one, so `m['key']=v`, `seen["$d/$f"]=1` and
+`${m["a.b"]}` read on while `${m[' $(…) ']}` is refused; a double-quoted
+key may hold an ampersand too (`m=(["http://x?y=1&z"]=b)`). A `${…}` nested
+in a subscript, an offset or arithmetic, bare or inside a double-quoted
+span there, holding a quote, a backtick, a `$(` or a backslash before
+anything but a word character, a space or that inert punctuation is
+refused, since zsh reads its word by the arithmetic rules
+(`${a[${b:-' … '}]}` runs what the apostrophes enclose), while
+`${m[${k//\//_}]}` reads on, and so does a `$(` in one nested directly in
+arithmetic, `$(( ${start:-$(date +%s)} ))`, which is read as the command
+it runs. A subscript is
+the `[` straight after a `${…}`'s name and each `[` after a subscript's
+close (`${a[1][' … ']}`, and after a string, `${a[1]"$b"[…]}`, which bash
+3.2 subscripts); the `[` straight after a bare parameter, `$a[…]` or
+`$$[…]`, or after one of zsh's prefixed forms before a name or a special
+parameter, `$=a[…]`, `$#a[…]`, `$+a[…]`, `$~a[…]`, `$^a[…]`, `$=@[…]`,
+or across a line continuation after the prefix, inside the name or before
+the bracket, which zsh subscripts and bash reads as a pattern's bracket, where in double quotes
+a double quote in it is refused when a `]` follows, since zsh reads it as
+opening a string and bash as closing one, while an escaped one
+(`"$json[\"k\"]"`) reads on; the `[` an assignment word opens with,
+`a[' … ']=1`, which both shells read as arithmetic, and which bash 5.3
+reads on through blanks, semicolons, pipes, ampersands and newlines; and
+the `[` an element of an array assignment opens with, `a=([' … ']=1)`,
+`a=( { [' … ']=1 )` included, whose key bash evaluates once more. A `[` elsewhere in a `${…}`
+(`${x:-['a']}`) is no subscript, except where no plain name opens it (a
+nested `${…}`, `@`, `*`), where zsh reads a subscript wherever their text
+ends, so every `[` in it counts, and every colon not followed by `-`, `=`,
+`?` or `+` opens an offset. zsh's flags are passed over, delimited
+arguments included (`${(ps:\t:)x}`), and only where their end cannot be
+placed does every `[` and colon after them count. The flags under which
+zsh runs code from a value or from their own text are refused: `e`, which
+expands the word again; `%`, single or doubled, whose prompt expansion runs
+a substitution under the promptsubst option; `P`, which evaluates a
+subscript in the name it reads; `#`, which evaluates the value as
+arithmetic; and a first argument of the `l`, `r` or `I` flag holding more
+than word characters, spaces and inert punctuation, which zsh evaluates as
+arithmetic (`${(l:8:)n}` reads on); a flag after an argument the reading
+cannot place (`${(j.$.e)…}`) is still read, and a quote, a backslash, a
+backtick or a `$` among the flags is refused. A value-reading `${(e)x}` or
+a width held in a variable, `${(l:$w:)x}`, is refused with them, since zsh
+runs code from the value. So are zsh's `~` prefix, `${~…}` or
+`$~x`, which globs the value, and a parenthesis in an unquoted word, or
+straight after a `)` (`/de(v)(e:'…':)`), holding an `e` or a `+`
+(`*(e:'…':)`, `/dev/null(+cmd)`, `/dev/null(+7z)`), which zsh reads as glob
+qualifiers that run their string or the command they name, or holding a
+`$`, a backtick, a quote, a backslash or a `{`, since zsh expands the
+group and drops its quotes before it reads the qualifiers, so a
+parameter, a quoted name or a brace range or list may supply either
+(`/dev/null($y:'…':)`, `/dev/null(+$x)`, `a(+"id")`, `a({f..d}:…:)`). A `+` reads on only as a size, link-count or time range's
+sign before digits, in a group holding nothing but flags, sorts,
+subscripts and such ranges (`*(Lk+10)`, `*(l+1)`); after a sort's key
+(`*(om+1f)`) it is refused. A word ending in `name=` or `name+=` opens an
+array only in assignment position, where every word before it in the
+command is a keyword that may open one, an assignment, or a declarator
+(`typeset`, `declare`, `local`, `export`, `readonly`, `integer`, `float`)
+and its options (`a=(x y)`, `local a=(x)`, `typeset -a a=(x y)`, `do
+files+=("$f")`); after any other word (`echo a=(…)`, `ls a=(…)`), and as
+a redirection's target wherever it stands (`<a=(…) cat`, `2>a=(…) echo
+x`), zsh reads the parenthesis as a glob group, and its qualifiers are
+checked as any word's. A `(` straight before `)` after one name that opens
+a command, with or without a blank between (`f() { … }`, `cleanup () {
+[[ -d $t ]]; }`), is a function's, and its body opens a command. A `(`
+after a blank, after a command's words or after a group that closed in
+the same command (`echo a(.) (a|b)`), is a pattern word to zsh, never a
+subshell. zsh's numeric range glob, `<0-2>` or `<->`, is refused wherever it
+stands unquoted, since the reading would take it for two redirections. One
+holding neither (`*(.om[1,3])`) reads on, and so do the parentheses zsh never
+reads as qualifiers: a group holding an unquoted `|` and no quote,
+backslash, backtick, `$`, `(`, `#` or brace, a pattern's alternatives
+(`ls *.@(jpeg|png)`); a `(` no `)` closes (`${x//(/}`); a `(` opening the
+word of a `${…}` that starts a word of its own (`${VERSION:-(none)}`), a
+pattern or qualifiers on an empty pattern, which match no file, unless a
+line continuation or an escaped separator glues the `${` to the text
+before it (`./a\;${x:-(…)}`); a function's subshell body (`f()(…)`); and a
+group inside `[[ … ]]`, where no shell globs
+(`[[ $b =~ ^(feature|release)/ ]]`), except one opening with `#`, since
+zsh globs a `(#q…)` there under extendedglob. A `[[` inside an array's
+parentheses (`a=([[ …)`), inside a list after a command's words (the short
+`for x ( [[ … )`), or straight after the close of a glob group or an
+array (`echo /de(v|x) [[ x`) is an element or a word to zsh, never a
+conditional, and the reading checks the qualifiers after it; straight after
+such a list's close it may be either (`for x (a b) [[ -n $x ]]` opens a
+conditional, `echo (a|b) [[ x` does not), and it is refused. bash's negated extended
+glob, `ls !(node_modules)`, stays refused: zsh reads it as qualifiers on a
+file named `!`, which run when that file exists, and telling an `e` that
+runs from one that does not would take zsh's whole qualifier grammar. A colon followed by a
+letter or `#` opens zsh's modifier or filter and bash's offset, where a
+backslash before inert punctuation or a word character reads on
+(`${PWD:gs/\//_/}`). A process substitution in an unquoted `${…}`'s word
+or subscript, `${b:-<(…)}`, is read as the command bash runs, and zsh's
+`=(…)` at the start of the word (`${b:-=(…)}`, `${x:==(…)}`) as the command
+zsh runs, each refused where it holds a `}`, a quote or a backtick, at
+which bash 3.2 and zsh close the expansion and bash 5.3 does not; in a
+double-quoted `${…}` the first is refused, and the second runs nothing. An
+unquoted `=(` anywhere else in a `${…}` is refused: zsh runs it after an
+assigning operator that follows an empty offset's colon, and in a
+replacement (`${b/a/=(…)}`), and the reading
+does not tell those places from the rest, so the assigning operator's own
+`=` before a paren, `${x:=(unset)}`, is refused with them. A `#` that
+starts a word inside a `$(…)` opens a comment to the end of the line,
+where a `)` closes nothing, as it does in every shell; the reading is sure
+of one only at the substitution's top level after an unescaped blank,
+newline or `;` (`$(git log -1 --format=%h # the last` newline `)`), and
+refuses a `#` there after an escaped separator, a parenthesis or another
+operator (`$(echo a\;#b)`, `$(echo /dev/nul(#|l))`), which a shell may
+read as a word's or a pattern's. A `#` that would open a comment inside
+`[[ … ]]`, straight after any `(`, while any glob group or paren after a
+command's words (or after a group that closed in the same command,
+`echo a(.) (a|x #y)`) is open, at any depth (`/dev/nul(l|(x #b))`), inside any
+paren nested in an array's (`a=( (M| #b))`), or straight after the `)`
+that closed a glob group or such a paren, or after line continuations
+glued to one (`/dev/nul(l)#`, the closure operator under extendedglob), is
+refused too, since zsh may read it as a pattern's or the word's
+(`[[ x == (#i)abc ]]`, `/dev/nul(#|l)`, `echo (#i)x`, which runs the rest
+of its line under nonomatch) and a comment would take the closing brackets
+or parenthesis with it; a comment between an array's elements, at its own
+top level, reads on. So is a line continuation straight before a `(` or
+an unquoted `${`, which glues it to the text before the continuation.
+Where the reading cannot be sure of such a form it refuses it rather than
+copy more of zsh's grammar (dcn-2612170501579827), and some everyday forms
+are refused with them, each a rewrite away: an assigning default opening
+with a paren, `${x:=(unset)}`, and any other unquoted `=(` in a `${…}` but
+at the start of its word (`${x:-a=(b)}`); zsh's extended-glob flags
+wherever they stand (`[[ $f == (#i)*.jpg ]]`, `ls *(#q.)`,
+`print -l (#i)readme*`); a comment in a `$(…)` after an operator or inside
+a subshell nested in it (`$(a &# note` newline `)`); a line continuation
+with no blank before a `(` or an unquoted `${` (`cmd \` newline
+`${ARGS}`); a `+` in a qualifier group holding anything but flags,
+sorts, subscripts and size, link-count or time ranges (`*(om+1f)`); a
+parameter, a quote or a brace inside a qualifier group (`*(om[1,$n])`),
+or a brace in a pattern's alternatives (`ls *.@({jpeg,png}|gif)`), since
+brace expansion may take the `|` away from one of the words it makes; an
+array in a function's body opened with the keyword and a brace
+(`function f { arr=(one two); }`; `f() { arr=(one two); }` reads on), an
+array after a case pattern written with its open paren or a case arm
+inside a subshell (`case $x in (a) arr=($y) ;; esac`,
+`( case $x in a) arr=($y) ;; esac )`), and an array after a declarator's
+bare name (`local a b=(x $y)`; `local a; local b=(x $y)` reads on), where
+the reading takes the parenthesis for a glob group and refuses what its
+elements hold; a comment
+inside a subshell nested in a glob group or a list after a command's words
+(`echo (a|(b #c))`); zsh's numeric range glob (`ls file<1-3>.txt`); a `[[`
+straight after a short for's list (`for x (a b) [[ -n $x ]]`); and a
+function defined with the keyword and a subshell body,
+`function build()(cd x; make)`, which zsh runs (`build() (cd x; make)`
+reads on). A line continuation inside a `${…}` is refused, since it can hide
+flags, a subscript or an offset. A bare `{` in an unquoted `${…}`
+(`${x:-{}`) is nesting to zsh and a character to bash, which closes the
+expansion at the first `}`, so where the two closes are apart by more than
+closing braces the line is refused; in double quotes every shell closes at
+the first `}`, and so does the reading (`"${x:-{a} b}"`,
+`"${JSON:-{}}"`). bash 5.3's command substitution in braces, `${ …; }`
+or `${| …; }`, is read as the command it runs. Square-bracket arithmetic, `$[…]`,
+which both shells deprecate and the reading does not read; the process id
+before a paren, `$$(`, which a shell finding a word's end reads as a
+substitution, and in double quotes before a square bracket, `"$$[`, which
+bash matches as it matches the paren; and a line continuation straight after a `$`, a `(` or a
+`$(`, which both shells join to what follows and which can split an opener,
+are refused where the shell reads them: unquoted, in double quotes, in
+arithmetic and in an unquoted body, at every depth, an `eval`'s text and a
+shell's `-c` string included. In single quotes, behind a backslash or in a
+quoted delimiter's body they are text, so `grep -E '\$[0-9]+'` reads on.
+Text between backticks is read one level down with a backslash taken off
+before a `$`, a backtick or a backslash, so ``echo `rm -rf \$D` `` reads
+as the delete it is, and before a `"` too when the backticks open directly
+in a double-quoted string, as both shells take it off there. In a `${…}`
+within double quotes, and in a double-quoted string inside one, zsh takes
+that last one off and bash does not, and in a double-quoted span in
+arithmetic, a subscript or an offset bash 5 takes it off and zsh does not
+(bash 3.2 keeps it in `$((…))`), so an escaped `"` in backticks there is
+refused as unreadable. The reading refuses the
+forms named here; it is no proof against every line written to fool it,
+since the guard is a mistake filter, not a boundary, and a form found that
+needs such a line is recorded as an open issue. The registry's
 verdict never waits on it: past the deadline, an attended call keeps that
 verdict alone and an unattended one is refused with a reason of its own
 (the guard could not finish reading the command in time; send it again,

@@ -164,7 +164,8 @@ func TestACellsHarnessIsSupervised(t *testing.T) {
 		f := newFake(t, "ok", Claude, OpenCode)
 		t.Setenv("ANTHROPIC_API_KEY", "stand-in")
 		for _, cell := range []bool{true, false} {
-			h := newHarness(t, mustLoad(t, `{"roles":{"ruthless-reviewer":{"runner":"`+name+`"}},"runner":{"claude":{},"opencode":{}}}`, ""), !cell)
+			h := newHarness(t, mustLoad(t, `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["qwen"]}}},`+
+				`"roles":{"ruthless-reviewer":{"runner":"`+name+`"}},"runner":{"claude":{},"opencode":{"model":"local/qwen"}}}`, ""), !cell)
 			h.d.Cell = cell
 			groups := 0
 			ctx := procgroup.OnGroup(context.Background(), func(int, time.Time) (func(), error) { groups++; return nil, nil })
