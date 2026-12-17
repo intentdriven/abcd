@@ -54,7 +54,7 @@ Verdict: FILE-AS-IS. Typed links: builds on itd-2612141509467149; refines the th
 
 ## Decisions
 
-- 2026-12-17: The second auto-plan's design review asked that the draft name only states abcd can check; settled by dcn-2612170927295470, with the keyless launch it found filed as iss-2612170927133953. The spec waits on that issue, so the plan can be made now and the build cannot start before the fix.
+- 2026-12-17: The second auto-plan's design review asked that the draft name only states abcd can check; settled by dcn-2612170927295470, with the keyless launch it found filed as iss-2612170927133953. The plan was made before the fix; the spec's steps 2 and 5 are written to wait on it, an ordering nothing enforces, since a build's start check reads only intents (dcn-2612170943170783).
 - 2026-12-17: Both plan reviews of the first auto-plan asked for fixes; each is settled by dcn-2612170918259932 and written into the scope, the criteria and the decomposition above.
 
 ## Open Questions

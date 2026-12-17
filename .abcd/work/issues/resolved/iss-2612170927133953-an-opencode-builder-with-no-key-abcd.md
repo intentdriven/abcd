@@ -4,7 +4,7 @@ id: "iss-2612170927133953"
 slug: "an-opencode-builder-with-no-key-abcd"
 severity: "major"
 category: "security"
-source: "user-observation"
+source: "plan-review"
 found_during: "plan review of itd-2612160144594427"
 origin: researcher-authored
 production_mode: hand-written
