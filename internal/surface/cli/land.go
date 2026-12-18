@@ -284,6 +284,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&reviewBrief, "review-brief", "", "print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing")
 	cmd.Flags().Lookup("review-brief").NoOptDefVal = reviewBriefOfBranch
 	cmd.Flags().BoolVar(&state, "state", false, "report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing")
+	cmd.AddCommand(newLandReviewCommand(asJSON))
 	cmd.Flags().StringVar(&restsOn, "rests-on", "", "make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>")
 	return cmd
 }

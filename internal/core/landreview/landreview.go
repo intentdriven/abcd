@@ -1,0 +1,431 @@
+// Package landreview is `abcd land review <provider>` (iss-2612181439175637):
+// a configured provider block reviews the branch's change in one call, and the
+// answer is written as a review return `abcd land --record-review` reads.
+//
+// It sends one call through the oracle seam (oracle.APIConfig.Call), so the key
+// is resolved by name, goes only to the provider block's own address in its
+// own header, and a block the person did not declare on their own machine is
+// refused when the configuration is read. Everything that leaves the machine
+// first passes the ledger's scanner (capture.TextRedactor). It never prints
+// and never knows a transport; the front door formats a Refusal.
+package landreview
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/core/capture"
+	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+const (
+	// MaxMaterialBytes caps the whole request (instructions and input) before
+	// redaction. Over it nothing is sent.
+	MaxMaterialBytes = 900_000
+	// MaxFileBytes caps one touched file's text; a larger file is named in the
+	// material and not sent.
+	MaxFileBytes = 200 * 1024
+	// MaxAnswerBytes caps the answer written to a return, below the bound
+	// --record-review reads a return by.
+	MaxAnswerBytes = landing.MaxReviewReturnBytes - 8192
+	// ReturnsRelDir is where a return goes by default, under the main checkout.
+	ReturnsRelDir = landing.TierRelDir + "/reviews"
+)
+
+// Refusal is a refusal with the exit code the front door gives it: 2 for a
+// refusal made before any call, 1 for an answer that did not pass its check.
+type Refusal struct {
+	Code int
+	Msg  string
+}
+
+func (r *Refusal) Error() string { return r.Msg }
+
+func refuse(code int, format string, a ...any) *Refusal {
+	return &Refusal{Code: code, Msg: fmt.Sprintf(format, a...)}
+}
+
+// Options is one run.
+type Options struct {
+	// Cwd is where the verb runs; Provider the block's name; Model the model
+	// asked ("" is the block's first listed one); Out the return's path ("" is
+	// the default under the main checkout).
+	Cwd, Provider, Model, Out string
+	// Creds resolves the key by name; nil is the person's own store.
+	Creds credential.Source
+}
+
+// Result is what a run did.
+type Result struct {
+	Head          string        `json:"head"`
+	Base          string        `json:"base"`
+	Provider      string        `json:"provider"`
+	Model         string        `json:"model"`
+	ModelReported string        `json:"model_reported,omitempty"`
+	Path          string        `json:"path"`
+	Redacted      int           `json:"redacted"`
+	Verdict       string        `json:"verdict"`
+	Tokens        *oracle.Usage `json:"tokens"`
+}
+
+// Run assembles the review material for the checkout's branch, sends it to the
+// provider and writes the return.
+func Run(ctx context.Context, o Options) (Result, error) {
+	var res Result
+	root, err := gitutil.CheckoutRoot(o.Cwd, "the review return")
+	if err != nil {
+		return res, refuse(2, "%s", termsafe.Sanitize(err.Error()))
+	}
+	branch, err := gitutil.Run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || branch == "" {
+		return res, refuse(2, "HEAD is detached; check out the branch to review")
+	}
+	ref := gitutil.TrackedDefaultBranch(root, landing.Remote)
+	if ref == "" {
+		return res, refuse(2, "this repository tracks no default branch of %s; fetch it first", landing.Remote)
+	}
+	if short := gitutil.ShortRef(ref); short == branch || short == landing.Remote+"/"+branch {
+		return res, refuse(2, "%s is the default branch; review a branch cut from it", termsafe.Sanitize(branch))
+	}
+	if dirty, err := gitutil.Run(root, "status", "--porcelain", "--untracked-files=normal"); err != nil {
+		return res, refuse(2, "the working tree cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	} else if dirty != "" {
+		return res, refuse(2, "the working tree has uncommitted changes; commit them first, since the review judges the head")
+	}
+	head, err := gitutil.Run(root, "rev-parse", "--verify", "HEAD^{commit}")
+	if err != nil || head == "" {
+		return res, refuse(2, "the branch's head cannot be resolved")
+	}
+	base, err := gitutil.Run(root, "merge-base", head, ref)
+	if err != nil || base == "" {
+		return res, refuse(2, "the branch shares no history with %s", gitutil.ShortRef(ref))
+	}
+	if n, err := gitutil.Run(root, "rev-list", "--count", base+".."+head); err != nil || n == "0" {
+		return res, refuse(2, "the branch has no commits beyond %s; there is nothing to review", gitutil.ShortRef(ref))
+	}
+	res.Head, res.Base = head, base
+
+	cfg, target, err := pickTarget(o, root)
+	if err != nil {
+		return res, err
+	}
+	res.Provider, res.Model = target.Provider, target.Model
+
+	input, err := assemble(root, base, head)
+	if err != nil {
+		return res, err
+	}
+	instr := Instructions(head)
+	if n := len(instr) + len(input); n > MaxMaterialBytes {
+		return res, refuse(2, "the review material is %d bytes, over the cap of %d; nothing was sent", n, MaxMaterialBytes)
+	}
+	red, err := capture.NewTextRedactor(ctx, root)
+	if err != nil {
+		return res, refuse(2, "the scanner that clears what leaves this machine cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	clean, n, err := red.RedactCounted(input)
+	if err != nil {
+		return res, refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	res.Redacted = n
+
+	creds := o.Creds
+	if creds == nil {
+		creds = credential.UserStore()
+	}
+	payload, rec, err := cfg.Call(ctx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}})
+	if err != nil {
+		return res, refuse(2, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
+
+	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
+	if len(answer) > MaxAnswerBytes {
+		return res, refuse(1, "the answer is %d bytes, over the %d a return may hold; nothing was written", len(answer), MaxAnswerBytes)
+	}
+	text := ReturnText(res, answer)
+	verdict, err := CheckReturn(text, head)
+	if err != nil {
+		return res, refuse(1, "the answer from %s is not a usable return: %s; nothing was written", termsafe.Sanitize(target.String()), termsafe.Sanitize(err.Error()))
+	}
+	res.Verdict = verdict
+	path, err := write(root, branch, res, text, o.Out)
+	if err != nil {
+		return res, refuse(2, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	res.Path = path
+	return res, nil
+}
+
+// pickTarget reads the provider configuration and picks the block and model. A
+// repository's provider block, a block this machine does not declare, a model
+// off the block's list and a key not stored are each refused before any call.
+func pickTarget(o Options, root string) (*oracle.APIConfig, oracle.Target, error) {
+	roots, _ := layered.RootsFor(o.Cwd)
+	if roots.Repo == "" {
+		roots.Repo = root
+	}
+	cfg, err := oracle.LoadAPI(roots)
+	if err != nil {
+		return nil, oracle.Target{}, refuse(2, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	p, ok := cfg.Provider(o.Provider)
+	if !ok {
+		var names []string
+		for _, q := range cfg.Providers() {
+			names = append(names, q.Name)
+		}
+		return nil, oracle.Target{}, refuse(2, "no provider block named %s is declared on this machine (%s); `abcd ahoy connect` declares one",
+			termsafe.Sanitize(layered.BoundKey(o.Provider)), listOrNone(names))
+	}
+	model := o.Model
+	if model == "" {
+		model = p.Models[0]
+	}
+	t := oracle.Target{Provider: p.Name, Model: model, Origin: p.Origin}
+	if err := cfg.Admit(t.Provider, t.Model); err != nil {
+		why, sep := termsafe.Sanitize(err.Error()), ": "
+		if strings.HasPrefix(why, "which ") {
+			sep = ", "
+		}
+		return nil, oracle.Target{}, refuse(2, "the model %s%s%s; nothing was sent", termsafe.Sanitize(layered.BoundKey(model)), sep, why)
+	}
+	creds := o.Creds
+	if creds == nil {
+		creds = credential.UserStore()
+	}
+	if p.Key != "" {
+		if _, err := creds.Resolve(p.Key); err != nil {
+			if errors.Is(err, credential.ErrNotSet) {
+				return nil, oracle.Target{}, refuse(2, "provider %s names credential %q, which is not set on this machine; `%s` stores it; nothing was sent",
+					p.Name, p.Key, credential.Walkthrough(p.Key))
+			}
+			return nil, oracle.Target{}, refuse(2, "provider %s: its credential cannot be read: %s; nothing was sent", p.Name, termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		}
+	}
+	return cfg, t, nil
+}
+
+func listOrNone(names []string) string {
+	if len(names) == 0 {
+		return "none declared"
+	}
+	return "declared: " + strings.Join(names, ", ")
+}
+
+// Instructions is the fixed review instruction for head.
+func Instructions(head string) string {
+	return "You are a demanding senior reviewer. Review the change below: its commit messages, its full diff and the " +
+		"current full text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
+		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
+		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
+		"what would still pass if the change were wrong).\n\n" +
+		"Give each finding a severity (critical, major, minor or nitpick), the file:line it is at, and a concrete " +
+		"failure scenario: the input or state that makes it fail and what then happens. A finding with no scenario is " +
+		"not a finding. Do not report what is correct.\n\n" +
+		"The head commit under review is " + head + ".\n\n" +
+		"Your answer must end with a section whose heading line is exactly `### Verdict`. The next line is exactly " +
+		"`**SHIP** " + head + "` when no finding is critical or major, or `**FIX FIRST** " + head + "` otherwise. " +
+		"Write the heading once only, and write nothing after the verdict line.\n"
+}
+
+// assemble builds the review input: commit messages, the full diff and the
+// current text of each touched file. Past MaxMaterialBytes it stops reading and
+// says so.
+func assemble(root, base, head string) (string, error) {
+	var b strings.Builder
+	over := func() *Refusal {
+		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", b.Len(), MaxMaterialBytes)
+	}
+	logOut, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
+	if err != nil {
+		return "", refuse(2, "the commit messages cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	fmt.Fprintf(&b, "=== COMMIT MESSAGES (%s..%s) ===\n%s\n\n", base, head, logOut)
+	if b.Len() > MaxMaterialBytes {
+		return "", over()
+	}
+	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--no-ext-diff", "--no-textconv", base+".."+head)
+	if err != nil {
+		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	fmt.Fprintf(&b, "=== DIFF (%s..%s) ===\n%s\n\n", base, head, diff)
+	if b.Len() > MaxMaterialBytes {
+		return "", over()
+	}
+	names, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--name-only", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
+	if err != nil {
+		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	b.WriteString("=== TOUCHED FILES, CURRENT TEXT AT THE HEAD ===\n")
+	for _, path := range strings.Split(names, "\x00") {
+		if path == "" {
+			continue
+		}
+		if b.Len() > MaxMaterialBytes {
+			return "", over()
+		}
+		text, skip := fileText(root, head, path)
+		if skip != "" {
+			fmt.Fprintf(&b, "--- FILE %s: not sent (%s) ---\n", path, skip)
+			continue
+		}
+		fmt.Fprintf(&b, "--- FILE %s ---\n%s\n--- END FILE %s ---\n", path, text, path)
+	}
+	if b.Len() > MaxMaterialBytes {
+		return "", over()
+	}
+	return b.String(), nil
+}
+
+// fileText is the text of path at head, or why it is not sent.
+func fileText(root, head, path string) (text, skip string) {
+	out, err := gitutil.RunLimited(root, MaxFileBytes+1, "cat-file", "blob", head+":"+path)
+	switch {
+	case err != nil:
+		return "", "not a readable file at the head"
+	case len(out) > MaxFileBytes:
+		return "", fmt.Sprintf("over %d KB", MaxFileBytes/1024)
+	case strings.IndexByte(out, 0) >= 0 || !utf8.ValidString(out):
+		return "", "binary"
+	}
+	return out, ""
+}
+
+// verdictHeading is the exact heading a return's verdict stands under.
+const verdictHeading = "### Verdict"
+
+var answerVerdict = regexp.MustCompile(`^\*\*(SHIP|FIX FIRST)\*\* ([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$`)
+
+// ReturnText is the file written for res: its first line states the head, in
+// abcd's words and not the model's, then who answered, then the answer.
+func ReturnText(res Result, answer string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
+	fmt.Fprintf(&b, "Reviewer: provider %s\n", res.Provider)
+	fmt.Fprintf(&b, "Model asked: %s\n", res.Model)
+	if res.ModelReported != "" {
+		fmt.Fprintf(&b, "Model reported: %s\n", termsafe.SanitizeLine(clip(res.ModelReported)))
+	}
+	if t := res.Tokens; t != nil {
+		fmt.Fprintf(&b, "Tokens: %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
+	}
+	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
+	fmt.Fprintf(&b, "Redacted spans: %d\n\n", res.Redacted)
+	b.WriteString(answer)
+	b.WriteString("\n")
+	return b.String()
+}
+
+func clip(s string) string {
+	if len(s) > 128 {
+		return s[:128]
+	}
+	return s
+}
+
+// CheckReturn judges a whole return: the answer's ending names the head and
+// SHIP or FIX FIRST under one exact `### Verdict` heading, and the file reads
+// as `abcd land --record-review` reads one (the first line, the one verdict
+// section, the head in full). It returns the verdict word.
+func CheckReturn(text, head string) (string, error) {
+	lines := strings.Split(landing.NormalizeLineBreaks(text), "\n")
+	heading := -1
+	for i, ln := range lines {
+		if strings.TrimRight(ln, " \t") == verdictHeading {
+			if heading >= 0 {
+				return "", errors.New("it has more than one ### Verdict heading")
+			}
+			heading = i
+		}
+	}
+	if heading < 0 {
+		return "", errors.New("it has no ### Verdict heading")
+	}
+	next := ""
+	for _, ln := range lines[heading+1:] {
+		if t := strings.TrimSpace(ln); t != "" {
+			next = t
+			break
+		}
+	}
+	m := answerVerdict.FindStringSubmatch(next)
+	if m == nil {
+		return "", errors.New("the line under ### Verdict is not **SHIP** <head> or **FIX FIRST** <head>")
+	}
+	if m[2] != head {
+		return "", fmt.Errorf("the verdict names %s, and the head is %s", m[2], head)
+	}
+	if err := landing.StatesFullPair(text, head); err != nil {
+		return "", err
+	}
+	word, err := landing.ReadVerdict(text, head)
+	if err != nil {
+		return "", err
+	}
+	if word != m[1] {
+		return "", fmt.Errorf("the verdict reads %s here and %s to record-review", m[1], word)
+	}
+	return word, nil
+}
+
+var unsafeSegment = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+// write puts the return at out, or under the main checkout's local tier.
+func write(root, branch string, res Result, text, out string) (string, error) {
+	if out != "" {
+		abs, err := filepath.Abs(out)
+		if err != nil {
+			return "", err
+		}
+		if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
+			return "", fmt.Errorf("the return's directory cannot be made: %w", err)
+		}
+		if err := fsutil.WriteFileAtomic(abs, []byte(text), 0o600); err != nil {
+			return "", fmt.Errorf("the return cannot be written: %w", err)
+		}
+		return abs, nil
+	}
+	main := MainCheckout(root)
+	seg := strings.Trim(unsafeSegment.ReplaceAllString(branch, "-"), ".-")
+	if seg == "" {
+		seg = "branch"
+	}
+	rel := ReturnsRelDir + "/" + seg + "/return-" + res.Provider + "-" + res.Head[:12] + ".md"
+	r, err := os.OpenRoot(main)
+	if err != nil {
+		return "", fmt.Errorf("the main checkout cannot be opened: %w", err)
+	}
+	defer r.Close()
+	if err := r.MkdirAll(ReturnsRelDir+"/"+seg, 0o700); err != nil {
+		return "", fmt.Errorf("the return's directory cannot be made inside the main checkout: %w", err)
+	}
+	if err := fsutil.WriteFileAtomicInRoot(r, rel, []byte(text), 0o600); err != nil {
+		return "", fmt.Errorf("the return cannot be written inside the main checkout: %w", err)
+	}
+	return filepath.Join(main, filepath.FromSlash(rel)), nil
+}
+
+// MainCheckout is the main working tree of the repository root belongs to:
+// root itself in a main checkout, the common git directory's parent from a
+// linked worktree.
+func MainCheckout(root string) string {
+	common, err := gitutil.CommonDir(root)
+	if err != nil || filepath.Base(common) != ".git" {
+		return root
+	}
+	return filepath.Dir(common)
+}

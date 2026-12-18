@@ -1,0 +1,92 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+	"github.com/spf13/cobra"
+)
+
+// landReviewTimeout bounds one review call end to end; the provider's own
+// first-byte and idle limits apply within it.
+const landReviewTimeout = 45 * time.Minute
+
+// newLandReviewCommand is `abcd land review <provider>` (iss-2612181439175637):
+// the branch's change reviewed by a provider block in one call, its answer
+// written as a return `abcd land --record-review` reads.
+func newLandReviewCommand(asJSON *bool) *cobra.Command {
+	var model, out string
+	cmd := &cobra.Command{
+		Use:   "review <provider>",
+		Short: "have a configured provider review the branch and write a review return",
+		Long: "abcd land review <provider> [--model <model>] [--out <path>]\n\n" +
+			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
+			"for review, in one call, and write its answer as a review return for\n" +
+			"`abcd land --record-review`.\n\n" +
+			"The material is the commit messages since the merge base with origin's default branch,\n" +
+			"the full diff, and the current text of every file the diff touches (a deleted or binary\n" +
+			"file, and a file over 200 KB, is named and not sent), with a fixed instruction asking for\n" +
+			"a demanding review that ends in a ### Verdict section naming the head. The whole\n" +
+			"material is capped at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes: over it, exit 2 and nothing is sent. Before anything leaves the\n" +
+			"machine it passes the secret scanner abcd capture uses, and the count of redacted spans\n" +
+			"is reported.\n\n" +
+			"The call goes through the oracle seam: the key is resolved by name from your credential\n" +
+			"store and sent only to the provider block's own address, and only a block declared in the\n" +
+			"machine's configuration is used (a repository's is refused). The model is the block's\n" +
+			"first listed one; --model names another the block lists.\n\n" +
+			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
+			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
+			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
+			"sha> naming the head; otherwise exit 1 and nothing is written. The default path is\n" +
+			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
+			"A review return records no one's identity beyond its file name.\n\n" +
+			"Refused, exit 2: on the default branch, a detached HEAD, a tree with uncommitted changes,\n" +
+			"a branch with no commits beyond the default, an unknown or repository-declared provider,\n" +
+			"a model the block does not list, a key not stored, and material over the cap.",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cwd, err := os.Getwd()
+			if err != nil {
+				return err
+			}
+			parent := cmd.Context()
+			if parent == nil {
+				parent = context.Background()
+			}
+			ctx, cancel := context.WithTimeout(parent, landReviewTimeout)
+			defer cancel()
+			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Creds: dispatchCredentials()})
+			if err != nil {
+				code, msg := 2, err.Error()
+				var r *landreview.Refusal
+				if errors.As(err, &r) {
+					code, msg = r.Code, r.Msg
+				}
+				return &exitError{Code: code, Msg: "abcd land review: " + msg}
+			}
+			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLandReview(w, res) })
+		},
+	}
+	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
+	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
+	return cmd
+}
+
+func renderLandReview(w io.Writer, res landreview.Result) {
+	path := termsafe.Sanitize(fsutil.RedactHome(res.Path))
+	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", termsafe.Sanitize(res.Provider), termsafe.Sanitize(res.Model), res.Head, res.Verdict)
+	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
+	if t := res.Tokens; t != nil {
+		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
+	}
+	fmt.Fprintf(w, "  return:   %s\n", path)
+	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", strings.ReplaceAll(path, " ", "\\ "))
+}
