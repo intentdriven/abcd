@@ -172,10 +172,14 @@ disclosure, and never an authorship assertion for a tool. The rules:
   identities before the commit is made, and holds each commit to the identity
   you recorded on your own machine, if you have recorded one (`abcd ahoy
   install` offers it at a terminal, in `~/.abcd.noindex/identity.json`); nothing
-  in the repository names who may commit to it. An automated dependency bump is therefore never merged as the bot
-  authored it: one that only modifies a declared ecosystem's manifest and lock
-  files, at the directory the bot's configuration declares, is re-authored as
-  the repository owner by the `dependency-reauthor` workflow, and any other is
+  in the repository names who may commit to it. One machine is admitted: the
+  dependency bot `.abcd/config/dependency-bot.conf` declares authors its own
+  bump, with no trailer, when the commit has one parent and only modifies a
+  declared ecosystem's manifest and lock files at the directory the bot's
+  configuration declares. The gate reads that declaration as the base of the
+  range holds it, so a row added in a pull request admits nothing until the
+  pull request has landed, and a bot commit that edits the declaration is
+  refused. Any other bot change, an Actions bump included, is
   landed by a human.
 - **Disclosure by trailer, not co-authorship.** AI-assisted commits carry an
   `Assisted-by: <Agent>:<model-version>` trailer (the kernel format) —

@@ -23,7 +23,6 @@ import (
 const (
 	releaseTemplateRel     = "internal/core/launch/scaffold/templates/release.yml.tmpl"
 	autoReleaseTemplateRel = "internal/core/launch/scaffold/templates/auto-release.yml.tmpl"
-	reauthorTemplateRel    = "internal/core/launch/scaffold/templates/dependency-reauthor.yml.tmpl"
 )
 
 // maxTemplateBytes caps the guarded reads below, matching maxWorkflowBytes: these
@@ -31,11 +30,13 @@ const (
 const maxTemplateBytes = maxWorkflowBytes
 
 // pinSyncPairs maps each committed workflow to the template it was rendered from.
-// Only these three carry action pins; runbook.md.tmpl has none.
+// Only these two carry action pins and a committed rendering; runbook.md.tmpl
+// has none. The dependency re-author template carries pins too, but abcd no
+// longer commits a rendering of it (adr-2612162248157957), so no bump reaches
+// it this way and its pins are moved by hand.
 var pinSyncPairs = []struct{ workflow, template string }{
 	{ReleaseYMLPath, releaseTemplateRel},
 	{AutoReleaseYMLPath, autoReleaseTemplateRel},
-	{ReauthorYMLPath, reauthorTemplateRel},
 }
 
 // The project site's committed workflow is rendered by `abcd site setup` from

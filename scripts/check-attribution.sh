@@ -46,6 +46,11 @@
 # MESSAGE half skips merges, because `Merge pull request #N from …` is composed by
 # the forge and carries no trailer of its own.
 #
+# One machine is admitted in commits mode, and only there: the dependency bot
+# .abcd/config/dependency-bot.conf names, as author and committer of a commit
+# inside the bound that file states AS THE RANGE'S BASE HOLDS IT, with no
+# trailer required (dcn-2612162243070521; see parse_dependency_bots below).
+#
 # Exit 0 clean, 1 a violation, 2 a usage/environment fault.
 set -euo pipefail
 
@@ -192,6 +197,214 @@ AUTHOR_ONLY_MAIL_RE="$(identity_pattern author_only_mail)"
 
 fail=0
 note() { echo "  $1" >&2; }
+
+# --- The one admitted machine: a dependency bot inside its bound ---------------
+#
+# The person ruled that the dependency bot authors its own bumps
+# (dcn-2612162243070521, adr-2612162248157957 superseding adr-2609292116133348,
+# which had a workflow re-author each bump as the owner). So this gate admits
+# that bot as author and committer, and waives the trailer, on a commit inside
+# the bound .abcd/config/dependency-bot.conf states, and on no other commit. No
+# other machine identity is admitted, and with the declaration absent no bot is.
+#
+# THE BOUND IS READ FROM THE RANGE'S BASE, never from the tree under test. The
+# gate runs from the head's checkout, so a declaration read from there is one
+# the range being judged can write: a bot-identity commit adding a row that
+# names README.md (or the declaration itself) passed, and the next could change
+# anything a new row named. Read at the base, the bound is the one the default
+# branch already holds, a row admits nothing until the change adding it has
+# landed through a person's review, and a bot commit that touches the
+# declaration is refused outright. A declaration absent at the base admits no
+# bot. The retired re-author route read its bound from the pull request's base
+# for the same reason.
+#
+# AGAINST THAT BOUND, EACH COMMIT IS JUDGED ON ITSELF: its author and committer,
+# its one parent, and the paths its diff against that parent touches and how. The
+# re-author workflow also judged the pull request's branch (the bot's prefix,
+# one commit on it, this repository's own), but this gate runs on merge results
+# too: a queue entry's base..head and a push's before..sha carry no branch at
+# all, and a squash merge of the bot's pull request is a new commit on main. So
+# the branch half is not judged here; each bot commit is judged on its own
+# parent instead, which holds what it may change to the same files whatever
+# branch carried it. The row's prefix stays in the declaration for the reader.
+#
+# THE RESIDUALS, stated. Identity fields are text the committer writes, so a
+# commit can claim the bot's identity; what it can then change is the files the
+# base's declaration names and nothing else, and the pull request carrying it
+# is a person's to review. And the bound judges which files a bump changes,
+# never what it writes in them: a manifest's content is the reviewer's to read.
+#
+# The declaration's path in the tree; the commits arm reads it at the base.
+DEPENDENCY_BOT_DECL=.abcd/config/dependency-bot.conf
+# DEP_DECL_SRC names where the declaration was read, for the parser's messages.
+DEP_DECL_SRC="$DEPENDENCY_BOT_DECL"
+# DEP_DECL holds the declaration as parsed, one line each: "bot <login> <email>"
+# and "row <login> <path>...", each path its row's directory joined to a
+# declared name, assigned once from the parser's output.
+DEP_DECL=""
+
+# parse_dependency_bots prints the declaration it reads on stdin as parsed,
+# failing closed at exit 2 on a malformed line: a bound the gate cannot read has
+# admitted nothing.
+parse_dependency_bots() {
+	local line key val lineno=0 login prefix dir rest name
+	while IFS= read -r line || [ -n "$line" ]; do
+		lineno=$((lineno + 1))
+		line="${line%%#*}"
+		line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+		[ -n "$line" ] || continue
+		case "$line" in
+		*=*) ;;
+		*)
+			echo "check-attribution: $DEP_DECL_SRC line $lineno is not key=value" >&2
+			exit 2
+			;;
+		esac
+		key="${line%%=*}"
+		val="${line#*=}"
+		# Split with read into named fields, never with an unquoted expansion:
+		# the shell guard cannot bound the words one splits into, and it then
+		# blocks the whole script (TestScriptReadingWarnRateOnRepoScripts).
+		login=""
+		prefix=""
+		dir=""
+		rest=""
+		read -r login prefix dir rest <<<"$val"
+		case "$key" in
+		bot)
+			# A bot line is <login> <email>: here prefix holds the email.
+			if [ -z "$prefix" ] || [ -n "$dir" ]; then
+				echo "check-attribution: $DEP_DECL_SRC line $lineno: a bot line is <login> <email>" >&2
+				exit 2
+			fi
+			printf 'bot %s %s\n' "$login" "$prefix"
+			;;
+		ecosystem)
+			if [ -z "$rest" ]; then
+				echo "check-attribution: $DEP_DECL_SRC line $lineno: an ecosystem row is <bot> <branch prefix> <directory> <file>..." >&2
+				exit 2
+			fi
+			case "$dir" in
+			/*) ;;
+			*)
+				echo "check-attribution: $DEP_DECL_SRC line $lineno: '$dir' is not a directory such as / or /docs" >&2
+				exit 2
+				;;
+			esac
+			case "/$dir/" in
+			*/../* | */./*)
+				echo "check-attribution: $DEP_DECL_SRC line $lineno: the directory '$dir' is not a plain path" >&2
+				exit 2
+				;;
+			esac
+			: "$prefix" # the branch half: stated, not judged (see above)
+			# The directory as the bot's configuration writes it, joined to
+			# each name: `/` is the root, `/docs/` and `/docs` are docs/.
+			dir="$(printf '%s' "$dir" | sed -e 's#^/*##' -e 's#/*$##')"
+			printf 'row %s' "$login"
+			while read -r name; do
+				[ -n "$name" ] || continue
+				printf ' %s' "${dir:+$dir/}$name"
+			done <<<"$(printf '%s\n' "$rest" | tr -s ' \t' '\n\n')"
+			printf '\n'
+			;;
+		*)
+			echo "check-attribution: $DEP_DECL_SRC line $lineno: unknown key '$key'" >&2
+			exit 2
+			;;
+		esac
+	done
+}
+
+# is_dependency_bot <name> <email> succeeds when the identity is exactly one the
+# declaration names, both fields whole.
+is_dependency_bot() {
+	grep -Fxq -- "bot $1 $2" <<<"$DEP_DECL"
+}
+
+# in_dependency_bound <sha> <author-name> <parents> succeeds when the commit is
+# inside the bound for its (already declared) author: one parent, and a diff
+# against it that only changes the content of regular files one row of that bot
+# names, every path in the same row, and never the declaration itself. On
+# failure it names the clause the commit broke; the identity refusal that
+# follows names the commit.
+outside_bound() {
+	echo "check-attribution: a commit by the declared dependency bot is outside its bound: $1" >&2
+}
+in_dependency_bound() {
+	local sha="$1" login="$2" parents="$3" diff raw meta path oldmode newmode status row rlogin rlines covered changed
+	case "$parents" in
+	"" | *" "*)
+		outside_bound "a bump has exactly one parent"
+		return 1
+		;;
+	esac
+	if ! diff="$(git diff --raw --no-renames --no-abbrev "$parents" "$sha")"; then
+		outside_bound "its diff could not be read"
+		return 1
+	fi
+	# The declaration is never a bump's to change, whatever a row names: the
+	# bound is read from the range's base, and a bot commit that edits it is
+	# refused before any row is tried.
+	while IFS= read -r raw; do
+		[ -n "$raw" ] || continue
+		if [ "${raw#*	}" = "$DEPENDENCY_BOT_DECL" ]; then
+			outside_bound "$DEPENDENCY_BOT_DECL is the dependency-bot declaration; a bump never changes its own bound"
+			return 1
+		fi
+	done <<<"$diff"
+	# Each row of this bot is tried whole: the commit is inside the bound when
+	# one row names every path it changes.
+	while IFS= read -r row; do
+		case "$row" in
+		"row "*) row="${row#row }" ;;
+		*) continue ;;
+		esac
+		rlogin="${row%% *}"
+		[ "$rlogin" = "$login" ] || continue
+		# The row's declared paths, one per line: a declared name holds no
+		# whitespace (the parser splits on it), so each line is one whole path.
+		rlines="$(printf '%s\n' "${row#* }" | tr ' ' '\n')"
+		covered=1
+		changed=0
+		while IFS= read -r raw; do
+			[ -n "$raw" ] || continue
+			# :<old mode> <new mode> <old sha> <new sha> <status>\t<path>
+			meta="${raw%%	*}"
+			path="${raw#*	}"
+			oldmode=""
+			newmode=""
+			status=""
+			read -r oldmode newmode _ _ status <<<"$meta"
+			oldmode="${oldmode#:}"
+			# Modified only: an added manifest carves a new module or project
+			# out of the tree the checks run over, so it is never a bump.
+			if [ "$status" != M ]; then
+				outside_bound "$path is $status in its diff; a bump only modifies"
+				return 1
+			fi
+			# A regular file before and after, with its mode kept: a bump
+			# changes a manifest's content, never its mode, so a flip to
+			# executable or a symlink retargeted is outside.
+			if [ "$oldmode" != 100644 ] || [ "$newmode" != 100644 ]; then
+				outside_bound "$path has mode $oldmode to $newmode in its diff; a bump only changes the content of a regular file (100644)"
+				return 1
+			fi
+			# Compared whole against each declared path, never as a substring:
+			# a file named "go.mod go.sum" is neither of them. A path git had to
+			# quote never equals a declared one, so it falls outside.
+			grep -Fxq -- "$path" <<<"$rlines" || covered=0
+			changed=$((changed + 1))
+		done <<<"$diff"
+		if [ "$changed" -eq 0 ]; then
+			outside_bound "it changes no file"
+			return 1
+		fi
+		[ "$covered" -eq 1 ] && return 0
+	done <<<"$DEP_DECL"
+	outside_bound "it changes a file no single row of the dependency-bot declaration names for $login"
+	return 1
+}
 
 # --- The session-URL half, delegated ------------------------------------------
 #
@@ -512,7 +725,9 @@ check_ident() {
 	note "does not hold. Fix the commit identity (git commit --amend --reset-author with"
 	note "user.name/user.email set to the human) and disclose any assistance in the"
 	note "trailer: Assisted-by: <Vendor>:<model-version>"
-	note "A dependency bump proposed by a bot is landed by a human, not merged as authored."
+	note "The one admitted machine is the dependency bot declared in"
+	note ".abcd/config/dependency-bot.conf, on a commit inside the bound it states;"
+	note "any other bot's change is landed by a human, not merged as authored."
 	fail=1
 	return 1
 }
@@ -521,8 +736,13 @@ check_ident() {
 # absent, and the trailer must be present. The caller decides whether fenced
 # quotation was removed first: the body arm strips, the commits arm does not (see
 # strip_fenced_blocks).
+#
+# A third argument, waive-trailer, drops only the missing-trailer refusal: the
+# commits arm passes it for the declared dependency bot inside its bound, whose
+# message the bot writes and which has nothing to disclose. The footer, the
+# co-authorship ban and the abcd-label shape still apply to that message.
 check_text() {
-	local label="$1" text="$2"
+	local label="$1" text="$2" waive="${3:-}"
 	# Normalise CRLF to LF first. A pull-request body authored or edited in the
 	# GitHub web UI arrives with \r\n line endings, and the $-anchored trailer and
 	# None presence checks below would otherwise read a valid final line as
@@ -564,6 +784,7 @@ check_text() {
 		fail=1
 		return
 	fi
+	[ "$waive" != waive-trailer ] || return 0
 	if ! grep -Eq "$TRAILER_RE" <<<"$text" && ! grep -Eq "$NONE_RE" <<<"$text" &&
 		! grep -Eq "$ABCD_RE" <<<"$text"; then
 		echo "check-attribution: $label has no 'Assisted-by:' trailer" >&2
@@ -582,6 +803,29 @@ commits)
 	[ $# -eq 3 ] || usage
 	base="$2"
 	head="$3"
+	# A range has a base, or there is nothing to judge it against: neither the
+	# commits nor the bound.
+	if ! base_sha="$(git rev-parse --verify -q "$base^{commit}")"; then
+		echo "check-attribution: the range's base '$base' is not a commit here; there is no range to judge" >&2
+		exit 2
+	fi
+	# The dependency-bot bound as the BASE holds it, never the tree under test
+	# (see parse_dependency_bots above). Absent at the base, no bot is admitted;
+	# anything there but a regular file, or a malformed one, ends the gate at
+	# exit 2 (set -e carries the parser's status out of the assignment).
+	DEP_DECL_SRC="$DEPENDENCY_BOT_DECL at ${base_sha:0:12}"
+	decl_entry="$(git ls-tree --full-tree "$base_sha" -- "$DEPENDENCY_BOT_DECL")"
+	case "$decl_entry" in
+	"") ;;
+	"100644 blob "*)
+		decl_text="$(git cat-file blob "$base_sha:$DEPENDENCY_BOT_DECL")"
+		DEP_DECL="$(parse_dependency_bots <<<"$decl_text")"
+		;;
+	*)
+		echo "check-attribution: $DEP_DECL_SRC is not a regular file" >&2
+		exit 2
+		;;
+	esac
 	# Every commit, MERGES INCLUDED. The identity half is what needs them: a merge
 	# commit carries an author and a committer like any other, and the contributor
 	# graph counts them, so `--no-merges` here was a blind spot rather than an
@@ -625,8 +869,22 @@ commits)
 		# acceptable.
 		check_outbound "commit ${sha:0:12}" "$(git show -s --format='%B' "$sha")"
 		ident_ok=1
-		check_ident "$label" author "$author_name" "$author_email" || ident_ok=0
-		check_ident "$label" committer "$committer_name" "$committer_email" || ident_ok=0
+		dep_bot=0
+		# The declared dependency bot, inside its bound, is admitted as the
+		# author, and as the committer when it is that too; any other committer
+		# is judged as usual. Outside the bound the bot is refused like any
+		# machine, with the clause it broke named first.
+		if is_dependency_bot "$author_name" "$author_email"; then
+			if in_dependency_bound "$sha" "$author_name" "$parents"; then
+				dep_bot=1
+			fi
+		fi
+		if [ "$dep_bot" -eq 0 ]; then
+			check_ident "$label" author "$author_name" "$author_email" || ident_ok=0
+		fi
+		if [ "$dep_bot" -eq 0 ] || [ "$committer_name" != "$author_name" ] || [ "$committer_email" != "$author_email" ]; then
+			check_ident "$label" committer "$committer_name" "$committer_email" || ident_ok=0
+		fi
 		[ "$ident_ok" -eq 1 ] || continue
 		# A merge commit's MESSAGE is exempt: `Merge pull request #N from …` is
 		# composed by the forge, not authored here, and carries no trailer of its
@@ -634,7 +892,11 @@ commits)
 		case "$parents" in
 		*" "*) continue ;;
 		esac
-		check_text "$label" "$(git show -s --format='%B' "$sha")"
+		if [ "$dep_bot" -eq 1 ]; then
+			check_text "$label" "$(git show -s --format='%B' "$sha")" waive-trailer
+		else
+			check_text "$label" "$(git show -s --format='%B' "$sha")"
+		fi
 	done <<<"$range"
 	;;
 body)

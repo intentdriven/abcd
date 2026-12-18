@@ -154,7 +154,7 @@ func TestAgentsMDDetailMovedUnderTheLoaderIsRecalled(t *testing.T) {
 		{"## Concurrent sessions\n", "CONCURRENCY",
 			"start a second session in its own worktree", "TestPayloadTreeImplementationsResolveIdentically"},
 		{"## Attribution and acknowledgements\n", "ATTRIBUTION",
-			"revert that commit with the right trailer", "DEPENDENCY_REAUTHOR_APP_ID"},
+			"revert that commit with the right trailer", "semantic-release-bot"},
 	} {
 		t.Run(tc.domain, func(t *testing.T) {
 			start := strings.Index(body, tc.section)

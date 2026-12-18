@@ -105,9 +105,21 @@ import (
 // is a substitution's output, blocked as program-name-unknown the way
 // `$(call pinned_gofmt,check)` already is. Make expands it to nothing or to
 // cmd/precheck-audits -gated before any shell sees the line.
+//
+// Warns raised to 17, and blocks lowered to 78, when the dependency bot came
+// to author its own bumps (adr-2612162248157957). scripts/dependency-reauthor.sh
+// went, and with it its three blocks (the file whole, as git-push-force, and
+// its two done <<EOF lines, as heredoc-unterminated) and its warn (the token
+// line, as unrecognised-launcher). scripts/check-attribution-cases.sh
+// gained its dependency-bot cases: they reset their second scratch repository
+// with git -C "$deprepo" reset -q --hard "$depbase" on two lines, each read
+// alone as git-reset-hard, as the file's own reset of "$repo" already is, and
+// a fixture line, - dependency-name: example.com/lib, read alone blocks as
+// function-form-unread. Measured before and after: 8,319 inputs, 80 block and
+// 16 warn, then 8,459 inputs, 78 block and 17 warn.
 const (
-	maxSweepBlocks = 80
-	maxSweepWarns  = 16
+	maxSweepBlocks = 78
+	maxSweepWarns  = 17
 )
 
 func TestFalsePositiveSweepCeiling(t *testing.T) {

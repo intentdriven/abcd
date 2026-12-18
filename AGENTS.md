@@ -464,10 +464,11 @@ gate.
 - **Every commit is authored by a human, and the gate refuses a machine** in
   the author or committer role: an assistant vendor's name or mail domain, a
   `[bot]` name or mailbox, a trailing bot word, and, as author only, a
-  `noreply` mailbox. So a dependabot pull request is not mergeable as
-  authored: `.github/workflows/dependency-reauthor.yml` re-authors a bump
-  inside the declared bound, and a human lands every other bot change
-  ([adr-2609292116133348](.abcd/development/decisions/adrs/2609292116133348-a-dependency-bump-inside-the-bound-is-re.md)).
+  `noreply` mailbox. The one exception is the dependency bot
+  `.abcd/config/dependency-bot.conf` declares: it authors its own bump, with
+  no trailer, on a commit modifying only files a row there names, as the
+  range's base holds it, and a human lands every other bot change
+  ([adr-2612162248157957](.abcd/development/decisions/adrs/2612162248157957-the-dependency-bot-authors-its-own-bumps.md)).
 - **A revert or cherry-pick takes its trailer from one command:**
   `git -c abcd.assistedBy=<Vendor>:<model-version> revert|cherry-pick <sha>`.
   Never set the key as a standing `git config abcd.assistedBy`.
