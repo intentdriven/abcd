@@ -149,7 +149,10 @@ func TestAnEarlierRunsTextIsDrawnMaskedOnTheDetailsScreen(t *testing.T) {
 	s := w.start(t, 80, 40)
 	s.toEarlier()
 	s.presses("d")
-	s.at = s.pty.WaitFor(s.t, s.at, "Builders", experimentWait)
+	// "Results" is a branch only the details screen has; "Builders" is also a
+	// row of the step tree drawn while the details are read, so it would stop
+	// the wait before the details were on the screen.
+	s.at = s.pty.WaitFor(s.t, s.at, "Results", experimentWait)
 	out := s.pty.Output()
 	if strings.Contains(out, "\x1b[31moth") || strings.Contains(out, " ") {
 		t.Errorf("an escape sequence or a line separator of the run's text reached the terminal:\n%q", out)
