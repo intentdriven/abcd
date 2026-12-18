@@ -28,7 +28,7 @@ We expect an agent to pick the right verb more often, and to spend fewer tokens 
 
 ## Scope Conditions
 
-- A person works in a host whose slash menu abcd can shape by mode; where a host cannot, the command-line help and the dashboard carry the mode and the menu shows the product thinker's verbs and the switch.
+- The product thinker works on the dashboard (itd-2610032150577708) and the command line (the board, the planning interview); a coding host's session is the facilitator's ground, so its menu needs no role view.
 - The product thinker's main surface is the dashboard (itd-2610032150577708); the verbs mirror its panels and the dashboard's view switch is the same switch.
 - Agents still find every verb they need in every mode.
 
@@ -36,8 +36,8 @@ We expect an agent to pick the right verb more often, and to spend fewer tokens 
 
 > _Proposed by the technical facilitator on 2026-12-18; the planning interview confirms them. The tests behind them are prepared in the main checkout's local tier, `scratch/verbs-1218/` (a test plan and 50 routing tasks)._
 
-- **Given** each of the three modes (product thinker, facilitator on auto, facilitator as a person), **when** a person's menu is built, **then** it is exactly that mode's set; no agent verb appears in any person's menu; and the agents' listing is the same in all three.
-- **Given** no personal setting, **when** a person runs bare `abcd`, any verb's `--help` or opens the host's menu, **then** they see the product thinker's view; **given** the facilitator set as the default in the person's own configuration, **then** they see the facilitator's view by default on that machine; **and given** the same setting in a repository's configuration, **then** it is refused naming the layer and the person's own file (dcn-2612181357376227).
+- **Given** each of the three modes (product thinker, facilitator on auto, facilitator as a person), **when** bare `abcd` and `--help` are rendered and the dashboard opens, **then** each shows exactly that mode's set; **given** a coding host's slash menu, **then** it lists the product thinker's and the facilitator's verbs together in every mode; no agent verb appears in any person's menu or help; and the agents' listing is the same in all three.
+- **Given** no personal setting, **when** a person runs bare `abcd`, any verb's `--help` or opens the dashboard, **then** they see the product thinker's view; **given** the facilitator set as the default in the person's own configuration, **then** they see the facilitator's view by default on that machine; **and given** the same setting in a repository's configuration, **then** it is refused naming the layer and the person's own file (dcn-2612181357376227).
 - **Given** the product thinker's view, **when** the person takes the switch while the facilitator is on auto, **then** the facilitator's view offers only taking the role back and the acts a command page reserves to the person; taking the role back is recorded as a decision and can be reversed; and no agent can flip it.
 - **Given** any act a command page reserves to the person, **when** the person is in any mode, **then** it is reachable without changing `facilitator.mode`.
 - **Given** the one verb list (name, audience, one-line purpose, sub-verbs), **when** the help, each page's header, the rules loader's trigger lists and the docs' command index are built, **then** each is generated from it, and a drift test fails on any copy that differs.
@@ -48,7 +48,7 @@ We expect an agent to pick the right verb more often, and to spend fewer tokens 
 
 ## Open Questions
 
-- How the host's slash menu changes by mode. The reference host's documentation (read 2026-12-18, unverified by a test) offers no setting that changes the menu from a project value: a page's `user-invocable` is fixed in its file, the per-skill visibility override in settings does not reach a marketplace plugin, and a denied skill is documented to refuse, not to leave the listing. Two routes remain: one `/abcd:tf` entry in the product thinker's menu that opens the facilitator's view (no host setting, no reload, the same on every host), or two plugins with the switch enabling the facilitator's through the host's plugin settings and a plugin reload. The proposed choice is the single entry, with Antigravity's plugin held to the same once it reaches parity. The host also caps the skills listing at about 1 percent of the context window and drops the descriptions of the least-used skills past it, which counts against listing every verb to agents.
+- Settled by dcn-2612181357376227: a coding host's slash menu is the facilitator's ground and lists both roles' verbs, so no host mechanism for a per-mode menu is needed (the reference host's documentation, read 2026-12-18, offered none: a page's `user-invocable` is fixed in its file and the per-skill settings override does not reach a marketplace plugin). The host's skills listing is capped at about 1 percent of the context window and drops the least-used skills' descriptions past it, which still counts against listing every verb to agents.
 - The product thinker's go or no-go verb: `decide` today records the facilitator's decisions (about 465 mentions in 194 files), so either the product thinker takes `decide` and the recorder is renamed, or the product thinker's verb gets its own name.
 - Whether recording a test with people belongs to `check` (is it what I meant, and is it worth building) or to the decision verb.
 - The byte budget per page and per sub-verb page, and the verb list's format: written into the brief's configuration and surfaces chapters when built.

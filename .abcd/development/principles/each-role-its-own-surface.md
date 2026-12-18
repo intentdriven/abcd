@@ -41,6 +41,12 @@ docs convention; progressive disclosure, NN/g).
 - Generated surfaces follow the role they are generated for: the
   decomposition table and a validator's routing list serve the facilitator; a
   verdict explained for the product thinker serves the product thinker.
+- A coding host's session (the reference host's slash menu, and any host
+  abcd's plugin reaches) is the facilitator's ground: a person working there
+  is technical, so its menu lists the product thinker's and the
+  facilitator's verbs together, and only agents' verbs stay out of it. The
+  role views apply to the command line and the dashboard, where the product
+  thinker works.
 - A person may make the facilitator their own default in their personal
   configuration (`~/.abcd.noindex/config.json`), since they know what they
   are choosing; a repository's configuration never sets it, so no repository
