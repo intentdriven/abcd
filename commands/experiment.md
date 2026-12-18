@@ -197,5 +197,5 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd experiment resume [<run-id>] [flags]`
   - An example call is `abcd experiment resume mx-260901000000-0a1b`.
   - What usually follows:
-    - `abcd experiment report`, to read what the resumed run found once it ends.
+    - `abcd experiment report <run-id>`, to read what the resumed run found once it ends, by the id the resume named.
 <!-- /generated -->

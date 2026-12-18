@@ -42,8 +42,8 @@
       "example": "abcd experiment resume mx-260901000000-0a1b",
       "next": [
         {
-          "command": "abcd experiment report",
-          "when": "to read what the resumed run found once it ends"
+          "command": "abcd experiment report <run-id>",
+          "when": "to read what the resumed run found once it ends, by the id the resume named"
         }
       ]
     }
