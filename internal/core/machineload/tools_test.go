@@ -173,7 +173,7 @@ func TestAServerStartedAgainIsFoundAgain(t *testing.T) {
 
 func TestWhatTheServerHasWrittenIsReadFromItsMetrics(t *testing.T) {
 	good := string(recorded(t, "llama-metrics.txt"))
-	if got, err := parseWritten(good); err != nil || got != (written{12840, 301.25}) {
+	if got, err := parseWritten(good); err != nil || got != (written{tokens: 12840, seconds: 301.25}) {
 		t.Errorf("the counts read as %+v (%v)", got, err)
 	}
 	for name, bad := range map[string]string{
@@ -432,7 +432,7 @@ func TestOmlxStatusPageFieldsMustBeThere(t *testing.T) {
 	if got, err := parseStatus([]byte(`{"total_completion_tokens": 0, "avg_generation_tps": 0}`)); err != nil || got != (written{}) {
 		t.Errorf("a server that has written nothing reads as %+v (%v)", got, err)
 	}
-	if got, err := parseStatus([]byte(`{"total_completion_tokens": 100, "avg_generation_tps": 50}`)); err != nil || got != (written{100, 2}) {
+	if got, err := parseStatus([]byte(`{"total_completion_tokens": 100, "avg_generation_tps": 50}`)); err != nil || got != (written{tokens: 100, seconds: 2, slack: 100 * 0.05 / (50 * 50)}) {
 		t.Errorf("reads as %+v (%v)", got, err)
 	}
 }

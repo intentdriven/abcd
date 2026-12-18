@@ -173,12 +173,14 @@ func resolveKey(creds credential.Source, p Provider) (string, error) {
 	return key, nil
 }
 
-// ProviderKey is the key the block of provider names, resolved through creds
-// (the person's store when nil); "" where the block names none or there is no
-// such provider. The error never carries the key.
-func (c *APIConfig) ProviderKey(creds credential.Source, provider string) (string, error) {
+// LocalProviderKey is the key the block of provider names, resolved through
+// creds (the person's store when nil), for a block whose base URL is on this
+// machine alone; "" where the block names none, there is no such provider, or
+// its base URL is not loopback, so a vendor's key never leaves through here.
+// The error never carries the key.
+func (c *APIConfig) LocalProviderKey(creds credential.Source, provider string) (string, error) {
 	p, ok := c.providers[provider]
-	if !ok {
+	if !ok || !modelapi.IsLocal(p.BaseURL) {
 		return "", nil
 	}
 	return resolveKey(creds, p)

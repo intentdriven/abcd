@@ -112,7 +112,7 @@ func localKey(api *oracle.APIConfig, model string) string {
 		return ""
 	}
 	provider, _, _ := strings.Cut(model, "/")
-	key, err := api.ProviderKey(nil, provider)
+	key, err := api.LocalProviderKey(nil, provider)
 	if err != nil {
 		return ""
 	}

@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // tokens.go reads how fast a model writes from the server that runs it. A speed
@@ -25,8 +27,11 @@ import (
 // total_completion_tokens and avg_generation_tps, the tokens over the seconds
 // spent writing them; the seconds are recovered as tokens over that average, and
 // the growth between two readings is the speed now, not since the server
-// started. The average is rounded to one decimal, so a reading over a short
-// window late in a long uptime may be off by about a tenth. Ollama and
+// started. The average is rounded to one decimal, so the seconds recovered carry
+// an uncertainty of about tokens*0.05/average^2, which late in a long uptime
+// can exceed the window between two readings; a speed is told only once the
+// window's seconds are ten times the two readings' uncertainty together, so it
+// is within about a tenth of the true speed (dcn-2612180911262643). Ollama and
 // mlx_lm.server say nothing of their speed.
 //
 // The server is asked on this machine alone, through no proxy and following no
@@ -36,6 +41,10 @@ import (
 
 // maxMetricsBytes bounds what is read of a server's answer.
 const maxMetricsBytes = 1 << 20
+
+// statusRounding is how far oMLX's printed avg_generation_tps may be from its
+// own: it prints one decimal.
+const statusRounding = 0.05
 
 // ErrFirstReading is a speed not told because it takes two readings of the
 // server and this was the first: the server does keep the counts.
@@ -49,19 +58,46 @@ type Server struct {
 	Cell string
 	// Key is the server's API key as the local route holds it, "" where none is
 	// set. It goes to a loopback address alone, as oMLX's status page asks, and
-	// is never printed.
+	// is never printed: Format leaves it out of every verb.
 	Key string
+}
+
+// Format prints a Server without its key, under every verb, so a %v or %+v of
+// one cannot put the key in a message or a log.
+func (s Server) Format(f fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(f, "{URL:%s Cell:%s Key:%s}", s.URL, s.Cell, map[bool]string{true: "set", false: "none"}[s.Key != ""])
 }
 
 var errNoServer = errors.New("no try on a local model was running")
 
+// loopbackOnly is the Control of the dialer: it refuses any resolved address
+// that is not loopback, so a name that resolves elsewhere (a hosts file mapping
+// localhost to another machine) cannot carry the key there.
+func loopbackOnly(_, address string, _ syscall.RawConn) error {
+	host, _, err := net.SplitHostPort(address)
+	if ip := net.ParseIP(host); err != nil || ip == nil || !ip.IsLoopback() {
+		return errors.New("the model server's address is not on this machine")
+	}
+	return nil
+}
+
 var metricsClient = &http.Client{
-	Transport:     &http.Transport{Proxy: nil, DisableKeepAlives: true},
+	Transport: &http.Transport{
+		Proxy:             nil,
+		DisableKeepAlives: true,
+		DialContext:       (&net.Dialer{Control: loopbackOnly}).DialContext,
+	},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
 // written is what a server has written so far, and in how many seconds.
-type written struct{ tokens, seconds float64 }
+type written struct {
+	tokens, seconds float64
+	// slack is how far seconds may be from the server's own, in seconds: 0
+	// where the server counts them to the digits it prints, more where they are
+	// recovered from a rounded average.
+	slack float64
+}
 
 // parseWritten reads the two counts from a server's metrics.
 func parseWritten(text string) (written, error) {
@@ -79,7 +115,7 @@ func parseWritten(text string) (written, error) {
 	if !ok || !also {
 		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
 	}
-	return written{tokens, seconds}, nil
+	return written{tokens: tokens, seconds: seconds}, nil
 }
 
 // pageAt is the address of a page of the server at base, under the root its
@@ -141,10 +177,12 @@ func parseStatus(raw []byte) (written, error) {
 		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
 	case tokens == 0:
 		return written{}, nil
-	case tps == 0:
+	case tps <= statusRounding:
 		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
 	}
-	return written{tokens, tokens / tps}, nil
+	// The average is printed to one decimal, so it is within 0.05 of the
+	// server's own, and the seconds with it by tokens*0.05/tps^2.
+	return written{tokens: tokens, seconds: tokens / tps, slack: tokens * statusRounding / (tps * tps)}, nil
 }
 
 // readWritten asks the server at base, the URL its models are served under:
@@ -191,14 +229,22 @@ func grain(v float64) float64 {
 }
 
 // speed is how fast the model wrote between was and now. It answers none where
-// no answer ended between them, or where so little was written that the six
-// digits of a count do not tell it to within about a tenth.
+// no answer ended between them, or where so little was written that the count
+// does not tell it to within about a tenth: the six digits of llama-server's
+// counts, or for oMLX the window's seconds against the rounding of the two
+// readings' (slack).
 func (now written) speed(was written) (float64, error) {
 	tokens, seconds := now.tokens-was.tokens, now.seconds-was.seconds
 	switch {
 	case tokens == 0 && seconds == 0:
 		return 0, errors.New("the model finished no answer since the reading before")
-	case seconds <= 0 || tokens < 10*grain(now.tokens) || seconds < 10*grain(now.seconds):
+	case seconds <= 0:
+		return 0, errors.New("the model wrote too little since the reading before to tell its speed")
+	case now.slack > 0 || was.slack > 0:
+		if seconds < 10*(now.slack+was.slack) {
+			return 0, errors.New("the model wrote too little since the reading before to tell its speed")
+		}
+	case tokens < 10*grain(now.tokens) || seconds < 10*grain(now.seconds):
 		return 0, errors.New("the model wrote too little since the reading before to tell its speed")
 	}
 	return tokens / seconds, nil
@@ -222,7 +268,7 @@ func tokenGauge(server func() Server) Gauge {
 		if err != nil {
 			return Value{}, err
 		}
-		if !known || of != s || now.tokens < was.tokens || now.seconds < was.seconds {
+		if !known || of != s || now.tokens < was.tokens || now.seconds+now.slack+was.slack < was.seconds {
 			of, was, known = s, now, true
 			return Value{}, ErrFirstReading
 		}
