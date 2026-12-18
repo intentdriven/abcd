@@ -137,7 +137,12 @@ func (c *ptyConnect) restored(t *testing.T, when string) {
 // screen, each ENTER past the debounce that guards a new screen.
 func (c *ptyConnect) finish(t *testing.T, provider string) {
 	t.Helper()
-	mark := c.pty.WaitFor(t, 0, "What should "+provider+" do?", ptyWait)
+	// The weekly limit question comes first for a metered account; ENTER
+	// takes its default row.
+	mark := c.pty.WaitFor(t, 0, "What may "+provider+" spend in a week?", ptyWait)
+	mark = c.waitEnterReady(t, mark)
+	c.pty.Type(t, "\r")
+	mark = c.pty.WaitFor(t, mark, "What should "+provider+" do?", ptyWait)
 	c.waitEnterReady(t, mark)
 	c.pty.Type(t, "\r")
 	mark = c.pty.WaitFor(t, mark, provider+" is ready", ptyWait)
@@ -337,8 +342,16 @@ func TestABurstOfEntersAnswersOneQuestion(t *testing.T) {
 	// Past the list's own ENTER debounce, so the first ENTER picks.
 	mark = c.waitEnterReady(t, mark)
 	c.pty.Type(t, strings.Repeat("\r", 10))
-	c.pty.WaitFor(t, mark, "What should example do?", ptyWait)
+	mark = c.pty.WaitFor(t, mark, "What may example spend in a week?", ptyWait)
 	out := c.pty.Settled(t, 600*time.Millisecond)
+	if strings.Contains(out, "What should example do?") || strings.Contains(out, "is ready") || c.cmd.ProcessState != nil {
+		t.Fatalf("the burst ran past the limit question:\n%q", out)
+	}
+	// Ctrl-C ends the limit step with the default; the next question drops
+	// keys typed ahead of it too.
+	c.pty.Type(t, "\x03")
+	c.pty.WaitFor(t, mark, "What should example do?", ptyWait)
+	out = c.pty.Settled(t, 600*time.Millisecond)
 	if strings.Contains(out, "is ready") || c.cmd.ProcessState != nil {
 		t.Fatalf("the burst ran past the uses step:\n%q", out)
 	}

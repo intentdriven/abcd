@@ -303,6 +303,13 @@
           "type": "string",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "weekly-limit",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },
