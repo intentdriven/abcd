@@ -268,7 +268,7 @@ func assemble(root, base, head string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--text", "--no-ext-diff", "--no-textconv", base+".."+head)
+	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--text", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head)
 	if err != nil {
 		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -276,7 +276,7 @@ func assemble(root, base, head string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	names, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--name-only", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
+	names, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
 	if err != nil {
 		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
