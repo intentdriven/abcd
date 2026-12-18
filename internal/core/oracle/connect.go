@@ -106,6 +106,10 @@ type ConnectRequest struct {
 	// the verification call) before it waits, and the function it returns
 	// is called when the wait ends: a terminal's spinner.
 	Progress func(what string) (done func())
+	// WeeklyLimitUSD is the block's weekly spending limit in US dollars,
+	// written beside it as weekly_limit_usd; nil writes none, and the shipped
+	// default applies (iss-2612181504252516).
+	WeeklyLimitUSD *float64
 }
 
 // VerifyError is a verification call the service refused: the model asked,
@@ -287,6 +291,9 @@ func Connect(ctx context.Context, req ConnectRequest) (ConnectResult, error) {
 	if res.StreamUsage != nil {
 		block[streamUsageKey] = *res.StreamUsage
 	}
+	if req.WeeklyLimitUSD != nil {
+		block[WeeklyLimitKey] = *req.WeeklyLimitUSD
+	}
 	if err := writeProviderBlock(req.Roots.Home, req.Provider, block); err != nil {
 		if len(res.Wrote) > 0 {
 			return ConnectResult{}, fmt.Errorf("%w; the key was stored in the %s home under %s, and the provider block was not written",
@@ -357,6 +364,11 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 	k, err := connectKind(req, picking)
 	if err != nil {
 		return err
+	}
+	if req.WeeklyLimitUSD != nil {
+		if err := checkWeeklyLimit(*req.WeeklyLimitUSD); err != nil {
+			return fmt.Errorf("oracle adapter: provider %s: %w", req.Provider, err)
+		}
 	}
 	// The address is held to the block's own kind's check, the one the
 	// configuration read applies, so a setup never writes a block the read
