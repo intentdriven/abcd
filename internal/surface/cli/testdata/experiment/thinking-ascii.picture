@@ -1,0 +1,19 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Manual
+  |- Work       2 picked
+  |- Reviewer   claude-opus-5-5
+  |- Builders   2 builders
+  |- Thinking   ...
+  |- Tries      .
+  |- Time       .
+  `- Start      .
+
+  How much should each model think?
+
+  > claude-opus-5-5 (reviewer)   < high >
+    vendor/model (builder)       medium
+    vendor/other (builder)       medium
+
+  ESC back   UP/DOWN choose   LEFT/RIGHT level   ENTER done

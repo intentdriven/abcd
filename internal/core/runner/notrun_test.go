@@ -307,3 +307,68 @@ func TestACellThatEndsOnARefusedShellIsTheModelsFailure(t *testing.T) {
 		t.Fatalf("the cell came out %v %+v; want its model's failure", err, out.Failure)
 	}
 }
+
+// TestASessionThatEndedOnAPathTheModelChoseNamesIt: the path of the file call
+// opencode refused as the last thing its session did is the one the failure
+// names, as the model wrote it, a sibling of the receipt and a link to it
+// among them; a shell call, a session that went on and one that ended on no
+// refusal name none, and a path in the model's own text never counts.
+func TestASessionThatEndedOnAPathTheModelChoseNamesIt(t *testing.T) {
+	const hand = "/work/hand"
+	refused := func(tool, key, path string) string { return toolEvent(tool, refusedSays, map[string]any{key: path}) }
+	for _, tc := range []struct {
+		name   string
+		events []string
+		want   string
+	}{
+		{"a sibling of the receipt", []string{refused("write", "filePath", hand+"/receipt.json.bak")}, hand + "/receipt.json.bak"},
+		{"a link to the receipt", []string{refused("write", "filePath", hand+"/link.json")}, hand + "/link.json"},
+		{"a path elsewhere", []string{refused("read", "filePath", "/etc/hosts")}, "/etc/hosts"},
+		{"a folder searched", []string{refused("glob", "path", hand)}, hand},
+		{"the first of two in a step", []string{refused("read", "filePath", "/a"), refused("read", "filePath", "/b")}, "/a"},
+		{"a shell call", []string{toolEvent("bash", refusedSays, map[string]any{"command": "cat /etc/hosts", "workdir": hand})}, ""},
+		{"a call that failed otherwise", []string{toolEvent("read", "no such file", map[string]any{"filePath": "/etc/hosts"})}, ""},
+		{"a session that went on", []string{refused("read", "filePath", "/etc/hosts"), stepFinish, stepStart}, ""},
+		{"a path in its text", []string{`{"type":"text","part":{"text":"` + refusedSays + ` /etc/hosts"}}`}, ""},
+	} {
+		stream := stepStart + "\n" + strings.Join(tc.events, "\n") + "\n" + stepFinish + "\n"
+		if got := openCodeRefusedOn([]byte(stream)); got != tc.want {
+			t.Errorf("%s: refused on %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	long := strings.Repeat("a", 2*maxRefusedOn)
+	if got := openCodeRefusedOn([]byte(stepStart + "\n" + refused("read", "filePath", long) + "\n")); len(got) > maxRefusedOn+3 {
+		t.Errorf("a path of %d bytes is named at %d", len(long), len(got))
+	}
+}
+
+// TestAFailureNamesThePathItsModelChoseOnlyWhereAbcdNamedNone: a launch whose
+// session ended on a path of the model's own carries it, and one that ended on
+// the brief or receipt abcd named, or on a shell call, carries none.
+func TestAFailureNamesThePathItsModelChoseOnlyWhereAbcdNamedNone(t *testing.T) {
+	for _, tc := range []struct {
+		mode string
+		any  bool
+	}{
+		{"refused-receipt", false}, {"refused-brief", false}, {"refused-shell", false},
+		{"refused-receipt-linked", true}, {"refused-receipt-folder", true}, {"refused-brief-linked", true},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			f := newFake(t, tc.mode, OpenCode)
+			c, _ := cellMachine(t)
+			h := newHarness(t, c, false)
+			h.d.Cell = true
+			if err := routeCell(c, "implementer", OpenCode, "local/qwen"); err != nil {
+				t.Fatal(err)
+			}
+			h.d.Validate = func(string, Request, Answer) error { return errors.New("there is no answer") }
+			out, err := h.d.Dispatch(context.Background(), f.request("implementer"))
+			if err != nil || out.Failure == nil {
+				t.Fatalf("the cell came out %v %+v", err, out.Failure)
+			}
+			if got := out.Failure.RefusedOn; (got != "") != tc.any {
+				t.Errorf("RefusedOn = %q, want one named: %v", got, tc.any)
+			}
+		})
+	}
+}

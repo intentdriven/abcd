@@ -30,6 +30,7 @@
       },
       "status": "failed",
       "reason": "hidden tests failed",
+      "refused_path": "/work/hand/notes.json",
       "score": {
         "passed": 7,
         "total": 9,
@@ -147,7 +148,8 @@
           "field": "asked.seed",
           "reason": "not_configured"
         }
-      ]
+      ],
+      "made_again": 1
     }
   },
   "model_usage": {

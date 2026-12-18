@@ -70,11 +70,14 @@ type BuilderFindings struct {
 	Unread        []TryNote `json:"unread"`
 	NothingToRead []TryNote `json:"nothing_to_read"`
 	// NotRun is the tries that did not run, SetAside those a rule of the run
-	// keeps out of the count, and Edited those in Tried that edited an existing
-	// test or a file the check rests on.
+	// keeps out of the count, Edited those in Tried that edited an existing
+	// test or a file the check rests on, and Refused those in Tried, failed,
+	// whose session ended on a path of their model's choosing the harness
+	// refused, each with that path in Files.
 	NotRun   []TryNote `json:"not_run"`
 	SetAside []TryNote `json:"set_aside"`
 	Edited   []TryNote `json:"edited"`
+	Refused  []TryNote `json:"refused"`
 	// Peaks is the machine's load while this builder's own tries ran, nil where
 	// the run holds no reading of it.
 	Peaks machineload.Peaks `json:"peaks"`
@@ -146,7 +149,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	for _, b := range d.Builders {
 		pin, _ := pinFor(rec, b.ID)
 		row := BuilderFindings{Cell: b.ID, Runner: pin.Runner, Model: pin.Model, Local: pin.Source == SourceLocal, Unread: []TryNote{}, NothingToRead: []TryNote{},
-			NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}}
+			NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}, Refused: []TryNote{}}
 		if p := peaks.Builders[b.ID]; len(p) > 0 {
 			row.Peaks = p
 		}
@@ -174,6 +177,9 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 			took = append(took, t.ModelTimeMS)
 			if files := editedFiles(t); len(files) > 0 {
 				row.Edited = append(row.Edited, TryNote{Key: t.Key, Files: files, EditedTest: slices.ContainsFunc(files, isTestPath)})
+			}
+			if t.RefusedPath != "" {
+				row.Refused = append(row.Refused, TryNote{Key: t.Key, Files: []string{t.RefusedPath}})
 			}
 			if f.Reviewed {
 				row.review(reviews[t.Key.Task], t, last)

@@ -396,7 +396,7 @@ func TestAWrongSubmitDrawsOneRedLine(t *testing.T) {
 		}
 		return ""
 	}
-	p := putList(t, Terminal{Mode: term.Ansi16}, List{Title: "Which models?", Opts: three(), red: "Fable is no longer available", Refuse: two})
+	p := putList(t, Terminal{Mode: term.Ansi16}, List{Title: "Which models?", Opts: three(), Red: "Fable is no longer available", Refuse: two})
 	p.shows("  ✗ Fable is no longer available", "", "  Which models?", "  › ○ Issues    open issues", "    ○ Both      the lab takes no issue yet", "    ○ Intents   planned intents", "", tickKeys)
 	p.press(keyDown, " ", keyEnter, keyEnter)
 	v := p.shows("  ✗ select at least two models", "", "  Which models?", "    ○ Issues    open issues", "    ○ Both      the lab takes no issue yet", "  › ● Intents   planned intents", "", tickKeys)
@@ -408,7 +408,7 @@ func TestAWrongSubmitDrawsOneRedLine(t *testing.T) {
 	if p.err != nil || !slices.Equal(p.chosen, []string{"a", "c"}) {
 		t.Errorf("then answered %v, %v", p.chosen, p.err)
 	}
-	p = putList(t, Terminal{ASCII: true}, List{Title: "Which?", Opts: three()[:1], Chosen: []string{"a"}, red: "gone"})
+	p = putList(t, Terminal{ASCII: true}, List{Title: "Which?", Opts: three()[:1], Chosen: []string{"a"}, Red: "gone"})
 	p.shows("  x gone", "", "  Which?", "  > [x] Issues   open issues", "", strings.Replace(tickKeys, "↑↓", "UP/DOWN", 1))
 	p.end(keyEsc)
 }
@@ -523,7 +523,7 @@ func TestTextFromOutsideIsMaskedAndEveryLineStartsAtTheMargin(t *testing.T) {
 	header := []string{"  ├─ Build  " + masked, "  └─ Start  ·", ""}
 	opts := []MultiOption{{Value: "a", Label: hostile, Note: hostile}, {Value: "b", Label: "Plain", Note: hostile, Blocked: true}, {Value: "c", Label: "Last"}}
 	for _, kind := range []ListKind{PickOne, TickList, ExactlyOne} {
-		p := putList(t, Terminal{Mode: term.Ansi16, Above: above}, List{Kind: kind, Title: hostile, Opts: opts, red: hostile})
+		p := putList(t, Terminal{Mode: term.Ansi16, Above: above}, List{Kind: kind, Title: hostile, Opts: opts, Red: hostile})
 		mark, keys := "○ ", tickKeys
 		if kind == PickOne {
 			mark, keys = "", pickKeys
@@ -560,7 +560,7 @@ func TestALineSeparatorInARowIsMasked(t *testing.T) {
 // many rows lie beyond.
 func TestAListFitsItsWindow(t *testing.T) {
 	p := putAt(t, 30, 24, Terminal{}, func(tm Terminal) ([]string, string, error) {
-		return tm.PutList(List{Title: "Which of them should it build now?", Opts: three(), red: "select at least two models"})
+		return tm.PutList(List{Title: "Which of them should it build now?", Opts: three(), Red: "select at least two models"})
 	})
 	p.press(keyDown)
 	p.shows("  ✗ select at", "  least two models", "", "  Which of them should", "  it build now?",
@@ -600,7 +600,7 @@ func TestAListInASCIIDrawsNothingElse(t *testing.T) {
 	}
 	plain := func(kind ListKind) func(Terminal) ([]string, string, error) {
 		return func(tm Terminal) ([]string, string, error) {
-			return tm.PutList(List{Kind: kind, Title: "Which?", Opts: opts, Chosen: []string{"9"}, red: "gone"})
+			return tm.PutList(List{Kind: kind, Title: "Which?", Opts: opts, Chosen: []string{"9"}, Red: "gone"})
 		}
 	}
 	for _, c := range []struct {
@@ -686,5 +686,45 @@ func TestEveryCallerDrawsTheSameCursor(t *testing.T) {
 		if want := map[int]int{80: 2, 200: 1}[width]; labels != want || meanings != 1 {
 			t.Errorf("width %d: the label is on %d rows, want %d, and the meaning on %d", width, labels, want, meanings)
 		}
+	}
+}
+
+// TestDOpensTheDetailsOfTheRowUnderTheCursor: a pick-one list that offers details
+// says so on its key line, d ends it with ErrDetails and the row the cursor was on,
+// and a list that does not offer them takes no d.
+func TestDOpensTheDetailsOfTheRowUnderTheCursor(t *testing.T) {
+	const detailKeys = "  ESC back   ↑↓ choose   d details   ENTER select"
+	p := putList(t, Terminal{Mode: term.Ansi16}, List{Kind: PickOne, Title: "Which?", Opts: three(), Details: true})
+	p.shows("  Which?", "  › Issues    open issues", "    Both      the lab takes no issue yet", "    Intents   planned intents", "", detailKeys)
+	p.press(keyDown)
+	p.end("d")
+	if !errors.Is(p.err, ErrDetails) || p.at != "c" {
+		t.Errorf("d ended the list with %v at %q; want the details of c", p.err, p.at)
+	}
+	// With no details on offer d is no key, and the key line says no such thing.
+	p = putList(t, Terminal{Mode: term.Ansi16}, List{Kind: PickOne, Title: "Which?", Opts: three()})
+	p.shows("  Which?", "  › Issues    open issues", "    Both      the lab takes no issue yet", "    Intents   planned intents", "", pickKeys)
+	p.press("d")
+	p.shows("  Which?", "  › Issues    open issues", "    Both      the lab takes no issue yet", "    Intents   planned intents", "", pickKeys)
+	p.end(keyEsc)
+	// A tick list takes no d either, whatever is asked.
+	p = putList(t, Terminal{Mode: term.Ansi16}, List{Title: "Which?", Opts: three(), Details: true})
+	p.press("d")
+	p.shows("  Which?", "  › ○ Issues    open issues", "    ○ Both      the lab takes no issue yet", "    ○ Intents   planned intents", "", tickKeys)
+	p.end(keyEsc)
+}
+
+// TestLinesStandUnderTheHeaderUntilEscape: PutLines draws the lines it is given
+// above ESC back, ESC ends it with ErrBack, and every other key writes nothing.
+func TestLinesStandUnderTheHeaderUntilEscape(t *testing.T) {
+	p := putAt(t, 80, 24, Terminal{Mode: term.Ansi16}, func(tm Terminal) ([]string, string, error) {
+		return nil, "", tm.PutLines([]string{"  Run   mx-1", "  Work  itd-2"})
+	})
+	p.shows("  Run   mx-1", "  Work  itd-2", "", "  ESC back")
+	p.press("d", keyDown, keyEnter, " ")
+	p.shows("  Run   mx-1", "  Work  itd-2", "", "  ESC back")
+	p.end(keyEsc)
+	if !errors.Is(p.err, ErrBack) {
+		t.Errorf("ESC ended the lines with %v; want ErrBack", p.err)
 	}
 }

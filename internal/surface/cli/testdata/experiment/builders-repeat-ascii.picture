@@ -1,0 +1,23 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Repeat
+  |- Earlier    14 Dec
+  |- Reviewer   claude-opus-5-5          (as before)
+  |- Builders   2 builders
+  |- Thinking   .
+  |- Tries      1 each
+  |- Time       60 min each
+  `- Start      .
+
+  Which model(s) build every try?
+    [ ] claude-sonnet-5-5   anthropic (~$0.10 a try)
+    [ ] claude-opus-5-5     anthropic (~$0.15 a try, also the reviewer)
+    [ ] Ornith-1.0-35B      local (Q4_K_M)
+    [ ] Inkling-2-Mini
+        the local model Inkling-2-Mini on local has no pin in
+        ~/.abcd.noindex/config.json; a local cell is pinned down to its weights
+  > [x] vendor/model        openrouter (~$0.05 a try)
+    [x] vendor/other        openrouter (~$0.10 a try)
+
+  ESC back   UP/DOWN choose   SPACE select   ENTER done

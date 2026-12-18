@@ -42,6 +42,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,6 +51,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -108,11 +110,65 @@ type HandOff struct {
 	// compliance checked, awaiting only its hidden tests' result; nil for
 	// every other copy.
 	Trial *TrialRecord `json:"trial,omitempty"`
+	// Again is how many times the copy was made again in a fresh clone: 0 for
+	// the first copy of its key, and n for the one a resume made after the
+	// n-th before it was cut short (resume.go). Every record of such a copy,
+	// its alias and its launch's included, is named for it, since a lab's
+	// records are written once and never replaced.
+	Again int `json:"again,omitempty"`
 }
 
-// handOffRel is copy key's hand-off in its run's directory.
-func handOffRel(run string, key TrialKey) string {
-	return run + "/copies/" + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + ".json"
+// handOffRel is copy key's first hand-off in its run's directory.
+func handOffRel(run string, key TrialKey) string { return handOffRelAt(run, key, 0) }
+
+// handOffRelAt is the hand-off of copy key made again again times.
+func handOffRelAt(run string, key TrialKey, again int) string {
+	return run + "/copies/" + key.Task + "/" + key.Cell + "/" + againName(key.Repeat, again) + ".json"
+}
+
+// againName is the name a copy's record carries for its repeat: the number
+// alone for the first copy, and the number with the count of times it was made
+// again after it for a copy a resume made.
+func againName(repeat, again int) string {
+	if again == 0 {
+		return strconv.Itoa(repeat)
+	}
+	return strconv.Itoa(repeat) + ".again" + strconv.Itoa(again)
+}
+
+// againNameRe is a record's name before its extension, as againName makes it.
+var againNameRe = regexp.MustCompile(`^([1-9][0-9]*)(?:\.again([1-9][0-9]{0,2}))?$`)
+
+// maxAgain bounds how many times one copy is made again.
+const maxAgain = 999
+
+// parseAgainName reads againName's result back.
+func parseAgainName(name string) (repeat, again int, ok bool) {
+	m := againNameRe.FindStringSubmatch(name)
+	if m == nil {
+		return 0, 0, false
+	}
+	repeat, _ = strconv.Atoi(m[1])
+	if m[2] != "" {
+		again, _ = strconv.Atoi(m[2])
+	}
+	return repeat, again, true
+}
+
+// latestAgain is how many times copy repeat's records in dir were made again:
+// the largest count a name in names carries for it.
+func latestAgain(names []string, ext string, repeat int) int {
+	latest := 0
+	for _, n := range names {
+		base, ok := strings.CutSuffix(n, ext)
+		if !ok {
+			continue
+		}
+		if r, a, ok := parseAgainName(base); ok && r == repeat {
+			latest = max(latest, a)
+		}
+	}
+	return latest
 }
 
 // The stages of a copy's launch, each recorded once beside its hand-off: the
@@ -123,9 +179,12 @@ const (
 	launchEnded = "ended"
 )
 
-// launchRel is the record of copy key's launch at stage in run's state.
-func launchRel(run string, key TrialKey, stage string) string {
-	return run + "/launches/" + key.Task + "/" + key.Cell + "/" + strconv.Itoa(key.Repeat) + "." + stage + ".json"
+// launchRel is the record of copy key's first launch at stage in run's state.
+func launchRel(run string, key TrialKey, stage string) string { return launchRelAt(run, key, 0, stage) }
+
+// launchRelAt is the record of the launch of copy key made again times again.
+func launchRelAt(run string, key TrialKey, again int, stage string) string {
+	return run + "/launches/" + key.Task + "/" + key.Cell + "/" + againName(key.Repeat, again) + "." + stage + ".json"
 }
 
 // writingRel is a writing copy's text in its run's directory.
@@ -146,7 +205,27 @@ type Launcher struct {
 // builder cell, repeats one to the pilot. A clone that cannot be made, or a
 // hand-off that cannot be written, is the run's error; a cell its clone's
 // scan refuses is recorded refused and the run goes on.
+// handingOff is called by Start once it is at work on a run's copies, with the
+// run's id; a test replaces it to look at the run in that window.
+var handingOff = func(run string) {}
+
 func (l *Launcher) Start(_ Plan, rec RunRecord) error {
+	// The run's launch lock is held while its copies are made and filled, so a
+	// resume typed beside the start is refused (ErrLaunchHeld) and cannot remove
+	// a clone the start is still filling; a start killed outright gives it back.
+	store := handoffStore(l.Home, rec.RootSHA)
+	if err := runFolder(store, rec.RunID); err != nil {
+		return err
+	}
+	err := fsutil.WithFileLock(launchLockPath(store, rec.RunID), 0, func() error { return l.handOffAll(rec) })
+	if errors.Is(err, fsutil.ErrLockContention) {
+		return fmt.Errorf("%w: the run %s is held by a launch or a resume, so its copies are not handed off beside it", ErrLaunchHeld, rec.RunID)
+	}
+	return err
+}
+
+// handOffAll is Start's work, run while it holds the run's launch lock.
+func (l *Launcher) handOffAll(rec RunRecord) error {
 	proc, err := lab.OpenProcedure(l.RepoRoot, rec.Lab)
 	if err != nil {
 		return err
@@ -156,6 +235,7 @@ func (l *Launcher) Start(_ Plan, rec RunRecord) error {
 	if err != nil {
 		return err
 	}
+	handingOff(rec.RunID)
 	store := cloneStore(l.Home, rec.RootSHA)
 	placed, err := l.placeHidden(rec, d, store)
 	if err != nil {
@@ -229,12 +309,18 @@ func (l *Launcher) placeHidden(rec RunRecord, d Declaration, store string) (map[
 // its clone already holds one of them: the frozen commit hands it to every
 // builder.
 func (l *Launcher) handOff(rec RunRecord, store string, task Task, pin CellPin, key TrialKey, hidden []ContentRef) (HandOff, error) {
-	clone, err := makeCopyClone(rec.Lab, l.RepoRoot, store, rec.RunID, rec.FrozenCommit, key)
+	return l.handOffAgain(rec, store, task, pin, key, hidden, 0)
+}
+
+// handOffAgain is handOff for the copy made again times again: its alias, its
+// clone and its hand-off are new, and the earlier ones are left as they are.
+func (l *Launcher) handOffAgain(rec RunRecord, store string, task Task, pin CellPin, key TrialKey, hidden []ContentRef, again int) (HandOff, error) {
+	clone, err := makeCopyCloneAgain(rec.Lab, l.RepoRoot, store, rec.RunID, rec.FrozenCommit, key, again)
 	if err != nil {
 		return HandOff{}, err
 	}
 	h := HandOff{SchemaVersion: HandOffSchema, Run: rec.RunID, Key: key, Kind: task.Kind, Source: pin.Source,
-		State: HandOffWaiting, Clone: clone, Brief: copyBrief(task)}
+		State: HandOffWaiting, Clone: clone, Brief: copyBrief(task), Again: again}
 	if pin.Source != SourceHost {
 		h.State = HandOffAwaitingRunner
 		h.Reason = "the copy waits for its launch (abcd lab matrix launch), which starts the cell's runner in its clone; nothing stands in for the runner"
@@ -265,7 +351,7 @@ func (l *Launcher) handOff(rec RunRecord, store string, task Task, pin CellPin, 
 		return HandOff{}, err
 	}
 	defer proc.Close()
-	return h, proc.WriteState(handOffRel(rec.RunID, key), data)
+	return h, proc.WriteState(handOffRelAt(rec.RunID, key, again), data)
 }
 
 // copyBrief is what a copy of task is asked: the work and where to do it, and
@@ -304,13 +390,23 @@ func ReadHandOff(repoRoot, labID, run string, key TrialKey) (HandOff, error) {
 	return readHandOff(proc, run, key)
 }
 
+// readHandOff is copy key's hand-off: the one of the latest copy made for it.
 func readHandOff(proc stateReader, run string, key TrialKey) (HandOff, error) {
-	raw, err := proc.ReadState(handOffRel(run, key))
+	again := 0
+	if names, err := proc.ListState(run + "/copies/" + key.Task + "/" + key.Cell); err == nil {
+		again = latestAgain(names, ".json", key.Repeat)
+	}
+	return readHandOffAt(proc, run, key, again)
+}
+
+// readHandOffAt is the hand-off of copy key made again times again.
+func readHandOffAt(proc stateReader, run string, key TrialKey, again int) (HandOff, error) {
+	raw, err := proc.ReadState(handOffRelAt(run, key, again))
 	if err != nil {
 		return HandOff{}, fmt.Errorf("the run %s handed off no copy %s: %w", run, key, err)
 	}
 	var h HandOff
-	if err := jsonstrict.Decode(raw, &h); err != nil || h.SchemaVersion != HandOffSchema || h.Run != run || h.Key != key {
+	if err := jsonstrict.Decode(raw, &h); err != nil || h.SchemaVersion != HandOffSchema || h.Run != run || h.Key != key || h.Again != again {
 		return HandOff{}, fmt.Errorf("copy %s's hand-off does not read as its own", key)
 	}
 	if h.State != HandOffAwaitingRunner {
@@ -352,10 +448,10 @@ func launchOverlay(proc stateReader, run string, h HandOff) HandOff {
 	}
 	var torn []string
 	if endTorn {
-		torn = append(torn, launchRel(run, h.Key, launchEnded))
+		torn = append(torn, launchRelAt(run, h.Key, h.Again, launchEnded))
 	}
 	if begunTorn {
-		torn = append(torn, launchRel(run, h.Key, launchBegun))
+		torn = append(torn, launchRelAt(run, h.Key, h.Again, launchBegun))
 	}
 	at.State = HandOffInterrupted
 	if len(torn) > 0 {
@@ -371,7 +467,7 @@ func launchOverlay(proc stateReader, run string, h HandOff) HandOff {
 // readLaunchStage is copy h's launch record at stage, nil where it is not
 // written, and torn where it is written and does not read as its own.
 func readLaunchStage(proc stateReader, run string, h HandOff, stage string) (*HandOff, bool) {
-	raw, err := proc.ReadState(launchRel(run, h.Key, stage))
+	raw, err := proc.ReadState(launchRelAt(run, h.Key, h.Again, stage))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false
 	}
@@ -380,7 +476,7 @@ func readLaunchStage(proc stateReader, run string, h HandOff, stage string) (*Ha
 		err = jsonstrict.Decode(raw, &l)
 	}
 	if err != nil || l.SchemaVersion != HandOffSchema || l.Run != run || l.Key != h.Key ||
-		l.Kind != h.Kind || l.Source != h.Source || launchStage(l.State) != stage {
+		l.Kind != h.Kind || l.Source != h.Source || l.Again != h.Again || launchStage(l.State) != stage {
 		return nil, true
 	}
 	return &l, false
@@ -443,14 +539,20 @@ func readHandOffs(proc stateReader, run string) ([]HandOff, error) {
 			if err != nil {
 				return nil, err
 			}
+			latest := map[int]int{}
 			for _, f := range files {
 				n, ok := strings.CutSuffix(f, ".json")
-				r, err := strconv.Atoi(n)
+				r, a, named := parseAgainName(n)
 				key := TrialKey{Task: task, Cell: cell, Repeat: r}
-				if !ok || err != nil || strconv.Itoa(r) != n || key.validate() != nil {
+				if !ok || !named || key.validate() != nil {
 					return nil, fmt.Errorf("the hand-off at %s/%s/%s is not a copy's", clip(task), clip(cell), clip(f))
 				}
-				h, err := readHandOff(proc, run, key)
+				if seen, has := latest[r]; !has || a > seen {
+					latest[r] = a
+				}
+			}
+			for r, a := range latest {
+				h, err := readHandOffAt(proc, run, TrialKey{Task: task, Cell: cell, Repeat: r}, a)
 				if err != nil {
 					return nil, err
 				}
@@ -636,7 +738,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 			return TrialRecord{}, err
 		}
 		if abcdRuns {
-			return scoreLaunchedByAbcd(repoRoot, home, labID, rec, task, hidden, alias, h, rc, back)
+			return scoreLaunchedByAbcd(context.Background(), repoRoot, home, labID, rec, task, hidden, alias, h, rc, back)
 		}
 		return scoreLaunched(repoRoot, labID, h, rc, back)
 	default:
@@ -804,7 +906,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 // nothing, a receipt that is not a made copy's or that carries a score or
 // anything the launch recorded itself, and a hand-back with a transcript or
 // an answer, which the launch read.
-func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task, hidden []ContentRef, alias string, h HandOff, rc CopyReceipt, back CopyBack) (TrialRecord, error) {
+func scoreLaunchedByAbcd(ctx context.Context, repoRoot, home, labID string, rec RunRecord, task Task, hidden []ContentRef, alias string, h HandOff, rc CopyReceipt, back CopyBack) (TrialRecord, error) {
 	key := h.Key
 	switch {
 	case h.Trial == nil:
@@ -821,7 +923,7 @@ func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task,
 		return TrialRecord{}, fmt.Errorf("copy %s's kept trial does not read as its own, awaiting abcd's run of its hidden tests", key)
 	}
 	store := cloneStore(home, rec.RootSHA)
-	return scoreByAbcd(context.Background(), repoRoot, labID, store, rec.Declaration,
+	return scoreByAbcd(ctx, repoRoot, labID, store, rec.Declaration,
 		copyChecks{by: ScoredByHiddenTests, tests: hidden, command: task.TestCommand}, cloneDir(store, rec.RunID, alias), t)
 }
 

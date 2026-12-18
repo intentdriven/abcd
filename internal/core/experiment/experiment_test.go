@@ -129,7 +129,11 @@ func localBuilders(models ...string) []ModelAnswer {
 // shows, and a receipt saying so; and a claude
 // that finds no defect in any copy it is asked to read, and gives no verdict on
 // the first where a file fail-one stands beside it.
-func standInRunner(t *testing.T) {
+func standInRunner(t *testing.T) { t.Helper(); standInRunnerWith(t, "") }
+
+// standInRunnerWith is standInRunner whose opencode runs prelude, shell text of
+// the test's, before it makes its copy: it may hold the copy, or end it.
+func standInRunnerWith(t *testing.T, prelude string) {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("..", "runner", "testdata", "opencode-run-1.18.31.jsonl"))
 	if err != nil {
@@ -144,6 +148,7 @@ func standInRunner(t *testing.T) {
 		"case \"$1\" in --version|-v) echo 1.18.31; exit 0;; esac\n" +
 		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
+		prelude +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"echo changed > made.txt\necho changed > made.md\n" +
 		`printf '{"schema_version": 1, "outcome": "made"}' > "$r"` + "\n" +
@@ -414,7 +419,7 @@ func TestAnExperimentRunsAtTheCommitItsAnswersName(t *testing.T) {
 	r.Write("later.txt", "later\n")
 	r.Commit("later")
 	a := chosen()
-	a.Pick, a.Earlier, a.Commit = pickRepeat, "mx-261214150600-ab12", earlier
+	a.Pick, a.Earlier, a.Commit = PickRepeat, "mx-261214150600-ab12", earlier
 	p, err := Prepare(context.Background(), h, a)
 	if err != nil {
 		t.Fatal(err)
@@ -602,7 +607,7 @@ func TestEachAnswerIsRefusedWithAHiddenCharacterInIt(t *testing.T) {
 			"too many bytes":          func(s string) string { return strings.Repeat("a", 4096) },
 		} {
 			a := chosen()
-			a.Sizes, a.Earlier, a.Commit = []Size{sizeSmall}, "mx-261214150600-ab12", strings.Repeat("a", 40)
+			a.Sizes, a.Earlier, a.Commit = []Size{SizeSmall}, "mx-261214150600-ab12", strings.Repeat("a", 40)
 			a.Local, a.Metrics = LocalOneAtATime, []matrix.Metric{matrix.MetricSwap}
 			if err := a.check(); err != nil {
 				t.Fatalf("the answers are refused before they are spoiled: %v", err)
@@ -642,9 +647,9 @@ func TestAnswersThatMakeNoExperimentAreRefused(t *testing.T) {
 		"six tries":               {func(a *Answers) { a.Tries = 6 }, "1 to 5"},
 		"no such build":           {func(a *Answers) { a.Build = "chores" }, "chores"},
 		"no such pick":            {func(a *Answers) { a.Pick = "best" }, "best"},
-		"a random pick, no sizes": {func(a *Answers) { a.Pick, a.Count = pickRandom, 2 }, "size"},
-		"more than was asked":     {func(a *Answers) { a.Pick, a.Sizes, a.Count = pickRandom, []Size{sizeSmall}, 1 }, "How many"},
-		"a repeat of nothing":     {func(a *Answers) { a.Pick = pickRepeat }, "earlier"},
+		"a random pick, no sizes": {func(a *Answers) { a.Pick, a.Count = PickRandom, 2 }, "size"},
+		"more than was asked":     {func(a *Answers) { a.Pick, a.Sizes, a.Count = PickRandom, []Size{SizeSmall}, 1 }, "How many"},
+		"a repeat of nothing":     {func(a *Answers) { a.Pick = PickRepeat }, "earlier"},
 		"local models combined":   {func(a *Answers) { a.Local = localCombined }, "one at a time"},
 		"another local mode":      {func(a *Answers) { a.Local = "all" }, "all"},
 	} {
@@ -698,7 +703,7 @@ func TestAnErrorRepeatsAnAnswerQuotedAndClipped(t *testing.T) {
 		"the kind":       func(a *Answers) { a.Work[0].Kind = Kind(long) },
 		"the build":      func(a *Answers) { a.Build = Build(long) },
 		"the pick":       func(a *Answers) { a.Pick = Pick(long) },
-		"a size":         func(a *Answers) { a.Pick, a.Count, a.Sizes = pickRandom, 2, []Size{Size(long)} },
+		"a size":         func(a *Answers) { a.Pick, a.Count, a.Sizes = PickRandom, 2, []Size{Size(long)} },
 		"the local mode": func(a *Answers) { a.Local = LocalMode(long) },
 		"a builder": func(a *Answers) {
 			a.Builders[0].Model = "openrouter/" + strings.Repeat("m", 600)
@@ -736,7 +741,7 @@ func TestAnAnswerOffThePathTakenChangesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := chosen()
-	a.Sizes, a.Count, a.Earlier = []Size{sizeLarge}, 1, "mx-261214150600-ab12"
+	a.Sizes, a.Count, a.Earlier = []Size{SizeLarge}, 1, "mx-261214150600-ab12"
 	a.Local, a.Metrics = LocalOneAtATime, []matrix.Metric{matrix.MetricGPUUse}
 	if err := a.check(); err != nil {
 		t.Fatal(err)

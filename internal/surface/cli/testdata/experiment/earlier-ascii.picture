@@ -1,0 +1,16 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Repeat
+  |- Earlier    ...
+  |- Reviewer   .
+  |- Builders   .
+  |- Thinking   .
+  |- Tries      .
+  |- Time       .
+  `- Start      .
+
+  Which experiment should it repeat?
+  > 14 Dec, 60 min   1 intent, 2 models, 1 try
+
+  ESC back   UP/DOWN choose   d details   ENTER select

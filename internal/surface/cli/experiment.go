@@ -87,6 +87,7 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.AddCommand(newExperimentReportCommand(asJSON))
+	cmd.AddCommand(newExperimentResumeCommand())
 	return cmd
 }
 

@@ -9,7 +9,8 @@
       "inputs": [],
       "example": "abcd experiment",
       "subcommands": [
-        "report"
+        "report",
+        "resume"
       ],
       "next": [
         {
@@ -29,6 +30,20 @@
         {
           "command": "abcd lab --list",
           "when": "to see the labs this repository's runs are recorded in"
+        }
+      ]
+    },
+    {
+      "path": "abcd experiment resume",
+      "sentence": "Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.",
+      "usage": "abcd experiment resume [<run-id>] [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd experiment resume mx-260901000000-0a1b",
+      "next": [
+        {
+          "command": "abcd experiment report <run-id>",
+          "when": "to read what the resumed run found once it ends, by the id the resume named"
         }
       ]
     }

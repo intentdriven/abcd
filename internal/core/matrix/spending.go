@@ -77,7 +77,7 @@ func judgeSpend(role Role, cell, task, label string) string {
 }
 
 // readSpending is run's spending records, each copy's or judge's last word.
-func readSpending(proc *lab.Procedure, run string) ([]spending, error) {
+func readSpending(proc stateReader, run string) ([]spending, error) {
 	dir := run + "/spending"
 	names, err := proc.ListState(dir)
 	if errors.Is(err, fs.ErrNotExist) {

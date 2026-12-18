@@ -34,6 +34,7 @@ func fullTrial() TrialRecord {
 		Settings:       oracle.Settings{"temperature": json.RawMessage(`0.6`)},
 		Status:         StatusFailed,
 		Reason:         "hidden tests failed",
+		RefusedPath:    "/work/hand/notes.json",
 		Score:          &Score{Passed: 7, Total: 9, Detail: AbcdScoreDetail},
 		HiddenTests:    HiddenTestsByAbcd,
 		TreeDigest:     strings.Repeat("a", 64),
@@ -61,6 +62,7 @@ func fullTrial() TrialRecord {
 		FinishedAt:  start.Add(95 * time.Second),
 		ModelTimeMS: 61000,
 		GateWaitMS:  12000,
+		MadeAgain:   1,
 		Unpinned:    []oracle.Unpinned{{Field: oracle.ServedCost, Reason: oracle.HarnessComputed}, {Field: oracle.AskedSeed, Reason: oracle.NotConfigured}},
 	}
 }

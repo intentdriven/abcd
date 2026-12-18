@@ -5,12 +5,14 @@
   «grey»├─ Work       1 picked
   «grey»├─ Reviewer   no reviews
   «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   set per model
   «grey»├─ Tries      1 each
   «grey»├─ Time       60 min each
   «grey»└─ Start      «blue»…
 
   «bold»Start the experiment?
   «grey»├─ Tries     «plain»2
+  «grey»├─ Thinking  «plain»builders medium
   «grey»├─ Reviews   «plain»no reviews «grey»(no reviewer can run here)
   «grey»├─ Time      «plain»~2 h «grey»(at most)
   «grey»├─ Cost      «plain»~$0.15 «grey»(estimated)

@@ -23,5 +23,9 @@ func experimentRaiserProbes(t *testing.T) []raiserProbe {
 			commitCheck(t, repo)
 		}),
 		probe("experiment/unknown-run", "experiment", "report").apart(inside),
+		probe("experiment/agent-session", "experiment", "resume").apart(func(t *testing.T) { t.Setenv("ABCD_STAGE_ANYTHING", "1") }),
+		probe("experiment/outside-a-terminal", "experiment", "resume").apart(func(t *testing.T) { streamsAre(t, false) }),
+		probe("experiment/outside-checkout", "experiment", "resume").apart(outside),
+		probe("experiment/unknown-run", "experiment", "resume").apart(inside),
 	}
 }

@@ -188,6 +188,8 @@ type Answer struct {
 	// endedOn is Failure.EndedOn, read with the events: it fails the launch
 	// only where the contract's validator refuses the answer.
 	endedOn string
+	// refusedOn is Failure.RefusedOn, read with the events.
+	refusedOn string
 }
 
 // Runner is one route a role can run through.
@@ -297,6 +299,12 @@ type Failure struct {
 	// refused and ended its session on, "brief" (reading it) or "receipt"
 	// (writing it); "" for neither.
 	EndedOn string
+	// RefusedOn is the path, as the model wrote it, of a file call the harness
+	// refused and ended its session on, where that is no path abcd named
+	// (EndedOn): a launch that ended so is its model's failure, and says on
+	// what. "" for none, and for a shell call, which names no path. It is the
+	// model's own text, so whoever shows it masks it.
+	RefusedOn string
 	// Worked says the launch's stream shows its model at work, in text, its
 	// reasoning or a tool call, whether or not it reports a spend, or, for one
 	// ended over its spending, in a step it had started (atWork). Otherwise it is

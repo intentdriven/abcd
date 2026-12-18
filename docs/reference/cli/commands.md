@@ -2794,6 +2794,55 @@ earlier run is shown in its place.
 abcd experiment report mx-260901000000-0a1b
 ```
 
+#### `abcd experiment resume`
+
+Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.
+
+**Usage:** `abcd experiment resume [<run-id>]`
+
+Come back to a run that was stopped: with Ctrl-C, a closed window, or abcd
+ended outright. Without a run id it is the one unfinished run, and where more
+than one is unfinished it lists them by id and starts nothing. Coming back is
+the person's own act, as the start is: it spends their money and their
+machine's time.
+
+It shows the plan again with what is left of the tries, the time, the cost and
+the spending cap (counted from the spending records), and nothing is started
+until you type y there; ESC, Ctrl-C and the end of input start nothing. The plan
+is rebuilt from the run, and again at the y under the run's lock, and must be
+the one you first said yes to: a check, a route, a price, a cap or the commit
+that changed is named, and the run is not resumed. Where what is left under the
+cap cannot cover one copy of any metered model that still has work left, it is
+refused by name before the y. Every process group the run recorded is proved
+gone, by its leader and the time that leader started (on the boot clock where
+the platform records one), before a copy is made; one that lives, or a number
+that cannot be told from the run's, is named, exit 2, and nothing is made,
+read or packed. Where ages come from the boot clock (Linux), a number that
+leads a group of its own and misses the wall-clock time is refused too; on
+macOS such a miss means another program holds the number, and a group is
+recorded with the boot session, so a reboot ends it. A try that finished is kept as it
+is and never made again, and so is one whose model finished and whose check did
+not reach an outcome: it is scored where that can run unattended, and otherwise
+kept unscored with its copy, counted as present and unscored, never made
+again, and named on the plan, the end screen and the refusal of a finished
+run; it does not hold the run unfinished.
+A try that was cut short is made again in a fresh copy, and marked as made
+again, and what it already spent still counts against the cap. A run is resumed
+by one command at a time: a second, or one beside a running launch, is refused,
+exit 3.
+
+It is refused, exit 2, wherever starting one is: where an agent host's session
+marker or a run's ABCD_STAGE_ variable is set, where standard input or output is
+not a terminal, and outside a git checkout; and for a run that is finished, one
+this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and
+keeps the ones that finished, exit 130, and names this command again.
+
+**Example:**
+
+```
+abcd experiment resume mx-260901000000-0a1b
+```
+
 ### `abcd explain`
 
 Print how to call one command, an input's shape, or what a refusal code means: Writes nothing; refuses a command path or a code the binary does not have.

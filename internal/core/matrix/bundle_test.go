@@ -489,3 +489,40 @@ func TestAStopWhileARecordedBundleIsCheckedKeepsTheCloneAndTheRecord(t *testing.
 		t.Errorf("the stop lost the bundle's record: %v", err)
 	}
 }
+
+// TestACopyWhoseReviewWasNotDrawnIsKeptAndNamed: an experiment's launch draws
+// every review itself, so a scored copy of a task whose review is not drawn is
+// kept and says why, where the page promises that a copy not packed is named;
+// the copies of a task whose review is drawn are packed as before.
+func TestACopyWhoseReviewWasNotDrawnIsKeptAndNamed(t *testing.T) {
+	r, home, m, rec := reviewLab(t, localBuilderCells, meteredReviewerCell, "25", 1)
+	c := &reviewerCell{}
+	l := testLauncher(r, home, m, nil)
+	l.configure = building(t, r, m, rec, c.dispatch, func(_ context.Context, _ TrialKey, clone string) {
+		write(t, clone, "made.md", "made\n")
+	})
+	if _, err := l.launch(context.Background(), rec.RunID, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(runDir(home, m, rec.RunID), "review", "feature-a", "asked.json")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, packed := 0, 0
+	for _, b := range got {
+		switch {
+		case b.Key.Task == "feature-a" && b.State == BundleKept && strings.Contains(b.Reason, "not drawn"):
+			kept++
+		case b.Key.Task == "feature-b" && b.State == BundleBundled:
+			packed++
+		default:
+			t.Errorf("a sweep left %+v", b)
+		}
+	}
+	if kept != 2 || packed != 2 {
+		t.Errorf("the sweep kept %d of feature-a's copies named and packed %d of feature-b's; want 2 and 2: %+v", kept, packed, got)
+	}
+}

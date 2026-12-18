@@ -259,6 +259,11 @@ func startRun(repoRoot, labID, driver string, declaration []byte, approve string
 		return RunRecord{}, plan, err
 	}
 	runID := "mx-" + time.Now().UTC().Format("060102150405") + "-" + hex.EncodeToString(suffix[:])
+	if driver == lab.DriverExperiment {
+		// An experiment's run can be resumed, so what the person said yes to is
+		// kept with it.
+		s = keepApproved{repoRoot: repoRoot, labID: labID, next: s}
+	}
 	rec, err := consent(repoRoot, plan, approve, ConsentInputs{RunID: runID, RootSHA: entry.RootSHA, Binary: bin,
 		Declaration: declaration, Machine: Machine{OS: runtime.GOOS, Arch: runtime.GOARCH, Cores: cores}}, s)
 	return rec, plan, err

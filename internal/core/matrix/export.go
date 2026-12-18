@@ -166,6 +166,7 @@ type harborAbcd struct {
 	Settings         oracle.Settings          `json:"settings"`
 	Status           TrialStatus              `json:"status"`
 	Reason           string                   `json:"reason"`
+	RefusedPath      string                   `json:"refused_path,omitempty"`
 	Score            *Score                   `json:"score"`
 	HiddenTests      string                   `json:"hidden_tests,omitempty"`
 	ScoredBy         ScoreCheck               `json:"scored_by,omitempty"`
@@ -181,6 +182,8 @@ type harborAbcd struct {
 	ModelTimeMS int64             `json:"model_time_ms"`
 	GateWaitMS  int64             `json:"gate_wait_ms"`
 	Unpinned    []oracle.Unpinned `json:"unpinned"`
+	// MadeAgain is how many times a cut-short try was made again (resume).
+	MadeAgain int `json:"made_again,omitempty"`
 }
 
 // Harbor maps the trial onto a Harbor trial result. It refuses a trial that
@@ -197,10 +200,10 @@ func (t TrialRecord) Harbor() (HarborTrialResult, error) {
 	}
 	meta := harborAbcd{
 		SchemaVersion: t.SchemaVersion, Run: t.Run, Kind: t.Kind, Intent: t.Intent, Source: t.Source,
-		ServedProvider: t.ServedProvider, Settings: t.Settings, Status: t.Status, Reason: t.Reason, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance,
+		ServedProvider: t.ServedProvider, Settings: t.Settings, Status: t.Status, Reason: t.Reason, RefusedPath: t.RefusedPath, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance,
 		Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
 		ReasoningTokens: u.ReasoningTokens, CacheWriteTokens: u.CacheWriteTokens,
-		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned,
+		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned, MadeAgain: t.MadeAgain,
 	}
 	if usd, ok := usdOf(t.Cost); ok {
 		ctx.CostUSD = &usd
@@ -278,14 +281,14 @@ func (h HarborTrialResult) Trial() (TrialRecord, error) {
 	t := TrialRecord{
 		SchemaVersion: meta.SchemaVersion, Run: meta.Run, Key: key, Kind: meta.Kind, Intent: meta.Intent,
 		FrozenCommit: commit, Source: meta.Source, Runner: h.AgentInfo.Name, HarnessVersion: h.AgentInfo.Version,
-		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason, Score: meta.Score, HiddenTests: meta.HiddenTests, ScoredBy: meta.ScoredBy, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance,
+		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason, RefusedPath: meta.RefusedPath, Score: meta.Score, HiddenTests: meta.HiddenTests, ScoredBy: meta.ScoredBy, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance,
 		Roles: meta.Roles, Calls: meta.Calls, Fallbacks: meta.Fallbacks,
 		Usage: oracle.Usage{PromptTokens: int(prompt), CompletionTokens: a.NOutputTokens, ReasoningTokens: meta.ReasoningTokens,
 			CacheReadTokens: a.NCacheTokens, CacheWriteTokens: meta.CacheWriteTokens},
 		Cost:        meta.Cost,
 		StartedAt:   timeOf(h.StartedAt),
 		FinishedAt:  timeOf(h.FinishedAt),
-		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned,
+		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned, MadeAgain: meta.MadeAgain,
 	}
 	if h.Config.Agent != nil {
 		t.ModelAsked = h.Config.Agent.ModelName
@@ -390,6 +393,7 @@ type inspectAbcd struct {
 	Settings       oracle.Settings          `json:"settings"`
 	Status         TrialStatus              `json:"status"`
 	Reason         string                   `json:"reason"`
+	RefusedPath    string                   `json:"refused_path,omitempty"`
 	Score          *Score                   `json:"score"`
 	HiddenTests    string                   `json:"hidden_tests,omitempty"`
 	ScoredBy       ScoreCheck               `json:"scored_by,omitempty"`
@@ -403,6 +407,8 @@ type inspectAbcd struct {
 	ModelTimeMS int64             `json:"model_time_ms"`
 	GateWaitMS  int64             `json:"gate_wait_ms"`
 	Unpinned    []oracle.Unpinned `json:"unpinned"`
+	// MadeAgain is how many times a cut-short try was made again (resume).
+	MadeAgain int `json:"made_again,omitempty"`
 }
 
 // Inspect maps the trial onto an Inspect eval sample. It refuses a trial that
@@ -416,8 +422,8 @@ func (t TrialRecord) Inspect() (InspectSample, error) {
 		SchemaVersion: t.SchemaVersion, Run: t.Run, Cell: t.Key.Cell, Kind: t.Kind, Intent: t.Intent,
 		FrozenCommit: t.FrozenCommit, Source: t.Source, Runner: t.Runner, HarnessVersion: t.HarnessVersion,
 		ModelAsked: t.ModelAsked, ServedProvider: t.ServedProvider, Settings: t.Settings,
-		Status: t.Status, Reason: t.Reason, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance, Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
-		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned,
+		Status: t.Status, Reason: t.Reason, RefusedPath: t.RefusedPath, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance, Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
+		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned, MadeAgain: t.MadeAgain,
 	}
 	s := InspectSample{
 		ID: id, Epoch: t.Key.Repeat, Input: t.Key.Task, Target: "",
@@ -485,10 +491,10 @@ func (s InspectSample) Trial() (TrialRecord, error) {
 		SchemaVersion: meta.SchemaVersion, Run: meta.Run, Key: TrialKey{Task: task, Cell: meta.Cell, Repeat: s.Epoch},
 		Kind: meta.Kind, Intent: meta.Intent, FrozenCommit: meta.FrozenCommit, Source: meta.Source,
 		Runner: meta.Runner, HarnessVersion: meta.HarnessVersion, ModelAsked: meta.ModelAsked,
-		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason,
+		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason, RefusedPath: meta.RefusedPath,
 		Score: meta.Score, HiddenTests: meta.HiddenTests, ScoredBy: meta.ScoredBy, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance, Roles: meta.Roles, Calls: meta.Calls, Fallbacks: meta.Fallbacks, Cost: meta.Cost,
 		StartedAt: timeOf(s.StartedAt), FinishedAt: timeOf(s.CompletedAt),
-		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned,
+		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned, MadeAgain: meta.MadeAgain,
 	}
 	if s.Output != nil {
 		t.ModelServed = s.Output.Model

@@ -5,12 +5,14 @@
   «grey»├─ Work       2 picked
   «grey»├─ Reviewer   claude-opus-5-5
   «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   set per model
   «grey»├─ Tries      1 each
   «grey»├─ Time       60 min each
   «grey»└─ Start      «blue»…
 
   «bold»Start the experiment?
   «grey»├─ Tries     «plain»4
+  «grey»├─ Thinking  «plain»reviewer high, builders medium
   «grey»├─ Time      «plain»~4 h «grey»(at most, before the reviews)
   «grey»├─ Cost      «plain»~$0.90 «grey»(estimated)
   «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)

@@ -220,6 +220,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	if on := openCodeEndedOn(req, res.stdout); on != "" && names.stand() {
 		ans.endedOn = on
 	}
+	ans.refusedOn = openCodeRefusedOn(res.stdout)
 	ans.ModelAsked, ans.PromptSHA256 = req.modelOr(o.model), promptSHA256(req)
 	// opencode's --variant selects a provider's own reasoning variant, whose
 	// names differ by provider, so no class's effort is passed through it

@@ -21,6 +21,7 @@ the checks group beside the lab verb, whose labs hold its runs
 | Verb | Bucket | Status |
 |---|---|---|
 | `report` | — | shipped |
+| `resume` | — | shipped |
 
 ## The report
 
@@ -66,12 +67,27 @@ Past those it asks the person, at that terminal.
 
 Each question is one screen, under a tree of the steps with the answers so far:
 what to build, how to choose it, which work, which model reviews every try, which
-models build it, how many times each, and how long a try may run. The commit
+models build it, how much each model thinks, how many times each, and how long a try
+may run. The commit
 checked out when the command was typed is the one the work is read at and every try
 starts from. Work that is not ready is not listed. Work the lab cannot take, and a
 model that cannot have the part asked about, is drawn grey with the reason the lab
 would give, and cannot be chosen.
-Work is chosen by hand.
+Work is chosen in one of three ways. By hand: the person ticks it. At random: the
+person ticks the sizes to draw from (a size with nothing ready cannot be ticked) and how
+many, and the work drawn is shown as the work of the plan. Or by repeating an earlier
+experiment of this repository: the list shows each by its date and limit, d opens its
+details (what it ran, each builder's results and the peaks of what was recorded of the
+machine, or that none was), and the one chosen supplies the work, the reviewer, the
+builders, the tries, the limit and the thinking levels as answers the person can still
+change. A model of the earlier run that is no longer available is named in red where its
+step is asked, and a run that cannot be repeated is grey with the reason. A lab or run
+that cannot be read is left out with a note and never stops the command.
+
+The Thinking step has a row for each model that runs, the reviewer first. Left and right
+change a row's level among those its route takes, a model with no such control says so and
+is passed over, and the levels start at high for the reviewer and medium for a builder (on
+for a model with a switch alone).
 
 The reviewer is exactly one model, and the question opens on the usual one where it
 can review. Where no model can, every row is grey with its reason, the question
@@ -152,6 +168,51 @@ reviewer, whose task's review was drawn, and deletes it ([`31-lab.md`](31-lab.md
 Every other try's clone stays whole, and so does every clone of a run that was
 stopped. One that cannot be bundled is kept and named, and does not fail the run.
 
+## Coming back
+
+Coming back to a stopped run is for the person at a terminal only, as the
+start is, and is refused wherever the start is. With no id it takes the one unfinished
+run; where several are unfinished it lists them by id and starts nothing, and a run
+that is finished, one no lab holds, and no run at all each say so.
+
+It first shows the Start plan again, with what is left of the tries, the time and the
+cost, what is left under the spending cap, counted from the spending records, the
+tries that will be made again and the copies kept unscored, and waits for `y`. ESC,
+Ctrl-C and the end of input start nothing. The plan is rebuilt from the run's records
+and must give the digest first approved, which the run keeps: where it does not, the
+refusal names what changed (a check, a route, a price, a cap or the commit) and
+nothing runs. It is rebuilt again at the `y`, under the run's lock, so a change made
+while the plan was on the screen is refused the same way. Where what is left under the
+cap cannot cover one copy of any metered model that still has work left, the resume is
+refused by name before the `y`, since every such try would be refused.
+
+Before a copy is made, every process group the run recorded is proved gone, by its
+leader's process id and the time that leader started, on the boot clock where the
+platform records one and on the wall clock where it does not. A group is the run's only
+where the two match: an id another program now holds is neither ended nor taken for the
+run's, and where that cannot be told (an unreadable process table or record, or, where ages come from the boot
+clock (Linux), a number that still leads a group of its own and misses the
+wall-clock time is refused by name, never taken for another program's; on macOS such a miss means another program holds the
+number, and a group is recorded with the boot session, so a reboot ends it) the resume is refused by name. Nothing is ever signalled. A
+refusal after the `y` reads nothing, packs nothing and writes nothing: a group that
+lives is named, exit 2, and a run held by another resume or launch is exit 3. A try
+that finished is kept and never made again, and so is a try whose model finished and
+was paid for and whose check did not reach an outcome: it is scored under the run's
+lock the way a copy is handed back where that can run unattended, and a run counts as
+unfinished while any such copy is unscored, so the resume is the way to score it (the
+by-hand hand-back refuses a lab an experiment minted). Where no resume can score it
+unattended its clone is kept, the try is counted as present and unscored, it does not
+hold the run unfinished, and it is
+named on the plan, the end screen and the refusal of a finished run. A try that was cut
+short is made again in a fresh copy of its own and marked as made again in its record,
+and what it spent before still counts against the cap; a clone a killed abcd left for
+that copy is made again too. A copy packed away before the stop stays packed. Two
+resumes, or a resume beside a running launch, never both run: the second is refused,
+exit 3. The
+run then goes on with its recorder and ends on the end screen the start ends on,
+saying `Resumed` where the start says `Started`. The stopped line of a start that is
+cut short names this command, with the run's id.
+
 ## Who may not start one
 
 The shell guard refuses an agent the same act
@@ -160,8 +221,8 @@ the registry as `abcd-experiment-start` and under other program names as
 `abcd-experiment-start-any-program`, and a write below a run's records as
 `lab-matrix-store-write`, since an experiment's runs are recorded where every lab
 run is. The report is allowed, with any word after it. A help flag on the command
-or on a return is refused with them; an agent reads the help with
-`abcd explain experiment` or `abcd help experiment`.
+or on a return is refused with them; an agent reads the help through
+the explain and help commands.
 
 Both are a filter for a cooperating agent's mistakes and no more (adr-42). An
 agent of the same account that clears the variables, or opens a pseudo-terminal
@@ -176,11 +237,17 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd experiment`
 
-Sub-verbs: `abcd experiment report`.
+Sub-verbs: `abcd experiment report`, `abcd experiment resume`.
 
 Flags: none.
 
 ### `abcd experiment report`
+
+Sub-verbs: none.
+
+Flags: none.
+
+### `abcd experiment resume`
 
 Sub-verbs: none.
 

@@ -32,8 +32,8 @@ const (
 type Pick string
 
 const (
-	pickRandom Pick = "random"
-	pickRepeat Pick = "repeat"
+	PickRandom Pick = "random"
+	PickRepeat Pick = "repeat"
 	PickManual Pick = "manual"
 )
 
@@ -41,9 +41,9 @@ const (
 type Size string
 
 const (
-	sizeSmall  Size = "small"
-	sizeMedium Size = "medium"
-	sizeLarge  Size = "large"
+	SizeSmall  Size = "small"
+	SizeMedium Size = "medium"
+	SizeLarge  Size = "large"
 )
 
 // Kind is which record an item of work is.
@@ -113,6 +113,9 @@ type Answers struct {
 	Commit string
 	// Work is the items chosen, whichever way they were.
 	Work []Item
+	// Hidden is the hidden tests of the items that had some in the earlier run
+	// a repeat repeats, by the item's id.
+	Hidden map[string]HiddenTests
 	// Reviewer reads every try.
 	Reviewer ModelAnswer
 	// NoReviews says no model can review on this machine, so the experiment
@@ -219,16 +222,16 @@ func (a Answers) check() error {
 func (a Answers) checkPick() error {
 	switch a.Pick {
 	case PickManual:
-	case pickRepeat:
+	case PickRepeat:
 		if a.Earlier == "" {
 			return errors.New("a repeat names the earlier experiment it repeats")
 		}
-	case pickRandom:
+	case PickRandom:
 		if len(a.Sizes) == 0 {
 			return errors.New("a random pick takes from at least one size")
 		}
 		for _, s := range a.Sizes {
-			if !slices.Contains([]Size{sizeSmall, sizeMedium, sizeLarge}, s) {
+			if !slices.Contains([]Size{SizeSmall, SizeMedium, SizeLarge}, s) {
 				return fmt.Errorf("an item is small, medium or large, not %s", quoted(s))
 			}
 		}
@@ -253,6 +256,11 @@ var (
 func (a Answers) checkWork() error {
 	if len(a.Work) == 0 {
 		return errors.New("an experiment builds at least one item")
+	}
+	for id := range a.Hidden {
+		if !slices.ContainsFunc(a.Work, func(w Item) bool { return w.ID == id }) {
+			return fmt.Errorf("hidden tests are named for %s, which is no item of the work", quoted(id))
+		}
 	}
 	for i, w := range a.Work {
 		switch {

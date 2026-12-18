@@ -355,6 +355,8 @@ var sentences = map[string]string{
 		"Writes nothing; refuses an agent's session, no terminal and no check to score by.",
 	"abcd experiment report": "Print what a recorded model run found, the latest when none is named: " +
 		"Writes nothing; refuses a run this repository's labs do not hold.",
+	"abcd experiment resume": "Go on with a stopped model run, on a typed y: " +
+		"Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.",
 
 	"abcd lab": "Count this repository's labs by what moves each on, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
