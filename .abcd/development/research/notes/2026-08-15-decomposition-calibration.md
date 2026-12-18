@@ -3322,10 +3322,10 @@ The proposal: the reframed verdict of the fix-rounds ideate (dcn-261218131724286
 | sheets stay on the machine, never committed or published | stance | itd-2612181318193433, its D1 |
 | no automatic model choice reads the sheets | stance | itd-2612181318193433, its D2, held by a package seam |
 | per-reviewer findings across rounds | capability | builds on itd-2610240922461281 |
-| one severity tag in every review brief | plumbing | itd-2612181318193433, its D5, changing the review agents' briefs |
+| severity read as each review brief already gives it, no brief changed | plumbing | itd-2612181318193433, its D5, under itd-81's binary verdicts |
 | time from build to merge | capability | itd-2611011325403127 and itd-2610262140595217 |
 | controlled comparison of review sets | capability | itd-2610161733316518, already |
 
-Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610240922461281, with an advisory reversal flag on how its counted catches may be used; D5 carries an advisory reversal flag on the ruthless-reviewer brief, and D3 one on how `abcd land` treats a failing review return.
+Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610240922461281, with an advisory reversal flag on how its counted catches may be used; D3 carries one on how `abcd land` treats a failing review return; D5 keeps itd-81's binary verdicts.
 
-Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The person asked for the intent itself; the routing table was the technical facilitator's.
+Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
