@@ -296,6 +296,7 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 				detail = strings.ToValidUTF8(detail[:maxDetail], "") + "..."
 			}
 			fl := fail(name, ReasonInvalid, "%s: %s", reasonValidator, detail)
+			fl.FinishReason = ans.FinishReason
 			fl.EndedOn = ans.endedOn
 			if fl.EndedOn == "" {
 				fl.RefusedOn = ans.refusedOn

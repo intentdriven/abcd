@@ -252,6 +252,38 @@ func TestTheReportNamesEachCopyThatDidNotRunWithItsReason(t *testing.T) {
 	}
 }
 
+// TestTheReportNamesEachCopyWhoseLastTurnStoppedAtTheOutputCap: a failed copy whose
+// reason says its last turn stopped at the harness's output cap is named by its
+// repeats in a limitation, and stays a failure in its cell's rate; a failed copy
+// that says nothing of the kind is not named (iss-2612160134088532).
+func TestTheReportNamesEachCopyWhoseLastTurnStoppedAtTheOutputCap(t *testing.T) {
+	r, _, m, rec := reportLab(t)
+	before, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(before.Limitations, "\n"), "output cap") {
+		t.Fatalf("a run with no such copy names the cap:\n%s", strings.Join(before.Limitations, "\n"))
+	}
+	for rep := 6; rep <= 7; rep++ {
+		tr := codeTrial(t, rec, "or-cheap", rep, StatusFailed)
+		tr.Reason = "runner opencode invalid inside the cell: it wrote no receipt; the model's last turn " + outputCapStop +
+			" (finish reason length), a turn cut short and not a model that chose to stop"
+		addTrial(t, r.Root(), m.ID, tr)
+	}
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if was, now := codeCell(t, before, "or-cheap").PassAt1, codeCell(t, rep, "or-cheap").PassAt1; now.Attempts != was.Attempts+2 {
+		t.Errorf("the two copies are failures of their cell: %+v, was %+v", now, was)
+	}
+	want := "2 copies of feature-a on or-cheap (repeats 6 and 7) failed with their model's last turn stopped at the harness's output cap, a turn cut short and not a model that chose to stop"
+	if said := strings.Join(rep.Limitations, "\n"); !strings.Contains(said, want) {
+		t.Errorf("the report does not say %q:\n%s", want, said)
+	}
+}
+
 // addTrial writes tr beside its run's others.
 func addTrial(t *testing.T, root, labID string, tr TrialRecord) {
 	t.Helper()

@@ -102,6 +102,7 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 		case out.Failure != nil:
 			res.Status = StatusFailed
 			res.Reason = "runner " + out.Failure.Runner + " " + string(out.Failure.Reason) + " inside the cell: " + out.Failure.Detail
+			res.Reason += stoppedShortReason(out.Failure)
 			if at := out.Failure.RefusedOn; at != "" {
 				// The model's own text: screened and masked where it is
 				// kept, and the person's home never shown.
@@ -113,6 +114,27 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 			return res, nil
 		}
 	}
+}
+
+// outputCapStop is the words of a failed copy's reason that say its model's
+// last turn ran to the harness's output cap; the report finds the copies by it.
+const outputCapStop = "stopped at the harness's output cap"
+
+// stoppedShortReason is what a failed copy's reason adds where its harness
+// says the model's last turn stopped before the model finished it, so a copy
+// that wrote no receipt is not read as one that chose to stop. It is empty
+// where the harness says nothing of the kind (iss-2612160134088532). A
+// finish reason is the harness's own text, cleaned where the adapter read it.
+func stoppedShortReason(f *runner.Failure) string {
+	s := f.Sides()
+	switch {
+	case s.HitOutputLimit():
+		return "; the model's last turn " + outputCapStop + " (finish reason " + f.FinishReason +
+			"), a turn cut short and not a model that chose to stop"
+	case s.StoppedShort():
+		return "; the model's last turn was cut short, not ended by the model (finish reason " + f.FinishReason + ")"
+	}
+	return ""
 }
 
 // notRunReason says why a copy whose launch failed as f did not run, which is
