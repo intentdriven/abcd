@@ -258,7 +258,7 @@ func assemble(root, base, head string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--no-ext-diff", "--no-textconv", base+".."+head)
+	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--text", "--no-ext-diff", "--no-textconv", base+".."+head)
 	if err != nil {
 		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -271,6 +271,7 @@ func assemble(root, base, head string) (string, error) {
 		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	b.WriteString("=== TOUCHED FILES, CURRENT TEXT AT THE HEAD ===\n")
+	var unsent []string
 	for _, path := range strings.Split(names, "\x00") {
 		if path == "" {
 			continue
@@ -280,10 +281,15 @@ func assemble(root, base, head string) (string, error) {
 		}
 		text, skip := fileText(root, head, path)
 		if skip != "" {
-			fmt.Fprintf(&b, "--- FILE %s: not sent (%s) ---\n", path, skip)
+			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
 			continue
 		}
 		fmt.Fprintf(&b, "--- FILE %s ---\n%s\n--- END FILE %s ---\n", path, text, path)
+	}
+	if len(unsent) > 0 {
+		return "", refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
+			"a file the model cannot be given is a file no review covers, so split it out of this branch or review it by hand",
+			strings.Join(unsent, ", "))
 	}
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
@@ -324,7 +330,8 @@ func returnText(res Result, answer string) string {
 		fmt.Fprintf(&b, "Tokens: %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
 	}
 	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
-	fmt.Fprintf(&b, "Redacted spans: %d\n\n", res.Redacted)
+	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)
+	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n\n")
 	b.WriteString(answer)
 	b.WriteString("\n")
 	return b.String()
