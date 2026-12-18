@@ -128,7 +128,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	instr := Instructions(head)
+	instr := instructions(head)
 	if n := len(instr) + len(input); n > MaxMaterialBytes {
 		return res, refuse(2, "the review material is %d bytes, over the cap of %d; nothing was sent", n, MaxMaterialBytes)
 	}
@@ -156,8 +156,8 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if len(answer) > MaxAnswerBytes {
 		return res, refuse(1, "the answer is %d bytes, over the %d a return may hold; nothing was written", len(answer), MaxAnswerBytes)
 	}
-	text := ReturnText(res, answer)
-	verdict, err := CheckReturn(text, head)
+	text := returnText(res, answer)
+	verdict, err := checkReturn(text, head)
 	if err != nil {
 		return res, refuse(1, "the answer from %s is not a usable return: %s; nothing was written", termsafe.Sanitize(target.String()), termsafe.Sanitize(err.Error()))
 	}
@@ -226,8 +226,8 @@ func listOrNone(names []string) string {
 	return "declared: " + strings.Join(names, ", ")
 }
 
-// Instructions is the fixed review instruction for head.
-func Instructions(head string) string {
+// instructions is the fixed review instruction for head.
+func instructions(head string) string {
 	return "You are a demanding senior reviewer. Review the change below: its commit messages, its full diff and the " +
 		"current full text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
@@ -310,9 +310,9 @@ const verdictHeading = "### Verdict"
 
 var answerVerdict = regexp.MustCompile(`^\*\*(SHIP|FIX FIRST)\*\* ([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$`)
 
-// ReturnText is the file written for res: its first line states the head, in
+// returnText is the file written for res: its first line states the head, in
 // abcd's words and not the model's, then who answered, then the answer.
-func ReturnText(res Result, answer string) string {
+func returnText(res Result, answer string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
 	fmt.Fprintf(&b, "Reviewer: provider %s\n", res.Provider)
@@ -337,11 +337,11 @@ func clip(s string) string {
 	return s
 }
 
-// CheckReturn judges a whole return: the answer's ending names the head and
+// checkReturn judges a whole return: the answer's ending names the head and
 // SHIP or FIX FIRST under one exact `### Verdict` heading, and the file reads
 // as `abcd land --record-review` reads one (the first line, the one verdict
 // section, the head in full). It returns the verdict word.
-func CheckReturn(text, head string) (string, error) {
+func checkReturn(text, head string) (string, error) {
 	lines := strings.Split(landing.NormalizeLineBreaks(text), "\n")
 	heading := -1
 	for i, ln := range lines {
@@ -399,7 +399,7 @@ func write(root, branch string, res Result, text, out string) (string, error) {
 		}
 		return abs, nil
 	}
-	main := MainCheckout(root)
+	main := mainCheckout(root)
 	seg := strings.Trim(unsafeSegment.ReplaceAllString(branch, "-"), ".-")
 	if seg == "" {
 		seg = "branch"
@@ -419,10 +419,10 @@ func write(root, branch string, res Result, text, out string) (string, error) {
 	return filepath.Join(main, filepath.FromSlash(rel)), nil
 }
 
-// MainCheckout is the main working tree of the repository root belongs to:
+// mainCheckout is the main working tree of the repository root belongs to:
 // root itself in a main checkout, the common git directory's parent from a
 // linked worktree.
-func MainCheckout(root string) string {
+func mainCheckout(root string) string {
 	common, err := gitutil.CommonDir(root)
 	if err != nil || filepath.Base(common) != ".git" {
 		return root
