@@ -79,3 +79,7 @@ _All resolved, 18 Dec 2026; see Decisions._
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Grounds
+
+- pursued: the person expects that what a finished lane went through teaches something a single turn never sees, such as a builder running seven whole prechecks in an afternoon; it would be shown wrong if two drains' grouped lane records name no cause the lanes' own hand-backs had not already named.
