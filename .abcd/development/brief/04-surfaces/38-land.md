@@ -21,6 +21,7 @@ person's records group beside `build`, and its page is on a person's `/abcd:` me
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `review` | review | shipped |
 
 ## The steps
 
