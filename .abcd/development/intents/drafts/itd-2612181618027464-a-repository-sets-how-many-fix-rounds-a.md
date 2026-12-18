@@ -1,0 +1,62 @@
+---
+id: itd-2612181618027464
+slug: a-repository-sets-how-many-fix-rounds-a
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: []
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+---
+
+# Fix rounds escalate, then stop at five
+
+## Press Release
+
+> A repository sets how many fix rounds a change may take, and abcd escalates before it stops. By default a change takes up to three fix rounds at the repository's normal effort, then up to two more at one effort level higher, and abcd stops after the fifth. The first three rounds try every finding a fix can reach cheaply; after the third, minor and nitpick findings still standing are filed as open issues and not worked again, and the last two rounds work only major and critical findings. When the rounds run out, a security, major or critical finding still standing goes back to the person and everything else is filed, so nothing a review found is ever dropped.
+
+## Why This Matters
+
+> A lane's fix rounds are already a setting (`pace.fix_rounds`, five when nothing sets it, by the ruling of 2 December), but every round runs at the same effort and works every finding until the cap, where a security, major or critical finding hands the lane back and the rest are filed (capdefer). Repeated rounds of model-made fixes drift: a 2026 study of multi-round repair found regressions mostly from restructuring and round three the best place to stop (https://arxiv.org/abs/2608.13404). Spending two more rounds polishing nitpicks after the third costs tokens and risks that drift for little; spending them at higher effort on what still matters is where the extra rounds pay.
+
+## Mechanism
+
+> We expect escalating rounds to land more changes without losing findings because rounds four and five spend more effort on fewer, weightier findings, and every finding they stop working is filed rather than dropped. This would be shown wrong if, over the next thirty lanes that reach round four, the share handed back to the person did not fall against the thirty before the change, or if any finding a review raised was neither fixed nor filed.
+
+## Scope Conditions
+
+- Build and drain lanes abcd runs (`abcd build`, `abcd drain`), whose validators return findings with a severity.
+- A repository that sets nothing gets the defaults; a repository's `.abcd/config.json` may set the base rounds, the extra rounds and the effort step, and a person's own config may only lower them.
+- Effort is raised only where the route can pass an effort to the model; a route that cannot records the round as run at the effort it has.
+
+## Acceptance Criteria
+
+- **Given** a repository that sets nothing, **when** a lane's validators fail its first round, **then** the lane takes up to three fix rounds at the class's configured effort, then up to two more at one effort level higher, and takes no sixth. *(Proposed from the person's ruling of 18 December.)*
+- **Given** a repository whose `.abcd/config.json` sets the base rounds, the extra rounds or the effort step, **when** a lane runs, **then** it uses those values, the total never above five, and a value outside its bounds is refused naming the key, the value and the file. *(Proposed.)*
+- **Given** findings standing after round three, **when** round four is briefed, **then** each minor and nitpick finding is filed as an open issue naming its lane and round and is left out of the brief, and only major and critical findings are worked. *(Proposed from the person's ruling of 18 December.)*
+- **Given** rounds one to three, **when** a fix round is briefed, **then** every finding is in the brief whatever its severity, so a small, cheap fix is attempted while the lane is open. *(Proposed from the person's ruling of 18 December.)*
+- **Given** a lane after its last round, **when** a security, major or critical finding still stands, **then** the lane is handed back to the person as today; **when** none does, **then** the lane lands and every finding left is filed. *(Proposed.)*
+- **Given** a round run at raised effort, **when** the run records it, **then** the round's receipt names the effort asked and, where the route reports it, the effort served. *(Proposed.)*
+
+## Open Questions
+
+_None recorded yet._
+
+## Decisions
+
+- The person ruled on 18 December: fix rounds are a per-repository setting, by default three at the normal effort and two more at one level higher, stopping after five; small, cheap fixes are attempted in rounds one to three whatever their severity, minor and nitpick findings are filed after round three and not worked again, and only major and critical findings carry on into rounds four and five. They asked for this intent to be planned unattended and built as a priority on Wednesday 23 December.
+
+## Typed Links
+
+- refines iss-2612021201375528: the earlier fix-round cap this intent reshapes.
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Grounds
+
+- pursued: the person expects this to make abcd the one route for its own acts, shown wrong if a session still lands, reviews or loops past it by hand without a record after the build

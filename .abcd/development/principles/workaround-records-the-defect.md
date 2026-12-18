@@ -32,6 +32,16 @@ acceptance corpus.
   and [enforcement-claims-are-facts](enforcement-claims-are-facts.md) (a broken gate is
   recorded, never quietly bypassed).
 
+**Where abcd has the function, use it; where it lacks it, the workaround is a test.**
+The person ruled on 18 December 2026 that a session, and manual work, always goes
+through abcd where abcd offers the act, and that this is enforced, not advised. A
+workaround is open only where abcd does not yet offer the act, and then it is treated
+as a test of that missing function and recorded as one, naming what was done by hand
+and why. So the rule above widens from abcd breaking to abcd lacking: a workaround
+for a missing function leaves a record just as one for a broken function does.
+itd-2612181618048060 is the enforcement: the guard refuses the raw form of an act abcd
+offers and files the workaround for an act it lacks.
+
 **Live instance.** The 2026-07-12 dogfooding session moved forward on three workarounds
 and left a ledger trace for each: the always-latest binary wrapper worked around abcd
 having no dev/track-latest install mode → iss-75; memory-lint writing to the retired

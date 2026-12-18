@@ -1,0 +1,62 @@
+---
+id: itd-2612181618023425
+slug: every-review-a-session-runs-goes-through
+spec_id: null
+kind: null
+suggested_kind: null
+reclassification_history: []
+builds_on: []
+severity: minor
+impact: additive
+origin: researcher-authored
+production_mode: hand-written
+---
+
+# abcd writes every reviewer's brief
+
+## Press Release
+
+> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review whose brief abcd did not write, so no session can narrow its own judges to a checklist of the fixes it made.
+
+## Why This Matters
+
+> abcd's build loop already hands the whole lane head to fresh validators after every fix round, and the landing gate refuses a delta review of code (dcn-2611042205556221). But a session that reviews a branch by hand writes the reviewers' prompt itself, and `abcd land --review-brief` prints only the return's format. On 18 December a session briefed a re-review as a checklist of the eight fixes it had made, which anchors each reviewer on the fixes one at a time; the gate could see that a full pair read the head, not what the pair was asked to look at. The person's ruling of the same day, that sessions use abcd wherever it exists, makes the hand-written brief a workaround abcd should close.
+
+## Mechanism
+
+> We expect a brief abcd writes to catch more of what a change gets wrong as a whole because it puts the change and its intent before the earlier findings, and because the session that made the fixes no longer chooses what its judges look at; research on self-repair finds a model's feedback on its own work is the bottleneck (https://arxiv.org/abs/2306.09896). This would be shown wrong if, over the next twenty branches reviewed through the abcd-written brief after a fix round, the reviewers found no more cross-fix or whole-change defects than the twenty reviewed before it, or if a session could record a full pair whose brief abcd did not write.
+
+## Scope Conditions
+
+- Every review pair recorded through `abcd land --record-review`, whoever runs the reviewers: the build loop, a drain, a host session or a person.
+- The reviewer agents abcd ships (the ruthless and the security reviewer) and the provider route `abcd land review <provider>`.
+- abcd writes and checks the brief; it still starts no agent itself on the host route, which stays host-delegated.
+
+## Acceptance Criteria
+
+- **Given** a branch and its intent or spec, **when** `abcd land --review-brief` runs, **then** it prints the whole reviewer prompt: the base and head, the intent or spec to judge against, the order (the whole change first, then each earlier finding as a check that it closed) and the return format. *(Proposed.)*
+- **Given** a branch that has had a fix round, **when** the brief is printed, **then** it lists the earlier findings after the whole-change task, never before it and never as the task itself. *(Proposed.)*
+- **Given** a review return, **when** `abcd land --record-review` records the pair, **then** the receipt keeps the digest of the brief each return answered, and a return that names no abcd-written brief for that head is refused, naming the command that prints one. *(Proposed.)*
+- **Given** the ruthless and security reviewer definitions abcd ships, **when** one is dispatched without abcd's brief, **then** its own instructions carry the same order. *(Proposed.)*
+- **Given** `abcd land review <provider>`, **when** it sends its material, **then** the instruction is the same brief. *(Proposed.)*
+
+## Open Questions
+
+_None recorded yet._
+
+## Decisions
+
+- Takes up the private ideate verdict of 18 December on reviewing fixes in the round (reframed): abcd owns the brief rather than trying to enforce how a reviewer reads, and the final pass judges the whole change first and the earlier findings second. A reviewer attestation was rejected as ceremony.
+- The person asked on 18 December for this intent to be planned unattended and built as a priority on Wednesday 23 December.
+
+## Typed Links
+
+- builds on itd-2612181618048060: a hand-written brief is the workaround that intent turns into a recorded test.
+
+## Audit Notes
+
+_Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Grounds
+
+- pursued: the person expects this to make abcd the one route for its own acts, shown wrong if a session still lands, reviews or loops past it by hand without a record after the build

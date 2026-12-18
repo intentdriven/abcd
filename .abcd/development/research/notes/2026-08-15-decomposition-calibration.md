@@ -3310,3 +3310,18 @@ The proposal: the product thinker's answer to who decides which real models coun
 Verdict: SPLIT. Typed links: itd-2612161516007424 builds on itd-166 and itd-2611101419006280 and refines itd-91, with an advisory reversal flag on itd-91's option of no acknowledgement; itd-2612161516081322 builds on itd-2612161516007424; itd-2612161516090811 builds on itd-2611101419006280, itd-2610030821294016 and itd-2612092118041024.
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
+
+## 2026-12-18: fix rounds, review briefs and using abcd where it exists (the person's rulings)
+
+The proposal: two rulings of the person's on one day. Fix rounds are a per-repository setting, three at the normal effort and two more at one level higher, stopping after five, with minor and nitpick findings filed after round three; and sessions and manual work always use abcd where it offers the act, enforced, with a workaround for an act abcd lacks recorded as a test of it. The private ideate verdict on reviewing fixes in the round, reframed the same day, rides with the second.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| a workaround for a function abcd lacks is recorded as a test of it | stance | prn-workaround-records-the-defect, widened |
+| the guard refuses the raw form of an act abcd offers and files the workaround for one it lacks | capability | itd-2612181618048060 |
+| abcd writes every reviewer's brief, whole change first, and the gate refuses another | capability | itd-2612181618023425 |
+| fix rounds per repository, escalating effort, minor and nitpick filed after round three | capability | itd-2612181618027464 |
+
+Verdict: SPLIT. Typed links: itd-2612181618027464 refines iss-2612021201375528; itd-2612181618023425 builds on itd-2612181618048060. No reversal flagged.
+
+Grade: the person confirmed the routing as proposed in the session, with the reading that small, cheap fixes are attempted in rounds one to three whatever their severity, so the initial routing survived.
