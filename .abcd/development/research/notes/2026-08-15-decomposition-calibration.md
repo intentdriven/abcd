@@ -3310,3 +3310,22 @@ The proposal: the product thinker's answer to who decides which real models coun
 Verdict: SPLIT. Typed links: itd-2612161516007424 builds on itd-166 and itd-2611101419006280 and refines itd-91, with an advisory reversal flag on itd-91's option of no acknowledgement; itd-2612161516081322 builds on itd-2612161516007424; itd-2612161516090811 builds on itd-2611101419006280, itd-2610030821294016 and itd-2612092118041024.
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
+
+## 2026-12-18: a fact sheet of how each change was reviewed (the person's request, routed by the technical facilitator)
+
+The proposal: the reframed verdict of the fix-rounds ideate (dcn-2612181317242864), a lasting record of how each landed change was reviewed, filed as itd-2612181318193433.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| a per-landing record of rounds, findings and later checks | capability | itd-2612181318193433 |
+| recording every review round of a hand-run lane, the failing ones never read by the merge gate | capability | itd-2612181318193433, its D3 |
+| sheets stay on the machine, never committed or published | stance | itd-2612181318193433, its D1 |
+| no automatic model choice reads the sheets | stance | itd-2612181318193433, its D2, held by a package seam |
+| per-reviewer findings across rounds | capability | builds on itd-2610240922461281 |
+| one severity tag in every review brief | plumbing | itd-2612181318193433, its D5, changing the review agents' briefs |
+| time from build to merge | capability | itd-2611011325403127 and itd-2610262140595217 |
+| controlled comparison of review sets | capability | itd-2610161733316518, already |
+
+Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610240922461281, with an advisory reversal flag on how its counted catches may be used; D5 carries an advisory reversal flag on the ruthless-reviewer brief, and D3 one on how `abcd land` treats a failing review return.
+
+Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The person asked for the intent itself; the routing table was the technical facilitator's.
