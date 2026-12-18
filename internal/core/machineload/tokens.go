@@ -28,7 +28,7 @@ import (
 // spent writing them; the seconds are recovered as tokens over that average, and
 // the growth between two readings is the speed now, not since the server
 // started. The average is rounded to one decimal, so the seconds recovered carry
-// an uncertainty of about tokens*0.05/average^2, which late in a long uptime
+// an uncertainty of up to tokens*0.05/(average*(average-0.05)), which late in a long uptime
 // can exceed the window between two readings; a speed is told only once the
 // window's seconds are ten times the two readings' uncertainty together, so it
 // is within about a tenth of the true speed (dcn-2612180911262643). Ollama and
@@ -50,22 +50,86 @@ const statusRounding = 0.05
 // server and this was the first: the server does keep the counts.
 var ErrFirstReading = errors.New("a speed takes two readings of the model server, and this is the first")
 
+// Secret is an API key that cannot be printed by construction. It holds the key
+// behind a pointer, so no verb and no reflection over a struct that holds it in
+// an unexported field reaches the text (fmt prints a pointer at depth as an
+// address, and calls no method on a field it may not interface), and its own
+// Format, String and GoString say only whether one is set. Reveal is the one way
+// to the key, for the code that sends the header.
+type Secret struct{ p *string }
+
+// NewSecret holds key; "" is no key.
+func NewSecret(key string) Secret {
+	if key == "" {
+		return Secret{}
+	}
+	return Secret{&key}
+}
+
+// IsSet says whether a key is held.
+func (k Secret) IsSet() bool { return k.p != nil }
+
+// Reveal is the key, "" where none is held. Only the code that sends the key to
+// a loopback address calls it.
+func (k Secret) Reveal() string {
+	if k.p == nil {
+		return ""
+	}
+	return *k.p
+}
+
+// Equal says whether k and o hold the same key.
+func (k Secret) Equal(o Secret) bool { return k.Reveal() == o.Reveal() }
+
+func (k Secret) String() string {
+	if k.IsSet() {
+		return "set"
+	}
+	return "none"
+}
+
+// GoString is %#v.
+func (k Secret) GoString() string { return k.String() }
+
+// Format prints k under every verb, a bad one included.
+func (k Secret) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, k.String()) }
+
 // Server is the model server a local try uses.
 type Server struct {
 	// URL is the base URL its models are served under; "" is no server.
 	URL string
 	// Cell is the builder whose try uses it.
 	Cell string
-	// Key is the server's API key as the local route holds it, "" where none is
-	// set. It goes to a loopback address alone, as oMLX's status page asks, and
-	// is never printed: Format leaves it out of every verb.
-	Key string
+	// Key is the server's API key as the local route holds it, none where none
+	// is set. It goes to a loopback address alone, as oMLX's status page asks,
+	// and is never printed.
+	Key Secret
 }
 
-// Format prints a Server without its key, under every verb, so a %v or %+v of
-// one cannot put the key in a message or a log.
+// same says whether s and o are the same server for the same cell with the
+// same key.
+func (s Server) same(o Server) bool {
+	return s.URL == o.URL && s.Cell == o.Cell && s.Key.Equal(o.Key)
+}
+
+// Format prints a Server without its key and without the userinfo or query of
+// its address, under every verb, so a %v or %+v of one cannot put either in a
+// message or a log.
 func (s Server) Format(f fmt.State, _ rune) {
-	_, _ = fmt.Fprintf(f, "{URL:%s Cell:%s Key:%s}", s.URL, s.Cell, map[bool]string{true: "set", false: "none"}[s.Key != ""])
+	_, _ = fmt.Fprintf(f, "{URL:%s Cell:%s Key:%s}", printable(s.URL), s.Cell, s.Key)
+}
+
+// printable is address with its userinfo, query and fragment left out; an
+// address that does not read is not printed.
+func printable(address string) string {
+	if address == "" {
+		return ""
+	}
+	u, err := url.Parse(address)
+	if err != nil {
+		return "(address does not read)"
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
 }
 
 var errNoServer = errors.New("no try on a local model was running")
@@ -180,9 +244,10 @@ func parseStatus(raw []byte) (written, error) {
 	case tps <= statusRounding:
 		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
 	}
-	// The average is printed to one decimal, so it is within 0.05 of the
-	// server's own, and the seconds with it by tokens*0.05/tps^2.
-	return written{tokens: tokens, seconds: tokens / tps, slack: tokens * statusRounding / (tps * tps)}, nil
+	// The average is printed to one decimal, so the server's own is within 0.05
+	// of it, and the seconds are off by at most tokens/(tps-0.05) - tokens/tps,
+	// that is tokens*0.05/(tps*(tps-0.05)).
+	return written{tokens: tokens, seconds: tokens / tps, slack: tokens * statusRounding / (tps * (tps - statusRounding))}, nil
 }
 
 // readWritten asks the server at base, the URL its models are served under:
@@ -264,11 +329,11 @@ func tokenGauge(server func() Server) Gauge {
 		if s.URL == "" {
 			return Value{}, errNoServer
 		}
-		now, err := readWritten(ctx, s.URL, s.Key)
+		now, err := readWritten(ctx, s.URL, s.Key.Reveal())
 		if err != nil {
 			return Value{}, err
 		}
-		if !known || of != s || now.tokens < was.tokens || now.seconds+now.slack+was.slack < was.seconds {
+		if !known || !of.same(s) || now.tokens < was.tokens || now.seconds+now.slack+was.slack < was.seconds {
 			of, was, known = s, now, true
 			return Value{}, ErrFirstReading
 		}

@@ -5,6 +5,7 @@ package matrix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -274,5 +275,21 @@ func TestThisMachinesOffers(t *testing.T) {
 	}
 	if got, err := MetricOffers(t.Context(), r.Root(), []string{"openrouter/vendor/model"}); err != nil || got != nil {
 		t.Errorf("with no local model the offers are %+v (%v)", got, err)
+	}
+}
+
+type holdsModelServer struct{ s modelServer }
+
+func TestAModelServersKeyCannotBePrinted(t *testing.T) {
+	const key = "made-up-secret-key"
+	s := modelServer{url: "http://127.0.0.1:1/v1", key: machineload.NewSecret(key)}
+	for _, f := range []string{"%v", "%+v", "%#v", "%s", "%q", "%p", "%d", "%x"} {
+		for name, v := range map[string]any{
+			"server": s, "server pointer": &s, "unexported field": holdsModelServer{s}, "slice": []modelServer{s},
+		} {
+			if out := fmt.Sprintf(f, v); strings.Contains(out, key) {
+				t.Errorf("%s of %s prints the key: %s", f, name, out)
+			}
+		}
 	}
 }

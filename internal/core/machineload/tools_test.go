@@ -343,7 +343,7 @@ func TestTheSpeedIsReadFromOmlxsStatusPage(t *testing.T) {
 	o := &omlx{tokens: 1000, tps: 50}
 	srv := httptest.NewServer(o)
 	defer srv.Close()
-	gauge := tokenGauge(func() Server { return Server{URL: srv.URL + "/v1", Cell: "a", Key: "made-up-key"} })
+	gauge := tokenGauge(func() Server { return Server{URL: srv.URL + "/v1", Cell: "a", Key: NewSecret("made-up-key")} })
 	if _, err := gauge(context.Background()); !errors.Is(err, ErrFirstReading) {
 		t.Fatalf("the first reading is %v", err)
 	}
@@ -432,7 +432,13 @@ func TestOmlxStatusPageFieldsMustBeThere(t *testing.T) {
 	if got, err := parseStatus([]byte(`{"total_completion_tokens": 0, "avg_generation_tps": 0}`)); err != nil || got != (written{}) {
 		t.Errorf("a server that has written nothing reads as %+v (%v)", got, err)
 	}
-	if got, err := parseStatus([]byte(`{"total_completion_tokens": 100, "avg_generation_tps": 50}`)); err != nil || got != (written{tokens: 100, seconds: 2, slack: 100 * 0.05 / (50 * 50)}) {
+	if got, err := parseStatus([]byte(`{"total_completion_tokens": 100, "avg_generation_tps": 50}`)); err != nil || got != (written{tokens: 100, seconds: 2, slack: exactSlack(100, 50)}) {
 		t.Errorf("reads as %+v (%v)", got, err)
 	}
+}
+
+// exactSlack is the bound on the seconds recovered from a rounded average, as
+// parseStatus derives it, computed at run time so the float result is the same.
+func exactSlack(tokens, tps float64) float64 {
+	return tokens * statusRounding / (tps * (tps - statusRounding))
 }
