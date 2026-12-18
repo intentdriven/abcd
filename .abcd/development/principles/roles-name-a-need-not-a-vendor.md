@@ -52,6 +52,13 @@ belong.
   Which model meets each class is settled as the person's own setting, with
   abcd's classes as suggestions (dcn-2612161515497836).
 
+- A host's built-in agent (its reviewer, explorer or planner) is one
+  supplier the person's settings may resolve a role to, never a supplier
+  written into the role. A verdict-bearing role takes a host agent only as a
+  source of findings, unless the person names it the whole supplier on a
+  host where it has passed the role's conformance set
+  (adr-2612181424594452).
+
 **Promotion.** The rule is unenforced. The check that refuses a role
 definition naming a vendor, a model or a vendor's effort word, which
 itd-2612161234177016 proposes, would promote it to a discipline.
