@@ -322,6 +322,15 @@ func TestHelpIsNotAnExemption(t *testing.T) {
 	if d.Verdict != VerdictBlock {
 		t.Fatalf("Check(%q) = %+v, want the block; --help is not an exemption anywhere in this registry", "gh repo delete --help", d)
 	}
+	for id, e := range Defaults().Entries {
+		for _, alts := range e.Pattern.NotFlags {
+			for _, f := range strings.Split(alts, "|") {
+				if f == "--help" || f == "-h" {
+					t.Errorf("%s stands down on %s; a help word is not proof of what a command will do", id, f)
+				}
+			}
+		}
+	}
 }
 
 func TestCheckRejectsUnparsableCommand(t *testing.T) {

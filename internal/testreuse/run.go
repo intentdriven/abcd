@@ -371,6 +371,11 @@ func treeNotCommit(ctx context.Context, worktree string) string {
 	if err != nil {
 		return "the tree's state could not be read: " + err.Error()
 	}
+	// The script runs git in the worktree.
+	worktree, err = gitutil.HeldLane(worktree)
+	if err != nil {
+		return "the tree's state could not be read: " + err.Error()
+	}
 	cmd := exec.CommandContext(ctx, bash, script, "state")
 	cmd.Dir = worktree
 	cmd.Env = storedGitEnv()

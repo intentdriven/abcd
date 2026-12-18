@@ -93,8 +93,11 @@ func boardRows(st core.StatusInfo, b boardOutput) []board.Row {
 			countOf(b.Peers.IDs, "record"), countOf(b.Peers.Live, "live peer"))})
 	}
 	if b.Worktrees != nil {
-		rows = append(rows, board.Row{Label: "worktrees", Text: fmt.Sprintf("%d in the store, %d can be cleared (`abcd ahoy worktree prune`)",
-			b.Worktrees.Held, b.Worktrees.Reclaimable)})
+		text := fmt.Sprintf("%d in the store, %d can be cleared (`abcd ahoy worktree prune`)", b.Worktrees.Held, b.Worktrees.Reclaimable)
+		if n := b.Worktrees.Fenced; n > 0 {
+			text += fmt.Sprintf(", %d in a fenced launch", n)
+		}
+		rows = append(rows, board.Row{Label: "worktrees", Text: text})
 	}
 	if b.Inbox != nil {
 		rows = append(rows, board.Row{Label: "inbox", Text: inboxTallyText(*b.Inbox) + " — `abcd inbox`"})

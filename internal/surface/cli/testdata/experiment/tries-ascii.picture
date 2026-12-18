@@ -1,0 +1,17 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Manual
+  |- Work       2 picked
+  |- Reviewer   claude-opus-5-5
+  |- Builders   2 builders
+  |- Tries      ...
+  |- Time       .
+  `- Start      .
+
+  How many times should each builder try each task?
+    1 try     quickest; one result per builder
+  > 3 tries   shows whether a builder's result holds up
+    5 tries   the firmest comparison, and the longest
+
+  ESC back   UP/DOWN choose   ENTER select

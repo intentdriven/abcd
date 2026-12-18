@@ -111,7 +111,7 @@ func TestARecordedJudgeAnswersSpendIsCountedInTheCapsRemainder(t *testing.T) {
 	if b.spent < 30 {
 		t.Fatalf("the cap's reckoning has %.2f spent; want the matcher's 30 counted", b.spent)
 	}
-	if _, err := b.reserve(pinOf(t, rec, "or-cheap")); err == nil || !strings.Contains(err.Error(), "remainder") {
+	if _, err := b.begin(context.Background(), "copy", pinOf(t, rec, "or-cheap")); err == nil || !strings.Contains(err.Error(), "remainder") {
 		t.Fatalf("a metered copy once the judge's spend passed the cap = %v; want it held", err)
 	}
 }
@@ -319,7 +319,7 @@ func TestAJudgeWhoseBriefTheScreenRefusesIsRecordedSpendingNothing(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := newSpendBudget(rec, d, trials, handed, nil)
+	before := newSpendBudget(rec, d, trials, handed, nil, nil)
 	f := &fakeCell{answer: answer, transcript: inFolder}
 	res := judgePass(t, r, home, m, rec, f)
 	if len(res.Judges) != 1 || res.Judges[0].State != JudgeFailed || !strings.Contains(res.Judges[0].Reason, "brief is refused by the secret screen") {
@@ -344,7 +344,7 @@ func TestAJudgeWhoseBriefTheScreenRefusesIsRecordedSpendingNothing(t *testing.T)
 	if b.unknown != "" || b.spent != before.spent {
 		t.Fatalf("the cap's reckoning = %.2f spent, unknown %q; want %.2f, all known", b.spent, b.unknown, before.spent)
 	}
-	if _, err := b.reserve(pinOf(t, rec, "or-cheap")); err != nil {
+	if _, err := b.begin(context.Background(), "copy", pinOf(t, rec, "or-cheap")); err != nil {
 		t.Fatalf("a metered copy once the refused matcher is recorded = %v; want it covered", err)
 	}
 	if res := judgePass(t, r, home, m, rec, f); len(res.Judges) != 0 || len(f.reqs) != 0 {

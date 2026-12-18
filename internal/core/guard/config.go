@@ -326,6 +326,9 @@ func mergePattern(base, over Pattern) Pattern {
 	if over.Subcommand2 != "" {
 		r.Subcommand2 = over.Subcommand2
 	}
+	if over.NotSubcommand2 != nil {
+		r.NotSubcommand2 = append([]string(nil), over.NotSubcommand2...)
+	}
 	if over.SubcommandNamed != nil {
 		v := *over.SubcommandNamed
 		r.SubcommandNamed = &v

@@ -83,6 +83,7 @@ var terminalWriterCommands = map[string]string{
 	"abcd reading ingest --reading-json": "summary_frame.go writeSummary",
 	"abcd site build":                    "summary_frame.go writeSummary",
 	"abcd update --check":                "update.go newUpdateCommand",
+	"abcd ahoy worktree list":            "ahoy_worktree.go newAhoyWorktreeCommand",
 }
 
 // terminalWriterCommandsExempt are the commands a summary names whose text

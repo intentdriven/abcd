@@ -120,6 +120,18 @@ type Seed struct {
 	Output string `json:"output"`
 }
 
+// Records are the repository paths of the records the seed names.
+func (s Seed) Records() []string {
+	var paths []string
+	for _, it := range s.Intents {
+		paths = append(paths, it.Path)
+	}
+	for _, it := range s.Unshipped {
+		paths = append(paths, it.Path)
+	}
+	return paths
+}
+
 // SeedCutTiming pairs the release's cut timing with the previous release's.
 // A cut the log does not hold is nil, and a log that cannot be read is kept
 // in Err; neither stops the seed. Err stays typed, because it names the main

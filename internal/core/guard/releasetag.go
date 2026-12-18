@@ -49,7 +49,7 @@ func releaseTagCouldBe(tok string, glob bool) bool {
 func readsFixedProgram(id string) bool {
 	for _, a := range personActs {
 		if a.entry == id {
-			return a.tag
+			return a.tag || a.start
 		}
 	}
 	return false
@@ -93,7 +93,7 @@ func (a personAct) tagAct(s segment, site arrival, inAbcd bool) bool {
 			}
 			tok := s.tokens[site.idx]
 			file := goFile(tok)
-			if (file || unnamedPackage(tok)) && (inAbcd || firstAbcdBefore(s, site.idx) || file && carriesAbcd(path.Dir(tok))) {
+			if goRunsAbcd(s, site.idx, inAbcd) {
 				r.fixedName, r.named = true, true
 			}
 			// The other files of the package stand before the program's words.
@@ -153,7 +153,7 @@ func (a personAct) tagFrom(s segment, r actReading) bool {
 				return true
 			}
 		}
-		open := w.unfixed && vanishable(w.text)
+		open := w.vanishes()
 		isVerb := atVerb && (w.text == verb || w.unfixed && r.fixedName && unknownCouldBe(w.text, verb))
 		atTag = isVerb || atTag && open
 		atVerb = atVerb && (value || open)

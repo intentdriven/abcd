@@ -1,0 +1,8 @@
++-o AppleSmartBattery  <class AppleSmartBattery, registered, matched, active, busy 0 (10 ms), retain 7>
+    {
+      "FullPathUpdated" = 1797444235
+      "PowerTelemetryData" = {"AccumulatedWallEnergyEstimate"=1583135,"SystemEnergyConsumed"=14021,"SystemPowerInAccumulatorCount"=420766,"AdapterEfficiencyLoss"=869,"SystemLoad"=34418,"AccumulatedSystemLoad"=1583135,"AccumulatedSystemEnergyConsumed"=1583135,"SystemCurrentIn"=4185,"WallEnergyEstimate"=14890,"AccumSystemEffectiveTotalLoadCount"=0,"SystemLoadAccumulatorCount"=601809,"AdapterEfficiencyLossAccumulatorCount"=420766,"AccumSystemEffectiveTotalLoad"=0,"SystemVoltageIn"=12059,"SystemPowerIn"=50476,"AccumulatedBatteryPower"=1583135,"PowerTelemetryErrorCount"=181042,"AccumulatedAdapterEfficiencyLoss"=1583135,"SystemEffectiveTotalLoad"=0,"BatteryPowerAccumulatorCount"=0,"AccumulatedSystemPowerIn"=1583135,"BatteryPower"=0,"AccumulatedBatteryDischarge"=1583135,"BatteryDischargeAccumulatorCount"=0}
+      "BatteryInstalled" = No
+      "Voltage" = 0
+      "UpdateTime" = 1797444235
+    }

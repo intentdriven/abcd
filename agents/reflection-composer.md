@@ -1,7 +1,7 @@
 ---
 name: reflection-composer
 description: Run a cut release's retrospective interview from the seed the binary renders, and draft the four asked sections' answers, asking a clarifying question wherever an answer is thin. Host-delegated; feeds `abcd reflect write <release-tag> --answers <file>`.
-prompt_version: 0.3.5
+prompt_version: 0.4.1
 reads_untrusted_input: true
 capability_scope:
   task_classes: [surface_render]
@@ -73,7 +73,10 @@ typed prose, so its options are the drafts of the section's answer the record
 supports, each in the person's register. When every section is answered,
 write `{"done": <the answers object below>}`; abcd files it through
 `reflect write`'s own checks, and a thin answer it refuses comes back to you
-in the next brief to ask its follow-up.
+in the next brief to ask its follow-up. When a file you were given, one the
+seed names, cannot be read, write `{"unread": "<path>"}` in place of a question
+and never go on without it: abcd ends the interview and names the file to the
+person.
 
 ## The thin-answer rule
 

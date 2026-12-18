@@ -1387,11 +1387,12 @@ type wordReadings struct {
 	operand bool // an operand (a word that does not start with a dash)
 	flag    bool // an option that stands alone
 	takes   bool // an option that takes the word after it as its value
-	vanish  bool // no word at all: a substitution that printed nothing
+	vanish  bool // no word at all: a substitution that printed nothing, or an empty word
 }
 
 // readWord reads one argument word for a parser whose value-taking options are
-// valueFlags. A known word has exactly one reading. An unknown one has every
+// valueFlags. A known word has exactly one reading, but for the empty one, an
+// operand that some parsers drop. An unknown one has every
 // reading it can: a dash-word is a flag, and a value flag whenever one of
 // valueFlags is a flag it can become; a word led by a substitution is an
 // operand, and also the word its known text spells; one that is nothing but a
@@ -1401,6 +1402,8 @@ func readWord(tok string, valueFlags []string) wordReadings {
 	var r wordReadings
 	if !isUnknown(tok) {
 		switch {
+		case tok == "":
+			r.operand, r.vanish = true, true
 		case !strings.HasPrefix(tok, "-"):
 			r.operand = true
 		case !strings.Contains(tok, "=") && containsString(valueFlags, tok):

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/experiment"
 	"github.com/intentdriven/abcd/internal/core/matrix"
 )
 
@@ -233,6 +234,76 @@ func TestAMatrixReportPrintsACellsSourceEscaped(t *testing.T) {
 		Code: []matrix.CodeReport{{Task: "feature-a", Cells: []matrix.CodeCell{{Cell: "c", Source: matrix.Source("host\x1b[2J")}}}}})
 	if strings.Contains(b.String(), "\x1b") {
 		t.Fatalf("the report prints a cell's source raw: %q", b.String())
+	}
+}
+
+// A cell with a copy that something apart from its model ended once the model
+// had begun is drawn unranked, its rates beside it, in each kind of task, and a
+// cell with none is drawn as it was.
+func TestAMatrixReportDrawsACellWithACutShortCopyUnranked(t *testing.T) {
+	var b strings.Builder
+	rate := 0.5
+	var short []matrix.CutShortCopies
+	for _, task := range []string{"feature-a", "doc-a", "check-a"} {
+		short = append(short, matrix.CutShortCopies{Task: task, Cell: "cut", Repeats: []int{2}, Reason: "its provider went down"})
+	}
+	renderMatrixReport(&b, matrix.Report{Run: "mx-261023012949-ab12", FrozenCommit: strings.Repeat("a", 40), CutShort: short,
+		Code:    []matrix.CodeReport{{Task: "feature-a", Cells: []matrix.CodeCell{{Cell: "cut", PassAt1: matrix.PassRate{Passed: 1, Attempts: 2, Rate: &rate}}, {Cell: "whole"}}}},
+		Writing: []matrix.WritingRow{{Task: "doc-a", Judged: true, Members: 3, Ratings: []matrix.BTRating{{Model: "cut", Unranked: true}, {Model: "whole"}}}},
+		Check:   []matrix.CheckReport{{Task: "check-a", Table: &matrix.CheckTable{Scores: []matrix.CheckModelScore{{Cell: "cut"}, {Cell: "whole"}}}}}})
+	const says = "not ranked until repeat 2, ended by something apart from the model once it had begun, is made again"
+	if got := strings.Count(b.String(), says); got != 3 {
+		t.Errorf("the report says a cell is unranked %d times, want once in each kind of task:\n%s", got, b.String())
+	}
+	if !strings.Contains(b.String(), "pass@1 1 of 2: 0.50") || !strings.Contains(b.String(), "whole          rating 0.00 [0.00, 0.00], not separable from any other") {
+		t.Errorf("the rates, or a cell with no such copy, are not drawn as they were:\n%s", b.String())
+	}
+}
+
+// matrixReportsDrawn is raw, a run's report as JSON, as each text report draws it.
+func matrixReportsDrawn(t *testing.T, raw string) map[string]string {
+	t.Helper()
+	var rep matrix.Report
+	if err := json.Unmarshal([]byte(raw), &rep); err != nil {
+		t.Fatal(err)
+	}
+	rep.Run, rep.FrozenCommit = "mx-261023012949-ab12", strings.Repeat("a", 40)
+	var lab, exp strings.Builder
+	renderMatrixReport(&lab, rep)
+	renderExperimentReport(&exp, experiment.Report{Run: rep})
+	return map[string]string{"abcd lab matrix report": lab.String(), "abcd experiment report": exp.String()}
+}
+
+// Both text reports draw a flagged copy beside its cell's rate, with its files
+// printed escaped, and no other cell as flagged.
+func TestAMatrixReportDrawsTheCopiesFlagged(t *testing.T) {
+	for name, drawn := range matrixReportsDrawn(t, `{"code":[{"task":"own","cells":[{"cell":"c"},{"cell":"d"}]},{"task":"other","cells":[{"cell":"c"}]}],
+		"flagged":[{"task":"own","cell":"c","repeats":[1,3],"files":["a_test.go","b\u001b[2J.go"]}]}`) {
+		if !strings.Contains(drawn, "    flagged: repeats 1 and 3 edited a test, or something the check rests on: a_test.go, b") {
+			t.Errorf("%s does not draw the flagged copies:\n%s", name, drawn)
+		}
+		if strings.Contains(drawn, "\x1b") || strings.Count(drawn, "flagged") != 1 {
+			t.Errorf("%s prints a file's name raw, or flags another cell: %q", name, drawn)
+		}
+	}
+}
+
+// Both text reports name the kind of check each task used, and say which
+// check's result a copy waits for.
+func TestAMatrixReportNamesTheCheckEachTaskUsed(t *testing.T) {
+	for name, drawn := range matrixReportsDrawn(t, `{"code":[{"task":"own","check":"declared_check"},{"task":"hidden","check":"hidden_tests"},{"task":"none","check":""}],
+		"unreturned":[{"task":"own","cell":"c","state":"awaiting_score","repeats":[2]},{"task":"hidden","cell":"c","state":"awaiting_score","repeats":[2]}]}`) {
+		for _, want := range []string{
+			"code own (), check: the repository's own check\n",
+			"code hidden (), check: hidden tests\n",
+			"code none (), check: not recorded\n",
+			"own on c: 1 made by its runner, awaiting the result of the repository's own check\n",
+			"hidden on c: 1 made by its runner, awaiting the result of their hidden tests\n",
+		} {
+			if !strings.Contains(drawn, want) {
+				t.Errorf("%s does not say %q:\n%s", name, want, drawn)
+			}
+		}
 	}
 }
 

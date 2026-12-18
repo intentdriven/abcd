@@ -94,7 +94,7 @@ func TestRetrospectiveTaskRestatesAnswers(t *testing.T) {
 // plugin page, so the brief carries the words below the product thinker's
 // floor itself, each with its other forms and its plain words.
 func TestBriefListsTheWordsBelowTheFloor(t *testing.T) {
-	brief := newWrittenRun(t, "").w.brief(1, 0, nil, carried{})
+	brief := newWrittenRun(t, "").w.brief(1, 0, nil, nil, carried{})
 	if !strings.Contains(brief, "## The words below the product thinker's floor") {
 		t.Fatalf("the brief carries no list of the words below the floor:\n%s", brief)
 	}

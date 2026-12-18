@@ -1,0 +1,23 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       2 picked
+  «grey»├─ Reviewer   «blue»…
+  «grey»├─ Builders   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»Which model «bold yellow»reviews «bold»every try?
+    ○ claude-sonnet-5-5   «grey»anthropic (~$0.10 a try)
+  «yellow»› «green»● «yellow»claude-opus-5-5     «grey»anthropic (~$0.15 a try)
+    «grey»○ Ornith-1.0-35B      only an Anthropic model can review
+    «grey»○ Inkling-2-Mini      only an Anthropic model can review
+    «grey»○ vendor/model        only an Anthropic model can review
+    «grey»○ vendor/other        only an Anthropic model can review
+
+  «grey»To have a model review, connect an Anthropic
+  «grey»model with a key of its own (abcd ahoy connect).
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done

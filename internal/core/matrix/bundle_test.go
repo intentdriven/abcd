@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/lab"
 )
@@ -80,14 +82,14 @@ func TestAScoredCodeCopysCloneIsBundledThenDeleted(t *testing.T) {
 		}
 	}
 	proc.Close()
-	got, err := BundleScored(r.Root(), home, m.ID, rec.RunID)
+	got, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("a sweep before the review is drawn = %+v, %v; want every clone kept for the draw", got, err)
 	}
 	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
 		t.Fatalf("ReviewRequests = %v", err)
 	}
-	got, err = BundleScored(r.Root(), home, m.ID, rec.RunID)
+	got, err = BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatalf("BundleScored = %v", err)
 	}
@@ -124,7 +126,7 @@ func TestAScoredCodeCopysCloneIsBundledThenDeleted(t *testing.T) {
 			}
 		}
 	}
-	again, err := BundleScored(r.Root(), home, m.ID, rec.RunID)
+	again, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil || len(again) != 0 {
 		t.Fatalf("a sweep asked again = %+v, %v; want nothing left to do", again, err)
 	}
@@ -183,7 +185,7 @@ func TestAWritingCopyIsBundledALinkRemovedAsALinkAndAForeignRunRefused(t *testin
 		}
 	}
 	rewrite(other)
-	if got, err := BundleScored(r.Root(), home, m.ID, rec.RunID); err == nil || !strings.Contains(err.Error(), "root commit") || len(got) != 0 {
+	if got, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID); err == nil || !strings.Contains(err.Error(), "root commit") || len(got) != 0 {
 		t.Fatalf("a sweep of a run keyed on another root commit = %+v, %v; want it refused", got, err)
 	}
 	if fi, err := os.Lstat(clone[one]); err != nil || !fi.IsDir() {
@@ -194,7 +196,7 @@ func TestAWritingCopyIsBundledALinkRemovedAsALinkAndAForeignRunRefused(t *testin
 	}
 	rewrite(string(raw))
 
-	got, err := BundleScored(r.Root(), home, m.ID, rec.RunID)
+	got, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatalf("BundleScored = %v", err)
 	}
@@ -265,7 +267,7 @@ func TestASweepKeepsACloneItCannotProveIsBundled(t *testing.T) {
 	copyTree(t, clone[cut], backup)
 	sweep := func() []BundledCopy {
 		t.Helper()
-		got, err := BundleScored(r.Root(), home, m.ID, rec.RunID)
+		got, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 		if err != nil {
 			t.Fatalf("BundleScored = %v", err)
 		}
@@ -326,5 +328,164 @@ func TestASweepKeepsACloneItCannotProveIsBundled(t *testing.T) {
 	}
 	if _, err := os.Lstat(clone[cut]); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("copy %s's clone is not deleted once its bundle stands: %v", cut, err)
+	}
+}
+
+// stopsOnceBundled is a context that ends once the first copy's bundle file
+// is written: the stop comes while the second copy is next to be packed.
+type stopsOnceBundled struct {
+	context.Context
+	cancel context.CancelFunc
+	record string
+}
+
+func (c stopsOnceBundled) Err() error {
+	if _, err := os.Stat(c.record); err == nil {
+		c.cancel()
+	}
+	return c.Context.Err()
+}
+
+// A stop while the copies are packed is a stop: the copy packed before it stays
+// packed, the one it ends and the ones after it stay whole with no pack file of
+// theirs, nothing half written is left in the bundles folder, and the sweep
+// answers with the stop and what it packed.
+func TestAStopWhileTheCopiesArePackedLeavesTheRestWhole(t *testing.T) {
+	r, home, m, rec := seedLab(t)
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v", err)
+	}
+	store := cloneStore(home, rec.RootSHA)
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 1}
+	clones := map[TrialKey]string{}
+	record := ""
+	for rep := 1; rep <= 3; rep++ {
+		key := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: rep}
+		alias, err := readAlias(proc, rec.RunID, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		clones[key] = cloneDir(store, rec.RunID, alias)
+		if key == first {
+			record = bundleFile(store, rec.RunID, alias)
+		}
+	}
+	proc.Close()
+	base, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx := stopsOnceBundled{Context: base, cancel: cancel, record: record}
+	done := make(chan struct{})
+	var got []BundledCopy
+	go func() {
+		defer close(done)
+		got, err = BundleScored(ctx, r.Root(), home, m.ID, rec.RunID)
+	}()
+	select {
+	case <-done:
+	case <-time.After(45 * time.Second):
+		t.Fatal("the sweep does not end after a stop")
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("a stopped sweep's error = %v; want the stop", err)
+	}
+	if len(got) != 1 || got[0].Key != first || got[0].State != BundleBundled {
+		t.Fatalf("a stopped sweep answers %+v; want only the first copy, bundled", got)
+	}
+	for key, clone := range clones {
+		_, serr := os.Lstat(clone)
+		if key == first {
+			if !errors.Is(serr, fs.ErrNotExist) {
+				t.Errorf("the packed copy %s keeps its clone: %v", key, serr)
+			}
+			continue
+		}
+		if serr != nil {
+			t.Errorf("copy %s, not packed, lost its clone: %v", key, serr)
+		}
+	}
+	files, derr := os.ReadDir(filepath.Join(store, rec.RunID, bundlesDir))
+	if derr != nil {
+		t.Fatal(derr)
+	}
+	if len(files) != 1 || !strings.HasSuffix(files[0].Name(), ".tar.gz") {
+		t.Errorf("the bundles folder holds %v; want the first copy's pack alone", files)
+	}
+	bundleHolds(t, got[0].Bundle)
+}
+
+// stopsAfterOneLook is a context that reads as live once, to the sweep's look
+// before a copy, and as stopped from then on, and says so on its channel to
+// whatever is derived from it.
+type stopsAfterOneLook struct {
+	context.Context
+	done  chan struct{}
+	looks *int
+}
+
+func (c stopsAfterOneLook) Done() <-chan struct{} { return c.done }
+
+func (c stopsAfterOneLook) Err() error {
+	if *c.looks++; *c.looks == 1 {
+		close(c.done)
+		return nil
+	}
+	return context.Canceled
+}
+
+// A stop while a recorded bundle is checked against the clone that still stands
+// (a sweep cut short between its bundle and the deletion) is a stop: the clone
+// and the record stay, nothing is deleted, and the error is the stop.
+func TestAStopWhileARecordedBundleIsCheckedKeepsTheCloneAndTheRecord(t *testing.T) {
+	r, home, m, rec := seedLab(t)
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v", err)
+	}
+	store := cloneStore(home, rec.RootSHA)
+	key := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 1}
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias, err := readAlias(proc, rec.RunID, key)
+	proc.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clone := cloneDir(store, rec.RunID, alias)
+	backup := filepath.Join(t.TempDir(), "clone")
+	if err := os.CopyFS(backup, os.DirFS(clone)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID); err != nil {
+		t.Fatalf("BundleScored = %v", err)
+	}
+	// The sweep that was cut short: the bundle and its record are there, and
+	// the clone was not yet deleted.
+	if err := os.CopyFS(clone, os.DirFS(backup)); err != nil {
+		t.Fatal(err)
+	}
+	looks := 0
+	ctx := stopsAfterOneLook{Context: context.Background(), done: make(chan struct{}), looks: &looks}
+	got, err := BundleScored(ctx, r.Root(), home, m.ID, rec.RunID)
+	if !errors.Is(err, context.Canceled) || len(got) != 0 {
+		t.Fatalf("a sweep stopped while it checks a recorded bundle = %+v, %v; want the stop and nothing swept", got, err)
+	}
+	if _, err := os.Lstat(filepath.Join(clone, "README.md")); err != nil {
+		t.Errorf("the stop deleted the clone: %v", err)
+	}
+	if _, err := os.Lstat(bundleFile(store, rec.RunID, alias)); err != nil {
+		t.Errorf("the stop lost the bundle: %v", err)
+	}
+	proc, err = lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Close()
+	if _, err := proc.ReadState(bundleRel(rec.RunID, key)); err != nil {
+		t.Errorf("the stop lost the bundle's record: %v", err)
 	}
 }

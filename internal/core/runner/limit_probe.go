@@ -234,6 +234,7 @@ func claudeMeasuredSpend(out []byte) bool {
 // when that was the model service being retried: the outage is then what is named.
 func keepSeen(fl *Failure, res procResult, model string) {
 	fl.Seen, fl.Model = claudeSeen(res), model
+	fl.Worked = errors.Is(fl, ErrSpendCap) && atWork(Claude, res.stdout)
 	if fl.Outage() {
 		fl.Detail += fmt.Sprintf("; it was retrying the model service (%d attempts), which reads as an outage", fl.Seen.Retries)
 	}

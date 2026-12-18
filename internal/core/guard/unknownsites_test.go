@@ -109,6 +109,7 @@ var wordReaders = map[string]string{
 	"gcSettingWords":     "exempt: reads a configuration key, not a word of the line",
 	// match.go: the words that stand an entry down.
 	"standsDown":    "isUnknown and readWord: a word a substitution helps to write stands nothing down",
+	"namesAnother":  "isUnknown ends the reading at a word the line does not fix, leaving the entry in force, and readWord reads every other",
 	"notFlagUndone": "exempt: standsDown hands it only typed words",
 	"writesAbsent":  "readWord: a word a substitution helps to write writes no flag, and one that can take a value takes the next word",
 	"flagWritten":   "exempt: writesAbsent hands it only words the line fixes",
@@ -253,7 +254,8 @@ var wordReaders = map[string]string{
 	"forgeApproval": "sitesNamed, operandReadings and forgeWord; a word the line does not fix is never read as -a, --approve or an APPROVE event, and an unfixed event field on the REST review route counts as one",
 
 	// personacts.go: the person's own acts under any program name.
-	"actOf": "commandSites and commandNamed for the program; a verb or boolean flag the line does not fix reads as empty, deliberately fail-open, so a flag a substitution prints is not taken as set, as commands/guard.md names; a value flag is read fail-closed through knownText and unknownFlagCouldBe",
+	"startsWith": "knownText for an option a substitution helps to write, vanishable and unknownCouldBe for the verb; a word the line does not fix before the sub-verb that stands the act down leaves the act in force",
+	"actOf":      "commandSites and commandNamed for the program; a verb or boolean flag the line does not fix reads as empty, deliberately fail-open, so a flag a substitution prints is not taken as set, as commands/guard.md names; a value flag is read fail-closed through knownText and unknownFlagCouldBe",
 
 	// releasetag.go: the release tag as an operand.
 	"tagFrom":        "knownText and vanishable through actWordsOf, unknownCouldBe for the verb and releaseTagCouldBe for the operand: a word the line does not fix is read as each it can be",

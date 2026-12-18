@@ -1,0 +1,13 @@
+  Ornith-1.0-35B       «green»6/6   «grey»(median 52 min · no defect found in 5)
+  Qwen3.8-Flash-Next   «yellow»2/4
+    «grey»(median 1 min · no defect found in 0 · 2 edited existing tests · 1 edited
+    «grey»a file the check rests on · 2 not run · 1 set aside · 2 not reviewed)
+    «grey»1 not run: the model gave no answer
+    «grey»1 set aside: it read another try's copy
+    «grey»edited: internal/core/one/one_test.go, Makefile
+    «grey»1 not reviewed: its reviewer gave no verdict
+    «grey»1 not reviewed: it changed nothing
+  Inkling-2-Mini       «red»0/1   «grey»(median 12 min · 3 not run · 1 not reviewed)
+    «grey»3 not run: its server did not answer
+  «grey»the spending cap was reached: 1 try did not run and 1 was not reviewed
+  «grey»too few tries to rank the builders

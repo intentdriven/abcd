@@ -62,6 +62,10 @@ var ErrNoLocalTier = errors.New("checklist: no local-ephemeral tier")
 // every item written would be lost to the next read.
 var ErrTracked = errors.New("checklist: git tracks the checklist in this checkout; untrack it with `git rm --cached` first")
 
+// ErrLaneHeld is the write's refusal in a lane a fenced launch holds, where
+// git cannot be asked whether it tracks the checklist (gitutil.ErrLaneHeld).
+var ErrLaneHeld = errors.New("checklist: this working copy is in a fenced launch, so the checklist waits until the launch ends")
+
 // ErrNotKept is the write's refusal when the checklist the reader would see
 // is one it refuses for its mode or owner: a filesystem that does not keep
 // the 0600 mode or the owner, or a file changed by something other than the
@@ -131,7 +135,7 @@ func write(repoRoot string, c Checklist) error {
 			ErrNoLocalTier, TierRelPath)
 	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
-		return fmt.Errorf("checklist: asking git whether the checklist is tracked: %w", err)
+		return trackedRefusal(err)
 	} else if len(tracked) > 0 {
 		return ErrTracked
 	}
@@ -225,7 +229,14 @@ func ReadContext(ctx context.Context, repoRoot string) Result {
 	}
 	tracked, trackedErr := trackedFiles(ctx, repoRoot)
 	if trackedErr != nil {
-		return Result{Source: FromNothing, Reason: "No checklist to show: git could not say whether the checklist files are tracked."}
+		why := "git could not say whether the checklist files are tracked."
+		switch {
+		case errors.Is(trackedErr, gitutil.ErrLaneHeld):
+			why = "this working copy is in a fenced launch, so abcd asks git nothing in it until the launch ends."
+		case errors.Is(trackedErr, gitutil.ErrGitFileUnread):
+			why = "this working copy's .git file cannot be read, so abcd cannot tell whether a fenced launch holds it."
+		}
+		return Result{Source: FromNothing, Reason: "No checklist to show: " + why}
 	}
 	sc, scanErr := newScannerContext(ctx, repoRoot)
 	judge := func(rel string) (Checklist, string) {
@@ -416,6 +427,14 @@ func trackedFiles(ctx context.Context, repoRoot string) (map[string]bool, error)
 		}
 	}
 	return tracked, nil
+}
+
+// trackedRefusal is a write's refusal when trackedFiles failed with err.
+func trackedRefusal(err error) error {
+	if errors.Is(err, gitutil.ErrLaneHeld) {
+		return fmt.Errorf("%w: %w", ErrLaneHeld, err)
+	}
+	return fmt.Errorf("checklist: asking git whether the checklist is tracked: %w", err)
 }
 
 // underGit is whether repoRoot or a directory above it holds a .git entry,
@@ -647,7 +666,7 @@ func Update(repoRoot string, change func(Result) (Checklist, error)) error {
 			ErrNoLocalTier, TierRelPath)
 	}
 	if tracked, err := trackedFiles(context.Background(), repoRoot); err != nil {
-		return fmt.Errorf("checklist: asking git whether the checklist is tracked: %w", err)
+		return trackedRefusal(err)
 	} else if len(tracked) > 0 {
 		return ErrTracked
 	}

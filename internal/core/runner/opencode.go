@@ -42,6 +42,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -77,7 +78,10 @@ type OpenCodeCLI struct {
 	local     bool
 	localPin  *oracle.LocalPin
 	localBase string
-	probe     func(context.Context) (*oracle.LocalServed, error)
+	// source is what the model's calls reach, as the thinking table names it
+	// (thinkingSource).
+	source string
+	probe  func(context.Context) (*oracle.LocalServed, error)
 	// key is the one key a model-matrix cell's run is handed (cellkey.go), nil
 	// for none and for every launch outside a cell.
 	key    *handedKey
@@ -98,6 +102,9 @@ func (o *OpenCodeCLI) args(req Request) []string {
 	if m := req.modelOr(o.model); m != "" {
 		a = append(a, "--model="+m)
 	}
+	if req.Thinking != "" {
+		a = append(a, "--variant="+variantPrefix+req.Thinking)
+	}
 	return append(a, "--", prompt(req))
 }
 
@@ -111,6 +118,9 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	}()
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
+	}
+	if err := o.thinks(req.Thinking); err != nil {
+		return Answer{}, nil, fmt.Errorf("runner: %w", err)
 	}
 	// A parent that names a configuration for opencode is refused before
 	// anything is written or launched, pinned or not (pin.go).
@@ -130,9 +140,9 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 			return Answer{}, nil, err
 		}
 	}
-	// Every run reads a configuration made for it alone: its grant, and a
-	// pinned run's pin (pin.go).
-	cfg, err := o.sealedConfig()
+	// Every run reads a configuration made for it alone: its grant, a pinned
+	// run's pin (pin.go) and the thinking level chosen for it (thinking.go).
+	cfg, err := o.sealedConfig(req.Thinking)
 	if err != nil {
 		return Answer{}, nil, err
 	}
@@ -172,13 +182,20 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	if o.key != nil {
 		// The file is as the run will read it, so opencode is asked now where
 		// the key would go, and the run alone is started with it.
-		if err := o.keyAddress(ctx, bin, seal, req.Dir); err != nil {
+		if err := o.keyAddress(ctx, bin, seal, req.Dir, req.Thinking); err != nil {
 			return Answer{}, nil, err
 		}
 		run.carry = o.key.carry
 	}
+	spend := newSpendTap(req.Spend, openCodeSpend)
+	run.stdoutTap = tapped(run.stdoutTap, spend)
+	// What the launch names is looked at before it starts and after it ends
+	// (notrun.go).
+	names := namedPathsOf(req)
 	started = true
+	req.Spend.started()
 	res, err := run.run(ctx, OpenCode, bin, o.args(req), seal, req.Dir, req.timeout())
+	spend.Close()
 	transcript := res.transcript()
 	if err != nil {
 		var fl *Failure
@@ -200,12 +217,16 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 		}
 		return Answer{}, transcript, err
 	}
-	ans.endedOn = openCodeEndedOn(req, res.stdout)
+	if on := openCodeEndedOn(req, res.stdout); on != "" && names.stand() {
+		ans.endedOn = on
+	}
 	ans.ModelAsked, ans.PromptSHA256 = req.modelOr(o.model), promptSHA256(req)
 	// opencode's --variant selects a provider's own reasoning variant, whose
-	// names differ by provider, so no effort level is passed through it
+	// names differ by provider, so no class's effort is passed through it
 	// (itd-2611101419006280 criterion 12): the record says it was not passed.
+	// The level a person chose is a variant abcd wrote for the run.
 	unpassed := req.Effort != ""
+	ans.EffortAsked = req.Thinking
 	ans.Local = o.local
 	if o.pin != nil {
 		pin := *o.pin
@@ -381,9 +402,10 @@ func openCodeMeasuredSpend(ans Answer) bool {
 // keepOpenCodeSeen puts what a failed opencode launch's error event showed on
 // its failure, naming the status in abcd's words, so a provider down or
 // throttling (5xx, 429) before the run began reads as one
-// (Failure.ProviderDown). A failure whose stream
-// carries no error event is left as it was.
+// (Failure.ProviderDown), and whether its model had worked. A failure whose
+// stream carries no error event is told nothing else.
 func keepOpenCodeSeen(fl *Failure, res procResult) {
+	fl.Worked = openCodeWorked(res.stdout) || errors.Is(fl, ErrSpendCap) && atWork(OpenCode, res.stdout)
 	s := openCodeSeen(res)
 	if s == nil {
 		return

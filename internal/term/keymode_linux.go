@@ -32,15 +32,22 @@ func foregroundGroup(fd int) (int, error) {
 	return int(g), err
 }
 
+// vdisable is _POSIX_VDISABLE: a control character set to it matches no key.
+const vdisable = 0
+
 // keyAttrs is key mode made from a: line buffering and echo cleared, and a
 // read returning at the first byte with no timer. With controls, output flow
 // control (IXON) and the extended input characters (IEXTEN: C-v) are cleared
-// too. Nothing else changes.
-func keyAttrs(a termAttrs, controls bool) termAttrs {
+// too. With NoSuspend, the suspend character (VSUSP) is switched off, so Ctrl-Z
+// is a key and no signal. Nothing else changes.
+func keyAttrs(a termAttrs, opts KeyOption) termAttrs {
 	a.Lflag &^= syscall.ICANON | syscall.ECHO
-	if controls {
+	if opts&PassControls != 0 {
 		a.Iflag &^= syscall.IXON
 		a.Lflag &^= syscall.IEXTEN
+	}
+	if opts&NoSuspend != 0 {
+		a.Cc[syscall.VSUSP] = vdisable
 	}
 	a.Cc[syscall.VMIN] = 1
 	a.Cc[syscall.VTIME] = 0

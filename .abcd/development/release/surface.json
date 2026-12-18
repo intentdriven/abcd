@@ -2305,6 +2305,20 @@
       "flags": []
     },
     {
+      "path": "abcd experiment",
+      "hidden": false,
+      "group": "checks",
+      "block": "people",
+      "sentence": "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+      "flags": []
+    },
+    {
+      "path": "abcd experiment report",
+      "hidden": false,
+      "sentence": "Print what a recorded model run found, the latest when none is named: Writes nothing; refuses a run this repository's labs do not hold.",
+      "flags": []
+    },
+    {
       "path": "abcd explain",
       "hidden": false,
       "group": "agents",

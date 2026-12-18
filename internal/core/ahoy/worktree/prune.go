@@ -383,7 +383,9 @@ func reclaim(repoRoot string, lane Lane, e entry, opts PruneOptions, row *PruneR
 		ignored = row.Ignored
 	}
 	if err := removeWorktree(repoRoot, e.path); err != nil {
-		row.Reason = "git refused the removal: " + firstLine(err.Error())
+		// A launch that took the worktree since it was judged stops the removal
+		// before git starts.
+		row.Reason = notAsked(err, "git refused the removal: "+firstLine(err.Error()))
 		row.Ignored = nil
 		return
 	}

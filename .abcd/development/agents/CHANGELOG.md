@@ -12,6 +12,20 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-17 (the probe rule joins the unread-file ending)
+
+### planning-interviewer 0.4.1
+
+PATCH: the definition carries both the `{"unread": "<path>"}` ending (0.4.0) and
+the generated probe-rule block (0.3.6 on the default branch). Output contract
+unchanged. Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.4.1
+
+PATCH: the definition carries both the `{"unread": "<path>"}` ending (0.4.0) and
+the generated probe-rule block (0.3.5 on the default branch). Output contract
+unchanged. Unmeasured, in the `0.x` band.
+
 ## 2026-12-17 (the probe rule in every definition that can reach a shell)
 
 For the home-folder delete recorded as iss-2612170710530084. <!-- record-lint: forward-looking -->
@@ -135,6 +149,22 @@ literal. Unmeasured, in the `0.x` band.
 
 PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
 literal. Unmeasured, in the `0.x` band.
+
+## 2026-12-16 (itd-2610161621364075 — a file that cannot be read ends the interview)
+
+### planning-interviewer 0.4.0
+
+MINOR: the receipt gains a third shape, `{"unread": "<path>"}`, for a file the
+role was given and could not read, which ends the interview naming the file; a
+receipt of either earlier shape reads as before. The seed names a copy of the
+planning brief abcd makes for each turn. Until now a role that could not open
+the brief went on without its questions (spc-2610161751056096, step 9).
+Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.4.0
+
+MINOR: in a plain Terminal the receipt takes the same `{"unread": "<path>"}`
+shape, with the same end. Unmeasured, in the `0.x` band.
 
 ## 2026-12-14 (iss-2612011407194598 — the unattended exception, said shorter)
 

@@ -1,0 +1,21 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      «blue»…
+  «grey»├─ Pick       ·
+  «grey»├─ Reviewer   ·
+  «grey»├─ Builders   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»What should it build?
+    «grey»Issues
+    «grey»the lab takes no
+    «grey»issue as a task yet
+  «yellow»› Intents
+    «grey»planned intents with a ready spec
+    «grey»Both
+    «grey»the lab takes no
+    «grey»issue as a task yet
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

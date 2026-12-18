@@ -66,7 +66,7 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 			}
 			req := Request{Role: "live-check", Dir: repo, Brief: filepath.Join(lane, "brief.md"), Receipt: filepath.Join(lane, "receipt.json")}
 			folders := handoffFolders(req)
-			cfg, err := o.sealedConfig()
+			cfg, err := o.sealedConfig("")
 			if err != nil {
 				t.Fatal(err)
 			}

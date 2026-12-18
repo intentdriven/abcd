@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -27,7 +26,7 @@ var planningTools = []string{"Read", "Edit", "Grep", "Glob"}
 
 // planningSeed is what the planning interview opens from: the intent, where
 // its record is, its folder, and the planning brief the pre-pass wrote, when
-// there is one.
+// there is one: the turn's copy of it, as each turn's seed names it.
 type planningSeed struct {
 	Intent        string `json:"intent"`
 	Path          string `json:"path"`
@@ -127,19 +126,32 @@ func newIntentInterviewCommand(asJSON *bool) *cobra.Command {
 					id, termsafe.Sanitize(it.Bucket)))
 			}
 			seed := planningSeed{Intent: id, Path: it.Path, Bucket: it.Bucket}
-			brief := path.Join(intent.PlanningBriefsRelDir, id+".md")
-			if fi, err := os.Lstat(filepath.Join(repoRoot, filepath.FromSlash(brief))); err == nil && fi.Mode().IsRegular() {
-				seed.PlanningBrief = brief
-			}
 			seedJSON, err := json.Marshal(seed)
 			if err != nil {
 				return err
+			}
+			// Only a brief that is not there is none: one abcd cannot read
+			// would have its questions skipped without a word.
+			brief := path.Join(intent.PlanningBriefsRelDir, id+".md")
+			switch ok, err := interview.HasBrief(repoRoot, brief); {
+			case err != nil:
+				return refused(2, refusal.IntentInvalidRequest, "abcd intent interview: "+termsafe.Sanitize(scrubPaths(err))+
+					"; its questions are never skipped, so make it readable, or move it away to run without it (nothing was run)")
+			case !ok:
+				brief = ""
 			}
 			var outcome *planningOutcome
 			w := &interview.Written{
 				Name: interview.Planning, Verb: "abcd intent interview", Role: interview.RolePlanningInterviewer,
 				Target: id, Repo: repoRoot, Task: interview.PlanningTask, Done: interview.PlanningDone,
-				Seed: seedJSON, Tools: planningTools, MayChange: []string{filepath.ToSlash(it.Path)},
+				Seed: seedJSON, PlanningBrief: brief,
+				SeedWith: func(given string) (json.RawMessage, error) {
+					s := seed
+					s.PlanningBrief = given
+					return json.Marshal(s)
+				},
+				SeedFiles: []string{filepath.ToSlash(it.Path), path.Dir(filepath.ToSlash(it.Path))},
+				Tools:     planningTools, MayChange: []string{filepath.ToSlash(it.Path)},
 				CheckDone: func(raw json.RawMessage) error {
 					_, err := parsePlanningOutcome(raw)
 					return err

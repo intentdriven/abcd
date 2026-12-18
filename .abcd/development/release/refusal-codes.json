@@ -144,6 +144,24 @@
       "code": "embargo/unknown-home"
     },
     {
+      "code": "experiment/agent-session"
+    },
+    {
+      "code": "experiment/no-check"
+    },
+    {
+      "code": "experiment/not-started"
+    },
+    {
+      "code": "experiment/outside-a-terminal"
+    },
+    {
+      "code": "experiment/outside-checkout"
+    },
+    {
+      "code": "experiment/unknown-run"
+    },
+    {
       "code": "explain/unknown-code"
     },
     {

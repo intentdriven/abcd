@@ -243,23 +243,56 @@ func (p *Procedure) ListState(rel string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := p.l.root.Open(full)
+	return p.l.listState(full)
+}
+
+// listState is ListState's listing of full, a path in the lab home.
+func (l *lab) listState(full string) ([]string, error) {
+	f, err := l.root.Open(full)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%s is not written: %w", p.l.display(full), os.ErrNotExist)
+		return nil, fmt.Errorf("%s is not written: %w", l.display(full), os.ErrNotExist)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("cannot read %s: %v", p.l.display(full), redact(err, p.l.store.home))
+		return nil, fmt.Errorf("cannot read %s: %v", l.display(full), redact(err, l.store.home))
 	}
 	defer f.Close()
 	names, err := f.Readdirnames(maxStateEntries + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("cannot list %s: %v", p.l.display(full), redact(err, p.l.store.home))
+		return nil, fmt.Errorf("cannot list %s: %v", l.display(full), redact(err, l.store.home))
 	}
 	if len(names) > maxStateEntries {
-		return nil, fmt.Errorf("%w: %s holds more than the %d entries a procedure lists", ErrRefused, p.l.display(full), maxStateEntries)
+		return nil, fmt.Errorf("%w: %s holds more than the %d entries a procedure lists", ErrRefused, l.display(full), maxStateEntries)
 	}
 	sort.Strings(names)
 	return names, nil
+}
+
+// RecordFolders lists the folders at the top of lab id's procedure records that
+// hold the file name, sorted: none where no procedure wrote there. It only looks,
+// so it answers for a lab a gate holds halted, whose records no procedure opens.
+func RecordFolders(repoRoot, id, name string) ([]string, error) {
+	if _, err := stateRel(name); err != nil {
+		return nil, err
+	}
+	l, err := open(repoRoot, id)
+	if err != nil {
+		return nil, err
+	}
+	defer l.close()
+	names, err := l.listState(procedureDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range names {
+		if fi, err := l.root.Lstat(procedureDir + "/" + n + "/" + name); err == nil && fi.Mode().IsRegular() {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 // maxStateEntries bounds the entries ListState lists of one folder.

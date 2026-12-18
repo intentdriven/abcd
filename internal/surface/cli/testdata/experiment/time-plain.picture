@@ -1,0 +1,18 @@
+
+  abcd experiment  dev
+  ├─ Build      Intents
+  ├─ Pick       Manual
+  ├─ Work       2 picked
+  ├─ Reviewer   claude-opus-5-5
+  ├─ Builders   2 builders
+  ├─ Tries      1 each
+  ├─ Time       …
+  └─ Start      ·
+
+  How long may each try run before it is stopped?
+    30 min   small fixes
+  › 60 min   the usual limit
+    90 min   for medium work on local models
+    2 h      for large work on slow local models
+
+  ESC back   ↑↓ choose   ENTER select

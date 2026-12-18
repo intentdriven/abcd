@@ -145,6 +145,7 @@ func newCellEnv(t *testing.T, mode string) driveEnv {
 	}
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("ANTHROPIC_API_KEY", testsecret.Synthetic(995, 40))
+	t.Cleanup(runner.ClaudeManagedSettingsForTest(t.TempDir()))
 	return e
 }
 

@@ -146,6 +146,10 @@ type TrialRecord struct {
 	// abcd's own run, never the host's word. Empty for a copy whose score the
 	// host reported, and for every other kind.
 	HiddenTests string `json:"hidden_tests,omitempty"`
+	// ScoredBy is ScoredByDeclaredCheck for a code copy the repository's own
+	// check is to score (declaredcheck.go), and empty for every other: a copy
+	// scored by hidden tests says so in HiddenTests. CheckUsed reads both.
+	ScoredBy ScoreCheck `json:"scored_by,omitempty"`
 	// TreeDigest is a code copy's tree as its export reads it
 	// (copyTreeDigest), taken when the copy was handed back or its launch
 	// ended and before its compliance check, so the tree the check judged and
@@ -269,8 +273,8 @@ func (t TrialRecord) validate() error {
 		return fmt.Errorf("the trial %s carries a fallback receipt, so it is excluded, never %s", t.Key, t.Status)
 	}
 	ct := t
-	if t.AbcdRanHiddenTests() && t.Status == StatusUnexamined && t.Score == nil && t.Compliance != nil {
-		// abcd's own run of its hidden tests could not examine a copy its
+	if t.abcdScores() && t.Status == StatusUnexamined && t.Score == nil && t.Compliance != nil {
+		// abcd's own run of its check could not examine a copy its
 		// compliance check left ranked (a run past its deadline, a tree an
 		// export cannot carry whole): held to its check as an unscored
 		// failure is, which any verdict but an exclusion allows.
@@ -341,6 +345,9 @@ func (t TrialRecord) hiddenTests() error {
 	if t.TreeDigest != "" && (t.Kind != KindCode || !sha256Re.MatchString(t.TreeDigest)) {
 		return fmt.Errorf("the trial %s names a tree digest, which only a code trial carries, as a sha256 in hex", t.Key)
 	}
+	if err := t.declaredCheck(); err != nil {
+		return err
+	}
 	switch t.HiddenTests {
 	case "":
 		return nil
@@ -356,6 +363,33 @@ func (t TrialRecord) hiddenTests() error {
 	}
 	if t.Score != nil && t.TreeDigest == "" {
 		return fmt.Errorf("the trial %s is scored by abcd's run of its hidden tests and names no tree that run read", t.Key)
+	}
+	return nil
+}
+
+// declaredCheck holds what a trial says of the repository's own check to one
+// account: only a code trial names it, never beside hidden tests; its score is
+// that check's, on the tree the trial names; and only under it is an edited
+// file flagged rather than a broken rule.
+func (t TrialRecord) declaredCheck() error {
+	switch t.ScoredBy {
+	case "":
+		if t.Compliance != nil && slices.ContainsFunc(t.Compliance.Checks, func(c ComplianceCheck) bool { return c.State == StateFlagged }) {
+			return fmt.Errorf("the trial %s flags an edited file, which only a copy the declared check scores does", t.Key)
+		}
+		return nil
+	case ScoredByDeclaredCheck:
+	default:
+		return fmt.Errorf("the trial %s says it was scored by %q", t.Key, clip(string(t.ScoredBy)))
+	}
+	if t.Kind != KindCode || t.HiddenTests != "" {
+		return fmt.Errorf("the trial %s names the declared check, which scores only a code copy whose task has no hidden tests", t.Key)
+	}
+	if t.HostReportedScore() || t.Score != nil && (t.TreeDigest == "" || t.Score.Detail != declaredScoreDetail && t.Score.Detail != unchangedScoreDetail) {
+		return fmt.Errorf("the trial %s names the declared check, and its score is another's report or names no tree that run read", t.Key)
+	}
+	if t.Score != nil && t.Score.Detail == unchangedScoreDetail && t.Score.Passed != 0 {
+		return fmt.Errorf("the trial %s changed nothing, so it is never a pass", t.Key)
 	}
 	return nil
 }

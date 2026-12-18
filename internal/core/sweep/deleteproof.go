@@ -193,6 +193,9 @@ func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
 		return p.tree(t)
 	}
 	root, err := gitutil.Toplevel(t.Dir)
+	if pr, held := heldLane("the directory the command runs in", err); held {
+		return pr
+	}
 	if err != nil || root == "" {
 		return unproven("the directory the command runs in is not a git checkout abcd can read", "")
 	}
@@ -225,6 +228,19 @@ func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
 		return p.worktree(root, def, wts, t)
 	}
 	return unproven("the delete is of a kind the proof does not know", "")
+}
+
+// heldLane is the proof's answer where gitutil started no git because a fenced
+// launch holds what, or its .git file could not be read to tell; held is false
+// for any other err.
+func heldLane(what string, err error) (_ guard.DeleteProof, held bool) {
+	switch {
+	case errors.Is(err, gitutil.ErrLaneHeld):
+		return unproven(what+" is in a fenced launch, so abcd reads nothing of it until the launch ends", "Let the launch end first."), true
+	case errors.Is(err, gitutil.ErrGitFileUnread):
+		return unproven("the .git file that governs "+what+" cannot be read, so whether a fenced launch holds it is unknown", ""), true
+	}
+	return guard.DeleteProof{}, false
 }
 
 // strayBranchSettle is the settle line for a branch standing where abcd's
@@ -450,6 +466,9 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 		return unproven("git has it locked", "Leave it to whatever locked it.")
 	}
 	st, err := gitutil.Status(wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
+	if pr, held := heldLane("it", err); held {
+		return pr
+	}
 	if err != nil {
 		return unproven("its files could not be read ("+firstLine(err.Error())+")", "")
 	}
@@ -530,6 +549,9 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 		at = filepath.Dir(real)
 	}
 	root, err := gitutil.ToplevelContext(ctx, at)
+	if pr, held := heldLane("it", err); held {
+		return pr
+	}
 	if err != nil || root == "" {
 		if ctx.Err() != nil || gitAbove(at) {
 			return unproven("it is in a checkout git could not read", "")

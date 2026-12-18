@@ -1,0 +1,18 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       2 picked
+  «grey»├─ Reviewer   claude-opus-5-5
+  «grey»├─ Builders   2 builders
+  «grey»├─ Tries      1 each
+  «grey»├─ Time       «blue»…
+  «grey»└─ Start      ·
+
+  «bold»How long may each try run before it is stopped?
+    30 min   «grey»small fixes
+  «yellow»› 60 min   «grey»the usual limit
+    90 min   «grey»for medium work on local models
+    2 h      «grey»for large work on slow local models
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»ENTER «grey»select

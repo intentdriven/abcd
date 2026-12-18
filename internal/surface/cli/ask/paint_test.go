@@ -46,13 +46,13 @@ func TestRedrawNeverWritesAWrappingLine(t *testing.T) {
 		var out bytes.Buffer
 		l := &loop{
 			t: Terminal{Out: &out, Getenv: env("COLUMNS", "80", "LINES", "24"), Mode: mode},
-			p: NewPicker(a), headTab: -1,
+			q: NewPicker(a),
 		}
 		if err := l.draw(false); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < 200; i++ {
-			l.p.Apply(Key{Kind: KeyRune, Rune: 'q'})
+			l.q.Apply(Key{Kind: KeyRune, Rune: 'q'})
 			if err := l.draw(false); err != nil {
 				t.Fatal(err)
 			}
@@ -114,9 +114,9 @@ func csiOtherThanCursor(s string) bool {
 // stays beside the wrapped remainder.
 func TestCollapseErasesEveryOldRowBeforeAWideAnswer(t *testing.T) {
 	var out bytes.Buffer
-	l := &loop{t: Terminal{Out: &out, Getenv: env("COLUMNS", "80", "LINES", "24"), Mode: term.Mono}}
+	tm := Terminal{Out: &out, Mode: term.Mono}
 	answer := "› Setup Q4: " + strings.Repeat("L", 100)
-	if err := l.paint([]string{answer}, 6, 24, 0); err != nil {
+	if err := tm.paint([]string{answer}, 6, 24, 0); err != nil {
 		t.Fatal(err)
 	}
 	s := out.String()

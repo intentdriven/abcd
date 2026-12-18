@@ -3,10 +3,14 @@
 package tools
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // checkoutWithSubdir lays out a working tree at r.repo (a .git directory at
@@ -60,5 +64,57 @@ func TestAProgramAtTheCheckoutRootIsRefusedFromASubdirectory(t *testing.T) {
 	accountHomeIs(t, r.repo)
 	if _, err := in.admit("gitleaks"); err != nil {
 		t.Errorf("a program in the account home's own tree is refused from a subdirectory of it: %v", err)
+	}
+}
+
+// TestAProgramIsNotAdmittedFromAHeldLane: the trees around a lane a fenced
+// launch holds are named in a folder its agent writes, so they are not read,
+// and a program in the main checkout or in another lane is refused for that
+// rather than judged against the lane alone. Once the launch has ended it is
+// refused as the repository's content, and one outside every tree is admitted.
+func TestAProgramIsNotAdmittedFromAHeldLane(t *testing.T) {
+	r := newRig(t)
+	t.Setenv("HOME", r.home)
+	accountHomeIs(t, r.home)
+	repo := gittest.NewRepo(t)
+	repo.Write("a.txt", "a\n")
+	repo.Commit("one")
+	lane, other := filepath.Join(t.TempDir(), "lane"), filepath.Join(t.TempDir(), "other")
+	repo.Git("worktree", "add", "-q", "-b", "lane", lane)
+	repo.Git("worktree", "add", "-q", "-b", "other", other)
+	in := r.installer()
+	in.Guard = lane
+	outside := t.TempDir()
+	for _, dir := range []string{repo.Root(), other, outside} {
+		if err := os.WriteFile(filepath.Join(dir, "gitleaks"), []byte("#!/bin/sh\necho 8.30.1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admit := func(dir string) error {
+		r.env["PATH"] = dir
+		_, err := in.admit("gitleaks")
+		return err
+	}
+	_, restore := gittest.HoldLane(t, lane)
+	for _, dir := range []string{repo.Root(), other, outside} {
+		prog := filepath.Join(dir, "gitleaks")
+		if err := admit(dir); err == nil || !strings.Contains(err.Error(), "fenced launch") {
+			t.Errorf("held: admit = %v, want the refusal that says a fenced launch holds the lane", err)
+		}
+		if !WithinTree(prog, prog, lane) {
+			t.Error("held: WithinTree counts the program as outside every tree")
+		}
+	}
+	if _, err := GuardForms(lane); !errors.Is(err, gitutil.ErrLaneHeld) {
+		t.Errorf("held: GuardForms = %v, want the held lane's own error", err)
+	}
+	restore()
+	for _, dir := range []string{repo.Root(), other} {
+		if err := admit(dir); err == nil || !strings.Contains(err.Error(), "inside the repository") {
+			t.Errorf("after the launch: admit = %v, want the in-checkout refusal", err)
+		}
+	}
+	if err := admit(outside); err != nil {
+		t.Errorf("after the launch: a program outside every tree is refused: %v", err)
 	}
 }
