@@ -42,6 +42,12 @@ renamed home leaves it pointing at nothing, silently.
   intent) says what was settled on its date, and a later record that
   changes it supersedes it rather than standing beside it as a second
   current answer.
+- A command page's home is procedure: what an agent does, never does, asks
+  and relays when it uses the verb. What the binary does (its flags, exit
+  codes, refusals and edge cases) has its home in the binary, read through
+  `--help` and `abcd explain`; why a rule is as it is has its home in the
+  decision or ADR that settled it. The page names both and stops, so a page
+  an agent loads carries only what the agent must act on (dcn-2612181357376227).
 - Terms have one home too: the glossary. A chapter uses a term and links it,
   never defines it again.
 - The rule covers the whole written record: the brief, the intents, the
