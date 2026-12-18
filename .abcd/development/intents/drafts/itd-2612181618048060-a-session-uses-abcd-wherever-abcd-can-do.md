@@ -24,7 +24,7 @@ production_mode: hand-written
 
 ## Mechanism
 
-> We expect every gap to reach the ledger because the guard already judges each shell command before it runs, so the same seam can name the abcd command for an act abcd offers and file the act as a test when abcd offers none. This would be shown wrong if, over a week of sessions on a repository abcd manages, an act abcd offers was done by a raw command without a refusal, or a workaround for an act abcd lacks was taken and no test record was filed.
+> We expect every gap abcd knows it has to be entered when a session meets it, because the guard already judges each shell command before it runs, so the same seam can name the abcd command for an act abcd offers and enter the workaround for an act in its shipped registry of missing acts. A gap abcd does not yet know it has stays with the principle, and is added to the registry once it is captured. This would be shown wrong if, over a week of sessions on a repository abcd manages, an act abcd offers was done by a raw command without a refusal, or a workaround for a registered missing act was taken and no entry was made.
 
 ## Scope Conditions
 
@@ -60,4 +60,4 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
 
 ## Grounds
 
-- pursued: the person expects every gap a session meets to reach a record because the guard can name abcd's command or enter the workaround at the moment it happens, shown wrong if over a week of sessions an act abcd offers runs by a raw command unrefused or a workaround for a missing act leaves no entry
+- pursued: the person expects each gap abcd knows it has to be entered when a session meets it, because the guard can name abcd's command or enter the workaround at that moment, shown wrong if over a week of sessions an act abcd offers runs by a raw command unrefused or a workaround for a registered missing act leaves no entry
