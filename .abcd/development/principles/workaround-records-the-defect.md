@@ -39,8 +39,12 @@ workaround is open only where abcd does not yet offer the act, and then it is tr
 as a test of that missing function and recorded as one, naming what was done by hand
 and why. So the rule above widens from abcd breaking to abcd lacking: a workaround
 for a missing function leaves a record just as one for a broken function does.
-itd-2612181618048060 is the enforcement: the guard refuses the raw form of an act abcd
-offers and files the workaround for an act it lacks.
+itd-2612181618048060, a draft until it is built, is to enforce it: the guard will refuse
+an agent session the raw form of an act abcd offers and enter the workaround for an act
+it lacks, and a person's manual work is held at abcd's own gates (the pre-push receipt,
+the landing review and the record gates), since the guard has no seam into a person's
+shell. Until it ships, nothing refuses the raw form, so an unrefused command says
+nothing about whether abcd offers the act.
 
 **Live instance.** The 2026-07-12 dogfooding session moved forward on three workarounds
 and left a ledger trace for each: the always-latest binary wrapper worked around abcd

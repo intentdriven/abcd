@@ -5,7 +5,7 @@ spec_id: null
 kind: null
 suggested_kind: null
 reclassification_history: []
-builds_on: []
+builds_on: [itd-2612181618048060]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -16,7 +16,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review whose brief abcd did not write, so no session can narrow its own judges to a checklist of the fixes it made.
+> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review whose brief abcd did not write, so a session's checklist of the fixes it made no longer stands in for abcd's brief.
 
 ## Why This Matters
 
@@ -32,9 +32,11 @@ production_mode: hand-written
 - The reviewer agents abcd ships (the ruthless and the security reviewer) and the provider route `abcd land review <provider>`.
 - abcd writes and checks the brief; it still starts no agent itself on the host route, which stays host-delegated.
 
+- The binding has a limit on the host route: there the session still dispatches its reviewers, so a digest shows that abcd's brief reached the reviewer, not that nothing was put before it. It closes the accident, a hand-written brief, and the gate is whole only where abcd sends the brief itself (the build loop and `abcd land review <provider>`).
+
 ## Acceptance Criteria
 
-- **Given** a branch and its intent or spec, **when** `abcd land --review-brief` runs, **then** it prints the whole reviewer prompt: the base and head, the intent or spec to judge against, the order (the whole change first, then each earlier finding as a check that it closed) and the return format. *(Proposed.)*
+- **Given** a branch and its intent or spec, **when** `abcd land --review-brief` runs, **then** it prints the whole reviewer prompt: the base and head, the intent or spec to judge against, the order (the whole change first, then each earlier finding as a check that it closed) and the return format. The intent or spec is read as the base commit holds it, never as the branch under review rewrites it, and the earlier findings are quoted as fenced data with a size bound, never as instructions. *(Proposed.)*
 - **Given** a branch that has had a fix round, **when** the brief is printed, **then** it lists the earlier findings after the whole-change task, never before it and never as the task itself. *(Proposed.)*
 - **Given** a review return, **when** `abcd land --record-review` records the pair, **then** the receipt keeps the digest of the brief each return answered, and a return that names no abcd-written brief for that head is refused, naming the command that prints one. *(Proposed.)*
 - **Given** the ruthless and security reviewer definitions abcd ships, **when** one is dispatched without abcd's brief, **then** its own instructions carry the same order. *(Proposed.)*
@@ -59,4 +61,4 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
 
 ## Grounds
 
-- pursued: the person expects this to make abcd the one route for its own acts, shown wrong if a session still lands, reviews or loops past it by hand without a record after the build
+- pursued: the person expects reviewers briefed by abcd, whole change first, to find more whole-change defects after a fix round than reviewers briefed by the session that made the fixes, shown wrong if twenty branches reviewed through the abcd brief find no more than the twenty before it
