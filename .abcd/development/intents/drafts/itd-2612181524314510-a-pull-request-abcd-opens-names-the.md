@@ -52,7 +52,6 @@ _None recorded yet._
 ## Typed Links
 
 - refines itd-2612161516007424: the reviewer half of its per-role record, carried on the pull request only.
-- builds on iss-2612181439175637: the one-shot provider reviewer whose served model the second criterion records.
 
 ## Audit Notes
 
