@@ -353,16 +353,38 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 	body, err := c.wire().FailedStatus(l, resp)
 	keyRefused := keyRefusal(resp.StatusCode, body)
-	msg := err
+	// Google's message can name the caller's project, as an id or a number;
+	// it reaches a terminal through the caller's refusal, so neither is kept.
+	msg := errors.New(c.withoutProject(err.Error()))
 	if h := hint(resp.StatusCode, body); h != "" {
-		msg = errors.New(err.Error() + "; " + h)
+		msg = errors.New(msg.Error() + "; " + h)
 	}
 	out := modelapi.WithStatus(resp.StatusCode, keyRefused, msg)
 	// The service's own reason, as the wire read it, stays with the status.
 	if st, ok := modelapi.Status(err); ok {
-		out.(*modelapi.StatusError).Said = st.Said
+		out.(*modelapi.StatusError).Said = c.withoutProject(st.Said)
 	}
 	return out
+}
+
+var (
+	projectPath   = regexp.MustCompile(`projects/[^/\s"'<>),;\]]+`)
+	projectNumber = regexp.MustCompile(`(?i)(project_number["']?\s*[:=]\s*["']?)[0-9]+`)
+	projectWord   = regexp.MustCompile(`(?i)\b(project(?:\s+number)?\s+)[0-9]{5,}`)
+	basePath      = regexp.MustCompile(`/projects/([^/]+)`)
+)
+
+// withoutProject is text with the project it names withheld: every
+// projects/<segment>, every project_number:<digits>, a project number said in
+// words, and the project this connection's own base address carries.
+func (c *Client) withoutProject(text string) string {
+	text = projectPath.ReplaceAllString(text, "projects/<redacted>")
+	text = projectNumber.ReplaceAllString(text, "${1}<redacted>")
+	text = projectWord.ReplaceAllString(text, "${1}<redacted>")
+	if m := basePath.FindStringSubmatch(c.base.Path); m != nil && len(m[1]) >= 3 {
+		text = strings.ReplaceAll(text, m[1], "<redacted>")
+	}
+	return text
 }
 
 // keyRefusal reports whether a refusal at status is the key's: 401, 403, or
