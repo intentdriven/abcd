@@ -41,7 +41,7 @@ We expect an agent to pick the right verb more often, and to spend fewer tokens 
 - **Given** any act a command page reserves to the person, **when** the person is in any mode, **then** it is reachable without changing `facilitator.mode`.
 - **Given** the one verb list (name, audience, one-line purpose, sub-verbs), **when** the help, each page's header, the rules loader's trigger lists and the docs' command index are built, **then** each is generated from it, and a drift test fails on any copy that differs.
 - **Given** a command page or sub-verb page, **when** the docs check reads it, **then** it is under its byte budget, or the check names the page, its size and the budget; and invoking a sub-verb loads its own page and the shared header only.
-- **Given** a page that cites `abcd explain <path>` or a record id, **when** the docs check reads it, **then** every citation resolves.
+- **Given** a command page or sub-verb page, **when** the docs check reads it, **then** it holds procedure and ends with its pointers (the `abcd explain` paths for what the binary does, the record ids for why), and every pointer resolves (prn-a-page-carries-procedure).
 - **Given** the routing eval's 50 tasks, **when** it runs on today's surface and again after the change, **then** accuracy is at least 90 percent in every mode and tokens per task are below the baseline.
 - **Given** a page pruned to procedure, **when** its scenario prompts run before and after the prune, **then** every behaviour the page requires is kept.
 
