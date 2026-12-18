@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612181504252516"
+slug: "abcd-ahoy-connect-asks-nothing-about"
+severity: "major"
+category: "ux"
+source: "user-observation"
+found_during: "vertex-route-1218"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/surface/cli/ahoy_connect_flow.go"
+remedy: "connect asks for the account's weekly spending limit as one of its questions, saving it only in the person's machine config beside the block (never a committed file), with a shipped default of USD 1 a week when the person gives none; re-running connect for a block already connected offers to set or change its limit; every route that spends the block (runner launches and the one-shot land review) sums the week's priced spend per block and refuses to start once the limit is reached, naming the block and the setting"
+---
+
+abcd ahoy connect asks nothing about spending: a provider account connected for a metered route (a Vertex block among them) carries no weekly spending limit, so nothing stops a Gemini route from spending past what the person allows. The runner prices each opencode run from its step reports (spc-2612160118357936 step 5) but holds no per-account weekly total, and an account connected before the limit existed has no way to set one.
