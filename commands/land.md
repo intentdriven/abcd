@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "[<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -485,6 +485,45 @@ resting on itself, and a branch given beside `--review-brief=<commit>` are each
 refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve` or
 `--record-review`. `--json` carries the `commit`, `rests_on` and the `brief`.
 
+## Have a provider review the branch
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--json]
+```
+
+`land review` has a provider block you connected (`abcd ahoy connect`) review the
+checkout's branch in one call, and writes the answer as a review return for
+`--record-review`, so a pair's second reviewer need not be a Claude agent
+(iss-2612181439175637). The head is the branch's head; the base is its merge base
+with origin's default branch. The material is the commit messages, the full diff
+and the current text of every file the diff touches (a deleted or binary file, and
+one over 200 KB, is named and not sent), with a fixed instruction asking for a
+demanding review of correctness, error handling, security and tests, each finding
+naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
+next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`. The whole is capped
+at 900,000 bytes; over it the verb exits 2 and sends nothing.
+
+Before anything leaves the machine the material passes the secret scanner `capture`
+uses, and the count of redacted spans is reported. The call goes through the oracle
+seam: the key is resolved by name from your credential store and sent only to the
+block's own address, and only a block declared in the machine's configuration is
+used (a repository's is refused). The model is the block's first listed one, or
+`--model`, which the block must list.
+
+The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
+from the model; a header names the provider, the model asked and the one reported,
+and the tokens. An answer without the verdict section, or one whose verdict names
+another commit, exits 1 and writes nothing. The default path is the main
+checkout's `.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md`, or
+`--out`. Record it with the other reviewer's return:
+`abcd land --record-review <this return> --record-review <the other>`. The receipt
+keeps each return's file name, verdict and digest, so the file name is how a
+provider's review is told from another's. Refused with exit 2: the default branch,
+a detached HEAD, a tree with uncommitted changes, a branch with no commits beyond
+the default, an unknown provider, a model the block does not list, a key not
+stored, and material over the cap. `--json` carries `head`, `base`, `provider`,
+`model`, `path`, `redacted`, `verdict` and `tokens`.
+
 ## Report a pull request's state
 
 ```bash
@@ -751,6 +790,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - What usually follows:
     - `abcd landings`, to see how the change landed once the queue merges it.
     - `abcd reserve <record-id> --release`, to release the record's reservation once it merges.
+- `abcd land review <provider> [flags]`
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

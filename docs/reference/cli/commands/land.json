@@ -37,6 +37,9 @@
       ],
       "inputs": [],
       "example": "abcd land",
+      "subcommands": [
+        "review"
+      ],
       "next": [
         {
           "command": "abcd landings",
@@ -47,6 +50,21 @@
           "when": "to release the record's reservation once it merges"
         }
       ]
+    },
+    {
+      "path": "abcd land review",
+      "usage": "abcd land review <provider> [flags]",
+      "flags": [
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "type": "string"
+        }
+      ],
+      "inputs": []
     }
   ]
 }

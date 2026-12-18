@@ -678,7 +678,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd land`
 
-Sub-verbs: none.
+Sub-verbs: `abcd land review`.
 
 | Flag | Type |
 |---|---|
@@ -689,5 +689,14 @@ Sub-verbs: none.
 | `--rests-on` | string |
 | `--review-brief` | string |
 | `--state` | bool |
+
+### `abcd land review`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--model` | string |
+| `--out` | string |
 
 <!-- surface-appendix:end -->

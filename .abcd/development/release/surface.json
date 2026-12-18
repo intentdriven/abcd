@@ -4139,6 +4139,26 @@
       ]
     },
     {
+      "path": "abcd land review",
+      "hidden": false,
+      "flags": [
+        {
+          "name": "model",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "out",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
       "path": "abcd landings",
       "hidden": false,
       "group": "records",

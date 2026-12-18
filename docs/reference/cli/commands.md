@@ -6396,6 +6396,49 @@ is neither a branch name nor a number, or a detached HEAD with none named.
 abcd land
 ```
 
+#### `abcd land review`
+
+have a configured provider review the branch and write a review return
+
+**Usage:** `abcd land review <provider> [flags]`
+
+abcd land review <provider> [--model <model>] [--out <path>]
+
+Send the checkout's branch to a provider block declared in this machine's configuration
+for review, in one call, and write its answer as a review return for
+`abcd land --record-review`.
+
+The material is the commit messages since the merge base with origin's default branch,
+the full diff, and the current text of every file the diff touches (a deleted or binary
+file, and a file over 200 KB, is named and not sent), with a fixed instruction asking for
+a demanding review that ends in a ### Verdict section naming the head. The whole
+material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
+machine it passes the secret scanner abcd capture uses, and the count of redacted spans
+is reported.
+
+The call goes through the oracle seam: the key is resolved by name from your credential
+store and sent only to the provider block's own address, and only a block declared in the
+machine's configuration is used (a repository's is refused). The model is the block's
+first listed one; --model names another the block lists.
+
+The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
+model; a header names the provider, the model asked and reported, and tokens. The answer
+must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
+sha> naming the head; otherwise exit 1 and nothing is written. The default path is
+<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
+A review return records no one's identity beyond its file name.
+
+Refused, exit 2: on the default branch, a detached HEAD, a tree with uncommitted changes,
+a branch with no commits beyond the default, an unknown or repository-declared provider,
+a model the block does not list, a key not stored, and material over the cap.
+
+**Flags:**
+
+```
+      --model string   the model to ask, one the provider block lists (default: its first)
+      --out string     write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+```
+
 ### `abcd landings`
 
 List how each change landed on the default branch and what admitted it: Writes only its forge cache in the local tier; refuses no default branch or no range.
