@@ -466,7 +466,7 @@ gate.
   `[bot]` name or mailbox, a trailing bot word, and, as author only, a
   `noreply` mailbox. The one exception is the dependency bot
   `.abcd/config/dependency-bot.conf` declares: it authors its own bump, with
-  no trailer, on a commit touching only files a row there names, as the
+  no trailer, on a commit modifying only files a row there names, as the
   range's base holds it, and a human lands every other bot change
   ([adr-2612162248157957](.abcd/development/decisions/adrs/2612162248157957-the-dependency-bot-authors-its-own-bumps.md)).
 - **A revert or cherry-pick takes its trailer from one command:**
