@@ -58,7 +58,7 @@ We expect a review set's confirmed-escape share to be informative on ordinary la
 
 ## Acceptance Criteria
 
-_Criteria written by the technical facilitator on the person's request of 18 Dec 2026 to draft and plan this intent unattended (dcn-2612181626103773), plan-reviewed by Fable through the eighth design review and by Opus 5.5 from the ninth, once this account's Fable limit was reached (dcn-2612181808014409); the person has not confirmed them one by one._
+_Criteria written by the technical facilitator on the person's request of 18 Dec 2026 to draft and plan this intent unattended (dcn-2612181626103773), plan-reviewed by Fable through the eighth design review, which finished as this account's Fable limit was reached after dcn-2612181808014409 counted seven, and by Opus 5.5 from the ninth; the person has not confirmed them one by one._
 
 - Given a loop lane reviewed at three heads, the first two with a failing verdict, when its rounds close, then its sheet records three rounds caused by a first review and two fixes, a fix-round count of two, each round's reviewers with role, model, model status and verdict, and each finding with reviewer, round, location, severity and disposition.
 - Given a loop lane under auto whose last round reviewed only its records commit, when its sheet is read, then that round's cause is a records review, it is not a full round, and it is not the round the lane's review set is taken from.
