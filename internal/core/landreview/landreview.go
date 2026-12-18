@@ -271,7 +271,7 @@ func assemble(root, base, head string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--text", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head)
+	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head)
 	if err != nil {
 		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
