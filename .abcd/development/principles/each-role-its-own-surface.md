@@ -9,7 +9,8 @@ evidence: [dcn-2612181357376227]
 
 **The rule.** Every abcd surface (a verb's menu and output, an intent, a
 verdict, a report, a dashboard view) addresses the role it serves, and the
-product thinker is the default role. The product thinker's surfaces (the
+product thinker is the default role on every surface, the command line
+included (bare `abcd`, `--help` and each verb's output). The product thinker's surfaces (the
 dashboard's product-thinker view and the handful of verbs that follow their
 loop: the board, the intent, the build, the verdict, the decision and the
 handover) speak in outcomes and choices. The technical facilitator's surfaces
@@ -40,6 +41,10 @@ docs convention; progressive disclosure, NN/g).
 - Generated surfaces follow the role they are generated for: the
   decomposition table and a validator's routing list serve the facilitator; a
   verdict explained for the product thinker serves the product thinker.
+- A person may make the facilitator their own default in their personal
+  configuration (`~/.abcd.noindex/config.json`), since they know what they
+  are choosing; a repository's configuration never sets it, so no repository
+  decides what another person is shown.
 - The switch changes what a person is shown, never what abcd enforces: a
   check, a refusal or a reserved act holds the same in every view.
 
