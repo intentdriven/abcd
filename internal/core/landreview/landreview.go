@@ -259,11 +259,24 @@ func instructions(head string) string {
 // current text of each touched file. Past MaxMaterialBytes it stops reading and
 // says so.
 func assemble(root, base, head string) (string, error) {
+	// A read that ran past the cap is told by git's own overflow, never by the
+	// length of what was kept: a cut inside a run of blanks leaves text that
+	// looks small enough.
+	gitRead := func(root string, args ...string) (string, error) {
+		out, err := gitutil.RunCappedBytes(root, MaxMaterialBytes, args...)
+		if err != nil && strings.Contains(err.Error(), "exceeded the") {
+			return "", refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes)
+		}
+		return string(out), err
+	}
 	var b strings.Builder
 	over := func() *Refusal {
 		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", b.Len(), MaxMaterialBytes)
 	}
-	logOut, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
+	logOut, err := gitRead(root, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
+	if r, ok := err.(*Refusal); ok {
+		return "", r
+	}
 	if err != nil {
 		return "", refuse(2, "the commit messages cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -271,7 +284,10 @@ func assemble(root, base, head string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	diff, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head)
+	diff, err := gitRead(root, "diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head)
+	if r, ok := err.(*Refusal); ok {
+		return "", r
+	}
 	if err != nil {
 		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -279,7 +295,10 @@ func assemble(root, base, head string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	names, err := gitutil.RunLimited(root, MaxMaterialBytes+1, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
+	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
+	if r, ok := err.(*Refusal); ok {
+		return "", r
+	}
 	if err != nil {
 		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
