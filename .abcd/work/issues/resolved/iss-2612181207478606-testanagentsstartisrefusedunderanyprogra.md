@@ -14,4 +14,4 @@ resolution: "the test builds ./cmd/abcd with -trimpath and the same caches befor
 impact: internal
 ---
 
-TestAnAgentsStartIsRefusedUnderAnyProgramName/go_run failed the 18 Dec nightly macOS run: go run compiles ./cmd/abcd before the program starts, and on that shard nothing in the build cache matched a non-race -trimpath build, so the compile outlasted the 120s deadline the test gives the program to end.
+TestAnAgentsStartIsRefusedUnderAnyProgramName/go_run failed the 18 Dec nightly macOS run: go run compiles ./cmd/abcd before the program starts, and the macOS suite, a reusable workflow, does not inherit ci.yml's GOFLAGS=-trimpath, so the test's own prebuilt binary was built without -trimpath and shared no cache with go run's -trimpath build; the compile outlasted the 120s deadline the test gives the program to end.

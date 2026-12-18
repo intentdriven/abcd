@@ -205,9 +205,10 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		}
 	}
 	base = append(base, "HOME="+home)
-	// go run compiles before it starts the program, and a cold cache (a CI shard
-	// that built nothing without -race) outlasts the deadline below. The same
-	// build, untimed, leaves only the link for go run to do.
+	// go run compiles before it starts the program. Where GOFLAGS carries no
+	// -trimpath (the macOS suite, a reusable workflow, does not inherit ci.yml's),
+	// builtAbcd's build above shares none of go run's cache, and the compile
+	// outlasts the deadline below. The same build, untimed, leaves the link.
 	warm := exec.Command("go", "build", "-C", module, "-trimpath", "-o", filepath.Join(dir, "warm"), "./cmd/abcd")
 	warm.Env = base
 	if out, err := warm.CombinedOutput(); err != nil {
