@@ -18,7 +18,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
@@ -285,7 +287,8 @@ func assemble(root, base, head string) (string, error) {
 			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
 			continue
 		}
-		fmt.Fprintf(&b, "--- FILE %s ---\n%s\n--- END FILE %s ---\n", path, text, path)
+		shown := markName(path)
+		fmt.Fprintf(&b, "--- FILE %s ---\n%s\n--- END FILE %s ---\n", shown, text, shown)
 	}
 	if len(unsent) > 0 {
 		return "", refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
@@ -296,6 +299,16 @@ func assemble(root, base, head string) (string, error) {
 		return "", over()
 	}
 	return b.String(), nil
+}
+
+// markName is a path as a section marker shows it: as it is, or quoted when it
+// holds a control character or bytes that are not UTF-8, so a name cannot end
+// a line and open a marker of its own.
+func markName(path string) string {
+	if !utf8.ValidString(path) || strings.ContainsFunc(path, func(r rune) bool { return unicode.IsControl(r) }) {
+		return strconv.Quote(path)
+	}
+	return path
 }
 
 // fileText is the text of path at head, or why it is not sent.
