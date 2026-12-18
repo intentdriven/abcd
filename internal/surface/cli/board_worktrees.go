@@ -12,10 +12,12 @@ import (
 
 // boardWorktreesLine is the board's worktrees member (spc-2609301811532881,
 // criterion 17): how many worktrees this repository's lane in the store
-// holds, and how many of them the scan judged spent.
+// holds, how many of them the scan judged spent, and how many a fenced launch
+// holds, whose state nothing outside the launch reads.
 type boardWorktreesLine struct {
 	Held        int `json:"held"`
 	Reclaimable int `json:"reclaimable"`
+	Fenced      int `json:"fenced,omitempty"`
 }
 
 // boardWorktrees counts, from the scan the board already ran, the linked
@@ -32,9 +34,9 @@ func boardWorktrees(root string, rep peers.Report, stderr io.Writer) *boardWorkt
 		fmt.Fprintf(stderr, "abcd: the worktrees line is omitted — %s\n", termsafe.Sanitize(fsutil.DisplayPathsIn(err.Error(), root)))
 		return nil
 	}
-	held, spent := rep.HeldUnder(lane.Dir)
+	held, spent, fenced := rep.HeldUnder(lane.Dir)
 	if held == 0 {
 		return nil
 	}
-	return &boardWorktreesLine{Held: held, Reclaimable: spent}
+	return &boardWorktreesLine{Held: held, Reclaimable: spent, Fenced: fenced}
 }

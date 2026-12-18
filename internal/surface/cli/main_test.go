@@ -153,11 +153,14 @@ func TestMain(m *testing.M) {
 		os.Exit(stub.Run(dir, os.Args, os.Stdout))
 	}
 	// The hidden key read's pseudo-terminal tests run `ahoy connect` as a
-	// child on the terminal end (ahoy_connect_pty_test.go).
-	if actAsConnectChild(os.Getenv(connectPtyChildEnv), os.Args[1:]) {
+	// child on the terminal end (ahoy_connect_pty_test.go), and the
+	// experiment's run it so too (experiment_screens_test.go).
+	if actAsConnectChild(os.Getenv(connectPtyChildEnv), os.Args[1:]) ||
+		actAsExperimentChild(os.Getenv(experimentChildEnv), os.Args[1:]) {
 		// Each question says when its ENTER is admitted, so the test waits
 		// for that rather than sleeping past the debounce.
 		term.EnterReadyHook = func() { _, _ = os.Stderr.WriteString(enterReadyMarker) }
+		settleExperimentChild()
 		os.Exit(Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
 	// The package is too long for one test process under the preflight's

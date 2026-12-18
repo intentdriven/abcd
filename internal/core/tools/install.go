@@ -753,8 +753,8 @@ func WithinTree(p, resolved, guard string) bool {
 }
 
 // treeContains is WithinTree with "cannot be examined" kept apart from
-// "inside": err is why p's route cannot be examined, and inside is false with
-// it. A p that does not exist yet (a bin folder abcd has still to make) is
+// "inside": err is why p's route cannot be examined, or why the trees around
+// guard cannot be told (GuardForms), and inside is false with it. A p that does not exist yet (a bin folder abcd has still to make) is
 // judged by the part of its route that exists and the rest as written. A
 // caller that refuses on either and names the cause uses it; every other
 // caller uses WithinTree.
@@ -764,7 +764,11 @@ func treeContains(p, resolved, guard string) (inside bool, err error) {
 		return false, err
 	}
 	fold := fsutil.CaseFoldingFS()
-	for _, g := range GuardForms(guard) {
+	guards, err := GuardForms(guard)
+	if err != nil {
+		return false, err
+	}
+	for _, g := range guards {
 		for _, c := range append([]string{filepath.Clean(p), resolved, route.Real}, route.Links...) {
 			if fsutil.PathWithin(c, g, fold) {
 				return true, nil
@@ -794,16 +798,24 @@ func causeOf(err error) string {
 // /var and /tmp) is met in the form a route reaches it. A guard Walk refuses
 // keeps the system's own resolution instead, and one that does not resolve
 // keeps its written form alone.
-func GuardForms(guard string) []string {
+//
+// An error is a guard whose trees cannot be told (a lane a fenced launch
+// holds, gitutil.WorkingTreesAround): a program may then lie in one that would
+// go unnamed, so a caller refuses the program.
+func GuardForms(guard string) ([]string, error) {
+	trees, err := gitutil.WorkingTreesAround(guard)
+	if err != nil {
+		return nil, err
+	}
 	var forms []string
-	for _, g := range append([]string{guard}, gitutil.WorkingTreesAround(guard)...) {
+	for _, g := range append([]string{guard}, trees...) {
 		for _, f := range guardForms(g) {
 			if !slices.Contains(forms, f) {
 				forms = append(forms, f)
 			}
 		}
 	}
-	return forms
+	return forms, nil
 }
 
 // guardForms is one tree as written, cleaned, and at its real location.

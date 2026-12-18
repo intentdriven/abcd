@@ -24,19 +24,23 @@ func newLabMatrixReportCommand(asJSON *bool) *cobra.Command {
 		Use: "report <lab-id> <run-id>",
 		Long: "abcd lab matrix report <lab-id> <run-id>\n\n" +
 			"Print a recorded run's report from its records in the lab, writing nothing.\n" +
-			"A code task gives each builder's pass rate on its hidden tests with a 95%\n" +
-			"interval, its pass^k, what the reviewers caught, its cost per passing build\n" +
-			"by source and its model time apart from gate waits; each pair of builders is\n" +
-			"ranked only at the repeats its power estimate asks for, otherwise it states\n" +
+			"A code task names the check that scored it, its hidden tests or the repository's\n" +
+			"own check, and gives each builder's pass rate on it with a 95% interval, its\n" +
+			"pass^k, what the reviewers caught, its cost per passing build by source and its\n" +
+			"model time apart from gate waits; each pair of builders is ranked only at the\n" +
+			"repeats its power estimate asks for, otherwise it states\n" +
 			"the smallest difference it could have detected. A pass rate resting on hidden\n" +
 			"tests' results the host reported counts them, a limitation names their\n" +
-			"copies, and a comparison on them says so. A written doc gives each\n" +
-			"model's rating from all the judges' rankings with its interval, whether it is\n" +
-			"separable, the judges' agreement and each copy's length; below three judges,\n" +
-			"each judge's ranking and the good-enough counts only. A check gives the table\n" +
-			"the person's locked verdicts unlocked. A re-run's report shows, field by field,\n" +
-			"where it drifted from the run it repeats. Every report ends with its\n" +
-			"limitations and suggested improvements.\n\n" +
+			"copies, and a comparison on them says so. A copy ended by something apart\n" +
+			"from its model once that had begun is in no rate: its cell is not ranked until\n" +
+			"the copy is made again, and the report says which and why. A copy that edited a\n" +
+			"test, or something the repository's own check rests on, is counted and flagged\n" +
+			"with its files. A written doc gives each model's rating from all the judges'\n" +
+			"rankings with its interval, whether it is separable, the judges' agreement and\n" +
+			"each copy's length; below three judges, each judge's ranking and the good-enough\n" +
+			"counts only. A check gives the table the person's locked verdicts unlocked. A\n" +
+			"re-run's report shows, field by field, where it drifted from the run it\n" +
+			"repeats. Every report ends with its limitations and suggested improvements.\n\n" +
 			"Refused, exit 2: a run id that is not one, and a run the lab never recorded.\n" +
 			"A halted lab exits 1.",
 		Args: cobra.ExactArgs(2),
@@ -132,9 +136,9 @@ func rate(r *float64, iv *matrix.Interval) string {
 	return fmt.Sprintf("%.2f [%.2f, %.2f]", *r, iv.Low, iv.High)
 }
 
-// unreturnedWords says where a copy with no trial stands.
-func unreturnedWords(st matrix.UnreturnedState) string {
-	switch st {
+// unreturnedWords says where the copies u, which hold no trial, stand in r.
+func unreturnedWords(r matrix.Report, u matrix.UnreturnedCopies) string {
+	switch u.State {
 	case matrix.UnreturnedNotHandedBack:
 		return "handed to the host and never handed back"
 	case matrix.UnreturnedAwaitingRunner:
@@ -144,7 +148,12 @@ func unreturnedWords(st matrix.UnreturnedState) string {
 	case matrix.UnreturnedInterrupted:
 		return "launched and stopped before they were made"
 	case matrix.UnreturnedAwaitingScore:
-		return "made by its runner, awaiting their hidden tests' result"
+		for _, c := range r.Code {
+			if c.Task == u.Task && c.Check == matrix.ScoredByDeclaredCheck {
+				return "made by its runner, awaiting the result of " + c.Check.Words()
+			}
+		}
+		return "made by its runner, awaiting the result of their hidden tests"
 	case matrix.UnreturnedRefused:
 		return "refused before they started"
 	default:
@@ -168,7 +177,7 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 		}
 	}
 	for _, c := range r.Code {
-		fmt.Fprintf(w, "code %s (%s)\n", s(c.Task), s(c.Intent))
+		fmt.Fprintf(w, "code %s (%s), check: %s\n", s(c.Task), s(c.Intent), c.Check.Words())
 		for _, cell := range c.Cells {
 			fmt.Fprintf(w, "  %-14s %s (%s)\n", s(cell.Cell), s(cell.Model), s(string(cell.Source)))
 			fmt.Fprintf(w, "    pass@1 %d of %d: %s", cell.PassAt1.Passed, cell.PassAt1.Attempts, rate(cell.PassAt1.Rate, cell.PassAt1.Interval))
@@ -178,7 +187,15 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 			if cell.HostReported > 0 {
 				fmt.Fprintf(w, "; of its hidden tests' results, %d the host's report", cell.HostReported)
 			}
-			fmt.Fprintf(w, "\n    apart: %d never started, %d unexamined, %d excluded\n", cell.NotStarted, cell.Unexamined, cell.Excluded)
+			fmt.Fprintf(w, "\n    apart: %d did not run, %d unexamined, %d excluded\n", cell.NotStarted, cell.Unexamined, cell.Excluded)
+			if rs := r.CutShortOf(c.Task, cell.Cell); len(rs) > 0 {
+				fmt.Fprintf(w, "    %s\n", matrix.Unranked(rs))
+			}
+			for _, f := range r.Flagged {
+				if f.Task == c.Task && f.Cell == cell.Cell {
+					fmt.Fprintf(w, "    flagged: %s\n", s(f.Words()))
+				}
+			}
 			if n := cell.NotHandedBack + cell.AwaitingRunner + cell.Launched + cell.Refused + cell.NeverHandedOff; n > 0 {
 				fmt.Fprintf(w, "    no trial: %d never handed back, %d awaiting its runner, %d launched, %d refused, %d never handed off\n",
 					cell.NotHandedBack, cell.AwaitingRunner, cell.Launched, cell.Refused, cell.NeverHandedOff)
@@ -228,6 +245,9 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 			if br.Separable {
 				sep = "separable from " + strings.Join(br.SeparableFrom, ", ")
 			}
+			if rs := r.CutShortOf(wr.Task, br.Model); len(rs) > 0 {
+				sep = matrix.Unranked(rs)
+			}
 			lo, hi := br.Rating, br.Rating
 			if br.Interval != nil {
 				lo, hi = br.Interval.Low, br.Interval.High
@@ -263,12 +283,15 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 		for _, sc := range c.Table.Scores {
 			fmt.Fprintf(w, "  %-14s precision %d of %d, unique valid %d, recall of seeded %d of %d\n",
 				s(sc.Cell), sc.Precision.Hits, sc.Precision.Of, sc.UniqueValid, sc.RecallSeeded.Hits, sc.RecallSeeded.Of)
+			if rs := r.CutShortOf(c.Task, sc.Cell); len(rs) > 0 {
+				fmt.Fprintf(w, "  %-14s %s\n", "", matrix.Unranked(rs))
+			}
 		}
 	}
 	if len(r.Unreturned) > 0 {
 		fmt.Fprintln(w, "copies with no trial, in no rate:")
 		for _, u := range r.Unreturned {
-			fmt.Fprintf(w, "  %s on %s: %d %s\n", s(u.Task), s(u.Cell), len(u.Repeats), unreturnedWords(u.State))
+			fmt.Fprintf(w, "  %s on %s: %d %s\n", s(u.Task), s(u.Cell), len(u.Repeats), unreturnedWords(r, u))
 		}
 	}
 	fmt.Fprintln(w, "limitations:")

@@ -151,8 +151,9 @@ func TestAWholeDriveLeavesTheCheckoutsStatusAsItFoundIt(t *testing.T) {
 }
 
 // TestALaterTypedDrainTakesInTheDrivesNotes: after the drive, a person's own
-// `abcd drain` in that checkout takes both notes in: the user moment is
-// promoted to a draft its issue names, the trust rule's question is written as
+// `abcd drain` in that checkout takes both notes in: the user moment's what to
+// look at is written as its issue's handed_back:, with no draft minted
+// (dcn-2612161143490004, dcn-2612161203110730), the trust rule's question is written as
 // the issue's marker, both are named in the summary, and the notes are
 // removed; an entry of the store that is no note is named on stderr.
 func TestALaterTypedDrainTakesInTheDrivesNotes(t *testing.T) {
@@ -200,8 +201,8 @@ func TestALaterTypedDrainTakesInTheDrivesNotes(t *testing.T) {
 		}
 	}
 	drafts, _ := filepath.Glob(filepath.Join(w.repo, ".abcd", "development", "intents", "drafts", "*.md"))
-	if len(drafts) != 1 {
-		t.Fatalf("the user moment is promoted to one draft: %v", drafts)
+	if len(drafts) != 0 {
+		t.Fatalf("the user moment mints no draft: %v", drafts)
 	}
 	records := map[string]string{}
 	for _, id := range ids {
@@ -215,8 +216,8 @@ func TestALaterTypedDrainTakesInTheDrivesNotes(t *testing.T) {
 		}
 		records[id] = string(data)
 	}
-	if !strings.Contains(records[user], "related_intents") || strings.Contains(records[user], "decision_needed: ") {
-		t.Errorf("the user moment's issue names its draft:\n%s", records[user])
+	if strings.Contains(records[user], "related_intents") || !strings.Contains(records[user], "handed_back: ") || strings.Contains(records[user], "decision_needed: ") {
+		t.Errorf("the user moment's issue names no draft and carries its handed_back: line:\n%s", records[user])
 	}
 	if !strings.Contains(records[trust], "decision_needed: ") || !strings.Contains(records[trust], "may the page name a token?") {
 		t.Errorf("the trust rule's issue carries its question as its marker:\n%s", records[trust])

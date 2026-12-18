@@ -13,26 +13,34 @@ package matrix
 // in a clone of the frozen commit, writing outside every working tree.
 //
 //   - Each try is one launch through runner.Dispatcher, whose launcher starts
-//     the harness as the leader of its own process group and, at its bound or
-//     when the launch's context ends, kills that group whole through the pid
-//     its handle holds: never a pattern, never another process.
+//     the harness in a process group abcd's supervisor leads (procgroup) and, at
+//     its bound or when the launch's context ends, kills that group whole
+//     through the pid its handle holds: never a pattern, never another process.
+//     The supervisor ends the group with no word from abcd once abcd is gone,
+//     killed outright included, and once the longest the load gate lets the
+//     copy run has passed. Every group is written to the run's records while it
+//     lives (groups.go). A process that leaves its group is out of every kill's
+//     reach: the known limit, named where its output shows it.
 //   - The cell's route is placed as the implementer's for this launch alone
 //     (runner.Config.OverrideCell, under the run the person recorded, which the
 //     shell guard keeps to them: abcd-lab-matrix-approve), and the cell's
 //     source and pin are read again and held to the run's record, so a copy
 //     never runs on a pin the person did not consent to.
+//   - The harness's environment is a named list and its own route's key
+//     (runner's cellenv.go), and nothing else the person's shell holds.
 //   - Nothing stands in for the cell's runner: a runner that fails, refuses or
 //     answers unparsably is the cell's failure, with no fallback receipt and no
-//     host dispatch; a provider down before the copy began is retried on the
-//     same pin and recorded as not started, never scored (runCopy).
+//     host dispatch; a copy something apart from its model refused or ended is
+//     recorded as not started, never scored, and one whose provider was down
+//     before it began is retried on the same pin first (runCopy).
 //   - A host cell's copy and a refused cell's copy are never launched, and a
 //     provider-bound clone passes the launch bundle's scan again just before
 //     its runner starts.
 //   - A metered copy is launched only while the spending cap's remainder, less
-//     what the copies in flight may spend, covers its declared cost; the
-//     remainder is reckoned from the run's records (newSpendBudget), the
-//     copies earlier launches made and left without a trial included, and one
-//     launch per run runs at a time, holding the run's launch lock.
+//     what the copies in flight hold, covers its declared cost, and is ended
+//     once what they spend reaches the cap (spending.go); the remainder is
+//     reckoned from the run's records (newSpendBudget), and one launch per run
+//     runs at a time, holding the run's launch lock.
 //   - The brief and the receipt sit in a third store, the hand-off store
 //     (handoffStore), outside the clone, the clone store and the lab state,
 //     each copy's in a folder named by its alias; the compliance check treats a
@@ -51,6 +59,11 @@ package matrix
 //     scored by abcd's own run of them as its launch ends, in an export of the
 //     tree read before its compliance check (hiddenrun.go), never by its
 //     runner's word or the host's.
+//   - The copies are made in lanes (lanes.go): the local models' one at a time,
+//     and beside them each remote route's, one at a time too.
+//   - A copy runs for the limit an experiment chose for each copy, else for its
+//     runner's own, and one that reaches it is ended alone, as its model's
+//     failure.
 //   - The run's local cells are served by one local inference server at a
 //     time (localserver.go): a local cell's copies run while its server
 //     serves, and another local cell's wait until those have ended and the
@@ -63,6 +76,7 @@ package matrix
 // runner with no network, and the report says so among its limitations.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -71,6 +85,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -79,6 +94,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -166,21 +182,34 @@ type LaunchedCopy struct {
 	// start, and one it did not finish.
 	Status TrialStatus `json:"status,omitempty"`
 	Reason string      `json:"reason"`
+	// idle says the copy did not run and its model never began, so it spent
+	// nothing.
+	idle bool
 }
 
 // LaunchResult is one launch of a run's runner cells' copies.
 type LaunchResult struct {
 	Run    string         `json:"run"`
 	Copies []LaunchedCopy `json:"copies"`
+	// CapReached says the run's spending cap ended a copy, or kept one or a
+	// judge's answer from being started.
+	CapReached bool `json:"cap_reached,omitempty"`
 	// Sized is each code task's repeats past the pilot, which the front door
 	// sizes once a launch has written its copies (SizeRepeats).
 	Sized []TaskSizing `json:"sized,omitempty"`
 	// Judges is each runner judge cell's answer the launch asked for, once
-	// its copies were made (judge.go).
+	// its copies were made (judge.go), or beside them for an experiment's
+	// reviews (reviews.go).
 	Judges []JudgeAnswer `json:"judges,omitempty"`
+	// Undrawn is each task whose review an experiment's launch could not draw.
+	Undrawn []UndrawnReview `json:"undrawn,omitempty"`
 	// Bundled is each scored copy's clone as the front door's sweep left it
 	// once the launch ended (BundleScored).
 	Bundled []BundledCopy `json:"bundled,omitempty"`
+	// Load is the peaks of what an experiment's run recorded of the machine, over
+	// every launch of it, and LoadLost why some of its readings are not there.
+	Load     *LoadPeaks `json:"load,omitempty"`
+	LoadLost string     `json:"load_lost,omitempty"`
 }
 
 // cellDispatch runs one try of a launched copy's request in its cell: the
@@ -192,37 +221,115 @@ type cellDispatch func(ctx context.Context, req runner.Request, check *copyCheck
 // repoRoot, under the account's home at home.
 type copyLauncher struct {
 	repoRoot, home, labID string
+	// driver is who launches: byHand, or the experiment whose lab it is.
+	driver string
+	// consented is the run's record as the person's yes wrote it, which the one
+	// the lab stores is held to; nil where the launch was not handed it, as a
+	// launch by hand, a command of its own, is not.
+	consented *RunRecord
 	// configure is cell pin's dispatch for one copy; it refuses a cell that
 	// cannot run here as its run recorded it. It is called once for each cell
 	// before anything is launched, and once for each copy.
 	configure func(pin CellPin) (cellDispatch, error)
+	// ready asks what pin's dispatch would refuse as the run's error (its key,
+	// and the person's settings: runner.Config.CellReady), before any copy is
+	// claimed; nil asks nothing.
+	ready func(ctx context.Context, pin CellPin) error
 	// server is a local cell's server as the person's machine layer names
 	// it, nil where it names none; nil starts none for any cell.
 	server func(pin CellPin) (*serverSpec, error)
 	// cores is this machine's core count, which a local cell's load cap is
 	// held below; 0 reads it.
 	cores int
+	// limit is how long each copy may run; 0 reads what an experiment's
+	// declaration chose, and leaves a run of any other its runners' own.
+	limit time.Duration
 	// wait is the wait before try n+1 of a copy whose provider is down.
 	wait func(ctx context.Context, n int) error
 	// now is the launch's clock.
 	now func() time.Time
+	// gauges is this machine's gauges, which an experiment's launch records it
+	// with every loadEvery, 0 for the recorder's own pace; nil records nothing.
+	gauges    gaugesOf
+	loadEvery time.Duration
+	// reading is told, once, that every copy is in and an experiment's reviews
+	// are still being asked; nil is told nothing.
+	reading func()
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
-// repoRoot, that wait for their cell's runner, at most as many at once as the
-// run's declared concurrency, each in its own clone under the account's home
-// at home; with only, that one copy alone. It refuses, launching nothing: a
+// repoRoot, that wait for their cell's runner, in their lanes (lanes.go), each
+// in its own clone under the account's home at home; with only, that one copy
+// alone. It refuses, launching nothing: a
 // copy the run did not hand off, a host cell's copy, a refused cell's, one
 // already launched, and a cell whose route or pin cannot run here as the run
 // recorded it. A copy the spending cap's remainder does not cover is left
 // waiting and named. A stop (ctx ending) ends the launch with its error; the
 // copies done before it keep their trials.
+//
+// It is a person's launch, made by hand: a run in an experiment's own lab is
+// refused, and LaunchExperiment launches that one.
 func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *TrialKey) (LaunchResult, error) {
-	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, server: personsServer(repoRoot, home),
-		wait: outageWait, now: func() time.Time { return time.Now().UTC() }}
+	return launchCopies(ctx, repoRoot, home, labID, byHand, run, nil, only, nil)
+}
+
+// launchCopies is LaunchCopies for driver, who must be the lab's own, of the run
+// consented where that is given, with reading as LaunchExperiment takes it.
+func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, consented *RunRecord, only *TrialKey, reading func()) (LaunchResult, error) {
+	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, consented: consented, server: personsServer(repoRoot, home),
+		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges, reading: reading}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
-		return personsCells(repoRoot, d)
+		cell := personsCells(repoRoot, d)
+		l.ready = func(ctx context.Context, pin CellPin) error {
+			return cellReady(ctx, repoRoot, cell, pin, d.level(pin.Cell))
+		}
+		return declaredCells(cell, d)
 	})
+}
+
+// declaredCells is the dispatch of each cell d declares, on the configuration
+// cell gives it and at the thinking level d sets it to.
+func declaredCells(cell func(CellPin) (*runner.Config, error), d Declaration) func(CellPin) (cellDispatch, error) {
+	return func(pin CellPin) (cellDispatch, error) {
+		cfg, err := cell(pin)
+		if err != nil {
+			return nil, err
+		}
+		dispatch, level := dispatchOn(cfg), d.level(pin.Cell)
+		return func(ctx context.Context, req runner.Request, check *copyCheck) (runner.Outcome, error) {
+			req.Thinking = level
+			return dispatch(ctx, req, check)
+		}, nil
+	}
+}
+
+// readRun is readRun, refusing a run whose stored record is not l.consented.
+func (l *copyLauncher) readRun(proc stateReader, run string) (RunRecord, Declaration, error) {
+	rec, d, err := readRun(proc, run)
+	if err != nil || l.consented == nil {
+		return rec, d, err
+	}
+	stored, err := encodeRun(rec)
+	if err != nil {
+		return RunRecord{}, Declaration{}, err
+	}
+	if want, err := encodeRun(*l.consented); err != nil || !bytes.Equal(stored, want) {
+		return RunRecord{}, Declaration{}, fmt.Errorf("the run %s: %w", run, errDeclarationChanged)
+	}
+	return rec, d, nil
+}
+
+// cellReady asks what pin's dispatch, configured by cell and at level, would
+// refuse as the run's error.
+func cellReady(ctx context.Context, repoRoot string, cell func(CellPin) (*runner.Config, error), pin CellPin, level string) error {
+	cfg, err := cell(pin)
+	if err != nil {
+		return err
+	}
+	if err := cfg.CellReady(ctx, loopRole[pin.Role], repoRoot, level); err != nil {
+		return fmt.Errorf("cell %s cannot run here, so nothing of it is launched: %w", pin.Cell, err)
+	}
+	return nil
 }
 
 // outageWait waits n steps, or until ctx ends.
@@ -237,12 +344,20 @@ func outageWait(ctx context.Context, n int) error {
 	}
 }
 
-// personsCells is a cell's dispatch on this machine, as the person's own
+// askReady asks ready of pin, where the launcher has one.
+func (l *copyLauncher) askReady(ctx context.Context, pin CellPin) error {
+	if l.ready == nil {
+		return nil
+	}
+	return l.ready(ctx, pin)
+}
+
+// personsCells is a cell's runner configuration on this machine, as the person's own
 // layers configure it: the cell's route is resolved again and held to the
 // source and pin the run recorded, then placed as the implementer's route for
 // this launch alone.
-func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, error) {
-	return func(pin CellPin) (cellDispatch, error) {
+func personsCells(repoRoot string, d Declaration) func(CellPin) (*runner.Config, error) {
+	return func(pin CellPin) (*runner.Config, error) {
 		roots, _ := layered.RootsFor(repoRoot)
 		var dc *roleCell
 		for _, c := range d.cells() {
@@ -257,15 +372,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, e
 		if err != nil {
 			return nil, err
 		}
-		check := func(fr oracle.FlagRoute) error {
-			rc, err := runner.Load(roots)
-			if err != nil {
-				return err
-			}
-			fr.Agent = loopRole[Role(fr.Agent)]
-			return rc.OverrideCell([]oracle.FlagRoute{fr})
-		}
-		pc, err := resolveCell(*dc, api, check)
+		pc, err := resolveCell(*dc, api, routeCheck(roots))
 		if err != nil {
 			return nil, fmt.Errorf("cell %s cannot run here as the run recorded it: %w", pin.Cell, err)
 		}
@@ -287,7 +394,7 @@ func personsCells(repoRoot string, d Declaration) func(CellPin) (cellDispatch, e
 		if err := cfg.OverrideCell([]oracle.FlagRoute{fr}); err != nil {
 			return nil, err
 		}
-		return dispatchOn(cfg), nil
+		return cfg, nil
 	}
 }
 
@@ -330,9 +437,10 @@ type launchPick struct {
 	pin   CellPin
 	task  Task
 	alias string
-	// hidden is the code task's hidden tests as the run placed them, nil
-	// where it placed none and the host hands back their result.
-	hidden []ContentRef
+	// checks is what abcd scores a code task's copy by, nil where the run
+	// placed no hidden tests and carries no check of the repository's, and the
+	// host hands back their result.
+	checks *copyChecks
 }
 
 // launch is LaunchCopies with the cells' dispatch made by cells, run while
@@ -348,7 +456,7 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 			return LaunchResult{}, err
 		}
 	}
-	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
+	proc, err := lab.OpenProcedureAs(l.repoRoot, l.labID, l.driver)
 	if err != nil {
 		return LaunchResult{}, err
 	}
@@ -370,14 +478,22 @@ func (l *copyLauncher) launch(ctx context.Context, run string, only *TrialKey, c
 		defer os.Remove(holder)
 		var lerr error
 		out, lerr = l.launchLocked(ctx, run, rootSHA, only, cells)
-		// The run's runner judges are asked once its copies are made, by a
-		// launch of the whole run alone.
+		// The run's runner judges are asked by a launch of the whole run
+		// alone, and what is left of them once its copies are made.
 		if lerr == nil && only == nil {
 			out.Run = run
 			if out.Copies == nil {
 				out.Copies = []LaunchedCopy{}
 			}
-			out.Judges, lerr = l.judges(ctx, run, rootSHA, cells)
+			// An experiment's reviews not drawn while its copies were made are
+			// drawn here, and what no reviewer answered then is asked again.
+			if out.Undrawn, lerr = l.drawReviews(ctx, run); lerr == nil {
+				var later []JudgeAnswer
+				var capped bool
+				later, capped, lerr = l.judges(ctx, run, rootSHA, cells)
+				out.Judges = append(slices.DeleteFunc(out.Judges, func(a JudgeAnswer) bool { return !recordedJudge(a) }), later...)
+				out.CapReached = out.CapReached || capped
+			}
 		}
 		return lerr
 	})
@@ -607,6 +723,9 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if l.configure == nil {
 		l.configure = cells(rec, d)
 	}
+	if e := d.Experiment; e != nil && l.limit == 0 {
+		l.limit = time.Duration(e.LimitMinutes) * time.Minute
+	}
 	checked := map[string]bool{}
 	// Each local cell's server is read once, before any copy runs, and the
 	// launch starts what it read then.
@@ -618,15 +737,28 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 		if _, err := l.configure(p.pin); err != nil {
 			return LaunchResult{}, err
 		}
-		spec, err := l.serverFor(p.pin)
+		if err := l.askReady(ctx, p.pin); err != nil {
+			return LaunchResult{}, err
+		}
+		spec, err := l.serverFor(p.pin, len(picks), l.limit)
 		if err != nil {
 			return LaunchResult{}, fmt.Errorf("cell %s's local server cannot be read: %w", p.pin.Cell, err)
 		}
 		specs[p.pin.Cell] = spec
 		checked[p.pin.Cell] = true
 	}
-	// A local cell's copies are made together, so its server is started
-	// once and stopped once, not once for each copy.
+	// A whole run's judges are asked once its copies are made, so a judge that
+	// cannot run is refused before any is: the copies would be paid for and
+	// left unjudged.
+	for _, pin := range rec.Cells {
+		if only == nil && pin.Role != RoleBuilder && pin.Source != SourceHost {
+			if err := l.askReady(ctx, pin); err != nil {
+				return LaunchResult{}, err
+			}
+		}
+	}
+	// A local cell's copies stand together in the local lane, so its server is
+	// started once and stopped once, not once for each copy.
 	slices.SortStableFunc(picks, func(a, b launchPick) int { return strings.Compare(localGroup(a.pin), localGroup(b.pin)) })
 	pins := make([]CellPin, len(picks))
 	for i, p := range picks {
@@ -661,115 +793,53 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if err != nil {
 		return LaunchResult{}, err
 	}
-	budget := newSpendBudget(rec, d, trials, handed, calls)
-	slots := make(chan struct{}, max(1, rec.Concurrency))
-	results := make([]*LaunchedCopy, len(picks))
-	var (
-		wg      sync.WaitGroup
-		mu      sync.Mutex
-		runErr  error
-		claimed bool
-	)
-	fail := func(err error) {
-		mu.Lock()
-		defer mu.Unlock()
-		runErr = errors.Join(runErr, err)
+	kept, err := l.spendings(run)
+	if err != nil {
+		return LaunchResult{}, err
 	}
-	stopped := func() bool {
-		mu.Lock()
-		defer mu.Unlock()
-		return runErr != nil
+	budget := newSpendBudget(rec, d, trials, handed, calls, kept)
+	budget.keep = l.keepSpending(run)
+	lanes := &laneRun{l: l, rec: rec, picks: picks, slot: slot, budget: budget}
+	if only == nil {
+		lanes.reviews = l.newReviewLane(rec, d, picks)
 	}
-	for i, p := range picks {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		if stopped() {
-			<-slots
-			break
-		}
-		need, err := budget.reserve(p.pin)
-		if err != nil {
-			<-slots
-			results[i] = &LaunchedCopy{Key: p.h.Key, State: p.h.State, Reason: termsafe.SanitizeLine(err.Error())}
-			if err := slot.skip(p.pin); err != nil {
-				fail(fmt.Errorf("the local server could not be stopped: %w", err))
-				break
-			}
-			continue
-		}
-		// A local cell's copy waits here while another local cell's copies
-		// run, and starts its cell's server where none serves it.
-		release, err := slot.acquire(ctx, p.pin, stopped)
-		if err != nil {
-			<-slots
-			budget.settle(p.h.Key, p.pin, need, nil, false)
-			if ctx.Err() == nil && !errors.Is(err, errSlotStopped) {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
-			break
-		}
-		// The wait for the slot can be long: a run error raised meanwhile
-		// stops the launch before this copy runs.
-		if stopped() || ctx.Err() != nil {
-			if rerr := release(); rerr != nil {
-				fail(fmt.Errorf("the local server could not be stopped: %w", rerr))
-			}
-			<-slots
-			budget.settle(p.h.Key, p.pin, need, nil, false)
-			break
-		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			defer func() { <-slots }()
-			lc, spent, took, err := l.one(ctx, rec, p)
-			// The copy's error is the run's before the slot is given up, so
-			// no copy waiting for the slot runs after it.
-			if err != nil {
-				fail(fmt.Errorf("copy %s: %w", p.h.Key, err))
-			}
-			if rerr := release(); rerr != nil {
-				fail(fmt.Errorf("the local server could not be stopped once cell %s's copies ended: %w", p.pin.Cell, rerr))
-			}
-			budget.settle(p.h.Key, p.pin, need, spent, took && lc.Status != StatusNotStarted)
-			mu.Lock()
-			results[i] = &lc
-			claimed = claimed || took
-			mu.Unlock()
-		}()
-	}
-	wg.Wait()
-	for _, r := range results {
+	stopLoad := l.recordLoad(ctx, rec, d, lanes)
+	lanes.run(ctx)
+	out.Load, out.LoadLost = stopLoad()
+	for _, r := range lanes.results {
 		if r != nil {
 			out.Copies = append(out.Copies, *r)
 		}
 	}
-	if err := errors.Join(runErr, ctx.Err()); err != nil {
+	out.CapReached = budget.capped()
+	judges, rerr := lanes.reviews.ended()
+	out.Judges = judges
+	if err := errors.Join(lanes.err, ctx.Err()); err != nil {
 		err = fmt.Errorf("the launch ended before every copy was made: %w", err)
-		if claimed {
+		if lanes.claimed {
 			return out, afterWrite(err)
 		}
 		return out, err
 	}
-	return out, nil
+	return out, afterWriteIf(rerr)
 }
 
 // serverFor is pin's cell's local server, nil for a cell that is not local or
-// one the machine names no server for.
-func (l *copyLauncher) serverFor(pin CellPin) (*serverSpec, error) {
+// one the machine names no server for, its backstop past the longest most
+// copies or answers take at limit a try.
+func (l *copyLauncher) serverFor(pin CellPin, most int, limit time.Duration) (*serverSpec, error) {
 	if pin.Source != SourceLocal || l.server == nil {
 		return nil, nil
 	}
-	return l.server(pin)
+	spec, err := l.server(pin)
+	if spec != nil {
+		spec.backstop = serverBackstop(most, limit)
+	}
+	return spec, err
 }
 
-// localGroup is what a launch orders its copies by so each local cell's are
-// made together, after every other cell's: "" for a cell that is not local.
+// localGroup is what a launch orders its copies by so each local cell's stand
+// together in the local lane: "" for a cell that is not local.
 func localGroup(pin CellPin) string {
 	if pin.Source != SourceLocal {
 		return ""
@@ -789,7 +859,7 @@ func (l *copyLauncher) pick(run string, only *TrialKey) ([]launchPick, RunRecord
 		return fail(err)
 	}
 	defer proc.Close()
-	rec, d, err := readRun(proc, run)
+	rec, d, err := l.readRun(proc, run)
 	if err != nil {
 		return fail(err)
 	}
@@ -835,13 +905,15 @@ func (l *copyLauncher) pick(run string, only *TrialKey) ([]launchPick, RunRecord
 		if err != nil {
 			return fail(err)
 		}
-		var hidden []ContentRef
+		var checks *copyChecks
 		if task.Kind == KindCode {
-			if hidden, _, err = readHiddenRecord(proc, run, task.ID); err != nil {
+			hidden, _, err := readHiddenRecord(proc, run, task.ID)
+			if err != nil {
 				return fail(err)
 			}
+			checks = checksOf(d, task, hidden)
 		}
-		picks = append(picks, launchPick{h: h, pin: pin, task: task, alias: alias, hidden: hidden})
+		picks = append(picks, launchPick{h: h, pin: pin, task: task, alias: alias, checks: checks})
 	}
 	if only != nil && !found {
 		return fail(fmt.Errorf("the run %s handed off no copy %s", run, only))
@@ -852,8 +924,9 @@ func (l *copyLauncher) pick(run string, only *TrialKey) ([]launchPick, RunRecord
 // one launches one copy, and reports how it came out, what it spent (nil
 // where nothing was reported) and whether it claimed the copy. An error is
 // the run's, never the copy's score: a stop, a dispatch the runner refused
-// whole, or a record that could not be written.
-func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (LaunchedCopy, *oracle.Cost, bool, error) {
+// whole, or a record that could not be written. s follows what it spends, and
+// may end it.
+func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *spender) (LaunchedCopy, *oracle.Cost, bool, error) {
 	key, h := p.h.Key, p.h
 	lc := LaunchedCopy{Key: key, State: h.State}
 	store := cloneStore(l.home, rec.RootSHA)
@@ -911,13 +984,18 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 	}
 	req := runner.Request{Role: loopRole[RoleBuilder], Brief: filepath.Join(dir, launchBriefName),
 		Receipt: filepath.Join(dir, receiptName(p.task.Kind)), Dir: h.Clone, Tools: slices.Clone(launchTools),
-		Base: rec.FrozenCommit, SessionID: p.alias, Work: runner.LaunchWork{Run: rec.RunID}}
+		Base: rec.FrozenCommit, SessionID: p.alias, Timeout: l.limit, Work: runner.LaunchWork{Run: rec.RunID}}
+	ctx = l.recordGroups(ctx, rec.RunID, "copies/"+key.Task+"/"+key.Cell+"/"+strconv.Itoa(key.Repeat))
 	check := &copyCheck{kind: p.task.Kind, root: root, name: receiptName(p.task.Kind)}
 	var started, finished time.Time
 	res, err := runCopy(ctx, p.pin, outageTries, l.wait, func(ctx context.Context, _ CellPin) (runner.Outcome, error) {
 		check.reset()
 		started = l.now()
+		var done func()
+		ctx, req.Spend, done = s.meter(ctx)
+		defer done()
 		out, err := dispatch(ctx, req, check)
+		s.tried(out.Failure)
 		finished = l.now()
 		return out, err
 	})
@@ -925,9 +1003,11 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 		// The run's error: the copy is not scored, and not launched again.
 		werr := setState(HandOffInterrupted, "its launch was stopped before the copy was made ("+err.Error()+
 			"); this is the run's error, not the copy's score, and the copy is not launched again, since its clone holds what its runner left")
+		lc.idle = p.pin.Source.Metered() && !s.started()
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
+	lc.idle = !t.began()
 	back := launchBack{transcript: check.transcript()}
 	if res.Made() {
 		answer, err := fsutil.ReadGuardedInRoot(root, receiptName(p.task.Kind), maxLaunchReceiptBytes)
@@ -942,22 +1022,26 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick) (La
 	if err != nil {
 		return lc, spent, true, errors.Join(err, setState(HandOffInterrupted, "its trial could not be written: "+err.Error()))
 	}
-	if awaiting && p.hidden == nil {
+	if awaiting && p.checks == nil {
 		h.Trial = &t
 		return lc, spent, true, setState(HandOffLaunched, "its runner made the copy, which waits for its hidden tests' result: "+
 			"the host hands it back with abcd lab matrix copy --receipt")
 	}
 	if awaiting {
-		// The end is recorded first, awaiting abcd's run of the hidden tests,
-		// so a run that does not reach an outcome leaves the copy to be
-		// handed back and run again, never interrupted.
+		// The end is recorded first, awaiting abcd's run of its check, so a
+		// run of hidden tests that does not reach an outcome leaves the copy
+		// to be handed back and run again, never interrupted.
 		h.Trial = &t
-		if err := setState(HandOffLaunched, "its runner made the copy, and abcd runs its hidden tests; if that run does not reach an outcome, "+
-			"hand the copy back with abcd lab matrix copy --receipt, a made receipt with no score, to run them again"); err != nil {
+		why := "its runner made the copy, and abcd runs its hidden tests; if that run does not reach an outcome, " +
+			"hand the copy back with abcd lab matrix copy --receipt, a made receipt with no score, to run them again"
+		if p.checks.by == ScoredByDeclaredCheck {
+			why = "its runner made the copy, and abcd runs the repository's declared check on it; a run of it that does not reach an outcome leaves the copy unscored"
+		}
+		if err := setState(HandOffLaunched, why); err != nil {
 			return lc, spent, true, err
 		}
 		store := cloneStore(l.home, rec.RootSHA)
-		scored, err := scoreByAbcd(ctx, l.repoRoot, l.labID, store, p.task, p.hidden, cloneDir(store, rec.RunID, p.alias), t)
+		scored, err := scoreByAbcd(ctx, l.repoRoot, l.labID, store, rec.Declaration, *p.checks, cloneDir(store, rec.RunID, p.alias), t)
 		if err != nil {
 			if errors.Is(err, ErrWrittenInPart) {
 				lc.Status, lc.Reason = scored.Status, scored.Reason
@@ -1183,18 +1267,27 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 			un.Add(f, oracle.NotReported)
 		}
 		t.Unpinned = un.List()
-		if f := res.Outcome.Failure; f != nil && f.Spent != nil {
-			spent = f.Spent.Cost
-		}
+		spent = failureCost(res.Outcome.Failure)
 	}
 	if t.Unpinned == nil {
 		t.Unpinned = []oracle.Unpinned{}
 	}
 	switch res.Status {
 	case StatusNotStarted:
-		// A copy that never started spent nothing a trial carries.
+		// A copy that never began spent nothing a trial carries; one whose
+		// model had begun keeps its time, which says so (began), and what its
+		// stream shows it spent.
 		t.Usage, t.Cost, t.ModelTimeMS = oracle.Usage{}, nil, 0
-		t.Status, t.Reason = StatusNotStarted, res.Reason
+		if f := res.Outcome.Failure; f != nil && f.Began() {
+			t.ModelTimeMS = max(1, min(finished.Sub(started).Milliseconds(), maxMS))
+			if f.Used != nil {
+				t.Cost = f.Used.Cost
+				if f.Used.Usage != nil {
+					t.Usage = *f.Used.Usage
+				}
+			}
+		}
+		t.Status, t.Reason = StatusNotStarted, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	case StatusExcluded, StatusFailed:
 		t.Status, t.Reason = res.Status, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	}
@@ -1202,6 +1295,20 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 		t.FinishedAt = started
 	}
 	return t, spent
+}
+
+// failureCost is what a launch that failed as f had spent, nil where f says
+// nothing of it.
+func failureCost(f *runner.Failure) *oracle.Cost {
+	switch {
+	case f == nil:
+		return nil
+	case f.Spent != nil:
+		return f.Spent.Cost
+	case f.Used != nil:
+		return f.Used.Cost
+	}
+	return nil
 }
 
 // madeTrial is t once its runner made the copy and its answer reads as its
@@ -1231,20 +1338,34 @@ func madeTrial(t TrialRecord, task Task, answer []byte) TrialRecord {
 func (l *copyLauncher) finish(rec RunRecord, p launchPick, t TrialRecord, back launchBack) (TrialRecord, bool, error) {
 	key := p.h.Key
 	store := cloneStore(l.home, rec.RootSHA)
-	if p.task.Kind == KindCode && p.hidden != nil && t.Status == "" {
-		var err error
-		if t, err = digestForHiddenTests(cloneDir(store, rec.RunID, p.alias), t); err != nil {
-			return t, false, err
+	var declared []string
+	if p.checks != nil {
+		if p.checks.by == ScoredByDeclaredCheck {
+			// Said of a copy its runner could not make too: an edit it left is
+			// judged by the same rule as any other's.
+			declared, t.ScoredBy = p.checks.command, ScoredByDeclaredCheck
+		}
+		if t.Status == "" {
+			var err error
+			if t, err = digestForChecks(cloneDir(store, rec.RunID, p.alias), p.checks.by, t); err != nil {
+				return t, false, err
+			}
 		}
 	}
 	if t.Status != StatusNotStarted {
 		c, err := checkCompliance(complianceInputs{RepoRoot: l.repoRoot, Store: store, Run: rec.RunID, Key: key, Alias: p.alias,
 			Frozen: rec.FrozenCommit, Source: p.pin.Source, Transcript: back.transcript, State: labStore(l.home, rec.RootSHA),
-			Handoff: handoffStore(l.home, rec.RootSHA), RanClosed: true})
+			Handoff: handoffStore(l.home, rec.RootSHA), RanClosed: true, Check: declared})
 		if err != nil {
 			return t, false, err
 		}
 		t = c.apply(t)
+	}
+	if t.Status == "" && declared != nil {
+		if err := declarationStands(l.repoRoot, l.labID, rec.RunID, rec.Declaration); err != nil {
+			return t, false, err
+		}
+		t = scoreUnchanged(l.repoRoot, cloneDir(store, rec.RunID, p.alias), t)
 	}
 	if t.Status == "" {
 		// Held to every bound but its status, which its score gives.
@@ -1358,134 +1479,4 @@ func scoreLaunched(repoRoot, labID string, h HandOff, rc CopyReceipt, back CopyB
 		return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
 	}
 	return t, writeTrial(repoRoot, labID, t)
-}
-
-// spendBudget holds a launch's metered copies to the run's spending cap: what
-// the run's trials spent, and what the copies in flight may spend, by their
-// cells' declared cost per copy. A cost a runner reports in OpenRouter's
-// credits is set against the cap at face value, an over-count where a credit
-// is worth less than a dollar and never an under-count.
-type spendBudget struct {
-	mu       sync.Mutex
-	cap      *Money
-	perCopy  map[string]*Money
-	spent    float64
-	reserved float64
-	// unknown names the first metered copy whose spend can be reckoned from
-	// neither its record nor its cell's declared cost per copy; while one
-	// stands, no metered copy is launched.
-	unknown string
-}
-
-// newSpendBudget is run rec's budget, counted from its records, so it holds
-// across launches as within one: each trial's spend, and each metered copy an
-// earlier launch began that holds no trial yet (one launching, one made and
-// awaiting its score, one interrupted), at the cost its kept trial reports,
-// else its cell's declared cost per copy, else unknown.
-func newSpendBudget(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) *spendBudget {
-	b := &spendBudget{cap: rec.SpendCap, perCopy: map[string]*Money{}}
-	// A judge cell's declared cost is its cost per answer (plan.go, costOf).
-	for _, c := range d.cells() {
-		b.perCopy[c.ID] = c.CostPerCopy
-	}
-	tried := map[TrialKey]bool{}
-	for _, t := range trials {
-		tried[t.Key] = true
-		if !t.Source.Metered() || t.Status == StatusNotStarted {
-			continue
-		}
-		if !b.add(t.Key.Cell, t.Cost) && b.unknown == "" {
-			b.unknown = t.Key.String()
-		}
-	}
-	for _, h := range handed {
-		if tried[h.Key] || !h.Source.Metered() {
-			continue
-		}
-		switch h.State {
-		case HandOffLaunching, HandOffLaunched, HandOffInterrupted:
-		default:
-			continue
-		}
-		var c *oracle.Cost
-		if h.Trial != nil {
-			c = h.Trial.Cost
-		}
-		if !b.add(h.Key.Cell, c) && b.unknown == "" {
-			b.unknown = h.Key.String()
-		}
-	}
-	// Every runner judge answer recorded spent, answered or failed.
-	for _, c := range calls {
-		if !c.Source.Metered() {
-			continue
-		}
-		if !b.add(c.Cell, c.Cost) && b.unknown == "" {
-			b.unknown = fmt.Sprintf("%s %s's answer on %s", c.Role, c.Cell, c.Task)
-		}
-	}
-	return b
-}
-
-// add counts a metered copy's spend: its reported cost, else its cell's
-// declared cost per copy; false where it has neither.
-func (b *spendBudget) add(cell string, c *oracle.Cost) bool {
-	switch {
-	case c != nil:
-		b.spent += c.Amount
-	case b.perCopy[cell] != nil:
-		b.spent += b.perCopy[cell].Amount
-	default:
-		return false
-	}
-	return true
-}
-
-// reserve holds back what a copy on pin may spend before it is launched, and
-// refuses one the cap's remainder does not cover.
-func (b *spendBudget) reserve(pin CellPin) (float64, error) {
-	if !pin.Source.Metered() {
-		return 0, nil
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.cap == nil {
-		return 0, fmt.Errorf("cell %s spends, and the run names no spending cap, so its copy is not launched", pin.Cell)
-	}
-	if b.unknown != "" {
-		return 0, fmt.Errorf("the spend of %s is neither recorded nor declared, so the spending cap's remainder cannot be reckoned and no metered copy is launched; "+
-			"declare the cell's cost_per_copy in a new run", b.unknown)
-	}
-	need := 0.0
-	if c := b.perCopy[pin.Cell]; c != nil {
-		need = c.Amount
-	}
-	left := b.cap.Amount - b.spent - b.reserved
-	if left <= 0 || need > left {
-		return 0, fmt.Errorf("the spending cap's remainder is %.2f %s, with %.2f spent and %.2f held for the copies in flight, which does not cover a copy of cell %s (%.2f declared), so it waits",
-			max(0, left), b.cap.Unit, b.spent, b.reserved, pin.Cell, need)
-	}
-	b.reserved += need
-	return need, nil
-}
-
-// settle releases copy key's reserve and counts what it spent: its reported
-// cost, else, where its runner ran, its declared cost per copy; a copy that ran
-// with neither leaves the remainder unknown.
-func (b *spendBudget) settle(key TrialKey, pin CellPin, need float64, spent *oracle.Cost, ran bool) {
-	if !pin.Source.Metered() {
-		return
-	}
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.reserved -= need
-	switch {
-	case spent != nil:
-		b.spent += spent.Amount
-	case !ran:
-	case need > 0:
-		b.spent += need
-	case b.unknown == "":
-		b.unknown = key.String()
-	}
 }

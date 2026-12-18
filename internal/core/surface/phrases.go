@@ -35,8 +35,9 @@ var phrases = map[string]string{
 	"abcd library":  "The sources corpus and memory",
 	"abcd status":   "What everyone else is doing",
 
-	"abcd lab":     "This repository's labs",
-	"abcd reading": "The cold-reading state",
+	"abcd experiment": "Compare models on your own work",
+	"abcd lab":        "This repository's labs",
+	"abcd reading":    "The cold-reading state",
 
 	"abcd disembark": "Pack a repository into a lifeboat",
 	"abcd embark":    "Unpack a lifeboat into a repository",

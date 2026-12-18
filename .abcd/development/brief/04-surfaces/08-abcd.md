@@ -130,7 +130,9 @@ marker owes one too, and the re-emit mints its receipt, unless its Audit Notes
 read as a hand-written audit (they name the acceptance criteria and give a
 verdict on them), when the move reports it audited by hand and owes nothing; a
 dead-lettered review is reported unreviewed with its reason; an ingested one
-leaves nothing to do.
+leaves nothing to do, unless its verdict left a check owed (ruling DQ1c), when
+the move names the owed check, the issue carrying it and the re-emit that
+rewrites the request for the re-run.
 For a ready planned intent, and for its open spec, the move is closing the spec,
 and it says that the close ships the intent when no open spec still names it. A
 positional on the namespace root is not a `show` sub-verb, so the form stays
@@ -402,9 +404,14 @@ worktree only when its record folders are also clean, because a branch cut at
 the default tip is merged by ancestry while an uncommitted capture sits in it),
 is skipped and counted. A peer git refuses to answer for, one whose common dir
 is another repository's, one whose ledger holds an id in two status folders,
-and one with no records at the committed layout is named with the reason and
-not read; when the worktree is gone or git refuses it, its branch is read from
-the object store instead, so a dead worktree never hides an unmerged commit. The board carries one `peers:` line (JSON `peers`: `live`, `ids`)
+one with no records at the committed layout, one in a fenced launch and one
+whose `.git` file cannot be read are each named with the reason and
+not read; when the worktree is gone, git refuses it or a launch holds it, its
+branch is read from
+the object store instead, so a dead worktree never hides an unmerged commit.
+A held worktree whose branch is read that way is not counted as one whose
+holding is unknown, so a running launch stops no other start; a held one with a
+detached HEAD has no branch to read and is. The board carries one `peers:` line (JSON `peers`: `live`, `ids`)
 only when some peer holds a record that differs here; `abcd peers` prints the
 whole picture: as text, a summary counting the peers, the reservations held
 and the records that differ, each record once (a narrowing flag lists one
@@ -522,8 +529,9 @@ the list as a hook does and writes nothing.
 
 **The worktrees row** (spc-2609301811532881): Where this repository's lane in
 the worktree store holds worktrees, the facilitator's view carries
-a `worktrees:` line counting them and those that can be cleared, naming the prune that clears them, and
-the JSON a `worktrees` object (`held`, `reclaimable`), counted from the peers
+a `worktrees:` line counting them, those that can be cleared, naming the prune that clears them, and,
+where there are any, those in a fenced launch; the JSON carries
+a `worktrees` object (`held`, `reclaimable`, `fenced`). They are counted from the peers
 scan the board already runs; it is absent while the lane holds none, and a
 lane that cannot be derived omits it with the reason on stderr.
 

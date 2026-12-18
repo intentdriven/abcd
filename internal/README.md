@@ -163,7 +163,9 @@ plugin surface, and a future MCP server share one engine.
   machine and the caps, and lists every field it could not pin with
   `core/oracle`'s reasons; and the trial record, which carries the runners' and
   routes' receipts unchanged — plus the export that maps a trial onto a Harbor
-  trial result and an Inspect eval sample and back. A check task's copies are
+  trial result and an Inspect eval sample and back. A code copy is scored by its
+  task's hidden tests or, in an experiment, by the repository's own check
+  (`experiment.check`), either in an export of it. A check task's copies are
   compared, never filed: each copy's verdict is validated by the doc-fidelity
   recorder's own decoder (`docfidelity.ReportFindings`) without being saved
   where the release gates read, its findings are keyed by the one derivation
@@ -177,7 +179,24 @@ plugin surface, and a future MCP server share one engine.
   are written together or not at all (`lab.Procedure.WriteStates`). A writing
   task's copies are judged by people from a packet that names no model, its
   documents rendered as inert text, and the judging session's verdicts are read
-  back as an untrusted file, refused whole when any part fails.
+  back as an untrusted file, refused whole when any part fails. An experiment's
+  launch has `core/machineload`'s recorder read the machine beside its tries and
+  keeps each reading, and draws and asks each task's review once its last try is
+  in. `ReadFindings` is what such a run found, builder by builder.
+- **`core/experiment/`** — the model comparison a person starts from one command
+  (itd-2612141509467149): the answers its screens ask for as one plain value,
+  checked, written as a `core/matrix` declaration, planned in a lab minted for
+  it (`lab.MintExperiment`), which refuses hand work and is discarded where the
+  experiment is not started (`lab.DiscardExperiment`), and on the digest the
+  person said yes to recorded and launched, with the tries, the time ceiling
+  and the cost reckoned beside the plan. Its launch ends
+  each try at the time limit; the metrics and the thinking levels are written
+  into the declaration, and nothing acts on them yet.
+  What its steps may offer is the lab's own answer: each configured model asked
+  of the plan's and the launch's checks in each role (`matrix.ModelOffers`), and
+  the work ready in the records of the commit it freezes. `abcd experiment` is its
+  front door, and `abcd experiment report` finds a run in any of the repository's
+  labs and says which kind of check scored each task.
 - **`core/sweep/`** — one sweep over everything a repository leaves lying
   around (itd-2610222214476887): its worktrees, local branches, merged branches
   on origin, reservation branches and waiting inbox reports, one row each with
@@ -514,7 +533,11 @@ plugin surface, and a future MCP server share one engine.
   pattern; `Lead` and `Kill` are the same two halves for a caller that keeps
   its own timer and select. The `abcd land` preflight and the status line's
   previous command use `Bound`; the runner's launcher and the tool installer
-  use `Lead` and `Kill`. `RunToEOF` reads a command's output to EOF before
+  use `Lead` and `Kill`. `Supervise` and `SuperviseArgs` give a group a leader
+  that ends it with no word from abcd, once abcd is gone or a backstop passes: a
+  model-matrix cell's harness, its hidden tests and a local model's server run
+  under one, and `OnGroup` tells the run of each so its records name it.
+  `RunToEOF` reads a command's output to EOF before
   it is waited for, so a command that answered is never reported as a wait
   that ran out (exec times its own copy from the command's exit): gitutil's
   context-bound runners, the forge clients, lsof, tailscale and the status
@@ -545,7 +568,9 @@ plugin surface, and a future MCP server share one engine.
   (spc-2610030911534855): the pure layout from a `question.Ask` to lines at a
   width and a colour rung, and the sanitising every part passes first. The
   width comes from `term.Size`; text is measured and wrapped through
-  `textwidth`.
+  `textwidth`. One loop holds every drawn list in raw mode with the cursor
+  hidden: a question's numbered list, and the plain list of `MultiSelect`,
+  whose rows may come from outside and are masked as they are painted.
 - **`surface/cli/drivescreen/`** — the drawing of `abcd drain --drive`
   (spc-2611251805244246): the model of a drive built from the loop's events
   and states as values of its own, and from it the start, the board and its

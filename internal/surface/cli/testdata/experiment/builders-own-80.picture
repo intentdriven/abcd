@@ -1,0 +1,22 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       1 picked
+  «grey»├─ Reviewer   claude-opus-5-5
+  «grey»├─ Builders   «blue»…
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»Which model(s) «bold yellow»build «bold»every try?
+  «yellow»› «plain»○ «yellow»claude-sonnet-5-5   «grey»anthropic (~$0.10 a try)
+    ○ claude-opus-5-5     «grey»anthropic (~$0.15 a try, also the reviewer)
+    ○ Ornith-1.0-35B      «grey»local (Q4_K_M)
+    «grey»○ Inkling-2-Mini
+      «grey»the local model Inkling-2-Mini on local has no pin in
+      «grey»~/.abcd.noindex/config.json; a local cell is pinned down to its weights
+    ○ vendor/model        «grey»openrouter (~$0.05 a try)
+    ○ vendor/other        «grey»openrouter (~$0.10 a try)
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»SPACE «grey»select   «bold»ENTER «grey»done

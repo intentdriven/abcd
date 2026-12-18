@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
+	"github.com/intentdriven/abcd/internal/core/runner"
 )
 
 // A matrix run starts only once the person has seen its plan and said yes to
@@ -40,6 +41,16 @@ type PlannedCell struct {
 	// names exactly what each copy is held to (decision 6).
 	ProviderPin *ProviderPin `json:"provider_pin,omitempty"`
 	LocalPin    *LocalPin    `json:"local_pin,omitempty"`
+	// Thinking is the thinking level the cell was set to, "" where none was
+	// chosen and it runs as its route does by itself.
+	Thinking string `json:"thinking,omitempty"`
+}
+
+// pin is the cell as the plan holds it, which a run records with what it finds
+// of its settings and harness.
+func (c PlannedCell) pin() CellPin {
+	return CellPin{Cell: c.Cell, Role: c.Role, Source: c.Source, Route: c.Route, Runner: c.Runner, Model: c.Model,
+		ProviderPin: c.ProviderPin, LocalPin: c.LocalPin}
 }
 
 // Copies is how many copies the run makes: every cell does every task, the
@@ -112,6 +123,10 @@ type Plan struct {
 	// with the line the person consents to: abcd runs each copy's code with
 	// that command (decision 9). Absent where no task names any.
 	HiddenTests []HiddenTestsConsent `json:"hidden_tests,omitempty"`
+	// DeclaredCheck is the repository's own check, which scores an
+	// experiment's code tasks that name no hidden tests, with the line the
+	// person consents to. Absent where it scores none.
+	DeclaredCheck *DeclaredCheckConsent `json:"declared_check,omitempty"`
 	// Digest is the sha256 of the plan with Digest left blank: consent names
 	// it, so a plan that changed after it was shown is never started.
 	Digest string `json:"digest"`
@@ -167,6 +182,9 @@ func buildPlan(in PlanInputs) (Plan, error) {
 		if err != nil {
 			return Plan{}, fmt.Errorf("cell %s: %w", c.ID, err)
 		}
+		if pc.Thinking, err = cellLevel(d, pc, in.API); err != nil {
+			return Plan{}, fmt.Errorf("cell %s: %w", c.ID, err)
+		}
 		p.Cells = append(p.Cells, pc)
 		metered = metered || pc.Source.Metered()
 		local = local || pc.Source == SourceLocal
@@ -186,9 +204,10 @@ func buildPlan(in PlanInputs) (Plan, error) {
 	}
 	p.Copies = copiesOf(d)
 	p.Cost = costOf(d, p.Cells, p.Copies)
-	p.Time = planTime(d, p.Copies)
+	p.Time = planTime(d, p.Cells, p.Copies)
 	p.Judges = judgesOf(d)
 	p.HiddenTests = hiddenTestsOf(d)
+	p.DeclaredCheck = declaredCheckOf(d)
 	if p.Digest, err = p.digest(); err != nil {
 		return Plan{}, err
 	}
@@ -216,7 +235,7 @@ func resolveCell(c roleCell, api *oracle.APIConfig, check func(oracle.FlagRoute)
 		return PlannedCell{}, err
 	}
 	if err := check(fr); err != nil {
-		return PlannedCell{}, declaredRoute(c.Route, err)
+		return PlannedCell{}, plainRefusal{declaredRoute(c.Route, err), plainRoute(fr, api, err)}
 	}
 	pc.Runner, pc.Model = fr.Runner, fr.Model
 	if fr.Model == "" {
@@ -272,15 +291,11 @@ func copiesOf(d Declaration) Copies {
 	return c
 }
 
-// costOf is the expected cost by source at the most copies (decision 36): a
-// metered cell's declared cost per copy times its copies, summed per source;
-// a metered source with any cell that declared none is not estimated. A
-// judge's cost per copy is its cost per answer: a matcher or a proposer
-// answers once for each check task, and a reviewer once for each copy a code
-// task's review asks about, at the most every builder's copies and a seeded
-// copy made from each.
-func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
-	byID := map[string]Cell{}
+// usesOf is how often each cell is asked, at the most copies: a builder once
+// for each of its copies, a matcher or a proposer once for each check task, and
+// a reviewer once for each copy a code task's review asks about, at the most
+// every builder's copies and a seeded copy made from each.
+func usesOf(d Declaration, copies Copies) map[string]int {
 	uses := map[string]int{}
 	checks, codes := 0, 0
 	for _, t := range d.Tasks {
@@ -292,7 +307,6 @@ func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
 		}
 	}
 	for _, rc := range d.cells() {
-		byID[rc.ID] = rc.Cell
 		switch {
 		case rc.role.judge():
 			uses[rc.ID] = checks
@@ -301,6 +315,18 @@ func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
 		default:
 			uses[rc.ID] = copies.MaxByCell[rc.ID]
 		}
+	}
+	return uses
+}
+
+// costOf is the expected cost by source at the most copies (decision 36): a
+// metered cell's declared cost per copy times its uses (usesOf), summed per
+// source; a metered source with any cell that declared none is not estimated.
+// A judge's cost per copy is its cost per answer.
+func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
+	byID, uses := map[string]Cell{}, usesOf(d, copies)
+	for _, rc := range d.cells() {
+		byID[rc.ID] = rc.Cell
 	}
 	sums := map[Source]*SourceCost{}
 	var order []Source
@@ -337,12 +363,24 @@ func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
 	return out
 }
 
-// planTime is the run's time (decision 35): a bound at the most copies when every
-// cell that makes copies declares its minutes per copy, spread over the run's
-// concurrency; otherwise known after the pilot. A matcher's or a proposer's
-// answer is given after the copies, as the person judges, so it is not in it.
-func planTime(d Declaration, copies Copies) Estimate {
-	total := 0.0
+// planTime is the run's time (decision 35): the longest its lanes (lanes.go) take
+// to make the most copies, when every cell that makes or reviews them declares
+// its minutes per copy; otherwise known after the pilot. The local copies run one
+// after another beside the others. Those take at most their minutes shared over
+// the concurrency and, since a lane makes one copy at a time, the longest lane's
+// on top, and never more than one after another. Where a metered builder's
+// harness reports its cost only at its end, no other metered copy runs beside it
+// under the cap every metered run has, so all of them are one lane. The reviewers
+// read the copies once they are made, one answer at a time. A matcher's or a
+// proposer's answer is given after that, as the person judges, so it is not in it.
+func planTime(d Declaration, cells []PlannedCell, copies Copies) Estimate {
+	planned, uses, turns := map[string]PlannedCell{}, usesOf(d, copies), false
+	for _, pc := range cells {
+		planned[pc.Cell] = pc
+		turns = turns || pc.Role == RoleBuilder && pc.Source.Metered() && costReportOf(pc.Runner) == runner.CostAtEnd
+	}
+	local, others, longest, reviews := 0.0, 0.0, 0.0, 0.0
+	lanes := map[string]float64{}
 	for _, rc := range d.cells() {
 		if rc.role.judge() {
 			continue
@@ -350,9 +388,24 @@ func planTime(d Declaration, copies Copies) Estimate {
 		if rc.MinutesPerCopy == nil {
 			return Estimate{Note: "known after the pilot"}
 		}
-		total += *rc.MinutesPerCopy * float64(copies.MaxByCell[rc.ID])
+		minutes, pc := *rc.MinutesPerCopy*float64(uses[rc.ID]), planned[rc.ID]
+		switch {
+		case rc.role == RoleReviewer:
+			reviews += minutes
+		case pc.Source == SourceLocal:
+			local += minutes
+		default:
+			lane := string(pc.Source) + "/" + pc.Provider
+			if turns && pc.Source.Metered() {
+				lane = "metered"
+			}
+			others += minutes
+			lanes[lane] += minutes
+			longest = max(longest, lanes[lane])
+		}
 	}
-	b := math.Ceil(total / float64(max(1, d.Concurrency)))
+	others = min(others, others/float64(max(1, d.Concurrency))+longest)
+	b := math.Ceil(max(local, others) + reviews)
 	return Estimate{BoundMinutes: &b, Note: "at most, at the most copies; the pilot sizes the repeats"}
 }
 
@@ -362,7 +415,11 @@ func judgesOf(d Declaration) []JudgeNeed {
 	for _, t := range d.Tasks {
 		switch t.Kind {
 		case KindCode:
-			out = append(out, JudgeNeed{Task: t.ID, Kind: t.Kind, Who: "hidden tests and the reviewer models", Count: len(d.Reviewers)})
+			who := "hidden tests"
+			if t.scoredByDeclared(d) {
+				who = "the repository's declared check"
+			}
+			out = append(out, JudgeNeed{Task: t.ID, Kind: t.Kind, Who: who + " and the reviewer models", Count: len(d.Reviewers)})
 		case KindWriting:
 			// Each judge ranks at most eight copies, and every pair of
 			// builder models must meet in some judge's subset: one judge for

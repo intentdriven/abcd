@@ -181,10 +181,10 @@ func firstWords(s string, n int) string {
 }
 
 // sgr matches one SGR sequence; ownSGR the only ones the drawing composes:
-// the 16 basic foreground colours and the reset.
+// the 16 basic foreground colours, dim and the reset.
 var (
 	sgr    = regexp.MustCompile("\x1b\\[[0-9;]*m")
-	ownSGR = regexp.MustCompile("^\x1b\\[(?:0|3[0-7]|9[0-7])m$")
+	ownSGR = regexp.MustCompile("^\x1b\\[(?:0|2|3[0-7]|9[0-7])m$")
 )
 
 // TestNoColorAndDumbTerminalDrawNoColour is B4: NO_COLOR, TERM=dumb and TERM
@@ -215,7 +215,7 @@ func TestNoColorAndDumbTerminalDrawNoColour(t *testing.T) {
 			for _, s := range sgr.FindAllString(ln, -1) {
 				seen = true
 				if !ownSGR.MatchString(s) {
-					t.Errorf("mode %v: %q is not one of the 16 basic colours", mode, s)
+					t.Errorf("mode %v: %q is neither dim nor one of the 16 basic colours", mode, s)
 				}
 			}
 			if plain := sgr.ReplaceAllString(ln, ""); i >= len(mono) || plain != mono[i] {

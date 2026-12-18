@@ -24,7 +24,6 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/recordid"
@@ -41,9 +40,6 @@ var (
 	// ErrNotProposed: the record exists and is in some state other than
 	// proposed, so there is nothing to accept.
 	ErrNotProposed = errors.New("only a proposed decision is accepted")
-	// ErrNoAcceptor: there is no one to stamp — a blank name, or one carrying a
-	// control character that would break the single-line key it is written to.
-	ErrNoAcceptor = errors.New("no acceptor to stamp")
 	// ErrMalformedRecord: the record's frontmatter cannot be rewritten safely.
 	ErrMalformedRecord = errors.New("malformed decision record")
 )
@@ -61,6 +57,12 @@ const maxRecordBytes = 1 << 20
 // clock is the acceptance instant's source. A var so a test can pin it.
 var clock = time.Now
 
+// AcceptedByWords is what an accept records as the acceptor: fixed words, never
+// a git author name or a login, because a committed record is public and the
+// commit that carries the stamp already names its author (the same rule as a
+// review mark).
+const AcceptedByWords = "the person"
+
 // Acceptance is what an accept wrote: the record, where it lives, and the stamp.
 type Acceptance struct {
 	ID         string `json:"id"`
@@ -71,22 +73,16 @@ type Acceptance struct {
 }
 
 // Accept sets `status: accepted` on the proposed decision record id names and
-// stamps it `accepted_by: "<by>"` and `accepted_at: <RFC 3339 UTC instant>`.
+// stamps it `accepted_by: "the person"` (AcceptedByWords, never a git author
+// name or a login) and `accepted_at: <RFC 3339 UTC instant>`.
 // A record in any other status is refused with ErrNotProposed, and nothing is
 // written on any refusal.
-//
-// by is the person accepting, as the front door resolved them; the core takes
-// it rather than reading an identity itself, so every front door says whose
-// name it stamps.
-func Accept(repoRoot, id, by string) (Acceptance, error) {
+func Accept(repoRoot, id string) (Acceptance, error) {
 	canonical := recordid.CanonADRID(strings.TrimSpace(id))
 	if canonical == "" {
 		return Acceptance{}, fmt.Errorf("%w: %q (an adr id is adr-<N>)", ErrMalformedID, id)
 	}
-	who := strings.Join(strings.Fields(by), " ")
-	if who == "" || strings.IndexFunc(by, func(r rune) bool { return unicode.IsControl(r) && r != ' ' && r != '\t' }) >= 0 {
-		return Acceptance{}, fmt.Errorf("%w: the acceptor's name is blank or carries a control character", ErrNoAcceptor)
-	}
+	who := AcceptedByWords
 
 	rel, ok, err := recordid.LookupOne(repoRoot, canonical)
 	if err != nil {

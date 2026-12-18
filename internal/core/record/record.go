@@ -449,7 +449,7 @@ func describeIntent(repoRoot, id string) (Description, error) {
 			return Description{}, err
 		}
 		d.NextMoves = []string{shippedReviewMove(review)}
-		if review.State == intent.ReviewOwed || review.State == intent.ReviewNone {
+		if review.State == intent.ReviewOwed || review.State == intent.ReviewNone || (review.State == intent.ReviewIngested && review.AuditOwed) {
 			d.NextCommand = nextCommand(verbIntentAudit, id)
 		}
 	case intent.BucketSuperseded:
@@ -506,10 +506,21 @@ func onlyOpenQuestionsFails(r intent.ReadyResult) (intent.ReadyCheck, bool) {
 // no marker owes the review too, and the re-emit mints its receipt, unless its
 // Audit Notes read as a hand-written audit (intent.HandAudited: they name the
 // criteria and give a verdict on them), which owes nothing and has no receipt; a
-// dead-lettered review is unreviewed and says why; an ingested one owes nothing.
+// dead-lettered review is unreviewed and says why; an ingested one owes
+// nothing, unless its verdict left a check owed (ruling DQ1c), when the move
+// names the owed check, the issue carrying it, and the re-emit that rewrites
+// the request for the re-run (iss-2610262033235782).
 // The re-emit command is the reader's own (intent.ReEmitCommand), built from
 // verbIntentAudit.
 func shippedReviewMove(r intent.ReviewEntry) string {
+	if r.State == intent.ReviewIngested && r.AuditOwed {
+		carried := "no issue carries it"
+		if r.AuditOwedIssue != "" {
+			carried = "carried by " + r.AuditOwedIssue
+		}
+		return "fidelity review ingested (receipt " + r.ReceiptID + "), and its verdict left a check owed, " + carried +
+			" — re-run it with `" + r.ReEmit + "`"
+	}
 	switch r.State {
 	case intent.ReviewOwed:
 		return "fidelity review owed, receipt " + r.ReceiptID + " — re-emit the request with `" + r.ReEmit + "`"
@@ -801,7 +812,7 @@ func describeDecision(repoRoot, id string) (Description, error) {
 		return Description{}, fmt.Errorf("record: %w", &recordid.AmbiguousIDError{ID: canonical, Paths: paths})
 	case len(hits) == 1:
 		dec := hits[0]
-		return Description{
+		desc := Description{
 			ID:        canonical,
 			Family:    "decision",
 			Title:     termsafe.Sanitize(firstLine(dec.Text, dec.Slug)),
@@ -809,7 +820,18 @@ func describeDecision(repoRoot, id string) (Description, error) {
 			Path:      termsafe.Sanitize(dec.Path),
 			Links:     map[string]string{"date": dec.Date},
 			NextMoves: []string{"none — a decision is immutable; a correction is a new decision"},
-		}, nil
+		}
+		// The review's answer (iss-2612162232239900): accepted puts the
+		// decision in force; kept withdraws it, the earlier rule standing, and
+		// a plan still citing it owes rework before it is ready.
+		if dec.Verdict != "" {
+			desc.Status = dec.Verdict
+			desc.Links["verdict"] = dec.Verdict
+		}
+		if dec.Verdict == decisions.VerdictKept {
+			desc.NextMoves = []string{"none — kept by the person's review: the decision is withdrawn and the earlier rule stands; a plan still citing it is refused by `abcd intent ready` until reworked"}
+		}
+		return desc, nil
 	}
 	for _, sk := range skipped {
 		fileID, _, ok := recordid.SplitRecordFilename(decisions.Family, path.Base(sk.Path))

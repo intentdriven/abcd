@@ -49,12 +49,13 @@ const (
 	hang = 2
 )
 
-// The colours the drawing composes: the 16 basic colours only, whatever
-// higher rung the terminal offers (adr-49 decision 2: attribute sequences the
-// renderer composes are trusted). Each repeats what a glyph already says.
+// The colours the drawing composes, with the looks beside paintLine: the 16
+// basic colours, bold and dim only, whatever higher rung the terminal offers
+// (adr-49 decision 2: attribute sequences the renderer composes are trusted).
+// Each repeats what a glyph or the layout already says.
 const (
 	chipColour    = "36" // cyan: the chip and the current tab
-	currentColour = "33" // yellow: the current option
+	currentColour = "33" // yellow: the current option's pointer and label
 	reset         = "\x1b[0m"
 )
 
@@ -192,7 +193,7 @@ type drawer struct {
 
 // colour wraps s in the SGR colour code, or leaves it plain in Mono.
 func (d drawer) colour(code, s string) string {
-	if d.f.Mode == term.Mono {
+	if d.f.Mode == term.Mono || s == "" {
 		return s
 	}
 	return "\x1b[" + code + "m" + s + reset
@@ -255,8 +256,9 @@ func (d drawer) block(b question.Block, measure int) []string {
 
 // optionLines draws the entries of all at idx, each numbered by its place in
 // all from 1 (so a narrowed or paged list keeps the numbers the full list
-// has), the one at current marked by the glyph. The label column is measured
-// over every entry, so it holds still as the list narrows or scrolls.
+// has), the one at current marked by the glyph, and by yellow on the glyph, the
+// number and the label. A meaning is grey on every row. The label column is
+// measured over every entry, so it holds still as the list narrows or scrolls.
 func (d drawer) optionLines(all []question.Option, idx []int, current int) []string {
 	numW := len(fmt.Sprint(len(all))) + 2 // "12. "
 	labelAt := indent + numW
@@ -282,32 +284,35 @@ func (d drawer) optionLines(all []question.Option, idx []int, current int) []str
 			marker = d.glyph + " "
 		}
 		number := fmt.Sprintf("%*d. ", numW-2, i+1)
+		label := func(s string) string {
+			if i != current {
+				return s
+			}
+			return d.colour(currentColour, s)
+		}
 		var rows []string
 		if beside {
 			meaning := wrapWhole(o.Meaning, min(d.f.Width-1-meaningAt, proseColumns))
-			first := o.Label
+			first := label(o.Label)
 			if len(meaning) > 0 {
-				first += strings.Repeat(" ", longest-textwidth.Columns(o.Label)+gap) + meaning[0]
+				first += strings.Repeat(" ", longest-textwidth.Columns(o.Label)+gap) + d.colour(greyLook, meaning[0])
 			}
 			rows = append(rows, first)
 			for _, m := range meaning[min(1, len(meaning)):] {
-				rows = append(rows, strings.Repeat(" ", meaningAt-labelAt)+m)
+				rows = append(rows, strings.Repeat(" ", meaningAt-labelAt)+d.colour(greyLook, m))
 			}
 		} else {
-			label := wrapWhole(o.Label, labelMeasure)
-			if len(label) == 0 {
-				label = []string{""}
+			for _, ln := range wrapWhole(o.Label, labelMeasure) {
+				rows = append(rows, label(ln))
 			}
-			rows = append(rows, label...)
-			rows = append(rows, wrapWhole(o.Meaning, labelMeasure)...)
+			if len(rows) == 0 {
+				rows = []string{""}
+			}
+			for _, ln := range wrapWhole(o.Meaning, labelMeasure) {
+				rows = append(rows, d.colour(greyLook, ln))
+			}
 		}
-		head := marker + number + rows[0]
-		if i == current {
-			// The colour repeats the glyph: the marker, the number and the
-			// first row of the current option.
-			head = d.colour(currentColour, head)
-		}
-		out = append(out, head)
+		out = append(out, label(marker+number)+rows[0])
 		for _, r := range rows[1:] {
 			out = append(out, strings.Repeat(" ", labelAt)+r)
 		}

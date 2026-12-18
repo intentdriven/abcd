@@ -248,7 +248,7 @@ func stateExists(proc stateReader, rel string) (bool, error) {
 
 // checkCopiesOf is every copy of task the check compares: each copy whose
 // trial is passed or failed, with its recorded findings, in key order. A copy
-// the compliance check set apart or could not examine, or one never started,
+// the compliance check set apart or could not examine, or one that did not run,
 // is in no comparison, as it is in no rate.
 func checkCopiesOf(proc stateReader, run, task string) ([]CheckCopy, []TrialRecord, error) {
 	trials, err := readTrials(proc, run, run+"/trials")

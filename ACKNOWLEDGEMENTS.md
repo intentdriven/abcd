@@ -384,6 +384,10 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   model, its allowlist alone deciding under adr-2609300107513982
   (itd-2609081951381895).
   <https://openrouter.ai/docs>
+- **llama.cpp (ggml-org)** — the running counts its server tells of the tokens
+  it has written and the time it took, which an experiment's run reads a local
+  model's speed from. Read as behaviour from the server's source; nothing is
+  copied. <https://github.com/ggml-org/llama.cpp/tree/master/tools/server>
 - **PAUL (Plan-Apply-Unify Loop, Christopher Kahler, MIT)** — the
   mandatory-closure loop discipline whose four escalation states itd-1
   lifts into the intent lifecycle, alongside acceptance-criteria-first
@@ -680,6 +684,15 @@ Ideas and methodologies that shaped the design — not code abcd depends on.
   `internal/core/guard/stockactivate/`, against which the shell guard reads a
   sourced activate script as the tool wrote it
   (`internal/core/guard/sourced_stock.go`). Neither is a dependency of abcd.
+- **Tae-Eun Song's study of when a second model helps review
+  (<https://arxiv.org/abs/2610.01471>); Xiang, Zhang, Zhang and Xu's study
+  of cross-model code review (<https://arxiv.org/abs/2607.21656>); and
+  Panickssery, Bowman and Feng, "LLM Evaluators Recognize and Favor Their Own
+  Generations" (<https://arxiv.org/abs/2404.13076>)** — the evidence that
+  choosing a reviewer by vendor is weak and runs both ways, while a model
+  favours its own output, on which the stance that agent roles name a need
+  and never a vendor rests
+  (`.abcd/development/principles/roles-name-a-need-not-a-vendor.md`).
 
 ## References & sources
 

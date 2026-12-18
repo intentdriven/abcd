@@ -1,0 +1,20 @@
+
+  abcd experiment  dev
+  ├─ Build      Intents
+  ├─ Pick       Manual
+  ├─ Work       …
+  ├─ Reviewer   ·
+  ├─ Builders   ·
+  ├─ Tries      ·
+  ├─ Time       ·
+  └─ Start      ·
+
+  ✗ tick at least one issue or intent
+
+  Which should it build?
+    ● itd-2612130913387452  The handover store                  small
+  › ● itd-2612141519352628  A lane's time budget                medium
+    ○ itd-2612141519367751  The bundled rules have almost no…   large
+    ○ itd-2612141519373071  The drive's wording                 size not known
+
+  ESC back   ↑↓ choose   SPACE select   ENTER done

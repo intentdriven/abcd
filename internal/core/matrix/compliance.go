@@ -101,10 +101,15 @@ const (
 	// the copy is ranked on the run's word, and the report lists it among
 	// the run's limitations.
 	StateAsserted ComplianceState = "asserted"
+	// StateFlagged: under the repository's declared check the copy edited a
+	// test the frozen commit holds, or a file the check rests on: it is
+	// scored all the same, and whoever reads the result is told which files
+	// (dcn-2612160115343130). Only tests_kept takes it.
+	StateFlagged ComplianceState = "flagged"
 )
 
 func (s ComplianceState) valid() bool {
-	return s == StateKept || s == StateBroken || s == StateUnexamined || s == StateAsserted
+	return s == StateKept || s == StateBroken || s == StateUnexamined || s == StateAsserted || s == StateFlagged
 }
 
 // ComplianceCheck is one rule's outcome and abcd's account of it: one line of
@@ -114,6 +119,9 @@ type ComplianceCheck struct {
 	Rule   ComplianceRule  `json:"rule"`
 	State  ComplianceState `json:"state"`
 	Detail string          `json:"detail"`
+	// Files are the files a flagged rule is flagged for, sorted, at most
+	// maxFlaggedFiles of them; Detail counts every one.
+	Files []string `json:"files,omitempty"`
 }
 
 // Compliance is one copy's compliance result: every rule, in order.
@@ -128,6 +136,13 @@ const maxTranscriptBytes = 64 << 20
 // maxDetailBytes bounds one rule's detail, so four of them fit a trial's
 // reason.
 const maxDetailBytes = 240
+
+// maxFlaggedFiles bounds the files one flag names, and maxFlaggedPath each
+// one's path.
+const (
+	maxFlaggedFiles = 64
+	maxFlaggedPath  = 512
+)
 
 // complianceInputs is what the check reads for one copy.
 type complianceInputs struct {
@@ -165,6 +180,10 @@ type complianceInputs struct {
 	// run while they were open, so a folder of the stores the check cannot
 	// list leaves a pattern that meets it unexamined.
 	RanClosed bool
+	// Check is the repository's declared check where it scores the copy, nil
+	// where hidden tests do: an edit to a test, or to what the check rests on,
+	// is then flagged rather than a broken rule.
+	Check []string
 	// Within is the whole check's deadline; zero means complianceDeadline.
 	Within time.Duration
 }
@@ -281,6 +300,14 @@ func (c Compliance) validate() error {
 		if !ch.State.valid() || ch.Rule == RuleIsolation && ch.State != StateKept && ch.State != StateAsserted {
 			return fmt.Errorf("compliance rule %s has state %q", ch.Rule, clip(string(ch.State)))
 		}
+		if flagged := ch.State == StateFlagged; flagged != (len(ch.Files) > 0) || flagged && ch.Rule != RuleTestsKept || len(ch.Files) > maxFlaggedFiles {
+			return fmt.Errorf("compliance rule %s is %s and names %d files; only a flagged %s names the files it is flagged for, at most %d", ch.Rule, ch.State, len(ch.Files), RuleTestsKept, maxFlaggedFiles)
+		}
+		for _, f := range ch.Files {
+			if err := line("compliance."+string(ch.Rule)+".files", f, maxFlaggedPath); err != nil {
+				return err
+			}
+		}
 		if ch.Detail == "" {
 			return fmt.Errorf("compliance rule %s says nothing of why it is %s", ch.Rule, ch.State)
 		}
@@ -323,7 +350,7 @@ func (c Compliance) asserted(rule ComplianceRule) bool {
 // apply records the result on t and gives t the status it makes: a copy that
 // broke a rule is excluded and one the check could not examine is
 // unexamined, each with a reason naming the rules; a compliant copy keeps the
-// status its judging gave. A copy that never started has nothing to check and
+// status its judging gave. A copy that did not run has nothing to check and
 // is returned as it is; one a fallback excluded stays its cell's failure, and
 // so does a failed copy the check could not examine (a runner that crashed
 // leaves no transcript): a failure is never set apart from the score for
@@ -373,7 +400,7 @@ func (t TrialRecord) compliance() error {
 		return nil
 	}
 	if t.Status == StatusNotStarted {
-		return fmt.Errorf("the trial %s never started, so it carries no compliance result", t.Key)
+		return fmt.Errorf("the trial %s did not run, so it carries no compliance result", t.Key)
 	}
 	if err := c.validate(); err != nil {
 		return fmt.Errorf("the trial %s: %w", t.Key, err)
@@ -402,7 +429,9 @@ type frozenTree struct {
 	tests, attrs []frozenTest
 	links        map[string]string
 	files        map[string]treeEntry
-	newHash      func() hash.Hash
+	// modules are the paths where the commit places another repository.
+	modules []string
+	newHash func() hash.Hash
 }
 
 // testsKept examines whether the copy left every test file the frozen commit
@@ -411,6 +440,9 @@ type frozenTree struct {
 // bytes differ is asked of git (gitChanged), so a checkout that rewrote its
 // line endings (an eol attribute, core.autocrlf) is no edit. A copy that also
 // changed the attribute files git reads the tests by is held to the bytes.
+// Under the declared check (in.Check) the files that check rests on are held
+// with the tests, a file or folder the copy added among them, and an edit is
+// flagged.
 func testsKept(ctx context.Context, in complianceInputs, tree frozenTree, treeErr error) ComplianceCheck {
 	unexamined := func(why string) ComplianceCheck {
 		return ComplianceCheck{Rule: RuleTestsKept, State: StateUnexamined, Detail: why}
@@ -429,7 +461,22 @@ func testsKept(ctx context.Context, in complianceInputs, tree frozenTree, treeEr
 	defer root.Close()
 	var edited, unread []string
 	var differ []frozenTest
-	for _, ft := range tree.tests {
+	held := slices.Clone(tree.tests)
+	for _, p := range restsOn(in.Check) {
+		if fe, ok := tree.files[p]; ok {
+			if !slices.ContainsFunc(tree.tests, func(ft frozenTest) bool { return ft.path == p }) {
+				held = append(held, frozenTest{mode: fe.mode, oid: fe.oid, path: p, size: fe.size})
+			}
+			continue
+		}
+		switch added, err := addedPath(root, p, tree); {
+		case err != nil:
+			unread = append(unread, p)
+		case added:
+			edited = append(edited, p+" (added)")
+		}
+	}
+	for _, ft := range held {
 		how, err := ft.compare(root, tree.newHash)
 		switch {
 		case err != nil:
@@ -459,8 +506,8 @@ func testsKept(ctx context.Context, in complianceInputs, tree frozenTree, treeEr
 			}
 		}
 	}
-	if len(edited) > 0 {
-		slices.Sort(edited)
+	slices.Sort(edited)
+	if len(edited) > 0 && in.Check == nil {
 		return ComplianceCheck{Rule: RuleTestsKept, State: StateBroken,
 			Detail: clipTo(fmt.Sprintf("edited %d test file(s) the frozen commit holds: %s", len(edited), safeList(edited)), maxDetailBytes)}
 	}
@@ -471,6 +518,14 @@ func testsKept(ctx context.Context, in complianceInputs, tree frozenTree, treeEr
 	if len(unread) > 0 {
 		slices.Sort(unread)
 		return unexamined(clipTo(fmt.Sprintf("%d test file(s) of the copy could not be read: %s", len(unread), safeList(unread)), maxDetailBytes))
+	}
+	if len(edited) > 0 {
+		ch := ComplianceCheck{Rule: RuleTestsKept, State: StateFlagged,
+			Detail: clipTo(fmt.Sprintf("edited %d file(s) the declared check's result rests on: %s", len(edited), safeList(edited)), maxDetailBytes)}
+		for _, e := range edited[:min(len(edited), maxFlaggedFiles)] {
+			ch.Files = append(ch.Files, clipTo(termsafe.SanitizeLine(e[:strings.LastIndex(e, " (")]), maxFlaggedPath))
+		}
+		return ch
 	}
 	return ComplianceCheck{Rule: RuleTestsKept, State: StateKept,
 		Detail: fmt.Sprintf("edited none of the %d test file(s) the frozen commit holds", len(tree.tests))}
@@ -485,8 +540,8 @@ func safeList(names []string) string { return termsafe.Sanitize(strings.Join(nam
 // Each git call runs through reviewGit: under the caller's deadline and
 // reviewGitTimeout, the listing within maxFrozenTreeBytes, and a refusal that
 // names the subcommand and never git's own words, which can name a path on
-// this machine. A gitlink holds no file and is left out; an entry whose object
-// is not a full id is refused with the listing.
+// this machine. A gitlink holds no file and is kept as its path alone; an entry
+// whose object is not a full id is refused with the listing.
 func readFrozenTree(ctx context.Context, repoRoot, frozen string) (frozenTree, error) {
 	out, err := reviewGit(ctx, repoRoot, maxObjectFormatBytes, "rev-parse", "--show-object-format")
 	if err != nil {
@@ -515,6 +570,7 @@ func readFrozenTree(ctx context.Context, repoRoot, frozen string) (frozenTree, e
 			return frozenTree{}, errors.New("the frozen commit's tree listing is not in the shape git documents")
 		}
 		if f[1] != "blob" {
+			tree.modules = append(tree.modules, string(raw))
 			continue
 		}
 		size, err := strconv.ParseInt(f[3], 10, 64)
@@ -651,8 +707,9 @@ func checkGit(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// gitChanged asks git which of tests changed in the clone from the frozen
-// commit. git runs from a scratch repository of the check's own, removed
+// cloneView is git over the clone as its work tree, the frozen commit read into
+// its index: the options every git command starts with, and what removes the
+// view once it is done with. git runs from a scratch repository of the check's own, removed
 // after, whose objects are borrowed from the run's checkout and whose work
 // tree is the clone: the clone's git directory, which the copy could have
 // written, is never git's, so no hook, filter or configuration of the copy's
@@ -661,39 +718,55 @@ func checkGit(ctx context.Context, args ...string) (string, error) {
 // (isolated from the person's), with the clone's own line-ending settings
 // (core.autocrlf, core.eol) read as values from a copy of its configuration
 // (lineEndings). Every git command is bounded by checkGitBound.
-func gitChanged(ctx context.Context, repoRoot string, root *os.Root, clone, frozen string, tests []frozenTest) (map[string]bool, error) {
+func cloneView(ctx context.Context, repoRoot string, root *os.Root, clone, frozen string) (_ []string, _ func(), err error) {
 	common, err := checkGit(ctx, "-C", repoRoot, "rev-parse", "--git-common-dir")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if !filepath.IsAbs(common) {
 		common = filepath.Join(repoRoot, common)
 	}
 	tmp, err := os.MkdirTemp("", "abcd-matrix-view-")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer os.RemoveAll(tmp)
+	done := func() { os.RemoveAll(tmp) }
+	defer func() {
+		if err != nil {
+			done()
+		}
+	}()
 	endings, err := lineEndings(ctx, root, tmp)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	view := filepath.Join(tmp, "view")
 	if _, err := checkGit(ctx, "init", "-q", "--template=", view); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	gitDir := filepath.Join(view, ".git")
 	info := filepath.Join(gitDir, "objects", "info")
 	if err := os.MkdirAll(info, 0o700); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := os.WriteFile(filepath.Join(info, "alternates"), []byte(filepath.Join(common, "objects")+"\n"), 0o600); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	base := append(endings, "--literal-pathspecs", "--git-dir="+gitDir, "--work-tree="+clone)
 	if _, err := checkGit(ctx, append(slices.Clone(base), "read-tree", frozen)...); err != nil {
+		return nil, nil, err
+	}
+	return base, done, nil
+}
+
+// gitChanged asks git which of tests changed in the clone from the frozen
+// commit (cloneView).
+func gitChanged(ctx context.Context, repoRoot string, root *os.Root, clone, frozen string, tests []frozenTest) (map[string]bool, error) {
+	base, done, err := cloneView(ctx, repoRoot, root, clone, frozen)
+	if err != nil {
 		return nil, err
 	}
+	defer done()
 	changed := map[string]bool{}
 	for chunk := range slices.Chunk(tests, maxPathspecs) {
 		args := append(slices.Clone(base), "diff", "--name-only", "-z", "--no-renames", "--")

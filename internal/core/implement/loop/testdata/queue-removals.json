@@ -9,7 +9,7 @@
     {"createdAt": "2026-10-15T10:53:55Z", "reason": "merged", "actor": {"__typename": "Bot", "login": "github-merge-queue"}}
   ],
   "1784": [
-    {"createdAt": "2026-11-24T00:59:31Z", "reason": "manual", "actor": {"__typename": "User", "login": "REPPL"}},
+    {"createdAt": "2026-11-24T00:59:31Z", "reason": "manual", "actor": {"__typename": "User", "login": "example-user"}},
     {"createdAt": "2026-11-24T01:41:50Z", "reason": "merged", "actor": {"__typename": "Bot", "login": "github-merge-queue"}}
   ],
   "1789": [

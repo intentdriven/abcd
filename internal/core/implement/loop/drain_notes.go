@@ -16,8 +16,8 @@ package loop
 // this checkout holds the issue's record as origin's default branch does, at
 // the blob the judgement read, it folds the note into the issue's record and
 // removes the note. A trust rule's question is written as decision_needed:; a
-// user moment is promoted to an intent draft, as a hand-back outside a drive
-// is, and what to look at written as handed_back:; a stopped lane's stage,
+// user moment's what to look at is written as handed_back:, as a hand-back
+// outside a drive writes it, and no draft is minted (dcn-2612161143490004, dcn-2612161203110730); a stopped lane's stage,
 // refusal and the run's log command are written as handed_back:. Every move
 // that plans clears a note the ledger no longer needs.
 //
@@ -249,7 +249,7 @@ func noteHandBack(repoRoot, issue, from string, hb HandBack, run *State, origin 
 		// which the drive's own words are composed from (laneBackWords).
 		r.Reason, r.Home = hb.Reason, hb.Home
 	case HandBackUserVisible:
-		r.Home = "`abcd capture promote " + issue + "`, or the next `abcd drain` a person runs outside a drive, which takes the note in"
+		r.Home = "the next `abcd drain` a person runs outside a drive, which takes the note in and writes what to look at onto " + issue + " as its handed_back: line"
 	case HandBackTrustRule:
 		r.Question = n.Question
 		r.Home = "the next `abcd drain` a person runs outside a drive, which writes the note's question onto " + issue + " as its decision_needed: marker"
@@ -702,10 +702,10 @@ func takeInHandBackNotes(repoRoot string, notes []handBackNote, origin *DrainOri
 
 // foldHandBackNote makes the write n's hand-back needs in the checkout and
 // returns its route: for a trust rule, the write routeHandBack makes, the
-// marker holding the note's question; for a user moment, routeHandBack's
-// promotion, then what to look at as the issue's handed_back:, never a
-// marker; for a stuck or closed lane, its stage, refusal and the run's log
-// command as the issue's handed_back:, routed home.
+// marker holding the note's question; for a user moment, the write
+// routeHandBack makes, what to look at as the issue's handed_back:, never a
+// marker and never a draft; for a stuck or closed lane, its stage, refusal
+// and the run's log command as the issue's handed_back:, routed home.
 func foldHandBackNote(repoRoot string, n handBackNote, origin *DrainOrigin, now time.Time) (DrainRoute, error) {
 	if laneStopKind(n.Kind) {
 		at := now
@@ -722,16 +722,7 @@ func foldHandBackNote(repoRoot string, n handBackNote, origin *DrainOrigin, now 
 	if n.Kind == HandBackTrustRule {
 		hb.Reason = maskNoteText(n.Question)
 	}
-	r, err := routeHandBack(repoRoot, n.Issue, n.From, hb, origin, now)
-	if err != nil || n.Kind != HandBackUserVisible || r.Route != RoutePromoted || r.Draft == "" {
-		return r, err
-	}
-	wrote, err := markHandedBack(repoRoot, n.Issue, n.From, handedBackNeed(n))
-	if err != nil {
-		return DrainRoute{}, err
-	}
-	r.Wrote += "; " + wrote
-	return r, nil
+	return routeHandBack(repoRoot, n.Issue, n.From, hb, origin, now)
 }
 
 // handedBackNeed is the line a note's fold writes as its issue's
@@ -739,10 +730,10 @@ func foldHandBackNote(repoRoot string, n handBackNote, origin *DrainOrigin, now 
 // was handed back as, the stage it stopped at where the note knows it, the
 // refusal in the drive's words and the command that shows the run's log.
 func handedBackNeed(n handBackNote) string {
-	reason := maskNoteText(n.Reason)
 	if !laneStopKind(n.Kind) {
-		return "a user-visible change for a person to look at: " + reason
+		return userVisibleNeed(n.Reason)
 	}
+	reason := maskNoteText(n.Reason)
 	at := ""
 	if n.Stage != "" {
 		at = " at " + maskNoteText(n.Stage)
@@ -750,13 +741,18 @@ func handedBackNeed(n handBackNote) string {
 	return "a drive handed its lane back as " + n.Kind + at + ": " + reason + "; the run's log: abcd implement status --run " + n.Run
 }
 
+// handedBackWrote is a route's Wrote once issue's handed_back: is written.
+func handedBackWrote(issue string) string {
+	return "handed_back: on " + issue + "'s open record, holding what the hand-back needs"
+}
+
 // markHandedBack writes need onto issue's open record as its handed_back:
 // (capture.MarkHandedBack) and returns the route's Wrote. A line a killed
-// call already wrote is found, not written twice. The fold reaches it only
-// for a record this checkout holds as origin does, so it asks nothing of
-// origin itself: a user moment's promotion has changed the record since.
+// call already wrote is found, not written twice. Its callers reach it only
+// for a record this checkout holds as origin does (the fold, and
+// markUserVisible, which asks first), so it asks nothing of origin itself.
 func markHandedBack(repoRoot, issue, from, need string) (string, error) {
-	written := "handed_back: on " + issue + "'s open record, holding what the hand-back needs"
+	written := handedBackWrote(issue)
 	if held, err := capture.HandedBackHolds(repoRoot, issue, need); err == nil && held {
 		return written, nil
 	}
@@ -765,15 +761,15 @@ func markHandedBack(repoRoot, issue, from, need string) (string, error) {
 	case errors.Is(err, capture.ErrUnknownIssueID) || errors.Is(err, capture.ErrTransitionConflict):
 		return "nothing: " + issue + " is no longer open in this checkout, so handed_back: is not written", nil
 	case err != nil:
-		return "", refuse(StageDrain, "", "", "writing handed_back: onto "+issue+" refused taking in its "+from+"'s hand-back note: "+fsutil.RedactHome(err.Error()),
-			"settle what the capture store names, then run `abcd drain` again; the note is taken in then")
+		return "", refuse(StageDrain, "", "", "writing handed_back: onto "+issue+" refused routing its "+from+"'s hand-back: "+fsutil.RedactHome(err.Error()),
+			"settle what the capture store names, then run `abcd drain` again; the hand-back is routed then")
 	}
 	return written, nil
 }
 
 // noteWritten reports whether r, routed for n, stands in the checkout: the
-// marker holding the question written; the issue promoted into a draft with
-// what to look at written; or the stopped lane's need written.
+// marker holding the question written; what a user moment's person must look
+// at written; or the stopped lane's need written.
 func noteWritten(repoRoot string, n handBackNote, r DrainRoute) bool {
 	holds := func() bool {
 		held, err := capture.HandedBackHolds(repoRoot, n.Issue, handedBackNeed(n))
@@ -781,7 +777,7 @@ func noteWritten(repoRoot string, n handBackNote, r DrainRoute) bool {
 	}
 	switch {
 	case n.Kind == HandBackUserVisible:
-		return r.Route == RoutePromoted && r.Draft != "" && holds()
+		return r.Route == RouteHome && holds()
 	case n.Kind == HandBackTrustRule:
 		held, err := capture.DecisionNeededHolds(repoRoot, n.Issue, maskNoteText(n.Question))
 		return r.Route == RouteDecisionRecord && err == nil && held
@@ -1019,7 +1015,7 @@ func withTakenIn(err error, taken []DrainRoute) error {
 
 // takenInWrote adds to r's Wrote the records the take-in wrote before r, so
 // the refusal's line and its JSON say the checkout changed: it never reads
-// "nothing written" over a promotion or a marker made.
+// "nothing written" over a marker or a handed_back: line made.
 func takenInWrote(r *Refusal, taken []DrainRoute) {
 	if len(taken) == 0 {
 		return
@@ -1029,7 +1025,7 @@ func takenInWrote(r *Refusal, taken []DrainRoute) {
 		ids = append(ids, t.Issue)
 	}
 	w := fmt.Sprintf("took in the hand-back %s of %s a drive kept outside this checkout: %s in this checkout, written by the take-in where %s not already there",
-		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its promotion, marker or handed_back: line stands", "their promotions, markers or handed_back: lines stand"), plural(len(taken), "it was", "they were"))
+		notesNoun(len(taken)), strings.Join(ids, ", "), plural(len(taken), "its marker or handed_back: line stands", "their markers or handed_back: lines stand"), plural(len(taken), "it was", "they were"))
 	if r.Wrote != "" {
 		w = r.Wrote + "; " + w
 	}

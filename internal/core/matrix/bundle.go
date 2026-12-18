@@ -11,7 +11,7 @@ package matrix
 // the run pins a reviewer cell a code copy's clone is bundled only once its
 // task's review is drawn; with no reviewer cell, once it is scored. A writing
 // copy's text is kept in the run's state as it is handed back, so its clone is
-// bundled once it is scored. A copy unexamined, excluded or never started
+// bundled once it is scored. A copy unexamined, excluded or never run
 // keeps its clone, for the person to look into.
 //
 // The bundle is the copy's tree read as an export reads it (hiddenrun.go):
@@ -117,8 +117,11 @@ func bundleFile(store, run, alias string) string {
 // sweep cut short between a bundle and its deletion deletes the clone when it
 // is asked again. It refuses a run keyed on another repository's root commit
 // than its lab's. A clone it cannot bundle whole is kept and named, never an
-// error; an error is a record it could not read or write.
-func BundleScored(repoRoot, home, labID, run string) ([]BundledCopy, error) {
+// error; an error is a record it could not read or write. ctx ends the sweep:
+// it is looked at before each copy and ends the copy being packed, which stays
+// whole, so what was packed stays packed and the rest is not touched; the
+// error is then ctx's, with what was packed before it.
+func BundleScored(ctx context.Context, repoRoot, home, labID, run string) ([]BundledCopy, error) {
 	if !runIDRe.MatchString(run) {
 		return nil, fmt.Errorf("%q is not a run id", clip(run))
 	}
@@ -137,7 +140,7 @@ func BundleScored(repoRoot, home, labID, run string) ([]BundledCopy, error) {
 	var out []BundledCopy
 	err = proc.WithStateLock(bundleLock(run), bundleLockWait, func() error {
 		var err error
-		out, err = bundleLocked(proc, home, rec, d)
+		out, err = bundleLocked(ctx, proc, home, rec, d)
 		return err
 	})
 	if errors.Is(err, fsutil.ErrLockContention) {
@@ -147,7 +150,7 @@ func BundleScored(repoRoot, home, labID, run string) ([]BundledCopy, error) {
 }
 
 // bundleLocked is BundleScored once it holds the run's sweep lock.
-func bundleLocked(proc *lab.Procedure, home string, rec RunRecord, d Declaration) ([]BundledCopy, error) {
+func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec RunRecord, d Declaration) ([]BundledCopy, error) {
 	run := rec.RunID
 	trials, err := readTrials(proc, run, run+"/trials")
 	if err != nil {
@@ -169,6 +172,9 @@ func bundleLocked(proc *lab.Procedure, home string, rec RunRecord, d Declaration
 		if t.Status != StatusPassed && t.Status != StatusFailed {
 			continue
 		}
+		if err := ctx.Err(); err != nil {
+			return out, err
+		}
 		switch kinds[t.Key.Task] {
 		case KindCode:
 			if reviewed {
@@ -187,7 +193,7 @@ func bundleLocked(proc *lab.Procedure, home string, rec RunRecord, d Declaration
 		default:
 			continue
 		}
-		bc, err := bundleOne(proc, store, rec, t)
+		bc, err := bundleOne(ctx, proc, store, rec, t)
 		if err != nil {
 			return out, err
 		}
@@ -200,7 +206,7 @@ func bundleLocked(proc *lab.Procedure, home string, rec RunRecord, d Declaration
 
 // bundleOne bundles and deletes scored copy t's clone, nil where it has none
 // left to bundle.
-func bundleOne(proc *lab.Procedure, store string, rec RunRecord, t TrialRecord) (*BundledCopy, error) {
+func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRecord, t TrialRecord) (*BundledCopy, error) {
 	run, key := rec.RunID, t.Key
 	alias, err := readAlias(proc, run, key)
 	switch {
@@ -234,7 +240,10 @@ func bundleOne(proc *lab.Procedure, store string, rec RunRecord, t TrialRecord) 
 		// A sweep cut short between its bundle and the deletion: the clone
 		// is deleted only where the bundle on disk is the one recorded and
 		// the clone is still the tree it holds.
-		if why := bundleStands(store, run, alias, br, clone, fi); why != "" {
+		if why := bundleStands(ctx, store, run, alias, br, clone, fi); why != "" {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			return kept(why), nil
 		}
 		if err := removeClone(clone); err != nil {
@@ -254,9 +263,14 @@ func bundleOne(proc *lab.Procedure, store string, rec RunRecord, t TrialRecord) 
 		return &BundledCopy{Key: key, State: BundleRemoved,
 			Reason: "what sat at its clone's path was not a directory, so it was removed as it is, never followed, and nothing was bundled"}, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
-	data, digest, why, err := makeBundle(ctx, clone)
+	packCtx, cancel := context.WithTimeout(ctx, complianceDeadline)
+	data, digest, why, err := makeBundle(packCtx, clone)
 	cancel()
+	if cerr := ctx.Err(); cerr != nil {
+		// A stop is not a copy that could not be bundled: nothing was written,
+		// and the clone stays whole.
+		return nil, cerr
+	}
 	switch {
 	case err != nil:
 		return kept("its clone could not be bundled (" + err.Error() + "), so it is kept"), nil
@@ -290,7 +304,7 @@ func bundleOne(proc *lab.Procedure, store string, rec RunRecord, t TrialRecord) 
 // clone (fi, as read), "" where it does: the bundle file is there, a regular
 // file within its bound whose digest is the one recorded, and the clone is
 // still a directory holding the tree the bundle holds.
-func bundleStands(store, run, alias string, br bundleRecord, clone string, fi os.FileInfo) string {
+func bundleStands(ctx context.Context, store, run, alias string, br bundleRecord, clone string, fi os.FileInfo) string {
 	data, err := fsutil.ReadGuarded(bundleFile(store, run, alias), maxBundleBytes)
 	if err != nil {
 		return "its bundle is recorded and cannot be read, so its clone is kept"
@@ -301,7 +315,7 @@ func bundleStands(store, run, alias string, br bundleRecord, clone string, fi os
 	if !fi.IsDir() {
 		return "its clone is not a directory, so it is kept as it is"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
+	ctx, cancel := context.WithTimeout(ctx, complianceDeadline)
 	defer cancel()
 	digest, why, err := copyTreeDigest(ctx, clone)
 	if err != nil || why != "" || digest != br.TreeDigest {

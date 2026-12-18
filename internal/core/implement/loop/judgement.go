@@ -13,8 +13,9 @@ package loop
 //
 // The judgement may only hand an issue back, never let one through. A yes
 // routes the issue exactly as a lane's hand-back of the same kind is routed (a
-// user-visible change promoted to an intent draft, a trust rule flagged as
-// needing a decision record with the reason as its question), and no lane
+// user-visible change handed back with what to look at as its handed_back:
+// line, a trust rule flagged as needing a decision record with the reason as
+// its question; neither mints a record, dcn-2612161143490004, dcn-2612161203110730), and no lane
 // opens for it; a no changes nothing, and the lane opens as the fields already
 // allow. An answer over an issue that has left the eligible set since the
 // request is recorded and applied to nothing, and an answer over a remedy that
@@ -255,10 +256,11 @@ func judgementRequest(iss capture.Issue, v capture.DrainVerdict, j DrainJudging,
 	p("trust boundary, and `%s` when it changes both. When the remedy does not let you tell, answer\n", HandBackTrustRule)
 	p("`yes` and say what you could not tell. Answer `no` only when it changes neither.\n\n")
 	p("A `no` changes nothing: the lane opens as the issue's fields already allow. A `yes` hands the issue\n")
-	p("back to a person before any lane opens: `%s` promotes it to an intent draft for a person to plan,\n", HandBackUserVisible)
-	p("and `%s` flags it as needing a decision record, with your reason as the question that record\n", HandBackTrustRule)
-	p("must answer, written onto the open issue as its `decision_needed:` field. The judgement can only\n")
-	p("ever hand an issue back.\n\n")
+	p("back to a person before any lane opens: `%s` writes your reason onto the open issue as its\n", HandBackUserVisible)
+	p("`handed_back:` field, what a person must look at, and `%s` flags it as needing a decision\n", HandBackTrustRule)
+	p("record, with your reason as the question that record must answer, written onto the open issue as\n")
+	p("its `decision_needed:` field. Neither mints an intent or an issue. The judgement can only ever\n")
+	p("hand an issue back.\n\n")
 	p("## The issue\n\n")
 	p("- id: %s\n", iss.ID)
 	p("- record: %s\n", path)

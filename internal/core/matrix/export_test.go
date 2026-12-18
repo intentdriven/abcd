@@ -271,9 +271,14 @@ func TestATrialRoundTripsThroughBothFixtures(t *testing.T) {
 // unchanged through both.
 func TestEveryTrialFieldHasADestinationInBothMappings(t *testing.T) {
 	full := fullTrial()
-	v := reflect.ValueOf(full)
+	// The two kinds of check exclude each other, so one trial sets each.
+	declared := fullTrial()
+	declared.HiddenTests, declared.ScoredBy = "", ScoredByDeclaredCheck
+	declared.Score.Detail = declaredScoreDetail
+	declared.Compliance.Checks[0] = ComplianceCheck{Rule: RuleTestsKept, State: StateFlagged, Detail: "edited 1 file", Files: []string{"a_test.go"}}
+	v, dv := reflect.ValueOf(full), reflect.ValueOf(declared)
 	for i := range v.NumField() {
-		if v.Field(i).IsZero() {
+		if v.Field(i).IsZero() && dv.Field(i).IsZero() {
 			t.Errorf("fullTrial leaves %s unset; set it so the mappings are held to it", v.Type().Field(i).Name)
 		}
 	}
@@ -286,7 +291,7 @@ func TestEveryTrialFieldHasADestinationInBothMappings(t *testing.T) {
 		Asked: "runner:opencode", Reason: runner.ReasonRefused, Detail: "refused", Ran: "none"}}
 	sparse := TrialRecord{SchemaVersion: TrialSchema, Run: "mx-261023012949-ab12", Key: TrialKey{"doc-page", "host-big", 1},
 		Kind: KindWriting, FrozenCommit: strings.Repeat("c", 40), Source: SourceHost, Runner: "host", Status: StatusNotStarted}
-	for name, tr := range map[string]TrialRecord{"full": full, "credits": credits, "not started": sparse} {
+	for name, tr := range map[string]TrialRecord{"full": full, "declared check": declared, "credits": credits, "not started": sparse} {
 		if err := tr.validate(); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

@@ -1,0 +1,133 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "023e2652ca3f68e27703f04a16f103214ce2aabc"
+    }
+  },
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  },
+  "timeVerified": "2026-12-17T03:32:06Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-fable-5-2+claude-sonnet-5-5",
+  "tier": "full",
+  "manifestHash": "sha256:dbf8298d9a95ce0e2ed7839af1623380051baa1cf1c488a001a8f061f523cd14",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.19.1"
+  },
+  "carriedFrom": "e1d348dd7d5e0cb86d6b2140b320d9b420beb5c1",
+  "fixCommits": [
+    "88788bdbaefda6567821eee9b97d6b935c03a01e",
+    "0521c8ab472f5195d3f3c6c122b530c39af4f708",
+    "39c1d9f350e0d676ebd3e243bc03efd3050a2469",
+    "237749282fa206cf3e1ebf0f8df49ec95e7dca83",
+    "7aacbeb1ad5501ddc0e561984160ad3bcf1d92cf",
+    "e1dea742ce77a20bf428ef39aea90f86a1ff0e26",
+    "130ef61e6cc3c8c633f549b8f9e9033642dab674",
+    "b7b4712e9a5d2d937233c27150dfd874f3c8b22a",
+    "08dd22eba15ecc9cb21ca72c749fb3cd8ce4a355",
+    "023e2652ca3f68e27703f04a16f103214ce2aabc"
+  ],
+  "categories": {
+    "false-claim": 4,
+    "undocumented-surface": 3,
+    "wording": 3
+  },
+  "failing": [
+    {
+      "id": "D1-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/launch.md:393",
+      "summary": "Step 8 said the board names every release whose retrospective is owed; it names the newest three, counts the rest and reads at most the 40 newest release tags (internal/surface/cli/board_retrospectives.go:19, internal/core/reflect/owed.go:16).",
+      "disposition": "fixed",
+      "note": "fixed on the release branch before the roll in 88788bdbae"
+    },
+    {
+      "id": "D2-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "agents/principle-distiller.md:68",
+      "summary": "The prompt_version field note named an old version that contradicts the frontmatter and the example changed in this cycle.",
+      "disposition": "fixed",
+      "note": "fixed in 0521c8ab47: the note points at the frontmatter, with a patch bump and its agents changelog entry"
+    },
+    {
+      "id": "D2-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "agents/lifeboat-reviewer.md:70",
+      "summary": "The prompt_version field note named an old version that contradicts the frontmatter and the example changed in this cycle.",
+      "disposition": "fixed",
+      "note": "fixed in 0521c8ab47"
+    },
+    {
+      "id": "D2-003",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "agents/press-release-composer.md:59",
+      "summary": "The prompt_version field note named an old version that contradicts the frontmatter and the example changed in this cycle.",
+      "disposition": "fixed",
+      "note": "fixed in 0521c8ab47"
+    },
+    {
+      "id": "D2-004",
+      "category": "wording",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:122-125",
+      "summary": "The agents held exit-2 list named a short --poll without its --watch condition and omitted one refusal.",
+      "disposition": "fixed",
+      "note": "fixed in the Go help string and the reference regenerated, 39c1d9f350"
+    },
+    {
+      "id": "D2-005",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:3140-3149",
+      "summary": "The guard hook's list of shapes refused unattended omitted two the code refuses.",
+      "disposition": "fixed",
+      "note": "fixed in the Go help string and the reference regenerated, 39c1d9f350"
+    },
+    {
+      "id": "D2-006",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:4230",
+      "summary": "The implement load --narrow-sequence help did not say a token is 16 to 64 lower-case hex, which the verb enforces.",
+      "disposition": "fixed",
+      "note": "fixed in the Go help string and the reference regenerated, 39c1d9f350"
+    },
+    {
+      "id": "D2-007",
+      "category": "wording",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:8886-8889",
+      "summary": "The update hold read as unconditional and omitted the way-back exemption for a named release.",
+      "disposition": "fixed",
+      "note": "fixed in the Go help string and the reference regenerated, 39c1d9f350"
+    },
+    {
+      "id": "D1b-001",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/ahoy.md:1881-1883",
+      "summary": "The opencode per-run configuration sentence omitted that a folder the person's own opencode rules deny refuses the run (internal/core/runner/opencode_grant.go:163-166,179-188).",
+      "disposition": "fixed",
+      "note": "fixed in 130ef61e6c"
+    },
+    {
+      "id": "D1b-002",
+      "category": "wording",
+      "severity": "minor",
+      "where": "commands/drain.md:357-360",
+      "summary": "The hooks take-in sentence did not say a change caught just before the boundary's own git still ends the drive (internal/core/implement/loop/terminal.go:2403-2410).",
+      "disposition": "fixed",
+      "note": "fixed in 130ef61e6c"
+    }
+  ],
+  "_reviewProvenance": "Host-run docs-currency-reviewer, full tier for an additive release, over an exact export of main e1d348dd7d with the binary built from it, scoped to the user-facing lines changed since v0.19.0 (dcn-2612170147127125): commands/, agents/, docs/ and the generated CLI reference, 33 files in two Fable 5.2 groups, plus a third Fable 5.2 pass over the six claims the first group left untraced. It raised 10 minor findings, each re-verified against the code; all 10 are fixed on the release branch before the roll, and a Fable 5.2 and Sonnet 5.5 delta pair read the fixes.",
+  "writtenBy": "abcd launch receipts write"
+}

@@ -1,0 +1,14 @@
+
+  abcd experiment  dev
+  ├─ Build      Intents
+  ├─ Pick       …
+  ├─ Reviewer   ·
+  ├─ Builders   ·
+  ├─ Tries      ·
+  ├─ Time       ·
+  └─ Start      ·
+
+  Which intents to build?
+  › Manual   select the ones to build
+
+  ESC back   ↑↓ choose   ENTER select

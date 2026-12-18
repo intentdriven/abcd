@@ -59,8 +59,9 @@ package runner
 //
 // The route records the configuration's SHA-256 and opencode's version, asked
 // with --version under the same seal before the run. The key stays in
-// opencode's own configuration or environment and abcd never reads it, so the
-// generation readback is not made on this path and the served provider, the
+// opencode's own configuration or environment and abcd never reads it, save
+// the one it hands a model-matrix cell itself (cellkey.go); the generation
+// readback is made on this path in neither case and the served provider, the
 // attempts and the provider's own counts stay not reported. Nothing on this
 // path shows the pin reached OpenRouter either, so the record carries the pin
 // and lists it as not verified: configured, not verified on the wire.
@@ -78,6 +79,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -147,11 +149,13 @@ func localBlock(model, base string) (map[string]any, error) {
 }
 
 // sealedConfig is the run's sealed configuration before its grant: the
-// OpenRouter pin's provider block, the local pin's, or none for a run with no
-// pin.
-func (o *OpenCodeCLI) sealedConfig() (openCodeConfig, error) {
+// provider block of the key a cell is handed, with its pin (handedKey.block),
+// the OpenRouter pin's, the local pin's, or none for a run with neither.
+func (o *OpenCodeCLI) sealedConfig(level string) (openCodeConfig, error) {
 	c := openCodeConfig{Schema: openCodeConfigSchema, Experimental: openCodeExperimental{ContinueLoopOnDeny: true}}
 	switch {
+	case o.key != nil:
+		c.Provider = o.key.block(o.model, o.pin)
 	case o.localPin != nil:
 		p, err := localBlock(o.model, o.localBase)
 		if err != nil {
@@ -160,6 +164,10 @@ func (o *OpenCodeCLI) sealedConfig() (openCodeConfig, error) {
 		c.Provider = p
 	case o.pin != nil:
 		c.Provider = pinnedBlock(o.model, *o.pin)
+	}
+	var err error
+	if c.Provider, err = o.withThinking(c.Provider, level); err != nil {
+		return openCodeConfig{}, fmt.Errorf("runner: %w", err)
 	}
 	return c, nil
 }
@@ -271,10 +279,30 @@ var personsConfigVars = []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPEN
 	"NEON_AI_GATEWAY_BASE_URL", "OPENCODE_REPO_CLONE_GITHUB_BASE_URL"}
 
 // PersonsConfigVarsForTest is a copy of the variables an opencode launch refuses
-// (personsConfigVars), for a caller that must start one with none of them set:
+// (personsConfigVars), and the ones a cell's launch does when they move the
+// person's settings (settingsMoves), for a caller that must start one with none of them set:
 // a test whose fake opencode stands for the person's.
 func PersonsConfigVarsForTest() []string {
-	return append([]string(nil), personsConfigVars...)
+	names := append([]string(nil), personsConfigVars...)
+	for _, harness := range runnerNames {
+		for _, m := range settingsMoves[harness] {
+			names = append(names, m.name)
+		}
+	}
+	return names
+}
+
+// ClaudeManagedSettingsForTest has abcd read the settings an organisation gives
+// claude on this machine from dir, its device profile's from a folder of it, so
+// no test that starts a keyed claude cell depends on the ones of whoever runs it.
+// It returns the way back.
+func ClaudeManagedSettingsForTest(dir string) (restore func()) {
+	was, prefs := claudeManagedDir, claudeManagedPrefs
+	claudeManagedDir, claudeManagedPrefs = dir, ""
+	if prefs != "" {
+		claudeManagedPrefs = filepath.Join(dir, "Managed Preferences")
+	}
+	return func() { claudeManagedDir, claudeManagedPrefs = was, prefs }
 }
 
 // personsOpenCodeConfig refuses every opencode launch, pinned or not, while

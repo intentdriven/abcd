@@ -301,17 +301,48 @@ func newGuardHookCommand() *cobra.Command {
 			"text the host cannot read with certainty is refused with the host's deny\n" +
 			"(host-held-shape), since the host would stop to ask a person about it\n" +
 			"and nobody is there to answer: a sh -c or bash -c string it cannot read\n" +
-			"whole, an assignment to IFS, a delete of a path built from a variable or\n" +
-			"beside a substitution, and a here-document, printf or echo whose text\n" +
-			"holds a substitution, $${ or a backtick and that writes a file or feeds an\n" +
-			"interpreter, a double-quoted $$ followed by a brace, and a here-document\n" +
-			"in a substitution whose delimiter line goes on to a close paren. Only a\n" +
-			"quoted delimiter makes a here-document's body data; an unquoted one's\n" +
-			"body expands and is read too. A command the reading cannot finish is\n" +
+			"whole, an eval of a string holding one of these shapes, an assignment to\n" +
+			"IFS, a delete (rm, rmdir, unlink, shred or find -delete) of a path built\n" +
+			"from a variable or beside a substitution, a here-document, printf or echo\n" +
+			"whose text holds a substitution, $${ or a backtick and that writes a file\n" +
+			"or feeds an interpreter, a here-document holding a backslash that feeds an\n" +
+			"interpreter, whatever its delimiter, a double-quoted $$ followed by a\n" +
+			"brace, and a here-document in a substitution whose delimiter line goes on\n" +
+			"to a close paren. Only a quoted delimiter makes a here-document's body\n" +
+			"data; an unquoted one's body expands and is read too. A command the reading cannot finish is\n" +
 			"refused as unreadable: strings or substitutions nested more than two\n" +
 			"levels deep, text longer than 64 KiB (not read at all), text that spends\n" +
-			"the reading's work budget, or a reading that fails. A reading the hook\n" +
-			"gives up on after its 2 s deadline is refused with a reason of its own:\n" +
+			"the reading's work budget, text shells do not all read alike, or a\n" +
+			"reading that fails. Arithmetic, and a subshell opened with two\n" +
+			"parentheses, is read as an allowlist, in an unquoted here-document's\n" +
+			"body too: an apostrophe, a backslash, or a double-quoted span holding\n" +
+			"anything but word characters, spaces, parameters and substitutions is\n" +
+			"refused, and a subscript (in a brace expansion, after a bare parameter,\n" +
+			"opening an assignment word or an array assignment's key) and an offset\n" +
+			"or length in a brace expansion are read the same way, except that a\n" +
+			"quoted key holding only word characters, spaces and inert punctuation\n" +
+			"reads on, and a nested brace expansion holding a quote, a backtick, a\n" +
+			"substitution or a backslash before anything else is refused there, and\n" +
+			"in arithmetic the same but for the substitution; in double quotes a double\n" +
+			"quote in a bare parameter's subscript is refused. So are an apostrophe inside a\n" +
+			"brace expansion within double quotes or arithmetic;\n" +
+			"square-bracket arithmetic, the process id before a paren (in double\n" +
+			"quotes, before a square bracket too), and a line continuation straight\n" +
+			"after a dollar sign, a paren or a dollar and a paren, where the shell\n" +
+			"reads them, at every depth, never in single quotes or behind a\n" +
+			"backslash; and a closing brace in the middle of a command inside a\n" +
+			"brace group. Text between backticks is read one level down with the\n" +
+			"backslash taken off before a dollar sign, a backtick or a backslash,\n" +
+			"and before a double quote when the backticks open directly in a\n" +
+			"double-quoted string; in a brace expansion within double quotes, in a\n" +
+			"double-quoted string inside one, and in a double-quoted span in\n" +
+			"arithmetic, a subscript or an offset, where the shells part on that\n" +
+			"last, an escaped double\n" +
+			"quote is refused. The\n" +
+			"reading refuses the forms named here; it is no proof against every\n" +
+			"line written to fool it, since the guard is a mistake filter, not a\n" +
+			"boundary. A reading the hook gives up on after its 2 s deadline is\n" +
+			"refused with a reason of its own:\n" +
 			"the guard could not finish reading the command in time; send it again,\n" +
 			"or split it into plain commands. In both cases an attended call keeps\n" +
 			"the registry's verdict alone. The reason names the plain form: write the file with the\n" +
@@ -713,20 +744,24 @@ var hostHeldDeadline = 2 * time.Second
 func readHostHeld(candidate string) (guard.Decision, bool) {
 	// The seams are read once, here, before the reading starts, so a
 	// goroutine left reading never reads them again.
-	read, deadline, timer := hostHeldRead, hostHeldDeadline, hostHeldTimer
+	read, deadline, timer, sent := hostHeldRead, hostHeldDeadline, hostHeldTimer, hostHeldSent
 	type reading struct {
 		held guard.Decision
 		ok   bool
 	}
+	// The answer a reading that panics leaves is built here, before the
+	// goroutine starts, so the goroutine runs nothing before its deferred
+	// recover but the reading itself.
+	unreadable := reading{guard.HostHeldUnreadable(), true}
 	done := make(chan reading, 1)
 	go func() {
+		r := unreadable
 		defer func() {
-			if recover() != nil {
-				done <- reading{guard.HostHeldUnreadable(), true}
-			}
+			_ = recover()
+			done <- r
+			sent()
 		}()
-		held, ok := read(candidate)
-		done <- reading{held, ok}
+		r.held, r.ok = read(candidate)
 	}()
 	select {
 	case r := <-done:
@@ -743,8 +778,12 @@ func readHostHeld(candidate string) (guard.Decision, bool) {
 }
 
 // hostHeldTimer is the channel the deadline fires on; a test replaces it to
-// fire only once the reading has returned.
+// fire only once the reading has returned, or at once.
 var hostHeldTimer = time.After
+
+// hostHeldSent runs once the reading's answer is in the hook's channel; a
+// test replaces it to learn that without a clock.
+var hostHeldSent = func() {}
 
 // unattendedHeld is the held-shape refusal for a shell call nobody attends,
 // so a host confirmation would wait on nobody (dcn-2612140750067858), and

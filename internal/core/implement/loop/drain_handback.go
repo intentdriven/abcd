@@ -5,10 +5,11 @@ package loop
 // The tombstone itself is claim's: the release of a handed-back issue's
 // reservation names the hand-back's kind and the blob id of the issue's record
 // on origin's default branch (releaseReservation), and a drain's reservation
-// backs off it while that record is unchanged. What is here is the promotion
-// a move planned from origin may not make: `capture promote` edits this
-// checkout's record, so a checkout that does not hold the record as origin
-// does promotes nothing, and the hand-back is published alone. That a lane of
+// backs off it while that record is unchanged. What is here is the write a
+// move planned from origin may not make: the handed_back: line and the
+// decision_needed: marker edit this checkout's record, so a checkout that does
+// not hold the record as origin does writes neither, and the hand-back is
+// published alone. That a lane of
 // any issue run publishes its hand-back, that a move passes a standing one
 // over from its view before any push, and how a checkout is judged to hold a
 // record as origin does, are dcn-2610161412284018.

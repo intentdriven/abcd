@@ -120,7 +120,7 @@ var sentences = map[string]string{
 	"abcd decide": "Record a decision, list them bare, or mint an ADR with --adr: " +
 		"Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.",
 	"abcd decide accept": "Accept a proposed ADR, stamping who accepted it and when: " +
-		"Writes its status and the stamp; refuses a record that is not proposed or no author name.",
+		"Writes its status and the stamp; refuses a record that is not proposed.",
 
 	"abcd disembark": "Pack a repository into a lifeboat, probing and planning first: " +
 		"Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb.",
@@ -155,7 +155,7 @@ var sentences = map[string]string{
 		"Writes the receipt in the local tier; refuses a verdict naming no judge.",
 
 	"abcd drain": "Fix the issues needing no decision, one lane at a time, and hand the rest back: " +
-		"Writes its state and user-visible drafts; refuses without the rule's record.",
+		"Writes its state and a hand-back line; refuses without the rule's record.",
 
 	"abcd embark": "Unpack a verified lifeboat into a target repository, probing first: " +
 		"Writes only its record families and marker block; refuses the whole write on any conflict.",
@@ -351,6 +351,11 @@ var sentences = map[string]string{
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
 		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
+	"abcd experiment": "Refuse whoever cannot start a model comparison, or read one back with report: " +
+		"Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+	"abcd experiment report": "Print what a recorded model run found, the latest when none is named: " +
+		"Writes nothing; refuses a run this repository's labs do not hold.",
+
 	"abcd lab": "Count this repository's labs by what moves each on, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
 	"abcd lab harvest": "Assemble a lab's harvest with its capture candidates: " +
@@ -379,7 +384,7 @@ var sentences = map[string]string{
 		"Writes the sweep artefact, and a finding and halt on an unapplied correction; refuses an unknown lab.",
 
 	"abcd launch": "Preview the release cut, the launch bundle, its secret scan and the gates: " +
-		"Writes only its pre-flight report, to the local tier; refuses without --dry-run.",
+		"Writes its pre-flight report and timing to the local tier; refuses without --dry-run.",
 	"abcd launch archive": "Render the release's plugin archive: " +
 		"Writes the archive into --out; refuses a dirty tree without --verify, and exits 1 when --verify finds it unpinned.",
 	"abcd launch pin": "Move the marketplace entry to a published release archive: " +

@@ -647,10 +647,10 @@ func TestHeldUnderCountsTheWorktreesBeneathADirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if held, spent := rep.HeldUnder(lane); held != 2 || spent != 1 {
+	if held, spent, _ := rep.HeldUnder(lane); held != 2 || spent != 1 {
 		t.Errorf("HeldUnder(lane) = %d held, %d spent; want 2 and 1", held, spent)
 	}
-	if held, spent := rep.HeldUnder(filepath.Join(f.home, "elsewhere")); held != 0 || spent != 0 {
+	if held, spent, _ := rep.HeldUnder(filepath.Join(f.home, "elsewhere")); held != 0 || spent != 0 {
 		t.Errorf("HeldUnder(an empty directory) = %d, %d; want 0, 0", held, spent)
 	}
 }

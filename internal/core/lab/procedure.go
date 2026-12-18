@@ -50,6 +50,27 @@ func OpenProcedure(repoRoot, id string) (*Procedure, error) {
 	if err != nil {
 		return nil, err
 	}
+	return admitted(l)
+}
+
+// OpenProcedureAs is OpenProcedure for driver, "" for a person working by
+// hand. Every verb that records or runs something in a lab enters through it,
+// and it refuses a lab that is another's to drive (Entry.drivenBy);
+// OpenProcedure is for one that reads, or that is already in.
+func OpenProcedureAs(repoRoot, id, driver string) (*Procedure, error) {
+	l, err := open(repoRoot, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.entry.drivenBy(driver); err != nil {
+		l.close()
+		return nil, err
+	}
+	return admitted(l)
+}
+
+// admitted is the lab l opened for a procedure, closed where it is refused.
+func admitted(l *lab) (*Procedure, error) {
 	p := &Procedure{l: l}
 	if err := p.admit(); err != nil {
 		l.close()
@@ -59,7 +80,7 @@ func OpenProcedure(repoRoot, id string) (*Procedure, error) {
 	var pf Preflighted
 	if err != nil || json.Unmarshal(data, &pf) != nil || !pf.Passed {
 		l.close()
-		return nil, fmt.Errorf("%w: the lab %s has no passing preflight; run `abcd lab preflight %s` first", ErrRefused, id, id)
+		return nil, fmt.Errorf("%w: the lab %s has no passing preflight; run `abcd lab preflight %s` first", ErrRefused, l.entry.ID, l.entry.ID)
 	}
 	return p, nil
 }
@@ -222,23 +243,56 @@ func (p *Procedure) ListState(rel string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := p.l.root.Open(full)
+	return p.l.listState(full)
+}
+
+// listState is ListState's listing of full, a path in the lab home.
+func (l *lab) listState(full string) ([]string, error) {
+	f, err := l.root.Open(full)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("%s is not written: %w", p.l.display(full), os.ErrNotExist)
+		return nil, fmt.Errorf("%s is not written: %w", l.display(full), os.ErrNotExist)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("cannot read %s: %v", p.l.display(full), redact(err, p.l.store.home))
+		return nil, fmt.Errorf("cannot read %s: %v", l.display(full), redact(err, l.store.home))
 	}
 	defer f.Close()
 	names, err := f.Readdirnames(maxStateEntries + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("cannot list %s: %v", p.l.display(full), redact(err, p.l.store.home))
+		return nil, fmt.Errorf("cannot list %s: %v", l.display(full), redact(err, l.store.home))
 	}
 	if len(names) > maxStateEntries {
-		return nil, fmt.Errorf("%w: %s holds more than the %d entries a procedure lists", ErrRefused, p.l.display(full), maxStateEntries)
+		return nil, fmt.Errorf("%w: %s holds more than the %d entries a procedure lists", ErrRefused, l.display(full), maxStateEntries)
 	}
 	sort.Strings(names)
 	return names, nil
+}
+
+// RecordFolders lists the folders at the top of lab id's procedure records that
+// hold the file name, sorted: none where no procedure wrote there. It only looks,
+// so it answers for a lab a gate holds halted, whose records no procedure opens.
+func RecordFolders(repoRoot, id, name string) ([]string, error) {
+	if _, err := stateRel(name); err != nil {
+		return nil, err
+	}
+	l, err := open(repoRoot, id)
+	if err != nil {
+		return nil, err
+	}
+	defer l.close()
+	names, err := l.listState(procedureDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, n := range names {
+		if fi, err := l.root.Lstat(procedureDir + "/" + n + "/" + name); err == nil && fi.Mode().IsRegular() {
+			out = append(out, n)
+		}
+	}
+	return out, nil
 }
 
 // maxStateEntries bounds the entries ListState lists of one folder.

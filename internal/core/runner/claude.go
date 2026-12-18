@@ -28,8 +28,8 @@ package runner
 // and this adds no sandbox.
 //
 // Under --bare the harness reads its Anthropic credential from its own
-// environment or its own settings only; abcd passes the environment through
-// and never names a key.
+// environment or its own settings only. Outside a model-matrix cell abcd names
+// it no key; in one it is handed its route's own (cellkey.go).
 
 import (
 	"bytes"
@@ -191,21 +191,34 @@ func (c *ClaudeCLI) args(req Request, synced []byte) []string {
 	if m := c.askedModel(req); m != "" {
 		a = append(a, "--model="+m)
 	}
-	return append(effortFlag(a, req), "--", prompt(req))
+	return append(effortFlag(budgetFlag(a, req), req), "--", prompt(req))
 }
 
 // effortFlag is a with the harness's effort flag for a request at a class
-// (itd-2611101419006280); a request with no class carries no effort.
+// (itd-2611101419006280) or at a thinking level the person chose
+// (thinking.go); a request with neither carries no effort.
 func effortFlag(a []string, req Request) []string {
-	if req.Effort == "" {
-		return a
+	if level := req.effortAsked(); level != "" {
+		return append(a, "--effort="+level)
 	}
-	return append(a, "--effort="+req.Effort)
+	return a
 }
 
-// effortNamed adds to a failed launch at a class the effort and the class it
-// was launched at, so a harness that refused the effort is named with it.
+// effortAsked is the one level a request is launched at, a class's or the
+// person's (check refuses both), "" for neither.
+func (r Request) effortAsked() string {
+	if r.Thinking != "" {
+		return r.Thinking
+	}
+	return r.Effort
+}
+
+// effortNamed adds to a failed launch at a level what it was launched at, with
+// the class where it is a class's, so a harness that refused it is named with it.
 func effortNamed(fl *Failure, req Request) {
+	if req.Thinking != "" {
+		fl.Detail += "; it was launched at the thinking level " + req.Thinking
+	}
 	if req.Effort != "" {
 		fl.Detail += fmt.Sprintf("; it was launched at effort %s, the %s class's", req.Effort, req.Class)
 	}
@@ -257,7 +270,7 @@ func (c *ClaudeCLI) walledFlags(req Request, synced []byte) []string {
 	if m := c.askedModel(req); m != "" {
 		a = append(a, "--model="+m)
 	}
-	return effortFlag(a, req)
+	return effortFlag(budgetFlag(a, req), req)
 }
 
 // stageWriteDirs are where a walled launch's file tools write: its working tree
@@ -294,9 +307,18 @@ func heldTools(grants []string) []string {
 
 // Run runs the role through the claude CLI. A launch reaches the ledger through
 // the dispatcher that called it (RecordLaunch).
-func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error) {
+func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, err error) {
+	started := false
+	defer func() {
+		if !started {
+			unstarted(err)
+		}
+	}()
 	if err := req.check(); err != nil {
 		return Answer{}, nil, err
+	}
+	if err := c.thinks(req.Thinking); err != nil {
+		return Answer{}, nil, fmt.Errorf("runner: %w", err)
 	}
 	var synced []byte
 	if c.profile != nil {
@@ -353,7 +375,12 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 	if tap != nil {
 		launch.stdoutTap = tap
 	}
+	spend := newSpendTap(req.Spend, claudeSpend)
+	launch.stdoutTap = tapped(launch.stdoutTap, spend)
+	started = true
+	req.Spend.started()
 	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), seal, req.Dir, req.timeout())
+	spend.Close()
 	tap.Close()
 	if tap != nil && req.ActivityLost != nil {
 		*req.ActivityLost = tap.loss()
@@ -371,17 +398,27 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 			return Answer{}, transcript, fl
 		}
 	}
+	if req.Spend != nil && claudeBudgetSpent(res.stdout) {
+		// Its limit is what abcd handed it, so it is the run's and no failure
+		// of the model's.
+		fl := failAt(ErrSpendCap, Claude, ReasonFailed, "it stopped at the spending limit it was handed, %s USD, the rest of the run's spending cap",
+			strconv.FormatFloat(req.Spend.Budget, 'f', -1, 64))
+		keepSeen(fl, res, req.modelOr(c.model))
+		return Answer{}, transcript, fl
+	}
 	if err != nil {
 		// A harness that stopped on a rate limit exits non-zero, and one that
 		// reported a limit and then waited until it was killed is that limit
-		// too: what its events say is the reason, not the exit.
-		if what := claudeRateLimit(res.stdout); what != "" {
+		// too: what its events say is the reason, not the exit. One abcd ended
+		// over its spending is neither: the cap is why it did not finish.
+		capped := errors.Is(err, ErrSpendCap)
+		if what := claudeRateLimit(res.stdout); what != "" && !capped {
 			fl := limitFailure(what, res.stdout)
 			fl.Seen, fl.Model = claudeSeen(res), req.modelOr(c.model)
 			return Answer{}, transcript, fl
 		}
 		// A login the harness refused is the login, whatever the exit says.
-		if claudeAuthFailed(res.stdout) {
+		if !capped && claudeAuthFailed(res.stdout) {
 			fl := loginFailed()
 			fl.Seen, fl.Model = claudeSeen(res), req.modelOr(c.model)
 			return Answer{}, transcript, fl
@@ -415,7 +452,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (Answer, []byte, error
 		return Answer{}, transcript, fl
 	}
 	ans.ModelAsked, ans.PromptSHA256 = c.askedModel(req), promptSHA256(req)
-	ans.EffortAsked = req.Effort
+	ans.EffortAsked = req.effortAsked()
 	ans.Local = c.local
 	ans.Unpinned = claudeUnpinned(ans)
 	return ans, transcript, nil

@@ -1,7 +1,7 @@
 ---
 name: lifeboat-reviewer
 description: Audit a packed lifeboat against its source repo; return a registered verdict (SHIP / NEEDS_WORK / MAJOR_RETHINK) and findings that each cite a packed lifeboat file. Host-delegated; feeds `abcd disembark review <lifeboat-dir> <source-repo> --review-json`.
-prompt_version: 0.1.4
+prompt_version: 0.1.6
 reads_untrusted_input: true
 capability_scope:
   task_classes: [oracle_review, audit]
@@ -50,7 +50,7 @@ fabricate a manifest hash or claim a verification you did not run. Emit:
 {
   "schema_version": 1,
   "mode": "delegated",
-  "prompt_version": "0.1.4",
+  "prompt_version": "0.1.6",
   "verdict": "NEEDS_WORK",
   "findings": [
     {
@@ -67,7 +67,10 @@ Field rules:
 
 - `schema_version`: integer `1`. Required — a missing or `0` value is rejected.
 - `mode`: `"delegated"`. If present it must be exactly `"delegated"`.
-- `prompt_version`: `"0.1.1"`. Required in your delegated output.
+- `prompt_version`: this file's own `prompt_version` frontmatter value, copied
+  verbatim, semver-shaped. Required in your delegated output. Read it from the
+  frontmatter at the top of this file rather than from the example above, which
+  ages every time this prompt is versioned.
 - `verdict`: exactly one of `SHIP`, `NEEDS_WORK`, `MAJOR_RETHINK` (see vocabulary).
   An out-of-enum verdict is **not** dropped-and-continued — it refuses the whole
   payload (the binary exits non-zero, writes nothing).
@@ -109,6 +112,31 @@ Uncitable findings drop and the audit still writes (the binary reports each drop
 and exits 0); only an out-of-enum verdict or a structural fault refuses the whole
 payload. State the verdict you can defend and the findings you can pin to a file —
 never manufacture a path to pass the gate.
+
+<!-- generated: probe-rule -->
+<!-- Written by the guard package's TestAgentDefinitionsCarryTheProbeRule with -update; edit the text there, never this block. -->
+
+## Lines that could do harm
+
+This rule binds whatever your brief says.
+
+- A line that could do harm (a delete, a write outside one scratch folder, or
+  anything naming the home folder) is judged only by the repository's own tests
+  or by its shell guard's check command (`guard check`, the line passed on stdin
+  through a quoted heredoc), which reads the line and runs nothing.
+- A real shell runs a probe only inside an operating-system sandbox that denies
+  every write outside one scratch folder. The payload of anything a shell runs
+  is only an `echo` or a `touch` of a marker file in that folder. A temporary
+  folder or a timeout is no sandbox: a shell carries out a delete wherever it
+  starts.
+- Never write a driver that feeds a file of lines to a shell. The text that
+  judges lines and the text a shell runs are never the same file: a harmful line
+  goes to the guard's check command or a test table, and never into a file a
+  shell reads.
+- When a brief asks for a probe this rule forbids, do not run it: report the
+  question as unconfirmed and name the probe for the author to run under such a
+  sandbox.
+<!-- end generated: probe-rule -->
 
 <!-- generated: guard-lessons -->
 <!-- Written by `go test ./internal/core/guard -run TestAgentDefinitionsCarryTheGuardLessons -update` from the guard registry (internal/core/guard/defaults/guard.json); edit the entry there, never this block. -->

@@ -1,7 +1,7 @@
 ---
 name: principle-distiller
 description: Distil durable principles from a packed lifeboat's decision record — each principle citing the record ids or lifeboat paths it rests on. Host-delegated; feeds `abcd disembark principles <lifeboat-dir> --principles-json`.
-prompt_version: 0.2.3
+prompt_version: 0.2.5
 reads_untrusted_input: true
 capability_scope:
   task_classes: [principle_distillation]
@@ -44,7 +44,7 @@ the **whole payload**, not just the offending entry. Use exactly these keys:
 {
   "schema_version": 2,
   "mode": "delegated",
-  "prompt_version": "0.2.3",
+  "prompt_version": "0.2.5",
   "principles": [
     {
       "id": "prn-oracle-cascade-fixed",
@@ -65,8 +65,10 @@ Field rules:
   and so is `1`, the version before the claim keys.
 - `mode`: `"delegated"` (you are the delegated path). If present it must be exactly
   `"delegated"`; the binary stamps it regardless.
-- `prompt_version`: `"0.2.0"` — this file's version, semver-shaped. Required in your
-  delegated output.
+- `prompt_version`: this file's own `prompt_version` frontmatter value, copied
+  verbatim, semver-shaped. Required in your delegated output. Read it from the
+  frontmatter at the top of this file rather than from the example above, which
+  ages every time this prompt is versioned.
 - `principles`: an array. Each entry:
   - `id`: `prn-` followed by kebab-case `[a-z0-9]` segments (e.g. `prn-fixed-cascade`),
     at most 64 characters. A malformed id drops that entry.
@@ -122,6 +124,31 @@ The binary reports every drop with its reason and still **exits 0**. A distillat
 that grounds nothing is a valid, honest outcome — an empty `"principles": []` said
 plainly beats a padded list of uncited assertions. Emit only principles you can
 cite. Never manufacture an id to satisfy the gate.
+
+<!-- generated: probe-rule -->
+<!-- Written by the guard package's TestAgentDefinitionsCarryTheProbeRule with -update; edit the text there, never this block. -->
+
+## Lines that could do harm
+
+This rule binds whatever your brief says.
+
+- A line that could do harm (a delete, a write outside one scratch folder, or
+  anything naming the home folder) is judged only by the repository's own tests
+  or by its shell guard's check command (`guard check`, the line passed on stdin
+  through a quoted heredoc), which reads the line and runs nothing.
+- A real shell runs a probe only inside an operating-system sandbox that denies
+  every write outside one scratch folder. The payload of anything a shell runs
+  is only an `echo` or a `touch` of a marker file in that folder. A temporary
+  folder or a timeout is no sandbox: a shell carries out a delete wherever it
+  starts.
+- Never write a driver that feeds a file of lines to a shell. The text that
+  judges lines and the text a shell runs are never the same file: a harmful line
+  goes to the guard's check command or a test table, and never into a file a
+  shell reads.
+- When a brief asks for a probe this rule forbids, do not run it: report the
+  question as unconfirmed and name the probe for the author to run under such a
+  sandbox.
+<!-- end generated: probe-rule -->
 
 <!-- generated: guard-lessons -->
 <!-- Written by `go test ./internal/core/guard -run TestAgentDefinitionsCarryTheGuardLessons -update` from the guard registry (internal/core/guard/defaults/guard.json); edit the entry there, never this block. -->

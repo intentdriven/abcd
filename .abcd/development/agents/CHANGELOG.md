@@ -12,6 +12,160 @@ over the brief's earlier `1.0.0`-at-close expectation). The four M6 synthesis
 agents below entered at `0.1.0`, wired to their `abcd disembark` verbs and
 unmeasured; `lifeboat-oracle` has since become `lifeboat-reviewer` at `0.1.1`.
 
+## 2026-12-17 (the probe rule joins the unread-file ending)
+
+### planning-interviewer 0.4.1
+
+PATCH: the definition carries both the `{"unread": "<path>"}` ending (0.4.0) and
+the generated probe-rule block (0.3.6 on the default branch). Output contract
+unchanged. Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.4.1
+
+PATCH: the definition carries both the `{"unread": "<path>"}` ending (0.4.0) and
+the generated probe-rule block (0.3.5 on the default branch). Output contract
+unchanged. Unmeasured, in the `0.x` band.
+
+## 2026-12-17 (the probe rule in every definition that can reach a shell)
+
+For the home-folder delete recorded as iss-2612170710530084. <!-- record-lint: forward-looking -->
+Each entry below makes one change, the same in every definition that can run a
+shell (Bash among its tools, or no tools line, which some hosts read as every
+tool): a generated block, "Lines that could do harm", that binds whatever the
+brief says. A harmful line is judged only by the repository's tests or its
+guard's check command, which runs nothing; a real shell runs a probe only
+inside an operating-system sandbox that denies writes outside one scratch
+folder, with an `echo` or a `touch` of a marker as its only payload; and no
+driver feeds a file of lines to a shell. A reviewer's probe driver ran a
+delete of the home folder from such a file, under a brief whose one sentence
+about payloads it did not follow. The guard package's
+TestAgentDefinitionsCarryTheProbeRule writes the block with `-update` and
+fails for any shell-capable definition without it, a new one included. The
+block is ASCII and names no path, so the scribe carries it under its own
+contract.
+
+### cold-reading-comparative 0.1.8
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-detection 0.1.8
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-entailment 0.1.7
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### cold-reading-widening 0.2.7
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### docs-currency-reviewer 0.3.3
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### graveyard-interpreter 0.1.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### intent-auditor 0.7.4
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### lifeboat-reviewer 0.1.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### planning-interviewer 0.3.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### press-release-composer 0.1.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### principle-distiller 0.2.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### question-drafter 0.3.4
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.3.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### release-changelog-composer 0.5.3
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### ruthless-reviewer 0.3.6
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### scribe 0.2.1
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+### security-reviewer 0.4.5
+
+PATCH: the definition carries the generated probe-rule block. Output contract unchanged.
+Unmeasured, in the `0.x` band.
+
+## 2026-12-17 (the prompt_version field rule names the frontmatter)
+
+Each entry below makes one change: the field rule for `prompt_version` named a
+literal version older than the prompt's own, and now says to copy the
+frontmatter value verbatim, as release-changelog-composer's rule does.
+
+### lifeboat-reviewer 0.1.5
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+### press-release-composer 0.1.5
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+### principle-distiller 0.2.4
+
+PATCH: the `prompt_version` field rule names the frontmatter value, not a stale
+literal. Unmeasured, in the `0.x` band.
+
+## 2026-12-16 (itd-2610161621364075 — a file that cannot be read ends the interview)
+
+### planning-interviewer 0.4.0
+
+MINOR: the receipt gains a third shape, `{"unread": "<path>"}`, for a file the
+role was given and could not read, which ends the interview naming the file; a
+receipt of either earlier shape reads as before. The seed names a copy of the
+planning brief abcd makes for each turn. Until now a role that could not open
+the brief went on without its questions (spc-2610161751056096, step 9).
+Unmeasured, in the `0.x` band.
+
+### reflection-composer 0.4.0
+
+MINOR: in a plain Terminal the receipt takes the same `{"unread": "<path>"}`
+shape, with the same end. Unmeasured, in the `0.x` band.
+
 ## 2026-12-14 (iss-2612011407194598 — the unattended exception, said shorter)
 
 Each entry below makes one change, the same in every definition that carries

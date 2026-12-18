@@ -130,12 +130,12 @@ func TestALanesHandBackIsPublishedWithItsKind(t *testing.T) {
 	}
 }
 
-// TestAPromotionTheCheckoutCannotMakePublishesTheTombstoneAlone: a yes of
+// TestAHandBackTheCheckoutCannotWritePublishesTheTombstoneAlone: a yes of
 // kind user-visible over an issue this checkout does not hold as origin's
-// default branch does, absent here or held here as another record, promotes
-// nothing here; the move goes on, publishes the hand-back on origin, and the
-// route says why nothing was promoted.
-func TestAPromotionTheCheckoutCannotMakePublishesTheTombstoneAlone(t *testing.T) {
+// default branch does, absent here or held here as another record, writes
+// nothing here and mints no draft; the move goes on, publishes the hand-back
+// on origin, and the route says why nothing was written.
+func TestAHandBackTheCheckoutCannotWritePublishesTheTombstoneAlone(t *testing.T) {
 	drafts := func(t *testing.T, root string) int {
 		n, _ := os.ReadDir(filepath.Join(root, ".abcd", "development", "intents", "drafts"))
 		return len(n)
@@ -178,9 +178,9 @@ func TestAPromotionTheCheckoutCannotMakePublishesTheTombstoneAlone(t *testing.T)
 			}
 			next := judge(t, repo, Options{}, first, JudgementYes, HandBackUserVisible, "the page gains a flag users read")
 			r := routeOf(t, next.Routed, issue)
-			if r.Draft != "" || !strings.Contains(r.Wrote, why) || !strings.Contains(r.Wrote, "so it is not promoted here") ||
+			if r.Draft != "" || !strings.Contains(r.Wrote, why) || !strings.Contains(r.Wrote, "so handed_back: is not written here") ||
 				!strings.Contains(r.Wrote, "marking it handed back as user-visible") {
-				t.Fatalf("the route says nothing was promoted here, and why, and that the hand-back is published: %+v", r)
+				t.Fatalf("the route says nothing was written here, and why, and that the hand-back is published: %+v", r)
 			}
 			if kind, blob := tombstoneTrailers(t, bare, issue); kind != HandBackUserVisible || blob != originBlob(t, bare, issue) {
 				t.Fatalf("the tombstone names %q over %q; want user-visible over origin's record", kind, blob)

@@ -77,6 +77,13 @@ hidden from a person's `/abcd:` menu (the product thinker's placement of
   the cut and the tagger use.
 - The **metrics**: intents shipped, audited and not, the verdict and gap
   distributions, and the dates of this tag and the previous one.
+- The **cut timing** (iss-2612170911480630): this release's cut beside the
+  previous release's, read from the cut-timing log `abcd launch` appends to in
+  the main checkout's local tier. Each cut shows its first start, its span to
+  its last timed phase, and each phase's runs, refusals and time. A cut is
+  named by its base tag, so this release's cut is the one measured from the
+  previous tag. A cut the log does not hold is not timed, and an unreadable log
+  is named. Neither stops the seed.
 - The four questions the interview asks.
 
 ## The interview
@@ -101,13 +108,21 @@ The interview sub-verb runs the same interview with no host session
 routed it to in their own machine's configuration, once per turn: each turn's
 brief carries the seed, the asking rules and the answers so far, and the role
 returns the next question as a receipt of the shared question type, or `done`
-with the answers object. abcd checks each question before it is drawn
-(sanitised first, then the structural check and the asking limits), draws it
+with the answers object, or that it could not read a file it was given, which
+ends the interview, exit 1, naming the file and keeping the answers given; a
+name the seed does not give is never repeated, only said to be none of the files
+the role was given. abcd
+checks each question before it is drawn (sanitised first, then the structural check and the asking limits), draws it
 when stdin, stdout and stderr are all terminals, and records each answer, marked
 as answered in the Terminal, in the answers record in the local tier. A question
-that fails the check is the runner's invalid answer: its fallback receipt goes
-into the record and, with no configured host to fall back to, the interview
-stops, exit 1, keeping the answers given. `done` is filed through the write
+or a `done` that fails the check goes back to the role to write again, as many
+times in a row as the repository's redraft bound allows
+([`../05-internals/03-configuration.md`](../05-internals/03-configuration.md));
+at the bound a question is shown as it stands, repaired where abcd can repair
+it, and a `done`, or a question abcd cannot draw, ends the interview, exit 1. A
+receipt of none of the shapes is the runner's invalid answer: its fallback
+receipt goes into the record and, with no configured host to fall back to, the
+interview stops, exit 1, keeping the answers given. `done` is filed through the write
 below, with every floor and refusal unchanged; a thin answer the write refuses
 goes back to the role, at most twice, to ask the section's follow-up. A
 fault of the write that is not one of its refusals exits 1, since the answers

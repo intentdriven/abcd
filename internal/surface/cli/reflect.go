@@ -64,8 +64,9 @@ func newReflectCommand(asJSON *bool) *cobra.Command {
 		Use: "reflect <release-tag>",
 		Long: "Open the retrospective for a cut release: render the seed the interview opens from —\n" +
 			"the intents the tag shipped, which of them carry audit notes, the intents targeted at\n" +
-			"the release that have not shipped, the changelog section and the computed metrics —\n" +
-			"and write nothing. `reflect write` writes the retrospective from the answers.\n\n" +
+			"the release that have not shipped, the changelog section, the computed metrics and the\n" +
+			"release's cut timing beside the previous release's, read from the cut-timing log\n" +
+			"`abcd launch` keeps in the main checkout's local tier — and write nothing. `reflect write` writes the retrospective from the answers.\n\n" +
 			"The release is the only grain: an intent id is refused, because per-intent\n" +
 			"reflection is the intent audit's (`abcd intent audit <itd-N>`).",
 		Args: func(_ *cobra.Command, args []string) error {
@@ -89,6 +90,7 @@ func newReflectCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return reflectRefuse(cmd.OutOrStdout(), *asJSON, err)
 			}
+			scrubSeedTiming(&seed)
 			view := reflectSeedView{Seed: seed}
 			for _, s := range reflect.AskedSections {
 				view.Questions = append(view.Questions, reflectQuestion{Section: s, Heading: s.Heading(), Question: s.Question()})
@@ -134,6 +136,7 @@ func newReflectCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return reflectRefuse(cmd.OutOrStdout(), *asJSON, err)
 			}
+			scrubSeedTiming(&res.Seed)
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprintf(w, "retrospective written — %s\n", res.Path)
 				fmt.Fprintf(w, "  release: %s, %d intent(s)\n", res.Seed.Tag, len(res.Seed.Intents))
@@ -189,6 +192,7 @@ func newReflectInterviewCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return reflectRefuse(cmd.OutOrStdout(), *asJSON, err)
 			}
+			scrubSeedTiming(&seed)
 			if len(seed.Unshipped) > 0 && !proceed {
 				return reflectRefuse(cmd.OutOrStdout(), *asJSON, &reflect.UnshippedError{Tag: tag, Intents: seed.Unshipped})
 			}
@@ -205,7 +209,7 @@ func newReflectInterviewCommand(asJSON *bool) *cobra.Command {
 			w := &interview.Written{
 				Name: interview.Retrospective, Verb: "abcd reflect interview", Role: interview.RoleReflectionComposer,
 				Target: tag, Repo: root, Task: interview.RetrospectiveTask, Done: interview.RetrospectiveDone,
-				Seed: seedJSON, Tools: retrospectiveTools,
+				Seed: seedJSON, SeedFiles: seed.Records(), Tools: retrospectiveTools,
 				CheckDone: func(raw json.RawMessage) error {
 					_, err := reflect.ParseAnswers(raw)
 					return err
@@ -228,6 +232,7 @@ func newReflectInterviewCommand(asJSON *bool) *cobra.Command {
 					if err != nil {
 						return "", &finishError{err}
 					}
+					scrubSeedTiming(&res.Seed)
 					written = &res
 					return "", nil
 				},
@@ -367,10 +372,48 @@ func renderReflectSeed(w io.Writer, v reflectSeedView) {
 	m := s.Metrics
 	fmt.Fprintf(w, "metrics (computed, not asked): %d shipped, %d audited, %d without audit notes; tagged %s\n",
 		m.IntentsShipped, m.Audited, m.Unaudited, orDash(m.TagDate))
+	fmt.Fprintln(w, "cut timing (the phases abcd launch ran, from the local tier):")
+	fmt.Fprintf(w, "  this cut:     %s\n", cutTimingLine(s.CutTiming.This))
+	if s.Metrics.PreviousTag != "" {
+		fmt.Fprintf(w, "  previous cut: %s\n", cutTimingLine(s.CutTiming.Previous))
+	}
+	if s.CutTiming.Unreadable != "" {
+		fmt.Fprintf(w, "  the timing log was not read: %s\n", s.CutTiming.Unreadable)
+	}
 	fmt.Fprintln(w, "\nthe interview asks, one at a time:")
 	for i, q := range v.Questions {
 		fmt.Fprintf(w, "  %d. %s — %s\n", i+1, q.Heading, q.Question)
 	}
+}
+
+// scrubSeedTiming fills the seed's Unreadable from its typed error, before any
+// render reads it: the error names the main checkout's absolute path, which
+// neither the JSON nor the text may carry, so it is path-scrubbed while the
+// *os.PathError still says where the path is (reflectRefuse's rule).
+func scrubSeedTiming(s *reflect.Seed) {
+	if s.CutTiming.Err != nil {
+		s.CutTiming.Unreadable = termsafe.Sanitize(scrubPaths(s.CutTiming.Err))
+	}
+}
+
+// cutTimingLine is one cut's timing on a line: its start, its span, and each
+// phase's runs and time.
+func cutTimingLine(t *reflect.CutTiming) string {
+	if t == nil {
+		return "not timed"
+	}
+	secs := func(n int64) string { return (time.Duration(n) * time.Second).String() }
+	line := fmt.Sprintf("started %s, %s to its last timed phase —", t.Start.UTC().Format("2006-01-02 15:04Z"), secs(t.ElapsedSeconds))
+	for i, p := range t.Phases {
+		if i > 0 {
+			line += " ·"
+		}
+		line += fmt.Sprintf(" %s %d× %s", termsafe.Sanitize(p.Phase), p.Runs, secs(p.Seconds))
+		if p.Refused > 0 {
+			line += fmt.Sprintf(" (%d refused)", p.Refused)
+		}
+	}
+	return line
 }
 
 func orDash(s string) string {

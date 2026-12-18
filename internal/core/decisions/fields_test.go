@@ -157,10 +157,10 @@ func TestRecordWithDropsAStampOutOfShape(t *testing.T) {
 	}
 }
 
-// TestMarkReviewedRefusesARecordChangedSinceItWasShown: the mark is bound to
+// TestReviewRefusesARecordChangedSinceItWasShown: the mark is bound to
 // the line the person was shown; a record whose line changed in between is not
 // marked, and nothing is written.
-func TestMarkReviewedRefusesARecordChangedSinceItWasShown(t *testing.T) {
+func TestReviewRefusesARecordChangedSinceItWasShown(t *testing.T) {
 	root := sharedTierRepo(t)
 	d, err := Record(root, "Keep the reader strict")
 	if err != nil {
@@ -171,14 +171,14 @@ func TestMarkReviewedRefusesARecordChangedSinceItWasShown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MarkReviewed(root, d.ID, d.Date+" — Keep the writer strict", "Ada Example", time.Now()); !errors.Is(err, ErrUnknownDecision) {
-		t.Fatalf("MarkReviewed over another line = %v, want ErrUnknownDecision", err)
+	if _, err := Review(root, d.ID, d.Date+" — Keep the writer strict", VerdictAccepted, time.Now()); !errors.Is(err, ErrUnknownDecision) {
+		t.Fatalf("Review over another line = %v, want ErrUnknownDecision", err)
 	}
 	if after, _ := os.ReadFile(abs); string(after) != string(before) {
 		t.Errorf("a refused mark wrote the record:\n%s", after)
 	}
-	m, err := MarkReviewed(root, d.ID, d.Text, "Ada Example", time.Now())
-	if err != nil || m.ReviewedBy != "Ada Example" {
-		t.Errorf("MarkReviewed over the line shown = %+v, %v", m, err)
+	m, err := Review(root, d.ID, d.Text, VerdictAccepted, time.Now())
+	if err != nil || m.ReviewedBy != "the person" {
+		t.Errorf("Review over the line shown = %+v, %v", m, err)
 	}
 }

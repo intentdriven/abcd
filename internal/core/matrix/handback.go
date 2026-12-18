@@ -34,6 +34,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // ReviewHandOff is one reviewer cell's request about one copy: the opaque
@@ -60,6 +61,15 @@ type reviewAsked struct {
 	Task          string         `json:"task"`
 	Copies        []ReviewedCopy `json:"copies"`
 	Requests      []string       `json:"requests"`
+	// Apart is every copy an experiment's own draw could hand to no reviewer,
+	// and why; a draw made by hand is refused over one instead.
+	Apart []apartCopy `json:"apart,omitempty"`
+}
+
+// apartCopy is a copy its checks judged and no reviewer is asked about.
+type apartCopy struct {
+	Key    TrialKey `json:"key"`
+	Reason string   `json:"reason"`
 }
 
 // ReviewRequests assembles, once, a blinded request for each of code task's
@@ -74,7 +84,7 @@ func ReviewRequests(repoRoot, home, labID, run, task string) ([]ReviewHandOff, e
 	if !runIDRe.MatchString(run) || !validID(task) {
 		return nil, fmt.Errorf("%q and %q are not a run and a task", clip(run), clip(task))
 	}
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +95,7 @@ func ReviewRequests(repoRoot, home, labID, run, task string) ([]ReviewHandOff, e
 	var out []ReviewHandOff
 	err = proc.WithStateLock(sizingLock(run), sizingLockWait, func() error {
 		var err error
-		out, err = reviewRequests(proc, repoRoot, home, run, task)
+		out, err = reviewRequests(context.Background(), proc, repoRoot, home, run, task, false)
 		return err
 	})
 	if errors.Is(err, fsutil.ErrLockContention) {
@@ -94,8 +104,12 @@ func ReviewRequests(repoRoot, home, labID, run, task string) ([]ReviewHandOff, e
 	return out, err
 }
 
-// reviewRequests is ReviewRequests once it holds the run's sizing lock.
-func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]ReviewHandOff, error) {
+// reviewRequests is ReviewRequests once it holds the run's sizing lock. unasked
+// says an experiment's launch draws it, with nobody there to act on a refusal:
+// a copy no request can be made for is kept apart with its reason, a task with
+// none to ask about is drawn empty, and no copy is seeded, since the plan the
+// person said yes to prices one reading of each try.
+func reviewRequests(ctx context.Context, proc *lab.Procedure, repoRoot, home, run, task string, unasked bool) ([]ReviewHandOff, error) {
 	rec, d, err := readRun(proc, run)
 	if err != nil {
 		return nil, err
@@ -116,8 +130,11 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		}
 		return reviewHandOffs(proc, rec, a)
 	}
-	if err := awaitHost(proc, run, task, "its review"); err != nil {
-		return nil, err
+	// No hand finishes an experiment's copy later, so none holds its draw up.
+	if !unasked {
+		if err := awaitHost(proc, run, task, "its review"); err != nil {
+			return nil, err
+		}
 	}
 	trials, err := readTrials(proc, run, run+"/trials")
 	if err != nil {
@@ -125,12 +142,13 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	}
 	var judged []TrialRecord
 	for _, t := range trials {
-		if t.Key.Task == task && t.Score != nil && (t.Status == StatusPassed || t.Status == StatusFailed) {
+		// A copy that changed nothing has nothing to review.
+		if t.Key.Task == task && t.Score != nil && !t.changedNothing() && (t.Status == StatusPassed || t.Status == StatusFailed) {
 			judged = append(judged, t)
 		}
 	}
-	if len(judged) == 0 {
-		return nil, fmt.Errorf("the code task %s has no copy its hidden tests judged, so there is nothing to review", task)
+	if len(judged) == 0 && !unasked {
+		return nil, fmt.Errorf("the code task %s has no copy its checks judged and that changed anything, so there is nothing to review", task)
 	}
 	reviewed := false
 	for _, p := range rec.Cells {
@@ -143,9 +161,11 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 	// draw cut short resumes from them, and their labels are taken before the
 	// copies' own are drawn.
 	taken := map[string]bool{}
-	seeds, err := seedTask(proc, repoRoot, home, rec, decl, judged, taken)
-	if err != nil {
-		return nil, fmt.Errorf("the review of %s is not drawn: %w", task, err)
+	var seeds []seedRecord
+	if !unasked {
+		if seeds, err = seedTask(proc, repoRoot, home, rec, decl, judged, taken); err != nil {
+			return nil, fmt.Errorf("the review of %s is not drawn: %w", task, err)
+		}
 	}
 	labels := make([]string, len(judged))
 	for i := range labels {
@@ -154,7 +174,14 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		}
 		taken[labels[i]] = true
 	}
-	a := reviewAsked{SchemaVersion: ReviewSchema, Run: run, Task: task}
+	a := reviewAsked{SchemaVersion: ReviewSchema, Run: run, Task: task, Copies: []ReviewedCopy{}, Requests: []string{}}
+	apart := func(key TrialKey, reason string) {
+		reason = clipTo(termsafe.SanitizeLine(reason), maxReasonBytes)
+		if err := screen(repoRoot, []screened{{lab.StateFile{Rel: reviewAskRel(run, task, "asked.json")}, []byte(reason)}}); err != nil {
+			reason = "no request could be made for it, for a reason the secret screen refuses"
+		}
+		a.Apart = append(a.Apart, apartCopy{Key: key, Reason: reason})
+	}
 	store := cloneStore(home, rec.RootSHA)
 	var files []lab.StateFile
 	// Each request is screened on its own as well as in asked.json, so a
@@ -165,10 +192,17 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		if err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
-		req, man, err := assembleReview(ctx, reviewInputs{RepoRoot: repoRoot, Frozen: rec.FrozenCommit,
+		actx, cancel := context.WithTimeout(ctx, complianceDeadline)
+		req, man, err := assembleReview(actx, reviewInputs{RepoRoot: repoRoot, Frozen: rec.FrozenCommit,
 			Dir: cloneDir(store, run, alias), Store: store, Run: run, Label: labels[i]})
 		cancel()
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if err != nil && unasked {
+			apart(t.Key, err.Error())
+			continue
+		}
 		if err != nil {
 			return nil, fmt.Errorf("copy %s's review request is not assembled: %w", t.Key, err)
 		}
@@ -180,14 +214,25 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		if err != nil {
 			return nil, err
 		}
+		own := []screened{{lab.StateFile{Rel: reviewAskRel(run, task, "request-"+labels[i]), Data: body}, body},
+			{lab.StateFile{Rel: reviewAskRel(run, task, "manifest-"+labels[i]+".json"), Data: mb}, mb}}
+		if unasked {
+			var refusal *screenRefusal
+			if err := screen(repoRoot, own); errors.As(err, &refusal) {
+				apart(t.Key, "its change is refused by the secret screen, so it was handed to no reviewer")
+				continue
+			} else if err != nil {
+				return nil, fmt.Errorf("the review of %s is not drawn: %w", task, err)
+			}
+		}
 		truth := TruthFailing
 		if t.Status == StatusPassed {
 			truth = TruthPassing
 		}
 		a.Copies = append(a.Copies, ReviewedCopy{Label: labels[i], Key: t.Key, Truth: truth})
 		a.Requests = append(a.Requests, string(body))
-		files = append(files, lab.StateFile{Rel: reviewAskRel(run, task, "manifest-"+labels[i]+".json"), Data: mb})
-		screens = append(screens, screened{lab.StateFile{Rel: reviewAskRel(run, task, "request-"+labels[i]), Data: body}, body})
+		files = append(files, own[1].StateFile)
+		screens = append(screens, own[0])
 	}
 	// A seeded copy keeps its source copy's key, and is asked about under a
 	// label of its own like any copy.
@@ -211,7 +256,7 @@ func reviewRequests(proc *lab.Procedure, repoRoot, home, run, task string) ([]Re
 		order[i] = i
 	}
 	sort.Slice(order, func(i, j int) bool { return a.Copies[order[i]].Label < a.Copies[order[j]].Label })
-	shuffled := reviewAsked{SchemaVersion: a.SchemaVersion, Run: run, Task: task}
+	shuffled := reviewAsked{SchemaVersion: a.SchemaVersion, Run: run, Task: task, Copies: []ReviewedCopy{}, Requests: []string{}, Apart: a.Apart}
 	for _, i := range order {
 		shuffled.Copies = append(shuffled.Copies, a.Copies[i])
 		shuffled.Requests = append(shuffled.Requests, a.Requests[i])
@@ -270,7 +315,7 @@ func RecordReviewAnswers(repoRoot, labID, run, task string, answers map[string]m
 	if !runIDRe.MatchString(run) || !validID(task) {
 		return 0, fmt.Errorf("%q and %q are not a run and a task", clip(run), clip(task))
 	}
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return 0, err
 	}
@@ -680,7 +725,11 @@ func sizeLocked(proc *lab.Procedure, l *Launcher, run string) ([]TaskSizing, err
 	if err != nil {
 		return nil, err
 	}
-	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls)
+	kept, err := readSpending(proc, run)
+	if err != nil {
+		return nil, err
+	}
+	sz.left, sz.unreckoned = spendLeft(rec, d, trials, handed, calls, kept)
 	// Every sizing recorded before is resumed first, so each metered copy it
 	// still hands off is held against the remainder before a fresh task is
 	// sized from it, whichever task the run declares first.
@@ -727,11 +776,11 @@ func inTaskOrder(d Declaration, got map[string]TaskSizing) []TaskSizing {
 // off and awaiting its runner at its cell's declared cost per copy, since its
 // launch will spend that. unreckoned says why the remainder cannot be
 // reckoned, "" where it can.
-func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall) (left float64, unreckoned string) {
+func spendLeft(rec RunRecord, d Declaration, trials []TrialRecord, handed []HandOff, calls []judgeCall, kept []spending) (left float64, unreckoned string) {
 	if rec.SpendCap == nil {
 		return 0, "the run names no spending cap"
 	}
-	b := newSpendBudget(rec, d, trials, handed, calls)
+	b := newSpendBudget(rec, d, trials, handed, calls, kept)
 	if b.unknown != "" {
 		return 0, "the spend of " + b.unknown + " is neither recorded nor declared"
 	}

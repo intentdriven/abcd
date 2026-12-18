@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/tools"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
@@ -191,6 +192,11 @@ func runContext(parent context.Context, cwd string, stdin []byte, args ...string
 	}
 	if err := parent.Err(); err != nil {
 		return nil, fmt.Errorf("%w: its deadline had passed before it was asked", ErrTimeout)
+	}
+	// gh asks git which repository cwd is in.
+	cwd, err = gitutil.HeldLane(cwd)
+	if err != nil {
+		return nil, fmt.Errorf("gh was not run: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(parent, Timeout)
 	defer cancel()

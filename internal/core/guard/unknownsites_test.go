@@ -109,6 +109,7 @@ var wordReaders = map[string]string{
 	"gcSettingWords":     "exempt: reads a configuration key, not a word of the line",
 	// match.go: the words that stand an entry down.
 	"standsDown":    "isUnknown and readWord: a word a substitution helps to write stands nothing down",
+	"namesAnother":  "isUnknown ends the reading at a word the line does not fix, leaving the entry in force, and readWord reads every other",
 	"notFlagUndone": "exempt: standsDown hands it only typed words",
 	"writesAbsent":  "readWord: a word a substitution helps to write writes no flag, and one that can take a value takes the next word",
 	"flagWritten":   "exempt: writesAbsent hands it only words the line fixes",
@@ -253,7 +254,8 @@ var wordReaders = map[string]string{
 	"forgeApproval": "sitesNamed, operandReadings and forgeWord; a word the line does not fix is never read as -a, --approve or an APPROVE event, and an unfixed event field on the REST review route counts as one",
 
 	// personacts.go: the person's own acts under any program name.
-	"actOf": "commandSites and commandNamed for the program; a verb or boolean flag the line does not fix reads as empty, deliberately fail-open, so a flag a substitution prints is not taken as set, as commands/guard.md names; a value flag is read fail-closed through knownText and unknownFlagCouldBe",
+	"startsWith": "knownText for an option a substitution helps to write, vanishable and unknownCouldBe for the verb; a word the line does not fix before the sub-verb that stands the act down leaves the act in force",
+	"actOf":      "commandSites and commandNamed for the program; a verb or boolean flag the line does not fix reads as empty, deliberately fail-open, so a flag a substitution prints is not taken as set, as commands/guard.md names; a value flag is read fail-closed through knownText and unknownFlagCouldBe",
 
 	// releasetag.go: the release tag as an operand.
 	"tagFrom":        "knownText and vanishable through actWordsOf, unknownCouldBe for the verb and releaseTagCouldBe for the operand: a word the line does not fix is read as each it can be",
@@ -449,6 +451,9 @@ var wordReaders = map[string]string{
 	"heldDeletes":      "exempt: reads a command's name and find's words for a delete only to refuse one of a built path unattended; a name it misses leaves Check's verdict",
 	"heldDocDelimAt":   "exempt: reads the `-` of `<<-` in the raw text only to strip a here-document's tabs while passing over its body; it reads no word's option or command name",
 	"heldInterpreter":  "exempt: reads a command's name and make's -f only to refuse an expanding body fed to an interpreter unattended; a name it misses leaves Check's verdict",
+	"readSubst":        "exempt: reads the `-` of `${x:-…}` in the raw text only to tell a default word from an offset it refuses unattended; it reads no word's option or command name",
+	"heldNumericRange": "exempt: reads the `-` of zsh's numeric range glob, `<0-2>`, in the raw text only to refuse it unattended; it reads no word's option or command name",
+	"heldScan":         "exempt: steps a declarator's option words as written only to keep an array assignment's position; a word it misses reads `name=(` as a glob group, which is checked more strictly, and it approves no word",
 	"heldShellName":    "exempt: reads a word's base name for a shell only to read its -c string for the unattended refusal; a name it misses leaves Check's verdict",
 	"heldShellUnread":  "exempt: steps a shell's option words as written only to find a -c string to refuse unattended; it approves no word",
 	"heldStringUnread": "exempt: reads find's -exec words and eval only to refuse a string the host cannot read unattended; it approves no word",

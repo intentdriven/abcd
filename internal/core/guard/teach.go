@@ -314,6 +314,9 @@ func (p Pattern) Describe() string {
 		b.WriteString(" with " + strings.Join(with, " and "))
 	}
 
+	if len(p.NotSubcommand2) > 0 {
+		b.WriteString(", unless the next word is " + orList(quoteAll(p.NotSubcommand2)))
+	}
 	for _, group := range p.NotFlags {
 		b.WriteString(", unless it carries " + orList(alternatives(group)))
 	}

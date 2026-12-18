@@ -120,8 +120,8 @@ agent: stopping or answering the held one stays with the session that started it
 
 It reads only. Exit 0 when nothing is held, 1 when a call is held, 2 on a refusal:
 no --session-dir, since abcd cannot know a session's transcripts from inside it, a
-folder it cannot read, an --after under 11m, a minute past the host's own limit, or
-a --poll under 30s.
+folder it cannot read, an --after under 11m, a minute past the host's own limit,
+a --poll under 30s with --watch, or a watch stopped before any call was held.
 
 **Flags:**
 
@@ -1575,7 +1575,7 @@ abcd dashboard stop
 
 Record a decision, list them bare, or mint an ADR with --adr: Writes one decision record or one proposed ADR; refuses a text with nothing slug-able.
 
-**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>] [flags]`
+**Usage:** `abcd decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]] [flags]`
 
 Record a decision, list the decisions recorded, or mint an architecture decision record.
 
@@ -1610,7 +1610,12 @@ abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act,
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
 abcd launched or an agent host's session, and when standard input or output is not a
 terminal; it shows the decision's line and writes the mark only once its id is typed back.
-No flag answers for the person. The mark records the git author name and the instant.
+No flag answers for the person. The mark records the fixed words the person, the instant and the
+verdict, accepted. With --keep the answer is keep instead, behind the same checks and the
+same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would
+have changed stands. An intent or open spec still citing it is named as needing rework, and
+abcd intent ready and the build refuse it until each mention is reworked or written
+`<dcn-id> (kept)`.
 
 **Flags:**
 
@@ -1619,6 +1624,7 @@ No flag answers for the person. The mark records the git author name and the ins
       --all[=true|false]    with --list, or alone, list every decision, newest first, one row each; writes nothing
       --door string         whether the decision can be undone: one-way | two-way; on auto a one-way door is held for the technical facilitator
       --file stringArray    a file the decision touched, a path relative to the repository's root (repeatable)
+      --keep[=true|false]   with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework
       --list[=true|false]   count the decisions and list the newest 20, one row each; writes nothing
       --reverse string      the steps that reverse the decision, in one line
       --reviewed string     mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
@@ -1633,12 +1639,12 @@ abcd decide "Decisions are one flat file each"
 
 #### `abcd decide accept`
 
-Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed or no author name.
+Accept a proposed ADR, stamping who accepted it and when: Writes its status and the stamp; refuses a record that is not proposed.
 
 **Usage:** `abcd decide accept <adr-id>`
 
 Accept a proposed architecture decision record: set `status: accepted` and stamp
-`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)
+`accepted_by` (the fixed words the person, never a git name or login) and `accepted_at` (the instant, UTC)
 beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.
 
 Only a proposed record is accepted. A record that is already accepted, superseded or
@@ -1930,7 +1936,7 @@ abcd docs fidelity record --verdict-json verdict.json
 
 ### `abcd drain`
 
-Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and user-visible drafts; refuses without the rule's record.
+Fix the issues needing no decision, one lane at a time, and hand the rest back: Writes its state and a hand-back line; refuses without the rule's record.
 
 **Usage:** `abcd drain [--drive [--yes] [--until <date>] [--profile <name>] [--no-self-update]] [--dry-run] [--list | --show <kind>] [--full] [--max <n>] [--in-work <n>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--judgement <file>] [--take-over] [--skip <iss-N|path> --reason <why>] [--unskip <iss-N|path>] [flags]`
 
@@ -2151,9 +2157,9 @@ release, as the first commit of a branch no one has made again since. A record
 changed or finished on origin's default branch since, one origin holds in no one
 file, or a tombstone the hand-back would take past its cap drops it, and the move
 says it was dropped and why; a default branch that could not be read keeps it
-pending. A promotion
-this checkout cannot make, not holding the record as origin does, is left to a
-checkout that can. The reservation is taken once per request: one unanswered when it lapses is
+pending. A handed_back:
+line this checkout cannot write, not holding the record as origin does, is not
+written here and is left to a checkout that holds the record. The reservation is taken once per request: one unanswered when it lapses is
 dropped and the issue asked again only after the drain's other eligible work, and no
 sooner than five minutes after it was dropped. The
 judgement can never make an issue eligible:
@@ -2232,26 +2238,28 @@ lane back naming the files, nothing pushed, and a pull request that starts to
 conflict on generated files alone, or in no file when this checkout merges, enters
 the sync again, an armed merge withdrawn first; one whose head already holds the
 default branch waits at exit 3. A lane
-that finds a decision in its issue hands it back by kind, its work discarded: a
-user-visible change is promoted to an intent draft (`capture promote`, which
-stamps the issue's related_intents and nothing else); a trust or safety rule is
-flagged as needing a decision record, with the question written onto the open issue
-as its decision_needed: marker; a design finding or a second package is flagged with
-the home the lane names. Every issue the rule hands back is flagged naming the rule,
-less one this drain promoted or marked itself, which is counted once, as its
-promotion or decision record. Nothing but the promotion, the decision_needed:
-marker and a drive's handed_back: line is written to the ledger, and every hand-back
-is in the summary. A drive in a checkout with a remote named origin writes nothing
-in the checkout: it keeps each user-visible, trust-rule, stuck and closed hand-back
+that finds a decision in its issue hands it back by kind, its work discarded, and
+mints nothing, no intent and no issue: a user-visible change is routed home with
+what to look at written onto the open issue as its handed_back: line, for a person,
+or the technical facilitator under facilitator.mode auto, to decide; a trust or
+safety rule is flagged as needing a decision record, with the question written onto
+the open issue as its decision_needed: marker; a design finding or a second package
+is flagged with the home the lane names. Every issue the rule hands back is flagged
+naming the rule, less one this drain marked itself, which is counted once, as its
+decision record. Nothing but the handed_back: line and the decision_needed: marker
+is written to the ledger, and every hand-back is in the summary;
+`abcd capture promote <iss-N>` stays a person's verb, or the technical
+facilitator's under facilitator.mode auto. A drive in a checkout with a
+remote named origin writes nothing in the checkout: it keeps each user-visible,
+trust-rule, stuck and closed hand-back
 as a note in ~/.abcd.noindex/handbacks/, under the repository's root commit, and
 routes the hand-back home. A later `abcd drain` without --drive takes each note in,
 where this checkout holds the issue's record as origin's default branch does at the
 blob judged, and removes it: a trust rule's question as the marker; a user-visible
-change promoted, with what to look at as the issue's handed_back: line; a stuck or
-closed lane's stage, refusal and run's log command as handed_back:, which no rule
-of the drain reads;
-`abcd capture promote <iss-N>` promotes one by hand. Every move that plans, a
-drive's included, removes a note whose issue is no longer open there, whose record
+change's what to look at as the issue's handed_back: line, no draft minted; a stuck
+or closed lane's stage, refusal and run's log command as handed_back:, which no
+rule of the drain reads. Every move that plans, a drive's included, removes a note
+whose issue is no longer open there, whose record
 changed, or which origin shows promoted or marked, in one line. A note that cannot
 be trusted is left where it is, and `abcd drain` without --drive names it on stderr.
 
@@ -2720,6 +2728,72 @@ Report what a lifeboat would write into a target, coverage blanks first: Writes 
 abcd embark probe ../lifeboat
 ```
 
+### `abcd experiment`
+
+Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.
+
+**Usage:** `abcd experiment`
+
+A comparison of models on this repository's own work. Starting one is the
+person's own act, at their own terminal: it spends their money and their
+machine's time, and it runs code the models wrote. `abcd experiment report`
+reads back what a comparison found, and anyone may run it.
+
+A start is refused, exit 2, where an agent host's session marker or a run's
+ABCD_STAGE_ variable is set, whatever name abcd was started under; where
+standard input or output is not a terminal; outside a git checkout; and where
+nothing could say whether a try passed: no experiment.check committed in
+.abcd/config.json and no earlier run that had hidden tests, or a setting there
+that cannot run. The first refusal catches a cooperating agent's mistake and is
+no more than that: it proves nothing about who typed.
+
+Past those it asks, one screen at a time, what to build, which model reviews
+every try, which models build, what to record of the machine while local ones
+run, how many times and for how long at most. Where no model can review, it
+says so and runs without reviews.
+
+The last screen shows how many tries that is, the most time they take (not
+counting each try's check, a local model's server starting, or any wait at the
+load gate or while a provider is out), what they cost (an estimate: the run
+stops at the spending cap) and the command that checks each one, and nothing
+is recorded or started until you type y there. ESC goes back to the question
+before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C
+leaves at any, exit 130. The lab made for the last screen is cleared away on
+every way out of it.
+
+The tries then run with nothing more to type, until the last one ends and its
+review is in. Ctrl-C stops them, exit 130, and keeps the tries that had
+finished; Ctrl-Z does nothing while they run. A run that ended is exit 0,
+whatever its tries came to.
+
+**Example:**
+
+```
+abcd experiment
+```
+
+#### `abcd experiment report`
+
+Print what a recorded model run found, the latest when none is named: Writes nothing; refuses a run this repository's labs do not hold.
+
+**Usage:** `abcd experiment report [<run-id>]`
+
+Print what a recorded run found, the latest one when no run is named, from
+whichever of this repository's labs holds it. Before the lab's own report, the
+one `abcd lab matrix report` prints, stands the kind of check that decided
+whether each task's tries passed, or that none is recorded. The latest is the
+run started last, whatever started it. It writes nothing.
+
+Refused, exit 2: a run this repository's labs do not hold, no run at all, and a
+call outside a checkout. A run in a lab a gate holds halted exits 1, and no
+earlier run is shown in its place.
+
+**Example:**
+
+```
+abcd experiment report mx-260901000000-0a1b
+```
+
 ### `abcd explain`
 
 Print how to call one command, an input's shape, or what a refusal code means: Writes nothing; refuses a command path or a code the binary does not have.
@@ -3140,17 +3214,48 @@ agent_id) or any call while the away mode holds, a shell command whose
 text the host cannot read with certainty is refused with the host's deny
 (host-held-shape), since the host would stop to ask a person about it
 and nobody is there to answer: a sh -c or bash -c string it cannot read
-whole, an assignment to IFS, a delete of a path built from a variable or
-beside a substitution, and a here-document, printf or echo whose text
-holds a substitution, $${ or a backtick and that writes a file or feeds an
-interpreter, a double-quoted $$ followed by a brace, and a here-document
-in a substitution whose delimiter line goes on to a close paren. Only a
-quoted delimiter makes a here-document's body data; an unquoted one's
-body expands and is read too. A command the reading cannot finish is
+whole, an eval of a string holding one of these shapes, an assignment to
+IFS, a delete (rm, rmdir, unlink, shred or find -delete) of a path built
+from a variable or beside a substitution, a here-document, printf or echo
+whose text holds a substitution, $${ or a backtick and that writes a file
+or feeds an interpreter, a here-document holding a backslash that feeds an
+interpreter, whatever its delimiter, a double-quoted $$ followed by a
+brace, and a here-document in a substitution whose delimiter line goes on
+to a close paren. Only a quoted delimiter makes a here-document's body
+data; an unquoted one's body expands and is read too. A command the reading cannot finish is
 refused as unreadable: strings or substitutions nested more than two
 levels deep, text longer than 64 KiB (not read at all), text that spends
-the reading's work budget, or a reading that fails. A reading the hook
-gives up on after its 2 s deadline is refused with a reason of its own:
+the reading's work budget, text shells do not all read alike, or a
+reading that fails. Arithmetic, and a subshell opened with two
+parentheses, is read as an allowlist, in an unquoted here-document's
+body too: an apostrophe, a backslash, or a double-quoted span holding
+anything but word characters, spaces, parameters and substitutions is
+refused, and a subscript (in a brace expansion, after a bare parameter,
+opening an assignment word or an array assignment's key) and an offset
+or length in a brace expansion are read the same way, except that a
+quoted key holding only word characters, spaces and inert punctuation
+reads on, and a nested brace expansion holding a quote, a backtick, a
+substitution or a backslash before anything else is refused there, and
+in arithmetic the same but for the substitution; in double quotes a double
+quote in a bare parameter's subscript is refused. So are an apostrophe inside a
+brace expansion within double quotes or arithmetic;
+square-bracket arithmetic, the process id before a paren (in double
+quotes, before a square bracket too), and a line continuation straight
+after a dollar sign, a paren or a dollar and a paren, where the shell
+reads them, at every depth, never in single quotes or behind a
+backslash; and a closing brace in the middle of a command inside a
+brace group. Text between backticks is read one level down with the
+backslash taken off before a dollar sign, a backtick or a backslash,
+and before a double quote when the backticks open directly in a
+double-quoted string; in a brace expansion within double quotes, in a
+double-quoted string inside one, and in a double-quoted span in
+arithmetic, a subscript or an offset, where the shells part on that
+last, an escaped double
+quote is refused. The
+reading refuses the forms named here; it is no proof against every
+line written to fool it, since the guard is a mistake filter, not a
+boundary. A reading the hook gives up on after its 2 s deadline is
+refused with a reason of its own:
 the guard could not finish reading the command in time; send it again,
 or split it into plain commands. In both cases an attended call keeps
 the registry's verdict alone. The reason names the plain form: write the file with the
@@ -4225,7 +4330,7 @@ code still shows it; with --json that line is the last on stderr.
 
 ```
       --narrow[=true|false]              with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs
-      --narrow-sequence string           with --narrow, one caller's token for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
+      --narrow-sequence string           with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for 5m0s in all; the load, memory and the narrow limit still decide each
       --preflight-state make preflight   with --wait or --race-gate, the state make preflight recorded as it began ("<HEAD> clean"): a preflight's waiter gives up its place, exiting 1, once its checkout's HEAD moves or its tree stops matching it
       --race-gate[=true|false]           wait at the race gate, before a race stage, instead of the first gate: open at once at one preflight at a time unless the disk is below the floor or memory pressure is at or above its floor, and above that shut by another go test -race run, a race waiter ahead, the load, memory pressure and the race gate's hold
       --site string                      where the check runs: preflight | eval-harness
@@ -5577,7 +5682,10 @@ cell route the runner rung or this machine's runner configuration refuses, a
 cell on a runner that names no model, a model its provider does not list, an
 OpenRouter or local cell with no pin, a metered cell with no spending cap, a
 local cell with no load cap or one at or above the cores, and an approval that
-is not the plan's digest. A halted lab exits 1.
+is not the plan's digest. So is any lab an experiment minted for its own run,
+here and in rerun, launch, copy's hand-back and review: its runs keep limits
+these verbs do not, so mint a lab of your own at its commit; report still
+reads it. A halted lab exits 1.
 
 **Flags:**
 
@@ -5635,8 +5743,8 @@ copy's findings are recorded, or a writing copy's document is kept, says so
 instead, as does a sizing that fails once the trial is written, which `abcd lab
 matrix launch` asks again. Last, the hand-back bundles and deletes the clone of
 every scored copy of the run nothing reads again, as `abcd lab matrix launch`
-does; a bundling that fails exits 2 and says what was written. A halted lab
-exits 1.
+does; a bundling that fails exits 2 and says what was written, and a stop while
+it packs (an interrupt, a termination, a hangup) exits 130. A halted lab exits 1.
 
 **Flags:**
 
@@ -5732,19 +5840,27 @@ Launch a run's waiting copies through their cells' runners, each in its clone: W
 abcd lab matrix launch <lab-id> <run-id> [<task>/<cell>/<repeat>]
 
 Launch, in the foreground, the copies of a consented run that wait for their
-cell's runner, at most as many at once as the run's declared concurrency; with a
-key, that one copy alone. Each copy's runner is started in its own clone, in the
+cell's runner; with a key, that one copy alone. The copies of the local models
+are made one at a time, and beside them those of each remote provider, one at a
+time for each, the remote ones together at most as many at once as the run's
+declared concurrency. Each copy's runner is started in its own clone, in the
 runners' cell mode, on the blind brief a host cell's copy is made from, with the
 cell's route for this launch alone. Nothing stands in for the runner: one that
 fails, refuses or answers unparsably is the cell's failure, never handed to the
-host; a provider down before the copy began is tried again on the same pin and
-recorded as not started, never scored. A provider-bound clone passes the secret
-scan again first. The brief and the receipt sit in the hand-off store, outside
+host; a provider down before the copy began is tried again on the same pin. A
+copy something apart from its model refused or ended (its program missing, its
+login or key refused, a spending cap, its provider down, or its harness refusing
+the read of its brief or the write of its receipt) is recorded as not
+started, with its reason, and never scored. A provider-bound clone passes the
+secret scan again first. The brief and the receipt sit in the hand-off store, outside
 the clone, the clone store and the lab's state. A made copy is checked for
 compliance and written as its trial through the secret screen, as a host copy's
 hand-back is; a made code copy waits for its hidden tests' result, handed back
 with `abcd lab matrix copy --receipt`. A metered copy whose declared cost the
-spending cap's remainder does not cover is left waiting and named. Every launch
+spending cap's remainder does not cover is left waiting and named. Once what the
+copies spend reaches the cap while they run, every metered copy at work is
+ended and recorded as not started, no other is started, and the local models'
+copies go on; the launch says the cap was reached. Every launch
 then sizes the repeats of each code task whose pilot is done, as `abcd lab matrix
 copy` does, with nothing to launch too: it resumes a sizing a hand-back failed or
 left held, and the copies it hands off past the pilot wait for the next launch.
@@ -5760,13 +5876,15 @@ handed to the host. Last, every scored copy's clone nothing reads again is
 bundled beside the run's clones and deleted, as `abcd lab matrix copy` and `abcd
 lab matrix review` do: a writing copy's once it is scored, a code copy's once
 its task's review is drawn (or once scored where no reviewer cell is pinned);
-one not yet scored keeps its clone.
+one not yet scored keeps its clone. A stop while it packs exits 130, with what was
+packed kept and the rest whole.
 
 An interrupt, a termination or a hangup stops the launch: every runner at work
 is killed with its process group, and each copy it was making is left
 interrupted, which is the run's error and never the copy's score; such a copy is
 not launched again. A launch killed outright leaves its copies interrupted too,
-once its run's launch lock is free.
+once its run's launch lock is free, and none of their runners at work: each runs
+in a process group that ends once abcd is gone.
 
 Refused, exit 2, with nothing launched: a key that is not one, a copy the run
 did not hand off, a host cell's copy, a refused cell's, one already launched,
@@ -5790,19 +5908,23 @@ Print a recorded matrix run's report, its limitations and suggested improvements
 abcd lab matrix report <lab-id> <run-id>
 
 Print a recorded run's report from its records in the lab, writing nothing.
-A code task gives each builder's pass rate on its hidden tests with a 95%
-interval, its pass^k, what the reviewers caught, its cost per passing build
-by source and its model time apart from gate waits; each pair of builders is
-ranked only at the repeats its power estimate asks for, otherwise it states
+A code task names the check that scored it, its hidden tests or the repository's
+own check, and gives each builder's pass rate on it with a 95% interval, its
+pass^k, what the reviewers caught, its cost per passing build by source and its
+model time apart from gate waits; each pair of builders is ranked only at the
+repeats its power estimate asks for, otherwise it states
 the smallest difference it could have detected. A pass rate resting on hidden
 tests' results the host reported counts them, a limitation names their
-copies, and a comparison on them says so. A written doc gives each
-model's rating from all the judges' rankings with its interval, whether it is
-separable, the judges' agreement and each copy's length; below three judges,
-each judge's ranking and the good-enough counts only. A check gives the table
-the person's locked verdicts unlocked. A re-run's report shows, field by field,
-where it drifted from the run it repeats. Every report ends with its
-limitations and suggested improvements.
+copies, and a comparison on them says so. A copy ended by something apart
+from its model once that had begun is in no rate: its cell is not ranked until
+the copy is made again, and the report says which and why. A copy that edited a
+test, or something the repository's own check rests on, is counted and flagged
+with its files. A written doc gives each model's rating from all the judges'
+rankings with its interval, whether it is separable, the judges' agreement and
+each copy's length; below three judges, each judge's ranking and the good-enough
+counts only. A check gives the table the person's locked verdicts unlocked. A
+re-run's report shows, field by field, where it drifted from the run it
+repeats. Every report ends with its limitations and suggested improvements.
 
 Refused, exit 2: a run id that is not one, and a run the lab never recorded.
 A halted lab exits 1.
@@ -5882,7 +6004,8 @@ tests judged, an answer that does not validate or names a label never asked
 about, an answer for a runner reviewer cell, reviews already recorded, a task
 with a copy handed to the host and not handed back, and a request the secret
 screen refuses. A bundling that fails once the review is drawn exits 2 and says
-so; `abcd lab matrix launch` bundles again. A halted lab exits 1.
+so, and a stop while it packs exits 130; `abcd lab matrix launch` bundles
+again. A halted lab exits 1.
 
 **Flags:**
 
@@ -5942,8 +6065,10 @@ pin, unmodified; it is the same binary the first passing preflight pinned,
 since the work binary is never rebuilt; and bin/abcd-test, when present, is a
 separate file. The group holds a lab of abcd's own repository: its root
 commit is abcd's, or the pin carries cmd/abcd/main.go. For any other
-repository no bin/abcd can be built from the snapshot, so each binary check
-passes marked not applicable (n/a, and not_applicable in --json), saying why.
+repository no bin/abcd can be built from the snapshot, and a lab an experiment
+minted for its own run is driven by the abcd the person runs, whatever
+repository it studies: in both, each binary check passes marked not applicable
+(n/a, and not_applicable in --json), saying why.
 
 A failed check halts the lab naming it: exit 1, the refusal recorded as a
 gate finding. A preflight that passes lifts that halt.
@@ -5965,7 +6090,9 @@ input, argv, exit, stdout and stderr, empty, and record.md naming the
 artefact observed (the work binary's vintage and sha256, when there is one).
 The verb runs nothing: the probe's command is run by whoever runs the lab, with
 its output redirected into the scaffold. A probe is recorded once and never
-overwritten; a re-run is a new probe. Refused on a halted lab.
+overwritten; a re-run is a new probe. Refused on a halted lab, and in a lab an
+experiment minted for its own run (exit 2): that lab can be read, and work by
+hand goes in a lab of your own, minted at the same commit.
 
 **Example:**
 
@@ -6309,7 +6436,7 @@ abcd landings --since v0.11.0
 
 ### `abcd launch`
 
-Preview the release cut, the launch bundle, its secret scan and the gates: Writes only its pre-flight report, to the local tier; refuses without --dry-run.
+Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run.
 
 **Usage:** `abcd launch [--dry-run [--list | --show <part>]] [flags]`
 
@@ -6604,6 +6731,13 @@ branch (HEAD's merge base with it) must be the freeze commit, or the ship is ref
 writes anything; a noted freeze that cannot be read or judged is refused the same way, naming the
 way past it. --refreeze <reason> cuts past either, and the report carries the reason. A copy that
 holds no freeze for the release says so (freeze_unrecorded) and judges the cut against none.
+
+Each phase the verb runs is timed: the emit step, and the ingest step's pre-flight, release
+record and payload render each append one line, a gate's refusal timed as refused, to
+.abcd/.work.local/logs/launch/cut-timing.jsonl in the main checkout, under the cut's base tag;
+`abcd launch --dry-run` times its preview there too. `abcd reflect` shows the cut beside the
+previous one. A practice run times nothing, and an ingest that refuses the composed changelog adds
+no line of its own; a pre-flight that ran before it keeps its line.
 
 **Flags:**
 
@@ -7648,8 +7782,9 @@ Render the seed a cut release's retrospective interview opens from: Writes nothi
 
 Open the retrospective for a cut release: render the seed the interview opens from —
 the intents the tag shipped, which of them carry audit notes, the intents targeted at
-the release that have not shipped, the changelog section and the computed metrics —
-and write nothing. `reflect write` writes the retrospective from the answers.
+the release that have not shipped, the changelog section, the computed metrics and the
+release's cut timing beside the previous release's, read from the cut-timing log
+`abcd launch` keeps in the main checkout's local tier — and write nothing. `reflect write` writes the retrospective from the answers.
 
 The release is the only grain: an intent id is refused, because per-intent
 reflection is the intent audit's (`abcd intent audit <itd-N>`).
@@ -8874,7 +9009,9 @@ the older tag installs it and records it, which is the one way back.
 A release is offered only once every host plugin catalogue abcd publishes
 to, read from the release repository's default branch, names its plugin
 archive and checksum; until then the run is held: it installs nothing,
-says what it waits on, and exits 0. --check reports the same hold.
+says what it waits on, and exits 0. --check reports the same hold. A
+named release older than the one installed, the way back, reads no
+catalogue for the binary's swap and is never held.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this

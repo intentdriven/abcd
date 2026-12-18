@@ -127,7 +127,10 @@ func newLabMatrixCommand(asJSON *bool) *cobra.Command {
 			"cell on a runner that names no model, a model its provider does not list, an\n" +
 			"OpenRouter or local cell with no pin, a metered cell with no spending cap, a\n" +
 			"local cell with no load cap or one at or above the cores, and an approval that\n" +
-			"is not the plan's digest. A halted lab exits 1.",
+			"is not the plan's digest. So is any lab an experiment minted for its own run,\n" +
+			"here and in rerun, launch, copy's hand-back and review: its runs keep limits\n" +
+			"these verbs do not, so mint a lab of your own at its commit; report still\n" +
+			"reads it. A halted lab exits 1.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := labRoot("abcd lab matrix")
@@ -206,6 +209,17 @@ func onOff(on bool) string {
 	return "off"
 }
 
+// renderConsent draws a command abcd runs on each copy, word by word and each
+// quoted, and the line that consents to it.
+func renderConsent(w io.Writer, command []string, consent string) {
+	words := make([]string, len(command))
+	for i, word := range command {
+		words[i] = termsafe.SanitizeLine(strconv.QuoteToASCII(word))
+	}
+	fmt.Fprintf(w, "    command:   %s\n", strings.Join(words, " "))
+	fmt.Fprintf(w, "    consent:   %s\n", wholeField(summaryFrame(w, false), consent))
+}
+
 // renderMatrixPlan draws the plan for the person to read before consenting.
 func renderMatrixPlan(w io.Writer, v labMatrixView) {
 	fmt.Fprintf(w, "abcd lab matrix — plan for %s at %s\n", v.Lab, v.FrozenCommit[:12])
@@ -266,13 +280,13 @@ func renderMatrixPlan(w io.Writer, v labMatrixView) {
 	// The digest covers each code task's hidden tests, so the person reads
 	// them, every word of the command, before the line that consents to them.
 	for _, h := range v.HiddenTests {
-		words := make([]string, len(h.Command))
-		for i, word := range h.Command {
-			words[i] = termsafe.SanitizeLine(strconv.QuoteToASCII(word))
-		}
 		fmt.Fprintf(w, "  hidden tests: %s, from %s\n", termsafe.Sanitize(h.Task), termsafe.SanitizeLine(strconv.QuoteToASCII(h.Folder)))
-		fmt.Fprintf(w, "    command:   %s\n", strings.Join(words, " "))
-		fmt.Fprintf(w, "    consent:   %s\n", termsafe.SanitizeLine(h.Consent))
+		renderConsent(w, h.Command, h.Consent)
+	}
+	// The digest covers the repository's own check in the same way.
+	if c := v.DeclaredCheck; c != nil {
+		fmt.Fprintf(w, "  own check:   scores %s\n", wholeField(summaryFrame(w, false), strings.Join(c.Tasks, ", ")))
+		renderConsent(w, c.Command, c.Consent)
 	}
 	fmt.Fprintf(w, "  sandbox:     none: %s\n", notSandboxed)
 	fmt.Fprintf(w, "  digest:      %s\n", v.Digest)

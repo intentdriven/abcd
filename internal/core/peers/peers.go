@@ -102,8 +102,9 @@ type Peer struct {
 	// branch peer. A surface redacts it before it reaches a stream.
 	Path string `json:"path,omitempty"`
 	// NotRead is set, with the reason, when the peer was named and not read:
-	// git refused to answer for it, its common dir is not this checkout's, its
-	// ledger holds one id twice, or it holds no ledger at the committed layout.
+	// git refused to answer for it, a fenced launch holds it, its common dir is
+	// not this checkout's, its ledger holds one id twice, or it holds no ledger
+	// at the committed layout.
 	// A peer that was not read carries no rows.
 	NotRead string `json:"not_read,omitempty"`
 	Rows    []Row  `json:"rows"`

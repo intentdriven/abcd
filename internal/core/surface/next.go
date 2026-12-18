@@ -538,6 +538,13 @@ var nextSteps = map[string]Next{
 		step("abcd intent plan <itd-N>", "to plan the intent the hold kept back"),
 	),
 
+	"abcd experiment": steps(
+		step("abcd experiment report", "to read what the latest run found"),
+	),
+	"abcd experiment report": steps(
+		step("abcd lab --list", "to see the labs this repository's runs are recorded in"),
+	),
+
 	"abcd lab": steps(
 		step("abcd lab mint \"<question>\"", "to open a lab for a new question"),
 	),

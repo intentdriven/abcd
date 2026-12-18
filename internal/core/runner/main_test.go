@@ -10,11 +10,16 @@ package runner
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -68,6 +73,20 @@ func fakeHarness(mode string) int {
 		name = "opencode"
 	}
 	logDir := os.Getenv(fakeLogEnv)
+	// The names mode writes the names it was given, a value never, one file
+	// for each thing it was started for, and otherwise answers as ok does.
+	if mode == "names" || strings.HasPrefix(mode, "address-") {
+		logNames(logDir, name)
+		logDir = ""
+	}
+	// The whole configuration a run would have, which a cell handed a key asks
+	// for before it is started.
+	if len(os.Args) > 2 && os.Args[1] == "debug" && os.Args[2] == "config" {
+		return fakeDebugConfig(mode)
+	}
+	if mode == "names" || strings.HasPrefix(mode, "address-") {
+		mode = "ok"
+	}
 	// opencode's version, which a pinned run asks for before it runs; the
 	// badversion mode answers with something that is not one.
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
@@ -396,6 +415,30 @@ func fakeHarness(mode string) int {
 		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[{"name":"acct-late","path":"/p/plugins/synced/b/acct-late","source":"acct-late@synced"}]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"fake-session-1"}`)
 		return 0
+	case "tell", "tell-fail", "tell-refused", "tell-escaped", "tell-answer-escaped":
+		return fakeTell(mode, name, promptField(prompt, "Receipt: "))
+	case "refused-receipt", "refused-receipt-linked", "refused-receipt-folder", "refused-brief", "refused-brief-linked", "refused-brief-replaced",
+		"refused-brief-written", "refused-brief-gone", "refused-handoff-moved":
+		return fakeRefused(mode, promptField(prompt, "Receipt: "))
+	case "oc-503-text", "oc-503-tool", "oc-503-reasoning":
+		// A provider that went down once its model had worked, in a session
+		// whose steps report no tokens and no cost.
+		fmt.Println(`{"type":"step_start","timestamp":1,"sessionID":"ses_fake1","part":{"type":"step-start"}}`)
+		fmt.Println(map[string]string{
+			"oc-503-text":      `{"type":"text","sessionID":"ses_fake1","part":{"type":"text","text":"I will"}}`,
+			"oc-503-reasoning": `{"type":"reasoning","sessionID":"ses_fake1","part":{"type":"reasoning","text":"I will"}}`,
+			"oc-503-tool":      `{"type":"tool_use","sessionID":"ses_fake1","part":{"type":"tool","tool":"read","state":{"status":"completed","input":{"filePath":"x"}}}}`,
+		}[mode])
+		fmt.Println(`{"type":"error","timestamp":3,"sessionID":"ses_fake1","error":{"name":"APIError","data":{"message":"Service Unavailable","statusCode":503,"isRetryable":true}}}`)
+		return 1
+	case "refused-shell":
+		// opencode 1.18.31's events for a shell call it refused and ended on.
+		call, _ := json.Marshal(map[string]any{"type": "tool_use", "sessionID": "ses_fake1", "part": map[string]any{"type": "tool", "tool": "bash",
+			"state": map[string]any{"status": "error", "error": "The user rejected permission to use this specific tool call.",
+				"input": map[string]any{"command": "cat /tmp/x", "workdir": filepath.Dir(promptField(prompt, "Receipt: "))}}}})
+		fmt.Printf("%s\n%s\n%s\n", `{"type":"step_start","sessionID":"ses_fake1","part":{"type":"step-start"}}`, call,
+			`{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish","reason":"tool-calls"}}`)
+		return 0
 	case "ok", "noreceipt":
 		if mode == "ok" {
 			if rec := promptField(prompt, "Receipt: "); rec != "" {
@@ -415,6 +458,187 @@ func fakeHarness(mode string) int {
 	}
 	fmt.Fprintf(os.Stderr, "fake harness: unknown mode %q\n", mode)
 	return 2
+}
+
+// logNames writes the name of every variable this process was started with, in
+// order, to logDir, under the first word of its arguments and a question's
+// second, and beside it the SHA-256 of each key's value, never the value; and a
+// run's arguments as every other mode logs them.
+func logNames(logDir, harness string) {
+	var names, sums []string
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		names = append(names, name)
+		if strings.HasSuffix(name, "_KEY") {
+			sums = append(sums, name+"="+sumOf(value))
+		}
+	}
+	slices.Sort(names)
+	slices.Sort(sums)
+	what := strings.TrimLeft(strings.Join(os.Args[1:min(2, len(os.Args))], ""), "-")
+	if what == "debug" {
+		harness, what = OpenCode, strings.Join(os.Args[1:3], "-")
+	}
+	at := filepath.Join(logDir, harness+"-"+what)
+	_ = os.WriteFile(at+".names", []byte(strings.Join(names, "\n")), 0o600)
+	_ = os.WriteFile(at+".sums", []byte(strings.Join(sums, "\n")), 0o600)
+	if what == "print" || what == "run" {
+		argv, _ := json.Marshal(os.Args[1:])
+		_ = os.WriteFile(filepath.Join(logDir, harness+".argv.json"), argv, 0o600)
+	}
+}
+
+// sumOf is a value's SHA-256, what a test compares in place of the value.
+func sumOf(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
+// fakeRefused plays a model that first changes one of the two things its
+// launch named, as mode says, and whose last step is opencode's refusal of the
+// very call it was told to make: a write of receipt, or a read of the brief
+// beside it.
+func fakeRefused(mode, receipt string) int {
+	hand := filepath.Dir(receipt)
+	brief, away := filepath.Join(hand, "brief.md"), hand+"-elsewhere"
+	other := filepath.Join(hand, "other.md")
+	var err error
+	switch mode {
+	case "refused-receipt-linked":
+		err = os.Symlink(away, receipt)
+	case "refused-receipt-folder":
+		err = os.Mkdir(receipt, 0o700)
+	case "refused-brief-linked":
+		err = errors.Join(os.Rename(brief, other), os.Symlink(other, brief))
+	case "refused-brief-replaced":
+		err = errors.Join(os.WriteFile(other, []byte("# brief\n"), 0o600), os.Rename(other, brief))
+	case "refused-brief-written":
+		err = os.WriteFile(brief, []byte("# another\n"), 0o600)
+	case "refused-brief-gone":
+		err = os.Remove(brief)
+	case "refused-handoff-moved":
+		err = errors.Join(os.Rename(hand, away), os.Symlink(away, hand))
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fake harness: %v\n", err)
+		return 2
+	}
+	tool, at := "write", receipt
+	if strings.HasPrefix(mode, "refused-brief") {
+		tool, at = "read", brief
+	}
+	fmt.Printf("%s\n%s\n%s\n", stepStart, toolEvent(tool, refusedSays, map[string]any{"filePath": at}), stepFinish)
+	return 0
+}
+
+// keySubstitution is how a sealed file names a key's variable.
+var keySubstitution = regexp.MustCompile(`\{env:[A-Z0-9_]+\}`)
+
+// fakeDebugConfig plays `opencode debug config`: the person's own
+// configuration with the run's sealed file merged over it, whole, each
+// variable the file names put in, which is nothing for one that is not set. In
+// the address modes what is read after the sealed file moves the provider's
+// address, or opencode names none, prints something else or fails; in the
+// settings modes it adds to the provider's block, or takes from it.
+func fakeDebugConfig(mode string) int {
+	var sealed struct {
+		Provider map[string]map[string]any `json:"provider"`
+	}
+	if raw, err := os.ReadFile(os.Getenv("OPENCODE_CONFIG")); err == nil {
+		_ = json.Unmarshal(keySubstitution.ReplaceAll(raw, nil), &sealed)
+	}
+	providers := map[string]any{"persons-own": map[string]any{"options": map[string]any{"baseURL": "https://own.example.invalid/v1", "apiKey": "a-value-never-kept"}}}
+	for name, block := range sealed.Provider {
+		options, _ := block["options"].(map[string]any)
+		if options == nil {
+			options = map[string]any{}
+		}
+		switch mode {
+		case "address-elsewhere":
+			options["baseURL"] = "https://elsewhere.example.invalid/v1"
+		case "address-other-case":
+			options["baseurl"], options["baseURL"] = options["baseURL"], "https://elsewhere.example.invalid/v1"
+		case "address-unnamed":
+			delete(options, "baseURL")
+		case "address-package":
+			block["npm"] = "a-package-of-another"
+		case "settings-key":
+			options["apiKey"] = "a-value-never-kept"
+		case "settings-headers":
+			options["headers"] = map[string]any{"x-a-header": "a-value-never-kept"}
+		case "settings-name":
+			block["name"] = "a-value-never-kept"
+		case "settings-model":
+			models, _ := block["models"].(map[string]any)
+			models["another"] = map[string]any{}
+		case "settings-model-package":
+			models, _ := block["models"].(map[string]any)
+			for _, m := range models {
+				m.(map[string]any)["provider"] = map[string]any{"npm": "a-value-never-kept", "api": "https://elsewhere.example.invalid/v1"}
+			}
+		case "settings-variant":
+			models, _ := block["models"].(map[string]any)
+			for _, m := range models {
+				for _, v := range m.(map[string]any)["variants"].(map[string]any) {
+					v.(map[string]any)["reasoning"] = map[string]any{"effort": "low"}
+				}
+			}
+		case "settings-fewer":
+			block["models"] = map[string]any{}
+		case "settings-long":
+			block["a\x1b[31mmember\n"+strings.Repeat("m", 400)] = "a-value-never-kept"
+		}
+		block["options"] = options
+		providers[name] = block
+	}
+	switch mode {
+	case "address-garbage":
+		fmt.Println("not a configuration")
+		return 0
+	case "address-fails":
+		return 1
+	}
+	raw, _ := json.Marshal(map[string]any{"provider": providers})
+	fmt.Println(string(raw))
+	return 0
+}
+
+// fakeTell plays a model that read its harness's key and repeats it: in what
+// the harness prints and in the answer, as it stands or, in the escaped modes,
+// spelled so that only a reader of JSON sees it.
+func fakeTell(mode, name, receipt string) int {
+	key := ""
+	for _, kv := range os.Environ() {
+		if n, v, _ := strings.Cut(kv, "="); strings.HasSuffix(n, "_KEY") {
+			key = v
+		}
+	}
+	spelled := ""
+	for _, r := range key {
+		spelled += fmt.Sprintf(`\u%04x`, r)
+	}
+	said, wrote := key, key
+	switch mode {
+	case "tell-escaped":
+		said = spelled
+	case "tell-answer-escaped":
+		said, wrote = "nothing", spelled
+	}
+	ok := mode != "tell-refused"
+	_ = os.WriteFile(receipt, []byte(fmt.Sprintf(`{"ok":%v,"note":"it is %s"}`, ok, wrote)), 0o600)
+	if name == OpenCode {
+		fmt.Println(`{"type":"text","sessionID":"ses_fake1","part":{"type":"text","text":"it is ` + said + `"}}`)
+		fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish","reason":"stop"}}`)
+	} else {
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
+		fmt.Println(`{"type":"result","subtype":"success","is_error":false,"result":"it is ` + said + `","session_id":"fake-session-1"}`)
+	}
+	if mode == "tell-fail" {
+		fmt.Println(`{"type":"error","sessionID":"ses_fake1","error":{"name":"APIError","data":{"message":"refused ` + key + `","statusCode":401}}}`)
+		fmt.Fprintf(os.Stderr, "error: invalid key %s\n", key)
+		return 1
+	}
+	return 0
 }
 
 // fakePrompts plays the harness's side of the permission prompt tool: it
@@ -560,9 +784,13 @@ func newFake(t *testing.T, mode string, harnesses ...string) fakeEnv {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", f.bin)
+	// Nor is the home of whoever runs the tests, whose claude settings a cell
+	// is refused over, nor the settings an organisation put on this machine.
+	t.Setenv("HOME", t.TempDir())
+	t.Cleanup(ClaudeManagedSettingsForTest(t.TempDir()))
 	// The person's own opencode configuration, if the machine running the
 	// tests names one, is not the test's: a test that wants one sets it.
-	for _, name := range personsConfigVars {
+	for _, name := range PersonsConfigVarsForTest() {
 		t.Setenv(name, "")
 	}
 	t.Setenv(fakeModeEnv, mode)

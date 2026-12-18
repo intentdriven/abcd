@@ -20,8 +20,8 @@ package cli
 // Exit codes follow the house shape: 0 when the record landed or the listing
 // rendered, 2 for every operand refusal (a missing title for --adr, a text with
 // nothing slug-able in it, a repository without the shared tier, no checkout,
-// and for accept an id naming no ADR, a record not proposed, no author name to
-// stamp), and 1 when the folder or a record could not be read or written.
+// and for accept an id naming no ADR, a record not proposed), and 1 when the
+// folder or a record could not be read or written.
 
 import (
 	"errors"
@@ -32,7 +32,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/decide"
 	"github.com/intentdriven/abcd/internal/core/decisions"
-	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -49,7 +48,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	var adr, list, all bool
 	var f decideFlags
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id>]`,
+		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
@@ -78,11 +77,19 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
 			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
 			"terminal; it shows the decision's line and writes the mark only once its id is typed back.\n" +
-			"No flag answers for the person. The mark records the git author name and the instant.",
+			"No flag answers for the person. The mark records the fixed words the person, the instant and the\n" +
+			"verdict, accepted. With --keep the answer is keep instead, behind the same checks and the\n" +
+			"same typed id: the verdict is kept, the decision is withdrawn and the earlier rule it would\n" +
+			"have changed stands. An intent or open spec still citing it is named as needing rework, and\n" +
+			"abcd intent ready and the build refuse it until each mention is reworked or written\n" +
+			"`<dcn-id> (kept)`.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			// --all is the listing with every row, so it asks for --list.
 			list = list || all
 			recording := f.recording(cmd)
+			if f.keep && !cmd.Flags().Changed("reviewed") {
+				return refused(2, refusal.UsageFlagConflict, "decide: --keep answers a decision's review and goes with --reviewed — abcd decide --reviewed <dcn-id> --keep (nothing written)")
+			}
 			if cmd.Flags().Changed("reviewed") {
 				switch {
 				case adr || list || len(recording) > 0:
@@ -136,7 +143,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("reviewed") {
-				return reviewDecision(cmd, *asJSON, f.reviewed)
+				return reviewDecision(cmd, *asJSON, f.reviewed, f.keep)
 			}
 			if adr {
 				return mintADR(cmd, *asJSON, args[0])
@@ -155,15 +162,16 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&f.reverse, "reverse", "", "the steps that reverse the decision, in one line")
 	cmd.Flags().StringArrayVar(&f.files, "file", nil, "a file the decision touched, a path relative to the repository's root (repeatable)")
 	cmd.Flags().StringVar(&f.reviewed, "reviewed", "", "mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's")
+	cmd.Flags().BoolVar(&f.keep, "keep", false, "with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
 	return cmd
 }
 
 // newDecideAcceptCommand builds `decide accept <adr-id>`: the proposed →
-// accepted move, stamped with who accepted the decision and when. The acceptor
-// is the git author identity of the checkout — the name a commit of the change
-// would carry — so the stamp and the commit that lands it name one person. An
-// agent may run it too: the commit's Assisted-by trailer is the disclosure, so
+// accepted move, stamped with the fixed words the person and the instant: never
+// a git author name or login, since the commit that lands it already names its
+// author. An agent
+// may run it too: the commit's Assisted-by trailer is the disclosure, so
 // the guard does not hold it as the person's own act (the product thinker's
 // ruling of 2026-10-09, dcn-2610090000000001). Exit 0 when the record was
 // accepted, 2 on every refusal, 1 on a fault reading or writing it; nothing is
@@ -172,7 +180,7 @@ func newDecideAcceptCommand(asJSON *bool) *cobra.Command {
 	return &cobra.Command{
 		Use: "accept <adr-id>",
 		Long: "Accept a proposed architecture decision record: set `status: accepted` and stamp\n" +
-			"`accepted_by` (the git author name of this checkout) and `accepted_at` (the instant, UTC)\n" +
+			"`accepted_by` (the fixed words the person, never a git name or login) and `accepted_at` (the instant, UTC)\n" +
 			"beneath it. Both id vintages resolve: adr-<yymmddHHMMSS><rrrr> and the hand-numbered adr-N.\n\n" +
 			"Only a proposed record is accepted. A record that is already accepted, superseded or\n" +
 			"deprecated is refused, so the stamp that says who accepted a decision is never\n" +
@@ -192,14 +200,7 @@ func newDecideAcceptCommand(asJSON *bool) *cobra.Command {
 			if err := refuseSharedMainCheckout(cmd, "abcd decide accept", repoRoot); err != nil {
 				return err
 			}
-			who, err := identity.EffectiveIdentity(repoRoot)
-			if err != nil {
-				return exitWith(1, refusal.None, "decide accept: reading the git author identity: "+scrubPaths(err)+" (nothing written)")
-			}
-			if strings.TrimSpace(who.Name) == "" {
-				return refused(2, refusal.DecideNoAcceptor, "decide accept: git has no author name here, so there is no one to record as accepting the decision; set user.name and run it again (nothing written)")
-			}
-			a, err := decide.Accept(repoRoot, args[0], who.Name)
+			a, err := decide.Accept(repoRoot, args[0])
 			if err != nil {
 				code := acceptRefusalCode(err)
 				exit := 2
@@ -223,8 +224,6 @@ func acceptRefusalCode(err error) refusal.Code {
 		return refusal.DecideUnknownADR
 	case errors.Is(err, decide.ErrNotProposed):
 		return refusal.DecideNotProposed
-	case errors.Is(err, decide.ErrNoAcceptor):
-		return refusal.DecideNoAcceptor
 	case errors.Is(err, decide.ErrMalformedRecord):
 		return refusal.DecideMalformedADR
 	}

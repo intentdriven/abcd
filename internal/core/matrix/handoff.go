@@ -593,7 +593,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 	if err != nil {
 		return TrialRecord{}, err
 	}
-	proc, err := lab.OpenProcedure(repoRoot, labID)
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, byHand)
 	if err != nil {
 		return TrialRecord{}, err
 	}
@@ -706,7 +706,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 	clone := cloneDir(store, run, alias)
 	scoring := task.Kind == KindCode && abcdRuns && rc.Outcome == OutcomeMade
 	if scoring {
-		if t, err = digestForHiddenTests(clone, t); err != nil {
+		if t, err = digestForChecks(clone, ScoredByHiddenTests, t); err != nil {
 			return TrialRecord{}, err
 		}
 	}
@@ -726,7 +726,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 		if err := probe.validate(); err != nil {
 			return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
 		}
-		return scoreByAbcd(context.Background(), repoRoot, labID, store, task, hidden, clone, t)
+		return scoreByAbcd(context.Background(), repoRoot, labID, store, rec.Declaration, *checksOf(d, task, hidden), clone, t)
 	}
 	if err := t.validate(); err != nil {
 		return TrialRecord{}, fmt.Errorf("the trial is not written: %w", err)
@@ -821,7 +821,8 @@ func scoreLaunchedByAbcd(repoRoot, home, labID string, rec RunRecord, task Task,
 		return TrialRecord{}, fmt.Errorf("copy %s's kept trial does not read as its own, awaiting abcd's run of its hidden tests", key)
 	}
 	store := cloneStore(home, rec.RootSHA)
-	return scoreByAbcd(context.Background(), repoRoot, labID, store, task, hidden, cloneDir(store, rec.RunID, alias), t)
+	return scoreByAbcd(context.Background(), repoRoot, labID, store, rec.Declaration,
+		copyChecks{by: ScoredByHiddenTests, tests: hidden, command: task.TestCommand}, cloneDir(store, rec.RunID, alias), t)
 }
 
 // leftoverClone answers a hand-back of copy key whose trial is already

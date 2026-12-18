@@ -6,7 +6,7 @@
 // The store is machine-scoped and keyed on the repository's root commit, the way
 // the transcript and worktree stores are:
 //
-//	~/.abcd.noindex/lab/<root-sha>/index.jsonl        one registry line per lab
+//	~/.abcd.noindex/lab/<root-sha>/index.jsonl        one registry line per lab, one more once discarded
 //	~/.abcd.noindex/lab/<root-sha>/<lab-id>/          one lab home
 //	    INTENTION.md                          the question, before any mutation
 //	    snapshot/                             a standalone clone at the pin
@@ -107,6 +107,10 @@ var idRe = regexp.MustCompile(`^lab-[0-9]{12}-[0-9a-f]{7}$`)
 // ValidID reports whether s is a lab id as the store names one.
 func ValidID(s string) bool { return idRe.MatchString(s) }
 
+// DriverExperiment marks a lab an experiment minted for its own run
+// (itd-2612141509467149).
+const DriverExperiment = "experiment"
+
 // Entry is one registry line: what a lab was minted for, and at which pin.
 type Entry struct {
 	ID       string `json:"id"`
@@ -114,6 +118,27 @@ type Entry struct {
 	Pin      string `json:"pin"`
 	Created  string `json:"created"`
 	Question string `json:"question"`
+	// Driver names the procedure that minted the lab for itself and drives it
+	// alone (DriverExperiment); empty for a lab a person minted.
+	Driver string `json:"driver,omitempty"`
+	// Discarded is when the lab was cleared away with no run in it
+	// (DiscardExperiment); empty for every lab whose home is kept.
+	Discarded string `json:"discarded,omitempty"`
+}
+
+// drivenBy refuses work in the lab by any driver but its own, "" for a person
+// working by hand. A lab with a driver is that driver's alone: it is held to no
+// work binary (noWorkBinary) and its runs keep limits only their driver knows
+// of, so nothing done by hand may stand among them.
+func (e Entry) drivenBy(driver string) error {
+	switch {
+	case e.Driver == driver:
+		return nil
+	case e.Driver == "":
+		return fmt.Errorf("%w: %s is a lab a person minted, and an experiment runs only in a lab it minted for itself", ErrRefused, e.ID)
+	}
+	return fmt.Errorf("%w: %s is a lab an experiment minted for its own run, so nothing is recorded or run in it by hand; "+
+		"it can be read, and to work by hand at its commit, mint a lab of your own: abcd lab mint --pin %s \"<question>\"", ErrRefused, e.ID, e.Pin)
 }
 
 // studiesAbcd reports whether a lab studies abcd's own repository: the one
@@ -147,9 +172,28 @@ func entryPointAtPin(snap, pin string) bool {
 	return err != nil || out != ""
 }
 
-// studiesAbcd is the package function for this lab.
-func (l *lab) studiesAbcd() bool {
-	return studiesAbcd(l.store.rootSHA, filepath.Join(l.dir, snapshotDir), l.entry.Pin)
+// noWorkBinary is why the dual-binary gate does not apply to a lab, "" where
+// it does. An experiment's lab is held to none whatever repository it studies:
+// the abcd that drives it is the person's own, and every run records that
+// binary's sha256, so nothing in the lab rests on one built from the snapshot.
+// The mark is the registry's, written as the lab is minted, so a lab a person
+// minted never reads as one.
+func noWorkBinary(e Entry, snap string) string {
+	switch {
+	case e.Driver == DriverExperiment:
+		return driverPinnedWhy
+	case !studiesAbcd(e.RootSHA, snap, e.Pin):
+		return notAbcdWhy
+	}
+	return ""
+}
+
+// noWorkBinary is the package function for this lab, keyed on the store's root
+// commit rather than the registry line's own copy of it.
+func (l *lab) noWorkBinary() string {
+	e := l.entry
+	e.RootSHA = l.store.rootSHA
+	return noWorkBinary(e, filepath.Join(l.dir, snapshotDir))
 }
 
 // store is one repository's lane of the lab store.
@@ -209,8 +253,10 @@ func (s store) exists() (bool, error) {
 	return true, nil
 }
 
-// entries reads the lane's registry. A line that does not parse is skipped and
-// counted, never guessed at.
+// entries reads the lane's registry: one entry a lab, in the order they were
+// minted, each as the lab's last line has it, since a lab that is discarded is
+// registered again rather than edited. A line that does not parse is skipped
+// and counted, never guessed at.
 func (s store) entries() ([]Entry, int, error) {
 	ok, err := s.exists()
 	if err != nil || !ok {
@@ -229,6 +275,7 @@ func (s store) entries() ([]Entry, int, error) {
 		return nil, 0, fmt.Errorf("cannot read %s: %v", s.display(indexName), redact(err, s.home))
 	}
 	var out []Entry
+	at := map[string]int{}
 	bad := 0
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 0, 64<<10), maxDocBytes)
@@ -242,6 +289,11 @@ func (s store) entries() ([]Entry, int, error) {
 			bad++
 			continue
 		}
+		if i, again := at[e.ID]; again {
+			out[i] = e
+			continue
+		}
+		at[e.ID] = len(out)
 		out = append(out, e)
 	}
 	return out, bad, nil
@@ -260,29 +312,39 @@ func (l *lab) close() { _ = l.root.Close() }
 // display names a path inside the lab home in tilde form.
 func (l *lab) display(rel string) string { return l.store.display(l.entry.ID, rel) }
 
-// open resolves and opens an existing lab of this repository. The id is held to
-// its shape before it becomes a path segment, and the lab must be in the
-// registry: a directory the verb did not mint is not a lab.
-func open(repoRoot, id string) (*lab, error) {
+// find is the registry's entry for the lab id of this repository, and the store
+// it is in. The id is held to its shape before it becomes a path segment, and
+// the lab must be in the registry: a directory the verb did not mint is not a
+// lab.
+func find(repoRoot, id string) (store, Entry, error) {
 	if !ValidID(id) {
-		return nil, fmt.Errorf("%w: %q is not a lab id (lab-<yymmddHHMMSS>-<pin7>)", ErrRefused, clip(id))
+		return store{}, Entry{}, fmt.Errorf("%w: %q is not a lab id (lab-<yymmddHHMMSS>-<pin7>)", ErrRefused, clip(id))
 	}
 	s, err := resolveStore(repoRoot)
 	if err != nil {
-		return nil, err
+		return store{}, Entry{}, err
 	}
 	es, _, err := s.entries()
 	if err != nil {
-		return nil, err
+		return store{}, Entry{}, err
 	}
-	var entry *Entry
-	for i := range es {
-		if es[i].ID == id {
-			entry = &es[i]
+	for _, e := range es {
+		if e.ID == id {
+			return s, e, nil
 		}
 	}
-	if entry == nil {
-		return nil, fmt.Errorf("%w: no lab %s in this repository's lane of %s", ErrRefused, id, StoreDisplay)
+	return store{}, Entry{}, fmt.Errorf("%w: no lab %s in this repository's lane of %s", ErrRefused, id, StoreDisplay)
+}
+
+// open opens an existing lab of this repository (find), refusing one that was
+// discarded.
+func open(repoRoot, id string) (*lab, error) {
+	s, entry, err := find(repoRoot, id)
+	if err != nil {
+		return nil, err
+	}
+	if entry.Discarded != "" {
+		return nil, fmt.Errorf("%w: the lab %s was discarded at %s: the experiment that minted it was never started, so nothing ran in it", ErrRefused, id, clip(entry.Discarded))
 	}
 	dir := filepath.Join(s.dir, id)
 	if !fsutil.IsRealDir(dir) {
@@ -292,7 +354,7 @@ func open(repoRoot, id string) (*lab, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the lab home %s: %v", s.display(id), redact(err, s.home))
 	}
-	return &lab{store: s, entry: *entry, dir: dir, root: r}, nil
+	return &lab{store: s, entry: entry, dir: dir, root: r}, nil
 }
 
 // readDoc reads one lab document through the containment root. An absent file
@@ -327,11 +389,14 @@ type Summary struct {
 
 // Listing is the bare verb's read-only answer.
 type Listing struct {
-	Store     string    `json:"store"`
-	Labs      []Summary `json:"labs"`
-	Unparsed  int       `json:"unparsed,omitempty"`
-	RootSHA   string    `json:"root_sha"`
-	StoreSeen bool      `json:"store_seen"`
+	Store string    `json:"store"`
+	Labs  []Summary `json:"labs"`
+	// Discarded is the labs cleared away before anything ran in them. They
+	// have no home, so they are none of Labs.
+	Discarded []Entry `json:"discarded,omitempty"`
+	Unparsed  int     `json:"unparsed,omitempty"`
+	RootSHA   string  `json:"root_sha"`
+	StoreSeen bool    `json:"store_seen"`
 }
 
 // List reads this repository's labs. It writes nothing and creates nothing.
@@ -352,6 +417,10 @@ func List(repoRoot string) (Listing, error) {
 	}
 	out.Unparsed = bad
 	for _, e := range es {
+		if e.Discarded != "" {
+			out.Discarded = append(out.Discarded, e)
+			continue
+		}
 		sum := Summary{Entry: e, Home: s.display(e.ID), Halted: []string{}}
 		l, err := open(repoRoot, e.ID)
 		if err != nil {

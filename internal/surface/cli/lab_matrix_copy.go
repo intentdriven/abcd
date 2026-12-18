@@ -1,15 +1,20 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/intentdriven/abcd/internal/core/matrix"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -95,8 +100,8 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 			"instead, as does a sizing that fails once the trial is written, which `abcd lab\n" +
 			"matrix launch` asks again. Last, the hand-back bundles and deletes the clone of\n" +
 			"every scored copy of the run nothing reads again, as `abcd lab matrix launch`\n" +
-			"does; a bundling that fails exits 2 and says what was written. A halted lab\n" +
-			"exits 1.",
+			"does; a bundling that fails exits 2 and says what was written, and a stop while\n" +
+			"it packs (an interrupt, a termination, a hangup) exits 130. A halted lab exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix copy"
@@ -158,7 +163,7 @@ func newLabMatrixCopyCommand(asJSON *bool) *cobra.Command {
 					return sizingFailure(verb, "copy "+key.String()+"'s trial is written", err)
 				}
 			}
-			if out.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+			if out.Bundled, err = packScored(cmd, root, home, args[0], args[1]); err != nil {
 				return bundleFailure(verb, "copy "+key.String()+"'s trial is written", err)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
@@ -192,19 +197,39 @@ type labMatrixCopied struct {
 // bundleScored bundles and deletes the clone of every scored copy of the run
 // nothing reads again (matrix.BundleScored), each shown with its bundle's
 // path spelled from the home directory.
-func bundleScored(root, home, lab, run string) ([]matrix.BundledCopy, error) {
-	out, err := matrix.BundleScored(root, home, lab, run)
+func bundleScored(ctx context.Context, root, home, lab, run string) ([]matrix.BundledCopy, error) {
+	out, err := matrix.BundleScored(ctx, root, home, lab, run)
+	if err != nil && ctx.Err() != nil && !errors.Is(err, context.Canceled) {
+		// A stop also kills what the sweep runs beside its own work (a git
+		// call), whose failure is not the stop's error: the stop is judged by the
+		// sweep's context as well. It is read here, before any caller's deferred
+		// stop cancels it.
+		err = stoppedSweep{err: err, stop: ctx.Err()}
+	}
 	for i := range out {
 		out[i].Bundle, out[i].Reason = fsutil.RedactHome(out[i].Bundle), fsutil.RedactHome(out[i].Reason)
 	}
 	return out, err
 }
 
+// stoppedSweep is a sweep's failure that came with a stop of its context: it
+// reads as its own text and as the stop.
+type stoppedSweep struct{ err, stop error }
+
+func (s stoppedSweep) Error() string   { return s.err.Error() }
+func (s stoppedSweep) Unwrap() []error { return []error{s.stop, s.err} }
+
 // bundleFailure is a bundling sweep that failed once what came before it was
 // written: exit 2, saying what was written and where the sweep is asked again,
 // the message masked and with no home path.
 func bundleFailure(verb, written string, err error) error {
-	return &exitError{Code: 2, Msg: verb + ": " + written + ", and the scored copies' clones are not bundled: " +
+	code := 2
+	if errors.Is(err, context.Canceled) {
+		// A stop (Ctrl-C, a termination, a closed terminal) leaves what was
+		// packed packed and the rest whole: exit 130, as every other stop does.
+		code = ask.ExitInterrupted
+	}
+	return &exitError{Code: code, Msg: verb + ": " + written + ", and the scored copies' clones are not bundled: " +
 		termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; abcd lab matrix launch bundles them again"}
 }
 
@@ -326,7 +351,8 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			"about, an answer for a runner reviewer cell, reviews already recorded, a task\n" +
 			"with a copy handed to the host and not handed back, and a request the secret\n" +
 			"screen refuses. A bundling that fails once the review is drawn exits 2 and says\n" +
-			"so; `abcd lab matrix launch` bundles again. A halted lab exits 1.",
+			"so, and a stop while it packs exits 130; `abcd lab matrix launch` bundles\n" +
+			"again. A halted lab exits 1.",
 		Args: cobra.ExactArgs(3),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd lab matrix review"
@@ -344,7 +370,7 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 					return verbFailure(verb, err)
 				}
 				// The draw read each copy's clone for the last time.
-				if out.Bundled, err = bundleScored(root, home, args[0], args[1]); err != nil {
+				if out.Bundled, err = packScored(cmd, root, home, args[0], args[1]); err != nil {
 					return bundleFailure(verb, "the review of "+args[2]+" is drawn", err)
 				}
 			} else {
@@ -704,4 +730,18 @@ func renderCheckTable(w io.Writer, verb string, t matrix.CheckTable) {
 			fmt.Fprintf(w, "  matcher's agreement: %s labelled pairs\n", rate(a.Agreed))
 		}
 	}
+}
+
+// packScored is bundleScored for a verb with no context of its own: a stop (an
+// interrupt, a termination, a hangup) ends the packing. The signals are taken
+// for the packing alone, so before it and after it a stop ends the verb at
+// once, as it ends any other: nothing else these verbs do looks at a context.
+func packScored(cmd *cobra.Command, root, home, lab, run string) ([]matrix.BundledCopy, error) {
+	parent := cmd.Context()
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	return bundleScored(ctx, root, home, lab, run)
 }

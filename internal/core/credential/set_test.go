@@ -234,3 +234,41 @@ func TestSetMachineNamesAnUnsafeLockRatherThanContention(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveInNamesTheVariableBesideTheValue: one read gives a credential's
+// value and the variable its external home points at, "" for every other home;
+// the variable is named for one that is not set, and a name or an index that
+// cannot be trusted is refused.
+func TestResolveInNamesTheVariableBesideTheValue(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("WORK_LLM_KEY", secretValue)
+	if _, err := Set(home, "pointed", Choice{Home: HomeExternal, Pointer: Pointer{Env: "WORK_LLM_KEY"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Set(home, "kept", Choice{Home: HomeABCD, Value: secretValue}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"pointed": "WORK_LLM_KEY", "kept": ""} {
+		if value, env, err := ResolveIn(home, name); err != nil || env != want || value != secretValue {
+			t.Errorf("ResolveIn(%s) names %q, %v, want %q and its value", name, env, err, want)
+		}
+	}
+	t.Setenv("WORK_LLM_KEY", "")
+	if _, env, err := ResolveIn(home, "pointed"); !errors.Is(err, ErrNotSet) || env != "WORK_LLM_KEY" {
+		t.Errorf("a variable that is not set is named: %q, %v", env, err)
+	}
+	for _, at := range []string{home, ""} {
+		if _, env, err := ResolveIn(at, "nobody"); !errors.Is(err, ErrNotSet) || env != "" {
+			t.Errorf("a name nothing holds: %q, %v", env, err)
+		}
+	}
+	if _, _, err := ResolveIn(home, "../kept"); err == nil || errors.Is(err, ErrNotSet) {
+		t.Errorf("a name that is no plain one is refused: %v", err)
+	}
+	if err := os.Chmod(abcdhome.Path(home, IndexFileName), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := ResolveIn(home, "pointed"); err == nil || errors.Is(err, ErrNotSet) {
+		t.Errorf("an index others can read is refused: %v", err)
+	}
+}

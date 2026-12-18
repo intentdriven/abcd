@@ -257,6 +257,9 @@ func probeGitVersion(ctx context.Context) (string, error) {
 // extension, whatever the config says, so in a partial clone below the floor
 // EVERY ls-files is refused (coordinator ruling on iss-2610091935324732,
 // tightened after review: the config cannot vouch for the index on disk).
+//
+// root is a folder the caller's look has judged (RefuseHeldLane): the check's
+// own probes run git there.
 func lazyFetchGuard(ctx context.Context, root string, args []string) error {
 	ok, _, err := gitVersion.atLeastContext(ctx, lazyFetchFloorMajor, lazyFetchFloorMinor)
 	if err != nil {
@@ -294,10 +297,14 @@ func lazyFetchGuard(ctx context.Context, root string, args []string) error {
 // LazyFetchGuard is lazyFetchGuard for a package that builds its own git
 // command in the isolated environment (the spot-check store's writes), so
 // that command passes the floor every isolated command of this package
-// passes: nil, or the refusal of args, the command line after git's pins,
-// before git starts.
-func LazyFetchGuard(ctx context.Context, root string, args []string) error {
-	return lazyFetchGuard(ctx, root, args)
+// passes, after the look at the lane (RefuseHeldLane): nil, or the refusal of
+// args, the command line after git's pins, before git starts. at is root with
+// its links resolved, where the caller starts git.
+func LazyFetchGuard(ctx context.Context, root string, args []string) (at string, err error) {
+	if at, err = RefuseHeldLane(root, args); err != nil {
+		return at, err
+	}
+	return at, lazyFetchGuard(ctx, at, args)
 }
 
 // subcommand is the git subcommand an isolated command line names, past any

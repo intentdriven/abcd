@@ -269,7 +269,8 @@ When the repository's list of findings holds an entry, the board carries a
 apply), rendered as a `findings:` line in the facilitator's view; relay the
 counts and point at `abcd capture owed`. When this repository's lane in the
 worktree store holds worktrees, it carries `worktrees` (`held`,
-`reclaimable`), a `worktrees:` line pointing at `abcd ahoy worktree prune`.
+`reclaimable`, and `fenced`, those in a fenced launch, where there are any), a
+`worktrees:` line pointing at `abcd ahoy worktree prune`.
 When origin's bot dependency branches, as last fetched, wait on a person
 because the repository declares re-authoring with no owner, it carries
 `dependency_bumps` (`owner_set`, `branches`), a `bumps:` line pointing at

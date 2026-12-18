@@ -53,7 +53,7 @@ type ReadyResult struct {
 	// open spec that realises the remainder (adr-2609151513118583).
 	SpecID string       `json:"spec_id"`
 	Ready  bool         `json:"ready"`
-	Checks []ReadyCheck `json:"checks"` // always exactly 8 from Ready, fixed order; ReadyWithQuestions appends a 9th, open_questions
+	Checks []ReadyCheck `json:"checks"` // always exactly 8 from Ready, fixed order; ReadyWithQuestions appends a 9th, open_questions, and a 10th, kept_decisions
 	// Conditions is the record's scope conditions with their minted identities —
 	// the observable surface the identity criteria assert against. Empty for a
 	// record whose conditions are absent, or recorded as the nullity token.
@@ -175,6 +175,21 @@ func ReadyWithQuestions(repoRoot, intentID string) (ReadyResult, error) {
 	c := openQuestionsCheck(res, string(data))
 	res.Checks = append(res.Checks, c)
 	if !c.OK {
+		res.Ready = false
+	}
+	// The build's kept-decisions check, reported tenth and gating for the same
+	// reason: a plan that still relies on a decision the person kept is not
+	// one the build will start (iss-2612162232239900).
+	store, err := spec.Load(repoRoot)
+	if err != nil {
+		return ReadyResult{}, err
+	}
+	k, err := keptCheck(repoRoot, store, res, string(data))
+	if err != nil {
+		return ReadyResult{}, err
+	}
+	res.Checks = append(res.Checks, k)
+	if !k.OK {
 		res.Ready = false
 	}
 	return res, nil
