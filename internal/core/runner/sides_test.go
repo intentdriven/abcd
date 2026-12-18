@@ -339,3 +339,16 @@ func TestSidesSayWhenARunStoppedShort(t *testing.T) {
 		}
 	}
 }
+
+// Only a limit on what the model may write in a turn is the output cap; a
+// filter, a refusal and a full context are stopped short, and no cap.
+func TestSidesSayWhenARunHitItsOutputLimit(t *testing.T) {
+	for reason, want := range map[string]bool{
+		"length": true, "max-tokens": true, "max_output_tokens": true,
+		"model_context_window_exceeded": false, "content_filter": false, "refusal": false, "error": false, "": false, "stop": false,
+	} {
+		if got := (Sides{FinishReason: reason}).HitOutputLimit(); got != want {
+			t.Errorf("HitOutputLimit(%q) = %v; want %v", reason, got, want)
+		}
+	}
+}

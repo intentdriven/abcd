@@ -94,6 +94,18 @@ func (s Sides) StoppedShort() bool {
 	return false
 }
 
+// HitOutputLimit reports whether the harness says the run's last turn ended at a limit
+// on what the model may write in one turn (opencode asks for 32000 where the model's
+// configuration names none), as against a turn the provider filtered or refused or the
+// context filled.
+func (s Sides) HitOutputLimit() bool {
+	switch strings.ToLower(strings.ReplaceAll(s.FinishReason, "-", "_")) {
+	case "length", "max_tokens", "max_output_tokens":
+		return true
+	}
+	return false
+}
+
 // RecordOf is the route record of a role ran ran, routed to asked, whose
 // harness answered ans: the served model as the canonical one, and both sides
 // beside it.

@@ -439,7 +439,7 @@ func fakeHarness(mode string) int {
 		fmt.Printf("%s\n%s\n%s\n", `{"type":"step_start","sessionID":"ses_fake1","part":{"type":"step-start"}}`, call,
 			`{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish","reason":"tool-calls"}}`)
 		return 0
-	case "ok", "noreceipt":
+	case "ok", "noreceipt", "noreceipt-length":
 		if mode == "ok" {
 			if rec := promptField(prompt, "Receipt: "); rec != "" {
 				_ = os.WriteFile(rec, []byte(`{"ok":true}`), 0o600)
@@ -448,7 +448,12 @@ func fakeHarness(mode string) int {
 		if name == "opencode" {
 			fmt.Fprintln(os.Stdout, `{"type":"step_start","sessionID":"ses_fake1","part":{"type":"step-start"}}`)
 			fmt.Fprintln(os.Stdout, `{"type":"text","sessionID":"ses_fake1","part":{"type":"text","text":"done"}}`)
-			fmt.Fprintln(os.Stdout, `{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish"}}`)
+			reason := ""
+			if mode == "noreceipt-length" {
+				// opencode 1.18.31's last turn ran to its per-turn output cap.
+				reason = `,"reason":"length"`
+			}
+			fmt.Fprintln(os.Stdout, `{"type":"step_finish","sessionID":"ses_fake1","part":{"type":"step-finish"`+reason+`}}`)
 		} else {
 			fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 			fmt.Fprintln(os.Stdout, `{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]},"session_id":"fake-session-1"}`)

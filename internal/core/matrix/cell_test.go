@@ -231,6 +231,33 @@ func TestARunnerFailureInACellIsTheCellsFailure(t *testing.T) {
 	}
 }
 
+// TestACopyWhoseLastTurnStoppedShortSaysSoInItsReason: a copy that failed after a
+// last turn the harness says ran to its output cap is scored as before, failed,
+// and its reason names the cap and says the turn was cut short; a failure with
+// no such finish reason keeps its reason as it was (iss-2612160134088532).
+func TestACopyWhoseLastTurnStoppedShortSaysSoInItsReason(t *testing.T) {
+	failed := func(finish string) copyResult {
+		s := &scripted{outs: []runner.Outcome{{Failure: &runner.Failure{Runner: "opencode", Reason: runner.ReasonInvalid,
+			Detail: "it wrote no receipt", FinishReason: finish}}}}
+		res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
+		if err != nil || res.Status != StatusFailed || len(s.pins) != 1 {
+			t.Fatalf("%q: the copy is its cell's failure after one try: %+v, %v", finish, res, err)
+		}
+		return res
+	}
+	plain := failed("stop").Reason
+	if plain != "runner opencode invalid inside the cell: it wrote no receipt" || failed("").Reason != plain {
+		t.Errorf("a failure that stopped by the model's choice keeps its reason: %q", plain)
+	}
+	want := plain + "; the model's last turn stopped at the harness's output cap (finish reason length), a turn cut short and not a model that chose to stop"
+	if got := failed("length").Reason; got != want {
+		t.Errorf("reason = %q; want %q", got, want)
+	}
+	if got := failed("content_filter").Reason; strings.Contains(got, "output cap") || !strings.Contains(got, "cut short, not ended by the model (finish reason content_filter)") {
+		t.Errorf("a filtered turn is cut short, and no cap: %q", got)
+	}
+}
+
 // TestACopyThatFellBackIsExcludedAsTheCellsFailure: a dispatch that carries a
 // fallback receipt never counts as the model's work: the copy is excluded with
 // the receipt kept, which the trial record counts as the cell's failure.

@@ -427,7 +427,9 @@ of its copies, its cost per passing build stated by source with what that cost
 is comparable with, and its model time apart from the time spent waiting on
 gates; a copy that did not run, or one the compliance check set apart, is
 counted apart and in no rate, and each that did not run is named with its
-reason. A pass rate resting on hidden tests' results the
+reason. The report also names the copies whose model's last turn
+stopped at the harness's output cap, and those cut short for another reason;
+they still count as failures. A pass rate resting on hidden tests' results the
 host reported counts them, a limitation names their copies, and every
 comparison on them says so, so no ranking on the host's word is shown
 unqualified; a result abcd placed and ran is counted as abcd's and takes no
