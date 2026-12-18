@@ -173,6 +173,17 @@ func resolveKey(creds credential.Source, p Provider) (string, error) {
 	return key, nil
 }
 
+// ProviderKey is the key the block of provider names, resolved through creds
+// (the person's store when nil); "" where the block names none or there is no
+// such provider. The error never carries the key.
+func (c *APIConfig) ProviderKey(creds credential.Source, provider string) (string, error) {
+	p, ok := c.providers[provider]
+	if !ok {
+		return "", nil
+	}
+	return resolveKey(creds, p)
+}
+
 // complete is the one place a call is made: the client p's kind opens on the
 // pinned base URL (kinds.go), the answer read, and the reported model held to
 // oracle.denylist.

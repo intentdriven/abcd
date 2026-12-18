@@ -2,6 +2,7 @@ package machineload
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,13 +19,20 @@ import (
 // llama-server keeps both at GET /metrics when it is started with --metrics
 // (tools/server/README.md and server-context.cpp at its build b9860, read
 // 2026-12-16): llamacpp:tokens_predicted_total and
-// llamacpp:tokens_predicted_seconds_total, each raised as an answer ends. The
-// servers that keep no such pair give no speed: Ollama and mlx_lm.server say
-// nothing of it, and oMLX (0.8.6) gives one average over everything it has
-// served since it started, which is no reading of now.
+// llamacpp:tokens_predicted_seconds_total, each raised as an answer ends.
+// oMLX (0.8.6rc2, verified 2026-12-17) answers 404 there but keeps its status
+// page at GET /api/status, which takes the server's key and carries
+// total_completion_tokens and avg_generation_tps, the tokens over the seconds
+// spent writing them; the seconds are recovered as tokens over that average, and
+// the growth between two readings is the speed now, not since the server
+// started. The average is rounded to one decimal, so a reading over a short
+// window late in a long uptime may be off by about a tenth. Ollama and
+// mlx_lm.server say nothing of their speed.
 //
-// The server is asked on this machine alone, through no proxy, following no
-// redirect and with no key: one that wants a key for it is said to.
+// The server is asked on this machine alone, through no proxy and following no
+// redirect. The metrics page is asked with no key. The status page is asked with
+// the key the route holds, sent to a loopback address alone, and the key is
+// never put in a message.
 
 // maxMetricsBytes bounds what is read of a server's answer.
 const maxMetricsBytes = 1 << 20
@@ -39,6 +47,10 @@ type Server struct {
 	URL string
 	// Cell is the builder whose try uses it.
 	Cell string
+	// Key is the server's API key as the local route holds it, "" where none is
+	// set. It goes to a loopback address alone, as oMLX's status page asks, and
+	// is never printed.
+	Key string
 }
 
 var errNoServer = errors.New("no try on a local model was running")
@@ -70,19 +82,29 @@ func parseWritten(text string) (written, error) {
 	return written{tokens, seconds}, nil
 }
 
-// readWritten asks the server at base, the URL its models are served under.
-func readWritten(ctx context.Context, base string) (written, error) {
-	if _, err := localPort(base); err != nil {
-		return written{}, err
-	}
+// pageAt is the address of a page of the server at base, under the root its
+// OpenAI-compatible endpoints sit below.
+func pageAt(base, page string) (string, error) {
 	u, err := url.Parse(base)
 	if err != nil {
-		return written{}, errors.New("the model server's address does not read")
+		return "", errors.New("the model server's address does not read")
 	}
-	at := (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/v1") + "/metrics"}).String()
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: strings.TrimSuffix(strings.TrimRight(u.Path, "/"), "/v1") + page}).String(), nil
+}
+
+// get asks one page of the server, with the key as a bearer token where key is
+// not "" and the server is on this machine. It answers the status and, for a
+// 200, the body.
+func get(ctx context.Context, at, key string) (int, []byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, at, nil)
 	if err != nil {
-		return written{}, errors.New("the model server's address does not read")
+		return 0, nil, errors.New("the model server's address does not read")
+	}
+	if key != "" {
+		if !onThisMachine(req.URL.Hostname()) {
+			return 0, nil, errors.New("the model server's address is not on this machine")
+		}
+		req.Header.Set("Authorization", "Bearer "+key)
 	}
 	resp, err := metricsClient.Do(req)
 	if err != nil {
@@ -90,21 +112,74 @@ func readWritten(ctx context.Context, base string) (written, error) {
 		if errors.As(err, &u) {
 			err = u.Err
 		}
-		return written{}, fmt.Errorf("the model server does not answer: %w", err)
+		return 0, nil, fmt.Errorf("the model server does not answer: %w", err)
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusOK:
-	case http.StatusUnauthorized, http.StatusForbidden:
-		return written{}, errors.New("the model server tells its speed only with a key, and abcd asks with none")
-	default:
-		return written{}, fmt.Errorf("the model server does not tell its speed (HTTP %d; llama-server does when started with --metrics)", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, nil, nil
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxMetricsBytes))
 	if err != nil {
-		return written{}, fmt.Errorf("the model server's answer was cut short: %w", err)
+		return 0, nil, fmt.Errorf("the model server's answer was cut short: %w", err)
 	}
-	return parseWritten(string(raw))
+	return resp.StatusCode, raw, nil
+}
+
+// parseStatus reads oMLX's status page: the tokens written and, from their
+// average speed, the seconds spent writing them.
+func parseStatus(raw []byte) (written, error) {
+	var page struct {
+		Tokens *float64 `json:"total_completion_tokens"`
+		TPS    *float64 `json:"avg_generation_tps"`
+	}
+	if err := json.Unmarshal(raw, &page); err != nil || page.Tokens == nil || page.TPS == nil {
+		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
+	}
+	tokens, tps := *page.Tokens, *page.TPS
+	switch {
+	case math.IsNaN(tokens) || math.IsInf(tokens, 0) || tokens < 0 || math.IsNaN(tps) || math.IsInf(tps, 0) || tps < 0:
+		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
+	case tokens == 0:
+		return written{}, nil
+	case tps == 0:
+		return written{}, errors.New("the model server does not say how many tokens it has written and in what time")
+	}
+	return written{tokens, tokens / tps}, nil
+}
+
+// readWritten asks the server at base, the URL its models are served under:
+// llama-server's metrics page first, then oMLX's status page with key.
+func readWritten(ctx context.Context, base, key string) (written, error) {
+	if _, err := localPort(base); err != nil {
+		return written{}, err
+	}
+	at, err := pageAt(base, "/metrics")
+	if err != nil {
+		return written{}, err
+	}
+	status, raw, err := get(ctx, at, "")
+	if err != nil {
+		return written{}, err
+	}
+	if status == http.StatusOK {
+		return parseWritten(string(raw))
+	}
+	if at, err = pageAt(base, "/api/status"); err != nil {
+		return written{}, err
+	}
+	if status, raw, err = get(ctx, at, key); err != nil {
+		return written{}, err
+	}
+	switch status {
+	case http.StatusOK:
+		return parseStatus(raw)
+	case http.StatusUnauthorized, http.StatusForbidden:
+		if key == "" {
+			return written{}, errors.New("the model server's speed is not available: oMLX tells its speed on its status page only with the server's key, and this route holds none")
+		}
+		return written{}, errors.New("the model server's speed is not available: oMLX did not accept the key this route holds on its status page")
+	}
+	return written{}, fmt.Errorf("the model server's speed is not available (HTTP %d): oMLX tells its speed on its status page, with the server's key, in a version that has it", status)
 }
 
 // grain is the step v is printed in: the server writes six digits of a count.
@@ -143,7 +218,7 @@ func tokenGauge(server func() Server) Gauge {
 		if s.URL == "" {
 			return Value{}, errNoServer
 		}
-		now, err := readWritten(ctx, s.URL)
+		now, err := readWritten(ctx, s.URL, s.Key)
 		if err != nil {
 			return Value{}, err
 		}

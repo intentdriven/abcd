@@ -43,6 +43,9 @@ type beforeUpOf func(context.Context, machineload.Tool, machineload.Server) erro
 type modelServer struct {
 	url     string
 	started bool
+	// key is the key the route holds for the server, "" where it holds none; it
+	// is sent to the server's loopback address alone and never printed.
+	key string
 }
 
 // MetricOffers reads each metric once, as a run whose builders are models, each
@@ -83,7 +86,7 @@ func serversOf(repoRoot string, models []string) ([]modelServer, error) {
 			continue
 		}
 		_, started := cfg.LocalServer(m)
-		if s := (modelServer{base, started}); !slices.Contains(out, s) {
+		if s := (modelServer{base, started, localKey(api, m)}); !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}
@@ -99,6 +102,21 @@ func localBase(api *oracle.APIConfig, model string) string {
 		return ""
 	}
 	return p.BaseURL
+}
+
+// localKey is the key the route model holds for its server, "" where it holds
+// none or the store does not give it: the speed is then asked without it, and
+// says so.
+func localKey(api *oracle.APIConfig, model string) string {
+	if localBase(api, model) == "" {
+		return ""
+	}
+	provider, _, _ := strings.Cut(model, "/")
+	key, err := api.ProviderKey(nil, provider)
+	if err != nil {
+		return ""
+	}
+	return key
 }
 
 // offersOf is MetricOffers over servers, through run, gauges and beforeUp.
@@ -138,7 +156,7 @@ func tryMetric(ctx context.Context, m Metric, s modelServer, run machineload.Too
 		}
 		return ""
 	}
-	gauge := gauges(run, func() machineload.Server { return machineload.Server{URL: s.url} })[m]
+	gauge := gauges(run, func() machineload.Server { return machineload.Server{URL: s.url, Key: s.key} })[m]
 	if gauge == nil {
 		return errNoGauge.Error()
 	}

@@ -94,19 +94,20 @@ func (l *copyLauncher) recordLoad(ctx context.Context, rec RunRecord, d Declarat
 // The local lane makes one copy at a time, so there is at most one. An address
 // that does not read is no server: a launch cannot begin a copy on one either.
 func (l *copyLauncher) serverNow(rec RunRecord, lanes *laneRun) func() machineload.Server {
-	base := map[string]string{}
+	base, keys := map[string]string{}, map[string]string{}
 	roots, _ := layered.RootsFor(l.repoRoot)
 	if api, err := oracle.LoadAPI(roots); err == nil {
 		for _, c := range rec.Cells {
 			if c.Source == SourceLocal {
 				base[c.Cell] = localBase(api, c.Model)
+				keys[c.Cell] = localKey(api, c.Model)
 			}
 		}
 	}
 	return func() machineload.Server {
 		for _, t := range lanes.tries() {
 			if base[t.Cell] != "" {
-				return machineload.Server{URL: base[t.Cell], Cell: t.Cell}
+				return machineload.Server{URL: base[t.Cell], Cell: t.Cell, Key: keys[t.Cell]}
 			}
 		}
 		return machineload.Server{}
