@@ -52,11 +52,11 @@ _None recorded yet._
 
 - Takes up the private ideate verdict of 18 December on reviewing fixes in the round (reframed): abcd owns the brief rather than trying to enforce how a reviewer reads, and the final pass judges the whole change first and the earlier findings second. A reviewer attestation was rejected as ceremony.
 - The person asked on 18 December for this intent to be planned unattended and built as a priority on Wednesday 23 December.
+- Minor wording the third whole-change review left is captured as iss-2612181644066149, for the planner to settle in this text before planning, by the person's rule that minor findings are captured after round three.
 
 ## Typed Links
 
 - builds on itd-2612181618048060: a hand-written brief is the workaround that intent turns into a recorded test.
-- Minor wording the third whole-change review left is captured as iss-2612181644066149, for the planner to settle in this text before planning, by the person's rule that minor findings are captured after round three.
 
 ## Audit Notes
 
