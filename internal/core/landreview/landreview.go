@@ -156,7 +156,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	}
 	payload, rec, err := cfg.Call(ctx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}})
 	if err != nil {
-		return res, refuse(2, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, refuse(1, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
@@ -172,7 +172,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	res.Verdict = verdict
 	path, err := write(root, branch, res, text, o.Out)
 	if err != nil {
-		return res, refuse(2, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, refuse(1, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	res.Path = path
 	return res, nil

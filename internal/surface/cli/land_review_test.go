@@ -30,6 +30,7 @@ type reviewFake struct {
 	mu     sync.Mutex
 	body   string
 	answer func() string
+	fail   atomic.Bool
 }
 
 func newReviewFake(t *testing.T, answer func() string) *reviewFake {
@@ -41,6 +42,10 @@ func newReviewFake(t *testing.T, answer func() string) *reviewFake {
 		f.mu.Lock()
 		f.body = string(b)
 		f.mu.Unlock()
+		if f.fail.Load() {
+			http.Error(w, "{\"error\":{\"message\":\"boom\"}}", 500)
+			return
+		}
 		ev, _ := json.Marshal(map[string]any{
 			"candidates": []any{map[string]any{"content": map[string]any{"role": "model",
 				"parts": []any{map[string]any{"text": f.answer()}}}, "finishReason": "STOP"}},

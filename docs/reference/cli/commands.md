@@ -6398,7 +6398,7 @@ abcd land
 
 #### `abcd land review`
 
-Have a connected provider review the branch and write a review return: Writes the return in the local tier; refuses the default branch, a dirty tree or material over the cap.
+Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.
 
 **Usage:** `abcd land review <provider> [flags]`
 
@@ -6428,9 +6428,16 @@ sha> naming the head; otherwise exit 1 and nothing is written. The default path 
 <main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
 A review return records no one's identity beyond its file name.
 
-Refused, exit 2: on the default branch, a detached HEAD, a tree with uncommitted changes,
-a branch with no commits beyond the default, an unknown or repository-declared provider,
-a model the block does not list, a key not stored, and material over the cap.
+A return already there is never replaced: a second review of the head is written beside it.
+A pair whose returns name the same provider and model is refused by --record-review.
+
+Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
+with uncommitted changes, a branch with no commits beyond the default, an unknown or
+repository-declared provider, a model the block does not list, a key not stored, an --out
+that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
+(binary, not UTF-8, over 200 KB), a provider failure after the send, an answer that is not
+a usable return, and a return that cannot be written.
+A branch named review is landed by checking it out and running bare abcd land.
 
 **Flags:**
 

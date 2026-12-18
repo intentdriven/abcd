@@ -47,9 +47,15 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"sha> naming the head; otherwise exit 1 and nothing is written. The default path is\n" +
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
-			"Refused, exit 2: on the default branch, a detached HEAD, a tree with uncommitted changes,\n" +
-			"a branch with no commits beyond the default, an unknown or repository-declared provider,\n" +
-			"a model the block does not list, a key not stored, and material over the cap.",
+			"A return already there is never replaced: a second review of the head is written beside it.\n" +
+			"A pair whose returns name the same provider and model is refused by --record-review.\n\n" +
+			"Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree\n" +
+			"with uncommitted changes, a branch with no commits beyond the default, an unknown or\n" +
+			"repository-declared provider, a model the block does not list, a key not stored, an --out\n" +
+			"that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
+			"(binary, not UTF-8, over 200 KB), a provider failure after the send, an answer that is not\n" +
+			"a usable return, and a return that cannot be written.\n" +
+			"A branch named review is landed by checking it out and running bare abcd land.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()

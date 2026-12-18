@@ -490,8 +490,8 @@ var sentences = map[string]string{
 	"abcd land": "Push a branch whose preflight passed and queue its pull request: " +
 		"Writes a push to origin and arms a merge; refuses the default branch or a dirty tree.",
 
-	"abcd land review": "Have a connected provider review the branch and write a review return: " +
-		"Writes the return in the local tier; refuses the default branch, a dirty tree or material over the cap.",
+	"abcd land review": "Have a provider review the branch, writing a return: " +
+		"Writes the return file; refuses the default branch, a dirty tree or oversize material.",
 
 	"abcd reserve": "Reserve an issue, intent or release on the shared remote, or release it: " +
 		"Writes one commit to its origin branch; refuses what someone else holds, with exit 3.",

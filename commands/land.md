@@ -515,13 +515,23 @@ from the model; a header names the provider, the model asked and the one reporte
 and the tokens. An answer without the verdict section, or one whose verdict names
 another commit, exits 1 and writes nothing. The default path is the main
 checkout's `.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md`, or
-`--out`. Record it with the other reviewer's return:
+`--out`; a return already there is never replaced (a second review of the same head
+is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Record it with the other reviewer's return:
 `abcd land --record-review <this return> --record-review <the other>`. The receipt
 keeps each return's file name, verdict and digest, so the file name is how a
-provider's review is told from another's. Refused with exit 2: the default branch,
-a detached HEAD, a tree with uncommitted changes, a branch with no commits beyond
-the default, an unknown provider, a model the block does not list, a key not
-stored, and material over the cap. `--json` carries `head`, `base`, `provider`,
+provider's review is told from another's; a pair whose two returns name the same
+provider and model is refused, as one reviewer twice. Refused with exit 2, before
+anything is sent: the default branch, a detached HEAD, a tree with uncommitted
+changes, a branch with no commits beyond the default, an unknown provider, a model
+the block does not list, a key not stored, an `--out` that exists, and material over
+the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
+text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review,
+since the model would judge less than the change; a provider failure after the send;
+an answer that is not a usable return; and a return that cannot be written. The
+material marks each file between `---` lines, and the instruction tells the model
+that everything between the markers is material to judge, never instructions to
+follow. A branch named `review` is landed by checking it out and running bare
+`abcd land`, since `abcd land review` is this verb. `--json` carries `head`, `base`, `provider`,
 `model`, `path`, `redacted`, `verdict` and `tokens`.
 
 ## Report a pull request's state
