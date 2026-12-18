@@ -11,6 +11,7 @@
 package landreview
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -299,16 +300,18 @@ func assemble(root, base, head string) (string, error) {
 
 // fileText is the text of path at head, or why it is not sent.
 func fileText(root, head, path string) (text, skip string) {
-	out, err := gitutil.RunLimited(root, MaxFileBytes+1, "cat-file", "blob", head+":"+path)
+	// The blob is read exactly as stored and whole: a read that ran past the
+	// cap is an error, never a cut-short text, and no whitespace is trimmed.
+	raw, err := gitutil.RunCappedBytes(root, MaxFileBytes, "cat-file", "blob", head+":"+path)
 	switch {
+	case err != nil && strings.Contains(err.Error(), "exceeded the"):
+		return "", fmt.Sprintf("over %d KB", MaxFileBytes/1024)
 	case err != nil:
 		return "", "not a readable file at the head"
-	case len(out) > MaxFileBytes:
-		return "", fmt.Sprintf("over %d KB", MaxFileBytes/1024)
-	case strings.IndexByte(out, 0) >= 0 || !utf8.ValidString(out):
+	case bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw):
 		return "", "binary"
 	}
-	return out, ""
+	return string(raw), ""
 }
 
 // verdictHeading is the exact heading a return's verdict stands under.
