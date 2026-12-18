@@ -6409,8 +6409,8 @@ for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
 The material is the commit messages since the merge base with origin's default branch,
-the full diff, and the current text of every file the diff touches (a deleted or binary
-file, and a file over 200 KB, is named and not sent), with a fixed instruction asking for
+the full diff, and the current text of every file the diff touches (a deleted file is not sent;
+a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
 a demanding review that ends in a ### Verdict section naming the head. The whole
 material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
 machine it passes the secret scanner abcd capture uses, and the count of redacted spans
@@ -6429,7 +6429,7 @@ sha> naming the head; otherwise exit 1 and nothing is written. The default path 
 A review return records no one's identity beyond its file name.
 
 A return already there is never replaced: a second review of the head is written beside it.
-A pair whose returns name the same provider and model is refused by --record-review.
+A pair whose returns name the same model is refused by --record-review.
 
 Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
 with uncommitted changes, a branch with no commits beyond the default, an unknown or

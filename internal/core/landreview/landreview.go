@@ -38,8 +38,8 @@ const (
 	// MaxMaterialBytes caps the whole request (instructions and input) before
 	// redaction. Over it nothing is sent.
 	MaxMaterialBytes = 900_000
-	// MaxFileBytes caps one touched file's text; a larger file is named in the
-	// material and not sent.
+	// MaxFileBytes caps one touched file's text. A deleted file is not sent;
+	// a binary file, or one over this cap, refuses the review.
 	MaxFileBytes = 200 * 1024
 	// MaxAnswerBytes caps the answer written to a return, below the bound
 	// --record-review reads a return by.
@@ -49,7 +49,10 @@ const (
 )
 
 // Refusal is a refusal with the exit code the front door gives it: 2 for a
-// refusal made before any call, 1 for an answer that did not pass its check.
+// refusal made before anything is sent, 1 for a review that could not be had
+// whole or used: a touched file whose text cannot be sent, a provider failure
+// after the send, an answer that did not pass its check, or a return that
+// cannot be written.
 type Refusal struct {
 	Code int
 	Msg  string
@@ -444,7 +447,7 @@ func write(root, branch string, res Result, text, out string) (string, error) {
 		return "", fmt.Errorf("the return's directory cannot be made inside the main checkout: %w", err)
 	}
 	// A return already there is never replaced: a second review of the same
-	// head lands beside it, so a verdict cannot be rerolled away.
+	// head lands beside it, so a prior return is kept on disk.
 	stem := "return-" + res.Provider + "-" + res.Head[:12]
 	for n := 1; n <= 99; n++ {
 		name := stem + ".md"

@@ -496,8 +496,8 @@ checkout's branch in one call, and writes the answer as a review return for
 `--record-review`, so a pair's second reviewer need not be a Claude agent
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
-and the current text of every file the diff touches (a deleted or binary file, and
-one over 200 KB, is named and not sent), with a fixed instruction asking for a
+and the current text of every file the diff touches (a deleted file is not sent; a binary file,
+or one over 200 KB, refuses the review), with a fixed instruction asking for a
 demanding review of correctness, error handling, security and tests, each finding
 naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
 next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`. The whole is capped
@@ -520,7 +520,7 @@ is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Reco
 `abcd land --record-review <this return> --record-review <the other>`. The receipt
 keeps each return's file name, verdict and digest, so the file name is how a
 provider's review is told from another's; a pair whose two returns name the same
-provider and model is refused, as one reviewer twice. Refused with exit 2, before
+model, whichever blocks served it, is refused, as one reviewer twice. Refused with exit 2, before
 anything is sent: the default branch, a detached HEAD, a tree with uncommitted
 changes, a branch with no commits beyond the default, an unknown provider, a model
 the block does not list, a key not stored, an `--out` that exists, and material over
