@@ -142,14 +142,16 @@ func TestTheServerReadIsTheRunningLocalTrys(t *testing.T) {
 	r, home, m, rec := laneLab(t, 2, 1, withMetrics(`"server_memory"`))
 	localConfig(t, home, "http://127.0.0.1:8123/v1")
 	var mu sync.Mutex
-	seen := map[machineload.Server]bool{}
+	type cellURL struct{ url, cell string }
+	seen := map[cellURL]bool{}
 	l := testLauncher(r, home, m, held(100*time.Millisecond))
 	l.loadEvery = 10 * time.Millisecond
 	l.gauges = func(_ machineload.Tool, server func() machineload.Server) map[Metric]machineload.Gauge {
 		return map[Metric]machineload.Gauge{MetricServerMemory: func(context.Context) (machineload.Value, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			seen[server()] = true
+			srv := server()
+			seen[cellURL{srv.URL, srv.Cell}] = true
 			return machineload.Value{}, nil
 		}}
 	}
@@ -158,8 +160,8 @@ func TestTheServerReadIsTheRunningLocalTrys(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	delete(seen, machineload.Server{})
-	if len(seen) != 2 || !seen[machineload.Server{URL: "http://127.0.0.1:8123/v1", Cell: "local-a"}] || !seen[machineload.Server{URL: "http://127.0.0.1:8123/v1", Cell: "local-b"}] {
+	delete(seen, cellURL{})
+	if len(seen) != 2 || !seen[cellURL{"http://127.0.0.1:8123/v1", "local-a"}] || !seen[cellURL{"http://127.0.0.1:8123/v1", "local-b"}] {
 		t.Errorf("the gauges are told of the servers %v", seen)
 	}
 }

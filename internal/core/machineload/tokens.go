@@ -27,12 +27,12 @@ import (
 // total_completion_tokens and avg_generation_tps, the tokens over the seconds
 // spent writing them; the seconds are recovered as tokens over that average, and
 // the growth between two readings is the speed now, not since the server
-// started. The average is rounded to one decimal, so the seconds recovered carry
-// an uncertainty of up to tokens*0.05/(average*(average-0.05)), which late in a long uptime
-// can exceed the window between two readings; a speed is told only once the
-// window's seconds are ten times the two readings' uncertainty together, so it
-// is within about a tenth of the true speed (dcn-2612180911262643). Ollama and
-// mlx_lm.server say nothing of their speed.
+// started. The average is rounded to one decimal, so the seconds recovered
+// carry an uncertainty of up to tokens*0.05/(average*(average-0.05)), which
+// late in a long uptime can exceed the window between two readings; a speed is
+// told only once the window's seconds are ten times the two readings'
+// uncertainty together, so it is within about a tenth of the true speed
+// (dcn-2612180911262643). Ollama and mlx_lm.server say nothing of their speed.
 //
 // The server is asked on this machine alone, through no proxy and following no
 // redirect. The metrics page is asked with no key. The status page is asked with
@@ -56,14 +56,21 @@ var ErrFirstReading = errors.New("a speed takes two readings of the model server
 // address, and calls no method on a field it may not interface), and its own
 // Format, String and GoString say only whether one is set. Reveal is the one way
 // to the key, for the code that sends the header.
-type Secret struct{ p *string }
+//
+// The zero-size func field makes Secret non-comparable, so a == on it, or on a
+// Server or modelServer that holds one, or a map keyed on them, fails to
+// compile instead of comparing pointer identity; use Equal.
+type Secret struct {
+	p *string
+	_ [0]func()
+}
 
 // NewSecret holds key; "" is no key.
 func NewSecret(key string) Secret {
 	if key == "" {
 		return Secret{}
 	}
-	return Secret{&key}
+	return Secret{p: &key}
 }
 
 // IsSet says whether a key is held.
