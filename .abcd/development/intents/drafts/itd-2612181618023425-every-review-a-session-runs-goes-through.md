@@ -16,7 +16,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review whose brief abcd did not write, so a session's checklist of the fixes it made no longer stands in for abcd's brief.
+> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review that names no brief abcd wrote for that head, so a session's checklist of the fixes it made no longer stands in for abcd's brief by accident; where abcd sends the brief itself, in its build loop and its provider reviewer, nothing the session writes reaches the reviewer at all.
 
 ## Why This Matters
 
@@ -24,23 +24,22 @@ production_mode: hand-written
 
 ## Mechanism
 
-> We expect a brief abcd writes to catch more of what a change gets wrong as a whole because it puts the change and its intent before the earlier findings, and because the session that made the fixes no longer chooses what its judges look at; research on self-repair finds a model's feedback on its own work is the bottleneck (https://arxiv.org/abs/2306.09896). This would be shown wrong if, over the next twenty branches reviewed through the abcd-written brief after a fix round, the reviewers found no more cross-fix or whole-change defects than the twenty reviewed before it, or if a session could record a full pair whose brief abcd did not write.
+> We expect a brief abcd writes to catch more of what a change gets wrong as a whole because it puts the change and its intent before the earlier findings, and because the session that made the fixes no longer chooses what its judges look at; research on self-repair finds a model's feedback on its own work is the bottleneck (https://arxiv.org/abs/2306.09896). This would be shown wrong if, over the next twenty branches reviewed through the abcd-written brief after a fix round, the reviewers found no more cross-fix or whole-change defects than the twenty reviewed before it, or if, on a route where abcd sends the brief itself, a reviewer could be given anything else.
 
 ## Scope Conditions
 
 - Every review pair recorded through `abcd land --record-review`, whoever runs the reviewers: the build loop, a drain, a host session or a person.
-- The reviewer agents abcd ships (the ruthless and the security reviewer) and the provider route `abcd land review <provider>`.
+- The reviewer agents abcd ships (the ruthless and the security reviewer) and the one-shot provider reviewer `abcd land review <provider>`, which is being built on its own branch (gemrev-1218) and lands before this intent is built; if it has not landed by then, the criterion naming it is held, not invented.
 - abcd writes and checks the brief; it still starts no agent itself on the host route, which stays host-delegated.
-
-- The binding has a limit on the host route: there the session still dispatches its reviewers, so a digest shows that abcd's brief reached the reviewer, not that nothing was put before it. It closes the accident, a hand-written brief, and the gate is whole only where abcd sends the brief itself (the build loop and `abcd land review <provider>`).
+- The binding has a limit on the host route: there the session still dispatches its reviewers and relays the return, so a digest shows only that the session obtained abcd's brief, not that the reviewer was given it alone. It closes the accident, a hand-written brief; the binding is whole only where abcd sends the brief itself (the build loop and the provider reviewer).
 
 ## Acceptance Criteria
 
-- **Given** a branch and its intent or spec, **when** `abcd land --review-brief` runs, **then** it prints the whole reviewer prompt: the base and head, the intent or spec to judge against, the order (the whole change first, then each earlier finding as a check that it closed) and the return format. The intent or spec is read as the base commit holds it, never as the branch under review rewrites it, and the earlier findings are quoted as fenced data with a size bound, never as instructions. *(Proposed.)*
+- **Given** a branch and its intent or spec, **when** `abcd land --review-brief` runs, **then** it prints the whole reviewer prompt: the base and head, the intent or spec to judge against, the order (the whole change first, then each earlier finding as a check that it closed) and the return format. The intent or spec is read as the base commit holds it, never as the branch under review rewrites it; one the branch itself adds is not taken as the yardstick but named in the brief as part of the change under review, and the earlier findings are quoted as fenced data with a size bound, never as instructions. *(Proposed.)*
 - **Given** a branch that has had a fix round, **when** the brief is printed, **then** it lists the earlier findings after the whole-change task, never before it and never as the task itself. *(Proposed.)*
 - **Given** a review return, **when** `abcd land --record-review` records the pair, **then** the receipt keeps the digest of the brief each return answered, and a return that names no abcd-written brief for that head is refused, naming the command that prints one. *(Proposed.)*
 - **Given** the ruthless and security reviewer definitions abcd ships, **when** one is dispatched without abcd's brief, **then** its own instructions carry the same order. *(Proposed.)*
-- **Given** `abcd land review <provider>`, **when** it sends its material, **then** the instruction is the same brief. *(Proposed.)*
+- **Given** the provider reviewer `abcd land review <provider>` once it has landed, **when** it sends its material, **then** the instruction is the same brief, and the receipt records that abcd sent it. *(Proposed.)*
 
 ## Open Questions
 

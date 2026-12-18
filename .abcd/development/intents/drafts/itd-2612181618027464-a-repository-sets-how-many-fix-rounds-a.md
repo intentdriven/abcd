@@ -29,15 +29,16 @@ production_mode: hand-written
 ## Scope Conditions
 
 - Build and drain lanes abcd runs (`abcd build`, `abcd drain`), whose validators return findings with a severity.
-- A repository that sets nothing gets the defaults; a repository's `.abcd/config.json` may set the base rounds, the extra rounds and the effort step (zero, one or two levels, so a checkout cannot push a person's spend past two levels above the class), and a person's own config may only lower any of them, its lower value winning. `pace.fix_rounds` and `--fix-rounds` keep their names as the total, now bounded to five where they accept up to sixty-four today, which is why the impact is breaking.
+- A repository that sets nothing gets the defaults. A repository's `.abcd/config.json` may set the base rounds and the extra rounds, and may only lower the effort step. The effort step itself (zero, one or two levels) is read from the person's machine config or the bundled default alone, as reviewer effort is today, because a higher effort spends the person's budget and a repository's committed file is the less trusted layer; a step past the class's top level runs at the top level and says so. A person's own config may lower any of these values, its lower value winning. `pace.fix_rounds` and `--fix-rounds` keep their names as the total, now bounded to five where they accept up to sixty-four today, which is why the impact is breaking.
 - Effort is raised only where the route can pass an effort to the model; a route that cannot records the round as run at the effort it has.
 
 ## Acceptance Criteria
 
 - **Given** a repository that sets nothing, **when** a lane's validators fail its first round, **then** the lane takes up to three fix rounds at the class's configured effort, then up to two more at one effort level higher, and takes no sixth. *(Proposed from the person's ruling of 18 December.)*
-- **Given** a repository whose `.abcd/config.json` sets the base rounds, the extra rounds or the effort step, **when** a lane runs, **then** it uses those values, the total never above five, and a value outside its bounds is refused naming the key, the value and the file. *(Proposed.)*
+- **Given** a repository whose `.abcd/config.json` sets the base rounds or the extra rounds, **when** a lane runs, **then** it uses those values, the total never above five, and a value outside its bounds is refused naming the key, the value and the file. *(Proposed.)*
+- **Given** a repository whose `.abcd/config.json` sets an effort step above the one the person's machine config or the bundled default gives, **when** a lane runs, **then** the repository's value is skipped with a warning naming the key and the file, and the person's step is used; a repository value at or below it is used. *(Proposed.)*
 - **Given** findings standing after round three, **when** round four is briefed, **then** each minor and nitpick finding is filed as an open issue naming its lane and round and is left out of the brief, and only security, major and critical findings are worked. A minor finding that reads as a security matter is kept off the public ledger exactly as the cap's filing keeps it today. The records ride the landing's records commit, or, when the lane is handed back, the hand-back, so none is lost either way. *(Proposed from the person's ruling of 18 December.)*
-- **Given** a repository config above five rounds in total, an effort step above two, or `--fix-rounds` above five, **when** a lane starts, **then** it is refused naming the key or flag, the value and the bound. *(Proposed.)*
+- **Given** a config above five rounds in total, a machine effort step above two, or `--fix-rounds` above five, **when** a lane starts, **then** it is refused naming the key or flag, the value and the bound. *(Proposed.)*
 - **Given** rounds one to three, **when** a fix round is briefed, **then** every finding is in the brief whatever its severity, so a small, cheap fix is attempted while the lane is open. *(Proposed from the person's ruling of 18 December.)*
 - **Given** a lane after its last round, **when** a security, major or critical finding still stands, **then** the lane is handed back to the person as today; **when** none does, **then** the lane lands and every finding left is filed. *(Proposed.)*
 - **Given** a round run at raised effort, **when** the run records it, **then** the round's receipt names the effort asked and, where the route reports it, the effort served. *(Proposed.)*
@@ -48,7 +49,7 @@ _None recorded yet._
 
 ## Decisions
 
-- The person ruled on 18 December: fix rounds are a per-repository setting, by default three at the normal effort and two more at one level higher, stopping after five; small, cheap fixes are attempted in rounds one to three whatever their severity, minor and nitpick findings are filed after round three and not worked again, and only major and critical findings carry on into rounds four and five. They asked for this intent to be planned unattended and built as a priority on Wednesday 23 December.
+- The person ruled on 18 December: fix rounds are a per-repository setting, by default three at the normal effort and two more at one level higher, stopping after five; small, cheap fixes are attempted in rounds one to three whatever their severity, minor and nitpick findings are filed after round three and not worked again, and only major and critical findings carry on into rounds four and five, with security findings carried on beside them as the cap already treats them. They asked for this intent to be planned unattended and built as a priority on Wednesday 23 December.
 
 ## Typed Links
 
