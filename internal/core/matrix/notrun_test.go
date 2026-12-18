@@ -497,3 +497,39 @@ func TestAModelsOwnFailureIsNeverNotStarted(t *testing.T) {
 		}
 	}
 }
+
+// A reason whose validator detail merely holds the bare phrase, with no clause
+// the writer appends, is not a stopped-short copy; one that is cut short for
+// another reason is named on its own line, and no copy under both
+// (iss-2612160134088532).
+func TestTheReportMatchesTheStoppedShortClauseExactly(t *testing.T) {
+	r, _, m, rec := reportLab(t)
+	set := func(rep int, reason string) {
+		tr := codeTrial(t, rec, "or-cheap", rep, StatusFailed)
+		tr.Reason = reason
+		addTrial(t, r.Root(), m.ID, tr)
+	}
+	set(6, "runner opencode invalid inside the cell: the model wrote that its last turn "+outputCapStop+" and was cut short, not ended by the model")
+	set(7, "runner opencode invalid inside the cell: it wrote no receipt; the model's last turn was cut short, not ended by the model (finish reason content_filter)")
+	set(8, "runner opencode invalid inside the cell: x; the model's last turn was cut short, not ended by the model (finish reason length); the model's last turn "+outputCapStop+
+		" (finish reason length), a turn cut short and not a model that chose to stop")
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := strings.Join(rep.Limitations, "\n")
+	if strings.Contains(said, "repeat 6") || strings.Contains(said, "6 and") || strings.Contains(said, "and 6") {
+		t.Errorf("a bare phrase in a detail is counted:\n%s", said)
+	}
+	for _, want := range []string{
+		"1 copies of feature-a on or-cheap (repeat 7) failed with their model's last turn cut short, not ended by the model; they count as failures of the cell",
+		"1 copies of feature-a on or-cheap (repeat 8) failed with their model's last turn " + outputCapStop,
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the report does not say %q:\n%s", want, said)
+		}
+	}
+	if strings.Contains(said, "(repeats 7 and 8)") || strings.Contains(said, "cut short, not ended by the model; they count as failures of the cell") && strings.Count(said, "repeat 8") != 1 {
+		t.Errorf("a copy is named under both lines:\n%s", said)
+	}
+}

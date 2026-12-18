@@ -120,6 +120,35 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 // last turn ran to the harness's output cap; the report finds the copies by it.
 const outputCapStop = "stopped at the harness's output cap"
 
+// The clauses stoppedShortReason appends, split at the finish reason the
+// writer puts between a clause's opening and its tail. The report matches the
+// whole clause, never a bare phrase, since a failure's detail before it is
+// text a model can influence.
+const (
+	outputCapClause   = "; the model's last turn " + outputCapStop + " (finish reason "
+	outputCapTail     = "), a turn cut short and not a model that chose to stop"
+	cutShortClause    = "; the model's last turn was cut short, not ended by the model (finish reason "
+	cutShortClauseEnd = ")"
+)
+
+// reasonHasClause says whether reason carries a clause the writer appended:
+// its opening, a finish reason, then its tail.
+func reasonHasClause(reason, open, tail string) bool {
+	i := strings.LastIndex(reason, open)
+	if i < 0 {
+		return false
+	}
+	return strings.Contains(reason[i+len(open):], tail)
+}
+
+func reasonHitOutputCap(reason string) bool {
+	return reasonHasClause(reason, outputCapClause, outputCapTail)
+}
+
+func reasonCutShortOtherwise(reason string) bool {
+	return reasonHasClause(reason, cutShortClause, cutShortClauseEnd)
+}
+
 // stoppedShortReason is what a failed copy's reason adds where its harness
 // says the model's last turn stopped before the model finished it, so a copy
 // that wrote no receipt is not read as one that chose to stop. It is empty
@@ -129,10 +158,9 @@ func stoppedShortReason(f *runner.Failure) string {
 	s := f.Sides()
 	switch {
 	case s.HitOutputLimit():
-		return "; the model's last turn " + outputCapStop + " (finish reason " + f.FinishReason +
-			"), a turn cut short and not a model that chose to stop"
+		return outputCapClause + f.FinishReason + outputCapTail
 	case s.StoppedShort():
-		return "; the model's last turn was cut short, not ended by the model (finish reason " + f.FinishReason + ")"
+		return cutShortClause + f.FinishReason + cutShortClauseEnd
 	}
 	return ""
 }
