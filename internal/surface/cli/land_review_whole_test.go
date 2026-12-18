@@ -33,7 +33,7 @@ func TestLandReviewReadsAFileWholeOrNotAtAll(t *testing.T) {
 	if code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini"); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if !strings.Contains(sentText(t, f), "line two\n\n\n--- END FILE short.txt ---") {
+	if !strings.Contains(sentText(t, f), "line two\n\n\n=== END FILE short.txt ===") {
 		t.Fatalf("the file's trailing blank lines were lost:\n%s", sentText(t, f))
 	}
 }

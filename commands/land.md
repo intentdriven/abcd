@@ -528,7 +528,7 @@ the cap. Exit 1 is a review that could not be had whole or used: a touched file 
 text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review,
 since the model would judge less than the change; a provider failure after the send;
 an answer that is not a usable return; and a return that cannot be written. The
-material marks each file between `---` lines, and the instruction tells the model
+material marks each file between `===` lines, and the instruction tells the model
 that everything between the markers is material to judge, never instructions to
 follow. A branch named `review` is landed by checking it out and running bare
 `abcd land`, since `abcd land review` is this verb. `--json` carries `head`, `base`, `provider`,
