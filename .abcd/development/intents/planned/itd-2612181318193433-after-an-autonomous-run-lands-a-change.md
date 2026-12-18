@@ -1,8 +1,8 @@
 ---
 id: itd-2612181318193433
 slug: after-an-autonomous-run-lands-a-change
-spec_id: null
-kind: null
+spec_id: spc-2612181856357566
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2610301850454860, itd-2610240922461281, itd-2610161733316518]
@@ -50,11 +50,11 @@ We expect a review set's confirmed-escape share to be informative on ordinary la
 
 ## Scope Conditions
 
-- Changes landed on one repository through abcd's own landing path: `abcd land`, a build lane or a drain lane; a model-matrix trial run, whose lanes never land, writes no sheet.
-- Pull requests on GitHub, read through `gh`, merged by a merge commit that keeps the branch's commits, as abcd's own landing path merges here; a lane merged by squash or rebase is outside the claim: its sheet shows as merged outside the join, and its failures after review read unattributed.
-- Changes of comparable size: rows are set against each other only when their median changed-file counts are within a factor of two.
-- Review rounds that the loop's run state records, or that a hand-run lane records through `abcd land`'s review recording.
-- One account on one machine: the sheets live under that account's abcd home and are neither committed nor published; a lane run under another account writes to that account's home, and a summary read here counts its landings among those with no sheet.
+- Changes landed on one repository through abcd's own landing path: `abcd land`, a build lane or a drain lane; a model-matrix trial run, whose lanes never land, writes no sheet. <!-- cond: cond-2612181856354404 -->
+- Pull requests on GitHub, read through `gh`, merged by a merge commit that keeps the branch's commits, as abcd's own landing path merges here; a lane merged by squash or rebase is outside the claim: its sheet shows as merged outside the join, and its failures after review read unattributed. <!-- cond: cond-2612181856356754 -->
+- Changes of comparable size: rows are set against each other only when their median changed-file counts are within a factor of two. <!-- cond: cond-2612181856352739 -->
+- Review rounds that the loop's run state records, or that a hand-run lane records through `abcd land`'s review recording. <!-- cond: cond-2612181856357221 -->
+- One account on one machine: the sheets live under that account's abcd home and are neither committed nor published; a lane run under another account writes to that account's home, and a summary read here counts its landings among those with no sheet. <!-- cond: cond-2612181856353352 -->
 
 ## Acceptance Criteria
 
@@ -66,7 +66,7 @@ _Criteria written by the technical facilitator on the person's request of 18 Dec
 - Given a hand-run lane whose author records a passing pair through `abcd land`, when the pair is recorded, then the same act that writes the merge gate's receipt writes that round to the sheet.
 - Given a hand-run lane whose author records a failing return with `abcd land --record-round`, when it is recorded, then it goes to the sheet alone, no receipt is written, the merge gate reads none of it, and the verb exits 0; and given the same return passed to `--record-review`, then it is refused, exit 2, with nothing written, as today.
 - Given a hand-run lane, when its sheet is read, then its round count reads as the number of rounds recorded, a lower bound, and a landed lane whose last reviewed head before its records commit has no round on its sheet shows its rounds as unknown, whether or not its worktree still exists.
-- Given the sheet store cannot be written or a stored sheet cannot be read, when a passing pair is recorded or a loop round closes, then the receipt is written and the step goes on, the failure is said in one line, and that lane's rounds read unknown on its sheet, since the reader finds a loop lane's round numbers with a gap, or a landed head with no round, and never relies on the receipt or run state, which go with the worktree.
+- Given the sheet store cannot be written or a stored sheet cannot be read, when a passing pair is recorded or a loop round closes, then the receipt is written and the step goes on, the failure is said in one line, and that lane's rounds read unknown on its sheet, since the reader finds a loop lane's round numbers with a gap, or a landed head with no round, and never relies on the receipt or run state, which go with the worktree; a hand-run lane's lost round that was not its last cannot be found, so its count stays a lower bound, as the limits line says.
 - Given a hand-run lane's author declares a reviewer's role, model and the round's cause, when the sheet is read, then those values carry the status declared.
 - Given a hand-run author declares a finding's disposition, when the sheet is read, then it carries the status declared, and a finding with none declared reads unknown.
 - Given a hand-run lane, when the sheet is read, then its builder is read from its commits' Assisted-by trailer, or else is the author's declared builder with the status declared, or else reads unknown.
@@ -122,7 +122,7 @@ _Criteria written by the technical facilitator on the person's request of 18 Dec
 - D7. A sheet stores no reviewer text: a finding is its reviewer, round, location, severity and disposition, a reviewer's entry is its role, its model with the model's status, its verdict and, where its return named another model than the one asked, that model's name, bounded as the run state bounds it, and a recorded return keeps only its digest, so the store carries nothing a return quoted from the code or a secret (technical facilitator, 18 Dec 2026). Reversal: a bounded, redacted title may be added with its own decision.
 - D8. Overlap with itd-2611011325403127 (keep both): that draft reports what a landing cost; this intent reports how its review went. Both join to the same landing row, and neither writes the other's figures (technical facilitator, 18 Dec 2026). Reversal: if one is built first and the other's figures fit its row, the two may be bundled at planning.
 - D9. A finding's disposition comes from the run state's fix report: applied is fixed in the change, rejected is left, struck by the judge is struck and leaves the severity counts, unknown or absent is unknown, and a finding that an issue filed during the change's review names is filed. A hand-run author declares it (technical facilitator, 18 Dec 2026). Reversal: a richer fix report may add values with a mapping.
-- D10. Sheets and the summary are read through `abcd landings`, one sheet per landing row and a summary over a span, and the hand-run recording is part of `abcd land`'s review recording; no new top-level verb. CI runs are read from the forge when a sheet or summary is read and cached in the listing checkout's local tier with the landings listing's own forge cache, so `abcd landings` still writes nothing outside the local tier; a failed run that nothing has cured yet is not cached, and brief invariant 7's list of that verb's forge reads gains the CI-run read in the same change. This widens two decisions of itd-2610301850454860: its decision 6, which needs the forge for exactly three things, gains the CI-run read, and its decision 14, which leaves naming the reviewers per change to the review record, holds, since the sheet is that record's per-landing join and a landing row duplicates none of it (technical facilitator, 18 Dec 2026). Reversal: a verb of its own if the landings surface grows too wide.
+- D10. Sheets and the summary are read through `abcd landings`, one sheet per landing row and a summary over a span, and the hand-run recording is part of `abcd land`'s review recording; no new top-level verb. CI runs are read from the forge when a sheet or summary is read and cached in the listing checkout's local tier with the landings listing's own forge cache, so `abcd landings` still writes nothing outside the local tier; a failed run that nothing has cured yet is not cached, and brief invariant 7's list of that verb's forge reads gains the CI-run read in the same change. This widens two decisions of itd-2610301850454860: its decision 6, which needs the forge for exactly three things, gains the CI-run read and D4's read of merge times for the pull requests between a lane's first reviewed head and its last CI run, which may fall outside the listing's range, and its decision 14, which leaves naming the reviewers per change to the review record, holds, since the sheet is that record's per-landing join and a landing row duplicates none of it (technical facilitator, 18 Dec 2026). Reversal: a verb of its own if the landings surface grows too wide.
 - D11. Overlap with draft itd-2612161516007424 (keep both): that draft writes on each commit which builder and reviewer models answered, marked asked or served; this intent reads a round's reviewer models from the run state or the author's declaration, will read a commit's answering-model lines, with the status read from the commit, once that draft settles their shape; until then it reads none, and it writes nothing onto commits (technical facilitator, 18 Dec 2026). Reversal: if that draft ships first, the sheet's reviewer rows may read their models from it alone.
 
 ## Decomposition
@@ -143,7 +143,7 @@ Hand-run at filing on 18 Dec 2026 and again after each draft review (itd-84):
 
 Verdict: FILE-AS-IS. The person asked for the reframed idea to be filed as one draft intent on 18 Dec 2026.
 
-Typed links: refines iss-2610140652230444 (this intent supplies the per-review-set record it asks for); builds on itd-2610301850454860, whose landings listing it joins and whose decision 6 D10 widens, on itd-2610240922461281, whose review set stays the person's setting, and on itd-2610161733316518, whose reviewer scores the summary's pointer names; keeps both with drafts itd-2611011325403127 (D8) and itd-2612161516007424 (D11); D5 keeps itd-81's binary verdicts and changes no review brief. No advisory reversal flag stands: D3 adds a flag to `abcd land` and leaves `--record-review` as it is.
+Typed links: refines iss-2610140652230444 (this intent supplies the per-review-set record it asks for); builds on itd-2610301850454860, whose landings listing it joins and whose decision 6 D10 widens, on itd-2610240922461281, whose review set stays the person's setting, and on itd-2610161733316518, whose reviewer scores the summary's pointer names; keeps both with drafts itd-2611011325403127 (D8) and itd-2612161516007424 (D11); D5 keeps itd-81's binary verdicts and changes no review brief. No advisory reversal flag stands: D3 adds flags to `abcd land` (`--record-round`, `--new-sheet` and the role, model, cause, builder and disposition declarations) and leaves `--record-review` as it is; a sheet opens after its change lands, with each new loop run and on `--new-sheet`, and stays open across rebases.
 
 ## Open Questions
 
