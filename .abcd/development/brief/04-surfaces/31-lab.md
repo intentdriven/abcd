@@ -173,9 +173,12 @@ On macOS the graphics chip and the power come from `ioreg`, the model server's
 memory from `footprint` for whatever listens at the server's address, looked
 for at every reading, so a server started again is found again; the power is
 the machine's own, renewed once a minute, and a reading carries when it was
-measured. The speed is what the server says it wrote between two readings, asked
-without a key: llama-server tells it once its metrics page is switched on, and
-no other server abcd knows does. On Linux the chip, the server's memory and the
+measured. The speed is what the server says it wrote between two readings:
+llama-server tells it, asked without a key, once its metrics page is switched on,
+and oMLX tells it on its status page, which takes the server's key, the one the
+route already holds, sent to this machine's own address alone and never
+followed to another. Where a server gives neither, the row says its speed is not
+available and what would fix it. No other server abcd knows tells it. On Linux the chip, the server's memory and the
 power have no reader, and say so. The tools run in one group abcd's supervisor
 leads, on the run's records as the others are, and end with the launch.
 
