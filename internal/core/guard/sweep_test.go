@@ -108,8 +108,9 @@ import (
 //
 // Warns raised to 17, and blocks lowered to 78, when the dependency bot came
 // to author its own bumps (adr-2612162248157957). scripts/dependency-reauthor.sh
-// went, and with it its blocks (the file whole, as git-push-force) and its
-// warn (the token line, as unrecognised-launcher). scripts/check-attribution-cases.sh
+// went, and with it its three blocks (the file whole, as git-push-force, and
+// its two done <<EOF lines, as heredoc-unterminated) and its warn (the token
+// line, as unrecognised-launcher). scripts/check-attribution-cases.sh
 // gained its dependency-bot cases: they reset their second scratch repository
 // with git -C "$deprepo" reset -q --hard "$depbase" on two lines, each read
 // alone as git-reset-hard, as the file's own reset of "$repo" already is, and
