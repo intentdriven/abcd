@@ -11,7 +11,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
 	"github.com/intentdriven/abcd/internal/fsutil"
-	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
 
@@ -81,8 +80,9 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 }
 
 func renderLandReview(w io.Writer, res landreview.Result) {
-	path := termsafe.Sanitize(fsutil.RedactHome(res.Path))
-	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", termsafe.Sanitize(res.Provider), termsafe.Sanitize(res.Model), res.Head, res.Verdict)
+	wf := summaryFrame(w, false)
+	path := wholeField(wf, fsutil.RedactHome(res.Path))
+	fmt.Fprintf(w, "abcd land review: %s/%s reviewed %s: %s\n", wholeField(wf, res.Provider), wholeField(wf, res.Model), res.Head, res.Verdict)
 	fmt.Fprintf(w, "  redacted: %d span(s) before sending\n", res.Redacted)
 	if t := res.Tokens; t != nil {
 		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)

@@ -206,7 +206,8 @@ var examples = map[string]string{
 	"abcd lab record":        "abcd lab record lab-260901000000-0123abc bare-status",
 	"abcd lab sweep":         "abcd lab sweep lab-260901000000-0123abc",
 
-	"abcd land": "abcd land",
+	"abcd land":        "abcd land",
+	"abcd land review": "abcd land review work-gemini",
 
 	"abcd landings": "abcd landings --since v0.11.0",
 

@@ -791,6 +791,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
     - `abcd landings`, to see how the change landed once the queue merges it.
     - `abcd reserve <record-id> --release`, to release the record's reservation once it merges.
 - `abcd land review <provider> [flags]`
+  - An example call is `abcd land review work-gemini`.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

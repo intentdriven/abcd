@@ -53,6 +53,7 @@
     },
     {
       "path": "abcd land review",
+      "sentence": "Have a connected provider review the branch and write a review return: Writes the return in the local tier; refuses the default branch, a dirty tree or material over the cap.",
       "usage": "abcd land review <provider> [flags]",
       "flags": [
         {
@@ -64,7 +65,8 @@
           "type": "string"
         }
       ],
-      "inputs": []
+      "inputs": [],
+      "example": "abcd land review work-gemini"
     }
   ]
 }

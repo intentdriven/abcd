@@ -6398,7 +6398,7 @@ abcd land
 
 #### `abcd land review`
 
-have a configured provider review the branch and write a review return
+Have a connected provider review the branch and write a review return: Writes the return in the local tier; refuses the default branch, a dirty tree or material over the cap.
 
 **Usage:** `abcd land review <provider> [flags]`
 
@@ -6437,6 +6437,12 @@ a model the block does not list, a key not stored, and material over the cap.
 ```
       --model string   the model to ask, one the provider block lists (default: its first)
       --out string     write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+```
+
+**Example:**
+
+```
+abcd land review work-gemini
 ```
 
 ### `abcd landings`
