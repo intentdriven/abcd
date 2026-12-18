@@ -370,7 +370,9 @@ func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 var (
 	projectPath   = regexp.MustCompile(`projects/[^/\s"'<>),;\]]+`)
 	projectNumber = regexp.MustCompile(`(?i)(project_number["']?\s*[:=]\s*["']?)[0-9]+`)
-	projectWord   = regexp.MustCompile(`(?i)\b(project(?:\s+number)?\s+)[0-9]{5,}`)
+	projectWord   = regexp.MustCompile(`(?i)\b(project(?:\s+number)?(?:\s*[:=]\s*|\s+)#?)[0-9]{5,}`)
+	projectParam  = regexp.MustCompile(`(?i)([?&]project=)[^&\s"']+`)
+	projectID     = regexp.MustCompile(`(?i)(project_id["']?\s*[:=]\s*\\?["']?)[^\s"',;)&\\]+`)
 	basePath      = regexp.MustCompile(`/projects/([^/]+)`)
 )
 
@@ -381,6 +383,8 @@ func (c *Client) withoutProject(text string) string {
 	text = projectPath.ReplaceAllString(text, "projects/<redacted>")
 	text = projectNumber.ReplaceAllString(text, "${1}<redacted>")
 	text = projectWord.ReplaceAllString(text, "${1}<redacted>")
+	text = projectParam.ReplaceAllString(text, "${1}<redacted>")
+	text = projectID.ReplaceAllString(text, "${1}<redacted>")
 	if m := basePath.FindStringSubmatch(c.base.Path); m != nil && len(m[1]) >= 3 {
 		text = strings.ReplaceAll(text, m[1], "<redacted>")
 	}
