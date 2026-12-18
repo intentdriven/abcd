@@ -421,7 +421,7 @@ func TestChecklistSetChangesOwnerRefsWithoutAState(t *testing.T) {
 // clears them.
 func TestChecklistSetDroppedRecordsTheBranchTips(t *testing.T) {
 	root := checklistCheckout(t)
-	gitAt(t, root, "commit", "-q", "--allow-empty", "-m", "seed")
+	gitAt(t, root, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "seed")
 	gitAt(t, root, "branch", "feat/superseded")
 	tip := gitAt(t, root, "rev-parse", "refs/heads/feat/superseded")
 	id := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "The superseded stack",
