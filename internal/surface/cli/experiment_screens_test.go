@@ -926,6 +926,9 @@ func TestStoppingWhileTheCopiesArePackedKeepsEveryTry(t *testing.T) {
 	s := w.start(t, 80, 40)
 	s.toStart()
 	s.presses("y")
+	// Each try writes 200 MB before it ends, so the tries get a wait of their
+	// own, sized for a loaded runner; the packing then gets the usual one.
+	s.at = s.pty.WaitFor(t, s.at, "the reviewer is reading the tries", 5*experimentWait)
 	s.at = s.pty.WaitFor(t, s.at, "packing the copies away", experimentWait)
 	// Past the sweep's own first reads (git among them, which the terminal's
 	// Ctrl-C ends as well), so it is the packing that is stopped.

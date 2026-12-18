@@ -205,6 +205,14 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		}
 	}
 	base = append(base, "HOME="+home)
+	// go run compiles before it starts the program, and a cold cache (a CI shard
+	// that built nothing without -race) outlasts the deadline below. The same
+	// build, untimed, leaves only the link for go run to do.
+	warm := exec.Command("go", "build", "-C", module, "-trimpath", "-o", filepath.Join(dir, "warm"), "./cmd/abcd")
+	warm.Env = base
+	if out, err := warm.CombinedOutput(); err != nil {
+		t.Fatalf("building ./cmd/abcd for go run: %v\n%s", err, out)
+	}
 	start := func(t *testing.T, argv []string, asked string, env ...string) (int, string) {
 		t.Helper()
 		p := ptytest.Open(t, 80, 24)
