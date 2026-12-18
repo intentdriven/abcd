@@ -240,7 +240,10 @@ type Client struct {
 	host     string
 	key      string
 	scrubber modelapi.Scrubber
-	timeout  time.Duration // the total cap
+	// errs is scrubber for the text of an error: it also withholds the
+	// project (withoutProject). An answer's own text never goes through it.
+	errs    modelapi.Scrubber
+	timeout time.Duration // the total cap
 	// firstByte bounds the wait for the answer's first byte, idle the
 	// silence between two reads of it, events the time between two events
 	// of a stream, and errorWait the read of a failed call's body.
@@ -274,6 +277,7 @@ func New(baseURL, key string, opts ...modelapi.Option) (*Client, error) {
 		host:      u.Host,
 		key:       key,
 		scrubber:  modelapi.NewScrubber(key),
+		errs:      modelapi.NewScrubber(key).WithText(func(t string) string { return withoutProject(t, u.Path) }),
 		timeout:   DefaultTotalTimeout,
 		firstByte: DefaultFirstByteTimeout,
 		idle:      DefaultIdleTimeout,
@@ -353,16 +357,14 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 	body, err := c.wire().FailedStatus(l, resp)
 	keyRefused := keyRefusal(resp.StatusCode, body)
-	// Google's message can name the caller's project, as an id or a number;
-	// it reaches a terminal through the caller's refusal, so neither is kept.
-	msg := errors.New(c.withoutProject(err.Error()))
+	msg := err
 	if h := hint(resp.StatusCode, body); h != "" {
-		msg = errors.New(msg.Error() + "; " + h)
+		msg = errors.New(err.Error() + "; " + h)
 	}
 	out := modelapi.WithStatus(resp.StatusCode, keyRefused, msg)
 	// The service's own reason, as the wire read it, stays with the status.
 	if st, ok := modelapi.Status(err); ok {
-		out.(*modelapi.StatusError).Said = c.withoutProject(st.Said)
+		out.(*modelapi.StatusError).Said = st.Said
 	}
 	return out
 }
@@ -370,7 +372,8 @@ func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 var (
 	projectPath   = regexp.MustCompile(`projects/[^/\s"'<>),;\]]+`)
 	projectNumber = regexp.MustCompile(`(?i)(project_number["']?\s*[:=]\s*["']?)[0-9]+`)
-	projectWord   = regexp.MustCompile(`(?i)\b(project(?:\s+number)?(?:\s*[:=]\s*|\s+)#?)[0-9]{5,}`)
+	projectWord   = regexp.MustCompile(`(?i)\b(project(?:\s+number)?(?:\s*[:=]\s*|\s+)#?\\?["']?)[0-9]{5,}`)
+	projectName   = regexp.MustCompile(`(?i)\b(project\s+\\?["']?)[a-z][a-z0-9]*[-0-9][a-z0-9-]*`)
 	projectParam  = regexp.MustCompile(`(?i)([?&]project=)[^&\s"']+`)
 	projectID     = regexp.MustCompile(`(?i)(project_id["']?\s*[:=]\s*\\?["']?)[^\s"',;)&\\]+`)
 	basePath      = regexp.MustCompile(`/projects/([^/]+)`)
@@ -379,13 +382,14 @@ var (
 // withoutProject is text with the project it names withheld: every
 // projects/<segment>, every project_number:<digits>, a project number said in
 // words, and the project this connection's own base address carries.
-func (c *Client) withoutProject(text string) string {
+func withoutProject(text, basePathOf string) string {
 	text = projectPath.ReplaceAllString(text, "projects/<redacted>")
 	text = projectNumber.ReplaceAllString(text, "${1}<redacted>")
 	text = projectWord.ReplaceAllString(text, "${1}<redacted>")
+	text = projectName.ReplaceAllString(text, "${1}<redacted>")
 	text = projectParam.ReplaceAllString(text, "${1}<redacted>")
 	text = projectID.ReplaceAllString(text, "${1}<redacted>")
-	if m := basePath.FindStringSubmatch(c.base.Path); m != nil && len(m[1]) >= 3 {
+	if m := basePath.FindStringSubmatch(basePathOf); m != nil && len(m[1]) >= 3 {
 		text = strings.ReplaceAll(text, m[1], "<redacted>")
 	}
 	return text
@@ -516,7 +520,7 @@ func stopSequences(v json.RawMessage) (json.RawMessage, error) {
 // scrubber and the limits its calls run under (the zero Wire scrubs nothing,
 // so every field is set).
 func (c *Client) wire() modelapi.Wire {
-	return modelapi.Wire{Prefix: prefix, Host: c.host, Scrubber: c.scrubber,
+	return modelapi.Wire{Prefix: prefix, Host: c.host, Scrubber: c.errs,
 		Total: c.timeout, FirstByte: c.firstByte, Idle: c.idle, ErrorWait: c.errorWait}
 }
 

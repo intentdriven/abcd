@@ -135,15 +135,15 @@ func (c *Client) readJSON(l *modelapi.Limits, body io.Reader, asked string, cont
 func (c *Client) absorb(a *assembled, r response, raw []byte) error {
 	if len(r.Error) > 0 && string(r.Error) != "null" {
 		msg := c.host + " reported an error in its answer"
-		if said := c.scrubber.ProviderSaid(raw); said != "" {
+		if said := c.errs.ProviderSaid(raw); said != "" {
 			msg += ": " + said
 		}
 		return c.fail(msg)
 	}
 	if pf := r.PromptFeedback; pf != nil && pf.BlockReason != "" {
-		msg := fmt.Sprintf("%s blocked the prompt (blockReason %s), so there is no answer", c.host, modelapi.CleanModel(c.scrubber.Scrub(pf.BlockReason)))
+		msg := fmt.Sprintf("%s blocked the prompt (blockReason %s), so there is no answer", c.host, modelapi.CleanModel(c.errs.Scrub(pf.BlockReason)))
 		if said := strings.TrimSpace(pf.BlockReasonMessage); said != "" {
-			msg += ": " + termsafe.Sanitize(modelapi.Bound(c.scrubber.Scrub(said)))
+			msg += ": " + termsafe.Sanitize(modelapi.Bound(c.errs.Scrub(said)))
 		}
 		return c.fail(msg)
 	}
@@ -207,7 +207,7 @@ func (c *Client) admit(a *assembled, asked string, contract func([]byte) error) 
 	// call is the one with no contract (dcn-2612100802417067).
 	if strings.TrimSpace(text) == "" && (a.finish != "MAX_TOKENS" || contract != nil) {
 		return modelapi.Result{}, c.fail(fmt.Sprintf("%s answered with no text (finishReason %s), so there is no answer to use",
-			c.host, modelapi.CleanModel(c.scrubber.Scrub(a.finish))))
+			c.host, modelapi.CleanModel(c.errs.Scrub(a.finish))))
 	}
 	// The model version, the finish reason and the response id are Vertex's
 	// own text, recorded, and the model quoted in a denylist refusal, so they
@@ -220,7 +220,7 @@ func (c *Client) admit(a *assembled, asked string, contract func([]byte) error) 
 	if contract != nil {
 		if err := contract(res.Content); err != nil {
 			return modelapi.Result{}, c.fail("the answer does not satisfy the output contract, so it is refused rather than used: " +
-				termsafe.Sanitize(modelapi.Bound(c.scrubber.Scrub(err.Error()))))
+				termsafe.Sanitize(modelapi.Bound(c.errs.Scrub(err.Error()))))
 		}
 	}
 	return res, nil
