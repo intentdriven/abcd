@@ -196,4 +196,6 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
     - `abcd lab --list`, to see the labs this repository's runs are recorded in.
 - `abcd experiment resume [<run-id>] [flags]`
   - An example call is `abcd experiment resume mx-260901000000-0a1b`.
+  - What usually follows:
+    - `abcd experiment report`, to read what the resumed run found once it ends.
 <!-- /generated -->

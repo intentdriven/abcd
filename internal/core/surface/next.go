@@ -541,6 +541,9 @@ var nextSteps = map[string]Next{
 	"abcd experiment": steps(
 		step("abcd experiment report", "to read what the latest run found"),
 	),
+	"abcd experiment resume": steps(
+		step("abcd experiment report", "to read what the resumed run found once it ends"),
+	),
 	"abcd experiment report": steps(
 		step("abcd lab --list", "to see the labs this repository's runs are recorded in"),
 	),
