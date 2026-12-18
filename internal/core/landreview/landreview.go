@@ -126,6 +126,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		return res, err
 	}
 	res.Provider, res.Model = target.Provider, target.Model
+	if o.Out != "" {
+		if _, err := os.Lstat(o.Out); err == nil {
+			return res, refuse(2, "%s already exists; a return is never replaced, so name another path; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(o.Out)))
+		}
+	}
 
 	input, err := assemble(root, base, head)
 	if err != nil {
@@ -337,8 +342,8 @@ var answerVerdict = regexp.MustCompile(`^\*\*(SHIP|FIX FIRST)\*\* ([0-9a-f]{40}|
 func returnText(res Result, answer string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
-	fmt.Fprintf(&b, "Reviewer: provider %s\n", res.Provider)
-	fmt.Fprintf(&b, "Model asked: %s\n", res.Model)
+	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
+	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
 	if res.ModelReported != "" {
 		fmt.Fprintf(&b, "Model reported: %s\n", termsafe.SanitizeLine(clip(res.ModelReported)))
 	}
@@ -417,7 +422,7 @@ func write(root, branch string, res Result, text, out string) (string, error) {
 		if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 			return "", fmt.Errorf("the return's directory cannot be made: %w", err)
 		}
-		if err := fsutil.WriteFileAtomic(abs, []byte(text), 0o600); err != nil {
+		if err := createNew(abs, text); err != nil {
 			return "", fmt.Errorf("the return cannot be written: %w", err)
 		}
 		return abs, nil
@@ -427,19 +432,67 @@ func write(root, branch string, res Result, text, out string) (string, error) {
 	if seg == "" {
 		seg = "branch"
 	}
-	rel := ReturnsRelDir + "/" + seg + "/return-" + res.Provider + "-" + res.Head[:12] + ".md"
 	r, err := os.OpenRoot(main)
 	if err != nil {
 		return "", fmt.Errorf("the main checkout cannot be opened: %w", err)
 	}
 	defer r.Close()
-	if err := r.MkdirAll(ReturnsRelDir+"/"+seg, 0o700); err != nil {
+	dir := ReturnsRelDir + "/" + seg
+	if err := r.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("the return's directory cannot be made inside the main checkout: %w", err)
 	}
-	if err := fsutil.WriteFileAtomicInRoot(r, rel, []byte(text), 0o600); err != nil {
-		return "", fmt.Errorf("the return cannot be written inside the main checkout: %w", err)
+	// A return already there is never replaced: a second review of the same
+	// head lands beside it, so a verdict cannot be rerolled away.
+	stem := "return-" + res.Provider + "-" + res.Head[:12]
+	for n := 1; n <= 99; n++ {
+		name := stem + ".md"
+		if n > 1 {
+			name = fmt.Sprintf("%s-%d.md", stem, n)
+		}
+		rel := dir + "/" + name
+		err := createNewIn(r, rel, text)
+		if errors.Is(err, os.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("the return cannot be written inside the main checkout: %w", err)
+		}
+		return filepath.Join(main, filepath.FromSlash(rel)), nil
 	}
-	return filepath.Join(main, filepath.FromSlash(rel)), nil
+	return "", fmt.Errorf("ninety-nine returns for %s by %s already stand; read them", res.Head[:12], res.Provider)
+}
+
+// createNew writes text to path, which must not exist: it is never replaced,
+// and a symlink at it is not followed.
+func createNew(path, text string) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	return fill(f, text, func() { os.Remove(path) })
+}
+
+// createNewIn is createNew for rel inside root, which a link cannot leave.
+func createNewIn(r *os.Root, rel, text string) error {
+	f, err := r.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	return fill(f, text, func() { r.Remove(rel) })
+}
+
+// fill writes text to the new file f and closes it, removing it on a failure.
+func fill(f *os.File, text string, remove func()) error {
+	if _, err := f.WriteString(text); err != nil {
+		f.Close()
+		remove()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		remove()
+		return err
+	}
+	return nil
 }
 
 // mainCheckout is the main working tree of the repository root belongs to:
