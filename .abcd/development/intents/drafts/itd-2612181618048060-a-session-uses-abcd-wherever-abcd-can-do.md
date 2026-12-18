@@ -53,6 +53,7 @@ _None recorded yet._
 ## Typed Links
 
 - built on by itd-2612181618023425: the reviewer's brief abcd writes closes the hand-written brief, the workaround this intent records.
+- Minor wording the third whole-change review left is captured as iss-2612181644066149, for the planner to settle in this text before planning, by the person's rule that minor findings are captured after round three.
 
 ## Audit Notes
 

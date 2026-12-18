@@ -16,7 +16,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review that names no brief abcd wrote for that head, so a session's checklist of the fixes it made no longer stands in for abcd's brief by accident; where abcd sends the brief itself, in its build loop and its provider reviewer, nothing the session writes reaches the reviewer at all.
+> Every review a session runs goes through abcd, and abcd writes the reviewer's brief. Whether a change is built by abcd's loop or by hand, the reviewers who judge it before it lands are briefed by abcd: the whole change from its base to its head, judged against its intent or spec first, and the earlier findings only afterwards, as a check that each one closed. The landing gate refuses a review that names no brief abcd wrote for that head, so a session's checklist of the fixes it made no longer stands in for abcd's brief by accident; where abcd sends the brief itself, in its build loop on a runner route and its provider reviewer, nothing the session writes reaches the reviewer at all.
 
 ## Why This Matters
 
@@ -31,7 +31,7 @@ production_mode: hand-written
 - Every review pair recorded through `abcd land --record-review`, whoever runs the reviewers: the build loop, a drain, a host session or a person.
 - The reviewer agents abcd ships (the ruthless and the security reviewer) and the one-shot provider reviewer `abcd land review <provider>`, which is being built on its own branch (gemrev-1218) and lands before this intent is built; if it has not landed by then, the criterion naming it is held, not invented.
 - abcd writes and checks the brief; it still starts no agent itself on the host route, which stays host-delegated.
-- The binding has a limit on the host route: there the session still dispatches its reviewers and relays the return, so a digest shows only that the session obtained abcd's brief, not that the reviewer was given it alone. It closes the accident, a hand-written brief; the binding is whole only where abcd sends the brief itself (the build loop and the provider reviewer).
+- The binding has a limit on the host route: there the session still dispatches its reviewers and relays the return, so a digest shows only that the session obtained abcd's brief, not that the reviewer was given it alone. It closes the accident, a hand-written brief; the binding is whole only where abcd sends the brief itself: the build loop on a runner route (a drive or a walled runner) and the provider reviewer. A loop stage handed to the host's own agent is classed with the host route.
 
 ## Acceptance Criteria
 
@@ -40,6 +40,7 @@ production_mode: hand-written
 - **Given** a delta review resting on an earlier full pair (`--rests-on`, records and docs only, dcn-2611042205556221), **when** the brief is printed, **then** it asks for the follow-up alone, as the delta rule means, not the whole change. *(Proposed.)*
 - **Given** a branch that has had a fix round, **when** the brief is printed, **then** it lists the earlier findings after the whole-change task, never before it and never as the task itself. *(Proposed.)*
 - **Given** a review return, **when** `abcd land --record-review` records the pair, **then** the receipt keeps the digest of the brief each return answered, and a return that names no abcd-written brief for that head is refused, naming the command that prints one. *(Proposed.)*
+- **Given** the build loop's validator briefs, **when** a lane's validate stage writes them, **then** they are composed by the same brief composer and registered for that head, so the loop's own review record (`recordOwnReview`, through the same record function) passes the new gate rather than being refused or going around it. *(Proposed.)*
 - **Given** the ruthless and security reviewer definitions abcd ships, **when** one is dispatched without abcd's brief, **then** its own instructions carry the same order. *(Proposed.)*
 - **Given** the provider reviewer `abcd land review <provider>` once it has landed, **when** it sends its material, **then** the instruction is the same brief, and the receipt records that abcd sent it. *(Proposed.)*
 
@@ -55,6 +56,7 @@ _None recorded yet._
 ## Typed Links
 
 - builds on itd-2612181618048060: a hand-written brief is the workaround that intent turns into a recorded test.
+- Minor wording the third whole-change review left is captured as iss-2612181644066149, for the planner to settle in this text before planning, by the person's rule that minor findings are captured after round three.
 
 ## Audit Notes
 
