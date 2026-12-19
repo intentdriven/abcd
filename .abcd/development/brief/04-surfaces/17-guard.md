@@ -872,6 +872,22 @@ branch admitted so: it is never read as the base of the newer branch, nor of
 a branch that holds the newer branch's head. Its own commits not pushed are
 still owed until the person retires it.
 
+The working copy's HEAD reflog is evidence too, a branch it ever checked out
+being a candidate for the session's own, except in the repository's main
+checkout while another live session started there as well
+(iss-2612162309243963). Every session started in that checkout moves the one
+HEAD reflog, so a peer's old checkouts would read as the stopping session's
+work. There the reflog is no candidate at all. The candidates are the
+created-branch record and the store worktrees this copy's sessions made, each
+kept only while it holds a recent commit of the person's or a live
+reservation links it; recent authorship is that filter, never a source of
+candidates. The run lanes and the heads of pull requests a live reservation
+links are own besides. The note naming the shared checkout says the reflog
+was set aside. A branch that only the reflog named,
+the one checked out now included, is then not owed to the session. A branch
+the session's checklist has dropped is not owed either while its tip is the
+one recorded at the drop (the checklist chapter, "When the list is behind").
+
 The away mode's reading treats each record as evidence of whose a branch is.
 A branch recorded with the stopping session as its creator stays that
 session's. A branch recorded with another live session as its creator is that

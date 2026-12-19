@@ -503,9 +503,10 @@ func (r *owedReader) holdNotes() {
 // when another live session started in this very copy. It runs once the
 // items are judged, and reads the live sessions whenever an owed item
 // remains, not only when some item named another session: a peer's branch
-// can reach this copy through the HEAD reflog the two share alone (a
-// checkout of an existing branch records no creator), which stays owed here,
-// and the shared copy is then the reason this session is held for it.
+// can reach this copy as a record with no session, which stays owed here, and
+// the shared copy is then the reason this session is held for it. In the main
+// checkout the shared HEAD reflog is not read as proof (sharedMain,
+// iss-2612162309243963), and the note says so.
 func (r *owedReader) breachNote() {
 	if !ValidSessionID(r.me) {
 		return
@@ -526,8 +527,34 @@ func (r *owedReader) breachNote() {
 		return
 	}
 	sort.Strings(sharing)
-	r.note("this working copy is shared with %d other live session(s) (%s), against one session per checkout: each session works in a worktree of its own in the machine-scoped store (`abcd ahoy worktree add <name>`)",
-		len(sharing), strings.Join(sharing, ", "))
+	reflog := ""
+	if r.reflogShared {
+		reflog = "; the HEAD reflog the sessions share was not read as proof that a branch is this session's"
+	}
+	r.note("this working copy is shared with %d other live session(s) (%s), against one session per checkout: each session works in a worktree of its own in the machine-scoped store (`abcd ahoy worktree add <name>`)%s",
+		len(sharing), strings.Join(sharing, ", "), reflog)
+}
+
+// sharedMain reports whether this copy is the repository's main checkout (the
+// worktree listing's first entry) and another live session started in it too,
+// so that two or more live sessions share its HEAD reflog
+// (iss-2612162309243963). False with no session id abcd keys on, the worktrees
+// not listed, or the live sessions unread, all of which leave the reflog read
+// as proof as before.
+func (r *owedReader) sharedMain() bool {
+	if !ValidSessionID(r.me) || len(r.worktrees) == 0 || !sameDir(r.worktrees[0], r.root) {
+		return false
+	}
+	live, ok := r.liveSessions()
+	if !ok {
+		return false
+	}
+	for id, checkout := range live {
+		if id != r.me && sameDir(checkout, r.root) {
+			return true
+		}
+	}
+	return false
 }
 
 // liveSessions is the live sessions by id, each with the checkout it started

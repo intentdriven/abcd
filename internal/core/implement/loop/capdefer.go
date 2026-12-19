@@ -45,6 +45,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/issuerecord"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/mdrecord"
+	"github.com/intentdriven/abcd/internal/core/reviewsheet"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -121,7 +122,7 @@ func eachCapFindingsLine(text string, fn func(ln string, kind int)) {
 			}
 			continue
 		}
-		d := headingDepth(ln)
+		d := reviewsheet.HeadingDepth(ln)
 		switch {
 		case d > 0 && findingsHeading.MatchString(ln):
 			if depth == 0 || d < depth {
@@ -386,7 +387,7 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 	// blank is whether the line before was blank, which ends a paragraph: a line
 	// at column 0 after it continues nothing.
 	blank := false
-	eachCapFindingsLine(relativeTo(text, worktree), func(ln string, kind int) {
+	eachCapFindingsLine(reviewsheet.RelativeTo(text, worktree), func(ln string, kind int) {
 		switch kind {
 		case capLineAfter:
 			if outsideFindingRe.MatchString(ln) || locatedAndTagged(ln) {
@@ -410,7 +411,7 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 			cur = -1
 			return
 		}
-		if headingDepth(ln) > 0 {
+		if reviewsheet.HeadingDepth(ln) > 0 {
 			hold("a sub-heading under Findings that is not a label")
 			cur = -1
 			return
@@ -435,7 +436,7 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 			cur = len(out) - 1
 			return
 		}
-		if leadRe.MatchString(ln) {
+		if isLeadItem(ln) {
 			hold("a finding bullet that does not lead with its file:line")
 			cur = -1
 			return
@@ -466,7 +467,7 @@ func readCapFindings(text, worktree string) ([]capFinding, string) {
 		if m := nestedItemRe.FindStringIndex(ln); m != nil {
 			item := ln[m[1]:]
 			if bare := strings.TrimLeft(item, "*_`(<\"' \t"); severityTagRe.MatchString(bare) ||
-				leadCitationRe.MatchString(strings.TrimLeft(bare, "[")) {
+				citesLocation(strings.TrimLeft(bare, "[")) {
 				hold("an indented finding bullet under another finding")
 				return
 			}
@@ -512,7 +513,7 @@ func locatedAndTagged(ln string) bool {
 func hiddenFinding(ln string) bool {
 	// A list item at the top level holds whatever it says: a fence closed in the
 	// wrong place may hide any finding, located or not.
-	if leadRe.MatchString(ln) {
+	if isLeadItem(ln) {
 		return true
 	}
 	t := " " + strings.TrimLeft(ln, " \t")
@@ -576,18 +577,10 @@ func unresolvedID(worktree, text string) string {
 	return ""
 }
 
-// leadBullet is leadLocation with the text after the location.
+// leadBullet is the location a finding bullet leads with, with the text after it.
 func leadBullet(ln string) (location, string, bool) {
-	m := leadRe.FindStringIndex(ln)
-	if m == nil {
-		return location{}, "", false
-	}
-	c := leadCitationRe.FindStringSubmatch(ln[m[1]:])
-	if c == nil {
-		return location{}, "", false
-	}
-	at, ok := toLocation(c[1], c[2])
-	return at, ln[m[1]+len(c[0]):], ok
+	file, line, rest, ok := reviewsheet.LeadBullet(ln)
+	return location{file, line}, rest, ok
 }
 
 // severityOf reads the severity tag and the statement from a finding bullet's

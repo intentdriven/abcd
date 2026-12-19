@@ -270,6 +270,15 @@ func TestEachOwedReadMarksASpentDeadline(t *testing.T) {
 				t.Errorf("the shared-commit read the deadline ended answers %v, want it cut short", got)
 			}
 		},
+		"the checklist": func(r *owedReader) {
+			f.writeDroppedAt(map[string]string{"main": f.head("main")})
+			r.branches = map[string]*localBranch{"main": {name: "main", head: f.head("main")}}
+			r.own = map[string]bool{"main": true}
+			r.dropChecklisted()
+			if !r.own["main"] || r.checklist != nil {
+				t.Error("a checklist read the deadline ended still retired a branch, or was kept for the behind check")
+			}
+		},
 		"the whole test runs": func(r *owedReader) {
 			r.away = true
 			r.items = []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "main", Head: f.head("main")}}

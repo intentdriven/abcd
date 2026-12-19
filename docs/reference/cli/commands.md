@@ -1317,6 +1317,10 @@ with --owner-ref it replaces the list. What no flag names is left as it was, and
 at least one of the three is required. An unknown id, state or reference is
 refused (exit 2).
 
+--state dropped records the tip of each branch:<name> the item names
+(dropped_heads): the stop check leaves a dropped branch out of the owed work
+only while its tip is still that one.
+
 **Flags:**
 
 ```
