@@ -751,6 +751,10 @@ earlier version wrote wider is narrowed when abcd next writes it
   spotcheck/<root-sha>/<origin>/ the spot-check store's mark.json, this machine's
                                  high-water mark of the store's branch it last
                                  read and verified (adr-2611251806496719)
+  review-sheets/<root-sha>/      the fact sheets of how each change was reviewed: a
+                                 folder a sheet, a file a round, disposition set or
+                                 event, kept 180 days from the sheet's last write,
+                                 never committed or published (itd-2612181318193433)
   findings/<root-sha>/           the findings list a session's stop and a landing
                                  are held to: open/, private/ and settled/, one
                                  file a finding, and held/, one file a session

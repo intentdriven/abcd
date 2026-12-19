@@ -152,7 +152,17 @@ func (r Recorder) record(ctx context.Context) error {
 // read takes one reading, every gauge at once. busy holds each gauge's last call
 // until it ends: one that outlasts its reading is not asked again beside itself.
 func (r Recorder) read(ctx context.Context, busy map[Metric]chan struct{}) Reading {
-	reading := Reading{At: time.Now().UTC(), Tries: r.Tries(), Metrics: map[Metric]Entry{}}
+	at := time.Now().UTC()
+	// The tries are read after the stamp, so one that began in between is in the
+	// set with a start later than the reading: a reading names only tries that
+	// had started by its instant, and the next one names the rest.
+	var tries []Try
+	for _, t := range r.Tries() {
+		if !t.StartedAt.After(at) {
+			tries = append(tries, t)
+		}
+	}
+	reading := Reading{At: at, Tries: tries, Metrics: map[Metric]Entry{}}
 	ctx, cancel := context.WithTimeout(ctx, readWithin)
 	defer cancel()
 	type answer struct {

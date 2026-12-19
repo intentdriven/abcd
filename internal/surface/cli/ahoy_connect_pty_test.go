@@ -280,6 +280,9 @@ func TestConnectPicksAtARealTerminal(t *testing.T) {
 		c.waitHidden(t)
 		c.pty.Type(t, connectKey+"\r")
 		mark := c.pty.WaitFor(t, 0, "lists 2 models", ptyWait)
+		// The list discards what was typed before it opened, so the filter
+		// waits until the list takes an answer, as the pick above does.
+		c.waitEnterReady(t, mark)
 		c.pty.Type(t, "coder")
 		c.pty.WaitFor(t, mark, "filter: coder", ptyWait)
 		c.pty.Type(t, "\x03")
