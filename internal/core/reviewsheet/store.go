@@ -39,16 +39,16 @@ type Store struct {
 	last time.Time
 }
 
-// Open is the store of the repository at dir, under home, the person's home
+// open is the store of the repository at dir, under home, the person's home
 // directory: the folder is keyed on the repository's root commit, so every
 // worktree of the repository writes to one place. "" for home names no store
 // and refuses.
-func Open(home, dir string) (*Store, error) {
+func open(home, dir string) (*Store, error) {
 	root, err := gitutil.RootCommit(dir)
 	if err != nil {
 		return nil, fmt.Errorf("reviewsheet: reading the repository's root commit: %w", err)
 	}
-	s, err := OpenRoot(home, root)
+	s, err := openRoot(home, root)
 	if err != nil {
 		return nil, err
 	}
@@ -63,9 +63,9 @@ func Open(home, dir string) (*Store, error) {
 	return s, nil
 }
 
-// OpenRoot is the store for the repository whose root commit is root, under
+// openRoot is the store for the repository whose root commit is root, under
 // home. It makes nothing: the folder appears with the first write.
-func OpenRoot(home, root string) (*Store, error) {
+func openRoot(home, root string) (*Store, error) {
 	if home == "" {
 		return nil, errors.New("reviewsheet: this process has no home for the store")
 	}

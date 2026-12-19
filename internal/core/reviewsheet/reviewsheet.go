@@ -269,17 +269,17 @@ type Written struct {
 	Notice string
 }
 
-// DigestOf is the digest a recorded return is kept by: the SHA-256 of its
+// digestOf is the digest a recorded return is kept by: the SHA-256 of its
 // text, in hex. The text itself goes no further than the caller.
-func DigestOf(returnText string) string {
+func digestOf(returnText string) string {
 	sum := sha256.Sum256([]byte(returnText))
 	return hex.EncodeToString(sum[:])
 }
 
-// StatusFromRunState maps the status the loop's run state keeps for a
+// statusFromRunState maps the status the loop's run state keeps for a
 // reviewer's model onto the sheet's: unsent (the reviewer route answered and
 // was sent no model) is named by its return; an unrecorded status is unknown.
-func StatusFromRunState(s string) Status {
+func statusFromRunState(s string) Status {
 	switch s {
 	case "unsent":
 		return StatusNamed

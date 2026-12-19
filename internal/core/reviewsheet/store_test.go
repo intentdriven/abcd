@@ -38,7 +38,7 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := &fixture{t: t, home: t.TempDir(), clock: t0}
-	s, err := OpenRoot(f.home, rootSHA)
+	s, err := openRoot(f.home, rootSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,16 +281,16 @@ func TestAnUnrecordedModelReadsUnknown(t *testing.T) {
 
 func TestStatusFromRunState(t *testing.T) {
 	for in, want := range map[string]Status{"unsent": StatusNamed, "reported": StatusReported, "asked": StatusAsked, "": StatusUnknown, "x": StatusUnknown} {
-		if got := StatusFromRunState(in); got != want {
-			t.Errorf("StatusFromRunState(%q) = %q, want %q", in, got, want)
+		if got := statusFromRunState(in); got != want {
+			t.Errorf("statusFromRunState(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
 func TestARecordedReturnKeepsOnlyItsDigest(t *testing.T) {
 	f := newFixture(t)
-	if got := DigestOf("hello"); len(got) != 64 {
-		t.Fatalf("DigestOf = %q", got)
+	if got := digestOf("hello"); len(got) != 64 {
+		t.Fatalf("digestOf = %q", got)
 	}
 	bad := rev("a", "ruthless", "m", "pass", "not-a-digest")
 	if _, err := f.s.WriteRound(hand(head1, CauseFirst, bad)); err != nil {
@@ -359,7 +359,7 @@ func TestTheStoreSitsUnderHomeKeyedOnTheRootCommitAndSurvivesAWorktree(t *testin
 	home := t.TempDir()
 	wt := filepath.Join(t.TempDir(), "wt")
 	r.Git("worktree", "add", "-b", "lane", wt)
-	s, err := Open(home, wt)
+	s, err := open(home, wt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -648,7 +648,7 @@ func TestTheWriterRefusesWhatItCannotRecord(t *testing.T) {
 
 func TestAnUnwritableStoreIsAnErrorAndWritesNothing(t *testing.T) {
 	home := t.TempDir()
-	s, err := OpenRoot(home, rootSHA)
+	s, err := openRoot(home, rootSHA)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -723,7 +723,7 @@ func TestTheWriterExportsNothingThatReturnsAStoredSheet(t *testing.T) {
 			}
 		}
 	}
-	if checked < 6 {
+	if checked < 3 {
 		t.Fatalf("checked only %d exported functions; the walk found too few", checked)
 	}
 }
@@ -776,7 +776,7 @@ func TestASheetWhoseLastHeadTheDefaultBranchReachesIsClosed(t *testing.T) {
 	r.Git("checkout", "-b", "lane")
 	r.Commit("work")
 	onLane := r.Git("rev-parse", "HEAD")
-	s, err := Open(t.TempDir(), r.Root())
+	s, err := open(t.TempDir(), r.Root())
 	if err != nil {
 		t.Fatal(err)
 	}
