@@ -54,6 +54,25 @@ func TestACellRunnerFailureIsTheCellsFailureWithNoHostFallback(t *testing.T) {
 	}
 }
 
+// TestACellFailureCarriesTheFinishReasonOfItsLastTurn: a copy that wrote no
+// receipt after a last turn the harness says ran to its output cap fails as it
+// always did, and its failure carries the finish reason the harness reported
+// (iss-2612160134088532); one whose last turn gave none carries none.
+func TestACellFailureCarriesTheFinishReasonOfItsLastTurn(t *testing.T) {
+	for mode, want := range map[string]string{"noreceipt-length": "length", "noreceipt": ""} {
+		f := newFake(t, mode, Claude, OpenCode)
+		h := newHarness(t, mustLoad(t, routed(routedMachine), ""), false)
+		h.d.Cell = true
+		out, err := h.d.Dispatch(context.Background(), f.request("ruthless-reviewer"))
+		if err != nil || out.Failure == nil || out.Failure.Reason != ReasonInvalid {
+			t.Fatalf("%s: want the invalid answer's failure: %+v, %v", mode, out.Failure, err)
+		}
+		if out.Failure.FinishReason != want || out.Failure.Sides().HitOutputLimit() != (want == "length") {
+			t.Errorf("%s: the failure's finish reason = %q; want %q", mode, out.Failure.FinishReason, want)
+		}
+	}
+}
+
 // TestACellOnTheHostWithNoHostSessionRunsNothingElse: a host cell needs the
 // host session; with none, the configured stand-in host is a different model
 // and never runs it, so the dispatch is refused with nothing launched.

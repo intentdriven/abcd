@@ -588,7 +588,7 @@ at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
 difference it could have detected, in its `note`; `limitations` names the copies
 that did not run by their repeats under each reason, and what they had spent is
-in `costs` but not in `per_pass`. `cut_short` lists the ones whose model had
+in `costs` but not in `per_pass`. `limitations` also names the copies that failed with their model's last turn stopped at the harness's output cap, and those cut short for another reason: they still count as failures. `cut_short` lists the ones whose model had
 begun, by `task`, `cell`, `repeats` and `reason`: such a cell is not ranked on
 that task until its copy is made again (by `lab matrix rerun`, or a new
 experiment), so its comparisons are not `ranked`, a writing model's rating is

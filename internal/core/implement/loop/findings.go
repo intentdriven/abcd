@@ -34,7 +34,7 @@ package loop
 //
 // A location is a path of at most 255 bytes relative to the lane's worktree:
 // a path the reviewer wrote under the worktree, in any of its spellings
-// (relativeTo), is taken relative to it, and any other absolute path, a path
+// (reviewsheet.RelativeTo), is taken relative to it, and any other absolute path, a path
 // climbing out with `..`, and a word with no `/` or `.` in it (`round:2`) are
 // no location, so no text a reviewer wrote outside a plain repository path
 // reaches the state or a --json stream. Two locations are one only when
@@ -48,14 +48,11 @@ package loop
 
 import (
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/intentdriven/abcd/internal/core/mdrecord"
-	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/core/reviewsheet"
 )
 
 // Finding is one located finding a reviewer's return cites.
@@ -104,23 +101,16 @@ const maxLocatedFindings = 256
 const maxLocatedCount = maxReturnBytes / len("- .a:1\n")
 
 // maxFindingLine bounds a cited line: a number past it is no line.
-const maxFindingLine = 10_000_000
+const maxFindingLine = reviewsheet.MaxFindingLine
 
 // maxLocationPath bounds a location's path, in bytes: a longer path is no
 // location.
-const maxLocationPath = 255
+const maxLocationPath = reviewsheet.MaxLocationPath
 
 // citationRe is a `file:line` citation: a path token standing after the
 // start of a line, a space or an opening mark, then a colon and a line, and
 // an optional range end or column.
 var citationRe = regexp.MustCompile("(?:^|[\\s(\\[{<\"'`*,;])(/?[A-Za-z0-9_.][A-Za-z0-9_./+@-]*):([0-9]+)(?:[-:][0-9]+)?")
-
-// leadRe is the opening of a finding bullet: a list marker at the top level,
-// then any opening marks its location stands behind.
-var leadRe = regexp.MustCompile("^ ?(?:[-*+]|[0-9]{1,9}[.)])[ \\t]+[*_`\\[(<\"']*")
-
-// leadCitationRe is the `file:line` a finding bullet leads with.
-var leadCitationRe = regexp.MustCompile(`^(/?[A-Za-z0-9_.][A-Za-z0-9_./+@-]*):([0-9]+)(?:[-:][0-9]+)?`)
 
 // statusRe is, on a line of a fix report, one of three tokens, read forward
 // in one pass: a status word, with the prefix that negates it (`unapplied`,
@@ -135,9 +125,6 @@ var leadCitationRe = regexp.MustCompile(`^(/?[A-Za-z0-9_.][A-Za-z0-9_./+@-]*):([
 var statusRe = regexp.MustCompile(`(?i)\b(un-?|non-?)?(applied|rejected)\b` +
 	`|(\b(?:not|cannot|never|neither|nor|no|nothing|failed)\b|n['\x{2019}]t\b)` +
 	`|[.;:!?](?:\s|$)|[\x{2014}\x{2013}]|--`)
-
-// hasLetter is a path's need of a letter: `12:30` is a time, not a location.
-var hasLetter = regexp.MustCompile(`[A-Za-z]`)
 
 // location is one file and line.
 type location struct {
@@ -158,153 +145,61 @@ func eachLine(text string, fn func(string)) {
 	}
 }
 
-// relativeTo is text with every spelling of the lane's worktree before a `/`
-// taken out where it starts a token, so a path under it reads relative to
-// it: the worktree as given, the directory its links resolve to, and the
-// /private twin macOS gives /var, /tmp and /etc, each matched byte for byte.
-// A spelling standing after a path's own characters (`x/work/a.go`) is part
-// of that path and stays. A spelling may hold a space.
-func relativeTo(text, worktree string) string {
-	var spellings []string
-	var add func(string)
-	add = func(p string) {
-		p = strings.TrimSuffix(p, "/")
-		if p == "" || slices.Contains(spellings, p) {
-			return
-		}
-		spellings = append(spellings, p)
-		if rest, ok := strings.CutPrefix(p, "/private/"); ok {
-			add("/" + rest)
-		} else if strings.HasPrefix(p, "/var/") || strings.HasPrefix(p, "/tmp/") || strings.HasPrefix(p, "/etc/") {
-			add("/private" + p)
-		}
-	}
-	add(worktree)
-	if len(spellings) == 0 {
-		return text
-	}
-	if resolved, err := filepath.EvalSymlinks(filepath.FromSlash(worktree)); err == nil {
-		add(filepath.ToSlash(resolved))
-	}
-	slices.SortFunc(spellings, func(a, b string) int { return len(b) - len(a) })
-	alt := make([]string, len(spellings))
-	for i, s := range spellings {
-		alt[i] = regexp.QuoteMeta(s)
-	}
-	// A spelling that is no valid UTF-8 (a link target's name on a
-	// filesystem that allows one) compiles to no pattern; the text is then
-	// read as written, so a path under the worktree is no location rather
-	// than the verifier stopping.
-	re, err := regexp.Compile(`(^|[^A-Za-z0-9_./+@-])(?:` + strings.Join(alt, "|") + `)/`)
-	if err != nil {
-		return text
-	}
-	return re.ReplaceAllString(text, "${1}")
+// isLeadItem reports whether ln opens a finding bullet: a list marker at the
+// top level and any opening marks.
+func isLeadItem(ln string) bool {
+	_, ok := reviewsheet.LeadItem(ln)
+	return ok
+}
+
+// citesLocation reports whether s leads with a `file:line`.
+func citesLocation(s string) bool {
+	_, _, _, ok := reviewsheet.LeadCitation(s)
+	return ok
 }
 
 // toLocation is the location a cited path and line name, and whether they
 // name one.
 func toLocation(path, line string) (location, bool) {
-	p := strings.TrimPrefix(path, "./")
-	p = strings.TrimRight(p, ".")
-	n, err := strconv.Atoi(line)
-	if !validLocation(p) || err != nil || n < 1 || n > maxFindingLine {
-		return location{}, false
-	}
-	return location{p, n}, true
+	file, at, ok := reviewsheet.ToLocation(path, line)
+	return location{file, at}, ok
 }
 
 // validLocation reports whether a stored finding's file is one the loop
 // writes.
-func validLocation(p string) bool {
-	return len(p) <= maxLocationPath && fsutil.ValidRelPath(p) && strings.ContainsAny(p, "/.") && hasLetter.MatchString(p) &&
-		!strings.HasSuffix(p, ".") && !strings.ContainsFunc(p, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_./+@-", r))
-	})
-}
+func validLocation(p string) bool { return reviewsheet.ValidLocation(p) }
 
-// leadLocation is the location a finding bullet line leads with, and whether
-// the line is one: a top-level list item whose first token, behind any
-// opening marks, is a `file:line`.
-func leadLocation(ln string) (location, bool) {
-	m := leadRe.FindStringIndex(ln)
-	if m == nil {
-		return location{}, false
+// readFindings reads a return's findings as the fact sheet does, under the
+// sheet's name for the loop's role: the loop's security reviewer is the
+// sheet's security role, and a role the sheet has no name for reads as other.
+func readFindings(text, worktree, role string) []reviewsheet.ReadFinding {
+	sheetRole := reviewsheet.RoleOther
+	switch role {
+	case RoleRuthless:
+		sheetRole = reviewsheet.RoleRuthless
+	case RoleSecurity:
+		sheetRole = reviewsheet.RoleSecurity
+	case RoleAuditor:
+		sheetRole = reviewsheet.RoleAuditor
 	}
-	c := leadCitationRe.FindStringSubmatch(ln[m[1]:])
-	if c == nil {
-		return location{}, false
-	}
-	return toLocation(c[1], c[2])
-}
-
-// eachFindingsLine calls fn with each line of text under a Findings heading,
-// down to the next heading at the same depth or above. A line inside a fenced
-// code block or an HTML comment, as mdrecord reads both under its ListNested
-// rule (a fence nested in a list item included, and each delimiter line, as
-// mdrecord.BulletBlocks skips them), is neither a heading nor passed on, so a
-// `# comment` in a quoted snippet does not end the section, nor a bullet in a
-// snippet or a commented-out note count as a finding. The text is split once
-// and read in one pass.
-func eachFindingsLine(text string, fn func(string)) { eachSectionLine(text, findingsHeading, fn) }
-
-// eachSectionLine is eachFindingsLine for the sections under any heading
-// heading matches: a judge's Struck heading reads as a Findings one does.
-func eachSectionLine(text string, heading *regexp.Regexp, fn func(string)) {
-	lines := strings.Split(text, "\n")
-	mask := mdrecord.Read(lines, mdrecord.ListNested).Mask
-	depth := 0
-	for i, ln := range lines {
-		if mask[i]&(mdrecord.MaskFence|mdrecord.MaskComment) != 0 {
-			continue
-		}
-		d := headingDepth(ln)
-		switch {
-		case d > 0 && heading.MatchString(ln):
-			if depth == 0 || d < depth {
-				depth = d
-			}
-		case d > 0 && d <= depth:
-			depth = 0
-		case depth > 0:
-			fn(ln)
-		}
-	}
-}
-
-// headingDepth is the depth of a markdown heading line, 0 for any other line.
-func headingDepth(ln string) int {
-	t := strings.TrimLeft(ln, " \t")
-	if len(ln)-len(t) > 3 {
-		return 0
-	}
-	d := 0
-	for d < len(t) && t[d] == '#' {
-		d++
-	}
-	if d == 0 || d > 6 || d < len(t) && t[d] != ' ' && t[d] != '\t' && t[d] != '\r' && t[d] != '\n' {
-		return 0
-	}
-	return d
+	return reviewsheet.ReadFindings(text, worktree, sheetRole)
 }
 
 // recordFindings records on v the located findings its return cites: the
 // location each finding bullet under its Findings headings leads with, each
-// once, their count, and the first maxLocatedFindings of them.
+// once, their count, and the first maxLocatedFindings of them. The reading is
+// the fact sheet's (reviewsheet.ReadFindings), so the loop and the hand
+// writer read a return alike; the severity it also reads is the sheet's, and
+// the state keeps none.
 func (v *ValidatorRun) recordFindings(text, worktree string) {
 	var found []Finding
-	seen := map[location]bool{}
-	eachFindingsLine(relativeTo(text, worktree), func(ln string) {
-		l, ok := leadLocation(ln)
-		if !ok || seen[l] {
-			return
-		}
-		seen[l] = true
+	read := readFindings(text, worktree, v.Role)
+	for _, f := range read {
 		if len(found) < maxLocatedFindings {
-			found = append(found, Finding{File: l.file, Line: l.line})
+			found = append(found, Finding{File: f.File, Line: f.Line})
 		}
-	})
-	n := min(len(seen), maxLocatedCount)
+	}
+	n := min(len(read), maxLocatedCount)
 	v.Located = &n
 	v.Findings = found
 }
@@ -376,7 +271,7 @@ const (
 // that word alone, and unknown otherwise.
 func reportStatuses(report, worktree string) map[location]string {
 	out := map[location]string{}
-	eachLine(relativeTo(report, worktree), func(ln string) {
+	eachLine(reviewsheet.RelativeTo(report, worktree), func(ln string) {
 		type cite struct {
 			at         location
 			start, end int

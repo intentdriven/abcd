@@ -18,8 +18,10 @@
 package checklist
 
 import (
+	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -124,8 +126,8 @@ type Checklist struct {
 	Items     []Item `json:"items"`
 }
 
-// Item is one entry. WaitsOn, NextLook, Promise, OwnerRefs and Credential are
-// optional.
+// Item is one entry. WaitsOn, NextLook, Promise, OwnerRefs, Credential and
+// DroppedHeads are optional.
 type Item struct {
 	// ID is a short stable slug the verbs address the item by.
 	ID    string `json:"id"`
@@ -141,6 +143,12 @@ type Item struct {
 	// `pr:<n>` or `branch:<name>`.
 	OwnerRefs  []string    `json:"owner_refs,omitempty"`
 	Credential *Credential `json:"credential,omitempty"`
+	// DroppedHeads is, on an item in state dropped, the tip each branch it
+	// names as `branch:<name>` had when it was dropped, by branch name
+	// (iss-2612162309243963). The stop check retires a dropped branch only
+	// while its tip is still the one recorded here, so a commit made on it
+	// after the drop is owed again. `set` writes it (RecordDroppedHeads).
+	DroppedHeads map[string]string `json:"dropped_heads,omitempty"`
 }
 
 // Promise is an item's "when this happens, do that".
@@ -187,6 +195,8 @@ var (
 	// branchRe is the characters a git branch name commonly carries; the
 	// structural rules (no "..", no leading "-") are checked beside it.
 	branchRe = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)
+	// headRe is a commit's full object name, SHA-1 or SHA-256.
+	headRe = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 )
 
 // Validate checks every field against the v1 schema and answers the first
@@ -246,10 +256,62 @@ func (it Item) validate(at string) error {
 			return refuse(fmt.Sprintf("%s.owner_refs[%d]", at, i), "must be a record id ("+recordid.CitedIDForms()+"), pr:<number> or branch:<name>")
 		}
 	}
+	if len(it.DroppedHeads) > 0 && it.State != Dropped {
+		return refuse(at+".dropped_heads", "is kept only on an item in state dropped")
+	}
+	for j, name := range droppedHeadNames(it.DroppedHeads) {
+		if !validBranch(name) || !headRe.MatchString(it.DroppedHeads[name]) {
+			return refuse(fmt.Sprintf("%s.dropped_heads[%d]", at, j), "must map a branch name to the full object name of its tip")
+		}
+	}
 	if it.Credential != nil {
 		return it.Credential.validate(at + ".credential")
 	}
 	return nil
+}
+
+// droppedHeadNames is the branch names DroppedHeads maps, sorted, the order
+// a refusal and the scan index them by.
+func droppedHeadNames(heads map[string]string) []string {
+	names := make([]string, 0, len(heads))
+	for name := range heads {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// RecordDroppedHeads keeps it.DroppedHeads in step with the item
+// (iss-2612162309243963): nil unless the item is dropped; when it is, the tip
+// of each branch it names as `branch:<name>`, read from the checkout at
+// repoRoot under ctx, a branch the checkout does not hold left out. fresh
+// reads every tip again, as setting the state to dropped does; otherwise a
+// tip already recorded is kept, so changing a dropped item's references does
+// not move what its drop covers, and only a branch newly named is read.
+func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, fresh bool) {
+	if it.State != Dropped {
+		it.DroppedHeads = nil
+		return
+	}
+	heads := map[string]string{}
+	for _, ref := range it.OwnerRefs {
+		name, ok := strings.CutPrefix(ref, "branch:")
+		if !ok || !validBranch(name) {
+			continue
+		}
+		if sha, held := it.DroppedHeads[name]; held && !fresh {
+			heads[name] = sha
+			continue
+		}
+		out, err := gitRun(ctx, repoRoot, "rev-parse", "--verify", "--quiet", "refs/heads/"+name+"^{commit}")
+		if sha := strings.TrimSpace(out); err == nil && headRe.MatchString(sha) {
+			heads[name] = sha
+		}
+	}
+	if len(heads) == 0 {
+		heads = nil
+	}
+	it.DroppedHeads = heads
 }
 
 func (cr Credential) validate(at string) error {
@@ -413,6 +475,10 @@ func (c Checklist) stringFields() []field {
 				fs = append(fs, field{fmt.Sprintf("%s.credential.scope[%d]", at, j), string(s)})
 			}
 			fs = append(fs, field{at + ".credential.expiry", cr.Expiry})
+		}
+		for j, name := range droppedHeadNames(it.DroppedHeads) {
+			at := fmt.Sprintf("%s.dropped_heads[%d]", at, j)
+			fs = append(fs, field{at, name}, field{at, it.DroppedHeads[name]})
 		}
 	}
 	return fs

@@ -173,6 +173,19 @@ func resolveKey(creds credential.Source, p Provider) (string, error) {
 	return key, nil
 }
 
+// LocalProviderKey is the key the block of provider names, resolved through
+// creds (the person's store when nil), for a block whose base URL is on this
+// machine alone; "" where the block names none, there is no such provider, or
+// its base URL is not loopback, so a vendor's key never leaves through here.
+// The error never carries the key.
+func (c *APIConfig) LocalProviderKey(creds credential.Source, provider string) (string, error) {
+	p, ok := c.providers[provider]
+	if !ok || !modelapi.IsLocal(p.BaseURL) {
+		return "", nil
+	}
+	return resolveKey(creds, p)
+}
+
 // complete is the one place a call is made: the client p's kind opens on the
 // pinned base URL (kinds.go), the answer read, and the reported model held to
 // oracle.denylist.

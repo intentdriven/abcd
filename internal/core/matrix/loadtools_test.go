@@ -5,6 +5,7 @@ package matrix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,14 +142,16 @@ func TestTheServerReadIsTheRunningLocalTrys(t *testing.T) {
 	r, home, m, rec := laneLab(t, 2, 1, withMetrics(`"server_memory"`))
 	localConfig(t, home, "http://127.0.0.1:8123/v1")
 	var mu sync.Mutex
-	seen := map[machineload.Server]bool{}
+	type cellURL struct{ url, cell string }
+	seen := map[cellURL]bool{}
 	l := testLauncher(r, home, m, held(100*time.Millisecond))
 	l.loadEvery = 10 * time.Millisecond
 	l.gauges = func(_ machineload.Tool, server func() machineload.Server) map[Metric]machineload.Gauge {
 		return map[Metric]machineload.Gauge{MetricServerMemory: func(context.Context) (machineload.Value, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			seen[server()] = true
+			srv := server()
+			seen[cellURL{srv.URL, srv.Cell}] = true
 			return machineload.Value{}, nil
 		}}
 	}
@@ -157,8 +160,8 @@ func TestTheServerReadIsTheRunningLocalTrys(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	delete(seen, machineload.Server{})
-	if len(seen) != 2 || !seen[machineload.Server{URL: "http://127.0.0.1:8123/v1", Cell: "local-a"}] || !seen[machineload.Server{URL: "http://127.0.0.1:8123/v1", Cell: "local-b"}] {
+	delete(seen, cellURL{})
+	if len(seen) != 2 || !seen[cellURL{"http://127.0.0.1:8123/v1", "local-a"}] || !seen[cellURL{"http://127.0.0.1:8123/v1", "local-b"}] {
 		t.Errorf("the gauges are told of the servers %v", seen)
 	}
 }
@@ -274,5 +277,21 @@ func TestThisMachinesOffers(t *testing.T) {
 	}
 	if got, err := MetricOffers(t.Context(), r.Root(), []string{"openrouter/vendor/model"}); err != nil || got != nil {
 		t.Errorf("with no local model the offers are %+v (%v)", got, err)
+	}
+}
+
+type holdsModelServer struct{ s modelServer }
+
+func TestAModelServersKeyCannotBePrinted(t *testing.T) {
+	const key = "made-up-secret-key"
+	s := modelServer{url: "http://127.0.0.1:1/v1", key: machineload.NewSecret(key)}
+	for _, f := range []string{"%v", "%+v", "%#v", "%s", "%q", "%p", "%d", "%x"} {
+		for name, v := range map[string]any{
+			"server": s, "server pointer": &s, "unexported field": holdsModelServer{s}, "slice": []modelServer{s},
+		} {
+			if out := fmt.Sprintf(f, v); strings.Contains(out, key) {
+				t.Errorf("%s of %s prints the key: %s", f, name, out)
+			}
+		}
 	}
 }

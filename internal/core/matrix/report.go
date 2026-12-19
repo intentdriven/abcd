@@ -537,6 +537,7 @@ func BuildReport(repoRoot, labID, run string) (Report, error) {
 	}
 	b.unreturnedLimits()
 	b.notRunLimits()
+	b.outputCapLimits()
 	b.cutShortLimits()
 	b.runLimits()
 	rep.Limitations, rep.Improvements = b.limits, b.improves
@@ -700,6 +701,42 @@ func (b *reportBuilder) notRunLimits() {
 		slices.Sort(repeats[g])
 		b.limit("%d copies of %s on %s (%s) did not run: %s; that says nothing of the model, so they are in no rate, review or judging",
 			len(repeats[g]), g.task, g.cell, repeatList(repeats[g]), g.reason)
+	}
+}
+
+// outputCapLimits names every copy that failed with its model's last turn
+// stopped at the harness's output cap, and every copy whose last turn was cut
+// short for another reason, by task and cell. Each stays a failure of its
+// cell, as before; the line says why it wrote no receipt. A copy is matched by
+// the exact clause the writer appends, and is named under one line only
+// (iss-2612160134088532).
+func (b *reportBuilder) outputCapLimits() {
+	type group struct{ task, cell string }
+	collect := func(match func(string) bool) (order []group, repeats map[group][]int) {
+		repeats = map[group][]int{}
+		for _, t := range b.trials {
+			if t.Status != StatusFailed || !match(t.Reason) {
+				continue
+			}
+			g := group{t.Key.Task, t.Key.Cell}
+			if repeats[g] == nil {
+				order = append(order, g)
+			}
+			repeats[g] = append(repeats[g], t.Key.Repeat)
+		}
+		return order, repeats
+	}
+	order, repeats := collect(reasonHitOutputCap)
+	for _, g := range order {
+		slices.Sort(repeats[g])
+		b.limit("%d copies of %s on %s (%s) failed with their model's last turn %s, a turn cut short and not a model that chose to stop; they count as failures of the cell, and its output limit is the harness's, not one the cell chose",
+			len(repeats[g]), g.task, g.cell, repeatList(repeats[g]), outputCapStop)
+	}
+	order, repeats = collect(func(r string) bool { return !reasonHitOutputCap(r) && reasonCutShortOtherwise(r) })
+	for _, g := range order {
+		slices.Sort(repeats[g])
+		b.limit("%d copies of %s on %s (%s) failed with their model's last turn cut short, not ended by the model; they count as failures of the cell",
+			len(repeats[g]), g.task, g.cell, repeatList(repeats[g]))
 	}
 }
 

@@ -316,10 +316,19 @@ type Failure struct {
 	// and where its stream shows none. It is apart from Spent, which a
 	// fallback receipt carries and a budget is charged by.
 	Used *Spend
+	// FinishReason is why the harness says the launch's last turn stopped,
+	// where it ran far enough to say, so a failure that follows a turn cut
+	// short (an answer never written) can name it (Sides.StoppedShort); ""
+	// where it said none or the failure came before any turn.
+	FinishReason string
 	// cause is the launch stage that failed (ErrNotOnPath, ErrRefused,
 	// ErrNotStarted), nil for every other failure; errors.Is reads it.
 	cause error
 }
+
+// Sides is the finish reason the failed launch reported, as the sides of a
+// run carry it, so StoppedShort and HitOutputLimit read it alike.
+func (f *Failure) Sides() Sides { return Sides{FinishReason: f.FinishReason} }
 
 // HarnessSeen is what a launch that failed showed, in the terms a person needs
 // to learn how a harness behaves at a limit: nothing here is read to decide

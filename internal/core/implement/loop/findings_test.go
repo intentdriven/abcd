@@ -1137,16 +1137,6 @@ func TestFindingsAreKeptOnALanesLatestRoundOnly(t *testing.T) {
 	}
 }
 
-// TestAWorktreeSpellingNoPatternCompilesLeavesTheTextAsWritten: a worktree
-// spelling that is no valid UTF-8 leaves the text unchanged rather than
-// stopping the verifier.
-func TestAWorktreeSpellingNoPatternCompilesLeavesTheTextAsWritten(t *testing.T) {
-	const text = "- **/wt\xff/a.go:1** — x"
-	if got := relativeTo(text, "/wt\xff"); got != text {
-		t.Fatalf("the text is read as written: %q", got)
-	}
-}
-
 // TestALineInAnHTMLCommentIsNeitherAHeadingNorAFinding: a heading inside an
 // HTML comment under the Findings heading does not end the section, and a
 // bullet inside one is no finding.
@@ -1179,5 +1169,18 @@ func TestAReturnEndingWithTheFindingsBlockRecordsAsWithout(t *testing.T) {
 	got.recordFindings(plain+block, "")
 	if !slices.Equal(at(got.Findings), at(want.Findings)) || *got.Located != *want.Located {
 		t.Fatalf("with the block: %v (%d); without: %v (%d)", at(got.Findings), *got.Located, at(want.Findings), *want.Located)
+	}
+}
+
+// TestTheLoopsSecurityReviewerRoleTakesTheSheetsSecurityMark goes through the
+// loop's own call with the loop's own role names: a security reviewer's
+// untagged finding takes the mark, and another role's does not.
+func TestTheLoopsSecurityReviewerRoleTakesTheSheetsSecurityMark(t *testing.T) {
+	text := "### Findings\n\n- **a/b.go:1** — x\n"
+	for role, want := range map[string]bool{RoleSecurity: true, RoleRuthless: false, RoleAuditor: false, "other": false} {
+		got := readFindings(text, "/wt", role)
+		if len(got) != 1 || got[0].Security != want {
+			t.Errorf("role %q read %+v, want security=%v", role, got, want)
+		}
 	}
 }

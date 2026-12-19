@@ -173,9 +173,12 @@ On macOS the graphics chip and the power come from `ioreg`, the model server's
 memory from `footprint` for whatever listens at the server's address, looked
 for at every reading, so a server started again is found again; the power is
 the machine's own, renewed once a minute, and a reading carries when it was
-measured. The speed is what the server says it wrote between two readings, asked
-without a key: llama-server tells it once its metrics page is switched on, and
-no other server abcd knows does. On Linux the chip, the server's memory and the
+measured. The speed is what the server says it wrote between two readings:
+llama-server tells it, asked without a key, once its metrics page is switched on,
+and oMLX tells it on its status page, which takes the server's key, the one the
+route already holds, sent to this machine's own address alone and never
+followed to another. Where a server gives neither, the row says its speed is not
+available and what would fix it. No other server abcd knows tells it. On Linux the chip, the server's memory and the
 power have no reader, and say so. The tools run in one group abcd's supervisor
 leads, on the run's records as the others are, and end with the launch.
 
@@ -427,7 +430,9 @@ of its copies, its cost per passing build stated by source with what that cost
 is comparable with, and its model time apart from the time spent waiting on
 gates; a copy that did not run, or one the compliance check set apart, is
 counted apart and in no rate, and each that did not run is named with its
-reason. A pass rate resting on hidden tests' results the
+reason. The report also names the copies whose model's last turn
+stopped at the harness's output cap, and those cut short for another reason;
+they still count as failures. A pass rate resting on hidden tests' results the
 host reported counts them, a limitation names their copies, and every
 comparison on them says so, so no ranking on the host's word is shown
 unqualified; a result abcd placed and ran is counted as abcd's and takes no
