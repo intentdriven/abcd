@@ -671,7 +671,10 @@ func TestAnUnwritableStoreIsAnErrorAndWritesNothing(t *testing.T) {
 // plain values, or what the call itself wrote, and never a stored sheet.
 func TestTheWriterExportsNothingThatReturnsAStoredSheet(t *testing.T) {
 	allowed := map[string]bool{"error": true, "bool": true, "int": true, "string": true, "Status": true, "Written": true,
-		"*Store": true, "Cause": true, "Role": true}
+		"*Store": true, "Cause": true, "Role": true,
+		// ReadFindings reads the caller's own return text, never a stored
+		// sheet (findings.go).
+		"[]ReadFinding": true}
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
 	if err != nil {

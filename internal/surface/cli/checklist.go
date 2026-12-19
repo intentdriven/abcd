@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -144,7 +145,7 @@ func newChecklistAddCommand(asJSON *bool) *cobra.Command {
 				}
 				it.Promise = &checklist.Promise{Trigger: strings.TrimSpace(trigger), Act: strings.TrimSpace(act)}
 			}
-			return checklistWrite(cmd, *asJSON, "add", func(c *checklist.Checklist) (int, error) {
+			return checklistWrite(cmd, *asJSON, "add", func(_ string, c *checklist.Checklist) (int, error) {
 				it.ID = mintChecklistID(c.Items, it.Title)
 				c.Items = append(c.Items, it)
 				return len(c.Items) - 1, nil
@@ -170,14 +171,17 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 			"ones it holds, a repeat kept once. --clear-owner-refs empties the list first, so\n" +
 			"with --owner-ref it replaces the list. What no flag names is left as it was, and\n" +
 			"at least one of the three is required. An unknown id, state or reference is\n" +
-			"refused (exit 2).",
+			"refused (exit 2).\n\n" +
+			"--state dropped records the tip of each branch:<name> the item names\n" +
+			"(dropped_heads): the stop check leaves a dropped branch out of the owed work\n" +
+			"only while its tip is still that one.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if state == "" && len(ownerRefs) == 0 && !clearOwnerRefs {
 				return &exitError{Code: 2, Msg: "abcd checklist set: name what to change: --state (one of " + checklistStateWords() +
 					"), --owner-ref or --clear-owner-refs (nothing written)"}
 			}
-			return checklistWrite(cmd, *asJSON, "set", func(c *checklist.Checklist) (int, error) {
+			return checklistWrite(cmd, *asJSON, "set", func(root string, c *checklist.Checklist) (int, error) {
 				i := checklistIndex(c.Items, args[0])
 				if i < 0 {
 					return 0, errChecklistNoItem
@@ -190,6 +194,11 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 					it.OwnerRefs = nil
 				}
 				it.OwnerRefs = appendOwnerRefs(it.OwnerRefs, ownerRefs)
+				// A drop records each named branch's tip, so the stop check
+				// retires the branch only while it stays there
+				// (iss-2612162309243963); a state set to dropped again reads
+				// the tips afresh.
+				checklist.RecordDroppedHeads(context.Background(), root, it, state == string(checklist.Dropped))
 				return i, nil
 			})
 		},
@@ -296,7 +305,7 @@ func checklistRoot(verb string) (string, error) {
 // checks the reader returns the last good copy, and the write builds on that;
 // when both fail the write starts a new list. Either way the notice says so,
 // on stderr in text form and as a field with --json.
-func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(*checklist.Checklist) (int, error)) error {
+func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(root string, c *checklist.Checklist) (int, error)) error {
 	root, err := checklistRoot(verb)
 	if err != nil {
 		return err
@@ -320,7 +329,7 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(*c
 			c = checklist.Checklist{}
 		}
 		var cerr error
-		if i, cerr = change(&c); cerr != nil {
+		if i, cerr = change(root, &c); cerr != nil {
 			return c, cerr
 		}
 		c.Schema = checklist.Schema

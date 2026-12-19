@@ -156,6 +156,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		owed, _ = settleHandBacks(rec, owed, false)
 		v := Verdict{Save: true, State: next}
 		if owed.Empty() {
+			v.SystemMessage = droppedLine(owed)
 			return v
 		}
 		deadline := wakeDeadline(owed, now)
@@ -169,7 +170,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	}
 	owed, handBacks := settleHandBacks(rec, owed, away)
 	if !away {
-		v := Verdict{}
+		v := Verdict{SystemMessage: droppedLine(owed)}
 		if !owed.Empty() {
 			v.SystemMessage = presentLine(owed)
 		}
@@ -242,9 +243,15 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		v.Row = 7
 		v.Reason = fmt.Sprintf("abcd: the person is away and nothing is owed: take the next ready item first (reserve it with `abcd reserve <id>`); only if none can be taken alone, schedule a look before %s (a cron that fires by then, the host's lateness included).",
 			clock(deadline, in.Location))
+		if n := droppedNote(owed); n != "" {
+			v.Reason += " " + n
+		}
 	}
 
 	if v.Reason == "" {
+		// Rows 3 and 6 allow the stop; the branches the checklist dropped
+		// are still named, to the person (iss-2612162309243963).
+		v.SystemMessage = droppedLine(owed)
 		v.Block = false
 		next.State, next.NextLook, next.Blocks = StateWaiting, look, 0
 		v.State = next
@@ -301,13 +308,22 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 				item, _ := owed.Next()
 				row, body = 2, fmt.Sprintf("the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
 			}
+			if n := droppedNote(owed); n != "" {
+				body += " " + n
+			}
 		}
 		switch row {
 		case 2, 4, 5:
 			item, _ := owed.Next()
 			v.Stop = &Stop{Kind: StopWorkOwed, Detail: describeItem(item), PossiblyForcedByCap: true}
 		case 7:
-			v.Stop = &Stop{Kind: StopNoNextLook, PossiblyForcedByCap: true}
+			// With nothing owed, the stop's detail is the branches the
+			// checklist dropped, when it dropped any still unpushed.
+			detail := ""
+			if w := droppedWords(owed); w != "" {
+				detail = "dropped by the checklist: " + w
+			}
+			v.Stop = &Stop{Kind: StopNoNextLook, Detail: detail, PossiblyForcedByCap: true}
 		}
 		next.State = StateStopped
 		v.Block = false
@@ -385,7 +401,63 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 	for _, n := range owed.Notes {
 		b.WriteString(" " + termsafe.CleanProseLine(n, maxReasonNote))
 	}
+	if n := droppedNote(owed); n != "" {
+		b.WriteString(" " + n)
+	}
 	return b.String()
+}
+
+// droppedWords names the branches the checklist dropped that still hold
+// commits not pushed (Owed.Dropped), each with how many, at most
+// maxHeldNamed of them whole and a count of the rest; "" with none.
+func droppedWords(owed Owed) string {
+	if len(owed.Dropped) == 0 {
+		return ""
+	}
+	named, more := owed.Dropped, ""
+	if len(named) > maxHeldNamed {
+		named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", len(owed.Dropped)-maxHeldNamed)
+	}
+	parts := make([]string, len(named))
+	for i, d := range named {
+		where := "not on any remote"
+		if d.Upstream {
+			where = "not on its upstream"
+		}
+		parts[i] = fmt.Sprintf("%s (%s %s)", clean(d.Branch), count(d.Commits, "commit", "commits"), where)
+	}
+	return strings.Join(parts, ", ") + more
+}
+
+// droppedNote is the agent's sentence naming the branches the checklist
+// dropped (iss-2612162309243963), which every reason the stop gives carries
+// once; "" with none.
+func droppedNote(owed Owed) string {
+	w := droppedWords(owed)
+	if w == "" {
+		return ""
+	}
+	return termsafe.CleanProseLine("dropped by your checklist, so not owed: "+w+"; deleting a branch is the person's act, so leave it.", maxReasonNote)
+}
+
+// droppedPerson is the person's clause naming the branches the checklist
+// dropped; "" with none.
+func droppedPerson(owed Owed) string {
+	w := droppedWords(owed)
+	if w == "" {
+		return ""
+	}
+	return "the session's checklist dropped " + w + ", so the stop does not count it as owed; deleting a branch is yours to decide"
+}
+
+// droppedLine is the person's line on a stop allowed with nothing else to
+// name, naming the branches the checklist dropped; "" with none.
+func droppedLine(owed Owed) string {
+	p := droppedPerson(owed)
+	if p == "" {
+		return ""
+	}
+	return "abcd: " + p + "."
 }
 
 // needsPush reports whether an item's next act, once the local work is done,
@@ -510,10 +582,15 @@ func incompleteLine(owed Owed) string {
 	return line + "."
 }
 
-// presentLine is the person's line on a stop while present with work owed.
+// presentLine is the person's line on a stop while present with work owed,
+// naming too the branches the checklist dropped.
 func presentLine(owed Owed) string {
 	item, _ := owed.Next()
-	return fmt.Sprintf("abcd: stopped with work owed (%s); next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
+	line := fmt.Sprintf("abcd: stopped with work owed (%s); next: %s", count(len(owed.Items), "item", "items"), describeItem(item))
+	if p := droppedPerson(owed); p != "" {
+		line += "; " + p
+	}
+	return line + "."
 }
 
 // shortDuration is d as a person reads it: 18h, not 18h0m0s.

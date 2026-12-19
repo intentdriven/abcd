@@ -69,7 +69,9 @@ title is one line of at most 200 characters.
 `--owner-ref` adds a reference after the ones the item holds, once per
 reference, a repeat kept once; `--clear-owner-refs` empties the list first,
 so with `--owner-ref` it replaces the list. Name at least one of the three;
-what you do not name stays as it was.
+what you do not name stays as it was. `--state dropped` records the tip of
+each `branch:<name>` the item names, as `dropped_heads`; leaving `dropped`
+clears it.
 
 ## Show one item
 
@@ -130,6 +132,18 @@ set naming them, and
 while they are present the next prompt carries the same note. Bring the list
 up to date when it does, naming each reference the note lists with
 `--owner-ref` on `add` or `set`.
+
+A branch of this session's that is superseded, which only the person may
+delete, is retired by setting the item that names it as `branch:<name>` to
+`dropped` with `set --state dropped`, which records the branch's tip in the
+item as `dropped_heads`. While that tip is still the branch's tip and no item
+in another state names the branch, the stop check does not count it as owed
+or as owned work. A commit made on the branch after the drop makes it owed
+again, and so does a dropped item with no tip recorded; setting the state to
+`dropped` again records the tips afresh. Every stop, blocked or allowed and
+whether or not anything else is owed, names each retired branch that still
+holds commits not pushed once, with how many (for example `vertex4-1210 (3
+commits not on any remote)`), never as the next item.
 
 The hooks read the list within their own deadlines: finding the checkout, the
 read's check that git does not track the list, and the secret scanner's
