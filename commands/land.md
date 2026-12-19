@@ -529,7 +529,7 @@ changes, a branch with no commits beyond the default, an unknown provider, a mod
 the block does not list, a key not stored, an `--out` that exists, and material over
 the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
 text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, as does a touched path
-(deleted ones too) whose base name is `.env`, `.env.*`, `*.pem`, `*.key`, `id_rsa`, `id_ed25519`, `*.p12`, `*.pfx` or
+(deleted ones too) whose base name is `.env`, `.env.*` (except `.env.example`, `.env.sample`, `.env.template` and `.env.dist`), `*.pem`, `*.key`, `id_rsa`, `id_ed25519`, `*.p12`, `*.pfx` or
 `credentials*.json`, since the scanner catches only vendor-shaped tokens and the diff would send its text,
 since the model would judge less than the change; a provider failure after the send;
 an answer that is not a usable return (kept beside the target as `<name>.unusable.md`, never counted as a return); and a return that cannot be written. The

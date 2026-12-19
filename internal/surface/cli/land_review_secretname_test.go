@@ -9,7 +9,7 @@ import (
 // refused, exit 1 and nothing sent, naming the path, whether the branch adds,
 // changes or deletes it (a deleted file's whole text travels in the diff).
 func TestLandReviewRefusesATouchedFileNamedLikeASecret(t *testing.T) {
-	for _, name := range []string{"conf/.env", ".env.production", "tls/server.pem", "keys/api.key", "id_rsa", "deploy/id_ed25519",
+	for _, name := range []string{"conf/.env", ".env.local", ".env.production", "tls/server.pem", "keys/api.key", "id_rsa", "deploy/id_ed25519",
 		"store.p12", "store.pfx", "gcp/credentials-prod.json", "Credentials.JSON"} {
 		dir, _ := landWorld(t)
 		writeRel(t, dir, name, "not a vendor-shaped token, just words\n")
@@ -57,6 +57,8 @@ func TestLandReviewSendsAFileWhoseNameOnlyLooksLikeASecret(t *testing.T) {
 	dir, _ := landWorld(t)
 	writeRel(t, dir, "environment.go", "package x\n")
 	writeRel(t, dir, "keyboard.txt", "keys\n")
+	writeRel(t, dir, ".env.example", "A=1\n")
+	writeRel(t, dir, "app/.ENV.Template", "A=1\n")
 	gitCmd(t, dir, "add", "-A")
 	gitCommit(t, dir, "commit", "-q", "-m", "ordinary names")
 	head := headOf(t, dir)

@@ -398,6 +398,12 @@ var secretNames = []string{".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_ed2
 // secretName reports whether path's base name is one of secretNames.
 func secretName(path string) bool {
 	base := strings.ToLower(filepath.Base(filepath.FromSlash(path)))
+	// A committed template holds no secret: these four .env suffixes are sent.
+	for _, t := range []string{".example", ".sample", ".template", ".dist"} {
+		if base == ".env"+t {
+			return false
+		}
+	}
 	for _, pat := range secretNames {
 		if ok, _ := filepath.Match(pat, base); ok {
 			return true

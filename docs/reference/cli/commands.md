@@ -6443,7 +6443,7 @@ Refused, exit 2, before anything is sent: on the default branch, a detached HEAD
 with uncommitted changes, a branch with no commits beyond the default, an unknown or
 repository-declared provider, a model the block does not list, a key not stored, an --out
 that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
-(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.*, *.pem, *.key,
+(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, *.pem, *.key,
 id_rsa, id_ed25519, *.p12, *.pfx, credentials*.json; deleted ones too), a provider failure after the send, an answer that is not
 a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
 A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
