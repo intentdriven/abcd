@@ -10,7 +10,7 @@ the run states its legs followed.
 
 ## The idea
 
-How should abcd map its model classes (research, top, default, small) onto each vendor's models, e.g. Gemini on Vertex? Options: abcd ahoy pulls the latest mapping from the repo; use a mapping from somewhere else (e.g. a public model registry); or run an agent that finds and tests models live. What's SOTA?
+The person asked how abcd should map its model classes (research, top, default, small) onto each vendor's models, such as Gemini on Vertex, and what the state of the art is. They named three options: ahoy pulls the latest mapping from the repository, a mapping comes from elsewhere such as a public model registry, or an agent finds and tests models live.
 
 ## Where the idea came from
 

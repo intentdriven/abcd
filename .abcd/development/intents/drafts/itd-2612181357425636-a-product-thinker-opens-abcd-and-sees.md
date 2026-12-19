@@ -34,7 +34,7 @@ We expect an agent to pick the right verb more often, and to spend fewer tokens 
 
 ## Acceptance Criteria
 
-> _Proposed by the technical facilitator on 2026-12-18; the planning interview confirms them. The tests behind them are prepared in the main checkout's local tier, `scratch/verbs-1218/` (a test plan and 50 routing tasks)._
+> _Proposed by the technical facilitator on 2026-12-18; the planning interview confirms them. The tests behind them (a test plan and 50 routing tasks) were prepared on the facilitator's machine and are not part of the repository; the planning interview writes them into the spec._
 
 - **Given** each of the three modes (product thinker, facilitator on auto, facilitator as a person), **when** bare `abcd` and `--help` are rendered and the dashboard opens, **then** each shows exactly that mode's set; **given** a coding host's slash menu, **then** it lists the product thinker's and the facilitator's verbs together in every mode; no agent verb appears in any person's menu or help; and the agents' listing is the same in all three.
 - **Given** no personal setting, **when** a person runs bare `abcd`, any verb's `--help` or opens the dashboard, **then** they see the product thinker's view; **given** the facilitator set as the default in the person's own configuration, **then** they see the facilitator's view by default on that machine; **and given** the same setting in a repository's configuration, **then** it is refused naming the layer and the person's own file (dcn-2612181357376227).

@@ -36,3 +36,7 @@ This refines decisions 17 and 34 of itd-2610161733316518 from matrix runs to eve
 - An unread cost charged as its whole bound means a harness crash can pause the work early; the pause keeps the work, so the cost is time, not loss.
 - A person who wants agents unable even to request a raise needs the touch of itd-2611012123486967.
 - The brief gains an invariant naming this rule, and the build and drain chapters gain the arithmetic from the spec of itd-2611011230226453, which carries the outcome and the named residuals.
+
+## Amendment, 18 December 2026
+
+The person ruled on 18 December 2026 that where they set no weekly figure for a metered account, abcd applies a shipped default of USD 1 a week instead of refusing the route (dcn-2612181503259527). Their own figures stay in their machine configuration only, never in a committed file. The rest of this decision stands: the budget is the person's, set through a command abcd refuses to agents, and a cap reached pauses the work.
