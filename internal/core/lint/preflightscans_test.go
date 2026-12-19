@@ -209,7 +209,10 @@ func (r *scanRepo) runHome(mode, home string) (int, string) {
 // first on the test's PATH that finds the next tool by walking PATH, and that
 // walk would reach the stub, which would run the wrapper again, without end.
 // It takes the first PATH entry that, after symlinks, is a Mach-O or ELF
-// binary, then /usr/bin and /bin, and skips the test when none is.
+// binary, then /usr/bin and /bin. The path returned is the one found, not the
+// symlink's target, since a multi-call binary (busybox) runs by the name it is
+// called as; a path with a single quote is passed over, since the stubs write
+// it inside single quotes. When none qualifies the test skips, and on CI fails.
 func realTool(t *testing.T, name string) string {
 	t.Helper()
 	return realToolIn(t, name, filepath.SplitList(os.Getenv("PATH")))
@@ -222,7 +225,11 @@ func realToolIn(t *testing.T, name string, dirs []string) string {
 		if d == "" || !filepath.IsAbs(d) {
 			continue
 		}
-		p, err := filepath.EvalSymlinks(filepath.Join(d, name))
+		found := filepath.Join(d, name)
+		if strings.Contains(found, "'") {
+			continue
+		}
+		p, err := filepath.EvalSymlinks(found)
 		if err != nil {
 			continue
 		}
@@ -242,8 +249,11 @@ func realToolIn(t *testing.T, name string, dirs []string) string {
 		}
 		switch string(magic[:]) {
 		case "\x7fELF", "\xcf\xfa\xed\xfe", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xcf", "\xfe\xed\xfa\xce", "\xca\xfe\xba\xbe", "\xbe\xba\xfe\xca":
-			return p
+			return found
 		}
+	}
+	if os.Getenv("CI") != "" {
+		t.Fatalf("no compiled %s found on PATH, /usr/bin or /bin on a CI runner", name)
 	}
 	t.Skipf("no compiled %s found on PATH, /usr/bin or /bin", name)
 	return ""
@@ -719,16 +729,10 @@ func (r *scanRepo) stubRmThatHangsUpItsParent() {
 	// a host may put a wrapper there that finds the next rm by walking PATH,
 	// and with this stub first on the script's PATH that walk reaches the stub
 	// again, which runs the wrapper again, without end.
-	rmPath := ""
-	for _, p := range []string{"/bin/rm", "/usr/bin/rm"} {
-		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
-			rmPath = p
-			break
-		}
-	}
-	if rmPath == "" {
-		r.t.Skip("rm unavailable")
-	}
+	// Only the system directories are searched, ahead of nothing from PATH:
+	// rm is what the script deletes with, so a plain system binary is wanted
+	// over whatever a developer's PATH puts first.
+	rmPath := realToolIn(r.t, "rm", []string{"/bin", "/usr/bin"})
 	sent := filepath.Join(r.stubs, "rm-signalled-its-parent")
 	r.stub("rm", `if [ ! -e "`+sent+`" ]; then : >"`+sent+`"; kill -HUP "$PPID"; fi
 exec '`+rmPath+`' "$@"`)
@@ -1202,6 +1206,43 @@ func TestRealToolSkipsAPathWalkingWrapper(t *testing.T) {
 				t.Errorf("%s: realTool returned %s, a script, with %s first on PATH", name, got, d)
 			}
 		}
+	}
+}
+
+// TestRealToolKeepsTheNameItWasFoundUnder: a multi-call binary (busybox's tar
+// is a symlink to busybox) dispatches on the name it runs under, so the path
+// returned is the symlink, not the binary it points to.
+func TestRealToolKeepsTheNameItWasFoundUnder(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip("no test binary path")
+	}
+	dir := t.TempDir()
+	link := filepath.Join(dir, "tar")
+	if err := os.Symlink(self, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := realToolIn(t, "tar", []string{dir}); got != link {
+		t.Errorf("realTool returned %s, not the symlink %s it was found as", got, link)
+	}
+}
+
+// TestRealToolRefusesAPathItCannotQuote: a stub writes the path inside single
+// quotes, so a directory with a single quote in its name is never returned.
+func TestRealToolRefusesAPathItCannotQuote(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip("no test binary path")
+	}
+	dir := filepath.Join(t.TempDir(), "it's")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(self, filepath.Join(dir, "tar")); err != nil {
+		t.Fatal(err)
+	}
+	if got := realToolIn(t, "tar", []string{dir}); strings.Contains(got, "'") {
+		t.Errorf("realTool returned %s, which a single-quoted exec line cannot hold", got)
 	}
 }
 
