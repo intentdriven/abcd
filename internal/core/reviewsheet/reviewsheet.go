@@ -276,10 +276,10 @@ func digestOf(returnText string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// statusFromRunState maps the status the loop's run state keeps for a
+// StatusFromRunState maps the status the loop's run state keeps for a
 // reviewer's model onto the sheet's: unsent (the reviewer route answered and
 // was sent no model) is named by its return; an unrecorded status is unknown.
-func statusFromRunState(s string) Status {
+func StatusFromRunState(s string) Status {
 	switch s {
 	case "unsent":
 		return StatusNamed
