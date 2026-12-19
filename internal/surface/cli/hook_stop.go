@@ -466,7 +466,12 @@ func stopChecklistBehind(ctx context.Context, cmd *cobra.Command, copyRoot, sess
 		}
 	}
 	res := checklist.Result{Source: checklist.FromNothing}
-	if len(owed.Owned) > 0 {
+	switch {
+	case len(owed.Owned) == 0:
+	case owed.Checklist != nil:
+		// The owed reading read it already, to leave out what it dropped.
+		res = *owed.Checklist
+	default:
 		if res = checklist.ReadContext(ctx, copyRoot); spent() {
 			return v
 		}

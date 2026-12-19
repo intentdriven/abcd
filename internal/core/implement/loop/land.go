@@ -88,6 +88,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/relink"
+	"github.com/intentdriven/abcd/internal/core/reviewsheet"
 	"github.com/intentdriven/abcd/internal/core/spec"
 	"github.com/intentdriven/abcd/internal/core/spotcheck"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -3226,7 +3227,7 @@ func firstFinding(text string) string {
 }
 
 // findingsHeading is a return's Findings heading, at any depth.
-var findingsHeading = regexp.MustCompile(`(?m)^[ \t]{0,3}#{1,6}[ \t]+Findings[ \t]*\r?$`)
+var findingsHeading = reviewsheet.FindingsHeading
 
 // maxFindingRunes bounds what a note quotes of a finding.
 const maxFindingRunes = 200

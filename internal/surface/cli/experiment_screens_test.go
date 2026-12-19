@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"os/user"
@@ -144,7 +146,7 @@ if [ -e BIN/tstp ]; then
 	if [ -e BIN/ranon ]; then echo went-on > BIN/tstpresult; else echo stopped > BIN/tstpresult; fi
 	kill -CONT $c; wait $c
 fi
-if [ -e BIN/slowpack ]; then dd if=/dev/urandom of=big.txt bs=1048576 count=200 2>/dev/null; fi # a copy that takes a while to pack
+if [ -e BIN/slowpack ]; then cp BIN/slowpack big.txt; fi # a copy that takes a while to pack
 echo changed > made.txt
 echo changed > made.md # a review reads no .txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
@@ -208,6 +210,37 @@ func (w experimentWorld) commit(t *testing.T, message string) {
 	t.Helper()
 	gitCmd(t, w.repo, "add", "-A")
 	gitCommit(t, w.repo, "commit", "-q", "-m", message)
+}
+
+// slowToPack has every try leave a file that takes seconds to pack in its copy.
+// It is written here, once, and each try only copies it: a try that made it
+// (as dd from /dev/urandom did) cost the run a minute on a loaded runner, and
+// bytes that do not compress pack in a fraction of a second, so a stop typed
+// half a second after the line could land after the pack had ended. Text a
+// pack must really compress takes seconds. It is not committed: a launch scans
+// the clone's files and refuses one over its cap.
+func (w experimentWorld) slowToPack(t *testing.T) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(w.bin, "slowpack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := bufio.NewWriter(f)
+	rng := rand.New(rand.NewPCG(1, 2))
+	line := make([]byte, 64)
+	for n := 0; n < 96<<20; n += len(line) + 1 {
+		for i := range line {
+			line[i] = "0123456789abcdef"[rng.IntN(16)]
+		}
+		_, _ = out.Write(line)
+		_ = out.WriteByte('\n')
+	}
+	if err := out.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // holdAfter has every try after the first n never end.
@@ -920,9 +953,7 @@ func TestStoppingAReviewKeepsEveryTry(t *testing.T) {
 // pack is left, and the run ends stopped, with 130, its results kept.
 func TestStoppingWhileTheCopiesArePackedKeepsEveryTry(t *testing.T) {
 	w := newExperimentWorld(t)
-	if err := os.WriteFile(filepath.Join(w.bin, "slowpack"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	w.slowToPack(t)
 	s := w.start(t, 80, 40)
 	s.toStart()
 	s.presses("y")
