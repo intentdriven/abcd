@@ -91,7 +91,7 @@ func spellsHomeComponent(c string) bool {
 }
 
 // namesHomeFolder reports whether a folded line spells abcd's home folder: by
-// its name, with a quote or a backslash split inside it (`.abcd.no”index`),
+// its name, with a quote or a backslash split inside it,
 // or by a glob that matches it.
 func namesHomeFolder(folded string) bool {
 	return strings.Contains(lineText(folded), fsutil.FoldPath(abcdhome.Rel(), true)) || spellsHomeName(folded)
