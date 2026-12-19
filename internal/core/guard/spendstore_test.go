@@ -61,6 +61,60 @@ func TestTheSpendLedgerIsNotAnAgentsToEdit(t *testing.T) {
 	}
 }
 
+// TestQuotedAndGlobSpellingsOfTheHomeFolderAreRead: a quote or a backslash
+// inside the home folder's name, or a glob in it, spells the same folder to
+// the shell, so a write through it is refused as the plain spelling is, for the
+// spend ledger and for the settings file the weekly limit itself is kept in.
+func TestQuotedAndGlobSpellingsOfTheHomeFolderAreRead(t *testing.T) {
+	files := NewFiles(t.TempDir())
+	files.home = t.TempDir()
+	reg := Defaults().ReadingFrom(files)
+	for entry, cmds := range map[string][]string{
+		spendStoreEntryID: {
+			`rm -rf ~/.abcd.no''index/spend`,
+			`rm -rf ~/.abcd.noinde[x]/spend`,
+			`echo x > ~/.abcd.no\index/spend/g.jsonl`,
+			`rm ~/.abcd.noinde[x]/spend/g.jsonl`,
+			`: > ~/.abcd.no"index"/spend/g.jsonl`,
+		},
+		facilitatorStoreEntryID: {
+			`echo '{}' > ~/.abcd.no''index/config.json`,
+			`rm ~/.abcd.noinde[x]/config.json`,
+			`tee ~/.abcd.no"index"/config.json < x.json`,
+			`echo '{}' > ~/.abcd.no\index/config.json`,
+		},
+	} {
+		for _, cmd := range cmds {
+			d, err := reg.Check(cmd)
+			if err != nil || d.Verdict != VerdictBlock || d.EntryID != entry {
+				t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, entry)
+			}
+		}
+	}
+}
+
+// TestACopyOutOfTheLedgerLandingElsewhereIsNotRefused: reading the ledger is
+// free, and a write whose target the line leaves to a variable, or names
+// relatively, lands wherever that is: it is refused only where the line fixes
+// the ledger's folder. A name that only starts with the folder's is another
+// name.
+func TestACopyOutOfTheLedgerLandingElsewhereIsNotRefused(t *testing.T) {
+	files := NewFiles(t.TempDir())
+	files.home = t.TempDir()
+	reg := Defaults().ReadingFrom(files)
+	for _, cmd := range []string{
+		`cd "$OUT" && cp ` + homeDir + `/spend/g.jsonl copy.jsonl`,
+		`cp ` + homeDir + `/spend/g.jsonl "$DEST"`,
+		`jq . ` + homeDir + `/spend/g.jsonl > report.json`,
+		`touch ` + homeDir + `/spend-notes.txt`,
+		`echo x > ` + homeDir + `/spend-notes/a.txt`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.EntryID == spendStoreEntryID {
+			t.Errorf("Check(%q) = %+v, %v; want it left to the spend rule's allowance", cmd, d, err)
+		}
+	}
+}
+
 // TestSpendStorePathNamesWhatTheFileToolsMayNotWrite: a file tool is held to
 // the same folder a shell line is, by any spelling the volume resolves.
 func TestSpendStorePathNamesWhatTheFileToolsMayNotWrite(t *testing.T) {

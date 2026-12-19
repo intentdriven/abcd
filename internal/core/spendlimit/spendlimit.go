@@ -29,17 +29,21 @@
 // the limit being reached (*LimitReached) or never set (*NoLimit). Settle
 // replaces the ceiling with the priced cost, or, when the cost could not be
 // read, charges the whole ceiling. An open reservation counts at its whole
-// ceiling, in Spent and Check alike, however long it stays open: a crashed run
-// keeps its ceiling charged, and settles any time before it ages out of the
-// five weeks kept. Callers reserve; Record is for a run that reserved nothing.
+// ceiling, in Spent and Check alike, in the week it was made in: a run that
+// crashed keeps its ceiling charged that week (nothing settles it for it), and
+// the week's turn is what frees it. A settle made after the turn charges the
+// launch's own week. Callers reserve and then settle: a Check followed by a
+// Record is not safe against two launches at once, since both can pass the
+// Check before either records. Record is only for a run that reserved nothing.
 //
 // The ledger's size follows time, not the number of steps: settled spend is
 // folded into one line per UTC hour, so a block holds at most one line per hour
 // of the five weeks kept, and one line per reservation still open.
 //
 // Nothing here is wired into a route yet: the runner's launches and the
-// one-shot provider reviewer will call Check before they start and Record as a
-// priced step ends, once they are wired (dcn-2612181722450753).
+// one-shot provider reviewer will call Reserve before they start and Settle as
+// they end, once they are wired (dcn-2612181722450753); Check is the same
+// judgment without holding anything.
 package spendlimit
 
 import (
@@ -56,6 +60,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -202,11 +207,18 @@ func (l *Ledger) file(block string) string { return block + ".jsonl" }
 
 // read is the entries of block's ledger within root, none when it is absent.
 func (l *Ledger) read(root *os.Root, block string) ([]entry, error) {
+	name := abcdhome.Display(ledgerDir, l.file(block))
+	if fi, err := root.Stat(l.file(block)); err == nil {
+		// A second name for the file (a hard link) would let the ledger be
+		// emptied without touching its own path.
+		if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Nlink > 1 {
+			return nil, fmt.Errorf("spend limit: %s has another hard link, so it could be changed through that name; it holds the week's spend and must stay as it is, so ask the person to look at it", name)
+		}
+	}
 	raw, err := fsutil.ReadGuardedInRoot(root, l.file(block), maxLedgerLen)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	name := abcdhome.Display(ledgerDir, l.file(block))
 	if err != nil {
 		return nil, fmt.Errorf("spend limit: %s could not be read (%v); it holds the week's spend and must stay as it is, so ask the person to look at it", name, err)
 	}

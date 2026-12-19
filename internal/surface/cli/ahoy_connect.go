@@ -278,7 +278,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
 		" (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
 		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal")
-	cmd.Flags().StringVar(&weeklyLimit, "weekly-limit", "", "the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); "+
+	cmd.Flags().StringVar(&weeklyLimit, "weekly-limit", "", "the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); asked and kept now, not yet enforced by any route; "+
 		"kept only in "+abcdhome.Display("config.json")+" beside the provider's block, never in a repository; on a provider already configured, changes only its limit, "+
 		"with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")

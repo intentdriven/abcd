@@ -153,7 +153,7 @@ func TestAPerTokenAccountHasNoDefaultLimit(t *testing.T) {
 		t.Fatalf("asked %d time(s), vertex %v; want one question for a non-Vertex account", s.asked, s.vertex)
 	}
 	if strings.Contains(machineConfig(t), "weekly_limit_usd") || strings.Contains(stdout, "the default") || strings.Contains(stdout, "$1.00") ||
-		!strings.Contains(stdout, "no weekly limit yet: nothing is started on it until one is set") {
+		!strings.Contains(stdout, "no weekly limit yet: a route is refused on this account until one is set (kept for now, not yet enforced)") {
 		t.Fatalf("a per-token account shows or keeps a default:\n%s\n%s", stdout, machineConfig(t))
 	}
 	jout, _, err, _ := runConnect(t, "", "openrouter", "--weekly-limit", "default", "--json")

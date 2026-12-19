@@ -92,6 +92,11 @@ func parseLimit(s string) (*float64, error) {
 	return &v, nil
 }
 
+// notEnforced is said beside every statement of the limit until a route calls
+// the spend ledger (spendlimit): the limit is asked and kept, and nothing
+// refuses on it yet.
+const notEnforced = " (kept for now, not yet enforced)"
+
 // usdSpelled is a dollar amount as the screens spell it.
 func usdSpelled(v float64) string { return fmt.Sprintf("$%.2f", v) }
 
@@ -101,11 +106,11 @@ func usdSpelled(v float64) string { return fmt.Sprintf("$%.2f", v) }
 func limitLine(usd *float64, vertex bool) string {
 	switch {
 	case usd != nil:
-		return "weekly limit " + usdSpelled(*usd)
+		return "weekly limit " + usdSpelled(*usd) + notEnforced
 	case vertex:
-		return "weekly limit " + usdSpelled(spendlimit.DefaultWeeklyUSD) + ", the default"
+		return "weekly limit " + usdSpelled(spendlimit.DefaultWeeklyUSD) + ", the default" + notEnforced
 	}
-	return "no weekly limit yet: nothing is started on it until one is set"
+	return "no weekly limit yet: a route is refused on this account until one is set" + notEnforced
 }
 
 func limitViewOf(usd *float64, vertex bool) *limitView {
@@ -242,9 +247,9 @@ func terminalAskLimit(cmd *cobra.Command, above []string, provider string, curre
 		def = limitKeep
 	}
 	if vertex {
-		opts = append(opts, question.Option{Value: limitDefault, Label: usdSpelled(spendlimit.DefaultWeeklyUSD) + " a week", Meaning: "the shipped default, used when you set none"})
+		opts = append(opts, question.Option{Value: limitDefault, Label: usdSpelled(spendlimit.DefaultWeeklyUSD) + " a week", Meaning: "the shipped default, used when you set none" + notEnforced})
 	} else {
-		opts = append(opts, question.Option{Value: limitDefault, Label: "No limit yet", Meaning: "nothing is started on this account until you set one"})
+		opts = append(opts, question.Option{Value: limitDefault, Label: "No limit yet", Meaning: "a route is refused on this account until you set one" + notEnforced})
 	}
 	for try := 1; ; try++ {
 		q := question.Question{ID: "limit", Chip: "Setup", Ask: "What may " + termsafe.Sanitize(provider) + " spend in a week?",

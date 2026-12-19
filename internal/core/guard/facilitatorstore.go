@@ -70,7 +70,31 @@ func FacilitatorStoreRefusal() string {
 // repository's own .abcd/config.json), and a target whose own last component
 // is the name is judged by where it is (homeFileUse).
 func namesHomeFile(folded, leaf string) bool {
-	return strings.Contains(folded, abcdhome.Rel()+"/"+leaf)
+	for _, w := range lineWords(lineText(folded)) {
+		c := strings.Split(w, "/")
+		for i := 0; i+1 < len(c); i++ {
+			if spellsHomeComponent(c[i]) && c[i+1] == leaf {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// spellsHomeComponent reports whether one path component, read as the shell
+// reads it (quotes and backslashes already dropped), is abcd's home folder's
+// name, or a plain glob that matches it and holds a byte of its own outside a
+// bracket (`.abcd.noinde[x]`).
+func spellsHomeComponent(c string) bool {
+	home := fsutil.FoldPath(abcdhome.Rel(), true)
+	return c == home || globCanBe(c, home) && globHasLiteral(c)
+}
+
+// namesHomeFolder reports whether a folded line spells abcd's home folder: by
+// its name, with a quote or a backslash split inside it (`.abcd.no”index`),
+// or by a glob that matches it.
+func namesHomeFolder(folded string) bool {
+	return strings.Contains(lineText(folded), fsutil.FoldPath(abcdhome.Rel(), true)) || spellsHomeName(folded)
 }
 
 // facilitatorStoreSignal refuses a line that writes, moves or removes the
@@ -95,7 +119,7 @@ func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig pa
 		return payloadSignal{}, false
 	}
 	folded := fsutil.FoldPath(command, true)
-	homeNamed := strings.Contains(folded, abcdhome.Rel())
+	homeNamed := namesHomeFolder(folded)
 	named := homeNamed && namesHomeFile(folded, leaf)
 	if !homeNamed && !strings.ContainsAny(command, "*?[") {
 		return payloadSignal{}, false
@@ -124,7 +148,7 @@ func homeFileUse(u pathUse, leaf string, named, homeNamed bool) bool {
 	case u.glob != "" && (u.rel || u.ok):
 		glob := fsutil.FoldPath(u.glob, true)
 		return ((u.rel && homeNamed) || (u.ok && isHomeFolder(u.path))) &&
-			shellGlobMatch(glob, leaf)
+			shellGlobMatch(glob, leaf) || namesHomeFile(glob, leaf)
 	case u.ok:
 		return ((u.remove || u.bound) && isHomeFolder(u.path)) || homeFilePath(u.path, leaf)
 	case u.rel:

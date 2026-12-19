@@ -115,6 +115,36 @@ func TestNoRefusalSuggestsDeletingTheLedger(t *testing.T) {
 	}
 }
 
+// A hard link to the ledger is a second name for the file: emptying the file
+// through it would empty the ledger, and a shell guard reads no `link` or
+// `cp -l` as a use of the ledger. So a ledger with another name is refused,
+// by Check, Spent, Record and Reserve alike, with the remedy the person's.
+func TestALedgerWithAnotherHardLinkIsRefused(t *testing.T) {
+	l := fixture(t, "", wed)
+	if err := l.Record("gem", 0.1); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(ledgerPath(l, "gem"), filepath.Join(t.TempDir(), "elsewhere")); err != nil {
+		t.Skipf("no hard links here: %v", err)
+	}
+	check := func(what string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s: a linked ledger was read", what)
+		}
+		low := strings.ToLower(err.Error())
+		if !strings.Contains(low, "link") || !strings.Contains(low, "person") || strings.Contains(low, "delete") || strings.Contains(low, "remove") {
+			t.Errorf("%s: the refusal is %q", what, err)
+		}
+	}
+	check("Check", l.Check("gem"))
+	_, err := l.Spent("gem")
+	check("Spent", err)
+	check("Record", l.Record("gem", 0.1))
+	_, err = l.Reserve("gem", 0.1)
+	check("Reserve", err)
+}
+
 func TestRecordRefusesAnAmountAboveTheCeilingAndTheSumSaturates(t *testing.T) {
 	l := fixture(t, "", wed)
 	if err := l.Record("gem", 100001); err == nil {

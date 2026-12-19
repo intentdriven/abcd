@@ -2018,7 +2018,7 @@ repository's configuration that sets it is refused. The shipped default of 1 US
 dollar a week is the person's ruling for a Vertex account alone: for one, the
 no-answer row is that default and nothing is written for it. Every other metered
 account has no default: its no-answer row is "No limit yet", nothing is written,
-and the end screen says nothing is started on it until a limit is set. The end
+and the end screen says a route is refused on it until a limit is set. Until a route calls the ledger, every screen says the limit is kept and not yet enforced. The end
 screen says the limit in force, and the JSON carries `weekly_limit` (`usd`,
 `default`, or `refused_until_set` with no `usd` for an account with none). The
 week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
@@ -2039,7 +2039,7 @@ a Vertex account and has no limit set is refused outright, naming the setting an
 `abcd ahoy connect <provider> --weekly-limit <usd>`, since only Vertex has a
 default (adr-2611011231015519). The ledger folds each UTC hour into one line, so
 it stays small however many steps run, and an edit of it by a shell line or a
-file tool is refused by the guard (`spend-store-write`). A launch reserves its per-run
+file tool is refused by the guard (`spend-store-write`), and a ledger file with another hard link is refused when read, its remedy the person's. A launch reserves its per-run
 ceiling against what is left of the week before it starts (`Reserve`, refused with a
 distinct "does not fit" refusal when the ceiling exceeds what is left) and settles it at
 the priced cost when it ends, or at the whole ceiling when the cost could not be read; an

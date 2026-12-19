@@ -60,8 +60,8 @@ func (r Registry) spendStoreSignal(command string, rc *readCtx, v verdicts) (pay
 		return payloadSignal{}, false
 	}
 	folded := fsutil.FoldPath(command, true)
-	homeNamed := strings.Contains(folded, abcdhome.Rel())
-	named := homeNamed && namesHomeFile(folded, spendHomeDir)
+	homeNamed := namesHomeFolder(folded)
+	named := cdsInto(folded, spendHomeDir)
 	if !homeNamed && !strings.ContainsAny(command, "*?[") {
 		return payloadSignal{}, false
 	}
@@ -83,9 +83,30 @@ func (r Registry) spendStoreSignal(command string, rc *readCtx, v verdicts) (pay
 	return payloadSignal{}, false
 }
 
+// cdsInto reports whether a folded line changes directory into the folder
+// named leaf directly in abcd's home folder, by any spelling of the path the
+// shell reads the same: what a relative write after it lands in.
+func cdsInto(folded, leaf string) bool {
+	words := lineWords(lineText(folded))
+	for i := 0; i+1 < len(words); i++ {
+		if words[i] != "cd" && words[i] != "pushd" {
+			continue
+		}
+		c := strings.Split(strings.TrimRight(words[i+1], "/"), "/")
+		for j := 0; j+1 < len(c); j++ {
+			if spellsHomeComponent(c[j]) && c[j+1] == leaf {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // spendStoreUse reports whether one write or removal reaches the ledger's
-// folder or a file in it. named says the line names the folder, and homeNamed
-// that it names abcd's home folder.
+// folder or a file in it. named says the line changes directory into the
+// folder, so a relative write lands in it, and homeNamed that the line names
+// abcd's home folder. A target the line leaves to a variable, or a relative
+// name elsewhere, is not refused: it lands wherever that is.
 func spendStoreUse(u pathUse, named, homeNamed bool) bool {
 	switch {
 	case u.glob != "" && (u.rel || u.ok):
@@ -93,12 +114,12 @@ func spendStoreUse(u pathUse, named, homeNamed bool) bool {
 		if u.ok && SpendStorePath(u.path) {
 			return true
 		}
-		return ((u.rel && homeNamed) || (u.ok && isHomeFolder(u.path))) && shellGlobMatch(glob, spendHomeDir)
+		return namesHomeFile(glob, spendHomeDir) || ((u.rel && homeNamed) || (u.ok && isHomeFolder(u.path))) && shellGlobMatch(glob, spendHomeDir)
 	case u.ok:
 		return ((u.remove || u.bound) && isHomeFolder(u.path)) || SpendStorePath(u.path)
 	case u.rel:
 		w := fsutil.FoldPath(filepath.ToSlash(filepath.Clean(u.written)), true)
-		return named || (homeNamed && (w == spendHomeDir || strings.HasPrefix(w, spendHomeDir+"/")))
+		return named || homeNamed && (w == spendHomeDir || strings.HasPrefix(w, spendHomeDir+"/"))
 	}
 	return named
 }
