@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "cycle": "20261214T171159Z-a423e6713f10",
+  "number": 1,
+  "group": "drain-landed",
+  "key": "c60a57cf05f023e0c17a028784c7e4e9d3ebf0be",
+  "roles": [
+    "facilitator"
+  ],
+  "landing": {
+    "commit": "c60a57cf05f023e0c17a028784c7e4e9d3ebf0be",
+    "when": "2026-12-13T16:34:57Z",
+    "pr": 2117,
+    "merged_head": "5b57c30cfb4da57441a1913a1788d71032d592c0",
+    "class": "drain",
+    "rule_kind": "drain",
+    "rule_id": "adr-2609291342092738",
+    "rule_path": ".abcd/development/decisions/adrs/2609291342092738-a-drain-takes-an-issue-alone-only-when.md",
+    "lane": "drain",
+    "mode": "auto",
+    "resolves": [
+      "iss-2612092204430027"
+    ],
+    "unattended": true
+  }
+}

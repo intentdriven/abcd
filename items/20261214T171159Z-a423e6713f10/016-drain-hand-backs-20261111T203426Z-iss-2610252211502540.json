@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "cycle": "20261214T171159Z-a423e6713f10",
+  "number": 16,
+  "group": "drain-hand-backs",
+  "key": "20261111T203426Z-iss-2610252211502540",
+  "roles": [
+    "facilitator"
+  ],
+  "hand_back": {
+    "schema_version": 1,
+    "at": "2026-11-11T20:34:26Z",
+    "issue": "iss-2610252211502540",
+    "from": "judgement",
+    "kind": "user-visible",
+    "route": "promoted",
+    "drain_rule": "adr-2609291342092738",
+    "reason": "",
+    "blob": "17c94e3c823189b973ae1f4843954994ed64e480",
+    "holder": "h_810bec8941cfe18a5233657401b69138"
+  }
+}
