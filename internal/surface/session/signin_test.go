@@ -124,12 +124,17 @@ func (tr *trailing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // TestVerifyTellsARefusalFromAnAnswerNeverGiven: GitHub refusing the token (a
-// 401) or a token that is not an app's user token is a refusal; a server
-// error, a rate limit or a failed connection is an answer not given, which the
-// relay does not count against the address asking.
+// 401, or a 403 that is no rate limit) or a token that is not an app's user
+// token is a refusal; a server error, a 429, a 403 carrying retry-after or
+// x-ratelimit-remaining: 0, or a failed connection is an answer not given,
+// which the relay does not count against the address asking.
 func TestVerifyTellsARefusalFromAnAnswerNeverGiven(t *testing.T) {
-	status := 0
+	status, header := 0, ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if header != "" {
+			k, v, _ := strings.Cut(header, "=")
+			w.Header().Set(k, v)
+		}
 		w.WriteHeader(status)
 	}))
 	t.Cleanup(srv.Close)
@@ -137,16 +142,20 @@ func TestVerifyTellsARefusalFromAnAnswerNeverGiven(t *testing.T) {
 	for _, tc := range []struct {
 		token       string
 		status      int
+		header      string
 		unavailable bool
 	}{
-		{"ghu_x", http.StatusUnauthorized, false},
-		{"gho_x", http.StatusOK, false},
-		{"ghu_x", http.StatusForbidden, true},
-		{"ghu_x", http.StatusTooManyRequests, true},
-		{"ghu_x", http.StatusInternalServerError, true},
-		{"ghu_x", http.StatusBadGateway, true},
+		{"ghu_x", http.StatusUnauthorized, "", false},
+		{"gho_x", http.StatusOK, "", false},
+		{"ghu_x", http.StatusForbidden, "", false},
+		{"ghu_x", http.StatusForbidden, "Retry-After=30", true},
+		{"ghu_x", http.StatusForbidden, "X-RateLimit-Remaining=0", true},
+		{"ghu_x", http.StatusForbidden, "X-RateLimit-Remaining=12", false},
+		{"ghu_x", http.StatusTooManyRequests, "", true},
+		{"ghu_x", http.StatusInternalServerError, "", true},
+		{"ghu_x", http.StatusBadGateway, "", true},
 	} {
-		status = tc.status
+		status, header = tc.status, tc.header
 		_, _, err := v.Verify(context.Background(), tc.token, "acme/brief")
 		if !errors.Is(err, errVerify) || errors.Is(err, core.ErrVerifyUnavailable) != tc.unavailable {
 			t.Errorf("%s answered %d: err = %v, want unavailable=%v", tc.token, tc.status, err, tc.unavailable)

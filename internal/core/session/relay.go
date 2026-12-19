@@ -116,20 +116,25 @@ type Peer interface {
 // GitHub; the relay does not count it against the asking address's refusals.
 var ErrVerifyUnavailable = errors.New("GitHub could not be asked")
 
-// ErrVerifyRefusedLocally marks a token the verifier refused without asking
-// GitHub (it is not shaped like a token at all); it counts against its
-// connection's own checks and not against its address's, which bound the calls
-// GitHub is asked to answer.
+// ErrVerifyRefusedLocally marks a token a verifier refused without asking
+// GitHub because it is not shaped like a token.
 var ErrVerifyRefusedLocally = errors.New("not a token")
+
+// TokenShaper is what a Verifier may also offer: whether a token can be one at
+// all. The relay refuses one that cannot before it charges its address.
+type TokenShaper interface {
+	TokenShaped(token string) bool
+}
 
 // Verifier asks GitHub who a token belongs to and whether that login may push
 // to repo. The token is not kept by the relay after the call returns.
 //
 // An error that wraps ErrVerifyUnavailable says GitHub could not be asked: a
-// transport error, a timeout, a 5xx, a 403 or 429 (a rate limit), any other
-// status that is not a 200 or a 401, or an answer that could not be read. One
-// that wraps ErrVerifyRefusedLocally says the token was refused before GitHub
-// was asked. Any other error says GitHub answered and did not accept the token.
+// transport error, a timeout, a 5xx, a 429, a 403 that carries retry-after or
+// x-ratelimit-remaining: 0 (a rate limit), any other status that is not a 200,
+// a 401 or a 403, or an answer that could not be read. Any other error says
+// GitHub answered and did not accept the token, a 403 without those headers
+// included.
 type Verifier interface {
 	Verify(ctx context.Context, token, repo string) (login string, push bool, err error)
 }
@@ -172,8 +177,9 @@ type Limits struct {
 	// nor by an outage. A check is counted when it starts and taken back when
 	// it ends so, unless its connection has gone by then.
 	MaxVerifiesPerAddr int
-	// MaxVerifyCallsPerAddr is the larger ceiling on every verify from one
-	// address within VerifyWindow, accepted or not.
+	// MaxVerifyCallsPerAddr is the larger ceiling on every check that reaches
+	// GitHub from one address within VerifyWindow, accepted or not; a token
+	// refused for its shape is not counted.
 	MaxVerifyCallsPerAddr int
 	VerifyWindow          time.Duration
 	// MaxCredits caps the Yjs client ids one session credits to members, and
@@ -1122,6 +1128,14 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 		return
 	}
 	c.verifies++
+	// A token that cannot be one is refused before the address is charged
+	// anything: it holds no place in the address's counts, even for an
+	// instant. It still spends the connection's own checks.
+	if sh, ok := r.verifier.(TokenShaper); ok && !sh.TokenShaped(token) {
+		c.fail("verify-failed", "GitHub did not accept the sign-in")
+		r.mu.Unlock()
+		return
+	}
 	r.verifying.note(c.addr, now)
 	r.verifyCalls.note(c.addr, now)
 	asked := now
@@ -1138,10 +1152,6 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 		// An accepted sign-in is not charged to the address, even if the
 		// connection has since gone.
 		r.verifying.undo(c.addr, asked)
-	case errors.Is(err, ErrVerifyRefusedLocally):
-		// GitHub was never asked: the address is charged nothing.
-		r.verifying.undo(c.addr, asked)
-		r.verifyCalls.undo(c.addr, asked)
 	case errors.Is(err, ErrVerifyUnavailable) && !c.left && ctx.Err() == nil:
 		// GitHub was not asked in earnest: nothing is charged, unless the
 		// connection went away mid-check.

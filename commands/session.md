@@ -232,7 +232,7 @@ own public address, `https://host[:port]`, which repository setup assigned it;
 the one it assigned. Where the host states the relay's public address in
 `RENDER_EXTERNAL_URL`, the two must agree; where it states none, the start
 line says the own address was not checked. A relay listening beyond this
-computer needs an own address: the one given, else the one its host states in
+computer, or behind a proxy (`--behind-proxy`), needs an own address: the one given, else the one its host states in
 `RENDER_EXTERNAL_URL`; with neither it refuses to start and names
 `--own-origin`.
 

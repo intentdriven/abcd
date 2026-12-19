@@ -1157,11 +1157,13 @@ func (g GitHub) Verify(ctx context.Context, token, repo string) (string, bool, e
 	var user struct {
 		Login string `json:"login"`
 	}
-	status, err := g.get(ctx, token, "/user", &user)
+	status, hdr, err := g.getWithHeader(ctx, token, "/user", &user)
 	switch {
 	case err != nil:
 		return "", false, err
-	case status == http.StatusUnauthorized, status == http.StatusOK && user.Login == "":
+	case rateLimited(status, hdr):
+		return "", false, errVerifyUnavailable
+	case status == http.StatusUnauthorized, status == http.StatusForbidden, status == http.StatusOK && user.Login == "":
 		return "", false, errVerify
 	case status != http.StatusOK:
 		// A rate limit, a refusal that is not about this token, or a server
@@ -1183,12 +1185,30 @@ func (g GitHub) Verify(ctx context.Context, token, repo string) (string, bool, e
 	return user.Login, rp.Permissions.Push, nil
 }
 
+// TokenShaped says whether token can be a GitHub App user token; the relay
+// asks before it charges the asking address.
+func (g GitHub) TokenShaped(token string) bool { return tokenShaped(token) }
+
+// rateLimited reads GitHub's documented rate-limit answers: a 429, or a 403
+// that carries retry-after or x-ratelimit-remaining: 0.
+func rateLimited(status int, h http.Header) bool {
+	if status == http.StatusTooManyRequests {
+		return true
+	}
+	return status == http.StatusForbidden && (h.Get("Retry-After") != "" || strings.TrimSpace(h.Get("X-RateLimit-Remaining")) == "0")
+}
+
 func (g GitHub) get(ctx context.Context, token, path string, into any) (int, error) {
+	status, _, err := g.getWithHeader(ctx, token, path, into)
+	return status, err
+}
+
+func (g GitHub) getWithHeader(ctx context.Context, token, path string, into any) (int, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, githubTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.API+path, nil)
 	if err != nil {
-		return 0, errVerifyUnavailable
+		return 0, nil, errVerifyUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -1199,14 +1219,14 @@ func (g GitHub) get(ctx context.Context, token, path string, into any) (int, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, errVerifyUnavailable
+		return 0, nil, errVerifyUnavailable
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
 		dec := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
 		if dec.Decode(into) != nil || jsonstrict.NoTrailing(dec) != nil {
-			return 0, errVerifyUnavailable
+			return 0, nil, errVerifyUnavailable
 		}
 	}
-	return resp.StatusCode, nil
+	return resp.StatusCode, resp.Header, nil
 }

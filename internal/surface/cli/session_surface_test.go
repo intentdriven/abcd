@@ -1021,14 +1021,14 @@ func TestSessionServeBeyondLoopbackNeedsAnOwnAddress(t *testing.T) {
 	if exitCode(err) != 2 || !strings.Contains(err.Error(), "--own-origin") || !strings.Contains(err.Error(), "nothing started") || strings.Contains(err.Error(), "cannot listen") {
 		t.Fatalf("no own address: %v, want exit 2 naming --own-origin", err)
 	}
-	// Each source of an address passes the check (the listen then fails on an
-	// address no test machine holds).
 	// Behind a proxy, even on loopback, an own address is needed too.
 	t.Setenv("RENDER_EXTERNAL_URL", "")
 	_, err = runCLIStdinErr(t, "", "session", "serve", "--listen", "127.0.0.1:0", "--behind-proxy", "--repo", "acme/brief")
 	if exitCode(err) != 2 || !strings.Contains(err.Error(), "--own-origin") || !strings.Contains(err.Error(), "nothing started") {
 		t.Fatalf("behind a proxy with no own address: %v, want exit 2 naming --own-origin", err)
 	}
+	// Each source of an address passes the check (the listen then fails on an
+	// address no test machine holds).
 	t.Setenv("RENDER_EXTERNAL_URL", "https://relay.example.org")
 	_, err = runCLIStdinErr(t, "", "session", "serve", "--listen", "192.0.2.1:0", "--repo", "acme/brief")
 	if exitCode(err) != 2 || !strings.Contains(err.Error(), "cannot listen") {

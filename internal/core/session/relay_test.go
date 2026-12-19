@@ -128,15 +128,15 @@ type fakeVerifier struct {
 	holdA, holdB chan struct{}
 }
 
+// TokenShaped says a token starting junk- cannot be one.
+func (v *fakeVerifier) TokenShaped(token string) bool { return !strings.HasPrefix(token, "junk-") }
+
 func (v *fakeVerifier) Verify(ctx context.Context, token, repo string) (string, bool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.calls++
 	if token == "tok-down" {
 		return "", false, fmt.Errorf("%w: server error", ErrVerifyUnavailable)
-	}
-	if strings.HasPrefix(token, "junk-") {
-		return "", false, fmt.Errorf("%w: %w", errors.New("not accepted"), ErrVerifyRefusedLocally)
 	}
 	if token == "tok-ctx" {
 		v.mu.Unlock()
@@ -668,6 +668,15 @@ func TestTokensRefusedLocallyAreNotChargedToTheAddress(t *testing.T) {
 		for j := 0; j < 5; j++ {
 			send(t, c, msg{"type": "verify", "token": "junk-" + strconv.Itoa(j), "repo": "acme/brief"})
 		}
+	}
+	if h.ver.calls != 0 {
+		t.Fatalf("GitHub was asked %d times about tokens that cannot be one", h.ver.calls)
+	}
+	h.r.mu.Lock()
+	held := len(h.r.verifying.byAddr["198.51.100.44"]) + len(h.r.verifyCalls.byAddr["198.51.100.44"])
+	h.r.mu.Unlock()
+	if held != 0 {
+		t.Fatalf("a token that cannot be one held %d places in the address's counts", held)
 	}
 	p := &fakePeer{}
 	c := h.connect(t, p, "198.51.100.44")

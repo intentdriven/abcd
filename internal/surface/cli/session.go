@@ -371,7 +371,7 @@ func newSessionServeCommand(asJSON *bool) *cobra.Command {
 			sessionHostOriginEnv + " and it is another, the relay refuses to start and\n" +
 			"names abcd session setup --relay-origin, which records the address the relay is\n" +
 			"reached at; where the host states none, it starts and says the address was not\n" +
-			"checked. A relay listening beyond this computer needs one: the one given, else\n" +
+			"checked. A relay listening beyond this computer, or behind a proxy, needs one: the one given, else\n" +
 			"the one its host states in " + sessionHostOriginEnv + "; with neither it refuses to start.\n\n" +
 			"Exit 2 on a refusal, with nothing started.",
 		Args: cobra.NoArgs,
