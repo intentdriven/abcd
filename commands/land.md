@@ -520,7 +520,10 @@ is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Reco
 `abcd land --record-review <this return> --record-review <the other>`. The receipt
 keeps each return's file name, verdict and digest, so the file name is how a
 provider's review is told from another's; a pair whose two returns name the same
-model, whichever blocks served it, is refused, as one reviewer twice. Refused with exit 2, before
+model, whichever blocks served it, is refused, as one reviewer twice; a model is
+compared by its id with any `provider/` prefix and version suffix (`-001`, `@001`, a date, `-latest`)
+dropped and in lower case, and the reported model is compared too. A return without abcd's
+header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
 anything is sent: the default branch, a detached HEAD, a tree with uncommitted
 changes, a branch with no commits beyond the default, an unknown provider, a model
 the block does not list, a key not stored, an `--out` that exists, and material over

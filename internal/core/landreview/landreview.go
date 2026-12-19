@@ -400,7 +400,7 @@ func returnText(res Result, answer string) string {
 	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
 	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
 	if res.ModelReported != "" {
-		fmt.Fprintf(&b, "Model reported: %s\n", termsafe.SanitizeLine(clip(res.ModelReported)))
+		fmt.Fprintf(&b, "%s%s\n", landing.ReportedLabel, termsafe.SanitizeLine(clip(res.ModelReported)))
 	}
 	if t := res.Tokens; t != nil {
 		fmt.Fprintf(&b, "Tokens: %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
