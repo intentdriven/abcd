@@ -672,8 +672,18 @@ exec cat "` + blocker + `"`)
 // stub never ran, since no signal was then sent.
 func (r *scanRepo) stubRmThatHangsUpItsParent() {
 	r.t.Helper()
-	rmPath, err := exec.LookPath("rm")
-	if err != nil {
+	// The system's rm by its own path, never the first rm on the test's PATH:
+	// a host may put a wrapper there that finds the next rm by walking PATH,
+	// and with this stub first on the script's PATH that walk reaches the stub
+	// again, which runs the wrapper again, without end.
+	rmPath := ""
+	for _, p := range []string{"/bin/rm", "/usr/bin/rm"} {
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			rmPath = p
+			break
+		}
+	}
+	if rmPath == "" {
 		r.t.Skip("rm unavailable")
 	}
 	sent := filepath.Join(r.stubs, "rm-signalled-its-parent")
