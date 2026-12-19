@@ -267,3 +267,63 @@ func TestAWorktreeSpellingNoPatternCompilesLeavesTheTextAsWritten(t *testing.T) 
 		t.Fatalf("the text is read as written: %q", got)
 	}
 }
+
+// TestAFindingBulletIsNeverTakenForALabel: a line that reads as a finding is
+// one, whatever its path begins with.
+func TestAFindingBulletIsNeverTakenForALabel(t *testing.T) {
+	for _, b := range []string{
+		"* notes_x.go:1 — x",
+		"* fix-first_y.go:2 — y",
+		"- note_z.go:3 — z",
+		"- **notes_x.go:1** — x",
+	} {
+		if f := read1(t, b, RoleRuthless); f.File == "" {
+			t.Errorf("%q read %+v", b, f)
+		}
+	}
+	// A label closing its emphasis ahead of a path character is no label.
+	if _, ok := listLabel("**NOTES**x.go"); ok {
+		t.Error("emphasis closing straight ahead of a path character read as a label")
+	}
+}
+
+// TestAWrappedBulletsContinuationIsNoLabel: a label line follows a blank line
+// or a heading.
+func TestAWrappedBulletsContinuationIsNoLabel(t *testing.T) {
+	body := "**FIX FIRST**\n\n- **a/b.go:1** — the reader drops the third field when the\n  note, which the caller keeps, is empty.\n- **c/d.go:2** — y\n  notes: more wrapped text\n- **e/f.go:3** — z"
+	got := ReadFindings(ret(body), "/wt", RoleRuthless)
+	if len(got) != 3 {
+		t.Fatalf("read %+v", got)
+	}
+	for _, f := range got {
+		if f.Severity != SeverityBlocking {
+			t.Errorf("%s read %s, want blocking", f.Location, f.Severity)
+		}
+	}
+	// A label straight under a heading still reads.
+	body = "#### Observations\nNOTES:\n\n- a/b.go:1 — x"
+	if f := read1(t, body, RoleRuthless); f.Severity != SeverityNote {
+		t.Errorf("label after a heading read %s", f.Severity)
+	}
+}
+
+// TestADeeperHeadingKeepsAHeadingLabelsReading: a heading deeper than a
+// heading-form label stays under it; one at its depth or above resets.
+func TestADeeperHeadingKeepsAHeadingLabelsReading(t *testing.T) {
+	body := "#### FIX FIRST\n\n##### Concurrency\n\n- **a/b.go:1** — x"
+	if f := read1(t, body, RoleRuthless); f.Severity != SeverityBlocking {
+		t.Errorf("under a deeper heading read %s, want blocking", f.Severity)
+	}
+	for _, h := range []string{"#### Other"} {
+		body = "#### FIX FIRST\n\n" + h + "\n\n- **a/b.go:1** — x"
+		got := ReadFindings("### Findings\n\n"+body+"\n", "/wt", RoleRuthless)
+		if len(got) != 1 || got[0].Severity != SeverityUnknown {
+			t.Errorf("after %q read %+v, want unknown", h, got)
+		}
+	}
+	// A plain-line label is ended by any heading.
+	body = "**FIX FIRST**\n\n##### Sub\n\n- **a/b.go:1** — x"
+	if f := read1(t, body, RoleRuthless); f.Severity != SeverityUnknown {
+		t.Errorf("plain label then heading read %s, want unknown", f.Severity)
+	}
+}

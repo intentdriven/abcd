@@ -84,6 +84,13 @@ func listLabel(ln string) (Severity, bool) {
 	// Emphasis closing straight after the word (`**NOTES** none blocking`)
 	// ends it as a colon does.
 	closed := tail != "" && (tail[0] == '*' || tail[0] == '_')
+	// A path character straight after the emphasis marks makes it part of a
+	// name (`notes_x.go`), not the closing of a label.
+	if closed {
+		if r := strings.TrimLeft(tail, "*_"); r != "" && strings.ContainsRune("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789./+@-", rune(r[0])) {
+			return "", false
+		}
+	}
 	if tail = strings.TrimLeft(tail, "*_ \t"); tail != "" && !closed && !endsListLabel(tail) {
 		return "", false
 	}
@@ -126,19 +133,28 @@ func ReadFindings(text, worktree string, role Role) []ReadFinding {
 	var out []ReadFinding
 	seen := map[string]bool{}
 	place := SeverityUnknown
+	// labelDepth is the depth of the heading-form label whose reading is in
+	// force, 0 for a label written as a line; prevBreak is whether the last
+	// line was blank or a heading, which a label line must follow.
+	labelDepth := 0
+	prevBreak := true
 	EachSectionLine(RelativeTo(text, worktree), FindingsHeading, func(ln string) {
-		if p, ok := listLabel(ln); ok {
-			place = p
-			return
-		}
-		// A heading no label names ends the list before it: the findings
-		// under it are read by their own words, never by the last list's.
-		if HeadingDepth(ln) > 0 {
-			place = SeverityUnknown
-			return
-		}
+		brk := prevBreak
+		prevBreak = strings.TrimSpace(ln) == "" || HeadingDepth(ln) > 0
+		// A line that reads as a finding is one, before any label reading.
 		file, line, rest, ok := LeadBullet(ln)
 		if !ok {
+			if p, isLabel := listLabel(ln); isLabel && (brk || HeadingDepth(ln) > 0) {
+				place, labelDepth = p, HeadingDepth(ln)
+				return
+			}
+			// A heading no label names ends the list before it: the
+			// findings under it are read by their own words, never by the
+			// last list's. A heading deeper than a heading-form label's
+			// stays under it.
+			if d := HeadingDepth(ln); d > 0 && (labelDepth == 0 || d <= labelDepth) {
+				place, labelDepth = SeverityUnknown, 0
+			}
 			return
 		}
 		loc := file + ":" + strconv.Itoa(line)
