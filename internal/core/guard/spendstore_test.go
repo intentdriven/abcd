@@ -71,16 +71,16 @@ func TestQuotedAndGlobSpellingsOfTheHomeFolderAreRead(t *testing.T) {
 	reg := Defaults().ReadingFrom(files)
 	for entry, cmds := range map[string][]string{
 		spendStoreEntryID: {
-			`rm -rf ~/.abcd.no''index/spend`,
-			`rm -rf ~/.abcd.noinde[x]/spend`,
-			`echo x > ~/.abcd.no\index/spend/g.jsonl`,
-			`rm ~/.abcd.noinde[x]/spend/g.jsonl`,
-			`: > ~/.abcd.no"index"/spend/g.jsonl`,
+			`rm -rf ` + homeBroken("quote") + `/spend`,
+			`rm -rf ` + homeBroken("glob") + `/spend`,
+			`echo x > ` + homeBroken("backslash") + `/spend/g.jsonl`,
+			`rm ` + homeBroken("glob") + `/spend/g.jsonl`,
+			`: > ` + homeBroken("dquote") + `/spend/g.jsonl`,
 		},
 		facilitatorStoreEntryID: {
-			`echo '{}' > ~/.abcd.no''index/config.json`,
-			`rm ~/.abcd.noinde[x]/config.json`,
-			`tee ~/.abcd.no"index"/config.json < x.json`,
+			`echo '{}' > ` + homeBroken("quote") + `/config.json`,
+			`rm ` + homeBroken("glob") + `/config.json`,
+			`tee ` + homeBroken("dquote") + `/config.json < x.json`,
 			`echo '{}' > ` + homeBroken("backslash") + `/config.json`,
 		},
 	} {

@@ -321,7 +321,7 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 		return true, err
 	}
 	if res.KeyHome != oracle.KeyHomeNone || r.req.API == oracle.KindVertex {
-		out.WeeklyLimit = limitViewOf(limit, r.req.API == oracle.KindVertex)
+		out.WeeklyLimit = limitViewOf(limit, r.req.API == oracle.KindVertex).withWeek(r.req.Roots, res.Provider)
 	}
 	answered := []string{fmt.Sprintf("%s answered in %s", res.Verified.ModelAsked, answeredIn(res.AnsweredIn))}
 	if r.trimmed {

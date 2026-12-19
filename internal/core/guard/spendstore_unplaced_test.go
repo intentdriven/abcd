@@ -12,6 +12,10 @@ func homeBroken(kind string) string {
 		return homeDir[:n] + `\` + homeDir[n:]
 	case "glob":
 		return homeDir[:n] + "[" + homeDir[n:] + "]"
+	case "quote":
+		return homeDir[:n] + "''" + homeDir[n:]
+	case "dquote":
+		return homeDir[:n] + `""` + homeDir[n:]
 	}
 	return homeDir[:n] + "{" + homeDir[n:] + ",}"
 }

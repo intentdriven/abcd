@@ -28,6 +28,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"time"
+
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/question"
@@ -65,6 +68,13 @@ type limitView struct {
 	USD     *float64 `json:"usd,omitempty"`
 	Default bool     `json:"default"`
 	Refused bool     `json:"refused_until_set,omitempty"`
+	// Setting is the key the limit is kept under, WeekStarts the UTC Monday
+	// the week began, and SpentMicroUSD what the ledger holds for the week
+	// (micro-dollars): the limit is kept, not enforced, and the ledger shows
+	// what a route would be held to.
+	Setting       string `json:"setting"`
+	WeekStarts    string `json:"week_starts"`
+	SpentMicroUSD int64  `json:"spent_micro_usd"`
 }
 
 // limitOutput is the JSON of a run that only sets the limit.
@@ -111,6 +121,16 @@ func limitLine(usd *float64, vertex bool) string {
 		return "weekly limit " + usdSpelled(spendlimit.DefaultWeeklyUSD) + ", the default" + notEnforced
 	}
 	return "no weekly limit yet: a route is refused on this account until one is set" + notEnforced
+}
+
+// withWeek adds what the ledger holds for provider this week to the view.
+func (v *limitView) withWeek(roots layered.Roots, provider string) *limitView {
+	v.Setting = spendlimit.SettingKey(provider)
+	v.WeekStarts = spendlimit.WeekStart(time.Now()).Format("2006-01-02")
+	if s, err := spendlimit.New(roots).Spent(provider); err == nil {
+		v.SpentMicroUSD = s
+	}
+	return v
 }
 
 func limitViewOf(usd *float64, vertex bool) *limitView {
@@ -168,9 +188,9 @@ func (r *connectRun) setLimitOnly(p oracle.Provider, asking bool) error {
 		if err := oracle.SetWeeklyLimit(r.req.Roots, p.Name, usd); err != nil {
 			return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 		}
-		out.Wrote = []string{"~/.abcd.noindex/config.json"}
+		out.Wrote = []string{abcdhome.Display("config.json")}
 	}
-	v := limitViewOf(usd, vertex)
+	v := limitViewOf(usd, vertex).withWeek(r.req.Roots, p.Name)
 	out.WeeklyLimit, out.IsDefault, out.Refused = v.USD, v.Default, v.Refused
 	return render(r.cmd.OutOrStdout(), r.asJSON, out, func(w io.Writer) {
 		f := summaryFrame(w, false)
@@ -192,7 +212,7 @@ func sameLimit(a, b *float64) bool {
 	return *a == *b
 }
 
-func limitHome() string { return "~/.abcd.noindex/config.json" }
+func limitHome() string { return abcdhome.Display("config.json") }
 
 // settleLimit is the limit step of a new setup, after the verification: the
 // answer a flag gave, the question at a terminal, or the default. It adds the
