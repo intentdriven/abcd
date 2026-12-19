@@ -505,6 +505,7 @@ func managedSessionRepoWithoutOrigin(t *testing.T) string {
 // of listening.
 func TestSessionServeBeyondLoopbackNeedsItsRepositories(t *testing.T) {
 	t.Setenv("ABCD_SESSION_REPOS", "")
+	t.Setenv("RENDER_EXTERNAL_URL", "https://relay.example.org")
 	_, err := runCLIStdinErr(t, "", "session", "serve", "--listen", "192.0.2.1:0")
 	if exitCode(err) != 2 || !strings.Contains(err.Error(), "--repo") || !strings.Contains(err.Error(), "nothing started") {
 		t.Fatalf("no repositories: %v, want exit 2 naming --repo", err)
@@ -1005,6 +1006,32 @@ func TestSessionServeRefusesAnOwnOriginThatIsNotAnOrigin(t *testing.T) {
 		if exitCode(err) != 2 || !strings.Contains(err.Error(), "ABCD_SESSION_RELAY_ORIGIN") {
 			t.Errorf("ABCD_SESSION_RELAY_ORIGIN %q: %v, want exit 2 naming the variable", bad, err)
 		}
+	}
+}
+
+// TestSessionServeBeyondLoopbackNeedsAnOwnAddress: a relay that listens beyond
+// this computer is given its own address, by flag, environment or its host's
+// stated address; with none it is refused, naming --own-origin, before anything
+// listens.
+func TestSessionServeBeyondLoopbackNeedsAnOwnAddress(t *testing.T) {
+	t.Setenv("ABCD_SESSION_REPOS", "")
+	t.Setenv("ABCD_SESSION_RELAY_ORIGIN", "")
+	t.Setenv("RENDER_EXTERNAL_URL", "")
+	_, err := runCLIStdinErr(t, "", "session", "serve", "--listen", "192.0.2.1:0", "--repo", "acme/brief")
+	if exitCode(err) != 2 || !strings.Contains(err.Error(), "--own-origin") || !strings.Contains(err.Error(), "nothing started") || strings.Contains(err.Error(), "cannot listen") {
+		t.Fatalf("no own address: %v, want exit 2 naming --own-origin", err)
+	}
+	// Each source of an address passes the check (the listen then fails on an
+	// address no test machine holds).
+	t.Setenv("RENDER_EXTERNAL_URL", "https://relay.example.org")
+	_, err = runCLIStdinErr(t, "", "session", "serve", "--listen", "192.0.2.1:0", "--repo", "acme/brief")
+	if exitCode(err) != 2 || !strings.Contains(err.Error(), "cannot listen") {
+		t.Fatalf("host-stated address: %v, want past the check", err)
+	}
+	t.Setenv("RENDER_EXTERNAL_URL", "")
+	_, err = runCLIStdinErr(t, "", "session", "serve", "--listen", "192.0.2.1:0", "--repo", "acme/brief", "--own-origin", "https://relay.example.org")
+	if exitCode(err) != 2 || !strings.Contains(err.Error(), "cannot listen") {
+		t.Fatalf("flag: %v, want past the check", err)
 	}
 }
 

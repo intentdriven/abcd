@@ -231,7 +231,10 @@ own public address, `https://host[:port]`, which repository setup assigned it;
 `/config` names it, so a later setup run can tell the relay answering there is
 the one it assigned. Where the host states the relay's public address in
 `RENDER_EXTERNAL_URL`, the two must agree; where it states none, the start
-line says the own address was not checked.
+line says the own address was not checked. A relay listening beyond this
+computer needs an own address: the one given, else the one its host states in
+`RENDER_EXTERNAL_URL`; with neither it refuses to start and names
+`--own-origin`.
 
 It refuses (exit 2, nothing started) a `--listen` that is not an IP address
 (or `localhost`) and a port, an `--origin` that is not an exact
