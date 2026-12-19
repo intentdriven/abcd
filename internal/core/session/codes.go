@@ -160,6 +160,14 @@ func (f *addrWindow) note(addr string, now time.Time) int {
 	return len(list)
 }
 
+// undo takes back addr's newest event, as if it had not been counted.
+func (f *addrWindow) undo(addr string) {
+	list := f.byAddr[addr]
+	if len(list) > 0 {
+		f.byAddr[addr] = list[:len(list)-1]
+	}
+}
+
 // sweep forgets every address with no event inside the window.
 func (f *addrWindow) sweep(now time.Time) {
 	kept := f.order[:0]

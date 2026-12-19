@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -118,12 +119,29 @@ type fakeVerifier struct {
 	logins map[string]string
 	push   map[string]map[string]bool
 	calls  int
+	// gate, when set, holds a verify of tok-slow until it is closed; slowErr
+	// is what that verify then answers (nil is the login "ada").
+	gate    chan struct{}
+	slowErr error
 }
 
 func (v *fakeVerifier) Verify(_ context.Context, token, repo string) (string, bool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.calls++
+	if token == "tok-down" {
+		return "", false, fmt.Errorf("%w: server error", ErrVerifyUnavailable)
+	}
+	if token == "tok-slow" && v.gate != nil {
+		gate := v.gate
+		v.mu.Unlock()
+		<-gate
+		v.mu.Lock()
+		if v.slowErr != nil {
+			return "", false, v.slowErr
+		}
+		return "ada", true, nil
+	}
 	login, ok := v.logins[token]
 	if !ok {
 		return "", false, errors.New("bad credentials")
@@ -426,6 +444,151 @@ func TestVerifyIsBoundedPerConnection(t *testing.T) {
 	}
 	if h.ver.calls != 1+2 { // the host's own, then two of cy's
 		t.Fatalf("GitHub was asked %d times, want 3", h.ver.calls)
+	}
+}
+
+// TestFailedVerifiesAreBoundedPerAddress: reconnecting does not reset the
+// count of sign-ins GitHub refused from one address, and a sign-in it accepted
+// is not charged to that address.
+func TestFailedVerifiesAreBoundedPerAddress(t *testing.T) {
+	h := newHarness(t, func(l *Limits) { l.MaxVerifiesPerAddr = 4 })
+	for i := 0; i < 8; i++ {
+		p := &fakePeer{}
+		c := h.connect(t, p, "198.51.100.30")
+		send(t, c, msg{"type": "verify", "token": "tok-bad", "repo": "acme/brief"})
+	}
+	if h.ver.calls != 4 {
+		t.Fatalf("GitHub was asked %d times from one address, want 4", h.ver.calls)
+	}
+	p := &fakePeer{}
+	c := h.connect(t, p, "198.51.100.30")
+	send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if e := p.last(t, "error"); e == nil || e["code"] != "too-many-verifies" {
+		t.Fatalf("error = %v, want too-many-verifies", e)
+	}
+	// Another address is not held up, and good sign-ins are not charged.
+	for i := 0; i < 6; i++ {
+		q := &fakePeer{}
+		c := h.connect(t, q, "203.0.113.30")
+		send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+		if v := q.last(t, "verified"); v == nil {
+			t.Fatalf("sign-in %d from another address was not verified: %v", i+1, q.texts(t))
+		}
+	}
+	h.clock.advance(11 * time.Minute)
+	h.r.Sweep()
+	q := &fakePeer{}
+	c2 := h.connect(t, q, "198.51.100.30")
+	send(t, c2, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if q.last(t, "verified") == nil {
+		t.Fatal("after the window the address is still refused")
+	}
+}
+
+// TestAVerifyGitHubCouldNotAnswerIsNotCounted: a check that ends with GitHub
+// unreachable (or rate limiting) is not a refusal, so an address behind which
+// GitHub is down is not locked out of signing in once it is back.
+func TestAVerifyGitHubCouldNotAnswerIsNotCounted(t *testing.T) {
+	h := newHarness(t, func(l *Limits) { l.MaxVerifiesPerAddr = 3 })
+	for i := 0; i < 8; i++ {
+		p := &fakePeer{}
+		c := h.connect(t, p, "198.51.100.40")
+		send(t, c, msg{"type": "verify", "token": "tok-down", "repo": "acme/brief"})
+	}
+	if h.ver.calls != 8 {
+		t.Fatalf("GitHub was asked %d times, want 8", h.ver.calls)
+	}
+	p := &fakePeer{}
+	c := h.connect(t, p, "198.51.100.40")
+	send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if p.last(t, "verified") == nil {
+		t.Fatalf("a sign-in after the outage was refused: %v", p.texts(t))
+	}
+}
+
+// TestEveryVerifyFromAnAddressIsCapped: past MaxVerifyCallsPerAddr in the
+// window, even accepted sign-ins from one address are refused, and another
+// address is not held up.
+func TestEveryVerifyFromAnAddressIsCapped(t *testing.T) {
+	if d := defaultLimits(); d.MaxVerifyCallsPerAddr != 60 {
+		t.Fatalf("default = %d, want 60", d.MaxVerifyCallsPerAddr)
+	}
+	h := newHarness(t, func(l *Limits) { l.MaxVerifyCallsPerAddr = 5 })
+	for i := 0; i < 5; i++ {
+		p := &fakePeer{}
+		c := h.connect(t, p, "198.51.100.41")
+		send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+		if p.last(t, "verified") == nil {
+			t.Fatalf("sign-in %d refused: %v", i+1, p.texts(t))
+		}
+	}
+	p := &fakePeer{}
+	c := h.connect(t, p, "198.51.100.41")
+	send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if e := p.last(t, "error"); e == nil || e["code"] != "too-many-verifies" {
+		t.Fatalf("error = %v, want too-many-verifies", e)
+	}
+	q := &fakePeer{}
+	c2 := h.connect(t, q, "203.0.113.41")
+	send(t, c2, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if q.last(t, "verified") == nil {
+		t.Fatal("another address was held up")
+	}
+	h.clock.advance(11 * time.Minute)
+	r := &fakePeer{}
+	c3 := h.connect(t, r, "198.51.100.41")
+	send(t, c3, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if r.last(t, "verified") == nil {
+		t.Fatal("after the window the address is still refused")
+	}
+}
+
+// TestAVerifyEndingAfterItsConnectionLeft: a check whose connection has gone
+// when it ends stays charged if GitHub refused or was not reached, and is
+// taken back if GitHub accepted it.
+func TestAVerifyEndingAfterItsConnectionLeft(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		err     error
+		charged bool
+	}{
+		{"refused", errors.New("bad credentials"), true},
+		{"unreachable", fmt.Errorf("%w: down", ErrVerifyUnavailable), true},
+		{"accepted", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, func(l *Limits) { l.MaxVerifiesPerAddr = 1 })
+			h.ver.gate, h.ver.slowErr = make(chan struct{}), tc.err
+			p := &fakePeer{}
+			c := h.connect(t, p, "198.51.100.42")
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				send(t, c, msg{"type": "verify", "token": "tok-slow", "repo": "acme/brief"})
+			}()
+			for i := 0; ; i++ {
+				h.ver.mu.Lock()
+				n := h.ver.calls
+				h.ver.mu.Unlock()
+				if n == 1 {
+					break
+				}
+				if i > 2000 {
+					t.Fatal("the check never started")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			c.Leave()
+			close(h.ver.gate)
+			<-done
+			q := &fakePeer{}
+			c2 := h.connect(t, q, "198.51.100.42")
+			send(t, c2, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+			refused := q.last(t, "error") != nil && q.last(t, "verified") == nil
+			if refused != tc.charged {
+				t.Fatalf("next sign-in refused = %v, want %v (%v)", refused, tc.charged, q.texts(t))
+			}
+		})
 	}
 }
 

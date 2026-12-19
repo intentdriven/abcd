@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	core "github.com/intentdriven/abcd/internal/core/session"
 )
 
 // deviceCode is the device code the fake GitHub hands out: it must never
@@ -119,6 +121,41 @@ func (tr *trailing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	tail := tr.tail
 	tr.mu.Unlock()
 	_, _ = io.WriteString(w, tail)
+}
+
+// TestVerifyTellsARefusalFromAnAnswerNeverGiven: GitHub refusing the token (a
+// 401) or a token that is not an app's user token is a refusal; a server
+// error, a rate limit or a failed connection is an answer not given, which the
+// relay does not count against the address asking.
+func TestVerifyTellsARefusalFromAnAnswerNeverGiven(t *testing.T) {
+	status := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	v := GitHub{API: srv.URL, Client: srv.Client()}
+	for _, tc := range []struct {
+		token       string
+		status      int
+		unavailable bool
+	}{
+		{"ghu_x", http.StatusUnauthorized, false},
+		{"gho_x", http.StatusOK, false},
+		{"ghu_x", http.StatusForbidden, true},
+		{"ghu_x", http.StatusTooManyRequests, true},
+		{"ghu_x", http.StatusInternalServerError, true},
+		{"ghu_x", http.StatusBadGateway, true},
+	} {
+		status = tc.status
+		_, _, err := v.Verify(context.Background(), tc.token, "acme/brief")
+		if !errors.Is(err, errVerify) || errors.Is(err, core.ErrVerifyUnavailable) != tc.unavailable {
+			t.Errorf("%s answered %d: err = %v, want unavailable=%v", tc.token, tc.status, err, tc.unavailable)
+		}
+	}
+	srv.Close()
+	if _, _, err := v.Verify(context.Background(), "ghu_x", "acme/brief"); !errors.Is(err, core.ErrVerifyUnavailable) {
+		t.Errorf("a failed connection: err = %v, want unavailable", err)
+	}
 }
 
 // TestVerifyRefusesAnAnswerWithContentAfterIt: GitHub's answer about a token
