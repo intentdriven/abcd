@@ -669,6 +669,9 @@ func (r Registry) check(command string) (Decision, error) {
 	if sig, ok := r.needsStoreSignal(command, rc, v); ok {
 		v.signals = append(v.signals, sig)
 	}
+	if sig, ok := r.spendStoreSignal(command, rc, v); ok {
+		v.signals = append(v.signals, sig)
+	}
 	if rc != nil && !allowNamed {
 		rc.line = line
 	}

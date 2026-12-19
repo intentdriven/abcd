@@ -321,7 +321,7 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 		return true, err
 	}
 	if res.KeyHome != oracle.KeyHomeNone || r.req.API == oracle.KindVertex {
-		out.WeeklyLimit = limitViewOf(limit)
+		out.WeeklyLimit = limitViewOf(limit, r.req.API == oracle.KindVertex)
 	}
 	answered := []string{fmt.Sprintf("%s answered in %s", res.Verified.ModelAsked, answeredIn(res.AnsweredIn))}
 	if r.trimmed {
@@ -335,7 +335,7 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 		answered = append(answered, "stream_usage: false, as given")
 	}
 	if out.WeeklyLimit != nil {
-		answered = append(answered, limitLine(limit))
+		answered = append(answered, limitLine(limit, r.req.API == oracle.KindVertex))
 	}
 	keyed := res.KeyHome != oracle.KeyHomeNone
 	setUses := func(uses []string) error {

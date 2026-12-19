@@ -2009,18 +2009,23 @@ terminal. A use a provider holding a key cannot take is refused before the key
 is read or any call made.
 
 For a metered account (one that holds a key, or a Vertex block) the command
-also asks "What may <provider> spend in a week?": the shipped default of 1 US
-dollar a week, a typed amount in US dollars, and, on a block that has one, a row
-that keeps the figure it has. The answer is kept only in the person's own
+also asks "What may <provider> spend in a week?": a typed amount in US dollars,
+a row for no answer, and, on a block that has a limit, a row that keeps the
+figure it has. The answer is kept only in the person's own
 `~/.abcd.noindex/config.json`, as `oracle.api.<provider>.weekly_limit_usd`
 beside that account's block, and never in a file of any repository; a
-repository's configuration that sets it is refused. No answer means the default,
-and nothing is written for it. The end screen says the limit in force, and the
-JSON carries `weekly_limit` (`usd`, `default`). The week is UTC, from Monday
-00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
+repository's configuration that sets it is refused. The shipped default of 1 US
+dollar a week is the person's ruling for a Vertex account alone: for one, the
+no-answer row is that default and nothing is written for it. Every other metered
+account has no default: its no-answer row is "No limit yet", nothing is written,
+and the end screen says nothing is started on it until a limit is set. The end
+screen says the limit in force, and the JSON carries `weekly_limit` (`usd`,
+`default`, or `refused_until_set` with no `usd` for an account with none). The
+week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
 run at a terminal on a block already connected, asks the same question again,
 offering the figure it has, and changes only the limit: no key is asked and no
-call is made. `--weekly-limit <usd>` (`default` takes the member out) answers it
+call is made. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
+account on the shipped default and any other account with none) answers it
 without asking, on a new block or one already configured; like `--use` it is the
 person's own choice, refused off a terminal with exit 2 and nothing written.
 **Never run `--weekly-limit` yourself**; give the person the command. A server
@@ -2029,7 +2034,16 @@ that takes no key spends nothing and takes no limit.
 What reads the limit is `internal/core/spendlimit`: it sums the block's priced
 spend for the week from an owner-only ledger under `~/.abcd.noindex/spend/` and
 refuses a start once the week's spend has reached the limit, naming the block and
-the `oracle.api.<provider>.weekly_limit_usd` setting. Two routes will call it,
+the `oracle.api.<provider>.weekly_limit_usd` setting. A metered account that is not
+a Vertex account and has no limit set is refused outright, naming the setting and
+`abcd ahoy connect <provider> --weekly-limit <usd>`, since only Vertex has a
+default (adr-2611011231015519). The ledger folds each UTC hour into one line, so
+it stays small however many steps run, and an edit of it by a shell line or a
+file tool is refused by the guard (`spend-store-write`). A launch reserves its per-run
+ceiling against what is left of the week before it starts (`Reserve`, refused with a
+distinct "does not fit" refusal when the ceiling exceeds what is left) and settles it at
+the priced cost when it ends, or at the whole ceiling when the cost could not be read; an
+open reservation counts at its whole ceiling until settled. Two routes will call it,
 the runner's launches and `abcd land review`; neither does yet, so today the
 limit is asked and kept and nothing refuses on it.
 

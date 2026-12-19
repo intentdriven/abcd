@@ -408,9 +408,11 @@ rather than skipped:
         "models": ["typesafe/jev-1.13"], // the allowlist: the only models it may serve
         "stream_usage": false,           // optional, default true: false stops asking for
                                          //   usage in the stream, for a server that refuses it
-        "weekly_limit_usd": 2.5,         // optional, default 1: the most it may spend in a week
-                                         //   (UTC, Monday 00:00), a positive amount in US dollars;
-                                         //   machine layer only, set by `abcd ahoy connect`
+        "weekly_limit_usd": 2.5,         // optional: the most it may spend in a week (UTC, Monday
+                                         //   00:00), a positive amount in US dollars; machine layer
+                                         //   only, set by `abcd ahoy connect`. Default 1 for a
+                                         //   Vertex block alone; any other metered block with none
+                                         //   is refused until one is set (adr-2611011231015519)
         "pins": {                        // optional, OpenRouter's base URL only: one per listed model
           "typesafe/jev-1.13": {
             "order": ["deepinfra"],      // exactly one provider

@@ -23,20 +23,25 @@ func fixture(t *testing.T, config string, now time.Time) *Ledger {
 			t.Fatal(err)
 		}
 	}
-	if config != "" {
-		p := abcdhome.Path(roots.Home, "config.json")
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(config), 0o600); err != nil {
-			t.Fatal(err)
-		}
+	if config == "" {
+		config = block("")
+	}
+	p := abcdhome.Path(roots.Home, "config.json")
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	return &Ledger{Roots: roots, Now: func() time.Time { return now }}
 }
 
+// block is two Vertex accounts, gem with the given extra members and other
+// with none: Vertex is the one kind with a shipped default limit.
 func block(limit string) string {
-	return `{"oracle":{"api":{"gem":{"base_url":"https://openrouter.ai/api/v1","key":"gem","models":["m-1"]` + limit + `}}}}`
+	const addr = `"base_url":"https://aiplatform.googleapis.com/v1/projects/proj-abcdef/locations/global"`
+	return `{"oracle":{"api":{"gem":{"api":"vertex",` + addr + `,"key":"gem","models":["m-1"]` + limit + `},` +
+		`"other":{"api":"vertex",` + addr + `,"key":"other","models":["m-1"]}}}}`
 }
 
 // 2026-12-16 is a Wednesday.

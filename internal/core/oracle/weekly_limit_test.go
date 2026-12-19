@@ -93,6 +93,24 @@ func TestConnectWritesTheWeeklyLimitBesideTheBlock(t *testing.T) {
 	}
 }
 
+func TestConnectRefusesALimitOnAKeylessBlock(t *testing.T) {
+	p := newProvFake(t, 200, chat("typesafe/jev-1.13-20260915", "ok"))
+	f := newFx(t)
+	req := connectReq(f, p.base())
+	req.Home, req.Key = KeyHomeNone, ""
+	usd := 4.0
+	req.WeeklyLimitUSD = &usd
+	if _, err := Connect(context.Background(), req); err == nil || !strings.Contains(err.Error(), "takes no key") {
+		t.Fatalf("err = %v, want a refusal that the keyless block takes no limit", err)
+	}
+	if n := p.calls.Load(); n != 0 {
+		t.Fatalf("the verification was made %d time(s) before the refusal", n)
+	}
+	if _, err := os.Stat(machineFile(f, "config.json")); err == nil {
+		t.Fatal("something was written")
+	}
+}
+
 func TestWeeklyLimitInARepositoryIsRefused(t *testing.T) {
 	f := newFx(t)
 	f.machineConfig(limitConfig(``))

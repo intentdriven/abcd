@@ -369,6 +369,9 @@ func checkConnect(req *ConnectRequest, picking bool) error {
 		if err := checkWeeklyLimit(*req.WeeklyLimitUSD); err != nil {
 			return fmt.Errorf("oracle adapter: provider %s: %w", req.Provider, err)
 		}
+		if req.Home == KeyHomeNone {
+			return fmt.Errorf("oracle adapter: provider %s takes no key, so it spends nothing and takes no weekly limit; nothing was written", req.Provider)
+		}
 	}
 	// The address is held to the block's own kind's check, the one the
 	// configuration read applies, so a setup never writes a block the read

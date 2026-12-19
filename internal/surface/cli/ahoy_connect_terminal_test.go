@@ -57,7 +57,7 @@ func atTerminal(t *testing.T, key string, pick func([]string) (string, error)) *
 	})
 	connectIsTerminal = func(any) bool { return true }
 	// The weekly limit step answers nothing unless a test says (fakeLimit).
-	connectAskLimit = func(*cobra.Command, []string, string, *float64) (limitAnswer, error) { return limitAnswer{}, nil }
+	connectAskLimit = func(*cobra.Command, []string, string, *float64, bool) (limitAnswer, error) { return limitAnswer{}, nil }
 	// No test reads the real keychain: nothing is saved there unless the
 	// test says so.
 	connectSavedKey = func(string, string) (string, bool) { return "", false }

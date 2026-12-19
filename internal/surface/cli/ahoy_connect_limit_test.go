@@ -21,6 +21,7 @@ import (
 type fakeLimitSeam struct {
 	asked   int
 	current []*float64
+	vertex  []bool
 }
 
 func fakeLimit(t *testing.T, answers ...limitAnswer) *fakeLimitSeam {
@@ -28,8 +29,9 @@ func fakeLimit(t *testing.T, answers ...limitAnswer) *fakeLimitSeam {
 	s := &fakeLimitSeam{}
 	old := connectAskLimit
 	t.Cleanup(func() { connectAskLimit = old })
-	connectAskLimit = func(_ *cobra.Command, _ []string, _ string, current *float64) (limitAnswer, error) {
+	connectAskLimit = func(_ *cobra.Command, _ []string, _ string, current *float64, vertex bool) (limitAnswer, error) {
 		s.current = append(s.current, current)
+		s.vertex = append(s.vertex, vertex)
 		a := limitAnswer{}
 		if s.asked < len(answers) {
 			a = answers[s.asked]
@@ -112,16 +114,60 @@ func TestConnectDoesNotAskAKeylessServer(t *testing.T) {
 	t.Chdir(t.TempDir())
 	atTerminal(t, "", nil)
 	fakeConnectSeams(t, nil)
-	s := fakeLimit(t)
-	m := newModelVertex(t, vertexConnectKey)
-	// An OpenAI-compatible server on this machine, which takes no key, spends nothing.
-	_ = m
-	writeLimitMachineConfig(t, `{"oracle":{"api":{"local":{"base_url":"http://localhost:11434/v1","models":["m-1"]}}}}`)
+	s := fakeLimit(t, limitAnswer{USD: usd(5)})
+	base, _, _ := fakeProvider(t, 200, completionReply("qwen/qwen3-8b"))
+	// A server on this machine that takes no key spends nothing: no question,
+	// no limit written, none on the end screen.
+	stdout, stderr, err, _ := runConnect(t, "", "local", "--base-url", base, "--model", "qwen/qwen3-8b", "--home", "none")
+	if err != nil {
+		t.Fatalf("connect: %v\n%s", err, stderr)
+	}
+	if s.asked != 0 || strings.Contains(machineConfig(t), "weekly_limit") || strings.Contains(stdout, "weekly limit") {
+		t.Fatalf("a keyless server was asked %d time(s), or shows a limit:\n%s\n%s", s.asked, stdout, machineConfig(t))
+	}
+	// Naming a limit for one is refused, and its block takes none.
 	if _, _, err, code := runConnect(t, "", "local", "--weekly-limit", "2"); err == nil || code != 2 {
 		t.Fatalf("a keyless block took a limit: %v", err)
 	}
-	if s.asked != 0 {
-		t.Fatalf("asked %d time(s)", s.asked)
+	before := machineConfig(t)
+	if _, _, err, code := runConnect(t, "", "desk", "--base-url", base, "--model", "qwen/qwen3-8b", "--home", "none", "--weekly-limit", "2"); err == nil || code != 2 || machineConfig(t) != before {
+		t.Fatalf("--weekly-limit with --home none: %v (code %d)", err, code)
+	}
+}
+
+// Only a Vertex account has the shipped default (dcn-2612181503259527): a
+// per-token route with no limit has none, writes nothing, and says it stays
+// refused until one is set (adr-2611011231015519).
+func TestAPerTokenAccountHasNoDefaultLimit(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	atTerminal(t, connectKey, nil)
+	fakeConnectSeams(t, nil)
+	s := fakeLimit(t, limitAnswer{}, limitAnswer{USD: usd(3)})
+	base, _, _ := fakeProvider(t, 200, completionReply("typesafe/jev-1.13"))
+	stdout, stderr, err, _ := runConnect(t, "", "openrouter", "--base-url", base, "--model", "typesafe/jev-1.13", "--home", "abcd")
+	if err != nil {
+		t.Fatalf("connect: %v\n%s", err, stderr)
+	}
+	if s.asked != 1 || s.vertex[0] {
+		t.Fatalf("asked %d time(s), vertex %v; want one question for a non-Vertex account", s.asked, s.vertex)
+	}
+	if strings.Contains(machineConfig(t), "weekly_limit_usd") || strings.Contains(stdout, "the default") || strings.Contains(stdout, "$1.00") ||
+		!strings.Contains(stdout, "no weekly limit yet: nothing is started on it until one is set") {
+		t.Fatalf("a per-token account shows or keeps a default:\n%s\n%s", stdout, machineConfig(t))
+	}
+	jout, _, err, _ := runConnect(t, "", "openrouter", "--weekly-limit", "default", "--json")
+	var cleared struct {
+		Limit   *float64 `json:"weekly_limit_usd"`
+		Default bool     `json:"default"`
+		Refused bool     `json:"refused_until_set"`
+	}
+	if err != nil || json.Unmarshal([]byte(jout), &cleared) != nil || cleared.Limit != nil || cleared.Default || !cleared.Refused {
+		t.Fatalf("--weekly-limit default on a per-token account: %v %+v\n%s", err, cleared, jout)
+	}
+	// The re-run sets one, and the question was the non-Vertex one.
+	if _, _, err, _ = runConnect(t, "", "openrouter"); err != nil || !strings.Contains(machineConfig(t), `"weekly_limit_usd": 3`) || s.vertex[1] {
+		t.Fatalf("re-run: %v, vertex %v\n%s", err, s.vertex, machineConfig(t))
 	}
 }
 
@@ -222,7 +268,10 @@ func TestWeeklyLimitFlagSetsOnlyTheLimitAndNeedsATerminal(t *testing.T) {
 	// Off a terminal it is refused, and nothing is written.
 	atNoTerminal(t)
 	before := machineConfig(t)
-	if _, _, err, code := runConnect(t, "", "work-gemini", "--weekly-limit", "9"); err == nil || code != 2 || machineConfig(t) != before {
+	// With the kind and the model named, so no earlier refusal ends the run
+	// first: the refusal is the flag's own.
+	_, _, err, code := runConnect(t, "", "work-gemini", "--api", "vertex", "--model", "gemini-3-flash-preview", "--weekly-limit", "9")
+	if err == nil || code != 2 || machineConfig(t) != before || !strings.Contains(err.Error(), "--weekly-limit sets what a provider may spend") {
 		t.Fatalf("off a terminal: %v (code %d)", err, code)
 	}
 }

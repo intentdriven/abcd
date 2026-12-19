@@ -399,7 +399,9 @@ are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
 `abcd-needs-waive-any-program` ([`44-needs.md`](44-needs.md)); a shell line or a
 host file tool that writes, moves or removes the registrations file
 `~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
-not. Starting a model comparison is refused through the binary as
+not. So is one that writes, moves or removes the spend ledger under
+`~/.abcd.noindex/spend/` (`spend-store-write`), since a launch is held to a weekly
+limit by what it holds. Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
 help word is not proof of what a command will do; `abcd explain experiment` and
@@ -539,7 +541,7 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
 five merge ids, the fourteen any-program ids, `implement-stop-store-write`,
-`facilitator-store-write`, `needs-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
+`facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
 The guard holds against an agent merging or approving by mistake, not against
