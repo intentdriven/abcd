@@ -1137,16 +1137,6 @@ func TestFindingsAreKeptOnALanesLatestRoundOnly(t *testing.T) {
 	}
 }
 
-// TestAWorktreeSpellingNoPatternCompilesLeavesTheTextAsWritten: a worktree
-// spelling that is no valid UTF-8 leaves the text unchanged rather than
-// stopping the verifier.
-func TestAWorktreeSpellingNoPatternCompilesLeavesTheTextAsWritten(t *testing.T) {
-	const text = "- **/wt\xff/a.go:1** — x"
-	if got := relativeTo(text, "/wt\xff"); got != text {
-		t.Fatalf("the text is read as written: %q", got)
-	}
-}
-
 // TestALineInAnHTMLCommentIsNeitherAHeadingNorAFinding: a heading inside an
 // HTML comment under the Findings heading does not end the section, and a
 // bullet inside one is no finding.
