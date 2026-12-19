@@ -169,6 +169,22 @@ func toLocation(path, line string) (location, bool) {
 // writes.
 func validLocation(p string) bool { return reviewsheet.ValidLocation(p) }
 
+// readFindings reads a return's findings as the fact sheet does, under the
+// sheet's name for the loop's role: the loop's security reviewer is the
+// sheet's security role, and a role the sheet has no name for reads as other.
+func readFindings(text, worktree, role string) []reviewsheet.ReadFinding {
+	sheetRole := reviewsheet.RoleOther
+	switch role {
+	case RoleRuthless:
+		sheetRole = reviewsheet.RoleRuthless
+	case RoleSecurity:
+		sheetRole = reviewsheet.RoleSecurity
+	case RoleAuditor:
+		sheetRole = reviewsheet.RoleAuditor
+	}
+	return reviewsheet.ReadFindings(text, worktree, sheetRole)
+}
+
 // recordFindings records on v the located findings its return cites: the
 // location each finding bullet under its Findings headings leads with, each
 // once, their count, and the first maxLocatedFindings of them. The reading is
@@ -177,7 +193,7 @@ func validLocation(p string) bool { return reviewsheet.ValidLocation(p) }
 // the state keeps none.
 func (v *ValidatorRun) recordFindings(text, worktree string) {
 	var found []Finding
-	read := reviewsheet.ReadFindings(text, worktree, reviewsheet.Role(v.Role))
+	read := readFindings(text, worktree, v.Role)
 	for _, f := range read {
 		if len(found) < maxLocatedFindings {
 			found = append(found, Finding{File: f.File, Line: f.Line})

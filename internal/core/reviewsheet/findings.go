@@ -66,9 +66,37 @@ var hasLetter = regexp.MustCompile(`[A-Za-z]`)
 // location is read.
 var tagRe = regexp.MustCompile(`^\[(?i:(security|critical|major|minor|nitpick))\]`)
 
-// listLabelRe is a label a return writes between its findings, as a line or a
-// sub-heading: FIX FIRST (group 1) or NOTES (group 2).
-var listLabelRe = regexp.MustCompile(`(?i)^[ \t]*(?:#{1,6}[ \t]+)?[*_]*[ \t]*(?:(fix[- ]first)|(notes?))[ \t]*[*_]*[ \t]*:?[ \t]*[*_]*[ \t]*$`)
+// listLabelRe is the head of a label a return writes between its findings, as
+// a line or a sub-heading: FIX FIRST (group 1) or NOTES (group 2). What stands
+// after the word is read by listLabel.
+var listLabelRe = regexp.MustCompile(`(?i)^[ \t]*(?:#{1,6}[ \t]+)?[*_]*[ \t]*(?:(fix[- ]first)|(notes?))`)
+
+// listLabel reads a label line: the label word, then nothing, or an opening
+// parenthesis, a comma, a colon, a dash, or the closing of its emphasis, and
+// then any text (`NOTES (the diff ships without them):`, `NOTES, none
+// blocking:`). It returns the place the label sets and whether ln is a label.
+func listLabel(ln string) (Severity, bool) {
+	m := listLabelRe.FindStringSubmatchIndex(ln)
+	if m == nil {
+		return "", false
+	}
+	tail := strings.TrimLeft(ln[m[1]:], " \t")
+	// Emphasis closing straight after the word (`**NOTES** none blocking`)
+	// ends it as a colon does.
+	closed := tail != "" && (tail[0] == '*' || tail[0] == '_')
+	if tail = strings.TrimLeft(tail, "*_ \t"); tail != "" && !closed && !endsListLabel(tail) {
+		return "", false
+	}
+	if m[2] >= 0 {
+		return SeverityBlocking, true
+	}
+	return SeverityNote, true
+}
+
+// endsListLabel reports whether s opens with what ends a list label's word.
+func endsListLabel(s string) bool {
+	return strings.ContainsRune("(,:", rune(s[0])) || strings.HasPrefix(s, "\u2014") || strings.HasPrefix(s, "\u2013") || dashThenSpace(s)
+}
 
 // labelWordRe is a severity word at the start of a string, with the marks
 // before it in group 1 and the word in group 2.
@@ -99,11 +127,14 @@ func ReadFindings(text, worktree string, role Role) []ReadFinding {
 	seen := map[string]bool{}
 	place := SeverityUnknown
 	EachSectionLine(RelativeTo(text, worktree), FindingsHeading, func(ln string) {
-		if m := listLabelRe.FindStringSubmatch(ln); m != nil {
-			place = SeverityNote
-			if m[1] != "" {
-				place = SeverityBlocking
-			}
+		if p, ok := listLabel(ln); ok {
+			place = p
+			return
+		}
+		// A heading no label names ends the list before it: the findings
+		// under it are read by their own words, never by the last list's.
+		if HeadingDepth(ln) > 0 {
+			place = SeverityUnknown
 			return
 		}
 		file, line, rest, ok := LeadBullet(ln)
@@ -188,10 +219,11 @@ func endsLabel(s string) bool {
 	return s != "" && (s[0] == ')' || s[0] == ':' || strings.HasPrefix(s, "\u2014") || strings.HasPrefix(s, "\u2013") || dashThenSpace(s))
 }
 
-// dashThenSpace reports whether s opens with a hyphen that stands alone: one
-// followed by white space or nothing, never the hyphen inside a word.
+// dashThenSpace reports whether s opens with a hyphen, or two, that stand
+// alone: followed by white space or nothing, never the hyphen inside a word.
 func dashThenSpace(s string) bool {
-	return strings.HasPrefix(s, "-") && (len(s) == 1 || s[1] == ' ' || s[1] == '\t')
+	d := strings.TrimPrefix(strings.TrimPrefix(s, "-"), "-")
+	return len(s)-len(d) > 0 && len(s)-len(d) <= 2 && (d == "" || d[0] == ' ' || d[0] == '\t')
 }
 
 // RelativeTo is text with every spelling of the lane's worktree before a `/`

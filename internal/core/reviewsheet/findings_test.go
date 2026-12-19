@@ -56,6 +56,10 @@ func TestSeverityIsReadFromEachBriefsOwnShape(t *testing.T) {
 		{"tag beats label", "- a/b.go:12 [minor] (major) x", SeverityMinor, false},
 		{"nothing is defaulted", "- a/b.go:12 — plain statement", SeverityUnknown, false},
 		{"a different word is no label", "- a/b.go:12 (urgent) x", SeverityUnknown, false},
+		{"label opening the text, ascii double dash", "- a/b.go:12 — major -- x", SeverityMajor, false},
+		{"parenthesised label, ascii double dash", "- a/b.go:12 (minor) -- x", SeverityMinor, false},
+		{"label then double dash at end", "- a/b.go:12 — major --", SeverityMajor, false},
+		{"double dash inside a word is statement", "- a/b.go:12 — major--version", SeverityUnknown, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -115,6 +119,60 @@ func TestAFindingIsReadByItsPlaceInAFixFirstOrNotesList(t *testing.T) {
 	got := ReadFindings(ret(body), "/wt", RoleRuthless)
 	if len(got) != 2 || got[0].Severity != SeverityUnknown || got[1].Severity != SeverityNote {
 		t.Fatalf("place read as %+v", got)
+	}
+}
+
+// TestALabelLineWithTrailingTextIsStillALabel: the labels as returns write
+// them, with text after the word, and an unrecognised heading never leaves the
+// previous list's reading in force.
+func TestALabelLineWithTrailingTextIsStillALabel(t *testing.T) {
+	notes := []string{
+		"NOTES (the diff ships without them):",
+		"NOTES (true; the diff ships without them)",
+		"**Notes (true; the diff ships without them)**",
+		"NOTES, none blocking:",
+		"**NOTES** (non-blocking)",
+		"**NOTES** - none blocking",
+		"NOTES -- none blocking",
+		"NOTES \u2014 true, but the diff ships without them",
+		"#### NOTES (the diff ships without them)",
+		"**NOTES:** none blocking",
+	}
+	fixes := []string{
+		"**FIX FIRST** (must change before merge):",
+		"FIX FIRST, before merge:",
+		"FIX-FIRST: all blocking",
+		"**Fix first** \u2013 these block",
+		"#### FIX FIRST (blocking)",
+	}
+	for _, n := range notes {
+		body := "**FIX FIRST**\n\n- **a/b.go:1** — one\n\n" + n + "\n\n- **c/d.go:3** — three"
+		got := ReadFindings(ret(body), "/wt", RoleRuthless)
+		if len(got) != 2 || got[0].Severity != SeverityBlocking || got[1].Severity != SeverityNote {
+			t.Errorf("%q after FIX FIRST read %+v, want blocking then note", n, got)
+		}
+		if f := read1(t, n+"\n\n- c/d.go:3 — x", RoleRuthless); f.Severity != SeverityNote {
+			t.Errorf("%q alone read %s, want note", n, f.Severity)
+		}
+	}
+	for _, fx := range fixes {
+		body := "**NOTES**\n\n- **a/b.go:1** — one\n\n" + fx + "\n\n- **c/d.go:3** — three"
+		got := ReadFindings(ret(body), "/wt", RoleRuthless)
+		if len(got) != 2 || got[0].Severity != SeverityNote || got[1].Severity != SeverityBlocking {
+			t.Errorf("%q after NOTES read %+v, want note then blocking", fx, got)
+		}
+	}
+	// A heading no label names ends the list before it: nothing is carried.
+	body := "**FIX FIRST**\n\n- a/b.go:1 — one\n\n#### Observations\n\n- c/d.go:3 — three"
+	got := ReadFindings(ret(body), "/wt", RoleRuthless)
+	if len(got) != 2 || got[0].Severity != SeverityBlocking || got[1].Severity != SeverityUnknown {
+		t.Fatalf("findings under an unrecognised heading read %+v, want blocking then unknown", got)
+	}
+	// A word that merely starts a bullet-less sentence is no label.
+	body = "**FIX FIRST**\n\n- a/b.go:1 — one\n\nNotebooks are fine.\n\n- c/d.go:3 — three"
+	got = ReadFindings(ret(body), "/wt", RoleRuthless)
+	if len(got) != 2 || got[1].Severity != SeverityBlocking {
+		t.Fatalf("prose starting with a longer word read %+v", got)
 	}
 }
 
