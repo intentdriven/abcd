@@ -81,7 +81,7 @@ func TestQuotedAndGlobSpellingsOfTheHomeFolderAreRead(t *testing.T) {
 			`echo '{}' > ~/.abcd.no''index/config.json`,
 			`rm ~/.abcd.noinde[x]/config.json`,
 			`tee ~/.abcd.no"index"/config.json < x.json`,
-			`echo '{}' > ~/.abcd.no\index/config.json`,
+			`echo '{}' > ` + homeBroken("backslash") + `/config.json`,
 		},
 	} {
 		for _, cmd := range cmds {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/spf13/cobra"
 )
 
@@ -173,7 +174,7 @@ func TestAPerTokenAccountHasNoDefaultLimit(t *testing.T) {
 
 func writeLimitMachineConfig(t *testing.T, body string) {
 	t.Helper()
-	p := filepath.Join(os.Getenv("HOME"), ".abcd.noindex", "config.json")
+	p := abcdhome.Path(os.Getenv("HOME"), "config.json")
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}

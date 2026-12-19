@@ -2,6 +2,20 @@ package guard
 
 import "testing"
 
+// homeBroken is the home folder's display name with its last letter split by a
+// backslash, put in a bracket glob, or put in a brace expansion with nothing
+// beside it: spellings the shell reads as the folder itself.
+func homeBroken(kind string) string {
+	n := len(homeDir) - 1
+	switch kind {
+	case "backslash":
+		return homeDir[:n] + `\` + homeDir[n:]
+	case "glob":
+		return homeDir[:n] + "[" + homeDir[n:] + "]"
+	}
+	return homeDir[:n] + "{" + homeDir[n:] + ",}"
+}
+
 // A write whose target the line does not place (a glob, a variable, a loop's
 // name, a command's output) into the spend ledger's folder is refused as the
 // placed ones are; a copy out of the ledger and a variable the line does not
@@ -18,7 +32,7 @@ func TestAnUnplacedWriteIntoTheSpendLedgerIsRefused(t *testing.T) {
 		`tee ` + h + `/spend/*.jsonl < /dev/null`,
 		`D=` + h + `/spend; : > "$D/gem.jsonl"`,
 		`for f in ` + h + `/spend/*; do : > "$f"; done`,
-		`: > ~/.abcd.noinde[x]/spend/gem.jsonl`,
+		`: > ` + homeBroken("glob") + `/spend/gem.jsonl`,
 		`ls ` + h + `/spend/*.jsonl | while read -r f; do : > "$f"; done`,
 		`d=$(dirname ` + h + `/spend/gem.jsonl); : > "$d/gem.jsonl"`,
 		`find ` + h + `/spend -name '*.jsonl' -exec truncate -s 0 {} +`,
@@ -55,7 +69,7 @@ func TestANameBuiltFromPartsIsReadForTheLedgerAndTheSettingsFile(t *testing.T) {
 		for _, cmd := range []string{
 			`a=.abcd.noin; : > ~/${a}dex/` + leaf,
 			`: > ~/$'\x2e'abcd.noindex/` + leaf,
-			`rm -f ~/.abcd.noinde{x,}/` + leaf,
+			`rm -f ` + homeBroken("brace") + `/` + leaf,
 		} {
 			d, err := reg.Check(cmd)
 			if err != nil || d.Verdict != VerdictBlock || d.EntryID != entry {
