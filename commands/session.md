@@ -249,7 +249,11 @@ repository to serve, and an address it cannot listen on.
 The relay bounds what it holds: 256 connections, 16 from one address (an IPv4
 address, an IPv6 /48, a tailnet address by itself, or, on loopback, every direct client together), past which a new one is refused with 503; 30 seconds
 for a connection to host, join or rejoin; 1,024 queued items and 8 MiB per
-connection, past which that connection is dropped; a member's updates to 60 a
+connection and 256 MiB across all connections, past which the connection
+holding the most is dropped; 15 sign-in checks GitHub refused and 60 in all per
+address in ten minutes (a token that is not shaped like a GitHub App token is
+refused before GitHub is asked, and counts against its own connection's 5
+alone); a member's updates to 60 a
 second in bursts of 200; an awareness message to 8 KiB, one connection's
 awareness to 32 KiB a second (bursts of 64 KiB), and a session's to 128 KiB a
 second; a guest's suggestions to 70 KiB each, 100 and 256 KiB per participant

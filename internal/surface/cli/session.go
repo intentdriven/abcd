@@ -401,13 +401,13 @@ func newSessionServeCommand(asJSON *bool) *cobra.Command {
 				own, ownFrom = strings.TrimSpace(os.Getenv(sessionOwnOriginEnv)), sessionOwnOriginEnv
 			}
 			ownNote := ""
-			if own == "" && !loopback {
+			if own == "" && (!loopback || behindProxy) {
 				// A relay beyond this computer names itself by its own address:
 				// the one it was given, else the one its host states.
 				stated := strings.TrimSpace(os.Getenv(sessionHostOriginEnv))
 				n, err := coresession.NormalizeRelayOrigin(stated)
 				if stated == "" || err != nil {
-					return &exitError{Code: 2, Msg: prefix + "a relay listening beyond this computer needs its own public address: give https://host[:port] with --own-origin, or set " +
+					return &exitError{Code: 2, Msg: prefix + "a relay listening beyond this computer, or behind a proxy, needs its own public address: give https://host[:port] with --own-origin, or set " +
 						sessionOwnOriginEnv + " (nothing started)"}
 				}
 				own, ownFrom = n, sessionHostOriginEnv
