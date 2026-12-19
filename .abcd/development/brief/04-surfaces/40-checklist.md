@@ -45,7 +45,8 @@ one block of text, open items first.
 The list is one JSON file per working copy, `.abcd/.work.local/checklist.json`,
 under the schema `abcd/checklist/v1`. Each item carries an id, a title of at
 most 200 characters, a state (working, waiting, done or dropped), what it waits
-on, when to look again, a promise, the references it is about, and an optional
+on, when to look again, a promise, the references it is about, on a dropped
+item the tip each branch it names had at the drop, and an optional
 credential named by kind, scope and expiry only (brief invariant 24,
 [adr-2610222026265719](../../decisions/adrs/2610222026265719-a-session-s-checklist-names-a-credential.md)).
 
@@ -159,6 +160,26 @@ holds, and, while the person is away and the forge is read, each own
 branch's open pull request, which an item may name in place of its branch.
 An item names work in its owner_refs, which the verbs write; a branch whose
 head was committed after the list's updated_at has moved.
+
+A dropped item retires the branches it names (iss-2612162309243963). A
+session that has recorded a branch as superseded cannot clear it from the
+owed work itself, since deleting a branch is the person's act, so the stop
+check reads the list as it reads the owed work: a branch of the session's own
+that an item in state `dropped` names as `branch:<name>`, whose tip is still
+the one the item recorded when it was dropped, and that no item in another
+state names, is neither owed nor counted as owned work. Setting an item to
+`dropped` records the tip of each branch it names in the item's
+`dropped_heads`, and leaving that state clears it, so a commit made on the
+branch after the drop makes it owed again, and a dropped item with no tip
+recorded retires nothing. The stop names each retired branch that still holds
+commits not pushed once, with how many (`vertex4-1210 (3 commits not on any
+remote)`), on every stop whether it blocks or allows and whether or not
+anything else is owed: in the reason it gives the agent, in the person's line
+on a stop it allows, and in the recorded stop when the cap lets one go; never
+as the next item. The list is read through its own reader, within the stop check's
+deadline and only while an own branch remains; a read the deadline ends
+retires nothing, and the behind check uses the same read rather than reading
+the list again.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already

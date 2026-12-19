@@ -672,10 +672,10 @@ exec cat "` + blocker + `"`)
 // stub never ran, since no signal was then sent.
 func (r *scanRepo) stubRmThatHangsUpItsParent() {
 	r.t.Helper()
-	// The system's rm by its own path, never the first rm on the test's PATH:
-	// a host may put a wrapper there that finds the next rm by walking PATH,
-	// and with this stub first on the script's PATH that walk reaches the stub
-	// again, which runs the wrapper again, without end.
+	// The rm the script's own PATH ends in, never the test process's: a host
+	// that puts an rm wrapper first on PATH (Claude Code's rm guard) hands
+	// LookPath the wrapper, which finds the first rm on the script's PATH, this
+	// stub, and runs it again, an exec loop that never ends.
 	rmPath := ""
 	for _, p := range []string{"/bin/rm", "/usr/bin/rm"} {
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
