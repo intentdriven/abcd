@@ -48,6 +48,7 @@ Follow-ups this spec owns: when the runner-run review verb of iss-235 lands, its
    - packages: internal/core/reviewsheet, .abcd/development/brief/05-internals, .abcd/development/brief/04-surfaces
    - tests: a round written twice is one round; each round, disposition set and event is a file of its own, so a loop write and a hand write at once both survive; a re-recording with a new cause moves the whole round, with none keeps it; a sheet carries no return text; a sheet past 180 days is pruned on the next write; the store sits under the account's abcd home keyed on the root commit and survives a worktree's removal; a new sheet opens after a landing, with a new loop run and on --new-sheet, and not on a rebase; the writer exports nothing that returns a stored sheet's content; a recorded return keeps only its digest; an unrecorded model reads unknown; pruning counts from the day a sheet was last written; the store is listed in both copies of the brief's inventory of abcd's home; a sheet whose last head the default branch reaches is closed and the next write opens a new one
    - needs: none
+   - landed: 4aa495c38a9f
 2. Severity read from each brief's own shape
    - packages: internal/core/reviewsheet, internal/core/implement/loop
    - the findings reader moves here: the location reading the loop's findings parser does today moves into reviewsheet, taking the worktree root as an argument, and the loop calls it, so the loop and the hand writer read a return's findings and locations alike
