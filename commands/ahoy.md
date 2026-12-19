@@ -2018,8 +2018,8 @@ repository's configuration that sets it is refused. The shipped default of 1 US
 dollar a week is the person's ruling for a Vertex account alone: for one, the
 no-answer row is that default and nothing is written for it. Every other metered
 account has no default: its no-answer row is "No limit yet", nothing is written,
-and the end screen says a route is refused on it until a limit is set. Until a route calls the ledger, every screen says the limit is kept and not yet enforced. The end
-screen says the limit in force, and the JSON carries `weekly_limit` (`usd`,
+and the end screen says a route will be refused on it until a limit is set. No launch is refused on a limit yet: every screen says the limit is kept and not yet enforced. The end
+screen says the limit kept (not enforced), and the JSON carries `weekly_limit` (`usd`,
 `default`, or `refused_until_set` with no `usd` for an account with none). The
 week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
 run at a terminal on a block already connected, asks the same question again,

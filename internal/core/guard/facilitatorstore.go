@@ -70,10 +70,10 @@ func FacilitatorStoreRefusal() string {
 // repository's own .abcd/config.json), and a target whose own last component
 // is the name is judged by where it is (homeFileUse).
 func namesHomeFile(folded, leaf string) bool {
-	for _, w := range lineWords(lineText(folded)) {
+	for _, w := range nameWords(folded) {
 		c := strings.Split(w, "/")
 		for i := 0; i+1 < len(c); i++ {
-			if spellsHomeComponent(c[i]) && c[i+1] == leaf {
+			if spellsHomeComponent(c[i]) && (c[i+1] == leaf || globCanBe(c[i+1], leaf)) {
 				return true
 			}
 		}
@@ -94,7 +94,13 @@ func spellsHomeComponent(c string) bool {
 // its name, with a quote or a backslash split inside it,
 // or by a glob that matches it.
 func namesHomeFolder(folded string) bool {
-	return strings.Contains(lineText(folded), fsutil.FoldPath(abcdhome.Rel(), true)) || spellsHomeName(folded)
+	home := fsutil.FoldPath(abcdhome.Rel(), true)
+	for _, w := range nameWords(folded) {
+		if strings.Contains(w, home) || spellsHomeName(w) {
+			return true
+		}
+	}
+	return spellsHomeName(folded)
 }
 
 // facilitatorStoreSignal refuses a line that writes, moves or removes the
@@ -118,12 +124,9 @@ func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig pa
 	if rc == nil {
 		return payloadSignal{}, false
 	}
-	folded := fsutil.FoldPath(command, true)
+	folded := expandAssigned(fsutil.FoldPath(command, true))
 	homeNamed := namesHomeFolder(folded)
 	named := homeNamed && namesHomeFile(folded, leaf)
-	if !homeNamed && !strings.ContainsAny(command, "*?[") {
-		return payloadSignal{}, false
-	}
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
 			for _, u := range pathUses(rc, p.seg, st) {
@@ -150,7 +153,8 @@ func homeFileUse(u pathUse, leaf string, named, homeNamed bool) bool {
 		return ((u.rel && homeNamed) || (u.ok && isHomeFolder(u.path))) &&
 			shellGlobMatch(glob, leaf) || namesHomeFile(glob, leaf)
 	case u.ok:
-		return ((u.remove || u.bound) && isHomeFolder(u.path)) || homeFilePath(u.path, leaf)
+		return ((u.remove || u.bound) && isHomeFolder(u.path)) || homeFilePath(u.path, leaf) ||
+			isHomeFolder(filepath.Dir(u.path)) && globCanBe(fsutil.FoldPath(filepath.Base(u.path), true), leaf)
 	case u.rel:
 		return homeNamed && fsutil.FoldPath(filepath.Clean(u.written), true) == leaf
 	}

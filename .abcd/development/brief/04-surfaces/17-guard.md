@@ -400,7 +400,7 @@ are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
 host file tool that writes, moves or removes the registrations file
 `~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
 not. So is one that writes, moves or removes the spend ledger under
-`~/.abcd.noindex/spend/` (`spend-store-write`), since a launch is held to a weekly
+`~/.abcd.noindex/spend/` (`spend-store-write`), since a launch is to be held to a weekly
 limit by what it holds. Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a

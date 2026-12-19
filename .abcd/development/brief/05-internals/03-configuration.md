@@ -412,7 +412,8 @@ rather than skipped:
                                          //   00:00), a positive amount in US dollars; machine layer
                                          //   only, set by `abcd ahoy connect`. Default 1 for a
                                          //   Vertex block alone; any other metered block with none
-                                         //   is refused until one is set (adr-2611011231015519)
+                                         //   is to be refused until one is set (adr-2611011231015519);
+                                         //   kept now, and no launch is refused on it yet
         "pins": {                        // optional, OpenRouter's base URL only: one per listed model
           "typesafe/jev-1.13": {
             "order": ["deepinfra"],      // exactly one provider
