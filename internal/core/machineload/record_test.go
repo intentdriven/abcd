@@ -245,3 +245,39 @@ func TestThePeaksAreTheRunsAndEachCellsOwn(t *testing.T) {
 		t.Errorf("cells = %v", cells)
 	}
 }
+
+// TestAReadingNeverNamesATryThatHadNotStarted: a try that becomes visible to the
+// recorder after the reading was stamped carries a start later than the reading,
+// and the reading leaves it out; the next reading names it.
+func TestAReadingNeverNamesATryThatHadNotStarted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		began := time.Now()
+		k := &kept{}
+		early := Try{Task: "a", Cell: "x", Repeat: 1, StartedAt: began.Add(-time.Second)}
+		// The set of tries is read after the stamp, so a try that started in
+		// between is in it: here one that starts a microsecond after the first
+		// reading's instant.
+		late := Try{Task: "a", Cell: "y", Repeat: 1, StartedAt: began.Add(time.Microsecond)}
+		tries := func() []Try { return []Try{early, late} }
+		stop := Recorder{Gauges: map[Metric]Gauge{CPULoad: reads(3)}, Tries: tries, Keep: k.keep}.Start(t.Context())
+		time.Sleep(16 * time.Second)
+		if err := stop(); err != nil {
+			t.Fatal(err)
+		}
+		if len(k.all) != 2 {
+			t.Fatalf("%d readings, want 2", len(k.all))
+		}
+		for i, want := range []string{"x", "xy"} {
+			got := ""
+			for _, tr := range k.all[i].Tries {
+				got += tr.Cell
+				if tr.StartedAt.After(k.all[i].At) {
+					t.Errorf("the reading at %s names %+v, which had not started", k.all[i].At, tr)
+				}
+			}
+			if got != want {
+				t.Errorf("reading %d names %q, want %q", i, got, want)
+			}
+		}
+	})
+}
