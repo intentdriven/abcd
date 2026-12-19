@@ -6,6 +6,7 @@ kind: null
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2612100728152309]
+related_adrs: [adr-2611011231015519]
 severity: minor
 origin: researcher-authored
 production_mode: hand-written
@@ -28,7 +29,7 @@ We expect a review that receives a host reviewer's findings to catch more seeded
 ## Scope Conditions
 
 - Hosts whose reviewer runs headless and returns findings a program can read (Claude Code, Codex, OpenCode as of 2026-12-18); a host with none (Antigravity, Gemini CLI without its extension) runs abcd's reviewer alone, with the same gate.
-- The host review runs at a level counted against the session's plan; a billed tier (Claude Code's cloud review) is never a default.
+- The host review runs at a level counted against the session's plan; a billed tier (Claude Code's cloud review) is never a default, and runs only under a budget of the person's own (adr-2611011231015519).
 - The roles that gate nothing are those with no verdict contract (explore, plan); every verdict-bearing role keeps abcd's charter.
 - The build waits until the Vertex route works (dcn-2612181340221872), since it extends the same runner seam.
 
@@ -38,6 +39,7 @@ We expect a review that receives a host reviewer's findings to catch more seeded
 - **Given** a host with no reviewer, **when** the loop reviews a change, **then** abcd's reviewer runs alone and the verdict contract is byte-for-byte the same shape as on a host with one.
 - **Given** a host review that reports findings, **when** abcd's reviewer issues its verdict, **then** the landing gates read only that verdict, never the host's findings directly (adr-2612181424594452).
 - **Given** no personal setting, **when** a host review would start at a billed tier, **then** it does not start and the receipt says so.
+- **Given** the person's own setting names a billed tier, **when** a host review would start at it, **then** it starts only under a budget of the person's own, as adr-2611011231015519 requires of every route billed per use: its ceiling is reserved against what is left before it starts, a start whose ceiling does not fit is refused, and a start with no budget set is refused, naming the setting; the receipt says which.
 - **Given** the person's own layer names a host reviewer as a role's whole supplier, **when** that host has not passed the seeded-defect conformance set for the role, or its model cannot be recorded in the required class, **then** the setting is refused naming which.
 - **Given** a role with no verdict contract (explore, plan), **when** the host ships an agent for it, **then** the host's agent runs, and abcd's runs when the host has none.
 - **Given** the seeded-defect set, **when** it runs with and without the host pass on each host that ships a reviewer, **then** the result records defects found and false blocks for both, the evidence for the mechanism above.
