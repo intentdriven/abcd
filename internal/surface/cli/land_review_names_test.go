@@ -24,7 +24,7 @@ func TestLandReviewQuotesAFileNameThatHoldsAControlCharacter(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
 	for _, ln := range strings.Split(sentText(t, f), "\n") {
-		if strings.HasPrefix(ln, "=== END FILE b.txt") {
+		if strings.HasPrefix(ln, "=== END FILE b.txt") || strings.HasSuffix(ln, " END FILE b.txt ===") {
 			t.Fatalf("the name faked a section marker: %q", ln)
 		}
 	}
