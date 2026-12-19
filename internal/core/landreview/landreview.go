@@ -332,6 +332,27 @@ func assemble(root, base, head, tok string) (string, error) {
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
+	// Every path the change touches, deleted ones included (a deleted file's
+	// whole text travels in the diff), is judged by its name before anything
+	// is read for sending.
+	touched, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "-z", "--no-renames", base+".."+head)
+	if r, ok := err.(*Refusal); ok {
+		return "", r
+	}
+	if err != nil {
+		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	var secret []string
+	for _, path := range strings.Split(touched, "\x00") {
+		if path != "" && secretName(path) {
+			secret = append(secret, strconv.Quote(path))
+		}
+	}
+	if len(secret) > 0 {
+		return "", refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
+			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand",
+			termsafe.Sanitize(strings.Join(secret, ", ")))
+	}
 	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
 	if r, ok := err.(*Refusal); ok {
 		return "", r
@@ -368,6 +389,21 @@ func assemble(root, base, head, tok string) (string, error) {
 		return "", over()
 	}
 	return b.String(), nil
+}
+
+// secretNames are the base-name patterns of files that hold secrets, matched
+// in lower case: a review that sent one would send its text to a provider.
+var secretNames = []string{".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_ed25519", "*.p12", "*.pfx", "credentials*.json"}
+
+// secretName reports whether path's base name is one of secretNames.
+func secretName(path string) bool {
+	base := strings.ToLower(filepath.Base(filepath.FromSlash(path)))
+	for _, pat := range secretNames {
+		if ok, _ := filepath.Match(pat, base); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // markName is a path as a section marker shows it: as it is, or quoted when it
