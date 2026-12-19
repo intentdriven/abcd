@@ -176,10 +176,17 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	text := returnText(res, answer)
 	verdict, err := checkReturn(text, head)
 	if err != nil {
-		return res, refuse(1, "the answer from %s is not a usable return: %s; nothing was written", termsafe.Sanitize(target.String()), termsafe.Sanitize(err.Error()))
+		kept, kerr := write(root, branch, res, text, o.Out, true)
+		why := termsafe.Sanitize(err.Error())
+		if kerr != nil {
+			return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
+				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
+		}
+		return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return until you fix it and name it",
+			termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kept)))
 	}
 	res.Verdict = verdict
-	path, err := write(root, branch, res, text, o.Out)
+	path, err := write(root, branch, res, text, o.Out, false)
 	if err != nil {
 		return res, refuse(1, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -269,7 +276,9 @@ func instructions(head, tok string) string {
 		"The head commit under review is " + head + ".\n\n" +
 		"Your answer must end with a section whose heading line is exactly `### Verdict`. The next line is exactly " +
 		"`**SHIP** " + head + "` when no finding is critical or major, or `**FIX FIRST** " + head + "` otherwise. " +
-		"Write the heading once only, and write nothing after the verdict line.\n"
+		"Write the heading once only, and write nothing after the verdict line. Before that last section, write no " +
+		"heading or emphasised label that ends in SHIP or FIX FIRST, and do not repeat a line that opens with " +
+		"Reviewed head.\n"
 }
 
 // assemble builds the review input: commit messages, the full diff and the
@@ -468,11 +477,17 @@ func checkReturn(text, head string) (string, error) {
 var unsafeSegment = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // write puts the return at out, or under the main checkout's local tier.
-func write(root, branch string, res Result, text, out string) (string, error) {
+//
+// With unusable set it writes an answer that is no return, beside where the
+// return would stand and named <name>.unusable.md, never replacing a file.
+func write(root, branch string, res Result, text, out string, unusable bool) (string, error) {
 	if out != "" {
 		abs, err := filepath.Abs(out)
 		if err != nil {
 			return "", err
+		}
+		if unusable {
+			abs = strings.TrimSuffix(abs, ".md") + ".unusable.md"
 		}
 		if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 			return "", fmt.Errorf("the return's directory cannot be made: %w", err)
@@ -500,9 +515,13 @@ func write(root, branch string, res Result, text, out string) (string, error) {
 	// head lands beside it, so a prior return is kept on disk.
 	stem := "return-" + res.Provider + "-" + res.Head[:12]
 	for n := 1; n <= 99; n++ {
-		name := stem + ".md"
+		ext := ".md"
+		if unusable {
+			ext = ".unusable.md"
+		}
+		name := stem + ext
 		if n > 1 {
-			name = fmt.Sprintf("%s-%d.md", stem, n)
+			name = fmt.Sprintf("%s-%d%s", stem, n, ext)
 		}
 		rel := dir + "/" + name
 		err := createNewIn(r, rel, text)

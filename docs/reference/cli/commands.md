@@ -6440,7 +6440,7 @@ with uncommitted changes, a branch with no commits beyond the default, an unknow
 repository-declared provider, a model the block does not list, a key not stored, an --out
 that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
 (binary, not UTF-8, over 200 KB), a provider failure after the send, an answer that is not
-a usable return, and a return that cannot be written.
+a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
 A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
 
 **Flags:**

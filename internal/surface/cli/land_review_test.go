@@ -97,8 +97,11 @@ func headOf(t *testing.T, dir string) string {
 
 func noReturns(t *testing.T, dir string) {
 	t.Helper()
-	if m, _ := filepath.Glob(filepath.Join(dir, ".abcd", ".work.local", "reviews", "*", "*")); len(m) > 0 {
-		t.Fatalf("a return was written: %v", m)
+	m, _ := filepath.Glob(filepath.Join(dir, ".abcd", ".work.local", "reviews", "*", "*"))
+	for _, p := range m {
+		if !strings.HasSuffix(p, ".unusable.md") {
+			t.Fatalf("a return was written: %v", m)
+		}
 	}
 }
 
@@ -173,7 +176,7 @@ func TestLandReviewRefusesAnAnswerThatDoesNotJudgeTheHead(t *testing.T) {
 	for name, a := range answers {
 		cur = a
 		code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
-		if code != 1 || !strings.Contains(stderr, "not a usable return") || !strings.Contains(stderr, "nothing was written") {
+		if code != 1 || !strings.Contains(stderr, "not a usable return") || !strings.Contains(stderr, "no return was written") {
 			t.Errorf("%s: exit %d, stderr %q", name, code, stderr)
 		}
 		noReturns(t, dir)
