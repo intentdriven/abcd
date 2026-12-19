@@ -218,17 +218,32 @@ func (s *Store) WriteRound(in RoundInput) (Written, error) {
 	// wrote from the run state; only a disposition a hand recording declares
 	// goes on, as a set of dispositions.
 	held := map[string]string{} // this write's reviewer id -> the held reviewer's id
+	isHeld := make([]bool, len(revs))
 	for i, v := range revs {
 		if round != nil {
 			if j := round.holds(v.Digest); j >= 0 {
-				held[v.ID] = round.Reviewers[j].ID
+				held[v.ID], isHeld[i] = round.Reviewers[j].ID, true
 				revs[i].ID = round.Reviewers[j].ID
+			}
+		}
+	}
+	if round != nil {
+		for i, v := range revs {
+			if !isHeld[i] {
+				// a new return takes no id a round reviewer already has, unless neither carries a digest
+				if j := slices.IndexFunc(round.Reviewers, func(o Reviewer) bool { return o.ID == v.ID }); j >= 0 &&
+					(v.Digest != "" || round.Reviewers[j].Digest != "") {
+					return fail(fmt.Errorf("reviewsheet: the round already holds another return named %q", v.ID))
+				}
+			}
+			if j := slices.IndexFunc(revs[:i], func(o Reviewer) bool { return o.ID == v.ID }); j >= 0 {
+				return fail(fmt.Errorf("reviewsheet: two returns of one round both end up named %q", v.ID))
 			}
 		}
 	}
 	for _, f := range finds {
 		if heldID, ok := held[f.Reviewer]; ok {
-			if f.Disposition != "" {
+			if f.Disposition != "" && f.Location != LocationUnknown {
 				rec.Entries = append(rec.Entries, dispEntry{Reviewer: heldID, Location: f.Location,
 					Disposition: f.Disposition, Status: f.DispositionStatus})
 			}
@@ -326,6 +341,12 @@ func (s *Store) SetDispositions(in DispositionInput) (Written, error) {
 		default:
 			return Written{}, fmt.Errorf("reviewsheet: the disposition %q is not one a finding has", e.Disposition)
 		}
+		if e.Reviewer != "" && !tokenRe.MatchString(e.Reviewer) {
+			return Written{}, errors.New("reviewsheet: a disposition names a reviewer by its id only")
+		}
+		if e.Location != "" && (e.Location == LocationUnknown || normLocation(e.Location) != e.Location) {
+			return Written{}, errors.New("reviewsheet: a disposition is keyed on a file, a line or a criterion, never an unknown location")
+		}
 		var st Status
 		if e.Status == StatusDeclared {
 			st = StatusDeclared
@@ -345,14 +366,13 @@ func (s *Store) SetDispositions(in DispositionInput) (Written, error) {
 	if err != nil {
 		return Written{}, err
 	}
-	r := st.roundByLabel(in.Round)
-	if r == nil {
+	if st.roundByLabel(in.Round) == nil {
 		return Written{}, ErrNoRound
 	}
 	if err := putJSON(root, id+"/"+fileName(kindDisp, at, t.Route), rec); err != nil {
 		return Written{}, err
 	}
-	return Written{Sheet: id, Round: in.Round, Head: r.Head, Cause: r.Cause, Notice: notice}, nil
+	return Written{Sheet: id, Round: in.Round, Notice: notice}, nil
 }
 
 // WriteEvent records an event of an open sheet.

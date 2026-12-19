@@ -220,7 +220,8 @@ const (
 	EventTierMove = "tier-move"
 	// EventBuilder records the lane's builder with its status.
 	EventBuilder = "builder"
-	// EventLanded records that the lane landed, which closes the sheet.
+	// EventLanded records that the lane landed. It is data only: it closes
+	// nothing, and no step of the writer reads it.
 	EventLanded = "landed"
 )
 

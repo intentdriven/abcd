@@ -142,12 +142,10 @@ func (s *Store) prune(root *os.Root, now time.Time) {
 	}
 }
 
-// closed says whether a sheet has ended: its branch landed, or the default
-// branch reaches the head it last reviewed.
+// closed says whether a sheet has ended: the default branch, as last fetched,
+// reaches the head it last reviewed. A landed event never closes one; the split
+// at a squash or rebase merge is the reader's.
 func (s *Store) closed(st *sheetState) bool {
-	if st.Landed {
-		return true
-	}
 	return st.LastHead != "" && s.Reached != nil && s.Reached(st.LastHead)
 }
 

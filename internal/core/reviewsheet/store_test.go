@@ -435,7 +435,7 @@ func TestANewLoopRunOpensANewSheetAndALoopWriteOnTheSameRunDoesNot(t *testing.T)
 	}
 }
 
-func TestALandedEventClosesTheSheet(t *testing.T) {
+func TestALandedEventNeverClosesTheSheet(t *testing.T) {
 	f := newFixture(t)
 	w1, err := f.s.WriteRound(loop(1, head1, CauseFirst, rev("a", "ruthless", "m", "pass", dig1)))
 	if err != nil {
@@ -446,9 +446,98 @@ func TestALandedEventClosesTheSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.tick()
-	w2, err := f.s.WriteRound(hand(head2, CauseFirst, rev("a", "ruthless", "m", "pass", dig2)))
-	if err != nil || !w2.Opened || w2.Sheet == w1.Sheet {
-		t.Fatalf("a write after the landing joined the closed sheet: %+v, %v", w2, err)
+	w2, err := f.s.WriteRound(loop(2, head2, CauseCIFix, rev("a", "ruthless", "m", "pass", dig2)))
+	if err != nil || w2.Opened || w2.Sheet != w1.Sheet {
+		t.Fatalf("a landed event split the sheet; only the default branch reaching the head closes one: %+v, %v", w2, err)
+	}
+}
+
+func TestSetDispositionsReturnsOnlyWhatItWrote(t *testing.T) {
+	f := newFixture(t)
+	in := loop(1, head1, CauseFix, rev("a", "ruthless", "m", "fail", dig1))
+	in.Findings = []Finding{{Reviewer: "a", Location: "a.go:1", Severity: SeverityMajor}}
+	if _, err := f.s.WriteRound(in); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	w, err := f.s.SetDispositions(DispositionInput{Target: in.Target, Round: "1",
+		Entries: []DispositionEntry{{Location: "a.go:1", Disposition: DispFixed, Status: StatusDeclared}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.Head != "" || w.Cause != "" || w.Returns != nil {
+		t.Errorf("SetDispositions handed back stored content: %+v", w)
+	}
+}
+
+func TestAReviewerIdIsUniqueInARoundAcrossRecordings(t *testing.T) {
+	f := newFixture(t)
+	in := hand(head1, CauseFirst, rev("r1", "ruthless", "m", "fail", dig1))
+	in.Findings = []Finding{{Reviewer: "r1", Location: "a.go:1", Severity: SeverityMajor}}
+	if _, err := f.s.WriteRound(in); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	n := len(f.files(f.sheets()[0]))
+	other := hand(head1, "", rev("r1", "ruthless", "m", "fail", dig2))
+	other.Findings = []Finding{{Reviewer: "r1", Location: "b.go:2", Severity: SeverityMinor}}
+	if _, err := f.s.WriteRound(other); err == nil {
+		t.Fatal("a second return reusing a held reviewer id was accepted")
+	}
+	if got := len(f.files(f.sheets()[0])); got != n {
+		t.Errorf("the refused recording wrote a file: %d -> %d", n, got)
+	}
+	// a held return recorded under another id, beside a new return taking the held id
+	two := hand(head1, "", rev("x", "ruthless", "m", "fail", dig1), rev("r1", "security", "m", "pass", dig3))
+	if _, err := f.s.WriteRound(two); err == nil {
+		t.Fatal("a remapped held id collided with a new return and was accepted")
+	}
+	if got := len(f.files(f.sheets()[0])); got != n {
+		t.Errorf("the refused recording wrote a file: %d -> %d", n, got)
+	}
+}
+
+func TestDispositionSetsHoldNoReviewerText(t *testing.T) {
+	f := newFixture(t)
+	in := hand(head1, CauseFirst, rev("a", "ruthless", "m", "fail", dig1))
+	in.Findings = []Finding{{Reviewer: "a", Location: "a.go:1", Severity: SeverityMajor}}
+	if _, err := f.s.WriteRound(in); err != nil {
+		t.Fatal(err)
+	}
+	n := len(f.files(f.sheets()[0]))
+	for name, e := range map[string]DispositionEntry{
+		"prose location":  {Location: "the loop forgets to close the file, token sk-abc", Disposition: DispFixed},
+		"prose reviewer":  {Reviewer: "some words of the return", Ordinal: 1, Disposition: DispFixed},
+		"unknown keyed":   {Location: LocationUnknown, Disposition: DispFixed},
+		"bare word place": {Location: "words", Disposition: DispFixed},
+	} {
+		f.tick()
+		if _, err := f.s.SetDispositions(DispositionInput{Target: in.Target, Round: "h1", Entries: []DispositionEntry{e}}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if got := len(f.files(f.sheets()[0])); got != n {
+		t.Errorf("a refused set wrote a file: %d -> %d", n, got)
+	}
+}
+
+func TestADeclaredDispositionOnAnUnknownLocationIsNotKept(t *testing.T) {
+	f := newFixture(t)
+	loopIn := loop(1, head1, CauseFirst, rev("a", "ruthless", "m", "fail", dig1))
+	loopIn.Findings = []Finding{{Reviewer: "a", Location: "weird one", Severity: SeverityMajor}, {Reviewer: "a", Location: "weird two", Severity: SeverityMajor}}
+	if _, err := f.s.WriteRound(loopIn); err != nil {
+		t.Fatal(err)
+	}
+	f.tick()
+	re := hand(head1, "", rev("x", "ruthless", "m", "fail", dig1))
+	re.Findings = []Finding{{Reviewer: "x", Location: "weird one", Severity: SeverityMajor, Disposition: DispFiled, DispositionStatus: StatusDeclared}}
+	if _, err := f.s.WriteRound(re); err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range f.fold(f.sheets()[0]).Rounds[0].Findings {
+		if fd.Disposition != DispUnknown {
+			t.Errorf("a finding at an unknown location took a declared disposition: %+v", fd)
+		}
 	}
 }
 
@@ -605,6 +694,32 @@ func TestTheWriterExportsNothingThatReturnsAStoredSheet(t *testing.T) {
 						t.Errorf("%s returns %s, which may hold a stored sheet", fd.Name.Name, name)
 					}
 				}
+			}
+		}
+	}
+	// what a writer call hands back is what it wrote: SetDispositions' answer
+	// names no head and no cause, which only the stored round holds.
+	for _, pkg := range pkgs {
+		for _, file := range pkg.Files {
+			for _, d := range file.Decls {
+				fd, ok := d.(*ast.FuncDecl)
+				if !ok || fd.Name.Name != "SetDispositions" {
+					continue
+				}
+				ast.Inspect(fd.Body, func(n ast.Node) bool {
+					cl, ok := n.(*ast.CompositeLit)
+					if !ok || typeName(cl.Type) != "Written" {
+						return true
+					}
+					for _, el := range cl.Elts {
+						if kv, ok := el.(*ast.KeyValueExpr); ok {
+							if k := typeName(kv.Key); k == "Head" || k == "Cause" || k == "Returns" {
+								t.Errorf("SetDispositions fills Written.%s from a stored round", k)
+							}
+						}
+					}
+					return true
+				})
 			}
 		}
 	}

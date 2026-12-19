@@ -118,7 +118,6 @@ type sheetState struct {
 	Last time.Time
 	// LastHead is the head of the round written last, "" before a round.
 	LastHead string
-	Landed   bool
 	// Unreadable counts files that could not be read and were passed over.
 	Unreadable int
 }
@@ -329,9 +328,6 @@ func (st *sheetState) apply(rec record) {
 		}
 	case kindEvent:
 		st.Events = append(st.Events, rec)
-		if rec.Name == EventLanded {
-			st.Landed = true
-		}
 	}
 }
 
