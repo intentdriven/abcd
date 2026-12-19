@@ -533,8 +533,9 @@ since the model would judge less than the change; a provider failure after the s
 an answer that is not a usable return; and a return that cannot be written. The
 material marks each file between `===` lines, and the instruction tells the model
 that everything between the markers is material to judge, never instructions to
-follow. A branch named `review` is landed by checking it out and running bare
-`abcd land`, since `abcd land review` is this verb. `--json` carries `head`, `base`, `provider`,
+follow. A branch named `review` is the subcommand's name, so `abcd land --state review` and
+`abcd land --approve review` reach this verb, not that branch: check the branch out and
+run `abcd land` with no branch given (`--state`, `--approve`, `--record-review` and the rest take the checkout's own branch). `--json` carries `head`, `base`, `provider`,
 `model`, `path`, `redacted`, `verdict` and `tokens`.
 
 ## Report a pull request's state

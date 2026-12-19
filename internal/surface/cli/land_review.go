@@ -55,7 +55,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
 			"(binary, not UTF-8, over 200 KB), a provider failure after the send, an answer that is not\n" +
 			"a usable return, and a return that cannot be written.\n" +
-			"A branch named review is landed by checking it out and running bare abcd land.",
+			"A branch named review is the subcommand's name: check it out and run abcd land with no branch given.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()

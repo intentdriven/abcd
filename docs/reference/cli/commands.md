@@ -6193,6 +6193,10 @@ Land a branch whose work is committed: the checkout's current branch, or the one
 named, from the worktree that has it checked out. Each step can be resumed by
 running abcd land again.
 
+A branch named review is the subcommand's name, so:
+  land --state review and land --approve review reach abcd land review, not the branch;
+  check the branch out and run land with no branch given.
+
 land runs the branch's own `make preflight` with your environment and
 credentials, so run it only on a branch whose content you trust.
 
@@ -6437,7 +6441,7 @@ repository-declared provider, a model the block does not list, a key not stored,
 that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
 (binary, not UTF-8, over 200 KB), a provider failure after the send, an answer that is not
 a usable return, and a return that cannot be written.
-A branch named review is landed by checking it out and running bare abcd land.
+A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
 
 **Flags:**
 
