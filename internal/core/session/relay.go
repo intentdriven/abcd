@@ -116,12 +116,20 @@ type Peer interface {
 // GitHub; the relay does not count it against the asking address's refusals.
 var ErrVerifyUnavailable = errors.New("GitHub could not be asked")
 
+// ErrVerifyRefusedLocally marks a token the verifier refused without asking
+// GitHub (it is not shaped like a token at all); it counts against its
+// connection's own checks and not against its address's, which bound the calls
+// GitHub is asked to answer.
+var ErrVerifyRefusedLocally = errors.New("not a token")
+
 // Verifier asks GitHub who a token belongs to and whether that login may push
 // to repo. The token is not kept by the relay after the call returns.
 //
-// An error that wraps ErrVerifyUnavailable says GitHub could not be asked (a
-// transport error, a timeout, a 5xx or a rate limit); any other error says
-// GitHub answered and did not accept the token.
+// An error that wraps ErrVerifyUnavailable says GitHub could not be asked: a
+// transport error, a timeout, a 5xx, a 403 or 429 (a rate limit), any other
+// status that is not a 200 or a 401, or an answer that could not be read. One
+// that wraps ErrVerifyRefusedLocally says the token was refused before GitHub
+// was asked. Any other error says GitHub answered and did not accept the token.
 type Verifier interface {
 	Verify(ctx context.Context, token, repo string) (login string, push bool, err error)
 }
@@ -252,8 +260,9 @@ type Limits struct {
 	// session's own, held anyway.
 	MaxQueuedBytes int
 	// MaxTotalQueuedBytes caps the bytes waiting on every connection's send
-	// queue together; past it the transport drops the connection with the
-	// most waiting, never the one whose frame is being sent.
+	// queue together; past it the transport drops the connection holding the
+	// most, which can be the receiver of the frame that went past it. The
+	// sender holds nothing for its own frame.
 	MaxTotalQueuedBytes int
 }
 
@@ -1115,6 +1124,7 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 	c.verifies++
 	r.verifying.note(c.addr, now)
 	r.verifyCalls.note(c.addr, now)
+	asked := now
 	r.mu.Unlock()
 
 	login, push, err := r.verifier.Verify(ctx, token, repo)
@@ -1127,11 +1137,15 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 	case err == nil && login != "":
 		// An accepted sign-in is not charged to the address, even if the
 		// connection has since gone.
-		r.verifying.undo(c.addr)
-	case errors.Is(err, ErrVerifyUnavailable) && !c.left:
+		r.verifying.undo(c.addr, asked)
+	case errors.Is(err, ErrVerifyRefusedLocally):
+		// GitHub was never asked: the address is charged nothing.
+		r.verifying.undo(c.addr, asked)
+		r.verifyCalls.undo(c.addr, asked)
+	case errors.Is(err, ErrVerifyUnavailable) && !c.left && ctx.Err() == nil:
 		// GitHub was not asked in earnest: nothing is charged, unless the
 		// connection went away mid-check.
-		r.verifying.undo(c.addr)
+		r.verifying.undo(c.addr, asked)
 	}
 	if c.left {
 		return

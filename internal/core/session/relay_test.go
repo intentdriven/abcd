@@ -123,14 +123,39 @@ type fakeVerifier struct {
 	// is what that verify then answers (nil is the login "ada").
 	gate    chan struct{}
 	slowErr error
+	// holdA and holdB hold a verify of tok-hold-a (accepted as ada) and of
+	// tok-hold-b (refused) until closed.
+	holdA, holdB chan struct{}
 }
 
-func (v *fakeVerifier) Verify(_ context.Context, token, repo string) (string, bool, error) {
+func (v *fakeVerifier) Verify(ctx context.Context, token, repo string) (string, bool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.calls++
 	if token == "tok-down" {
 		return "", false, fmt.Errorf("%w: server error", ErrVerifyUnavailable)
+	}
+	if strings.HasPrefix(token, "junk-") {
+		return "", false, fmt.Errorf("%w: %w", errors.New("not accepted"), ErrVerifyRefusedLocally)
+	}
+	if token == "tok-ctx" {
+		v.mu.Unlock()
+		<-ctx.Done()
+		v.mu.Lock()
+		return "", false, fmt.Errorf("%w: cancelled", ErrVerifyUnavailable)
+	}
+	if token == "tok-hold-a" || token == "tok-hold-b" {
+		hold := v.holdA
+		if token == "tok-hold-b" {
+			hold = v.holdB
+		}
+		v.mu.Unlock()
+		<-hold
+		v.mu.Lock()
+		if token == "tok-hold-b" {
+			return "", false, errors.New("bad credentials")
+		}
+		return "ada", true, nil
 	}
 	if token == "tok-slow" && v.gate != nil {
 		gate := v.gate
@@ -589,6 +614,100 @@ func TestAVerifyEndingAfterItsConnectionLeft(t *testing.T) {
 				t.Fatalf("next sign-in refused = %v, want %v (%v)", refused, tc.charged, q.texts(t))
 			}
 		})
+	}
+}
+
+// TestACheckEndedByItsContextIsStillCharged: a check whose context ends
+// without its connection leaving, answered as unreachable, stays charged.
+func TestACheckEndedByItsContextIsStillCharged(t *testing.T) {
+	h := newHarness(t, func(l *Limits) { l.MaxVerifiesPerAddr = 1 })
+	p := &fakePeer{}
+	c := h.connect(t, p, "198.51.100.43")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		data, _ := json.Marshal(msg{"type": "verify", "token": "tok-ctx", "repo": "acme/brief"})
+		c.Receive(ctx, Frame{Data: data})
+	}()
+	waitForCalls(t, h, 1)
+	cancel()
+	<-done
+	q := &fakePeer{}
+	c2 := h.connect(t, q, "198.51.100.43")
+	send(t, c2, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if e := q.last(t, "error"); e == nil || e["code"] != "too-many-verifies" {
+		t.Fatalf("next sign-in: %v, want too-many-verifies", q.texts(t))
+	}
+}
+
+func waitForCalls(t *testing.T, h *harness, n int) {
+	t.Helper()
+	for i := 0; ; i++ {
+		h.ver.mu.Lock()
+		got := h.ver.calls
+		h.ver.mu.Unlock()
+		if got >= n {
+			return
+		}
+		if i > 2000 {
+			t.Fatal("the check never started")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestTokensRefusedLocallyAreNotChargedToTheAddress: tokens refused without
+// asking GitHub count against their own connection's checks and not against
+// the address's, so junk does not shut a shared address out of signing in.
+func TestTokensRefusedLocallyAreNotChargedToTheAddress(t *testing.T) {
+	h := newHarness(t, nil)
+	for i := 0; i < 4; i++ {
+		p := &fakePeer{}
+		c := h.connect(t, p, "198.51.100.44")
+		for j := 0; j < 5; j++ {
+			send(t, c, msg{"type": "verify", "token": "junk-" + strconv.Itoa(j), "repo": "acme/brief"})
+		}
+	}
+	p := &fakePeer{}
+	c := h.connect(t, p, "198.51.100.44")
+	send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if p.last(t, "verified") == nil {
+		t.Fatalf("a real sign-in after 20 junk tokens: %v", p.texts(t))
+	}
+}
+
+// TestACheckTakesBackItsOwnChargeAndNoOther: two checks overlap and the older
+// is accepted while the newer is refused; what the address stays charged is
+// the newer's event, which outlives the older's.
+func TestACheckTakesBackItsOwnChargeAndNoOther(t *testing.T) {
+	h := newHarness(t, func(l *Limits) { l.MaxVerifiesPerAddr = 2 })
+	h.ver.holdA, h.ver.holdB = make(chan struct{}), make(chan struct{})
+	start := func(token string, n int) chan struct{} {
+		done := make(chan struct{})
+		c := h.connect(t, &fakePeer{}, "198.51.100.45")
+		go func() {
+			defer close(done)
+			send(t, c, msg{"type": "verify", "token": token, "repo": "acme/brief"})
+		}()
+		waitForCalls(t, h, n)
+		return done
+	}
+	doneA := start("tok-hold-a", 1)
+	h.clock.advance(6 * time.Minute)
+	doneB := start("tok-hold-b", 2)
+	close(h.ver.holdA)
+	<-doneA
+	close(h.ver.holdB)
+	<-doneB
+	// The older event is past its window; the newer one is not.
+	h.clock.advance(5 * time.Minute)
+	send(t, h.connect(t, &fakePeer{}, "198.51.100.45"), msg{"type": "verify", "token": "tok-bad", "repo": "acme/brief"})
+	p := &fakePeer{}
+	c := h.connect(t, p, "198.51.100.45")
+	send(t, c, msg{"type": "verify", "token": "tok-ada", "repo": "acme/brief"})
+	if e := p.last(t, "error"); e == nil || e["code"] != "too-many-verifies" {
+		t.Fatalf("the refused check's charge was lost: %v", p.texts(t))
 	}
 }
 

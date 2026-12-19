@@ -1110,6 +1110,26 @@ type GitHub struct {
 // token or what GitHub said.
 var errVerify = errors.New("GitHub did not accept the token")
 
+// errRefusedLocally is errVerify for a token refused before GitHub is asked;
+// it also says core.ErrVerifyRefusedLocally.
+var errRefusedLocally = fmt.Errorf("%w: %w", errVerify, core.ErrVerifyRefusedLocally)
+
+// tokenShaped reports whether token can be a GitHub App user token: the
+// prefix, then letters, digits and underscores, within 255 bytes. Anything
+// else never reaches a request.
+func tokenShaped(token string) bool {
+	if !strings.HasPrefix(token, userTokenPrefix) || len(token) > 255 {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		c := token[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
 // errVerifyUnavailable is errVerify for an answer GitHub never gave: it also
 // says core.ErrVerifyUnavailable, so the relay does not count it as a refusal.
 var errVerifyUnavailable = fmt.Errorf("%w: %w", errVerify, core.ErrVerifyUnavailable)
@@ -1131,8 +1151,8 @@ func (g GitHub) Verify(ctx context.Context, token, repo string) (string, bool, e
 	if !core.ValidRepo(repo) {
 		return "", false, errors.New("not an owner/name repository")
 	}
-	if !strings.HasPrefix(token, userTokenPrefix) || len(token) > 255 {
-		return "", false, errVerify
+	if !tokenShaped(token) {
+		return "", false, errRefusedLocally
 	}
 	var user struct {
 		Login string `json:"login"`

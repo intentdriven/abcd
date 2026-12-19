@@ -73,9 +73,9 @@ func TestVerifyTakesOnlyAGitHubAppUserToken(t *testing.T) {
 	t.Cleanup(ghSrv.Close)
 	srv := newFixture(t, nil)
 	v := GitHub{API: ghSrv.URL, Client: ghSrv.Client()}
-	for _, token := range []string{"ghp_personal", "github_pat_11AAAA", "gho_oauthapp", "ghs_installation", "ada"} {
-		if _, _, err := v.Verify(context.Background(), token, "acme/brief"); err == nil {
-			t.Errorf("%s was accepted", token)
+	for _, token := range []string{"ghp_personal", "github_pat_11AAAA", "gho_oauthapp", "ghs_installation", "ada", "ghu_ada\r\nX: y", "ghu_a da", "ghu_ada\x00", "ghu_adé"} {
+		if _, _, err := v.Verify(context.Background(), token, "acme/brief"); !errors.Is(err, core.ErrVerifyRefusedLocally) {
+			t.Errorf("%q: err = %v, want a refusal before GitHub is asked", token, err)
 		}
 	}
 	gh.mu.Lock()

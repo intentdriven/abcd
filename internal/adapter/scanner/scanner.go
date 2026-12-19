@@ -561,8 +561,9 @@ func (s *Scanner) mergeConfig(cfg Config) error {
 			// regex is meaningless (iss-203's contract, closed here).
 			return errUnreadable("pattern " + name + " has no regex")
 		}
-		// A repository's own regex is measured before it is compiled, since
-		// compiling costs memory and time in proportion to its program.
+		// A repository's own regex is measured by compiling it to a program,
+		// after the byte cap bounds what is parsed, and before the real
+		// compile: compiling costs memory and time in proportion to its program.
 		if len(compiled) >= maxCustomPatterns {
 			return errUnreadable("patterns: more than " + strconv.Itoa(maxCustomPatterns) + " custom patterns")
 		}
