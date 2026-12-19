@@ -372,12 +372,30 @@ func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 var (
 	projectPath   = regexp.MustCompile(`projects/[^/\s"'<>),;\]]+`)
 	projectNumber = regexp.MustCompile(`(?i)(project_number["']?\s*[:=]\s*["']?)[0-9]+`)
-	projectWord   = regexp.MustCompile(`(?i)\b(project(?:\s+number)?(?:\s*[:=]\s*|\s+)#?\\?["']?)[0-9]{5,}`)
-	projectName   = regexp.MustCompile(`(?i)\b(project\s+\\?["']?)[a-z][a-z0-9]*[-0-9][a-z0-9-]*`)
-	projectParam  = regexp.MustCompile(`(?i)([?&]project=)[^&\s"']+`)
-	projectID     = regexp.MustCompile(`(?i)(project_id["']?\s*[:=]\s*\\?["']?)[^\s"',;)&\\]+`)
-	basePath      = regexp.MustCompile(`/projects/([^/]+)`)
+	// projectWord is the word project, a short run of punctuation (a quote, a
+	// backtick, a bracket, = or :), then the value: an id or a number, whatever
+	// letters it is made of, unless it is one of the plain words in projectPlain.
+	projectWord = regexp.MustCompile(`(?i)\b(project(?:\s+(?:number|id))?[\s:=#"'` + "`" + `(\[\\]{1,6})([a-z0-9][a-z0-9_.-]*)`)
+	// projectEncoded is a project said percent-encoded: projects%2F<id>, project%3D<id>.
+	projectEncoded = regexp.MustCompile(`(?i)(projects?(?:%2F|%3D))[a-z0-9_.~-]+`)
+	// projectKeyed is a JSON member Google keys to the project, quoted or not.
+	projectKeyed = regexp.MustCompile(`(?i)("(?:containerInfo|project|projectNumber|projectId|project_number|project_id)"\s*:\s*\\?"?)[^"\\,}\]\s]+`)
+	projectParam = regexp.MustCompile(`(?i)([?&]project=)[^&\s"']+`)
+	projectID    = regexp.MustCompile(`(?i)(project_id["']?\s*[:=]\s*\\?["']?)[^\s"',;)&\\]+`)
+	basePath     = regexp.MustCompile(`/projects/([^/]+)`)
 )
+
+// projectPlain is the plain words that follow "project" in an ordinary
+// sentence, which are left as they are.
+var projectPlain = map[string]bool{}
+
+func init() {
+	for _, w := range strings.Fields(`is was are were has have had does did not no and or in on at to for from by with of the a an
+		that which you your this must may can could would should will id number ids name names settings setting configuration
+		quota location locations api apis enabled disabled billing permission permissions access owner`) {
+		projectPlain[w] = true
+	}
+}
 
 // withoutProject is text with the project it names withheld: every
 // projects/<segment>, every project_number:<digits>, a project number said in
@@ -385,8 +403,15 @@ var (
 func withoutProject(text, basePathOf string) string {
 	text = projectPath.ReplaceAllString(text, "projects/<redacted>")
 	text = projectNumber.ReplaceAllString(text, "${1}<redacted>")
-	text = projectWord.ReplaceAllString(text, "${1}<redacted>")
-	text = projectName.ReplaceAllString(text, "${1}<redacted>")
+	text = projectWord.ReplaceAllStringFunc(text, func(m string) string {
+		sub := projectWord.FindStringSubmatch(m)
+		if projectPlain[strings.ToLower(sub[2])] {
+			return m
+		}
+		return sub[1] + "<redacted>"
+	})
+	text = projectEncoded.ReplaceAllString(text, "${1}<redacted>")
+	text = projectKeyed.ReplaceAllString(text, "${1}<redacted>")
 	text = projectParam.ReplaceAllString(text, "${1}<redacted>")
 	text = projectID.ReplaceAllString(text, "${1}<redacted>")
 	if m := basePath.FindStringSubmatch(basePathOf); m != nil && len(m[1]) >= 3 {

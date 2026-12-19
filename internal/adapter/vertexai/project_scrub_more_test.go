@@ -41,13 +41,19 @@ func TestAProjectSaidInQuotesOrWordsIsWithheld(t *testing.T) {
 		"the caller has no access to project other-id-77",
 		"Project 'other-id-77' not found",
 		"see projects/other-id-77/locations/global",
+		"Project `424242424242` is not allowed to use Publisher Model x",
+		"denied for project (424242424242)",
+		"denied (project=other-id-77)",
+		"project acmereviews is not enabled",
+		"see %3Fproject%3Dother-id-77 and projects%2F424242424242",
+		"Project [other-id-77] not found",
 	} {
 		f := newFake(t, serveStatus(404, `{"error":{"code":404,"message":"`+msg+`"}}`))
 		_, err := call(t, f.base(), ask("gemini-2.5-flash"), nil)
 		if err == nil {
 			t.Fatalf("%q: no error", msg)
 		}
-		for _, leak := range []string{"424242424242", "other-id-77"} {
+		for _, leak := range []string{"424242424242", "other-id-77", "acmereviews"} {
 			if strings.Contains(err.Error(), leak) {
 				t.Errorf("%q: the error names %q: %v", msg, leak, err)
 			}
