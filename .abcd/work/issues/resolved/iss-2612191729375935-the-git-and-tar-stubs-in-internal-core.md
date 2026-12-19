@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/lint/preflightscans_test.go"
 remedy: "Resolve each stub's real tool through one helper that accepts only a compiled binary after symlinks."
-resolution: "A realTool helper follows symlinks, accepts only Mach-O or ELF, falls back to /usr/bin and /bin, and skips otherwise; both stubs use it, with a test that a PATH-walking wrapper is refused."
+resolution: "A realTool helper checks that a candidate resolves to a regular Mach-O or ELF file, returns it under the name it was found by, refuses a path holding a quote, falls back to /usr/bin and /bin, and fails under CI or skips elsewhere when nothing qualifies; the git, tar and rm stubs use it, rm from the system directories only, with a test that a PATH-walking wrapper script is refused."
 impact: internal
 ---
 

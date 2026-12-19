@@ -203,8 +203,8 @@ func (r *scanRepo) runHome(mode, home string) (int, string) {
 	return 0, string(out)
 }
 
-// realTool is the path of a compiled executable for name, safe for a stub to
-// exec. A stub sits first on the script's PATH, so what it execs must never
+// realTool is the path of a compiled executable for name, never a script, for
+// a stub to exec. A stub sits first on the script's PATH, so what it execs must never
 // search PATH again: a host may put a wrapper script (an rm, git or tar guard)
 // first on the test's PATH that finds the next tool by walking PATH, and that
 // walk would reach the stub, which would run the wrapper again, without end.
