@@ -75,7 +75,7 @@ func refuseOneReviewer(returns []ReviewReturn) error {
 	seen := map[string]string{}
 	for _, r := range returns {
 		for _, who := range reviewersOf(r.Text) {
-			if first, ok := seen[who]; ok && first != r.Name {
+			if first, ok := seen[who]; ok {
 				return fmt.Errorf("the returns %s and %s name the same model (%s), so they are one reviewer twice, not a pair, whichever blocks served them; ask another model or reviewer",
 					clip(first), clip(r.Name), clip(who))
 			}
