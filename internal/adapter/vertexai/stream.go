@@ -213,8 +213,8 @@ func (c *Client) admit(a *assembled, asked string, contract func([]byte) error) 
 	// own text, recorded, and the model quoted in a denylist refusal, so they
 	// are scrubbed, bounded and cleaned of hidden runes. Vertex names no
 	// upstream provider, so Provider stays empty: not reported.
-	res := modelapi.Result{ModelAsked: asked, ModelReported: modelapi.CleanModel(c.scrubber.Scrub(a.model)),
-		FinishReason: modelapi.CleanModel(c.scrubber.Scrub(a.finish)), GenerationID: modelapi.CleanModel(c.scrubber.Scrub(a.id)),
+	res := modelapi.Result{ModelAsked: asked, ModelReported: modelapi.CleanModel(c.errs.Scrub(a.model)),
+		FinishReason: modelapi.CleanModel(c.errs.Scrub(a.finish)), GenerationID: modelapi.CleanModel(c.errs.Scrub(a.id)),
 		Usage: a.usage}
 	res.Content = []byte(c.scrubber.Answer(modelapi.Unfence(text)))
 	if contract != nil {
