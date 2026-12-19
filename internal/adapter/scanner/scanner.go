@@ -445,6 +445,30 @@ func UnmatchableSetting(err error) string {
 	return ""
 }
 
+// The limits on a repository's own patterns: how many it may add, how long
+// each regex is, how many instructions each compiles to, and how many
+// instructions they compile to together.
+const (
+	maxCustomPatterns     = 64
+	maxCustomRegexBytes   = 4096
+	maxCustomRegexProgram = 4096
+	maxCustomTotalProgram = 32768
+)
+
+// regexProgramSize is the instruction count expr compiles to, and false when it
+// does not parse (the caller's own compile reports that).
+func regexProgramSize(expr string) (int, bool) {
+	re, err := syntax.Parse(expr, syntax.Perl)
+	if err != nil {
+		return 0, false
+	}
+	prog, err := syntax.Compile(re.Simplify())
+	if err != nil {
+		return 0, false
+	}
+	return len(prog.Inst), true
+}
+
 // mergeConfig layers a per-repo override onto the built-in defaults, enforcing
 // the severity floor on both bundled patterns and identity kinds.
 func (s *Scanner) mergeConfig(cfg Config) error {
@@ -518,6 +542,7 @@ func (s *Scanner) mergeConfig(cfg Config) error {
 	// regexes up front also makes the merge all-or-nothing, so a later invalid
 	// regex can no longer leave an earlier override half-applied on s.patterns.
 	compiled := map[string]*regexp.Regexp{}
+	totalProgram := 0
 	for _, name := range names {
 		if _, bundled := floors[name]; bundled {
 			continue
@@ -536,9 +561,26 @@ func (s *Scanner) mergeConfig(cfg Config) error {
 			// regex is meaningless (iss-203's contract, closed here).
 			return errUnreadable("pattern " + name + " has no regex")
 		}
+		// A repository's own regex is measured before it is compiled, since
+		// compiling costs memory and time in proportion to its program.
+		if len(compiled) >= maxCustomPatterns {
+			return errUnreadable("patterns: more than " + strconv.Itoa(maxCustomPatterns) + " custom patterns")
+		}
+		if len(def.Regex) > maxCustomRegexBytes {
+			return errUnreadable("pattern " + name + " has a regex longer than " + strconv.Itoa(maxCustomRegexBytes) + " bytes")
+		}
 		expr := def.Regex
 		if def.CaseInsensitive {
 			expr = "(?i)" + expr
+		}
+		if n, ok := regexProgramSize(expr); ok {
+			if n > maxCustomRegexProgram {
+				return errUnreadable("pattern " + name + " has a regex that compiles to more than " + strconv.Itoa(maxCustomRegexProgram) + " instructions")
+			}
+			totalProgram += n
+			if totalProgram > maxCustomTotalProgram {
+				return errUnreadable("patterns: the custom regexes compile to more than " + strconv.Itoa(maxCustomTotalProgram) + " instructions together")
+			}
 		}
 		re, err := regexp.Compile(expr)
 		if err != nil {
