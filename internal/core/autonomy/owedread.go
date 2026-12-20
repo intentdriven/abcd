@@ -84,6 +84,11 @@ type ReadOptions struct {
 	// when a run's recorded driver is a process with no session (a drive's
 	// hold, holders.go) or, while away, a whole run's marker is found.
 	ProcTable func(ctx context.Context) (machineload.Snapshot, error)
+	// ProcArgs reads the arguments of the processes whose pids it is given,
+	// for the slots a whole run holds above one slot (livework.go); nil means
+	// machineload.ReadArgs. It is read at most once a check, and only when
+	// the account's allowance is above one.
+	ProcArgs func([]int) (map[int][]string, error)
 	// PreflightSlots reads how many whole preflight runs this account's load
 	// gate admits at once, for an owed branch waiting on a full gate
 	// (livework.go); nil means the person's own count
@@ -178,6 +183,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 	}
 	r.procTable = o.ProcTable
+	r.procArgs = o.ProcArgs
 	r.slotsRead = o.PreflightSlots
 	r.mergeHold = o.MergeHold
 	if r.liveRead == nil {
@@ -411,6 +417,10 @@ type owedReader struct {
 	// procTable reads the process table for the live work (livework.go) and
 	// for a drive's hold on its lanes (holders.go), once a check (readProcs).
 	procTable func(ctx context.Context) (machineload.Snapshot, error)
+	procArgs  func([]int) (map[int][]string, error)
+	argsRead  bool // the gate's arguments were read this check (gateArgs)
+	args      map[int][]string
+	argsOK    bool
 	procsRead bool
 	procSnap  machineload.Snapshot
 	procTab   sessionname.Table

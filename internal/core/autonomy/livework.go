@@ -3,6 +3,7 @@ package autonomy
 import (
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -44,7 +45,12 @@ import (
 // next step is its preflight (no receipt names its head) while the counted
 // whole runs fill the allowance the load gate admits at once (the person's
 // load.preflights, one by default). The session cannot start that preflight
-// until a running one ends, so the branch is waiting on the gate.
+// until a running one ends, so the branch is waiting on the gate. Above one
+// slot the runs are counted as the gate counts its slots: a unit of work is
+// counted once however many markers sit beneath it, and a unit parked at its
+// race gate holds none (machineload.Ahead.TakingSlots), so the processes'
+// arguments are read, once a check and under its ctx; arguments that cannot be
+// read count nothing and are a note. With one slot they are not read.
 //
 // The counted runs come from any checkout of any repository of this account:
 // markers live under abcd's home, with no repository filter. So one such run,
@@ -174,6 +180,19 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 	if len(runs) < slots {
 		return
 	}
+	if slots > 1 {
+		// The gate does not count a unit parked at its race gate, and counts
+		// a unit once however many markers sit beneath it.
+		held, ok := r.gateHolders(runs, slots)
+		if !ok {
+			r.note("the processes' arguments were not read, so no owed branch is counted as waiting on a full gate")
+			return
+		}
+		if len(held) < slots {
+			return
+		}
+		runs = held
+	}
 	since := runs[0].since
 	for _, run := range runs {
 		if run.since.Before(since) {
@@ -189,6 +208,85 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 	for _, i := range waiting {
 		r.items[i].Live = &LiveWork{What: what, Since: since}
 	}
+}
+
+// gateHolders are the counted runs that hold a slot as the load gate counts
+// slots above one: each unit of work running past the gate
+// (machineload.QueueAhead(...).TakingSlots(slots).Busy, so a unit parked at its
+// race gate is none) once, by the earliest started of the runs whose marker is
+// that unit or beneath it. ok is false when the table or the processes'
+// arguments could not be read, under the check's ctx.
+func (r *owedReader) gateHolders(runs []liveRun, slots int) ([]liveRun, bool) {
+	snap, _, err := r.readProcs()
+	if err != nil {
+		return nil, false
+	}
+	args, ok := r.gateArgs(snap)
+	if !ok {
+		return nil, false
+	}
+	return holdersOf(runs, snap, args, slots), true
+}
+
+// holdersOf is gateHolders over what was read.
+func holdersOf(runs []liveRun, snap machineload.Snapshot, args map[int][]string, slots int) []liveRun {
+	busy := machineload.QueueAhead(snap, machineload.Self{}, args).TakingSlots(slots).Busy
+	byUnit := map[int]liveRun{}
+	for _, run := range runs {
+		for _, unit := range busy {
+			if run.pid == unit || machineload.Descends(snap.Procs, run.pid, unit) {
+				if cur, held := byUnit[unit]; !held || run.since.Before(cur.since) {
+					byUnit[unit] = run
+				}
+				break
+			}
+		}
+	}
+	out := make([]liveRun, 0, len(byUnit))
+	for _, run := range byUnit {
+		out = append(out, run)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].since.Equal(out[j].since) {
+			return out[i].since.Before(out[j].since)
+		}
+		return out[i].pid < out[j].pid
+	})
+	return out
+}
+
+// gateArgs is the arguments of the processes the gate's queue reads, read once
+// a check and under the check's ctx: a ctx already ended starts no process
+// read, and one that ends during it abandons the answer (the read itself keeps
+// its own cap). ok is false when they could not be read.
+func (r *owedReader) gateArgs(snap machineload.Snapshot) (map[int][]string, bool) {
+	if r.argsRead {
+		return r.args, r.argsOK
+	}
+	r.argsRead = true
+	if r.cutShort(r.ctx.Err() != nil) || r.ctx.Err() != nil {
+		return nil, false
+	}
+	read := r.procArgs
+	if read == nil {
+		read = machineload.ReadArgs
+	}
+	type answer struct {
+		args map[int][]string
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		a, err := read(machineload.GateCandidates(snap, machineload.Self{}))
+		done <- answer{a, err}
+	}()
+	select {
+	case a := <-done:
+		r.args, r.argsOK = a.args, a.err == nil
+	case <-r.ctx.Done():
+		r.cutShort(true)
+	}
+	return r.args, r.argsOK
 }
 
 // runName is how a counted run is named for the gate it fills: the branch
