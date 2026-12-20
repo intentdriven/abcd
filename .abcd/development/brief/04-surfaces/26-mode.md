@@ -333,6 +333,8 @@ Flags: none.
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--act` | string |
 
 <!-- surface-appendix:end -->

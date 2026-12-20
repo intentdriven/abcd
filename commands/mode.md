@@ -319,8 +319,18 @@ While it holds, an act only the person may approve is queued for their
 return instead of asked, and you carry on with other work:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" mode queue "<step>" --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" mode queue "<step>" --act <class> --json
 ```
+
+`--act` names the one class of act reserved to the person that the step is:
+`embargo-approve`, `publish`, `outward`, `delete`, `own-settings`, `secret`,
+`money`, `ruleset`, `browser`, `dependency`, `release-signoff` or
+`decision-review`. While `facilitator.mode` is auto (as the default branch holds
+it) the flag is required: a step with none is refused (exit 2, nothing
+written), because a technical or product question is settled with
+`abcd decide`, not queued. An unknown class is refused in any mode, naming the
+set; outside auto the flag is optional. The class is kept with the step and
+shown in the listing and in `--json` (`acts`, one per step).
 
 To read what is queued without ending the mode, run it bare:
 
