@@ -304,8 +304,14 @@ func openPreflightFix(c Context, lane *Lane) (Outcome, error) {
 	}
 	lane.Syncs = append(append([]Sync{}, lane.Syncs...), s)
 	ld.PreflightFailed, ld.CheckWaitSince = nil, nil
-	return Outcome{Goto: StageValidate, Note: fmt.Sprintf("the preflight failed at the landing head %s (its output at %s), so fix round %d of at most %d opens on %s: a fresh implementer fixes it on top of the records commit from %s, and a round of its own judges the fix",
-		shortSHA(lane.HeadSHA), termsafe.Sanitize(f.Log), n, MaxPreflightFixes, lane.ID, s.Brief)}, nil
+	note := fmt.Sprintf("the preflight failed at the landing head %s (its output at %s), so fix round %d of at most %d opens on %s: a fresh implementer fixes it on top of the records commit from %s, and a round of its own judges the fix",
+		shortSHA(lane.HeadSHA), termsafe.Sanitize(f.Log), n, MaxPreflightFixes, lane.ID, s.Brief)
+	// The failure is the lane's sheet's too: the head it failed on and its log's
+	// path (sheet.go); a sheet that cannot be written stops nothing.
+	if line := sheetPreflightFailed(c, *lane, s); line != "" {
+		note += "; " + line
+	}
+	return Outcome{Goto: StageValidate, Note: note}, nil
 }
 
 // writePreflightBrief renders the brief of the fresh implementer a preflight's

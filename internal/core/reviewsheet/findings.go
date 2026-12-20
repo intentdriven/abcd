@@ -144,7 +144,10 @@ func ReadFindings(text, worktree string, role Role) []ReadFinding {
 		// A line that reads as a finding is one, before any label reading.
 		file, line, rest, ok := LeadBullet(ln)
 		if !ok {
-			if p, isLabel := listLabel(ln); isLabel && (brk || HeadingDepth(ln) > 0) {
+			// A label written as a line stands at column 0: an indented "Note:"
+			// paragraph, or a nested "* Note:" item, is no label. A heading-form
+			// label may be indented as any heading may.
+			if p, isLabel := listLabel(ln); isLabel && (HeadingDepth(ln) > 0 || brk && ln[0] != ' ' && ln[0] != '\t') {
 				place, labelDepth = p, HeadingDepth(ln)
 				return
 			}
@@ -360,7 +363,10 @@ func HeadingDepth(ln string) int {
 }
 
 // EachSectionLine calls fn with each line of text under a heading that
-// heading matches, down to the next heading at the same depth or above. A line
+// heading matches, down to the next heading at the same depth or above. A
+// heading indented one to three columns, as inside a list item, does not end
+// the section: it is a line of it, as the fix-round cap reads one
+// (iss-2612191313450933), so the count and the cap hold one section. A line
 // inside a fenced code block or an HTML comment, as mdrecord reads both under
 // its ListNested rule (a fence nested in a list item included, and each
 // delimiter line, as mdrecord.BulletBlocks skips them), is neither a heading
@@ -381,7 +387,7 @@ func EachSectionLine(text string, heading *regexp.Regexp, fn func(string)) {
 			if depth == 0 || d < depth {
 				depth = d
 			}
-		case d > 0 && d <= depth:
+		case d > 0 && d <= depth && ln[0] != ' ' && ln[0] != '\t':
 			depth = 0
 		case depth > 0:
 			fn(ln)

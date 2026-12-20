@@ -173,16 +173,7 @@ func validLocation(p string) bool { return reviewsheet.ValidLocation(p) }
 // sheet's name for the loop's role: the loop's security reviewer is the
 // sheet's security role, and a role the sheet has no name for reads as other.
 func readFindings(text, worktree, role string) []reviewsheet.ReadFinding {
-	sheetRole := reviewsheet.RoleOther
-	switch role {
-	case RoleRuthless:
-		sheetRole = reviewsheet.RoleRuthless
-	case RoleSecurity:
-		sheetRole = reviewsheet.RoleSecurity
-	case RoleAuditor:
-		sheetRole = reviewsheet.RoleAuditor
-	}
-	return reviewsheet.ReadFindings(text, worktree, sheetRole)
+	return reviewsheet.ReadFindings(text, worktree, sheetRole(role))
 }
 
 // recordFindings records on v the located findings its return cites: the

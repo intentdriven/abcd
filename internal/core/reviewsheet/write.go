@@ -172,8 +172,8 @@ func (s *Store) WriteRound(in RoundInput) (Written, error) {
 		return Written{}, err
 	}
 	defer root.Close()
-	s.prune(root, at)
-	id, st, opened, notice, err := s.pick(root, t, true, at)
+	stale := s.stale(root, at)
+	id, st, opened, notice, err := s.pick(root, t, true, at, stale)
 	if err != nil {
 		return Written{}, err
 	}
@@ -256,6 +256,7 @@ func (s *Store) WriteRound(in RoundInput) (Written, error) {
 	if err := putJSON(root, id+"/"+fileName(kindRound, at, t.Route), rec); err != nil {
 		return fail(err)
 	}
+	s.prune(root, stale)
 	w := Written{Sheet: id, Opened: opened, Round: rec.Round, Head: in.Head, Cause: cause(round, in.Cause), Notice: notice}
 	for _, v := range revs {
 		w.Returns = append(w.Returns, Returned{Reviewer: v.ID, Role: v.Role, Verdict: v.Verdict, Digest: v.Digest})
@@ -306,6 +307,11 @@ func normFindings(in []Finding, revs []Reviewer) ([]Finding, error) {
 		f.Ordinal = count[f.Reviewer]
 		f.Location = normLocation(f.Location)
 		f.Severity = normSeverity(f.Severity)
+		if f.Location == LocationUnknown {
+			// A finding at an unknown location takes no declared disposition:
+			// nothing could key it, so a later recording could never reach it.
+			f.Disposition, f.DispositionStatus = "", ""
+		}
 		switch f.Disposition {
 		case "", DispFixed, DispFiled, DispLeft, DispStruck, DispUnknown:
 		default:
@@ -356,13 +362,13 @@ func (s *Store) SetDispositions(in DispositionInput) (Written, error) {
 	}
 	at := s.stamp()
 	rec.At = at
-	root, err := s.openStore(true)
+	root, err := s.openStoreIfAny()
 	if err != nil {
 		return Written{}, err
 	}
 	defer root.Close()
-	s.prune(root, at)
-	id, st, _, notice, err := s.pick(root, t, false, at)
+	stale := s.stale(root, at)
+	id, st, _, notice, err := s.pick(root, t, false, at, stale)
 	if err != nil {
 		return Written{}, err
 	}
@@ -372,6 +378,7 @@ func (s *Store) SetDispositions(in DispositionInput) (Written, error) {
 	if err := putJSON(root, id+"/"+fileName(kindDisp, at, t.Route), rec); err != nil {
 		return Written{}, err
 	}
+	s.prune(root, stale)
 	return Written{Sheet: id, Round: in.Round, Notice: notice}, nil
 }
 
@@ -405,18 +412,19 @@ func (s *Store) WriteEvent(in EventInput) (Written, error) {
 		}
 		rec.Builder = &b
 	}
-	root, err := s.openStore(true)
+	root, err := s.openStoreIfAny()
 	if err != nil {
 		return Written{}, err
 	}
 	defer root.Close()
-	s.prune(root, at)
-	id, _, _, notice, err := s.pick(root, t, false, at)
+	stale := s.stale(root, at)
+	id, _, _, notice, err := s.pick(root, t, false, at, stale)
 	if err != nil {
 		return Written{}, err
 	}
 	if err := putJSON(root, id+"/"+fileName(kindEvent, at, t.Route), rec); err != nil {
 		return Written{}, err
 	}
+	s.prune(root, stale)
 	return Written{Sheet: id, Head: in.Head, Notice: notice}, nil
 }
