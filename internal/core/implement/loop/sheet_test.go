@@ -589,16 +589,22 @@ func TestTheLoopsReceiptWritesNoRoundAndAHandRoundTakesTheHSeries(t *testing.T) 
 }
 
 // TestTheReceiptTheLoopWritesIsTheOneThatWritesNoRound: the loop's landing
-// writes its review receipt through landing.WriteReviewReceipt and never
-// through landing.RecordReview, which a hand recording also writes its round
-// through.
+// writes its review receipt through landing.WriteReviewReceipt and calls none of
+// the landing package's round-recording entry points (RecordReviewDeclared,
+// RecordDeltaReviewDeclared, RecordRound), which a hand recording writes its
+// round through.
 func TestTheReceiptTheLoopWritesIsTheOneThatWritesNoRound(t *testing.T) {
 	raw, err := os.ReadFile("land.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	src := string(raw)
-	if strings.Contains(src, "landing.RecordReview(") || !strings.Contains(src, "landing.WriteReviewReceipt(") {
+	for _, name := range []string{"RecordReviewDeclared", "RecordDeltaReviewDeclared", "RecordRound"} {
+		if strings.Contains(src, "landing."+name+"(") {
+			t.Errorf("land.go calls landing.%s: the loop's receipt path writes no round", name)
+		}
+	}
+	if !strings.Contains(src, "landing.WriteReviewReceipt(") {
 		t.Fatal("the loop writes its own review receipt through landing.WriteReviewReceipt alone")
 	}
 }

@@ -3155,8 +3155,9 @@ func defaultTip(c Context, lane Lane, def string) (string, error) {
 
 // recordOwnReview writes the review receipt of a pair that read the pushed head,
 // where the mode at the default branch's tip is auto, so a lane whose reviewers passed
-// needs nobody to say so: in process, by RecordReview's rule, from the returns of the
-// lane's latest round. It says why when it does not; the merge gate then reads the
+// needs nobody to say so: in process, through landing.WriteReviewReceipt and no
+// round-recording call, from the returns of the lane's latest round. It says why
+// when it does not; the merge gate then reads the
 // receipts as it finds them, a person's among them.
 func recordOwnReview(c Context, lane Lane, roots layered.Roots, tip, tipName string) string {
 	if !landing.AutoAt(roots, c.RepoRoot, tip, tipName) {
