@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -343,14 +344,16 @@ func assemble(root, base, head, tok string) (string, error) {
 		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	var secret []string
+	fixtures := declaredFixtures(root, base)
 	for _, path := range strings.Split(touched, "\x00") {
-		if path != "" && secretName(path) {
+		if path != "" && secretName(path, fixtures) {
 			secret = append(secret, strconv.Quote(path))
 		}
 	}
 	if len(secret) > 0 {
 		return "", refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
-			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand",
+			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
+			"a test key passes under a testdata or fixtures folder, or where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
 			termsafe.Sanitize(strings.Join(secret, ", ")))
 	}
 	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
@@ -393,11 +396,57 @@ func assemble(root, base, head, tok string) (string, error) {
 
 // secretNames are the base-name patterns of files that hold secrets, matched
 // in lower case: a review that sent one would send its text to a provider.
-var secretNames = []string{".env", ".env.*", "*.pem", "*.key", "id_rsa", "id_ed25519", "*.p12", "*.pfx", "credentials*.json"}
+var secretNames = []string{
+	".env", ".env.*", "*.env", ".envrc",
+	"*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore",
+	"id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
+	".netrc", "_netrc", ".npmrc", ".pgpass",
+	"*.tfvars", "*.tfvars.json", "*.tfstate", "*.tfstate.*",
+	"credentials*.json", "service-account*.json",
+}
 
-// secretName reports whether path's base name is one of secretNames.
-func secretName(path string) bool {
+// fixtureFolders are the folder names a test fixture conventionally sits in. A
+// *.pem or *.key under one is a test key, not a holder of a secret.
+var fixtureFolders = map[string]bool{"testdata": true, "fixtures": true, "__fixtures__": true}
+
+// declaredFixtures is the list the repository's own configuration, as the
+// branch's base commit holds it, names under land_review.fixture_paths: exact
+// paths, or a folder written with a trailing slash. A list the branch itself
+// adds or edits is not read, so a change cannot clear its own files.
+func declaredFixtures(root, base string) []string {
+	raw, err := gitutil.RunCappedBytes(root, 256*1024, "cat-file", "blob", base+":.abcd/config.json")
+	if err != nil {
+		return nil
+	}
+	var cfg struct {
+		LandReview struct {
+			FixturePaths []string `json:"fixture_paths"`
+		} `json:"land_review"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return nil
+	}
+	return cfg.LandReview.FixturePaths
+}
+
+// secretName reports whether path's base name is one of secretNames, unless the
+// path is a declared fixture or a *.pem or *.key under a fixture folder.
+func secretName(path string, declared []string) bool {
+	slashed := strings.ReplaceAll(path, "\\", "/")
+	for _, d := range declared {
+		if d != "" && (slashed == d || (strings.HasSuffix(d, "/") && strings.HasPrefix(slashed, d))) {
+			return false
+		}
+	}
 	base := strings.ToLower(filepath.Base(filepath.FromSlash(path)))
+	if strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") {
+		dirs := strings.Split(strings.ToLower(slashed), "/")
+		for _, d := range dirs[:len(dirs)-1] {
+			if fixtureFolders[d] {
+				return false
+			}
+		}
+	}
 	// A committed template holds no secret: these four .env suffixes are sent.
 	for _, t := range []string{".example", ".sample", ".template", ".dist"} {
 		if base == ".env"+t {

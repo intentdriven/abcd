@@ -521,17 +521,25 @@ is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Reco
 keeps each return's file name, verdict and digest, so the file name is how a
 provider's review is told from another's; a pair whose two returns name the same
 model, whichever blocks served it, is refused, as one reviewer twice; a model is
-compared by its id with any `provider/` prefix and version suffix (`-001`, `@001`, a date, `-latest`)
+compared by its id with any `provider/` prefix and version suffix (`-001`, `@001`, a date, `-latest`, `-preview`, `-exp`, `-experimental`, `-beta`)
 dropped and in lower case, and the reported model is compared too. A return without abcd's
 header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
 anything is sent: the default branch, a detached HEAD, a tree with uncommitted
 changes, a branch with no commits beyond the default, an unknown provider, a model
 the block does not list, a key not stored, an `--out` that exists, and material over
 the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
-text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, as does a touched path
-(deleted ones too) whose base name is `.env`, `.env.*` (except `.env.example`, `.env.sample`, `.env.template` and `.env.dist`), `*.pem`, `*.key`, `id_rsa`, `id_ed25519`, `*.p12`, `*.pfx` or
-`credentials*.json`, since the scanner catches only vendor-shaped tokens and the diff would send its text,
-since the model would judge less than the change; a provider failure after the send;
+text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
+model would judge less than the change. A touched path (deleted ones too) is refused for a different
+reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
+`.env.sample`, `.env.template` and `.env.dist`), `*.env`, `.envrc`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`,
+`*.keystore`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa`, `.netrc`, `.npmrc`, `.pgpass`, `*.tfvars`, `*.tfstate`,
+`credentials*.json` or `service-account*.json`, and the scanner catches only vendor-shaped tokens while
+the diff would send the file's whole text to the provider. Nothing is sent. A test key has two ways past: a `*.pem`
+or `*.key` under a folder named `testdata`, `fixtures` or `__fixtures__` is sent, and so is a path the
+repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
+`land_review.fixture_paths` (exact paths, or a folder written with a trailing slash); a list the branch itself adds
+clears nothing, and no option of the verb does. Otherwise split the file out of the branch or review it by hand;
+a provider failure after the send;
 an answer that is not a usable return (kept beside the target as `<name>.unusable.md`, never counted as a return); and a return that cannot be written. The
 material marks each file between `===` lines, and the instruction tells the model
 that everything between the markers is material to judge, never instructions to

@@ -53,8 +53,10 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"with uncommitted changes, a branch with no commits beyond the default, an unknown or\n" +
 			"repository-declared provider, a model the block does not list, a key not stored, an --out\n" +
 			"that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
-			"(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, *.pem, *.key,\n" +
-			"id_rsa, id_ed25519, *.p12, *.pfx, credentials*.json; deleted ones too), a provider failure after the send, an answer that is not\n" +
+			"(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, *.env, .envrc, *.pem, *.key,\n" +
+			"id_rsa, id_ed25519, id_ecdsa, id_dsa, *.p12, *.pfx, *.jks, *.keystore, .netrc, .npmrc, .pgpass, *.tfvars, *.tfstate, credentials*.json,\n" +
+			"service-account*.json; deleted ones too; a *.pem or *.key under a testdata or fixtures folder, or a path the base commit's\n" +
+			".abcd/config.json lists under land_review.fixture_paths, is sent), a provider failure after the send, an answer that is not\n" +
 			"a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.\n" +
 			"A branch named review is the subcommand's name: check it out and run abcd land with no branch given.",
 		Args: cobra.ExactArgs(1),
