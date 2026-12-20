@@ -343,6 +343,17 @@ It counts and lists the steps queued in a record not yet ended, oldest first
 in the JSON), and writes nothing: it takes no lock, and the away mode holds as
 before. With no record, or one already ended, it counts none and exits 0.
 
+A step is never deleted, but one that has been settled since stops being owed.
+Mark it with `--settle <n> --by <dcn-id|iss-id|short reason>`: `n` is the number
+the bare listing gives an open step (open steps are numbered from 1), and the
+step keeps who settled it and when. Everything that reads the queue as owed (the
+listing and `--json`, the away line, `abcd mode back`, the stop check) counts
+open steps only; `--settled` lists the settled ones with their settler. A number
+with no open step (a settled step is no longer open) and a blank `--by` are
+refused, exit 2, with nothing written. Settle a step only when its act is done
+or no longer needed; a technical or product question is settled by deciding it
+with `abcd decide` and citing that decision here.
+
 A queue with no away record holding is refused (exit 2): ask the person
 instead, the product thinker or the technical facilitator, whichever the
 question is for. While the mode holds, `mode product-thinker` and `mode facilitator`

@@ -7486,10 +7486,22 @@ Without one it exits 2: a technical or product question is settled with
 --act is optional. The class is kept with the step and shown in the listing.
 Nothing is written on any refusal. No network request beyond the mode's read.
 
+A step is never deleted, but one the session or the person has since settled stops
+being owed: `abcd mode queue --settle <n> --by <dcn-id|iss-id|short reason>`
+marks the n-th open step (the listing numbers the open steps from 1) settled,
+keeping who settled it and when. The listing, --json, the away line, `abcd mode
+back` and the stop check count open steps only; `--settled` lists the settled
+ones with their settler. --settle exits 2, writing nothing, on a number with no
+open step (a settled step is no longer open, so it is refused too) and on a
+blank --by.
+
 **Flags:**
 
 ```
-      --act string   the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review); required while facilitator.mode is auto
+      --act string             the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review); required while facilitator.mode is auto
+      --by string              what settled the step: a decision or issue id, or a short reason
+      --settle int             mark the n-th open step (1-based, as the listing numbers them) settled, keeping it; needs --by
+      --settled[=true|false]   list the settled steps with their settler instead of the open ones
 ```
 
 **Example:**

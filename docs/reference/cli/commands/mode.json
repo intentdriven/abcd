@@ -73,6 +73,18 @@
         {
           "name": "act",
           "type": "string"
+        },
+        {
+          "name": "by",
+          "type": "string"
+        },
+        {
+          "name": "settle",
+          "type": "int"
+        },
+        {
+          "name": "settled",
+          "type": "bool"
         }
       ],
       "inputs": [],

@@ -336,5 +336,8 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--act` | string |
+| `--by` | string |
+| `--settle` | int |
+| `--settled` | bool |
 
 <!-- surface-appendix:end -->
