@@ -42,12 +42,16 @@ production_mode: hand-written
 - **Given** a person who answers the setup questions on what each class should mean, **when** abcd offers to put the answer in place, **then** it shows the command and every file it would change, for the person to run themselves, and an agent never writes the person's file (adr-2612100728170293 point 6). *(Proposed; unconfirmed.)*
 - **Given** a class mapped to a model on a route the person has not connected, **when** ahoy reports the map, **then** it names the class, the model and the missing connection, and the step that connects it. *(Proposed; unconfirmed.)*
 - **Given** a host session, **when** ahoy asks the setup questions, **then** each question follows the asking rules and the transparent-prompts invariant, one thing at a time, with what each option means and how to change it later. *(Proposed; unconfirmed.)*
+- **Given** any abcd release, **when** ahoy shows abcd's suggestion for a class, **then** the suggestion comes from the table that release bundles, one row per vendor, each class pinned to a fixed model id (never a vendor's floating alias such as a `-latest` name), with the date the row was last reviewed and the source it rests on, and the suggestion changes only when abcd itself is updated, never by a fetch between releases. *(Proposed from the public ideate verdict of 18 Dec; unconfirmed.)*
+- **Given** a person whose own file maps a class, **when** that class resolves anywhere in abcd, **then** the person's model is used and abcd's suggestion is only shown beside it. *(Proposed from the same verdict; unconfirmed.)*
+- **Given** a person who asks ahoy which models their connected key can reach, **when** the check runs, **then** abcd lists the vendor's models through that key, proves each suggested or mapped model answers with a one-token call whose cost it shows before asking for the person's yes, and names any model past or near its retirement date; it never ranks models, never picks a class and never runs without that request. *(Proposed from the same verdict; unconfirmed.)*
 
 ## What's Out of Scope
 
 - The full guided setup with comparisons and walkthroughs: the later web interface (the dashboard of itd-2610032150577708) or a native app, which no record yet owns.
 - A list of tested models abcd ships as authoritative: the ruling keeps abcd's classes as suggestions (dcn-2612161515497836).
 - Assigning a role to a route or a class per context: itd-2612100728152309.
+- Fetching a class map between releases, taking classes from a public model registry or leaderboard, and an agent that tests models to assign classes: each was weighed and rejected in the public ideate verdict of 18 Dec (model-class-mapping). A registry may supply facts (ids, prices, lifecycle) on the person's request, never the classes.
 
 ## Open Questions
 
@@ -59,6 +63,9 @@ production_mode: hand-written
 - builds on itd-2611101419006280: the classes and the person's map this setup fills in.
 - builds on itd-2610030821294016: the connection step whose verified providers setup lists as routes.
 - builds on itd-2612092118041024: naming a vendor once, which becomes one answer setup can offer.
+- dcn-2612181519325688: the reconciliation with the alias table, Anthropic's row on harness aliases and every other row on pinned ids.
+- refines the public ideate verdict model-class-mapping (.abcd/development/research/ideas/488a0aa96ac5de805348635b27036addf15cddc2/2026-12-18-ideate-model-class-mapping.md, reframed): the shape of the suggestion table and the on-request reach check above follow it.
+- The class words are those the product thinker ruled on 16 December (dcn-2612162156442887): hardest, strong, everyday and light, which the bundled table uses once itd-2612161234177016 renames them.
 
 ## Audit Notes
 

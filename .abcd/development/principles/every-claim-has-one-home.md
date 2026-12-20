@@ -42,6 +42,9 @@ renamed home leaves it pointing at nothing, silently.
   intent) says what was settled on its date, and a later record that
   changes it supersedes it rather than standing beside it as a second
   current answer.
+- A command page holds procedure only; what the binary does and why a rule
+  is as it is are pointed to, never copied: [a page carries
+  procedure](a-page-carries-procedure.md).
 - Terms have one home too: the glossary. A chapter uses a term and links it,
   never defines it again.
 - The rule covers the whole written record: the brief, the intents, the

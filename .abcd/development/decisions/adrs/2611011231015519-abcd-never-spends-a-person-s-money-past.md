@@ -36,3 +36,7 @@ This refines decisions 17 and 34 of itd-2610161733316518 from matrix runs to eve
 - An unread cost charged as its whole bound means a harness crash can pause the work early; the pause keeps the work, so the cost is time, not loss.
 - A person who wants agents unable even to request a raise needs the touch of itd-2611012123486967.
 - The brief gains an invariant naming this rule, and the build and drain chapters gain the arithmetic from the spec of itd-2611011230226453, which carries the outcome and the named residuals.
+
+## Amendment — 2026-12-18: a USD 1 weekly default for the person's Vertex accounts alone
+
+The person ruled on 18 December 2026 that where they set no weekly figure for a Vertex account connected for itd-2612161413391767, abcd applies a shipped default of USD 1 a week instead of refusing the route (dcn-2612181503259527). Their own figures stay in their machine configuration only, never in a committed file. The amendment reaches no other route. For every other route billed per token, three parts of this decision stand unchanged: the Decision's rule that abcd supplies no default figure and that a route with no budget set refuses to start, decision 17's person-named figure with no default, and the rejection of a default budget abcd supplies under Alternatives Considered. A default for any other route needs a ruling of the person's, recorded first. For the Vertex accounts the rest of this decision stands too: the budget is the person's, set through a command abcd refuses to agents, and a cap reached pauses the work.

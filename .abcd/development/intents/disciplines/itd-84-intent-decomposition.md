@@ -106,8 +106,8 @@ principle). Enforcing SOTA-rooting is simply **one check this validator runs** �
 the reminder that a design decision must be rooted in SOTA and the mechanism that
 enforces it are the same family: capture-time automated analysis.
 
-It also **embodies `facilitator-default-thinker-optional`** (landing in the
-auto-merge groundwork change): the validator's default output is the facilitator
+It also **embodies `each-role-its-own-surface`** (which replaced
+`facilitator-default-thinker-optional` on 2026-12-18): the validator's default output is the facilitator
 decomposition table + interdependency list; the press-release framing is the
 optional layer, never the headline.
 
@@ -183,8 +183,8 @@ optional layer, never the headline.
 - **Enforces:** the `sota-per-intent` principle — this validator subsumes the
   unbuilt `intent_sota` gate [itd-29](../superseded/itd-29-autonomous-run-resilience.md)
   gestures at.
-- **Embodies:** the `facilitator-default-thinker-optional` principle (landing in
-  the auto-merge groundwork change), plus `evaluator-outside-the-loop`,
+- **Embodies:** the `each-role-its-own-surface` principle (which replaced
+  `facilitator-default-thinker-optional` on 2026-12-18), plus `evaluator-outside-the-loop`,
   `verifier-selects-gates-decide`, and `script-first-mvp`.
 - **Routes into:** [adr-30](../../decisions/adrs/0030-record-information-architecture.md)
   — the record IA is the taxonomy the decomposition routes each part into.
