@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
 	"github.com/spf13/cobra"
@@ -82,7 +83,11 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				if errors.As(err, &r) {
 					code, msg = r.Code, r.Msg
 				}
-				return &exitError{Code: code, Msg: "abcd land review: " + msg}
+				ref := refusal.None
+				if code == 2 {
+					ref = refusal.LandReviewRefused
+				}
+				return exitWith(code, ref, "abcd land review: "+msg)
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLandReview(w, res) })
 		},
