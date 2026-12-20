@@ -40,6 +40,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -188,8 +189,11 @@ type Server struct {
 	page map[string][]byte
 	// peers is every live connection's queue, for queuedBytes; devices is
 	// every device sign-in under way, by handle. mu guards both.
-	mu      sync.Mutex
-	peers   map[*peer]struct{}
+	mu    sync.Mutex
+	peers map[*peer]struct{}
+	// queued is the bytes waiting on every peer's queue together, kept by
+	// each peer as it queues, writes and ends.
+	queued  atomic.Int64
 	devices map[string]*deviceLogin
 }
 
@@ -515,6 +519,7 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	p := newPeer(cancel, preRoomQueue, s.relay.Limits().MaxQueuedBytes)
+	p.srv, p.maxTotal = s, int64(s.relay.Limits().MaxTotalQueuedBytes)
 	p.grace, p.replayWithin = s.cfg.CloseGrace, s.cfg.ReplayWithin
 	conn, err := s.relay.Connect(p, clientAddress(r, s.cfg.BehindProxy, s.cfg.LoopbackOnly))
 	if err != nil {
@@ -528,6 +533,7 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		delete(s.peers, p)
 		s.mu.Unlock()
+		p.release()
 	}()
 	// The origin was judged above against the relay's own allowlist, which
 	// the library's same-host rule would widen.
@@ -584,15 +590,20 @@ type peer struct {
 	// raw is the connection under ws, which abort closes: the WebSocket's
 	// own close waits up to five seconds for a page to answer it, and
 	// nothing the relay can cancel ends that wait.
-	raw      net.Conn
-	cancel   context.CancelFunc
-	wake     chan struct{} // holds one token while items wait
-	mu       sync.Mutex
-	queue    []outFrame
-	limit    int
-	bytes    int // the frames' bytes waiting
+	raw    net.Conn
+	cancel context.CancelFunc
+	wake   chan struct{} // holds one token while items wait
+	mu     sync.Mutex
+	queue  []outFrame
+	limit  int
+	bytes  int // the frames' bytes waiting
+	// srv and maxTotal tie the queue to the relay-wide byte ceiling; srv is
+	// nil for a peer outside a server.
+	srv      *Server
+	maxTotal int64
 	maxBytes int
 	closed   bool
+	shedOnce bool // the relay-wide ceiling dropped this queue
 	// closing is the close the relay asked for, once it has.
 	closing outFrame
 	// grace is how long a closed connection may take to end, and
@@ -626,20 +637,85 @@ func (s *Server) queuedBytes() int {
 	return n
 }
 
+// account changes the bytes waiting on the queue, and the relay-wide total
+// with it. The caller holds p.mu.
+func (p *peer) account(n int) {
+	p.bytes += n
+	if p.srv != nil {
+		p.srv.queued.Add(int64(n))
+	}
+}
+
+// release gives back what the queue still holds, once the connection has
+// ended.
+func (p *peer) release() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.queue = nil
+	p.account(-p.bytes)
+}
+
+// shed drops p's queue and ends its connection, as a queue past its own cap
+// is dropped. It reports whether p held anything.
+func (p *peer) shed() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.bytes == 0 || p.shedOnce {
+		return false
+	}
+	p.shedOnce = true
+	for i := range p.queue {
+		p.queue[i] = outFrame{}
+	}
+	p.queue = nil
+	p.account(-p.bytes)
+	p.cancel()
+	return true
+}
+
+// enforceTotal drops the connection with the most bytes waiting until the
+// relay-wide total is back under its ceiling.
+func (s *Server) enforceTotal(max int64) {
+	for s.queued.Load() > max {
+		var victim *peer
+		most := 0
+		s.mu.Lock()
+		for q := range s.peers {
+			if n := q.queuedBytes(); n > most && !q.isShed() {
+				victim, most = q, n
+			}
+		}
+		s.mu.Unlock()
+		if victim == nil || !victim.shed() {
+			return
+		}
+	}
+}
+
+func (p *peer) isShed() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.shedOnce
+}
+
 // push queues one item under the lock, or reports that the queue is full:
 // past its items or its bytes. A full queue is dropped at once and the
 // connection ended, so a peer that stopped reading holds nothing more while
 // the relay lets it go.
 func (p *peer) push(f outFrame) bool {
+	if p.shedOnce {
+		return false
+	}
 	if len(p.queue) >= p.limit || p.bytes+f.size > p.maxBytes {
 		for i := range p.queue {
 			p.queue[i] = outFrame{}
 		}
-		p.queue, p.bytes = nil, 0
+		p.queue = nil
+		p.account(-p.bytes)
 		p.cancel()
 		return false
 	}
-	p.bytes += f.size
+	p.account(f.size)
 	p.queue = append(p.queue, f)
 	select {
 	case p.wake <- struct{}{}:
@@ -650,11 +726,18 @@ func (p *peer) push(f outFrame) bool {
 
 func (p *peer) Send(f core.Frame) bool {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.closed {
+		p.mu.Unlock()
 		return true
 	}
-	return p.push(outFrame{frame: f, size: len(f.Data)})
+	ok := p.push(outFrame{frame: f, size: len(f.Data)})
+	srv, max := p.srv, p.maxTotal
+	p.mu.Unlock()
+	if ok && srv != nil && srv.queued.Load() > max {
+		srv.enforceTotal(max)
+		return !p.isShed()
+	}
+	return ok
 }
 
 func (p *peer) SendLog(entries [][]byte) bool {
@@ -762,7 +845,7 @@ func (p *peer) next(ctx context.Context) (outFrame, bool) {
 			f := p.queue[0]
 			p.queue[0] = outFrame{}
 			p.queue = p.queue[1:]
-			p.bytes -= f.size
+			p.account(-f.size)
 			p.mu.Unlock()
 			return f, true
 		}
@@ -961,7 +1044,7 @@ func (s *Server) serveToken(w http.ResponseWriter, r *http.Request) {
 	// GitHub sends a code only to a callback the team's app registers, so a
 	// code reaches the relay the person was returned to, and no other relay
 	// can pass one on here (callback.go).
-	if req.RedirectURI != callbackURL(r) {
+	if req.RedirectURI != s.callbackURL(r) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-redirect"})
 		return
 	}
@@ -1027,6 +1110,30 @@ type GitHub struct {
 // token or what GitHub said.
 var errVerify = errors.New("GitHub did not accept the token")
 
+// errRefusedLocally is errVerify for a token refused before GitHub is asked;
+// it also says core.ErrVerifyRefusedLocally.
+var errRefusedLocally = fmt.Errorf("%w: %w", errVerify, core.ErrVerifyRefusedLocally)
+
+// tokenShaped reports whether token can be a GitHub App user token: the
+// prefix, then letters, digits and underscores, within 255 bytes. Anything
+// else never reaches a request.
+func tokenShaped(token string) bool {
+	if !strings.HasPrefix(token, userTokenPrefix) || len(token) > 255 {
+		return false
+	}
+	for i := 0; i < len(token); i++ {
+		c := token[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// errVerifyUnavailable is errVerify for an answer GitHub never gave: it also
+// says core.ErrVerifyUnavailable, so the relay does not count it as a refusal.
+var errVerifyUnavailable = fmt.Errorf("%w: %w", errVerify, core.ErrVerifyUnavailable)
+
 // userTokenPrefix is the prefix GitHub gives a GitHub App's user access
 // token, and no other kind: "ghu_ for GitHub user-to-server tokens", beside
 // ghp_ for a personal access token, gho_ for an OAuth app's and ghs_ for an
@@ -1044,15 +1151,24 @@ func (g GitHub) Verify(ctx context.Context, token, repo string) (string, bool, e
 	if !core.ValidRepo(repo) {
 		return "", false, errors.New("not an owner/name repository")
 	}
-	if !strings.HasPrefix(token, userTokenPrefix) || len(token) > 255 {
-		return "", false, errVerify
+	if !tokenShaped(token) {
+		return "", false, errRefusedLocally
 	}
 	var user struct {
 		Login string `json:"login"`
 	}
-	status, err := g.get(ctx, token, "/user", &user)
-	if err != nil || status != http.StatusOK || user.Login == "" {
+	status, hdr, err := g.getWithHeader(ctx, token, "/user", &user)
+	switch {
+	case err != nil:
+		return "", false, err
+	case rateLimited(status, hdr):
+		return "", false, errVerifyUnavailable
+	case status == http.StatusUnauthorized, status == http.StatusForbidden, status == http.StatusOK && user.Login == "":
 		return "", false, errVerify
+	case status != http.StatusOK:
+		// A rate limit, a refusal that is not about this token, or a server
+		// error: GitHub did not say the token is wrong.
+		return "", false, errVerifyUnavailable
 	}
 	var rp struct {
 		Permissions struct {
@@ -1061,7 +1177,7 @@ func (g GitHub) Verify(ctx context.Context, token, repo string) (string, bool, e
 	}
 	status, err = g.get(ctx, token, "/repos/"+repo, &rp)
 	if err != nil {
-		return "", false, errVerify
+		return "", false, err
 	}
 	if status != http.StatusOK {
 		return user.Login, false, nil
@@ -1069,12 +1185,30 @@ func (g GitHub) Verify(ctx context.Context, token, repo string) (string, bool, e
 	return user.Login, rp.Permissions.Push, nil
 }
 
+// TokenShaped says whether token can be a GitHub App user token; the relay
+// asks before it charges the asking address.
+func (g GitHub) TokenShaped(token string) bool { return tokenShaped(token) }
+
+// rateLimited reads GitHub's documented rate-limit answers: a 429, or a 403
+// that carries retry-after or x-ratelimit-remaining: 0.
+func rateLimited(status int, h http.Header) bool {
+	if status == http.StatusTooManyRequests {
+		return true
+	}
+	return status == http.StatusForbidden && (h.Get("Retry-After") != "" || strings.TrimSpace(h.Get("X-RateLimit-Remaining")) == "0")
+}
+
 func (g GitHub) get(ctx context.Context, token, path string, into any) (int, error) {
+	status, _, err := g.getWithHeader(ctx, token, path, into)
+	return status, err
+}
+
+func (g GitHub) getWithHeader(ctx context.Context, token, path string, into any) (int, http.Header, error) {
 	ctx, cancel := context.WithTimeout(ctx, githubTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.API+path, nil)
 	if err != nil {
-		return 0, errVerify
+		return 0, nil, errVerifyUnavailable
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -1085,14 +1219,14 @@ func (g GitHub) get(ctx context.Context, token, path string, into any) (int, err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, errVerify
+		return 0, nil, errVerifyUnavailable
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
 		dec := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
 		if dec.Decode(into) != nil || jsonstrict.NoTrailing(dec) != nil {
-			return 0, errVerify
+			return 0, nil, errVerifyUnavailable
 		}
 	}
-	return resp.StatusCode, nil
+	return resp.StatusCode, resp.Header, nil
 }

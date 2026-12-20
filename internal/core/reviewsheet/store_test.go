@@ -1,6 +1,7 @@
 package reviewsheet
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -281,8 +282,8 @@ func TestAnUnrecordedModelReadsUnknown(t *testing.T) {
 
 func TestStatusFromRunState(t *testing.T) {
 	for in, want := range map[string]Status{"unsent": StatusNamed, "reported": StatusReported, "asked": StatusAsked, "": StatusUnknown, "x": StatusUnknown} {
-		if got := statusFromRunState(in); got != want {
-			t.Errorf("statusFromRunState(%q) = %q, want %q", in, got, want)
+		if got := StatusFromRunState(in); got != want {
+			t.Errorf("StatusFromRunState(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
@@ -359,7 +360,7 @@ func TestTheStoreSitsUnderHomeKeyedOnTheRootCommitAndSurvivesAWorktree(t *testin
 	home := t.TempDir()
 	wt := filepath.Join(t.TempDir(), "wt")
 	r.Git("worktree", "add", "-b", "lane", wt)
-	s, err := open(home, wt)
+	s, err := Open(home, wt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -779,7 +780,7 @@ func TestASheetWhoseLastHeadTheDefaultBranchReachesIsClosed(t *testing.T) {
 	r.Git("checkout", "-b", "lane")
 	r.Commit("work")
 	onLane := r.Git("rev-parse", "HEAD")
-	s, err := open(t.TempDir(), r.Root())
+	s, err := Open(t.TempDir(), r.Root())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -796,5 +797,72 @@ func TestASheetWhoseLastHeadTheDefaultBranchReachesIsClosed(t *testing.T) {
 	w3, err := s.WriteRound(hand(onMain, CauseFirst, rev("c", "ruthless", "m", "pass", dig3)))
 	if err != nil || !w3.Opened || w3.Sheet == w1.Sheet {
 		t.Fatalf("a head the default branch reaches did not close the sheet: %+v, %v", w3, err)
+	}
+}
+
+// TestAFindingAtAnUnknownLocationTakesNoDispositionAtItsFirstRecording: a
+// disposition declared with a finding whose location reads unknown is not
+// kept, whether or not the return was recorded before (step 1's second review).
+func TestAFindingAtAnUnknownLocationTakesNoDispositionAtItsFirstRecording(t *testing.T) {
+	f := newFixture(t)
+	in := hand(head1, CauseFirst, rev("a", "ruthless", "m", "fail", dig1))
+	in.Findings = []Finding{{Reviewer: "a", Location: "the words of the return", Severity: SeverityMajor, Disposition: DispFiled, DispositionStatus: StatusDeclared},
+		{Reviewer: "a", Location: "a.go:1", Severity: SeverityMajor, Disposition: DispFixed, DispositionStatus: StatusDeclared}}
+	if _, err := f.s.WriteRound(in); err != nil {
+		t.Fatal(err)
+	}
+	for _, fd := range f.fold(f.sheets()[0]).Rounds[0].Findings {
+		switch fd.Location {
+		case LocationUnknown:
+			if fd.Disposition != DispUnknown {
+				t.Errorf("a finding at an unknown location took a disposition at its first recording: %+v", fd)
+			}
+		case "a.go:1":
+			if fd.Disposition != DispFixed || fd.DispositionStatus != StatusDeclared {
+				t.Errorf("a located finding keeps its declared disposition: %+v", fd)
+			}
+		}
+	}
+}
+
+// TestARefusedWriteLeavesNoFolderAndPrunesNothing: a disposition set or an
+// event for a sheet that is not there is refused and makes no folder; and a
+// refused call deletes no stale sheet, since the bound is applied only after a
+// write succeeded (step 1's second review).
+func TestARefusedWriteLeavesNoFolderAndPrunesNothing(t *testing.T) {
+	f := newFixture(t)
+	target := Target{Branch: "feat/x", Route: RouteHand}
+	if _, err := f.s.SetDispositions(DispositionInput{Target: target, Round: "h1",
+		Entries: []DispositionEntry{{Location: "a.go:1", Disposition: DispFixed}}}); !errors.Is(err, ErrNoSheet) {
+		t.Fatalf("a set for no sheet: %v", err)
+	}
+	if _, err := f.s.WriteEvent(EventInput{Target: target, Name: EventLanded}); !errors.Is(err, ErrNoSheet) {
+		t.Fatalf("an event for no sheet: %v", err)
+	}
+	if _, err := os.Stat(f.dir()); !os.IsNotExist(err) {
+		t.Errorf("a refused write made the store's folder: %v", err)
+	}
+
+	if _, err := f.s.WriteRound(hand(head1, CauseFirst, rev("a", "ruthless", "m", "pass", dig1))); err != nil {
+		t.Fatal(err)
+	}
+	old := f.sheets()[0]
+	f.clock = t0.Add(181 * 24 * time.Hour)
+	// a refused call, on another branch whose sheet is not there, prunes nothing
+	other := Target{Branch: "feat/other", Route: RouteHand}
+	if _, err := f.s.SetDispositions(DispositionInput{Target: other, Round: "h1",
+		Entries: []DispositionEntry{{Location: "a.go:1", Disposition: DispFixed}}}); !errors.Is(err, ErrNoSheet) {
+		t.Fatalf("a set for no sheet: %v", err)
+	}
+	if got := f.sheets(); len(got) != 1 || got[0] != old {
+		t.Fatalf("a refused call pruned: %v", got)
+	}
+	// a write that succeeds prunes, and the stale sheet is not the one it joins
+	if _, err := f.s.WriteRound(hand(head2, CauseFirst, rev("a", "ruthless", "m", "pass", dig2))); err != nil {
+		t.Fatal(err)
+	}
+	got := f.sheets()
+	if len(got) != 1 || got[0] == old {
+		t.Fatalf("the write opened a new sheet in place of the one past 180 days: %v (old %s)", got, old)
 	}
 }

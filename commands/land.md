@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -730,7 +730,60 @@ just fetched and in the build of abcd that runs the gate, and the note says why
 when a delta no longer stands. It reads the receipts for the head in every worktree
 but a drive lane's or one under it, and a full pair in any of them counts. It counts a
 receipt with no delta only when it holds a passing pair for the head it names.
-`--rests-on` without `--record-review` or `--review-brief` is refused with exit 2.
+`--rests-on` without `--record-review`, `--record-round` or `--review-brief` is refused with exit 2.
+
+## Record a round on the review fact sheet
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [--reviewer <role>:<model> ...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value> ...] [--new-sheet] [--json]
+```
+
+abcd keeps a fact sheet of how each change was reviewed, under the account's abcd
+home, never committed or published (itd-2612181318193433). A loop lane writes its
+own rounds. A lane you run by hand records through this verb. `--record-review`
+writes the round to the sheet in the same act that writes the receipt for a passing
+pair, and takes every flag below. `--record-round` writes a round of any verdict, a
+failing return included, to the sheet alone: no receipt is written and the merge
+gate reads none of it. Each return names its head in full on its verdict line, as
+above, and that head must be a commit the branch holds; every return of a call names
+the same head, or with `--rests-on <base>` the same delta, which records a delta
+review. It exits 0 on a write, 1 writing nothing when the store cannot be written,
+and 2 writing nothing for a return that names no head the branch holds or states no
+verdict it can read. `--record-review` keeps its contract: a failing return is
+refused, exit 2, nothing written. `--json` carries the `sheet`, the round's label
+(`h1`, `h2` and on, a series of its own that never takes a number the loop writes),
+`head`, `cause` and the `returns` this call recorded with their `verdict`, never
+what the store held before.
+
+A round is one head and one cause: returns recorded at a head under one cause are
+one round, recording again with another cause moves the round, and one with none
+keeps the cause it has. Declare what the sheet cannot read for itself:
+
+- `--reviewer <role>:<model>`, once per return, paired with the returns by
+  position. The role is `ruthless`, `security`, `auditor` or `other`, and the model
+  the id the host names. A return with no pair reads role and model unknown.
+- `--cause <cause>`, once: `first`, `fix` (a fix of the last round's findings),
+  `sync` (a re-review after merging the default branch), `full-check-fix`,
+  `ci-fix` or `records`. With none the cause is unknown and the round is not a full
+  round. `--rests-on` declares a delta review and takes no `--cause`.
+- `--builder <model>`, once, read only where no commit of the lane carries an
+  `Assisted-by` trailer naming a model (the vendor before the colon is dropped; a
+  `None` or `abcd:` trailer is passed over).
+- `--disposition <location>=<fixed|left|filed>`, once per finding, keyed on the
+  finding's `file:line`. Give it at the first recording or by
+  recording the same return again; a later recording without dispositions keeps the
+  earlier ones, and a finding with none declared reads unknown.
+- `--new-sheet`, once, opening a new sheet before the round is written, for a change
+  begun again under the branch's name. Until then a sheet stays open across rebases.
+
+Every value carries the status declared. A value outside its set, a declaration with
+neither `--record-review` nor `--record-round`, `--record-round` beside
+`--record-review` or any of `--state`, `--approve`, `--review-brief`, `--no-push` or
+`--no-enqueue`, more `--reviewer` pairs than returns, a `--disposition` that matches
+no finding of the recorded returns, and one location given two values are each
+refused, exit 2, writing nothing. A sheet that cannot be written never stops a passing
+pair's receipt: the failure is said in one line, and the lane's rounds read as the
+lower bound they are.
 
 ## Turning an act off
 

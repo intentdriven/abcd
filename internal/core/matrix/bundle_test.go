@@ -526,3 +526,39 @@ func TestACopyWhoseReviewWasNotDrawnIsKeptAndNamed(t *testing.T) {
 		t.Errorf("the sweep kept %d of feature-a's copies named and packed %d of feature-b's; want 2 and 2: %+v", kept, packed, got)
 	}
 }
+
+// stopOnWrite is a writer that stops its context once it has taken a megabyte.
+type stopOnWrite struct {
+	stop    context.CancelFunc
+	written int
+}
+
+func (w *stopOnWrite) Write(p []byte) (int, error) {
+	w.written += len(p)
+	if w.written >= bundleChunk {
+		w.stop()
+	}
+	return len(p), nil
+}
+
+// A stop that comes while one big file is being bundled ends the bundle there,
+// not when the file is done: a copy holding one large file waited out its whole
+// compression after Ctrl-C, over a minute on a slow machine under the race detector.
+func TestAStopWhileOneBigFileIsBundledEndsTheBundleBeforeTheFileIsDone(t *testing.T) {
+	clone := t.TempDir()
+	const size = 8 << 20
+	if err := os.WriteFile(filepath.Join(clone, "big"), bytes.Repeat([]byte("abcdef0123456789\n"), size/17+1)[:size], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	sink := &stopOnWrite{stop: stop}
+	tw := tar.NewWriter(sink)
+	_, _, err := exportInto(ctx, clone, "", tw)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("exportInto = %v, want the stop", err)
+	}
+	if sink.written >= size {
+		t.Errorf("the bundle took %d bytes of the %d-byte file after the stop; want it ended within a chunk of it", sink.written, size)
+	}
+}

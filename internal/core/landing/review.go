@@ -158,6 +158,46 @@ func ReadVerdict(text, subject string) (string, error) {
 	return "", fmt.Errorf("its verdict %s names no head; the line under the ### Verdict heading opens with the verdict and names what it judges in full, %s", clip(line), subject)
 }
 
+// verdictHead is the full name a return's verdict judges, read as ReadVerdict
+// reads it: the name on the `Head:` line under the Verdict heading, or the first
+// full name after the verdict word on the line below. It names the candidate a
+// caller then proves with ReadVerdict; no other name in the return is one.
+func verdictHead(text string) (string, error) {
+	lines := strings.Split(NormalizeLineBreaks(text), "\n")
+	heading, err := oneVerdictHeading(lines)
+	if err != nil {
+		return "", err
+	}
+	below := make([]string, 0, 2)
+	for _, ln := range lines[heading+1:] {
+		if t := strings.TrimSpace(ln); t != "" {
+			if below = append(below, t); len(below) == 2 {
+				break
+			}
+		}
+	}
+	if len(below) == 0 {
+		return "", errors.New("its ### Verdict section states no verdict")
+	}
+	line := below[0]
+	if m := verdictNameLine.FindStringSubmatch(line); m != nil {
+		if name := strings.ToLower(m[1]); fullSHA.MatchString(name) {
+			return name, nil
+		}
+		return "", fmt.Errorf("its Head line %s is not a full object name", clip(m[1]))
+	}
+	_, rest, ok := verdictWordOf(line)
+	if !ok {
+		return "", fmt.Errorf("its verdict %s is not one a validator writes; %s", clip(line), verdictForm)
+	}
+	for _, at := range verdictNames.FindAllStringIndex(rest, -1) {
+		if name := strings.ToLower(rest[at[0]:at[1]]); fullSHA.MatchString(name) {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("its verdict %s names no head in full; the line under the ### Verdict heading names what it judges in full", clip(line))
+}
+
 // verdictForm is the accepted verdict line, as a refusal names it: what a
 // reviewer whose line was not read corrects by (iss-2612080930497114).
 const verdictForm = "the line directly under `### Verdict` reads `**APPROVE <full sha>**` or `**APPROVE** at <full sha>`, with SHIP, APPROVE, FIX FIRST, BLOCK or NEEDS-INPUT as the verdict and the reviewed head named in full"
@@ -359,17 +399,30 @@ type reviewRecordEntry struct {
 	SHA256  string `json:"sha256"`
 }
 
-// RecordReview writes the review receipt for the commit sha in the local tier
+// recordReview writes the review receipt for the commit sha in the local tier
 // of the checkout at repoRoot, once the review pair's returns pass the stop
 // rule: at least two returns, no two the same text, each stating the commit on
 // its first line (statesHead) and each stating a passing verdict that names the
 // commit (ReadVerdict). Anything short of that is refused, naming the return, and
 // nothing is written. sha must be the full object name of a commit the repository
 // holds. A return that states a delta is refused: it is a delta's
-// (RecordDeltaReview). A checkout that is a drive lane's worktree or lies
+// (recordDeltaReview). A checkout that is a drive lane's worktree or lies
 // inside one (insideDriveLane) is refused (ErrDriveLaneRecord), since the gate
-// never counts a receipt there.
-func RecordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
+// never counts a receipt there. It writes the receipt and nothing besides; a
+// hand-run lane's recording that also writes the round to the review fact
+// sheet goes through RecordReviewDeclared.
+func recordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
+	return WriteReviewReceipt(repoRoot, sha, returns)
+}
+
+// WriteReviewReceipt is the receipt recordReview writes, and nothing besides:
+// the merge gate's receipt and no round of the review fact sheet. The loop's
+// own landing writes its receipt through it, since the loop writes each round
+// of its lane to the sheet from its run state as the round closes, and a
+// return the run state holds is never written a second time from its receipt
+// (itd-2612181318193433, D3). A hand recording that also writes its round
+// goes through RecordReviewDeclared.
+func WriteReviewReceipt(repoRoot, sha string, returns []ReviewReturn) (string, error) {
 	if err := refuseInDriveLane(repoRoot); err != nil {
 		return "", err
 	}

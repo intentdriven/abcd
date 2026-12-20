@@ -84,6 +84,19 @@ type ReadOptions struct {
 	// when a run's recorded driver is a process with no session (a drive's
 	// hold, holders.go) or, while away, a whole run's marker is found.
 	ProcTable func(ctx context.Context) (machineload.Snapshot, error)
+	// PreflightSlots reads how many whole preflight runs this account's load
+	// gate admits at once, for an owed branch waiting on a full gate
+	// (livework.go); nil means the person's own count
+	// (implement.PersonPreflightSlots: load.preflights, the environment
+	// first, then the machine's config.json, else one). It does not read the
+	// run's lowered ceiling (run/limits.json): any agent of the account can
+	// lower that with implement load limit, and then any single run would
+	// fill the gate. The trade-off: under a lowered ceiling the two-wake
+	// refusal returns, which errs toward the session working. A person's
+	// count higher than the gate's own only marks fewer branches.
+	// It is read only when a counted whole run is live and an item's owed
+	// step is its preflight.
+	PreflightSlots func(home string) (int, error)
 	// LiveSessions reads the sessions running on the machine, each with the
 	// checkout it started in; nil means occupancy.Live under Home with the
 	// machine's process table. It is read at most once a check, and only
@@ -165,6 +178,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 	}
 	r.procTable = o.ProcTable
+	r.slotsRead = o.PreflightSlots
 	r.mergeHold = o.MergeHold
 	if r.liveRead == nil {
 		r.liveRead = func() ([]occupancy.Session, error) {
@@ -401,6 +415,10 @@ type owedReader struct {
 	procSnap  machineload.Snapshot
 	procTab   sessionname.Table
 	procErr   error
+
+	// slotsRead reads the account's preflight allowance (livework.go); nil
+	// means the person's own load.preflights.
+	slotsRead func(home string) (int, error)
 
 	receiptsMinted bool
 	// checklist is this copy's checklist as dropChecklisted read it, nil when

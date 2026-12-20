@@ -968,11 +968,48 @@ func fixReportText(c Context, lane Lane, receiptRel string) string {
 	return landing.NormalizeLineBreaks(string(data))
 }
 
-// verifyValidation is the validate stage's verifier. A validator's return is
-// read and its verdict parsed and recorded by the loop, on the validator's run;
-// a fresh implementer's receipt is verified as a lane receipt is, and closes the
-// round, so the next step opens the next.
+// verifyValidation is the validate stage's verifier, and writes what it
+// verified to the lane's review sheet (sheet.go): the round, once every
+// validator of it has a verdict, and the findings' dispositions, once its fix
+// report is verified. A sheet that cannot be written never refuses a receipt:
+// the failure is said in one line in the run's record (Context.sheetNote).
 func verifyValidation(c Context, lane *Lane, receiptRel string) error {
+	if c.Await == nil || len(lane.Validation) == 0 {
+		return verifyValidationReceipt(c, lane, receiptRel)
+	}
+	// A sync's or a preflight fix's implementer is no fix of a round's findings.
+	syncFix := false
+	if s := lane.pendingSync(); s != nil && c.Await.Role == RoleImplementer && receiptRel == s.Receipt {
+		syncFix = true
+	}
+	if err := verifyValidationReceipt(c, lane, receiptRel); err != nil {
+		return err
+	}
+	if syncFix {
+		return nil
+	}
+	idx := len(lane.Validation) - 1
+	line := ""
+	switch c.Await.Role {
+	case RoleImplementer:
+		line = sheetFixVerified(c, *lane, idx)
+	case RoleJudge:
+	default:
+		if !slices.ContainsFunc(lane.Validation[idx].Validators, func(v ValidatorRun) bool { return v.Verdict == "" }) {
+			line = sheetRoundClosed(c, *lane, idx)
+		}
+	}
+	if line != "" && c.sheetNote != nil {
+		*c.sheetNote = line
+	}
+	return nil
+}
+
+// verifyValidationReceipt is verifyValidation's check of the receipt itself. A
+// validator's return is read and its verdict parsed and recorded by the loop,
+// on the validator's run; a fresh implementer's receipt is verified as a lane
+// receipt is, and closes the round, so the next step opens the next.
+func verifyValidationReceipt(c Context, lane *Lane, receiptRel string) error {
 	if c.Await == nil {
 		return refuse("receipt", "", lane.ID, "the lane's validate stage has handed nothing out", "run `abcd implement step`")
 	}

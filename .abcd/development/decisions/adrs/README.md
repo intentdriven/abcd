@@ -271,4 +271,5 @@ The intent lint (a Go implementation) extends to verify these reciprocally.
 | [adr-2612111049468239](2612111049468239-only-the-person-may-let-a-critical.md) | Only the person may let a critical security finding past a release cut | proposed | 2026-12-11 |
 | [adr-2612161234535631](2612161234535631-a-change-cannot-alter-the-agent-role.md) | A change cannot alter the agent role that judges it, and an assurance role keeps a floor | proposed | 2026-12-16 |
 | [adr-2612162248157957](2612162248157957-the-dependency-bot-authors-its-own-bumps.md) | The dependency bot authors its own bumps inside the declared bound (supersedes adr-2609292116133348) | accepted | 2026-12-16 |
+| [adr-2612181424594452](2612181424594452-only-abcd-s-review-roles-issue-the.md) | Only abcd's review roles issue the verdict the landing gates read | proposed | 2026-12-18 |
 <!-- /index -->

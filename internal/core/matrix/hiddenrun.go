@@ -561,11 +561,25 @@ func (e *export) bundle(h *tar.Header, data []byte) error {
 	if err := e.tw.WriteHeader(h); err != nil {
 		return fmt.Errorf("the copy's bundle could not be written: %w", err)
 	}
-	if _, err := e.tw.Write(data); err != nil {
-		return fmt.Errorf("the copy's bundle could not be written: %w", err)
+	// The file goes in chunks, the stop read between them: a stop (Ctrl-C) or
+	// the deadline that came while one big file was being compressed waited for
+	// the whole file, which a slow, loaded machine took past a minute over.
+	for len(data) > 0 {
+		if err := e.ctx.Err(); err != nil {
+			return fmt.Errorf("the copy's bundle was not written whole before the write was stopped or its deadline passed: %w", err)
+		}
+		n := min(len(data), bundleChunk)
+		if _, err := e.tw.Write(data[:n]); err != nil {
+			return fmt.Errorf("the copy's bundle could not be written: %w", err)
+		}
+		data = data[n:]
 	}
 	return nil
 }
+
+// bundleChunk is how much of a file the bundle takes between two reads of the
+// stop.
+const bundleChunk = 1 << 20
 
 // inertLink reports whether a link's target leads only down the tree it sits
 // in: relative, with no .. among its parts. Composed with other such links it

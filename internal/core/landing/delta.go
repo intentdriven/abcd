@@ -24,7 +24,7 @@ package landing
 // the head to the base. The merge is recomputed with every merge driver git's
 // built-in text merge, as the loop's conflict probe computes one, so it starts no
 // program a repository names. History is read as stored throughout, whatever a
-// replace ref or a graft says. RecordDeltaReview and the merge gate
+// replace ref or a graft says. recordDeltaReview and the merge gate
 // (receiptProof) both judge a delta through judgeDelta, so the two cannot drift.
 
 import (
@@ -229,14 +229,14 @@ func statesFullPair(text, head string) error {
 // first line, that it read head as a whole, by the rule a receipt reads it.
 func StatesFullPair(text, head string) error { return statesFullPair(text, head) }
 
-// RecordDeltaReview writes the review receipt for the commit head, resting on
-// the full pair base has: a review pair as RecordReview takes one, each return
+// recordDeltaReview writes the review receipt for the commit head, resting on
+// the full pair base has: a review pair as recordReview takes one, each return
 // also stating that it read base..head, over a delta that stands (judgeDelta).
 // Anything short of that is refused and nothing is written. A delta never
 // replaces a full pair already recorded for head. A checkout that is a drive
 // lane's worktree or lies inside one is refused (ErrDriveLaneRecord), as
-// RecordReview refuses it.
-func RecordDeltaReview(repoRoot, head, base string, returns []ReviewReturn) (string, error) {
+// recordReview refuses it.
+func recordDeltaReview(repoRoot, head, base string, returns []ReviewReturn) (string, error) {
 	if err := refuseInDriveLane(repoRoot); err != nil {
 		return "", err
 	}

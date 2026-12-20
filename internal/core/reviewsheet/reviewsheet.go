@@ -276,10 +276,10 @@ func digestOf(returnText string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// statusFromRunState maps the status the loop's run state keeps for a
+// StatusFromRunState maps the status the loop's run state keeps for a
 // reviewer's model onto the sheet's: unsent (the reviewer route answered and
 // was sent no model) is named by its return; an unrecorded status is unknown.
-func statusFromRunState(s string) Status {
+func StatusFromRunState(s string) Status {
 	switch s {
 	case "unsent":
 		return StatusNamed
@@ -290,6 +290,10 @@ func statusFromRunState(s string) Status {
 	}
 	return StatusUnknown
 }
+
+// ValidModel reports whether m is a model's name a sheet can hold: a
+// declaration naming anything else, or "unknown", would be read unknown.
+func ValidModel(m string) bool { return m != ModelUnknown && modelRe.MatchString(m) }
 
 var (
 	digestRe   = regexp.MustCompile(`^[0-9a-f]{64}$`)

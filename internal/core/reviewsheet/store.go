@@ -39,11 +39,12 @@ type Store struct {
 	last time.Time
 }
 
-// open is the store of the repository at dir, under home, the person's home
+// Open is the store of the repository at dir, under home, the person's home
 // directory: the folder is keyed on the repository's root commit, so every
 // worktree of the repository writes to one place. "" for home names no store
-// and refuses.
-func open(home, dir string) (*Store, error) {
+// and refuses. It makes nothing: the folder appears with the first write. The
+// loop's writer (itd-2612181318193433, step 3) is its production caller.
+func Open(home, dir string) (*Store, error) {
 	root, err := gitutil.RootCommit(dir)
 	if err != nil {
 		return nil, fmt.Errorf("reviewsheet: reading the repository's root commit: %w", err)
@@ -84,6 +85,20 @@ func (s *Store) openStore(create bool) (*os.Root, error) {
 	return fsutil.OpenHomeScope(s.home, rel)
 }
 
+// openStoreIfAny opens the store's folder for a write that needs a sheet
+// already in it, making nothing: a store that does not exist holds no sheet,
+// so the write is refused with ErrNoSheet and leaves no empty folder behind.
+func (s *Store) openStoreIfAny() (*os.Root, error) {
+	root, err := s.openStore(false)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || os.IsNotExist(err) {
+			return nil, ErrNoSheet
+		}
+		return nil, err
+	}
+	return root, nil
+}
+
 // stamp is the moment of a write: the clock's, and strictly after the last
 // this process stamped, so two writes of one process are ordered whatever the
 // clock's grain.
@@ -114,14 +129,17 @@ func fileName(kind string, at time.Time, w Route) string {
 	return fmt.Sprintf("%s-%s-%s-%s.json", kind, at.Format(stampLayou), w, randHex(4))
 }
 
-// prune removes the sheets last written more than Keep ago, counted from the
-// day of their last write (D1). A store that cannot be listed prunes nothing:
-// the bound only stops it growing.
-func (s *Store) prune(root *os.Root, now time.Time) {
+// stale lists the sheets last written more than Keep ago, counted from the
+// day of their last write (D1). A store that cannot be listed lists none: the
+// bound only stops it growing. A write treats a stale sheet as gone (pick
+// passes it over) and removes it only once the write has succeeded, so a
+// refused call deletes nothing.
+func (s *Store) stale(root *os.Root, now time.Time) map[string]bool {
 	ids, err := listSheets(root)
 	if err != nil {
-		return
+		return nil
 	}
+	var out map[string]bool
 	for _, id := range ids {
 		last := sheetTime(id)
 		sub, err := openSheet(root, id)
@@ -137,8 +155,19 @@ func (s *Store) prune(root *os.Root, now time.Time) {
 		}
 		sub.Close()
 		if now.Sub(last) > Keep {
-			_ = root.RemoveAll(id)
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[id] = true
 		}
+	}
+	return out
+}
+
+// prune removes the sheets stale found, after a write that succeeded.
+func (s *Store) prune(root *os.Root, stale map[string]bool) {
+	for id := range stale {
+		_ = root.RemoveAll(id)
 	}
 }
 
@@ -151,7 +180,7 @@ func (s *Store) closed(st *sheetState) bool {
 
 // pick finds the sheet a write belongs to: the newest open sheet of the
 // branch (for a loop lane, of its run), or, with create, a new one.
-func (s *Store) pick(root *os.Root, t Target, create bool, at time.Time) (id string, st *sheetState, opened bool, notice string, err error) {
+func (s *Store) pick(root *os.Root, t Target, create bool, at time.Time, skip map[string]bool) (id string, st *sheetState, opened bool, notice string, err error) {
 	if !t.NewSheet {
 		ids, lerr := listSheets(root)
 		if lerr != nil && !errors.Is(lerr, fs.ErrNotExist) {
@@ -159,6 +188,9 @@ func (s *Store) pick(root *os.Root, t Target, create bool, at time.Time) (id str
 		}
 		skipped := 0
 		for _, cand := range slices.Backward(ids) {
+			if skip[cand] {
+				continue
+			}
 			m, merr := readMeta(root, cand)
 			if merr != nil {
 				skipped++

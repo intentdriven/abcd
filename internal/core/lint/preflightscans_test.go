@@ -203,6 +203,62 @@ func (r *scanRepo) runHome(mode, home string) (int, string) {
 	return 0, string(out)
 }
 
+// realTool is the path of a compiled executable for name, never a script, for
+// a stub to exec. A stub sits first on the script's PATH, so what it execs must never
+// search PATH again: a host may put a wrapper script (an rm, git or tar guard)
+// first on the test's PATH that finds the next tool by walking PATH, and that
+// walk would reach the stub, which would run the wrapper again, without end.
+// It takes the first PATH entry that, after symlinks, is a Mach-O or ELF
+// binary, then /usr/bin and /bin. The path returned is the one found, not the
+// symlink's target, since a multi-call binary (busybox) runs by the name it is
+// called as; a path with a single quote is passed over, since the stubs write
+// it inside single quotes. When none qualifies the test skips, and on CI fails.
+func realTool(t *testing.T, name string) string {
+	t.Helper()
+	return realToolIn(t, name, filepath.SplitList(os.Getenv("PATH")))
+}
+
+func realToolIn(t *testing.T, name string, dirs []string) string {
+	t.Helper()
+	dirs = append(slices.Clone(dirs), "/usr/bin", "/bin")
+	for _, d := range dirs {
+		if d == "" || !filepath.IsAbs(d) {
+			continue
+		}
+		found := filepath.Join(d, name)
+		if strings.Contains(found, "'") {
+			continue
+		}
+		p, err := filepath.EvalSymlinks(found)
+		if err != nil {
+			continue
+		}
+		fi, err := os.Stat(p)
+		if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 == 0 {
+			continue
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			continue
+		}
+		var magic [4]byte
+		_, err = f.Read(magic[:])
+		f.Close()
+		if err != nil {
+			continue
+		}
+		switch string(magic[:]) {
+		case "\x7fELF", "\xcf\xfa\xed\xfe", "\xce\xfa\xed\xfe", "\xfe\xed\xfa\xcf", "\xfe\xed\xfa\xce", "\xca\xfe\xba\xbe", "\xbe\xba\xfe\xca":
+			return found
+		}
+	}
+	if os.Getenv("CI") != "" {
+		t.Fatalf("no compiled %s found on PATH, /usr/bin or /bin on a CI runner", name)
+	}
+	t.Skipf("no compiled %s found on PATH, /usr/bin or /bin", name)
+	return ""
+}
+
 // command is the script's command for one mode, as run runs it.
 func (r *scanRepo) command(mode string) *exec.Cmd {
 	r.t.Helper()
@@ -210,10 +266,7 @@ func (r *scanRepo) command(mode string) *exec.Cmd {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	gitPath, err := exec.LookPath("git")
-	if err != nil {
-		r.t.Skip("git unavailable")
-	}
+	gitPath := realTool(r.t, "git")
 	// git gets a directory of its own rather than its install directory on
 	// PATH: a package manager's bin (/opt/homebrew/bin) also holds gitleaks,
 	// which would turn the no-gitleaks case into a real scan.
@@ -676,16 +729,10 @@ func (r *scanRepo) stubRmThatHangsUpItsParent() {
 	// a host may put a wrapper there that finds the next rm by walking PATH,
 	// and with this stub first on the script's PATH that walk reaches the stub
 	// again, which runs the wrapper again, without end.
-	rmPath := ""
-	for _, p := range []string{"/bin/rm", "/usr/bin/rm"} {
-		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
-			rmPath = p
-			break
-		}
-	}
-	if rmPath == "" {
-		r.t.Skip("rm unavailable")
-	}
+	// Only the system directories are searched, ahead of nothing from PATH:
+	// rm is what the script deletes with, so a plain system binary is wanted
+	// over whatever a developer's PATH puts first.
+	rmPath := realToolIn(r.t, "rm", []string{"/bin", "/usr/bin"})
 	sent := filepath.Join(r.stubs, "rm-signalled-its-parent")
 	r.stub("rm", `if [ ! -e "`+sent+`" ]; then : >"`+sent+`"; kill -HUP "$PPID"; fi
 exec '`+rmPath+`' "$@"`)
@@ -1139,6 +1186,66 @@ func TestSecretsCheckKeepsCIsReleasePrivate(t *testing.T) {
 	})
 }
 
+// TestRealToolSkipsAPathWalkingWrapper: a wrapper script first on PATH, or a
+// symlink to one, is never what a stub execs.
+func TestRealToolSkipsAPathWalkingWrapper(t *testing.T) {
+	for _, name := range []string{"git", "tar", "rm"} {
+		dir := t.TempDir()
+		wrapper := filepath.Join(dir, name)
+		body := "#!/bin/sh\nPATH=${PATH#*:} exec " + name + " \"$@\"\n"
+		if err := os.WriteFile(wrapper, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		link := t.TempDir()
+		if err := os.Symlink(wrapper, filepath.Join(link, name)); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range []string{dir, link} {
+			got := realToolIn(t, name, []string{d})
+			if b, err := os.ReadFile(got); err != nil || bytes.HasPrefix(b, []byte("#!")) {
+				t.Errorf("%s: realTool returned %s, a script, with %s first on PATH", name, got, d)
+			}
+		}
+	}
+}
+
+// TestRealToolKeepsTheNameItWasFoundUnder: a multi-call binary (busybox's tar
+// is a symlink to busybox) dispatches on the name it runs under, so the path
+// returned is the symlink, not the binary it points to.
+func TestRealToolKeepsTheNameItWasFoundUnder(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip("no test binary path")
+	}
+	dir := t.TempDir()
+	link := filepath.Join(dir, "tar")
+	if err := os.Symlink(self, link); err != nil {
+		t.Fatal(err)
+	}
+	if got := realToolIn(t, "tar", []string{dir}); got != link {
+		t.Errorf("realTool returned %s, not the symlink %s it was found as", got, link)
+	}
+}
+
+// TestRealToolRefusesAPathItCannotQuote: a stub writes the path inside single
+// quotes, so a directory with a single quote in its name is never returned.
+func TestRealToolRefusesAPathItCannotQuote(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Skip("no test binary path")
+	}
+	dir := filepath.Join(t.TempDir(), "it's")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(self, filepath.Join(dir, "tar")); err != nil {
+		t.Fatal(err)
+	}
+	if got := realToolIn(t, "tar", []string{dir}); strings.Contains(got, "'") {
+		t.Errorf("realTool returned %s, which a single-quoted exec line cannot hold", got)
+	}
+}
+
 // TestSecretsCheckVerifiesAndUnpacksOnePrivateCopy: the tarball that is
 // hashed and the one unpacked are the same copy, in the script's own
 // temporary directory, never the kept file in the abcd home.
@@ -1146,10 +1253,7 @@ func TestSecretsCheckVerifiesAndUnpacksOnePrivateCopy(t *testing.T) {
 	r := newScanRepo(t, false)
 	home := t.TempDir()
 	r.keptRelease(home)
-	tarPath, err := exec.LookPath("tar")
-	if err != nil {
-		t.Skip("tar unavailable")
-	}
+	tarPath := realTool(t, "tar")
 	r.stub("tar", `exec '`+tarPath+`' "$@"`)
 	r.stub("sha256sum", `if command -v shasum >/dev/null 2>&1; then exec shasum -a 256 "$@"; fi; exec /usr/bin/sha256sum "$@"`)
 	if code, out := r.runHome("secrets", home); code != 0 {

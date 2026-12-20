@@ -4095,6 +4095,34 @@
           "hidden": false
         },
         {
+          "name": "builder",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "cause",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "disposition",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "new-sheet",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "no-enqueue",
           "shorthand": "",
           "type": "bool",
@@ -4116,6 +4144,13 @@
           "hidden": false
         },
         {
+          "name": "record-round",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "rests-on",
           "shorthand": "",
           "type": "string",
@@ -4126,6 +4161,13 @@
           "name": "review-brief",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "reviewer",
+          "shorthand": "",
+          "type": "stringArray",
           "required": false,
           "hidden": false
         },
