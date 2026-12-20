@@ -325,8 +325,10 @@ return instead of asked, and you carry on with other work:
 `--act` names the one class of act reserved to the person that the step is:
 `embargo-approve`, `publish`, `outward`, `delete`, `own-settings`, `secret`,
 `money`, `ruleset`, `browser`, `dependency`, `release-signoff`,
-`decision-review` or `held-push` (a push the person said waits, queued while
-`--hold-pushes` holds). While `facilitator.mode` is auto (as the default branch holds
+`decision-review`, `held-push` (a push the person said waits, queued while
+`--hold-pushes` holds, or a landing the guard refuses) or `other-reserved` (any
+other act a command page or a brief invariant names as the person's, with the
+step's words naming that page or invariant, or it is refused). While `facilitator.mode` is auto (as the default branch holds
 it) the flag is required: a step with none is refused (exit 2, nothing
 written), because a technical or product question is settled with
 `abcd decide`, not queued. An unknown class is refused in any mode, naming the
@@ -352,11 +354,19 @@ can never settle the wrong step. The step keeps what settled it, the session's
 copy and when, and the output names the step settled. A step queued under an
 `--act` class is the person's to settle: from an agent's session it is refused,
 exit 3, naming the act, and nothing is written; a step with no class may be
-settled by anyone. Everything that reads the queue as owed (the listing and
-`--json`, the away line, the stop check) counts open steps only, but a settled
-step is never hidden: `--settled` lists them, and bare `abcd mode` and
-`abcd mode back` list them under a heading of their own with who settled each,
-from which copy, and when. A handle naming no open step (a settled step is not
+settled by anyone. That check reads the process's environment for an agent's
+marker, so a process with none looks like a person's terminal and passes it:
+that limit is known, as the record writers' is. Everything that reads the queue
+as owed (the listing and `--json`, the away line, the stop check) counts open
+steps only. A settled step under a class is never let go; one with none may be
+let go, oldest first, only when the queue reaches its budget, and every one is
+counted (`shed_settled` in `--json`) in a line that bare `abcd mode`,
+`--settled` and `abcd mode back` print. A new step that would need room only a
+classed settled or an owed step holds is refused, exit 2, naming the budget.
+`--settled` lists the settled steps, and bare `abcd mode` and `abcd mode back`
+list them under a heading of their own with who settled each, from which copy,
+and when, the host's session id where the environment set one (`session`), and
+whether an agent marker was set (`agent`). A handle naming no open step (a settled step is not
 open) and a blank `--by` are refused, exit 2, with nothing written. Settle a
 step only when its act is done or no longer needed; a technical or product
 question is settled by deciding it with `abcd decide` and citing that decision
