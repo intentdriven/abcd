@@ -49,8 +49,8 @@ func TestModeQueueDrawsTheSummary(t *testing.T) {
 		"", "  abcd mode queue", "",
 		"  2 queued steps",
 		"",
-		"  approve the embargo close",
-		"  push feat/x",
+		"  1. approve the embargo close",
+		"  2. push feat/x",
 	})
 }
 

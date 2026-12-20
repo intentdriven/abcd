@@ -383,7 +383,7 @@ func TestBareModeQueueListsTheSteps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mode queue: %v\n%s", err, stderr)
 	}
-	if want := "\n  " + strings.Join(steps, "\n  ") + "\n"; !strings.HasSuffix(stdout, want) {
+	if want := "\n  1. " + steps[0] + "\n  2. " + steps[1] + "\n"; !strings.HasSuffix(stdout, want) {
 		t.Errorf("mode queue printed %q, want %q", stdout, want)
 	}
 	var got struct {
