@@ -56,17 +56,28 @@ func reviewersOf(text string) []string {
 	return out
 }
 
-var versionSuffix = regexp.MustCompile(`([-@]\d{3,}|-\d{4}-\d{2}-\d{2}|-latest)$`)
+// versionSuffix is one trailing build or date tag of a model id: a number of
+// three or more digits, a date (-2024-08-06, -05-06, -09-2025), -latest, and the
+// words a provider puts before a date (-preview, -exp, -experimental, -beta).
+// normalModel strips them one after another, so -preview-05-06 and -exp-0827
+// fold as -001 does.
+var versionSuffix = regexp.MustCompile(`([-@]\d{3,}|-\d{4}-\d{2}-\d{2}|-\d{2}-\d{4}|-\d{2}-\d{2}|-latest|-preview|-exp|-experimental|-beta)$`)
 
 // normalModel is a model id with the spellings of one model folded together:
-// lower case, no "provider/" prefix, no trailing version suffix (-001, @001, a
+// lower case, no "provider/" prefix, no trailing version suffix (-001, @001, -preview, -exp, a
 // date, -latest). Reverse by comparing the id as written (dcn-2612181629370348).
 func normalModel(id string) string {
 	id = strings.ToLower(strings.TrimSpace(id))
 	if i := strings.LastIndex(id, "/"); i >= 0 {
 		id = id[i+1:]
 	}
-	return versionSuffix.ReplaceAllString(id, "")
+	for {
+		next := versionSuffix.ReplaceAllString(id, "")
+		if next == id || next == "" {
+			return id
+		}
+		id = next
+	}
 }
 
 // refuseOneReviewer is the refusal of a pair whose returns two names the
