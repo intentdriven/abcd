@@ -26,7 +26,7 @@ Every figure the page needs is, or is about to be, a record fact. Merged pull re
 
 The place was the hard part, and the product thinker settled it with the stop switch's (dcn-2611041550139264): the page is a dated file in the shared folder chosen as an option at setup, on a machine no other person shares, the one file family outside abcd's owner-only rule beside the stop; a page served over a private network comes later. iss-2610121528179959 names the same gap for handovers, and the choice answers it for this page.
 
-Linked from here once both ship: itd-2611221049176607, the postmortem every unattended run ends with; the postmortem itself is printed at the run's close and kept under abcd's home.
+Built on by itd-2611221049176607, the postmortem every unattended run ends with, which may live beside this page or in it (its first open question).
 
 ## Mechanism
 
