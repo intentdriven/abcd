@@ -700,7 +700,7 @@ keeps the cause it has. Declare what the sheet cannot read for itself:
   `Assisted-by` trailer naming a model (the vendor before the colon is dropped; a
   `None` or `abcd:` trailer is passed over).
 - `--disposition <location>=<fixed|left|filed>`, once per finding, keyed on the
-  finding's `file:line` or `criterion:<id>`. Give it at the first recording or by
+  finding's `file:line`. Give it at the first recording or by
   recording the same return again; a later recording without dispositions keeps the
   earlier ones, and a finding with none declared reads unknown.
 - `--new-sheet`, once, opening a new sheet before the round is written, for a change

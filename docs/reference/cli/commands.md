@@ -6389,7 +6389,7 @@ is neither a branch name nor a number, or a detached HEAD with none named.
       --approve[=true|false]           record the technical facilitator's approval of the branch's head, a person's act the shell guard refuses to an agent; lands nothing
       --builder string                 declare the lane's builder model, read only where no commit of the lane carries an Assisted-by trailer naming one; takes --record-review or --record-round
       --cause string                   declare why the round was run: first, fix, sync, full-check-fix, ci-fix or records; takes --record-review or --record-round, and not --rests-on
-      --disposition stringArray        declare what became of the finding at <file:line or criterion:id> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round
+      --disposition stringArray        declare what became of the finding at <file:line> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round
       --new-sheet[=true|false]         open a new review sheet before the round is written, for a change begun again under the branch's name; takes --record-review or --record-round
       --no-enqueue[=true|false]        do not arm or queue the pull request this run
       --no-push[=true|false]           do not push the branch this run; print the push command instead

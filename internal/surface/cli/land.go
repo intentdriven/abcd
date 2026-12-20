@@ -308,7 +308,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringArrayVar(&reviewers, "reviewer", nil, "declare a recorded return's reviewer as <role>:<model>, role being ruthless, security, auditor or other (give it once per return, paired with the returns by position); takes --record-review or --record-round")
 	cmd.Flags().StringVar(&cause, "cause", "", "declare why the round was run: first, fix, sync, full-check-fix, ci-fix or records; takes --record-review or --record-round, and not --rests-on")
 	cmd.Flags().StringVar(&builder, "builder", "", "declare the lane's builder model, read only where no commit of the lane carries an Assisted-by trailer naming one; takes --record-review or --record-round")
-	cmd.Flags().StringArrayVar(&dispositions, "disposition", nil, "declare what became of the finding at <file:line or criterion:id> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round")
+	cmd.Flags().StringArrayVar(&dispositions, "disposition", nil, "declare what became of the finding at <file:line> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round")
 	cmd.Flags().BoolVar(&newSheet, "new-sheet", false, "open a new review sheet before the round is written, for a change begun again under the branch's name; takes --record-review or --record-round")
 	cmd.Flags().StringVar(&reviewBrief, "review-brief", "", "print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing")
 	cmd.Flags().Lookup("review-brief").NoOptDefVal = reviewBriefOfBranch
@@ -478,8 +478,9 @@ func viewOfSheet(o landing.SheetOutcome) *sheetView {
 
 // sayNotes says what the sheet noted, one line each, on stderr.
 func sayNotes(cmd *cobra.Command, o landing.SheetOutcome) {
+	f := summaryFrame(cmd.ErrOrStderr(), false)
 	for _, n := range o.Notes {
-		fmt.Fprintf(cmd.ErrOrStderr(), "abcd land: %s\n", termsafe.Sanitize(fsutil.RedactHome(n)))
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd land: %s\n", wholeField(f, fsutil.RedactHome(n)))
 	}
 }
 

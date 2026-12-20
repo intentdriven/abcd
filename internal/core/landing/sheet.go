@@ -24,7 +24,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -146,7 +145,7 @@ func (d SheetDecl) check(returns int, delta bool) error {
 			return usage("the disposition %s is none of %s", clip(x.Value), strings.Join(SheetDispositions, ", "))
 		}
 		if x.Location == "" || x.Location == reviewsheet.LocationUnknown {
-			return usage("a disposition is keyed on a finding's file and line or criterion, never an unknown location")
+			return usage("a disposition is keyed on a finding's file and line, never an unknown location")
 		}
 		if prev, ok := seen[x.Location]; ok && prev != x.Value {
 			return usage("the location %s is given two dispositions, %s and %s", clip(x.Location), prev, x.Value)
@@ -177,8 +176,8 @@ func sheetLocation(file string, line int) string {
 // matches no finding of the returns refuses the call, so a misspelt one is not
 // silently dropped. verdicts pair with the returns.
 func roundOf(repoRoot, branch, head string, returns []ReviewReturn, verdicts []reviewsheet.Verdict, d SheetDecl, cause reviewsheet.Cause) (reviewsheet.RoundInput, error) {
-	if len(returns) == 0 || len(returns) > 16 {
-		return reviewsheet.RoundInput{}, usage("a round holds one to sixteen returns; %d given", len(returns))
+	if len(returns) == 0 {
+		return reviewsheet.RoundInput{}, usage("a round holds a return; none given")
 	}
 	in := reviewsheet.RoundInput{
 		Target: reviewsheet.Target{Branch: branch, Route: reviewsheet.RouteHand, NewSheet: d.NewSheet},
@@ -285,8 +284,12 @@ func writeSheet(repoRoot string, in reviewsheet.RoundInput, d SheetDecl) (SheetO
 	} else if d.Builder != "" {
 		b = reviewsheet.Builder{Model: d.Builder, Status: reviewsheet.StatusDeclared}
 	}
+	// the sheet is open by now: --new-sheet named the one the round opened, and
+	// an event is written onto the sheet that stands.
+	eventTarget := in.Target
+	eventTarget.NewSheet = false
 	if b.Model != "" && (w.Opened || b.Status == reviewsheet.StatusDeclared) {
-		if _, err := store.WriteEvent(reviewsheet.EventInput{Target: in.Target, Name: reviewsheet.EventBuilder, Head: in.Head, Builder: b}); err != nil {
+		if _, err := store.WriteEvent(reviewsheet.EventInput{Target: eventTarget, Name: reviewsheet.EventBuilder, Head: in.Head, Builder: b}); err != nil {
 			out.Notes = append(out.Notes, "the lane's builder could not be written to the sheet: "+err.Error())
 		}
 	}
@@ -371,9 +374,6 @@ func sheetAfterReceipt(repoRoot, branch string, in reviewsheet.RoundInput, d She
 	return out
 }
 
-// hexNameRe is a full object name as it stands in a return.
-var hexNameRe = regexp.MustCompile(`\b(?:[0-9a-f]{40}|[0-9a-f]{64})\b`)
-
 // RecordRound writes the round the returns make to the sheet alone, whatever
 // their verdicts: no receipt is written, so the merge gate reads none of it.
 // The head is the one the returns name in full on their verdict line, which
@@ -394,6 +394,9 @@ func RecordRound(repoRoot, branch, tip string, returns []ReviewReturn, restsOn s
 	}
 	if len(returns) == 0 {
 		return SheetOutcome{}, usage("--record-round needs a return to record")
+	}
+	if len(returns) > 16 {
+		return SheetOutcome{}, usage("a round holds one to sixteen returns; %d given", len(returns))
 	}
 	var head string
 	verdicts := make([]reviewsheet.Verdict, len(returns))
@@ -426,6 +429,20 @@ func RecordRound(repoRoot, branch, tip string, returns []ReviewReturn, restsOn s
 		}
 		cause = reviewsheet.CauseDelta
 	}
+	// Each return must state the kind of round the flags declare, as the
+	// receipt writer binds a return to what it read: a delta's return states
+	// the delta it read, and a full round's states none.
+	for _, r := range returns {
+		text := NormalizeLineBreaks(r.Text)
+		switch {
+		case restsOn != "":
+			if err := statesDelta(text, restsOn, head); err != nil {
+				return SheetOutcome{}, usage("the return %s: %v", clip(r.Name), err)
+			}
+		case anyDeltaLine.MatchString(text):
+			return SheetOutcome{}, usage("the return %s has a Reviewed delta line, so it read a delta and not the head; name the base head with --rests-on to record it as a delta review", clip(r.Name))
+		}
+	}
 	in, err := roundOf(repoRoot, branch, head, returns, verdicts, d, cause)
 	if err != nil {
 		return SheetOutcome{}, err
@@ -433,41 +450,31 @@ func RecordRound(repoRoot, branch, tip string, returns []ReviewReturn, restsOn s
 	return writeSheet(repoRoot, in, d)
 }
 
-// namedHead reads the head a return judges and its verdict: the first full
-// object name in it that is a commit the branch (at tip) holds and under which
-// the return states a verdict (ReadVerdict).
+// namedHead reads the head a return judges and its verdict: the full name its
+// verdict line gives (VerdictHead), which must be a commit the branch (at tip)
+// holds and under which the return states a verdict (ReadVerdict). No other
+// name in the return is looked up.
 func namedHead(repoRoot, tip, text string) (string, reviewsheet.Verdict, error) {
 	text = NormalizeLineBreaks(text)
-	var firstErr error
-	tried := map[string]bool{}
-	for _, name := range hexNameRe.FindAllString(strings.ToLower(text), -1) {
-		if tried[name] {
-			continue
-		}
-		tried[name] = true
-		if holdsCommit(repoRoot, name) != nil {
-			continue
-		}
-		if on, err := gitutil.IsAncestor(repoRoot, name, tip); err != nil || !on {
-			continue
-		}
-		word, err := ReadVerdict(text, name)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		switch word {
-		case "SHIP", "APPROVE":
-			return name, reviewsheet.VerdictPass, nil
-		case "FIX FIRST", "BLOCK":
-			return name, reviewsheet.VerdictFail, nil
-		}
-		return name, reviewsheet.VerdictUnknown, nil
+	name, err := VerdictHead(text)
+	if err != nil {
+		return "", "", err
 	}
-	if firstErr != nil {
-		return "", "", firstErr
+	if holdsCommit(repoRoot, name) != nil {
+		return "", "", fmt.Errorf("its verdict names %s, which this repository does not hold", name)
 	}
-	return "", "", errors.New("it names no head the branch holds, in full, on its verdict line")
+	if on, err := gitutil.IsAncestor(repoRoot, name, tip); err != nil || !on {
+		return "", "", fmt.Errorf("its verdict names %s, which the branch does not hold", name)
+	}
+	word, err := ReadVerdict(text, name)
+	if err != nil {
+		return "", "", err
+	}
+	switch word {
+	case "SHIP", "APPROVE":
+		return name, reviewsheet.VerdictPass, nil
+	case "FIX FIRST", "BLOCK":
+		return name, reviewsheet.VerdictFail, nil
+	}
+	return name, reviewsheet.VerdictUnknown, nil
 }

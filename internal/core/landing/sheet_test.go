@@ -343,7 +343,7 @@ func TestADeltaRecordingDeclaresTheDeltaCause(t *testing.T) {
 	repo.Write("a.txt", "b\n")
 	repo.Commit("wording")
 	head := repo.Git("rev-parse", "HEAD")
-	ret := []ReviewReturn{{Name: "a.md", Text: reviewReturn(head, "SHIP")}}
+	ret := []ReviewReturn{{Name: "a.md", Text: deltaReturn(base, head, "ruthless", "SHIP")}}
 	if _, err := RecordRound(repo.Root(), "main", head, ret, base, SheetDecl{}); err != nil {
 		t.Fatal(err)
 	}
@@ -525,5 +525,91 @@ func TestSheetFlagsCauseTheSetIsClosed(t *testing.T) {
 	}
 	if slices.Contains(SheetCauses, "delta") {
 		t.Fatal("a delta review is declared by --rests-on alone")
+	}
+}
+
+func builderOf(sheet []handFile) *struct {
+	Model  string `json:"model"`
+	Status string `json:"status"`
+} {
+	for _, e := range ofHandKind(sheet, "event") {
+		if e.Name == reviewsheet.EventBuilder {
+			return e.Builder
+		}
+	}
+	return nil
+}
+
+func TestNewSheetStillWritesTheLanesBuilderOntoTheSheetItOpens(t *testing.T) {
+	home := withSheetHome(t)
+	repo, head := laneWithTrailers(t, "Claude:claude-sonnet-5-5")
+	ret := []ReviewReturn{{Name: "a.md", Text: reviewReturn(head, "FIX FIRST")}}
+	out, err := RecordRound(repo.Root(), "feat", head, ret, "", SheetDecl{NewSheet: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Notes) != 0 {
+		t.Fatalf("notes = %v; the builder write failed on the sheet it was meant for", out.Notes)
+	}
+	sheets, _ := sheetFilesOf(t, home, repo.Root())
+	if b := builderOf(sheets[0]); b == nil || b.Model != "claude-sonnet-5-5" {
+		t.Fatalf("builder = %+v; the new sheet holds none", b)
+	}
+}
+
+func TestARecordedRoundMustBeTheKindTheFlagsDeclare(t *testing.T) {
+	home := withSheetHome(t)
+	repo, base := reviewRepo(t)
+	repo.Write("a.txt", "b\n")
+	repo.Commit("wording")
+	head := repo.Git("rev-parse", "HEAD")
+	delta := []ReviewReturn{{Name: "d.md", Text: deltaReturn(base, head, "ruthless", "SHIP")}}
+	full := []ReviewReturn{{Name: "f.md", Text: reviewReturn(head, "SHIP")}}
+	var use *SheetUsageError
+	if _, err := RecordRound(repo.Root(), "main", head, delta, "", SheetDecl{Cause: "fix"}); !errors.As(err, &use) {
+		t.Fatalf("a delta return recorded as a full round: %v", err)
+	}
+	if _, err := RecordRound(repo.Root(), "main", head, full, base, SheetDecl{}); !errors.As(err, &use) {
+		t.Fatalf("a full return recorded as a delta: %v", err)
+	}
+	if sheets, _ := sheetFilesOf(t, home, repo.Root()); len(sheets) != 0 {
+		t.Fatalf("a refused call wrote a sheet: %+v", sheets)
+	}
+	if _, err := RecordRound(repo.Root(), "main", head, delta, base, SheetDecl{}); err != nil {
+		t.Fatalf("a delta return recorded as a delta: %v", err)
+	}
+	if _, err := RecordRound(repo.Root(), "main", head, full, "", SheetDecl{}); err != nil {
+		t.Fatalf("a full return recorded as a full round: %v", err)
+	}
+}
+
+func TestTheSixteenReturnCapBindsTheSheetWriteAlone(t *testing.T) {
+	withSheetHome(t)
+	repo, sha := reviewRepo(t)
+	var many []ReviewReturn
+	for i := 0; i < 17; i++ {
+		many = append(many, ReviewReturn{Name: "r.md", Text: reviewReturn(sha, "SHIP") + strings.Repeat("x", i)})
+	}
+	var use *SheetUsageError
+	if _, err := RecordRound(repo.Root(), "main", sha, many, "", SheetDecl{}); !errors.As(err, &use) {
+		t.Fatalf("17 returns to --record-round: %v", err)
+	}
+	receipt, _, err := RecordReviewDeclared(repo.Root(), sha, "main", many, SheetDecl{})
+	if err != nil || receipt == "" || !hasReceipt(repo, sha) {
+		t.Fatalf("the receipt path refused 17 passing returns: %v", err)
+	}
+}
+
+func TestOnlyTheVerdictLinesHeadIsLookedUpAndTheRefusalNamesIt(t *testing.T) {
+	withSheetHome(t)
+	repo, base := reviewRepo(t)
+	repo.Write("a.txt", "b\n")
+	repo.Commit("wording")
+	head := repo.Git("rev-parse", "HEAD")
+	gone := strings.Repeat("c", 40)
+	text := "Reviewed delta: " + base + ".." + gone + "\n\nSee " + base + " and " + head + ".\n\n### Verdict\n\nHead: " + gone + "\nSHIP\n"
+	_, err := RecordRound(repo.Root(), "main", head, []ReviewReturn{{Name: "d.md", Text: text}}, base, SheetDecl{})
+	if err == nil || !strings.Contains(err.Error(), gone) || strings.Contains(err.Error(), "judges") {
+		t.Fatalf("err = %v; want a refusal naming the verdict's head %s as one the branch does not hold", err, gone)
 	}
 }
