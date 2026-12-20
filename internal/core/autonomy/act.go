@@ -14,6 +14,7 @@ import (
 var Acts = []string{
 	"embargo-approve", "publish", "outward", "delete", "own-settings", "secret",
 	"money", "ruleset", "browser", "dependency", "release-signoff", "decision-review",
+	"held-push",
 }
 
 var (
