@@ -241,3 +241,50 @@ func TestTheCloseGraceBoundsTheCloseHandshake(t *testing.T) {
 		t.Fatal("the closed connection never ended")
 	}
 }
+
+// TestTheQueuesTogetherAreBounded: many peers that read nothing, each under
+// its own byte cap, hold no more than the relay-wide ceiling between them; the
+// one with the most waiting is dropped, and a connection that only sends
+// stays.
+func TestTheQueuesTogetherAreBounded(t *testing.T) {
+	const own, total = 1000, 2500
+	s := &Server{peers: map[*peer]struct{}{}}
+	ended := map[*peer]bool{}
+	mk := func() *peer {
+		var p *peer
+		p = newPeer(func() { ended[p] = true }, sendQueue, own)
+		p.srv, p.maxTotal = s, total
+		s.peers[p] = struct{}{}
+		return p
+	}
+	sender := mk()
+	readers := []*peer{mk(), mk(), mk(), mk(), mk(), mk()}
+	frame := core.Frame{Data: make([]byte, 100)}
+	for round := 0; round < 9; round++ {
+		for _, p := range readers {
+			p.Send(frame)
+			if got := s.queued.Load(); got > total {
+				t.Fatalf("round %d: %d bytes queued, ceiling %d", round, got, total)
+			}
+		}
+	}
+	dropped := 0
+	for _, p := range readers {
+		if ended[p] {
+			dropped++
+		}
+	}
+	if dropped == 0 {
+		t.Fatal("no reader was dropped although together they went past the ceiling")
+	}
+	if ended[sender] {
+		t.Fatal("the connection that only sends was dropped")
+	}
+	// What an ended connection still held is given back.
+	for _, p := range readers {
+		p.release()
+	}
+	if got := s.queued.Load(); got != 0 {
+		t.Fatalf("%d bytes still counted after every queue was released", got)
+	}
+}

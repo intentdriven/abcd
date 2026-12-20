@@ -371,7 +371,8 @@ func newSessionServeCommand(asJSON *bool) *cobra.Command {
 			sessionHostOriginEnv + " and it is another, the relay refuses to start and\n" +
 			"names abcd session setup --relay-origin, which records the address the relay is\n" +
 			"reached at; where the host states none, it starts and says the address was not\n" +
-			"checked.\n\n" +
+			"checked. A relay listening beyond this computer, or behind a proxy, needs one: the one given, else\n" +
+			"the one its host states in " + sessionHostOriginEnv + "; with neither it refuses to start.\n\n" +
 			"Exit 2 on a refusal, with nothing started.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -400,6 +401,17 @@ func newSessionServeCommand(asJSON *bool) *cobra.Command {
 				own, ownFrom = strings.TrimSpace(os.Getenv(sessionOwnOriginEnv)), sessionOwnOriginEnv
 			}
 			ownNote := ""
+			if own == "" && (!loopback || behindProxy) {
+				// A relay beyond this computer names itself by its own address:
+				// the one it was given, else the one its host states.
+				stated := strings.TrimSpace(os.Getenv(sessionHostOriginEnv))
+				n, err := coresession.NormalizeRelayOrigin(stated)
+				if stated == "" || err != nil {
+					return &exitError{Code: 2, Msg: prefix + "a relay listening beyond this computer, or behind a proxy, needs its own public address: give https://host[:port] with --own-origin, or set " +
+						sessionOwnOriginEnv + " (nothing started)"}
+				}
+				own, ownFrom = n, sessionHostOriginEnv
+			}
 			if own != "" {
 				n, err := coresession.NormalizeRelayOrigin(own)
 				if err != nil {

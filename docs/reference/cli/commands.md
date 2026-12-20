@@ -8533,7 +8533,8 @@ names it too. Where the host states the service's public address in
 RENDER_EXTERNAL_URL and it is another, the relay refuses to start and
 names abcd session setup --relay-origin, which records the address the relay is
 reached at; where the host states none, it starts and says the address was not
-checked.
+checked. A relay listening beyond this computer, or behind a proxy, needs one: the one given, else
+the one its host states in RENDER_EXTERNAL_URL; with neither it refuses to start.
 
 Exit 2 on a refusal, with nothing started.
 

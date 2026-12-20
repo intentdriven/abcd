@@ -592,6 +592,13 @@ Then summarise the JSON for the user:
   reason, a blank fragment, a fragment of slashes alone, a fragment of
   punctuation alone (`.`), or a single-character fragment (`e`) makes the
   scanner unavailable, and the release refuses.
+
+  A repository adds its own detections under `patterns` in the same file, each a
+  new name with a `regex`. Three limits keep them quick to load and to run: at
+  most 64 added patterns, each regex at most 4096 bytes long and compiling to at
+  most 4096 instructions, and at most 32768 instructions across all of them. A
+  file past any of these makes the scanner unavailable, and the release refuses;
+  shorten a long alternation, or split the work across fewer, simpler patterns.
 - `smoke.ok` — whether the payload would install (a plugin only; for another
   kind the `installability-smoke` row is `not_armed`, as are `hook-compliance`,
   the deep tier and the parity diff, each naming the declared kind): both plugin manifests parse,
