@@ -45,6 +45,9 @@ type modeAway struct {
 	// queued, each with who settled it, from which copy, and when, so
 	// nothing settled is hidden from the person.
 	Settled []modeSettledStep `json:"settled"`
+	// ShedSettled counts settled steps let go to keep the queue within its
+	// bound, so a settled step missing from the list is accounted for.
+	ShedSettled int `json:"shed_settled,omitempty"`
 }
 
 // modeQueuedStep is one step queued for the person's return: when it was
@@ -65,6 +68,10 @@ type modeSettledStep struct {
 	By     string    `json:"by"`
 	From   string    `json:"from"`
 	At     time.Time `json:"at"`
+	// Session is the host's session id the settle ran under, where the
+	// environment set one; Agent says an agent's marker was set.
+	Session string `json:"session,omitempty"`
+	Agent   bool   `json:"agent"`
 }
 
 // newModeCommand builds the `mode` verb — the front door onto
@@ -224,7 +231,7 @@ func awayHeld(errw io.Writer, cwd string) *modeAway {
 	if !away {
 		return nil
 	}
-	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), Steps: []modeQueuedStep{}, Settled: []modeSettledStep{}}
+	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), Steps: []modeQueuedStep{}, Settled: []modeSettledStep{}, ShedSettled: rec.ShedSettled}
 	for _, q := range rec.Queue {
 		step := termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4)
 		if q.Open() {
@@ -235,6 +242,7 @@ func awayHeld(errw io.Writer, cwd string) *modeAway {
 			Handle: q.ID(), Step: step, Act: q.Act,
 			By:   termsafe.CleanProseLine(q.Settled.By, autonomy.MaxSettledByLen*4),
 			From: termsafe.CleanProseLine(fsutil.DisplayPath(q.Settled.From), 512), At: q.Settled.At,
+			Session: termsafe.CleanProseLine(q.Settled.Session, 160), Agent: q.Settled.Agent,
 		})
 	}
 	return a

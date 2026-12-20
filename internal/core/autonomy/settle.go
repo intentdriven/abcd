@@ -61,11 +61,24 @@ func (q QueuedStep) SettledLine() string {
 	if q.Act != "" {
 		s = "[" + clean(q.Act) + "] " + s
 	}
-	by, from, at := "", "", ""
+	by, from, at, who := "", "", "", ""
 	if q.Settled != nil {
-		by, from, at = clean(q.Settled.By), showCopy(q.Settled.From), showTime(q.Settled.At)
+		by, from, at, who = clean(q.Settled.By), showCopy(q.Settled.From), showTime(q.Settled.At), q.Settled.Provenance()
 	}
-	return fmt.Sprintf("%s (handle %s; settled by %s from %s at %s)", s, q.ID(), by, from, at)
+	return fmt.Sprintf("%s (handle %s; settled by %s from %s at %s; %s)", s, q.ID(), by, from, at, who)
+}
+
+// Provenance says what the settling recorded beside its words: whether an
+// agent's marker was set, and the host's session id where there was one.
+func (s *Settling) Provenance() string {
+	who := "no agent marker"
+	if s.Agent {
+		who = "agent marker set"
+	}
+	if id := clean(s.Session); id != "" {
+		who += ", session " + id
+	}
+	return who
 }
 
 // OpenSteps are the steps still owed to the person, oldest first.
@@ -107,8 +120,9 @@ func (r *Record) OpenCount() int {
 // refused a step queued under an act class (ErrSettleReserved, naming the
 // act), and any caller a step with none. A blank or over-long by, a handle
 // naming no open step, and the refusal change nothing. The queue stays within
-// its bound: other settled steps are let go, oldest first, if the settling's
-// own words need the room, and ErrQueueFull is returned when they cannot.
+// its bound: other settled steps with no class are let go, oldest first and
+// counted in ShedSettled, if the settling's own words need the room, and
+// ErrQueueFull is returned when none can be.
 func (r *Record) Settle(handle, by, from string, c Caller, now time.Time) (QueuedStep, error) {
 	by = strings.Join(strings.Fields(by), " ")
 	if by == "" {
@@ -128,15 +142,32 @@ func (r *Record) Settle(handle, by, from string, c Caller, now time.Time) (Queue
 	next[i].Handle = next[i].ID()
 	next[i].Settled = &Settling{By: by, From: from, At: now.Truncate(time.Second), Session: c.Session, Agent: c.Agent != ""}
 	settled := next[i]
+	shed := 0
 	for jsonLen(next) > queueBudget {
-		j := slices.IndexFunc(next, func(q QueuedStep) bool { return !q.Open() && q.ID() != settled.ID() })
+		j := slices.IndexFunc(next, func(q QueuedStep) bool { return q.shedable() && q.ID() != settled.ID() })
 		if j < 0 {
-			return QueuedStep{}, fmt.Errorf("%w: no room to keep what settled the step; nothing changed", ErrQueueFull)
+			return QueuedStep{}, fmt.Errorf("%w: the queue's %d KiB budget leaves no room to keep what settled the step, and no settled step with no class can be let go; nothing changed", ErrQueueFull, queueBudget>>10)
 		}
 		next = slices.Delete(next, j, j+1)
+		shed++
 	}
 	r.Queue = next
+	r.ShedSettled += shed
 	return settled, nil
+}
+
+// shedable reports whether the step may be let go to keep the queue within
+// its bound: settled, and under no act class. A step under a class is the
+// person's to see, settled or not.
+func (q QueuedStep) shedable() bool { return !q.Open() && q.Act == "" }
+
+// ShedSettledLine says how many settled steps were let go to keep the queue
+// within its bound, for the places that list settled steps.
+func (r *Record) ShedSettledLine() string { return ShedSettledWords(r.ShedSettled) }
+
+// ShedSettledWords is the line for n settled steps let go.
+func ShedSettledWords(n int) string {
+	return fmt.Sprintf("%s, with no act class and no longer owed, were let go to keep the queue within its bound", count(n, "settled step", "settled steps"))
 }
 
 // SettleStep is `abcd mode queue --settle <handle> --by <words>` from cwd:

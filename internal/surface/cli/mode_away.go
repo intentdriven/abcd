@@ -12,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -69,6 +70,9 @@ type queueListOutput struct {
 type queueSettledOutput struct {
 	Count   int                `json:"count"`
 	Settled []queueSettledStep `json:"settled"`
+	// ShedSettled counts settled steps let go to keep the queue within its
+	// bound.
+	ShedSettled int `json:"shed_settled,omitempty"`
 }
 
 // queueSettledStep is one settled step, with its settler and when.
@@ -79,6 +83,10 @@ type queueSettledStep struct {
 	By     string    `json:"by"`
 	From   string    `json:"from"`
 	At     time.Time `json:"at"`
+	// Session is the host's session id the settle ran under, where the
+	// environment set one; Agent says an agent's marker was set.
+	Session string `json:"session,omitempty"`
+	Agent   bool   `json:"agent"`
 }
 
 // queueFacilitatorAuto reports whether facilitator.mode resolves to auto for
@@ -252,10 +260,15 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"which stays the same) settled, keeping what settled it, the session's working copy\n" +
 			"and when. The listing, --json, the away line and the stop check count open steps\n" +
 			"only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode\n" +
-			"back` list them under a heading of their own, so none is hidden from the person.\n" +
+			"back` list them under a heading of their own, with the session id where the\n" +
+			"environment set one and whether an agent marker was set. A settled step under a\n" +
+			"class is never let go; one with none may be, oldest first, only when the queue\n" +
+			"reaches its budget, and every one is counted in a line those listings print. A new\n" +
+			"step that would need more room is refused, naming the budget.\n" +
 			"A step queued under an --act class is the person's to settle: from an agent's\n" +
 			"session (a host's session marker or a run stage's variable set) --settle on it\n" +
-			"exits 3, naming the act, and writes nothing. --settle exits 2, writing nothing,\n" +
+			"exits 3, naming the act, and writes nothing; a process with no marker looks like a\n" +
+			"person's terminal and passes, a known limit. --settle exits 2, writing nothing,\n" +
 			"on a handle naming no open step (a settled step is not open, so it is refused\n" +
 			"too) and on a blank --by.",
 		Args: cobra.MaximumNArgs(1),
@@ -274,7 +287,11 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd mode queue: --settled lists the settled steps and takes no step or --act (nothing written)"}
 			case settling:
 				agent, _ := agentOrStageMarker()
-				rec, step, err := autonomy.SettleStep(cwd, settle, by, autonomy.Caller{Agent: agent}, autonomy.Options{})
+				caller := autonomy.Caller{Agent: agent}
+				if id := os.Getenv(runner.HostSessionEnv); autonomy.ValidSessionID(id) {
+					caller.Session = id
+				}
+				rec, step, err := autonomy.SettleStep(cwd, settle, by, caller, autonomy.Options{})
 				if errors.Is(err, autonomy.ErrSettleReserved) {
 					return &exitError{Code: 3, Msg: "abcd mode queue: " + err.Error() + " (nothing written)"}
 				}
@@ -332,10 +349,14 @@ func listQueue(w io.Writer, asJSON bool, cwd string, settled bool) error {
 					Handle: q.ID(), Step: termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4), Act: q.Act,
 					By:   termsafe.CleanProseLine(q.Settled.By, autonomy.MaxSettledByLen*4),
 					From: termsafe.CleanProseLine(fsutil.DisplayPath(q.Settled.From), 512), At: q.Settled.At,
+					Session: termsafe.CleanProseLine(q.Settled.Session, 160), Agent: q.Settled.Agent,
 				})
 			}
 		}
 		out.Count = len(out.Settled)
+		if rec != nil && rec.Closed == nil {
+			out.ShedSettled = rec.ShedSettled
+		}
 		return render(w, asJSON, out, func(w io.Writer) {
 			writeSummary(w, modeQueueSettledSummary(out), false)
 		})

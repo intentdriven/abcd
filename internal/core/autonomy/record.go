@@ -247,18 +247,22 @@ func (r *Record) Fit() {
 			r.HandedBack = r.HandedBack[1:]
 			r.DroppedHandBacks++
 		case len(r.Queue) > 0:
-			// A settled step is let go before one still owed, and is not
-			// counted: it was no longer owed.
-			i, owed := 0, true
-			for j, q := range r.Queue {
-				if !q.Open() {
-					i, owed = j, false
-					break
-				}
+			// A settled step with no class goes first, then one still owed,
+			// and a settled step under a class only when nothing else is
+			// left, so Fit never fails; each is counted under its own name.
+			i, owed := slices.IndexFunc(r.Queue, QueuedStep.shedable), false
+			switch {
+			case i >= 0:
+			case slices.ContainsFunc(r.Queue, QueuedStep.Open):
+				i, owed = slices.IndexFunc(r.Queue, QueuedStep.Open), true
+			default:
+				i = 0
 			}
 			r.Queue = append(r.Queue[:i:i], r.Queue[i+1:]...)
 			if owed {
 				r.DroppedSteps++
+			} else {
+				r.ShedSettled++
 			}
 		default:
 			return
@@ -302,9 +306,10 @@ func (r *Record) AddStep(step, from string, now time.Time) error {
 
 // AddStepAct is AddStep for a step queued under an act class. The queue's
 // bound counts the step whole (class, handle and all) and every settled
-// field already kept: settled steps, oldest first, are let go to make room,
-// uncounted (they are not owed), and only a queue of steps still owed is
-// full.
+// field already kept. To make room a settled step with no class is let go,
+// oldest first, each counted in ShedSettled; a settled step under a class is
+// never let go, so a queue holding only open and classed settled steps
+// refuses the new one, naming the budget, and loses nothing.
 func (r *Record) AddStepAct(step, from, act string, now time.Time) error {
 	step = strings.Join(strings.Fields(step), " ")
 	if step == "" {
@@ -320,14 +325,17 @@ func (r *Record) AddStepAct(step, from, act string, now time.Time) error {
 	}
 	n.Handle = h
 	q := append(r.Queue[:len(r.Queue):len(r.Queue)], n)
+	shed := 0
 	for jsonLen(q) > queueBudget {
-		i := slices.IndexFunc(q[:len(q)-1], func(s QueuedStep) bool { return !s.Open() })
+		i := slices.IndexFunc(q[:len(q)-1], QueuedStep.shedable)
 		if i < 0 {
-			return fmt.Errorf("%w: %d steps are queued, as many as the record holds; nothing is dropped, and `abcd mode back` prints them", ErrQueueFull, len(r.Queue))
+			return fmt.Errorf("%w: the queue's %d KiB budget is reached by %d steps (owed, or settled under a class), and none may be let go; nothing is dropped, and `abcd mode back` prints them", ErrQueueFull, queueBudget>>10, len(r.Queue))
 		}
 		q = slices.Delete(q, i, i+1)
+		shed++
 	}
 	r.Queue = q
+	r.ShedSettled += shed
 	return nil
 }
 
@@ -413,6 +421,9 @@ func (r *Record) Lines() []string {
 	const kept = "were let go to keep the record within 64 KiB"
 	if r.DroppedSteps > 0 {
 		lines = append(lines, fmt.Sprintf("%s %s", count(r.DroppedSteps, "earlier queued step", "earlier queued steps"), kept))
+	}
+	if r.ShedSettled > 0 {
+		lines = append(lines, r.ShedSettledLine())
 	}
 	if r.DroppedHandBacks > 0 {
 		lines = append(lines, fmt.Sprintf("%s %s", count(r.DroppedHandBacks, "earlier item handed back", "earlier items handed back"), kept))

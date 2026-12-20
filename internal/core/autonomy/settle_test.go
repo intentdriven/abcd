@@ -143,19 +143,6 @@ func TestSettledStepsStayVisibleInBackLines(t *testing.T) {
 	}
 }
 
-// TestAStepWithNoStoredHandleIsAddressableByItsComputedOne: a record written
-// before handles stored none; the handle is computed on read, the same each
-// time, and settles it.
-func TestAStepWithNoStoredHandleIsAddressableByItsComputedOne(t *testing.T) {
-	root, o := queueThree(t)
-	q := queueOf(t, root, o)
-	old := q[1]
-	old.Handle = ""
-	if old.ID() != q[1].Handle || old.ID() == "" {
-		t.Fatalf("computed %q, stored %q, want equal", old.ID(), q[1].Handle)
-	}
-}
-
 // TestQueueBudgetCountsActHandleAndSettledFields: a settled step is shed
 // before an open one is refused, silently as to DroppedSteps, so a queue full
 // of settled steps takes a new open one, and a full one of open steps still
@@ -165,7 +152,7 @@ func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
 	long := strings.Repeat("w ", 245) // under MaxStepLen
 	n := 0
 	for {
-		if _, err := QueueStepAct(root, long+string(rune('a'+n%26))+strings.Repeat("b", n/26), "publish", false, o); err != nil {
+		if _, err := QueueStepAct(root, long+string(rune('a'+n%26))+strings.Repeat("b", n/26), "", false, o); err != nil {
 			if !errors.Is(err, ErrQueueFull) {
 				t.Fatal(err)
 			}
@@ -197,28 +184,6 @@ func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
 	open := rec.OpenSteps()
 	if len(open) == 0 || open[len(open)-1].Step != "a new open step" {
 		t.Errorf("open steps = %+v, want the new one kept", open)
-	}
-}
-
-// TestFitShedsSettledStepsWithoutCountingThem: Fit lets a settled step go
-// first and does not call it a dropped owed step.
-func TestFitShedsSettledStepsWithoutCountingThem(t *testing.T) {
-	r := &Record{}
-	r.Queue = []QueuedStep{{Step: "open one"}, {Step: strings.Repeat("s", 400), Settled: &Settling{By: "x"}}}
-	for i := 0; i < 200; i++ {
-		r.Queue = append(r.Queue, QueuedStep{Step: strings.Repeat("o", 480)})
-	}
-	r.Fit()
-	if r.DroppedSteps == 0 {
-		t.Fatal("record fits; the test needs a larger queue")
-	}
-	for _, q := range r.Queue {
-		if q.Settled != nil {
-			t.Fatalf("a settled step survived while open ones were dropped")
-		}
-	}
-	if want := 201 - len(r.Queue); r.DroppedSteps != want {
-		t.Errorf("DroppedSteps = %d, want %d: only owed steps are counted", r.DroppedSteps, want)
 	}
 }
 

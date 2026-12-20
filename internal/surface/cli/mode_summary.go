@@ -31,6 +31,9 @@ func modeSummary(o modeOutput) summary.Model {
 		if a.Queued > 0 {
 			m.Run.Command = "abcd mode queue"
 		}
+		if a.ShedSettled > 0 {
+			m.Body = append(m.Body, summary.Line{Text: autonomy.ShedSettledWords(a.ShedSettled)})
+		}
 	}
 	if len(o.Prompts) > 0 {
 		waiting, refused := 0, 0
@@ -99,10 +102,18 @@ func modePromptsSummary(o modeOutput) summary.Model {
 			if q.Act != "" {
 				text = "[" + termsafe.SanitizeLine(q.Act) + "] " + text
 			}
-			m.Body = append(m.Body, summary.Line{Text: text, Sub: "settled by " + termsafe.SanitizeLine(q.By) + " from " + termsafe.SanitizeLine(q.From) + " · " + modeWhen(q.At) + " · handle " + termsafe.SanitizeLine(q.Handle)})
+			m.Body = append(m.Body,
+				summary.Line{Text: text, Sub: "settled by " + termsafe.SanitizeLine(q.By) + " from " + termsafe.SanitizeLine(q.From) + " · " + modeWhen(q.At) + " · handle " + termsafe.SanitizeLine(q.Handle)},
+				summary.Line{Text: settledWho(q.Agent, q.Session), Indent: 2, Whole: true})
 		}
 	}
-	if len(steps) > 0 || len(settled) > 0 {
+	if o.Away != nil && o.Away.ShedSettled > 0 {
+		if len(m.Body) > 0 {
+			m.Body = append(m.Body, summary.Line{})
+		}
+		m.Body = append(m.Body, summary.Line{Text: autonomy.ShedSettledWords(o.Away.ShedSettled)})
+	}
+	if len(steps) > 0 || len(settled) > 0 || len(m.Body) > 0 {
 		if len(o.Prompts) == 0 {
 			return m
 		}
@@ -161,15 +172,30 @@ func modeQueueSummary(o queueListOutput) summary.Model {
 // steps, and each with what settled it and when.
 func modeQueueSettledSummary(o queueSettledOutput) summary.Model {
 	m := summary.Model{Title: summary.Title{Name: "abcd mode", Mode: "queue"}}
+	shed := summary.Line{Text: autonomy.ShedSettledWords(o.ShedSettled)}
 	if len(o.Settled) == 0 {
 		m.Facts = []summary.Fact{{Count: 0, Noun: "settled steps"}}
+		if o.ShedSettled > 0 {
+			m.Body = []summary.Line{shed}
+		}
 		return m
 	}
 	m.Body = []summary.Line{{Lead: countOf(o.Count, "settled step")}, {}}
 	for _, s := range o.Settled {
-		m.Body = append(m.Body, summary.Line{Text: fmt.Sprintf("%s %s (settled by %s from %s, %s)", s.Handle, s.Step, s.By, s.From, s.At.Local().Format("2006-01-02 15:04"))})
+		m.Body = append(m.Body,
+			summary.Line{Text: fmt.Sprintf("%s %s (settled by %s from %s, %s)", s.Handle, s.Step, s.By, s.From, s.At.Local().Format("2006-01-02 15:04"))},
+			summary.Line{Text: settledWho(s.Agent, s.Session), Indent: 2, Whole: true})
+	}
+	if o.ShedSettled > 0 {
+		m.Body = append(m.Body, summary.Line{}, shed)
 	}
 	return m
+}
+
+// settledWho is what a settling recorded beside its words, in the words
+// the settled line uses.
+func settledWho(agent bool, session string) string {
+	return (&autonomy.Settling{Agent: agent, Session: session}).Provenance()
 }
 
 // modeQueuedSummary is `abcd mode queue "<step>"`: the count queued now that
