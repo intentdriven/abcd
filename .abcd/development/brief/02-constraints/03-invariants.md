@@ -215,6 +215,20 @@ The following are non-negotiable invariants — any architectural choice that vi
    merged as another commit, the forge's word that a number names no pull
    request); every other answer is asked again on the next listing, and no
    body is kept. A trace makes the same reads over at most two listings.
+   Where the review fact sheets are read with a listing (itd-2612181318193433),
+   `landings` makes two reads more through the same forge client, and through
+   the landings reader alone: the facts of each pull request the listing's
+   rows name (its branch, its head, when and as which commit it merged, one
+   `gh api graphql` document of up to twenty), and the CI runs of a joined
+   pull request's branch (one `gh api` read of its workflow runs, and one read
+   of the merge-queue runs for the whole listing), plus the merge times of the
+   pull requests between a lane's first reviewed head and its last CI run,
+   which may fall outside the listing's range. A merged pull request's facts,
+   and a branch's runs once every run has ended and each failed one has a
+   later pass of its workflow, are kept in the local tier with the forge
+   cache; a failed run nothing has cured yet is not, so the next read asks
+   again. A forge that cannot be read leaves the facts and runs unread and
+   says so; it never reads as none.
    `sweep` (itd-2610222214476887) fetches before it judges: origin's
    branches, pruned, then the reservations and origin's default branch. Its
    meaning also includes the forge client's reads of origin's repository and
