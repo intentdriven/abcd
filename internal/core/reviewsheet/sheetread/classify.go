@@ -115,6 +115,7 @@ type ciReads struct {
 	mg      []landings.CIRun
 	mgTried bool
 	mgRead  bool
+	mgWhy   string
 
 	issues      []Issue
 	issuesTried bool
@@ -127,13 +128,19 @@ func (c *ciReads) notice(s string) {
 	}
 }
 
-func (c *ciReads) mergeGroup(ctx context.Context) ([]landings.CIRun, bool) {
+// mergeGroup reads the repository's merge-group runs once. A read that did not
+// come back whole is unread, with its reason: it never reads as no failures.
+func (c *ciReads) mergeGroup(ctx context.Context) ([]landings.CIRun, string) {
 	if !c.mgTried {
 		c.mgTried = true
 		got := landings.ReadCIRuns(ctx, c.r.Dir, c.r.Forge, landings.CIQuery{Event: landings.EventMergeGroup})
 		c.mg, c.mgRead = got.Runs, got.Why == ""
+		if !c.mgRead {
+			c.mgWhy = clean(got.Why)
+			c.notice("the merge-group runs could not be read whole, so their failures are unread: " + c.mgWhy)
+		}
 	}
-	return c.mg, c.mgRead
+	return c.mg, c.mgWhy
 }
 
 func (c *ciReads) issueList(ctx context.Context) ([]Issue, bool) {
@@ -417,7 +424,11 @@ func (j *judge) ciChecks(parents []string) {
 			ld.Checks = append(ld.Checks, j.classifyCI(f, runs, parents))
 		}
 	}
-	if mg, ok := j.ci.mergeGroup(j.ctx); ok && ld.Row.PR != 0 {
+	mg, mgWhy := j.ci.mergeGroup(j.ctx)
+	if ld.Row.PR != 0 && mgWhy != "" {
+		ld.MergeGroupWhy = mgWhy
+	}
+	if mgWhy == "" && ld.Row.PR != 0 {
 		tag := "/pr-" + strconv.Itoa(ld.Row.PR) + "-"
 		for _, run := range mg {
 			if failed(run.Conclusion) && strings.Contains(run.Branch, tag) {
@@ -482,7 +493,7 @@ func (j *judge) classifyCI(f landings.CIRun, runs []landings.CIRun, parents []st
 // fullCheck classes the full check's failure the loop recorded: the head it
 // failed on and the log it left, read for the check that failed.
 func (j *judge) fullCheck(ev Event) Check {
-	ck := Check{Kind: KindFullCheck, Name: checkName(ev.LogPath), Head: ev.Head, Class: ClassUnattributed}
+	ck := Check{Kind: KindFullCheck, Name: checkName(ev.logRaw), Head: ev.Head, Class: ClassUnattributed}
 	if j.ld.CapLanded {
 		ck.Why = whyCap
 		return ck
@@ -513,7 +524,7 @@ func (j *judge) fullCheck(ev Event) Check {
 	return j.verdict(ck, charged, cure)
 }
 
-var makeErrRe = regexp.MustCompile(`make: \*\*\* \[(?:[^\]:]*:[0-9]+: )?([A-Za-z0-9_.-]{1,64})\] Error [0-9]+`)
+var makeErrRe = regexp.MustCompile(`make(?:\[[0-9]+\])?: \*\*\* \[(?:[^\]:]*:[0-9]+: )?([A-Za-z0-9_.-]{1,64})\] Error [0-9]+`)
 
 // maxLogRead is the last of a preflight's log the reader looks at.
 const maxLogRead = 512 << 10
@@ -543,10 +554,14 @@ func checkName(path string) string {
 		return unknown
 	}
 	all := makeErrRe.FindAllSubmatch(buf[:n], -1)
-	if len(all) == 0 {
-		return unknown
+	// the sub-make a preflight runs its gates in ends the log with its own
+	// wrappers; the check is the last target that is not one of them
+	for i := len(all) - 1; i >= 0; i-- {
+		if t := string(all[i][1]); t != "preflight" && t != "preflight-stages" {
+			return clean(t)
+		}
 	}
-	return clean(string(all[len(all)-1][1]))
+	return unknown
 }
 
 // winCommit is one first-parent commit of the default branch the lane did not
@@ -622,6 +637,9 @@ func (j *judge) window(runs []landings.CIRun) *baseWindow {
 	facts := landings.PullRequests{Got: map[int]landings.PullRequest{}}
 	if len(nums) > 0 {
 		facts = landings.ReadPullRequests(j.ctx, j.r.Dir, j.r.Forge, nums)
+		if facts.Why != "" || len(facts.Unread) > 0 {
+			j.ci.notice("the pull-request facts over a lane's base window were not read whole, so some failures read unattributed for want of a merge time")
+		}
 	}
 	for _, rc := range recs {
 		wc := winCommit{SHA: rc.sha, When: rc.when}

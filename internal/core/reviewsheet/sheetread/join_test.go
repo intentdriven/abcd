@@ -328,3 +328,46 @@ func TestAModelIsOneNameWhateverFormItArrivesIn(t *testing.T) {
 		t.Fatalf("builder %+v", b)
 	}
 }
+
+func TestAReusedBranchLandedByMergeJoinsItsOwnRoundsNotTheSquashedOnes(t *testing.T) {
+	f := newFx(t)
+	f.start("feat")
+	a := f.commit("a.go", "feat: a")
+	f.handRound("feat", a, first, pass())
+	time.Sleep(30 * time.Millisecond)
+	mergedAt := time.Now().UTC()
+	time.Sleep(30 * time.Millisecond)
+	f.r.Git("checkout", "-q", "main")
+	f.r.Write("sq.go", "squashed a\n")
+	f.r.Commit("feat: a (#5)")
+	sq := f.head()
+	f.forge.prs[5] = prFact{branch: "feat", head: a, mergeCommit: sq, mergedAt: mergedAt}
+
+	// the branch goes on from where it was, and its second change lands by merge
+	f.r.Git("checkout", "-q", "feat")
+	b := f.commit("b.go", "feat: b")
+	f.handRound("feat", b, first, pass())
+	m := f.land(6, "feat")
+	f.merged(6, "feat", b, m, 90*time.Minute)
+
+	j := f.join(f.row(m, 6), f.row(sq, 5))
+	merge, squash := j.Landings[0], j.Landings[1]
+	if merge.Join != JoinMerge || merge.Sheet == nil || len(merge.Sheet.Rounds) != 1 || merge.Sheet.Rounds[0].Head != b {
+		t.Fatalf("the merge joined %+v", merge)
+	}
+	if squash.Join != JoinSquash || squash.Sheet == nil || squash.Sheet.Rounds[0].Head != a {
+		t.Fatalf("the squash joined %+v", squash)
+	}
+}
+
+func TestALandedBranchTakenFromAMergeSubjectIsCleaned(t *testing.T) {
+	f := newFx(t)
+	f.start("esc")
+	f.commit("a.go", "feat: a")
+	f.r.Git("checkout", "-q", "main")
+	f.r.Git("merge", "-q", "--no-ff", "-m", "Merge pull request #7 from org/x\x1b]0;title\x07", "esc")
+	l := f.join(f.row(f.head(), 7)).Landings[0]
+	if l.Branch == "" || strings.ContainsAny(l.Branch, "\x1b\x07") {
+		t.Fatalf("branch %q", l.Branch)
+	}
+}

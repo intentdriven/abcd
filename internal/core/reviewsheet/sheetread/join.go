@@ -85,6 +85,9 @@ type Landed struct {
 	// CIRead says whether the change's CI runs were read; CIWhy says why not.
 	CIRead bool
 	CIWhy  string
+	// MergeGroupWhy is why the merge-group runs were not read whole, "" where
+	// they were: the landing's merge-group failures then read unread, not none.
+	MergeGroupWhy string
 	// IssuesRead says whether the ledger's issues were read for possible
 	// escapes.
 	IssuesRead bool
@@ -199,7 +202,7 @@ func (r *Reader) joinRow(ctx context.Context, ld *Landed, facts landings.PullReq
 				branch, _ = branchFromSubject(subject)
 			}
 		}
-		ld.Branch = branch
+		ld.Branch = clean(branch)
 		cands := byBranch[branch]
 		for _, s := range newestFirst(cands) {
 			if taken[s.ID] {
@@ -215,7 +218,7 @@ func (r *Reader) joinRow(ctx context.Context, ld *Landed, facts landings.PullReq
 		return
 	}
 	if len(parents) == 1 && haveFacts && branch != "" {
-		ld.Branch = branch
+		ld.Branch = clean(branch)
 		for _, s := range newestFirst(byBranch[branch]) {
 			if taken[s.ID] || !pr.MergedAt.IsZero() && s.Opened.After(pr.MergedAt) {
 				continue
@@ -319,6 +322,8 @@ func splitAtMerges(sheets []*Sheet, facts landings.PullRequests) []*Sheet {
 			// the part after the merge is the one the branch's later
 			// landing joins; the earlier part is its own change
 			cur.lastHead, next.lastHead = before[len(before)-1].Head, after[len(after)-1].Head
+			// each part is newest by what it holds, not by the whole sheet's
+			cur.Last, next.Last = partLast(cur), partLast(&next)
 			cp := *cur
 			out = append(out, &cp)
 			cur = &next
@@ -326,4 +331,21 @@ func splitAtMerges(sheets []*Sheet, facts landings.PullRequests) []*Sheet {
 		out = append(out, cur)
 	}
 	return out
+}
+
+// partLast is the newest time a split part's own rounds and events hold, or
+// its opening where it holds none.
+func partLast(s *Sheet) time.Time {
+	last := s.Opened
+	for _, rd := range s.Rounds {
+		if rd.At.After(last) {
+			last = rd.At
+		}
+	}
+	for _, ev := range s.Events {
+		if ev.At.After(last) {
+			last = ev.At
+		}
+	}
+	return last
 }

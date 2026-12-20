@@ -203,6 +203,11 @@ type fakeForge struct {
 	runs map[string][]runFact // by branch, for the pull_request event
 	mg   []runFact
 	down bool
+	// mgTotal, when set, is the total the merge-group listing claims, so a
+	// page shorter than it reads as a truncated answer
+	mgTotal int
+	// failFacts, when set, makes a facts query naming that pull request fail
+	failFacts int
 
 	factCalls, runCalls, mgCalls int
 }
@@ -222,6 +227,9 @@ func (ff *fakeForge) call(args ...string) (string, error) {
 			if v, ok := strings.CutPrefix(a, "query="); ok {
 				q = v
 			}
+		}
+		if ff.failFacts != 0 && strings.Contains(q, fmt.Sprintf("p%d:", ff.failFacts)) {
+			return "", fmt.Errorf("rate limited")
 		}
 		var parts []string
 		for _, m := range pullAliasRe.FindAllStringSubmatch(q, -1) {
@@ -265,7 +273,11 @@ func (ff *fakeForge) call(args ...string) (string, error) {
 		js = append(js, fmt.Sprintf(`{"id":%d,"name":%q,"event":%q,"head_sha":%q,"head_branch":%q,"status":%q,"conclusion":%s,"created_at":%q,"run_attempt":%d}`,
 			r.id, r.name, r.event, r.head, r.branch, status, c, r.created.Format(time.RFC3339), attempt))
 	}
-	b, _ := json.Marshal(len(js))
+	total := len(js)
+	if v.Get("event") == "merge_group" && ff.mgTotal > 0 {
+		total = ff.mgTotal
+	}
+	b, _ := json.Marshal(total)
 	return `{"total_count":` + string(b) + `,"workflow_runs":[` + strings.Join(js, ",") + `]}`, nil
 }
 

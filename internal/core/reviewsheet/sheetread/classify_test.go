@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -472,5 +473,98 @@ func TestStruckFindingsLeaveTheSeverityCounts(t *testing.T) {
 	by, sec := sheets[0].SeverityCounts()
 	if by[reviewsheet.SeverityMajor] != 1 || by[reviewsheet.SeverityNote] != 1 || sec != 1 {
 		t.Fatalf("counts %v security %d", by, sec)
+	}
+}
+
+func TestAFullCheckLogUnderTheHomeDirectoryIsStillRead(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, "proj", "preflight-fix", "1")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(dir, "preflight.log")
+	if err := os.WriteFile(log, []byte("make: *** [Makefile:50: fmt-check] Error 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := passedAt(t, "fch")
+	rec := f.recordsCommit()
+	f.event("fch", reviewsheet.RouteLoop, reviewsheet.EventInput{Name: reviewsheet.EventFullCheckFailed, Head: rec, LogPath: log})
+	fix := f.commit("a.go", "fix: the full check")
+	f.loopRound("fch", 2, fix, reviewsheet.CauseFullCheckFix, true, pass())
+	l := f.join(finish(f, "fch", 1, fix)).Landings[0]
+	fc := kind(l, KindFullCheck)
+	if len(fc) != 1 || fc[0].Name != "fmt-check" {
+		t.Fatalf("a log under the home directory read as %+v", fc)
+	}
+	for _, ev := range l.Sheet.Events {
+		if strings.Contains(ev.LogPath, home) {
+			t.Fatalf("the shown log path carries the home directory: %q", ev.LogPath)
+		}
+	}
+}
+
+func TestACheckNameSkipsTheWrappersOfASubMake(t *testing.T) {
+	write := func(body string) string {
+		p := filepath.Join(t.TempDir(), "preflight.log")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	// the shape a failing preflight leaves: the sub-make's lines, then the outer
+	got := checkName(write("make[1]: *** [Makefile:50: fmt-check] Error 2\nmake[1]: *** [preflight-stages] Error 2\nmake: *** [preflight] Error 2\n"))
+	if got != "fmt-check" {
+		t.Fatalf("read %q", got)
+	}
+	// a log naming only the wrappers names no gate
+	if got := checkName(write("make[1]: *** [preflight-stages] Error 1\nmake: *** [preflight] Error 1\n")); got != "unknown" {
+		t.Fatalf("read %q", got)
+	}
+}
+
+func TestAMergeGroupReadThatDidNotComeBackWholeReadsUnread(t *testing.T) {
+	f, a := passedAt(t, "mgu")
+	b := f.commit("a.go", "fix: a")
+	f.addRun("mgu", "ci", a, "failure", time.Minute)
+	f.addRun("mgu", "ci", b, "success", 2*time.Minute)
+	f.forge.mgTotal = 500
+	j := f.join(finish(f, "mgu", 1, b))
+	l := j.Landings[0]
+	if l.MergeGroupWhy == "" || len(kind(l, KindMergeGroup)) != 0 || !l.CIRead {
+		t.Fatalf("an unread merge group read as %+v", l)
+	}
+	if !slices.ContainsFunc(j.Notices, func(n string) bool { return strings.Contains(n, "merge-group") }) {
+		t.Fatalf("no notice: %q", j.Notices)
+	}
+}
+
+func TestFilesAndLinesAreReadFromTheMergeBaseNotTheDefaultBranchTip(t *testing.T) {
+	f, a := passedAt(t, "mb")
+	f.mainCommit("z.go", "chore: z")
+	row := finish(f, "mb", 1, a)
+	issues := []Issue{
+		{ID: "iss-1", FoundAt: "z.go:1", Captured: row.When.Add(time.Hour)},
+		{ID: "iss-2", FoundAt: "a.go:1", Captured: row.When.Add(time.Hour)},
+	}
+	f.rd.Issues = func(context.Context) ([]Issue, error) { return issues, nil }
+	got := kind(f.join(row).Landings[0], KindIssue)
+	if len(got) != 1 || got[0].Name != "iss-2" {
+		t.Fatalf("a file the lane never touched was listed: %+v", got)
+	}
+}
+
+func TestUnreadWindowFactsAreSaid(t *testing.T) {
+	f, a := passedAt(t, "wf")
+	f.mainCommit("m.go", "feat: m (#9)")
+	f.r.Git("checkout", "-q", "wf")
+	f.addRun("wf", "ci", a, "failure", time.Minute)
+	b := f.commit("a.go", "fix: a")
+	f.loopRound("wf", 2, b, reviewsheet.CauseFix, true, pass())
+	f.addRun("wf", "ci", b, "success", 2*time.Minute)
+	f.forge.failFacts = 9
+	j := f.join(finish(f, "wf", 1, b))
+	if !slices.ContainsFunc(j.Notices, func(n string) bool { return strings.Contains(n, "base window") }) {
+		t.Fatalf("no notice: %q", j.Notices)
 	}
 }

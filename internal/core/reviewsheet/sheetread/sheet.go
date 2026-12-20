@@ -106,6 +106,10 @@ type Event struct {
 	LogPath      string
 	Builder      reviewsheet.Builder
 	ChangedFiles int
+
+	// logRaw is the log path as the sheet stored it, for the reader's own read
+	// of the log: LogPath is redacted for display and no longer names the file.
+	logRaw string
 }
 
 // Sheet is one sheet as its files fold.
@@ -372,6 +376,9 @@ func (s *Sheet) apply(rec record) {
 			ev.Head = rec.Head
 		}
 		ev.LogPath = clean(rec.LogPath)
+		if len(rec.LogPath) <= maxText {
+			ev.logRaw = rec.LogPath
+		}
 		if rec.Builder != nil {
 			ev.Builder = cleanBuilder(*rec.Builder)
 		}

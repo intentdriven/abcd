@@ -238,10 +238,11 @@ func prFromSubject(subject string) int {
 	return 0
 }
 
-// diffLines is the new-side line ranges the change between a and b made in
-// file, from the zero-context diff.
+// diffLines is the new-side line ranges the change on b since it left a made
+// in file, from the zero-context diff against the merge-base: what the default
+// branch gained meanwhile is not the change's.
 func (r *Reader) diffLines(ctx context.Context, a, b, file string) ([][2]int, error) {
-	out, err := r.git(ctx, maxDiffOut, "", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", a, b, "--", file)
+	out, err := r.git(ctx, maxDiffOut, "", "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", a+"..."+b, "--", file)
 	if err != nil {
 		return nil, err
 	}
@@ -266,10 +267,10 @@ func (r *Reader) diffLines(ctx context.Context, a, b, file string) ([][2]int, er
 
 var hunkRe = regexp.MustCompile(`^@@ -[0-9,]+ \+([0-9]+)(?:,([0-9]+))? @@`)
 
-// changedFiles is every file the change changed against the default branch
-// before it, as the merge's own two parents give it.
+// changedFiles is every file the change changed since it left the default
+// branch, read from the merge-base of the merge's two parents.
 func (r *Reader) changedFiles(ctx context.Context, first, second string) (map[string]bool, error) {
-	out, err := r.git(ctx, maxFilesOut, "", "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", first, second, "--")
+	out, err := r.git(ctx, maxFilesOut, "", "diff", "--name-only", "-z", "--no-ext-diff", "--no-textconv", first+"..."+second, "--")
 	if err != nil {
 		return nil, err
 	}
