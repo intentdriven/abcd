@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/mode_away.go"
 remedy: "While facilitator.mode is auto (read as origin's default branch holds it, as abcd land reads it), abcd mode queue requires --act naming one class from the away block's list of the person's acts (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review) and refuses a step without one, exit 2, naming abcd decide as the way to settle a technical or product question; the class is stored with the step and shown in the listing. Outside auto the flag stays optional. Then audit the open queue and decide every entry that names no such act."
-resolution: "abcd mode queue requires --act naming one of the person's twelve act classes while facilitator.mode is auto and refuses a step without one (exit 2, naming abcd decide); the class is stored and listed; steps can now be settled and kept with --settle/--by, and only open steps count as owed"
+resolution: "abcd mode queue requires --act naming one of the person's thirteen act classes (the twelve the away block lists and held-push, for a push the person said waits) while facilitator.mode is auto and refuses a step without one (exit 2, naming abcd decide); the class is stored and listed; steps can be settled and kept with --settle <handle> --by (a stable handle the listing shows, never a position; a step under an act class is refused to an agent session, exit 3), only open steps count as owed, and every settled step stays listed in abcd mode and abcd mode back"
 impact: fix
 resolved_by:
   commit: "a69de61fe4"

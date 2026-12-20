@@ -47,7 +47,7 @@
       "example": "abcd mode autonomous --until 09:00",
       "next": [
         {
-          "command": "abcd mode queue \"<step>\"",
+          "command": "abcd mode queue \"<step>\" --act <class>",
           "when": "to queue a step for the person's return"
         },
         {
@@ -80,7 +80,7 @@
         },
         {
           "name": "settle",
-          "type": "int"
+          "type": "string"
         },
         {
           "name": "settled",
@@ -88,7 +88,7 @@
         }
       ],
       "inputs": [],
-      "example": "abcd mode queue \"approve the embargo close for the example advisory\"",
+      "example": "abcd mode queue \"approve the embargo close for the example advisory\" --act embargo-approve",
       "next": [
         {
           "command": "abcd mode back",

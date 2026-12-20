@@ -324,8 +324,9 @@ return instead of asked, and you carry on with other work:
 
 `--act` names the one class of act reserved to the person that the step is:
 `embargo-approve`, `publish`, `outward`, `delete`, `own-settings`, `secret`,
-`money`, `ruleset`, `browser`, `dependency`, `release-signoff` or
-`decision-review`. While `facilitator.mode` is auto (as the default branch holds
+`money`, `ruleset`, `browser`, `dependency`, `release-signoff`,
+`decision-review` or `held-push` (a push the person said waits, queued while
+`--hold-pushes` holds). While `facilitator.mode` is auto (as the default branch holds
 it) the flag is required: a step with none is refused (exit 2, nothing
 written), because a technical or product question is settled with
 `abcd decide`, not queued. An unknown class is refused in any mode, naming the
@@ -344,15 +345,22 @@ in the JSON), and writes nothing: it takes no lock, and the away mode holds as
 before. With no record, or one already ended, it counts none and exits 0.
 
 A step is never deleted, but one that has been settled since stops being owed.
-Mark it with `--settle <n> --by <dcn-id|iss-id|short reason>`: `n` is the number
-the bare listing gives an open step (open steps are numbered from 1), and the
-step keeps who settled it and when. Everything that reads the queue as owed (the
-listing and `--json`, the away line, `abcd mode back`, the stop check) counts
-open steps only; `--settled` lists the settled ones with their settler. A number
-with no open step (a settled step is not open) and a blank `--by` are
-refused, exit 2, with nothing written. Settle a step only when its act is done
-or no longer needed; a technical or product question is settled by deciding it
-with `abcd decide` and citing that decision here.
+Mark it with `--settle <handle> --by <dcn-id|iss-id|short reason>`: the handle is
+the short code the bare listing shows beside each open step (and `handles` in
+`--json`); it stays the same for the step's life, so two sessions settling at once
+can never settle the wrong step. The step keeps what settled it, the session's
+copy and when, and the output names the step settled. A step queued under an
+`--act` class is the person's to settle: from an agent's session it is refused,
+exit 3, naming the act, and nothing is written; a step with no class may be
+settled by anyone. Everything that reads the queue as owed (the listing and
+`--json`, the away line, the stop check) counts open steps only, but a settled
+step is never hidden: `--settled` lists them, and bare `abcd mode` and
+`abcd mode back` list them under a heading of their own with who settled each,
+from which copy, and when. A handle naming no open step (a settled step is not
+open) and a blank `--by` are refused, exit 2, with nothing written. Settle a
+step only when its act is done or no longer needed; a technical or product
+question is settled by deciding it with `abcd decide` and citing that decision
+here.
 
 A queue with no away record holding is refused (exit 2): ask the person
 instead, the product thinker or the technical facilitator, whichever the
@@ -433,13 +441,13 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd mode autonomous [flags]`
   - An example call is `abcd mode autonomous --until 09:00`.
   - What usually follows:
-    - `abcd mode queue "<step>"`, to queue a step for the person's return.
+    - `abcd mode queue "<step>" --act <class>`, to queue a step for the person's return.
     - `abcd mode back`, only when the person says yes, once they are back.
 - `abcd mode back [flags]`
   - An example call is `abcd mode back`.
   - Nothing usually follows: the queue is printed for the person to act on; nothing usually follows.
 - `abcd mode queue [<step>] [flags]`
-  - An example call is `abcd mode queue "approve the embargo close for the example advisory"`.
+  - An example call is `abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve`.
   - What usually follows:
     - `abcd mode back`, only when the person says yes, once they are back.
 <!-- /generated -->

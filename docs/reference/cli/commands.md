@@ -7480,34 +7480,38 @@ Queuing a step exits 2 when no away record holds (ask the person instead), on an
 empty step or one over 500 characters, and when the queue is full (it is never
 cut); either form exits 2 when the record or its lock is not safely this account's.
 While facilitator.mode is auto (as the default branch holds it), a step needs
---act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review.
+--act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push.
 Without one it exits 2: a technical or product question is settled with
 `abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto
 --act is optional. The class is kept with the step and shown in the listing.
 Nothing is written on any refusal. No network request beyond the mode's read.
 
 A step is never deleted, but one the session or the person has since settled stops
-being owed: `abcd mode queue --settle <n> --by <dcn-id|iss-id|short reason>`
-marks the n-th open step (the listing numbers the open steps from 1) settled,
-keeping who settled it and when. The listing, --json, the away line, `abcd mode
-back` and the stop check count open steps only; `--settled` lists the settled
-ones with their settler. --settle exits 2, writing nothing, on a number with no
-open step (a settled step is not open, so it is refused too) and on a
-blank --by.
+being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`
+marks the open step with that handle (the listing shows each step's handle,
+which stays the same) settled, keeping what settled it, the session's working copy
+and when. The listing, --json, the away line and the stop check count open steps
+only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode
+back` list them under a heading of their own, so none is hidden from the person.
+A step queued under an --act class is the person's to settle: from an agent's
+session (a host's session marker or a run stage's variable set) --settle on it
+exits 3, naming the act, and writes nothing. --settle exits 2, writing nothing,
+on a handle naming no open step (a settled step is not open, so it is refused
+too) and on a blank --by.
 
 **Flags:**
 
 ```
-      --act string             the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review); required while facilitator.mode is auto
+      --act string             the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push); required while facilitator.mode is auto
       --by string              what settled the step: a decision or issue id, or a short reason
-      --settle int             mark the n-th open step (1-based, as the listing numbers them) settled, keeping it; needs --by
+      --settle string          mark the open step with this handle (the listing shows each) settled, keeping it; needs --by
       --settled[=true|false]   list the settled steps with their settler instead of the open ones
 ```
 
 **Example:**
 
 ```
-abcd mode queue "approve the embargo close for the example advisory"
+abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve
 ```
 
 ### `abcd needs`

@@ -337,7 +337,7 @@ Sub-verbs: none.
 |---|---|
 | `--act` | string |
 | `--by` | string |
-| `--settle` | int |
+| `--settle` | string |
 | `--settled` | bool |
 
 <!-- surface-appendix:end -->

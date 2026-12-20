@@ -5058,7 +5058,7 @@
         {
           "name": "settle",
           "shorthand": "",
-          "type": "int",
+          "type": "string",
           "required": false,
           "hidden": false
         },
