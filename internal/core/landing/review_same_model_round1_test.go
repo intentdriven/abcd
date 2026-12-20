@@ -16,14 +16,25 @@ func TestMoreModelTagSpellingsFoldToOneModel(t *testing.T) {
 		{"gemini-2.5-pro-alpha", "gemini-2.5-pro"},
 		{"gemini-2.5-pro-2025-06", "gemini-2.5-pro"},
 		{"gemini-2.5-pro-preview-2025-06", "gemini-2.5-pro"},
+		{"gemini-exp-1206", "gemini-exp-1121"},
+		{"mistral-large-2411", "mistral-large-latest"},
+		{"command-r-08-2024", "command-r"},
+		{"text-bison@001", "text-bison"},
+		{"gemini-pro-001", "gemini-pro"},
+		{"codestral-2501", "codestral-latest"},
+		{"llama3.1:8b-instruct", "llama3.1:8b"},
+		{"ollama/llama3.1:8b", "llama3.1:8b"},
+		{"llama3.1:latest", "llama3.1"},
+		{"gemini-2.5-pro-preview-05-20-001", "gemini-2.5-pro"},
 	} {
 		if a, b := normalModel(row[0]), normalModel(row[1]); a != b {
 			t.Errorf("%q folds to %q, %q to %q: one model read as two", row[0], a, row[1], b)
 		}
 	}
 	for _, row := range [][2]string{
-		{"gemini-exp-1206", "gemini-exp-1121"},
 		{"gemini-2.5-pro:free", "gemini-2.5-flash"},
+		{"llama3.1:8b", "llama3.1:70b"},
+		{"qwen2.5:32b", "qwen2.5:70b"},
 	} {
 		if normalModel(row[0]) == normalModel(row[1]) {
 			t.Errorf("%q and %q are two models but fold to one", row[0], row[1])
