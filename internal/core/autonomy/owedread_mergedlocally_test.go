@@ -92,3 +92,45 @@ func TestDirtyMergedLocallyIsExcusedWhileTheGateIsFull(t *testing.T) {
 		t.Fatalf("no conflict is owed: %s", describe(owed))
 	}
 }
+
+func TestDirtyAlreadyPushedStaysAConflict(t *testing.T) {
+	f := newFx(t)
+	dirtyFx(f, "feat/m")
+	f.mergeBaseInto("feat/m")
+	f.push("feat/m")
+	owed := f.read(true)
+	if _, ok := conflictItem(owed, "feat/m"); !ok {
+		t.Fatalf("a merged head already on the remote, with the forge still reporting the conflict, owes the conflict: %s", describe(owed))
+	}
+}
+
+func TestDirtyRewrittenBranchStaysAConflict(t *testing.T) {
+	f := newFx(t)
+	dirtyFx(f, "feat/m")
+	tree := f.git("rev-parse", "feat/m^{tree}")
+	c := f.git("commit-tree", tree, "-p", "main", "-m", "rewritten on main")
+	f.git("update-ref", "refs/heads/feat/m", c)
+	owed := f.read(true)
+	if _, ok := conflictItem(owed, "feat/m"); !ok {
+		t.Fatalf("a head that does not descend from the pull request's head still owes the conflict: %s", describe(owed))
+	}
+}
+
+func TestDirtyMergedLocallyIsHandedBackNamingTheConflict(t *testing.T) {
+	f := newFx(t)
+	dirtyFx(f, "feat/m")
+	f.mergeBaseInto("feat/m")
+	f.receipt(f.head("feat/m"))
+	o := f.opts()
+	o.Record = f.awayRecord(true, "push feat/m")
+	owed := f.readWith(o)
+	if len(owed.HandedBack) != 1 || owed.HandedBack[0].Branch != "feat/m" || owed.HandedBack[0].Kind != OwedUnpushed {
+		t.Fatalf("the merged head's push is handed back: %s, handed %+v", describe(owed), owed.HandedBack)
+	}
+	line := owed.HandedBack[0].Reason
+	for _, want := range []string{"pull request #1", "conflicting", "fetched "} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the hand-back line %q lacks %q", line, want)
+		}
+	}
+}
