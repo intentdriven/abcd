@@ -388,7 +388,7 @@ func whoWords(name string) string {
 func awayRefusal(verb string, err error) error {
 	for _, sentinel := range []error{
 		autonomy.ErrUntilUnreadable, autonomy.ErrUntilPast, autonomy.ErrUntilBeyondCap,
-		autonomy.ErrActRequired, autonomy.ErrActUnknown, autonomy.ErrSettleNoStep, autonomy.ErrSettleBlank, autonomy.ErrSettleLong, autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrNotAway,
+		autonomy.ErrActRequired, autonomy.ErrActUnknown, autonomy.ErrActOtherUnnamed, autonomy.ErrSettleNoStep, autonomy.ErrSettleBlank, autonomy.ErrSettleLong, autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrNotAway,
 		autonomy.ErrNoLocalTier, autonomy.ErrUnsafe, autonomy.ErrLockBusy, autonomy.ErrRecordFull,
 		autonomy.ErrNoRootCommit, autonomy.ErrNoHome, gitutil.ErrNoCheckoutRoot,
 	} {

@@ -103,7 +103,7 @@ func QuestionRoute(auto bool) string {
 		b.WriteString(autoLandingGrant + autoLandingLine + "\n")
 		b.WriteString(autoJudgementGrant + autoJudgementLine + "\n")
 	}
-	b.WriteString("The --act classes, in the list's order: embargo-approve (the close), own-settings (settings and choices), ruleset (remote configuration), release-signoff, publish and outward (publishing, a visibility change, a comment or message), dependency, secret, browser, delete (a destructive act), money, decision-review. While facilitator.mode is auto `abcd mode queue` refuses a step with no class, exit 2.\n")
+	b.WriteString("The --act classes, in the list's order: embargo-approve (the close), own-settings (settings and choices), ruleset (remote configuration), release-signoff, publish and outward (publishing, a visibility change, a comment or message), dependency, secret, browser, delete (a destructive act), money, decision-review, held-push (a push the person said waits, or a landing the guard refuses) and other-reserved (any other act a command page or a brief invariant names as the person's: the step's words name that page or invariant). While facilitator.mode is auto `abcd mode queue` refuses a step with no class, exit 2.\n")
 	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\"`, with its grounds and how to reverse it; then carry on.\n")
 	b.WriteString("Nothing detects the act for you: classify your own question from this list. The away mode grants no rights, so it never allows an act on the list.")
 	return b.String()

@@ -283,7 +283,9 @@ func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err e
 }
 
 // QueueStepOnceAct is QueueStepOnce for a step queued under an act class
-// (Acts); a class outside Acts is refused before anything is read.
+// (Acts); a class outside Acts is refused before anything is read. A step
+// already open under the same words with no class is given the class (nothing
+// is queued, so queued is false); one under a class is left as it is.
 func QueueStepOnceAct(cwd, step, act string, o Options) (queued bool, rec *Record, err error) {
 	if err := CheckAct(act, step, false); err != nil {
 		return false, nil, err
@@ -298,8 +300,15 @@ func QueueStepOnceAct(cwd, step, act string, o Options) (queued bool, rec *Recor
 		if !cur.Holds(now) {
 			return nil, fmt.Errorf("%w: no away record holds, so there is no return to queue the step for; ask the person instead", ErrNotAway)
 		}
-		if slices.ContainsFunc(cur.Queue, func(q QueuedStep) bool { return q.Open() && q.Step == want }) {
-			return nil, nil
+		// The same words already open: under the same class nothing is
+		// written, and with no class the step is given this one, so a step
+		// a session queued bare is not left for a session to settle.
+		if i := slices.IndexFunc(cur.Queue, func(q QueuedStep) bool { return q.Open() && q.Step == want }); i >= 0 {
+			if act == "" || cur.Queue[i].Act != "" {
+				return nil, nil
+			}
+			cur.Queue[i].Act = act
+			return cur, nil
 		}
 		if err := cur.AddStepAct(step, root, act, now); err != nil {
 			return nil, err
