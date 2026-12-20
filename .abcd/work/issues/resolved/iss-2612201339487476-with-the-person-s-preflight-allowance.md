@@ -4,8 +4,8 @@ id: "iss-2612201339487476"
 slug: "with-the-person-s-preflight-allowance"
 severity: "minor"
 category: "bug"
-source: "user-observation"
-found_during: "manual-capture"
+source: "agent-finding"
+found_during: "comparison of two branches on 20 Dec"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/livework.go"
