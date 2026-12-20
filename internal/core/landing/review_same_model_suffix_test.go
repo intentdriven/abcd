@@ -36,7 +36,7 @@ func TestModelIdsDifferingByABuildTagFoldToOneModel(t *testing.T) {
 
 func TestTwoReturnsFromOneModelUnderBuildTagsAreRefused(t *testing.T) {
 	repo, sha := reviewRepo(t)
-	_, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+	_, err := recordReview(repo.Root(), sha, []ReviewReturn{
 		{Name: "a.md", Text: providerReturn(sha, "one", "gemini-2.5-pro-preview-05-06", "x")},
 		{Name: "b.md", Text: providerReturn(sha, "two", "gemini-2.5-pro", "y")},
 	})

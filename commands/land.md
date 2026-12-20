@@ -876,6 +876,8 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
     - `abcd reserve <record-id> --release`, to release the record's reservation once it merges.
 - `abcd land review <provider> [flags]`
   - An example call is `abcd land review work-gemini`.
+  - What usually follows:
+    - `abcd land --record-review <return>`, to record the review return it wrote for the head.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

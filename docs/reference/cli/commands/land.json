@@ -90,7 +90,13 @@
         }
       ],
       "inputs": [],
-      "example": "abcd land review work-gemini"
+      "example": "abcd land review work-gemini",
+      "next": [
+        {
+          "command": "abcd land --record-review <return>",
+          "when": "to record the review return it wrote for the head"
+        }
+      ]
     }
   ]
 }
