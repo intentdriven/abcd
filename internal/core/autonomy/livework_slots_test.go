@@ -1,0 +1,155 @@
+package autonomy
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// livework_slots_test.go: above one slot, the full gate is counted as the load
+// gate counts it (machineload.Ahead.TakingSlots), not by the markers alone.
+
+// runBase is the first pid of run i's process tree in slotsFx.
+func runBase(i int) int { return 7000 + i*20 }
+
+// stagesPID is the pid of run i's `make preflight-stages`, the waiter's child.
+func stagesPID(i int) int { return runBase(i) + 4 }
+
+// slotsFx is gateFx with n live whole runs in other checkouts, each as the
+// machine holds one: `make preflight`, beneath it `go run` precheck-audits,
+// and beneath that the waiter that wrote the marker (pid livePID+i, running
+// `make --no-print-directory preflight-stages`). With drive set an outer
+// waiter, `abcd implement load --wait -- make preflight`, wraps all of it.
+func slotsFx(t *testing.T, n int, drive bool) (*fx, *table) {
+	t.Helper()
+	f := gateFx(t)
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	tb := &table{procs: map[int]tableProc{}, ppid: map[int]int{}, args: map[int][]string{}}
+	for i := 1; i <= n; i++ {
+		other := filepath.Join(t.TempDir(), "other")
+		f.git("worktree", "add", "-q", "--detach", other, "main")
+		m := f.marker(livePID+i, start, other)
+		m.Head = f.head("main")
+		f.plant(m)
+		b := runBase(i)
+		add := func(pid, ppid int, name string, args ...string) {
+			tb.procs[pid] = tableProc{me(), name, start}
+			tb.ppid[pid] = ppid
+			tb.args[pid] = args
+		}
+		parent := 1
+		if drive {
+			add(b+10, 1, "abcd", "implement", "load", "--wait", "--", "make", "preflight")
+			parent = b + 10
+		}
+		add(b, parent, "make", "preflight")
+		add(b+1, b, "go", "run", "./cmd/precheck-audits")
+		add(b+2, b+1, "precheck-audits")
+		add(b+3, b+2, "go", "run", "./cmd/abcd", "implement", "load", "--wait")
+		add(livePID+i, b+3, "abcd", "implement", "load", "--wait", "--timeout", "12h", "--", "make", "--no-print-directory", "preflight-stages")
+		add(stagesPID(i), livePID+i, "make", "--no-print-directory", "preflight-stages")
+	}
+	return f, tb
+}
+
+// TestLiveGateCountsHoldersAsTheGateDoes: two runs, one parked at its race
+// gate, leave a slot free above one slot, so the gate is not full; the same
+// two runs both running their commands fill it. With one slot a run parked at
+// its race gate still holds it.
+func TestLiveGateCountsHoldersAsTheGateDoes(t *testing.T) {
+	f, tb := slotsFx(t, 2, false)
+	tb.procs[9500] = tableProc{me(), "abcd", time.Now().Add(-30 * time.Minute)}
+	tb.ppid[9500] = stagesPID(2)
+	tb.args[9500] = []string{"implement", "load", "--race-gate", "--", "go", "test"}
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live != nil {
+		t.Fatalf("two runs, one parked at its race gate, filled two slots: %+v", it.Live)
+	}
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil {
+		t.Fatal("a run parked at its race gate did not hold the one slot")
+	}
+	delete(tb.procs, 9500)
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live == nil {
+		t.Fatal("two runs running their commands did not fill two slots")
+	}
+}
+
+// TestLiveGateDriveNesting: the same holds when a drive's outer waiter wraps
+// the run; the run's marker is the inner waiter, beneath the unit the gate
+// counts.
+func TestLiveGateDriveNesting(t *testing.T) {
+	f, tb := slotsFx(t, 2, true)
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live == nil {
+		t.Fatal("two drives' runs holding two slots did not mark the item waiting")
+	}
+	tb.procs[9500] = tableProc{me(), "abcd", time.Now().Add(-30 * time.Minute)}
+	tb.ppid[9500] = stagesPID(2)
+	tb.args[9500] = []string{"implement", "load", "--race-gate", "--", "go", "test"}
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live != nil {
+		t.Fatalf("a drive's run parked at its race gate held a slot: %+v", it.Live)
+	}
+}
+
+// TestLiveGateCountsEachUnitOnce: two markers beneath one `make preflight` are
+// one unit of work and fill one slot, never two.
+func TestLiveGateCountsEachUnitOnce(t *testing.T) {
+	f, tb := slotsFx(t, 1, false)
+	start := time.Now().Add(-20 * time.Minute).Truncate(time.Second)
+	second := livePID + 5
+	m := f.marker(second, start, f.root)
+	m.Head = f.head("main")
+	f.plant(m)
+	tb.procs[second] = tableProc{me(), "abcd", start}
+	tb.ppid[second] = runBase(1) + 3
+	tb.args[second] = []string{"implement", "load", "--wait", "--", "make", "--no-print-directory", "preflight-stages"}
+	tb.procs[9900] = tableProc{me(), "make", start} // its stages, so it runs its command too
+	tb.ppid[9900] = second
+	tb.args[9900] = []string{"--no-print-directory", "preflight-stages"}
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live != nil {
+		t.Fatalf("two markers under one make filled two slots: %+v", it.Live)
+	}
+	// Control: the same two markers do hold the one slot of a one-slot gate.
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil {
+		t.Fatal("two markers under one make did not hold the one slot")
+	}
+}
+
+// TestLiveGateArgsReadOncePerCheckUnderCtx: the processes' arguments are read
+// once for a check, however many items ask, only above one slot, and a ctx
+// already ended starts no read; arguments that cannot be read mark nothing and
+// leave a note.
+func TestLiveGateArgsReadOncePerCheckUnderCtx(t *testing.T) {
+	f, tb := slotsFx(t, 2, false)
+	reads := 0
+	read := func(pids []int) (map[int][]string, error) { reads++; return tb.readArgs(pids) }
+	check := func(slots int, ctx context.Context) Owed {
+		reads = 0
+		o := f.opts()
+		o.Record = f.awayRecord(false)
+		o.ProcTable = tb.read
+		o.ProcArgs = read
+		o.PreflightSlots = func(string) (int, error) { return slots, nil }
+		owed, err := ReadOwed(ctx, o)
+		if err != nil && ctx.Err() == nil {
+			t.Fatal(err)
+		}
+		return owed
+	}
+	if it := otherItem(t, check(2, context.Background())); it.Live == nil || reads != 1 {
+		t.Errorf("above one slot: live %+v, %d argument reads; want the gate full and one read", it.Live, reads)
+	}
+	if it := otherItem(t, check(1, context.Background())); it.Live == nil || reads != 0 {
+		t.Errorf("at one slot: live %+v, %d argument reads; want the gate full and none read", it.Live, reads)
+	}
+	read = func([]int) (map[int][]string, error) { reads++; return nil, context.DeadlineExceeded }
+	owed := check(2, context.Background())
+	if it := otherItem(t, owed); it.Live != nil || len(owed.Notes) == 0 {
+		t.Errorf("unreadable arguments: live %+v, notes %v; want nothing marked and a note", it.Live, owed.Notes)
+	}
+	spent, cancel := context.WithCancel(context.Background())
+	cancel()
+	check(2, spent)
+	if reads != 0 {
+		t.Errorf("a spent ctx started %d argument reads, want none", reads)
+	}
+}
