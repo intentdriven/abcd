@@ -349,7 +349,7 @@ the bare listing gives an open step (open steps are numbered from 1), and the
 step keeps who settled it and when. Everything that reads the queue as owed (the
 listing and `--json`, the away line, `abcd mode back`, the stop check) counts
 open steps only; `--settled` lists the settled ones with their settler. A number
-with no open step (a settled step is no longer open) and a blank `--by` are
+with no open step (a settled step is not open) and a blank `--by` are
 refused, exit 2, with nothing written. Settle a step only when its act is done
 or no longer needed; a technical or product question is settled by deciding it
 with `abcd decide` and citing that decision here.

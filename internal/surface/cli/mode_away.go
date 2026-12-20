@@ -244,7 +244,7 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"keeping who settled it and when. The listing, --json, the away line, `abcd mode\n" +
 			"back` and the stop check count open steps only; `--settled` lists the settled\n" +
 			"ones with their settler. --settle exits 2, writing nothing, on a number with no\n" +
-			"open step (a settled step is no longer open, so it is refused too) and on a\n" +
+			"open step (a settled step is not open, so it is refused too) and on a\n" +
 			"blank --by.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

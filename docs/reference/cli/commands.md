@@ -7492,7 +7492,7 @@ marks the n-th open step (the listing numbers the open steps from 1) settled,
 keeping who settled it and when. The listing, --json, the away line, `abcd mode
 back` and the stop check count open steps only; `--settled` lists the settled
 ones with their settler. --settle exits 2, writing nothing, on a number with no
-open step (a settled step is no longer open, so it is refused too) and on a
+open step (a settled step is not open, so it is refused too) and on a
 blank --by.
 
 **Flags:**
