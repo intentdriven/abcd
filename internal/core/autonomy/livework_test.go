@@ -99,6 +99,9 @@ func (f *fx) readLive(tb *table) Owed {
 	o := f.opts()
 	o.Record = f.awayRecord(false)
 	o.ProcTable = tb.read
+	// The gate's allowance is pinned high enough that no run fills it, so
+	// these tests read the run's own mark and not the machine's configuration.
+	o.PreflightSlots = func(string) (int, error) { return implement.MaxPreflightSlots, nil }
 	return f.readWith(o)
 }
 
