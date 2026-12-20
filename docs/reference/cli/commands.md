@@ -7463,7 +7463,7 @@ abcd mode back
 
 #### `abcd mode queue`
 
-Queue one step for the person's return while away, or list the queue bare: Writes nothing bare, only the away record; refuses a step when no away record holds, or on auto one with no --act class.
+Queue a step for the person's return, or list the queue bare: Writes nothing bare, only the away record; refuses with no away record, or on auto no --act.
 
 **Usage:** `abcd mode queue [<step>] [flags]`
 
