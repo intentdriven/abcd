@@ -117,13 +117,32 @@ func normalModel(id string) string {
 func refuseOneReviewer(returns []ReviewReturn) error {
 	seen := map[string]string{}
 	for _, r := range returns {
-		for _, who := range reviewersOf(r.Text) {
-			if first, ok := seen[who]; ok {
-				return fmt.Errorf("the returns %s and %s name the same model (%s), so they are one reviewer twice, not a pair, whichever blocks served them; ask another model or reviewer",
-					clip(first), clip(r.Name), clip(who))
+		ids := reviewersOf(r.Text)
+		for _, who := range ids {
+			for prior, first := range seen {
+				if sameModel(prior, who) {
+					return fmt.Errorf("the returns %s and %s name the same model (%s), so they are one reviewer twice, not a pair, whichever blocks served them; ask another model or reviewer",
+						clip(first), clip(r.Name), clip(who))
+				}
 			}
+		}
+		// A return's own ids join the set only after all are checked, so the
+		// model it asked and the one it reports never count against each other.
+		for _, who := range ids {
 			seen[who] = r.Name
 		}
 	}
 	return nil
+}
+
+// sameModel reports whether two normalised ids are one model: equal, or the
+// same family where one has no size tag (llama3.1 and llama3.1:8b), since a
+// size-less id names the family's default size. Two sizes stay two models.
+func sameModel(a, b string) bool {
+	if a == b {
+		return true
+	}
+	fa, sa, _ := strings.Cut(a, ":")
+	fb, sb, _ := strings.Cut(b, ":")
+	return fa == fb && (sa == "" || sb == "")
 }
