@@ -35,9 +35,9 @@ func TestEveryProjectNumberAndIDShapeIsWithheld(t *testing.T) {
 		"consumer member":         `{"consumer":"projects/424242424242"}`,
 	} {
 		got := withoutProject(text, "")
-		for _, leak := range []string{"424242424242", "other-id-77", "other-id-88"} {
-			if strings.Contains(got, leak) {
-				t.Errorf("%s: %q still names %q: %q", name, text, leak, got)
+		for _, named := range []string{"424242424242", "other-id-77", "other-id-88"} {
+			if strings.Contains(got, named) {
+				t.Errorf("%s: %q still names %q: %q", name, text, named, got)
 			}
 		}
 	}
@@ -57,9 +57,9 @@ func TestRealLookingGoogleErrorBodiesNameNoProject(t *testing.T) {
 			t.Errorf("%s: no error", name)
 			continue
 		}
-		for _, leak := range []string{"424242424242", "other-id-77"} {
-			if strings.Contains(err.Error(), leak) {
-				t.Errorf("%s: the error names %q: %v", name, leak, err)
+		for _, named := range []string{"424242424242", "other-id-77"} {
+			if strings.Contains(err.Error(), named) {
+				t.Errorf("%s: the error names %q: %v", name, named, err)
 			}
 		}
 	}
