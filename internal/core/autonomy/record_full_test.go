@@ -134,7 +134,7 @@ func TestBackEndsAnyRecord(t *testing.T) {
 			if _, err := SetAway(root, "", false, o); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := QueueStep(root, "approve the embargo close", o); err != nil {
+			if _, err := queueStep(root, "approve the embargo close", o); err != nil {
 				t.Fatal(err)
 			}
 			st, _ := openStore(home, root)

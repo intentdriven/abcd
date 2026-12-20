@@ -16,11 +16,11 @@ func TestHeldPushAndOtherReservedAreClassesTheAwayBlockLists(t *testing.T) {
 			t.Errorf("the away block's class list leaves out %s:\n%s", c, route)
 		}
 	}
-	if err := CheckAct("other-reserved", "approve the thing", false); !errors.Is(err, ErrActOtherUnnamed) {
+	if err := checkAct("other-reserved", "approve the thing", false); !errors.Is(err, ErrActOtherUnnamed) {
 		t.Errorf("an other-reserved step naming nothing: err = %v, want ErrActOtherUnnamed", err)
 	}
 	for _, step := range []string{"per commands/mode.md the person signs the cut", "the brief invariant on embargo names this as the person's"} {
-		if err := CheckAct("other-reserved", step, true); err != nil {
+		if err := checkAct("other-reserved", step, true); err != nil {
 			t.Errorf("%q: %v", step, err)
 		}
 	}
@@ -42,7 +42,7 @@ func TestALapsedRecordHoldingOnlySettledStepsStillTellsThePerson(t *testing.T) {
 // the same words under the same class write nothing.
 func TestQueueStepOnceActGivesAnOpenUnclassedStepTheClass(t *testing.T) {
 	root, o := awayFor(t)
-	if _, err := QueueStep(root, "publish it", o); err != nil {
+	if _, err := queueStep(root, "publish it", o); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := QueueStepOnceAct(root, "publish it", "publish", o); err != nil {

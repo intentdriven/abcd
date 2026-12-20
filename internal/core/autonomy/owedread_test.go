@@ -338,7 +338,7 @@ func (f *fx) awayRecord(hold bool, steps ...string) *Record {
 		f.t.Fatal(err)
 	}
 	for _, s := range steps {
-		if rec, err = QueueStep(f.root, s, o); err != nil {
+		if rec, err = queueStep(f.root, s, o); err != nil {
 			f.t.Fatal(err)
 		}
 	}

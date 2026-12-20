@@ -243,18 +243,18 @@ func Back(cwd string, o Options) (BackResult, error) {
 	return res, err
 }
 
-// QueueStep is `abcd mode queue "<step>"` from cwd: the step is kept for the
+// queueStep is `abcd mode queue "<step>"` from cwd: the step is kept for the
 // person's return while the record holds, and refused otherwise.
-func QueueStep(cwd, step string, o Options) (*Record, error) {
+func queueStep(cwd, step string, o Options) (*Record, error) {
 	return QueueStepAct(cwd, step, "", false, o)
 }
 
-// QueueStepAct is QueueStep for a step queued under a class of act reserved
+// QueueStepAct is queueStep for a step queued under a class of act reserved
 // to the person (Acts), kept with the step. With actRequired (facilitator.mode
 // auto) a step with no class is refused; a class outside Acts is refused
 // either way. Both refusals come before anything is read or written.
 func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, error) {
-	if err := CheckAct(act, step, actRequired); err != nil {
+	if err := checkAct(act, step, actRequired); err != nil {
 		return nil, err
 	}
 	root, st, err := Resolve(cwd, o)
@@ -273,21 +273,21 @@ func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, 
 	})
 }
 
-// QueueStepOnce is QueueStep for a step a caller may offer more than once:
+// queueStepOnce is queueStep for a step a caller may offer more than once:
 // the check that the record does not already hold the step (its words
 // compared as AddStep keeps them) and the append are one update under the
 // store's lock, so two callers racing queue it once. It reports whether this
 // call queued it; a step already queued writes nothing.
-func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err error) {
+func queueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err error) {
 	return QueueStepOnceAct(cwd, step, "", o)
 }
 
-// QueueStepOnceAct is QueueStepOnce for a step queued under an act class
+// QueueStepOnceAct is queueStepOnce for a step queued under an act class
 // (Acts); a class outside Acts is refused before anything is read. A step
 // already open under the same words with no class is given the class (nothing
 // is queued, so queued is false); one under a class is left as it is.
 func QueueStepOnceAct(cwd, step, act string, o Options) (queued bool, rec *Record, err error) {
-	if err := CheckAct(act, step, false); err != nil {
+	if err := checkAct(act, step, false); err != nil {
 		return false, nil, err
 	}
 	root, st, err := Resolve(cwd, o)

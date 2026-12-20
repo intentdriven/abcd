@@ -229,7 +229,7 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 }
 
 // newModeQueueCommand builds `abcd mode queue "<step>"`, the front door onto
-// autonomy.QueueStep, and bare `abcd mode queue`, which lists the queue.
+// autonomy.QueueStepAct, and bare `abcd mode queue`, which lists the queue.
 func newModeQueueCommand(asJSON *bool) *cobra.Command {
 	var (
 		act, by     string

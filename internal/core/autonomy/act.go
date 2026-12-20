@@ -33,12 +33,12 @@ var (
 // or the word page) or a brief invariant.
 var namesAuthority = regexp.MustCompile(`(?i)\.md\b|\bpage\b|\binvariants?\b`)
 
-// CheckAct judges the act class a step is queued under: "" is allowed unless
+// checkAct judges the act class a step is queued under: "" is allowed unless
 // required (facilitator.mode auto), and any other value must be in Acts. The
 // catch-all class other-reserved is the act a command page or a brief
 // invariant names as the person's, so its step must name that page or
 // invariant.
-func CheckAct(act, step string, required bool) error {
+func checkAct(act, step string, required bool) error {
 	switch {
 	case act == "" && required:
 		return ErrActRequired

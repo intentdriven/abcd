@@ -10,7 +10,7 @@ func queueThree(t *testing.T) (string, Options) {
 	t.Helper()
 	root, o := awayFor(t)
 	for _, s := range []string{"first step", "second step", "third step"} {
-		if _, err := QueueStep(root, s, o); err != nil {
+		if _, err := queueStep(root, s, o); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,7 +91,7 @@ func TestSettleStepRefusesAClassedStepToAnAgent(t *testing.T) {
 	if _, err := QueueStepAct(root, "approve the embargo close", "embargo-approve", true, o); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := QueueStep(root, "plain step", o); err != nil {
+	if _, err := queueStep(root, "plain step", o); err != nil {
 		t.Fatal(err)
 	}
 	q := queueOf(t, root, o)
@@ -118,7 +118,7 @@ func TestSettledStepsStayVisibleInBackLines(t *testing.T) {
 	if _, err := QueueStepAct(root, "approve the embargo close", "embargo-approve", false, o); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := QueueStep(root, "plain step", o); err != nil {
+	if _, err := queueStep(root, "plain step", o); err != nil {
 		t.Fatal(err)
 	}
 	q := queueOf(t, root, o)
@@ -190,7 +190,7 @@ func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
 // TestHeldPushIsAClassAndTheStopCheckPassesIt: the stop check's instruction
 // to queue a held push names a command that works on auto (--act held-push).
 func TestHeldPushIsAClassAndTheStopCheckPassesIt(t *testing.T) {
-	if CheckAct("held-push", "push feat/x", true) != nil {
+	if checkAct("held-push", "push feat/x", true) != nil {
 		t.Fatal("held-push is not an act class")
 	}
 	rec := &Record{HoldPushes: true}
