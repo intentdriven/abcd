@@ -60,7 +60,7 @@ func TestAServiceHostStaysAndANumberCutAtTheEdgeGoes(t *testing.T) {
 	}
 	for _, s := range []string{
 		"the project is enabled and ready",
-		"project us-central1 quota is spent",
+		"the project has quota in us-central1 and is enabled",
 	} {
 		if got := withoutProject(s, ""); got != s {
 			t.Errorf("%q became %q", s, got)

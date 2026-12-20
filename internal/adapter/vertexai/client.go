@@ -398,15 +398,29 @@ var (
 	projectLegacyPath = regexp.MustCompile(`(?i)(/project/)[^/\s"'<>),;\]]+`)
 	// Service-agent and service-account addresses carry a project number or
 	// id; the @ may be percent-encoded.
-	agentNumber = regexp.MustCompile(`(?i)\bservice-[0-9]+(@|%40)`)
+	agentNumber = regexp.MustCompile(`(?i)\bservice-[0-9]+(@|%40|%2540)`)
 	// numberAccount is any address whose local part starts with a number, before
 	// a gserviceaccount.com domain: N@cloudservices, N-compute@developer,
 	// N@cloudbuild.
-	numberAccount = regexp.MustCompile(`(?i)\b[0-9]+((?:-[a-z0-9]+)?(?:@|%40)(?:[a-z0-9-]+\.)*gserviceaccount\.com)`)
-	iamAddress    = regexp.MustCompile(`(?i)(@|%40)[a-z0-9.-]+?(\.iam\.gserviceaccount\.com)`)
-	appspotUser   = regexp.MustCompile(`(?i)\b[a-z0-9-]+((?:@|%40)appspot\.gserviceaccount\.com)`)
-	// oauthClient is <number>-<hash>.apps.googleusercontent.com.
-	oauthClient = regexp.MustCompile(`(?i)\b[0-9]+-[a-z0-9_]+(\.apps\.googleusercontent\.com)`)
+	numberAccount = regexp.MustCompile(`(?i)\b[0-9]+((?:-[a-z0-9]+)?(?:@|%40|%2540)(?:[a-z0-9-]+\.)*gserviceaccount\.com)`)
+	iamAddress    = regexp.MustCompile(`(?i)(@|%40|%2540)[a-z0-9.-]+?(\.iam\.gserviceaccount\.com)`)
+	// appspotUser is <id>@appspot..., the id a domain-scoped one too
+	// (<id>.example.com@appspot...).
+	appspotUser = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9.-]*((?:@|%40|%2540)appspot\.gserviceaccount\.com)`)
+	// oauthClient is <number>[-<hash>].apps.googleusercontent.com.
+	oauthClient = regexp.MustCompile(`(?i)\b[0-9]+(?:-[a-z0-9_]+)?(\.apps\.googleusercontent\.com)`)
+	// cloudSQLAgent is p<number>-<hash>@gcp-sa-*.iam.gserviceaccount.com, whole.
+	cloudSQLAgent = regexp.MustCompile(`(?i)\bp[0-9]+-[a-z0-9]+(?:@|%40|%2540)(?:[a-z0-9-]+\.)*gcp-sa-[a-z0-9.-]*\.iam\.gserviceaccount\.com`)
+	// workloadIdentity is <id>.svc.id.goog with its [namespace/account] member.
+	workloadIdentity = regexp.MustCompile(`(?i)\b[a-z0-9][a-z0-9.-]*\.svc\.id\.goog(?:\[[^\]\s]*\])?`)
+	// projectObject is a project given as a JSON object, quoted or
+	// backslash-quoted: its members that hold an id or a number are withheld.
+	projectObject = regexp.MustCompile(`(?i)(\\*"(?:project|containerInfo)\\*"\s*:\s*\{)([^{}]*)(\})`)
+	objectMember  = regexp.MustCompile(`(?i)(\\*"[a-z_]*(?:id|number|name)\\*"\s*:\s*\\*"?)[^"\\,}\]\s]+`)
+	// hostName is a Google service host, which names what is limited.
+	hostName = regexp.MustCompile(`(?i)\.(?:googleapis|google)\.com$`)
+	// scopedTail is the :<id> a domain-scoped project carries after its domain.
+	scopedTail = regexp.MustCompile(`(?i)^:[a-z0-9]+(?:[_.-][a-z0-9]+)*`)
 )
 
 // projectPlain is the plain words that follow "project" in an ordinary
@@ -422,7 +436,13 @@ func init() {
 		s t cannot cant doesn isn wasn won couldn aren hasn didn needs need requires required exists exist
 		be been being if as but when where while it its then so also only still found deleted suspended closed
 		limit limits quotas role roles resource resources service services model models
-		enable enabling dedupe named called`) {
+		enable enabling dedupe named called
+		ready wrong right correct incorrect set valid invalid missing unknown active inactive available unavailable allowed blocked
+		restricted exhausted spent off over under out exceeded reached full empty misconfigured configured linked using unable too
+		very now currently already yet never always just really actually probably likely different another other same new old
+		ready not-found unreachable down up restricted rejected refused denied forbidden unauthorised unauthorized unsupported
+		unverified verified present absent gone invalid incomplete complete wrongly correctly
+		in`) {
 		projectPlain[w] = true
 	}
 }
@@ -432,6 +452,10 @@ var regionShape = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+(?:-[a-z])?$`)
 
 // projectLabel are the words that say the next word is the project's name.
 var projectLabel = map[string]bool{"id": true, "ids": true, "number": true, "name": true, "named": true, "called": true}
+
+// projectCopula are the words after which the next word is the project's
+// name or id, whatever its shape, unless it is a plain word.
+var projectCopula = map[string]bool{"is": true, "was": true, "are": true, "were": true, "named": true, "called": true, "id": true}
 
 const projectSeparators = "\t\n\r :=#\"'`([\\"
 
@@ -459,7 +483,7 @@ func scanProjectWords(text string) string {
 		if loc[0] < last {
 			continue
 		}
-		pos, plainSeen, labelled, colon := loc[1], 0, false, false
+		pos, plainSeen, labelled, colon, after := loc[1], 0, false, false, false
 		for tries := 0; tries < 6; tries++ {
 			start := pos
 			for pos < len(text) && strings.IndexByte(projectSeparators, text[pos]) >= 0 {
@@ -479,13 +503,22 @@ func scanProjectWords(text string) string {
 			if projectPlain[low] || projectLabel[low] {
 				plainSeen++
 				labelled = labelled || projectLabel[low]
+				after = projectCopula[low]
 				pos += len(tok)
 				continue
 			}
-			if plainSeen == 0 || labelled || colon || idShaped(low) {
+			end := pos + len(tok)
+			scoped := ""
+			if strings.Contains(tok, ".") {
+				scoped = scopedTail.FindString(text[end:])
+			}
+			if hostName.MatchString(low) && scoped == "" {
+				break
+			}
+			if plainSeen == 0 || labelled || colon || after || idShaped(low) {
 				b.WriteString(text[last:pos])
 				b.WriteString("<redacted>")
-				last = pos + len(tok)
+				last = end + len(scoped)
 			}
 			break
 		}
@@ -500,7 +533,12 @@ func withoutNearbyNumbers(text string) string {
 	type span struct{ from, to int }
 	var hide []span
 	for _, loc := range projectToken.FindAllStringIndex(text, -1) {
-		w := text[loc[1]:min(len(text), loc[1]+120)]
+		end := min(len(text), loc[1]+120)
+		// A digit run the window's edge falls inside goes to its end.
+		for end < len(text) && end > loc[1] && text[end] >= '0' && text[end] <= '9' && text[end-1] >= '0' && text[end-1] <= '9' {
+			end++
+		}
+		w := text[loc[1]:end]
 		if e := sentenceEnd.FindStringIndex(w); e != nil {
 			w = w[:e[0]+1]
 		}
@@ -532,6 +570,10 @@ func withoutNearbyNumbers(text string) string {
 func withoutProject(text, basePathOf string) string {
 	text = projectPath.ReplaceAllString(text, "projects/<redacted>")
 	text = projectNumber.ReplaceAllString(text, "${1}<redacted>")
+	text = projectObject.ReplaceAllStringFunc(text, func(m string) string {
+		sub := projectObject.FindStringSubmatch(m)
+		return sub[1] + objectMember.ReplaceAllString(sub[2], "${1}<redacted>") + sub[3]
+	})
 	text = scanProjectWords(text)
 	text = projectEncoded.ReplaceAllString(text, "${1}<redacted>")
 	text = projectKeyed.ReplaceAllString(text, "${1}<redacted>")
@@ -554,6 +596,8 @@ func withoutProject(text, basePathOf string) string {
 	text = projectLegacyPath.ReplaceAllString(text, "${1}<redacted>")
 	text = agentNumber.ReplaceAllString(text, "service-<redacted>${1}")
 	text = numberAccount.ReplaceAllString(text, "<redacted>${1}")
+	text = cloudSQLAgent.ReplaceAllString(text, "<redacted>")
+	text = workloadIdentity.ReplaceAllString(text, "<redacted>")
 	text = iamAddress.ReplaceAllString(text, "${1}<redacted>${2}")
 	text = appspotUser.ReplaceAllString(text, "<redacted>${1}")
 	text = oauthClient.ReplaceAllString(text, "<redacted>${1}")

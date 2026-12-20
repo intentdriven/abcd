@@ -404,7 +404,7 @@ var secretNames = []string{
 	"id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
 	".netrc", "_netrc", ".npmrc", ".pgpass",
 	"*.tfvars", "*.tfvars.json", "*.tfstate", "*.tfstate.*",
-	"credentials*.json", "service-account*.json", "service[-_]account*.json", "serviceaccount*.json",
+	"credentials*.json", "service-account*.json", "service_account*.json", "serviceaccount*.json",
 	"credentials", "application_default_credentials.json", "client_secret*.json",
 	".git-credentials", ".pypirc", ".dockercfg", ".htpasswd", "*.ppk",
 	"ssh_host_*_key", "*.p8", "accesskeys.csv", ".env-*", ".env_*", ".vault-token", ".yarnrc.yml",
