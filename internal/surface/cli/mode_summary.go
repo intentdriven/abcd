@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
@@ -126,7 +127,23 @@ func modeQueueSummary(o queueListOutput) summary.Model {
 		if i < len(o.Acts) && o.Acts[i] != "" {
 			s = "[" + o.Acts[i] + "] " + s
 		}
+		s = fmt.Sprintf("%d. %s", i+1, s)
 		m.Body = append(m.Body, summary.Line{Text: s})
+	}
+	return m
+}
+
+// modeQueueSettledSummary is `abcd mode queue --settled`: the count of settled
+// steps, and each with what settled it and when.
+func modeQueueSettledSummary(o queueSettledOutput) summary.Model {
+	m := summary.Model{Title: summary.Title{Name: "abcd mode", Mode: "queue"}}
+	if len(o.Settled) == 0 {
+		m.Facts = []summary.Fact{{Count: 0, Noun: "settled steps"}}
+		return m
+	}
+	m.Body = []summary.Line{{Lead: countOf(o.Count, "settled step")}, {}}
+	for _, s := range o.Settled {
+		m.Body = append(m.Body, summary.Line{Text: fmt.Sprintf("%s (settled by %s, %s)", s.Step, s.By, s.At.Local().Format("2006-01-02 15:04"))})
 	}
 	return m
 }
