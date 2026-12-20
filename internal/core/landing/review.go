@@ -368,7 +368,9 @@ type reviewRecordEntry struct {
 // holds. A return that states a delta is refused: it is a delta's
 // (RecordDeltaReview). A checkout that is a drive lane's worktree or lies
 // inside one (insideDriveLane) is refused (ErrDriveLaneRecord), since the gate
-// never counts a receipt there.
+// never counts a receipt there. It writes the receipt and nothing besides; a
+// hand-run lane's recording that also writes the round to the review fact
+// sheet goes through RecordReviewDeclared.
 func RecordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
 	return WriteReviewReceipt(repoRoot, sha, returns)
 }
@@ -379,7 +381,7 @@ func RecordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) 
 // of its lane to the sheet from its run state as the round closes, and a
 // return the run state holds is never written a second time from its receipt
 // (itd-2612181318193433, D3). A hand recording that also writes its round
-// goes through RecordReview.
+// goes through RecordReviewDeclared.
 func WriteReviewReceipt(repoRoot, sha string, returns []ReviewReturn) (string, error) {
 	if err := refuseInDriveLane(repoRoot); err != nil {
 		return "", err

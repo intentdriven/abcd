@@ -291,6 +291,10 @@ func StatusFromRunState(s string) Status {
 	return StatusUnknown
 }
 
+// ValidModel reports whether m is a model's name a sheet can hold: a
+// declaration naming anything else, or "unknown", would be read unknown.
+func ValidModel(m string) bool { return m != ModelUnknown && modelRe.MatchString(m) }
+
 var (
 	digestRe   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	commitRe   = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)

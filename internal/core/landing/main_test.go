@@ -20,6 +20,9 @@ func TestMain(m *testing.M) {
 	// person's global setting is read for the mode only there
 	// (personmode.go).
 	AccountHome = os.UserHomeDir
+	// No test but one of the review sheet writes under the machine's own home:
+	// "" names no store, and a test of the sheet names its own (sheet_test.go).
+	SheetHome = func() (string, error) { return "", nil }
 	cleanup, err := gittest.HideGHLogin()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "landing tests: cannot hide the machine's gh login:", err)

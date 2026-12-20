@@ -30,12 +30,14 @@ var landSeams landing.Options
 // running the verb again.
 func newLandCommand(asJSON *bool) *cobra.Command {
 	var noPush, noEnqueue, approve, state bool
-	var reviews []string
-	var restsOn, reviewBrief string
+	var reviews, rounds, reviewers, dispositions []string
+	var restsOn, reviewBrief, cause, builder string
+	var newSheet bool
 	cmd := &cobra.Command{
 		Use: "land [<branch>]",
 		Long: "abcd land [<branch>] [--no-push] [--no-enqueue]\n" +
-			"abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>]\n" +
+			"abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>] [<recording flags>]\n" +
+			"abcd land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [<recording flags>]\n" +
 			"abcd land [<branch>] --approve\n" +
 			"abcd land [<branch>] --review-brief[=<commit>] [--rests-on <base>]\n" +
 			"abcd land --state [<branch>|<pr>...]\n\n" +
@@ -226,7 +228,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			}
 			if state {
 				var with []string
-				for _, f := range []string{"no-push", "no-enqueue", "approve", "record-review", "rests-on", "review-brief"} {
+				for _, f := range append([]string{"no-push", "no-enqueue", "approve", "record-review", "record-round", "rests-on", "review-brief"}, recordingFlags...) {
 					if cmd.Flags().Changed(f) {
 						with = append(with, "--"+f)
 					}
@@ -237,25 +239,46 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 				return landState(cmd, *asJSON, cwd, args)
 			}
 			if cmd.Flags().Changed("review-brief") {
-				if noPush || noEnqueue || approve || len(reviews) > 0 {
-					return &exitError{Code: 2, Msg: "abcd land: --review-brief writes and lands nothing, so it takes no --no-push, --no-enqueue, --approve or --record-review; nothing was written"}
+				if noPush || noEnqueue || approve || len(reviews) > 0 || len(rounds) > 0 || changedAny(cmd, recordingFlags) {
+					return &exitError{Code: 2, Msg: "abcd land: --review-brief writes and lands nothing, so it takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or recording flag; nothing was written"}
 				}
 				return printReviewBrief(cmd, *asJSON, cwd, args, reviewBrief, restsOn)
 			}
-			if cmd.Flags().Changed("rests-on") && len(reviews) == 0 {
-				return &exitError{Code: 2, Msg: "abcd land: --rests-on names the full pair a delta review rests on, so it takes --record-review or --review-brief; nothing was written"}
+			if cmd.Flags().Changed("rests-on") && len(reviews) == 0 && len(rounds) == 0 {
+				return &exitError{Code: 2, Msg: "abcd land: --rests-on names the full pair a delta review rests on, so it takes --record-review, --record-round or --review-brief; nothing was written"}
 			}
 			if approve {
-				if noPush || noEnqueue || len(reviews) > 0 {
-					return &exitError{Code: 2, Msg: "abcd land: --approve lands nothing, so it takes no --no-push, --no-enqueue or --record-review; nothing was written"}
+				if noPush || noEnqueue || len(reviews) > 0 || len(rounds) > 0 || changedAny(cmd, recordingFlags) {
+					return &exitError{Code: 2, Msg: "abcd land: --approve lands nothing, so it takes no --no-push, --no-enqueue, --record-review, --record-round or recording flag; nothing was written"}
 				}
 				return approveHead(cmd, *asJSON, cwd, args)
 			}
-			if len(reviews) > 0 {
+			if len(reviews) == 0 && len(rounds) == 0 && changedAny(cmd, recordingFlags) {
+				return &exitError{Code: 2, Msg: "abcd land: --reviewer, --cause, --builder, --disposition and --new-sheet declare what a recording holds, so they take --record-review or --record-round; nothing was written"}
+			}
+			if len(reviews) > 0 && len(rounds) > 0 {
+				return &exitError{Code: 2, Msg: "abcd land: --record-round writes the sheet alone and --record-review writes the merge gate's receipt, so a call takes one of them; nothing was written"}
+			}
+			if len(rounds) > 0 {
+				if noPush || noEnqueue {
+					return &exitError{Code: 2, Msg: "abcd land: --record-round lands nothing, so it takes no --no-push or --no-enqueue; nothing was written"}
+				}
+			}
+			if len(reviews) > 0 || len(rounds) > 0 {
+				if cmd.Flags().Changed("rests-on") && cmd.Flags().Changed("cause") {
+					return &exitError{Code: 2, Msg: "abcd land: --rests-on declares a delta review, so it takes no --cause; nothing was written"}
+				}
+				decl, err := sheetDecl(reviewers, cause, builder, dispositions, newSheet, cmd.Flags().Changed("cause"), cmd.Flags().Changed("builder"))
+				if err != nil {
+					return err
+				}
+				if len(rounds) > 0 {
+					return recordRound(cmd, *asJSON, cwd, args, rounds, restsOn, decl)
+				}
 				if noPush || noEnqueue {
 					return &exitError{Code: 2, Msg: "abcd land: --record-review lands nothing, so it takes no --no-push or --no-enqueue; nothing was written"}
 				}
-				return recordReview(cmd, *asJSON, cwd, args, reviews, restsOn)
+				return recordReview(cmd, *asJSON, cwd, args, reviews, restsOn, decl)
 			}
 			roots, notes := layered.RootsFor(cwd)
 			for _, n := range notes {
@@ -281,6 +304,12 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&noEnqueue, "no-enqueue", false, "do not arm or queue the pull request this run")
 	cmd.Flags().BoolVar(&approve, "approve", false, "record the technical facilitator's approval of the branch's head, a person's act the shell guard refuses to an agent; lands nothing")
 	cmd.Flags().StringArrayVar(&reviews, "record-review", nil, "record the review pair's verdicts for the branch's head from this reviewer's return (give it once per return, at least two); lands nothing")
+	cmd.Flags().StringArrayVar(&rounds, "record-round", nil, "write the round this reviewer's return judges (give it once per return) to the review fact sheet alone, whatever its verdict: no receipt is written and the merge gate reads none of it; lands nothing")
+	cmd.Flags().StringArrayVar(&reviewers, "reviewer", nil, "declare a recorded return's reviewer as <role>:<model>, role being ruthless, security, auditor or other (give it once per return, paired with the returns by position); takes --record-review or --record-round")
+	cmd.Flags().StringVar(&cause, "cause", "", "declare why the round was run: first, fix, sync, full-check-fix, ci-fix or records; takes --record-review or --record-round, and not --rests-on")
+	cmd.Flags().StringVar(&builder, "builder", "", "declare the lane's builder model, read only where no commit of the lane carries an Assisted-by trailer naming one; takes --record-review or --record-round")
+	cmd.Flags().StringArrayVar(&dispositions, "disposition", nil, "declare what became of the finding at <file:line or criterion:id> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round")
+	cmd.Flags().BoolVar(&newSheet, "new-sheet", false, "open a new review sheet before the round is written, for a change begun again under the branch's name; takes --record-review or --record-round")
 	cmd.Flags().StringVar(&reviewBrief, "review-brief", "", "print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing")
 	cmd.Flags().Lookup("review-brief").NoOptDefVal = reviewBriefOfBranch
 	cmd.Flags().BoolVar(&state, "state", false, "report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing")
@@ -331,11 +360,136 @@ func landState(cmd *cobra.Command, asJSON bool, cwd string, args []string) error
 	return nil
 }
 
+// recordingFlags are the flags that declare what a recorded round holds; they
+// take --record-review or --record-round and nothing else.
+var recordingFlags = []string{"reviewer", "cause", "builder", "disposition", "new-sheet"}
+
+// changedAny reports whether any of the flags was given.
+func changedAny(cmd *cobra.Command, names []string) bool {
+	for _, f := range names {
+		if cmd.Flags().Changed(f) {
+			return true
+		}
+	}
+	return false
+}
+
+// sheetDecl reads the recording flags into the declaration a round is
+// recorded with, refusing (exit 2, nothing written) a value outside its set.
+func sheetDecl(reviewers []string, cause, builder string, dispositions []string, newSheet, causeGiven, builderGiven bool) (landing.SheetDecl, error) {
+	d := landing.SheetDecl{Cause: cause, Builder: builder, NewSheet: newSheet}
+	refuse := func(format string, a ...any) error {
+		return &exitError{Code: 2, Msg: "abcd land: " + termsafe.Sanitize(fmt.Sprintf(format, a...)) + "; nothing was written"}
+	}
+	if causeGiven && cause == "" {
+		return d, refuse("--cause is none of %s", strings.Join(landing.SheetCauses, ", "))
+	}
+	if builderGiven && builder == "" {
+		return d, refuse("--builder names no model")
+	}
+	for _, r := range reviewers {
+		role, model, ok := strings.Cut(r, ":")
+		if !ok {
+			return d, refuse("--reviewer %q is not <role>:<model>", r)
+		}
+		d.Reviewers = append(d.Reviewers, landing.SheetReviewer{Role: role, Model: model})
+	}
+	for _, x := range dispositions {
+		i := strings.LastIndex(x, "=")
+		if i < 0 {
+			return d, refuse("--disposition %q is not <location>=fixed|left|filed", x)
+		}
+		d.Dispositions = append(d.Dispositions, landing.SheetDisposition{Location: x[:i], Value: x[i+1:]})
+	}
+	return d, nil
+}
+
+// sheetRefusal turns what the sheet refused into the verb's exit: a call it
+// cannot take is exit 2, and a store that cannot be written exit 1, both with
+// nothing written.
+func sheetRefusal(err error) error {
+	var use *landing.SheetUsageError
+	if errors.As(err, &use) {
+		return &exitError{Code: 2, Msg: "abcd land: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; nothing was written"}
+	}
+	var store *landing.SheetStoreError
+	if errors.As(err, &store) {
+		return &exitError{Code: 1, Msg: "abcd land: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; nothing was written"}
+	}
+	return &exitError{Code: 2, Msg: "abcd land: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; nothing was written"}
+}
+
+// recordedBranch is the branch a recording is for: the one named, else the
+// checkout's current branch, "" for a detached head.
+func recordedBranch(root string, args []string) string {
+	if len(args) == 1 {
+		return args[0]
+	}
+	b, err := gitutil.Run(root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return b
+}
+
+// readReturns reads each return file, bounded, as a recording's returns.
+func readReturns(paths []string) ([]landing.ReviewReturn, error) {
+	var returns []landing.ReviewReturn
+	for _, p := range paths {
+		data, err := fsutil.ReadGuarded(p, landing.MaxReviewReturnBytes)
+		if err != nil {
+			return nil, &exitError{Code: 2, Msg: "abcd land: the return " + termsafe.Sanitize(fsutil.RedactHome(p)) + " cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; nothing was written"}
+		}
+		returns = append(returns, landing.ReviewReturn{Name: filepath.Base(p), Text: string(data)})
+	}
+	return returns, nil
+}
+
+// sheetView is what one call wrote to the sheet, and nothing the store held
+// before: the sheet, the round's label, head and cause, and the returns this
+// call recorded with their verdicts.
+type sheetView struct {
+	Sheet   string            `json:"sheet"`
+	Opened  bool              `json:"opened,omitempty"`
+	Round   string            `json:"round"`
+	Head    string            `json:"head"`
+	Cause   string            `json:"cause"`
+	Returns []sheetReturnView `json:"returns"`
+}
+
+type sheetReturnView struct {
+	Reviewer string `json:"reviewer"`
+	Role     string `json:"role"`
+	Verdict  string `json:"verdict"`
+	Digest   string `json:"digest,omitempty"`
+}
+
+func viewOfSheet(o landing.SheetOutcome) *sheetView {
+	w := o.Written
+	if w == nil {
+		return nil
+	}
+	v := &sheetView{Sheet: w.Sheet, Opened: w.Opened, Round: w.Round, Head: w.Head, Cause: string(w.Cause), Returns: []sheetReturnView{}}
+	for _, r := range w.Returns {
+		v.Returns = append(v.Returns, sheetReturnView{Reviewer: r.Reviewer, Role: string(r.Role), Verdict: string(r.Verdict), Digest: r.Digest})
+	}
+	return v
+}
+
+// sayNotes says what the sheet noted, one line each, on stderr.
+func sayNotes(cmd *cobra.Command, o landing.SheetOutcome) {
+	for _, n := range o.Notes {
+		fmt.Fprintf(cmd.ErrOrStderr(), "abcd land: %s\n", termsafe.Sanitize(fsutil.RedactHome(n)))
+	}
+}
+
 // recordReview is `abcd land --record-review`: it reads each return, bounded,
 // and records the review receipt for the head of the branch named (or the
 // checkout's current branch), refusing with exit 2 when the pair does not pass.
-// With restsOn, a base head, the receipt is a delta's.
-func recordReview(cmd *cobra.Command, asJSON bool, cwd string, args, paths []string, restsOn string) error {
+// With restsOn, a base head, the receipt is a delta's. The same act writes the
+// round to the review fact sheet; a sheet that cannot be written is said in one
+// line and the receipt stands.
+func recordReview(cmd *cobra.Command, asJSON bool, cwd string, args, paths []string, restsOn string, decl landing.SheetDecl) error {
 	rev := "HEAD"
 	if len(args) == 1 {
 		rev = "refs/heads/" + args[0]
@@ -348,34 +502,69 @@ func recordReview(cmd *cobra.Command, asJSON bool, cwd string, args, paths []str
 	if err != nil || sha == "" {
 		return &exitError{Code: 2, Msg: "abcd land: the branch's head cannot be resolved; nothing was written"}
 	}
-	var returns []landing.ReviewReturn
-	for _, p := range paths {
-		data, err := fsutil.ReadGuarded(p, landing.MaxReviewReturnBytes)
-		if err != nil {
-			return &exitError{Code: 2, Msg: "abcd land: the return " + termsafe.Sanitize(fsutil.RedactHome(p)) + " cannot be read: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; nothing was written"}
-		}
-		returns = append(returns, landing.ReviewReturn{Name: filepath.Base(p), Text: string(data)})
+	returns, err := readReturns(paths)
+	if err != nil {
+		return err
 	}
 	var receipt string
+	var sheet landing.SheetOutcome
+	branch := recordedBranch(root, args)
 	if cmd.Flags().Changed("rests-on") {
-		receipt, err = landing.RecordDeltaReview(root, sha, restsOn, returns)
+		receipt, sheet, err = landing.RecordDeltaReviewDeclared(root, sha, restsOn, branch, returns, decl)
 	} else {
-		receipt, err = landing.RecordReview(root, sha, returns)
+		receipt, sheet, err = landing.RecordReviewDeclared(root, sha, branch, returns, decl)
 	}
 	if err != nil {
 		return &exitError{Code: 2, Msg: "abcd land: " + termsafe.Sanitize(fsutil.RedactHome(err.Error())) + "; nothing was written"}
 	}
+	sayNotes(cmd, sheet)
 	view := struct {
-		Commit  string `json:"commit"`
-		Receipt string `json:"receipt"`
-		RestsOn string `json:"rests_on,omitempty"`
-	}{sha, receipt, restsOn}
+		Commit  string     `json:"commit"`
+		Receipt string     `json:"receipt"`
+		RestsOn string     `json:"rests_on,omitempty"`
+		Sheet   *sheetView `json:"sheet,omitempty"`
+	}{sha, receipt, restsOn, viewOfSheet(sheet)}
 	return render(cmd.OutOrStdout(), asJSON, view, func(w io.Writer) {
 		if restsOn != "" {
 			fmt.Fprintf(w, "abcd land: recorded the delta review receipt for %s, resting on the full pair at %s (%s)\n", sha, restsOn, termsafe.Sanitize(fsutil.RedactHome(receipt)))
 			return
 		}
 		fmt.Fprintf(w, "abcd land: recorded the review receipt for %s (%s)\n", sha, termsafe.Sanitize(fsutil.RedactHome(receipt)))
+	})
+}
+
+// recordRound is `abcd land --record-round`: it writes the round the returns
+// make to the review fact sheet alone, whatever their verdicts, at the head
+// they name in full, which the branch must hold. It writes no receipt, so the
+// merge gate reads none of it, and exits 0 on a write; exit 1 writing nothing
+// when the store cannot be written; exit 2 writing nothing for a return that
+// names no head the branch holds or has no verdict it can read.
+func recordRound(cmd *cobra.Command, asJSON bool, cwd string, args, paths []string, restsOn string, decl landing.SheetDecl) error {
+	rev := "HEAD"
+	if len(args) == 1 {
+		rev = "refs/heads/" + args[0]
+	}
+	root, err := gitutil.CheckoutRoot(cwd, "the review sheets")
+	if err != nil {
+		return &exitError{Code: 2, Msg: "abcd land: " + termsafe.Sanitize(err.Error()) + "; nothing was written"}
+	}
+	tip, err := gitutil.Run(root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	if err != nil || tip == "" {
+		return &exitError{Code: 2, Msg: "abcd land: the branch's head cannot be resolved; nothing was written"}
+	}
+	returns, err := readReturns(paths)
+	if err != nil {
+		return err
+	}
+	sheet, err := landing.RecordRound(root, recordedBranch(root, args), tip, returns, restsOn, decl)
+	if err != nil {
+		return sheetRefusal(err)
+	}
+	sayNotes(cmd, sheet)
+	view := viewOfSheet(sheet)
+	return render(cmd.OutOrStdout(), asJSON, view, func(w io.Writer) {
+		fmt.Fprintf(w, "abcd land: recorded round %s of sheet %s at %s, cause %s, %d return(s); no receipt is written, and the merge gate reads none of it\n",
+			view.Round, view.Sheet, view.Head, view.Cause, len(view.Returns))
 	})
 }
 
