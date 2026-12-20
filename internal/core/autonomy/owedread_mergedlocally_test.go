@@ -128,7 +128,7 @@ func TestDirtyMergedLocallyIsHandedBackNamingTheConflict(t *testing.T) {
 		t.Fatalf("the merged head's push is handed back: %s, handed %+v", describe(owed), owed.HandedBack)
 	}
 	line := owed.HandedBack[0].Reason
-	for _, want := range []string{"pull request #1", "conflicting", "fetched "} {
+	for _, want := range []string{"pull request #1", "conflicting", "last moved", "at " + f.head("main")[:12]} {
 		if !strings.Contains(line, want) {
 			t.Errorf("the hand-back line %q lacks %q", line, want)
 		}

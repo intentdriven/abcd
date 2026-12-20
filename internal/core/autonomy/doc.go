@@ -201,8 +201,11 @@
 // except that a conflict the local branch has already merged is owed as the
 // push of that head (the unpushed item, excused as any is while its
 // preflight runs or the load gate is full, or handed back under --hold-pushes
-// with a line that says the forge reported the conflict and when the default
-// branch was fetched): the local head strictly descends
+// with a note that says the forge reported the conflict, the default branch's
+// tip, by its short object name, that the merge was checked against, and when
+// that ref last moved in the reflog; the note is kept in the away record
+// (HandBack.Note, bounded and cleaned) and printed by "abcd mode back" under
+// the handed-back line): the local head strictly descends
 // from the pull request's head, holds the default branch's tip as last
 // fetched, and is not pushed. Only ancestry is tested; the preflight and the
 // forge judge whether the merge is clean, and after the push the forge

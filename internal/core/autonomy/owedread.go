@@ -1072,6 +1072,18 @@ func (r *owedReader) ownNames() []string {
 	return names
 }
 
+// shortObject is an object name as the person compares it: its first twelve
+// characters, or "an unknown commit" when it is not known.
+func shortObject(sha string) string {
+	if sha == "" {
+		return "an unknown commit"
+	}
+	if len(sha) > 12 {
+		sha = sha[:12]
+	}
+	return sha
+}
+
 // fetchedAt names when the default branch was last fetched.
 func (r *owedReader) fetchedAt() string {
 	if r.def != "" {
@@ -2090,8 +2102,8 @@ func (r *owedReader) handBack() {
 		if it.ReplacedConflictPR != 0 {
 			// The merge was judged against the default branch as last
 			// fetched, which may be stale: the hand-back says so.
-			it.Reason = fmt.Sprintf("branch %s has commits not pushed; the forge reported pull request #%d conflicting with its base, and the merge is checked only against %s as last fetched (fetched %s)",
-				it.Branch, it.ReplacedConflictPR, gitutil.ShortRef(r.def), r.fetchedAt())
+			it.Reason = fmt.Sprintf("branch %s has commits not pushed; the forge reported pull request #%d conflicting with its base, and the merge is checked only against %s at %s as last fetched, which may differ from the base the forge judged (that ref last moved %s)",
+				termsafe.CleanProseLine(it.Branch, 128), it.ReplacedConflictPR, gitutil.ShortRef(r.def), shortObject(r.defTip), r.fetchedAt())
 		}
 		r.handed = append(r.handed, it)
 	}
