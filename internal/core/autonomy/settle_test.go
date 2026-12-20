@@ -26,7 +26,7 @@ func TestSettleStepMarksTheStepByItsHandleAndKeepsIt(t *testing.T) {
 	if q[1].Handle == "" || q[1].Handle == q[0].Handle {
 		t.Fatalf("handles %q and %q, want one each, distinct", q[0].Handle, q[1].Handle)
 	}
-	if _, _, err := SettleStep(root, q[1].Handle, "dcn-2612201900000001", "", o); err != nil {
+	if _, _, err := SettleStep(root, q[1].Handle, "dcn-2612201900000001", Caller{}, o); err != nil {
 		t.Fatal(err)
 	}
 	q = queueOf(t, root, o)
@@ -48,13 +48,13 @@ func TestSettleStepMarksTheStepByItsHandleAndKeepsIt(t *testing.T) {
 func TestSettleStepNeverSettlesAnotherStep(t *testing.T) {
 	root, o := queueThree(t)
 	q := queueOf(t, root, o)
-	if _, _, err := SettleStep(root, q[0].Handle, "dcn-a", "", o); err != nil {
+	if _, _, err := SettleStep(root, q[0].Handle, "dcn-a", Caller{}, o); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := SettleStep(root, q[0].Handle, "dcn-b", "", o); !errors.Is(err, ErrSettleNoStep) {
+	if _, _, err := SettleStep(root, q[0].Handle, "dcn-b", Caller{}, o); !errors.Is(err, ErrSettleNoStep) {
 		t.Fatalf("second settle of the same handle: err = %v, want ErrSettleNoStep", err)
 	}
-	if _, _, err := SettleStep(root, "ffffffff", "dcn-b", "", o); !errors.Is(err, ErrSettleNoStep) {
+	if _, _, err := SettleStep(root, "ffffffff", "dcn-b", Caller{}, o); !errors.Is(err, ErrSettleNoStep) {
 		t.Fatalf("unknown handle: err = %v, want ErrSettleNoStep", err)
 	}
 	q = queueOf(t, root, o)
@@ -68,11 +68,11 @@ func TestSettleStepRefusesABlankOrLongBy(t *testing.T) {
 	root, o := queueThree(t)
 	h := queueOf(t, root, o)[0].Handle
 	for _, by := range []string{"", "   "} {
-		if _, _, err := SettleStep(root, h, by, "", o); !errors.Is(err, ErrSettleBlank) {
+		if _, _, err := SettleStep(root, h, by, Caller{}, o); !errors.Is(err, ErrSettleBlank) {
 			t.Errorf("by=%q: err = %v, want ErrSettleBlank", by, err)
 		}
 	}
-	if _, _, err := SettleStep(root, h, strings.Repeat("x", MaxSettledByLen+1), "", o); !errors.Is(err, ErrSettleLong) {
+	if _, _, err := SettleStep(root, h, strings.Repeat("x", MaxSettledByLen+1), Caller{}, o); !errors.Is(err, ErrSettleLong) {
 		t.Errorf("long by: err = %v, want ErrSettleLong", err)
 	}
 	for _, s := range queueOf(t, root, o) {
@@ -95,17 +95,17 @@ func TestSettleStepRefusesAClassedStepToAnAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := queueOf(t, root, o)
-	_, _, err := SettleStep(root, q[0].Handle, "dcn-x", "CLAUDECODE", o)
+	_, _, err := SettleStep(root, q[0].Handle, "dcn-x", Caller{Agent: "CLAUDECODE"}, o)
 	if !errors.Is(err, ErrSettleReserved) || !strings.Contains(err.Error(), "embargo-approve") {
 		t.Fatalf("agent settling a classed step: err = %v, want ErrSettleReserved naming the act", err)
 	}
 	if queueOf(t, root, o)[0].Settled != nil {
 		t.Fatal("the refusal wrote")
 	}
-	if _, _, err := SettleStep(root, q[1].Handle, "dcn-x", "CLAUDECODE", o); err != nil {
+	if _, _, err := SettleStep(root, q[1].Handle, "dcn-x", Caller{Agent: "CLAUDECODE"}, o); err != nil {
 		t.Fatalf("agent settling an unclassed step: %v", err)
 	}
-	if _, _, err := SettleStep(root, q[0].Handle, "approved", "", o); err != nil {
+	if _, _, err := SettleStep(root, q[0].Handle, "approved", Caller{}, o); err != nil {
 		t.Fatalf("the person settling a classed step: %v", err)
 	}
 }
@@ -122,7 +122,7 @@ func TestSettledStepsStayVisibleInBackLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := queueOf(t, root, o)
-	rec, _, err := SettleStep(root, q[0].Handle, "the person said yes", "", o)
+	rec, _, err := SettleStep(root, q[0].Handle, "the person said yes", Caller{}, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
 		t.Fatalf("only %d steps fitted", n)
 	}
 	for _, s := range queueOf(t, root, o) {
-		if _, _, err := SettleStep(root, s.Handle, strings.Repeat("r", 150), "", o); err != nil && !errors.Is(err, ErrQueueFull) {
+		if _, _, err := SettleStep(root, s.Handle, strings.Repeat("r", 150), Caller{}, o); err != nil && !errors.Is(err, ErrQueueFull) {
 			t.Fatal(err)
 		}
 	}
@@ -225,7 +225,7 @@ func TestFitShedsSettledStepsWithoutCountingThem(t *testing.T) {
 // TestHeldPushIsAClassAndTheStopCheckPassesIt: the stop check's instruction
 // to queue a held push names a command that works on auto (--act held-push).
 func TestHeldPushIsAClassAndTheStopCheckPassesIt(t *testing.T) {
-	if CheckAct("held-push", true) != nil {
+	if CheckAct("held-push", "push feat/x", true) != nil {
 		t.Fatal("held-push is not an act class")
 	}
 	rec := &Record{HoldPushes: true}

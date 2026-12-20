@@ -35,6 +35,19 @@ type Settling struct {
 	By   string    `json:"by"`
 	From string    `json:"from,omitempty"`
 	At   time.Time `json:"at"`
+	// Session is the host's session id where the environment set one, and
+	// Agent says whether an agent's marker was set when the step was settled:
+	// facts the settler's own words (By) cannot contradict.
+	Session string `json:"session,omitempty"`
+	Agent   bool   `json:"agent,omitempty"`
+}
+
+// Caller says who runs a settle: Agent is the variable that says an agent's
+// session runs it, "" for a person's own terminal, and Session the host's
+// session id where the environment sets one, "" otherwise.
+type Caller struct {
+	Agent   string
+	Session string
 }
 
 // Open reports whether the step is still owed to the person.
@@ -89,14 +102,14 @@ func (r *Record) OpenCount() int {
 }
 
 // Settle marks the open step the handle names settled by the given words, from
-// the copy from, at now, and keeps it. agent is the variable that says an
+// the copy from, at now, and keeps it. c.Agent is the variable that says an
 // agent's session runs the settle, "" for a person's own terminal: an agent is
 // refused a step queued under an act class (ErrSettleReserved, naming the
 // act), and any caller a step with none. A blank or over-long by, a handle
 // naming no open step, and the refusal change nothing. The queue stays within
 // its bound: other settled steps are let go, oldest first, if the settling's
 // own words need the room, and ErrQueueFull is returned when they cannot.
-func (r *Record) Settle(handle, by, from, agent string, now time.Time) (QueuedStep, error) {
+func (r *Record) Settle(handle, by, from string, c Caller, now time.Time) (QueuedStep, error) {
 	by = strings.Join(strings.Fields(by), " ")
 	if by == "" {
 		return QueuedStep{}, ErrSettleBlank
@@ -108,12 +121,12 @@ func (r *Record) Settle(handle, by, from, agent string, now time.Time) (QueuedSt
 	if i < 0 {
 		return QueuedStep{}, fmt.Errorf("%w: %q (`abcd mode queue` lists the open steps with their handles)", ErrSettleNoStep, clean(handle))
 	}
-	if q := r.Queue[i]; q.Act != "" && agent != "" {
-		return QueuedStep{}, fmt.Errorf("%w (%s): settling it is the person's, and an agent's session runs this (%s is set); leave it queued for their return", ErrSettleReserved, q.Act, agent)
+	if q := r.Queue[i]; q.Act != "" && c.Agent != "" {
+		return QueuedStep{}, fmt.Errorf("%w (%s): settling it is the person's, and an agent's session runs this (%s is set); leave it queued for their return", ErrSettleReserved, q.Act, c.Agent)
 	}
 	next := slices.Clone(r.Queue)
 	next[i].Handle = next[i].ID()
-	next[i].Settled = &Settling{By: by, From: from, At: now.Truncate(time.Second)}
+	next[i].Settled = &Settling{By: by, From: from, At: now.Truncate(time.Second), Session: c.Session, Agent: c.Agent != ""}
 	settled := next[i]
 	for jsonLen(next) > queueBudget {
 		j := slices.IndexFunc(next, func(q QueuedStep) bool { return !q.Open() && q.ID() != settled.ID() })
@@ -128,9 +141,9 @@ func (r *Record) Settle(handle, by, from, agent string, now time.Time) (QueuedSt
 
 // SettleStep is `abcd mode queue --settle <handle> --by <words>` from cwd:
 // the open step the handle names, in the record not yet ended, is marked
-// settled under the store's lock, and the record written. agent is as in
+// settled under the store's lock, and the record written. c is as in
 // Record.Settle. It refuses when no record stands.
-func SettleStep(cwd, handle, by, agent string, o Options) (*Record, QueuedStep, error) {
+func SettleStep(cwd, handle, by string, c Caller, o Options) (*Record, QueuedStep, error) {
 	root, st, err := Resolve(cwd, o)
 	if err != nil {
 		return nil, QueuedStep{}, err
@@ -141,7 +154,7 @@ func SettleStep(cwd, handle, by, agent string, o Options) (*Record, QueuedStep, 
 		if cur == nil || cur.Closed != nil {
 			return nil, fmt.Errorf("%w: no away record stands, so there is no queue to settle a step in", ErrNotAway)
 		}
-		q, err := cur.Settle(handle, by, root, agent, now)
+		q, err := cur.Settle(handle, by, root, c, now)
 		if err != nil {
 			return nil, err
 		}

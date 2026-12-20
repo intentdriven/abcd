@@ -254,7 +254,7 @@ func QueueStep(cwd, step string, o Options) (*Record, error) {
 // auto) a step with no class is refused; a class outside Acts is refused
 // either way. Both refusals come before anything is read or written.
 func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, error) {
-	if err := CheckAct(act, actRequired); err != nil {
+	if err := CheckAct(act, step, actRequired); err != nil {
 		return nil, err
 	}
 	root, st, err := Resolve(cwd, o)
@@ -285,7 +285,7 @@ func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err e
 // QueueStepOnceAct is QueueStepOnce for a step queued under an act class
 // (Acts); a class outside Acts is refused before anything is read.
 func QueueStepOnceAct(cwd, step, act string, o Options) (queued bool, rec *Record, err error) {
-	if err := CheckAct(act, false); err != nil {
+	if err := CheckAct(act, step, false); err != nil {
 		return false, nil, err
 	}
 	root, st, err := Resolve(cwd, o)

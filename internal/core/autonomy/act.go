@@ -27,7 +27,7 @@ var (
 
 // CheckAct judges the act class a step is queued under: "" is allowed unless
 // required (facilitator.mode auto), and any other value must be in Acts.
-func CheckAct(act string, required bool) error {
+func CheckAct(act, step string, required bool) error {
 	switch {
 	case act == "" && required:
 		return ErrActRequired

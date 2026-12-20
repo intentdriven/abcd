@@ -274,7 +274,7 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd mode queue: --settled lists the settled steps and takes no step or --act (nothing written)"}
 			case settling:
 				agent, _ := agentOrStageMarker()
-				rec, step, err := autonomy.SettleStep(cwd, settle, by, agent, autonomy.Options{})
+				rec, step, err := autonomy.SettleStep(cwd, settle, by, autonomy.Caller{Agent: agent}, autonomy.Options{})
 				if errors.Is(err, autonomy.ErrSettleReserved) {
 					return &exitError{Code: 3, Msg: "abcd mode queue: " + err.Error() + " (nothing written)"}
 				}

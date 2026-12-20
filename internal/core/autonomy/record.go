@@ -78,6 +78,10 @@ type Record struct {
 	DroppedStops     int `json:"dropped_stops,omitempty"`
 	DroppedHandBacks int `json:"dropped_handed_back,omitempty"`
 	DroppedSteps     int `json:"dropped_queue,omitempty"`
+	// ShedSettled counts the settled steps with no act class let go to keep
+	// the queue within its bound; a settled step with a class is never let go
+	// while the person is away.
+	ShedSettled int `json:"shed_settled,omitempty"`
 }
 
 // QueuedStep is one step queued for the person's return.
@@ -172,7 +176,7 @@ func begin(prev *Record, who Who, now, until time.Time, holdPushes bool) (*Recor
 		r.Queue = append(r.Queue, prev.Queue...)
 		r.HandedBack = append(r.HandedBack, prev.HandedBack...)
 		r.Stops = append(r.Stops, prev.Stops...)
-		r.DroppedStops, r.DroppedHandBacks, r.DroppedSteps = prev.DroppedStops, prev.DroppedHandBacks, prev.DroppedSteps
+		r.DroppedStops, r.DroppedHandBacks, r.DroppedSteps, r.ShedSettled = prev.DroppedStops, prev.DroppedHandBacks, prev.DroppedSteps, prev.ShedSettled
 	}
 	r.Fit()
 	return r, nil
