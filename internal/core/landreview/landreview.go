@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -353,7 +354,7 @@ func assemble(root, base, head, tok string) (string, error) {
 	if len(secret) > 0 {
 		return "", refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
 			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
-			"a test key passes under a testdata or fixtures folder, or where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
+			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
 			termsafe.Sanitize(strings.Join(secret, ", ")))
 	}
 	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
@@ -403,11 +404,10 @@ var secretNames = []string{
 	".netrc", "_netrc", ".npmrc", ".pgpass",
 	"*.tfvars", "*.tfvars.json", "*.tfstate", "*.tfstate.*",
 	"credentials*.json", "service-account*.json",
+	"credentials", "application_default_credentials.json", "client_secret*.json",
+	".git-credentials", ".pypirc", ".dockercfg", ".htpasswd", "kubeconfig", "*.ppk",
+	"*.env.*", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*",
 }
-
-// fixtureFolders are the folder names a test fixture conventionally sits in. A
-// *.pem or *.key under one is a test key, not a holder of a secret.
-var fixtureFolders = map[string]bool{"testdata": true, "fixtures": true, "__fixtures__": true}
 
 // declaredFixtures is the list the repository's own configuration, as the
 // branch's base commit holds it, names under land_review.fixture_paths: exact
@@ -430,26 +430,23 @@ func declaredFixtures(root, base string) []string {
 }
 
 // secretName reports whether path's base name is one of secretNames, unless the
-// path is a declared fixture or a *.pem or *.key under a fixture folder.
+// path is a declared fixture. Only the declared list clears a name, never the
+// folder a file sits in. A backslash is a character of the name here and in
+// the base name alike, never a separator.
 func secretName(path string, declared []string) bool {
-	slashed := strings.ReplaceAll(path, "\\", "/")
 	for _, d := range declared {
-		if d != "" && (slashed == d || (strings.HasSuffix(d, "/") && strings.HasPrefix(slashed, d))) {
+		if d != "" && (path == d || (strings.HasSuffix(d, "/") && strings.HasPrefix(path, d))) {
 			return false
 		}
 	}
-	base := strings.ToLower(filepath.Base(filepath.FromSlash(path)))
-	if strings.HasSuffix(base, ".pem") || strings.HasSuffix(base, ".key") {
-		dirs := strings.Split(strings.ToLower(slashed), "/")
-		for _, d := range dirs[:len(dirs)-1] {
-			if fixtureFolders[d] {
-				return false
-			}
-		}
+	base := strings.ToLower(pathpkg.Base(path))
+	// The public half of a key pair holds no secret.
+	if strings.HasSuffix(base, ".pub") {
+		return false
 	}
 	// A committed template holds no secret: these four .env suffixes are sent.
 	for _, t := range []string{".example", ".sample", ".template", ".dist"} {
-		if base == ".env"+t {
+		if strings.HasSuffix(base, ".env"+t) {
 			return false
 		}
 	}
