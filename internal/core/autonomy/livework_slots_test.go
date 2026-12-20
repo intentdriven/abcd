@@ -3,6 +3,7 @@ package autonomy
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -115,9 +116,8 @@ func TestLiveGateCountsEachUnitOnce(t *testing.T) {
 }
 
 // TestLiveGateArgsReadOncePerCheckUnderCtx: the processes' arguments are read
-// once for a check, however many items ask, only above one slot, and a ctx
-// already ended starts no read; arguments that cannot be read mark nothing and
-// leave a note.
+// once for a check, however many items ask, only above one slot; arguments that
+// cannot be read mark nothing and leave a note.
 func TestLiveGateArgsReadOncePerCheckUnderCtx(t *testing.T) {
 	f, tb := slotsFx(t, 2, false)
 	reads := 0
@@ -146,10 +146,60 @@ func TestLiveGateArgsReadOncePerCheckUnderCtx(t *testing.T) {
 	if it := otherItem(t, owed); it.Live != nil || len(owed.Notes) == 0 {
 		t.Errorf("unreadable arguments: live %+v, notes %v; want nothing marked and a note", it.Live, owed.Notes)
 	}
-	spent, cancel := context.WithCancel(context.Background())
-	cancel()
-	check(2, spent)
-	if reads != 0 {
-		t.Errorf("a spent ctx started %d argument reads, want none", reads)
+}
+
+// TestLiveGateArgumentReadUnderEndedCtx: a ctx that ends after the process
+// table is read starts no argument read, and one that ends during the read
+// abandons its answer: either way nothing is marked.
+func TestLiveGateArgumentReadUnderEndedCtx(t *testing.T) {
+	run := func(t *testing.T, endBeforeRead bool) (OwedItem, int) {
+		f, tb := slotsFx(t, 2, false)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		var reads atomic.Int32
+		release := make(chan struct{})
+		time.AfterFunc(2*time.Second, func() { close(release) })
+		o := f.opts()
+		o.Record = f.awayRecord(false)
+		o.ProcTable = tb.read
+		o.ProcArgs = func(pids []int) (map[int][]string, error) {
+			reads.Add(1)
+			if !endBeforeRead {
+				cancel()
+				<-release // the read outlasts the ctx
+			}
+			return tb.readArgs(pids)
+		}
+		o.PreflightSlots = func(string) (int, error) {
+			if endBeforeRead {
+				cancel() // after the table and the markers, before the argument read
+			}
+			return 2, nil
+		}
+		owed, err := ReadOwed(ctx, o)
+		if err != nil && ctx.Err() == nil {
+			t.Fatal(err)
+		}
+		time.Sleep(200 * time.Millisecond) // a read the guard let start has had time to run
+		return otherItem(t, owed), int(reads.Load())
+	}
+	if it, reads := run(t, true); it.Live != nil || reads != 0 {
+		t.Errorf("ctx ended before the argument read: live %+v, %d reads; want nothing marked and no read", it.Live, reads)
+	}
+	if it, _ := run(t, false); it.Live != nil {
+		t.Errorf("ctx ended during the argument read: live %+v; want the answer abandoned", it.Live)
+	}
+}
+
+// TestLiveGateCountsARunQueuedAtItsFirstGate: two slots, one run running its
+// stages and one queued at its first gate (a waiter with no child): the queued
+// run shuts the gate for a later starter, so the gate is full.
+func TestLiveGateCountsARunQueuedAtItsFirstGate(t *testing.T) {
+	f, tb := slotsFx(t, 2, false)
+	delete(tb.procs, stagesPID(2))
+	delete(tb.ppid, stagesPID(2))
+	delete(tb.args, stagesPID(2))
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live == nil {
+		t.Fatal("one running and one queued run did not fill two slots")
 	}
 }

@@ -3,6 +3,7 @@ package autonomy
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -46,9 +47,9 @@ import (
 // whole runs fill the allowance the load gate admits at once (the person's
 // load.preflights, one by default). The session cannot start that preflight
 // until a running one ends, so the branch is waiting on the gate. Above one
-// slot the runs are counted as the gate counts its slots: a unit of work is
-// counted once however many markers sit beneath it, and a unit parked at its
-// race gate holds none (machineload.Ahead.TakingSlots), so the processes'
+// slot the runs are counted as the gate counts its slots: the markers beneath
+// one running unit of work count once, and a run beneath a unit parked at its
+// race gate holds none (machineload.Ahead.AtRaceGate), so the processes'
 // arguments are read, once a check and under its ctx; arguments that cannot be
 // read count nothing and are a note. With one slot they are not read.
 //
@@ -211,11 +212,12 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 }
 
 // gateHolders are the counted runs that hold a slot as the load gate counts
-// slots above one: each unit of work running past the gate
-// (machineload.QueueAhead(...).TakingSlots(slots).Busy, so a unit parked at its
-// race gate is none) once, by the earliest started of the runs whose marker is
-// that unit or beneath it. ok is false when the table or the processes'
-// arguments could not be read, under the check's ctx.
+// slots above one: a run beneath a unit parked at its race gate holds none
+// (machineload.Ahead.AtRaceGate), the runs beneath one unit running past the
+// gate (Busy) are one, by the earliest started, and every other counted run, a
+// queued one included, is its own, as at one slot: a queued run shuts the gate.
+// ok is false when the table or the processes' arguments could not be read,
+// under the check's ctx.
 func (r *owedReader) gateHolders(runs []liveRun, slots int) ([]liveRun, bool) {
 	snap, _, err := r.readProcs()
 	if err != nil {
@@ -230,19 +232,29 @@ func (r *owedReader) gateHolders(runs []liveRun, slots int) ([]liveRun, bool) {
 
 // holdersOf is gateHolders over what was read.
 func holdersOf(runs []liveRun, snap machineload.Snapshot, args map[int][]string, slots int) []liveRun {
-	busy := machineload.QueueAhead(snap, machineload.Self{}, args).TakingSlots(slots).Busy
+	ahead := machineload.QueueAhead(snap, machineload.Self{}, args)
+	busy := ahead.TakingSlots(slots).Busy
+	under := func(run liveRun, unit int) bool {
+		return run.pid == unit || machineload.Descends(snap.Procs, run.pid, unit)
+	}
 	byUnit := map[int]liveRun{}
+	var out []liveRun
 	for _, run := range runs {
-		for _, unit := range busy {
-			if run.pid == unit || machineload.Descends(snap.Procs, run.pid, unit) {
-				if cur, held := byUnit[unit]; !held || run.since.Before(cur.since) {
-					byUnit[unit] = run
-				}
-				break
-			}
+		if slices.ContainsFunc(ahead.AtRaceGate, func(unit int) bool { return under(run, unit) }) {
+			continue // idle at its race gate: the gate counts it no slot
+		}
+		// A unit running past its first gate counts once however many markers
+		// sit beneath it; any other counted run, a queued one included, is its
+		// own unit, as the one-slot count has it: a queued run shuts the gate.
+		i := slices.IndexFunc(busy, func(unit int) bool { return under(run, unit) })
+		if i < 0 {
+			out = append(out, run)
+			continue
+		}
+		if cur, held := byUnit[busy[i]]; !held || run.since.Before(cur.since) {
+			byUnit[busy[i]] = run
 		}
 	}
-	out := make([]liveRun, 0, len(byUnit))
 	for _, run := range byUnit {
 		out = append(out, run)
 	}
