@@ -200,7 +200,9 @@
 // conflict (DIRTY), failing checks and a stacked base are owed as they were,
 // except that a conflict the local branch has already merged is owed as the
 // push of that head (the unpushed item, excused as any is while its
-// preflight runs or the load gate is full): the local head strictly descends
+// preflight runs or the load gate is full, or handed back under --hold-pushes
+// with a line that says the forge reported the conflict and when the default
+// branch was fetched): the local head strictly descends
 // from the pull request's head, holds the default branch's tip as last
 // fetched, and is not pushed. Only ancestry is tested; the preflight and the
 // forge judge whether the merge is clean, and after the push the forge
