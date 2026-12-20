@@ -21,6 +21,9 @@ func modeSummary(o modeOutput) summary.Model {
 	m.Facts = []summary.Fact{{Value: string(o.State), Sub: modeWaiting(o.State)}}
 	if a := o.Away; a != nil {
 		sub := countOf(a.Queued, "step") + " queued"
+		if len(a.Settled) > 0 {
+			sub += " · " + countOf(len(a.Settled), "settled step") + " kept"
+		}
 		if a.OpenEnded {
 			sub += " · open-ended"
 		}
@@ -76,11 +79,30 @@ func modePromptsSummary(o modeOutput) summary.Model {
 	if o.Away != nil {
 		steps = o.Away.Steps
 	}
+	var settled []modeSettledStep
+	if o.Away != nil {
+		settled = o.Away.Settled
+	}
 	if len(steps) > 0 {
 		m.Body = append(m.Body, summary.Line{Lead: "Queued for the person's return"})
 		for _, q := range steps {
 			m.Body = append(m.Body, summary.Line{Text: termsafe.SanitizeLine(q.Step), Sub: "queued " + modeWhen(q.At)})
 		}
+	}
+	if len(settled) > 0 {
+		if len(m.Body) > 0 {
+			m.Body = append(m.Body, summary.Line{})
+		}
+		m.Body = append(m.Body, summary.Line{Lead: "Settled, kept and no longer owed"})
+		for _, q := range settled {
+			text := termsafe.SanitizeLine(q.Step)
+			if q.Act != "" {
+				text = "[" + termsafe.SanitizeLine(q.Act) + "] " + text
+			}
+			m.Body = append(m.Body, summary.Line{Text: text, Sub: "settled by " + termsafe.SanitizeLine(q.By) + " from " + termsafe.SanitizeLine(q.From) + " · " + modeWhen(q.At) + " · handle " + termsafe.SanitizeLine(q.Handle)})
+		}
+	}
+	if len(steps) > 0 || len(settled) > 0 {
 		if len(o.Prompts) == 0 {
 			return m
 		}
@@ -127,7 +149,9 @@ func modeQueueSummary(o queueListOutput) summary.Model {
 		if i < len(o.Acts) && o.Acts[i] != "" {
 			s = "[" + o.Acts[i] + "] " + s
 		}
-		s = fmt.Sprintf("%d. %s", i+1, s)
+		if i < len(o.Handles) {
+			s = o.Handles[i] + " " + s
+		}
 		m.Body = append(m.Body, summary.Line{Text: s})
 	}
 	return m
@@ -143,7 +167,7 @@ func modeQueueSettledSummary(o queueSettledOutput) summary.Model {
 	}
 	m.Body = []summary.Line{{Lead: countOf(o.Count, "settled step")}, {}}
 	for _, s := range o.Settled {
-		m.Body = append(m.Body, summary.Line{Text: fmt.Sprintf("%s (settled by %s, %s)", s.Step, s.By, s.At.Local().Format("2006-01-02 15:04"))})
+		m.Body = append(m.Body, summary.Line{Text: fmt.Sprintf("%s %s (settled by %s from %s, %s)", s.Handle, s.Step, s.By, s.From, s.At.Local().Format("2006-01-02 15:04"))})
 	}
 	return m
 }
@@ -151,8 +175,12 @@ func modeQueueSettledSummary(o queueSettledOutput) summary.Model {
 // modeQueuedSummary is `abcd mode queue "<step>"`: the count queued now that
 // the step is, and whom the queue waits on.
 func modeQueuedSummary(o queueOutput) summary.Model {
-	return summary.Model{
+	m := summary.Model{
 		Title: summary.Title{Name: "abcd mode", Mode: "queue"},
 		Facts: []summary.Fact{{Count: o.Queued, Noun: nounFor(o.Queued, "queued step", "queued steps"), Sub: "for the person's return"}},
 	}
+	if o.Handle != "" {
+		m.Body = []summary.Line{{}, {Text: "settled " + o.Handle + " " + o.Settled}}
+	}
+	return m
 }

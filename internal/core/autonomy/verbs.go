@@ -266,10 +266,9 @@ func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, 
 		if !cur.Holds(now) {
 			return nil, fmt.Errorf("%w: no away record holds, so there is no return to queue the step for; ask the person instead", ErrNotAway)
 		}
-		if err := cur.AddStep(step, root, now); err != nil {
+		if err := cur.AddStepAct(step, root, act, now); err != nil {
 			return nil, err
 		}
-		cur.Queue[len(cur.Queue)-1].Act = act
 		return cur, nil
 	})
 }
@@ -280,6 +279,15 @@ func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, 
 // store's lock, so two callers racing queue it once. It reports whether this
 // call queued it; a step already queued writes nothing.
 func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err error) {
+	return QueueStepOnceAct(cwd, step, "", o)
+}
+
+// QueueStepOnceAct is QueueStepOnce for a step queued under an act class
+// (Acts); a class outside Acts is refused before anything is read.
+func QueueStepOnceAct(cwd, step, act string, o Options) (queued bool, rec *Record, err error) {
+	if err := CheckAct(act, false); err != nil {
+		return false, nil, err
+	}
 	root, st, err := Resolve(cwd, o)
 	if err != nil {
 		return false, nil, err
@@ -293,7 +301,7 @@ func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err e
 		if slices.ContainsFunc(cur.Queue, func(q QueuedStep) bool { return q.Open() && q.Step == want }) {
 			return nil, nil
 		}
-		if err := cur.AddStep(step, root, now); err != nil {
+		if err := cur.AddStepAct(step, root, act, now); err != nil {
 			return nil, err
 		}
 		queued = true

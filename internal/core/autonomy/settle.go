@@ -3,39 +3,74 @@ package autonomy
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // MaxSettledByLen bounds the words a step is settled by, in characters.
 const MaxSettledByLen = 200
 
 var (
-	// ErrSettleRange is a --settle index with no open step at it.
-	ErrSettleRange = errors.New("autonomy: no open step at that number")
+	// ErrSettleNoStep is a --settle handle that names no open step.
+	ErrSettleNoStep = errors.New("autonomy: no open step has that handle")
 	// ErrSettleBlank is a settle with no words for what settled the step.
 	ErrSettleBlank = errors.New("autonomy: --by names nothing: give a decision or issue id, or a short reason")
 	// ErrSettleLong is a --by past MaxSettledByLen.
 	ErrSettleLong = errors.New("autonomy: --by is too long")
+	// ErrSettleReserved is the settling of a step queued under an act
+	// reserved to the person, asked by an agent's session
+	// (dcn-2612201925414700).
+	ErrSettleReserved = errors.New("autonomy: the step is queued under an act reserved to the person")
 )
 
 // Settling is what settled a queued step: who or what the settler names (a
-// decision or issue id, or a short reason), and when. A settled step is kept,
-// never deleted, and no longer counts as owed to the person.
+// decision or issue id, or a short reason), the working copy it was settled
+// from, and when. A settled step is kept, never deleted, and no longer
+// counts as owed to the person.
 type Settling struct {
-	By string    `json:"by"`
-	At time.Time `json:"at"`
+	By   string    `json:"by"`
+	From string    `json:"from,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 // Open reports whether the step is still owed to the person.
 func (q QueuedStep) Open() bool { return q.Settled == nil }
+
+// SettledLine is the step as `abcd mode back` and bare `abcd mode` list it
+// once settled: its class, words and handle, then what settled it, from
+// which copy, and when.
+func (q QueuedStep) SettledLine() string {
+	s := termsafe.CleanProseLine(q.Step, MaxStepLen*4)
+	if q.Act != "" {
+		s = "[" + clean(q.Act) + "] " + s
+	}
+	by, from, at := "", "", ""
+	if q.Settled != nil {
+		by, from, at = clean(q.Settled.By), showCopy(q.Settled.From), showTime(q.Settled.At)
+	}
+	return fmt.Sprintf("%s (handle %s; settled by %s from %s at %s)", s, q.ID(), by, from, at)
+}
 
 // OpenSteps are the steps still owed to the person, oldest first.
 func (r *Record) OpenSteps() []QueuedStep {
 	var out []QueuedStep
 	for _, q := range r.Queue {
 		if q.Open() {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+// SettledSteps are the steps settled and kept, oldest first.
+func (r *Record) SettledSteps() []QueuedStep {
+	var out []QueuedStep
+	for _, q := range r.Queue {
+		if !q.Open() {
 			out = append(out, q)
 		}
 	}
@@ -53,50 +88,65 @@ func (r *Record) OpenCount() int {
 	return n
 }
 
-// Settle marks the n-th open step (1-based, as the listing numbers them)
-// settled by the given words at now, and keeps it. It refuses a blank or
-// over-long by and an n with no open step, changing nothing.
-func (r *Record) Settle(n int, by string, now time.Time) error {
+// Settle marks the open step the handle names settled by the given words, from
+// the copy from, at now, and keeps it. agent is the variable that says an
+// agent's session runs the settle, "" for a person's own terminal: an agent is
+// refused a step queued under an act class (ErrSettleReserved, naming the
+// act), and any caller a step with none. A blank or over-long by, a handle
+// naming no open step, and the refusal change nothing. The queue stays within
+// its bound: other settled steps are let go, oldest first, if the settling's
+// own words need the room, and ErrQueueFull is returned when they cannot.
+func (r *Record) Settle(handle, by, from, agent string, now time.Time) (QueuedStep, error) {
 	by = strings.Join(strings.Fields(by), " ")
 	if by == "" {
-		return ErrSettleBlank
+		return QueuedStep{}, ErrSettleBlank
 	}
 	if c := utf8.RuneCountInString(by); c > MaxSettledByLen {
-		return fmt.Errorf("%w: %d characters, at most %d", ErrSettleLong, c, MaxSettledByLen)
+		return QueuedStep{}, fmt.Errorf("%w: %d characters, at most %d", ErrSettleLong, c, MaxSettledByLen)
 	}
-	open := r.OpenCount()
-	if n < 1 || n > open {
-		return fmt.Errorf("%w: %d (%d open)", ErrSettleRange, n, open)
+	i := slices.IndexFunc(r.Queue, func(q QueuedStep) bool { return q.Open() && q.ID() == strings.TrimSpace(handle) })
+	if i < 0 {
+		return QueuedStep{}, fmt.Errorf("%w: %q (`abcd mode queue` lists the open steps with their handles)", ErrSettleNoStep, clean(handle))
 	}
-	seen := 0
-	for i := range r.Queue {
-		if !r.Queue[i].Open() {
-			continue
+	if q := r.Queue[i]; q.Act != "" && agent != "" {
+		return QueuedStep{}, fmt.Errorf("%w (%s): settling it is the person's, and an agent's session runs this (%s is set); leave it queued for their return", ErrSettleReserved, q.Act, agent)
+	}
+	next := slices.Clone(r.Queue)
+	next[i].Handle = next[i].ID()
+	next[i].Settled = &Settling{By: by, From: from, At: now.Truncate(time.Second)}
+	settled := next[i]
+	for jsonLen(next) > queueBudget {
+		j := slices.IndexFunc(next, func(q QueuedStep) bool { return !q.Open() && q.ID() != settled.ID() })
+		if j < 0 {
+			return QueuedStep{}, fmt.Errorf("%w: no room to keep what settled the step; nothing changed", ErrQueueFull)
 		}
-		if seen++; seen == n {
-			r.Queue[i].Settled = &Settling{By: by, At: now.Truncate(time.Second)}
-			return nil
-		}
+		next = slices.Delete(next, j, j+1)
 	}
-	return ErrSettleRange
+	r.Queue = next
+	return settled, nil
 }
 
-// SettleStep is `abcd mode queue --settle <n> --by <words>` from cwd: the n-th
-// open step of the record not yet ended is marked settled, under the store's
-// lock, and the record written. It refuses when no record stands.
-func SettleStep(cwd string, n int, by string, o Options) (*Record, error) {
-	_, st, err := Resolve(cwd, o)
+// SettleStep is `abcd mode queue --settle <handle> --by <words>` from cwd:
+// the open step the handle names, in the record not yet ended, is marked
+// settled under the store's lock, and the record written. agent is as in
+// Record.Settle. It refuses when no record stands.
+func SettleStep(cwd, handle, by, agent string, o Options) (*Record, QueuedStep, error) {
+	root, st, err := Resolve(cwd, o)
 	if err != nil {
-		return nil, err
+		return nil, QueuedStep{}, err
 	}
 	now := o.now()
-	return st.Update(func(cur *Record) (*Record, error) {
+	var settled QueuedStep
+	rec, err := st.Update(func(cur *Record) (*Record, error) {
 		if cur == nil || cur.Closed != nil {
 			return nil, fmt.Errorf("%w: no away record stands, so there is no queue to settle a step in", ErrNotAway)
 		}
-		if err := cur.Settle(n, by, now); err != nil {
+		q, err := cur.Settle(handle, by, root, agent, now)
+		if err != nil {
 			return nil, err
 		}
+		settled = q
 		return cur, nil
 	})
+	return rec, settled, err
 }

@@ -45,12 +45,13 @@ func TestModeQueueDrawsTheSummary(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mode queue: %v\n%s", err, stderr)
 	}
+	_, _, handles := queueListing(t)
 	sameLines(t, "the queue", summaryLines(stdout), []string{
 		"", "  abcd mode queue", "",
 		"  2 queued steps",
 		"",
-		"  1. approve the embargo close",
-		"  2. push feat/x",
+		"  " + handles[0] + " approve the embargo close",
+		"  " + handles[1] + " push feat/x",
 	})
 }
 

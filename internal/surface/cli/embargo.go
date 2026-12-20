@@ -125,7 +125,7 @@ func newEmbargoQueueCommand(asJSON *bool) *cobra.Command {
 			out := embargoQueueOutput{NoStore: res.NoStore, Ready: []string{}, Queued: []string{}, AlreadyQueued: []string{}}
 			for _, r := range res.Ready {
 				out.Ready = append(out.Ready, r.IssueID)
-				queued, _, err := autonomy.QueueStepOnce(root, embargoPublishStep(r), autonomy.Options{})
+				queued, _, err := autonomy.QueueStepOnceAct(root, embargoPublishStep(r), "publish", autonomy.Options{})
 				switch {
 				case errors.Is(err, autonomy.ErrNotAway):
 					return refused(2, refusal.EmbargoNotAway, verb+": the person came back before the publish step for "+r.IssueID+" was queued"+queuedSoFar(out.Queued))

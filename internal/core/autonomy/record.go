@@ -1,10 +1,13 @@
 package autonomy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -85,6 +88,10 @@ type QueuedStep struct {
 	// Act is the class of act reserved to the person the step was queued
 	// under (Acts); "" for a step queued without one.
 	Act string `json:"act,omitempty"`
+	// Handle names the step for `abcd mode queue --settle`, stable for the
+	// step's life; a record written before handles carry none, and ID
+	// computes it.
+	Handle string `json:"handle,omitempty"`
 	// Settled is what settled the step (`abcd mode queue --settle`): kept,
 	// never deleted, and no longer owed to the person.
 	Settled *Settling `json:"settled,omitempty"`
@@ -184,6 +191,21 @@ const (
 	fitBudget = MaxFileBytes - 1<<10
 )
 
+// shortHash is eight hex characters of the SHA-256 of s.
+func shortHash(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:4])
+}
+
+// ID is the step's handle: the one stored, or, for a step queued before
+// handles, the one its words, time and copy give.
+func (q QueuedStep) ID() string {
+	if q.Handle != "" {
+		return q.Handle
+	}
+	return shortHash(q.Step + "\x00" + q.At.UTC().Format(time.RFC3339) + "\x00" + q.From)
+}
+
 func jsonLen(v any) int {
 	raw, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -221,16 +243,19 @@ func (r *Record) Fit() {
 			r.HandedBack = r.HandedBack[1:]
 			r.DroppedHandBacks++
 		case len(r.Queue) > 0:
-			// A settled step is let go before one still owed.
-			i := 0
+			// A settled step is let go before one still owed, and is not
+			// counted: it was no longer owed.
+			i, owed := 0, true
 			for j, q := range r.Queue {
 				if !q.Open() {
-					i = j
+					i, owed = j, false
 					break
 				}
 			}
 			r.Queue = append(r.Queue[:i:i], r.Queue[i+1:]...)
-			r.DroppedSteps++
+			if owed {
+				r.DroppedSteps++
+			}
 		default:
 			return
 		}
@@ -268,6 +293,15 @@ func (r *Record) Close(who Who, now time.Time) {
 // spaces, so it is one line; an empty step, or one past MaxStepLen
 // characters, is refused and nothing is kept.
 func (r *Record) AddStep(step, from string, now time.Time) error {
+	return r.AddStepAct(step, from, "", now)
+}
+
+// AddStepAct is AddStep for a step queued under an act class. The queue's
+// bound counts the step whole (class, handle and all) and every settled
+// field already kept: settled steps, oldest first, are let go to make room,
+// uncounted (they are not owed), and only a queue of steps still owed is
+// full.
+func (r *Record) AddStepAct(step, from, act string, now time.Time) error {
 	step = strings.Join(strings.Fields(step), " ")
 	if step == "" {
 		return ErrStepEmpty
@@ -275,9 +309,19 @@ func (r *Record) AddStep(step, from string, now time.Time) error {
 	if n := utf8.RuneCountInString(step); n > MaxStepLen {
 		return fmt.Errorf("%w: %d characters, at most %d", ErrStepTooLong, n, MaxStepLen)
 	}
-	q := append(r.Queue[:len(r.Queue):len(r.Queue)], QueuedStep{Step: step, At: now.Truncate(time.Second), From: from})
-	if jsonLen(q) > queueBudget {
-		return fmt.Errorf("%w: %d steps are queued, as many as the record holds; nothing is dropped, and `abcd mode back` prints them", ErrQueueFull, len(r.Queue))
+	n := QueuedStep{Step: step, At: now.Truncate(time.Second), From: from, Act: act}
+	h := n.ID()
+	for slices.ContainsFunc(r.Queue, func(q QueuedStep) bool { return q.ID() == h }) {
+		h = shortHash(h + "+")
+	}
+	n.Handle = h
+	q := append(r.Queue[:len(r.Queue):len(r.Queue)], n)
+	for jsonLen(q) > queueBudget {
+		i := slices.IndexFunc(q[:len(q)-1], func(s QueuedStep) bool { return !s.Open() })
+		if i < 0 {
+			return fmt.Errorf("%w: %d steps are queued, as many as the record holds; nothing is dropped, and `abcd mode back` prints them", ErrQueueFull, len(r.Queue))
+		}
+		q = slices.Delete(q, i, i+1)
 	}
 	r.Queue = q
 	return nil
@@ -335,7 +379,7 @@ func (r *Record) Terms() []string {
 	}
 	lines := []string{fmt.Sprintf("Away %s, set by %s from %s.", until, showWho(r.SetBy), showCopy(r.SetFrom))}
 	if r.HoldPushes {
-		lines = append(lines, "The person said pushes wait for their return (--hold-pushes): finish the local work, then queue the push with `abcd mode queue \"<step>\"`.")
+		lines = append(lines, "The person said pushes wait for their return (--hold-pushes): finish the local work, then queue the push with `abcd mode queue \"<step>\" --act held-push`.")
 	}
 	lines = append(lines,
 		"The away mode grants no rights: the person's own standing instruction decides what is committed, pushed, and opened or merged as a pull request.",
@@ -349,6 +393,12 @@ func (r *Record) Lines() []string {
 	var lines []string
 	for _, q := range r.OpenSteps() {
 		lines = append(lines, "queued: "+termsafe.CleanProseLine(q.Step, MaxStepLen*4))
+	}
+	if settled := r.SettledSteps(); len(settled) > 0 {
+		lines = append(lines, "settled steps (kept, no longer owed):")
+		for _, q := range settled {
+			lines = append(lines, "settled: "+q.SettledLine())
+		}
 	}
 	for _, h := range r.HandedBack {
 		lines = append(lines, fmt.Sprintf("handed back: %s at %s", clean(h.Branch), shortHead(h.Head)))
