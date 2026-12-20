@@ -61,23 +61,41 @@ func reviewersOf(text string) []string {
 // words a provider puts before a date (-preview, -exp, -experimental, -beta).
 // normalModel strips them one after another, so -preview-05-06 and -exp-0827
 // fold as -001 does.
-var versionSuffix = regexp.MustCompile(`([-@]\d{3,}|-\d{4}-\d{2}-\d{2}|-\d{2}-\d{4}|-\d{2}-\d{2}|-latest|-preview|-exp|-experimental|-beta)$`)
+var versionSuffix = regexp.MustCompile(`([-@]\d{3,}|-\d{4}-\d{2}-\d{2}|-\d{2}-\d{4}|-\d{4}-\d{2}|-\d{2}-\d{2}|-latest|-preview|-exp|-experimental|-beta|-rc\d*|-alpha\d*)$`)
+
+// tagTail is a tag word and whatever tag, number and variant words run on
+// after it, to the end: -preview-04-17-thinking, -exp-0827, -rc1-0827.
+var tagTail = regexp.MustCompile(`-(?:preview|exp|experimental|beta|rc\d*|alpha\d*)(?:-(?:\d+|preview|exp|experimental|beta|rc\d*|alpha\d*|latest|thinking))*$`)
 
 // normalModel is a model id with the spellings of one model folded together:
-// lower case, no "provider/" prefix, no trailing version suffix (-001, @001, -preview, -exp, a
-// date, -latest). Reverse by comparing the id as written (dcn-2612181629370348).
+// lower case, no "provider/" prefix, no :suffix or @default/@latest, no
+// trailing run of version tags (-001, @001, -preview, -exp, -rc, -alpha, a
+// date, -latest) wherever a tag stands in that run. A strip that would leave
+// an id with no digit at all from one that had them is not made, so
+// gemini-exp-1206 and gemini-exp-1121 stay two models. Where the base has
+// digits, exp ids with different numbers still fold to one: the rule fails
+// safe, toward calling two returns one reviewer. Reverse by comparing the id as
+// written (dcn-2612181629370348).
 func normalModel(id string) string {
 	id = strings.ToLower(strings.TrimSpace(id))
 	if i := strings.LastIndex(id, "/"); i >= 0 {
 		id = id[i+1:]
 	}
-	for {
-		next := versionSuffix.ReplaceAllString(id, "")
-		if next == id || next == "" {
-			return id
-		}
-		id = next
+	if i := strings.Index(id, ":"); i > 0 {
+		id = id[:i]
 	}
+	id = strings.TrimSuffix(strings.TrimSuffix(id, "@default"), "@latest")
+	hasDigit := func(s string) bool { return strings.ContainsAny(s, "0123456789") }
+	for _, re := range []*regexp.Regexp{versionSuffix, tagTail} {
+		for {
+			next := re.ReplaceAllString(id, "")
+			if next == id || next == "" || (hasDigit(id) && !hasDigit(next)) {
+				break
+			}
+			id = next
+		}
+	}
+	return id
 }
 
 // refuseOneReviewer is the refusal of a pair whose returns two names the
