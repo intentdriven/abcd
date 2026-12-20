@@ -246,6 +246,17 @@ func Back(cwd string, o Options) (BackResult, error) {
 // QueueStep is `abcd mode queue "<step>"` from cwd: the step is kept for the
 // person's return while the record holds, and refused otherwise.
 func QueueStep(cwd, step string, o Options) (*Record, error) {
+	return QueueStepAct(cwd, step, "", false, o)
+}
+
+// QueueStepAct is QueueStep for a step queued under a class of act reserved
+// to the person (Acts), kept with the step. With actRequired (facilitator.mode
+// auto) a step with no class is refused; a class outside Acts is refused
+// either way. Both refusals come before anything is read or written.
+func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, error) {
+	if err := CheckAct(act, actRequired); err != nil {
+		return nil, err
+	}
 	root, st, err := Resolve(cwd, o)
 	if err != nil {
 		return nil, err
@@ -258,6 +269,7 @@ func QueueStep(cwd, step string, o Options) (*Record, error) {
 		if err := cur.AddStep(step, root, now); err != nil {
 			return nil, err
 		}
+		cur.Queue[len(cur.Queue)-1].Act = act
 		return cur, nil
 	})
 }

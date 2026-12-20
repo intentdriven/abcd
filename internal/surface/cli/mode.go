@@ -100,7 +100,7 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"and nothing is written on any of them.\n\n" +
 			"The away mode sits beside the badge, not as a fourth word: `abcd mode\n" +
 			"autonomous [--until <time>] [--hold-pushes]` records that the person is away,\n" +
-			"`abcd mode queue \"<step>\"` keeps a step for their return, bare `abcd mode\n" +
+			"`abcd mode queue \"<step>\" --act <class>` keeps a step for their return, bare `abcd mode\n" +
 			"queue` lists what is queued and writes nothing, and `abcd mode back` ends it\n" +
 			"and prints what was queued and recorded. While it holds, setting\n" +
 			"`product-thinker` or `facilitator` is refused (exit 2), naming `abcd decide`:\n" +

@@ -82,6 +82,9 @@ type QueuedStep struct {
 	Step string    `json:"step"`
 	At   time.Time `json:"at"`
 	From string    `json:"from"`
+	// Act is the class of act reserved to the person the step was queued
+	// under (Acts); "" for a step queued without one.
+	Act string `json:"act,omitempty"`
 }
 
 // HandBack is one owed item the stop check handed back to the person, by its

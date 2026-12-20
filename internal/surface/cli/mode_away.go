@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -51,6 +54,24 @@ type queueOutput struct {
 type queueListOutput struct {
 	Queued int      `json:"queued"`
 	Steps  []string `json:"steps"`
+	// Acts is the class of act each step was queued under, "" for none,
+	// one per step.
+	Acts []string `json:"acts"`
+}
+
+// queueFacilitatorAuto reports whether facilitator.mode resolves to auto for
+// the checkout holding cwd, as the prompt hooks and `abcd decide` read it
+// (landing.AutoForSessions); a reading that fails is human, as every other
+// reader takes it. A variable so a test can stand in for the default branch.
+var queueFacilitatorAuto = func(cwd string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), decideReadTimeout)
+	defer cancel()
+	root, err := gitutil.ToplevelContext(ctx, cwd)
+	if err != nil {
+		return false
+	}
+	f, err := landing.AutoForSessions(ctx, root)
+	return err == nil && f.Mode == landing.ModeAuto
 }
 
 // newModeAutonomousCommand builds `abcd mode autonomous`, the front door onto
@@ -180,7 +201,8 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 // newModeQueueCommand builds `abcd mode queue "<step>"`, the front door onto
 // autonomy.QueueStep, and bare `abcd mode queue`, which lists the queue.
 func newModeQueueCommand(asJSON *bool) *cobra.Command {
-	return &cobra.Command{
+	var act string
+	cmd := &cobra.Command{
 		Use: "queue [<step>]",
 		Long: "Queue one step for the person's return, while the away mode holds: an act only\n" +
 			"the person may approve, which a session queues instead of asking, then carries on\n" +
@@ -192,7 +214,12 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"Queuing a step exits 2 when no away record holds (ask the person instead), on an\n" +
 			"empty step or one over 500 characters, and when the queue is full (it is never\n" +
 			"cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
-			"Nothing is written on any refusal. No network request.",
+			"While facilitator.mode is auto (as the default branch holds it), a step needs\n" +
+			"--act <class>, one class of act reserved to the person: " + strings.Join(autonomy.Acts, ", ") + ".\n" +
+			"Without one it exits 2: a technical or product question is settled with\n" +
+			"`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto\n" +
+			"--act is optional. The class is kept with the step and shown in the listing.\n" +
+			"Nothing is written on any refusal. No network request beyond the mode's read.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()
@@ -202,7 +229,11 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			if len(args) == 0 {
 				return listQueue(cmd.OutOrStdout(), *asJSON, cwd)
 			}
-			rec, err := autonomy.QueueStep(cwd, args[0], autonomy.Options{})
+			act = strings.TrimSpace(act)
+			// The mode is read only for a step with no class: an unknown
+			// class is refused whatever the mode.
+			required := act == "" && queueFacilitatorAuto(cwd)
+			rec, err := autonomy.QueueStepAct(cwd, args[0], act, required, autonomy.Options{})
 			if err != nil {
 				return awayRefusal("queue", err)
 			}
@@ -212,6 +243,8 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
+	cmd.Flags().StringVar(&act, "act", "", "the class of act reserved to the person this step is ("+strings.Join(autonomy.Acts, ", ")+"); required while facilitator.mode is auto")
+	return cmd
 }
 
 // listQueue is bare `abcd mode queue`: the steps queued in a record not yet
@@ -226,10 +259,11 @@ func listQueue(w io.Writer, asJSON bool, cwd string) error {
 	if err != nil {
 		return awayRefusal("queue", err)
 	}
-	out := queueListOutput{Steps: []string{}}
+	out := queueListOutput{Steps: []string{}, Acts: []string{}}
 	if rec != nil && rec.Closed == nil {
 		for _, q := range rec.Queue {
 			out.Steps = append(out.Steps, termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4))
+			out.Acts = append(out.Acts, q.Act)
 		}
 	}
 	out.Queued = len(out.Steps)
@@ -251,7 +285,7 @@ func whoWords(name string) string {
 func awayRefusal(verb string, err error) error {
 	for _, sentinel := range []error{
 		autonomy.ErrUntilUnreadable, autonomy.ErrUntilPast, autonomy.ErrUntilBeyondCap,
-		autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrNotAway,
+		autonomy.ErrActRequired, autonomy.ErrActUnknown, autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrNotAway,
 		autonomy.ErrNoLocalTier, autonomy.ErrUnsafe, autonomy.ErrLockBusy, autonomy.ErrRecordFull,
 		autonomy.ErrNoRootCommit, autonomy.ErrNoHome, gitutil.ErrNoCheckoutRoot,
 	} {

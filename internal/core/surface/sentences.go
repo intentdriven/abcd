@@ -452,7 +452,7 @@ var sentences = map[string]string{
 	"abcd mode back": "End the away mode, printing what was queued and recorded one line each: " +
 		"Writes its ending whatever the record's or lock's state; refuses outside a git checkout.",
 	"abcd mode queue": "Queue one step for the person's return while away, or list the queue bare: " +
-		"Writes nothing bare, only the away record; refuses a step when no away record holds.",
+		"Writes nothing bare, only the away record; refuses a step when no away record holds, or on auto one with no --act class.",
 
 	"abcd peers": "List what peers hold that this checkout lacks, and the reservations: " +
 		"Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.",

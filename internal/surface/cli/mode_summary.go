@@ -122,7 +122,10 @@ func modeQueueSummary(o queueListOutput) summary.Model {
 	// The count opens the body rather than standing as a fact, so the steps
 	// under it are cut to the summary's width, not to the count's.
 	m.Body = []summary.Line{{Lead: count}, {}}
-	for _, s := range o.Steps {
+	for i, s := range o.Steps {
+		if i < len(o.Acts) && o.Acts[i] != "" {
+			s = "[" + o.Acts[i] + "] " + s
+		}
 		m.Body = append(m.Body, summary.Line{Text: s})
 	}
 	return m

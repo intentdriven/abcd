@@ -89,7 +89,7 @@ const autoLandingLine = " (dcn-2612080902430433): once it passes the landing gat
 func QuestionRoute(auto bool) string {
 	var b strings.Builder
 	b.WriteString("Route the question by the act it asks about, not by its chip.\n")
-	b.WriteString("Queue it with `abcd mode queue \"<step>\"` for the person's return, and carry on with other work, when it asks about an act only the person may approve:\n")
+	b.WriteString("Queue it with `abcd mode queue \"<step>\" --act <class>` (the act below, named as its class; required while facilitator.mode is auto, where a technical or product question is decided with `abcd decide` instead) for the person's return, and carry on with other work, when it asks about an act only the person may approve:\n")
 	for _, a := range personOnlyActs {
 		if auto && (a == triageAct || a == handBackAct || a == settingsAct) {
 			continue
@@ -103,6 +103,7 @@ func QuestionRoute(auto bool) string {
 		b.WriteString(autoLandingGrant + autoLandingLine + "\n")
 		b.WriteString(autoJudgementGrant + autoJudgementLine + "\n")
 	}
+	b.WriteString("The --act classes, in the list's order: embargo-approve (the close), own-settings (settings and choices), ruleset (remote configuration), release-signoff, publish and outward (publishing, a visibility change, a comment or message), dependency, secret, browser, delete (a destructive act), money, decision-review. While facilitator.mode is auto `abcd mode queue` refuses a step with no class, exit 2.\n")
 	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\"`, with its grounds and how to reverse it; then carry on.\n")
 	b.WriteString("Nothing detects the act for you: classify your own question from this list. The away mode grants no rights, so it never allows an act on the list.")
 	return b.String()
