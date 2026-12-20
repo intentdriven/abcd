@@ -23,6 +23,7 @@ package urlguard
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"syscall"
 )
@@ -173,7 +174,15 @@ func DialControl(blocked func(net.IP) bool) func(network, address string, c sysc
 		if err != nil {
 			host = address
 		}
-		if ip := net.ParseIP(host); ip != nil && blocked(ip) {
+		// The hook checks the address the dial resolved to, its zone dropped
+		// and a 4in6 form unmapped; a host that does not parse as an address
+		// is refused.
+		addr, perr := netip.ParseAddr(host)
+		if perr != nil {
+			return errors.New("refusing to connect to " + quote(host) + ": not an address that can be checked")
+		}
+		ip := net.IP(addr.Unmap().WithZone("").AsSlice())
+		if blocked(ip) {
 			return errors.New("refusing to connect to " + ip.String() +
 				": link-local, loopback, private, or metadata range")
 		}

@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	core "github.com/intentdriven/abcd/internal/core/session"
 )
 
 // deviceCode is the device code the fake GitHub hands out: it must never
@@ -71,9 +73,9 @@ func TestVerifyTakesOnlyAGitHubAppUserToken(t *testing.T) {
 	t.Cleanup(ghSrv.Close)
 	srv := newFixture(t, nil)
 	v := GitHub{API: ghSrv.URL, Client: ghSrv.Client()}
-	for _, token := range []string{"ghp_personal", "github_pat_11AAAA", "gho_oauthapp", "ghs_installation", "ada"} {
-		if _, _, err := v.Verify(context.Background(), token, "acme/brief"); err == nil {
-			t.Errorf("%s was accepted", token)
+	for _, token := range []string{"ghp_personal", "github_pat_11AAAA", "gho_oauthapp", "ghs_installation", "ada", "ghu_ada\r\nX: y", "ghu_a da", "ghu_ada\x00", "ghu_adé"} {
+		if _, _, err := v.Verify(context.Background(), token, "acme/brief"); !errors.Is(err, core.ErrVerifyRefusedLocally) {
+			t.Errorf("%q: err = %v, want a refusal before GitHub is asked", token, err)
 		}
 	}
 	gh.mu.Lock()
@@ -119,6 +121,50 @@ func (tr *trailing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	tail := tr.tail
 	tr.mu.Unlock()
 	_, _ = io.WriteString(w, tail)
+}
+
+// TestVerifyTellsARefusalFromAnAnswerNeverGiven: GitHub refusing the token (a
+// 401, or a 403 that is no rate limit) or a token that is not an app's user
+// token is a refusal; a server error, a 429, a 403 carrying retry-after or
+// x-ratelimit-remaining: 0, or a failed connection is an answer not given,
+// which the relay does not count against the address asking.
+func TestVerifyTellsARefusalFromAnAnswerNeverGiven(t *testing.T) {
+	status, header := 0, ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if header != "" {
+			k, v, _ := strings.Cut(header, "=")
+			w.Header().Set(k, v)
+		}
+		w.WriteHeader(status)
+	}))
+	t.Cleanup(srv.Close)
+	v := GitHub{API: srv.URL, Client: srv.Client()}
+	for _, tc := range []struct {
+		token       string
+		status      int
+		header      string
+		unavailable bool
+	}{
+		{"ghu_x", http.StatusUnauthorized, "", false},
+		{"gho_x", http.StatusOK, "", false},
+		{"ghu_x", http.StatusForbidden, "", false},
+		{"ghu_x", http.StatusForbidden, "Retry-After=30", true},
+		{"ghu_x", http.StatusForbidden, "X-RateLimit-Remaining=0", true},
+		{"ghu_x", http.StatusForbidden, "X-RateLimit-Remaining=12", false},
+		{"ghu_x", http.StatusTooManyRequests, "", true},
+		{"ghu_x", http.StatusInternalServerError, "", true},
+		{"ghu_x", http.StatusBadGateway, "", true},
+	} {
+		status, header = tc.status, tc.header
+		_, _, err := v.Verify(context.Background(), tc.token, "acme/brief")
+		if !errors.Is(err, errVerify) || errors.Is(err, core.ErrVerifyUnavailable) != tc.unavailable {
+			t.Errorf("%s answered %d: err = %v, want unavailable=%v", tc.token, tc.status, err, tc.unavailable)
+		}
+	}
+	srv.Close()
+	if _, _, err := v.Verify(context.Background(), "ghu_x", "acme/brief"); !errors.Is(err, core.ErrVerifyUnavailable) {
+		t.Errorf("a failed connection: err = %v, want unavailable", err)
+	}
 }
 
 // TestVerifyRefusesAnAnswerWithContentAfterIt: GitHub's answer about a token

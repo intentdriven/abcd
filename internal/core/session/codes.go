@@ -160,6 +160,18 @@ func (f *addrWindow) note(addr string, now time.Time) int {
 	return len(list)
 }
 
+// undo takes back the event noted for addr at t, as if it had not been
+// counted; an event that has aged out is already gone.
+func (f *addrWindow) undo(addr string, t time.Time) {
+	list := f.byAddr[addr]
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].Equal(t) {
+			f.byAddr[addr] = append(list[:i:i], list[i+1:]...)
+			return
+		}
+	}
+}
+
 // sweep forgets every address with no event inside the window.
 func (f *addrWindow) sweep(now time.Time) {
 	kept := f.order[:0]

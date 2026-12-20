@@ -281,3 +281,51 @@ func TestTheCallbackSendsNothingToALoopbackPageUnlessNamed(t *testing.T) {
 		t.Errorf("a loopback page on another port: %d, want 400", resp.StatusCode)
 	}
 }
+
+// TestTheRelayNamesItselfByItsOwnOriginWhenGiven: a relay told its own address
+// names that address as the callback it returns the person to and the one it
+// exchanges codes for, whatever Host a request arrives with.
+func TestTheRelayNamesItselfByItsOwnOriginWhenGiven(t *testing.T) {
+	f := newFixture(t, func(c *Config) { c.OwnOrigin = "https://relay.example.org" })
+	q := url.Values{"code": {"good-code"}, "state": {signInState("https://abcdesign.app/acme/brief/brief/")}}
+	req, err := http.NewRequest(http.MethodGet, f.http.URL+"/auth/callback?"+q.Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = "other.example.net"
+	resp, err := noFollow.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	loc, err := url.Parse(resp.Header.Get("Location"))
+	if err != nil || resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("callback: %d %q %v", resp.StatusCode, resp.Header.Get("Location"), err)
+	}
+	if got := loc.Query().Get("relay"); got != "https://relay.example.org" {
+		t.Errorf("relay = %q, want the relay's own origin", got)
+	}
+
+	// The exchange takes the callback of the own origin, not of the Host sent.
+	body := `{"code":"good-code","code_verifier":"` + verifier + `","redirect_uri":`
+	for redirect, want := range map[string]int{
+		"https://other.example.net/auth/callback": http.StatusBadRequest,
+		"https://relay.example.org/auth/callback": http.StatusOK,
+	} {
+		xr, err := http.NewRequest(http.MethodPost, f.http.URL+"/auth/token", strings.NewReader(body+strconv.Quote(redirect)+"}"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		xr.Host = "other.example.net"
+		xr.Header.Set("Origin", origin)
+		xr.Header.Set("Content-Type", "application/json")
+		xresp, err := http.DefaultClient.Do(xr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		xresp.Body.Close()
+		if xresp.StatusCode != want {
+			t.Errorf("redirect_uri %q: %d, want %d", redirect, xresp.StatusCode, want)
+		}
+	}
+}

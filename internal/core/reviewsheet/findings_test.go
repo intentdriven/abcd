@@ -327,3 +327,44 @@ func TestADeeperHeadingKeepsAHeadingLabelsReading(t *testing.T) {
 		t.Errorf("plain label then heading read %s, want unknown", f.Severity)
 	}
 }
+
+// TestAnIndentedLabelLineIsNoLabel: a label written as a line stands at column
+// 0. An indented "Note:" paragraph under a finding, or a nested "* Note:" item,
+// is that finding's own text and sets no list's place (step 2's third review).
+func TestAnIndentedLabelLineIsNoLabel(t *testing.T) {
+	for name, body := range map[string]string{
+		"an indented paragraph": "**FIX FIRST**\n\n- **a/b.go:1** — one\n\n  Note: the caller guards it.\n\n- **c/d.go:2** — two",
+		"a nested item":         "**FIX FIRST**\n\n- **a/b.go:1** — one\n  * Note: the caller guards it.\n\n- **c/d.go:2** — two",
+		"a tab":                 "**FIX FIRST**\n\n- **a/b.go:1** — one\n\n\tnotes: the caller guards it.\n\n- **c/d.go:2** — two",
+	} {
+		got := ReadFindings(ret(body), "/wt", RoleRuthless)
+		if len(got) != 2 {
+			t.Fatalf("%s: read %+v", name, got)
+		}
+		for _, f := range got {
+			if f.Severity != SeverityBlocking {
+				t.Errorf("%s: %s read %s, want blocking: an indented line moved the place", name, f.Location, f.Severity)
+			}
+		}
+	}
+	// the same label at column 0 still reads
+	body := "**FIX FIRST**\n\n- **a/b.go:1** — one\n\nNote: below.\n\n- **c/d.go:2** — two"
+	if got := ReadFindings(ret(body), "/wt", RoleRuthless); len(got) != 2 || got[1].Severity != SeverityNote {
+		t.Errorf("a label at column 0 reads: %+v", got)
+	}
+}
+
+// TestAnIndentedHeadingDoesNotEndTheFindingsSection: the count takes the
+// fix-round cap's rule (iss-2612191313450933): a heading indented one to three
+// columns is a line of the section, so a finding after it is read, and one at
+// column 0 still ends it.
+func TestAnIndentedHeadingDoesNotEndTheFindingsSection(t *testing.T) {
+	body := "- **a/b.go:1** — before\n  ## Notes\n- **c/d.go:2** — after an indented heading"
+	if got := ReadFindings(ret(body), "/wt", RoleRuthless); len(got) != 2 {
+		t.Fatalf("a finding after an indented heading is read: %+v", got)
+	}
+	got := ReadFindings("### Findings\n\n- **a/b.go:1** — before\n\n## Notes\n\n- **c/d.go:2** — outside\n", "/wt", RoleRuthless)
+	if len(got) != 1 {
+		t.Fatalf("a heading at column 0 and at or above the section's depth ends it: %+v", got)
+	}
+}

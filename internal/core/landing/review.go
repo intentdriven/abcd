@@ -370,6 +370,17 @@ type reviewRecordEntry struct {
 // inside one (insideDriveLane) is refused (ErrDriveLaneRecord), since the gate
 // never counts a receipt there.
 func RecordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
+	return WriteReviewReceipt(repoRoot, sha, returns)
+}
+
+// WriteReviewReceipt is the receipt RecordReview writes, and nothing besides:
+// the merge gate's receipt and no round of the review fact sheet. The loop's
+// own landing writes its receipt through it, since the loop writes each round
+// of its lane to the sheet from its run state as the round closes, and a
+// return the run state holds is never written a second time from its receipt
+// (itd-2612181318193433, D3). A hand recording that also writes its round
+// goes through RecordReview.
+func WriteReviewReceipt(repoRoot, sha string, returns []ReviewReturn) (string, error) {
 	if err := refuseInDriveLane(repoRoot); err != nil {
 		return "", err
 	}

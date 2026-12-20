@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -421,6 +422,55 @@ func TestScannerFailClosed(t *testing.T) {
 	res, _ := sc.ScanBundle(nil)
 	if !res.Unavailable || res.UnavailableReason == "" {
 		t.Errorf("malformed config must mark scanner unavailable: %+v", res)
+	}
+}
+
+// TestCustomPatternsAreBounded proves a repository's own patterns have limits:
+// their count, each one's length and its compiled program's size. A config past
+// any of them marks the scanner unavailable (fail-closed); one inside them is
+// read as before.
+func TestCustomPatternsAreBounded(t *testing.T) {
+	many := func(n int) string {
+		var parts []string
+		for i := 0; i < n; i++ {
+			parts = append(parts, `"custom_`+strconv.Itoa(i)+`": {"regex": "\\bzz`+strconv.Itoa(i)+`\\b"}`)
+		}
+		return `{"patterns": {` + strings.Join(parts, ",") + `}}`
+	}
+	heavy := func(n int) string {
+		var parts []string
+		for i := 0; i < n; i++ {
+			parts = append(parts, `"heavy_`+strconv.Itoa(i)+`": {"regex": "(abcdef){100}"}`)
+		}
+		return `{"patterns": {` + strings.Join(parts, ",") + `}}`
+	}
+	cases := []struct {
+		name string
+		cfg  string
+		ok   bool
+	}{
+		{"within_limits", many(64), true},
+		{"too_many_patterns", many(65), false},
+		{"long_regex", `{"patterns": {"c": {"regex": "` + strings.Repeat("a", 4097) + `"}}}`, false},
+		{"long_name_alternation", `{"patterns": {"c": {"regex": "(` + strings.Repeat("alpha|", 300) + `omega)"}}}`, true},
+		{"program_budget_within", heavy(40), true},
+		{"program_budget_exceeded", heavy(60), false},
+		{"large_program", `{"patterns": {"c": {"regex": "(abcdef){1000}"}}}`, false},
+		{"small_repeat", `{"patterns": {"c": {"regex": "(abcdef){20}"}}}`, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeFile(t, root, ".abcd/config/pii.json", tc.cfg)
+			sc, err := New(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, _ := sc.ScanBundle(nil)
+			if res.Unavailable == tc.ok {
+				t.Errorf("unavailable = %v, want %v (%s)", res.Unavailable, !tc.ok, res.UnavailableReason)
+			}
+		})
 	}
 }
 
