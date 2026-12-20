@@ -23,12 +23,10 @@ func TestTheFactsQueryIsPinnedAndTheRunFieldsAreNamed(t *testing.T) {
 	if err := ghcontract.CheckGraphQL(factsQuery([]int{1, 22})); err != nil {
 		t.Fatalf("factsQuery: %v", err)
 	}
-	// rest-fields.txt (outside this lane's footprint) pins the runs' id, name,
-	// head_sha, head_branch, conclusion and created_at; the event, status,
-	// run_attempt and total_count this reader also reads are named in the
-	// lane's report for the next change to pin.
+	// Every field the runs reader decodes is pinned in rest-fields.txt.
 	for _, f := range []string{"workflow_runs", "workflow_runs.id", "workflow_runs.name", "workflow_runs.head_sha",
-		"workflow_runs.head_branch", "workflow_runs.conclusion", "workflow_runs.created_at"} {
+		"workflow_runs.head_branch", "workflow_runs.conclusion", "workflow_runs.created_at",
+		"total_count", "workflow_runs.event", "workflow_runs.status", "workflow_runs.run_attempt"} {
 		if !ghcontract.RESTField("workflow-runs", f) {
 			t.Errorf("the run field %s is not pinned in rest-fields.txt", f)
 		}
