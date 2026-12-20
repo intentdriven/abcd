@@ -24,7 +24,7 @@ func TestRoundTwoSecretHolderNamesAreRefused(t *testing.T) {
 // halves the allowance names.
 func TestRoundTwoSourceFilesAndPublicHalvesPass(t *testing.T) {
 	for _, p := range []string{
-		"vitest.env.ts", "web/app.env.js", "config.env.py", "id_rsa_test.go", "id_ed25519_x.rs", "id_ecdsa.md",
+		"vitest.env.ts", "web/app.env.go", "id_rsa_test.go", "id_ed25519_x.rs", "id_ecdsa.md",
 		"credentials.go", "credentials.ts", "kubeconfig_test.go", "kubeconfig.md", "kubeconfig.py",
 		"id_rsa.pub", "id_rsa_work.pub", "id_ed25519.pub", "server.key.pub", "server.pem.pub",
 	} {

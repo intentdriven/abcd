@@ -415,11 +415,19 @@ var secretNames = []string{
 // ending in one of sourceExts is not refused by these, and every other
 // pattern still refuses it.
 var softSecretNames = []string{
-	"*.env.*", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*_key", "kubeconfig*", "credentials.*",
+	"id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*_key", "kubeconfig*",
 }
 
+// strictSoftNames are the soft patterns that name files which commonly hold
+// a password in their text when written in a shell or interpreted language:
+// only compiledExts clear them.
+var strictSoftNames = []string{"*.env.*", "credentials.*"}
+
 // sourceExts are the extensions of source and prose files.
-var sourceExts = []string{".go", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rb", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".php", ".sh", ".md"}
+var sourceExts = []string{".go", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rb", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".php", ".md"}
+
+// compiledExts are the compiled-source and documentation extensions.
+var compiledExts = []string{".go", ".ts", ".tsx", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".rs", ".md"}
 
 // publicHalf reports whether a base name ending in .pub is the public half of
 // a key pair: an id_* name, or a .key.pub or .pem.pub name.
@@ -471,6 +479,13 @@ func secretName(path string, declared []string) bool {
 	for _, pat := range secretNames {
 		if ok, _ := filepath.Match(pat, base); ok {
 			return true
+		}
+	}
+	if !slices.ContainsFunc(compiledExts, func(e string) bool { return strings.HasSuffix(base, e) }) {
+		for _, pat := range strictSoftNames {
+			if ok, _ := filepath.Match(pat, base); ok {
+				return true
+			}
 		}
 	}
 	if slices.ContainsFunc(sourceExts, func(e string) bool { return strings.HasSuffix(base, e) }) {
