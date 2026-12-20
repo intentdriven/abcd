@@ -67,35 +67,49 @@ var versionSuffix = regexp.MustCompile(`([-@]\d{3,}|-\d{4}-\d{2}-\d{2}|-\d{2}-\d
 // after it, to the end: -preview-04-17-thinking, -exp-0827, -rc1-0827.
 var tagTail = regexp.MustCompile(`-(?:preview|exp|experimental|beta|rc\d*|alpha\d*)(?:-(?:\d+|preview|exp|experimental|beta|rc\d*|alpha\d*|latest|thinking))*$`)
 
+// localSize is a ':' tag that is a local model's size (:8b, :70b, :1.5b),
+// which stays part of the id: two sizes are two models.
+var localSize = regexp.MustCompile(`^\d+(?:\.\d+)?b(?:-|$)`)
+
 // normalModel is a model id with the spellings of one model folded together:
-// lower case, no "provider/" prefix, no :suffix or @default/@latest, no
-// trailing run of version tags (-001, @001, -preview, -exp, -rc, -alpha, a
-// date, -latest) wherever a tag stands in that run. A strip that would leave
-// an id with no digit at all from one that had them is not made, so
-// gemini-exp-1206 and gemini-exp-1121 stay two models. Where the base has
-// digits, exp ids with different numbers still fold to one: the rule fails
-// safe, toward calling two returns one reviewer. Reverse by comparing the id as
-// written (dcn-2612181629370348).
+// lower case, no "provider/" prefix, no :suffix (a size tag such as :8b
+// stays) or @default/@latest, no trailing run of version tags (-001, @001,
+// -preview, -exp, -rc, -alpha, a date, -latest) wherever a tag stands in that
+// run. The strips repeat until none applies, so ids that differ only in such
+// tags fold to one, an experimental id with another number included: the rule
+// fails safe, toward calling two returns one reviewer, never toward admitting
+// a fake pair. Reverse by comparing the id as written (dcn-2612181629370348).
 func normalModel(id string) string {
 	id = strings.ToLower(strings.TrimSpace(id))
 	if i := strings.LastIndex(id, "/"); i >= 0 {
 		id = id[i+1:]
 	}
 	if i := strings.Index(id, ":"); i > 0 {
-		id = id[:i]
-	}
-	id = strings.TrimSuffix(strings.TrimSuffix(id, "@default"), "@latest")
-	hasDigit := func(s string) bool { return strings.ContainsAny(s, "0123456789") }
-	for _, re := range []*regexp.Regexp{versionSuffix, tagTail} {
-		for {
-			next := re.ReplaceAllString(id, "")
-			if next == id || next == "" || (hasDigit(id) && !hasDigit(next)) {
-				break
+		if size := id[i+1:]; localSize.MatchString(size) {
+			if j := strings.Index(size, "-"); j >= 0 {
+				size = size[:j]
 			}
-			id = next
+			id = id[:i] + ":" + size
+		} else {
+			id = id[:i]
 		}
 	}
-	return id
+	id = strings.TrimSuffix(strings.TrimSuffix(id, "@default"), "@latest")
+	for {
+		before := id
+		for _, re := range []*regexp.Regexp{versionSuffix, tagTail} {
+			for {
+				next := re.ReplaceAllString(id, "")
+				if next == id || next == "" {
+					break
+				}
+				id = next
+			}
+		}
+		if id == before {
+			return id
+		}
+	}
 }
 
 // refuseOneReviewer is the refusal of a pair whose returns two names the
