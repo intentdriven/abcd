@@ -437,6 +437,33 @@ Its inputs:
   the reviewer. It is built from the rule the review act reads a return by, so the
   two cannot drift: a brief filled in with a passing verdict is recorded. It writes
   and lands nothing.
+- **A round on the review fact sheet**, the record a hand-run lane keeps of how
+  its change was reviewed (itd-2612181318193433). The act that writes a passing
+  pair's receipt writes that round to the sheet too, in the same act, and a second
+  act writes a round of any verdict to the sheet alone, at the head the returns
+  name in full, which the branch must hold: it writes no receipt, so the gate reads
+  none of it, and it exits 0 on a write, 1 writing nothing when the store cannot be
+  written, and 2 writing nothing for a return that names no head the branch holds or
+  states no verdict it can read. The review act keeps its contract: a return that
+  falls short is refused, exit 2, with nothing written, the sheet included. A
+  round is one head and one cause, so the returns recorded at a head under one cause
+  are one round, a recording again with another cause moves the round, and one with
+  none keeps the earlier cause. The author declares each reviewer's role and model by
+  its place among the returns, the round's cause (a delta review is declared by the
+  base alone), the lane's builder, which is read only where no commit of the lane
+  carries an Assisted-by trailer naming a model (the vendor's name is dropped, so a
+  hand-run lane and a loop lane of one builder read alike), and what became of each
+  finding, keyed on its location; each carries the status declared, a round with no
+  declared cause is not a full round, and a finding with no disposition declared reads
+  unknown. A declaration outside its set, a recording declaration with nothing to
+  record, a disposition naming no finding, one location given two values, more
+  reviewer pairs than returns, and a delta beside a cause are each refused, exit 2,
+  with nothing written. A sheet that cannot be written never stops a passing pair's
+  receipt: the failure is said in one line and the lane's rounds read as the lower
+  bound they are. A new sheet opens on request, for a change begun again under the
+  branch's name. The act's document carries the sheet, the round's label, head and
+  cause, and the returns this call recorded with their verdicts, and nothing the
+  store held before.
 
 The decision, in order:
 
@@ -683,11 +710,17 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--approve` | bool |
+| `--builder` | string |
+| `--cause` | string |
+| `--disposition` | stringArray |
+| `--new-sheet` | bool |
 | `--no-enqueue` | bool |
 | `--no-push` | bool |
 | `--record-review` | stringArray |
+| `--record-round` | stringArray |
 | `--rests-on` | string |
 | `--review-brief` | string |
+| `--reviewer` | stringArray |
 | `--state` | bool |
 
 <!-- surface-appendix:end -->
