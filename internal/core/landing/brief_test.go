@@ -32,7 +32,7 @@ func TestAReviewBriefFilledInWithAShipVerdictIsRecorded(t *testing.T) {
 			{Name: "ruthless.md", Text: fillBrief(t, brief, "Nothing survived.", "SHIP")},
 			{Name: "security.md", Text: fillBrief(t, brief, "No finding.", "APPROVE")},
 		}
-		if _, err := RecordReview(w.repo.Root(), head, returns); err != nil {
+		if _, err := recordReview(w.repo.Root(), head, returns); err != nil {
 			t.Fatalf("a filled brief was refused: %v\n%s", err, returns[0].Text)
 		}
 	})
@@ -50,7 +50,7 @@ func TestAReviewBriefFilledInWithAShipVerdictIsRecorded(t *testing.T) {
 			{Name: "ruthless.md", Text: fillBrief(t, brief, "Nothing survived.", "SHIP")},
 			{Name: "security.md", Text: fillBrief(t, brief, "No finding.", "APPROVE")},
 		}
-		if _, err := RecordDeltaReview(w.repo.Root(), head, w.base, returns); err != nil {
+		if _, err := recordDeltaReview(w.repo.Root(), head, w.base, returns); err != nil {
 			t.Fatalf("a filled delta brief was refused: %v\n%s", err, returns[0].Text)
 		}
 	})
@@ -77,7 +77,7 @@ func TestAReviewBriefLeftUnfilledOrFailingIsRefused(t *testing.T) {
 		{Name: "ruthless.md", Text: fillBrief(t, brief, "A major finding.", "FIX FIRST")},
 		{Name: "security.md", Text: fillBrief(t, brief, "No finding.", "APPROVE")},
 	}
-	if _, err := RecordReview(w.repo.Root(), head, returns); err == nil || !strings.Contains(err.Error(), "FIX FIRST") {
+	if _, err := recordReview(w.repo.Root(), head, returns); err == nil || !strings.Contains(err.Error(), "FIX FIRST") {
 		t.Fatalf("err = %v; want a refusal naming FIX FIRST", err)
 	}
 }

@@ -37,7 +37,7 @@ func TestAVerdictNamesTheHeadItJudges(t *testing.T) {
 		"a passing word two lines under the head":                      first + "### Verdict\n\nHead: " + sha + "\nThe fixture reads SHIP\nSHIP\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			_, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: text},
 				{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 			})
@@ -72,7 +72,7 @@ func TestAVerdictNamesItsHeadOnItsLineOrDirectlyUnderTheHeading(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			text := "Reviewed head: " + sha[:9] + "\n\n### Findings\n\nNone.\n\n### Verdict\n\n" + section + "\n"
-			if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: text},
 				{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 			}); err != nil {
@@ -131,7 +131,7 @@ func TestAQualifiedVerdictLineCounts(t *testing.T) {
 		"   ### Verdict",
 	} {
 		t.Run(line, func(t *testing.T) {
-			_, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			_, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: namingReturn(sha, "a", "SHIP") + "\n" + line + "\n"},
 				{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 			})
@@ -144,7 +144,7 @@ func TestAQualifiedVerdictLineCounts(t *testing.T) {
 		})
 		t.Run("alone "+line, func(t *testing.T) {
 			text := "Reviewed head: " + sha[:9] + "\n\n" + line + "\n\nSHIP " + sha + "\n"
-			if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: text},
 				{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 			}); err == nil || !strings.Contains(err.Error(), "### Verdict") {
@@ -166,7 +166,7 @@ func TestAVerdictLineIsReadLineByLine(t *testing.T) {
 		"The reader takes a verdict from one section, and a reviewer writes it there.",
 	} {
 		t.Run(prose, func(t *testing.T) {
-			if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: "Reviewed head: " + sha[:9] + "\n\n### Analysis\n\n" + prose + "\n\n### Verdict\n\nSHIP " + sha + "\n"},
 				{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 			}); err != nil {
@@ -176,7 +176,7 @@ func TestAVerdictLineIsReadLineByLine(t *testing.T) {
 	}
 	for name, brk := range map[string]string{"a carriage return": "\r", "a form feed": "\f", "a line separator": " ", "a next line": "\u0085"} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			_, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: namingReturn(sha, "a", "SHIP") + "A note." + brk + "### Final verdict" + brk + "BLOCK\n"},
 				{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 			})
@@ -186,7 +186,7 @@ func TestAVerdictLineIsReadLineByLine(t *testing.T) {
 		})
 	}
 	t.Run("windows line ends", func(t *testing.T) {
-		if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+		if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 			{Name: "a.md", Text: strings.ReplaceAll(namingReturn(sha, "a", "SHIP"), "\n", "\r\n")},
 			{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 		}); err != nil {
@@ -222,13 +222,13 @@ func TestAVerdictNamesAHeadOfAnyObjectFormat(t *testing.T) {
 	if len(sha) != 64 {
 		t.Fatalf("want a SHA-256 name, got %q", sha)
 	}
-	if _, err := RecordReview(dir, sha, []ReviewReturn{
+	if _, err := recordReview(dir, sha, []ReviewReturn{
 		{Name: "a.md", Text: namingReturn(sha, "a", "SHIP")},
 		{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 	}); err != nil {
 		t.Fatalf("the pair naming a SHA-256 head was refused: %v", err)
 	}
-	if _, err := RecordReview(dir, sha, []ReviewReturn{
+	if _, err := recordReview(dir, sha, []ReviewReturn{
 		{Name: "a.md", Text: "Reviewed head: " + sha[:9] + "\n\n### Verdict\n\nSHIP " + sha[:40] + "\n"},
 		{Name: "b.md", Text: namingReturn(sha, "b", "APPROVE")},
 	}); err == nil {
@@ -270,14 +270,14 @@ func TestAVerdictIsReadUnderItsHeadingAndTheRefusalNamesIt(t *testing.T) {
 		{Name: "a.md", Text: first + "SHIP " + sha + "\n"},
 		{Name: "b.md", Text: first + "APPROVE " + sha + "\n"},
 	}
-	if _, err := RecordReview(repo.Root(), sha, bare); err == nil || !strings.Contains(err.Error(), "### Verdict") {
+	if _, err := recordReview(repo.Root(), sha, bare); err == nil || !strings.Contains(err.Error(), "### Verdict") {
 		t.Errorf("a verdict under the head's line: %v; want a refusal naming the heading", err)
 	}
 	headed := []ReviewReturn{
 		{Name: "a.md", Text: first + "### Verdict\n\nSHIP " + sha + "\n"},
 		{Name: "b.md", Text: first + "### Verdict\n\nAPPROVE " + sha + "\n"},
 	}
-	if _, err := RecordReview(repo.Root(), sha, headed); err != nil {
+	if _, err := recordReview(repo.Root(), sha, headed); err != nil {
 		t.Errorf("the same verdict under the heading: %v", err)
 	}
 	for _, page := range []string{"ruthless-reviewer.md", "security-reviewer.md"} {

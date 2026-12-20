@@ -158,11 +158,11 @@ func ReadVerdict(text, subject string) (string, error) {
 	return "", fmt.Errorf("its verdict %s names no head; the line under the ### Verdict heading opens with the verdict and names what it judges in full, %s", clip(line), subject)
 }
 
-// VerdictHead is the full name a return's verdict judges, read as ReadVerdict
+// verdictHead is the full name a return's verdict judges, read as ReadVerdict
 // reads it: the name on the `Head:` line under the Verdict heading, or the first
 // full name after the verdict word on the line below. It names the candidate a
 // caller then proves with ReadVerdict; no other name in the return is one.
-func VerdictHead(text string) (string, error) {
+func verdictHead(text string) (string, error) {
 	lines := strings.Split(NormalizeLineBreaks(text), "\n")
 	heading, err := oneVerdictHeading(lines)
 	if err != nil {
@@ -399,23 +399,23 @@ type reviewRecordEntry struct {
 	SHA256  string `json:"sha256"`
 }
 
-// RecordReview writes the review receipt for the commit sha in the local tier
+// recordReview writes the review receipt for the commit sha in the local tier
 // of the checkout at repoRoot, once the review pair's returns pass the stop
 // rule: at least two returns, no two the same text, each stating the commit on
 // its first line (statesHead) and each stating a passing verdict that names the
 // commit (ReadVerdict). Anything short of that is refused, naming the return, and
 // nothing is written. sha must be the full object name of a commit the repository
 // holds. A return that states a delta is refused: it is a delta's
-// (RecordDeltaReview). A checkout that is a drive lane's worktree or lies
+// (recordDeltaReview). A checkout that is a drive lane's worktree or lies
 // inside one (insideDriveLane) is refused (ErrDriveLaneRecord), since the gate
 // never counts a receipt there. It writes the receipt and nothing besides; a
 // hand-run lane's recording that also writes the round to the review fact
 // sheet goes through RecordReviewDeclared.
-func RecordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
+func recordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
 	return WriteReviewReceipt(repoRoot, sha, returns)
 }
 
-// WriteReviewReceipt is the receipt RecordReview writes, and nothing besides:
+// WriteReviewReceipt is the receipt recordReview writes, and nothing besides:
 // the merge gate's receipt and no round of the review fact sheet. The loop's
 // own landing writes its receipt through it, since the loop writes each round
 // of its lane to the sheet from its run state as the round closes, and a

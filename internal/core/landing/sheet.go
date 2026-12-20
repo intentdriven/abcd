@@ -296,13 +296,13 @@ func writeSheet(repoRoot string, in reviewsheet.RoundInput, d SheetDecl) (SheetO
 	return out, nil
 }
 
-// SheetNote is the one line a failed or noisy sheet write is said in.
-func SheetNote(err error) string {
+// sheetNote is the one line a failed or noisy sheet write is said in.
+func sheetNote(err error) string {
 	why := strings.Join(strings.Fields(fsutil.RedactHome(err.Error())), " ")
 	return "the review sheet could not be written (" + why + "); the receipt stands, and this lane's rounds read as a lower bound on its sheet"
 }
 
-// RecordReviewDeclared is RecordReview with the round written beside the
+// RecordReviewDeclared is recordReview with the round written beside the
 // receipt: the same act that writes the merge gate's receipt for a passing
 // pair writes that round to the sheet, with what the author declares. A
 // declaration misused refuses the call before anything is written; a sheet
@@ -324,7 +324,7 @@ func RecordReviewDeclared(repoRoot, sha, branch string, returns []ReviewReturn, 
 	return receipt, sheetAfterReceipt(repoRoot, branch, in, d), nil
 }
 
-// RecordDeltaReviewDeclared is RecordDeltaReview with the round written
+// RecordDeltaReviewDeclared is recordDeltaReview with the round written
 // beside the receipt, as RecordReviewDeclared does, under the cause delta.
 func RecordDeltaReviewDeclared(repoRoot, head, base, branch string, returns []ReviewReturn, d SheetDecl) (string, SheetOutcome, error) {
 	if err := d.check(len(returns), true); err != nil {
@@ -334,7 +334,7 @@ func RecordDeltaReviewDeclared(repoRoot, head, base, branch string, returns []Re
 	if err != nil {
 		return "", SheetOutcome{}, err
 	}
-	receipt, err := RecordDeltaReview(repoRoot, head, base, returns)
+	receipt, err := recordDeltaReview(repoRoot, head, base, returns)
 	if err != nil {
 		return "", SheetOutcome{}, err
 	}
@@ -369,7 +369,7 @@ func sheetAfterReceipt(repoRoot, branch string, in reviewsheet.RoundInput, d She
 	}
 	out, err := writeSheet(repoRoot, in, d)
 	if err != nil {
-		return SheetOutcome{Notes: []string{SheetNote(err)}}
+		return SheetOutcome{Notes: []string{sheetNote(err)}}
 	}
 	return out
 }
@@ -451,12 +451,12 @@ func RecordRound(repoRoot, branch, tip string, returns []ReviewReturn, restsOn s
 }
 
 // namedHead reads the head a return judges and its verdict: the full name its
-// verdict line gives (VerdictHead), which must be a commit the branch (at tip)
+// verdict line gives (verdictHead), which must be a commit the branch (at tip)
 // holds and under which the return states a verdict (ReadVerdict). No other
 // name in the return is looked up.
 func namedHead(repoRoot, tip, text string) (string, reviewsheet.Verdict, error) {
 	text = NormalizeLineBreaks(text)
-	name, err := VerdictHead(text)
+	name, err := verdictHead(text)
 	if err != nil {
 		return "", "", err
 	}
