@@ -22,6 +22,7 @@ import (
 	pathpkg "path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -403,10 +404,27 @@ var secretNames = []string{
 	"id_rsa", "id_ed25519", "id_ecdsa", "id_dsa",
 	".netrc", "_netrc", ".npmrc", ".pgpass",
 	"*.tfvars", "*.tfvars.json", "*.tfstate", "*.tfstate.*",
-	"credentials*.json", "service-account*.json",
+	"credentials*.json", "service-account*.json", "service[-_]account*.json", "serviceaccount*.json",
 	"credentials", "application_default_credentials.json", "client_secret*.json",
-	".git-credentials", ".pypirc", ".dockercfg", ".htpasswd", "kubeconfig", "*.ppk",
-	"*.env.*", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*",
+	".git-credentials", ".pypirc", ".dockercfg", ".htpasswd", "*.ppk",
+	"ssh_host_*_key", "*.p8", "accesskeys.csv", ".env-*", ".env_*", ".vault-token", ".yarnrc.yml",
+}
+
+// softSecretNames are the patterns a source file's name can match without
+// holding a secret (vitest.env.ts, id_rsa_test.go, credentials.go): a name
+// ending in one of sourceExts is not refused by these, and every other
+// pattern still refuses it.
+var softSecretNames = []string{
+	"*.env.*", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*", "*_key", "kubeconfig*", "credentials.*",
+}
+
+// sourceExts are the extensions of source and prose files.
+var sourceExts = []string{".go", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rb", ".rs", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".php", ".sh", ".md"}
+
+// publicHalf reports whether a base name ending in .pub is the public half of
+// a key pair: an id_* name, or a .key.pub or .pem.pub name.
+func publicHalf(base string) bool {
+	return strings.HasPrefix(base, "id_") || strings.HasSuffix(base, ".key.pub") || strings.HasSuffix(base, ".pem.pub")
 }
 
 // declaredFixtures is the list the repository's own configuration, as the
@@ -441,7 +459,7 @@ func secretName(path string, declared []string) bool {
 	}
 	base := strings.ToLower(pathpkg.Base(path))
 	// The public half of a key pair holds no secret.
-	if strings.HasSuffix(base, ".pub") {
+	if strings.HasSuffix(base, ".pub") && publicHalf(base) {
 		return false
 	}
 	// A committed template holds no secret: these four .env suffixes are sent.
@@ -451,6 +469,14 @@ func secretName(path string, declared []string) bool {
 		}
 	}
 	for _, pat := range secretNames {
+		if ok, _ := filepath.Match(pat, base); ok {
+			return true
+		}
+	}
+	if slices.ContainsFunc(sourceExts, func(e string) bool { return strings.HasSuffix(base, e) }) {
+		return false
+	}
+	for _, pat := range softSecretNames {
 		if ok, _ := filepath.Match(pat, base); ok {
 			return true
 		}
