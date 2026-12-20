@@ -480,6 +480,7 @@ func TestTheFunctionsThatResolveLayersArePinned(t *testing.T) {
 		"runWrittenInterview: drawnTerminal: notes discarded",
 		"runWrittenInterview: layered.RootsFor: notes printed",
 		"startDrive: layered.RootsFor: notes printed",
+		"terminalAskLimit: layered.RootsFor: notes discarded",
 		"var loadLessonsRouter: layered.RootsFor: notes printed",
 	}
 	fset, files := surfaceSource(t)
