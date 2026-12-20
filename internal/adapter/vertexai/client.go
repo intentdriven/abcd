@@ -355,10 +355,10 @@ func (c *Client) Complete(ctx context.Context, req modelapi.Request, contract fu
 // with the hint for the status appended to that finished message, never
 // passed through the prefix a second time.
 func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
-	body, err := c.wire().FailedStatus(l, resp)
-	keyRefused := keyRefusal(resp.StatusCode, body)
+	_, invalid, err := c.wire().FailedStatusRead(l, resp, func(raw []byte) bool { return keyInvalid(string(raw)) })
+	keyRefused := keyRefusal(resp.StatusCode, invalid)
 	msg := err
-	if h := hint(resp.StatusCode, body); h != "" {
+	if h := hint(resp.StatusCode, keyRefused); h != "" {
 		msg = errors.New(err.Error() + "; " + h)
 	}
 	out := modelapi.WithStatus(resp.StatusCode, keyRefused, msg)
@@ -370,26 +370,24 @@ func (c *Client) failedStatus(l *modelapi.Limits, resp *http.Response) error {
 }
 
 var (
-	projectPath   = regexp.MustCompile(`projects/[^/\s"'<>),;\]]+`)
-	projectNumber = regexp.MustCompile(`(?i)(project_number["']?\s*[:=]\s*["']?)[0-9]+`)
-	// projectWord is the word project, a short run of punctuation (a quote, a
-	// backtick, a bracket, = or :), then the value: an id or a number, whatever
-	// letters it is made of, unless it is one of the plain words in projectPlain.
-	projectWord = regexp.MustCompile(`(?i)\b(project(?:\s+(?:number|id))?[\s:=#"'` + "`" + `(\[\\]{1,6})([a-z0-9][a-z0-9_.-]*)`)
-	// projectEncoded is a project said percent-encoded: projects%2F<id>, project%3D<id>.
-	projectEncoded = regexp.MustCompile(`(?i)(projects?(?:%2F|%3D))[a-z0-9_.~-]+`)
+	projectPath   = regexp.MustCompile(`(?i)projects/[^/\s"'<>),;\]]+`)
+	projectNumber = regexp.MustCompile(`(?i)(project_number(?:["']?\s*[:=]\s*["']?|%3A|%3D))[0-9]+`)
+	// projectToken is the word project or projects, where the prose scan starts.
+	projectToken = regexp.MustCompile(`(?i)\bprojects?\b`)
+	// valueToken is one word of an id, a number or plain text.
+	valueToken = regexp.MustCompile(`^[a-z0-9]+(?:[_.-][a-z0-9]+)*`)
+	// sentenceEnd ends the span in which a long number after project is withheld.
+	sentenceEnd = regexp.MustCompile(`[.!?](?:\s|$)|\n`)
+	longNumber  = regexp.MustCompile(`[0-9]{5,}`)
+	// projectEncoded is a project said percent-encoded, once or twice:
+	// projects%2F<id>, project%3D<id>, projects%252F<id>.
+	projectEncoded = regexp.MustCompile(`(?i)(projects?(?:%2F|%3D|%3A|%252F|%253D|%253A))[a-z0-9_.~-]+`)
 	// projectKeyed is a JSON member Google keys to the project, quoted or not.
 	projectKeyed = regexp.MustCompile(`(?i)("(?:containerInfo|project|projectNumber|projectId|project_number|project_id)"\s*:\s*\\?"?)[^"\\,}\]\s]+`)
 	projectParam = regexp.MustCompile(`(?i)([?&]project=)[^&\s"']+`)
 	projectID    = regexp.MustCompile(`(?i)(project_id["']?\s*[:=]\s*\\?["']?)[^\s"',;)&\\]+`)
 	basePath     = regexp.MustCompile(`/projects/([^/]+)`)
 
-	// projectLabelled is the word project, then number or id, then the value
-	// after an optional is, was or punctuation: project id is X, project (number: N).
-	projectLabelled = regexp.MustCompile(`(?i)(\bproject[\s(]*(?:number|id)\b[\s:=#"'(]*(?:(?:is|was)\s+)?)([a-z0-9][a-z0-9_.-]*)`)
-	// projectDigits is a run of five or more digits within a few words after
-	// the word project: Project not found or deleted: N.
-	projectDigits = regexp.MustCompile(`(?i)(\bproject\b[^0-9]{0,40}?)[0-9]{5,}`)
 	// projectMember is a name that holds a project, in env, query and keyed
 	// forms (GOOGLE_CLOUD_PROJECT=X, quota_project=X, userProject=X, a quoted or
 	// backslash-quoted member), and the value it is given.
@@ -397,12 +395,18 @@ var (
 	// projectList is the members that hold a list of projects, to its end.
 	projectList = regexp.MustCompile(`(?i)(project_?ids\\*["']?\s*:\s*\[)[^\]]*`)
 	// projectLegacyPath is the console's /project/<id>/ path.
-	projectLegacyPath = regexp.MustCompile(`(/project/)[^/\s"'<>),;\]]+`)
-	// Service-agent and service-account addresses carry a project number or id.
-	agentNumber   = regexp.MustCompile(`(?i)\bservice-[0-9]+@`)
-	computeNumber = regexp.MustCompile(`(?i)\b[0-9]+(-compute@)`)
-	iamAddress    = regexp.MustCompile(`(?i)@[a-z0-9-]+(\.iam\.gserviceaccount\.com)`)
-	appspotUser   = regexp.MustCompile(`(?i)\b[a-z0-9-]+(@appspot\.gserviceaccount\.com)`)
+	projectLegacyPath = regexp.MustCompile(`(?i)(/project/)[^/\s"'<>),;\]]+`)
+	// Service-agent and service-account addresses carry a project number or
+	// id; the @ may be percent-encoded.
+	agentNumber = regexp.MustCompile(`(?i)\bservice-[0-9]+(@|%40)`)
+	// numberAccount is any address whose local part starts with a number, before
+	// a gserviceaccount.com domain: N@cloudservices, N-compute@developer,
+	// N@cloudbuild.
+	numberAccount = regexp.MustCompile(`(?i)\b[0-9]+((?:-[a-z0-9]+)?(?:@|%40)(?:[a-z0-9-]+\.)*gserviceaccount\.com)`)
+	iamAddress    = regexp.MustCompile(`(?i)(@|%40)[a-z0-9.-]+?(\.iam\.gserviceaccount\.com)`)
+	appspotUser   = regexp.MustCompile(`(?i)\b[a-z0-9-]+((?:@|%40)appspot\.gserviceaccount\.com)`)
+	// oauthClient is <number>-<hash>.apps.googleusercontent.com.
+	oauthClient = regexp.MustCompile(`(?i)\b[0-9]+-[a-z0-9_]+(\.apps\.googleusercontent\.com)`)
 )
 
 // projectPlain is the plain words that follow "project" in an ordinary
@@ -410,15 +414,116 @@ var (
 var projectPlain = map[string]bool{}
 
 func init() {
+	// Contractions are listed by their stem (doesn for doesn't), the way the
+	// scan reads them.
 	for _, w := range strings.Fields(`is was are were has have had does did not no and or in on at to for from by with of the a an
 		that which you your this must may can could would should will id number ids name names settings setting configuration
 		quota location locations api apis enabled disabled billing permission permissions access owner
-		s cannot cant could couldn't can't doesn't isn't wasn't won't needs need requires required exists exist
+		s t cannot cant doesn isn wasn won couldn aren hasn didn needs need requires required exists exist
 		be been being if as but when where while it its then so also only still found deleted suspended closed
-		settings limit limits quotas role roles resource resources service services model models
-		cannot`) {
+		limit limits quotas role roles resource resources service services model models
+		enable enabling dedupe named called`) {
 		projectPlain[w] = true
 	}
+}
+
+// regionShape is a region or zone name: us-central1, europe-west4, us-east1-b.
+var regionShape = regexp.MustCompile(`^[a-z]+-[a-z]+[0-9]+(?:-[a-z])?$`)
+
+// projectLabel are the words that say the next word is the project's name.
+var projectLabel = map[string]bool{"id": true, "ids": true, "number": true, "name": true, "named": true, "called": true}
+
+const projectSeparators = "\t\n\r :=#\"'`([\\"
+
+// idShaped reports whether a word, met after plain words, reads as a project
+// id or number: five or more digits alone, or digits among its letters, or two
+// or more of - _ . joining its parts.
+func idShaped(w string) bool {
+	if strings.Trim(w, "0123456789") == "" {
+		return len(w) >= 5
+	}
+	if regionShape.MatchString(w) || strings.HasPrefix(w, "gemini-") {
+		return false
+	}
+	return strings.ContainsAny(w, "0123456789") || strings.Count(w, "-")+strings.Count(w, "_")+strings.Count(w, ".") >= 2
+}
+
+// scanProjectWords withholds the value that follows the word project in
+// prose: right after it (a quote, bracket, = or : between), or after a few
+// plain words, when the plain words name it (project id X, project named X),
+// a colon introduces it (Project not found: X), or it reads as an id.
+func scanProjectWords(text string) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range projectToken.FindAllStringIndex(text, -1) {
+		if loc[0] < last {
+			continue
+		}
+		pos, plainSeen, labelled, colon := loc[1], 0, false, false
+		for tries := 0; tries < 6; tries++ {
+			start := pos
+			for pos < len(text) && strings.IndexByte(projectSeparators, text[pos]) >= 0 {
+				if text[pos] == ':' || text[pos] == '=' {
+					colon = true
+				}
+				pos++
+			}
+			if pos == start || pos-start > 6 {
+				break
+			}
+			tok := valueToken.FindString(strings.ToLower(text[pos:]))
+			if tok == "" {
+				break
+			}
+			low := strings.ToLower(tok)
+			if projectPlain[low] || projectLabel[low] {
+				plainSeen++
+				labelled = labelled || projectLabel[low]
+				pos += len(tok)
+				continue
+			}
+			if plainSeen == 0 || labelled || colon || idShaped(low) {
+				b.WriteString(text[last:pos])
+				b.WriteString("<redacted>")
+				last = pos + len(tok)
+			}
+			break
+		}
+	}
+	b.WriteString(text[last:])
+	return b.String()
+}
+
+// withoutNearbyNumbers withholds each run of five or more digits that stands
+// within 120 bytes after the word project, to the end of its sentence.
+func withoutNearbyNumbers(text string) string {
+	type span struct{ from, to int }
+	var hide []span
+	for _, loc := range projectToken.FindAllStringIndex(text, -1) {
+		w := text[loc[1]:min(len(text), loc[1]+120)]
+		if e := sentenceEnd.FindStringIndex(w); e != nil {
+			w = w[:e[0]+1]
+		}
+		for _, d := range longNumber.FindAllStringIndex(w, -1) {
+			hide = append(hide, span{loc[1] + d[0], loc[1] + d[1]})
+		}
+	}
+	if len(hide) == 0 {
+		return text
+	}
+	slices.SortFunc(hide, func(a, b span) int { return a.from - b.from })
+	var b strings.Builder
+	last := 0
+	for _, h := range hide {
+		if h.to <= last {
+			continue
+		}
+		b.WriteString(text[last:max(last, h.from)])
+		b.WriteString("<redacted>")
+		last = h.to
+	}
+	b.WriteString(text[last:])
+	return b.String()
 }
 
 // withoutProject is text with the project it names withheld: every
@@ -427,55 +532,49 @@ func init() {
 func withoutProject(text, basePathOf string) string {
 	text = projectPath.ReplaceAllString(text, "projects/<redacted>")
 	text = projectNumber.ReplaceAllString(text, "${1}<redacted>")
-	text = projectWord.ReplaceAllStringFunc(text, func(m string) string {
-		sub := projectWord.FindStringSubmatch(m)
-		if projectPlain[strings.ToLower(sub[2])] {
-			return m
-		}
-		return sub[1] + "<redacted>"
-	})
+	text = scanProjectWords(text)
 	text = projectEncoded.ReplaceAllString(text, "${1}<redacted>")
 	text = projectKeyed.ReplaceAllString(text, "${1}<redacted>")
 	text = projectParam.ReplaceAllString(text, "${1}<redacted>")
 	text = projectID.ReplaceAllString(text, "${1}<redacted>")
-	text = projectLabelled.ReplaceAllStringFunc(text, func(m string) string {
-		sub := projectLabelled.FindStringSubmatch(m)
-		if projectPlain[strings.ToLower(sub[2])] {
-			return m
-		}
-		return sub[1] + "<redacted>"
-	})
 	text = projectList.ReplaceAllString(text, "${1}<redacted>")
 	text = projectMember.ReplaceAllStringFunc(text, func(m string) string {
 		sub := projectMember.FindStringSubmatch(m)
-		if projectPlain[strings.ToLower(sub[2])] {
+		v := strings.ToLower(sub[2])
+		if projectPlain[v] {
+			return m
+		}
+		// A quota dimension (per_project_per_base_model: <model>) names what
+		// is limited, not a project: only a long number in it is withheld.
+		if strings.Contains(strings.ToLower(sub[1]), "per_project") && !(strings.Trim(v, "0123456789") == "" && len(v) >= 5) {
 			return m
 		}
 		return sub[1] + "<redacted>"
 	})
 	text = projectLegacyPath.ReplaceAllString(text, "${1}<redacted>")
-	text = agentNumber.ReplaceAllString(text, "service-<redacted>@")
-	text = computeNumber.ReplaceAllString(text, "<redacted>${1}")
-	text = iamAddress.ReplaceAllString(text, "@<redacted>${1}")
+	text = agentNumber.ReplaceAllString(text, "service-<redacted>${1}")
+	text = numberAccount.ReplaceAllString(text, "<redacted>${1}")
+	text = iamAddress.ReplaceAllString(text, "${1}<redacted>${2}")
 	text = appspotUser.ReplaceAllString(text, "<redacted>${1}")
-	text = projectDigits.ReplaceAllString(text, "${1}<redacted>")
+	text = oauthClient.ReplaceAllString(text, "<redacted>${1}")
+	text = withoutNearbyNumbers(text)
 	if m := basePath.FindStringSubmatch(basePathOf); m != nil && len(m[1]) >= 3 {
-		text = strings.ReplaceAll(text, m[1], "<redacted>")
+		text = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(m[1])).ReplaceAllString(text, "<redacted>")
 	}
 	return text
 }
 
 // keyRefusal reports whether a refusal at status is the key's: 401, 403, or
 // a 400 whose body names the key invalid.
-func keyRefusal(status int, body string) bool {
-	return status == http.StatusUnauthorized || status == http.StatusForbidden || (status == http.StatusBadRequest && keyInvalid(body))
+func keyRefusal(status int, invalid bool) bool {
+	return status == http.StatusUnauthorized || status == http.StatusForbidden || (status == http.StatusBadRequest && invalid)
 }
 
 // hint is what a refusal at status adds, so the person knows where to look;
-// body is the error body, scrubbed, "" when it was cut off.
-func hint(status int, body string) string {
+// keyRefused is whether the refusal was the key's, read from the body as it came.
+func hint(status int, keyRefused bool) string {
 	switch {
-	case keyRefusal(status, body):
+	case keyRefused:
 		return "the key was refused: a Vertex API key works only on Vertex's own address, for the project and location its organisation enabled it for"
 	case status == http.StatusNotFound:
 		return "there is no such model at this project and location"
