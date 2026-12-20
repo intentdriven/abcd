@@ -128,6 +128,11 @@ func (r *owedReader) readLiveWork() {
 // checkout (at another head) is not waiting on the gate, and nothing else is
 // marked: only an item no receipt names, the preflight being its owed step.
 func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.Worktree) {
+	if !r.receiptsMinted {
+		// A repository that mints no receipts owes the push for unpushed
+		// commits, not a preflight (owedread.go): nothing waits on the gate.
+		return
+	}
 	var waiting []int
 	for _, i := range cands {
 		it := &r.items[i]
@@ -162,18 +167,17 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 		return
 	}
 	since := runs[0].since
-	var names []string
 	for _, run := range runs {
 		if run.since.Before(since) {
 			since = run.since
 		}
-		names = append(names, runName(run, wts))
 	}
-	verb := "runs"
-	if len(names) > 1 {
-		verb = "run"
+	// The first run is named and the rest counted, so the mark stays well
+	// under the cap the stop's reason is cut at (judge.go).
+	what := fmt.Sprintf("the load gate, full while %s runs", runName(runs[0], wts))
+	if len(runs) > 1 {
+		what = fmt.Sprintf("the load gate, full while %s and %d more run", runName(runs[0], wts), len(runs)-1)
 	}
-	what := fmt.Sprintf("the load gate, full while %s %s", strings.Join(names, " and "), verb)
 	for _, i := range waiting {
 		r.items[i].Live = &LiveWork{What: what, Since: since}
 	}
@@ -184,7 +188,7 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 func runName(run liveRun, wts []gitutil.Worktree) string {
 	for _, wt := range wts {
 		if !wt.Bare && wt.Branch != "" && sameDir(run.dir, wt.Path) {
-			return strings.TrimPrefix(wt.Branch, "refs/heads/") + "'s preflight"
+			return termsafe.CleanProseLine(strings.TrimPrefix(wt.Branch, "refs/heads/"), 120) + "'s preflight"
 		}
 	}
 	return fmt.Sprintf("the preflight of abcd process %d", run.pid)

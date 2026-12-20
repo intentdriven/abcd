@@ -125,6 +125,14 @@ func runLowered(home, key string, n int, src string) (int, string) {
 	return n, src
 }
 
+// GatePreflightSlots is how many whole preflight runs the gate admits at once
+// now: the person's count, lowered to the run's. It is for a reader asking
+// whether the gate is full; a bound that grows as the count falls reads
+// PersonPreflightSlots.
+func GatePreflightSlots(getenv func(string) string, home string) (int, string, string, error) {
+	return preflightSlots(getenv, home)
+}
+
 // PersonPreflightSlots is the person's own count, from the environment, the
 // machine's config.json or the default, before the run's effective value. A
 // bound that grows as the count falls reads this, never preflightSlots: the
