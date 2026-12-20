@@ -42,13 +42,21 @@ import (
 //
 // One more thing counts, and only on top of that proof: an owed branch whose
 // next step is its preflight (no receipt names its head) while the counted
-// whole runs of this account fill the allowance the load gate admits at once
-// (load.preflights, one by default). The session cannot start that preflight
-// until a running one ends, so the branch is waiting on the gate, named with
-// the branch whose run fills it. Nothing else is waiting on the gate: not a
-// push, a land, a merge or a review, and not a branch whose own run is the one
-// running (at another head). An allowance that cannot be read counts nothing
-// and is a note, and the two-wake rule applies.
+// whole runs fill the allowance the load gate admits at once (the person's
+// load.preflights, one by default). The session cannot start that preflight
+// until a running one ends, so the branch is waiting on the gate.
+//
+// The counted runs come from any checkout of any repository of this account:
+// markers live under abcd's home, with no repository filter. So one such run,
+// with the default allowance of one, marks every preflight-owed branch in this
+// repository waiting. The mark names the first running branch (or, for a run
+// outside this repository's worktrees, its process id) and counts the rest.
+// That is within the proof's admitted limit above, and the mark is capped by
+// LiveWorkBound. Nothing else is waiting on the gate: not a push, a land, a
+// merge or a review, and not a branch whose own run is the one running (at
+// another head); a repository that mints no receipts is never marked. An
+// allowance that cannot be read counts nothing and is a note, and the
+// two-wake rule applies.
 //
 // Not counted, and must not be until something proves it: a build run's lane
 // agent (the loop's judgement of its agents is its own, and answers unknown

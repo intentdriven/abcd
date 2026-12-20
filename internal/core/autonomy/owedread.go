@@ -86,11 +86,16 @@ type ReadOptions struct {
 	ProcTable func(ctx context.Context) (machineload.Snapshot, error)
 	// PreflightSlots reads how many whole preflight runs this account's load
 	// gate admits at once, for an owed branch waiting on a full gate
-	// (livework.go); nil means the count the gate admits by
-	// (implement.GatePreflightSlots: the person's load.preflights, the
-	// environment first, then the machine's config.json, else one, lowered to
-	// the run's own limit when that is lower). It is read only when a counted
-	// whole run is live and an item's owed step is its preflight.
+	// (livework.go); nil means the person's own count
+	// (implement.PersonPreflightSlots: load.preflights, the environment
+	// first, then the machine's config.json, else one). It does not read the
+	// run's lowered ceiling (run/limits.json): any agent of the account can
+	// lower that with implement load limit, and then any single run would
+	// fill the gate. The trade-off: under a lowered ceiling the two-wake
+	// refusal returns, which errs toward the session working. A person's
+	// count higher than the gate's own only marks fewer branches.
+	// It is read only when a counted whole run is live and an item's owed
+	// step is its preflight.
 	PreflightSlots func(home string) (int, error)
 	// LiveSessions reads the sessions running on the machine, each with the
 	// checkout it started in; nil means occupancy.Live under Home with the

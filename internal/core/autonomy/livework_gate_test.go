@@ -2,12 +2,14 @@ package autonomy
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -175,5 +177,64 @@ func TestFullGateNamesTheFirstRunAndCountsTheRest(t *testing.T) {
 	}
 	if !strings.Contains(live.What, "a"+long) || !strings.Contains(live.What, "and 3 more") || strings.Contains(live.What, "b"+long) {
 		t.Errorf("Live.What = %q, want the first branch and %q", live.What, "and 3 more")
+	}
+}
+
+// TestFullGateCutsAnOverlongBranchName: a running branch named past the 120
+// characters runName allows is cut, and the mark stays under the 256 cap.
+func TestFullGateCutsAnOverlongBranchName(t *testing.T) {
+	f := gateFx(t)
+	name := strings.Repeat("y", 200)
+	dir := t.TempDir()
+	runs := []liveRun{{pid: 100, dir: dir, since: time.Now()}}
+	wts := []gitutil.Worktree{{Path: dir, Branch: "refs/heads/" + name}}
+	r := &owedReader{
+		ctx: context.Background(), root: f.root, receiptsMinted: true,
+		slotsRead: func(string) (int, error) { return 1, nil },
+		items:     []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
+	}
+	r.waitOnFullGate([]int{0}, runs, wts)
+	live := r.items[0].Live
+	if live == nil {
+		t.Fatalf("a full gate did not mark the branch")
+	}
+	if len(live.What) >= 256 {
+		t.Errorf("Live.What is %d characters, want under 256", len(live.What))
+	}
+	if strings.Contains(live.What, name) || !strings.Contains(live.What, strings.Repeat("y", 100)) {
+		t.Errorf("Live.What = %q, want the branch name cut", live.What)
+	}
+}
+
+// TestDefaultSlotsReadIgnoresTheRunsLoweredCeiling: with no PreflightSlots
+// set, the reading is the person's own load.preflights. A run/limits.json an
+// agent wrote with implement load limit, lowering it to one, must not make a
+// single counted run fill a gate the person set to two.
+func TestDefaultSlotsReadIgnoresTheRunsLoweredCeiling(t *testing.T) {
+	f := gateFx(t)
+	t.Setenv("ABCD_LOAD_PREFLIGHTS", "2")
+	dir := abcdhome.Path(f.home, "run")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string]any{"schema_version": 1, "limits": map[string]any{
+		"load.preflights": map[string]any{"value": "1", "set_at": time.Now()},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/limits.json", raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rdir := t.TempDir()
+	runs := []liveRun{{pid: 100, dir: rdir, since: time.Now()}}
+	wts := []gitutil.Worktree{{Path: rdir, Branch: "refs/heads/running"}}
+	r := &owedReader{
+		ctx: context.Background(), root: f.root, home: f.home, receiptsMinted: true,
+		items: []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
+	}
+	r.waitOnFullGate([]int{0}, runs, wts)
+	if r.items[0].Live != nil {
+		t.Fatalf("one run marked a branch waiting under the person's allowance of two: %+v", r.items[0].Live)
 	}
 }
