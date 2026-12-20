@@ -45,7 +45,7 @@ production_mode: hand-written
 - **Given** `--fix-rounds` of 0, 1 or 2 with no base set anywhere, **when** a lane runs, **then** it takes that many rounds, all at base effort, and is not refused, as it is not today. *(Proposed.)*
 - **Given** a config above five rounds in total, a machine effort step above two, or `--fix-rounds` above five, **when** a lane starts, **then** it is refused naming the key or flag, the value and the bound. *(Proposed.)*
 - **Given** rounds one to three, **when** a fix round is briefed, **then** every finding is in the brief whatever its severity, so a small, cheap fix is attempted while the lane is open. *(Proposed from the person's ruling of 18 December.)*
-- **Given** a lane after its last round, **when** a security, major or critical finding still stands, **then** the lane is handed back to the person as today; **when** none does, **then** the lane lands and every finding left is filed. *(Proposed.)*
+- **Given** a lane after its last round, **when** a security, major or critical finding still stands, **then** the lane is handed back as today, to the technical facilitator, who decides it on auto and passes it to the person only for an act reserved to them; **when** none does, **then** the lane lands and every finding left is filed. *(Proposed.)*
 - **Given** a round run at raised effort, **when** the run records it, **then** the round's receipt names the effort asked and, where the route reports it, the effort served. *(Proposed.)*
 
 ## Open Questions
