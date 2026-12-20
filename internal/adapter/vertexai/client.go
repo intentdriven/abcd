@@ -383,6 +383,26 @@ var (
 	projectParam = regexp.MustCompile(`(?i)([?&]project=)[^&\s"']+`)
 	projectID    = regexp.MustCompile(`(?i)(project_id["']?\s*[:=]\s*\\?["']?)[^\s"',;)&\\]+`)
 	basePath     = regexp.MustCompile(`/projects/([^/]+)`)
+
+	// projectLabelled is the word project, then number or id, then the value
+	// after an optional is, was or punctuation: project id is X, project (number: N).
+	projectLabelled = regexp.MustCompile(`(?i)(\bproject[\s(]*(?:number|id)\b[\s:=#"'(]*(?:(?:is|was)\s+)?)([a-z0-9][a-z0-9_.-]*)`)
+	// projectDigits is a run of five or more digits within a few words after
+	// the word project: Project not found or deleted: N.
+	projectDigits = regexp.MustCompile(`(?i)(\bproject\b[^0-9]{0,40}?)[0-9]{5,}`)
+	// projectMember is a name that holds a project, in env, query and keyed
+	// forms (GOOGLE_CLOUD_PROJECT=X, quota_project=X, userProject=X, a quoted or
+	// backslash-quoted member), and the value it is given.
+	projectMember = regexp.MustCompile(`(?i)((?:[a-z0-9_]*project[a-z0-9_]*|container_?info)\\*["']?\s*[:=]\s*\\*["']?)([^\s"',;)&\\}\]\[]+)`)
+	// projectList is the members that hold a list of projects, to its end.
+	projectList = regexp.MustCompile(`(?i)(project_?ids\\*["']?\s*:\s*\[)[^\]]*`)
+	// projectLegacyPath is the console's /project/<id>/ path.
+	projectLegacyPath = regexp.MustCompile(`(/project/)[^/\s"'<>),;\]]+`)
+	// Service-agent and service-account addresses carry a project number or id.
+	agentNumber   = regexp.MustCompile(`(?i)\bservice-[0-9]+@`)
+	computeNumber = regexp.MustCompile(`(?i)\b[0-9]+(-compute@)`)
+	iamAddress    = regexp.MustCompile(`(?i)@[a-z0-9-]+(\.iam\.gserviceaccount\.com)`)
+	appspotUser   = regexp.MustCompile(`(?i)\b[a-z0-9-]+(@appspot\.gserviceaccount\.com)`)
 )
 
 // projectPlain is the plain words that follow "project" in an ordinary
@@ -392,7 +412,11 @@ var projectPlain = map[string]bool{}
 func init() {
 	for _, w := range strings.Fields(`is was are were has have had does did not no and or in on at to for from by with of the a an
 		that which you your this must may can could would should will id number ids name names settings setting configuration
-		quota location locations api apis enabled disabled billing permission permissions access owner`) {
+		quota location locations api apis enabled disabled billing permission permissions access owner
+		s cannot cant could couldn't can't doesn't isn't wasn't won't needs need requires required exists exist
+		be been being if as but when where while it its then so also only still found deleted suspended closed
+		settings limit limits quotas role roles resource resources service services model models
+		cannot`) {
 		projectPlain[w] = true
 	}
 }
@@ -414,6 +438,27 @@ func withoutProject(text, basePathOf string) string {
 	text = projectKeyed.ReplaceAllString(text, "${1}<redacted>")
 	text = projectParam.ReplaceAllString(text, "${1}<redacted>")
 	text = projectID.ReplaceAllString(text, "${1}<redacted>")
+	text = projectLabelled.ReplaceAllStringFunc(text, func(m string) string {
+		sub := projectLabelled.FindStringSubmatch(m)
+		if projectPlain[strings.ToLower(sub[2])] {
+			return m
+		}
+		return sub[1] + "<redacted>"
+	})
+	text = projectList.ReplaceAllString(text, "${1}<redacted>")
+	text = projectMember.ReplaceAllStringFunc(text, func(m string) string {
+		sub := projectMember.FindStringSubmatch(m)
+		if projectPlain[strings.ToLower(sub[2])] {
+			return m
+		}
+		return sub[1] + "<redacted>"
+	})
+	text = projectLegacyPath.ReplaceAllString(text, "${1}<redacted>")
+	text = agentNumber.ReplaceAllString(text, "service-<redacted>@")
+	text = computeNumber.ReplaceAllString(text, "<redacted>${1}")
+	text = iamAddress.ReplaceAllString(text, "@<redacted>${1}")
+	text = appspotUser.ReplaceAllString(text, "<redacted>${1}")
+	text = projectDigits.ReplaceAllString(text, "${1}<redacted>")
 	if m := basePath.FindStringSubmatch(basePathOf); m != nil && len(m[1]) >= 3 {
 		text = strings.ReplaceAll(text, m[1], "<redacted>")
 	}
