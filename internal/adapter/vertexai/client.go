@@ -515,7 +515,7 @@ func scanProjectWords(text string) string {
 			if hostName.MatchString(low) && scoped == "" {
 				break
 			}
-			if plainSeen == 0 || labelled || colon || after || idShaped(low) {
+			if plainSeen == 0 || labelled || colon || after || scoped != "" || idShaped(low) {
 				b.WriteString(text[last:pos])
 				b.WriteString("<redacted>")
 				last = end + len(scoped)
