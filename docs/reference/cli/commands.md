@@ -7477,8 +7477,8 @@ before. With no record, or one already ended, it counts none. With --json it
 carries the count and the steps.
 
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
-empty step or one over 500 characters, and when the queue is full (it is never
-cut); either form exits 2 when the record or its lock is not safely this account's.
+empty step or one over 500 characters, and when the queue is full (no open or
+classed step is ever cut); either form exits 2 when the record or its lock is not safely this account's.
 While facilitator.mode is auto (as the default branch holds it), a step needs
 --act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
 Without one it exits 2: a technical or product question is settled with
@@ -7486,7 +7486,7 @@ Without one it exits 2: a technical or product question is settled with
 --act is optional. The class is kept with the step and shown in the listing.
 Nothing is written on any refusal. No network request beyond the mode's read.
 
-A step is never deleted, but one the session or the person has since settled stops
+An open step is never deleted, but one the session or the person has since settled stops
 being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`
 marks the open step with that handle (the listing shows each step's handle,
 which stays the same) settled, keeping what settled it, the session's working copy

@@ -246,15 +246,15 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"before. With no record, or one already ended, it counts none. With --json it\n" +
 			"carries the count and the steps.\n\n" +
 			"Queuing a step exits 2 when no away record holds (ask the person instead), on an\n" +
-			"empty step or one over 500 characters, and when the queue is full (it is never\n" +
-			"cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
+			"empty step or one over 500 characters, and when the queue is full (no open or\n" +
+			"classed step is ever cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
 			"While facilitator.mode is auto (as the default branch holds it), a step needs\n" +
 			"--act <class>, one class of act reserved to the person: " + strings.Join(autonomy.Acts, ", ") + ".\n" +
 			"Without one it exits 2: a technical or product question is settled with\n" +
 			"`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto\n" +
 			"--act is optional. The class is kept with the step and shown in the listing.\n" +
 			"Nothing is written on any refusal. No network request beyond the mode's read.\n\n" +
-			"A step is never deleted, but one the session or the person has since settled stops\n" +
+			"An open step is never deleted, but one the session or the person has since settled stops\n" +
 			"being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`\n" +
 			"marks the open step with that handle (the listing shows each step's handle,\n" +
 			"which stays the same) settled, keeping what settled it, the session's working copy\n" +

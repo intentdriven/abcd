@@ -346,7 +346,7 @@ It counts and lists the steps queued in a record not yet ended, oldest first
 in the JSON), and writes nothing: it takes no lock, and the away mode holds as
 before. With no record, or one already ended, it counts none and exits 0.
 
-A step is never deleted, but one that has been settled since stops being owed.
+An open step is never deleted, but one that has been settled since stops being owed.
 Mark it with `--settle <handle> --by <dcn-id|iss-id|short reason>`: the handle is
 the short code the bare listing shows beside each open step (and `handles` in
 `--json`); it stays the same for the step's life, so two sessions settling at once
@@ -402,7 +402,7 @@ whatever state the record is in: one past 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
 safely this account's, is replaced by a closed record, printing nothing from
 it; a lock not had in time is gone around. Each is named on its own line:
-relay those too. A queue that is full is refused (exit 2) and never cut: say
+relay those too. A queue that is full is refused (exit 2), and no open or classed step is cut: say
 so, and carry on with other work.
 
 Once the away time has passed with a step or stop unread and the record not
