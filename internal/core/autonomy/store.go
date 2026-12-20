@@ -306,10 +306,10 @@ func (s Store) RecordStop(st Stop, now time.Time) (bool, error) {
 // RecordHandBack records an item handed back (its branch and head) at now,
 // once per branch and head, only if the record re-read inside the lock still
 // holds; it reports whether it wrote.
-func (s Store) RecordHandBack(branch, head string, now time.Time) (bool, error) {
+func (s Store) RecordHandBack(branch, head, note string, now time.Time) (bool, error) {
 	wrote := false
 	_, err := s.Update(func(cur *Record) (*Record, error) {
-		if !cur.Holds(now) || !cur.AddHandBack(branch, head, now) {
+		if !cur.Holds(now) || !cur.AddHandBack(branch, head, note, now) {
 			return nil, nil
 		}
 		wrote = true

@@ -82,6 +82,11 @@ type OwedItem struct {
 	// session did not make is a peer's, to be left untouched. Nor is it part
 	// of the item's identity.
 	Unclaimed bool `json:"unclaimed,omitempty"`
+	// ReplacedConflictPR is the number of the pull request whose conflict
+	// the forge reported and this unpushed item replaced, because the local
+	// head already merged the default branch as last fetched (mergedLocally);
+	// the hand-back's line says so. Nor is it part of the item's identity.
+	ReplacedConflictPR int `json:"replaced_conflict_pr,omitempty"`
 }
 
 // LiveWork is what is running for an owed item, in plain words, and since

@@ -439,6 +439,7 @@ type owedReader struct {
 	incomplete   bool                  // the time budget ran out before everything was read
 	cut          bool                  // a git read failed once the budget had run out
 	stackBase    map[string]string     // a branch's base's tip on disk, for the hand-back
+	mergedConfl  map[string]int        // a branch's pull request whose forge-reported conflict mergedLocally dropped
 
 	// mergeHold judges the release hold (ReadOptions.MergeHold), and
 	// armings are the items it may leave out, by key (addArming).
@@ -1071,6 +1072,18 @@ func (r *owedReader) ownNames() []string {
 	return names
 }
 
+// shortObject is an object name as the person compares it: its first twelve
+// characters, or "an unknown commit" when it is not known.
+func shortObject(sha string) string {
+	if sha == "" {
+		return "an unknown commit"
+	}
+	if len(sha) > 12 {
+		sha = sha[:12]
+	}
+	return sha
+}
+
 // fetchedAt names when the default branch was last fetched.
 func (r *owedReader) fetchedAt() string {
 	if r.def != "" {
@@ -1368,6 +1381,7 @@ func (r *owedReader) add(i OwedItem) { r.items = append(r.items, i) }
 // stacked branches by the clearing rule, and unpushed commits.
 func (r *owedReader) branchItems() {
 	r.stackBase = map[string]string{}
+	r.mergedConfl = map[string]int{}
 	names := r.ownNames()
 	for i, name := range names {
 		if r.expired() {
@@ -1392,7 +1406,8 @@ func (r *owedReader) branchItems() {
 		}
 		if b != nil && r.unpushed(b) {
 			r.add(OwedItem{Kind: OwedUnpushed, Capped: true, Branch: name, Head: head,
-				Reason: fmt.Sprintf("branch %s has commits not pushed", name)})
+				ReplacedConflictPR: r.mergedConfl[name],
+				Reason:             fmt.Sprintf("branch %s has commits not pushed", name)})
 		}
 	}
 }
@@ -1444,6 +1459,14 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 			}
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head, Reason: reason})
 		case "DIRTY":
+			if r.mergedLocally(b, p) {
+				// Only the push is left; branchItems owes it as the unpushed
+				// item, which a running preflight or a full gate excuses.
+				// The item says it replaced the forge's conflict, for a
+				// hand-back to name.
+				r.mergedConfl[name] = p.Number
+				return
+			}
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head,
 				Reason: fmt.Sprintf("pull request #%d (%s) conflicts with its base: merge it in and resolve the conflicts", p.Number, name)})
 		case "UNKNOWN", "":
@@ -1458,6 +1481,23 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 			Reason: fmt.Sprintf("%s is behind %s as last fetched (fetched %s), compared on disk because the pull requests were not read: merge it in",
 				name, gitutil.ShortRef(r.def), r.fetchedAt())})
 	}
+}
+
+// mergedLocally reports whether a pull request the forge reports as
+// conflicting (DIRTY) has already been merged on the local branch, so that
+// only the push is left: the local head strictly descends from the pull
+// request's head and holds, as an ancestor, the default branch's tip as last
+// fetched (r.defTip, the tip the hand-back reads too), and it is unpushed,
+// which branchItems then owes as the unpushed item. It tests ancestry only:
+// the preflight and the forge judge whether the merge is clean. After the
+// push the forge judges again, so a base that moved since the last fetch
+// brings the conflict item back once the local head equals the pull request's
+// head.
+func (r *owedReader) mergedLocally(b *localBranch, p pullRequest) bool {
+	if b == nil || r.defTip == "" || !gitutil.IsFullSHA(p.HeadRefOid) || b.head == p.HeadRefOid {
+		return false
+	}
+	return r.ancestor(p.HeadRefOid, b.head) && r.ancestor(r.defTip, b.head) && r.unpushed(b)
 }
 
 // queueStanding is what a merge queue makes of a behind pull request.
@@ -2058,6 +2098,12 @@ func (r *owedReader) handBack() {
 		if baseTip == "" || !r.ancestor(baseTip, it.Head) || !r.hasReceipt(it.Head) {
 			kept = append(kept, it)
 			continue
+		}
+		if it.ReplacedConflictPR != 0 {
+			// The merge was judged against the default branch as last
+			// fetched, which may be stale: the hand-back says so.
+			it.Reason = fmt.Sprintf("branch %s has commits not pushed; the forge reported pull request #%d conflicting with its base, and the merge is checked only against %s at %s as last fetched, which may differ from the base the forge judged (that ref last moved %s)",
+				termsafe.CleanProseLine(it.Branch, 128), it.ReplacedConflictPR, gitutil.ShortRef(r.def), shortObject(r.defTip), r.fetchedAt())
 		}
 		r.handed = append(r.handed, it)
 	}

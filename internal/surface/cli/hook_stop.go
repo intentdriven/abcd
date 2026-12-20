@@ -361,7 +361,7 @@ nothing.`,
 				}
 			}
 			for _, h := range v.HandBacks {
-				if _, err := st.RecordHandBack(h.Branch, h.Head, now); err != nil {
+				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
 					return allow("the hand-back of %s was not recorded (%s)", termsafe.CleanProseLine(h.Branch, 128), stopStoreWords(err))
 				}
 			}
@@ -610,4 +610,13 @@ written. Every outcome exits 0.`,
 			return nil
 		},
 	}
+}
+
+// handBackNote is what a hand-back says beyond its branch and head: for an
+// item that replaced the forge's conflict, its reason.
+func handBackNote(h autonomy.OwedItem) string {
+	if h.ReplacedConflictPR == 0 {
+		return ""
+	}
+	return h.Reason
 }

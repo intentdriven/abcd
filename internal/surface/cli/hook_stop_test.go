@@ -279,6 +279,30 @@ func TestHookStopRecordsHandBack(t *testing.T) {
 	}
 }
 
+// TestHookStopRecordsConflictHandBackNote: a hand-back that replaced the
+// forge's conflict reaches the person's `abcd mode back` lines with its
+// reason; an ordinary one prints only its line.
+func TestHookStopRecordsConflictHandBackNote(t *testing.T) {
+	root := awayCheckout(t)
+	pinStopClock(t, stopTestNow, time.UTC)
+	setAwayAt(t, root, stopTestNow, true)
+	plain := autonomy.OwedItem{Kind: autonomy.OwedUnpushed, Capped: true, Branch: "feat/plain", Head: strings.Repeat("c", 40), Reason: "branch feat/plain has commits not pushed"}
+	conf := autonomy.OwedItem{Kind: autonomy.OwedUnpushed, Capped: true, Branch: "feat/m\u202e", Head: strings.Repeat("d", 40), ReplacedConflictPR: 7,
+		Reason: "branch feat/m has commits not pushed; the forge reported pull request #7 conflicting"}
+	owed := autonomy.Owed{HandedBack: []autonomy.OwedItem{plain, conf}}
+	fakeOwed(t, &owed)
+	if out, so, _ := runStop(t, stopHookPayload(t, "hb-2", root, false, "Done.", "*/30 * * * *")); out.Decision != "" {
+		t.Fatalf("a handed-back item kept the stop blocked: %s", so)
+	}
+	lines := readAway(t, root).Lines()
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "handed back: feat/plain at ") || !strings.Contains(lines[2], "pull request #7 conflicting") {
+		t.Fatalf("lines = %q, want the plain hand-back alone and the conflict one with its note", lines)
+	}
+	if strings.Contains(strings.Join(lines, "\n"), "\u202e") {
+		t.Errorf("lines carry a bidi override: %q", lines)
+	}
+}
+
 // TestHookStopWakeAcrossDaylightSaving: the hook reads a session's task
 // schedules in the zone it is given, at the minute it is given, across both
 // daylight-saving changes (Europe/Berlin; nothing owed, so the wake must fire,

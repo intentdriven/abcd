@@ -164,7 +164,7 @@ func TestPromptRouterAwaySystemMessage(t *testing.T) {
 			t.Fatalf("mode queue: %v\n%s", err, stderr)
 		}
 	}
-	if _, err := awayStore(t, root).RecordHandBack("feat/x", strings.Repeat("a", 40), time.Now()); err != nil {
+	if _, err := awayStore(t, root).RecordHandBack("feat/x", strings.Repeat("a", 40), "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, prompt := range []string{"one", "two"} {

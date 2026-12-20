@@ -29,6 +29,9 @@ const MaxStepLen = 500
 // echoCap bounds how much of an untrusted value a message quotes back.
 const echoCap = 64
 
+// noteCap bounds a hand-back's note, in bytes, as stored and as printed.
+const noteCap = 500
+
 var (
 	// ErrUntilUnreadable is an --until that is neither a clock time nor a
 	// timestamp.
@@ -90,6 +93,9 @@ type HandBack struct {
 	Branch string    `json:"branch"`
 	Head   string    `json:"head"`
 	At     time.Time `json:"at"`
+	// Note says more of the hand-back, bounded and cleaned; set only for an
+	// item that replaced the forge's conflict.
+	Note string `json:"note,omitempty"`
 }
 
 // StopKind is why a recorded stop happened.
@@ -296,13 +302,13 @@ func sameStop(a, b Stop) bool {
 
 // AddHandBack records an item handed back, once per branch and head; it
 // reports whether this call added it.
-func (r *Record) AddHandBack(branch, head string, now time.Time) bool {
+func (r *Record) AddHandBack(branch, head, note string, now time.Time) bool {
 	for _, h := range r.HandedBack {
 		if h.Branch == branch && h.Head == head {
 			return false
 		}
 	}
-	r.HandedBack = append(r.HandedBack, HandBack{Branch: branch, Head: head, At: now.Truncate(time.Second)})
+	r.HandedBack = append(r.HandedBack, HandBack{Branch: branch, Head: head, At: now.Truncate(time.Second), Note: termsafe.CleanProseLine(note, noteCap)})
 	for len(r.HandedBack) > 1 && jsonLen(r.HandedBack) > handBackBudget {
 		r.HandedBack = r.HandedBack[1:]
 		r.DroppedHandBacks++
@@ -338,6 +344,9 @@ func (r *Record) Lines() []string {
 	}
 	for _, h := range r.HandedBack {
 		lines = append(lines, fmt.Sprintf("handed back: %s at %s", clean(h.Branch), shortHead(h.Head)))
+		if h.Note != "" {
+			lines = append(lines, "  "+termsafe.CleanProseLine(h.Note, noteCap))
+		}
 	}
 	for _, s := range r.Stops {
 		lines = append(lines, stopLine(s))
