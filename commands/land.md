@@ -531,11 +531,14 @@ the cap. Exit 1 is a review that could not be had whole or used: a touched file 
 text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
 model would judge less than the change. A touched path (deleted ones too) is refused for a different
 reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
-`.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.envrc`, `*.pem`,
-`*.key`, `*.ppk`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (never
-a `*.pub`), `.netrc`, `_netrc`, `.npmrc`, `.pgpass`, `.pypirc`, `.dockercfg`, `.htpasswd`, `.git-credentials`,
-`kubeconfig`, `credentials`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
-`client_secret*.json`, `application_default_credentials.json` or `service-account*.json`, and the scanner catches
+`.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.env-*`, `.env_*`, `.envrc`, `*.pem`,
+`*.key`, `*.ppk`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (a
+`*.pub` is sent only as `id_*`, `*.key.pub` or `*.pem.pub`), `ssh_host_*_key`, `*_key`, `.netrc`, `_netrc`, `.npmrc`, `.pgpass`, `.pypirc`, `.dockercfg`, `.htpasswd`, `.git-credentials`,
+`.vault-token`, `.yarnrc.yml`, `kubeconfig*`, `credentials`, `credentials.*`, `accessKeys.csv`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
+`client_secret*.json`, `application_default_credentials.json`, `service-account*.json`, `service_account*.json` or
+`serviceaccount*.json` (any case, so `serviceAccountKey*.json` too; a name ending in `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`,
+`.cjs`, `.py`, `.rb`, `.rs`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`, `.cpp`, `.cs`, `.php`, `.sh` or `.md` is not refused by
+`*.env.*`, `id_*`, `*_key`, `kubeconfig*` or `credentials.*`), and the scanner catches
 only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. A test
 key has one way past, and no folder name is it: a path the
 repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under

@@ -6443,10 +6443,12 @@ Refused, exit 2, before anything is sent: on the default branch, a detached HEAD
 with uncommitted changes, a branch with no commits beyond the default, an unknown or
 repository-declared provider, a model the block does not list, a key not stored, an --out
 that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
-(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, *.env, .envrc, *.env.*, *.pem, *.key,
-*.ppk, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (never *.pub), *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
-.pypirc, .dockercfg, .htpasswd, .git-credentials, kubeconfig, credentials, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
-credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json; deleted ones too; no folder
+(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
+*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
+.pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
+credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
+(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php .sh or .md is not
+refused by *.env.*, id_*, *_key, kubeconfig* or credentials.*); deleted ones too; no folder
 name clears one, only a path the base commit's
 .abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not
 a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
