@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/livework.go"
 remedy: "Count holders as the gate does: above one slot read the process arguments once a check and count each busy unit once, with a unit at its race gate dropped."
-resolution: "waitOnFullGate now reads the processes' arguments once per check above one slot, takes machineload's busy units after TakingSlots, and counts each unit once by the run beneath it; unreadable arguments are a note and mark nothing."
+resolution: "waitOnFullGate now reads the processes' arguments once per check above one slot and counts the person's own runs as the load gate does: a run beneath a unit parked at its race gate holds no slot, the runs beneath one running unit count once, and every other counted run, a queued one included, counts. A counted run queued at its first gate also shuts the gate whatever the slots, as the gate itself does for a later starter, while another account's queued waiter excuses nothing; unreadable arguments are a note and mark nothing."
 impact: fix
 ---
 
