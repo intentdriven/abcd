@@ -197,7 +197,15 @@
 // fails, is late or cannot be read whole is a note, and the pull request is
 // owed its merge as before, unless the check's own deadline ended it: then
 // it owes nothing on that account and the reading is marked cut short. A
-// conflict (DIRTY), failing checks and a stacked base are owed as they were.
+// conflict (DIRTY), failing checks and a stacked base are owed as they were,
+// except that a conflict the local branch has already merged is owed as the
+// push of that head (the unpushed item, excused as any is while its
+// preflight runs or the load gate is full): the local head strictly descends
+// from the pull request's head, holds the default branch's tip as last
+// fetched, and is not pushed. Only ancestry is tested; the preflight and the
+// forge judge whether the merge is clean, and after the push the forge
+// judges again, so a base that moved since the fetch brings the conflict item
+// back once the local head equals the pull request's head.
 //
 // One nobody armed is owed nothing, and a note names it as waiting on its
 // base, when its branch carries commits of another armed or queued pull
