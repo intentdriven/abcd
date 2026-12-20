@@ -57,8 +57,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,\n" +
 			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +
 			"credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json\n" +
-			"(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php .sh or .md is not\n" +
-			"refused by *.env.*, id_*, *_key, kubeconfig* or credentials.*); deleted ones too; no folder\n" +
+			"(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not\n" +
+			"refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder\n" +
 			"name clears one, only a path the base commit's\n" +
 			".abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not\n" +
 			"a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.\n" +

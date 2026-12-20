@@ -537,8 +537,10 @@ reason: its base name is that of a file that holds a secret, namely `.env`, `.en
 `.vault-token`, `.yarnrc.yml`, `kubeconfig*`, `credentials`, `credentials.*`, `accessKeys.csv`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
 `client_secret*.json`, `application_default_credentials.json`, `service-account*.json`, `service_account*.json` or
 `serviceaccount*.json` (any case, so `serviceAccountKey*.json` too; a name ending in `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`,
-`.cjs`, `.py`, `.rb`, `.rs`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`, `.cpp`, `.cs`, `.php`, `.sh` or `.md` is not refused by
-`*.env.*`, `id_*`, `*_key`, `kubeconfig*` or `credentials.*`), and the scanner catches
+`.cjs`, `.py`, `.rb`, `.rs`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`, `.cpp`, `.cs`, `.php` or `.md` is not refused by
+`id_*`, `*_key` or `kubeconfig*`; only a name ending in `.go`, `.ts`, `.tsx`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`,
+`.cpp`, `.cs`, `.rs` or `.md` is not refused by `*.env.*` or `credentials.*`, so `credentials.py`, `credentials.sh` and
+`prod.env.sh` are refused while `credentials.go` is sent), and the scanner catches
 only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. A test
 key has one way past, and no folder name is it: a path the
 repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
