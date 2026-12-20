@@ -28,18 +28,52 @@ func TestMoreSecretHolderNamesAreRefused(t *testing.T) {
 	}
 }
 
-// A test key under a test-fixture folder passes by that folder's convention,
-// for the two key spellings only; no other holder passes by it.
-func TestAFixtureFolderPassesATestKeyOnly(t *testing.T) {
-	for _, p := range []string{"testdata/server.pem", "internal/tls/testdata/certs/server.key", "spec/fixtures/ca.pem", "web/__fixtures__/dev.key"} {
-		if secretName(p, nil) {
-			t.Errorf("%s is a fixture and should pass", p)
+// No folder name clears a secret-named file: only the base's declared list does.
+func TestNoFolderClearsASecretNamedFile(t *testing.T) {
+	for _, p := range []string{
+		"testdata/server.pem", "internal/tls/testdata/certs/server.key", "spec/fixtures/ca.pem", "web/__fixtures__/dev.key",
+		"testdata/.env", "testdata/id_rsa", "fixtures/prod.tfstate", "testdata/store.p12", "certs/server.pem", "mytestdata/server.key",
+	} {
+		if !secretName(p, nil) {
+			t.Errorf("%s passes though only a declared path clears a secret name", p)
 		}
 	}
-	for _, p := range []string{"testdata/.env", "testdata/id_rsa", "fixtures/prod.tfstate", "testdata/store.p12", "certs/server.pem", "testdata-old/server.pem", "mytestdata/server.key"} {
+}
+
+// Every further file named for what it holds is refused, and the public half
+// of a key pair and the templates are not.
+func TestFurtherSecretHolderNamesAreRefused(t *testing.T) {
+	for _, p := range []string{
+		"credentials", "home/.aws/credentials", "application_default_credentials.json", "gcloud/Application_Default_Credentials.json",
+		"client_secret.json", "client_secret_123.apps.json", ".git-credentials", "home/.pypirc", ".dockercfg", "web/.htpasswd",
+		"kubeconfig", ".kube/kubeconfig", "putty/key.ppk", "prod.env.local", "app.env.production", "id_rsa.bak", "id_rsa_work",
+		"id_ed25519.old", "id_ed25519_x", "id_ecdsa.bak", "id_ecdsa_work", "id_dsa.bak", "ssh/ID_RSA_WORK",
+	} {
 		if !secretName(p, nil) {
-			t.Errorf("%s passes though no fixture convention covers it", p)
+			t.Errorf("%s is named like a secret holder but passes", p)
 		}
+	}
+	for _, p := range []string{"id_rsa.pub", "id_ed25519.pub", "id_ecdsa.pub", "id_rsa_work.pub", "credentials.go", "app.env.example", "app.env.sample", "kubeconfig.go", "client_secrets.go"} {
+		if secretName(p, nil) {
+			t.Errorf("%s is refused as a secret holder", p)
+		}
+	}
+}
+
+// A backslash is a character of the name, in the declared test and in the base
+// name alike: it is not a separator in either.
+func TestABackslashIsLiteralInDeclaredPathsAndNames(t *testing.T) {
+	if !secretName(`tools\certs\dev.pem`, []string{"tools/certs/dev.pem"}) {
+		t.Error("a backslash path cleared a slash-declared path")
+	}
+	if !secretName(`samples\keys\a.key`, []string{"samples/keys/"}) {
+		t.Error("a backslash path cleared a declared folder")
+	}
+	if secretName(`dir\id_rsa`, nil) {
+		t.Error("a backslash was read as a separator in the base name")
+	}
+	if !secretName(`dir\x.pem`, nil) {
+		t.Error("a pem with a backslash in its name passes")
 	}
 }
 
@@ -103,16 +137,19 @@ func fixtureRepo(t *testing.T, config string, files map[string]string, configAtH
 }
 
 // The review of a change touching a fixture key goes through where the
-// repository declared it, or where a fixture folder holds it, and is refused
-// for the same key anywhere else.
-func TestAssembleSendsADeclaredOrFolderFixtureAndRefusesTheRest(t *testing.T) {
+// repository declared it, and is refused for the same key anywhere else, under
+// a fixture folder included.
+func TestAssembleSendsADeclaredFixtureAndRefusesTheRest(t *testing.T) {
 	declared := `{"land_review":{"fixture_paths":["tools/certs/dev.pem"]}}`
 	root, base, head := fixtureRepo(t, declared, map[string]string{
-		"tools/certs/dev.pem":     "test key words\n",
-		"pkg/testdata/server.key": "test key words\n",
+		"tools/certs/dev.pem": "test key words\n",
 	}, false)
 	if _, err := assemble(root, base, head, "tok"); err != nil {
-		t.Errorf("declared and folder fixtures refused: %v", err)
+		t.Errorf("a declared fixture refused: %v", err)
+	}
+	root, base, head = fixtureRepo(t, declared, map[string]string{"pkg/testdata/server.key": "words\n"}, false)
+	if _, err := assemble(root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "server.key") {
+		t.Errorf("a key under a fixture folder was not refused: %v", err)
 	}
 	root, base, head = fixtureRepo(t, declared, map[string]string{"tools/certs/prod.pem": "words\n"}, false)
 	if _, err := assemble(root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "prod.pem") {
