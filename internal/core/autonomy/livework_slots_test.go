@@ -3,9 +3,12 @@ package autonomy
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/machineload"
 )
 
 // livework_slots_test.go: above one slot, the full gate is counted as the load
@@ -186,8 +189,8 @@ func TestLiveGateArgumentReadUnderEndedCtx(t *testing.T) {
 	if it, reads := run(t, true); it.Live != nil || reads != 0 {
 		t.Errorf("ctx ended before the argument read: live %+v, %d reads; want nothing marked and no read", it.Live, reads)
 	}
-	if it, _ := run(t, false); it.Live != nil {
-		t.Errorf("ctx ended during the argument read: live %+v; want the answer abandoned", it.Live)
+	if it, reads := run(t, false); it.Live != nil || reads != 1 {
+		t.Errorf("ctx ended during the argument read: live %+v, %d reads; want the answer abandoned after one read", it.Live, reads)
 	}
 }
 
@@ -201,5 +204,71 @@ func TestLiveGateCountsARunQueuedAtItsFirstGate(t *testing.T) {
 	delete(tb.args, stagesPID(2))
 	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live == nil {
 		t.Fatal("one running and one queued run did not fill two slots")
+	}
+}
+
+// queueRun makes run i a waiter queued at its first gate: no child process.
+func queueRun(tb *table, i int) {
+	delete(tb.procs, stagesPID(i))
+	delete(tb.ppid, stagesPID(i))
+	delete(tb.args, stagesPID(i))
+}
+
+// parkRun parks run i at its race gate with a race waiter beneath its stages.
+func parkRun(tb *table, i, pid int) {
+	tb.procs[pid] = tableProc{me(), "abcd", time.Now().Add(-30 * time.Minute)}
+	tb.ppid[pid] = stagesPID(i)
+	tb.args[pid] = []string{"implement", "load", "--race-gate", "--", "go", "test"}
+}
+
+// TestLiveGateQueuedRunShutsTheGateBesideAParkedOne: a queued counted run shuts
+// the gate for a later starter whatever the slot count (machineload
+// Ahead.Shut), so a run parked at its race gate, which holds no slot, does not
+// excuse it: one running, one parked, one queued fill three slots, and one
+// parked beside one queued fill two.
+func TestLiveGateQueuedRunShutsTheGateBesideAParkedOne(t *testing.T) {
+	f, tb := slotsFx(t, 2, false)
+	parkRun(tb, 1, 9500)
+	queueRun(tb, 2)
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live == nil {
+		t.Fatal("one parked and one queued run did not fill two slots")
+	}
+	f, tb = slotsFx(t, 3, false)
+	parkRun(tb, 1, 9500)
+	queueRun(tb, 3)
+	if it := otherItem(t, f.readGate(tb, 3, nil)); it.Live == nil {
+		t.Fatal("one running, one parked and one queued run did not fill three slots")
+	}
+}
+
+// TestLiveGateQueuedRunShutsTheGateBelowTheSlots: fewer counted runs than
+// slots, one of them queued at its first gate: the gate is shut for a later
+// starter, so it is full.
+func TestLiveGateQueuedRunShutsTheGateBelowTheSlots(t *testing.T) {
+	f, tb := slotsFx(t, 1, false)
+	queueRun(tb, 1)
+	if it := otherItem(t, f.readGate(tb, 3, nil)); it.Live == nil {
+		t.Fatal("a queued run below the slots did not shut the gate")
+	}
+}
+
+// TestLiveGateAnotherAccountsQueuedWaiterExcusesNothing: a waiter of another
+// account queued at the gate shuts it for a starter, but it is no run of this
+// person's, so with their runs below the slots nothing is marked.
+func TestLiveGateAnotherAccountsQueuedWaiterExcusesNothing(t *testing.T) {
+	f, tb := slotsFx(t, 1, false)
+	tb.procs[9600] = tableProc{me() + 1, "abcd", time.Now().Add(-10 * time.Minute)}
+	tb.ppid[9600] = 1
+	tb.args[9600] = []string{"implement", "load", "--wait", "--", "make", "--no-print-directory", "preflight-stages"}
+	snap, err := tb.read(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, _ := tb.readArgs(machineload.GateCandidates(snap, machineload.Self{}))
+	if q := machineload.QueueAhead(snap, machineload.Self{}, args).Queued; !slices.Contains(q, 9600) {
+		t.Fatalf("the other account's waiter is not queued (%v), so the case proves nothing", q)
+	}
+	if it := otherItem(t, f.readGate(tb, 3, nil)); it.Live != nil {
+		t.Fatalf("another account's queued waiter marked an item waiting: %+v", it.Live)
 	}
 }

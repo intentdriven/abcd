@@ -178,21 +178,23 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 		r.note("how many whole test runs the load gate admits at once was not read (%s), so no owed branch is counted as waiting on a full gate", why)
 		return
 	}
-	if len(runs) < slots {
-		return
-	}
 	if slots > 1 {
 		// The gate does not count a unit parked at its race gate, and counts
-		// a unit once however many markers sit beneath it.
-		held, ok := r.gateHolders(runs, slots)
+		// a unit once however many markers sit beneath it; and it is shut to
+		// a later starter by any waiter queued ahead, whatever the slots, so a
+		// counted run of this account's queued at its first gate fills it even
+		// below the slots. The arguments are read once a check, only here.
+		held, queued, ok := r.gateHolders(runs, slots)
 		if !ok {
 			r.note("the processes' arguments were not read, so no owed branch is counted as waiting on a full gate")
 			return
 		}
-		if len(held) < slots {
+		if len(held) < slots && !queued {
 			return
 		}
 		runs = held
+	} else if len(runs) < slots {
+		return
 	}
 	since := runs[0].since
 	for _, run := range runs {
@@ -215,33 +217,39 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 // slots above one: a run beneath a unit parked at its race gate holds none
 // (machineload.Ahead.AtRaceGate), the runs beneath one unit running past the
 // gate (Busy) are one, by the earliest started, and every other counted run, a
-// queued one included, is its own, as at one slot: a queued run shuts the gate.
-// ok is false when the table or the processes' arguments could not be read,
-// under the check's ctx.
-func (r *owedReader) gateHolders(runs []liveRun, slots int) ([]liveRun, bool) {
+// queued one included, is its own, as at one slot. queued reports that a
+// counted run (not one beneath a unit at its race gate) sits beneath a waiter
+// queued ahead at the first gate, which shuts the gate to a later starter
+// whatever the slots are (machineload.Ahead.Shut); only this account's counted
+// runs say so, never another account's queued waiter. ok is false when the
+// table or the processes' arguments could not be read, under the check's ctx.
+func (r *owedReader) gateHolders(runs []liveRun, slots int) (held []liveRun, queued, ok bool) {
 	snap, _, err := r.readProcs()
 	if err != nil {
-		return nil, false
+		return nil, false, false
 	}
 	args, ok := r.gateArgs(snap)
 	if !ok {
-		return nil, false
+		return nil, false, false
 	}
-	return holdersOf(runs, snap, args, slots), true
+	held, queued = holdersOf(runs, snap, args, slots)
+	return held, queued, true
 }
 
 // holdersOf is gateHolders over what was read.
-func holdersOf(runs []liveRun, snap machineload.Snapshot, args map[int][]string, slots int) []liveRun {
+func holdersOf(runs []liveRun, snap machineload.Snapshot, args map[int][]string, slots int) (out []liveRun, queued bool) {
 	ahead := machineload.QueueAhead(snap, machineload.Self{}, args)
 	busy := ahead.TakingSlots(slots).Busy
 	under := func(run liveRun, unit int) bool {
 		return run.pid == unit || machineload.Descends(snap.Procs, run.pid, unit)
 	}
 	byUnit := map[int]liveRun{}
-	var out []liveRun
 	for _, run := range runs {
 		if slices.ContainsFunc(ahead.AtRaceGate, func(unit int) bool { return under(run, unit) }) {
 			continue // idle at its race gate: the gate counts it no slot
+		}
+		if slices.ContainsFunc(ahead.Queued, func(unit int) bool { return under(run, unit) }) {
+			queued = true
 		}
 		// A unit running past its first gate counts once however many markers
 		// sit beneath it; any other counted run, a queued one included, is its
@@ -264,7 +272,7 @@ func holdersOf(runs []liveRun, snap machineload.Snapshot, args map[int][]string,
 		}
 		return out[i].pid < out[j].pid
 	})
-	return out
+	return out, queued
 }
 
 // gateArgs is the arguments of the processes the gate's queue reads, read once
