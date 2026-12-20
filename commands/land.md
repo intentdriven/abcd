@@ -531,13 +531,15 @@ the cap. Exit 1 is a review that could not be had whole or used: a touched file 
 text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
 model would judge less than the change. A touched path (deleted ones too) is refused for a different
 reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
-`.env.sample`, `.env.template` and `.env.dist`), `*.env`, `.envrc`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`,
-`*.keystore`, `id_rsa`, `id_ed25519`, `id_ecdsa`, `id_dsa`, `.netrc`, `.npmrc`, `.pgpass`, `*.tfvars`, `*.tfstate`,
-`credentials*.json` or `service-account*.json`, and the scanner catches only vendor-shaped tokens while
-the diff would send the file's whole text to the provider. Nothing is sent. A test key has two ways past: a `*.pem`
-or `*.key` under a folder named `testdata`, `fixtures` or `__fixtures__` is sent, and so is a path the
+`.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.envrc`, `*.pem`,
+`*.key`, `*.ppk`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (never
+a `*.pub`), `.netrc`, `_netrc`, `.npmrc`, `.pgpass`, `.pypirc`, `.dockercfg`, `.htpasswd`, `.git-credentials`,
+`kubeconfig`, `credentials`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
+`client_secret*.json`, `application_default_credentials.json` or `service-account*.json`, and the scanner catches
+only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. A test
+key has one way past, and no folder name is it: a path the
 repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
-`land_review.fixture_paths` (exact paths, or a folder written with a trailing slash); a list the branch itself adds
+`land_review.fixture_paths` (exact paths, or a folder written with a trailing slash) is sent; a list the branch itself adds
 clears nothing, and no option of the verb does. Otherwise split the file out of the branch or review it by hand;
 a provider failure after the send;
 an answer that is not a usable return (kept beside the target as `<name>.unusable.md`, never counted as a return); and a return that cannot be written. The
