@@ -312,6 +312,10 @@ type Context struct {
 	// the receipt's model and the runner's: the runner's taken for a receipt
 	// that names none, or the receipt's kept over a runner's that differs.
 	modelNote *string
+	// sheetNote, when set, receives the one line for the record that a
+	// verifier's write to the lane's review sheet failed (sheet.go): the
+	// receipt is verified and the step goes on whatever the sheet says.
+	sheetNote *string
 	// widened, when set, receives the run record's lines of the loop's own
 	// widening of the lane's hold that an implementer's receipt verifier made
 	// (receiptHoldGaps), which the hand-in writes with the receipt it takes.
@@ -1909,11 +1913,11 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			return false, refusef("receipt", lane.ID, "use an abcd that carries the verifier; the lane still awaits the receipt",
 				"the %s stage's receipt verifier is not built in this abcd (piece %d of %s delivers it)", lane.Stage, def.Piece, specOf(*st))
 		}
-		modelNote, inconclusive := "", ""
+		modelNote, inconclusive, sheetNote := "", "", ""
 		var widened []Entry
 		var handed []issueHandedBack
 		c := Context{RepoRoot: repoRoot, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &await,
-			Route: route, modelNote: &modelNote, widened: &widened, handedBack: &handed}
+			Route: route, modelNote: &modelNote, sheetNote: &sheetNote, widened: &widened, handedBack: &handed}
 		if names && !stood {
 			// Only a finished return handed in names an audit inconclusive:
 			// one read where it stands may still be being written.
@@ -2023,6 +2027,9 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			// later step; the lane's own receipt stays the implementer's.
 			if n := validationNote(lane, verified); n != "" {
 				note += "; " + n
+			}
+			if sheetNote != "" {
+				note += "; " + sheetNote
 			}
 			if stood {
 				note += collectedNote(took)

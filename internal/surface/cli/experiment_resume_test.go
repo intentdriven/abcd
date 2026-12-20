@@ -77,8 +77,7 @@ func TestResumingAStoppedRunAsksForTheYAndGoesOn(t *testing.T) {
 	for name, keys := range map[string][]string{"ESC": {typeEsc}, "Ctrl-C": {typeCtrlC}, "n": {"n"}} {
 		t.Run(name, func(t *testing.T) {
 			r := w.startArgs(t, underAShell, []string{"experiment", "resume"}, 80, 40)
-			r.at = r.pty.WaitFor(t, r.at, "Resume the experiment?", experimentWait)
-			r.pty.Settled(t, 200*time.Millisecond)
+			r.asks("Resume the experiment?")
 			r.presses(keys...)
 			if name == "n" {
 				r.pty.Settled(t, 300*time.Millisecond)
@@ -92,13 +91,12 @@ func TestResumingAStoppedRunAsksForTheYAndGoesOn(t *testing.T) {
 	}
 
 	r := w.startArgs(t, underAShell, []string{"experiment", "resume"}, 80, 40)
-	r.at = r.pty.WaitFor(t, r.at, "Resume the experiment?", experimentWait)
+	r.asks("Resume the experiment?")
 	for _, want := range []string{"1 left of 2", "Cost", "Check"} {
 		if screen := strings.Join(r.screen().Rows(), "\n"); !strings.Contains(screen, want) {
 			t.Errorf("the plan does not say %q:\n%s", want, screen)
 		}
 	}
-	r.pty.Settled(t, 200*time.Millisecond)
 	r.presses("y")
 	r.exitsWith(0)
 	if out := r.pty.Output(); !strings.Contains(out, "Resumed") || !strings.Contains(out, "Finished") {

@@ -366,10 +366,13 @@ func TestStackedOnPeerBranchStaysStacked(t *testing.T) {
 	}
 }
 
-// TestSharedCopyBreachNamedWithNoClaim (iss-2610311406481214): in a copy two
-// live sessions share, a branch reached only through the shared HEAD reflog,
-// which no session's record names, stays owed, and the shared copy is still
-// named as a breach of one session per checkout, once.
+// TestSharedCopyBreachNamedWithNoClaim (iss-2610311406481214,
+// iss-2612162309243963): in the main checkout two live sessions share, a
+// branch reached only through the shared HEAD reflog, which no session's
+// record names, is not this session's: a peer's old checkouts there read the
+// same. The shared copy is still named as a breach of one session per
+// checkout, once, saying the reflog was not read as proof. The boundary: with
+// this session alone live there, the reflog stands as proof again.
 func TestSharedCopyBreachNamedWithNoClaim(t *testing.T) {
 	f := newFx(t)
 	f.git("branch", "feat/pr-123")
@@ -382,15 +385,23 @@ func TestSharedCopyBreachNamedWithNoClaim(t *testing.T) {
 	o.SessionID = sessMe
 	o.LiveSessions = f.bothLive(&reads)
 	owed := f.readWith(o)
-	if !has(owed, OwedUnpushed, "feat/pr-123") {
-		t.Fatalf("a branch no session's record names stays owed: %s", describe(owed))
+	if has(owed, OwedUnpushed, "feat/pr-123") {
+		t.Errorf("a branch only the shared main checkout's HEAD reflog names is owed to this session: %s", describe(owed))
 	}
 	notes := strings.Join(owed.Notes, "\n")
 	if n := strings.Count(notes, "one session per checkout"); n != 1 {
 		t.Errorf("the shared copy is named as a breach %d times; once:\n%s", n, notes)
 	}
+	if !strings.Contains(notes, "HEAD reflog") {
+		t.Errorf("the breach note does not say the shared HEAD reflog was not read as proof:\n%s", notes)
+	}
 	if reads != 1 {
 		t.Errorf("the live sessions were read %d times; once a check", reads)
+	}
+
+	o.LiveSessions = liveAs(&reads, occupancy.Session{ID: sessMe, Checkout: f.root})
+	if alone := f.readWith(o); !has(alone, OwedUnpushed, "feat/pr-123") {
+		t.Errorf("with this session alone in the main checkout, its HEAD reflog still proves the branch its own: %s", describe(alone))
 	}
 }
 

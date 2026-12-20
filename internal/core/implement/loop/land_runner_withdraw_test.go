@@ -208,7 +208,7 @@ func TestALateArmingAlreadyMergedIsSaidAsMerged(t *testing.T) {
 }
 
 // loopReceipt records the review receipt for the pushed head of the run's lane
-// in hand the way recordOwnReview does: through landing.RecordReview, with each
+// in hand the way recordOwnReview does: through landing.WriteReviewReceipt, with each
 // non-auditor return of the lane's last round by its name and text. A return
 // names the head it read on its first line, and recordOwnReview records only a
 // round that read the pushed head, as an auto-mode landing's records round
@@ -283,7 +283,7 @@ func loopReceipt(t *testing.T, root, runID string, other bool) string {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	at, err := landing.RecordReview(root, head, returns)
+	at, err := landing.WriteReviewReceipt(root, head, returns)
 	if err != nil {
 		t.Fatalf("the round's returns are recorded as recordOwnReview records them: %v", err)
 	}

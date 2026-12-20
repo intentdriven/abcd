@@ -32,7 +32,7 @@ production_mode: hand-written
 
 ## Scope Conditions
 
-- Commits and pull requests abcd composes or lands: build and drain lanes, their records commits and the pull requests abcd opens. A commit a person or a host session writes by hand keeps the single `Assisted-by:` trailer the attribution gate checks today.
+- Commits and pull requests abcd composes or lands: build and drain lanes, their records commits and the pull requests abcd opens, and also every branch landed through `abcd land` with a recorded review receipt, whoever wrote its commits (widened on 18 December, when the person noted that the models reviewing a host session's commits had stopped being recorded anywhere a reader of the commit or pull request sees). A commit a person writes by hand with no abcd review behind it keeps the single `Assisted-by:` trailer the attribution gate checks today.
 - The roles a lane runs: the builder, every reviewer, the judge where it ran, and any role a fix round starts.
 - A model is named as served only where its route reported it (itd-166); on the host route and wherever a route names no model, it is named as asked.
 
@@ -43,6 +43,7 @@ production_mode: hand-written
 - **Given** a role that ran below the class it was asked for, under itd-2611150636483483 or itd-2612131636505927, **when** abcd writes the commit, **then** the line names the model that ran and the class asked for, and no surface shows the asked-for class's model as the one that ran. *(Proposed; unconfirmed.)*
 - **Given** a branch of several such commits, **when** abcd opens or updates its pull request, **then** the body lists each role with the models that served it across the branch, once each, beside abcd's own label. *(Proposed; unconfirmed.)*
 - **Given** a lane whose receipts cannot name a model for a role that ran, **when** abcd would write the commit, **then** it refuses the commit naming the role and the receipt, as a lane with no model to disclose is refused today. *(Proposed; unconfirmed.)*
+- **Given** a branch a host session built and landed through `abcd land` with a recorded review receipt, **when** abcd records the receipt and opens the pull request, **then** the receipt keeps the model each reviewer ran on, and the pull request body names the building model, each reviewing model and the abcd version that recorded them. *(Proposed from the person's request of 18 December; unconfirmed.)*
 - **Given** the per-role lines, **when** the attribution gate and `abcd lint outbound` read the commit and the pull request body, **then** both accept them, and a line that names a role abcd's role record does not list is refused naming it. *(Proposed; unconfirmed.)*
 
 ## What's Out of Scope
@@ -52,7 +53,7 @@ production_mode: hand-written
 
 ## Open Questions
 
-- **The trailer's shape.** One `Assisted-by:` line per role with a role tag, or a separate trailer per role beside a single `Assisted-by:`. Either needs the attribution convention of adr-43 and `scripts/check-attribution.sh`, which accept exactly three forms today, to accept it.
+- **The trailer's shape.** One `Assisted-by:` line per role with a role tag, or a separate trailer per role beside a single `Assisted-by:`. Either needs the attribution convention of adr-43 and `scripts/check-attribution.sh`, which accept exactly three forms today, to accept it. On 18 December the person gave a direction: one line naming abcd's version, the model that built and the models that reviewed, either inside `Assisted-by:` or beside it; they named both as acceptable, so the choice between the two stays for the planning interview, weighed against the kernel's own form, which allows tools after the agent and model.
 - **Reversal flag, advisory, for the product thinker to confirm.** itd-91 offers a project the option of no AI acknowledgement at all. The 16 December ruling says the model used is recorded on every commit, which would remove that option for the commits abcd composes.
 
 ## Typed Links

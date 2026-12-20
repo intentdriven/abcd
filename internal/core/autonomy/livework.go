@@ -3,6 +3,7 @@ package autonomy
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement"
@@ -38,6 +39,24 @@ import (
 // the proof holds against other accounts and stale state, not against this
 // account's own agent. That a counted marker is a real preflight is a must
 // nothing enforces.
+//
+// One more thing counts, and only on top of that proof: an owed branch whose
+// next step is its preflight (no receipt names its head) while the counted
+// whole runs fill the allowance the load gate admits at once (the person's
+// load.preflights, one by default). The session cannot start that preflight
+// until a running one ends, so the branch is waiting on the gate.
+//
+// The counted runs come from any checkout of any repository of this account:
+// markers live under abcd's home, with no repository filter. So one such run,
+// with the default allowance of one, marks every preflight-owed branch in this
+// repository waiting. The mark names the first running branch (or, for a run
+// outside this repository's worktrees, its process id) and counts the rest.
+// That is within the proof's admitted limit above, and the mark is capped by
+// LiveWorkBound. Nothing else is waiting on the gate: not a push, a land, a
+// merge or a review, and not a branch whose own run is the one running (at
+// another head); a repository that mints no receipts is never marked. An
+// allowance that cannot be read counts nothing and is a note, and the
+// two-wake rule applies.
 //
 // Not counted, and must not be until something proves it: a build run's lane
 // agent (the loop's judgement of its agents is its own, and answers unknown
@@ -108,6 +127,95 @@ func (r *owedReader) readLiveWork() {
 			Since: run.since,
 		}
 	}
+	r.waitOnFullGate(cands, runs, wts)
+}
+
+// waitOnFullGate marks each candidate whose next step is its preflight, and
+// that no counted run stands for, as waiting on the load gate when the counted
+// runs fill the account's allowance. A candidate with a counted run in its own
+// checkout (at another head) is not waiting on the gate, and nothing else is
+// marked: only an item no receipt names, the preflight being its owed step.
+func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.Worktree) {
+	if !r.receiptsMinted {
+		// A repository that mints no receipts owes the push for unpushed
+		// commits, not a preflight (owedread.go): nothing waits on the gate.
+		return
+	}
+	var waiting []int
+	for _, i := range cands {
+		it := &r.items[i]
+		if it.Live != nil || it.Kind != OwedUnpushed || runsIn(runs, wts, it.Branch) {
+			continue
+		}
+		if r.hasReceipt(it.Head) || r.cut {
+			continue
+		}
+		waiting = append(waiting, i)
+	}
+	if len(waiting) == 0 {
+		return
+	}
+	read := r.slotsRead
+	if read == nil {
+		read = func(home string) (int, error) {
+			n, _, _, err := implement.PersonPreflightSlots(os.Getenv, home)
+			return n, err
+		}
+	}
+	slots, err := read(r.home)
+	if err != nil || slots < 1 {
+		why := "a count below one"
+		if err != nil {
+			why = termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 256)
+		}
+		r.note("how many whole test runs the load gate admits at once was not read (%s), so no owed branch is counted as waiting on a full gate", why)
+		return
+	}
+	if len(runs) < slots {
+		return
+	}
+	since := runs[0].since
+	for _, run := range runs {
+		if run.since.Before(since) {
+			since = run.since
+		}
+	}
+	// The first run is named and the rest counted, so the mark stays well
+	// under the cap the stop's reason is cut at (judge.go).
+	what := fmt.Sprintf("the load gate, full while %s runs", runName(runs[0], wts))
+	if len(runs) > 1 {
+		what = fmt.Sprintf("the load gate, full while %s and %d more run", runName(runs[0], wts), len(runs)-1)
+	}
+	for _, i := range waiting {
+		r.items[i].Live = &LiveWork{What: what, Since: since}
+	}
+}
+
+// runName is how a counted run is named for the gate it fills: the branch
+// checked out in its checkout when there is one, else its process.
+func runName(run liveRun, wts []gitutil.Worktree) string {
+	for _, wt := range wts {
+		if !wt.Bare && wt.Branch != "" && sameDir(run.dir, wt.Path) {
+			return termsafe.CleanProseLine(strings.TrimPrefix(wt.Branch, "refs/heads/"), 120) + "'s preflight"
+		}
+	}
+	return fmt.Sprintf("the preflight of abcd process %d", run.pid)
+}
+
+// runsIn reports whether a counted run is in the checkout branch is checked
+// out in, whatever head it was written at.
+func runsIn(runs []liveRun, wts []gitutil.Worktree, branch string) bool {
+	for _, wt := range wts {
+		if wt.Bare || wt.Branch != "refs/heads/"+branch {
+			continue
+		}
+		for _, run := range runs {
+			if sameDir(run.dir, wt.Path) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // liveRun is a whole run's marker its process proves: the checkout it runs

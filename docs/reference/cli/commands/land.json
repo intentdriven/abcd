@@ -11,6 +11,22 @@
           "type": "bool"
         },
         {
+          "name": "builder",
+          "type": "string"
+        },
+        {
+          "name": "cause",
+          "type": "string"
+        },
+        {
+          "name": "disposition",
+          "type": "list"
+        },
+        {
+          "name": "new-sheet",
+          "type": "bool"
+        },
+        {
           "name": "no-enqueue",
           "type": "bool"
         },
@@ -23,12 +39,20 @@
           "type": "list"
         },
         {
+          "name": "record-round",
+          "type": "list"
+        },
+        {
           "name": "rests-on",
           "type": "string"
         },
         {
           "name": "review-brief",
           "type": "string"
+        },
+        {
+          "name": "reviewer",
+          "type": "list"
         },
         {
           "name": "state",

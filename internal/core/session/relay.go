@@ -112,8 +112,29 @@ type Peer interface {
 	Close(policy bool, reason string)
 }
 
+// ErrVerifyUnavailable marks a verify that could not reach an answer from
+// GitHub; the relay does not count it against the asking address's refusals.
+var ErrVerifyUnavailable = errors.New("GitHub could not be asked")
+
+// ErrVerifyRefusedLocally marks a token a verifier refused without asking
+// GitHub because it is not shaped like a token.
+var ErrVerifyRefusedLocally = errors.New("not a token")
+
+// TokenShaper is what a Verifier may also offer: whether a token can be one at
+// all. The relay refuses one that cannot before it charges its address.
+type TokenShaper interface {
+	TokenShaped(token string) bool
+}
+
 // Verifier asks GitHub who a token belongs to and whether that login may push
 // to repo. The token is not kept by the relay after the call returns.
+//
+// An error that wraps ErrVerifyUnavailable says GitHub could not be asked: a
+// transport error, a timeout, a 5xx, a 429, a 403 that carries retry-after or
+// x-ratelimit-remaining: 0 (a rate limit), any other status that is not a 200,
+// a 401 or a 403, or an answer that could not be read. Any other error says
+// GitHub answered and did not accept the token, a 403 without those headers
+// included.
 type Verifier interface {
 	Verify(ctx context.Context, token, repo string) (login string, push bool, err error)
 }
@@ -148,6 +169,19 @@ type Limits struct {
 	// MaxVerifies caps the verify attempts of one connection, so the relay
 	// cannot be used to hammer GitHub.
 	MaxVerifies int
+	// MaxVerifiesPerAddr sign-ins GitHub refuses, counted from one address
+	// across every connection it opens, are allowed within VerifyWindow;
+	// past it, verify is refused from that address until the window passes.
+	// A sign-in that is accepted, or that GitHub could not be asked about, is
+	// not counted, so a team behind one shared address is not held up by it
+	// nor by an outage. A check is counted when it starts and taken back when
+	// it ends so, unless its connection has gone by then.
+	MaxVerifiesPerAddr int
+	// MaxVerifyCallsPerAddr is the larger ceiling on every check that reaches
+	// GitHub from one address within VerifyWindow, accepted or not; a token
+	// refused for its shape is not counted.
+	MaxVerifyCallsPerAddr int
+	VerifyWindow          time.Duration
 	// MaxCredits caps the Yjs client ids one session credits to members, and
 	// the participants it names as authors of its log.
 	MaxCredits int
@@ -231,6 +265,11 @@ type Limits struct {
 	// falls further behind. A log replay is not charged: its entries are the
 	// session's own, held anyway.
 	MaxQueuedBytes int
+	// MaxTotalQueuedBytes caps the bytes waiting on every connection's send
+	// queue together; past it the transport drops the connection holding the
+	// most, which can be the receiver of the frame that went past it. The
+	// sender holds nothing for its own frame.
+	MaxTotalQueuedBytes int
 }
 
 // LogEntryOverhead is what each log entry is charged against MaxLogBytes
@@ -256,9 +295,12 @@ func defaultLimits() Limits {
 		// About thirty addresses' worth of wrong codes (MaxFailedJoins each)
 		// pause joining by code for everybody: an accepted tradeoff, recorded
 		// in spc-2610141709430146.
-		RelayFailedJoins: 600,
-		MaxVerifies:      5,
-		MaxCredits:       512,
+		RelayFailedJoins:      600,
+		MaxVerifies:           5,
+		MaxVerifiesPerAddr:    15,
+		VerifyWindow:          10 * time.Minute,
+		MaxVerifyCallsPerAddr: 60,
+		MaxCredits:            512,
 		// A cursor moving is a burst of awareness frames, settling at a few a
 		// second; a guest suggests by hand.
 		AwarenessPerSecond: 20,
@@ -298,6 +340,7 @@ func defaultLimits() Limits {
 		MaxExchangesPerAddr: 10,
 		ExchangeWindow:      10 * time.Minute,
 		MaxQueuedBytes:      8 << 20,
+		MaxTotalQueuedBytes: 256 << 20,
 	}
 }
 
@@ -351,6 +394,11 @@ type Relay struct {
 	hosted   *addrWindow
 	// exchanges counts sign-in exchanges per address.
 	exchanges *addrWindow
+	// verifying counts per address the sign-in checks GitHub has not
+	// accepted (a check is noted as it starts and taken back when accepted).
+	verifying *addrWindow
+	// verifyCalls counts every verify per address, accepted or not.
+	verifyCalls *addrWindow
 	// allFailed counts wrong codes from every address together.
 	allFailed struct {
 		count       int
@@ -384,6 +432,8 @@ func New(o Options) *Relay {
 	fill(&l.MaxTrackedAddrs, d.MaxTrackedAddrs)
 	fill(&l.RelayFailedJoins, d.RelayFailedJoins)
 	fill(&l.MaxVerifies, d.MaxVerifies)
+	fill(&l.MaxVerifiesPerAddr, d.MaxVerifiesPerAddr)
+	fill(&l.MaxVerifyCallsPerAddr, d.MaxVerifyCallsPerAddr)
 	fill(&l.MaxCredits, d.MaxCredits)
 	fill(&l.AwarenessPerSecond, d.AwarenessPerSecond)
 	fill(&l.AwarenessBurst, d.AwarenessBurst)
@@ -407,6 +457,7 @@ func New(o Options) *Relay {
 	fill(&l.MaxRefusals, d.MaxRefusals)
 	fill(&l.MaxExchangesPerAddr, d.MaxExchangesPerAddr)
 	fill(&l.MaxQueuedBytes, d.MaxQueuedBytes)
+	fill(&l.MaxTotalQueuedBytes, d.MaxTotalQueuedBytes)
 	// A frame the session's byte burst cannot hold could never be sent.
 	if l.AwarenessBytesBurst < l.MaxAwarenessBytes {
 		l.AwarenessBytesBurst = l.MaxAwarenessBytes
@@ -435,6 +486,9 @@ func New(o Options) *Relay {
 	if l.ExchangeWindow <= 0 {
 		l.ExchangeWindow = d.ExchangeWindow
 	}
+	if l.VerifyWindow <= 0 {
+		l.VerifyWindow = d.VerifyWindow
+	}
 	r := &Relay{limits: l, verifier: o.Verifier, now: o.Now, rand: o.Rand, rooms: map[string]*room{}, seats: map[string]*seat{}, openBy: map[string]int{}}
 	if r.now == nil {
 		r.now = time.Now
@@ -452,6 +506,8 @@ func New(o Options) *Relay {
 	r.failed = newAddrWindow(l.MaxFailedJoins, l.FailedJoinWindow, l.MaxTrackedAddrs)
 	r.hosted = newAddrWindow(l.MaxHostsPerAddr, l.HostWindow, l.MaxTrackedAddrs)
 	r.exchanges = newAddrWindow(l.MaxExchangesPerAddr, l.ExchangeWindow, l.MaxTrackedAddrs)
+	r.verifyCalls = newAddrWindow(l.MaxVerifyCallsPerAddr, l.VerifyWindow, l.MaxTrackedAddrs)
+	r.verifying = newAddrWindow(l.MaxVerifiesPerAddr, l.VerifyWindow, l.MaxTrackedAddrs)
 	return r
 }
 
@@ -1065,7 +1121,24 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 		r.mu.Unlock()
 		return
 	}
+	now := r.now()
+	if r.verifying.blocked(c.addr, now) || r.verifyCalls.blocked(c.addr, now) {
+		c.fail("too-many-verifies", "too many sign-in attempts from this address")
+		r.mu.Unlock()
+		return
+	}
 	c.verifies++
+	// A token that cannot be one is refused before the address is charged
+	// anything: it holds no place in the address's counts, even for an
+	// instant. It still spends the connection's own checks.
+	if sh, ok := r.verifier.(TokenShaper); ok && !sh.TokenShaped(token) {
+		c.fail("verify-failed", "GitHub did not accept the sign-in")
+		r.mu.Unlock()
+		return
+	}
+	r.verifying.note(c.addr, now)
+	r.verifyCalls.note(c.addr, now)
+	asked := now
 	r.mu.Unlock()
 
 	login, push, err := r.verifier.Verify(ctx, token, repo)
@@ -1074,6 +1147,16 @@ func (c *Conn) verify(ctx context.Context, token, repo string) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	switch {
+	case err == nil && login != "":
+		// An accepted sign-in is not charged to the address, even if the
+		// connection has since gone.
+		r.verifying.undo(c.addr, asked)
+	case errors.Is(err, ErrVerifyUnavailable) && !c.left && ctx.Err() == nil:
+		// GitHub was not asked in earnest: nothing is charged, unless the
+		// connection went away mid-check.
+		r.verifying.undo(c.addr, asked)
+	}
 	if c.left {
 		return
 	}
@@ -1583,6 +1666,8 @@ func (r *Relay) Sweep() {
 	r.failed.sweep(now)
 	r.hosted.sweep(now)
 	r.exchanges.sweep(now)
+	r.verifying.sweep(now)
+	r.verifyCalls.sweep(now)
 }
 
 // Stats reports what the relay holds.

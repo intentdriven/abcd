@@ -87,6 +87,9 @@ func TestMain(m *testing.M) {
 	// setting from, which in production is the account database's alone
 	// (landing.AccountHome).
 	landing.AccountHome = os.UserHomeDir
+	// No test but one of the review sheet writes under the machine's own home
+	// (land_sheet_test.go names its own).
+	landing.SheetHome = func() (string, error) { return "", nil }
 	runstop.WellKnownFolder = func() string { return "" }
 	// No test here, nor a child of one acting as the binary, trims the
 	// machine's own Go build cache through `ahoy worktree prune`. The shipping

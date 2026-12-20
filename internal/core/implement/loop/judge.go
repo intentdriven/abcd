@@ -38,6 +38,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/reviewsheet"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -276,23 +277,22 @@ func readStrikes(text, worktree string) ([]strike, error) {
 	var out []strike
 	var fault error
 	seen := map[location]bool{}
-	eachSectionLine(relativeTo(text, worktree), struckHeading, func(ln string) {
-		m := leadRe.FindStringIndex(ln)
-		if fault != nil || m == nil {
+	reviewsheet.EachSectionLine(reviewsheet.RelativeTo(text, worktree), struckHeading, func(ln string) {
+		rest, isItem := reviewsheet.LeadItem(ln)
+		if fault != nil || !isItem {
 			return
 		}
-		rest := ln[m[1]:]
-		c := leadCitationRe.FindStringSubmatchIndex(rest)
-		if c == nil {
+		path, line, n, cited := reviewsheet.LeadCitation(rest)
+		if !cited {
 			fault = fmt.Errorf("a struck bullet leads with no file:line: %q", termsafe.Sanitize(firstBytes(ln, 80)))
 			return
 		}
-		l, ok := toLocation(rest[c[2]:c[3]], rest[c[4]:c[5]])
+		l, ok := toLocation(path, line)
 		if !ok {
 			fault = fmt.Errorf("a struck bullet leads with no plain repository file:line: %q", termsafe.Sanitize(firstBytes(ln, 80)))
 			return
 		}
-		reason := strikeReason(rest[c[1]:])
+		reason := strikeReason(rest[n:])
 		switch {
 		case reason == "":
 			fault = fmt.Errorf("the strike of %s:%d gives no reason", l.file, l.line)

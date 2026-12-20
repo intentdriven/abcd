@@ -32,7 +32,7 @@ func reviewReturn(sha, verdict string) string {
 
 func TestAPassingReviewPairRecordsAReceiptFoundFromAnyWorktree(t *testing.T) {
 	repo, sha := reviewRepo(t)
-	path, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+	path, err := recordReview(repo.Root(), sha, []ReviewReturn{
 		{Name: "ruthless.md", Text: reviewReturn(sha, "SHIP")},
 		{Name: "security.md", Text: reviewReturn(sha, "**APPROVE**")},
 	})
@@ -124,7 +124,7 @@ func TestAReviewThatDoesNotPassRecordsNothing(t *testing.T) {
 		{"a return past the bound", []ReviewReturn{{Name: "a.md", Text: strings.Repeat("x", MaxReviewReturnBytes) + reviewReturn(sha, "SHIP")}, {Name: "b.md", Text: reviewReturn(sha, "APPROVE")}}, "larger than"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := RecordReview(repo.Root(), sha, c.returns)
+			_, err := recordReview(repo.Root(), sha, c.returns)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v; want a refusal naming %q", err, c.want)
 			}
@@ -156,7 +156,7 @@ func TestAReturnNamesItsHeadOnItsFirstLine(t *testing.T) {
 		"a second line in a list":          line(sha[:9]) + "\n\n- **Reviewed head:** " + other[:9] + body,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			_, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: text},
 				{Name: "b.md", Text: reviewReturn(sha, "APPROVE")},
 			})
@@ -176,7 +176,7 @@ func TestAReturnNamesItsHeadOnItsFirstLine(t *testing.T) {
 		"trailing white space": line(sha[:9]) + "  ",
 	} {
 		t.Run("accepted: "+name, func(t *testing.T) {
-			if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+			if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 				{Name: "a.md", Text: first + body},
 				{Name: "b.md", Text: reviewReturn(sha, "APPROVE")},
 			}); err != nil {
@@ -190,8 +190,8 @@ func TestAReviewForANameThatIsNotACommitIsRefused(t *testing.T) {
 	repo, sha := reviewRepo(t)
 	pair := []ReviewReturn{{Name: "a.md", Text: reviewReturn(sha, "SHIP")}, {Name: "b.md", Text: reviewReturn(sha, "APPROVE")}}
 	for _, bad := range []string{sha[:12], "--output=x", strings.Repeat("f", 40)} {
-		if _, err := RecordReview(repo.Root(), bad, pair); err == nil {
-			t.Fatalf("RecordReview(%q) wrote a receipt", bad)
+		if _, err := recordReview(repo.Root(), bad, pair); err == nil {
+			t.Fatalf("recordReview(%q) wrote a receipt", bad)
 		}
 	}
 }
@@ -203,7 +203,7 @@ func TestAVerdictWordFollowedByASeparatorPasses(t *testing.T) {
 		"APPROVE. Nothing survived.", "SHIP, nothing survived.", "SHIP (nothing survived)", "SHIP - nothing survived", "SHIP \u2013 nothing",
 		"APPROVE " + sha[:9] + " \u2014 one file added", "SHIP " + sha[:9], "`SHIP`",
 	} {
-		if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+		if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 			{Name: "a.md", Text: reviewReturn(sha, line)},
 			{Name: "b.md", Text: reviewReturn(sha, "APPROVE") + "\nThe other.\n"},
 		}); err != nil {
@@ -216,7 +216,7 @@ func TestAVerdictWordFollowedByASeparatorPasses(t *testing.T) {
 // after it, passes as the implement loop reads it.
 func TestAVerdictLineThatBeginsWithTheWordPasses(t *testing.T) {
 	repo, sha := reviewRepo(t)
-	if _, err := RecordReview(repo.Root(), sha, []ReviewReturn{
+	if _, err := recordReview(repo.Root(), sha, []ReviewReturn{
 		{Name: "ruthless.md", Text: reviewReturn(sha, "**SHIP** — nothing survived refutation.")},
 		{Name: "security.md", Text: reviewReturn(sha, "- `APPROVE`_")},
 	}); err != nil {
@@ -236,7 +236,7 @@ func TestAReviewReceiptIsNeverWrittenOutsideTheCheckout(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(repo.Root(), filepath.FromSlash(ReviewReceiptsRelDir))); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RecordReview(repo.Root(), sha, pair(sha)); err == nil {
+	if _, err := recordReview(repo.Root(), sha, pair(sha)); err == nil {
 		t.Fatal("a receipt was written through a symlink out of the checkout")
 	}
 	if ents, _ := os.ReadDir(outside); len(ents) != 0 {
@@ -247,7 +247,7 @@ func TestAReviewReceiptIsNeverWrittenOutsideTheCheckout(t *testing.T) {
 	bare.Write("a.txt", "a\n")
 	bare.Commit("the change")
 	head := bare.Git("rev-parse", "HEAD")
-	if _, err := RecordReview(bare.Root(), head, pair(head)); err == nil || !strings.Contains(err.Error(), "nowhere to keep") {
+	if _, err := recordReview(bare.Root(), head, pair(head)); err == nil || !strings.Contains(err.Error(), "nowhere to keep") {
 		t.Fatalf("err = %v; want a refusal naming the missing local tier", err)
 	}
 }

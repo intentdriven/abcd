@@ -120,9 +120,7 @@ func runDevBinaryAs(t *testing.T, dir, path, root string, env []string, args ...
 		t.Fatal(err)
 	}
 	writeExec(t, filepath.Join(stubBin, "go"), strings.ReplaceAll(devBinaryStubGo, "@MARK@", abcdrepo.CheckoutBuildEnv))
-	if real, err := exec.LookPath("git"); err == nil {
-		writeExec(t, filepath.Join(stubBin, "git"), strings.ReplaceAll(devBinaryStubGit, "@GIT@", shellquote.Single(real)))
-	}
+	writeExec(t, filepath.Join(stubBin, "git"), strings.ReplaceAll(devBinaryStubGit, "@GIT@", shellquote.Single(realTool(t, "git"))))
 	logPath := filepath.Join(t.TempDir(), "calls.log")
 
 	cmd := exec.Command(path, args...)

@@ -88,6 +88,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/relink"
+	"github.com/intentdriven/abcd/internal/core/reviewsheet"
 	"github.com/intentdriven/abcd/internal/core/spec"
 	"github.com/intentdriven/abcd/internal/core/spotcheck"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -590,7 +591,15 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		}
 		// A call killed after its commit and before its state write: found.
 		ld.Records, ld.RecordsDone, lane.HeadSHA = tip, true, tip
-		return Outcome{Stay: true, Note: "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch}, nil
+		note := "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch
+		// The cap mark is written where the commit is made; a call killed before it
+		// wrote it is written here, as written once more is the same mark.
+		if f, _, err := capLanding(c, *lane); err == nil {
+			if line := sheetCapLanded(c, *lane, f); line != "" {
+				note += "; " + line
+			}
+		}
+		return Outcome{Stay: true, Note: note}, nil
 	}
 	// What the lane left at the fix-round cap, filed below as open issues.
 	filing, why, err := capLanding(c, *lane)
@@ -919,7 +928,14 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 	ld.Records, ld.RecordsDone, lane.HeadSHA = head, true, head
 	// What the capture said of the records it filed reaches the run's record, never
 	// the commit: a note may name what it could not redact.
-	return Outcome{Stay: true, Note: "committed the landing's records as " + shortSHA(head) + ": " + strings.Join(append(done, filedNotes...), "; ")}, nil
+	note := "committed the landing's records as " + shortSHA(head) + ": " + strings.Join(append(done, filedNotes...), "; ")
+	// A lane that lands at the fix-round cap says so on its sheet, with the
+	// findings its records commit filed (sheet.go); a sheet that cannot be
+	// written stops nothing.
+	if line := sheetCapLanded(c, *lane, filing); line != "" {
+		note += "; " + line
+	}
+	return Outcome{Stay: true, Note: note}, nil
 }
 
 // refuseNotTheRecords holds a commit at the lane branch's tip to what the landing's
@@ -3175,7 +3191,7 @@ func recordOwnReview(c Context, lane Lane, roots layered.Roots, tip, tipName str
 		}
 		returns = append(returns, landing.ReviewReturn{Name: v.Return, Text: string(text)})
 	}
-	if _, err := landing.RecordReview(c.RepoRoot, head, returns); err != nil {
+	if _, err := landing.WriteReviewReceipt(c.RepoRoot, head, returns); err != nil {
 		return termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 	}
 	return ""
@@ -3226,7 +3242,7 @@ func firstFinding(text string) string {
 }
 
 // findingsHeading is a return's Findings heading, at any depth.
-var findingsHeading = regexp.MustCompile(`(?m)^[ \t]{0,3}#{1,6}[ \t]+Findings[ \t]*\r?$`)
+var findingsHeading = reviewsheet.FindingsHeading
 
 // maxFindingRunes bounds what a note quotes of a finding.
 const maxFindingRunes = 200

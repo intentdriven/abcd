@@ -82,6 +82,9 @@ func TestMain(m *testing.M) {
 	// Nor does a test read the machine's own launch ledger: a test of it names
 	// its own fixture home (resume_test.go).
 	launchLedgerHome = func() string { return "" }
+	// Nor does a lane's review sheet go under the machine's own home: a test of
+	// the sheet names its own (sheet_test.go).
+	reviewSheetHome = func() (string, error) { return "", nil }
 	// Nor does a lane's landing keep its report in the machine's own home: a
 	// test of the report names its own (land_test.go).
 	landingReportHome = func() string { return "" }

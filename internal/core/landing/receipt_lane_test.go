@@ -75,7 +75,7 @@ func TestAReceiptInADriveLanesWorktreeNeverArms(t *testing.T) {
 	// The same pair recorded in a person's own linked worktree counts, and the
 	// reason still says the lane's was passed over.
 	mine := addWorktree(t, f, "mine")
-	if _, err := RecordReview(mine, f.head(), fullPair(f.head())); err != nil {
+	if _, err := recordReview(mine, f.head(), fullPair(f.head())); err != nil {
 		t.Fatal(err)
 	}
 	d = gateAt(t, f)
@@ -263,8 +263,8 @@ func TestRecordingInADriveLanesWorktreeIsRefused(t *testing.T) {
 	f := newFixtureFiles(t, queueRuleset, map[string]string{".abcd/config.json": autoConfig})
 	lane := addWorktree(t, f, driveLaneDir)
 	head := f.head()
-	_, rerr := RecordReview(lane, head, fullPair(head))
-	_, derr := RecordDeltaReview(lane, head, strings.Repeat("a", 40), fullPair(head))
+	_, rerr := recordReview(lane, head, fullPair(head))
+	_, derr := recordDeltaReview(lane, head, strings.Repeat("a", 40), fullPair(head))
 	_, aerr := RecordApproval(lane, head)
 	for name, err := range map[string]error{"review": rerr, "delta": derr, "approval": aerr} {
 		if !errors.Is(err, ErrDriveLaneRecord) || !strings.Contains(err.Error(), "main checkout or your own worktree") {

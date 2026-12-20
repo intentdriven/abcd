@@ -1316,6 +1316,10 @@ with --owner-ref it replaces the list. What no flag names is left as it was, and
 at least one of the three is required. An unknown id, state or reference is
 refused (exit 2).
 
+--state dropped records the tip of each branch:<name> the item names
+(dropped_heads): the stop check leaves a dropped branch out of the owed work
+only while its tip is still that one.
+
 **Flags:**
 
 ```
@@ -6184,7 +6188,8 @@ Push a branch whose preflight passed and queue its pull request: Writes a push t
 **Usage:** `abcd land [<branch>] [flags]`
 
 abcd land [<branch>] [--no-push] [--no-enqueue]
-abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>]
+abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>] [<recording flags>]
+abcd land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [<recording flags>]
 abcd land [<branch>] --approve
 abcd land [<branch>] --review-brief[=<commit>] [--rests-on <base>]
 abcd land --state [<branch>|<pr>...]
@@ -6382,11 +6387,17 @@ is neither a branch name nor a number, or a detached HEAD with none named.
 
 ```
       --approve[=true|false]           record the technical facilitator's approval of the branch's head, a person's act the shell guard refuses to an agent; lands nothing
+      --builder string                 declare the lane's builder model, read only where no commit of the lane carries an Assisted-by trailer naming one; takes --record-review or --record-round
+      --cause string                   declare why the round was run: first, fix, sync, full-check-fix, ci-fix or records; takes --record-review or --record-round, and not --rests-on
+      --disposition stringArray        declare what became of the finding at <file:line> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round
+      --new-sheet[=true|false]         open a new review sheet before the round is written, for a change begun again under the branch's name; takes --record-review or --record-round
       --no-enqueue[=true|false]        do not arm or queue the pull request this run
       --no-push[=true|false]           do not push the branch this run; print the push command instead
       --record-review stringArray      record the review pair's verdicts for the branch's head from this reviewer's return (give it once per return, at least two); lands nothing
+      --record-round stringArray       write the round this reviewer's return judges (give it once per return) to the review fact sheet alone, whatever its verdict: no receipt is written and the merge gate reads none of it; lands nothing
       --rests-on string                make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
       --review-brief string[="HEAD"]   print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing
+      --reviewer stringArray           declare a recorded return's reviewer as <role>:<model>, role being ruthless, security, auditor or other (give it once per return, paired with the returns by position); takes --record-review or --record-round
       --state[=true|false]             report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing
 ```
 
@@ -8529,7 +8540,8 @@ names it too. Where the host states the service's public address in
 RENDER_EXTERNAL_URL and it is another, the relay refuses to start and
 names abcd session setup --relay-origin, which records the address the relay is
 reached at; where the host states none, it starts and says the address was not
-checked.
+checked. A relay listening beyond this computer, or behind a proxy, needs one: the one given, else
+the one its host states in RENDER_EXTERNAL_URL; with neither it refuses to start.
 
 Exit 2 on a refusal, with nothing started.
 

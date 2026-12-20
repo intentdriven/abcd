@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/checklist"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -83,6 +84,19 @@ type ReadOptions struct {
 	// when a run's recorded driver is a process with no session (a drive's
 	// hold, holders.go) or, while away, a whole run's marker is found.
 	ProcTable func(ctx context.Context) (machineload.Snapshot, error)
+	// PreflightSlots reads how many whole preflight runs this account's load
+	// gate admits at once, for an owed branch waiting on a full gate
+	// (livework.go); nil means the person's own count
+	// (implement.PersonPreflightSlots: load.preflights, the environment
+	// first, then the machine's config.json, else one). It does not read the
+	// run's lowered ceiling (run/limits.json): any agent of the account can
+	// lower that with implement load limit, and then any single run would
+	// fill the gate. The trade-off: under a lowered ceiling the two-wake
+	// refusal returns, which errs toward the session working. A person's
+	// count higher than the gate's own only marks fewer branches.
+	// It is read only when a counted whole run is live and an item's owed
+	// step is its preflight.
+	PreflightSlots func(home string) (int, error)
 	// LiveSessions reads the sessions running on the machine, each with the
 	// checkout it started in; nil means occupancy.Live under Home with the
 	// machine's process table. It is read at most once a check, and only
@@ -164,6 +178,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 	}
 	r.procTable = o.ProcTable
+	r.slotsRead = o.PreflightSlots
 	r.mergeHold = o.MergeHold
 	if r.liveRead == nil {
 		r.liveRead = func() ([]occupancy.Session, error) {
@@ -210,8 +225,10 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 	r.readLanes()
 	r.findOwn()
 	r.scope()
+	r.dropChecklisted()
 	owned := r.ownedRefs()
 	r.branchItems()
+	r.droppedBranches()
 	r.markUnclaimed()
 	r.reservationItems()
 	r.handBack()
@@ -231,7 +248,73 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 		return a.Record < b.Record
 	})
-	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned}, nil
+	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped}, nil
+}
+
+// dropChecklisted takes out of the own branches each one this copy's
+// checklist has dropped (iss-2612162309243963): an item in state dropped names
+// it as `branch:<name>` among its owner refs, with the tip it had when it was
+// dropped (Item.DroppedHeads) still its tip, and no item in another state
+// names it. A session that recorded a branch as superseded cannot clear it by
+// itself, since deleting it is the person's act, so a branch it dropped is not
+// owed, nor counted as owned work; droppedBranches then counts what each
+// still holds unpushed, for the stop to name. A dropped item that recorded no
+// tip, or a branch committed to since, retires nothing. The checklist is read
+// through its package (checklist.ReadContext), under the check's ctx, and
+// only when an own branch remains; a read the deadline ended takes nothing out
+// and marks the reading cut short. What was read is kept in Owed.Checklist,
+// so the stop hook's behind check does not read it again.
+func (r *owedReader) dropChecklisted() {
+	if len(r.own) == 0 {
+		return
+	}
+	res := checklist.ReadContext(r.ctx, r.root)
+	if r.cutShort(res.Source == checklist.FromNothing) {
+		return
+	}
+	r.checklist = &res
+	dropped, kept := map[string]bool{}, map[string]bool{}
+	for _, it := range res.Checklist.Items {
+		for _, ref := range it.OwnerRefs {
+			name, ok := strings.CutPrefix(ref, "branch:")
+			if !ok {
+				continue
+			}
+			b := r.branches[name]
+			if it.State == checklist.Dropped && b != nil && b.head != "" && it.DroppedHeads[name] == b.head {
+				dropped[name] = true
+			} else {
+				kept[name] = true
+			}
+		}
+	}
+	for _, name := range r.ownNames() {
+		if dropped[name] && !kept[name] {
+			delete(r.own, name)
+			r.droppedNames = append(r.droppedNames, name)
+		}
+	}
+}
+
+// droppedBranches is each branch dropChecklisted retired that still holds
+// commits not pushed, with how many, counted where unpushed tells it holds
+// any (iss-2612162309243963): the stop names each of them once, whether or
+// not anything else is owed, and a retired branch already pushed or landed
+// is not named at all.
+func (r *owedReader) droppedBranches() {
+	for i, name := range r.droppedNames {
+		if r.expired() {
+			r.ranOut(fmt.Sprintf("%d of %d branches the checklist dropped (from %s on)", len(r.droppedNames)-i, len(r.droppedNames), name))
+			return
+		}
+		b := r.branches[name]
+		if b == nil {
+			continue
+		}
+		if n := r.unpushedCount(b); n > 0 {
+			r.dropped = append(r.dropped, DroppedBranch{Branch: name, Commits: n, Upstream: b.upstream != ""})
+		}
+	}
 }
 
 // ownedRefs is the work this session owns as the reading found it, after
@@ -333,14 +416,29 @@ type owedReader struct {
 	procTab   sessionname.Table
 	procErr   error
 
+	// slotsRead reads the account's preflight allowance (livework.go); nil
+	// means the person's own load.preflights.
+	slotsRead func(home string) (int, error)
+
 	receiptsMinted bool
-	own            map[string]bool
-	baseNames      []string              // the own branches as findOwn found them, before scope: what stackIdx indexes
-	stacks         *stackIndex           // read once, for diskStackBase
-	reflogs        map[string]reflogRead // a branch -> its reflog as reflogTips read it, read once a check
-	incomplete     bool                  // the time budget ran out before everything was read
-	cut            bool                  // a git read failed once the budget had run out
-	stackBase      map[string]string     // a branch's base's tip on disk, for the hand-back
+	// checklist is this copy's checklist as dropChecklisted read it, nil when
+	// it was not read.
+	checklist *checklist.Result
+	// droppedNames are the own branches dropChecklisted retired, and dropped
+	// those of them droppedBranches found holding commits not pushed.
+	droppedNames []string
+	dropped      []DroppedBranch
+	// reflogShared is the HEAD reflog set aside as proof of ownership, this
+	// copy being the main checkout another live session started in too
+	// (sharedMain), for the breach note to say.
+	reflogShared bool
+	own          map[string]bool
+	baseNames    []string              // the own branches as findOwn found them, before scope: what stackIdx indexes
+	stacks       *stackIndex           // read once, for diskStackBase
+	reflogs      map[string]reflogRead // a branch -> its reflog as reflogTips read it, read once a check
+	incomplete   bool                  // the time budget ran out before everything was read
+	cut          bool                  // a git read failed once the budget had run out
+	stackBase    map[string]string     // a branch's base's tip on disk, for the hand-back
 
 	// mergeHold judges the release hold (ReadOptions.MergeHold), and
 	// armings are the items it may leave out, by key (addArming).
@@ -425,7 +523,8 @@ func (r *owedReader) expired() bool { return r.ctx.Err() != nil }
 // the created-branch list's store, the other worktrees, the fetch stamp, the
 // stack index, the reservations as last fetched, the live sessions, the merge
 // queue's rules and its armed set, the release holds (claim.MergeHoldsContext
-// in this copy and in each worktree judged), the whole test
+// in this copy and in each worktree judged), the checklist
+// (checklist.ReadContext in dropChecklisted), the whole test
 // runs (the process table and the worktree listing livework.go reads), and
 // each call made through `r.git`.
 // TestEachOwedReadMarksASpentDeadline holds each of these but `r.git` and the
@@ -850,7 +949,9 @@ func (r *owedReader) prLinks(p pullRequest, id string, headOwn bool) bool {
 // out in store worktrees this copy's sessions made (madeHere) while live, the
 // live runs' lanes, and the heads of the person's open pull requests linked
 // to a live reservation under this copy's key; never the default branch, nor
-// a branch whose open pull request another person authored.
+// a branch whose open pull request another person authored. The HEAD reflog
+// is no candidate in the main checkout another live session started in too
+// (sharedMain, iss-2612162309243963).
 func (r *owedReader) findOwn() {
 	r.own = map[string]bool{}
 	var linkedHeads []string
@@ -877,6 +978,14 @@ func (r *owedReader) findOwn() {
 		isRecorded[n] = true
 	}
 	r.elsewhere = r.checkedOutElsewhere()
+	if len(reflog) > 0 && r.sharedMain() {
+		// Every session started in the main checkout moves the one HEAD
+		// reflog, so it proves nothing of whose a branch is, and names no
+		// candidate: the record of a branch created and the store worktrees
+		// still do, recent authorship or a reservation's link filtering them,
+		// never naming one.
+		reflog, r.reflogShared = nil, true
+	}
 	elsewhere := r.elsewhere
 	r.readRecuts()
 	made := r.madeHere(isRecorded)
@@ -1651,45 +1760,60 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 // in the default branch (r.landed). A branch whose upstream is gone never
 // counts, and neither does one the default branch has superseded
 // (r.superseded), which a note names for the person to delete.
-func (r *owedReader) unpushed(b *localBranch) bool {
+func (r *owedReader) unpushed(b *localBranch) bool { return r.unpushedBy(b, false) > 0 }
+
+// unpushedCount is how many commits b holds that unpushed counts it by: those
+// not on its upstream, or, with none configured, those in no remote-tracking
+// ref; 0 whenever unpushed is false.
+func (r *owedReader) unpushedCount(b *localBranch) int { return r.unpushedBy(b, true) }
+
+// unpushedBy is unpushed's judgement, answering the count of commits not
+// pushed when count is set, else only whether there is one (1), so the plain
+// judgement never walks more history than its first such commit.
+func (r *owedReader) unpushedBy(b *localBranch, count bool) int {
 	if b.upstream != "" {
 		if b.upstreamGone {
-			return false
+			return 0
 		}
 		out, err := r.git("rev-list", "--count", b.upstream+".."+b.head, "--")
 		n, _ := strconv.Atoi(strings.TrimSpace(out))
 		if err != nil || n == 0 {
-			return false
+			return 0
 		}
 		// A branch tracking the default branch itself, as one cut with -b
 		// from it does, is never pushed there: its commits ahead of it may
 		// be work another branch's pull request has already landed.
 		if b.upstream == r.def && r.superseded(b) {
-			return false
+			return 0
 		}
-		return true
+		return n
 	}
-	out, err := r.git("rev-list", "-n", "1", b.head, "--not", "--remotes", "--")
-	if err != nil || strings.TrimSpace(out) == "" {
-		return false
+	n := 1
+	if count {
+		out, err := r.git("rev-list", "--count", b.head, "--not", "--remotes", "--")
+		if n, _ = strconv.Atoi(strings.TrimSpace(out)); err != nil || n == 0 {
+			return 0
+		}
+	} else if out, err := r.git("rev-list", "-n", "1", b.head, "--not", "--remotes", "--"); err != nil || strings.TrimSpace(out) == "" {
+		return 0
 	}
 	verdict := r.landed(b)
 	if verdict != landedYes && r.superseded(b) {
-		return false
+		return 0
 	}
 	switch verdict {
 	case landedYes:
-		return false
+		return 0
 	case landedUnknown:
 		if r.expired() {
 			r.ranOut("whether " + b.name + " has landed")
-			return false
+			return 0
 		}
 		r.note("%s has commits in no remote branch and no upstream, and could not be told landed in %s or not (there is no default branch to compare with, or its change conflicts with it and its commits' patches are not all there), so it is not counted as unpushed",
 			b.name, r.defLabel())
-		return false
+		return 0
 	}
-	return true
+	return n
 }
 
 // landedness is whether a branch's work is already in the default branch.
