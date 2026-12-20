@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/lint/preflightscans_test.go"
 remedy: "Resolve the real git and tar the stubs exec from fixed system paths, or from the child's own rebuilt PATH minus the stub directory, never from the test process's PATH, and correct the wording in iss-2612191745133406's resolution."
-resolution: "The git and tar stubs resolve their tool through one helper that accepts only a compiled binary, from the PATH entry or /usr/bin and /bin, so a host wrapper that walks PATH cannot loop with the stub; the rm stub goes through the same helper."
+resolution: "The git and tar stubs resolve their tool through one helper that accepts only a compiled binary, from the PATH entry or /usr/bin and /bin, so a host wrapper script that walks PATH cannot loop with the stub; the rm stub goes through the same helper."
 impact: internal
 resolved_by:
   commit: "a9944f0bbe"

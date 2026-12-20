@@ -15,4 +15,4 @@ resolution: "A realTool helper checks that a candidate resolves to a regular Mac
 impact: internal
 ---
 
-The git and tar stubs in internal/core/lint/preflightscans_test.go exec the first git or tar on the test's PATH, so a host wrapper that finds the next tool by walking PATH would loop with the stub, exactly as the rm stub did (iss-2612191703595406). <!-- record-lint: forward-looking -->
+The git and tar stubs in internal/core/lint/preflightscans_test.go exec the first git or tar on the test's PATH, so a host wrapper that finds the next tool by walking PATH would loop with the stub, exactly as the rm stub did (iss-2612191745133406).
