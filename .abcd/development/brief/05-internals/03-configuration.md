@@ -408,6 +408,12 @@ rather than skipped:
         "models": ["typesafe/jev-1.13"], // the allowlist: the only models it may serve
         "stream_usage": false,           // optional, default true: false stops asking for
                                          //   usage in the stream, for a server that refuses it
+        "weekly_limit_usd": 2.5,         // optional: the most it may spend in a week (UTC, Monday
+                                         //   00:00), a positive amount in US dollars; machine layer
+                                         //   only, set by `abcd ahoy connect`. Default 1 for a
+                                         //   Vertex block alone; any other metered block with none
+                                         //   is to be refused until one is set (adr-2611011231015519);
+                                         //   kept now, and no launch is refused on it yet
         "pins": {                        // optional, OpenRouter's base URL only: one per listed model
           "typesafe/jev-1.13": {
             "order": ["deepinfra"],      // exactly one provider
@@ -477,7 +483,7 @@ rather than skipped:
   form, since the dialler maps any other form before it connects) and ends in
   at most one dot, so the read judges the host the call reaches.
   A model id is one path segment: letters, digits, `.`, `_` and `-`, at most
-  128. A vertex block reads `api`, `base_url`, `key` and `models` alone, and
+  128. A vertex block reads `api`, `base_url`, `key`, `models` and `weekly_limit_usd` alone, and
   refuses each OpenAI-compatible member, naming it and why: `pins` (OpenRouter
   routing and local pins are chat-completions only), `read_generation`
   (OpenRouter's generation record), `stream_usage` (Vertex reports usage in

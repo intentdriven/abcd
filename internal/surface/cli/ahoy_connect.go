@@ -204,7 +204,7 @@ func keyState(home, name string) (state, from string) {
 
 // newAhoyConnectCommand builds `ahoy connect <provider>`.
 func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
-	var baseURL, home, keyName, resume, answer, api, project, location, use string
+	var baseURL, home, keyName, resume, answer, api, project, location, use, weeklyLimit string
 	var guide, streamUsage bool
 	var models []string
 	var ptr credential.Pointer
@@ -260,7 +260,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 				req.StreamUsage = &streamUsage
 			}
 			r := &connectRun{cmd: cmd, req: req, asJSON: *asJSON, atTerminal: atTerminal, use: use, useGiven: useGiven,
-				args: args, apiGiven: cmd.Flags().Changed("api")}
+				limitFlag: weeklyLimit, limitGiven: cmd.Flags().Changed("weekly-limit"), args: args, apiGiven: cmd.Flags().Changed("api")}
 			return r.run()
 		},
 	}
@@ -278,6 +278,9 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
 		" (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
 		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal")
+	cmd.Flags().StringVar(&weeklyLimit, "weekly-limit", "", "the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); asked and kept now, not yet enforced by any route; "+
+		"kept only in "+abcdhome.Display("config.json")+" beside the provider's block, never in a repository; on a provider already configured, changes only its limit, "+
+		"with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal")
 	cmd.Flags().StringVar(&keyName, "key", "", "the credential's name (default: the provider's name)")
 	cmd.Flags().BoolVar(&streamUsage, "stream-usage", true, "whether calls ask the server for usage in the stream ("+openaiapi.StreamUsageField+"), written into the block as stream_usage; "+
 		"omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value")

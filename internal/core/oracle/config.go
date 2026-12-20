@@ -62,6 +62,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -85,6 +86,13 @@ const (
 	// readGenerationKey is a provider block's opt-in to the generation
 	// readback (pin.go).
 	readGenerationKey = "read_generation"
+	// WeeklyLimitKey is a provider block's weekly spending limit in US
+	// dollars (iss-2612181504252516), read from the machine's block alone: a
+	// committed file never sets anybody's spending.
+	WeeklyLimitKey = "weekly_limit_usd"
+	// maxWeeklyLimitUSD bounds a typed figure, so a typo cannot make a limit
+	// that never bites.
+	maxWeeklyLimitUSD = 100000.0
 	// logprobModelsKey is a provider block's list of the listed models a
 	// judgement routed to is scored by log-probability (ScoresByLogprob).
 	logprobModelsKey = "logprob_models"
@@ -146,6 +154,10 @@ type Provider struct {
 	// answer token, rather than for a typed answer (itd-2609221009495079's
 	// second candidate). Empty, the default, scores none that way.
 	LogprobModels []string `json:"logprob_models,omitempty"`
+	// WeeklyLimitUSD is the block's weekly_limit_usd, nil when the person set
+	// none: the shipped default of one US dollar then applies
+	// (internal/core/spendlimit).
+	WeeklyLimitUSD *float64 `json:"weekly_limit_usd,omitempty"`
 }
 
 // AsksStreamUsage reports whether a call through p asks for usage in the
@@ -253,6 +265,9 @@ type providerFile struct {
 	ReadGeneration *bool `json:"read_generation"`
 	// LogprobModels is logprob_models, nil when the block omits it.
 	LogprobModels []string `json:"logprob_models"`
+	// WeeklyLimitUSD is weekly_limit_usd, held raw so a string or a null is
+	// refused by name; empty when the block omits it.
+	WeeklyLimitUSD json.RawMessage `json:"weekly_limit_usd"`
 }
 
 // LoadAPI reads the provider configuration through the layered resolver and
@@ -346,7 +361,7 @@ func (c *APIConfig) readProviders(s *layered.Stack) error {
 				origin, apiKey, name, Harness)
 		}
 	}
-	if err := s.Claim(apiKey+".*", "api", "base_url", "key", "models", streamUsageKey, pinsKey, readGenerationKey, logprobModelsKey); err != nil {
+	if err := s.Claim(apiKey+".*", "api", "base_url", "key", "models", streamUsageKey, pinsKey, readGenerationKey, logprobModelsKey, WeeklyLimitKey); err != nil {
 		return fmt.Errorf("oracle adapter: %w", err)
 	}
 	for _, name := range names {
@@ -427,7 +442,34 @@ func (c *APIConfig) provider(name string, fd layered.Found) (Provider, error) {
 	if p.LogprobModels, err = readLogprobModels(p.Models, pf.LogprobModels); err != nil {
 		return Provider{}, err
 	}
+	if p.WeeklyLimitUSD, err = readWeeklyLimit(pf.WeeklyLimitUSD); err != nil {
+		return Provider{}, err
+	}
 	return p, nil
+}
+
+// checkWeeklyLimit refuses a limit that is not a positive amount of US
+// dollars within bounds.
+func checkWeeklyLimit(usd float64) error {
+	if math.IsNaN(usd) || usd <= 0 || usd > maxWeeklyLimitUSD {
+		return fmt.Errorf("%s is %v; it is a positive amount in US dollars, at most %v a week", WeeklyLimitKey, usd, maxWeeklyLimitUSD)
+	}
+	return nil
+}
+
+// readWeeklyLimit reads a block's weekly_limit_usd: nil when absent.
+func readWeeklyLimit(raw json.RawMessage) (*float64, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var usd float64
+	if err := json.Unmarshal(raw, &usd); err != nil {
+		return nil, fmt.Errorf("%s is not a number of US dollars", WeeklyLimitKey)
+	}
+	if err := checkWeeklyLimit(usd); err != nil {
+		return nil, err
+	}
+	return &usd, nil
 }
 
 // readLogprobModels checks a block's logprob_models: each a model the block

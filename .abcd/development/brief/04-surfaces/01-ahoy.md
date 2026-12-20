@@ -2091,6 +2091,7 @@ Sub-verbs: none.
 | `--resume` | string |
 | `--stream-usage` | bool |
 | `--use` | string |
+| `--weekly-limit` | string |
 
 ### `abcd ahoy credential`
 

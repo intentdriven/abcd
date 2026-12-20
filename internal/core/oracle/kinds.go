@@ -77,7 +77,7 @@ var kinds = map[string]kind{
 	KindOpenAI: {
 		Name:         KindOpenAI,
 		Accepts:      openaiapi.AcceptedSettings(),
-		Members:      []string{"api", "base_url", "key", logprobModelsKey, "models", pinsKey, readGenerationKey, streamUsageKey},
+		Members:      []string{"api", "base_url", "key", logprobModelsKey, "models", pinsKey, readGenerationKey, streamUsageKey, WeeklyLimitKey},
 		ValidateBase: openaiapi.ValidateBaseURL,
 		ValidModel:   validModel,
 		Open: func(p Provider, key string, opts ...modelapi.Option) (modelapi.Client, error) {
@@ -98,7 +98,7 @@ var kinds = map[string]kind{
 	KindVertex: {
 		Name:    KindVertex,
 		Accepts: vertexai.AcceptedSettings(),
-		Members: []string{"api", "base_url", "key", "models"},
+		Members: []string{"api", "base_url", "key", "models", WeeklyLimitKey},
 		Refuses: map[string]string{
 			pinsKey:           "a pin holds a model to one OpenRouter provider or names a local server's weights, both of the chat-completions kind alone",
 			readGenerationKey: "it reads OpenRouter's generation record back, which Vertex does not keep",
