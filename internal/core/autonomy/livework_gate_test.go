@@ -1,10 +1,14 @@
 package autonomy
 
 import (
+	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // livework_gate_test.go: an owed branch whose next step is its preflight, while
@@ -17,6 +21,7 @@ import (
 func gateFx(t *testing.T) *fx {
 	t.Helper()
 	f := liveFx(t)
+	f.mintReceipts()
 	f.git("branch", "feat/other", "main")
 	f.commitOn("feat/other", "other work", "")
 	f.git("checkout", "-q", "feat/other")
@@ -122,5 +127,53 @@ func TestFullGateUnreadAllowanceIsANote(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(owed.Notes, "\n"), "load gate admits") {
 		t.Errorf("no note names the unread allowance: %v", owed.Notes)
+	}
+}
+
+// TestFullGateNeedsAReceiptFolder: in a repository that mints no receipts the
+// owed step for unpushed commits is the push, not a preflight, so a full gate
+// marks nothing.
+func TestFullGateNeedsAReceiptFolder(t *testing.T) {
+	f := gateFx(t)
+	if err := os.RemoveAll(f.mintReceipts()); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 1, nil)
+	if it, ok := find(owed, OwedUnpushed, "feat/other"); !ok || it.Live != nil {
+		t.Fatalf("a repository minting no receipts marked a push waiting on the gate: %+v (found %v)", it.Live, ok)
+	}
+}
+
+// TestFullGateNamesTheFirstRunAndCountsTheRest: with four long branch names
+// filling the gate, the mark names the first and says how many more, and stays
+// under the 256-character cap the stop's reason is cut at.
+func TestFullGateNamesTheFirstRunAndCountsTheRest(t *testing.T) {
+	f := gateFx(t)
+	long := strings.Repeat("x", 90)
+	var runs []liveRun
+	var wts []gitutil.Worktree
+	for _, n := range []string{"a", "b", "c", "d"} {
+		dir := t.TempDir()
+		runs = append(runs, liveRun{pid: 100, dir: dir, since: time.Now()})
+		wts = append(wts, gitutil.Worktree{Path: dir, Branch: "refs/heads/" + n + long})
+	}
+	r := &owedReader{
+		ctx: context.Background(), root: f.root, receiptsMinted: true,
+		slotsRead: func(string) (int, error) { return 4, nil },
+		items:     []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
+	}
+	r.waitOnFullGate([]int{0}, runs, wts)
+	live := r.items[0].Live
+	if live == nil {
+		t.Fatalf("a full gate did not mark the branch")
+	}
+	if len(live.What) > 256 {
+		t.Errorf("Live.What is %d characters, want at most 256: %q", len(live.What), live.What)
+	}
+	if !strings.Contains(live.What, "a"+long) || !strings.Contains(live.What, "and 3 more") || strings.Contains(live.What, "b"+long) {
+		t.Errorf("Live.What = %q, want the first branch and %q", live.What, "and 3 more")
 	}
 }
