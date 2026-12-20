@@ -2042,7 +2042,7 @@ func (r *owedReader) reservationItems() {
 // the stop hook records what the verdict accepted, once per branch and head,
 // so the reader records nothing.
 func (r *owedReader) handBack() {
-	if !r.away || !r.rec.HoldPushes || len(r.rec.Queue) == 0 || !r.receiptsMinted {
+	if !r.away || !r.rec.HoldPushes || r.rec.OpenCount() == 0 || !r.receiptsMinted {
 		return
 	}
 	kept := r.items[:0]
@@ -2388,7 +2388,7 @@ func noteBranch(branch string) string {
 
 // queued reports whether a queued step names branch as a whole name.
 func (r *owedReader) queued(branch string) bool {
-	for _, q := range r.rec.Queue {
+	for _, q := range r.rec.OpenSteps() {
 		if namesBranch(q.Step, branch) {
 			return true
 		}

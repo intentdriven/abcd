@@ -85,6 +85,9 @@ type QueuedStep struct {
 	// Act is the class of act reserved to the person the step was queued
 	// under (Acts); "" for a step queued without one.
 	Act string `json:"act,omitempty"`
+	// Settled is what settled the step (`abcd mode queue --settle`): kept,
+	// never deleted, and no longer owed to the person.
+	Settled *Settling `json:"settled,omitempty"`
 }
 
 // HandBack is one owed item the stop check handed back to the person, by its
@@ -218,7 +221,15 @@ func (r *Record) Fit() {
 			r.HandedBack = r.HandedBack[1:]
 			r.DroppedHandBacks++
 		case len(r.Queue) > 0:
-			r.Queue = r.Queue[1:]
+			// A settled step is let go before one still owed.
+			i := 0
+			for j, q := range r.Queue {
+				if !q.Open() {
+					i = j
+					break
+				}
+			}
+			r.Queue = append(r.Queue[:i:i], r.Queue[i+1:]...)
 			r.DroppedSteps++
 		default:
 			return
@@ -336,7 +347,7 @@ func (r *Record) Terms() []string {
 // handed-back item and per recorded stop, the cap label and count included.
 func (r *Record) Lines() []string {
 	var lines []string
-	for _, q := range r.Queue {
+	for _, q := range r.OpenSteps() {
 		lines = append(lines, "queued: "+termsafe.CleanProseLine(q.Step, MaxStepLen*4))
 	}
 	for _, h := range r.HandedBack {

@@ -290,7 +290,7 @@ func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err e
 		if !cur.Holds(now) {
 			return nil, fmt.Errorf("%w: no away record holds, so there is no return to queue the step for; ask the person instead", ErrNotAway)
 		}
-		if slices.ContainsFunc(cur.Queue, func(q QueuedStep) bool { return q.Step == want }) {
+		if slices.ContainsFunc(cur.Queue, func(q QueuedStep) bool { return q.Open() && q.Step == want }) {
 			return nil, nil
 		}
 		if err := cur.AddStep(step, root, now); err != nil {
