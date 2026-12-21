@@ -10,7 +10,7 @@ var _ = registerRaiserProbes("land-review", landReviewRaiserProbes)
 
 func landReviewRaiserProbes(t *testing.T) []raiserProbe {
 	return []raiserProbe{
-		probe("land-review/refused", "land", "review", "vertex").apart(func(t *testing.T) {
+		probe("land/review-refused", "land", "review", "vertex").apart(func(t *testing.T) {
 			t.Setenv("HOME", t.TempDir())
 			t.Chdir(t.TempDir())
 		}),
