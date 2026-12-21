@@ -245,7 +245,7 @@ var examples = map[string]string{
 	"abcd mode":            "abcd mode",
 	"abcd mode autonomous": "abcd mode autonomous --until 09:00",
 	"abcd mode back":       "abcd mode back",
-	"abcd mode queue":      `abcd mode queue "approve the embargo close for the example advisory"`,
+	"abcd mode queue":      `abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve`,
 
 	"abcd peers": "abcd peers",
 

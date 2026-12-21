@@ -479,9 +479,9 @@ func pushWords(rec *Record, item OwedItem) string {
 		if item.Branch != "" {
 			target = clean(item.Branch)
 		}
-		return fmt.Sprintf("With --hold-pushes the person has said pushes wait: finish the local work (the merge from the base, the preflight), then queue the push naming the branch, as `abcd mode queue %s`.", shellWord("push "+target))
+		return fmt.Sprintf("With --hold-pushes the person has said pushes wait: finish the local work (the merge from the base, the preflight), then queue the push naming the branch, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
 	}
-	return "Do the local work, then push if your standing instruction allows; queue only if the person has said pushes wait. A push you may not send stays owed: queue it with `abcd mode queue \"<step>\"` for the person and take another item meanwhile."
+	return "Do the local work, then push if your standing instruction allows; queue only if the person has said pushes wait. A push you may not send stays owed: queue it with `abcd mode queue \"<step>\" --act held-push` for the person and take another item meanwhile."
 }
 
 // maxReasonNote bounds each note the stop's reason carries. A note naming up
@@ -503,7 +503,7 @@ func unclaimedWords(rec *Record, item OwedItem) string {
 		if item.Branch != "" {
 			target = clean(item.Branch)
 		}
-		made = fmt.Sprintf("If this session made it, the person has said pushes wait: finish the local work, then queue the push as usual, as `abcd mode queue %s`.", shellWord("push "+target))
+		made = fmt.Sprintf("If this session made it, the person has said pushes wait: finish the local work, then queue the push as usual, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
 	}
 	return "This branch is owed only if this session made it: no record names the session that did, and another live session works in this copy. " +
 		made + " If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it."

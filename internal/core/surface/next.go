@@ -689,7 +689,7 @@ var nextSteps = map[string]Next{
 		step("abcd mode back", "only when the person says yes, once they are back"),
 	),
 	"abcd mode autonomous": steps(
-		step("abcd mode queue \"<step>\"", "to queue a step for the person's return"),
+		step("abcd mode queue \"<step>\" --act <class>", "to queue a step for the person's return"),
 		step("abcd mode back", "only when the person says yes, once they are back"),
 	),
 	"abcd mode back": none("the queue is printed for the person to act on; nothing usually follows"),

@@ -319,8 +319,21 @@ While it holds, an act only the person may approve is queued for their
 return instead of asked, and you carry on with other work:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" mode queue "<step>" --json
+"${CLAUDE_PLUGIN_ROOT}/abcd" mode queue "<step>" --act <class> --json
 ```
+
+`--act` names the one class of act reserved to the person that the step is:
+`embargo-approve`, `publish`, `outward`, `delete`, `own-settings`, `secret`,
+`money`, `ruleset`, `browser`, `dependency`, `release-signoff`,
+`decision-review`, `held-push` (a push the person said waits, queued while
+`--hold-pushes` holds, or a landing the guard refuses) or `other-reserved` (any
+other act a command page or a brief invariant names as the person's, with the
+step's words naming that page or invariant, or it is refused). While `facilitator.mode` is auto (as the default branch holds
+it) the flag is required: a step with none is refused (exit 2, nothing
+written), because a technical or product question is settled with
+`abcd decide`, not queued. An unknown class is refused in any mode, naming the
+set; outside auto the flag is optional. The class is kept with the step and
+shown in the listing and in `--json` (`acts`, one per step).
 
 To read what is queued without ending the mode, run it bare:
 
@@ -332,6 +345,32 @@ It counts and lists the steps queued in a record not yet ended, oldest first
 (a summary in the plain form, each step on its own line; `queued` and `steps`
 in the JSON), and writes nothing: it takes no lock, and the away mode holds as
 before. With no record, or one already ended, it counts none and exits 0.
+
+An open step is never deleted, but one that has been settled since stops being owed.
+Mark it with `--settle <handle> --by <dcn-id|iss-id|short reason>`: the handle is
+the short code the bare listing shows beside each open step (and `handles` in
+`--json`); it stays the same for the step's life, so two sessions settling at once
+can never settle the wrong step. The step keeps what settled it, the session's
+copy and when, and the output names the step settled. A step queued under an
+`--act` class is the person's to settle: from an agent's session it is refused,
+exit 3, naming the act, and nothing is written; a step with no class may be
+settled by anyone. That check reads the process's environment for an agent's
+marker, so a process with none looks like a person's terminal and passes it:
+that limit is known, as the record writers' is. Everything that reads the queue
+as owed (the listing and `--json`, the away line, the stop check) counts open
+steps only. A settled step under a class is never let go; one with none may be
+let go, oldest first, only when the queue reaches its budget, and every one is
+counted (`shed_settled` in `--json`) in a line that bare `abcd mode`,
+`--settled` and `abcd mode back` print. A new step that would need room only a
+classed settled or an owed step holds is refused, exit 2, naming the budget.
+`--settled` lists the settled steps, and bare `abcd mode` and `abcd mode back`
+list them under a heading of their own with who settled each, from which copy,
+and when, the host's session id where the environment set one (`session`), and
+whether an agent marker was set (`agent`). A handle naming no open step (a settled step is not
+open) and a blank `--by` are refused, exit 2, with nothing written. Settle a
+step only when its act is done or no longer needed; a technical or product
+question is settled by deciding it with `abcd decide` and citing that decision
+here.
 
 A queue with no away record holding is refused (exit 2): ask the person
 instead, the product thinker or the technical facilitator, whichever the
@@ -363,7 +402,7 @@ whatever state the record is in: one past 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
 safely this account's, is replaced by a closed record, printing nothing from
 it; a lock not had in time is gone around. Each is named on its own line:
-relay those too. A queue that is full is refused (exit 2) and never cut: say
+relay those too. A queue that is full is refused (exit 2), and no open or classed step is cut: say
 so, and carry on with other work.
 
 Once the away time has passed with a step or stop unread and the record not
@@ -412,13 +451,13 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
 - `abcd mode autonomous [flags]`
   - An example call is `abcd mode autonomous --until 09:00`.
   - What usually follows:
-    - `abcd mode queue "<step>"`, to queue a step for the person's return.
+    - `abcd mode queue "<step>" --act <class>`, to queue a step for the person's return.
     - `abcd mode back`, only when the person says yes, once they are back.
 - `abcd mode back [flags]`
   - An example call is `abcd mode back`.
   - Nothing usually follows: the queue is printed for the person to act on; nothing usually follows.
 - `abcd mode queue [<step>] [flags]`
-  - An example call is `abcd mode queue "approve the embargo close for the example advisory"`.
+  - An example call is `abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve`.
   - What usually follows:
     - `abcd mode back`, only when the person says yes, once they are back.
 <!-- /generated -->

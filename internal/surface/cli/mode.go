@@ -12,6 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/mode"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/statusline"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
@@ -40,13 +41,37 @@ type modeAway struct {
 	// Steps are the queued steps themselves, oldest first, beside the count
 	// (iss-2612080930513119).
 	Steps []modeQueuedStep `json:"steps"`
+	// Settled are the steps settled and kept, which no longer count as
+	// queued, each with who settled it, from which copy, and when, so
+	// nothing settled is hidden from the person.
+	Settled []modeSettledStep `json:"settled"`
+	// ShedSettled counts settled steps let go to keep the queue within its
+	// bound, so a settled step missing from the list is accounted for.
+	ShedSettled int `json:"shed_settled,omitempty"`
 }
 
 // modeQueuedStep is one step queued for the person's return: when it was
 // queued and what it is.
 type modeQueuedStep struct {
-	At   time.Time `json:"at"`
-	Step string    `json:"step"`
+	At     time.Time `json:"at"`
+	Step   string    `json:"step"`
+	Handle string    `json:"handle"`
+	Act    string    `json:"act,omitempty"`
+}
+
+// modeSettledStep is one settled step, with its settler, the copy it was
+// settled from, and when.
+type modeSettledStep struct {
+	Handle string    `json:"handle"`
+	Step   string    `json:"step"`
+	Act    string    `json:"act,omitempty"`
+	By     string    `json:"by"`
+	From   string    `json:"from"`
+	At     time.Time `json:"at"`
+	// Session is the host's session id the settle ran under, where the
+	// environment set one; Agent says an agent's marker was set.
+	Session string `json:"session,omitempty"`
+	Agent   bool   `json:"agent"`
 }
 
 // newModeCommand builds the `mode` verb — the front door onto
@@ -100,7 +125,7 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"and nothing is written on any of them.\n\n" +
 			"The away mode sits beside the badge, not as a fourth word: `abcd mode\n" +
 			"autonomous [--until <time>] [--hold-pushes]` records that the person is away,\n" +
-			"`abcd mode queue \"<step>\"` keeps a step for their return, bare `abcd mode\n" +
+			"`abcd mode queue \"<step>\" --act <class>` keeps a step for their return, bare `abcd mode\n" +
 			"queue` lists what is queued and writes nothing, and `abcd mode back` ends it\n" +
 			"and prints what was queued and recorded. While it holds, setting\n" +
 			"`product-thinker` or `facilitator` is refused (exit 2), naming `abcd decide`:\n" +
@@ -206,9 +231,19 @@ func awayHeld(errw io.Writer, cwd string) *modeAway {
 	if !away {
 		return nil
 	}
-	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: len(rec.Queue), Steps: []modeQueuedStep{}}
+	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), Steps: []modeQueuedStep{}, Settled: []modeSettledStep{}, ShedSettled: rec.ShedSettled}
 	for _, q := range rec.Queue {
-		a.Steps = append(a.Steps, modeQueuedStep{At: q.At, Step: termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4)})
+		step := termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4)
+		if q.Open() {
+			a.Steps = append(a.Steps, modeQueuedStep{At: q.At, Step: step, Handle: q.ID(), Act: q.Act})
+			continue
+		}
+		a.Settled = append(a.Settled, modeSettledStep{
+			Handle: q.ID(), Step: step, Act: q.Act,
+			By:   termsafe.CleanProseLine(q.Settled.By, autonomy.MaxSettledByLen*4),
+			From: termsafe.CleanProseLine(fsutil.DisplayPath(q.Settled.From), 512), At: q.Settled.At,
+			Session: termsafe.CleanProseLine(q.Settled.Session, 160), Agent: q.Settled.Agent,
+		})
 	}
 	return a
 }

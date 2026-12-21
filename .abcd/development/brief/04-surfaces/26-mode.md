@@ -333,6 +333,11 @@ Flags: none.
 
 Sub-verbs: none.
 
-Flags: none.
+| Flag | Type |
+|---|---|
+| `--act` | string |
+| `--by` | string |
+| `--settle` | string |
+| `--settled` | bool |
 
 <!-- surface-appendix:end -->

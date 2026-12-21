@@ -1,14 +1,18 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -44,6 +48,10 @@ type backOutput struct {
 // queueOutput is the --json envelope of `abcd mode queue "<step>"`.
 type queueOutput struct {
 	Queued int `json:"queued"`
+	// Handle and Settled name the step a --settle settled: its handle and
+	// words.
+	Handle  string `json:"handle,omitempty"`
+	Settled string `json:"settled,omitempty"`
 }
 
 // queueListOutput is the --json envelope of bare `abcd mode queue`, which
@@ -51,6 +59,49 @@ type queueOutput struct {
 type queueListOutput struct {
 	Queued int      `json:"queued"`
 	Steps  []string `json:"steps"`
+	// Acts is the class of act each step was queued under, "" for none,
+	// one per step.
+	Acts []string `json:"acts"`
+	// Handles is the handle each step is settled by, one per step.
+	Handles []string `json:"handles"`
+}
+
+// queueSettledOutput is the --json envelope of `abcd mode queue --settled`.
+type queueSettledOutput struct {
+	Count   int                `json:"count"`
+	Settled []queueSettledStep `json:"settled"`
+	// ShedSettled counts settled steps let go to keep the queue within its
+	// bound.
+	ShedSettled int `json:"shed_settled,omitempty"`
+}
+
+// queueSettledStep is one settled step, with its settler and when.
+type queueSettledStep struct {
+	Handle string    `json:"handle"`
+	Step   string    `json:"step"`
+	Act    string    `json:"act,omitempty"`
+	By     string    `json:"by"`
+	From   string    `json:"from"`
+	At     time.Time `json:"at"`
+	// Session is the host's session id the settle ran under, where the
+	// environment set one; Agent says an agent's marker was set.
+	Session string `json:"session,omitempty"`
+	Agent   bool   `json:"agent"`
+}
+
+// queueFacilitatorAuto reports whether facilitator.mode resolves to auto for
+// the checkout holding cwd, as the prompt hooks and `abcd decide` read it
+// (landing.AutoForSessions); a reading that fails is human, as every other
+// reader takes it. A variable so a test can stand in for the default branch.
+var queueFacilitatorAuto = func(cwd string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), decideReadTimeout)
+	defer cancel()
+	root, err := gitutil.ToplevelContext(ctx, cwd)
+	if err != nil {
+		return false
+	}
+	f, err := landing.AutoForSessions(ctx, root)
+	return err == nil && f.Mode == landing.ModeAuto
 }
 
 // newModeAutonomousCommand builds `abcd mode autonomous`, the front door onto
@@ -98,7 +149,7 @@ func newModeAutonomousCommand(asJSON *bool) *cobra.Command {
 			out := awayOutput{
 				Away: true, SetBy: rec.SetBy, SetFrom: fsutil.DisplayPath(rec.SetFrom),
 				Start: rec.Start, Until: rec.Ends(), OpenEnded: rec.OpenEnded, HoldPushes: rec.HoldPushes,
-				Queued: len(rec.Queue), HandedBack: len(rec.HandedBack), Stops: len(rec.Stops), Terms: rec.Terms(),
+				Queued: rec.OpenCount(), HandedBack: len(rec.HandedBack), Stops: len(rec.Stops), Terms: rec.Terms(),
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 				for _, l := range out.Terms {
@@ -178,9 +229,14 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 }
 
 // newModeQueueCommand builds `abcd mode queue "<step>"`, the front door onto
-// autonomy.QueueStep, and bare `abcd mode queue`, which lists the queue.
+// autonomy.QueueStepAct, and bare `abcd mode queue`, which lists the queue.
 func newModeQueueCommand(asJSON *bool) *cobra.Command {
-	return &cobra.Command{
+	var (
+		act, by     string
+		settle      string
+		listSettled bool
+	)
+	cmd := &cobra.Command{
 		Use: "queue [<step>]",
 		Long: "Queue one step for the person's return, while the away mode holds: an act only\n" +
 			"the person may approve, which a session queues instead of asking, then carries on\n" +
@@ -190,34 +246,90 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"before. With no record, or one already ended, it counts none. With --json it\n" +
 			"carries the count and the steps.\n\n" +
 			"Queuing a step exits 2 when no away record holds (ask the person instead), on an\n" +
-			"empty step or one over 500 characters, and when the queue is full (it is never\n" +
-			"cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
-			"Nothing is written on any refusal. No network request.",
+			"empty step or one over 500 characters, and when the queue is full (no open or\n" +
+			"classed step is ever cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
+			"While facilitator.mode is auto (as the default branch holds it), a step needs\n" +
+			"--act <class>, one class of act reserved to the person: " + strings.Join(autonomy.Acts, ", ") + ".\n" +
+			"Without one it exits 2: a technical or product question is settled with\n" +
+			"`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto\n" +
+			"--act is optional. The class is kept with the step and shown in the listing.\n" +
+			"Nothing is written on any refusal. No network request beyond the mode's read.\n\n" +
+			"An open step is never deleted, but one the session or the person has since settled stops\n" +
+			"being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`\n" +
+			"marks the open step with that handle (the listing shows each step's handle,\n" +
+			"which stays the same) settled, keeping what settled it, the session's working copy\n" +
+			"and when. The listing, --json, the away line and the stop check count open steps\n" +
+			"only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode\n" +
+			"back` list them under a heading of their own, with the session id where the\n" +
+			"environment set one and whether an agent marker was set. A settled step under a\n" +
+			"class is never let go; one with none may be, oldest first, only when the queue\n" +
+			"reaches its budget, and every one is counted in a line those listings print. A new\n" +
+			"step that would need more room is refused, naming the budget.\n" +
+			"A step queued under an --act class is the person's to settle: from an agent's\n" +
+			"session (a host's session marker or a run stage's variable set) --settle on it\n" +
+			"exits 3, naming the act, and writes nothing; a process with no marker looks like a\n" +
+			"person's terminal and passes, a known limit. --settle exits 2, writing nothing,\n" +
+			"on a handle naming no open step (a settled step is not open, so it is refused\n" +
+			"too) and on a blank --by.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err
 			}
-			if len(args) == 0 {
-				return listQueue(cmd.OutOrStdout(), *asJSON, cwd)
+			settling := cmd.Flags().Changed("settle")
+			switch {
+			case settling && (len(args) > 0 || listSettled || act != ""):
+				return &exitError{Code: 2, Msg: "abcd mode queue: --settle takes no step, --act or --settled (nothing written)"}
+			case !settling && by != "":
+				return &exitError{Code: 2, Msg: "abcd mode queue: --by goes with --settle (nothing written)"}
+			case listSettled && (len(args) > 0 || act != ""):
+				return &exitError{Code: 2, Msg: "abcd mode queue: --settled lists the settled steps and takes no step or --act (nothing written)"}
+			case settling:
+				agent, _ := agentOrStageMarker()
+				caller := autonomy.Caller{Agent: agent}
+				if id := os.Getenv(runner.HostSessionEnv); autonomy.ValidSessionID(id) {
+					caller.Session = id
+				}
+				rec, step, err := autonomy.SettleStep(cwd, settle, by, caller, autonomy.Options{})
+				if errors.Is(err, autonomy.ErrSettleReserved) {
+					return &exitError{Code: 3, Msg: "abcd mode queue: " + err.Error() + " (nothing written)"}
+				}
+				if err != nil {
+					return awayRefusal("queue", err)
+				}
+				out := queueOutput{Queued: rec.OpenCount(), Handle: step.ID(), Settled: termsafe.CleanProseLine(step.Step, autonomy.MaxStepLen*4)}
+				return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
+					writeSummary(w, modeQueuedSummary(out), false)
+				})
+			case len(args) == 0:
+				return listQueue(cmd.OutOrStdout(), *asJSON, cwd, listSettled)
 			}
-			rec, err := autonomy.QueueStep(cwd, args[0], autonomy.Options{})
+			act = strings.TrimSpace(act)
+			// The mode is read only for a step with no class: an unknown
+			// class is refused whatever the mode.
+			required := act == "" && queueFacilitatorAuto(cwd)
+			rec, err := autonomy.QueueStepAct(cwd, args[0], act, required, autonomy.Options{})
 			if err != nil {
 				return awayRefusal("queue", err)
 			}
-			out := queueOutput{Queued: len(rec.Queue)}
+			out := queueOutput{Queued: rec.OpenCount()}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 				writeSummary(w, modeQueuedSummary(out), false)
 			})
 		},
 	}
+	cmd.Flags().StringVar(&settle, "settle", "", "mark the open step with this handle (the listing shows each) settled, keeping it; needs --by")
+	cmd.Flags().StringVar(&by, "by", "", "what settled the step: a decision or issue id, or a short reason")
+	cmd.Flags().BoolVar(&listSettled, "settled", false, "list the settled steps with their settler instead of the open ones")
+	cmd.Flags().StringVar(&act, "act", "", "the class of act reserved to the person this step is ("+strings.Join(autonomy.Acts, ", ")+"); required while facilitator.mode is auto")
+	return cmd
 }
 
 // listQueue is bare `abcd mode queue`: the steps queued in a record not yet
 // ended (one that holds, or one whose time passed before `abcd mode back`
 // read it), one per line, with nothing written and no lock taken.
-func listQueue(w io.Writer, asJSON bool, cwd string) error {
+func listQueue(w io.Writer, asJSON bool, cwd string, settled bool) error {
 	_, st, err := autonomy.Resolve(cwd, autonomy.Options{})
 	if err != nil {
 		return awayRefusal("queue", err)
@@ -226,10 +338,35 @@ func listQueue(w io.Writer, asJSON bool, cwd string) error {
 	if err != nil {
 		return awayRefusal("queue", err)
 	}
-	out := queueListOutput{Steps: []string{}}
+	if settled {
+		out := queueSettledOutput{Settled: []queueSettledStep{}}
+		if rec != nil && rec.Closed == nil {
+			for _, q := range rec.Queue {
+				if q.Open() {
+					continue
+				}
+				out.Settled = append(out.Settled, queueSettledStep{
+					Handle: q.ID(), Step: termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4), Act: q.Act,
+					By:   termsafe.CleanProseLine(q.Settled.By, autonomy.MaxSettledByLen*4),
+					From: termsafe.CleanProseLine(fsutil.DisplayPath(q.Settled.From), 512), At: q.Settled.At,
+					Session: termsafe.CleanProseLine(q.Settled.Session, 160), Agent: q.Settled.Agent,
+				})
+			}
+		}
+		out.Count = len(out.Settled)
+		if rec != nil && rec.Closed == nil {
+			out.ShedSettled = rec.ShedSettled
+		}
+		return render(w, asJSON, out, func(w io.Writer) {
+			writeSummary(w, modeQueueSettledSummary(out), false)
+		})
+	}
+	out := queueListOutput{Steps: []string{}, Acts: []string{}, Handles: []string{}}
 	if rec != nil && rec.Closed == nil {
-		for _, q := range rec.Queue {
+		for _, q := range rec.OpenSteps() {
 			out.Steps = append(out.Steps, termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4))
+			out.Acts = append(out.Acts, q.Act)
+			out.Handles = append(out.Handles, q.ID())
 		}
 	}
 	out.Queued = len(out.Steps)
@@ -251,7 +388,7 @@ func whoWords(name string) string {
 func awayRefusal(verb string, err error) error {
 	for _, sentinel := range []error{
 		autonomy.ErrUntilUnreadable, autonomy.ErrUntilPast, autonomy.ErrUntilBeyondCap,
-		autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrNotAway,
+		autonomy.ErrActRequired, autonomy.ErrActUnknown, autonomy.ErrActOtherUnnamed, autonomy.ErrSettleNoStep, autonomy.ErrSettleBlank, autonomy.ErrSettleLong, autonomy.ErrStepEmpty, autonomy.ErrStepTooLong, autonomy.ErrQueueFull, autonomy.ErrNotAway,
 		autonomy.ErrNoLocalTier, autonomy.ErrUnsafe, autonomy.ErrLockBusy, autonomy.ErrRecordFull,
 		autonomy.ErrNoRootCommit, autonomy.ErrNoHome, gitutil.ErrNoCheckoutRoot,
 	} {
