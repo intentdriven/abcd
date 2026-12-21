@@ -100,3 +100,42 @@ func TestNextChoiceLeavesTheVerdictAlone(t *testing.T) {
 		t.Fatalf("nothing owed: block %v row %d, want row 7", v.Block, v.Row)
 	}
 }
+
+// TestNextLiveSentenceNamesTheBranch: the sentence that says the named item is
+// waiting names the branch, as the row-5 tail does, never "It", and the
+// advice to take another item meanwhile is not said twice in a row.
+func TestNextLiveSentenceNamesTheBranch(t *testing.T) {
+	now := at(t, "2026-10-18 21:01")
+	s := newSequence(t, awayRec(now, false), now)
+	v := s.stop(owedOf(running(unpushedBr, now), running(failingPR, now)), StopInput{})
+	if !v.Block || v.Row != 2 {
+		t.Fatalf("all live, first stop: block %v row %d, want refused at row 2", v.Block, v.Row)
+	}
+	if strings.Contains(v.Reason, "It is waiting") {
+		t.Errorf("the waiting sentence says \"It\": %s", v.Reason)
+	}
+	if !strings.Contains(v.Reason, failingPR.Branch+" is waiting on ") {
+		t.Errorf("the waiting sentence does not name the branch %q: %s", failingPR.Branch, v.Reason)
+	}
+	if n := strings.Count(v.Reason, "take another item meanwhile"); n > 1 {
+		t.Errorf("\"take another item meanwhile\" appears %d times: %s", n, v.Reason)
+	}
+}
+
+// TestNextLiveSentenceNotAddedPastTheBound: a row-4 stop past the live bound
+// already speaks of the wait in its tail, so the waiting sentence is not added.
+func TestNextLiveSentenceNotAddedPastTheBound(t *testing.T) {
+	now := at(t, "2026-10-18 21:01")
+	rec := awayRec(now, false)
+	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
+	young := owedOf(running(unpushedBr, now.Add(-time.Minute)))
+	st := SessionState{Fingerprint: young.Fingerprint(), WakeFingerprint: young.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+	st.WaitingSince = now.Add(-LiveWorkBound - time.Minute)
+	v := judgeAt(t, rec, young, wake, st, now)
+	if !v.Block || v.Row != 4 || !strings.Contains(v.Reason, "longer than the bound") {
+		t.Fatalf("past the bound: block %v row %d: %s", v.Block, v.Row, v.Reason)
+	}
+	if n := strings.Count(v.Reason, " is waiting on "); n != 0 {
+		t.Errorf("the past-bound reason carries the waiting sentence %d times: %s", n, v.Reason)
+	}
+}
