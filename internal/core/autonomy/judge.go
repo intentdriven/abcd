@@ -394,6 +394,9 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 	case needsPush(item.Kind):
 		b.WriteString(" " + pushWords(rec, item))
 	}
+	if item.Live != nil && !strings.Contains(tail, "waiting on") {
+		b.WriteString(" " + fmt.Sprintf("It is waiting on %s: take another item meanwhile.", termsafe.CleanProseLine(item.Live.What, 256)))
+	}
 	if tail != "" {
 		b.WriteString(" " + tail)
 	}
