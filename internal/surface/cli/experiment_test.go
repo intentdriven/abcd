@@ -243,7 +243,9 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 					select {
 					case <-ended:
 					case <-time.After(experimentWait):
-						t.Fatalf("typing ESC: %v, and the program did not end", err)
+						_ = cmd.Process.Kill()
+						<-ended
+						t.Fatalf("typing ESC: %v, and the program did not end; the terminal shows:\n%q", err, p.Output())
 					}
 					break
 				}
