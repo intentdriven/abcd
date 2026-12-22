@@ -3,11 +3,12 @@ package claim
 import (
 	"context"
 	"fmt"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // A release whose plugin catalogue pin is still owed (iss-2612222305158750). In
@@ -22,8 +23,8 @@ import (
 const (
 	// maxPinFile caps the contract, the manifest and the catalogue.
 	maxPinFile = 1 << 20
-	// maxPinCandidates is how many dated releases past the catalogue's, newest
-	// first, are asked for a tag.
+	// maxPinCandidates is how many dated releases past the catalogue's are
+	// asked for a tag: the newest, whatever order the changelog lists them in.
 	maxPinCandidates = 20
 	// pinOwedBudget bounds the read where the caller's context has no deadline.
 	pinOwedBudget = 10 * time.Second
@@ -64,8 +65,8 @@ func (p PinOwed) key() string {
 // was cut, so a stray tag is never read as a release, and one dated and not yet
 // tagged is still being cut.
 //
-// It holds itself to a share of ctx's remaining time, so a slow repository costs
-// this answer and nothing read or drawn after it.
+// It holds itself to a share of ctx's remaining time, so a slow repository loses
+// this answer and leaves the rest of that time to what is drawn after it.
 func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	budget := pinOwedBudget
 	if by, ok := ctx.Deadline(); ok {
@@ -87,39 +88,60 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	if !ok {
 		return nil
 	}
-	var later []launch.Semver
-	for _, r := range changelog.DatedReleasesIn(atDefault("CHANGELOG.md", changelog.MaxChangelogBytes)) {
-		v, err := launch.ParseSemver(r.Version)
-		if err == nil && launch.CoreGreater(v, names) && len(later) < maxPinCandidates {
-			later = append(later, v)
-		}
-	}
+	later := releasesPast(ctx, names, atDefault("CHANGELOG.md", changelog.MaxChangelogBytes))
 	if len(later) == 0 {
 		return nil
 	}
 	// Each candidate is asked for by its full name, among the checkout's own
 	// tags, which any fetch brings, and origin's release tags as `abcd status`
-	// last fetched them.
-	ask := []string{"for-each-ref", "--format=%(refname)"}
+	// last fetched them. Git answers a name with every ref below it too, so the
+	// listing is read line by line and only the names asked for are kept: refs
+	// pushed below one cannot fill it.
+	ask, tagged := []string{"for-each-ref", "--format=%(refname)"}, map[string]bool{}
 	for _, v := range later {
-		ask = append(ask, "refs/tags/"+v.Tag(), ReleaseTagsTracking+v.Tag())
-	}
-	listed, err := storedGitCtx(ctx, root, 64<<10, ask...)
-	if err != nil {
-		return nil
-	}
-	tagged := map[string]bool{}
-	for _, ref := range strings.Fields(listed) {
-		tagged[ref] = true
-	}
-	newest := names
-	for _, v := range later {
-		if (tagged["refs/tags/"+v.Tag()] || tagged[ReleaseTagsTracking+v.Tag()]) && launch.CoreGreater(v, newest) {
-			newest = v
+		for _, ref := range []string{"refs/tags/" + v.Tag(), ReleaseTagsTracking + v.Tag()} {
+			ask, tagged[ref] = append(ask, ref), false
 		}
 	}
-	if newest == names {
+	trace(ask...)
+	if err := gitutil.EachAsStoredContext(ctx, root, maxListingLine, func(ref string) {
+		if _, asked := tagged[ref]; asked {
+			tagged[ref] = true
+		}
+	}, ask...); err != nil {
 		return nil
 	}
-	return &PinOwed{Release: newest.Tag(), Names: names.Tag(), session: o.Session}
+	for _, v := range later {
+		if tagged["refs/tags/"+v.Tag()] || tagged[ReleaseTagsTracking+v.Tag()] {
+			return &PinOwed{Release: v.Tag(), Names: names.Tag(), session: o.Session}
+		}
+	}
+	return nil
+}
+
+// releasesPast is the newest maxPinCandidates releases past names that log
+// dates, newest first and each once, whatever order it lists them in. It is nil
+// once ctx has ended, however many headings are left.
+func releasesPast(ctx context.Context, names launch.Semver, log []byte) []launch.Semver {
+	var later []launch.Semver
+	changelog.EachDatedRelease(log, func(r changelog.DatedRelease) bool {
+		if ctx.Err() != nil {
+			later = nil
+			return false
+		}
+		v, err := launch.ParseSemver(r.Version)
+		if err != nil || !launch.CoreGreater(v, names) {
+			return true
+		}
+		at := slices.IndexFunc(later, func(kept launch.Semver) bool { return !launch.CoreGreater(kept, v) })
+		switch {
+		case at < 0:
+			later = append(later, v)
+		case launch.CoreGreater(v, later[at]):
+			later = slices.Insert(later, at, v)
+		}
+		later = later[:min(len(later), maxPinCandidates)]
+		return true
+	})
+	return later
 }

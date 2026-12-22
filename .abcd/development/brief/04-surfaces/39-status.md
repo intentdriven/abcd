@@ -240,9 +240,9 @@ missing. A release withdrawn after its tag was fetched still reads as owed until
 later one is pinned.
 
 At the prompt it is read last, on at most a third of what is left of the read's
-deadline, so a slow repository costs this line and never the holds and
-announcements beside it; a line it had no time for is not marked shown, and the
-next prompt reads it again.
+deadline, so a slow repository loses this line and leaves the rest of that time to
+drawing the holds and announcements beside it; a line it had no time for is not
+marked shown, and the next prompt reads it again.
 
 ## What it shows
 

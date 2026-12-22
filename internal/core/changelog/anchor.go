@@ -126,18 +126,32 @@ func DatedReleases(root string) ([]DatedRelease, bool, error) {
 // holds, such as the file at a commit rather than in the working tree.
 func DatedReleasesIn(data []byte) []DatedRelease {
 	var out []DatedRelease
-	for _, line := range strings.Split(string(data), "\n") {
+	EachDatedRelease(data, func(r DatedRelease) bool {
+		out = append(out, r)
+		return true
+	})
+	return out
+}
+
+// EachDatedRelease hands each dated heading of data to each, in file order,
+// until each answers false: for a caller on a deadline, which a file that is
+// nothing but headings must not hold past it.
+func EachDatedRelease(data []byte, each func(DatedRelease) bool) {
+	for rest := string(data); rest != ""; {
+		var line string
+		line, rest, _ = strings.Cut(rest, "\n")
 		line = strings.TrimRight(line, "\r")
 		loc := datedHeadingRe.FindStringSubmatchIndex(line)
 		if loc == nil {
 			continue
 		}
-		out = append(out, DatedRelease{
+		if !each(DatedRelease{
 			Version: line[loc[2]:loc[3]],
 			Date:    strings.TrimSpace(line[loc[1]:]),
-		})
+		}) {
+			return
+		}
 	}
-	return out
 }
 
 // LatestChangelogVersion returns the version of the newest dated heading in

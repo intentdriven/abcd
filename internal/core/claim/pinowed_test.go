@@ -1,11 +1,16 @@
 package claim
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/launch"
 )
 
 // A published release's plugin catalogue pin still owed
@@ -109,6 +114,68 @@ func TestAReleaseStillBeingCutDoesNotHideAnOwedPin(t *testing.T) {
 	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
 	w.tagOrigin("v1.10.0")
 	p := w.clone("9+pat@users.noreply.github.com", "")
+	if owed := p.read().PinOwed; owed == nil || owed.Release != "v1.10.0" {
+		t.Fatalf("the pin owed = %+v; want v1.10.0", owed)
+	}
+}
+
+// TestTheNewestReleaseIsNamedHoweverTheChangelogIsOrdered: with more releases
+// past the catalogue's than are asked for a tag, listed oldest first, the newest
+// is still the one named.
+func TestTheNewestReleaseIsNamedHoweverTheChangelogIsOrdered(t *testing.T) {
+	var dated []string
+	for minor := 9; minor <= 11+maxPinCandidates; minor++ {
+		dated = append(dated, fmt.Sprintf("1.%d.0", minor))
+	}
+	newest := "v" + dated[len(dated)-1]
+	w := newWorld(t)
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), dated...))
+	w.tagOrigin("v1.10.0")
+	w.tagOrigin(newest)
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	if owed := p.read().PinOwed; owed == nil || owed.Release != newest {
+		t.Fatalf("the pin owed = %+v; want %s", owed, newest)
+	}
+}
+
+// TestTheReleasesPastTheCatalogueAreTheNewestOnceEach: a heading said again takes
+// no other release's place, and one at or before the catalogue's is left out.
+func TestTheReleasesPastTheCatalogueAreTheNewestOnceEach(t *testing.T) {
+	log := "## [1.9.0] - x\n## [1.11.0] - x\n## [0.1.0] - x\n## [1.12.0] - x\n" +
+		strings.Repeat("## [1.12.0] - x\n", 2*maxPinCandidates) + "## [1.10.0] - x\n## [2.0.0] - x\n"
+	var got []string
+	for _, v := range releasesPast(context.Background(), launch.Semver{Major: 1, Minor: 9}, []byte(log)) {
+		got = append(got, v.Tag())
+	}
+	if want := []string{"v2.0.0", "v1.12.0", "v1.11.0", "v1.10.0"}; !slices.Equal(got, want) {
+		t.Fatalf("the releases past v1.9.0 = %v; want %v", got, want)
+	}
+}
+
+// TestAChangelogOfHeadingsIsLeftAtTheDeadline: the scan of a changelog that is
+// nothing but headings ends with the read's time, so it never holds the prompt.
+func TestAChangelogOfHeadingsIsLeftAtTheDeadline(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := releasesPast(ctx, launch.Semver{Major: 1, Minor: 9}, []byte("## [1.10.0] - x\n## [1.11.0] - x\n")); got != nil {
+		t.Fatalf("a scan past its deadline answered %v", got)
+	}
+}
+
+// TestRefsBelowATagsNameDoNotHideAnOwedPin: git lists every ref below a name it
+// is asked for, and a flood of them below a release still being cut leaves the
+// tagged release before it said.
+func TestRefsBelowATagsNameDoNotHideAnOwedPin(t *testing.T) {
+	w := newWorld(t)
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
+	w.tagOrigin("v1.10.0")
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	sha := strings.TrimSpace(p.git("rev-parse", "refs/tags/v1.10.0^{commit}"))
+	var refs strings.Builder
+	for i := range 600 {
+		fmt.Fprintf(&refs, "create refs/tags/v1.11.0/%s%04d %s\n", strings.Repeat("a", 180), i, sha)
+	}
+	runGitStdin(t, p.dir, refs.String(), "update-ref", "--stdin")
 	if owed := p.read().PinOwed; owed == nil || owed.Release != "v1.10.0" {
 		t.Fatalf("the pin owed = %+v; want v1.10.0", owed)
 	}
