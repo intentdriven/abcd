@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -279,11 +280,23 @@ func newChecklistRenderCommand(asJSON *bool) *cobra.Command {
 	}
 }
 
-// errChecklistUnreadable is the refusal for a write over checklist files that
-// exist and cannot be read. It names no file's content.
-var errChecklistUnreadable = errors.New("checklist.json and checklist.last-good.json exist and cannot be read, " +
-	"and a newer abcd may have written them; nothing was changed. " +
-	"Update abcd, or move the two files aside to start a new list on purpose")
+// checklistUnreadableError is the refusal for a write over a checklist file
+// that exists when neither it nor the last good copy can be read. It carries
+// the reader's reason, which is fixed text naming abcd's own files and causes
+// in abcd's own words (checklist.Result), so it names no file's content; the
+// reason matters because the read fails for more than one cause (a field a
+// newer abcd wrote, a scanner that cannot run, a matched secret, a hard link,
+// a git that does not answer), and the remedy differs with each.
+type checklistUnreadableError struct{ reason string }
+
+func (e *checklistUnreadableError) Error() string {
+	return "a checklist file exists and neither it nor checklist.last-good.json, its last good copy, can be read, " +
+		"so nothing was changed. The reader says: " + e.reason + " " +
+		"A newer abcd that wrote a field this one does not know is one possible cause, not the only one. " +
+		"First read the reason, which `abcd checklist --json` also shows, and fix what it names. " +
+		"Update abcd if a newer one wrote the files. " +
+		"Moving checklist.json and checklist.last-good.json aside comes last, as the deliberate way to start a new list."
+}
 
 // errChecklistNoItem is the refusal for an id the checklist does not hold. It
 // does not repeat the id: an operand is as able to carry a pasted secret as a
@@ -310,9 +323,11 @@ func checklistRoot(verb string) (string, error) {
 //
 // A write starts from what the reader returns. When checklist.json fails its
 // checks the reader returns the last good copy, and the write builds on that,
-// and the notice says so, on stderr in text form and as a field with --json.
-// A new list starts only where no checklist file exists: when a file exists
-// and none can be read, the write is refused and changes nothing.
+// keeping the checklist.json it replaces beside it as
+// checklist.unreadable-<UTC stamp>.json (checklist.UpdateKept); the notice
+// says both, on stderr in text form and as a field with --json. A new list
+// starts only where no checklist file exists: when a file exists and none can
+// be read, the write is refused with the reader's reason and changes nothing.
 func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(root string, c *checklist.Checklist) (int, error)) error {
 	root, err := checklistRoot(verb)
 	if err != nil {
@@ -325,7 +340,7 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		i      int
 		notice string
 	)
-	err = checklist.Update(root, func(res checklist.Result) (checklist.Checklist, error) {
+	kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
 		c, notice = res.Checklist, ""
 		switch {
 		case res.Source == checklist.FromLastGood:
@@ -333,7 +348,7 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		case res.Source == checklist.FromNothing && checklistFilesExist(root):
 			// A new list written here would replace files that hold items
 			// this build cannot read; returning before change writes nothing.
-			return c, errChecklistUnreadable
+			return c, &checklistUnreadableError{reason: res.Reason}
 		}
 		if res.Source == checklist.FromNothing {
 			c = checklist.Checklist{}
@@ -350,6 +365,9 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 	if err != nil {
 		return checklistRefusal(verb, err)
 	}
+	if kept != "" {
+		notice += " The checklist.json it replaced was kept as " + kept + "."
+	}
 	out := checklistItemOutput{ID: c.Items[i].ID, Item: c.Items[i], Notice: notice}
 	if !asJSON && notice != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "abcd checklist "+verb+": "+notice)
@@ -359,11 +377,14 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 	})
 }
 
-// checklistFilesExist reports whether either checklist file is present, so a
-// reader's "nothing" over a file that failed is told from one never written.
+// checklistFilesExist reports whether either checklist file may be present,
+// so a reader's "nothing" over a file that failed is told from one never
+// written. It fails closed: only a not-exist answer counts as absent, so an
+// Lstat that fails for any other cause refuses the write rather than letting
+// a new list replace a file it could not see.
 func checklistFilesExist(root string) bool {
 	for _, rel := range []string{checklist.FileRelPath, checklist.LastGoodRelPath} {
-		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); !errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
 	}
@@ -380,8 +401,8 @@ func checklistRefusal(verb string, err error) error {
 	if verb != "" {
 		prefix += " " + verb
 	}
-	if errors.Is(err, errChecklistUnreadable) {
-		return refused(2, refusal.ChecklistUnreadable, prefix+": "+err.Error())
+	if ue := (*checklistUnreadableError)(nil); errors.As(err, &ue) {
+		return refused(2, refusal.ChecklistUnreadable, prefix+": "+ue.Error())
 	}
 	var fe *checklist.FieldError
 	var se *checklist.SecretError
