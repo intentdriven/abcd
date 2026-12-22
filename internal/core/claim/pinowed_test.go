@@ -152,6 +152,19 @@ func TestTheReleasesPastTheCatalogueAreTheNewestOnceEach(t *testing.T) {
 	}
 }
 
+// TestNoMoreReleasesAreAskedForThanTheCap: the oldest past it are let go, so
+// git's argument list stays bounded whatever the changelog holds.
+func TestNoMoreReleasesAreAskedForThanTheCap(t *testing.T) {
+	var log strings.Builder
+	for minor := 10; minor < 10+3*maxPinCandidates; minor++ {
+		fmt.Fprintf(&log, "## [1.%d.0] - x\n", minor)
+	}
+	got := releasesPast(context.Background(), launch.Semver{Major: 1, Minor: 9}, []byte(log.String()))
+	if len(got) != maxPinCandidates || got[0].Minor != 9+3*maxPinCandidates || got[len(got)-1].Minor != 10+2*maxPinCandidates {
+		t.Fatalf("%d releases are asked for, %v; want the newest %d", len(got), got, maxPinCandidates)
+	}
+}
+
 // TestAChangelogOfHeadingsIsLeftAtTheDeadline: the scan of a changelog that is
 // nothing but headings ends with the read's time, so it never holds the prompt.
 func TestAChangelogOfHeadingsIsLeftAtTheDeadline(t *testing.T) {
@@ -220,6 +233,7 @@ func TestNoPinIsOwed(t *testing.T) {
 		"the plugin is not listed":   {but(owing(), pinManifest, `{"name": "absent"}`), cut},
 		"no catalogue":               {but(owing(), pinCatalogue, ""), cut},
 		"no changelog":               {but(owing(), pinChangelog, ""), cut},
+		"a catalogue too large":      {but(owing(), pinCatalogue, owing()[pinCatalogue]+strings.Repeat(" ", 300<<10)), cut},
 		"the source is a path":       {pluginTree(declaresPin, `"./"`, "1.10.0"), cut},
 		"the catalogue is current":   {pluginTree(declaresPin, archiveSource("v1.10.0"), "1.10.0", "1.9.0"), []string{"v1.9.0", "v1.10.0"}},
 		"the catalogue is ahead":     {pluginTree(declaresPin, archiveSource("v1.11.0"), "1.10.0"), cut},

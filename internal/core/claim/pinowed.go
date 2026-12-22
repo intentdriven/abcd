@@ -21,8 +21,10 @@ import (
 // view and the prompt's block compare them, and touch no network.
 
 const (
-	// maxPinFile caps the contract, the manifest and the catalogue.
-	maxPinFile = 1 << 20
+	// maxPinFile caps the contract, the manifest and the catalogue, a few KiB
+	// each as written: a decode does not stop at a deadline, so the cap is what
+	// bounds it.
+	maxPinFile = 256 << 10
 	// maxPinCandidates is how many dated releases past the catalogue's are
 	// asked for a tag: the newest, whatever order the changelog lists them in.
 	maxPinCandidates = 20
