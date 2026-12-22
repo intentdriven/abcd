@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -235,7 +236,17 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 			select {
 			case <-ended:
 			case <-time.After(200 * time.Millisecond):
-				p.Type(t, "\x1b")
+				// The program can end, and close its terminal, between the
+				// timer and this write; a write the closed terminal refuses
+				// then means the program is ending, so wait for it to end.
+				if _, err := io.WriteString(p.Master, "\x1b"); err != nil {
+					select {
+					case <-ended:
+					case <-time.After(experimentWait):
+						t.Fatalf("typing ESC: %v, and the program did not end", err)
+					}
+					break
+				}
 				if time.Now().After(deadline) {
 					_ = cmd.Process.Kill()
 					<-ended
