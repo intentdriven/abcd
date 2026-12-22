@@ -91,7 +91,12 @@ that the next read would drop: while git tracks the list it refuses with exit
 working copy in a fenced launch; it refuses a tier the reader
 refuses; and it refuses with exit 2 a list the reader refuses for its mode or
 owner, and a working copy whose filesystem does not keep the owner-only mode
-or the owner, which a write shows.
+or the owner, which a write shows. A write builds on the last good copy when
+only the file fails, and starts a new list only where no checklist file exists:
+when a file exists and the reader can use neither, as when a newer abcd wrote a
+field this one does not know, `add` and `set` refuse with exit 2
+(`checklist/unreadable`), change nothing, and say to update abcd or move the
+two files aside.
 
 The guard refuses the host's own file tools any path ending in the local
 tier's two checklist files, wherever it is, in a working copy or not, whatever
