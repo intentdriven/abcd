@@ -254,8 +254,8 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 // dropChecklisted takes out of the own branches each one this copy's
 // checklist has dropped (iss-2612162309243963): an item in state dropped names
 // it as `branch:<name>` among its owner refs, with the tip it had when it was
-// dropped (Item.DroppedHeads) still its tip, and no item in a state other than
-// dropped names it (iss-2612210144375158: a dropped item at an older or
+// dropped (Item.DroppedHeads) still its tip, and no working or waiting item
+// names it (iss-2612210144375158: a dropped item at an older or
 // unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
 // itself, since deleting it is the person's act, so a branch it dropped is not
 // owed, nor counted as owned work; droppedBranches then counts what each

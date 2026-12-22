@@ -10,8 +10,8 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// owedread_dropkept_test.go: only a row in a state other than dropped keeps a
-// branch owed (iss-2612210144375158). A dropped row whose recorded tip is
+// owedread_dropkept_test.go: only a working or waiting row keeps a branch
+// owed beside a drop at its tip (iss-2612210144375158). A dropped row whose recorded tip is
 // missing or stale neither retires the branch nor keeps it, so a later drop at
 // the current tip retires it.
 

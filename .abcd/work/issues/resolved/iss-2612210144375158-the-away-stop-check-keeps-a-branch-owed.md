@@ -9,8 +9,8 @@ found_during: "manual-capture"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/owedread.go"
-remedy: "In dropChecklisted, let only a row in a state other than dropped keep a branch; a dropped row whose recorded tip is missing or stale retires nothing and keeps nothing, so a drop at the current tip retires the branch"
-resolution: "dropChecklisted lets only a row in a state other than dropped keep a branch; a dropped row with a missing or stale tip neither drops nor keeps"
+remedy: "In dropChecklisted, let only a working or waiting row keep a branch; a dropped row whose recorded tip is missing or stale retires nothing and keeps nothing, so a drop at the current tip retires the branch"
+resolution: "dropChecklisted lets only a working or waiting row keep a branch; a done row, or a dropped row with a missing or stale tip, neither drops nor keeps it"
 impact: fix
 resolved_by:
   commit: "9a115ffb0dcecd934a28b586ed6fe09be0d96846"
