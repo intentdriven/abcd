@@ -55,7 +55,7 @@ func TestChecklistWriteRefusesWhenBothFilesExistAndNeitherReads(t *testing.T) {
 				t.Fatalf("%v: exit %d, want 2\n%s%s", args, code, out, errOut)
 			}
 			text := out + errOut
-			for _, want := range []string{"checklist.json", "checklist.last-good.json", "newer abcd", "nothing was changed", "update abcd"} {
+			for _, want := range []string{"checklist.json", "checklist.last-good.json", "newer abcd", "nothing was changed", "Update abcd"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("the refusal does not say %q:\n%s", want, text)
 				}

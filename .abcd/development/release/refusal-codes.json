@@ -83,6 +83,9 @@
       "code": "capture/unknown-reading-record"
     },
     {
+      "code": "checklist/unreadable"
+    },
+    {
       "code": "decide/already-reviewed"
     },
     {

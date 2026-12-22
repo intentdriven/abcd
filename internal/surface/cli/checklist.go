@@ -16,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/spf13/cobra"
 )
@@ -278,6 +279,12 @@ func newChecklistRenderCommand(asJSON *bool) *cobra.Command {
 	}
 }
 
+// errChecklistUnreadable is the refusal for a write over checklist files that
+// exist and cannot be read. It names no file's content.
+var errChecklistUnreadable = errors.New("checklist.json and checklist.last-good.json exist and cannot be read, " +
+	"and a newer abcd may have written them; nothing was changed. " +
+	"Update abcd, or move the two files aside to start a new list on purpose")
+
 // errChecklistNoItem is the refusal for an id the checklist does not hold. It
 // does not repeat the id: an operand is as able to carry a pasted secret as a
 // field is.
@@ -302,9 +309,10 @@ func checklistRoot(verb string) (string, error) {
 // then print the item change answers the index of.
 //
 // A write starts from what the reader returns. When checklist.json fails its
-// checks the reader returns the last good copy, and the write builds on that;
-// when both fail the write starts a new list. Either way the notice says so,
-// on stderr in text form and as a field with --json.
+// checks the reader returns the last good copy, and the write builds on that,
+// and the notice says so, on stderr in text form and as a field with --json.
+// A new list starts only where no checklist file exists: when a file exists
+// and none can be read, the write is refused and changes nothing.
 func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(root string, c *checklist.Checklist) (int, error)) error {
 	root, err := checklistRoot(verb)
 	if err != nil {
@@ -323,7 +331,9 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		case res.Source == checklist.FromLastGood:
 			notice = res.Reason + " The write builds on that copy."
 		case res.Source == checklist.FromNothing && checklistFilesExist(root):
-			notice = res.Reason + " The write starts a new list."
+			// A new list written here would replace files that hold items
+			// this build cannot read; returning before change writes nothing.
+			return c, errChecklistUnreadable
 		}
 		if res.Source == checklist.FromNothing {
 			c = checklist.Checklist{}
@@ -369,6 +379,9 @@ func checklistRefusal(verb string, err error) error {
 	prefix := "abcd checklist"
 	if verb != "" {
 		prefix += " " + verb
+	}
+	if errors.Is(err, errChecklistUnreadable) {
+		return refused(2, refusal.ChecklistUnreadable, prefix+": "+err.Error())
 	}
 	var fe *checklist.FieldError
 	var se *checklist.SecretError
