@@ -9,15 +9,17 @@ import (
 // `abcd status` and a release whose plugin catalogue pin is still owed
 // (iss-2612222305158750), in a repository with a plugin of its own.
 
-// publishPlugin lands on the default branch at root the three files that say a
-// plugin archive is published and that the catalogue names tag's.
+// publishPlugin lands on the default branch at root the files that say a plugin
+// archive is published, that v1.9.0 and v1.10.0 are releases, and that the
+// catalogue names tag's archive.
 func publishPlugin(t *testing.T, root, tag string) {
 	t.Helper()
 	writeRel(t, root, ".abcd/config/version-location.json", `{"publishes_plugin_archive": true}`)
 	writeRel(t, root, ".claude-plugin/plugin.json", `{"name": "example", "repository": "https://github.com/example-org/example-app"}`)
 	writeRel(t, root, ".claude-plugin/marketplace.json", `{"plugins": [{"name": "example", "source": {"source": "archive", "url": `+
 		`"https://github.com/example-org/example-app/releases/download/`+tag+`/example-plugin-`+tag+`.zip", "sha256": "`+strings.Repeat("0a", 32)+`"}}]}`)
-	gitCmd(t, root, "add", "--", ".abcd/config/version-location.json", ".claude-plugin")
+	writeRel(t, root, "CHANGELOG.md", "# Changelog\n\n## [1.10.0] - 2026-01-03\n\n- A change.\n\n## [1.9.0] - 2026-01-02\n\n- A change.\n")
+	gitCmd(t, root, "add", "--", ".abcd/config/version-location.json", ".claude-plugin", "CHANGELOG.md")
 	gitCmd(t, root, "commit", "-q", "-m", "name "+tag+" in the plugin catalogue")
 	gitCmd(t, root, "push", "-q", "origin", "HEAD:refs/heads/main")
 }

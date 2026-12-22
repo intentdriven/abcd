@@ -119,6 +119,12 @@ func DatedReleases(root string) ([]DatedRelease, bool, error) {
 		}
 		return nil, false, err
 	}
+	return DatedReleasesIn(data), true, nil
+}
+
+// DatedReleasesIn is DatedReleases over CHANGELOG bytes the caller already
+// holds, such as the file at a commit rather than in the working tree.
+func DatedReleasesIn(data []byte) []DatedRelease {
 	var out []DatedRelease
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimRight(line, "\r")
@@ -131,7 +137,7 @@ func DatedReleases(root string) ([]DatedRelease, bool, error) {
 			Date:    strings.TrimSpace(line[loc[1]:]),
 		})
 	}
-	return out, true, nil
+	return out
 }
 
 // LatestChangelogVersion returns the version of the newest dated heading in

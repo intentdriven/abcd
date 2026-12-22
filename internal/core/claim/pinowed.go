@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
 )
 
@@ -12,21 +14,28 @@ import (
 // a repository that publishes a plugin archive, the catalogue moves to a new
 // release on a change of its own, after the tag (`abcd launch pin`), and a cut
 // called done at the tag leaves every install and update on the previous
-// release with nothing saying so. The two facts that show it are already on
-// disk in any checkout that has fetched: the newest release tag on the default
-// branch, and the release the catalogue on that branch names. So the view and
-// the prompt's block compare them, and touch no network.
+// release with nothing saying so. What shows it is already on disk in any
+// checkout that has fetched: the releases the default branch's CHANGELOG.md
+// dates, their tags, and the release the catalogue on that branch names. So the
+// view and the prompt's block compare them, and touch no network.
 
-// maxPinFile caps each of the three files the read takes, and maxPinTags the
-// listing of release tags.
 const (
+	// maxPinFile caps the contract, the manifest and the catalogue.
 	maxPinFile = 1 << 20
-	maxPinTags = 1 << 20
+	// maxPinCandidates is how many dated releases past the catalogue's, newest
+	// first, are asked for a tag.
+	maxPinCandidates = 20
+	// pinOwedBudget bounds the read where the caller's context has no deadline.
+	pinOwedBudget = 10 * time.Second
+	// pinOwedShare is the part of a deadline's remaining time the read may
+	// take: one third, so the block it is read for keeps the rest.
+	pinOwedShare = 3
 )
 
-// PinOwed is a release tagged on the default branch that the plugin catalogue
-// there does not name yet: the release's tag, and the older one the catalogue
-// names. Both are composed from parsed numbers, never a file's or a ref's text.
+// PinOwed is a release dated on the default branch and tagged that the plugin
+// catalogue there does not name yet: the release's tag, and the older one the
+// catalogue names. Both are composed from parsed numbers, never a file's or a
+// ref's text.
 type PinOwed struct {
 	Release, Names string
 	session        string
@@ -51,32 +60,61 @@ func (p PinOwed) key() string {
 // answer. It is nil when nothing is owed and when there is nothing to compare: a
 // repository that publishes no plugin archive (which costs one git call), no
 // origin/HEAD, a catalogue that names no release's archive, or a file that does
-// not read. Only a tag the default branch holds counts, so neither a tag of the
-// person's own on a branch nor one of another line is read as a release here.
+// not read. The changelog says which versions are releases and a tag that one
+// was cut, so a stray tag is never read as a release, and one dated and not yet
+// tagged is still being cut.
+//
+// It holds itself to a share of ctx's remaining time, so a slow repository costs
+// this answer and nothing read or drawn after it.
 func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
-	const ref = "refs/remotes/" + Remote + "/HEAD"
-	var files [3][]byte
-	for i, rel := range []string{launch.VersionLocationFile, launch.PluginManifestFile, launch.CatalogFile} {
-		data, err := storedGitCtx(ctx, root, maxPinFile, "cat-file", "blob", ref+":"+rel)
+	budget := pinOwedBudget
+	if by, ok := ctx.Deadline(); ok {
+		budget = min(budget, time.Until(by)/pinOwedShare)
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	atDefault := func(rel string, maxBytes int) []byte {
+		data, err := storedGitCtx(ctx, root, maxBytes, "cat-file", "blob", "refs/remotes/"+Remote+"/HEAD:"+rel)
 		if err != nil {
 			return nil
 		}
-		files[i] = []byte(data)
+		return []byte(data)
 	}
-	names, ok := launch.CataloguedRelease(files[0], files[1], files[2])
+	if !launch.DeclaresPluginArchiveIn(atDefault(launch.VersionLocationFile, maxPinFile)) {
+		return nil
+	}
+	names, ok := launch.CataloguedRelease(atDefault(launch.PluginManifestFile, maxPinFile), atDefault(launch.CatalogFile, maxPinFile))
 	if !ok {
 		return nil
 	}
-	// The checkout's own tags, which any fetch brings, and origin's release tags
-	// as `abcd status` last fetched them: whichever is newer is what is known.
-	listed, err := storedGitCtx(ctx, root, maxPinTags, "for-each-ref", "--merged="+ref, "--format=%(refname)", "refs/tags/v*", ReleaseTagsTracking)
+	var later []launch.Semver
+	for _, r := range changelog.DatedReleasesIn(atDefault("CHANGELOG.md", changelog.MaxChangelogBytes)) {
+		v, err := launch.ParseSemver(r.Version)
+		if err == nil && launch.CoreGreater(v, names) && len(later) < maxPinCandidates {
+			later = append(later, v)
+		}
+	}
+	if len(later) == 0 {
+		return nil
+	}
+	// Each candidate is asked for by its full name, among the checkout's own
+	// tags, which any fetch brings, and origin's release tags as `abcd status`
+	// last fetched them.
+	ask := []string{"for-each-ref", "--format=%(refname)"}
+	for _, v := range later {
+		ask = append(ask, "refs/tags/"+v.Tag(), ReleaseTagsTracking+v.Tag())
+	}
+	listed, err := storedGitCtx(ctx, root, 64<<10, ask...)
 	if err != nil {
 		return nil
 	}
+	tagged := map[string]bool{}
+	for _, ref := range strings.Fields(listed) {
+		tagged[ref] = true
+	}
 	newest := names
-	for _, name := range strings.Fields(listed) {
-		v, err := launch.ParseReleaseTag(name[strings.LastIndexByte(name, '/')+1:])
-		if err == nil && launch.CoreGreater(v, newest) {
+	for _, v := range later {
+		if (tagged["refs/tags/"+v.Tag()] || tagged[ReleaseTagsTracking+v.Tag()]) && launch.CoreGreater(v, newest) {
 			newest = v
 		}
 	}

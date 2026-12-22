@@ -8908,10 +8908,11 @@ file, and a config that could not be read here, each say so.
 
 In a repository whose release publishes a plugin archive
 (publishes_plugin_archive in .abcd/config/version-location.json), one line
-says so while the newest release tag on the default branch is later than the
-release the plugin catalogue there names, naming both and `abcd launch pin`,
-here and once to each session at a prompt, until the catalogue moves. It is
-read from what was last fetched, and changes no exit.
+says so while the newest release CHANGELOG.md dates on the default branch and a
+tag names is later than the release the plugin catalogue there names, naming
+both and `abcd launch pin`, here and once to each session at a prompt, until
+the catalogue moves. It is read from what was last fetched, and changes no
+exit.
 
 An announcement stands for its life from when this checkout first fetched it,
 not by the sender's clock. One whose sender is not its branch's owner, one

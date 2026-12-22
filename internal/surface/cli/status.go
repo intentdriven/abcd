@@ -128,8 +128,9 @@ type statusOutput struct {
 	ScheduledFailure *scheduledFailureRow `json:"scheduled_failure,omitempty"`
 	ScheduledDoubt   *scheduledDoubtRow   `json:"scheduled_doubt,omitempty"`
 	ScheduledUnread  string               `json:"scheduled_unread,omitempty"`
-	// PinOwed is the newest release tagged on the default branch while the
-	// plugin catalogue there still names an older one; absent otherwise.
+	// PinOwed is the newest release dated on the default branch and tagged,
+	// while the plugin catalogue there still names an older one; absent
+	// otherwise.
 	PinOwed *pinOwedRow `json:"pin_owed,omitempty"`
 	Grants  string      `json:"grants"`
 	reservationsBlock
@@ -265,10 +266,11 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			"file, and a config that could not be read here, each say so.\n\n" +
 			"In a repository whose release publishes a plugin archive\n" +
 			"(publishes_plugin_archive in .abcd/config/version-location.json), one line\n" +
-			"says so while the newest release tag on the default branch is later than the\n" +
-			"release the plugin catalogue there names, naming both and `abcd launch pin`,\n" +
-			"here and once to each session at a prompt, until the catalogue moves. It is\n" +
-			"read from what was last fetched, and changes no exit.\n\n" +
+			"says so while the newest release CHANGELOG.md dates on the default branch and a\n" +
+			"tag names is later than the release the plugin catalogue there names, naming\n" +
+			"both and `abcd launch pin`, here and once to each session at a prompt, until\n" +
+			"the catalogue moves. It is read from what was last fetched, and changes no\n" +
+			"exit.\n\n" +
 			"An announcement stands for its life from when this checkout first fetched it,\n" +
 			"not by the sender's clock. One whose sender is not its branch's owner, one\n" +
 			"that does not read as an announcement (never shown but by its branch and the\n" +

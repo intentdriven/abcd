@@ -225,16 +225,24 @@ release on a change of its own after the tag (`04-launch.md`; `abcd launch pin`)
 and a cut called done at the tag leaves every install and update on the previous
 release with nothing in the repository saying so (iss-2612222305158750). Both
 facts are on disk in any checkout that has fetched, so the view compares them at
-`origin/HEAD` and touches no network: the newest `vX.Y.Z` tag that branch holds
-(among the checkout's own tags and those `abcd status` last fetched), and the
-release whose archive the catalogue there names for the plugin
-`.claude-plugin/plugin.json` names. While the tag is later, one line names both
-releases and the command. The line is built from the parsed version numbers alone,
+`origin/HEAD` and touches no network: the newest release `CHANGELOG.md` dates there
+whose tag this checkout holds (among its own tags and those `abcd status` last
+fetched), and the release whose archive the catalogue there names for the plugin
+`.claude-plugin/plugin.json` names. While the first is later, one line names both
+releases and the command. The changelog says what a release is and the tag that it
+was cut, so a stray tag raises no line that no command could clear, and no history
+is walked to place one. The line is built from the parsed version numbers alone,
 never a file's or a ref's text. It is quiet where the version-location contract
 does not declare `publishes_plugin_archive`, where the catalogue names no
-release's archive or one at or past the tag, where a tag is not on that branch,
-and where a file does not read: the release gate judges a wrong pin
-(`04-launch.md`), and this only says one is missing.
+release's archive or one at or past the release, and where a file does not read:
+the release gate judges a wrong pin (`04-launch.md`), and this only says one is
+missing. A release withdrawn after its tag was fetched still reads as owed until a
+later one is pinned.
+
+At the prompt it is read last, on at most a third of what is left of the read's
+deadline, so a slow repository costs this line and never the holds and
+announcements beside it; a line it had no time for is not marked shown, and the
+next prompt reads it again.
 
 ## What it shows
 

@@ -386,34 +386,40 @@ func entryPin(entry map[string]any) (ArchivePin, bool) {
 	return pin, true
 }
 
-// The files CataloguedRelease reads, by their paths in the repository.
+// The files DeclaresPluginArchiveIn and, with CatalogFile, CataloguedRelease
+// read, by their paths in the repository.
 const (
 	VersionLocationFile = versionLocationRelPath
 	PluginManifestFile  = pluginManifestFile
 )
 
-// CataloguedRelease is the release whose archive the plugin catalog names, read
-// from the three files' own bytes, so a caller can judge the catalog at a commit
-// and not only in a working tree. ok is false when there is nothing to judge:
-// the contract does not declare that the repository publishes a plugin archive,
-// the catalog names no release's archive for the plugin, or a file does not
-// read. It answers which release is named, never that the pin is right: that is
-// VerifyReleasePin's.
-func CataloguedRelease(contract, manifest, catalog []byte) (Semver, bool) {
-	var docs [3]any
-	for i, data := range [][]byte{contract, manifest, catalog} {
-		if json.Unmarshal(data, &docs[i]) != nil {
-			return Semver{}, false
-		}
+// DeclaresPluginArchiveIn is DeclaresPluginArchive over the contract's own
+// bytes, so a caller can judge it at a commit and not only in a working tree. A
+// contract that does not read declares nothing.
+func DeclaresPluginArchiveIn(contract []byte) bool {
+	var doc any
+	if json.Unmarshal(contract, &doc) != nil {
+		return false
 	}
-	if declared, err := declaresPluginArchive(docs[0]); err != nil || !declared {
+	declared, err := declaresPluginArchive(doc)
+	return err == nil && declared
+}
+
+// CataloguedRelease is the release whose archive the plugin catalog names for
+// the manifest's plugin, read from the two files' own bytes, as
+// DeclaresPluginArchiveIn reads the contract. ok is false when it names no
+// release's archive or a file does not read. It answers which release is named,
+// never that the pin is right: that is VerifyReleasePin's.
+func CataloguedRelease(manifest, catalog []byte) (Semver, bool) {
+	var plugin, doc any
+	if json.Unmarshal(manifest, &plugin) != nil || json.Unmarshal(catalog, &doc) != nil {
 		return Semver{}, false
 	}
-	name, err := manifestPluginName(docs[1])
+	name, err := manifestPluginName(plugin)
 	if err != nil {
 		return Semver{}, false
 	}
-	entry, err := catalogEntry(docs[2], name)
+	entry, err := catalogEntry(doc, name)
 	if err != nil {
 		return Semver{}, false
 	}

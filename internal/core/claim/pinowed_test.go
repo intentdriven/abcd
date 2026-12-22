@@ -1,20 +1,24 @@
 package claim
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // A published release's plugin catalogue pin still owed
 // (iss-2612222305158750): moving the catalogue is a step of its own after the
-// tag, so while the newest release tag on the default branch is later than the
-// release the catalogue there names, the view and the prompt's block say so.
-// The repository here is an invented one with a plugin of its own.
+// tag, so while the newest release the default branch dates and a tag names is
+// later than the release the catalogue there names, the view and the prompt's
+// block say so. The repository here is an invented one with a plugin of its own.
 
 const (
 	pinContract   = ".abcd/config/version-location.json"
 	pinManifest   = ".claude-plugin/plugin.json"
 	pinCatalogue  = ".claude-plugin/marketplace.json"
+	pinChangelog  = "CHANGELOG.md"
 	declaresPin   = `{"publishes_plugin_archive": true}`
 	exampleDigest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
@@ -25,15 +29,30 @@ func archiveSource(tag string) string {
 		`/example-plugin-` + tag + `.zip", "sha256": "` + exampleDigest + `"}`
 }
 
-// pluginTree is the three files the read takes, with source as the plugin's
-// catalogue source and another plugin listed before it.
-func pluginTree(contract, source string) map[string]string {
+// pluginTree is the four files the read takes: contract, source as the
+// plugin's catalogue source with another plugin listed before it, and a
+// changelog dating each of dated, in that order.
+func pluginTree(contract, source string, dated ...string) map[string]string {
+	log := "# Changelog\n\n## [Unreleased]\n"
+	for _, v := range dated {
+		log += "\n## [" + v + "] - 2026-01-02\n\n- A change.\n"
+	}
 	return map[string]string{
 		pinContract: contract,
 		pinManifest: `{"name": "example", "repository": "https://github.com/example-org/example-app"}`,
 		pinCatalogue: `{"plugins": [{"name": "other", "source": ` + archiveSource("v9.9.9") + `}, {"name": "example", "source": ` +
 			source + `}]}`,
+		pinChangelog: log,
 	}
+}
+
+// but is files with rel holding body instead, or left out when body is "".
+func but(files map[string]string, rel, body string) map[string]string {
+	files[rel] = body
+	if body == "" {
+		delete(files, rel)
+	}
+	return files
 }
 
 // TestAReleaseTheCatalogueDoesNotNameIsOwedAPin: the line names both releases
@@ -41,7 +60,7 @@ func pluginTree(contract, source string) map[string]string {
 // the next session is told again.
 func TestAReleaseTheCatalogueDoesNotNameIsOwedAPin(t *testing.T) {
 	w := newWorld(t)
-	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0")))
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.10.0", "1.9.0"))
 	w.tagOrigin("v1.9.0")
 	w.tagOrigin("v1.10.0")
 	p := w.clone("9+pat@users.noreply.github.com", "")
@@ -70,16 +89,28 @@ func TestAReleaseTheCatalogueDoesNotNameIsOwedAPin(t *testing.T) {
 // newest release, nothing is owed.
 func TestALandedPinClearsTheLine(t *testing.T) {
 	w := newWorld(t)
-	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0")))
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.10.0", "1.9.0"))
 	w.tagOrigin("v1.10.0")
 	p := w.clone("9+pat@users.noreply.github.com", "")
 	if p.read().PinOwed == nil {
 		t.Fatal("nothing is owed before the pin lands")
 	}
-	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.10.0")))
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.10.0"), "1.10.0", "1.9.0"))
 	p.git("fetch", "-q", "origin")
 	if owed := p.read().PinOwed; owed != nil {
 		t.Fatalf("a pin that landed is still owed: %+v", *owed)
+	}
+}
+
+// TestAReleaseStillBeingCutDoesNotHideAnOwedPin: a release dated and not yet
+// tagged is still being cut, and the tagged one before it is the one named.
+func TestAReleaseStillBeingCutDoesNotHideAnOwedPin(t *testing.T) {
+	w := newWorld(t)
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
+	w.tagOrigin("v1.10.0")
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	if owed := p.read().PinOwed; owed == nil || owed.Release != "v1.10.0" {
+		t.Fatalf("the pin owed = %+v; want v1.10.0", owed)
 	}
 }
 
@@ -87,7 +118,7 @@ func TestALandedPinClearsTheLine(t *testing.T) {
 // its own still holds origin's release tags from abcd status.
 func TestATagOnlyTheStatusFetchBroughtIsRead(t *testing.T) {
 	w := newWorld(t)
-	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0")))
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.10.0", "1.9.0"))
 	p := w.clone("9+pat@users.noreply.github.com", "")
 	p.git("config", "remote.origin.tagOpt", "--no-tags")
 	w.tagOrigin("v1.10.0")
@@ -101,26 +132,33 @@ func TestATagOnlyTheStatusFetchBroughtIsRead(t *testing.T) {
 }
 
 // TestNoPinIsOwed: a repository that publishes no plugin archive, a catalogue
-// at or past the newest tag, one that names no release's archive, a tag that is
-// no release or is not on the default branch, and files that do not read each
-// say nothing.
+// at or past the newest release, one that names no release's archive, a release
+// with no tag, a tag the changelog dates no release for, and files that do not
+// read each say nothing.
 func TestNoPinIsOwed(t *testing.T) {
-	behind := archiveSource("v1.9.0")
+	owing := func() map[string]string {
+		return pluginTree(declaresPin, archiveSource("v1.9.0"), "1.10.0", "1.9.0")
+	}
+	cut := []string{"v1.10.0"}
 	for name, c := range map[string]struct {
 		files map[string]string
 		tags  []string
 	}{
-		"no contract":                {map[string]string{pinManifest: `{"name": "example"}`, pinCatalogue: pluginTree("", behind)[pinCatalogue]}, []string{"v1.10.0"}},
-		"publishes no archive":       {pluginTree(`{"publishes_plugin_archive": false}`, behind), []string{"v1.10.0"}},
-		"declares nothing":           {pluginTree(`{}`, behind), []string{"v1.10.0"}},
-		"the declaration is no bool": {pluginTree(`{"publishes_plugin_archive": "true"}`, behind), []string{"v1.10.0"}},
-		"the contract does not read": {pluginTree(`{`, behind), []string{"v1.10.0"}},
-		"the catalogue is current":   {pluginTree(declaresPin, archiveSource("v1.10.0")), []string{"v1.9.0", "v1.10.0"}},
-		"the catalogue is ahead":     {pluginTree(declaresPin, archiveSource("v1.11.0")), []string{"v1.10.0"}},
-		"the source is a path":       {pluginTree(declaresPin, `"./"`), []string{"v1.10.0"}},
-		"the plugin is not listed":   {map[string]string{pinContract: declaresPin, pinManifest: `{"name": "absent"}`, pinCatalogue: pluginTree("", behind)[pinCatalogue]}, []string{"v1.10.0"}},
-		"no tag":                     {pluginTree(declaresPin, behind), nil},
-		"a tag that is no release":   {pluginTree(declaresPin, behind), []string{"v2.0.0-rc.1", "v2", "nightly"}},
+		"no contract":                {but(owing(), pinContract, ""), cut},
+		"publishes no archive":       {but(owing(), pinContract, `{"publishes_plugin_archive": false}`), cut},
+		"declares nothing":           {but(owing(), pinContract, `{}`), cut},
+		"the declaration is no bool": {but(owing(), pinContract, `{"publishes_plugin_archive": "true"}`), cut},
+		"the contract does not read": {but(owing(), pinContract, `{`), cut},
+		"no manifest":                {but(owing(), pinManifest, ""), cut},
+		"the plugin is not listed":   {but(owing(), pinManifest, `{"name": "absent"}`), cut},
+		"no catalogue":               {but(owing(), pinCatalogue, ""), cut},
+		"no changelog":               {but(owing(), pinChangelog, ""), cut},
+		"the source is a path":       {pluginTree(declaresPin, `"./"`, "1.10.0"), cut},
+		"the catalogue is current":   {pluginTree(declaresPin, archiveSource("v1.10.0"), "1.10.0", "1.9.0"), []string{"v1.9.0", "v1.10.0"}},
+		"the catalogue is ahead":     {pluginTree(declaresPin, archiveSource("v1.11.0"), "1.10.0"), cut},
+		"no tag":                     {owing(), nil},
+		"a tag that dates nothing":   {owing(), []string{"v9.9.9", "v1.9.0"}},
+		"a tag that only ends so":    {owing(), []string{"x/v1.10.0", "v1.10.0-rc.1", "v1.10.0/x"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -134,14 +172,72 @@ func TestNoPinIsOwed(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a tag off the default branch", func(t *testing.T) {
+	t.Run("no origin/HEAD", func(t *testing.T) {
 		w := newWorld(t)
-		w.treeOnMain(pluginTree(declaresPin, behind))
+		w.treeOnMain(owing())
+		w.tagOrigin("v1.10.0")
 		p := w.clone("9+pat@users.noreply.github.com", "")
-		p.git("commit", "-q", "--allow-empty", "-m", "mine")
-		p.git("tag", "v1.10.0")
+		p.git("remote", "set-head", "origin", "--delete")
 		if owed := p.read().PinOwed; owed != nil {
-			t.Fatalf("a tag of the checkout's own is read as a release: %+v", *owed)
+			t.Fatalf("a pin is owed with no default branch known: %+v", *owed)
 		}
 	})
+}
+
+// TestARepositoryThatPublishesNothingPaysOneRead: the prompt reads this in every
+// repository, so one that declares no plugin archive is asked for its contract
+// and nothing more, whatever else it holds.
+func TestARepositoryThatPublishesNothingPaysOneRead(t *testing.T) {
+	w := newWorld(t)
+	w.treeOnMain(but(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.10.0"), pinContract, `{}`))
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	calls, _ := gitOnPath(t, 0, nil)
+	calls()
+	p.read()
+	var asked []string
+	for _, c := range calls() {
+		if strings.Contains(c, "refs/remotes/origin/HEAD:") {
+			asked = append(asked, c)
+		}
+	}
+	if len(asked) != 1 || !strings.HasSuffix(asked[0], ":"+pinContract) {
+		t.Fatalf("the default branch was asked for:\n%s\nwant the contract alone", strings.Join(asked, "\n"))
+	}
+}
+
+// TestASlowPinReadCostsOnlyItsOwnLine: a git that hangs on this read is ended on
+// the read's own share of the prompt's deadline, so the block still carries the
+// announcement beside it; the line, never marked shown, comes at a later prompt.
+func TestASlowPinReadCostsOnlyItsOwnLine(t *testing.T) {
+	w := newWorld(t)
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.10.0", "1.9.0"))
+	w.tagOrigin("v1.10.0")
+	maya := w.clone("5+maya@users.noreply.github.com", "")
+	pat := w.clone("9+pat@users.noreply.github.com", "")
+	maya.announceAs("merging", "#1012")
+	pat.status(nil)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("git not on PATH")
+	}
+	bin := t.TempDir()
+	hang := filepath.Join(bin, "hang")
+	script := "#!/bin/sh\ncase \"$*\" in\n*HEAD:" + pinContract + ") if [ -e '" + hang + "' ]; then exec sleep 600; fi ;;\nesac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hang, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	got := pat.sessionNotes("one")
+	if !strings.Contains(got, "merging #1012") || strings.Contains(got, "launch pin") {
+		t.Fatalf("the block beside a hung pin read:\n%s\nwant the announcement, and no pin line", got)
+	}
+	if err := os.Remove(hang); err != nil {
+		t.Fatal(err)
+	}
+	if got := pat.sessionNotes("one"); !strings.Contains(got, "`abcd launch pin --tag v1.10.0`") {
+		t.Fatalf("the next prompt:\n%s\nwant the pin line the hung read lost", got)
+	}
 }

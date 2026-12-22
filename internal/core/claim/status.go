@@ -264,8 +264,9 @@ type StatusView struct {
 	ScheduledDoubt      *ScheduledDoubt
 	ScheduledRefreshDue bool
 	scheduledPaths      *scheduledPathSet
-	// PinOwed is the newest release tagged on the default branch when the
-	// plugin catalogue there still names an older one (readPinOwed).
+	// PinOwed is the newest release the default branch dates and origin has
+	// tagged, when the plugin catalogue there still names an older one
+	// (readPinOwed).
 	PinOwed *PinOwed
 	// index is the prompt hook's read of the index of unshown announcements,
 	// which Announcements then holds alone; nil when every kept announcement
@@ -505,7 +506,6 @@ func readStatus(ctx context.Context, root string, now time.Time, o Options, prom
 	}
 	scheduled := readScheduled(ctx, root, now, o)
 	v.ScheduledFailure, v.ScheduledDoubt, v.ScheduledRefreshDue, v.scheduledPaths = scheduled.failure, scheduled.doubt, scheduled.due, scheduled.paths
-	v.PinOwed = readPinOwed(ctx, root, o)
 	in, err := takeIn(ctx, root, now)
 	if err != nil {
 		return v, errors.Join(holdsErr, err)
@@ -530,6 +530,9 @@ func readStatus(ctx context.Context, root string, now time.Time, o Options, prom
 	v.UnreadNames = max(listed.Count, in.unread.n)
 	v.BranchesNotRead = max(listed.PastCap, in.pastCap)
 	v.unreadKey = listed.Digest + "\x00" + in.unread.digest()
+	// After every other read, on a share of what is left of ctx: it can lose
+	// its own line and never the rest of the view.
+	v.PinOwed = readPinOwed(ctx, root, o)
 	if err := ctx.Err(); err != nil {
 		return v, errors.Join(holdsErr, err)
 	}

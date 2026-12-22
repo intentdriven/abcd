@@ -115,14 +115,17 @@ publishes a plugin archive (`"publishes_plugin_archive": true` in
 `.abcd/config/version-location.json`), moving the plugin catalogue
 (`.claude-plugin/marketplace.json`) to a new release is a step of its own after
 the tag, `/abcd:launch`'s step 7, and until it lands every plugin install and
-update still gets the previous release. So while the newest release tag on
-`origin`'s default branch is later than the release the catalogue there names, one
-line says so, here and at the prompt, naming both releases and `abcd launch pin
---tag <release>`. It is read from what this checkout last fetched, so it costs no
+update still gets the previous release. So while the newest release that
+`CHANGELOG.md` dates on `origin`'s default branch and a tag names is later than the
+release the catalogue there names, one line says so, here and at the prompt, naming
+both releases and `abcd launch pin --tag <release>`. A tag the changelog dates no
+release for is not read as one, and a release dated and not yet tagged is still
+being cut. It is read from what this checkout last fetched, so it costs no
 network call, and it clears once a fetch brings the moved catalogue. Nothing is
 said where no plugin archive is published, where the catalogue names no
 release's archive, where `origin/HEAD` is not set, or where one of the files at
-that branch does not read.
+that branch does not read; and a prompt with too little time left to read it says
+nothing of it, and the next one does.
 
 ## Read the status
 
@@ -185,7 +188,7 @@ The payload carries:
   read, so a red behind the latest is not known; and it says when the macOS
   reading could not be kept, the one kept before then standing;
 - `pin_owed`, present only while the plugin catalogue on the default branch names
-  an older release than the newest one tagged there: `release` (that tag), `names`
+  an older release than the newest one dated there and tagged: `release` (its tag), `names`
   (the release the catalogue names) and `text`, the line it is shown by;
 - `reservations`, `live_by_holder`, `hand_backs_by_holder`, `release_holds`,
   `lapsed_releases`, `release_withdrawals`, `lost_withdrawals`, `ceiling`,

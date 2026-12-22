@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/claim/status_notes.go"
 remedy: "In a repository whose version-location contract declares publishes_plugin_archive, have abcd status and the prompt's STATUS block compare, from what is already fetched, the newest release tag on the default branch with the release the plugin catalogue there names, and while the tag is later say so in one line in every session, naming both releases and abcd launch pin; say nothing where no plugin archive is published, the catalogue is current, or it names no release; tests draw the behind, current and undeclared cases."
-resolution: "abcd status and the prompt's STATUS block now say, in every session, when the newest release tag on the default branch is later than the release the plugin catalogue there names, with the command that moves it; the missed v0.19.1 pin lands on pin-1222."
+resolution: "abcd status and the prompt STATUS block now say, in every session, when the newest release the default branch dates and a tag names is later than the release the plugin catalogue there names, with the command that moves it; the missed v0.19.1 pin lands as a change of its own."
 impact: additive
 resolved_by:
   commit: "350c96100c96"
