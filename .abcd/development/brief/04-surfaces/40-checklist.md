@@ -91,12 +91,20 @@ that the next read would drop: while git tracks the list it refuses with exit
 working copy in a fenced launch; it refuses a tier the reader
 refuses; and it refuses with exit 2 a list the reader refuses for its mode or
 owner, and a working copy whose filesystem does not keep the owner-only mode
-or the owner, which a write shows. A write builds on the last good copy when
-only the file fails, and starts a new list only where no checklist file exists:
-when a file exists and the reader can use neither, as when a newer abcd wrote a
-field this one does not know, `add` and `set` refuse with exit 2
-(`checklist/unreadable`), change nothing, and say to update abcd or move the
-two files aside.
+or the owner, which a write shows; that refusal says to chmod the file 600 as
+its owner and never to delete it. A write builds on the last good copy when
+only the file fails, keeping the checklist.json it replaces beside it as
+`checklist.unreadable-<UTC stamp>.json`, owner-only and never over a file
+already there, and the notice names the copy; a copy that cannot be made
+refuses the write. A write starts a new list only where no checklist file
+exists, and an existence check that fails for any cause but absence counts as
+a file there: when a file exists and the reader can use neither, `add` and
+`set` refuse with exit 2 (`checklist/unreadable`), change nothing, and carry
+the reader's reason. A field a newer abcd wrote is one possible cause among
+several (a scanner that cannot run, a matched secret, a hard link, a git that
+did not answer); the refusal says to read the reason first, to update abcd if
+a newer one wrote the files, and only last, as the deliberate way to start a
+new list, to move the two files aside.
 
 The guard refuses the host's own file tools any path ending in the local
 tier's two checklist files, wherever it is, in a working copy or not, whatever

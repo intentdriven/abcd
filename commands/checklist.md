@@ -156,13 +156,18 @@ time at the list's own read says so in one line on stderr, adds no block for
 the list and leaves no note. Run the bare verb to see the list then.
 
 A write starts from what the reader returns: when checklist.json fails its
-checks it builds on the last good copy and says so (on stderr, or as `notice`
-with `--json`); relay that line too. A new list starts only where no checklist
-file exists. When a checklist file exists and neither it nor the last good copy
-can be read, as when a newer abcd wrote a field this one does not know, `add`
-and `set` refuse at exit 2 (`checklist/unreadable`) and change nothing: tell the
-person to update abcd, or to move the two files aside to start a new list on
-purpose.
+checks it builds on the last good copy, first keeping the checklist.json it
+replaces beside it as `checklist.unreadable-<UTC stamp>.json` (owner-only, never
+over a file already there), and says both (on stderr, or as `notice` with
+`--json`); relay that line too. A new list starts only where no checklist file
+exists. When a checklist file exists and neither it nor the last good copy can
+be read, `add` and `set` refuse at exit 2 (`checklist/unreadable`), change
+nothing, and carry the reader's reason. A field a newer abcd wrote is one cause;
+a secret scanner that cannot run, a matched secret, a hard link and a git that
+did not answer are others. Relay the reason, which `abcd checklist --json` also
+shows, and help fix what it names; suggest updating abcd if a newer one wrote
+the files. Moving the two files aside comes last, and only as the person's
+deliberate choice to start a new list.
 
 `updated_by` records the host's session id where the host exports one, and
 otherwise the name the away record would give the writer. No verb makes a
