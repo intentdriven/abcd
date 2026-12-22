@@ -243,9 +243,20 @@ func Back(cwd string, o Options) (BackResult, error) {
 	return res, err
 }
 
-// QueueStep is `abcd mode queue "<step>"` from cwd: the step is kept for the
+// queueStep is `abcd mode queue "<step>"` from cwd: the step is kept for the
 // person's return while the record holds, and refused otherwise.
-func QueueStep(cwd, step string, o Options) (*Record, error) {
+func queueStep(cwd, step string, o Options) (*Record, error) {
+	return QueueStepAct(cwd, step, "", false, o)
+}
+
+// QueueStepAct is queueStep for a step queued under a class of act reserved
+// to the person (Acts), kept with the step. With actRequired (facilitator.mode
+// auto) a step with no class is refused; a class outside Acts is refused
+// either way. Both refusals come before anything is read or written.
+func QueueStepAct(cwd, step, act string, actRequired bool, o Options) (*Record, error) {
+	if err := checkAct(act, step, actRequired); err != nil {
+		return nil, err
+	}
 	root, st, err := Resolve(cwd, o)
 	if err != nil {
 		return nil, err
@@ -255,19 +266,30 @@ func QueueStep(cwd, step string, o Options) (*Record, error) {
 		if !cur.Holds(now) {
 			return nil, fmt.Errorf("%w: no away record holds, so there is no return to queue the step for; ask the person instead", ErrNotAway)
 		}
-		if err := cur.AddStep(step, root, now); err != nil {
+		if err := cur.AddStepAct(step, root, act, now); err != nil {
 			return nil, err
 		}
 		return cur, nil
 	})
 }
 
-// QueueStepOnce is QueueStep for a step a caller may offer more than once:
+// queueStepOnce is queueStep for a step a caller may offer more than once:
 // the check that the record does not already hold the step (its words
 // compared as AddStep keeps them) and the append are one update under the
 // store's lock, so two callers racing queue it once. It reports whether this
 // call queued it; a step already queued writes nothing.
-func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err error) {
+func queueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err error) {
+	return QueueStepOnceAct(cwd, step, "", o)
+}
+
+// QueueStepOnceAct is queueStepOnce for a step queued under an act class
+// (Acts); a class outside Acts is refused before anything is read. A step
+// already open under the same words with no class is given the class (nothing
+// is queued, so queued is false); one under a class is left as it is.
+func QueueStepOnceAct(cwd, step, act string, o Options) (queued bool, rec *Record, err error) {
+	if err := checkAct(act, step, false); err != nil {
+		return false, nil, err
+	}
 	root, st, err := Resolve(cwd, o)
 	if err != nil {
 		return false, nil, err
@@ -278,10 +300,17 @@ func QueueStepOnce(cwd, step string, o Options) (queued bool, rec *Record, err e
 		if !cur.Holds(now) {
 			return nil, fmt.Errorf("%w: no away record holds, so there is no return to queue the step for; ask the person instead", ErrNotAway)
 		}
-		if slices.ContainsFunc(cur.Queue, func(q QueuedStep) bool { return q.Step == want }) {
-			return nil, nil
+		// The same words already open: under the same class nothing is
+		// written, and with no class the step is given this one, so a step
+		// a session queued bare is not left for a session to settle.
+		if i := slices.IndexFunc(cur.Queue, func(q QueuedStep) bool { return q.Open() && q.Step == want }); i >= 0 {
+			if act == "" || cur.Queue[i].Act != "" {
+				return nil, nil
+			}
+			cur.Queue[i].Act = act
+			return cur, nil
 		}
-		if err := cur.AddStep(step, root, now); err != nil {
+		if err := cur.AddStepAct(step, root, act, now); err != nil {
 			return nil, err
 		}
 		queued = true

@@ -124,7 +124,7 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   record and the release and never the advisory, so the publish waits for
   them rather than for someone to remember it. The check for a step already
   queued and the append are one write under the away store's lock
-  (`autonomy.QueueStepOnce`), so two runs at once queue it once; while the
+  (`autonomy.QueueStepOnceAct`), so two runs at once queue it once; while the
   person is present it refuses and queues nothing.
 - **close** takes an advisory whose verdict ends its private track (not abcd's,
   not a vulnerability, or the public track, whose text says the work moved to

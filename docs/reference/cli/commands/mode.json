@@ -47,7 +47,7 @@
       "example": "abcd mode autonomous --until 09:00",
       "next": [
         {
-          "command": "abcd mode queue \"<step>\"",
+          "command": "abcd mode queue \"<step>\" --act <class>",
           "when": "to queue a step for the person's return"
         },
         {
@@ -67,11 +67,28 @@
     },
     {
       "path": "abcd mode queue",
-      "sentence": "Queue one step for the person's return while away, or list the queue bare: Writes nothing bare, only the away record; refuses a step when no away record holds.",
+      "sentence": "Queue a step for the person's return, or list the queue bare: Writes nothing bare, only the away record; refuses with no away record, or on auto no --act.",
       "usage": "abcd mode queue [<step>] [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "act",
+          "type": "string"
+        },
+        {
+          "name": "by",
+          "type": "string"
+        },
+        {
+          "name": "settle",
+          "type": "string"
+        },
+        {
+          "name": "settled",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
-      "example": "abcd mode queue \"approve the embargo close for the example advisory\"",
+      "example": "abcd mode queue \"approve the embargo close for the example advisory\" --act embargo-approve",
       "next": [
         {
           "command": "abcd mode back",

@@ -20,7 +20,7 @@ func (r *Record) PersonLine() string {
 	}
 	return fmt.Sprintf("abcd: away until %s, set by %s from %s%s; %s queued, %s handed back. `abcd mode back` ends it.",
 		until, showWho(r.SetBy), showCopy(r.SetFrom), hold,
-		count(len(r.Queue), "step", "steps"), count(len(r.HandedBack), "item", "items"))
+		count(r.OpenCount(), "step", "steps"), count(len(r.HandedBack), "item", "items"))
 }
 
 // LapsedLine is the one line the prompt hook shows the person on every prompt
@@ -33,8 +33,11 @@ func (r *Record) LapsedLine() string {
 		return ""
 	}
 	var parts []string
-	if n := len(r.Queue); n > 0 {
+	if n := r.OpenCount(); n > 0 {
 		parts = append(parts, count(n, "step", "steps")+" queued")
+	}
+	if n := len(r.SettledSteps()); n > 0 {
+		parts = append(parts, count(n, "settled step", "settled steps")+" kept")
 	}
 	if n := len(r.Stops); n > 0 {
 		parts = append(parts, count(n, "stop", "stops")+" recorded")
@@ -57,8 +60,11 @@ func (r *Record) LapsedSessionLine() string {
 }
 
 // lapsedUnread reports whether the record holds something the person has not
-// read: a queued step or a recorded stop.
-func (r *Record) lapsedUnread() bool { return len(r.Queue) > 0 || len(r.Stops) > 0 }
+// read: a queued step, a settled step kept for the person to see, or a
+// recorded stop.
+func (r *Record) lapsedUnread() bool {
+	return r.OpenCount() > 0 || len(r.SettledSteps()) > 0 || len(r.Stops) > 0
+}
 
 func count(n int, one, many string) string {
 	if n == 1 {

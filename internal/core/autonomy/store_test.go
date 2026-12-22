@@ -70,7 +70,7 @@ func TestConcurrentWritesUnderLock(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := QueueStep(root, "step "+string(rune('a'+i)), o)
+			_, err := queueStep(root, "step "+string(rune('a'+i)), o)
 			errs <- err
 		}()
 	}
@@ -198,7 +198,7 @@ func TestRecordOwnershipFailsOpen(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), c.file) {
 				t.Errorf("Away err = %v, want one naming %s", err, c.file)
 			}
-			if _, err := QueueStep(root, "push feat/x", o); err == nil || !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), c.file) {
+			if _, err := queueStep(root, "push feat/x", o); err == nil || !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), c.file) {
 				t.Errorf("queue on a spoilt %s: err = %v, want ErrUnsafe naming it", c.file, err)
 			}
 			// Ending the mode never depends on the record (the diff review's
