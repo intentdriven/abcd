@@ -1064,8 +1064,12 @@ refuses named rather than quoted; and, in a managed repository that kept its
 frozen single log, every entry of it naming either). Under each decision record
 it quotes, the brief names every later decision whose text names it, by id and
 by its path where the brief does not quote that one too, and a decision a review
-withdrew is marked withdrawn; it never judges which of two decisions holds, and
-sends the implementer to the later record (iss-2612222313424910). An issue lane's brief
+withdrew is marked withdrawn. Beside each cited ADR and under each quoted decision
+it names every ADR whose frontmatter says it supersedes, reverses or refines
+that one, with its status. A file either search matches that cannot be read, or is
+refused as a record, is named with the reason. The brief never judges which of two
+decisions holds, and sends the implementer to the later record
+(iss-2612222313424910). An issue lane's brief
 quotes the decisions naming the issue the same way. It opens by naming each source and the base it was read
 at, then gives the lane (the spec step it builds, the worktree, the branch), the
 spec's steps before the lane's (itd-2609212103565953, criterion 4), each with

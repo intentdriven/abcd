@@ -1,0 +1,337 @@
+package loop
+
+// brief_standing.go is what a brief says of the standing of each decision it
+// hands an implementer (iss-2612222313424910). A quoted decision is as old as
+// its date, and the record that changed it may not name the lane's intent,
+// spec or issue at all, so the brief looks for it: the later decisions naming a
+// quoted one, the ADRs whose frontmatter changes a cited ADR or a quoted
+// decision, and a review that withdrew one. It states which records name which
+// and never judges from their prose which rule won.
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/intentdriven/abcd/internal/core/decide"
+	"github.com/intentdriven/abcd/internal/core/decisions"
+	"github.com/intentdriven/abcd/internal/core/frontmatter"
+	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
+)
+
+// laterDecisionsRule tells the implementer what a named later decision is for.
+const laterDecisionsRule = "Where a later decision is named under one of these, read it before you build on the one it\n" +
+	"names: it may have changed or replaced it, and the later record says which.\n"
+
+// withdrawnLine is said under a quoted decision a review answered keep.
+const withdrawnLine = "Withdrawn on review: the earlier rule it would have changed stands, so do not build on it."
+
+// maxBriefReason caps a reader's reason as a brief prints it: it may echo a
+// value out of the file it refused.
+const maxBriefReason = 300
+
+// The frontmatter fields by which an ADR says it changes another record, each
+// with the verb a brief says it with.
+var adrChangeFields = []struct{ field, verb string }{
+	{"supersedes", "supersedes"}, {"reverses", "reverses"}, {"refines", "refines"},
+}
+
+var (
+	// adrStatusRe is a status a brief repeats: a plain word or a few.
+	adrStatusRe = regexp.MustCompile(`^[A-Za-z][A-Za-z -]{0,39}$`)
+	// recordHandleRe is a record id as an ADR's frontmatter names one.
+	recordHandleRe = regexp.MustCompile(`^[a-z]{3}-[0-9]{1,32}$`)
+)
+
+// adrChange is one ADR that says in its frontmatter that it changes another
+// record: the ADR, where it is, its own standing, and how it says so.
+type adrChange struct {
+	id, path, standing, verb string
+}
+
+func (c adrChange) String() string {
+	return c.id + " (" + termsafe.CodeSpan(c.path) + ", " + c.standing + ") " + c.verb
+}
+
+// skippedNaming is a file the record reader refused that names decisions a
+// brief quotes: which, in the brief's order.
+type skippedNaming struct {
+	decisions.Skipped
+	ids []string
+}
+
+// byDecisionID is the order a brief lists decision records in: their ids'.
+// Every parsed id opens with its mint stamp, so it is the order of their dates.
+func byDecisionID(x, y decisions.Decision) int { return strings.Compare(x.ID, y.ID) }
+
+// filesMentioning is every record file directly under dir at the base that
+// holds one of ids as a substring, by repo-relative path: one `git grep`, whose
+// hits the caller reads and judges by the whole id. Empty ids are ignored, and
+// with none left nothing is searched. Colour is off by name: a checkout's own
+// color.grep would otherwise wrap each path in escapes that match no entry.
+func (b baseTree) filesMentioning(base, dir string, ids []string) ([]baseEntry, error) {
+	args := []string{"grep", "--no-color", "-z", "-l", "-F"}
+	n := len(args)
+	for _, id := range ids {
+		if id != "" {
+			// The pattern is -e's own word (-e<id>), so an id that starts
+			// with a dash is never read as an option, by git or by abcd.
+			args = append(args, "-e"+id)
+		}
+	}
+	if len(args) == n {
+		return nil, nil
+	}
+	hits, none, err := gitutil.RunCappedExitOneAsStored(b.root, maxBaseListing, append(args, b.sha, "--", dir+"/")...)
+	if err != nil {
+		return nil, fmt.Errorf("searching %s at %s: %w", dir, base, err)
+	}
+	if none {
+		return nil, nil
+	}
+	mentions := map[string]bool{}
+	for _, hit := range strings.Split(string(hits), "\x00") {
+		if _, rel, ok := strings.Cut(hit, ":"); ok {
+			mentions[rel] = true
+		}
+	}
+	entries, err := b.list(dir+"/", false)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s at %s: %w", dir, base, err)
+	}
+	return slices.DeleteFunc(entries, func(e baseEntry) bool {
+		return !mentions[e.path] || !decisions.IsRecordFile(strings.TrimPrefix(e.path, dir+"/"))
+	}), nil
+}
+
+// adrStanding is an ADR's standing as its frontmatter gives it: its status, and
+// the records that replaced it where it names any. A status that is not a plain
+// word or a few is not repeated.
+func adrStanding(fields map[string]frontmatter.Field) string {
+	standing := "its record gives no plain status"
+	if s, ok := frontmatter.ScalarString(fields["status"].Value); ok && adrStatusRe.MatchString(s) {
+		standing = s
+	}
+	if by := handlesIn(fields["superseded_by"].Value); len(by) > 0 {
+		standing += ", by " + strings.Join(by, " and ")
+	}
+	return standing
+}
+
+// handlesIn is every record id a frontmatter value names, one id or an inline
+// list of them; anything else in it is left out.
+func handlesIn(value string) []string {
+	if frontmatter.IsNull(value) {
+		return nil
+	}
+	return slices.DeleteFunc(frontmatter.StringList(value), func(h string) bool { return !recordHandleRe.MatchString(h) })
+}
+
+// sameRecord reports whether two record ids name one record: an ADR by its
+// canonical id, whatever its zeros, and any other by its spelling.
+func sameRecord(a, b string) bool {
+	if c := recordid.CanonADRID(a); c != "" {
+		return c == recordid.CanonADRID(b)
+	}
+	return a == b
+}
+
+// adrsChanging is, by each of ids, the ADRs at the base whose frontmatter says
+// they supersede, reverse or refine it, in the folder's order; and the files
+// that mention one of ids but cannot be read.
+func (b baseTree) adrsChanging(base string, ids []string) (map[string][]adrChange, []decisions.Skipped, error) {
+	// An ordinal is written with and without its leading zeros, and the search
+	// is by substring, so both spellings are searched for.
+	spellings := slices.Clone(ids)
+	for _, id := range ids {
+		if n, ok := strings.CutPrefix(id, "adr-"); ok && len(n) < 4 {
+			spellings = append(spellings, "adr-"+strings.Repeat("0", 4-len(n))+n)
+		}
+	}
+	entries, err := b.filesMentioning(base, decide.ADRsRelDir, spellings)
+	if err != nil {
+		return nil, nil, err
+	}
+	changes := map[string][]adrChange{}
+	var unread []decisions.Skipped
+	for _, e := range entries {
+		id := recordid.ADRFileID(strings.TrimPrefix(e.path, decide.ADRsRelDir+"/"))
+		if id == "" {
+			continue
+		}
+		data, err := b.blob(e, maxRecordBytes)
+		if err != nil {
+			unread = append(unread, decisions.Skipped{Path: e.path, Reason: err.Error()})
+			continue
+		}
+		fields := frontmatter.Fields(strings.Split(string(data), "\n"))
+		for _, f := range adrChangeFields {
+			for _, h := range handlesIn(fields[f.field].Value) {
+				for _, want := range ids {
+					if sameRecord(h, want) && !sameRecord(id, want) {
+						changes[want] = append(changes[want], adrChange{id: id, path: e.path, standing: adrStanding(fields), verb: f.verb})
+					}
+				}
+			}
+		}
+	}
+	return changes, unread, nil
+}
+
+// markADRs writes on each cited ADR found at the base the ADRs that change it.
+// One its own superseded_by already names is not said twice.
+func (b baseTree) markADRs(base string, adrs []citedADR) ([]decisions.Skipped, error) {
+	var ids []string
+	for _, a := range adrs {
+		if a.Found {
+			ids = append(ids, a.ID)
+		}
+	}
+	changes, unread, err := b.adrsChanging(base, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range adrs {
+		for _, c := range changes[adrs[i].ID] {
+			if c.verb == "supersedes" && slices.ContainsFunc(adrs[i].by, func(h string) bool { return sameRecord(h, c.id) }) {
+				continue
+			}
+			adrs[i].changed = append(adrs[i].changed, c)
+		}
+	}
+	return unread, nil
+}
+
+// line is the cited ADR as a brief lists it.
+func (a citedADR) line() string {
+	if !a.Found {
+		return fmt.Sprintf("- %s — not found at the lane's base\n", a.ID)
+	}
+	s := fmt.Sprintf("- %s — %s (`%s`): %s", a.ID, a.Title, a.Path, a.standing)
+	for _, c := range a.changed {
+		s += "; " + c.String() + " it"
+	}
+	return s + "\n"
+}
+
+// standings fills out's later, changed, laterRefused and unread for the records
+// it quotes: the decisions folder is searched once more, for the quoted
+// records' own ids, and the ADRs once for the same. A record is later than
+// another when its id sorts after it; a file the reader refuses has no id to
+// order by, so it is kept wherever it names a quoted record.
+func (b baseTree) standings(base string, out *namedDecisions) error {
+	if len(out.records) == 0 {
+		return nil
+	}
+	quoted := map[string]decisions.Decision{}
+	ids := make([]string, len(out.records))
+	for i, d := range out.records {
+		quoted[d.Path], ids[i] = d, d.ID
+	}
+	named := func(text string) []string {
+		cited := decisions.Cited(text)
+		return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !slices.Contains(cited, id) })
+	}
+	entries, err := b.filesMentioning(base, decisions.RelDir, ids)
+	if err != nil {
+		return err
+	}
+	out.later = map[string][]decisions.Decision{}
+	for _, e := range entries {
+		d, ok := quoted[e.path]
+		if !ok {
+			data, err := b.blob(e, maxRecordBytes)
+			if err != nil {
+				out.addUnread(decisions.Skipped{Path: e.path, Reason: err.Error()})
+				continue
+			}
+			if d, err = decisions.Parse(e.path, data); err != nil {
+				if of := named(string(data)); len(of) > 0 {
+					out.laterRefused = append(out.laterRefused, skippedNaming{decisions.Skipped{Path: e.path, Reason: err.Error()}, of})
+				}
+				continue
+			}
+		}
+		for _, id := range named(d.Text) {
+			if d.ID > id {
+				out.later[id] = append(out.later[id], d)
+			}
+		}
+	}
+	for _, l := range out.later {
+		slices.SortFunc(l, byDecisionID)
+	}
+	changed, unread, err := b.adrsChanging(base, ids)
+	if err != nil {
+		return err
+	}
+	out.changed = changed
+	for _, s := range unread {
+		out.addUnread(s)
+	}
+	return nil
+}
+
+// addUnread names a file that matched a search and could not be read, once.
+func (d *namedDecisions) addUnread(s decisions.Skipped) {
+	if !slices.ContainsFunc(d.unread, func(o decisions.Skipped) bool { return o.Path == s.Path }) {
+		d.unread = append(d.unread, s)
+	}
+}
+
+// renderStanding writes, under the quoted record r, what the base says of its
+// standing: that a review withdrew it, the later records naming it (each quoted
+// in this brief or at its path), and the ADRs that say they change it. A record
+// none of these is true of gets no line.
+func (d namedDecisions) renderStanding(b *bytes.Buffer, r decisions.Decision) {
+	if r.Verdict == decisions.VerdictKept {
+		b.WriteString("  " + withdrawnLine + "\n")
+	}
+	if later := d.later[r.ID]; len(later) > 0 {
+		names := make([]string, len(later))
+		for i, l := range later {
+			where := termsafe.CodeSpan(l.Path)
+			if slices.ContainsFunc(d.records, func(q decisions.Decision) bool { return q.ID == l.ID }) {
+				where = "quoted here"
+			}
+			if l.Verdict == decisions.VerdictKept {
+				where += ", withdrawn on review"
+			}
+			names[i] = l.ID + " (" + where + ")"
+		}
+		fmt.Fprintf(b, "  Later decisions name %s, and one may have changed it: %s.\n", r.ID, strings.Join(names, ", "))
+	}
+	for _, c := range d.changed[r.ID] {
+		fmt.Fprintf(b, "  %s %s.\n", c, r.ID)
+	}
+}
+
+// renderSkipped writes a line for each file a search matched and the reader
+// refused, saying of each only what is known: it names the lane's record, it
+// names a quoted decision, or it was never read.
+func (d namedDecisions) renderSkipped(b *bytes.Buffer) {
+	for _, s := range d.refused {
+		fmt.Fprintf(b, "- %s names it but is not read as a record: %s\n", termsafe.CodeSpan(s.Path), briefReason(s))
+	}
+	for _, s := range d.laterRefused {
+		fmt.Fprintf(b, "- %s names %s, quoted here, but is not read as a record: %s\n", termsafe.CodeSpan(s.Path), strings.Join(s.ids, " and "), briefReason(s.Skipped))
+	}
+	renderUnread(b, d.unread)
+}
+
+// renderUnread writes a line for each file a search matched whose text could
+// not be read, so what it says of any record is unknown.
+func renderUnread(b *bytes.Buffer, unread []decisions.Skipped) {
+	for _, s := range unread {
+		fmt.Fprintf(b, "- %s matches the search for these ids but could not be read: %s\n", termsafe.CodeSpan(s.Path), briefReason(s))
+	}
+}
+
+// briefReason is a reader's reason on one line, cleaned and capped.
+func briefReason(s decisions.Skipped) string {
+	return termsafe.CleanProseLine(s.Reason, maxBriefReason)
+}
