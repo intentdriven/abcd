@@ -80,17 +80,25 @@ func TestADropAtAStaleTipAloneKeepsTheBranchOwed(t *testing.T) {
 	}
 }
 
-// TestALiveRowKeepsABranchDroppedAtItsCurrentTip: a working row naming the
-// branch still keeps it owed beside a drop at the current tip.
+// TestALiveRowKeepsABranchDroppedAtItsCurrentTip: a working or waiting row
+// naming the branch still keeps it owed beside a drop at the current tip, and
+// a done row does not: finished work holds nothing open.
 func TestALiveRowKeepsABranchDroppedAtItsCurrentTip(t *testing.T) {
-	f := newFx(t)
-	f.worktreeWith("feat/held")
-	f.recordCreated("feat/held", sessMe)
-	f.writeRows(
-		droppedRow{"gone", "dropped", "feat/held", f.head("feat/held")},
-		droppedRow{"live", "working", "feat/held", ""},
-	)
-	if owed, _ := f.readAway(); !has(owed, OwedUnpushed, "feat/held") {
-		t.Errorf("a working row did not keep the branch owed: %s", describe(owed))
+	for _, c := range []struct {
+		state string
+		owed  bool
+	}{{"working", true}, {"waiting", true}, {"done", false}} {
+		t.Run(c.state, func(t *testing.T) {
+			f := newFx(t)
+			f.worktreeWith("feat/held")
+			f.recordCreated("feat/held", sessMe)
+			f.writeRows(
+				droppedRow{"gone", "dropped", "feat/held", f.head("feat/held")},
+				droppedRow{"other", c.state, "feat/held", ""},
+			)
+			if owed, _ := f.readAway(); has(owed, OwedUnpushed, "feat/held") != c.owed {
+				t.Errorf("a %s row beside a drop at the current tip: owed %v, want %v: %s", c.state, !c.owed, c.owed, describe(owed))
+			}
+		})
 	}
 }

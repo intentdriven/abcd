@@ -136,10 +136,11 @@ up to date when it does, naming each reference the note lists with
 A branch of this session's that is superseded, which only the person may
 delete, is retired by setting the item that names it as `branch:<name>` to
 `dropped` with `set --state dropped`, which records the branch's tip in the
-item as `dropped_heads`. While that tip is still the branch's tip and no item
-in another state names the branch, the stop check does not count it as owed
-or as owned work. A commit made on the branch after the drop makes it owed
-again, and so does a dropped item with no tip recorded; setting the state to
+item as `dropped_heads`. While that tip is still the branch's tip and no
+`working` or `waiting` item names the branch, the stop check does not count it
+as owed or as owned work; a dropped item with no tip, or an older tip,
+recorded retires nothing and keeps nothing. A commit made on the branch after
+the drop makes it owed again; setting the state to
 `dropped` again records the tips afresh. Every stop, blocked or allowed and
 whether or not anything else is owed, names each retired branch that still
 holds commits not pushed once, with how many (for example `vertex4-1210 (3

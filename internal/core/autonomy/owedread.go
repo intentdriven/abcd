@@ -283,7 +283,7 @@ func (r *owedReader) dropChecklisted() {
 			}
 			b := r.branches[name]
 			switch {
-			case it.State != checklist.Dropped:
+			case it.State == checklist.Working || it.State == checklist.Waiting:
 				kept[name] = true
 			case b != nil && b.head != "" && it.DroppedHeads[name] == b.head:
 				dropped[name] = true

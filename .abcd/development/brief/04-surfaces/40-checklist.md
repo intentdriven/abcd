@@ -166,8 +166,9 @@ session that has recorded a branch as superseded cannot clear it from the
 owed work itself, since deleting a branch is the person's act, so the stop
 check reads the list as it reads the owed work: a branch of the session's own
 that an item in state `dropped` names as `branch:<name>`, whose tip is still
-the one the item recorded when it was dropped, and that no item in another
-state names, is neither owed nor counted as owned work. Setting an item to
+the one the item recorded when it was dropped, and that no `working` or
+`waiting` item names, is neither owed nor counted as owned work; a `done` item
+or another dropped item naming it keeps nothing. Setting an item to
 `dropped` records the tip of each branch it names in the item's
 `dropped_heads`, and leaving that state clears it, so a commit made on the
 branch after the drop makes it owed again, and a dropped item with no tip

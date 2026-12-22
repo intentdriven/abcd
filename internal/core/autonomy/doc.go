@@ -284,7 +284,7 @@
 // An own branch this copy's checklist has dropped is then taken out again
 // (dropChecklisted): a dropped item names it as `branch:<name>` with the tip
 // it recorded at the drop still its tip (checklist.Item.DroppedHeads), and no
-// item in another state names it. It is neither owed nor in Owed.Owned, and
+// working or waiting item names it. It is neither owed nor in Owed.Owned, and
 // when it still holds commits not pushed it is in Owed.Dropped with their
 // count, which the stop names once whether or not anything else is owed. The
 // checklist read is kept in Owed.Checklist for the stop hook's behind check.
