@@ -341,6 +341,10 @@ published (iss-2612040956085416).
 
 ### Step 7 — afterwards, move the catalog and check what you actually got
 
+The cut is not done at the tag: until this step lands, every install and update
+gets the previous release. While it is owed, `abcd status` and the prompt's
+STATUS block say so in every session (`pin_owed`, `/abcd:status`).
+
 Once the Release is published, move the plugin marketplace entry to its archive
 from a checkout of `main`, on a branch, and land the change:
 

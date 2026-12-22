@@ -103,6 +103,9 @@ func statusWarnings(out statusOutput) []summary.Warning {
 	case out.ScheduledDoubt != nil || out.ScheduledUnread != "":
 		add("CI state unknown", "")
 	}
+	if out.PinOwed != nil {
+		add("Plugin catalogue behind", "abcd launch pin")
+	}
 	statusUnread := false
 	for _, u := range out.Unread {
 		statusUnread = statusUnread || !strings.HasPrefix(u, "reservations ")

@@ -273,6 +273,11 @@ func DeclaresPluginArchive(repoRoot string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("version-location.json not readable: %w", err)
 	}
+	return declaresPluginArchive(doc)
+}
+
+// declaresPluginArchive is DeclaresPluginArchive of a decoded contract.
+func declaresPluginArchive(doc any) (bool, error) {
 	obj, ok := doc.(map[string]any)
 	if !ok {
 		return false, errors.New("version-location.json is not a JSON object")
@@ -364,14 +369,64 @@ func ReadArchivePin(repoRoot string) (ArchivePin, bool, error) {
 	if err != nil {
 		return ArchivePin{}, false, err
 	}
+	pin, ok := entryPin(entry)
+	return pin, ok, nil
+}
+
+// entryPin is the archive a catalog listing pins, and false when its source is
+// no pinned archive.
+func entryPin(entry map[string]any) (ArchivePin, bool) {
 	src, ok := entry["source"].(map[string]any)
 	if !ok || src["source"] != archiveSourceKind {
-		return ArchivePin{}, false, nil
+		return ArchivePin{}, false
 	}
 	pin := ArchivePin{}
 	pin.URL, _ = src["url"].(string)
 	pin.SHA256, _ = src["sha256"].(string)
-	return pin, true, nil
+	return pin, true
+}
+
+// The files CataloguedRelease reads, by their paths in the repository.
+const (
+	VersionLocationFile = versionLocationRelPath
+	PluginManifestFile  = pluginManifestFile
+)
+
+// CataloguedRelease is the release whose archive the plugin catalog names, read
+// from the three files' own bytes, so a caller can judge the catalog at a commit
+// and not only in a working tree. ok is false when there is nothing to judge:
+// the contract does not declare that the repository publishes a plugin archive,
+// the catalog names no release's archive for the plugin, or a file does not
+// read. It answers which release is named, never that the pin is right: that is
+// VerifyReleasePin's.
+func CataloguedRelease(contract, manifest, catalog []byte) (Semver, bool) {
+	var docs [3]any
+	for i, data := range [][]byte{contract, manifest, catalog} {
+		if json.Unmarshal(data, &docs[i]) != nil {
+			return Semver{}, false
+		}
+	}
+	if declared, err := declaresPluginArchive(docs[0]); err != nil || !declared {
+		return Semver{}, false
+	}
+	name, err := manifestPluginName(docs[1])
+	if err != nil {
+		return Semver{}, false
+	}
+	entry, err := catalogEntry(docs[2], name)
+	if err != nil {
+		return Semver{}, false
+	}
+	pin, ok := entryPin(entry)
+	if !ok {
+		return Semver{}, false
+	}
+	m := pinnedReleaseTagRe.FindStringSubmatch(pin.URL)
+	if m == nil {
+		return Semver{}, false
+	}
+	v, err := ParseReleaseTag(m[1])
+	return v, err == nil
 }
 
 // WriteArchivePinForTest is writeArchivePin for a test in another package that
@@ -433,17 +488,26 @@ func loadCatalogEntry(repoRoot string) (any, map[string]any, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s not readable: %w", marketplaceFile, err)
 	}
+	entry, err := catalogEntry(doc, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	return doc, entry, nil
+}
+
+// catalogEntry is the listing named name in a decoded catalog.
+func catalogEntry(doc any, name string) (map[string]any, error) {
 	obj, _ := doc.(map[string]any)
 	plugins, ok := obj["plugins"].([]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("%s declares no plugins array", marketplaceFile)
+		return nil, fmt.Errorf("%s declares no plugins array", marketplaceFile)
 	}
 	for _, item := range plugins {
 		if entry, ok := item.(map[string]any); ok && entry["name"] == name {
-			return doc, entry, nil
+			return entry, nil
 		}
 	}
-	return nil, nil, fmt.Errorf("%s lists no plugin named %q", marketplaceFile, name)
+	return nil, fmt.Errorf("%s lists no plugin named %q", marketplaceFile, name)
 }
 
 // pluginName reads the plugin name from the working tree's plugin manifest.
@@ -452,6 +516,11 @@ func pluginName(repoRoot string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s not readable: %w", pluginManifestFile, err)
 	}
+	return manifestPluginName(doc)
+}
+
+// manifestPluginName is the plugin name a decoded plugin manifest carries.
+func manifestPluginName(doc any) (string, error) {
 	obj, _ := doc.(map[string]any)
 	name, _ := obj["name"].(string)
 	if !validPluginName(name) {

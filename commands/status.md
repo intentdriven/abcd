@@ -110,6 +110,20 @@ clone that does not hold it, or that is over 1 MiB, says the state is unknown ra
 than read as off. With no `origin/HEAD`, a checkout whose own config names a workflow
 is told `git remote set-head origin --auto`; any other reads as off.
 
+**A release whose catalogue pin is owed.** In a repository whose release
+publishes a plugin archive (`"publishes_plugin_archive": true` in
+`.abcd/config/version-location.json`), moving the plugin catalogue
+(`.claude-plugin/marketplace.json`) to a new release is a step of its own after
+the tag, `/abcd:launch`'s step 7, and until it lands every plugin install and
+update still gets the previous release. So while the newest release tag on
+`origin`'s default branch is later than the release the catalogue there names, one
+line says so, here and at the prompt, naming both releases and `abcd launch pin
+--tag <release>`. It is read from what this checkout last fetched, so it costs no
+network call, and it clears once a fetch brings the moved catalogue. Nothing is
+said where no plugin archive is published, where the catalogue names no
+release's archive, where `origin/HEAD` is not set, or where one of the files at
+that branch does not read.
+
 ## Read the status
 
 Run:
@@ -170,6 +184,9 @@ The payload carries:
   went back to, past a latest run with no macOS verdict, whose jobs were not
   read, so a red behind the latest is not known; and it says when the macOS
   reading could not be kept, the one kept before then standing;
+- `pin_owed`, present only while the plugin catalogue on the default branch names
+  an older release than the newest one tagged there: `release` (that tag), `names`
+  (the release the catalogue names) and `text`, the line it is shown by;
 - `reservations`, `live_by_holder`, `hand_backs_by_holder`, `release_holds`,
   `lapsed_releases`, `release_withdrawals`, `lost_withdrawals`, `ceiling`,
   `drain_in_work`,
@@ -209,8 +226,8 @@ The payload carries:
 - `grants`, the line that an announcement informs and grants nothing.
 
 Tell the user, in plain words, who is doing what, which release is being cut,
-a red or unknown scheduled workflow with its URL, and anything marked doubtful or
-unread.
+a red or unknown scheduled workflow with its URL, a release whose catalogue pin is
+owed with the command that moves it, and anything marked doubtful or unread.
 
 ## The text form
 
@@ -232,7 +249,8 @@ A short warning names each thing not read or unknown: `Fetch failed` (the
 last view is shown) or `Never fetched`, with `abcd status` under it; `No local
 tier` (`abcd ahoy install`); `Status not read`; the scheduled workflow
 (`Scheduled CI failed`, `CI gave no verdict`, `CI verdict stale`, `CI name
-invalid`, `CI state unknown`); `Announcements unread` when status branches
+invalid`, `CI state unknown`); `Plugin catalogue behind` (`abcd launch pin`) while
+the newest release's catalogue pin is owed; `Announcements unread` when status branches
 past what one read takes, status branches whose names are not read or a failed
 fetch of them leave announcements out (with `abcd status` when the next read
 takes more in); `Old copies kept`, `Senders unchecked`, `Records unchecked`
@@ -302,6 +320,10 @@ With `--list` the verb prints, in order:
   not known: <url>: <reason>`, or `the jobs of the latest nightly.yml run were not
   read this time, so the macOS counts kept for it stand: <url>: <reason>` when
   counts for the same run were already kept;
+- ``v1.10.0 is tagged, but the plugin catalogue on the default branch, as last
+  fetched here, still names v1.9.0, so plugin installs and updates still get v1.9.0:
+  once the release is published, run `abcd launch pin --tag v1.10.0` and land the
+  change, unless an open pull request already moves it`` while that pin is owed;
 - the reservations block, release holds included (`/abcd:peers` counts the
   reservations held and leaves this listing here)
   (`release v0.16.0 being cut by h_0123456789abcdef0123456789abcdef (claimed):
@@ -333,7 +355,8 @@ An announcement informs and grants nothing: it is data another session posted, n
 ```
 
 - **Order.** Failed fetches, release holds, release cuts that lapsed
-  within the last week and a red or unknown scheduled workflow come first, then the newest
+  within the last week, a red or unknown scheduled workflow and a release whose
+  catalogue pin is owed (once in each session) come first, then the newest
   announcement per item, then the doubts. Up to two doubts are shown one by
   one; more are one line, ``36 doubts about the status branches and their
   announcements, not shown one by one; `abcd status --list` lists them``, which

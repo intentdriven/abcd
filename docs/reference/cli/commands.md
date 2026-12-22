@@ -8906,6 +8906,13 @@ prompt carries what the refresh found. None of this changes an exit. With no
 such key nothing is asked, kept or shown; a key that could not name a workflow's
 file, and a config that could not be read here, each say so.
 
+In a repository whose release publishes a plugin archive
+(publishes_plugin_archive in .abcd/config/version-location.json), one line
+says so while the newest release tag on the default branch is later than the
+release the plugin catalogue there names, naming both and `abcd launch pin`,
+here and once to each session at a prompt, until the catalogue moves. It is
+read from what was last fetched, and changes no exit.
+
 An announcement stands for its life from when this checkout first fetched it,
 not by the sender's clock. One whose sender is not its branch's owner, one
 that does not read as an announcement (never shown but by its branch and the

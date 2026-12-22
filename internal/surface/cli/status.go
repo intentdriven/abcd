@@ -128,7 +128,10 @@ type statusOutput struct {
 	ScheduledFailure *scheduledFailureRow `json:"scheduled_failure,omitempty"`
 	ScheduledDoubt   *scheduledDoubtRow   `json:"scheduled_doubt,omitempty"`
 	ScheduledUnread  string               `json:"scheduled_unread,omitempty"`
-	Grants           string               `json:"grants"`
+	// PinOwed is the newest release tagged on the default branch while the
+	// plugin catalogue there still names an older one; absent otherwise.
+	PinOwed *pinOwedRow `json:"pin_owed,omitempty"`
+	Grants  string      `json:"grants"`
 	reservationsBlock
 }
 
@@ -142,6 +145,14 @@ type scheduledFailureRow struct {
 	AgeSeconds  int64  `json:"age_seconds"`
 	RunsSince   int    `json:"runs_since,omitempty"`
 	Text        string `json:"text"`
+}
+
+// pinOwedRow is a release the plugin catalogue does not name yet: its tag, the
+// release the catalogue names instead, and the line it is shown by.
+type pinOwedRow struct {
+	Release string `json:"release"`
+	Names   string `json:"names"`
+	Text    string `json:"text"`
 }
 
 // scheduledDoubtRow is what is said beside or in place of a verdict: its kind
@@ -252,6 +263,12 @@ func newStatusCommand(asJSON *bool) *cobra.Command {
 			"prompt carries what the refresh found. None of this changes an exit. With no\n" +
 			"such key nothing is asked, kept or shown; a key that could not name a workflow's\n" +
 			"file, and a config that could not be read here, each say so.\n\n" +
+			"In a repository whose release publishes a plugin archive\n" +
+			"(publishes_plugin_archive in .abcd/config/version-location.json), one line\n" +
+			"says so while the newest release tag on the default branch is later than the\n" +
+			"release the plugin catalogue there names, naming both and `abcd launch pin`,\n" +
+			"here and once to each session at a prompt, until the catalogue moves. It is\n" +
+			"read from what was last fetched, and changes no exit.\n\n" +
 			"An announcement stands for its life from when this checkout first fetched it,\n" +
 			"not by the sender's clock. One whose sender is not its branch's owner, one\n" +
 			"that does not read as an announcement (never shown but by its branch and the\n" +
@@ -379,6 +396,9 @@ func (out *statusOutput) addStatus(v claim.StatusView, now time.Time) {
 	if d := v.ScheduledDoubt; d != nil {
 		out.ScheduledDoubt = &scheduledDoubtRow{Kind: d.Kind, Text: d.Text}
 	}
+	if p := v.PinOwed; p != nil {
+		out.PinOwed = &pinOwedRow{Release: p.Release, Names: p.Names, Text: p.Line()}
+	}
 	out.BranchesNotRead, out.NotRead, out.BranchesLeft = v.BranchesNotRead, v.AnnouncementsNotRead, v.BranchesLeft
 	n := v.UnreadNames
 	out.UnreadNames = &n
@@ -469,6 +489,9 @@ func renderStatus(w io.Writer, out statusOutput) {
 	// An invalid key is one fact, said by both.
 	if out.ScheduledUnread != "" && (out.ScheduledDoubt == nil || out.ScheduledUnread != out.ScheduledDoubt.Text) {
 		fmt.Fprintln(w, "  "+wholeField(wf, out.ScheduledUnread))
+	}
+	if out.PinOwed != nil {
+		fmt.Fprintln(w, "  "+wholeField(wf, out.PinOwed.Text))
 	}
 	renderReservations(w, out.reservationsBlock)
 	fmt.Fprintln(w, wholeField(wf, out.Grants))
