@@ -102,10 +102,11 @@ type briefSources struct {
 	steps []spec.Step
 }
 
-// citedADR is one ADR the intent cites, as the lane's base holds it.
+// citedADR is one ADR the intent cites, as the lane's base holds it. Status is
+// its standing in words (adrStanding).
 type citedADR struct {
-	ID, Title, Path string
-	Found           bool
+	ID, Title, Path, Status string
+	Found                   bool
 }
 
 // briefStage is the brief stage's body: it renders the brief from the lane's
@@ -407,9 +408,29 @@ func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 				break
 			}
 		}
-		return citedADR{ID: canonical, Title: title, Path: e.path, Found: true}
+		return citedADR{ID: canonical, Title: title, Path: e.path, Status: adrStanding(frontmatter.Fields(lines)), Found: true}
 	}
 	return citedADR{ID: id}
+}
+
+// adrStanding is a cited ADR's standing as its frontmatter gives it: its
+// status, and the record that replaced it where one is named.
+func adrStanding(fields map[string]frontmatter.Field) string {
+	value := func(key string) string {
+		v := strings.Trim(strings.TrimSpace(fields[key].Value), `"'`)
+		if v == "null" {
+			return ""
+		}
+		return v
+	}
+	status := value("status")
+	if status == "" {
+		status = "its record gives no status"
+	}
+	if by := value("superseded_by"); by != "" {
+		status += ", by " + by
+	}
+	return status
 }
 
 // folders names the status folders a record's copies sit in.
@@ -442,12 +463,30 @@ func conventionsSection(agents string) (text, from string) {
 // there that mention it but that the record reader refused, named rather than
 // dropped; and the entries of a managed repository's frozen log that name it,
 // where the base carries one (spc-2610110931381316, decision 7).
+//
+// later is, by the id of a quoted record, every later record whose text names
+// it, in id order, and laterRefused the files naming it that the reader
+// refused; laterUnread are the files holding a quoted record's id whose text
+// could not be read at all. A quoted decision is as old as its date, and the
+// one that changed it may not name the lane's key (iss-2612222313424910).
 type namedDecisions struct {
-	records   []decisions.Decision
-	refused   []decisions.Skipped
-	frozen    []string
-	hasFrozen bool
+	records      []decisions.Decision
+	refused      []decisions.Skipped
+	later        map[string][]decisions.Decision
+	laterRefused map[string][]decisions.Skipped
+	laterUnread  []decisions.Skipped
+	frozen       []string
+	hasFrozen    bool
 }
+
+// laterDecisionsRule tells the implementer what a named later decision is for.
+// The brief states which records name a quoted decision and never judges from
+// their prose which rule won.
+const laterDecisionsRule = "Where a later decision is named under one of these, read it before you build on the one it\n" +
+	"names: it may have changed or replaced it, and the later record says which.\n"
+
+// withdrawnLine is said under a quoted decision a review answered keep.
+const withdrawnLine = "Withdrawn on review: the earlier rule it would have changed stands, so do not build on it."
 
 // count is how many decisions the brief quotes.
 func (d namedDecisions) count() int { return len(d.records) + len(d.frozen) }
@@ -461,28 +500,12 @@ func (d namedDecisions) count() int { return len(d.records) + len(d.frozen) }
 // bad file does not stop a brief the rest of the folder can serve.
 func (b baseTree) decisionsNaming(base string, read func(baseEntry, int64) ([]byte, error), ids ...string) (namedDecisions, error) {
 	var out namedDecisions
-	args := []string{"grep", "-z", "-l", "-F"}
-	for _, id := range ids {
-		if id != "" {
-			// The pattern is -e's own word (-e<id>), so an id that starts
-			// with a dash is never read as an option, by git or by abcd.
-			args = append(args, "-e"+id)
-		}
-	}
-	if len(args) == 4 {
+	if !slices.ContainsFunc(ids, func(id string) bool { return id != "" }) {
 		return out, nil
 	}
-	hits, none, err := gitutil.RunCappedExitOne(b.root, maxBaseListing, append(args, b.sha, "--", decisions.RelDir+"/")...)
+	mentions, err := b.decisionFilesMentioning(base, ids)
 	if err != nil {
-		return out, fmt.Errorf("searching %s at %s: %w", decisions.RelDir, base, err)
-	}
-	mentions := map[string]bool{}
-	if !none {
-		for _, hit := range strings.Split(string(hits), "\x00") {
-			if _, rel, ok := strings.Cut(hit, ":"); ok {
-				mentions[rel] = true
-			}
-		}
+		return out, err
 	}
 	if len(mentions) > 0 {
 		entries, err := b.list(decisions.RelDir+"/", false)
@@ -509,7 +532,10 @@ func (b baseTree) decisionsNaming(base string, read func(baseEntry, int64) ([]by
 				out.records = append(out.records, d)
 			}
 		}
-		slices.SortFunc(out.records, func(x, y decisions.Decision) int { return strings.Compare(x.ID, y.ID) })
+		slices.SortFunc(out.records, byDecisionID)
+		if err := b.laterDecisions(base, entries, &out); err != nil {
+			return out, err
+		}
 	}
 
 	logEntry, found, err := b.file(decisions.FrozenLog)
@@ -531,6 +557,90 @@ func (b baseTree) decisionsNaming(base string, read func(baseEntry, int64) ([]by
 	return out, nil
 }
 
+// byDecisionID is the order a brief lists decision records in: their ids'.
+func byDecisionID(x, y decisions.Decision) int { return strings.Compare(x.ID, y.ID) }
+
+// decisionFilesMentioning is every file under the decisions folder at the base
+// that holds one of ids as a substring, by repo-relative path: one `git grep`
+// over the folder, whose hits the caller reads and judges by whole word. Empty
+// ids are ignored; the caller passes at least one that is not.
+func (b baseTree) decisionFilesMentioning(base string, ids []string) (map[string]bool, error) {
+	args := []string{"grep", "-z", "-l", "-F"}
+	for _, id := range ids {
+		if id != "" {
+			// The pattern is -e's own word (-e<id>), so an id that starts
+			// with a dash is never read as an option, by git or by abcd.
+			args = append(args, "-e"+id)
+		}
+	}
+	hits, none, err := gitutil.RunCappedExitOne(b.root, maxBaseListing, append(args, b.sha, "--", decisions.RelDir+"/")...)
+	if err != nil {
+		return nil, fmt.Errorf("searching %s at %s: %w", decisions.RelDir, base, err)
+	}
+	mentions := map[string]bool{}
+	if !none {
+		for _, hit := range strings.Split(string(hits), "\x00") {
+			if _, rel, ok := strings.Cut(hit, ":"); ok {
+				mentions[rel] = true
+			}
+		}
+	}
+	return mentions, nil
+}
+
+// laterDecisions fills out's later, laterRefused and laterUnread for the
+// records it quotes: the folder is searched once more, for the quoted records' own ids,
+// and each file that mentions one is read as decisionsNaming reads its own. A
+// record is later than another when its id sorts after it. A file the reader
+// refuses has no id to order by, so it is kept wherever its text names a
+// quoted record.
+func (b baseTree) laterDecisions(base string, entries []baseEntry, out *namedDecisions) error {
+	if len(out.records) == 0 {
+		return nil
+	}
+	quoted := map[string]decisions.Decision{}
+	ids := make([]string, len(out.records))
+	for i, d := range out.records {
+		quoted[d.Path], ids[i] = d, d.ID
+	}
+	mentions, err := b.decisionFilesMentioning(base, ids)
+	if err != nil {
+		return err
+	}
+	out.later, out.laterRefused = map[string][]decisions.Decision{}, map[string][]decisions.Skipped{}
+	for _, e := range entries {
+		if !mentions[e.path] {
+			continue
+		}
+		d, ok := quoted[e.path]
+		if !ok {
+			data, err := b.blob(e, maxRecordBytes)
+			if err != nil {
+				// Unread, so which quoted record it names is unknown.
+				out.laterUnread = append(out.laterUnread, decisions.Skipped{Path: e.path, Reason: err.Error()})
+				continue
+			}
+			if d, err = decisions.Parse(e.path, data); err != nil {
+				for _, id := range ids {
+					if decisions.Names(string(data), id) {
+						out.laterRefused[id] = append(out.laterRefused[id], decisions.Skipped{Path: e.path, Reason: err.Error()})
+					}
+				}
+				continue
+			}
+		}
+		for _, id := range ids {
+			if d.ID > id && decisions.Names(d.Text, id) {
+				out.later[id] = append(out.later[id], d)
+			}
+		}
+	}
+	for _, l := range out.later {
+		slices.SortFunc(l, byDecisionID)
+	}
+	return nil
+}
+
 // summary is the brief's opening line for the decisions it quotes.
 func (d namedDecisions) summary(naming string) string {
 	s := fmt.Sprintf("%d decision record(s) in `%s/`", len(d.records), decisions.RelDir)
@@ -540,18 +650,53 @@ func (d namedDecisions) summary(naming string) string {
 	return s + " naming " + naming
 }
 
-// render writes the decisions the brief quotes: the folder's records, then the
-// frozen log's entries where the base carries one.
+// renderStanding writes, under the quoted record r, what the folder at the base
+// says of its standing: that a review withdrew it, the later records naming it
+// (each quoted in this brief or at its path), and the files naming it that the
+// reader refused. A record none of these is true of gets no line.
+func (d namedDecisions) renderStanding(b *bytes.Buffer, r decisions.Decision) {
+	if r.Verdict == decisions.VerdictKept {
+		b.WriteString("  " + withdrawnLine + "\n")
+	}
+	if later := d.later[r.ID]; len(later) > 0 {
+		names := make([]string, len(later))
+		for i, l := range later {
+			where := "`" + l.Path + "`"
+			if slices.ContainsFunc(d.records, func(q decisions.Decision) bool { return q.ID == l.ID }) {
+				where = "quoted here"
+			}
+			if l.Verdict == decisions.VerdictKept {
+				where += ", withdrawn on review"
+			}
+			names[i] = l.ID + " (" + where + ")"
+		}
+		fmt.Fprintf(b, "  Later decisions name %s, and one may have changed it: %s.\n", r.ID, strings.Join(names, ", "))
+	}
+	for _, s := range d.laterRefused[r.ID] {
+		fmt.Fprintf(b, "  `%s` names %s but is not read as a record: %s\n", s.Path, r.ID, s.Reason)
+	}
+}
+
+// render writes the decisions the brief quotes: the folder's records, each with
+// what is known of its standing (renderStanding), then the frozen log's entries
+// where the base carries one.
 func (d namedDecisions) render(b *bytes.Buffer, naming string) {
 	fmt.Fprintf(b, "### Decision records in `%s/` naming %s\n\n", decisions.RelDir, naming)
 	if len(d.records) == 0 && len(d.refused) == 0 {
 		b.WriteString("None.\n")
 	}
+	if len(d.later) > 0 || len(d.laterRefused) > 0 || len(d.laterUnread) > 0 {
+		b.WriteString(laterDecisionsRule + "\n")
+	}
 	for _, r := range d.records {
 		fmt.Fprintf(b, "- %s: %s\n", r.ID, strings.ReplaceAll(r.Text, "\n", "\n  "))
+		d.renderStanding(b, r)
 	}
 	for _, r := range d.refused {
 		fmt.Fprintf(b, "- `%s` names it but is not read as a record: %s\n", r.Path, r.Reason)
+	}
+	for _, r := range d.laterUnread {
+		fmt.Fprintf(b, "- `%s` holds the id of a decision quoted here but could not be read: %s\n", r.Path, r.Reason)
 	}
 	if !d.hasFrozen {
 		return
@@ -725,7 +870,7 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	}
 	for _, a := range src.adrs {
 		if a.Found {
-			p("- %s — %s (`%s`)\n", a.ID, a.Title, a.Path)
+			p("- %s — %s (`%s`): %s\n", a.ID, a.Title, a.Path, a.Status)
 		} else {
 			p("- %s — not found at the lane's base\n", a.ID)
 		}
