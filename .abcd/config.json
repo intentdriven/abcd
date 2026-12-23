@@ -36,7 +36,8 @@
   },
   "review": {
     "reviewers": [
-      "top"
+      "research",
+      "default"
     ]
   },
   "sessions": {
