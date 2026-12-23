@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/ahoy/outbound_hook.go"
 remedy: "Widen the braced alternative in outboundHookRunsCheckRe to any braced expansion (\\$\\{[^}\\n]*\\}), flip the table case that pins the operator form, and drop the comment sentence about operators"
-resolution: "An unquoted braced expansion with an operator standing as the command word in front of lint outbound is now read as running the check, as the quoted spelling already was; one that nests another braced expansion is still not read. An expansion that is only an argument, after a }, a ! or a keyword, still reads as the program."
+resolution: "An unquoted braced expansion with an operator standing as the command word in front of lint outbound is now read as running the check, as the quoted spelling already was; one that nests another braced expansion is still not read. The reading does not know command position, so text that is not a command can still read as running the check."
 impact: fix
 resolved_by:
   commit: "732e50ae802d74afd80939808c5e48edd88c15d1"
@@ -20,4 +20,4 @@ A commit-msg hook that runs the check as an unquoted braced expansion with an op
 
 ## Grounds
 
-- pursued: a commit-msg hook that runs the check through an unquoted braced expansion with an operator, nesting no other, draws no not-wired note; such a hook still drawing it because the word is not read, or a hook that runs no check being silenced by this reading other than through an argument after a }, a ! or a keyword or a separator inside a quoted string, would show it wrong
+- pursued: a commit-msg hook that begins a command with an unquoted braced expansion with an operator, nesting no other, in front of lint outbound draws no not-wired note; such a hook still drawing it would show it wrong
