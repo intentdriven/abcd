@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/embargo/check.go"
 remedy: "Search the message as git stores it as well as %B, not in place of it: read it with git cat-file commit through RunCappedBytesAsStoredContext and take what follows the first blank line. The stored bytes alone would miss a title that an ordinary commit keeps in an older encoding. Once a release holds the fix, set the advisory's patched version to it. Test: a commit object with an encoding header that does not match its body and an id the store holds makes the check exit 2; an ordinary message is still searched."
-resolution: "Each commit message of a range is now searched as the commit stores it and as git converts it to UTF-8, UTF-16 text included. Decision dcn-2612230939391068."
+resolution: "Each commit message of a range is now searched as the commit stores it and as git converts it to UTF-8, UTF-16 text included. Decision dcn-2612230939391068. An id is found whatever is written directly before it, and only an ASCII letter or digit after it goes on with it."
 impact: fix
 resolved_by:
   commit: "9b5f74bb4d"
