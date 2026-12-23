@@ -281,6 +281,8 @@ pass:
   cannot be read (a worktree git will not answer for, a ledger holding one id
   twice) and an unreadable claim count as holding it: what they hold is unknown,
   and so does a copy that cannot be compared with every merge-base.
+  The worktree of one of this checkout's own lanes that has ended (done,
+  handed back or discarded) is no peer, whatever its branch holds.
   The reservations are read as this checkout last fetched them, from disk
   alone, with no fetch and no push: another person's live reservation (or an
   unreadable one within its hold) is named with its holder, its expiry and the

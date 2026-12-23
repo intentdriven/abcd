@@ -1491,6 +1491,10 @@ what it did in `next`:
   naming each peer with the repair its reason calls for: never a removal, which
   would delete the worktree's ignored files. Left alone, such a peer would
   read as holding every issue, and the drain would pass each over and end.
+  The worktree of one of this checkout's own lanes that has ended (done,
+  handed back or discarded) is no peer: what its branch holds counts for
+  nothing, and where it cannot be read the move goes on and its answer names
+  it once.
   The lane's run then renews the reservation, fences its landing on it, before
   its push and again before arming, and tombstones it once it lands
   (`commands/implement.md`). The run also reserves any path the lane's branch
