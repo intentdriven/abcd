@@ -14,3 +14,7 @@ refines: [iss-2612051626034331]
 ---
 
 A step queued with abcd mode queue cannot be withdrawn or marked settled once a decision or a commit answers it: the step stays listed, and a later session reads it and puts the same question to the person again. On 9 Dec steps already ruled on origin were still listed and were asked again. iss-2612051626034331 asks for done and overtaken in an interactive walk of the queue; this asks for a settle that names what settled it, and for a session to check before it asks.
+
+## Half of this is built, added 2026-12-23
+
+abcd mode queue --settle <handle> --by <reference> came with 63cdb78bb2 and d6c1bc9d91. It names a step by its handle and not by its number, as dcn-2612201925414700 rules. What is left is the second half: before a session puts a queued step to the person, it reads the decisions on origin about that step's subject.

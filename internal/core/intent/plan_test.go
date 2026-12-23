@@ -144,11 +144,8 @@ func TestPlanVerdictIngestRefusesAsTheIngestDoes(t *testing.T) {
 func TestPlanVerdictIngestLinksTheOpenCarrierOfAReIngest(t *testing.T) {
 	f := withFakeAuditLedger(t)
 	prevLookup := auditOwedCarriers
-	SetAuditCarrierLookup(func(o AuditOwed) ([]string, error) {
-		if id, ok := f.open[o.ReceiptID]; ok {
-			return []string{id}, nil
-		}
-		return nil, nil
+	SetAuditCarrierLookup(func(o AuditOwed) (AuditCarriers, error) {
+		return AuditCarriers{Link: f.open[o.ReceiptID]}, nil
 	})
 	t.Cleanup(func() { auditOwedCarriers = prevLookup })
 	root := t.TempDir()

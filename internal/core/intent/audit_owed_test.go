@@ -53,10 +53,10 @@ func (f *fakeAuditLedger) file(o AuditOwed) (AuditFiling, error) {
 	return AuditFiling{IssueID: f.nextID}, nil
 }
 
-func (f *fakeAuditLedger) clear(c AuditCleared) error {
+func (f *fakeAuditLedger) clear(c AuditCleared) (func() error, error) {
 	f.cleared = append(f.cleared, c)
 	delete(f.open, c.ReceiptID)
-	return nil
+	return nil, nil
 }
 
 func withFakeAuditLedger(t *testing.T) *fakeAuditLedger {

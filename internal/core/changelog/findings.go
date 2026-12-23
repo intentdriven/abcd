@@ -212,6 +212,7 @@ func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 	}
 	g.Uncommitted = uncommitted
 
+	cut := CutHold{baseTag: baseTag, atBase: atBase}
 	paths := make([]string, 0, len(stillOpen))
 	for p := range stillOpen {
 		paths = append(paths, p)
@@ -220,11 +221,7 @@ func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 
 	for _, p := range paths {
 		id := stillOpen[p]
-		if _, existed := atBase[id]; existed {
-			// The standing backlog. It is not this cut's to answer, and a gate
-			// that blocked on it would refuse every release until the whole
-			// ledger was drained — which is how a gate gets disabled rather
-			// than satisfied.
+		if cut.backlog(id) {
 			continue
 		}
 		finding, blocks, err := judgeFinding(root, id, p, baseTag)
@@ -424,28 +421,76 @@ func deletedReason(baseTag string, deleted []Finding) string {
 		baseTag, strings.Join(lines, "\n"), deferredAfterField, baseTag, deferralReasonField)
 }
 
-// judgeFinding reads one open record and decides whether it blocks the cut. It
-// returns the finding as it will be reported either way, because a waived
-// finding is reported too.
+// judgeFinding reads one open record and decides whether it blocks the cut.
 func judgeFinding(root, id, relPath, baseTag string) (Finding, bool, error) {
 	fields, err := recordFieldsAt(root, "HEAD", relPath)
 	if err != nil {
 		return Finding{}, false, err
 	}
+	f, blocks := judgeFields(id, relPath, baseTag, fields)
+	return f, blocks, nil
+}
+
+// judgeFields is the gate's grade and deferral rule over one open record's
+// frontmatter. It returns the finding as it will be reported either way,
+// because a waived finding is reported too.
+func judgeFields(id, relPath, baseTag string, fields map[string]frontmatter.Field) (Finding, bool) {
 	f := Finding{ID: id, Path: relPath, Severity: scalar(fields["severity"].Value)}
 	if !gradeBlocks(f.Severity) {
-		return f, false, nil
+		return f, false
 	}
 	reason, waiverErr, attempted := readWaiver(fields, baseTag)
 	if !attempted {
-		return f, true, nil
+		return f, true
 	}
 	if waiverErr != "" {
 		f.WaiverErr = waiverErr
-		return f, true, nil
+		return f, true
 	}
 	f.Reason = reason
-	return f, false, nil
+	return f, false
+}
+
+// CutHold is what GuardFindings holds the next cut for, asked of one open
+// record at a time: for a writer that must leave a finding that cut stops for.
+type CutHold struct {
+	baseTag string
+	atBase  map[string]struct{}
+}
+
+// NewCutHold reads the anchor of the next cut at root, the newest release tag,
+// and the ledger it holds. With no release tag every record is new. A tag or a
+// ledger that cannot be read is an error, never an answer.
+func NewCutHold(root string) (CutHold, error) {
+	base, tagged, err := LatestReleaseTag(root)
+	if err != nil || !tagged {
+		return CutHold{}, err
+	}
+	atBase, err := ledgerIDsAt(root, base.Tag())
+	if err != nil {
+		return CutHold{}, err
+	}
+	return CutHold{baseTag: base.Tag(), atBase: atBase}, nil
+}
+
+// Holds reports whether the gate would stop the next cut for the open record at
+// relPath, judged on content as the cut will read it once committed.
+func (h CutHold) Holds(relPath, content string) bool {
+	id := recordID(relPath)
+	if h.backlog(id) {
+		return false
+	}
+	_, blocks := judgeFields(id, relPath, h.baseTag, frontmatter.Fields(strings.Split(content, "\n")))
+	return blocks
+}
+
+// backlog reports whether id was already in the ledger at the anchor. The
+// standing backlog is not the cut's to answer: a gate that blocked on it would
+// refuse every release until the whole ledger was drained, which is how a gate
+// gets disabled rather than satisfied.
+func (h CutHold) backlog(id string) bool {
+	_, existed := h.atBase[id]
+	return existed
 }
 
 // BlockingSeverity reports whether a named grade is one that holds a release

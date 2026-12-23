@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612230106446889"
+slug: "abcd-sweep-can-take-minutes-in-a"
+severity: "minor"
+category: "tech-debt"
+source: "impl-review"
+found_during: "code review of the commits of 7 to 20 December 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/core/ahoy/worktree/merged.go"
+remedy: "In ahoy/worktree/merged.go, work out the default branch's patch ids once per run, in memory, as a stream from the oldest merge base among the branches still to judge, and look each branch up. Keep each id with its commit and count a match only when that commit is not already in the branch's own merge base; without that, a change made and reverted before the branch was cut would make the branch look merged, and the sweep would delete it. Read the stream without the 32 MiB limit on one log (once the run's time is read, as below, that bounds it instead, and no log is held whole), and treat a commit with no id and any failed read as not merged. Never keep a merged verdict on disk, and leave the guard's delete proof and the last check before a delete as fresh single judgements. As a first small step, judgeTip can answer not merged at once for an ancestor with no commit of its own. Let judgeAll (list.go beside it) stop when the run's time ends and list the rest as not judged and kept, and show what is being judged. Add a test for the change that was reverted and made again."
+---
+
+abcd sweep can take minutes in a repository with many old branches that were never merged. For each such branch it compares the branch's changes with everything the default branch gained since the branch was cut, and it starts that comparison again from nothing for the next branch. In abcd's own checkout the branch checks alone took about three minutes on 23 December 2026: one run, 457 branches, load 14 to 18, measured by a script that repeats the checks and does less than the command. The six other repositories on that computer have at most a handful of such branches and would take well under a second. The same work can stop the automatic sweep from removing anything: it has two minutes for everything, and judging the worktrees never looks at the clock. That may be the real cause of the timeouts iss-2611221058573402 puts down to a busy computer. The code is older than the review's range.
