@@ -236,6 +236,16 @@ func (r *Record) extrasDoc() extrasDoc {
 			d.Steps = append(d.Steps, stepExtra{Key: q.key(), Handle: q.Handle, Act: q.Act, Shown: q.ShownToPerson})
 		}
 	}
+	// While settled.json does not read, its steps are not in the queue: their
+	// count, and their places in the order, are kept as last read.
+	if a := r.side.applied; a != nil && r.side.unreadable[SettledFile] && a.SettledCount > d.SettledCount {
+		d.SettledCount = a.SettledCount
+		for _, id := range a.Order {
+			if !slices.Contains(d.Order, id) {
+				d.Order = append(d.Order, id)
+			}
+		}
+	}
 	for _, h := range r.HandedBack {
 		if h.Note != "" {
 			d.HandedBack = append(d.HandedBack, handBackExtra{Branch: h.Branch, Head: h.Head, At: h.At, Note: h.Note})
@@ -243,6 +253,10 @@ func (r *Record) extrasDoc() extrasDoc {
 	}
 	return d
 }
+
+// openHeld is how many open steps d's record held: every step of its order but
+// the settled ones, whether or not d keeps anything beside each.
+func (d *extrasDoc) openHeld() int { return max(len(d.Order)-d.SettledCount, len(d.Steps)) }
 
 func (d extrasDoc) empty() bool {
 	return !d.SentinelLaid && len(d.HomeDirs) == 0 && d.HomeDirsUnwatched == 0 && d.ShedSettled == 0 &&
@@ -482,8 +496,8 @@ func (s Store) orphan(strict bool) (*Record, []string, sideFiles, error) {
 		return nil, notes, side, nil
 	}
 	what := "the open steps, items handed back and stops it held are not known"
-	if extras != nil && len(extras.Steps) > 0 {
-		what = fmt.Sprintf("the words of %s it held are not known", count(len(extras.Steps), "open step", "open steps"))
+	if extras != nil && extras.openHeld() > 0 {
+		what = fmt.Sprintf("the words of %s it held are not known", count(extras.openHeld(), "open step", "open steps"))
 	}
 	if n := r.SettledCount(); n > 0 && !r.settledPrinted {
 		what += fmt.Sprintf("; %s not yet printed are in %s", count(n, "settled step", "settled steps"), s.Display(SettledFile))
@@ -508,25 +522,44 @@ func (r *Record) notice(line string) {
 }
 
 // leftBehind carries what extras held of a record another replaced without
-// it (an older abcd's set, which starts afresh over a closed record): its
+// it (an older abcd's set): its
 // notes, while the person had not read it, and an agent's close they have not
 // acknowledged, with the classes it held and the directories it found
-// missing.
-func (r *Record) leftBehind(extras *extrasDoc) {
+// missing, and how many open steps lost their words. It reports whether it
+// kept an unacknowledged close.
+func (r *Record) leftBehind(extras *extrasDoc) bool {
 	c := extras.Closed
 	if c == nil || (c.Agent || c.MarkLost) && c.Acknowledged == nil {
 		for _, n := range extras.Notices {
 			r.notice(n)
 		}
 	}
+	// A record replaced once closed carries none of its open steps over. One
+	// replaced while open may, so only those not in this queue are counted.
+	lost := extras.openHeld()
+	if c == nil {
+		lost = 0
+		for _, e := range extras.Steps {
+			if !slices.ContainsFunc(r.Queue, func(q QueuedStep) bool { return q.key() == e.Key }) {
+				lost++
+			}
+		}
+	}
+	gone := ""
+	if lost > 0 {
+		gone = fmt.Sprintf("the words of %s it held are gone", count(lost, "open step", "open steps"))
+	}
 	switch {
 	case c == nil:
 		c = extras.CarriedFromAgent
 	case !c.Agent && !c.MarkLost:
-		return
+		return false
 	}
 	if c == nil || c.Acknowledged != nil {
-		return
+		if extras.Closed == nil && gone != "" {
+			r.notice("a newer record replaced an earlier away record; " + gone)
+		}
+		return false
 	}
 	var classes []string
 	for _, e := range extras.Steps {
@@ -538,15 +571,14 @@ func (r *Record) leftBehind(extras *extrasDoc) {
 	if len(classes) > 0 {
 		line += ", which held steps queued under " + strings.Join(classes, ", ")
 	}
-	// A record replaced once closed carries none of its open steps over. One
-	// still open does (the older set carries it), so nothing is said then.
-	if n := len(extras.Steps); n > 0 && extras.Closed != nil {
-		line += fmt.Sprintf("; the words of %s it held are gone", count(n, "open step", "open steps"))
+	if gone != "" {
+		line += "; " + gone
 	}
 	r.notice(line)
 	if words := closedHomeDirsWords(c); words != "" {
 		r.notice(words)
 	}
+	return true
 }
 
 // merge lays the side files over the record read from record.json. A field
@@ -650,10 +682,10 @@ func (r *Record) merge(settled *settledDoc, extras *extrasDoc) {
 		}
 	}
 	if mine != nil && !mine.Record.is(r.stamp()) {
-		r.leftBehind(mine)
+		kept := r.leftBehind(mine)
 		// Another record than the one extras.json names, closed with steps
-		// open: an older abcd set it and closed it, and kept no closer.
-		if r.Closed != nil && !r.Closed.Agent && r.OpenCount() > 0 {
+		// open or over an unacknowledged close: its closer is not known.
+		if r.Closed != nil && !r.Closed.Agent && (kept || r.OpenCount() > 0) {
 			r.Closed.MarkLost = true
 		}
 	}

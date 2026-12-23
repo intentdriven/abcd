@@ -103,6 +103,19 @@ func (r *Record) EndedSessionLine() string {
 		r.Closed.endedWords())
 }
 
+// ModeEndedLine is what a session sent the away block is told once the mode no
+// longer holds and no other line says why.
+func ModeEndedLine() string {
+	return "The away mode has ended: the checks it adds (a question refused, a turn's end held for owed work) no longer hold, and it is set again only on the person's word in this session."
+}
+
+// UnreadLines are what a prompt says while the away record cannot be read: the
+// person's line and the session's.
+func UnreadLines() (person, session string) {
+	return "abcd: the away record cannot be read, so sessions are not told that the mode holds. `abcd mode back` says what stands.",
+		"The away record cannot be read, so the checks the away mode adds (a question refused, a turn's end held for owed work) do not hold for this session."
+}
+
 // lapsedUnread reports whether the record holds something the person has not
 // read: a queued step, a settled step kept for the person to see, a recorded
 // stop, a note of something lost or kept aside, or a watched home-folder directory to tell of (homeDirs, which the
