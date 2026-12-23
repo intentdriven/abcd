@@ -1,0 +1,484 @@
+package loop
+
+// aside_keep_test.go holds the tests of what a save aside must not lose: work
+// written or committed while it runs, the partial receipt's included
+// (iss-2612231540338673).
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// atTheSecondLook runs act once, between a save aside's writes and its second
+// look, and reports afterwards whether it ran.
+func atTheSecondLook(t *testing.T, act func()) *bool {
+	t.Helper()
+	ran := false
+	old := beforeSecondLook
+	t.Cleanup(func() { beforeSecondLook = old })
+	beforeSecondLook = func() {
+		beforeSecondLook = old
+		ran = true
+		act()
+	}
+	return &ran
+}
+
+// writeIn writes body at rel under dir, making the directories on the way.
+func writeIn(t *testing.T, dir, rel, body string) {
+	t.Helper()
+	p := filepath.Join(dir, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// holds fails the test unless the file at rel under dir reads body.
+func holds(t *testing.T, dir, rel, body string) {
+	t.Helper()
+	got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil || string(got) != body {
+		t.Fatalf("%s is left as it was: want %q, got %q (%v)", rel, body, got, err)
+	}
+}
+
+// headOf is the commit the lane's worktree is on.
+func headOf(repo *gittest.Repo, l Lane) string {
+	return strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
+}
+
+// earlierCopy fails the test unless text names the lane's aside as an earlier
+// copy of what the worktree holds.
+func earlierCopy(t *testing.T, text, runID string) {
+	t.Helper()
+	at := RunRelDir + "/" + runID + "/lane-1/" + AsideDirName + "/"
+	if !strings.Contains(text, at) || !strings.Contains(text, "earlier copy") {
+		t.Fatalf("the aside under %s is named as an earlier copy:\n%s", at, text)
+	}
+}
+
+// patchOf is the patch a restart saved.
+func patchOf(t *testing.T, repo *gittest.Repo, a RestartAside) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repo.Root(), filepath.FromSlash(a.Path), AsidePatchName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// TestASaveAsideLooksAgainBeforeItResets: what changes in a lane's worktree
+// between the save and the reset refuses the restart with the worktree, the
+// branch and the partial receipt as they are, and the same restart run again
+// saves all of it.
+func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
+	cases := []struct {
+		name string
+		// late acts in the worktree once the aside is written.
+		late func(t *testing.T, repo *gittest.Repo, l Lane)
+		// kept fails unless what late did still stands.
+		kept func(t *testing.T, repo *gittest.Repo, l Lane, head string)
+		// settle undoes what keeps a second restart from running, if anything.
+		settle func(t *testing.T, repo *gittest.Repo, l Lane)
+		says   string
+		// saved is what the second restart's patch must hold.
+		saved string
+	}{
+		{
+			name: "a file written",
+			late: func(t *testing.T, _ *gittest.Repo, l Lane) { writeIn(t, l.Worktree, "late.txt", "written late\n") },
+			kept: func(t *testing.T, _ *gittest.Repo, l Lane, _ string) {
+				holds(t, l.Worktree, "late.txt", "written late\n")
+			},
+			says:  "not what was saved",
+			saved: "written late",
+		},
+		{
+			name: "a file changed",
+			late: func(t *testing.T, _ *gittest.Repo, l Lane) {
+				writeIn(t, l.Worktree, "one.txt", "one\nchanged late\n")
+			},
+			kept: func(t *testing.T, _ *gittest.Repo, l Lane, _ string) {
+				holds(t, l.Worktree, "one.txt", "one\nchanged late\n")
+			},
+			says:  "not what was saved",
+			saved: "changed late",
+		},
+		{
+			// The working tree is what it was, so only the branch tells.
+			name: "a commit made",
+			late: func(_ *testing.T, repo *gittest.Repo, l Lane) {
+				repo.Git("-C", l.Worktree, "commit", "-q", "-m", "committed late", "--", "staged.txt")
+			},
+			kept: func(t *testing.T, repo *gittest.Repo, l Lane, head string) {
+				if got := repo.Git("-C", l.Worktree, "log", "--format=%s", head+".."+l.Branch); strings.TrimSpace(got) != "committed late" {
+					t.Fatalf("the commit made late stays on the lane's branch: %q", got)
+				}
+			},
+			says:  "last commit is now",
+			saved: "unstaged edit",
+		},
+		{
+			name: "another branch checked out",
+			late: func(_ *testing.T, repo *gittest.Repo, l Lane) {
+				repo.Git("-C", l.Worktree, "checkout", "-q", "-b", "elsewhere")
+			},
+			kept: func(t *testing.T, _ *gittest.Repo, l Lane, _ string) {
+				holds(t, l.Worktree, "staged.txt", "staged\n")
+			},
+			settle: func(_ *testing.T, repo *gittest.Repo, l Lane) {
+				repo.Git("-C", l.Worktree, "checkout", "-q", l.Branch)
+			},
+			says:  "no longer on its branch",
+			saved: "unstaged edit",
+		},
+		{
+			// A second read that cannot be made is a refusal, never a pass.
+			name: "the worktree cannot be read again",
+			late: func(t *testing.T, _ *gittest.Repo, l Lane) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads any file")
+				}
+				if err := os.Chmod(filepath.Join(l.Worktree, "new", "untracked.txt"), 0); err != nil {
+					t.Fatal(err)
+				}
+			},
+			kept: func(t *testing.T, _ *gittest.Repo, l Lane, _ string) {
+				if err := os.Chmod(filepath.Join(l.Worktree, "new", "untracked.txt"), 0o600); err != nil {
+					t.Fatalf("the unreadable file is still there: %v", err)
+				}
+				holds(t, l.Worktree, "new/untracked.txt", "untracked\n")
+			},
+			says:  "could not be read",
+			saved: "unstaged edit",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, dir, head := deadLane(t)
+			before, err := ReadState(repo.Root(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ran := atTheSecondLook(t, func() { c.late(t, repo, l) })
+
+			_, err = restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if !*ran {
+				t.Fatalf("the save never reached its reset: %v", err)
+			}
+			if err == nil {
+				t.Fatal("the restart passed over a worktree that changed after its save")
+			}
+			r := mustRefusal(t, err)
+			if r.Stage != stageRestart || !strings.Contains(r.Reason, c.says) {
+				t.Fatalf("the refusal says what differs (%q): %v", c.says, err)
+			}
+			earlierCopy(t, r.Reason, runID)
+			if !strings.Contains(r.Remedy, "still writes") || !strings.Contains(r.Remedy, "--restart lane-1") {
+				t.Fatalf("the remedy: %q", r.Remedy)
+			}
+			c.kept(t, repo, l, head)
+			holds(t, l.Worktree, "staged.txt", "staged\n")
+			holds(t, dir, ReceiptFileName, `{"schema_version": 1, "run_id": "`)
+			after, err := ReadState(repo.Root(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(after.Record) != len(before.Record) || !after.Lanes[0].Awaits[0].Since.Equal(before.Lanes[0].Awaits[0].Since) {
+				t.Fatalf("a refused restart writes nothing to the run: %+v", after.Lanes[0].Awaits)
+			}
+
+			if c.settle != nil {
+				c.settle(t, repo, l)
+			}
+			now := headOf(repo, l)
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatalf("the same restart run again: %v", err)
+			}
+			if res.Aside.Head != now || headOf(repo, l) != now {
+				t.Fatalf("it restarts from the lane's last commit %s: %+v", now, res.Aside)
+			}
+			if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, c.saved) || !strings.Contains(patch, "untracked") {
+				t.Fatalf("the second save holds everything:\n%s", patch)
+			}
+			if status := repo.Git("-C", l.Worktree, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(status) != "" {
+				t.Fatalf("the worktree is clean at its last commit:\n%s", status)
+			}
+		})
+	}
+}
+
+// TestATakeOverLooksAgainBeforeItResets: a take-over's restart meets the same
+// refusal, says the lane was not restarted and names no step, and the restart
+// its refusal names then saves everything.
+func TestATakeOverLooksAgainBeforeItResets(t *testing.T) {
+	repo, runID, l, dir, _ := deadLane(t)
+	home, _ := stopWorld(t, false)
+	driverGone(t, repo.Root(), runID, home)
+	ran := atTheSecondLook(t, func() { writeIn(t, l.Worktree, "late.txt", "written late\n") })
+
+	res, err := TakeRun(repo.Root(), runID, Options{stopHome: home})
+	if !*ran || err == nil {
+		t.Fatalf("the take-over is refused over a worktree that changed after its save: %v %+v", err, res)
+	}
+	r := mustRefusal(t, err)
+	if r.Stage != StageResume || !strings.Contains(r.Reason, "lane-1 was not restarted") || !strings.Contains(r.Reason, "not what was saved") {
+		t.Fatalf("the take-over says what it did not do: %v", err)
+	}
+	earlierCopy(t, r.Reason, runID)
+	if res.Next != "" || len(res.Restarted) != 0 {
+		t.Fatalf("it names no move and no restart: %+v", res)
+	}
+	holds(t, l.Worktree, "late.txt", "written late\n")
+	editsIntact(t, repo, l)
+	holds(t, dir, ReceiptFileName, `{"schema_version": 1, "run_id": "`)
+
+	again, err := restartLane(repo.Root(), runID, "lane-1", "", Options{stopHome: home})
+	if err != nil {
+		t.Fatalf("the restart the refusal names: %v", err)
+	}
+	if !slices.Contains(again.Aside.Files, "late.txt") {
+		t.Fatalf("it saves the late file too: %v", again.Aside.Files)
+	}
+}
+
+// TestAStopLooksAgainBeforeItResets: a stop's save meets the same refusal,
+// holds the lane and does not halt the run, and its next check saves
+// everything.
+func TestAStopLooksAgainBeforeItResets(t *testing.T) {
+	repo, runID, l, dir, _ := deadLane(t)
+	o, _, _ := stopped(t)
+	later := time.Now().Add(3 * time.Hour)
+	o.Now = func() time.Time { return later }
+	ran := atTheSecondLook(t, func() { writeIn(t, l.Worktree, "late.txt", "written late\n") })
+
+	wantStopRefusal(t, checkOnce(repo.Root(), runID, o))
+	if !*ran {
+		t.Fatal("the stop's save never reached its reset")
+	}
+	c := controlOf(t, repo.Root(), runID)
+	if c.Stop == nil || c.Stop.HaltedAt != nil || c.Stop.Left[0].Settled || c.Stop.Left[0].Aside != "" {
+		t.Fatalf("the lane is held and the run not halted: %+v", c.Stop)
+	}
+	note := c.Stop.Left[0].Note
+	if !strings.Contains(note, "stay where they are") || !strings.Contains(note, "not what was saved") {
+		t.Fatalf("the stop's account: %q", note)
+	}
+	earlierCopy(t, note, runID)
+	holds(t, l.Worktree, "late.txt", "written late\n")
+	editsIntact(t, repo, l)
+	holds(t, dir, ReceiptFileName, `{"schema_version": 1, "run_id": "`)
+
+	wantStopRefusal(t, checkOnce(repo.Root(), runID, o))
+	c = controlOf(t, repo.Root(), runID)
+	if c.Stop.HaltedAt == nil || c.Stop.Left[0].Aside == "" {
+		t.Fatalf("the next check saves the lane and halts: %+v", c.Stop)
+	}
+	if patch := patchOf(t, repo, RestartAside{Path: c.Stop.Left[0].Aside}); !strings.Contains(patch, "written late") {
+		t.Fatalf("the second save holds the late file:\n%s", patch)
+	}
+}
+
+// TestARateLimitLooksAgainBeforeItResets: a rate limit's checkpoint keeps the
+// await and the worktree, and says why.
+func TestARateLimitLooksAgainBeforeItResets(t *testing.T) {
+	f := newParFixture(t, "1. One\n", Options{})
+	f.stepUntil(t, "the implementer is out", func(st State) bool { return len(st.Lanes) == 1 && st.Lanes[0].awaitsRole(RoleImplementer) })
+	l := f.lane(t, "lane-1")
+	a := f.await(t, "lane-1", RoleImplementer)
+	writeIn(t, l.Worktree, "wip.txt", "at work\n")
+	if err := os.WriteFile(f.abs(a.Receipt), []byte("half"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := atTheSecondLook(t, func() { writeIn(t, l.Worktree, "late.txt", "written late\n") })
+
+	res, err := rateLimitWindow(f.repo.Root(), f.runID, "lane-1", a,
+		&runner.Failure{Runner: runner.Claude, Reason: runner.ReasonRateLimited, Detail: "rejected"}, f.opts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !*ran || res.RateLimit == nil || len(res.RateLimit.Checkpoints) != 1 {
+		t.Fatalf("the checkpoint: %+v", res.RateLimit)
+	}
+	cp := res.RateLimit.Checkpoints[0]
+	if cp.Aside != "" || !strings.Contains(cp.Kept, "not what was saved") {
+		t.Fatalf("the checkpoint keeps the lane and says why: %+v", cp)
+	}
+	earlierCopy(t, cp.Kept, f.runID)
+	holds(t, l.Worktree, "wip.txt", "at work\n")
+	holds(t, l.Worktree, "late.txt", "written late\n")
+	if got, err := os.ReadFile(f.abs(a.Receipt)); err != nil || string(got) != "half" {
+		t.Fatalf("the partial receipt is still at its path: %q %v", got, err)
+	}
+	if kept := f.await(t, "lane-1", RoleImplementer); kept.Kept == "" {
+		t.Fatalf("the await is kept for a restart: %+v", kept)
+	}
+}
+
+// TestASaveAsideReadsThePartialReceiptAgain: a partial receipt that changes,
+// goes, appears or cannot be read between the save and its removal refuses the
+// restart with everything left as it is, and the same restart run again saves
+// what stands there.
+func TestASaveAsideReadsThePartialReceiptAgain(t *testing.T) {
+	const first = `{"schema_version": 1, "run_id": "`
+	cases := []struct {
+		name string
+		// none removes the dead agent's receipt before the restart.
+		none bool
+		// late acts on the receipt once the aside is written.
+		late func(t *testing.T, path string)
+		// kept fails unless what late did still stands.
+		kept func(t *testing.T, path string)
+		says string
+		// saved is the receipt the second restart saves, "" for none.
+		saved string
+	}{
+		{
+			name: "changed during the save",
+			late: func(t *testing.T, path string) { writeIn(t, filepath.Dir(path), ReceiptFileName, "finished late") },
+			kept: func(t *testing.T, path string) { holds(t, filepath.Dir(path), ReceiptFileName, "finished late") },
+			says: "not what was saved", saved: "finished late",
+		},
+		{
+			// Left at the path it would be taken for the fresh agent's.
+			name: "appears during the save",
+			none: true,
+			late: func(t *testing.T, path string) { writeIn(t, filepath.Dir(path), ReceiptFileName, "written late") },
+			kept: func(t *testing.T, path string) { holds(t, filepath.Dir(path), ReceiptFileName, "written late") },
+			says: "where none did", saved: "written late",
+		},
+		{
+			name: "gone during the save",
+			late: func(t *testing.T, path string) {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			},
+			kept: func(t *testing.T, path string) {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("nothing is put at the path: %v", err)
+				}
+			},
+			says: "gone from there",
+		},
+		{
+			name: "cannot be read again",
+			late: func(t *testing.T, path string) {
+				if os.Geteuid() == 0 {
+					t.Skip("root reads any file")
+				}
+				if err := os.Chmod(path, 0); err != nil {
+					t.Fatal(err)
+				}
+			},
+			kept: func(t *testing.T, path string) {
+				if err := os.Chmod(path, 0o600); err != nil {
+					t.Fatalf("the unreadable receipt is still at its path: %v", err)
+				}
+				holds(t, filepath.Dir(path), ReceiptFileName, first)
+			},
+			says: "cannot be read", saved: first,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, dir, head := deadLane(t)
+			path := filepath.Join(dir, ReceiptFileName)
+			if c.none {
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ran := atTheSecondLook(t, func() { c.late(t, path) })
+
+			_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if !*ran {
+				t.Fatalf("the save never reached its second look: %v", err)
+			}
+			if err == nil {
+				t.Fatal("the restart passed over a receipt that changed after its save")
+			}
+			r := mustRefusal(t, err)
+			if r.Stage != stageRestart || !strings.Contains(r.Reason, c.says) {
+				t.Fatalf("the refusal says what differs (%q): %v", c.says, err)
+			}
+			earlierCopy(t, r.Reason, runID)
+			c.kept(t, path)
+			editsIntact(t, repo, l)
+			if got := headOf(repo, l); got != head {
+				t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
+			}
+
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatalf("the same restart run again: %v", err)
+			}
+			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("no receipt waits at the fresh agent's path (%v)", err)
+			}
+			if c.saved == "" {
+				if res.Aside.Receipt != "" {
+					t.Fatalf("there was no receipt to save: %+v", res.Aside)
+				}
+				return
+			}
+			holds(t, filepath.Join(repo.Root(), filepath.FromSlash(res.Aside.Path)), ReceiptFileName, c.saved)
+		})
+	}
+}
+
+// TestAKeptValidatorsReturnIsReadAgain: a validator's partial return, saved
+// with no reset, is looked at again before it is removed.
+func TestAKeptValidatorsReturnIsReadAgain(t *testing.T) {
+	f, limited, _, until := keptValidator(t)
+	f.now = until
+	path := f.abs(limited.Receipt)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("# Review\n\nhalf"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ran := atTheSecondLook(t, func() {
+		if err := os.WriteFile(path, []byte("# Review\n\nwhole"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	_, err := restartLane(f.repo.Root(), f.runID, "lane-1", "", f.opts())
+	if !*ran {
+		t.Fatalf("the save never reached its second look: %v", err)
+	}
+	if err == nil {
+		t.Fatal("the restart passed over a return that changed after its save")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, "not what was saved") {
+		t.Fatalf("the refusal says what differs: %v", err)
+	}
+	earlierCopy(t, r.Reason, f.runID)
+	if got, err := os.ReadFile(path); err != nil || string(got) != "# Review\n\nwhole" {
+		t.Fatalf("the return is left at its path: %q %v", got, err)
+	}
+	if kept := f.await(t, "lane-1", RoleRuthless); kept.Kept == "" || !kept.Since.Equal(limited.Since) {
+		t.Fatalf("a refused restart re-tells nothing: %+v", kept)
+	}
+
+	res, err := restartLane(f.repo.Root(), f.runID, "lane-1", "", f.opts())
+	if err != nil {
+		t.Fatalf("the same restart run again: %v", err)
+	}
+	holds(t, filepath.Join(f.repo.Root(), filepath.FromSlash(res.Aside.Path)), filepath.Base(limited.Receipt), "# Review\n\nwhole")
+}

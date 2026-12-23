@@ -15,13 +15,19 @@ package loop
 // again on a scratch index and never the working tree; only then is it saved
 // aside and the lane's worktree reset to its head and cleaned. A patch that
 // does not prove out refuses the restart with nothing changed, because a reset
-// after a save that cannot be replayed would lose the work. The reset runs in
+// after a save that cannot be replayed would lose the work. Before anything the
+// gone agent left is taken away a second look is made: at the worktree, where it
+// is to be reset, for a commit or a change since the first, and at the partial
+// receipt's path, for one that changed, went or appeared. Either refuses with
+// everything left as it is; this shortens the gap and does not close it, since
+// what is written after the second look is still lost. The reset runs in
 // the lane's worktree alone, at the path the loop derives for the lane, never
 // at a path the state file merely names. A restart is refused while the run has
 // an outage, open or given up: a fresh agent started into the same outage dies
 // the same way.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -365,9 +371,11 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 			return false, err
 		}
 		lane.Awaits = slices.Clone(lane.Awaits)
-		// Every gone await is proved before anything is saved, so a refusal
-		// on any one of them leaves every aside unwritten and every partial
-		// receipt where its agent wrote it.
+		// Every gone await is proved before anything is saved, so a proof
+		// refused on any one of them leaves every aside unwritten and every
+		// partial receipt where its agent wrote it. A second look refused at a
+		// later await (saveAside) leaves the earlier ones' asides saved and
+		// their receipts moved there, with the run's state unwritten.
 		proved := make([]provedAside, len(gone))
 		for n, k := range gone {
 			aw := lane.Awaits[k]
@@ -514,8 +522,14 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 // reset to its last commit and cleaned; and, either way, the partial receipt,
 // which leaves the await's path. The aside is a directory under the lane's
 // directory of the run, named by the UTC second, its aside.json naming the
-// head, the files and why. Only when git refuses the reset after the save is
-// it refused, and that refusal names the aside.
+// head, the files and why. Before the partial receipt is removed or the
+// worktree reset, a second look is made: with reset, at the worktree
+// (lookAgain), and, either way, at the await's receipt path
+// (receiptLookAgain); an await with no path has nothing to read there. Where
+// either no longer stands as it was saved, or cannot be read, the save is
+// refused with the worktree, the branch and the receipt's path left as they
+// are. That refusal, and one where git cannot reset the worktree, name the
+// aside.
 func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p provedAside, why string, now time.Time) (RestartAside, error) {
 	head, patch, partial, receiptName := p.head, p.patch, p.partial, p.receiptName
 	laneDir, err := laneRel(runID, laneID, stageRestart)
@@ -549,6 +563,24 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 	if err := fsutil.WriteFileAtomicInRoot(root, dir+"/"+AsideFileName, append(meta, '\n'), filePerm); err != nil {
 		return RestartAside{}, err
 	}
+	// Work written or committed since the first read is in no aside, so what
+	// is about to be taken away is looked at again. This shortens that gap and
+	// does not close it: what is written after this second look is still lost.
+	beforeSecondLook()
+	changed := func(looked, writes string, err error) error {
+		return refuse(stageRestart, "", laneID,
+			looked+", and "+fsutil.RedactHome(err.Error())+
+				", so the worktree, the branch and the partial receipt are left as they are; the aside at "+dir+" is an earlier copy",
+			"see what still writes "+writes+", then run `abcd implement step --restart "+laneID+"` again")
+	}
+	if p.reset {
+		if err := lookAgain(p); err != nil {
+			return RestartAside{}, changed("the lane's worktree was read again before its reset", "in the lane's worktree", err)
+		}
+	}
+	if err := receiptLookAgain(repoRoot, root, runID, laneID, aw.Receipt, partial); err != nil {
+		return RestartAside{}, changed("the partial receipt's path was read again before anything was removed", "at that path", err)
+	}
 	// The partial receipt leaves the await's path, so the fresh agent
 	// finds none there and nothing of the gone one's is handed back.
 	if partial != nil {
@@ -576,6 +608,75 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 			"settle what git reports in the lane's worktree, then run `abcd implement step --restart "+laneID+"` again")
 	}
 	return aside, nil
+}
+
+// beforeSecondLook runs between a save aside's writes and its second look; a
+// test stands in here for a process still writing what was just saved.
+var beforeSecondLook = func() {}
+
+// lookAgain holds the lane's worktree to what p saved of it: still on the
+// lane's branch, at the last commit the patch applies to, with the same patch
+// and the same files uncommitted. A commit made since is in no patch and the
+// reset would drop it from the branch, and on another branch the reset would
+// move that one. The error says, as a clause, what differs; a read that fails
+// is an error too.
+func lookAgain(p provedAside) error {
+	ref, err := gitutil.Run(p.lw.Path, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil || ref != "refs/heads/"+p.lw.Branch {
+		return fmt.Errorf("it is no longer on its branch %s", p.lw.Branch)
+	}
+	head, err := gitutil.Run(p.lw.Path, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+	if err != nil {
+		return fmt.Errorf("its last commit could not be read: %w", err)
+	}
+	if head != p.head {
+		return fmt.Errorf("its last commit is now %s, not %s", shortSHA(head), shortSHA(p.head))
+	}
+	tmp, err := os.MkdirTemp("", "abcd-restart-again-")
+	if err != nil {
+		return fmt.Errorf("its uncommitted work could not be read: %w", err)
+	}
+	defer os.RemoveAll(tmp)
+	patch, files, err := snapshot(p.lw.Path, p.head, tmp)
+	if err != nil {
+		return fmt.Errorf("its uncommitted work could not be read: %w", err)
+	}
+	if !bytes.Equal(patch, p.patch) || !slices.Equal(files, p.files) {
+		return errors.New("its uncommitted work is not what was saved")
+	}
+	return nil
+}
+
+// receiptLookAgain holds the await's receipt path, read as proveAside reads it,
+// to partial, the bytes saved of it (nil when nothing stood there): a receipt
+// changed or gone since is not what the aside holds, and one that has appeared
+// would be left for the fresh agent's. An await with no receipt path has
+// nothing to read. The error says, as a clause, what differs; a read that
+// fails is an error too.
+func receiptLookAgain(repoRoot string, root *os.Root, runID, laneID, receipt string, partial []byte) error {
+	if receipt == "" {
+		return nil
+	}
+	if err := laneOwnReceipt(repoRoot, runID, laneID, receipt); err != nil {
+		if r, ok := AsRefusal(err); ok {
+			return errors.New(r.Reason)
+		}
+		return err
+	}
+	data, err := localtier.ReadInRoot(root, receipt, maxPartialReceiptBytes)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if partial != nil {
+			return errors.New("the partial receipt saved is gone from there")
+		}
+	case err != nil:
+		return fmt.Errorf("the partial receipt cannot be read: %w", err)
+	case partial == nil:
+		return errors.New("a partial receipt stands where none did when the aside was read")
+	case !bytes.Equal(data, partial):
+		return errors.New("the partial receipt is not what was saved")
+	}
+	return nil
 }
 
 // asideDir makes the aside's directory under parent, named by the UTC second,
