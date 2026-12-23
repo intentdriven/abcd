@@ -575,20 +575,23 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"Queuing a step exits 2 when no away record holds (ask the person instead), on an\n" +
 			"empty step or one over 500 characters, and when the queue is full (no step is\n" +
 			"ever cut); either form exits 2 when the record or its lock is not safely this account's.\n" +
-			"While facilitator.mode is auto (as the default branch holds it), a step needs\n" +
-			"--act <class>, one class of act reserved to the person: " + strings.Join(autonomy.Acts, ", ") + ".\n" +
+			"While facilitator.mode is auto (as the default branch or your own config sets\n" +
+			"it), a step needs --act <class>, one class of act reserved to the person: " + strings.Join(autonomy.Acts, ", ") + ".\n" +
 			"Without one it exits 2: a technical or product question is settled with\n" +
 			"`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto\n" +
-			"--act is optional. The class is kept with the step and shown in the listing.\n" +
+			"--act is optional. An other-reserved step that names neither a command page\n" +
+			"nor a brief invariant exits 2 too. The class is kept with the step and shown\n" +
+			"in the listing.\n" +
 			"Nothing is written on any refusal. No network request beyond the mode's read.\n\n" +
 			"An open step is never deleted, but one the session or the person has since settled stops\n" +
 			"being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`\n" +
 			"marks the open step with that handle (the listing shows each step's handle,\n" +
 			"which stays the same) settled, keeping what settled it, the session's working copy\n" +
 			"and when. The listing, --json, the away line and the stop check count open steps\n" +
-			"only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode\n" +
+			"only; `--settled` lists the settled ones, and `abcd mode --list` and `abcd mode\n" +
 			"back` list them under a heading of their own, with the session id where the\n" +
-			"environment set one and whether an agent marker was set. A settled step moves\n" +
+			"environment set one and whether an agent marker was set. While a record holds,\n" +
+			"the plain form of bare `abcd mode` only counts them. A settled step moves\n" +
 			"whole out of the queue into settled.json beside the record, freeing its room, and\n" +
 			"is never let go; a settle that would take settled.json past 63 KiB exits 2, naming\n" +
 			"the file, and the step stays open. A new step the queue has no room for is\n" +
@@ -602,7 +605,7 @@ func newModeQueueCommand(asJSON *bool) *cobra.Command {
 			"no class may be settled by anyone; one whose class cannot be known (an older\n" +
 			"build queued it, or extras.json was lost) is the person's. --settle exits 2, writing nothing,\n" +
 			"on a handle naming no open step (a settled step is not open, so it is refused\n" +
-			"too) and on a blank --by.",
+			"too) and on a --by that is blank or over 200 characters.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cwd, err := os.Getwd()

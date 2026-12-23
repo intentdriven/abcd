@@ -1,7 +1,7 @@
 ---
 name: launch
 description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run."
-argument-hint: "[--dry-run [--list | --show <part>] [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
+argument-hint: "[--dry-run [--list | --show <part>] [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | pin [--tag <vX.Y.Z>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
 
@@ -1923,7 +1923,9 @@ new, and so does each version in it.
 A `CHANGELOG.md` that is a link is read only where it leads to a file inside the
 repository. A shallow checkout, or a history that cannot answer, stops the run and
 releases nothing. When the run writes the workflow for the first time, the report
-names that version (`will_not_release` in `--json`): relay it.
+names that version (`will_not_release` in `--json`): relay it. Where
+`CHANGELOG.md` cannot be read, `changelog_unread` is true and no version is
+named: relay that instead.
 
 A repository that ran an older scaffold keeps its old file, and no other command
 reports that it is out of date, `abcd ahoy` included. A re-run of

@@ -32,6 +32,8 @@ Then tell the user the `state`. An absent store reads as `managed`; outside any 
 
 While an away record holds (below), the prompt hook gives a session the
 `## AWAY` block once and on its later prompts one line saying that it stands.
+The block goes whole again when it changes, after a compaction and on every 15th
+prompt by default, and every time where the host gives no session id.
 A prompt for which git does not name the repository within 2 seconds gets
 neither the block nor the line and opens no window (below), and the next prompt
 that names it gets the block whole.
@@ -39,12 +41,16 @@ that names it gets the block whole.
 
 While an away record holds (below), the JSON also carries `away`: `until`,
 the time the away mode ends, `open_ended`, `queued`, how many steps wait
-for the person's return, and `steps`, those steps oldest first, each with `at`
-and `step`; the plain form shows them beneath the state, as
-`away until Mon 19 Oct 09:00` with `2 steps queued` under it, and
-`abcd mode --list` prints each step with when it was queued under its own
-heading, above the prompts. Tell the user both. With no away record holding, `away` is absent and the plain form shows
-the state alone.
+for the person's return, and `steps`, those steps oldest first, each with `at`,
+`step`, its `handle` and, where it was queued under one, its `act`. `settled`
+lists the settled steps kept (empty with none), and `shed_settled` and
+`home_dirs_alarm` appear where there is something to say. The plain form shows
+the end time and the count beneath the state, as `away until Mon 19 Oct 09:00`
+with `2 steps queued` under it, and `abcd mode --list` prints each step with when it was queued under its own
+heading, above the prompts. Tell the user both. With no away record holding,
+`away` is absent. What an earlier record left unread (`closed_by_agent`,
+`notes`, `home_dirs_alarm`) and any `prompts` are still shown; with none of
+those, the plain form shows the state alone.
 
 When the host's approval prompts met nobody at the terminal in the last 24
 hours (below), the JSON also carries `prompts`, newest first, each with `at`,
@@ -460,9 +466,9 @@ return instead of asked, and you carry on with other work:
 `decision-review`, `held-push` (a push the person said waits, queued while
 `--hold-pushes` holds, or a landing the guard refuses) or `other-reserved` (any
 other act a command page or a brief invariant names as the person's, with the
-step's words naming that page or invariant, or it is refused). While `facilitator.mode` is auto (as the default branch holds
-it) the flag is required: a step with none is refused (exit 2, nothing
-written), because a technical or product question is settled with
+step's words naming that page or invariant, or it is refused). While `facilitator.mode` is auto
+(as the default branch or the person's own config sets it) the flag is required:
+a step with none is refused (exit 2, nothing written), because a technical or product question is settled with
 `abcd decide`, not queued. An unknown class is refused in any mode, naming the
 set; outside auto the flag is optional. The class is kept with the step and
 shown in the listing and in `--json` (`acts`, one per step).
@@ -503,16 +509,19 @@ whole (its words, time, copy, class, handle and settling) into
 frees the queue's room and no settled step is ever let go. A settle that would
 take `settled.json` past 63 KiB (the last of its 64 is kept for the printed
 marker) is refused, exit 2, naming the file: the step
-stays open and nothing is written. Ending the mode and setting it again starts
-the file afresh. Settled steps an older build let go to make room are still
-counted (`shed_settled` in `--json`) in a line that bare `abcd mode`,
+stays open and nothing is written. Once the person's own `abcd mode back` has
+printed the settled steps, setting the mode again starts the file afresh; until
+then they are carried into the new record. Settled steps an older build let go
+to make room are still counted (`shed_settled` in `--json`) in a line that bare `abcd mode`,
 `--settled` and `abcd mode back` print; nothing adds to that count now. A new
 step the queue has no room for is refused, exit 2, naming the budget.
-`--settled` lists the settled steps, and bare `abcd mode` and `abcd mode back`
+`--settled` lists the settled steps, and `abcd mode --list` and `abcd mode back`
 list them under a heading of their own with who settled each, from which copy,
 and when, the host's session id where the environment set one (`session`), and
-whether an agent marker was set (`agent`). A handle naming no open step (a settled step is not
-open) and a blank `--by` are refused, exit 2, with nothing written. Settle a
+whether an agent marker was set (`agent`). While a record holds, the plain form
+of bare `abcd mode` only counts them. A handle naming no open step (a settled
+step is not open) and a `--by` that is blank or over 200 characters are refused,
+exit 2, with nothing written. Settle a
 step only when its act is done or no longer needed; a technical or product
 question is settled by deciding it with `abcd decide` and citing that decision
 here.

@@ -1,6 +1,6 @@
 ---
 name: experiment
-description: "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by."
+description: "Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by."
 argument-hint: "[report [<run-id>] | resume [<run-id>]]"
 block: people
 ---
@@ -123,10 +123,12 @@ leaves. Ctrl-C leaves at any. The lab made for the last screen is cleared away o
 every way out of it.
 
 A model or an item that cannot be chosen is grey, with the reason beside it. The
-tries start from the commit that was checked out when the command was typed.
+tries start from the commit that was checked out when the command was typed; a
+repeat's start from the commit of the run it repeats, with that run's hidden
+tests.
 
-After the `y`, the repository's own check is run once on that commit, before any
-model is asked and anything is paid. It can take up to 30 minutes. It runs as a
+After the `y`, where the repository's own check scores the tries, it is run once
+on that commit, before any model is asked and anything is paid. It can take up to 30 minutes. It runs as a
 try's check does, in a fresh copy with no installed packages, no `.git`, only a
 short list of environment variables, and a search path without the checkout's own
 folders or any virtual environment's `bin`. Where it fails, its last lines are shown, or a line saying
@@ -173,8 +175,9 @@ Ctrl-Z does nothing while it runs.
 A row says
 how many tries passed of those that counted, the median minutes a try took, in how
 many of those the reviewer read it found no defect, and how many edited an existing
-test, did not run, were set aside or were not reviewed, with the reason for each
-under it and for each try that failed. Where the check printed something on a
+test, edited a file the check rests on, did not run, were set aside or were not
+reviewed. Under it stand the reason for each try that did not run, was set aside,
+was not reviewed or failed, and the names of the files edited. Where the check printed something on a
 failed try, the screen names the folder that keeps it.
 Below the rows it says where there were too few tries to rank the models
 and where the spending cap was reached. A local model's row also gives the peak of

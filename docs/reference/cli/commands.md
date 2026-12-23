@@ -2736,7 +2736,7 @@ abcd embark probe ../lifeboat
 
 ### `abcd experiment`
 
-Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.
+Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.
 
 **Usage:** `abcd experiment`
 
@@ -2767,10 +2767,11 @@ before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C
 leaves at any, exit 130. The lab made for the last screen is cleared away on
 every way out of it.
 
-After the y, the check is run once on the frozen commit, in a fresh copy with no
-installed packages and no .git, before anything is paid; it can take up to 30
-minutes. Where it fails, its last lines are shown and it asks whether to go on;
-Enter means no, and nothing is spent.
+After the y, where the repository's own check scores the tries, it is run once
+on the frozen commit, in a fresh copy with no installed packages and no .git,
+before anything is paid; it can take up to 30 minutes. Where it fails, its
+last lines are shown and it asks whether to go on; Enter means no, and nothing
+is spent.
 
 The tries then run with nothing more to type, until the last one ends and its
 review is in. Ctrl-C stops them, exit 130, and keeps the tries that had
@@ -6348,6 +6349,13 @@ refused naming it, exit 2, and nothing is written. It takes no --no-push or
 the merge gate or as a delta's base: its returns are not kept, so it cannot be read
 again, and the head records its pair again.
 
+--record-review also writes the round to the review fact sheet, kept under your
+abcd home and never committed; a sheet that cannot be written does not stop the
+receipt. --record-round writes a round of any verdict to that sheet alone: no
+receipt is written and the merge gate reads none of it. It exits 0 on a write, 1
+when the sheet cannot be written, and 2 for a return that names no head the
+branch holds or states no verdict it can read.
+
 --rests-on <base> makes that a delta review, of a wording fix after a full pair: the
 head's receipt rests on the full pair recorded for <base>, a
 full object name, and each return's first line reads exactly Reviewed delta:
@@ -6380,8 +6388,8 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
 brief filled in with a passing verdict is recorded. It writes and lands nothing, and
-takes no --no-push, --no-enqueue, --approve or --record-review; --json carries the
-commit, rests_on and the brief.
+takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or
+recording flag; --json carries the commit, rests_on and the brief.
 
 --approve records the technical facilitator's approval of the branch's head and
 lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge
@@ -6413,7 +6421,7 @@ is neither a branch name nor a number, or a detached HEAD with none named.
       --no-push[=true|false]           do not push the branch this run; print the push command instead
       --record-review stringArray      record the review pair's verdicts for the branch's head from this reviewer's return (give it once per return, at least two); lands nothing
       --record-round stringArray       write the round this reviewer's return judges (give it once per return) to the review fact sheet alone, whatever its verdict: no receipt is written and the merge gate reads none of it; lands nothing
-      --rests-on string                make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
+      --rests-on string                make --record-review or --record-round a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
       --review-brief string[="HEAD"]   print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing
       --reviewer stringArray           declare a recorded return's reviewer as <role>:<model>, role being ruthless, security, auditor or other (give it once per return, paired with the returns by position); takes --record-review or --record-round
       --state[=true|false]             report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing
@@ -7626,11 +7634,13 @@ record carried from it by setting the mode again shows the same once it lapses.
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
 empty step or one over 500 characters, and when the queue is full (no step is
 ever cut); either form exits 2 when the record or its lock is not safely this account's.
-While facilitator.mode is auto (as the default branch holds it), a step needs
---act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
+While facilitator.mode is auto (as the default branch or your own config sets
+it), a step needs --act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
 Without one it exits 2: a technical or product question is settled with
 `abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto
---act is optional. The class is kept with the step and shown in the listing.
+--act is optional. An other-reserved step that names neither a command page
+nor a brief invariant exits 2 too. The class is kept with the step and shown
+in the listing.
 Nothing is written on any refusal. No network request beyond the mode's read.
 
 An open step is never deleted, but one the session or the person has since settled stops
@@ -7638,9 +7648,10 @@ being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>
 marks the open step with that handle (the listing shows each step's handle,
 which stays the same) settled, keeping what settled it, the session's working copy
 and when. The listing, --json, the away line and the stop check count open steps
-only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode
+only; `--settled` lists the settled ones, and `abcd mode --list` and `abcd mode
 back` list them under a heading of their own, with the session id where the
-environment set one and whether an agent marker was set. A settled step moves
+environment set one and whether an agent marker was set. While a record holds,
+the plain form of bare `abcd mode` only counts them. A settled step moves
 whole out of the queue into settled.json beside the record, freeing its room, and
 is never let go; a settle that would take settled.json past 63 KiB exits 2, naming
 the file, and the step stays open. A new step the queue has no room for is
@@ -7654,7 +7665,7 @@ terminal with no marker set passes as the person's, a known limit. A step with
 no class may be settled by anyone; one whose class cannot be known (an older
 build queued it, or extras.json was lost) is the person's. --settle exits 2, writing nothing,
 on a handle naming no open step (a settled step is not open, so it is refused
-too) and on a blank --by.
+too) and on a --by that is blank or over 200 characters.
 
 **Flags:**
 

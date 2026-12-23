@@ -3,7 +3,7 @@
   "commands": [
     {
       "path": "abcd experiment",
-      "sentence": "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+      "sentence": "Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.",
       "usage": "abcd experiment [flags]",
       "flags": [],
       "inputs": [],

@@ -170,6 +170,12 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"--no-enqueue. A receipt recorded before a verdict named its head does not count at\n" +
 			"the merge gate or as a delta's base: its returns are not kept, so it cannot be read\n" +
 			"again, and the head records its pair again.\n\n" +
+			"--record-review also writes the round to the review fact sheet, kept under your\n" +
+			"abcd home and never committed; a sheet that cannot be written does not stop the\n" +
+			"receipt. --record-round writes a round of any verdict to that sheet alone: no\n" +
+			"receipt is written and the merge gate reads none of it. It exits 0 on a write, 1\n" +
+			"when the sheet cannot be written, and 2 for a return that names no head the\n" +
+			"branch holds or states no verdict it can read.\n\n" +
 			"--rests-on <base> makes that a delta review, of a wording fix after a full pair: the\n" +
 			"head's receipt rests on the full pair recorded for <base>, a\n" +
 			"full object name, and each return's first line reads exactly Reviewed delta:\n" +
@@ -201,8 +207,8 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:\n" +
 			"<base>..<head>. It is built from the rule --record-review reads a return by, so a\n" +
 			"brief filled in with a passing verdict is recorded. It writes and lands nothing, and\n" +
-			"takes no --no-push, --no-enqueue, --approve or --record-review; --json carries the\n" +
-			"commit, rests_on and the brief.\n\n" +
+			"takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or\n" +
+			"recording flag; --json carries the commit, rests_on and the brief.\n\n" +
 			"--approve records the technical facilitator's approval of the branch's head and\n" +
 			"lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge\n" +
 			"gate counts as an approval of that commit, and of no other. It is the\n" +
@@ -318,7 +324,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().Lookup("review-brief").NoOptDefVal = reviewBriefOfBranch
 	cmd.Flags().BoolVar(&state, "state", false, "report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing")
 	cmd.AddCommand(newLandReviewCommand(asJSON))
-	cmd.Flags().StringVar(&restsOn, "rests-on", "", "make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>")
+	cmd.Flags().StringVar(&restsOn, "rests-on", "", "make --record-review or --record-round a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>")
 	return cmd
 }
 
