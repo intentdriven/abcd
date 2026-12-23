@@ -606,8 +606,8 @@ the pre-push hook admits it by a row of its own
 - Nothing is written to the repository's or the queue's settings.
 - What a provider review would send is held to the private names list and the
   outbound embargo check before the call. A public advisory id of another
-  project passes only when the person names it, and the refusal prints the
-  check's own note.
+  project passes only when it is named on the command line, and the refusal
+  prints the check's own note.
 
 ## Configuration
 

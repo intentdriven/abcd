@@ -5,7 +5,7 @@ slug: "fsutil-redacthome-shows-a-sibling-folder"
 severity: "minor"
 category: "bug"
 source: "agent-finding"
-found_during: "records-1223c review of the land command"
+found_during: "review of the land review command"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/fsutil"

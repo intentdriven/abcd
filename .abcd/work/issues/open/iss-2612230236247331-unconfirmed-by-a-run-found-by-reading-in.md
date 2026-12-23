@@ -5,7 +5,7 @@ slug: "unconfirmed-by-a-run-found-by-reading-in"
 severity: "minor"
 category: "bug"
 source: "review-followup"
-found_during: "killedspend-1223-review"
+found_during: "review of the change that counts a killed call's spend"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/supervised_test.go"

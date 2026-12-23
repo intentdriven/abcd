@@ -81,6 +81,10 @@
       "usage": "abcd land review <provider> [flags]",
       "flags": [
         {
+          "name": "allow",
+          "type": "list"
+        },
+        {
           "name": "model",
           "type": "string"
         },
