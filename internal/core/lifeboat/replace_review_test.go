@@ -252,7 +252,7 @@ func TestPackSaysWhereTheOldFolderIsWhenItCannotPutItBack(t *testing.T) {
 
 	_, err := Pack(repo, dest, okScan)
 	want := "is kept beside it, its name ending in .abcd-prev-"
-	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "rename it to <dest>") {
-		t.Fatalf("want a refusal saying %q and to rename it to <dest>, got: %v", want, err)
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "rename it to <dest> once nothing stands there") {
+		t.Fatalf("want a refusal saying %q and to rename it to <dest> once nothing stands there, got: %v", want, err)
 	}
 }

@@ -464,7 +464,7 @@ func swapIntoPlace(staging, dest string, planned []PlannedFile, replace bool) (s
 	restore := func(cause error) (swapResult, error) {
 		if err := os.Rename(backup, dest); err != nil {
 			// By role and ending: a refusal withholds what the caller typed.
-			return swapResult{}, fmt.Errorf("%w; the folder that stood at <dest> is kept beside it, its name ending in %s; to put it back, rename it to <dest>", cause, strings.TrimPrefix(backup, dest))
+			return swapResult{}, fmt.Errorf("%w; the folder that stood at <dest> is kept beside it, its name ending in %s; to put it back, rename it to <dest> once nothing stands there", cause, strings.TrimPrefix(backup, dest))
 		}
 		return swapResult{}, cause
 	}
