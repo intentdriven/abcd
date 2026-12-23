@@ -181,7 +181,7 @@ func eligibility(iss Issue, r drainrule.Rule, anchor deferralAnchor, opts ...eli
 		// reason reaches `drain --json` and a judgement's stored note
 		// (iss-2610121516552317).
 		return decide(DrainHandBack, RuleDeferred, fmt.Sprintf(
-			"deferred past %s, anchor unknown: this checkout holds no release tag (a shallow clone fetches none), so whether the deferral is live cannot be read and it is a person's; `git fetch --tags` and drain again",
+			"deferred past %q, anchor unknown: this checkout holds no release tag (a shallow clone fetches none), so whether the deferral is live cannot be read and it is a person's; `git fetch --tags` and drain again",
 			termsafe.Sanitize(iss.deferredAfter)))
 	case iss.deferredAfter != "" && !deferredOK:
 		// Masked before it is quoted, as above: %q escapes only the runes Go

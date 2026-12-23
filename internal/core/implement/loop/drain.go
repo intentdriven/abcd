@@ -2992,6 +2992,13 @@ func writeDrain(repoRoot string, st DrainState) error {
 	return fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm)
 }
 
+// inWords is an agent's text as a line of abcd's own carries it: quoted, and
+// named as by's words. Each run of spaces is made one first, so the check for a
+// host session's command (hostWords) reads the words as they were.
+func inWords(by, text string) string {
+	return fmt.Sprintf("in %s words, %q", by, strings.Join(strings.Fields(text), " "))
+}
+
 // routeAuthor names the agent whose words a route's question and reason are,
 // and its home for the kinds that name one: the implementer of the lane that
 // handed the issue back, or the judge. "" is a route abcd worded itself.
@@ -3013,15 +3020,14 @@ func routeAuthor(r DrainRoute) string {
 // DrainSummaryLine is a route in one line, for the text surfaces. A session
 // acts on the line, so what an agent wrote into the route stands quoted and
 // named as that agent's words, as a lane's own summary has it
-// (handBackSummary). Each run of spaces is made one first, so the check for a
-// host session's command (hostWords) reads the words as they were.
+// (handBackSummary).
 func DrainSummaryLine(r DrainRoute) string {
 	by := routeAuthor(r)
 	words := func(label, text string, agents bool) string {
 		if by == "" || !agents || text == "" {
 			return label + text
 		}
-		return fmt.Sprintf("%sin %s words, %q", label, by, strings.Join(strings.Fields(text), " "))
+		return label + inWords(by, text)
 	}
 	named := slices.Contains(homeKinds(), "`"+r.Kind+"`")
 	var b strings.Builder

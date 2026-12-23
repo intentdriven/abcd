@@ -134,8 +134,8 @@ func handBackSummary(key string, hb HandBack) string {
 		return b.String()
 	}
 	if len(hb.Unmeetable) > 0 {
-		fmt.Fprintf(&b, "%s is handed back as %s: round %d's audit judged a criterion unmeetable as written, so no fix round starts (%s, after %s); unmeetable as written: %s",
-			key, hb.Verdict, hb.Round, hb.Verdicts, fixRoundsPhrase(hb.FixRounds), strings.Join(hb.Unmeetable, "; "))
+		fmt.Fprintf(&b, "%s is handed back as %s: round %d's audit judged a criterion unmeetable as written, so no fix round starts (%s, after %s); unmeetable as written, in the auditor's words: %s",
+			key, hb.Verdict, hb.Round, hb.Verdicts, fixRoundsPhrase(hb.FixRounds), unmeetableSaid(hb.Unmeetable))
 	} else {
 		fmt.Fprintf(&b, "%s is handed back as %s: round %d did not pass after %s, the run's cap (%s)",
 			key, hb.Verdict, hb.Round, fixRoundsPhrase(hb.FixRounds), hb.Verdicts)
@@ -150,6 +150,22 @@ func handBackSummary(key string, hb HandBack) string {
 		fmt.Fprintf(&b, "; the last findings: %s", strings.Join(hb.Findings, ", "))
 	}
 	return b.String()
+}
+
+// unmeetableSaid is the criteria an audit judged unmeetable, each kept as
+// "ac-N: <reason>" (unmeetableLines), as a line says them: the auditor's reason
+// quoted.
+func unmeetableSaid(kept []string) string {
+	said := make([]string, len(kept))
+	for i, k := range kept {
+		id, reason, ok := strings.Cut(k, ": ")
+		if !ok {
+			said[i] = fmt.Sprintf("%q", k)
+			continue
+		}
+		said[i] = fmt.Sprintf("%s: %q", id, reason)
+	}
+	return strings.Join(said, "; ")
 }
 
 // leftOpenNote says that a handed-back lane's pull request is left on the
