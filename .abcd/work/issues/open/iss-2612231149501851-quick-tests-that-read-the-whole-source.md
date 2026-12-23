@@ -17,3 +17,7 @@ Quick tests that read the whole source are met only inside the full run or in a 
 ## Figures 2026-12-23, second round
 
 One more case on 23 December: TestNoSecondCodeSpanPairer (internal/termsafe) needs a list entry whenever a file starts looking for a backtick, and one session learned of a one-line miss only from the full run, having run make precheck-gates and not all of make precheck. Whether make precheck picks that test was not checked.
+
+## Figures 2026-12-23, afternoon
+
+make precheck-gates takes about 4 minutes and runs no test, so it leaves out four tests that failed only in the full run or in a late queued run after 12:15 GMT on 23 December: TestSurfaceChapterProseStatesNoShape (twice), TestHookGitCallsMatchBaseline, TestCommandFactsFilesMatchTheCommittedCopies and TestEveryGitCommandADriveRunsIsInTheTable. That made five heads (counted), each costing a new head, a short confirmation and a new full run. The four together run in under two minutes (measured by the session that reported it). The smallest first step is to add them to precheck-gates. For any project abcd manages, abcd could keep a list of the tests that failed only in a full run and offer them for the quick check.

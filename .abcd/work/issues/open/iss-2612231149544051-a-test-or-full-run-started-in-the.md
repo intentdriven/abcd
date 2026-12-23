@@ -17,3 +17,7 @@ A test or full run started in the background cannot say how it stands, cannot be
 ## Added 2026-12-23
 
 A run stopped because its tests changed goes back to the end of the queue. Two builders asked on 23 December that a newer command from the same worktree keep the place.
+
+## Figures 2026-12-23, afternoon
+
+A queued run reads whatever the working tree holds when its turn comes, and its log names no commit. One run opened 23 minutes after it was started, six seconds before the last file of a newer commit was written; its log ended in ok, two reviewers worked out from file times that it had not tested the head, and the 4-minute run was repeated (measured from the log). On the same day earlier code was laid into a live tree on purpose, to see a new test fail, so a queued run of that tree would have judged it. Asked for: the gate prints the commit and whether the tree is clean when it opens and again when the command ends, says so when either changed, and can run from a snapshot, so that the builder can go on writing. A waiting run could also take a new command in its place while it stays a narrow one: reviews added a file in another package after two runs were queued, and the package list of a waiting run is fixed. The first narrow run of that session had waited 13 minutes 12 seconds for 283 seconds of testing (measured).
