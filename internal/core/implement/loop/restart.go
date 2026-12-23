@@ -262,12 +262,15 @@ func sparseCheckout(worktree string) (bool, error) {
 
 // indexOnly is each path the worktree's own index holds a change to, against
 // head, that the snapshot's files do not name and at which nothing stands on
-// the disk: the reset would drop the change and no patch holds it. A path the
-// index holds that is deleted or moved on the disk is left out: that is
-// ordinary work, and the patch holds what is to be held. Only a
-// sparse checkout is asked, where a file can be staged and off the disk; in an
-// ordinary one a file added and deleted again reads the same, and is nothing to
-// keep.
+// the disk: the reset would drop the change and no patch holds it. A new file
+// the index holds that is deleted or moved on the disk is left out: that is
+// ordinary work, and the patch holds what is to be held. A tracked file deleted
+// on the disk needs no such rule, since the snapshot names it; one the snapshot
+// does not name carries a staged edit off the disk with no sparse mark. What
+// still passes: a new file staged outside the set, off the disk with no mark,
+// reads the same as one added and then deleted. Only a sparse checkout is
+// asked: the gate saves the git calls and leaves ordinary checkouts as they
+// were.
 func indexOnly(worktree, head string, files []string) ([]string, error) {
 	listed := func(args ...string) ([]string, error) {
 		out, err := pickGitAsStored(worktree, append([]string{"--no-optional-locks", "diff", "--name-only", "-z",
@@ -280,6 +283,10 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	added, err := listed("--cached", "--diff-filter=A", head, "--")
+	if err != nil {
+		return nil, err
+	}
 	deleted, err := listed("--diff-filter=D", "--ignore-submodules=dirty", "--")
 	if err != nil {
 		return nil, err
@@ -287,7 +294,8 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 	var only []string
 	for _, f := range staged {
 		_, held := slices.BinarySearch(files, f)
-		if _, gone := slices.BinarySearch(deleted, f); held || gone {
+		_, isNew := slices.BinarySearch(added, f)
+		if _, gone := slices.BinarySearch(deleted, f); held || (isNew && gone) {
 			continue
 		}
 		_, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(f)))

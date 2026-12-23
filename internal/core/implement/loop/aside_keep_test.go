@@ -494,12 +494,13 @@ func TestAKeptValidatorsReturnIsReadAgain(t *testing.T) {
 }
 
 // sparseLane is a lane whose implementer committed a file in inside/ and one in
-// outside/, in a worktree then narrowed to inside/ (and the root's files), so
-// outside/ is absent from the disk.
+// outside/, the latter in two versions, in a worktree then narrowed to inside/
+// (and the root's files), so outside/ is absent from the disk.
 func sparseLane(t *testing.T) (*gittest.Repo, string, Lane, string) {
 	t.Helper()
 	repo, runID, l, dir := awaitingLane(t)
 	laneCommitAt(t, repo, l, "inside/a.txt", "a\n")
+	laneCommitAt(t, repo, l, "outside/b.txt", "b\nearlier\n")
 	laneCommitAt(t, repo, l, "outside/b.txt", "b\n")
 	repo.Git("-C", l.Worktree, "sparse-checkout", "set", "inside")
 	// Narrowing sets a repository setting the run's first check did not see.
@@ -909,9 +910,6 @@ func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
 	if own == "" || !strings.Contains(r.Reason, own+" is an earlier copy") {
 		t.Fatalf("the second's own aside is named (%s): %v", own, err)
 	}
-	if strings.Contains(err.Error(), "nothing was changed") {
-		t.Fatalf("the first await's save stands, so the refusal does not say nothing was changed: %v", err)
-	}
 	if _, err := os.Lstat(f.abs(first.Receipt)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the first's return has left its path (%v)", err)
 	}
@@ -924,6 +922,92 @@ func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
 		if a.Kept != "" || !a.Since.Equal(until) {
 			t.Fatalf("both awaits are re-told: %+v", a)
 		}
+	}
+}
+
+// TestAfterEarlierAsidesNamesThemAndDropsNothingChanged: a refusal that comes
+// after earlier saves names their asides, and its remedy no longer says that
+// nothing was changed. With no earlier save it is returned as it is, and an
+// error that is no refusal keeps its cause.
+func TestAfterEarlierAsidesNamesThemAndDropsNothingChanged(t *testing.T) {
+	refused := refuse(stageRestart, "", "lane-1", "the reason", "the remedy; nothing was changed")
+	r := mustRefusal(t, afterEarlierAsides(refused, []string{"one aside", "another"}))
+	if r.Reason != "the reason; one aside; another" || r.Remedy != "the remedy" {
+		t.Fatalf("the refusal: %q, %q", r.Reason, r.Remedy)
+	}
+	if got := afterEarlierAsides(refused, nil); got != refused {
+		t.Fatalf("with no earlier save it is as it was: %v", got)
+	}
+	plain := errors.New("the disk is full")
+	if got := afterEarlierAsides(plain, []string{"one aside"}); !errors.Is(got, plain) || !strings.Contains(got.Error(), "one aside") {
+		t.Fatalf("an error keeps its cause and names the aside: %v", got)
+	}
+}
+
+// TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped: an edit staged
+// outside the set by a git that leaves its entry unmarked reads as deleted on
+// the disk, and is held by the index alone: the restart is refused with the
+// path named. Unstaging it, as the remedy says, lets the restart run.
+func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
+	cases := []struct {
+		name  string
+		stage func(t *testing.T, repo *gittest.Repo, l Lane)
+	}{
+		{"applied to the index", func(t *testing.T, repo *gittest.Repo, l Lane) {
+			patch := filepath.Join(t.TempDir(), "outside.patch")
+			writeIn(t, filepath.Dir(patch), filepath.Base(patch),
+				"diff --git a/outside/b.txt b/outside/b.txt\n--- a/outside/b.txt\n+++ b/outside/b.txt\n@@ -1 +1,2 @@\n b\n+applied\n")
+			repo.Git("-C", l.Worktree, "apply", "--cached", patch)
+		}},
+		{"restored into the index", func(_ *testing.T, repo *gittest.Repo, l Lane) {
+			repo.Git("-C", l.Worktree, "restore", "--staged", "--source=HEAD~1", "--", "outside")
+		}},
+		{"added, then deleted", func(t *testing.T, repo *gittest.Repo, l Lane) {
+			writeIn(t, l.Worktree, "outside/b.txt", "b\nstaged outside\n")
+			repo.Git("-C", l.Worktree, "add", "--sparse", "--", "outside/b.txt")
+			if err := os.Remove(filepath.Join(l.Worktree, "outside", "b.txt")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, dir := sparseLane(t)
+			head := headOf(repo, l)
+			writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+			c.stage(t, repo, l)
+			if _, err := os.Lstat(filepath.Join(l.Worktree, "outside", "b.txt")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the edit is on no disk (%v)", err)
+			}
+			if mark := repo.Git("-C", l.Worktree, "ls-files", "-t", "--", "outside/b.txt"); mark != "H outside/b.txt" {
+				t.Fatalf("the entry carries no sparse mark: %q", mark)
+			}
+
+			_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err == nil {
+				t.Fatal("the restart passed, dropping the edit only the index holds")
+			}
+			r := mustRefusal(t, err)
+			if !strings.Contains(r.Reason, "own index holds") || !strings.Contains(r.Reason, `"outside/b.txt"`) {
+				t.Fatalf("the refusal names the path: %v", err)
+			}
+			noAside(t, dir)
+			if got := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-status"); got != "M\toutside/b.txt" {
+				t.Fatalf("the index is left as it was: %q", got)
+			}
+			if got := headOf(repo, l); got != head {
+				t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
+			}
+
+			repo.Git("-C", l.Worktree, "reset", "-q", "HEAD", "--", "outside/b.txt")
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatalf("with the edit unstaged: %v", err)
+			}
+			if !slices.Equal(res.Aside.Files, []string{"inside/a.txt"}) {
+				t.Fatalf("the edit inside the set is saved: %v", res.Aside.Files)
+			}
+		})
 	}
 }
 
