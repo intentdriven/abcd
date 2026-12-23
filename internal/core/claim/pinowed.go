@@ -98,22 +98,26 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	// tags, which any fetch brings, and origin's release tags as `abcd status`
 	// last fetched them. cat-file gives each name one answer, in the order
 	// asked; a listing (for-each-ref) would answer it with every ref below it,
-	// which whoever pushes tags could make as long as they like. A missing tag
-	// can still be answered by a ref named refs/tags/refs/tags/<tag>, through
-	// git's lookup rules, which dcn-2612222340043907 keeps.
-	var ask strings.Builder
+	// which whoever pushes tags could make as long as they like.
+	var refs []string
 	for _, v := range later {
-		ask.WriteString("refs/tags/" + v.Tag() + "\n" + ReleaseTagsTracking + v.Tag() + "\n")
+		refs = append(refs, "refs/tags/"+v.Tag(), ReleaseTagsTracking+v.Tag())
 	}
-	out, err := storedGitInput(ctx, root, ask.String(), 64<<10, "cat-file", "--batch-check=%(objecttype)")
+	out, err := storedGitInput(ctx, root, strings.Join(refs, "\n")+"\n", 64<<10, "cat-file", "--batch-check=%(objecttype)")
 	kinds := strings.Split(string(out), "\n")
-	if err != nil || len(kinds) < 2*len(later) {
+	if err != nil || len(kinds) < len(refs) {
 		return nil
 	}
-	tagged := func(kind string) bool { return kind == "commit" || kind == "tag" }
-	for i, v := range later {
-		if tagged(kinds[2*i]) || tagged(kinds[2*i+1]) {
-			return &PinOwed{Release: v.Tag(), Names: names.Tag(), session: o.Session}
+	// cat-file looks a name it does not find up again below refs/tags, so a tag
+	// stored as refs/tags/refs/tags/<tag> answers for a release not tagged yet.
+	// show-ref --verify takes the exact name alone.
+	exact := func(ref string) bool {
+		_, err := storedGitCtx(ctx, root, 64<<10, "show-ref", "--verify", "--quiet", ref)
+		return err == nil
+	}
+	for i, ref := range refs {
+		if (kinds[i] == "commit" || kinds[i] == "tag") && exact(ref) {
+			return &PinOwed{Release: later[i/2].Tag(), Names: names.Tag(), session: o.Session}
 		}
 	}
 	return nil

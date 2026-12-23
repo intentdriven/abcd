@@ -202,6 +202,23 @@ func TestRefsBelowATagsNameDoNotHideAnOwedPin(t *testing.T) {
 	}
 }
 
+// TestATagNamedAsAReleasesRefDoesNotTagIt: git looks a missing refs/tags/v1.11.0
+// up again below refs/tags, so a tag whose own name is that ref answers for a
+// release still being cut; the tagged release before it is the one named.
+func TestATagNamedAsAReleasesRefDoesNotTagIt(t *testing.T) {
+	w := newWorld(t)
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
+	w.tagOrigin("v1.10.0")
+	w.tagOrigin("refs/tags/v1.11.0")
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	if ref := p.git("for-each-ref", "refs/tags/refs/tags/v1.11.0"); ref == "" {
+		t.Fatal("the checkout holds no tag named as the release's ref; the case is not drawn")
+	}
+	if owed := p.read().PinOwed; owed == nil || owed.Release != "v1.10.0" {
+		t.Fatalf("the pin owed = %+v; want v1.10.0", owed)
+	}
+}
+
 // TestATagOnlyTheStatusFetchBroughtIsRead: a checkout that fetches no tags of
 // its own still holds origin's release tags from abcd status.
 func TestATagOnlyTheStatusFetchBroughtIsRead(t *testing.T) {
@@ -248,6 +265,7 @@ func TestNoPinIsOwed(t *testing.T) {
 		"no tag":                     {owing(), nil},
 		"a tag that dates nothing":   {owing(), []string{"v9.9.9", "v1.9.0"}},
 		"a tag that only ends so":    {owing(), []string{"x/v1.10.0", "v1.10.0-rc.1", "v1.10.0/x"}},
+		"a tag named as the ref is":  {owing(), []string{"refs/tags/v1.10.0", ReleaseTagsTracking + "v1.10.0"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
