@@ -2,9 +2,13 @@ package autonomy
 
 import (
 	"context"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
 )
 
 // conversation.go — the person talking while away (iss-2611260602137306). The
@@ -28,41 +32,138 @@ const ConversationWindow = 15 * time.Minute
 
 // maxCronPrompts bounds the wake prompts a session's state keeps. A session
 // whose stop lists more wakes than this is marked (CronPromptsUnmatched), and
-// no prompt opens its window until it lists no more, so a wake the bound let
-// go is never read as the person typing.
+// no prompt opens its window while the mark holds (KeepWakes), so a wake the
+// bound let go is never read as the person typing.
 const maxCronPrompts = 32
 
 // unmatchableWakes reports whether a stop's wakes cannot all be told from the
-// person typing by their prompts' text: more of them than the state keeps, or
-// one whose prompt the host turns into other text when it fires, a slash
-// command (expanded) or a loop's sentinel such as `<<autonomous-loop>>`
-// (resolved to the loop's instructions), so it reaches the prompt hook other
-// than as the stop lists it (dcn-2611262236204687). A plain-text wake's prompt
-// arrives as it was set.
+// person typing by their prompts' text: more of them than the state keeps, one
+// listed cut short with too little text to know it by (wakeKey), or one whose
+// prompt the host turns into other text when it fires, a slash command
+// (expanded) or a loop's sentinel such as `<<autonomous-loop>>` (resolved to
+// the loop's instructions), so it reaches the prompt hook other than as the
+// stop lists it (dcn-2611262236204687). A plain-text wake's prompt arrives as it
+// was set; one the host listed cut short is known by its opening (wakeKey).
 func unmatchableWakes(crons []SessionCron) bool {
 	if distinctPrompts(crons) > maxCronPrompts {
 		return true
 	}
 	for _, c := range crons {
 		p := strings.TrimSpace(c.Prompt)
-		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "<<") {
+		if strings.HasPrefix(p, "/") || strings.HasPrefix(p, "<<") || (p != "" && wakeKey(c.Prompt) == "") {
 			return true
 		}
 	}
 	return false
 }
 
-// hostPromptPrefixes open the prompts the host submits on its own: a
-// background task's report, another session's message, a usage-limit
-// resumption and a continued session's summary. The host runs the prompt hook
-// on each (code.claude.com/docs/en/hooks, UserPromptSubmit) with no field
-// naming the prompt's origin, so their envelopes are what tells them apart.
-var hostPromptPrefixes = []string{
-	"<task-notification>",
-	"<cross-session-message",
-	"Another Claude session sent a message:",
+// wakeSources are the values of the prompt hook's `source` that name a
+// scheduled firing. The public hooks page (code.claude.com/docs/en/hooks,
+// UserPromptSubmit) names no field for a prompt's origin; the installed host's
+// own text (2.1.357) names these two. Both are read when they come, and neither
+// has been seen in a payload. Any other value, or none, proves nothing.
+var wakeSources = []string{"loop_wakeup", "schedule_wakeup"}
+
+// A prompt the host submits on its own is told by how it opens (hostPrompt). A
+// list of the host's openings cannot be finished, since each version adds more,
+// so every tag is the host's but those a person's prompt opens with: reading
+// the host's text as the person's tells an unattended session that someone is
+// there, while the other error costs the person one window.
+var (
+	// openingTag captures the name of the tag a text opens with. A name past
+	// the bound is captured cut, and so equals none of the names below.
+	openingTag = regexp.MustCompile(`^<([A-Za-z][A-Za-z0-9_:-]{0,79})`)
+	// openingHeading captures what a bracketed heading on the first line holds.
+	openingHeading = regexp.MustCompile(`^\[([^\]\n]{0,80})\]`)
+	// pluginMessage opens a plugin's message, its name first.
+	pluginMessage = regexp.MustCompile(`^[^\n]{1,80} plugin sent a message`)
+)
+
+// personTags are the tags a person's prompt opens with, as does every name
+// beginning ide_: the host puts them around what the person typed or attached.
+// The hooks page says a typed skill or custom command reaches the hook as the
+// person typed it; the older form was <command-message>. Both are theirs. An
+// editor attaches a terminal or a browser tab under a name without ide_.
+var personTags = []string{
+	"command-message", "command-name", "command-args", "pasted_content", "bash-input",
+	"terminal", "browser", "browser_instruction",
+}
+
+// hostTags are the host's tags that make a heading before them the host's.
+var hostTags = []string{
+	"wake", "relay", "system-reminder", "system-note", "task-notification",
+	"cross-session-message", "agent-message", "teammate-message", "channel",
+}
+
+// hostHeadings begin the host's headings that are not in capitals: comments on an
+// artifact, a notice about another session, and a message from an artifact's page
+// or relayed from a bound thread.
+var hostHeadings = []string{
+	"Artifact comment", "Cross-session ", "Sent to Claude from ", "Verified human message relayed ",
+}
+
+// hostSentences open the host's prompts that carry neither a tag nor a heading:
+// another session's, a peer session's or a coordinator's message, a usage-limit
+// resumption, a continued session's summary, a restart or a move of the host, a
+// scheduled task missed, a loop's own text, activity in a bound conversation or
+// thread, and a background agent's or observer's report. The two that begin as a
+// person might type are listed with the words that follow.
+var hostSentences = []string{
+	"Another Claude session sent a message",
+	"A peer session sent a message",
+	"The coordinator sent a message",
 	"Your claude.ai usage limit has reset.",
 	"This session is being continued from a previous conversation",
+	"This session is being continued from another machine",
+	"Claude Code restarted in the middle of your last turn.",
+	"Claude Code restarted while this work was running",
+	"Continue from where you left off. Note: this session was automatically restarted",
+	"Continue from where you left off. This session moved to a new runner",
+	"The following one-shot scheduled task",
+	"# Autonomous loop tick",
+	"# Autonomous loop check",
+	"Activity in the bound conversation",
+	"Activity was observed in the bound conversation",
+	"A message arrived in the bound thread",
+	"Messages arrived in the bound thread",
+	`Background agent "`,
+	"Your background observer (",
+	"A background observer that follows your work (",
+	"A background observer of your work sent a report",
+}
+
+// hostPrompt reports whether a prompt, its leading white space gone, opens as
+// one the host submitted: with a tag, a heading or a sentence of the host's.
+func hostPrompt(p string) bool {
+	if m := openingTag.FindStringSubmatch(p); m != nil {
+		return !slices.Contains(personTags, m[1]) && !strings.HasPrefix(m[1], "ide_")
+	}
+	if m := openingHeading.FindStringSubmatch(p); m != nil && hostHeading(m[1], p[len(m[0]):]) {
+		return true
+	}
+	return pluginMessage.MatchString(p) ||
+		slices.ContainsFunc(hostSentences, func(s string) bool { return strings.HasPrefix(p, s) })
+}
+
+// hostHeading reports whether a bracketed heading is the host's, by what it
+// holds or by one of the host's tags following it on its line after blanks only.
+// A person's [Image #1] or [TODO] is neither. Only words with a capital letter
+// count, so a heading in a script that has none is the person's.
+func hostHeading(heading, rest string) bool {
+	if strings.Contains(heading, "NOT USER INPUT") ||
+		slices.ContainsFunc(hostHeadings, func(h string) bool { return strings.HasPrefix(heading, h) }) {
+		return true
+	}
+	if m := openingTag.FindStringSubmatch(strings.TrimLeft(rest, " \t")); m != nil && slices.Contains(hostTags, m[1]) {
+		return true
+	}
+	words := 0
+	for _, w := range strings.Fields(heading) {
+		if strings.ContainsFunc(w, unicode.IsUpper) {
+			words++
+		}
+	}
+	return words >= 2 && !strings.ContainsFunc(heading, unicode.IsLower)
 }
 
 // Conversing reports whether the person typed a prompt in this session within
@@ -83,8 +184,7 @@ func (s SessionState) Conversing(rec *Record, now time.Time) bool {
 
 // KeepWakes is st as a stop check leaves it for the prompt hook: the wakes the
 // stop's payload lists remembered (and the mark of wakes that cannot all be
-// matched set or cleared, unmatchableWakes), and a stamp later than now
-// dropped.
+// matched set, unmatchableWakes), and a stamp later than now dropped.
 // changed reports whether that differs from st, so a check with nothing new
 // writes nothing. Every stop the check reads keeps them, the person present or
 // away, so a wake set before the mode was is known at its first prompt.
@@ -92,16 +192,20 @@ func KeepWakes(st SessionState, crons []SessionCron, now time.Time) (next Sessio
 	next = st
 	next.CronPrompts = rememberCrons(st.CronPrompts, crons)
 	// A payload with no wakes field is one whose host did not reach its task
-	// list, so the mark stands until a stop lists the wakes again; an empty
-	// list is the task list read and holding none, which clears it.
+	// list, so it leaves the mark as it was. No stop ends the mark: a list
+	// without a wake it covers only says so (CronPromptsUnmatchedGone), and a
+	// prompt ends it from there (NotePrompt).
 	if crons != nil {
-		next.CronPromptsUnmatched = unmatchableWakes(crons)
+		unmatched := unmatchableWakes(crons)
+		next.CronPromptsUnmatched = unmatched || st.CronPromptsUnmatched
+		next.CronPromptsUnmatchedGone = !unmatched && next.CronPromptsUnmatched
 	}
 	if next.PersonPromptAt.After(now) {
 		next.PersonPromptAt = time.Time{}
 	}
 	changed = !slices.Equal(next.CronPrompts, st.CronPrompts) ||
 		next.CronPromptsUnmatched != st.CronPromptsUnmatched ||
+		next.CronPromptsUnmatchedGone != st.CronPromptsUnmatchedGone ||
 		!next.PersonPromptAt.Equal(st.PersonPromptAt)
 	if changed {
 		next.SchemaVersion = SchemaVersion
@@ -109,12 +213,12 @@ func KeepWakes(st SessionState, crons []SessionCron, now time.Time) (next Sessio
 	return next, changed
 }
 
-// distinctPrompts counts the different non-empty prompts crons lists.
+// distinctPrompts counts the different keys (wakeKey) of the wakes crons lists.
 func distinctPrompts(crons []SessionCron) int {
 	seen := map[string]bool{}
 	for _, c := range crons {
-		if strings.TrimSpace(c.Prompt) != "" {
-			seen[promptHash(c.Prompt)] = true
+		if k := wakeKey(c.Prompt); k != "" {
+			seen[k] = true
 		}
 	}
 	return len(seen)
@@ -123,23 +227,77 @@ func distinctPrompts(crons []SessionCron) int {
 // promptHash is a prompt's hash as the state keeps it, surrounding space aside.
 func promptHash(prompt string) string { return hashText(strings.TrimSpace(prompt)) }
 
-// knownCronPrompt reports whether prompt is one of the session's wakes.
-func knownCronPrompt(st SessionState, prompt string) bool {
-	return slices.Contains(st.CronPrompts, promptHash(prompt))
+// cutWake matches a wake's prompt the host listed cut short. The stop payload
+// caps it at 1000 characters and ends it with a marker counting the rest
+// (code.claude.com/docs/en/hooks, Stop input), while the wake fires with its
+// whole prompt (iss-2612230531552747).
+var cutWake = regexp.MustCompile(`(?s)^(.+)… \[\+[0-9]+ chars\]$`)
+
+// minCutUnits is the shortest text, in UTF-16 units, read as a cut wake's: a
+// shorter part before the marker is not the host's cut, and one shorter once
+// trimmed is too little to know a wake by. A kept entry outlives its wake, so a
+// short one would take the person's prompts for it. The cap itself is not read,
+// but a host whose cap falls below this brings iss-2612230531552747 back.
+const minCutUnits = 500
+
+// utf16Units is s in the units the host counts a prompt's length in.
+func utf16Units(s string) []uint16 { return utf16.Encode([]rune(s)) }
+
+// wakeKey is a listed wake's prompt as the state keeps it: its hash, or for one
+// cut short the length of the listed part, surrounding space aside, a colon and
+// the hash of that text. It is "" for a blank prompt, and for a cut one with
+// under minCutUnits of text, which no key can match safely.
+func wakeKey(listed string) string {
+	if m := cutWake.FindStringSubmatch(listed); m != nil && len(utf16Units(m[1])) >= minCutUnits {
+		part := strings.TrimSpace(m[1])
+		n := len(utf16Units(part))
+		if n < minCutUnits {
+			return ""
+		}
+		return strconv.Itoa(n) + ":" + promptHash(part)
+	}
+	if strings.TrimSpace(listed) == "" {
+		return ""
+	}
+	return promptHash(listed)
 }
 
-// rememberCrons adds the wakes' prompts to known, newest last, each once, and
-// keeps the newest maxCronPrompts.
+// knownCronPrompt reports whether prompt is one of the session's wakes, by the
+// newest maxCronPrompts entries: the same text, or for a wake listed cut short,
+// text opening with the part the host listed. A prompt the person types with
+// that same opening reads as the wake too: that costs them a window, where the
+// other error reads an unattended session as attended.
+func knownCronPrompt(st SessionState, prompt string) bool {
+	known := st.CronPrompts[max(0, len(st.CronPrompts)-maxCronPrompts):]
+	p := strings.TrimSpace(prompt)
+	if slices.Contains(known, promptHash(p)) {
+		return true
+	}
+	units := utf16Units(p)
+	return slices.ContainsFunc(known, func(key string) bool {
+		length, hash, cut := strings.Cut(key, ":")
+		if !cut {
+			return false
+		}
+		// A cut inside a character reaches the stop as a replacement
+		// character, and cutting the same UTF-16 units here leaves the same.
+		n, err := strconv.Atoi(length)
+		return err == nil && n >= minCutUnits && n <= len(units) && promptHash(string(utf16.Decode(units[:n]))) == hash
+	})
+}
+
+// rememberCrons adds the wakes' keys (wakeKey) to known, newest last, each
+// once, and keeps the newest maxCronPrompts.
 func rememberCrons(known []string, crons []SessionCron) []string {
 	if len(crons) == 0 {
 		return known
 	}
 	out := slices.Clone(known)
 	for _, c := range crons {
-		if strings.TrimSpace(c.Prompt) == "" {
+		h := wakeKey(c.Prompt)
+		if h == "" {
 			continue
 		}
-		h := promptHash(c.Prompt)
 		out = slices.DeleteFunc(out, func(k string) bool { return k == h })
 		out = append(out, h)
 	}
@@ -149,21 +307,19 @@ func rememberCrons(known []string, crons []SessionCron) []string {
 	return out
 }
 
-// personPrompt reports whether a submitted prompt is the person's: not empty,
-// not one of the host's own envelopes, and not a wake the stop checks have
-// seen. In a session whose last stop listed wakes that cannot all be matched
-// (unmatchableWakes), no prompt is.
+// personPrompt reports whether a submitted prompt is the person's: one nothing
+// else accounts for (unaccountedPrompt), in a session with no mark of wakes
+// that cannot all be matched (CronPromptsUnmatched).
 func personPrompt(st SessionState, prompt string) bool {
+	return !st.CronPromptsUnmatched && unaccountedPrompt(st, prompt)
+}
+
+// unaccountedPrompt reports whether nothing accounts for a submitted prompt's
+// text: it is not empty, not one of the host's own (hostPrompt), and not a wake
+// the stop checks have seen. It is the person's, or a wake no key can match.
+func unaccountedPrompt(st SessionState, prompt string) bool {
 	p := strings.TrimSpace(prompt)
-	if p == "" || st.CronPromptsUnmatched || knownCronPrompt(st, p) {
-		return false
-	}
-	for _, pre := range hostPromptPrefixes {
-		if strings.HasPrefix(p, pre) {
-			return false
-		}
-	}
-	return true
+	return p != "" && !knownCronPrompt(st, p) && !hostPrompt(p)
 }
 
 // NotePrompt stamps the session's state with now when prompt is the person's,
@@ -174,14 +330,36 @@ func personPrompt(st SessionState, prompt string) bool {
 // open a window later. It reports the window open only when the stamp counts
 // under rec, the record holding now (Conversing): a prompt in the record's
 // first second is stamped but opens nothing.
-func NotePrompt(ctx context.Context, copyRoot, sessionID, prompt string, rec *Record, now time.Time) (bool, error) {
+//
+// A source naming a scheduled firing (wakeSources) makes the prompt a wake
+// whatever its text: it opens nothing and leaves the mark below.
+//
+// The mark of wakes that cannot all be matched ends here and at no stop, since
+// a one-shot wake the host has queued may be off a stop's list and still to be
+// submitted behind other prompts. Once a stop has listed the session's wakes
+// without one, the first prompt nothing else accounts for (unaccountedPrompt)
+// ends the mark and opens no window, since it may be that wake; a host prompt,
+// submitted mid-turn as well as between turns, a known wake and an empty prompt
+// leave it. The accepted cost is prompts of the person's that open nothing:
+// their first after a stop has listed the wakes without it, and any before that
+// stop. For a wake gone while they were present, that first one is their first
+// under a later away record.
+func NotePrompt(ctx context.Context, copyRoot, sessionID, prompt, source string, rec *Record, now time.Time) (bool, error) {
 	st, err := LoadSession(ctx, copyRoot, sessionID)
 	if err != nil {
 		return false, err
 	}
-	if !personPrompt(st, prompt) {
-		if st.PersonPromptAt.After(now) {
+	fired := slices.Contains(wakeSources, source)
+	if fired || !personPrompt(st, prompt) {
+		ends := !fired && st.CronPromptsUnmatchedGone && unaccountedPrompt(st, prompt)
+		if ends {
+			st.CronPromptsUnmatched, st.CronPromptsUnmatchedGone = false, false
+		}
+		stale := st.PersonPromptAt.After(now)
+		if stale {
 			st.PersonPromptAt = time.Time{}
+		}
+		if ends || stale {
 			if err := SaveSession(copyRoot, sessionID, st); err != nil {
 				return false, err
 			}

@@ -304,6 +304,9 @@ func notesFor(ctx context.Context, root string, v StatusView, now time.Time) (No
 	if d := v.ScheduledDoubt; d != nil {
 		first = append(first, noteLine{key: d.key, text: d.Text})
 	}
+	if p := v.PinOwed; p != nil {
+		first = append(first, noteLine{key: p.key(), text: p.Line()})
+	}
 	for _, d := range v.Doubts {
 		doubts = append(doubts, noteLine{key: hashedKey("doubt\x00" + d.Branch + "\x00" + d.Reason + "\x00" + d.Tip), text: DoubtLine(d), weight: 1})
 	}

@@ -54,5 +54,5 @@ var bareRenderExceptions = map[string]string{
 		"this test's scratch repository included, abcd has no row and bare prints nothing of " +
 		"its own, or runs the user's recorded previous status command",
 	"update": "bare update is the explicit ask to swap the PATH-installed binary, so it " +
-		"writes; `abcd update --check` is its read-only form",
+		"writes; `abcd update --check` swaps nothing, and notes at most that a release is held",
 }

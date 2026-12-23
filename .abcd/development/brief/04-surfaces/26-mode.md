@@ -122,16 +122,37 @@ wake, the turn's end is held, naming the window, so a session the person spoke
 to is still read again once the window ends (dcn-2611262057069959). The prompt
 hook tells the session so in one line. A prompt is the person's unless it is
 one of the session's wakes, as every stop the check reads, present or away,
-has kept them, or opens as one of the host's own prompts does (a background
-task's report, another session's message, a usage-limit resumption, a
-continued session's summary); in a session holding more wakes than its state
-keeps, or a wake whose prompt the host turns into other text when it fires (a
-slash command, expanded, or a loop's sentinel opening `<<`, resolved to the
-loop's instructions; dcn-2611262236204687), no prompt is, until a stop lists
-the session's wakes without one. A stop the check allows before
-reading its wakes keeps none, so a wake made in that turn reads as the
-person's once, at its first firing. The window is read only under the record it was opened under, so a
-prompt typed under one record opens nothing under the next. Every other
+has kept them (one the host lists cut short at 1000 characters is known by the
+opening listed, where at least 500 characters come before the cut marker), is
+one the hook's `source` names as a
+scheduled firing (`loop_wakeup` or `schedule_wakeup`), or opens as one of the
+host's own prompts does: with a tag other than those around what the person
+typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
+`<pasted_content>`, `<bash-input>`, `<terminal>`, `<browser>`,
+`<browser_instruction>` and the `<ide_…>` ones), with a bracketed heading of the
+host's on its first line (one saying NOT USER INPUT, one of two words or more in
+capitals, one beginning `Artifact comment`, `Cross-session`,
+`Sent to Claude from` or `Verified human message relayed`, or one a host tag
+follows), or with one of the host's sentences, such as another
+session's message or a usage-limit resumption. So a prompt the person begins
+with a tag of their own opens nothing, and their next one does. In a session
+holding more wakes than its state keeps, a wake listed
+cut with under 500 characters once its blank ends are off, or a wake whose
+prompt the host turns into other text when it fires (a slash command, expanded,
+or a loop's sentinel opening `<<`, resolved to the loop's instructions;
+dcn-2611262236204687), no prompt is. No stop ends that, since a one-shot wake
+already queued may be off the list and still to be submitted behind other
+prompts. Once a stop lists the session's wakes without one, the first prompt
+submitted that is not empty, not one of the host's own and not a known wake ends
+it; that prompt opens no window, since it may be the queued wake, so the
+person's next one does. A wake gone while the person was present costs their
+first prompt under a later away record the same way (dcn-2612231018377961). Two
+cases are not covered, a second such wake queued behind the first and a wake
+still queued when the person types a prompt, which ends the mark, so that the
+queued wake then reads as the person's. A stop the check allows before reading
+its wakes keeps none, so a wake made in that turn reads as the person's once, at
+its first firing. The window is read only under the record it was opened under,
+so a prompt typed under one record opens nothing under the next. Every other
 session stays away, and the window closes on its own, so the person can add to
 a conversation without ending the mode and setting it again. Anything running
 as the same account can write the session's state or run the prompt hook by
