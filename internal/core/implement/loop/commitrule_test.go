@@ -37,6 +37,7 @@ func TestEveryBriefSaysWhereACommitMessageGoes(t *testing.T) {
 			"A copy of the tree to test on, or anything else you write to read back, goes in a directory of its own that you make under `" + abcdhome.Display() + "/`, outside every working tree",
 			"never in the host's shared scratchpad, not even for one turn",
 			"the host's scratchpad is shared by every agent of the session",
+			"Remove your own copy by its exact path when you are done with it, except in a lane of a drive, whose home is emptied between stages",
 			"read the message back with `git log -1 --format=%B`",
 			"compare its subject and its `Assisted-by:`, `Refs:` and `Resolves:` lines with what you meant",
 			"make a wrong commit again before anything is pushed",
