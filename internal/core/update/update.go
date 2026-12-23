@@ -322,7 +322,7 @@ var tagShape = ahoy.ReleaseTagShape
 const (
 	maxChecksumsBytes = 1 << 20 // 1 MiB: checksums.txt is a few hundred bytes
 	maxAtomBytes      = 1 << 20 // 1 MiB: the releases atom feed
-	maxAssetBytes     = 1 << 28 // 256 MiB: far above any abcd binary
+	maxAssetBytes     = core.MaxReleaseBinaryBytes
 	fetchTimeout      = 5 * time.Minute
 )
 
