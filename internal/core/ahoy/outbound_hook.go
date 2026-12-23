@@ -51,10 +51,10 @@ var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(o
 // hook works. It never decides a write to a hook git runs, or what runs: a
 // match silences the advisory and withholds the copy of the check abcd would
 // otherwise save beside the hook (outboundShimChainLine). A separator inside a
-// quoted string can still read as one. An unquoted ${name} standing alone as the
-// word is read; one with an operator, such as ${name:-abcd}, standing alone is
-// not.
-var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[A-Za-z_][A-Za-z0-9_]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
+// quoted string can still read as one. An unquoted braced expansion standing
+// alone as the word is read, with or without an operator (${name},
+// ${name:-abcd}); one that nests another braced expansion is not.
+var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[^}\n]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
 
 // outboundHookChainsCopyRe matches, outside a comment, the chain line's
 // reference to abcd's own copy of the check (outboundShimChainLine).

@@ -396,7 +396,9 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"only echoes a braced expansion", "#!/bin/sh\necho ${bin} lint outbound\nexit 0\n", true},
 		{"runs another program under a braced directory", "#!/bin/sh\n${tools}/other lint outbound \"$1\"\n", true},
 		{"runs another program named after a braced expansion", "#!/bin/sh\n${prefix}other lint outbound \"$1\"\n", true},
-		{"runs a braced expansion with an operator", "#!/bin/sh\n${bin:-abcd} lint outbound \"$1\"\n", true},
+		{"runs a braced expansion with an operator", "#!/bin/sh\n${bin:-abcd} lint outbound \"$1\"\n", false},
+		{"runs a braced expansion with an operator as an if condition", "#!/bin/sh\nif ! ${ABCD_BIN:-abcd} lint outbound \"$1\"; then exit 1; fi\n", false},
+		{"only echoes a braced expansion with an operator", "#!/bin/sh\necho ${bin:-abcd} lint outbound\nexit 0\n", true},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
