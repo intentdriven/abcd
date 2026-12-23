@@ -1109,8 +1109,15 @@ else
 			trap 'kill "$nap" 2>/dev/null; exit 0' TERM
 			wait "$nap"
 			# Only this script's own child: where the script was ended with no
-			# trap run, the number may be another process's by now.
-			[ "$(ps -o ppid= -p "$gh_pid" 2>/dev/null | tr -d ' ')" = "$$" ] && kill -9 "$gh_pid"
+			# trap run, the number may be another process's by now. Where ps gives
+			# no answer, a script that still lives is proof enough: it has not
+			# collected its child, so the number cannot be another process's.
+			parent=$(ps -o ppid= -p "$gh_pid" 2>/dev/null | tr -d ' ')
+			if [ -n "$parent" ]; then
+				[ "$parent" = "$$" ] && kill -9 "$gh_pid"
+			else
+				kill -0 "$$" 2>/dev/null && kill -9 "$gh_pid"
+			fi
 		) </dev/null >/dev/null 2>&1 &
 		watch_pid=$!
 		gh_rc=0

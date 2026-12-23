@@ -329,10 +329,12 @@ func TestBootstrapHungProvenanceCheckEndsAtTheDeadline(t *testing.T) {
 		name     string
 		download time.Duration
 		deadline int
+		noPS     bool
 	}{
-		{"a quick download", 0, 4},
+		{"a quick download", 0, 4, false},
+		{"no ps to ask", 0, 4, true},
 		// A third of 12 s is kept back, so the download may take 8.
-		{"a download just inside its limit", 6 * time.Second, 12},
+		{"a download just inside its limit", 6 * time.Second, 12, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := slowLineServer(t, tc.download)
@@ -345,6 +347,9 @@ func TestBootstrapHungProvenanceCheckEndsAtTheDeadline(t *testing.T) {
 			}
 			script := bootstrapWithArgs(t, bootstrapFixtureScript(t, fx.base), "--deadline="+strconv.Itoa(tc.deadline))
 			deadline := time.Duration(tc.deadline) * time.Second
+			if tc.noPS {
+				t.Setenv("PATH", pathWithout(t, os.Getenv("PATH"), "ps"))
+			}
 			began := time.Now()
 			out, code := runScriptGh(t, script, root, append(fx.env(), "CLAUDE_PLUGIN_DATA="+data), "", gh)
 			if took := time.Since(began); took > deadline+5*time.Second {
