@@ -72,6 +72,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/assistedby"
@@ -81,6 +82,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/grounds"
 	"github.com/intentdriven/abcd/internal/core/intent"
+	"github.com/intentdriven/abcd/internal/core/issuemention"
 	"github.com/intentdriven/abcd/internal/core/issuerecord"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -586,10 +588,17 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		return Outcome{}, err
 	}
 	if tip != lane.HeadSHA {
+		// A call killed after its commit and before its state write: found.
+		// The repoint that call made on its resolutions is made again, against
+		// the judged head, before the commit is judged, so each resolved record
+		// it holds must name the commit the lane's resolution now does
+		// (foundCommitLacks).
+		if err := repointResolutions(st.RunID, lane); err != nil {
+			return Outcome{}, err
+		}
 		if err := refuseNotTheRecords(c, *lane, tip, "found"); err != nil {
 			return Outcome{}, err
 		}
-		// A call killed after its commit and before its state write: found.
 		ld.Records, ld.RecordsDone, lane.HeadSHA = tip, true, tip
 		note := "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch
 		// The cap mark is written where the commit is made; a call killed before it
@@ -668,6 +677,12 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		if assisted, gap = landingAssisted(*lane, filing); gap != "" {
 			return Outcome{}, modelGap(*lane, "the landing's records commit carries text the lane's implementer composed", gap)
 		}
+	}
+
+	// Each resolution names a commit the judged head reaches before anything is
+	// written, so `capture resolve` stamps one RS003 accepts.
+	if err := repointResolutions(st.RunID, lane); err != nil {
+		return Outcome{}, err
 	}
 
 	wt := lane.Worktree
@@ -1003,6 +1018,160 @@ func landingHeadOff(lane Lane) error {
 	return refuse(string(StageLand), "", lane.ID,
 		"the lane's worktree has HEAD "+off+", not on refs/heads/"+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", so the landing's records commit would not sit on the judged head",
 		"put the lane's worktree back on its branch "+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", then run `abcd implement step` again")
+}
+
+// repointBudget bounds the reads repointResolutions makes for one landing, and
+// repointCap each read's output.
+const (
+	repointBudget = 2 * time.Minute
+	repointCap    = 32 << 20
+)
+
+// repointResolutions makes each resolution the lane carries name one of the
+// lane's own commits, in its diff base to its judged head, by its full name
+// (iss-2610080243358597). A fix round that rebased or amended the lane's
+// branch, and whose receipt did not name the resolution afresh, leaves an
+// earlier receipt's commit off the branch: it is repointed at the commit the
+// lane's own range holds with the same change, by patch id with white space
+// kept, the newest when more than one does. One with no such commit is
+// refused naming the stale commit, since `capture resolve` would stamp a
+// commit RS003 refuses, and so is a commit the head reaches from before the
+// lane's base, which is no fix the lane made. A name set by hand in the state
+// may be abbreviated; it is taken at the full name of the commit it names. A
+// commit the repository no longer stores is refused as that, and a read that
+// fails (git, the output cap, the budget) as a read that failed, never as a
+// change no commit carries. Every read is bounded by the budget and the cap.
+// The repoint is kept on the lane, so the records and the pull request name
+// the commit the branch carries; a call that finds the records commit a
+// killed call made repoints first and holds that commit's records to it
+// (landRecords, foundCommitLacks).
+func repointResolutions(runID string, lane *Lane) error {
+	ctx, cancel := context.WithTimeout(context.Background(), repointBudget)
+	defer cancel()
+	base := diffBase(*lane)
+	if !gitutil.IsFullSHA(base) {
+		return refuse(string(StageLand), "", lane.ID,
+			"the lane's diff base, its last sync's merged commit or its base, is "+termsafe.DescribeRefused(base)+", not a full commit name, so the lane's own commits cannot be read to check its resolutions",
+			"restore "+StateRelPath(runID)+" so the lane's base_sha and each sync's merged name a commit, then run `abcd implement step` again")
+	}
+	ancestor := func(a, d string) (bool, error) {
+		_, no, err := gitutil.RunCappedExitOneAsStoredContext(ctx, lane.Worktree, maxCommitName, "merge-base", "--is-ancestor", a, d)
+		return err == nil && !no, err
+	}
+	for i, r := range lane.Resolves {
+		name := shortSHA(r.Commit)
+		if !commitNameRe.MatchString(r.Commit) {
+			name = termsafe.DescribeRefused(r.Commit)
+		}
+		held := fmt.Sprintf("the lane's receipt resolves %s with %s", r.Issue, name)
+		correct := "set lanes[].resolves[].commit for " + r.Issue + " in " + StateRelPath(runID) + " to the name of the commit on " + lane.Branch + " that fixed it, then run `abcd implement step` again"
+		unread := func(err error) error {
+			return refuse(string(StageLand), "", lane.ID,
+				fmt.Sprintf("%s, and the lane's commits since %s could not be read to find it on %s: %s", held, shortSHA(base), lane.Branch, termsafe.Sanitize(fsutil.RedactHome(err.Error()))),
+				fmt.Sprintf("settle what git names (each read is capped at %d MiB and all of them at %s), then run `abcd implement step` again", repointCap>>20, repointBudget))
+		}
+		if !commitNameRe.MatchString(r.Commit) {
+			return refuse(string(StageLand), "", lane.ID, held+", which is not a commit's name, so `capture resolve` would stamp nothing RS003 accepts", correct)
+		}
+		out, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, lane.Worktree, maxCommitName, "rev-parse", "--verify", "-q", r.Commit+"^{commit}")
+		if err != nil {
+			return unread(err)
+		}
+		full := strings.TrimSpace(string(out))
+		if missing || !gitutil.IsFullSHA(full) || !strings.HasPrefix(full, r.Commit) {
+			return refuse(string(StageLand), "", lane.ID, held+", which names no commit this repository stores, so `capture resolve` would stamp a commit RS003 refuses", correct)
+		}
+		lane.Resolves[i].Commit = full
+		on, err := ancestor(full, lane.HeadSHA)
+		if err != nil {
+			return unread(err)
+		}
+		if on {
+			before, err := ancestor(full, base)
+			if err != nil {
+				return unread(err)
+			}
+			if before {
+				return refuse(string(StageLand), "", lane.ID,
+					fmt.Sprintf("%s, which the lane's diff base %s already reaches, so it is no commit of the lane's own and no fix the lane made", held, shortSHA(base)), correct)
+			}
+			continue
+		}
+		now, err := samePatchOnLane(ctx, *lane, base, full)
+		if err != nil {
+			return unread(err)
+		}
+		if now == "" {
+			return refuse(string(StageLand), "", lane.ID,
+				fmt.Sprintf("%s, which the judged head %s does not reach (a fix round rebased or amended %s), and no commit of the lane's since %s carries the same change, so `capture resolve` would stamp a commit RS003 refuses",
+					held, shortSHA(lane.HeadSHA), lane.Branch, shortSHA(base)), correct)
+		}
+		lane.Resolves[i].Commit = now
+	}
+	return nil
+}
+
+// resolvedByCommit is the resolved_by.commit an issue record's text stamps,
+// "" when it stamps none or does not parse.
+func resolvedByCommit(text string) string {
+	fm, _, err := issuerecord.Parse(text)
+	if err != nil {
+		return ""
+	}
+	by, _ := fm["resolved_by"].(map[string]any)
+	commit, _ := by["commit"].(string)
+	return commit
+}
+
+// maxCommitName bounds git's answer naming one commit.
+const maxCommitName = 1 << 10
+
+// commitNameRe is the shape of a commit's name, full or abbreviated, the
+// shape `capture resolve --commit` takes.
+var commitNameRe = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// samePatchOnLane is the newest commit of the lane's own range, base to its
+// judged head, whose patch id is stale's, "" when none is. The id is taken
+// with --verbatim, so a commit that differs from stale in white space alone
+// (indentation, a tab in a Makefile) is not the same change. A read that
+// fails is returned as its error.
+func samePatchOnLane(ctx context.Context, lane Lane, base, stale string) (string, error) {
+	read := func(stdin string, args ...string) (string, error) {
+		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, lane.Worktree, stdin, repointCap, args...)
+		return string(out), err
+	}
+	ids := func(args ...string) ([][2]string, error) {
+		p, err := read("", args...)
+		if err != nil || p == "" {
+			return nil, err
+		}
+		got, err := read(p, "patch-id", "--verbatim")
+		if err != nil {
+			return nil, err
+		}
+		var out [][2]string
+		for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
+			if id, sha, ok := strings.Cut(line, " "); ok && id != "" && gitutil.IsFullSHA(sha) {
+				out = append(out, [2]string{id, sha})
+			}
+		}
+		return out, nil
+	}
+	want, err := ids("show", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H", stale+"^{commit}", "--")
+	if err != nil || len(want) != 1 {
+		return "", err
+	}
+	have, err := ids("log", "-p", "--no-merges", "--no-decorate", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H",
+		base+".."+lane.HeadSHA, "--")
+	if err != nil {
+		return "", err
+	}
+	for _, c := range have {
+		if c[0] == want[0][0] {
+			return c[1], nil
+		}
+	}
+	return "", nil
 }
 
 // worktreeHeadOff says where the lane's worktree's HEAD stands when it is not the lane's
@@ -2043,12 +2212,28 @@ func foundCommitLacks(c Context, lane Lane, tip, raw string, filing *capFiling) 
 		if err != nil {
 			return "", err
 		}
+		judged := baseTree{root: c.RepoRoot, sha: lane.HeadSHA}
 		for _, r := range lane.Resolves {
-			if !slices.ContainsFunc(resolved, func(e baseEntry) bool {
+			i := slices.IndexFunc(resolved, func(e baseEntry) bool {
 				name := e.path[strings.LastIndex(e.path, "/")+1:]
 				return strings.HasPrefix(name, r.Issue+"-") || name == r.Issue+".md"
-			}) {
+			})
+			if i < 0 {
 				return "the issue " + r.Issue + " resolved", nil
+			}
+			// A record the commit resolves, rather than one the judged head held
+			// resolved already, names the commit the lane's resolution does.
+			if was, ok, err := judged.file(resolved[i].path); err != nil {
+				return "", err
+			} else if ok && was.object == resolved[i].object {
+				continue
+			}
+			text, err := at.blob(resolved[i], issueschema.RecordReadLimit)
+			if err != nil {
+				return "", err
+			}
+			if resolvedByCommit(string(text)) != r.Commit {
+				return "the stamp of " + shortSHA(r.Commit) + ", the lane's fix, on the record of " + r.Issue, nil
 			}
 		}
 	}
@@ -2727,28 +2912,212 @@ func findPR(c Context, lane Lane) (*openPR, error) {
 // lines assistedByTrailers derives from the lane's receipts, since the change
 // the body describes carries those models' work and a squash merge may adopt
 // the body as its message (ruling R4, the technical facilitator, 2026-10-02).
+//
+// The title is a conventional prefix with no scope and names no record
+// (iss-2610080546203039): `fix:` for an issue's run, `feat:` for an intent's,
+// then the step's or the issue's title with no record id left in it
+// (withoutRecordIDs). The body names the records, and declares each issue it
+// names (titleRefs).
 func prTitle(st State, lane Lane) string {
 	if st.hasMembers() {
 		return bundleTitle(st, lane)
 	}
-	if iss := st.Issue(); iss != "" {
-		return fmt.Sprintf("fix(%s): %s", iss, lane.StepTitle)
+	prefix := "feat: "
+	if st.Issue() != "" {
+		prefix = "fix: "
 	}
-	return fmt.Sprintf("build(%s): %s, step %d of %s", st.Intent, lane.StepTitle, lane.SpecStep, st.Spec)
+	words := withoutRecordIDs(lane.StepTitle)
+	if words == "" {
+		words = "the lane's change"
+	}
+	return prefix + words
 }
 
-// bundleTitle is the pull request's title for a run with members: its area,
-// then how many issues it resolves and the first of them, for example
-// `fix(.abcd/development/brief/04-surfaces): 4 issues, iss-A and 3 more`.
+// bundleTitle is the pull request's title for a run with members: how many
+// issues it resolves, then its area, for example
+// `fix: 4 issues in .abcd/development/brief/04-surfaces`. The issues
+// themselves are named in the body, each on its own `Resolves:` line.
 func bundleTitle(st State, lane Lane) string {
-	resolved := resolvedIDs(st, lane)
-	switch len(resolved) {
-	case 0:
-		return fmt.Sprintf("fix(%s): the bundle led by %s", bundleArea(st, lane.Worktree), st.Key)
-	case 1:
-		return fmt.Sprintf("fix(%s): 1 issue, %s", bundleArea(st, lane.Worktree), resolved[0])
+	where := ""
+	if area := bundleArea(st, lane.Worktree); area != "." && withoutRecordIDs(area) == area {
+		where = " in " + area
 	}
-	return fmt.Sprintf("fix(%s): %d issues, %s and %d more", bundleArea(st, lane.Worktree), len(resolved), resolved[0], len(resolved)-1)
+	switch n := len(resolvedIDs(st, lane)); n {
+	case 0:
+		return "fix: a bundle of issues" + where
+	case 1:
+		return "fix: 1 issue" + where
+	default:
+		return fmt.Sprintf("fix: %d issues%s", n, where)
+	}
+}
+
+// titleRecordIDRe finds a record id written in a title: a family the record
+// mints a numbered id in (recordid's handle families) or a build run's, as a
+// whole token, with a possessive after it.
+var titleRecordIDRe = regexp.MustCompile(`(?i)\b(adr|itd|spc|iss|dcn|rdi|rdg|dsp|adm|srp|rfm|cond|mem|run)-[0-9]+('s)?\b`)
+
+// titleBracketRe is a parenthesis or a square bracket holding no other.
+var titleBracketRe = regexp.MustCompile(`\s*(?:\([^()\[\]]*\)|\[[^()\[\]]*\])`)
+
+// titleFamilyNoun is the noun a record id becomes in a title, by family; a
+// family not named is "a record".
+var titleFamilyNoun = map[string]string{"iss": "an issue", "itd": "an intent", "spc": "a spec", "adr": "a decision", "dcn": "a decision", "run": "a run"}
+
+// titlePointers are the words that only point at a record: a bracket or a
+// title holding nothing but these and record ids says nothing of its own.
+var titlePointers = map[string]bool{"after": true, "also": true, "and": true, "as": true, "by": true, "cf": true, "fixed": true, "fixes": true,
+	"for": true, "from": true, "in": true, "of": true, "or": true, "per": true, "refs": true, "resolved": true, "resolves": true, "see": true, "to": true, "via": true}
+
+// titleDeterminers are the words before an id that take its noun bare: "the
+// iss-N fix" is "the issue fix".
+var titleDeterminers = map[string]bool{"a": true, "an": true, "the": true, "this": true, "that": true}
+
+// pointsOnly reports whether s, its record ids aside, holds only words that
+// point at a record.
+func pointsOnly(s string) bool {
+	words := strings.FieldsFunc(titleRecordIDRe.ReplaceAllString(s, " "), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return !slices.ContainsFunc(words, func(w string) bool { return !titlePointers[strings.ToLower(w)] })
+}
+
+// titleOrdinals name the third and later distinct records of one family a
+// title names; past them each is "further".
+var titleOrdinals = []string{"third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
+
+// withoutRecordIDs is s with no record id left in it (iss-2610080546203039).
+// A parenthesis or square bracket holding only ids and the words that point
+// at them goes whole, innermost first, so `(see [iss-N])` goes too; one that
+// says more keeps its words. Any other id becomes its family's noun, the
+// whole token it sits in with it when it is part of a slug or a path
+// (`spc-N-a-slug`, `drafts/itd-N-x.md`): the first of a family "an issue",
+// the second "another issue", then "a third issue", and an id named again
+// "that issue", so a title about which records it names keeps them apart.
+// After a determiner the noun is bare ("the iss-N fix" reads "the issue
+// fix"). A title that says nothing but ids is "".
+func withoutRecordIDs(s string) string {
+	s = withoutPointingBrackets(s)
+	if pointsOnly(s) {
+		return ""
+	}
+	var out strings.Builder
+	seen := map[string]bool{}
+	count := map[string]int{}
+	last := 0
+	for _, m := range titleRecordIDRe.FindAllStringSubmatchIndex(s, -1) {
+		if m[0] < last {
+			continue // inside a token already taken whole
+		}
+		start, end, idEnd := m[0], m[1], m[1]
+		possessive := m[4] >= 0
+		if possessive {
+			idEnd = m[4]
+		} else {
+			for start > last && !strings.ContainsRune(" ([\"'`", rune(s[start-1])) {
+				start--
+			}
+			for end < len(s) && titleTokenGoesOn(s, end) {
+				end++
+			}
+		}
+		family := strings.ToLower(s[m[2]:m[3]])
+		kind, ok := titleFamilyNoun[family]
+		if !ok {
+			kind = "a record"
+		}
+		article, bare, _ := strings.Cut(kind, " ")
+		before := strings.Fields(out.String() + s[last:start])
+		determined := len(before) > 0 && titleDeterminers[strings.ToLower(before[len(before)-1])]
+		var noun string
+		switch id := strings.ToLower(s[m[0]:idEnd]); {
+		case seen[id] && determined:
+			noun = bare
+		case seen[id]:
+			noun = "that " + bare
+		default:
+			seen[id] = true
+			count[family]++
+			switch n := count[family]; {
+			case n == 1 && determined:
+				noun = bare
+			case n == 1:
+				noun = article + " " + bare
+			case n == 2 && determined:
+				noun = "other " + bare
+			case n == 2:
+				noun = "another " + bare
+			default:
+				ord := "further"
+				if n-3 < len(titleOrdinals) {
+					ord = titleOrdinals[n-3]
+				}
+				noun = ord + " " + bare
+				if !determined {
+					noun = "a " + noun
+				}
+			}
+		}
+		if possessive {
+			noun += "'s"
+		}
+		out.WriteString(s[last:start])
+		out.WriteString(noun)
+		last = end
+	}
+	out.WriteString(s[last:])
+	t := strings.Join(strings.Fields(out.String()), " ")
+	t = strings.ReplaceAll(t, " ,", ",")
+	t = strings.ReplaceAll(t, " .", ".")
+	return strings.Trim(t, " ,;:-")
+}
+
+// titleTokenGoesOn reports whether the token an id sits in goes on at s[j]:
+// a slug's hyphen, a path's slash or an extension's dot does; a space, a
+// closing bracket or quote, or punctuation that ends a clause does not.
+func titleTokenGoesOn(s string, j int) bool {
+	switch c := s[j]; {
+	case c == ' ' || strings.ContainsRune(")]\"'`,;:!?", rune(c)):
+		return false
+	case c == '.':
+		return j+1 < len(s) && s[j+1] != ' '
+	}
+	return true
+}
+
+// withoutPointingBrackets takes out each bracket that holds only record ids
+// and the words that point at them, innermost first. One nested in another
+// bracket leaves an id of its family in its place, so the bracket around it
+// is judged with it: `(see [iss-N])` goes whole, and `(on a list, see
+// [iss-N])` keeps its words and reads "see an issue".
+func withoutPointingBrackets(s string) string {
+	for n := 0; ; n++ {
+		m := slices.IndexFunc(titleBracketRe.FindAllStringIndex(s, -1), func(m []int) bool {
+			b := s[m[0]:m[1]]
+			return titleRecordIDRe.MatchString(b) && pointsOnly(b)
+		})
+		if m < 0 {
+			return s
+		}
+		loc := titleBracketRe.FindAllStringIndex(s, -1)[m]
+		b := s[loc[0]:loc[1]]
+		in := ""
+		if depth := strings.Count(s[:loc[0]], "(") + strings.Count(s[:loc[0]], "[") - strings.Count(s[:loc[0]], ")") - strings.Count(s[:loc[0]], "]"); depth > 0 {
+			family := titleRecordIDRe.FindStringSubmatch(b)[1]
+			in = " " + family + "-" + strings.Repeat("0", n+1)
+		}
+		s = s[:loc[0]] + in + s[loc[1]:]
+	}
+}
+
+// titleRefs is a `Refs:` line for each issue the pull request's title or
+// body names that none of its lines declares, so RS004 passes the text the
+// landing wrote with no edit by hand (iss-2610080546203039): an issue's or a
+// step's title quoted in the body may name another issue.
+func titleRefs(title, body string) []string {
+	var out []string
+	for _, id := range issuemention.Undeclared(title, body) {
+		out = append(out, "Refs: "+id)
+	}
+	return out
 }
 
 // resolvedIDs is each issue of the run the lane resolves, in the run's order:
@@ -2860,6 +3229,7 @@ func prBodyParked(st State, lane Lane, assisted []string, parked bool) string {
 		p("- %s was handed back alone by the lane, for a person; it is not resolved here.\n", id)
 	}
 	trailers = append(trailers, resolutionTrailers(st, lane)...)
+	trailers = append(trailers, titleRefs(prTitle(st, lane), b.String()+"\n"+strings.Join(trailers, "\n"))...)
 	trailers = append(append(trailers, composedAssistedBy()), assisted...)
 	p("\n%s\n", strings.Join(trailers, "\n"))
 	return b.String()

@@ -1128,7 +1128,20 @@ over each of the run's lanes' own diff.
    and ingests the verdict of the audit that lane took, read as the bytes the
    loop recorded it from (one whose digest is not the one recorded with it is
    refused, and nothing is committed), and for each capture the
-   lane's receipts declared fixed it runs `capture resolve` with that commit. It
+   lane's receipts declared fixed it runs `capture resolve` with that commit.
+   A commit a fix round's rebase or amend left off the lane's branch is first
+   repointed at the lane's commit with the same change, by patch id with
+   white space kept, and repointed again when a later call finds the
+   records commit a killed call made, whose resolved records must then name
+   the commits the lane's resolutions do. With none, with a commit the
+   repository no longer stores, or with one the lane's diff base already
+   reaches (no commit of the lane's own), the landing is refused naming the
+   commit before anything is written; set `lanes[].resolves[].commit` for
+   that issue in `.abcd/.work.local/run/<run-id>/state.json` to the name,
+   full or abbreviated, of the lane's commit that fixed it. A read of the
+   lane's commits that fails is refused as that, with what git said, and a
+   diff base in the state that is not a full commit name is refused before
+   git reads it. It
    commits them on the lane's branch with `Delivers:` (when the close ships the
    intent) and `Resolves:` trailers, an `Admitted-by:` naming the rule the run
    was admitted under (`build <spc-N>`, `build <iss-N>`, or `drain <adr-N>` for
@@ -1194,7 +1207,20 @@ over each of the run's lanes' own diff.
 4. It opens the pull request through `gh`, with a body written from the run's
    records and passed through the outbound scrub, then re-reads the body the
    forge holds and strips a session URL or tool footer the harness appended.
-   Its trailers carry the records commit's `Admitted-by:` line, and it ends
+   Its title takes a conventional prefix with no scope and names no record:
+   `fix:` for an issue's run and `feat:` for an intent's, then the step's or
+   the issue's title with no record id left in it, or for a bundle the
+   count of issues it resolves and their area. A parenthesis or square
+   bracket holding only ids and the words that point at them goes whole,
+   innermost first; any other id becomes its family's noun (`from iss-N:`
+   reads `from an issue:`), taking with it the slug or path it is part of,
+   a second record of a family reads `another issue`, a third
+   `a third issue`, and one named again `that issue`; and a title of ids
+   alone reads `the lane's change`. An issue's title over 120 characters is
+   cut at a space within 20 characters of the cap, else at the cap, and
+   before any id the cut would split, so it never ends in part of an id.
+   Its trailers carry the records commit's `Admitted-by:` line, a `Refs:` for
+   each issue the title or body names that no other line declares, and it ends
    with `Assisted-by: abcd:<version>` (abcd wrote its text) and
    then one `Assisted-by:` per model the lane's receipts reported (the change
    carries their work); a lane whose receipt reports no model is refused before
