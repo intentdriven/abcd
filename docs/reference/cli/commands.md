@@ -7627,11 +7627,13 @@ record carried from it by setting the mode again shows the same once it lapses.
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
 empty step or one over 500 characters, and when the queue is full (no step is
 ever cut); either form exits 2 when the record or its lock is not safely this account's.
-While facilitator.mode is auto (as the default branch holds it), a step needs
---act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
+While facilitator.mode is auto (as the default branch or your own config sets
+it), a step needs --act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
 Without one it exits 2: a technical or product question is settled with
 `abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto
---act is optional. The class is kept with the step and shown in the listing.
+--act is optional. An other-reserved step that names neither a command page
+nor a brief invariant exits 2 too. The class is kept with the step and shown
+in the listing.
 Nothing is written on any refusal. No network request beyond the mode's read.
 
 An open step is never deleted, but one the session or the person has since settled stops
@@ -7639,9 +7641,10 @@ being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>
 marks the open step with that handle (the listing shows each step's handle,
 which stays the same) settled, keeping what settled it, the session's working copy
 and when. The listing, --json, the away line and the stop check count open steps
-only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode
+only; `--settled` lists the settled ones, and `abcd mode --list` and `abcd mode
 back` list them under a heading of their own, with the session id where the
-environment set one and whether an agent marker was set. A settled step moves
+environment set one and whether an agent marker was set. While a record holds,
+the plain form of bare `abcd mode` only counts them. A settled step moves
 whole out of the queue into settled.json beside the record, freeing its room, and
 is never let go; a settle that would take settled.json past 63 KiB exits 2, naming
 the file, and the step stays open. A new step the queue has no room for is
@@ -7655,7 +7658,7 @@ terminal with no marker set passes as the person's, a known limit. A step with
 no class may be settled by anyone; one whose class cannot be known (an older
 build queued it, or extras.json was lost) is the person's. --settle exits 2, writing nothing,
 on a handle naming no open step (a settled step is not open, so it is refused
-too) and on a blank --by.
+too) and on a --by that is blank or over 200 characters.
 
 **Flags:**
 
