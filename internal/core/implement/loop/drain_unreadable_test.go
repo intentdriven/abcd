@@ -482,6 +482,9 @@ func TestTheBuildSideHolderLineCarriesNoAbsoluteGitdir(t *testing.T) {
 	if row.OK || !strings.Contains(row.Detail, "the worktree at wt-broken (branch lane-broken) could not be read") {
 		t.Fatalf("the check names the unreadable worktree as a holder: %+v", row)
 	}
+	if !strings.Contains(row.Detail, `so what it holds is unknown ("`) {
+		t.Errorf("the holder line quotes the reason: %q", row.Detail)
+	}
 	dirs := []string{filepath.Dir(nowhere)}
 	if real, err := filepath.EvalSymlinks(filepath.Dir(nowhere)); err == nil {
 		dirs = append(dirs, real)

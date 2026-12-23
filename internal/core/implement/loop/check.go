@@ -799,7 +799,7 @@ func peersCheck(id, bucket, session string, snap *peerSnapshot, reservations boo
 	// fails closed on it, as it does on an unreadable claim below, unless it is
 	// a branch checked out nowhere.
 	for _, p := range snap.rep.Unjudged() {
-		h := peerName(p.Source, p.Branch, p.Path) + " could not be read, so what it holds is unknown (" + p.NotReadShown(snap.root) + ")"
+		h := peerName(p.Source, p.Branch, p.Path) + " could not be read, so what it holds is unknown (" + notReadSaid(snap.root, p) + ")"
 		if !p.CheckedOut() {
 			idle = append(idle, h)
 			continue
