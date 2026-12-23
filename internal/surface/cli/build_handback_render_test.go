@@ -98,22 +98,3 @@ func TestHandBackNamesNoCapForAVerdictTheCapDidNotSet(t *testing.T) {
 		}
 	}
 }
-
-// TestAHandBackTextNamesItsBundleAndAside: the text form names where the
-// lane's commits and its uncommitted work went, control characters masked.
-func TestAHandBackTextNamesItsBundleAndAside(t *testing.T) {
-	var b strings.Builder
-	hb := loop.HandBack{Kind: loop.HandBackDesignFinding}
-	renderStepResult(&b, "receipt", loop.StepResult{RunID: "run-1", Lane: "lane-1", HandBack: &hb,
-		Bundle: "run/lane-1-0123456789ab.bundle\x1b[2J", SavedAside: "run/lane-1/aside/stamp\x1b[2J"})
-	text := b.String()
-	for _, want := range []string{"  bundle:  run/lane-1-0123456789ab.bundle", "  aside:   run/lane-1/aside/stamp",
-		"(what was uncommitted in the worktree, saved before it was removed)"} {
-		if !strings.Contains(text, want) {
-			t.Fatalf("the text says %q:\n%q", want, text)
-		}
-	}
-	if strings.Contains(text, "\x1b") {
-		t.Fatalf("a control character reached the text: %q", text)
-	}
-}

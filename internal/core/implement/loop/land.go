@@ -1091,21 +1091,34 @@ func addsOnlyTheMark(repo, was, now, mark string) (bool, error) {
 // (Landing.SpecSettled), for the round to read. dirty is any other change. ownSpec
 // is "" on a lane with no spec, which has no such record.
 func worktreeChanges(worktree, ownSpec string) (dirty, settled bool, err error) {
-	out, err := pickGit(worktree, gitutil.StatusArgs("--porcelain", "-z", "--untracked-files=all", "--no-renames")...)
+	paths, err := statusPaths(worktree)
 	if err != nil {
 		return false, false, err
 	}
-	for _, entry := range strings.Split(out, "\x00") {
-		if len(entry) < 4 {
-			continue
-		}
-		if ownSpec != "" && isSpecRecordOf(entry[3:], ownSpec) {
+	for _, path := range paths {
+		if ownSpec != "" && isSpecRecordOf(path, ownSpec) {
 			settled = true
 			continue
 		}
 		dirty = true
 	}
 	return dirty, settled, nil
+}
+
+// statusPaths is every path the worktree's status lists, staged, unstaged or
+// untracked, each on its own.
+func statusPaths(worktree string) ([]string, error) {
+	out, err := pickGit(worktree, gitutil.StatusArgs("--porcelain", "-z", "--untracked-files=all", "--no-renames")...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range strings.Split(out, "\x00") {
+		if len(entry) >= 4 {
+			paths = append(paths, entry[3:])
+		}
+	}
+	return paths, nil
 }
 
 // isSpecRecordOf reports whether the repository-relative path is a record of the
@@ -3598,8 +3611,8 @@ func branchCheckedOutElsewhereContext(ctx context.Context, c Context, lane Lane,
 }
 
 // removeLaneWorktree removes the lane's worktree when git lists it at the lane's
-// path on the lane's branch; git refuses a worktree with changes, and the loop
-// never forces it. git judges the changes as the person's own git does
+// path on the lane's branch; a worktree with changes is refused, and the loop
+// forces no removal of one (removeLaneTree). git judges the changes as the person's own git does
 // (pickGit), through the filters and ignore files their global config names
 // (iss-2610111729375108). Its dry run is drawn first (showRemoval), and a
 // worktree that is not as it showed it is refused, nothing removed.
@@ -3616,6 +3629,66 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 		err = refuse(string(StageLand), "", lane.ID, kept+"; nothing was removed", settle)
 	}
 	return err
+}
+
+// removeLaneTree removes the lane's worktree at path, as the person's own git
+// removes it. git removes no worktree that holds a submodule, or once held
+// one, without --force, so where it refuses the plain removal the worktree is
+// forced only when its status, read as the rest of the loop reads it, lists
+// nothing and no submodule's directory in it holds anything. Otherwise git's
+// own refusal stands, or, for a submodule, a *submoduleHeld: what is inside
+// one is not seen from here.
+func removeLaneTree(repoRoot, path string) error {
+	_, refused := pickGit(repoRoot, "worktree", "remove", "--", path)
+	if refused == nil {
+		return nil
+	}
+	if left, err := statusPaths(path); err != nil || len(left) > 0 {
+		return refused
+	}
+	links, err := gitutil.Gitlinks(path)
+	if err != nil {
+		return refused
+	}
+	for _, l := range links {
+		at := filepath.Join(path, filepath.FromSlash(l))
+		if _, err := os.Lstat(filepath.Join(at, ".git")); err == nil {
+			return &submoduleHeld{path: l, checkedOut: true}
+		}
+		entries, err := os.ReadDir(at)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil || len(entries) > 0 {
+			return &submoduleHeld{path: l}
+		}
+	}
+	_, err = pickGit(repoRoot, "worktree", "remove", "--force", "--", path)
+	return err
+}
+
+// submoduleHeld is a worktree removal not made: the directory of the submodule
+// at path holds what the worktree's status does not list.
+type submoduleHeld struct {
+	path       string
+	checkedOut bool
+}
+
+// Error names the path quoted and masked, since the lane's index holds it.
+func (e *submoduleHeld) Error() string {
+	holds := "holds files"
+	if e.checkedOut {
+		holds = "has a submodule checked out"
+	}
+	return fmt.Sprintf("the lane's worktree %s at %q, and what is inside it is not seen from here, so the worktree is not removed", holds, termsafe.Sanitize(e.path))
+}
+
+// wayOut is what the person does about it before the same command again.
+func (e *submoduleHeld) wayOut() string {
+	if e.checkedOut {
+		return fmt.Sprintf("push what that submodule holds, then run `git submodule deinit` on %q in the lane's worktree, which git refuses while it has local changes", termsafe.Sanitize(e.path))
+	}
+	return fmt.Sprintf("move what %q holds out of the lane's worktree", termsafe.Sanitize(e.path))
 }
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and
@@ -3662,7 +3735,11 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown remov
 			}
 			return keptRemoval(changed), nil
 		}
-		if _, err := pickGit(c.RepoRoot, "worktree", "remove", "--", wt.Path); err != nil {
+		if err := removeLaneTree(c.RepoRoot, wt.Path); err != nil {
+			var held *submoduleHeld
+			if errors.As(err, &held) {
+				return "", refuse(stage, "", lane.ID, held.Error(), held.wayOut()+", then "+again)
+			}
 			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+fsutil.RedactHome(err.Error()),
 				"settle what git reports (it refuses a worktree with changes), then "+again)
 		}

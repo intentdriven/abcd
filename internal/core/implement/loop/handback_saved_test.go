@@ -1,9 +1,7 @@
 package loop
 
 import (
-	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -448,137 +446,14 @@ func TestOnlyTheLanesOwnLeftBundleIsWrittenOver(t *testing.T) {
 	}
 }
 
-// Uncommitted work: a hand-back saves it aside as a take-over does.
-
-// handBackAside is the aside a hand-back's result names, "" for none.
-func handBackAside(t *testing.T, res StepResult) string {
-	t.Helper()
-	data, err := json.Marshal(res)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got struct {
-		Aside string `json:"aside"`
-	}
-	if err := json.Unmarshal(data, &got); err != nil {
-		t.Fatal(err)
-	}
-	return got.Aside
-}
-
-// asidesIn are the asides saved under the lane's directory, relative to the
-// checkout root.
-func asidesIn(t *testing.T, repo *gittest.Repo, runID string, l Lane) []string {
-	t.Helper()
-	rel := runRel(runID) + "/" + l.ID + "/" + AsideDirName
-	entries, err := os.ReadDir(filepath.Join(repo.Root(), filepath.FromSlash(rel)))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		t.Fatal(err)
-	}
-	var out []string
-	for _, e := range entries {
-		out = append(out, rel+"/"+e.Name())
-	}
-	return out
-}
-
-// wantWorkHadBack applies the aside's patch to the commit it names, which
-// stands in the repository, and wants each file to read as it did uncommitted.
-func wantWorkHadBack(t *testing.T, repo *gittest.Repo, aside string, files map[string]string) {
-	t.Helper()
-	dir := filepath.Join(repo.Root(), filepath.FromSlash(aside))
-	data, err := os.ReadFile(filepath.Join(dir, AsideFileName))
-	if err != nil {
-		t.Fatalf("the aside says what it holds: %v", err)
-	}
-	var a RestartAside
-	if err := json.Unmarshal(data, &a); err != nil {
-		t.Fatal(err)
-	}
-	if a.Why != "handed back by its agent" || len(a.Files) != len(files) {
-		t.Fatalf("aside.json says why and names the files: %+v", a)
-	}
-	at := filepath.Join(t.TempDir(), "had-back")
-	repo.Git("worktree", "add", "-q", "--detach", at, a.Head)
-	repo.Git("-C", at, "apply", filepath.Join(dir, AsidePatchName))
-	for name, want := range files {
-		got, err := os.ReadFile(filepath.Join(at, name))
-		if err != nil || string(got) != want {
-			t.Fatalf("%s is had back as %q: %q %v", name, want, got, err)
-		}
-	}
-	repo.Git("worktree", "remove", "--force", at)
-}
-
-// restoreFromBundle brings the lane's commits back from the result's bundle,
-// so that a saved patch is applied to what the bundle holds.
-func restoreFromBundle(t *testing.T, repo *gittest.Repo, res StepResult, l Lane) {
-	t.Helper()
-	repo.Git("fetch", "-q", filepath.Join(repo.Root(), filepath.FromSlash(res.Bundle)), l.Branch+":refs/heads/had-back")
-}
+// Uncommitted work may be a person's own, so it refuses the hand-back, as it
+// refuses a person's discard.
 
 // uncommitted writes body at name in the lane's worktree and commits nothing.
 func uncommitted(t *testing.T, l Lane, name, body string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(l.Worktree, name), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// wantAsideSaved wants the hand-back to have saved files aside, named them in
-// its result and in the run's record, and the work to be had back.
-func wantAsideSaved(t *testing.T, repo *gittest.Repo, runID string, res StepResult, l Lane, files map[string]string) {
-	t.Helper()
-	aside := handBackAside(t, res)
-	if aside == "" {
-		t.Fatalf("the result names the aside: %+v", res)
-	}
-	want := fmt.Sprintf("%d uncommitted file(s) saved aside at %s", len(files), aside)
-	if line := handedBackLine(t, repo, runID); !strings.Contains(line, want) {
-		t.Fatalf("the record line says %q: %q", want, line)
-	}
-	restoreFromBundle(t, repo, res, l)
-	wantWorkHadBack(t, repo, aside, files)
-}
-
-func TestAHandBackSavesATrackedChangeAside(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	tip := laneCommit(t, repo, l, "one.txt")
-	uncommitted(t, l, "one.txt", "a person's own edit\n")
-	res, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err != nil {
-		t.Fatalf("uncommitted work does not refuse the hand-back: %v", err)
-	}
-	wantHandBackSaved(t, repo, runID, res, l, tip)
-	wantAsideSaved(t, repo, runID, res, l, map[string]string{"one.txt": "a person's own edit\n"})
-}
-
-func TestARunWithMembersThatHandsEveryIssueBackSavesAnUntrackedFileAside(t *testing.T) {
-	repo, _, runID, l, dir := bundleAwaiting(t)
-	tip := bundleFix(t, repo, l, bundleLead)
-	uncommitted(t, l, "notes.txt", "half a thought\n")
-	rc := goodReceipt(t, runID, l, dir)
-	rc.HandBacks = []IssueHandBack{handingBack(bundleLead), handingBack(bundleTwo), handingBack(bundleThree)}
-	res, err := Receipt(repo.Root(), runID, writeReceipt(t, dir, rc), DefaultStages(), Options{})
-	if err != nil {
-		t.Fatalf("an untracked file does not refuse the hand-back: %v", err)
-	}
-	wantHandBackSaved(t, repo, runID, res, l, tip)
-	wantAsideSaved(t, repo, runID, res, l, map[string]string{"notes.txt": "half a thought\n"})
-}
-
-func TestAHandBackWithNothingUncommittedLeavesNoAside(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	laneCommit(t, repo, l, "one.txt")
-	res, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a, in := handBackAside(t, res), asidesIn(t, repo, runID, l); a != "" || len(in) != 0 {
-		t.Fatalf("no aside is made or named: %q %v", a, in)
-	}
-	if line := handedBackLine(t, repo, runID); strings.Contains(line, "saved aside") {
-		t.Fatalf("the record line names no aside: %q", line)
 	}
 }
 
@@ -590,159 +465,203 @@ func wantStillUncommitted(t *testing.T, l Lane, name, want string) {
 	}
 }
 
-func TestAHandBackWhoseUncommittedWorkCannotBeProvedRemovesNothing(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	laneCommit(t, repo, l, "one.txt")
-	uncommitted(t, l, "one.txt", "edited\n")
-	old := checkAsidePatch
-	t.Cleanup(func() { checkAsidePatch = old })
-	checkAsidePatch = func(string, string) error { return errors.New("patch does not apply") }
-	state := stateBytes(t, repo.Root(), runID)
-	_, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err == nil {
-		t.Fatal("work that cannot be saved is not removed")
-	}
-	r := mustRefusal(t, err)
-	receipt := RunRelDir + "/" + runID + "/" + l.ID + "/" + ReceiptFileName
-	if !strings.Contains(r.Reason, "could not be saved aside") || !strings.Contains(r.Reason, "patch does not apply") ||
-		!strings.Contains(r.Remedy, "by hand") || !strings.Contains(r.Remedy, "abcd implement receipt "+receipt) ||
-		strings.Contains(r.Remedy, "--restart") {
-		t.Fatalf("the refusal says why and gives the receipt's own way on: %+v", r)
-	}
-	wantNothingRemoved(t, repo, runID, l, state)
-	wantStillUncommitted(t, l, "one.txt", "edited\n")
-	if b := bundlesIn(t, repo, runID); len(b) != 0 {
-		t.Fatalf("no bundle is left: %v", b)
-	}
-}
-
-func TestAHandBackWhoseAsideCannotBeWrittenTakesItsBundleAway(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	laneCommit(t, repo, l, "one.txt")
-	uncommitted(t, l, "one.txt", "edited\n")
-	// A file where the asides' directory goes.
-	if err := os.WriteFile(filepath.Join(dir, AsideDirName), []byte("in the way\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	state := stateBytes(t, repo.Root(), runID)
-	_, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err == nil {
-		t.Fatal("work that cannot be saved is not removed")
-	}
-	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "could not be saved aside") {
-		t.Fatalf("the refusal says why: %+v", r)
-	}
-	wantNothingRemoved(t, repo, runID, l, state)
-	wantStillUncommitted(t, l, "one.txt", "edited\n")
-	if b := bundlesIn(t, repo, runID); len(b) != 0 {
-		t.Fatalf("the bundle this hand-in made is taken away: %v", b)
-	}
-}
-
-// TestAHandBackWhoseWorktreeStaysAfterTheAsideNamesIt: the next hand-in finds
-// nothing left to save, so this refusal is what says where the work went.
-func TestAHandBackWhoseWorktreeStaysAfterTheAsideNamesIt(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	tip := laneCommit(t, repo, l, "one.txt")
-	uncommitted(t, l, "one.txt", "edited\n")
-	repo.Git("worktree", "lock", l.Worktree)
-	path := handingLaneBack(t, runID, l, dir)
+// wantHandBackRefused hands the lane back and wants a refusal that removes
+// nothing and leaves no bundle.
+func wantHandBackRefused(t *testing.T, repo *gittest.Repo, runID string, l Lane, path string) *Refusal {
+	t.Helper()
 	state := stateBytes(t, repo.Root(), runID)
 	_, err := Receipt(repo.Root(), runID, path, DefaultStages(), Options{})
 	if err == nil {
-		t.Fatal("a locked worktree is not removed")
+		t.Fatal("the hand-back is refused")
 	}
 	r := mustRefusal(t, err)
-	asides := asidesIn(t, repo, runID, l)
-	if len(asides) != 1 || !strings.Contains(r.Reason, "1 uncommitted file(s) saved aside at "+asides[0]) {
-		t.Fatalf("the refusal names the aside %v: %+v", asides, r)
-	}
 	wantNothingRemoved(t, repo, runID, l, state)
-	wantWorkHadBack(t, repo, asides[0], map[string]string{"one.txt": "edited\n"})
 	if b := bundlesIn(t, repo, runID); len(b) != 0 {
-		t.Fatalf("the bundle this hand-in made is taken away: %v", b)
+		t.Fatalf("no bundle is left: %v", b)
 	}
-	repo.Git("worktree", "unlock", l.Worktree)
+	return r
+}
+
+// wantHandBackTaken hands the lane back and wants its branch at tip saved and
+// the lane gone.
+func wantHandBackTaken(t *testing.T, repo *gittest.Repo, runID string, l Lane, path, tip string) {
+	t.Helper()
 	res, err := Receipt(repo.Root(), runID, path, DefaultStages(), Options{})
 	if err != nil {
-		t.Fatalf("handed in again once unlocked: %v", err)
+		t.Fatalf("the hand-back is taken: %v", err)
 	}
 	wantHandBackSaved(t, repo, runID, res, l, tip)
 }
 
-// TestAHandBackDoesNotResetABranchThatMoved: the save-aside resets the
-// worktree to the commit its patch applies to, which would drop a commit made
-// since the bundle was saved.
-func TestAHandBackDoesNotResetABranchThatMoved(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	laneCommit(t, repo, l, "one.txt")
-	uncommitted(t, l, "one.txt", "edited\n")
-	moved := ""
-	standInSave(t, func(save func(*os.Root, string, string, Lane) (string, int, string, error), root *os.Root, repoRoot, id string, lane Lane) (string, int, string, error) {
-		rel, n, at, err := save(root, repoRoot, id, lane)
-		moved = laneCommit(t, repo, l, "two.txt")
-		return rel, n, at, err
-	})
-	_, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err == nil {
-		t.Fatal("a branch that moved since it was saved is not reset")
+func TestAHandBackWithAnythingUncommittedIsRefused(t *testing.T) {
+	headOf := func(repo *gittest.Repo, l Lane) string {
+		return strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
 	}
-	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "moved while its work was being saved") {
-		t.Fatalf("the refusal says why: %+v", r)
+	for name, c := range map[string]struct {
+		leave  func(t *testing.T, repo *gittest.Repo, l Lane)
+		named  string
+		settle func(t *testing.T, repo *gittest.Repo, l Lane)
+	}{
+		"a tracked change": {
+			leave: func(t *testing.T, _ *gittest.Repo, l Lane) { uncommitted(t, l, "one.txt", "a person's own edit\n") },
+			named: `"one.txt"`,
+			settle: func(_ *testing.T, repo *gittest.Repo, l Lane) {
+				repo.Git("-C", l.Worktree, "commit", "-q", "-m", "keep the edit", "--", "one.txt")
+			},
+		},
+		"an untracked file": {
+			leave: func(t *testing.T, _ *gittest.Repo, l Lane) { uncommitted(t, l, "notes.txt", "half a thought\n") },
+			named: `"notes.txt"`,
+			settle: func(t *testing.T, _ *gittest.Repo, l Lane) {
+				if err := os.Remove(filepath.Join(l.Worktree, "notes.txt")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		"a change only in the index": {
+			leave: func(t *testing.T, repo *gittest.Repo, l Lane) {
+				uncommitted(t, l, "staged.txt", "staged\n")
+				repo.Git("-C", l.Worktree, "add", "--", "staged.txt")
+				if err := os.Remove(filepath.Join(l.Worktree, "staged.txt")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			named:  `"staged.txt"`,
+			settle: func(_ *testing.T, repo *gittest.Repo, l Lane) { repo.Git("-C", l.Worktree, "reset", "-q") },
+		},
+		"a nested repository": {
+			leave: func(t *testing.T, repo *gittest.Repo, l Lane) {
+				nested := gittest.NewRepo(t)
+				nested.Write("n.txt", "n\n")
+				nested.Commit("nested")
+				repo.Git("clone", "-q", nested.Root(), filepath.Join(l.Worktree, "nested"))
+			},
+			named: `"nested/"`,
+			settle: func(t *testing.T, _ *gittest.Repo, l Lane) {
+				if err := os.RemoveAll(filepath.Join(l.Worktree, "nested")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, dir := awaitingLane(t)
+			laneCommit(t, repo, l, "one.txt")
+			c.leave(t, repo, l)
+			path := handingLaneBack(t, runID, l, dir)
+			r := wantHandBackRefused(t, repo, runID, l, path)
+			receipt := RunRelDir + "/" + runID + "/" + l.ID + "/" + ReceiptFileName
+			if !strings.Contains(r.Reason, "not committed") || !strings.Contains(r.Reason, c.named) ||
+				!strings.Contains(r.Remedy, "commit what is worth keeping on "+l.Branch) ||
+				!strings.Contains(r.Remedy, "abcd implement receipt "+receipt) || !strings.Contains(r.Remedy, "this hand-in removed nothing") {
+				t.Fatalf("the refusal names %s and the way out: %+v", c.named, r)
+			}
+			c.settle(t, repo, l)
+			wantHandBackTaken(t, repo, runID, l, path, headOf(repo, l))
+		})
 	}
-	if got := strings.TrimSpace(repo.Git("rev-parse", "refs/heads/"+l.Branch)); got != moved {
-		t.Fatalf("the branch is kept at its new tip %s: %s", moved, got)
-	}
-	wantStillUncommitted(t, l, "one.txt", "edited\n")
 }
 
-// A lane whose index records a submodule: git removes no such worktree without
-// --force, so the hand-back uses it where the worktree's status lists nothing.
+func TestAHandBackRefusalNamesFiveUncommittedPathsAndHowManyMore(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	laneCommit(t, repo, l, "one.txt")
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		uncommitted(t, l, name, name+"\n")
+	}
+	r := wantHandBackRefused(t, repo, runID, l, handingLaneBack(t, runID, l, dir))
+	if !strings.Contains(r.Reason, `"a", "b", "c", "d", "e" and 2 more`) {
+		t.Fatalf("five paths and how many more: %s", r.Reason)
+	}
+}
 
-// withSubmodule commits, in the lane's worktree, a gitlink with a repository
-// checked out at its path, and returns the lane's tip.
+// TestAHandBackChecksTheConfigurationBeforeItReadsTheWorktree: reading a
+// status can run a filter the repository's configuration names, so a setting
+// changed during the run refuses the hand-back before any is read.
+func TestAHandBackChecksTheConfigurationBeforeItReadsTheWorktree(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	laneCommit(t, repo, l, "one.txt")
+	if err := configTripwire(repo.Root(), runID); err != nil {
+		t.Fatalf("premise: the run has its fingerprint: %v", err)
+	}
+	uncommitted(t, l, "notes.txt", "half a thought\n")
+	repo.Git("config", "filter.added.clean", "cat")
+	r := wantHandBackRefused(t, repo, runID, l, handingLaneBack(t, runID, l, dir))
+	if !strings.Contains(r.Reason, "git configuration changed during the run") {
+		t.Fatalf("refused at the configuration check: %+v", r)
+	}
+}
+
+// A lane with a submodule: git removes no worktree that holds one, or once
+// held one, without --force.
+
+// withSubmodule commits, in the lane's worktree, a submodule checked out at
+// vendored, writing nothing to the repository's configuration, and returns the
+// lane's tip.
 func withSubmodule(t *testing.T, repo *gittest.Repo, l Lane) string {
 	t.Helper()
 	sub := gittest.NewRepo(t)
 	sub.Write("s.txt", "s\n")
 	sub.Commit("sub seed")
 	repo.Git("clone", "-q", sub.Root(), filepath.Join(l.Worktree, "vendored"))
-	repo.Git("-C", l.Worktree, "add", "--", "vendored")
+	uncommitted(t, l, ".gitmodules", "[submodule \"vendored\"]\n\tpath = vendored\n\turl = "+sub.Root()+"\n")
+	repo.Git("-C", l.Worktree, "add", "--", ".gitmodules", "vendored")
 	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: vendored")
 	return strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
 }
 
-func TestAHandBackOfALaneWithASubmoduleIsTaken(t *testing.T) {
-	repo, runID, l, dir := awaitingLane(t)
-	tip := withSubmodule(t, repo, l)
-	res, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err != nil {
-		t.Fatalf("a lane holding a submodule is handed back: %v", err)
-	}
-	wantHandBackSaved(t, repo, runID, res, l, tip)
+// onceHeldASubmodule adds a submodule to the lane and takes it out again, which
+// leaves the worktree's own modules directory behind, and returns the tip.
+func onceHeldASubmodule(t *testing.T, repo *gittest.Repo, l Lane) string {
+	t.Helper()
+	withSubmodule(t, repo, l)
+	repo.Git("-C", l.Worktree, "submodule", "absorbgitdirs")
+	repo.Git("-C", l.Worktree, "rm", "-q", "-f", "vendored")
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: vendored taken out")
+	return strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
 }
 
-// TestAHandBackOfALaneWithASubmoduleKeepsAFileThatAppeared: the forced removal
-// is made only of a worktree whose status lists nothing, so a file made after
-// the worktree was read refuses the receipt and stays.
-func TestAHandBackOfALaneWithASubmoduleKeepsAFileThatAppeared(t *testing.T) {
+func TestAHandBackOfALaneWithASubmoduleNotCheckedOutIsTaken(t *testing.T) {
 	repo, runID, l, dir := awaitingLane(t)
-	withSubmodule(t, repo, l)
+	repo.Git("-C", l.Worktree, "update-index", "--add", "--cacheinfo", "160000,"+l.BaseSHA+",vendored")
+	if err := os.Mkdir(filepath.Join(l.Worktree, "vendored"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: vendored")
+	tip := strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
+	wantHandBackTaken(t, repo, runID, l, handingLaneBack(t, runID, l, dir), tip)
+}
+
+func TestAHandBackOfALaneThatOnceHeldASubmoduleIsTaken(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	tip := onceHeldASubmodule(t, repo, l)
+	wantHandBackTaken(t, repo, runID, l, handingLaneBack(t, runID, l, dir), tip)
+}
+
+func TestAHandBackOfALaneWithACheckedOutSubmoduleIsRefusedUntilDeinit(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	tip := withSubmodule(t, repo, l)
+	path := handingLaneBack(t, runID, l, dir)
+	r := wantHandBackRefused(t, repo, runID, l, path)
+	if !strings.Contains(r.Reason, `has a submodule checked out at "vendored"`) || !strings.Contains(r.Remedy, "git submodule deinit") {
+		t.Fatalf("the refusal names the submodule and the way out: %+v", r)
+	}
+	repo.Git("-C", l.Worktree, "submodule", "deinit", "vendored")
+	wantHandBackTaken(t, repo, runID, l, path, tip)
+}
+
+// TestAHandBackOfALaneThatOnceHeldASubmoduleKeepsAFileThatAppeared: the forced
+// removal is made only of a worktree whose status lists nothing, so a file made
+// after the worktree was read refuses the receipt and stays.
+func TestAHandBackOfALaneThatOnceHeldASubmoduleKeepsAFileThatAppeared(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	onceHeldASubmodule(t, repo, l)
 	standInSave(t, func(save func(*os.Root, string, string, Lane) (string, int, string, error), root *os.Root, repoRoot, id string, lane Lane) (string, int, string, error) {
 		uncommitted(t, l, "late.txt", "made since the worktree was read\n")
 		return save(root, repoRoot, id, lane)
 	})
-	state := stateBytes(t, repo.Root(), runID)
-	_, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
-	if err == nil {
-		t.Fatal("a worktree holding a file nothing saved is not removed")
-	}
-	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "could not discard the lane's worktree") {
+	r := wantHandBackRefused(t, repo, runID, l, handingLaneBack(t, runID, l, dir))
+	if !strings.Contains(r.Reason, "could not discard the lane's worktree") {
 		t.Fatalf("the refusal says why: %+v", r)
 	}
-	wantNothingRemoved(t, repo, runID, l, state)
 	wantStillUncommitted(t, l, "late.txt", "made since the worktree was read\n")
-	if b := bundlesIn(t, repo, runID); len(b) != 0 {
-		t.Fatalf("the bundle this hand-in made is taken away: %v", b)
-	}
 }

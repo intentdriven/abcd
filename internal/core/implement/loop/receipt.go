@@ -582,32 +582,25 @@ func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt
 }
 
 // handBackSaved is what a hand-back's discard kept of the lane's work, for the
-// hand-in to report (Context.saved): the bundle of its commits, the aside of
-// what was uncommitted, and what the record line says of them and of a passed
-// head the discard did not keep.
+// hand-in to report (Context.saved): the bundle of its commits, and what the
+// record line says of it and of a passed head the discard did not keep.
 type handBackSaved struct {
-	bundle, aside, said string
+	bundle, said string
 }
 
-// whyHandedBack is what aside.json says of a hand-back's aside.
-const whyHandedBack = "handed back by its agent"
-
-// discardLane discards a handed-back lane's work, keeping what it holds. The
-// lane's commits are saved to a bundle in the run's directory first
-// (saveBundle, through root, the checkout's handle), as a person's discard
-// saves them (discardHeld). What is uncommitted in its worktree is then saved
-// aside as a take-over saves it (saveAside): the agent has stopped, and the
-// changes may be a person's own, so they are kept rather than refused; files
-// git ignores go with the worktree, as with any discard. Only then is the
-// worktree the loop made at the lane's path on the lane's branch removed,
-// without --force, so that whatever appeared since is refused rather than
-// lost, and the branch deleted at the tip that was saved, which is returned so
-// the record names what was discarded. What can be refused with nothing
-// written is refused first: a branch outside the loop's prefix or checked out
-// elsewhere, a worktree git lists on another branch, since the loop discards
-// only what it made, and uncommitted work that cannot be saved; then a save
-// that fails. Already discarded, it returns "" and names the bundle an earlier
-// hand-in saved. What the hand-in is to report goes to c.saved.
+// discardLane discards a handed-back lane's work. The lane's commits are saved
+// to a bundle in the run's directory first (saveBundle, through root, the
+// checkout's handle), as a person's discard saves them (discardHeld); then the
+// worktree the loop made at the lane's path on the lane's branch is removed
+// (removeLaneTree), and the branch is deleted at the tip that was saved, which
+// is returned so the record names what was discarded. What can be refused with
+// nothing removed is refused first: a branch outside the loop's prefix or
+// checked out elsewhere, a worktree git lists on another branch, since the
+// loop discards only what it made, and a worktree with anything uncommitted,
+// which may be a person's own (dcn-2612231532416359); then a save that
+// fails. Files git ignores go with the worktree, as with any discard. Already
+// discarded, it returns "" and names the bundle an earlier hand-in saved. What
+// the hand-in is to report goes to c.saved.
 func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string, error) {
 	if !strings.HasPrefix(lane.Branch, BranchPrefix) {
 		return "", refuse("receipt", "", lane.ID, "the lane's branch is not one the loop made, so its work is not the loop's to discard",
@@ -638,14 +631,22 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		}
 	}
 	again := "run `abcd implement receipt " + receiptRel + "` again"
-	// What is uncommitted is read, and proved to apply to the lane's last
-	// commit, before anything is written. A worktree no longer there holds
-	// nothing.
-	work := provedAside{reset: true, files: []string{}}
+	// A status can run a content filter the repository configures, so the
+	// configuration is checked first, as before every git step of the loop.
+	// Both are asked only of a worktree that is there: the check counts a
+	// missing one as a change, which would refuse the retry after a cut-off.
 	if len(worktrees) > 0 && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
-		if err := proveLaneWork(c.RepoRoot, c.State.RunID, lane, &work); err != nil {
-			return "", refuse("receipt", "", lane.ID, "the lane's uncommitted work could not be saved aside, so its worktree is not removed: "+reasonOf(err),
-				"settle or save that work by hand, then "+again+"; this hand-in removed nothing")
+		if err := configTripwireIn(c.RepoRoot, root, c.State.RunID); err != nil {
+			return "", err
+		}
+		left, err := statusPaths(lane.Worktree)
+		if err != nil {
+			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+fsutil.RedactHome(err.Error()),
+				"settle what git reports, then "+again+"; this hand-in removed nothing")
+		}
+		if len(left) > 0 {
+			return "", refuse("receipt", "", lane.ID, "the lane's worktree holds what is not committed, so it is not discarded: "+uncommittedNamed(left),
+				"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
 		}
 	}
 	clearLeftBundle(root, c.RepoRoot, c.State.RunID, lane)
@@ -662,41 +663,25 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			_ = root.Remove(bundle)
 		}
 	}
-	var aside RestartAside
-	asideSaid := ""
-	if len(work.patch) > 0 {
-		// saveAside resets the worktree to the commit the patch applies to, so
-		// a branch that moved since is refused before the reset could drop a
-		// commit.
-		if at, err := branchTip(c, lane); err != nil || at != tip || work.head != tip {
-			unsave()
-			return "", refuse("receipt", "", lane.ID, "the lane's branch moved while its work was being saved, so its worktree is not reset",
-				"once nothing else is at work in the lane's worktree, "+again+"; this hand-in removed nothing")
-		}
-		if aside, err = saveAside(c.RepoRoot, root, c.State.RunID, lane.ID, Await{}, work, whyHandedBack, c.Now); err != nil {
-			unsave()
-			return "", refuse("receipt", "", lane.ID, "the lane's uncommitted work could not be saved aside, so its worktree is not removed: "+reasonOf(err),
-				"settle what git reports, then "+again)
-		}
-		asideSaid = fmt.Sprintf("%d uncommitted file(s) saved aside at %s", len(aside.Files), aside.Path)
-	}
-	// A refusal from here names the aside: the next hand-in finds nothing left
-	// to save, so it names none.
 	for _, path := range worktrees {
-		if err := removeHandedBackWorktree(c.RepoRoot, path); err != nil {
+		if err := removeLaneTree(c.RepoRoot, path); err != nil {
 			unsave()
-			return "", refuse("receipt", "", lane.ID, joinNext("git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()), asideSaid),
+			var held *submoduleHeld
+			if errors.As(err, &held) {
+				return "", refuse("receipt", "", lane.ID, held.Error(), held.wayOut()+", then "+again)
+			}
+			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()),
 				"settle what git reports, then "+again)
 		}
 	}
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
 			unsave()
-			return "", refuse("receipt", "", lane.ID, joinNext("git could not delete the lane's branch at "+shortSHA(tip)+": "+fsutil.RedactHome(err.Error()), asideSaid),
+			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+fsutil.RedactHome(err.Error()),
 				"settle what git reports, then "+again)
 		}
 	}
-	saved := handBackSaved{bundle: bundle, aside: aside.Path}
+	saved := handBackSaved{bundle: bundle}
 	switch {
 	case bundle != "":
 		saved.said = bundleNote(bundle, n, lane.Branch)
@@ -705,7 +690,6 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			saved.said = "an earlier hand-in saved commits of this lane to " + saved.bundle
 		}
 	}
-	saved.said = joinNext(saved.said, asideSaid)
 	// The bundle holds the discarded tip's history alone, so a branch moved off
 	// the head the reviewers passed takes that head with no copy.
 	if head := passedHead(lane); gitutil.IsFullSHA(head) {
@@ -721,35 +705,21 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	return tip, nil
 }
 
-// removeHandedBackWorktree removes a handed-back lane's worktree at path, as
-// the person's own git removes it, without --force, so that a change made
-// since the worktree was read is refused rather than lost. git removes no
-// worktree holding a submodule that way, so where it refuses and the lane's
-// index names one, the worktree is removed with --force, and only when its
-// status, read as the rest of the loop reads it, lists nothing. Changes inside
-// a checked-out submodule are not in that status and go with the worktree.
-func removeHandedBackWorktree(repoRoot, path string) error {
-	_, err := pickGit(repoRoot, "worktree", "remove", "--", path)
-	if err == nil {
-		return nil
-	}
-	if links, lerr := gitutil.Gitlinks(path); lerr != nil || len(links) == 0 {
-		return err
-	}
-	if dirty, _, serr := worktreeChanges(path, ""); serr != nil || dirty {
-		return err
-	}
-	_, err = pickGit(repoRoot, "worktree", "remove", "--force", "--", path)
-	return err
-}
+// maxUncommittedNamed bounds the uncommitted paths a refusal names.
+const maxUncommittedNamed = 5
 
-// reasonOf is what err says for a refusal of the caller's own to carry: a
-// refusal's reason without its remedy, which names another verb's way on.
-func reasonOf(err error) string {
-	if r, ok := AsRefusal(err); ok {
-		return r.Reason
+// uncommittedNamed names the first of paths, each quoted and masked since a
+// file's name is the lane's text, and how many more there are.
+func uncommittedNamed(paths []string) string {
+	named := make([]string, 0, maxUncommittedNamed)
+	for _, p := range paths[:min(len(paths), maxUncommittedNamed)] {
+		named = append(named, fmt.Sprintf("%q", termsafe.Sanitize(p)))
 	}
-	return fsutil.RedactHome(err.Error())
+	said := strings.Join(named, ", ")
+	if more := len(paths) - len(named); more > 0 {
+		said += fmt.Sprintf(" and %d more", more)
+	}
+	return said
 }
 
 // earlierBundle is the bundle an earlier hand-in saved before it deleted the

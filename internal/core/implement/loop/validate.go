@@ -904,6 +904,8 @@ func writeFixBrief(c Context, lane Lane, r ValidationRound, failing []ValidatorR
 		p("  In this run, also `resolves` and `handbacks`, as below.\n")
 	}
 	p("  No verdict: a verdict is the loop's to record from a validator's return.\n")
+	p("Before you hand the lane's work back, commit what is worth keeping and remove the rest, since\n")
+	p("anything uncommitted in the worktree refuses the hand-back.\n")
 	if c.State.hasMembers() {
 		writeFixBundle(p, c.State, lane)
 	}
