@@ -1,6 +1,7 @@
 package embargo
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -287,7 +288,7 @@ func TestCheckRefusesAdvisoryAwaitingSeverity(t *testing.T) {
 		r.Write("notes.txt", msg+"\n")
 		r.Commit("more")
 	}
-	res, err := Check(CheckRequest{Home: f.home, RepoRoot: r.Root(), Range: base + "..HEAD", Now: func() time.Time { return fixedNow }})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: f.home, RepoRoot: r.Root(), Range: base + "..HEAD", Now: func() time.Time { return fixedNow }})
 	if err != nil {
 		t.Fatal(err)
 	}

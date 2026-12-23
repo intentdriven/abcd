@@ -29,18 +29,29 @@ func cutBlockers(cwd string) (cutBlockerList, string) {
 	if err != nil {
 		return cutBlockerList{}, scrubPaths(err)
 	}
-	tag, ok, err := changelog.LatestReleaseTag(root)
-	switch {
-	case err != nil:
-		return cutBlockerList{}, scrubPaths(err)
-	case !ok:
-		return cutBlockerList{}, "no release tag yet, so no cycle to measure findings from"
-	}
-	g, err := changelog.GuardFindings(root, tag.Tag())
+	latest, ok, err := changelog.LatestReleaseTag(root)
 	if err != nil {
 		return cutBlockerList{}, scrubPaths(err)
 	}
-	b := cutBlockerList{Tag: tag.Tag(), Unfixed: []string{}, Deleted: []string{}, Uncommitted: []string{}}
+	// A first release has no tag and is read as the cut reads it, from
+	// nothing; any other checkout with no tag has no cycle to measure.
+	tag := ""
+	if ok {
+		tag = latest.Tag()
+	} else {
+		first, err := changelog.FirstRelease(root)
+		if err != nil {
+			return cutBlockerList{}, scrubPaths(err)
+		}
+		if !first {
+			return cutBlockerList{}, "no release tag yet, so no cycle to measure findings from"
+		}
+	}
+	g, err := changelog.GuardFindings(root, tag)
+	if err != nil {
+		return cutBlockerList{}, scrubPaths(err)
+	}
+	b := cutBlockerList{Tag: tag, Unfixed: []string{}, Deleted: []string{}, Uncommitted: []string{}}
 	for _, f := range g.Unfixed {
 		b.Unfixed = append(b.Unfixed, f.ID)
 	}
@@ -81,9 +92,23 @@ func blockerLine(b *cutBlockerList, why string) string {
 		parts = append(parts, "uncommitted "+listedIDs(b.Uncommitted))
 	}
 	if len(parts) == 0 {
-		return "none since " + b.Tag
+		return "none since " + b.since()
 	}
-	return termsafe.SanitizeLine(strings.Join(parts, "; ")) + " (since " + b.Tag + "; fix, wontfix or `abcd capture defer` each)"
+	// A deferral names a tag, so before the first release there is none.
+	remedy := "; fix, wontfix or `abcd capture defer` each)"
+	if b.Tag == "" {
+		remedy = "; fix or wontfix each)"
+	}
+	return termsafe.SanitizeLine(strings.Join(parts, "; ")) + " (since " + b.since() + remedy
+}
+
+// since names what the list is counted from: the anchor tag, or the first
+// commit before there is a release.
+func (b cutBlockerList) since() string {
+	if b.Tag == "" {
+		return "the first commit"
+	}
+	return b.Tag
 }
 
 // plainRecordID is an id the blockers line draws bare: a family and a number,
@@ -117,7 +142,7 @@ func blockerRows(b *cutBlockerList, why string) []string {
 		ids  []string
 	}{{"unfixed", b.Unfixed}, {"deleted", b.Deleted}, {"uncommitted", b.Uncommitted}} {
 		for _, id := range k.ids {
-			rows = append(rows, termsafe.SanitizeLine(id)+" "+k.kind+" (since "+b.Tag+")")
+			rows = append(rows, termsafe.SanitizeLine(id)+" "+k.kind+" (since "+b.since()+")")
 		}
 	}
 	return rows

@@ -35,13 +35,14 @@ export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
 # Pass VERSION=vX.Y.Z to stamp the version (release builds); omit for a dev build.
+# CGO_ENABLED=0: all four programs are built alike on any machine and need no C library.
 build:
 	@mkdir -p $(BINDIR)
 	@for target in $(TARGETS); do \
 		goos=$${target%/*}; goarch=$${target#*/}; \
 		out=$(BINDIR)/$(BINARY)-$$goos-$$goarch; \
 		echo "building $$out"; \
-		GOOS=$$goos GOARCH=$$goarch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/abcd || exit 1; \
+		CGO_ENABLED=0 GOOS=$$goos GOARCH=$$goarch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/abcd || exit 1; \
 	done
 
 test:
@@ -751,9 +752,9 @@ endif
 # implement/loop took 60 minutes alone at a load of about 13 on a 10-core Mac
 # (2026-10-25) and was killed at 40 with no test hung, and its tests cannot run
 # in parallel, since nearly every one sets HOME through t.Setenv. Each opts in
-# from its TestMain through internal/testshard, which shards only a whole-package
-# run, so a -run, a profile or -json runs as before, and go test's cache still
-# reads every shard's inputs. CI's race passes set the same shard count as
+# from its TestMain through internal/testshard, which shards the package's tests,
+# or those a -run names, so a profile or -json runs as one process, and go test's
+# cache still reads every shard's inputs. CI's race passes set the same shard count as
 # preflight; on Linux the loop package races in a job of its own. A sharded package counts as one of the stage's -p packages
 # and runs three processes, so the stage can run up to six more test processes
 # than its -p while all three are running at once; none of the three uses

@@ -72,7 +72,7 @@ func cellFailed(repoRoot, runID, laneID string, aw Await, session, asked string,
 		}
 		reason := fmt.Sprintf("the %s on the %s runner %s inside the cell (%s)", aw.Role, asked, fl.Reason, fsutil.RedactHome(fl.Detail))
 		if stderr != "" {
-			reason += ": " + stderr
+			reason += fmt.Sprintf("; its stderr began: %q", stderr)
 		}
 		lane := st.Lanes[i]
 		handBackLane(st, &lane, HandBack{Verdict: VerdictCellFailed, Reason: reason}, "", now)

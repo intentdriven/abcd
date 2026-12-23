@@ -249,7 +249,8 @@ the provider block (base URL, the key's name, the models) into
 `~/.abcd.noindex/config.json`. A failed verification writes nothing. Nothing reaches the
 repository or the harness's settings. Every fault the configuration read would
 refuse (a model an `oracle.denylist` entry matches, a malformed model, a base URL that is plain HTTP to
-another machine, a provider already configured, a key name already holding a
+another machine, a provider already configured, unless the run changes only its
+uses or its weekly limit, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
@@ -286,7 +287,8 @@ verification. Off a terminal, a setup with no model named is refused.
 
 At a terminal the setup asks only for what was not given, one step a screen:
 the kind of service, its name, the project and location or the address, where
-the key lives, the key, the model, and the uses. Each screen draws the answers
+the key lives, the key, the model, the weekly limit of an account that spends
+money, and the uses. Each screen draws the answers
 so far as a grey tree above the question, a value given on the command line
 marked with where it came from, and the step being asked in blue; going back
 returns to the step asked before with the later answers kept, and going back
@@ -305,15 +307,28 @@ verification asks for the key again, every other answer kept, the service's
 own reason shown beneath; off a terminal either refusal ends the setup naming
 the model and the address asked.
 
+For an account that spends money (one that holds a key, or a `vertex` block)
+the setup at a terminal also asks, after the verification and before the uses,
+what it may spend in a week, in US dollars, and the end screen says the limit. The answer is kept in
+`~/.abcd.noindex/config.json` beside the block, never in a repository. With no
+answer a `vertex` account has the shipped limit of 1.00 and any other account
+has none. The limit is kept and not yet enforced. Naming a configured provider
+of this sort alone at a terminal asks the same question again and changes
+nothing else, with no key asked and no call made; the weekly-limit flag changes
+only the limit too, and is refused off a terminal.
+
 After the verification the setup asks what the provider should do: cold
-readings, intent audits, release notes and the drain's checks, any number of
+readings, release notes and the drain's checks, any number of
 them or none. Each use chosen routes its agents or judgement to the provider
 and the model verified, written into the machine's configuration by the same
 writer as the block; a use left unchosen loses the routes that pointed at this
 provider. A provider that holds a key is offered only the uses ruling DR5 lets
-it take, so intent audits and release notes go to a keyless provider alone.
+it take, so release notes go to a keyless provider alone. No provider is offered
+intent audits, since an audit's request does not carry the delivered code, and an
+auditor route to the provider is removed like any use left unchosen, though it
+is set by hand and also serves the consistency pass.
 The setup ends on a short screen (iss-2612111654587344): the provider ready,
-which model answered and how fast, one line per use, and the command that
+which model answered and how fast, each route removed, one line per use, and the command that
 changes the uses later, which on a provider already configured changes its
 uses alone, with no key asked and no call made. Going back from the uses takes
 back the block the setup wrote, and the routes its uses step wrote, and
@@ -373,8 +388,8 @@ A delegating verb whose agent's `oracle.roles` entry points at a configured
 provider sends the step there itself (spc-2609251028149555), and a provider
 whose block names a key takes only the self-contained agents under ruling DR5
 of 2026-09-29, with `oracle.bundled_context_providers` as the person's
-machine-only override; both the board and the setup say so in their `dispatch`
-line.
+machine-only override, and no provider is sent the audit of one intent; both the
+board and the setup say so in their `dispatch` line.
 
 ### The credential store and its walkthrough
 
@@ -460,7 +475,9 @@ The appendix lists the sub-verbs and their options.
   the proof of belonging carries its reason in place of those columns. So does
   a worktree a fenced launch holds, or whose `.git` file cannot be read: abcd
   starts no git there, so its row gives the branch the checkout's own list
-  names and says its state is unknown until the launch ends
+  names and says why: a fenced worktree's state is unknown until the launch
+  ends, and where the `.git` file cannot be read it is unknown whether a fenced
+  launch holds it
   ([`../05-internals/03-configuration.md` § The worktree store](../05-internals/03-configuration.md#the-worktree-store)).
   A directory under the store whose name abbreviates this repository's root
   commit is "not a lane", named with the full-key lane it should have been.
@@ -1129,32 +1146,54 @@ installed release from before that hook carries, is a gap of its own,
 not resolvable, with the step `Update the plugin.` (spc-2611251757228271).
 
 The shipped manifest wires twelve event types, and every event command is a
-resolving shim rather than a plain binary call. Six of them self-provision.
-`UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest` and
-`PreCompact` each attempt
+resolving shim rather than a plain binary call. Five of them self-provision.
+`PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact` each attempt
 `hooks/bootstrap.sh` only when the plugin-root binary is missing, recording the
 try in a `.bootstrap.attempt` marker that throttles the next one to a ten-minute
-window. `UserPromptSubmit`, the hook that runs on every message, declares a
-120-second `timeout`, the time a salvage on a slow link has before the host
-cancels it; `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`
-declare none and take the host's ten-minute default, so a slow first download finishes there. `SessionStart`
-declares 240 seconds, the script's worst case with room to spare,
-`SessionEnd`, `SubagentStop` and `StopFailure` declare none, `SubagentStart`
-declares 10 seconds, above the bound of 5 seconds its hook holds itself to,
-`Notification` declares 10 seconds, room for its one write under the away
-store's lock, and `Stop` declares 30 seconds, room for the away mode's stop check to make its one forge listing
-under its own ten-second deadline and its git reads. Every event that runs the script,
-`SessionStart` included, names a `statusMessage` the host shows as its spinner
-text while the hook runs, so the wait is never a silent stall: the salvage
-itself sends the script's output nowhere. The message states no duration,
-because the limits of the events that show it differ. `SessionStart` runs the
-script once at the top of every session instead,
-whether or not the binary is already there, and relays whatever it says: with
-the binary in place the script's own fast path costs a file test and does the
-provisioning housekeeping that keeps the next plugin update served from the
-local cache rather than the network, and it is the one place a binary that no
-longer matches its provenance file is called out. It stamps the same marker,
-so the five throttled events see a recent try, and reads no throttle of its
+window, and stamping it again when the try fails, `SessionStart` too, so the
+window counts from the try's end. The binary is tens of megabytes, and the host cancels a hook at its
+limit and drops its lines, so before a command the command then runs with
+nothing said. The hook that calls the script therefore says how long the whole
+try may take, with `--deadline=<seconds>`: `SessionStart` gives 200 of its 240
+seconds, and `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`,
+which declare no `timeout` and take the host's ten-minute default, give 540.
+Every fetch and the provenance check share that one deadline, the script ends
+`gh attestation verify` when it passes, and a try whose checks have not finished
+by then installs nothing. The download gets what is left after a reserve for the
+checks that follow it (a third of the deadline, at most 90 seconds: the
+manifest, the release commit and the provenance check), with a 15-second connect
+limit. The value is a whole number from 1 to 540, and anything
+else is the shortest a hook gives, 200. `UserPromptSubmit`, the hook that runs on
+every message, declares a 120-second `timeout` and makes no try, so it never
+uses up the pause that holds back a hook with longer to give; its one line says
+the next command tries. A slow line is told apart from every other failure:
+curl ends a download at its limit with bytes of it arrived, and the script then
+says the download did not finish in so many seconds, that the connection is too
+slow for that limit, and that the terminal installer has no time limit and its
+`abcd` can be copied into the plugin root. A timeout that brought no bytes, a
+connection never made included, reads as a missing network does. A hook's try
+that runs out of time on a slow line, or in its checks, leaves a
+`.bootstrap.slow` marker in the plugin root: the command hooks make no try while
+it stands, and since they throw the script's output away they say in their own
+line what it stands for. `SessionStart` clears it before its try; when its own
+try runs out of time it removes it again, and `.bootstrap.attempt` with it, so
+the next command makes the one long try. No partial file is kept or resumed.
+`SessionEnd`, `SubagentStop` and `StopFailure` declare no `timeout`,
+`SubagentStart` declares 10 seconds, above the bound of 5 seconds its hook holds
+itself to, `Notification` declares 10 seconds, room for its one write under the
+away store's lock, and `Stop` declares 30 seconds, room for the away mode's stop
+check to make its one forge listing under its own ten-second deadline and its
+git reads. Every event that runs the script, `SessionStart` included, names a
+`statusMessage` the host shows as its spinner text while the hook runs, so the
+wait is never a silent stall: the salvage itself sends the script's output
+nowhere. The message states no duration, because the limits of the events that
+show it differ. `SessionStart` runs the script once at the top of every session
+instead, whether or not the binary is already there, and relays whatever it
+says: with the binary in place the script's own fast path costs a file test and
+does the provisioning housekeeping that keeps the next plugin update served from
+the local cache rather than the network, and it is the one place a binary that
+no longer matches its provenance file is called out. It stamps the same marker,
+so the throttled events see a recent try, and reads no throttle of its
 own. `SessionEnd` and `SubagentStop` are the deliberate exceptions and download
 nothing: both fire where the host cancels a slow hook rather than wait — one as
 the session is going away, the other inside a live session as a sub-agent

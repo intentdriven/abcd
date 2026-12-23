@@ -120,3 +120,28 @@ func TestConnectEscapeGoesBackAStep(t *testing.T) {
 		}
 	})
 }
+
+// TestConnectOffersOllamaAtItsDefaultAddress: the address step's row for a local
+// Ollama writes http://127.0.0.1:11434/v1, Ollama's default address and the one
+// abcd's configuration example uses, and shows 127.0.0.1:11434 beside it.
+func TestConnectOffersOllamaAtItsDefaultAddress(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	atTerminal(t, "", nil)
+	fakeConnectSeams(t, nil)
+	s := scriptSteps(t, "openai", "local", "<interrupt>")
+	runConnect(t, "")
+	if got := strings.Join(s.asked, ","); got != "kind,name,address" {
+		t.Fatalf("asked %s; want the address as the third step", got)
+	}
+	for _, o := range s.qs[2].Options {
+		if o.Label != ollamaLabel() {
+			continue
+		}
+		if o.Value != "http://127.0.0.1:11434/v1" || o.Meaning != "127.0.0.1:11434" {
+			t.Errorf("the Ollama row offers %s (%s); want http://127.0.0.1:11434/v1 (127.0.0.1:11434)", o.Value, o.Meaning)
+		}
+		return
+	}
+	t.Error("the address step offers no row for a local Ollama")
+}

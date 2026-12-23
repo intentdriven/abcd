@@ -149,6 +149,7 @@
         "fallbacks": [],
         "reasoning_tokens": 56,
         "cache_write_tokens": 800,
+        "cost_floor": true,
         "model_time_ms": 61000,
         "gate_wait_ms": 12000,
         "unpinned": [

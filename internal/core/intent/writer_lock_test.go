@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,13 +51,13 @@ func TestIngestSeesAVerdictLandedInTheWindow(t *testing.T) {
 	first := verdictBytes(t, root, validVerdict(rcp))
 	second := verdictBytes(t, root, strings.Replace(validVerdict(rcp), rationaleFirst, rationaleSecond, 1))
 	fired := landAtLockEntry(t, func() {
-		res, err := IngestVerdictBytes(root, first)
+		res, err := IngestVerdictBytes(context.Background(), root, first)
 		if err != nil || res.Status != "ingested" || res.Replaced {
 			t.Errorf("the ingest landing in the window must be a first ingest: %+v, %v", res, err)
 		}
 	})
 
-	res, err := IngestVerdictBytes(root, second)
+	res, err := IngestVerdictBytes(context.Background(), root, second)
 	if !*fired {
 		t.Fatal("IngestVerdictBytes never took the store lock: the seam never fired")
 	}
@@ -87,13 +88,13 @@ func TestADeadLetterNeverOverwritesAVerdictLandedInTheWindow(t *testing.T) {
 	bad := verdictBytes(t, root, strings.Replace(validVerdict(rcp), `"verdict": "MET"`, `"verdict": "MAYBE"`, 1))
 	var landed string
 	fired := landAtLockEntry(t, func() {
-		if _, err := IngestVerdictBytes(root, good); err != nil {
+		if _, err := IngestVerdictBytes(context.Background(), root, good); err != nil {
 			t.Errorf("the ingest landing in the window must succeed: %v", err)
 		}
 		landed = intentBody(t, root)
 	})
 
-	_, err := IngestVerdictBytes(root, bad)
+	_, err := IngestVerdictBytes(context.Background(), root, bad)
 	if !*fired {
 		t.Fatal("IngestVerdictBytes never took the store lock: the seam never fired")
 	}
@@ -120,7 +121,7 @@ func TestIngestKeepsAConditionDispositionLandedInTheWindow(t *testing.T) {
 		}
 	})
 
-	res, err := IngestVerdictBytes(root, payload)
+	res, err := IngestVerdictBytes(context.Background(), root, payload)
 	if !*fired {
 		t.Fatal("IngestVerdictBytes never took the store lock: the seam never fired")
 	}
@@ -141,7 +142,7 @@ func TestIngestKeepsAConditionDispositionLandedInTheWindow(t *testing.T) {
 // receipt to resolve, so that refusal still writes nothing.
 func TestIngestIntoARepositoryWithNoIntentStoreWritesNothing(t *testing.T) {
 	root := t.TempDir()
-	if _, err := IngestVerdictBytes(root, []byte(validVerdict("rcp-000000000000"))); err == nil {
+	if _, err := IngestVerdictBytes(context.Background(), root, []byte(validVerdict("rcp-000000000000"))); err == nil {
 		t.Fatal("a verdict with no intent store to resolve it in must be refused")
 	}
 	entries, err := os.ReadDir(root)

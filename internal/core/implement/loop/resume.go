@@ -1330,7 +1330,8 @@ const localTierRel = ".abcd/.work.local/"
 // .gitignore names as runtime artefacts: the issue ledger's allocator lock,
 // which a landing that resolves an issue leaves in the lane's worktree
 // (capture's lockFilename), and the plugin bootstrap's provisioned binary, its
-// provenance record, its mkdir lock and its attempt marker
+// provenance record, its mkdir lock, its attempt marker and its slow-line
+// marker
 // (hooks/bootstrap.sh, written where a checkout is itself the plugin root).
 // A directory's entry ends in a slash.
 var abcdArtefacts = []string{
@@ -1339,6 +1340,7 @@ var abcdArtefacts = []string{
 	".binary-meta",
 	".bootstrap.lock/",
 	".bootstrap.attempt",
+	".bootstrap.slow",
 }
 
 // bootstrapTmpPrefix is the bootstrap's temporary directory, one per process

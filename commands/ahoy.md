@@ -1725,7 +1725,10 @@ Relay `dispatch` too: a delegating verb whose agent's `oracle.roles` entry
 points at a provider sends the step there itself and ingests the answer, and
 every other step runs on the host. A provider whose block names a key takes
 only the self-contained agents, the four cold-reading positions (ruling DR5 of
-2026-09-29); every other agent pointed at one is refused before any call.
+2026-09-29); every other agent pointed at one is refused before any call. The
+audit of one intent is sent to no provider, keyed or not, because its request
+does not carry the delivered code; it runs on the host with `--route
+intent-auditor=host-decides`.
 `oracle.bundled_context_providers` in `~/.abcd.noindex/config.json` is the person's
 override, naming providers that may take bundled-context requests for
 file-reading agents; it is read from the machine alone, a repository declaring
@@ -1993,22 +1996,25 @@ naming the model and the address asked, and nothing is written.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
-cold readings (`oracle.roles.cold-reading-*`), intent audits
-(`oracle.roles.intent-auditor`), release notes
+cold readings (`oracle.roles.cold-reading-*`), release notes
 (`oracle.roles.release-changelog-composer`) and the drain's checks
 (`oracle.judgements.eligibility-residual`). Each use ticked sets its routes in
 `~/.abcd.noindex/config.json` to `<provider>/<model>`; a use left unticked
 loses the routes that pointed at this provider. A provider that holds a key is
 offered only the uses its routes can take: a keyed route takes only
-self-contained agents, so intent audits and release notes are offered to a
-provider set up with `--home none` alone. The end screen says the provider is
-ready, which model answered and how fast, one line per use, and the
-`--use` command that changes them; ESC there goes back to the uses, the ticks
+self-contained agents, so release notes are offered to a provider set up with
+`--home none` alone. No provider is offered intent audits, because an audit's
+request does not carry the delivered code; an `oracle.roles.intent-auditor`
+route to this provider is removed here like any other use left unticked. That
+route also serves the consistency pass (`intent consistency`): it is set by
+hand, and goes when uses are chosen for this provider. The end screen says the
+provider is ready, which model answered and how fast, each route it removed,
+one line per use, and the `--use` command that changes them; ESC there goes back to the uses, the ticks
 kept, and the file always matches the screen the run ends on. ESC at the uses
 step takes back the block this run wrote and the routes its uses step wrote,
 leaving every other route, and returns to the model, or to the
 step asked before it, with the ticks kept for when the uses are asked again.
-`--use <list>` (`readings`, `audits`, `notes`, `drain`, comma-separated;
+`--use <list>` (`readings`, `notes`, `drain`, comma-separated;
 `none` clears them) answers the step without asking, and on a provider already
 configured changes only its uses: no key is asked and no call is made. Which
 work goes to a provider is the person's own choice, so `--use` is refused off
@@ -2033,7 +2039,9 @@ screen says the limit kept (not enforced), and the JSON carries `weekly_limit` (
 week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
 run at a terminal on a block already connected, asks the same question again,
 offering the figure it has, and changes only the limit: no key is asked and no
-call is made. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
+call is made. With `--json`, a run that changes only the limit gives `provider`,
+`weekly_limit_usd`, `default`, `wrote` and, for an account with no limit and no
+default, `refused_until_set` instead. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
 account on the shipped default and any other account with none) answers it
 without asking, on a new block or one already configured; like `--use` it is the
 person's own choice, refused off a terminal with exit 2 and nothing written.
@@ -2349,7 +2357,8 @@ top-ranked one; and `unknown`, when nothing tells how full the session is,
 keeps rules in full and sends notes and pages as one line each. Whatever the
 bracket, the turn's budget holds: a domain that does not fit goes `shrunk` or,
 with no room for its first rule, `pointer`. The away block the hook reads
-first takes its share of that budget here too; the status block it also
+first takes its share of that budget here too, whole, as on a session's first
+prompt (later prompts carry one line in its place, which leaves the rules more); the status block it also
 reads first is not counted, since reading it would write this checkout's
 status state. On a drive's stage it reads the rules as the lane's base commit
 holds them and recalls no notes or pages, as the hook does there, and `stage`

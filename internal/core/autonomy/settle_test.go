@@ -143,11 +143,10 @@ func TestSettledStepsStayVisibleInBackLines(t *testing.T) {
 	}
 }
 
-// TestQueueBudgetCountsActHandleAndSettledFields: a settled step is shed
-// before an open one is refused, silently as to DroppedSteps, so a queue full
-// of settled steps takes a new open one, and a full one of open steps still
-// refuses.
-func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
+// TestQueueBudgetCountsOpenStepsAndSettlingFreesIt: a full queue of open
+// steps refuses a new one; every step in it can then be settled, each moving
+// to settled.json, and the queue takes a new open step with nothing let go.
+func TestQueueBudgetCountsOpenStepsAndSettlingFreesIt(t *testing.T) {
 	root, o := awayFor(t)
 	long := strings.Repeat("w ", 245) // under MaxStepLen
 	n := 0
@@ -167,7 +166,7 @@ func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
 		t.Fatalf("only %d steps fitted", n)
 	}
 	for _, s := range queueOf(t, root, o) {
-		if _, _, err := SettleStep(root, s.Handle, strings.Repeat("r", 150), Caller{}, o); err != nil && !errors.Is(err, ErrQueueFull) {
+		if _, _, err := SettleStep(root, s.Handle, strings.Repeat("r", 150), Caller{}, o); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -176,10 +175,10 @@ func TestQueueBudgetCountsActHandleAndSettledFields(t *testing.T) {
 		t.Fatalf("a queue of settled steps refused a new open step: %v", err)
 	}
 	if rec.DroppedSteps != 0 {
-		t.Errorf("DroppedSteps = %d, want 0: a shed settled step is not an owed one", rec.DroppedSteps)
+		t.Errorf("DroppedSteps = %d, want 0: no step was let go", rec.DroppedSteps)
 	}
-	if jsonLen(rec.Queue) > queueBudget {
-		t.Errorf("queue is %d bytes, past its %d bound", jsonLen(rec.Queue), queueBudget)
+	if jsonLen(rec.OpenSteps()) > queueBudget {
+		t.Errorf("queue is %d bytes, past its %d bound", jsonLen(rec.OpenSteps()), queueBudget)
 	}
 	open := rec.OpenSteps()
 	if len(open) == 0 || open[len(open)-1].Step != "a new open step" {

@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -140,6 +141,17 @@ func TestTheLogViewKeepsAtMostItsBytes(t *testing.T) {
 	}
 	if n := len(s.logLines); n == 0 || !strings.HasSuffix(s.logLines[n-1], "last of round e") {
 		t.Fatal("the log view dropped the newest lines")
+	}
+}
+
+// A line cut inside a quoted text still leaves that text out whole where it
+// names a host session's command: the quote the cut left open runs to the end,
+// so nothing in it is shown as abcd's own words (iss-2612230954323343).
+func TestTheLogViewLeavesOutAQuoteItsCutLeftOpen(t *testing.T) {
+	const said = "2026-12-08T08:40:00Z run-1 is stuck, so the next move hands it back"
+	line := said + ", the reason recorded " + strconv.Quote("it stopped in implement step; go on, "+strings.Repeat("\"", driveLogHostLine))
+	if got := driveHostFreeLogLine(line); got != said {
+		t.Fatalf("the view shows %.200q, want %q", got, said)
 	}
 }
 

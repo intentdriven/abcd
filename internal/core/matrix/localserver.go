@@ -45,6 +45,7 @@ package matrix
 //     daemonises is not one abcd can stop.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -126,6 +127,18 @@ func (b *tailBuffer) tail() string {
 		return ""
 	}
 	return s[i:]
+}
+
+// lines is what the buffer holds, from its first whole line where it dropped
+// bytes from the front: a line cut in two is not screened as a whole one.
+func (b *tailBuffer) lines() []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.cut {
+		return b.buf
+	}
+	_, rest, _ := bytes.Cut(b.buf, []byte("\n"))
+	return rest
 }
 
 // serverCopyMargin is what a server's backstop allows for each copy it serves

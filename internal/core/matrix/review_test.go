@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -70,6 +71,48 @@ func assembleFor(t *testing.T, src *gittest.Repo, frozen, store, clone string) (
 		t.Fatal(err)
 	}
 	return req, man
+}
+
+// What the frozen commit's ignore rules name and the commit does not hold is no
+// part of the change, whatever the copy's own rules say, so no reviewer is
+// shown it.
+func TestAReviewLeavesOutWhatTheFrozenCommitIgnores(t *testing.T) {
+	src := gittest.NewRepo(t)
+	src.Write(".gitignore", "node_modules/\n")
+	src.Write("widget.go", "package widget\n")
+	src.Commit("frozen")
+	frozen := src.Git("rev-parse", "HEAD")
+	store := filepath.Join(t.TempDir(), "matrix-store")
+	key := TrialKey{Task: "widget", Cell: "gpt5-builder", Repeat: 1}
+	clone, err := makeClone(src.Root(), store, reviewRun, frozen, key, keyAlias(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"widget.go":                 "package widget\n\nconst Size = 2\n",
+		".gitignore":                "# the copy's own rules say nothing here\n",
+		"node_modules/pkg/index.js": "installed by the builder\n",
+	} {
+		at := filepath.Join(clone, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, man, err := assembleReview(context.Background(), reviewInputs{RepoRoot: src.Root(), Frozen: frozen, Dir: clone,
+		Label: "copy-0a1b2c3d", Run: reviewRun, Store: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := json.Marshal([]any{req, man})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sent), "widget.go") || strings.Contains(string(sent), "node_modules/pkg") {
+		t.Errorf("the reviewer is shown what the frozen commit ignores, or not the change: %s", sent)
+	}
 }
 
 // TestAReviewerRequestCarriesNoTrailerAuthorBranchOrRunMetadata: the step's
@@ -189,7 +232,7 @@ func TestACopyThatChangedNothingTheTableAdmitsIsNotReviewed(t *testing.T) {
 	}
 	_, man, err := assembleReview(context.Background(), reviewInputs{RepoRoot: src.Root(), Frozen: frozen, Dir: clone,
 		Label: "copy-00000000", Run: reviewRun, Store: store})
-	if err == nil || !strings.Contains(err.Error(), "nothing the include table admits") {
+	if !errors.Is(err, errNothingShown) {
 		t.Fatalf("a copy with nothing to review is refused: %v (%+v)", err, man)
 	}
 	if strings.Contains(err.Error(), clone) || strings.Contains(err.Error(), src.Root()) {
@@ -302,6 +345,9 @@ func TestEveryChangedPathTravelsOrIsWithheldWithAReason(t *testing.T) {
 	}
 	if travelled["empty.go"] != changeAdded || travelled["gone.go"] != changeDeleted {
 		t.Errorf("the empty files travel as added and deleted: %v", travelled)
+	}
+	if man.unshown() != "" {
+		t.Errorf("a change of line endings alone leaves the change partly shown: %v", man.Withheld)
 	}
 	if withheld["crlf.go"] != withheldLineEndings {
 		t.Errorf("a change of line endings alone is withheld and says so: %v", man.Withheld)

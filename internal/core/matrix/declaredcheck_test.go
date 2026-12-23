@@ -53,9 +53,20 @@ func jsonWords(words []string) string {
 // command, over a repository of files.
 func checkedLab(t *testing.T, files map[string]string, command ...string) (*gittest.Repo, string, lab.Minted, RunRecord, *Launcher) {
 	t.Helper()
+	return checkedLabWith(t, files, nil, command...)
+}
+
+// checkedLabWith is checkedLab with the run's inputs edited as edit leaves them.
+func checkedLabWith(t *testing.T, files map[string]string, edit func(*runInputs), command ...string) (*gittest.Repo, string, lab.Minted, RunRecord, *Launcher) {
+	t.Helper()
 	decl := strings.Replace(string(hiddenDeclaration("/gone", []string{"x"})), `, "hidden_tests": "/gone", "test_command": ["x"]`, "", 1)
 	decl = strings.Replace(decl, `"concurrency": 2,`, `"concurrency": 2, "experiment": {"limit_minutes": 60, "metrics": [], "check": `+jsonWords(command)+`},`, 1)
-	r, home, m, rec, _ := checkLabWith(t, files, func(in *runInputs) { in.Declaration = []byte(decl) })
+	r, home, m, rec, _ := checkLabWith(t, files, func(in *runInputs) {
+		in.Declaration = []byte(decl)
+		if edit != nil {
+			edit(in)
+		}
+	})
 	l := &Launcher{RepoRoot: r.Root(), Home: home}
 	if err := l.Start(Plan{}, rec); err != nil {
 		t.Fatalf("Start = %v", err)

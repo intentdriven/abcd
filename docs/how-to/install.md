@@ -85,13 +85,27 @@ root that already holds the binary costs one file test and no network.
 
 Session start is not the only chance. Every other live-session hook that needs
 the binary resolves it the same way the command files do — the plugin root
-first, then an `abcd` on `PATH` — and when the plugin root is empty it first
-attempts the bootstrap itself, at most once per ten-minute window. The attempt
-made when you send a message has two minutes before the host gives up on it;
-the attempt made before a command, after a question is answered or before a
-compaction has the host's own ten-minute limit. While any bootstrap runs, the one at session start included, the host
-shows a one-line abcd status message in place of its usual spinner text, so a
-slow first download reads as a wait rather than a hang.
+first, then an `abcd` on `PATH` — and when the plugin root is empty, the hooks
+that run before a command, after a question is answered, at a command's approval
+prompt and before a compaction first attempt the bootstrap themselves, at most
+once per ten-minute window. The hook that runs when you send a message makes no
+attempt: it has too little time for a slow connection, and says instead what a
+command does next. While any bootstrap runs, the one at session start included,
+the host shows a one-line abcd status message in place of its usual spinner
+text, so a slow first download reads as a wait rather than a hang.
+
+The binary is tens of megabytes, so each attempt has one deadline for the whole
+of it, the download and its checks together: 200 seconds at session start, and
+540 seconds in the hooks before a command, after a question, at an approval
+prompt and before a compaction. A download cut on a slow connection reports that
+it did not finish in so many seconds because the connection is too slow for it.
+After a cut at session start, the next command tries once with the longer
+deadline. When that one runs out of time too, no other command tries until the
+next session start. No partial file is kept, so each try starts from the
+beginning. The [terminal installer](#cli) has no time limit: on a connection too
+slow for both, run it and copy the `abcd` it installs into the plugin root, at
+the path the message names.
+
 Session end is one deliberate exception: it resolves the plugin root then
 `PATH` but never downloads, because a fetch there would race the host's
 shutdown and lose the very transcript it exists to capture — so it says in one

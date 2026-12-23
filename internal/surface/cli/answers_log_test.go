@@ -41,6 +41,7 @@ func answersLogged(t *testing.T, root string) []autonomy.Answer {
 // writes none.
 func TestAnswersLogRecordsModeBack(t *testing.T) {
 	root := awayCheckout(t)
+	atOwnTerminal(t)
 	setAway(t, "--until", "09:00")
 	steps := []string{"push the release branch", "merge the docs pull request"}
 	for _, s := range steps {
@@ -162,6 +163,7 @@ func drainAwaitingAnswer(t *testing.T) (repo string, answer func() string) {
 func TestAnswersLogUnwritableLeavesVerbsSucceeding(t *testing.T) {
 	t.Run("mode back", func(t *testing.T) {
 		root := awayCheckout(t)
+		atOwnTerminal(t)
 		setAway(t, "--until", "09:00")
 		if _, stderr, err := runSplit(t, "", "mode", "queue", "push the release branch"); err != nil {
 			t.Fatalf("mode queue: %v\n%s", err, stderr)

@@ -414,6 +414,7 @@ The `fence` lane is a Make target that joins the prerequisites of `preflight-sta
 - The person's opencode rules decide inside the fence what opencode asks or refuses. They are opencode's to enforce and not the fence's, as they are outside it.
 - The other lanes and the person see a lane's new commits only when its launch has ended, since they are in the launch's own git directory until then. A person who runs git by hand in a lane while a launch works there reads that directory, links an agent made in it included. abcd's own git does not ("Bringing a launch's commits back").
 - Between a lane's launches the drive runs git for the lane outside the fence (the add, commit, merge and reset rows of `driveGitCommands`), with the repository's hooks, under the holds a drive already keeps on them. The fence neither adds to those holds nor replaces them.
+- A sub-agent that a host session starts is not inside this fence: abcd starts no process there, so it has nothing to wrap. What covers it is the host's own shell sandbox, with its way out per command closed, and turning that on is the person's own settings change (dcn-2612170903281180). abcd's fence covers the agents abcd's runner launches. `abcd ahoy` does not yet report that sandbox off; iss-2612171000353412 owes the report.
 
 ### Coordination
 

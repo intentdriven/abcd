@@ -29,11 +29,11 @@ func TestHeldPushAndOtherReservedAreClassesTheAwayBlockLists(t *testing.T) {
 // TestALapsedRecordHoldingOnlySettledStepsStillTellsThePerson.
 func TestALapsedRecordHoldingOnlySettledStepsStillTellsThePerson(t *testing.T) {
 	r := &Record{Queue: []QueuedStep{{Step: "plain", Settled: &Settling{By: "x"}}}}
-	if r.LapsedLine() == "" || r.LapsedSessionLine() == "" {
+	if r.LapsedLine(false) == "" || r.LapsedSessionLine(false) == "" {
 		t.Fatal("a lapsed record holding a settled step gave the person no line")
 	}
-	if !strings.Contains(r.LapsedLine(), "1 settled step") {
-		t.Errorf("lapsed line %q, want it to count the settled step", r.LapsedLine())
+	if !strings.Contains(r.LapsedLine(false), "1 settled step") {
+		t.Errorf("lapsed line %q, want it to count the settled step", r.LapsedLine(false))
 	}
 }
 

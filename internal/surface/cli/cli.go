@@ -89,6 +89,9 @@ type exitError struct {
 	ref refusal.Code
 	// wall says a comparison ended a drive, which another attempt must not write over.
 	wall bool
+	// own is text in Msg that abcd made itself, a path it wrote, which the
+	// argument pass at the error boundary leaves as it is (withholdAroundOwn).
+	own []string
 }
 
 func (e *exitError) Error() string { return e.Msg }
@@ -1147,7 +1150,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	// they say otherwise (iss-2608241828356533). It is offered on all three verbs
 	// because the salvage case — a dead or archived repository whose uncommitted
 	// residue is the only thing left — is a PACK, not just a report.
-	var probeIgnored, planIgnored, packIgnored, probeList bool
+	var probeIgnored, planIgnored, packIgnored, packReplace, probeList bool
 
 	probeCmd := &cobra.Command{
 		Use: "probe [repo] [--list]",
@@ -1264,7 +1267,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	}
 
 	packCmd := &cobra.Command{
-		Use:  "pack <repo> <dest>",
+		Use:  "pack <repo> <dest> [--replace]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoAbs, err := filepath.Abs(args[0])
@@ -1278,9 +1281,24 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return &exitError{Code: 2, Msg: "disembark pack: " + scrubPaths(err)}
 			}
-			res, err := lifeboat.Pack(repoAbs, args[1], scan, ignoredScope(packIgnored)...)
+			pack := lifeboat.Pack
+			if packReplace {
+				pack = lifeboat.PackReplacing
+			}
+			res, err := pack(repoAbs, args[1], scan, ignoredScope(packIgnored)...)
 			if err != nil {
-				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark pack: %s", scrubPaths(err))}
+				msg := fmt.Sprintf("disembark pack: %s", scrubPaths(err))
+				var later *lifeboat.LaterWorkError
+				if errors.As(err, &later) {
+					return refused(2, refusal.DisembarkLaterWork, msg+
+						"; nothing was packed. To keep them, pack to another folder; to remove them, pass --replace")
+				}
+				var aside *lifeboat.MovedAsideError
+				if errors.As(err, &aside) {
+					return refused(2, refusal.DisembarkMovedAside, msg+
+						"; nothing was packed. To leave it where it is, pack to another folder")
+				}
+				return &exitError{Code: 2, Msg: msg}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprint(w, res.Render())
@@ -1505,6 +1523,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	probeCmd.Flags().BoolVar(&probeList, "list", false, "print every section with its status, tier, confidence and evidence")
 	planCmd.Flags().BoolVar(&planIgnored, "include-ignored", false, includeIgnoredUsage)
 	packCmd.Flags().BoolVar(&packIgnored, "include-ignored", false, includeIgnoredUsage)
+	packCmd.Flags().BoolVar(&packReplace, "replace", false, "pack over a lifeboat holding later work or files of your own, removing them; the report names each")
 
 	disembarkCmd.AddCommand(planCmd)
 	disembarkCmd.AddCommand(packCmd)
@@ -1976,6 +1995,25 @@ func routerRefused(cmd *cobra.Command, asJSON bool, msg string) error {
 	return routerEmit(cmd, routerView{Injected: []string{}, Recalled: []string{}, RecalledLayers: map[string]string{}, Error: msg})
 }
 
+// watchedWriter notes whether a hook's output was written whole: the emitters
+// name a failed write on stderr and carry on, so their caller cannot tell from
+// them.
+type watchedWriter struct {
+	w      io.Writer
+	n      int
+	failed bool
+}
+
+func (w *watchedWriter) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	w.n += n
+	w.failed = w.failed || err != nil || n < len(p)
+	return n, err
+}
+
+// wrote reports that something was written and no write fell short.
+func (w *watchedWriter) wrote() bool { return w.n > 0 && !w.failed }
+
 // routerEmit writes the envelope and fails open like every other hook verb
 // (emitHookResult): an envelope that cannot be written — a host that closed
 // its end of the pipe — is named on stderr and the process still exits 0, as
@@ -1987,6 +2025,10 @@ func routerEmit(cmd *cobra.Command, v routerView) error {
 	}
 	return nil
 }
+
+// awayUnread is the away mark of a session whose record was not read at a
+// prompt: no block's signature, and not no block sent.
+const awayUnread = "unread"
 
 // newHookCommand builds the operator-internal `hook` sub-tree: the Claude Code
 // prompt-router entrypoints (itd-3). These are NOT a user surface — they are the
@@ -2060,12 +2102,30 @@ alone, or empty, when the rules could not be loaded):
 
 and the --json envelope carries the name as session_title.
 
-While the away record holds (abcd mode autonomous), every prompt's text ends
-with the "## AWAY" block, outside the dedup ledger, and the person is shown
+While the away record holds (abcd mode autonomous), a session's prompt text
+ends with the "## AWAY" block the first time, outside the dedup ledger. Each
+later prompt's ends with one line in its place: the mode still holds and until
+when, never ask the person, queue what the block reserves to them and decide
+the rest, the block sent earlier stands, and abcd mode --list shows it. The
+block goes whole again when its text or its window has changed (another end,
+the facilitator's mode, the mode set again), after a compaction or a new start,
+on the dedup ledger's refresh backstop (at least every ` + fmt.Sprint(rules.DefaultRefreshBackstop) + `th prompt,
+whatever the repository configures), and on every prompt that carries no
+session id or whose session state cannot be kept. It counts as sent once it is
+written and the transcript step below is over, so a hook the host ends before
+then sends it whole again. On every prompt the person is shown
 one line naming who set it, from which working copy, the steps queued and
 items handed back, and abcd mode back; once its window has lapsed unclosed
-with a queued step or a recorded stop, one line naming abcd mode back
-instead. Plain stdout is then one object carrying that line as systemMessage
+with a step, a settled step, a stop or a note unread, or a watched home-folder
+directory missing, one line naming abcd mode back instead, and the session is
+given one line saying that the window ended and its checks no longer hold.
+Once an agent's session has ended the mode, every prompt gives the session one
+line saying it has ended and its checks no longer hold, and the person one
+saying who ended it, when and how many steps are queued, pointing at bare abcd
+mode. Both go once the person acknowledges the record or the mode is set
+again. A session whose prompt was sent the block is told once that the mode has
+ended, and while the away record cannot be read each prompt says so. Plain
+stdout is then one object carrying that line as systemMessage
 beside the additional context (and sessionTitle when owed), and the --json
 envelope carries it as system_message.
 
@@ -2144,6 +2204,16 @@ outside the dedup ledger.`,
 			// The root-commit lookup it needs is made here, once, and shared
 			// with the away block, the status and the recall (promptRoot).
 			drained := promptRootLookup(cwd)
+			// Deferred first, so it runs last, once the transcript step
+			// below is over: a host that ends the hook before then discards
+			// what it wrote, so nothing is recorded as having reached the
+			// session until then.
+			var reached func()
+			defer func() {
+				if reached != nil {
+					reached()
+				}
+			}()
 			transcripts := startPromptTranscripts(cwd, drained, start)
 			defer transcripts(cmd.ErrOrStderr())
 			// The badge's reset (itd-2609212130146198): a human message after
@@ -2151,9 +2221,10 @@ outside the dedup ledger.`,
 			// the drain's reason: a rules.json that will not load must not
 			// also leave the badge parked.
 			resetModeOnAnswer(cmd.ErrOrStderr(), cwd)
-			// The away record (spc-2610180914469489 step 2): its block rides
-			// every prompt, outside the loader's dedup ledger, and its line
-			// is shown to the person. Read before the rules, for the drain's
+			// The away record (spc-2610180914469489 step 2): its block goes to
+			// the session once and is then named in one line
+			// (iss-2612230853209315), and its line is shown to the person on
+			// every prompt. Read before the rules, for the drain's
 			// reason, from the drain's root-commit lookup, and inside the
 			// hook's one deadline: the status read below takes what it leaves.
 			root := rulesRoot(cwd, cmd.ErrOrStderr())
@@ -2161,26 +2232,31 @@ outside the dedup ledger.`,
 			// deadline: under auto the away block's route grants the
 			// agent's own landing (iss-2612080902589719), and the
 			// facilitator line (iss-2611211700231699), while it is auto,
-			// rides beside the away block on every prompt.
+			// rides every prompt, beside the away block or its line.
 			facCtx, facCancel := context.WithDeadline(context.Background(), deadline)
 			fac := promptFacilitator(facCtx, cmd.ErrOrStderr(), root)
 			facCancel()
 			away := readPromptAway(cmd.ErrOrStderr(), drained, root, fac.Mode == landing.ModeAuto)
-			away.Block = joinBlocks(away.Block, promptFacilitatorLine(fac))
+			beside := promptFacilitatorLine(fac)
 			// The conversation window (iss-2611260602137306): a prompt the
 			// person typed while away has this session read them as present
 			// for a while, and the agent is told so.
 			if away.Holds {
 				convCtx, convCancel := context.WithDeadline(context.Background(), deadline)
-				away.Block = joinBlocks(away.Block, promptConversation(convCtx, cmd.ErrOrStderr(), cwd, in.SessionID, in.Prompt, in.Source, away.Record))
+				beside = joinBlocks(beside, promptConversation(convCtx, cmd.ErrOrStderr(), cwd, in.SessionID, in.Prompt, in.Source, away.Record))
 				convCancel()
 			}
 			// The checklist's behind note a present session's last stop left
 			// (spc-2610230805429429 step 4), carried once, beside the away
 			// block and outside the dedup ledger.
 			noteCtx, noteCancel := context.WithDeadline(context.Background(), deadline)
-			away.Block = joinBlocks(checklistPromptNote(noteCtx, cmd.ErrOrStderr(), cwd, in.SessionID), away.Block)
+			note := checklistPromptNote(noteCtx, cmd.ErrOrStderr(), cwd, in.SessionID)
 			noteCancel()
+			// What the away mode and its neighbours add to this prompt, with
+			// block, whole or in one line, as the away record's part.
+			withAway := func(block string) string { return joinBlocks(note, joinBlocks(block, beside)) }
+			whole := away.Block
+			away.Block = withAway(whole)
 			rs, err := rulesForHook(root, cmd.ErrOrStderr())
 			if err != nil {
 				// rules load errors already carry their own "rules:" prefix, so
@@ -2238,13 +2314,45 @@ outside the dedup ledger.`,
 			// the host's cap on the hook's whole output.
 			status := routerStatus(cmd, root, session, promptRoot(drained, root), deadline)
 			defer status.MarkShown()
-			reserved := len(status.Text) + len(away.Block)
+			// The away block goes whole once, and is then named in one line
+			// until it changes, a reset takes the session's state or the
+			// backstop comes round (iss-2612230853209315). With no session
+			// id there is nothing to remember it by, so it goes whole.
+			backstop := rules.LoadBackstop(root)
+			state := rules.LoadState(session)
+			awaySent, named := "", false
+			if away.Holds && in.SessionID != "" {
+				// The whole text is signed, so anything the block gains or
+				// loses, a new line of its own included, is meant to send
+				// it whole again at the next prompt.
+				awaySent = rules.BlockSignature(away.Record.Start.UTC().Format(time.RFC3339Nano), whole)
+				if named = state.AwayStands(awaySent, backstop); named {
+					away.Block = withAway(asBlock(away.Record.StandingLine()))
+				}
+			}
+			// A session sent the block is told once that the mode has ended,
+			// and this save drops the mark. A record not read says nothing of
+			// an end: the mark stays, as one that signs no block, so the block
+			// goes whole once the record reads and the end is told later.
+			if !away.Holds && state.AwaySent != "" {
+				switch {
+				case !away.Read:
+					awaySent = awayUnread
+				case whole == "":
+					away.Block = withAway(modeEndedBlock())
+				}
+			}
 			// The rules, then the memory recall within what they left of the one
 			// per-turn budget (spc-2610111627213138), in the same bracket. The
 			// recall shares the session's state file through its own ledger.
-			res, mem := injectWithRecall(rs, in.Prompt, rules.LoadState(session), rules.LoadBackstop(root), bracket, reserved, func(ledger map[string]string, budget int) recall.Result {
-				return recallMemory(cmd.ErrOrStderr(), rs, root, in.Prompt, ledger, budget, promptRoot(drained, root), bracket)
-			})
+			inject := func() (rules.InjectResult, recall.Result, int) {
+				reserved := len(status.Text) + len(away.Block)
+				res, mem := injectWithRecall(rs, in.Prompt, state, backstop, bracket, reserved, func(ledger map[string]string, budget int) recall.Result {
+					return recallMemory(cmd.ErrOrStderr(), rs, root, in.Prompt, ledger, budget, promptRoot(drained, root), bracket)
+				})
+				return res, mem, reserved
+			}
+			res, mem, reserved := inject()
 			// An unknown fill is said once a session, on stderr; the state
 			// saved below records that it was. Under the kill switch nothing
 			// comes back, so there is nothing to say about its form.
@@ -2254,8 +2362,26 @@ outside the dedup ledger.`,
 				}
 			}
 			res.State.Recalled = mem.Ledger
+			// A block going whole has not reached the session yet, so the
+			// state is saved with no mark and the new one follows the
+			// output (rules.MarkAwaySent). The earlier mark is not kept:
+			// on the backstop's prompt it has the same signature, and
+			// would have the next prompt send the line.
+			res.State.AwaySent = awaySent
+			owed := away.Holds && awaySent != "" && !named
+			if owed {
+				res.State.AwaySent = ""
+			}
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))
+				// A state that cannot be written would hold the block as
+				// sent and the backstop's count still, so it goes whole, and
+				// the rules take what that leaves.
+				owed = false
+				if named {
+					away.Block = withAway(whole)
+					res, mem, reserved = inject()
+				}
 			}
 			// The names carry their layer ("PII (repo override)"), the same
 			// label the injected heading bears, so the out-of-band log says
@@ -2300,6 +2426,18 @@ outside the dedup ledger.`,
 			// (hook_session_name.go).
 			title, notice := promptSessionName(cmd, in, root)
 			text, message := withNotice(text, away.Message, notice)
+			if owed {
+				out := &watchedWriter{w: cmd.OutOrStdout()}
+				cmd.SetOut(out)
+				reached = func() {
+					if !out.wrote() {
+						return
+					}
+					if err := rules.MarkAwaySent(session, awaySent); err != nil {
+						diagnosticLine(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)", fsutil.RedactHome(err.Error()))
+					}
+				}
+			}
 			if *asJSON {
 				injected := res.Injected
 				if injected == nil {
@@ -3221,9 +3359,12 @@ a note or page in full or as one line — or as not fitting the per-turn
 budget, or as too long for any turn even as one line. The budget sits just under
 what the host keeps of one hook's output, so a domain that does not fit is sent
 short and never cut, and the away block the hook reads first takes its share
-of it here too. The status block it also reads first is not counted, since
-reading it would write this checkout's status state. Notes and pages share one ranked order, a BM25F relevance
-score that decides which of them fit the budget: each shows its rank and
+of it here too, whole, as a session's first prompt gets it; on the later
+prompts the hook sends one line in its place, which leaves the rules more.
+The status block it also reads first is not counted, since reading it would
+write this checkout's status state. Notes and pages share one ranked order, a
+BM25F relevance score that decides which of them fit the budget: each shows
+its rank and
 score and, under it, every matched term with the fields it was found in
 (recall words, title, body) and what it added to the score. It reads
 against an empty ledger and writes nothing. On a drive's stage it reads the
@@ -4181,9 +4322,9 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// A step on a provider is refused before anything is written when
-			// the provider would refuse it (ruling DR5 of 2026-09-29).
-			if err := auditRoute.admit("abcd intent audit", route); err != nil {
+			// No provider is sent the audit of one intent, so a route to one
+			// is refused before anything is written.
+			if err := refuseAuditOnProvider("abcd intent audit", route); err != nil {
 				return err
 			}
 			res, err := intent.ReEmitAuditWith(repoRoot, args[0],
@@ -4191,9 +4332,6 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return peerHeldRefusal(repoRoot, "abcd intent audit: ", args[0], refusal.IntentHeldByPeer,
 					exitWith(2, intentRefusalCode(err), "abcd intent audit: "+fsutil.RedactHome(err.Error())))
-			}
-			if res.RequestWritten && route.OnProvider() {
-				return dispatchAudit(cmd, auditRoute, route, repoRoot, res, *asJSON)
 			}
 			// Only a receipt still owed has a request for the host to act on; a
 			// terminal one is reported as it stands, with no request block.
@@ -4244,9 +4382,11 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := hostPayloadOnProvider("abcd intent audit ingest", route,
-				"run `abcd intent audit <itd-N>`, which sends the review there and ingests the answer"); err != nil {
-				return err
+			// A verdict is never recorded under a provider's name: no provider is
+			// sent this audit, so the host's own says so with --route.
+			if why := auditProviderReason(route); why != "" {
+				return &exitError{Code: 2, Msg: "abcd intent audit ingest: " + why + ", so a verdict is refused on that route: pass " +
+					auditHostRoute + " to ingest the host auditor's verdict"}
 			}
 			// Read once: the ingest validates these bytes and the receipt's
 			// model_reported is read from them, so the two describe one read.
@@ -4255,7 +4395,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
 			}
 			if ingestDryRun {
-				plan, err := intent.PlanVerdictIngest(repoRoot, payload)
+				plan, err := intent.PlanVerdictIngest(cmd.Context(), repoRoot, payload)
 				if err != nil {
 					return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
 				}
@@ -4267,7 +4407,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 					}
 				})
 			}
-			res, err := intent.IngestVerdictBytes(repoRoot, payload)
+			res, err := intent.IngestVerdictBytes(cmd.Context(), repoRoot, payload)
 			if err != nil {
 				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
 			}
@@ -4315,7 +4455,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 		"walk the intent store and the issue ledger for promote joins that do not read the same from both ends (related_issues ↔ related_intents); warns on stderr, exits 0")
 	auditCmd.Flags().BoolVar(&strict, "strict", false, "with --issue-drift: exit 1 when any finding is reported (the CI mode)")
 	auditCmd.Flags().BoolVar(&owed, "owed", false,
-		"drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, except that a head routed to a provider is sent there and its verdict ingested")
+		"drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, and refuses an auditor routed to a provider")
 	auditCmd.Flags().IntVar(&maxOwed, "max", 0, "with --owed: list at most n owed reviews (0: no cap); the summary names how many remain")
 	return auditCmd
 }
@@ -8094,7 +8234,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// arguments is withheld here, for stderr and the --json object alike
 		// (usage_errors.go). The note is added after it: it names a verb only
 		// when the plugin surface on disk documents that verb.
-		msg = withholdArguments(root, args, msg)
+		var own []string
+		if ee := (*exitError)(nil); errors.As(err, &ee) {
+			own = ee.own
+		}
+		msg = withholdAroundOwn(root, args, msg, own)
 		if note != "" {
 			msg += "\nabcd: " + note
 		}

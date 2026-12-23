@@ -209,7 +209,7 @@ func TestNextWritesTheReasonAsTheLaneFirstCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range ready.Checks {
-		if c.Name == intent.CheckGrounds && !strings.Contains(c.Detail, "most recent pursued: we expect the person's conjecture") {
+		if c.Name == intent.CheckGrounds && !strings.Contains(c.Detail, "most recent pursued: \"we expect the person's conjecture") {
 			t.Fatalf("the gate still reports the person's entry: %q", c.Detail)
 		}
 	}

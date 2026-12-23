@@ -16,7 +16,9 @@
   «grey»├─ Reviews   «plain»no reviews «grey»(no reviewer can run here)
   «grey»├─ Time      «plain»~2 h «grey»(at most)
   «grey»├─ Cost      «plain»~$0.15 «grey»(estimated)
-  «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)
+  «grey»├─ Check     «plain»make test
+  «grey»│            (first on the frozen commit, up to 30 min, then
+  «grey»│            on each try's code; as you, not in a sandbox)
   «grey»├─ Records   «plain»load «grey»(every 15 s)
   «grey»└─ Account   «plain»the-account
 

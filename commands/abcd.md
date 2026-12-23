@@ -484,8 +484,12 @@ order, no toolchain needed:
 
 1. Restart a session with network access. `hooks/bootstrap.sh` re-provisions the
    plugin-root binary at the start of every session that can reach the release
-   origin; an empty `.bootstrap.attempt` marker with no binary beside it means a
-   previous provisioning began and did not finish, so a networked restart lands it.
+   origin and finish within 200 seconds; an empty `.bootstrap.attempt` marker with
+   no binary beside it means a previous provisioning began and did not finish. On
+   a slower connection the next command tries with 540 seconds; a
+   `.bootstrap.slow` marker means that ran out too, so no command tries again
+   before the next session start. The terminal installer of step 3 has no time
+   limit.
 2. Reinstall the plugin from its marketplace when its remote is stale (for example
    one predating an organisation rename). Re-adding the marketplace re-points it at
    the live release origin; the install guide gives the exact steps.

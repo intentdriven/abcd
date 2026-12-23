@@ -16,7 +16,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> When abcd drives a drain or a build from a person's own session, the person can tell afterwards how isolated the run was. abcd never changes the person's host settings, so it cannot fence a session the person drives. Instead the run says at its start, and again in its morning summary, whether the host's own protections were on, and what that means for what the run could reach, so nothing is left to guesswork.
+> When abcd drives a drain or a build from a person's own session, the person can tell afterwards how isolated the run was. abcd never changes the person's host settings, so it cannot fence a session the person drives. Instead the run says at its start, and again in its morning summary, whether the host's own protections were on, and what that means for what the run could reach, so nothing is left to guesswork. A sub-agent that the person's session starts can be covered by the host's own shell sandbox, where the person has turned it on, with its way out per command closed; abcd's own fence covers the agents abcd's runner launches (dcn-2612170903281180; iss-2612171000353412 owes the report of that sandbox being off).
 
 ## Why This Matters
 

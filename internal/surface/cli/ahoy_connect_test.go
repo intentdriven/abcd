@@ -150,9 +150,10 @@ func TestAhoyConnectVerifiesThenWrites(t *testing.T) {
 }
 
 // TestAhoyConnectKeylessOffersBothFiles: a provider that takes no key spends
-// no key, so it may take the uses a keyed provider cannot (intent audits), and
+// no key, so it may take the uses a keyed provider cannot (release notes), and
 // its end screen offers them; the uses are written to the machine's file
-// alone, and the repository's file is never offered.
+// alone, and the repository's file is never offered. Intent audits are offered
+// to no provider (dcn-2612231620102695).
 func TestAhoyConnectKeylessOffersBothFiles(t *testing.T) {
 	hermeticEnv(t)
 	t.Chdir(t.TempDir())
@@ -165,8 +166,8 @@ func TestAhoyConnectKeylessOffersBothFiles(t *testing.T) {
 		t.Fatalf("ahoy connect made %d call(s):\n%s", calls.Load(), out)
 	}
 	// A keyless provider is offered the uses a keyed one cannot take: its
-	// end screen's example names intent audits.
-	if !strings.Contains(string(out), "--use readings,audits") {
+	// end screen's example names release notes.
+	if !strings.Contains(string(out), "--use readings,notes") {
 		t.Errorf("a keyless provider's end screen does not offer its uses:\n%s", out)
 	}
 	if strings.Contains(string(out), `in .abcd/config.json`) {

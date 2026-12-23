@@ -91,6 +91,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"launch_deep.go renderParity: p.Removed":                                                            "a count",
 	"launch_deep.go renderParity: p.Unchanged":                                                          "a count",
 	"launch_reland.go relandList: p.Number":                                                             "a pull request number",
+	"launch_summary.go renderLaunchList: launchUnchecked":                                               "a constant line of abcd's own words",
 	"launch_summary.go renderLaunchList: rep.Scan.HardFails":                                            "a count",
 	"launch_summary.go renderLaunchList: rep.WouldPublish":                                              "a yes or no",
 	"match.go resolveMatch: noteLine(n)":                                                                "a note on this machine's own configuration roots, printed only through noteLine",

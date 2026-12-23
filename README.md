@@ -170,7 +170,15 @@ $ abcd
 
 ### Recording your first issue
 
-Issues are everything you wish to revisit: An idea, a user-facing intent, a bug, a thought. `/abcd:capture "..." --remedy "..."` files an observation, with the fix you would propose, to the issue ledger so it survives the session. Revisit it with `/abcd iss-N` to report what that record is, where it lives, and its next move, such as graduating it into an intent, or close it with a note.
+Issues are everything you wish to revisit: An idea, a user-facing intent, a bug, a thought. One command in a terminal, inside your repository, files an observation, with the fix you would propose, to the issue ledger so it survives the session. It needs the [command-line install](#as-a-cli):
+
+```sh
+abcd capture "..." --remedy "..."
+```
+
+In a plugin session, `/abcd:capture "..." --remedy "..."` files one too, but an agent never writes a record in your main checkout: it files the issue in a worktree, a second working copy on a branch of its own. That needs a repository with at least one commit, and the issue reaches your checkout once that branch is merged.
+
+Revisit an issue with `/abcd iss-N` (in a terminal, `abcd iss-N`) to report what that record is, where it lives, and its next move, such as graduating it into an intent, or close it with a note.
 
 *(The [verb reference](docs/reference/cli/commands.md) lists the rest.)*
 

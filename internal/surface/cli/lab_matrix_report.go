@@ -202,13 +202,21 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 			}
 			fmt.Fprintf(w, "    reviews: %d confirmed finding(s), %d unconfirmed flag(s)\n", cell.Reviews.Confirmed, cell.Reviews.Unconfirmed)
 			for _, k := range cell.Costs {
+				least := ""
+				if k.LowerBound {
+					least = "at least "
+				}
 				switch {
+				case k.Unit == "" && k.LowerBound:
+					fmt.Fprintf(w, "    cost: none recorded, though its copies may have spent (%s)\n", s(k.Comparable))
 				case k.Unit == "":
 					fmt.Fprintf(w, "    cost: none recorded (%s)\n", s(k.Comparable))
 				case k.PerPass != nil:
-					fmt.Fprintf(w, "    cost: %.2f %s, %.2f a passing build (%s)\n", k.Total, s(k.Unit), *k.PerPass, s(k.Comparable))
+					fmt.Fprintf(w, "    cost: %s%.2f %s, %s%.2f a passing build (%s)\n", least, k.Total, s(k.Unit), least, *k.PerPass, s(k.Comparable))
+				case k.PerPassPending:
+					fmt.Fprintf(w, "    cost: %s%.2f %s, none a passing build while a copy may still pass (%s)\n", least, k.Total, s(k.Unit), s(k.Comparable))
 				default:
-					fmt.Fprintf(w, "    cost: %.2f %s, no passing build (%s)\n", k.Total, s(k.Unit), s(k.Comparable))
+					fmt.Fprintf(w, "    cost: %s%.2f %s, no passing build (%s)\n", least, k.Total, s(k.Unit), s(k.Comparable))
 				}
 			}
 			fmt.Fprintf(w, "    time: %.1fs model, %.1fs waiting on gates, each a copy\n", float64(cell.ModelTimeMS)/1000, float64(cell.GateWaitMS)/1000)

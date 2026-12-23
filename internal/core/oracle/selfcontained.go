@@ -22,7 +22,10 @@ package oracle
 // choices no ruling has made, so every file-reading agent stays refused.
 //
 // A provider whose block names no key (a local server) spends nothing of the
-// person's and is outside DR5: any agent pointed at it is dispatched.
+// person's and is outside DR5: any agent pointed at it is dispatched. DR5
+// weighs cost alone. Whether a step's request carries what it judges is the
+// verb's to check: the audit of one intent carries no delivery, so its verbs
+// send it to no provider, keyed or not (dcn-2612231620102695).
 
 import (
 	"fmt"

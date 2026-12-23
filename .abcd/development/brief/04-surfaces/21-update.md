@@ -238,9 +238,10 @@ release as `previous_tag` in the `binary-meta` it writes at the swap (the ruling
 CJ1). A first install, a copy out of the cache at the same release and the
 per-session fast path replace no release and print no such line. The session
 start check never prints that line, with one exception: the bootstrap salvage
-that the `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`
-and `PreCompact` hooks run discards its output (the five events
-`05-internals/03-configuration.md` counts), so a swap made there adds
+that the `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`
+hooks run discards its output (the events other than `SessionStart` that
+`05-internals/03-configuration.md` names as reaching the script), so a swap made
+there adds
 `transition_unseen=yes` to the `binary-meta` it writes, and the next session
 start shows the line once. Once is a claim per release: the session check
 creates `cache/update-shown-<new>` in the plugin data directory, or
@@ -272,7 +273,7 @@ the ahoy chapter's.
 
 ## The receipt
 
-Three terminal outcomes ship, and the receipt's `action` field names which one
+Four terminal outcomes ship, and the receipt's `action` field names which one
 happened:
 
 | `action` | What it means |
@@ -280,6 +281,7 @@ happened:
 | `swapped` | the file was replaced, and the render reads `Updated to <tag>`, with `from <old> · verified` in grey on the line below |
 | `already-current` | the target's digest already equals the release's and its build provenance verifies as that release's, so the binary is left untouched, and the render reads `Up to date: <tag>` over `verified` |
 | `refused` | a dispatch, ownership, newest-release or provenance refusal, naming its shape and its remedy |
+| `held` | the release is out but a plugin catalogue abcd publishes to does not name it yet, so nothing was installed; the run exits 0, and the receipt's `hold` says what it waits for |
 
 On a run that reached the release origin, the receipt carries beside `action` the
 origin, the tag, the asset and its digest, the target path (redacted to `~`), and
@@ -353,7 +355,9 @@ drawn the hold alone. The version flag adds a `copies:` line
 with one line for each copy beneath it, and `next: abcd update, then start a
 new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under the check; its JSON form carries the
-inventory as `copies`.
+inventory as `copies`. While the release is on record as held, the `next:`
+line says what the copies behind wait for instead, and `copies.held` carries
+the hold.
 
 An old version number is only derivable when a release manifest dated the file it
 replaced. A file swapped under either local proof has no published release naming

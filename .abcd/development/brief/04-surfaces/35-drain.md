@@ -415,7 +415,11 @@ set is read again as each run starts, as the class map is; the full plan says
 so (iss-2611110527425474). The start refuses, before anything is reserved, a
 review set with a reviewer no route on the machine can launch, naming the role,
 the model and the configuration to set (`runner.Config.CanLaunch`, the admission the
-dispatch makes, asked of the configuration the drive's lanes launch on).
+dispatch makes, asked of the configuration the drive's lanes launch on). It
+refuses too where the make file at the root of the default branch cannot hold the
+`preflight` target every lane lands through, and where it goes on without having
+seen the word, the full plan says why the target could not be checked
+(iss-2612231233281485).
 Each iteration is one move under the drain's lock for that move alone; a
 lane is driven in-process through `loop.Drive` and `DriveReview`, every role on the
 launch on that login; a landing that waits for its receipt has its preflight run behind the
@@ -1249,7 +1253,11 @@ own `.gitignore` files ignore it (no other ignore source is read) or it is in th
 tier, and an untracked `.gitignore` or `.gitattributes` is a difference, ignored or not,
 unless a directory above it is one the head's `.gitignore` files ignore as a whole, as a
 tool's cache directory such as `.pytest_cache/` often is. A hold after a preflight that exited 0 stands for that head: the drive does not
-run the preflight on it again. Only a head the drive saw
+run the preflight on it again. A drive reads once, as it begins, what its preflights run: a
+fixed list of programs they start by name, the names in the folders on their `PATH` and, where
+there is a `go.mod`, the Go root its `go` selects. A difference refuses a preflight; where the check before the next step finds one still, the drive
+ends there and names it, since every later preflight would be refused too, and the lane keeps its
+commits and reviews at its landing. Only a head the drive saw
 pass there lands a lane, and the receipt that preflight minted is taken into the main
 checkout's local tier, where the pre-push hook finds it. A lane at its landing that changes the Makefile, `scripts/`, the active
 hooks, the forge's workflow folder (`.github/`) or abcd's configuration, receipts or

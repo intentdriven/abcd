@@ -147,6 +147,15 @@ var laneHandBackKinds = []struct {
 	{HandBackSecondPackage, "the fix reaches a second package the remedy did not name; the issue is flagged with the home you name", true},
 }
 
+// intentHandBackKinds are the kinds an intent's lane is offered, each a kind of
+// laneHandBackKinds said for a spec step, in the order the brief lists them.
+// The other two are about an issue's remedy: a change a user sees, or a second
+// package, is what an intent's step may ask for, and no reason to hand it back.
+var intentHandBackKinds = []struct{ kind, means string }{
+	{HandBackDesignFinding, "the record contradicts itself, the code, a decision in force or a rule the conventions state; `home` names the record that has to change"},
+	{HandBackTrustRule, "the step as written breaks a rule about trust or safety that the conventions or a decision state"},
+}
+
 // homeKinds are the kinds that name a home.
 func homeKinds() []string {
 	var out []string
@@ -158,8 +167,21 @@ func homeKinds() []string {
 	return out
 }
 
+// intentHomeKinds are the kinds an intent's lane is offered that name a home.
+func intentHomeKinds() []string {
+	home := homeKinds()
+	var out []string
+	for _, k := range intentHandBackKinds {
+		if q := "`" + k.kind + "`"; slices.Contains(home, q) {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
 // handBackGaps names what a lane's hand-back is missing: a kind the loop
-// routes, a reason, a home where the kind needs one, each within its cap. The
+// routes, a reason, a home where the kind needs one, each within its cap, and a
+// home the kind does not need within the same cap. The
 // values are the implementer's, so a refused one is described, never quoted.
 func handBackGaps(hb LaneHandBack, resolves int) []string {
 	var gaps []string
@@ -179,8 +201,11 @@ func handBackGaps(hb LaneHandBack, resolves int) []string {
 	if strings.TrimSpace(hb.Reason) == "" || len(hb.Reason) > maxResolutionText {
 		gaps = append(gaps, fmt.Sprintf("handback.reason, present and within %d bytes", maxResolutionText))
 	}
-	if i >= 0 && laneHandBackKinds[i].home && (strings.TrimSpace(hb.Home) == "" || len(hb.Home) > maxResolutionText) {
+	switch {
+	case i >= 0 && laneHandBackKinds[i].home && (strings.TrimSpace(hb.Home) == "" || len(hb.Home) > maxResolutionText):
 		gaps = append(gaps, fmt.Sprintf("handback.home for kind %s, present and within %d bytes", hb.Kind, maxResolutionText))
+	case len(hb.Home) > maxResolutionText:
+		gaps = append(gaps, fmt.Sprintf("handback.home, within %d bytes where it is given", maxResolutionText))
 	}
 	if resolves > 0 {
 		gaps = append(gaps, "no resolves beside a handback (a lane handed back fixes nothing)")
@@ -357,8 +382,9 @@ func resolvesIssue(lane Lane, rc LaneReceipt, issue string) bool {
 // carries no top-level `handback`; each hand-back holds as a lane's
 // (handBackGaps); and an issue it hands back whose resolution commit from an
 // earlier round is still reachable from the lane's branch is refused naming
-// that commit, so its change is off the branch before the lane goes on. A
-// sync's receipt (sync) names no resolution, so an issue it leaves out stands
+// that commit, so its change is off the branch before the lane goes on, unless
+// the receipt hands back every issue the run still holds, which ends the lane
+// and discards its branch. A sync's receipt (sync) names no resolution, so an issue it leaves out stands
 // on the resolution an earlier receipt declared. The values named are the
 // implementer's, so a refused one is described, never quoted.
 func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, sync bool) []string {
@@ -420,7 +446,13 @@ func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, syn
 			gaps = append(gaps, id+", an issue of the run, in resolves or in handbacks (every receipt names each issue the run holds once)")
 		}
 	}
+	// A lane handed back whole is discarded with its branch, so nothing has to
+	// leave the branch first.
+	whole := everyIssueHandedBack(st, rc)
 	for _, hb := range rc.HandBacks {
+		if whole {
+			break
+		}
 		i := slices.IndexFunc(lane.Resolves, func(r Resolution) bool { return r.Issue == hb.Issue })
 		if i < 0 || !gitutil.IsFullSHA(lane.Resolves[i].Commit) {
 			continue
@@ -447,6 +479,15 @@ func everyIssueHandedBack(st State, rc LaneReceipt) bool {
 		}
 	}
 	return true
+}
+
+// handsLaneBack reports whether a receipt hands the whole lane back: with
+// handback, or, in a run with members, by handing back every issue it holds.
+func handsLaneBack(st State, rc LaneReceipt) bool {
+	if rc.HandBack != nil {
+		return !st.hasMembers()
+	}
+	return everyIssueHandedBack(st, rc)
 }
 
 // handedBackIssues hands each issue rc hands back alone to the step that
@@ -665,11 +706,17 @@ func verifyLaneReceipt(c Context, lane *Lane, receiptRel, want string) error {
 	if !plainWritten(rc.Model) {
 		missing = append(missing, "a model without a control, bidi or zero-width character (it names "+termsafe.DescribeRefused(rc.Model)+")")
 	}
-	if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
-		return err
-	}
-	if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
-		return err
+	// Both keep what a landing files, and a receipt that hands the whole lane
+	// back lands nothing. Asked of one, they would refuse for good the second
+	// hand-in of a hand-back whose save failed after the discard, over the
+	// branch it discarded.
+	if !handsLaneBack(c.State, rc) {
+		if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
+			return err
+		}
+		if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
+			return err
+		}
 	}
 	dir, err := root.OpenRoot(dirRel)
 	if err != nil {

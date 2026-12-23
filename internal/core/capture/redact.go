@@ -258,17 +258,28 @@ func NewTextRedactor(ctx context.Context, repoRoot string) (*TextRedactor, error
 // augmenter's run failing degrades the scanner from that call on, so
 // Unavailable is asked after the scan as well as at construction).
 func (r *TextRedactor) Redact(text string) (string, error) {
+	out, _, err := r.RedactCounted(text)
+	return out, err
+}
+
+// RedactCounted is Redact that also says how many spans it found and
+// rewrote, for a caller that reports the count (abcd land review).
+func (r *TextRedactor) RedactCounted(text string) (string, int, error) {
 	findings := r.sc.ScanText(text, "issue")
 	if unavailable, reason := r.sc.Unavailable(); unavailable {
-		return "", fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+		return "", 0, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
 	}
 	if len(findings) == 0 {
-		return text, nil
+		return text, 0, nil
 	}
 	// Redact is the first stage; what survives it (a native span the
 	// rewrite missed, an augmented value at an occurrence the augmenter did
 	// not report) is not cleared, so this text is refused with
 	// ErrRedactionResidual, its own refusal: the scanner ran whole and is
 	// still good for the next text.
-	return redactVerified(r.sc, text, findings)
+	out, err := redactVerified(r.sc, text, findings)
+	if err != nil {
+		return "", 0, err
+	}
+	return out, len(findings), nil
 }

@@ -17,7 +17,9 @@
   «grey»├─ Work      «plain»itd-2612130913387452, itd-2612141519352628 «grey»(drawn at random)
   «grey»├─ Time      «plain»~4 h «grey»(at most, before the reviews)
   «grey»├─ Cost      «plain»~$0.90 «grey»(estimated)
-  «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)
+  «grey»├─ Check     «plain»make test
+  «grey»│            (first on the frozen commit, up to 30 min, then
+  «grey»│            on each try's code; as you, not in a sandbox)
   «grey»├─ Records   «plain»load «grey»(every 15 s)
   «grey»└─ Account   «plain»the-account
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -95,6 +96,14 @@ type Report struct {
 	// DependencyReauthor reports whether the repository is opted in to the
 	// dependency-bump re-authoring, by the flag or by its declaration.
 	DependencyReauthor bool `json:"dependency_reauthor"`
+	// WillNotRelease is the newest dated CHANGELOG version when this run brings
+	// auto-release.yml in: dated before the workflow arrived, it is never
+	// released. Empty when the workflow was already there, since a version dated
+	// after it arrived is released.
+	WillNotRelease string `json:"will_not_release,omitempty"`
+	// ChangelogUnread reports that this run brings auto-release.yml in and could
+	// not read CHANGELOG.md to name that version.
+	ChangelogUnread bool `json:"changelog_unread,omitempty"`
 }
 
 // Request is the input to a scaffold run.
@@ -200,6 +209,18 @@ func Scaffold(req Request) (Report, error) {
 			PlannedFile{Path: ReauthorConfPath, Data: rendered.ReauthorConf, Seed: true},
 			PlannedFile{Path: ReauthorYMLPath, Data: rendered.ReauthorYML},
 			PlannedFile{Path: subs.ReauthorScript(), Data: rendered.ReauthorScript})
+	}
+	for _, f := range planned {
+		if f.Path != AutoReleaseYMLPath {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(req.RepoRoot, filepath.FromSlash(f.Path))); errors.Is(err, os.ErrNotExist) {
+			dated, _, err := changelog.DatedReleases(req.RepoRoot)
+			report.ChangelogUnread = err != nil
+			if len(dated) > 0 {
+				report.WillNotRelease = dated[0].Version
+			}
+		}
 	}
 	outcomes, wrote, refused, err := WriteFiles(req.RepoRoot, planned, req.Confirm)
 	report.Files, report.Wrote, report.Refused = append(outcomes, kept...), wrote, refused

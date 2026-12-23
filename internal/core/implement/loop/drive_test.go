@@ -94,6 +94,7 @@ func TestMain(m *testing.M) {
 	if code, ok := testshard.ShardBy(loopShardWeights); ok {
 		os.Exit(code)
 	}
+	gittest.NoExitSleep()
 	// Nor does a test reach the machine's own GitHub login, which CI lacks.
 	cleanup, err := gittest.HideGHLogin()
 	if err != nil {
@@ -121,6 +122,10 @@ func TestMain(m *testing.M) {
 // then, by mode, writes the receipt its prompt names (a reviewer's return for
 // a reviewer, an implementer's receipt otherwise) or does not.
 func loopFakeHarness(mode string) int {
+	if mode == goraceFakeMode {
+		fmt.Print(os.Getenv("GORACE"))
+		return 0
+	}
 	// opencode asked for the permission rules a run would have, which is no
 	// launch of a role: it answers with its own default, and with access once
 	// the run's configuration gives some.
