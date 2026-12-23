@@ -136,8 +136,11 @@ press-release files that would be lost, then gives each directory as a count,
 such as `graveyard/low-confidence/ (25 files)`, `review/ (2 files)` or `audit/
 (2 files)`; a directory it cannot list reads `review (cannot be listed)`. The
 files under a directory are not named, so list them from the lifeboat if the
-person asks. Relay what it says and ask the person whether to lose it. Only on
-their yes, run it again with `--confirm`:
+product thinker asks.
+
+Relay what the refusal says, then ask the product thinker, under a `Product`
+chip, whether to lose it. Only on their yes, run the pack again with
+`--confirm`:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" disembark pack <source-repo> <dest> --confirm --json
