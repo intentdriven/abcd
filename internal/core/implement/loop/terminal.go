@@ -393,7 +393,8 @@ type TerminalResult struct {
 	// SetAside names each lane still set aside as the run ended, with how long it
 	// waited and why (SetAsideLane).
 	SetAside []SetAsideLane `json:"set_aside,omitempty"`
-	// Why is what stopped the run when a check did.
+	// Why is what stopped the run when a check did, and, where the run ended
+	// while it waited for free disk space, that wait and what is needed.
 	Why string `json:"why,omitempty"`
 	// Swept is the line of the sweep the drive ran on its own at its end
 	// (autosweep.go), "" when it ran none or it said nothing.
@@ -407,6 +408,8 @@ type TerminalResult struct {
 type terminal struct {
 	repoRoot string
 	o        TerminalOptions
+	// disk is the wait for free disk space (terminal_disk.go).
+	disk terminalDisk
 	// boundaryDue is a move made since the last boundary: the first move of a run
 	// has none before it, since its start has just proved what it runs.
 	boundaryDue bool
@@ -821,6 +824,9 @@ func (t *terminal) pastBound() bool {
 		return false
 	}
 	cause := fmt.Sprintf("--until named %s, and that has passed", t.o.Until.UTC().Format(time.RFC3339))
+	if wait := t.diskWaited(); wait != "" {
+		cause += "; the drive was " + wait
+	}
 	t.emit(DriveEvent{Kind: EventStopping, Cause: cause, Sentence: "stopping: " + cause})
 	return true
 }
@@ -3271,6 +3277,8 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		// here, between its steps, and the drive goes on to its next issue.
 		if at, ok := t.o.LaneStop.take(runID); ok {
 			t.stopLane(runID, at)
+			// The drive waits on the disk for this run no longer.
+			t.disk.short = DiskShort{}
 			return "", nil
 		}
 		// The ask to stop after the lane is written on the lane before each
@@ -3305,6 +3313,18 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 				case base != lane.BaseSHA:
 					t.stoppedOnChange(runID, errRunStateChanged)
 					return TerminalWall, nil
+				}
+			}
+			// A lane at implement or validate is where its agents are paid, and
+			// their work ends in a preflight: with the disk short none is started
+			// (terminal_disk.go). The stages before pay none, and the worktree
+			// stage asks for the trim of the Go cache.
+			if lane.Stage == StageImplement || lane.Stage == StageValidate {
+				if held, again, ended := t.holdForDisk(ctx, runID, 0); held {
+					if again {
+						continue
+					}
+					return ended, nil
 				}
 			}
 			// A lane armed on its pull request had its preflight before the mark.
@@ -4156,7 +4176,9 @@ func (t *terminal) sayStep(runID string, res StepResult) {
 // stepRefused answers a refused step: a landing waiting for its receipt has
 // its preflight run and is stepped again (again); another step's hold is
 // waited out; any other refusal goes back to the next move, which reads the
-// count the step logged and hands back a lane that is stuck.
+// count the step logged and hands back a lane that is stuck. Where the disk is
+// short, before the preflight or as it fails, the drive waits instead and
+// counts nothing (terminal_disk.go).
 func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (again bool, ended string, _ error) {
 	r, ok := AsRefusal(err)
 	if !ok || ctx.Err() != nil {
@@ -4201,11 +4223,23 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 	if !t.wallHeld() {
 		return false, TerminalWall, nil
 	}
+	// With the disk short no preflight runs: the gate would admit none, and
+	// its refusal would be counted against the lane. A head that already
+	// passed is not run again, so it never waits here.
+	if waited, again, ended := t.holdForDisk(ctx, runID, t.disk.above(head)); waited {
+		return again, ended, nil
+	}
 	// The preflight runs in the drive's own checkout of the lane's stored head,
 	// never in the lane's worktree (preflightcheckout.go), and a receipt is the
 	// drive's own only for a head it saw pass there.
 	out := &tailBuffer{max: MaxPreflightLog}
 	held, passed, perr := t.ownPreflight(ctx, runID, lane, out)
+	var low *PreflightDiskLow
+	if !errors.As(perr, &low) && (passed || perr != nil) {
+		// It ran and ended some other way: an exit 2 before it is no longer
+		// the last.
+		t.disk.ended(head)
+	}
 	switch {
 	case ctx.Err() != nil || t.stopped() || t.stopHolds():
 		return false, "", nil
@@ -4219,6 +4253,17 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		t.minted[lane.HeadSHA] = true
 		return true, "", nil
 	default:
+		// A preflight that ended with the disk short is waited on, whatever its
+		// exit, and never counted or fixed, until it is the second exit 2 in a
+		// row. It is judged first: it wraps the run's own error.
+		if low != nil {
+			if !t.preflightDiskLow(runID, lane, head, low) {
+				again, ended := t.waitDisk(ctx, runID, low.Short)
+				return again, ended, nil
+			}
+			perr = low.Err
+			t.sayPreflightFailed(runID, lane)
+		}
 		// A preflight that ran and failed at the landing head opens a fix round
 		// on the lane (preflightfix.go): the failure is noted with its output
 		// and the lane is stepped again, which opens it. Any other error (one
@@ -6175,6 +6220,8 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// A lane given back for its look and not yet reached is still set aside: it is named so,
 	// and its hold is kept, as it was, rather than let go as a lane this drive worked.
 	t.foldRetried()
+	// Read before the ending changes what the lanes hold.
+	disk := t.diskWaited()
 	switch why {
 	case TerminalStopped:
 		t.haltOnSignal()
@@ -6203,6 +6250,17 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	}
 	if why == TerminalWall || why == TerminalHalted {
 		res.Why = t.why
+	}
+	if disk != "" {
+		// A run no drain lists is named by no lane below, and a later drive's
+		// start takes it up.
+		if why != TerminalHalted && !driveStopped(t.disk.runID) && !t.heldToProfile && slices.Contains(t.stepped, t.disk.runID) {
+			res.Resume = t.resumeCommand()
+		}
+		if res.Why != "" {
+			disk = res.Why + "; the drive was " + disk
+		}
+		res.Why = disk
 	}
 	// The lanes passed over are a later drive's to take up, so the command that starts one
 	// is named, as it is for a lane left on its branch.

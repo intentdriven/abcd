@@ -7,6 +7,148 @@ package loop
 // machine's fault against the lane. A fault of the machine is waited on and
 // never counted against a lane, and a full disk is one.
 
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os/exec"
+	"slices"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/fsutil"
+)
+
+// The drive looks at the disk in three places. Before a lane's preflight
+// (stepRefused), and before the step of a lane at implement or validate, where
+// its agents are paid (driveLane): where the disk is short it waits once and
+// goes back to the drain's next move, so merged lanes are still finished and
+// swept. A run no drain lists is stepped by no move, so it waits where it is.
+// And as a preflight fails, before what it wrote is removed (the surface, which
+// returns PreflightDiskLow): the failure is waited on, not counted.
+
+// driveOnDisk is what a wait for the disk is on, as the drive's state names it.
+const driveOnDisk = "free disk space"
+
+// terminalDiskLook is the wait between two looks at a disk that is short, which
+// idle lengthens under the person's bound the longer nothing moves.
+const terminalDiskLook = 5 * time.Minute
+
+// terminalDisk is what a drive keeps of the disk.
+type terminalDisk struct {
+	// short is the reading the drive waits on for the run runID, zero once a
+	// look finds room.
+	short DiskShort
+	runID string
+	// heads is what became of each run's, lane's and head's preflight that
+	// ended with the disk short. It is this process's alone: a later drive
+	// reads it afresh, which costs it one preflight more.
+	heads map[string]diskHead
+}
+
+// diskHead is one head's preflights that ended with the disk short.
+type diskHead struct {
+	// told is whether the person has been told that one is not counted.
+	told bool
+	// exit2 is whether the last one was make's own failure, exit status 2.
+	exit2 bool
+}
+
+// above is what head's next preflight asks above the floor: a run's worth where
+// make ran and failed with the disk short, since the run that follows writes as
+// much again. After any other ending make never ran, and the floor the gate asks
+// is enough.
+func (d *terminalDisk) above(head string) uint64 {
+	if d.heads[head].exit2 {
+		return implement.DiskPerPreflight
+	}
+	return 0
+}
+
+// ended notes that head's preflight ended otherwise than with the disk short.
+func (d *terminalDisk) ended(head string) {
+	if h, ok := d.heads[head]; ok {
+		h.exit2 = false
+		d.heads[head] = h
+	}
+}
+
+// holdForDisk looks for the floor and above bytes more, and where the disk is
+// short waits once. held reports that it did; again that the run is stepped on
+// here, no move reaching it; ended why the run ends, "" to go on.
+func (t *terminal) holdForDisk(ctx context.Context, runID string, above uint64) (held, again bool, ended string) {
+	if t.o.Disk == nil {
+		return false, false, ""
+	}
+	short := t.o.Disk(above)
+	if short == (DiskShort{}) {
+		t.disk.short = DiskShort{}
+		return false, false, ""
+	}
+	again, ended = t.waitDisk(ctx, runID, short)
+	return true, again, ended
+}
+
+// waitDisk waits once on short for runID, with nothing counted against the lane.
+func (t *terminal) waitDisk(ctx context.Context, runID string, short DiskShort) (again bool, ended string) {
+	t.disk.short, t.disk.runID = short, runID
+	e := DriveEvent{Kind: EventWait, Run: runID, Cause: short.Need}
+	if run, ok := t.typedRun(runID); ok {
+		e.Issue = run.Key
+		if i := run.current(); i >= 0 {
+			e.Lane, e.Stage = run.Lanes[i].ID, string(run.Lanes[i].Stage)
+		}
+	}
+	t.waitEvent(e)
+	t.waitFor(driveOnDisk, time.Time{}, driveAct{Words: short.Act, Person: true})
+	if t.idle(ctx, terminalDiskLook, short.Need) {
+		return false, TerminalWaited
+	}
+	return slices.Contains(t.stepped, runID), ""
+}
+
+// diskWaited is the wait for the disk the drive is still in, as its ending says
+// it, "" for none: the run it waited for is still in progress and the drive's.
+func (t *terminal) diskWaited() string {
+	if t.disk.short == (DiskShort{}) || t.passedLane(t.disk.runID) || !t.laneInProgress(t.disk.runID) {
+		return ""
+	}
+	return "waiting on " + t.disk.short.Act
+}
+
+// preflightDiskLow answers head's preflight that ended with the disk short. It
+// reports true where the ending is handled as the failure it wraps: the second
+// exit 2 in a row on one head, whose run began with a run's worth above the
+// floor, so a failure of the head's own is not waited on without end. The first
+// ending on a head tells the person that it is not counted yet.
+func (t *terminal) preflightDiskLow(runID string, lane Lane, head string, low *PreflightDiskLow) bool {
+	status, code := low.Err.Error(), -1
+	var ee *exec.ExitError
+	if errors.As(low.Err, &ee) {
+		status, code = ee.String(), ee.ExitCode()
+	}
+	h := t.disk.heads[head]
+	if code == 2 && h.exit2 {
+		return true
+	}
+	h.exit2 = code == 2
+	if !h.told {
+		h.told = true
+		where := "in the drive's log"
+		if t.o.OutputLog != "" {
+			where += " (" + t.o.OutputLog + ")"
+		}
+		t.emit(DriveEvent{Kind: EventNote, Issue: lane.Key, Run: runID, Lane: lane.ID, Acts: true,
+			Sentence: fmt.Sprintf("%s %s: the preflight ended with %s while the disk was low, so its failure is not counted yet; its output is %s",
+				runID, lane.ID, fsutil.RedactHome(status), where)})
+	}
+	if t.disk.heads == nil {
+		t.disk.heads = map[string]diskHead{}
+	}
+	t.disk.heads[head] = h
+	return false
+}
+
 // DiskShort is what a drive's reading of the disk finds short
 // (TerminalOptions.Disk). The zero value is room.
 type DiskShort struct {

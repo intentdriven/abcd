@@ -132,7 +132,9 @@ func tailOf(b []byte, max int) []byte {
 // preflight program it started ran and failed on its own content: the one
 // error a fix round can act on. Every other error from a preflight (a tool or
 // pin that changed, a module check, a load gate that gave up, a program never
-// started) says nothing of the landing head and goes to the stuck check.
+// started) says nothing of the landing head and goes to the stuck check. A run
+// that ended with the disk short wraps either in a PreflightDiskLow, which is
+// waited on first (terminal_disk.go).
 type PreflightRunFailed struct{ Err error }
 
 func (e *PreflightRunFailed) Error() string { return e.Err.Error() }
