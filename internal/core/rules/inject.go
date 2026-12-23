@@ -134,14 +134,14 @@ type SessionState struct {
 	FillUnknownSaid bool `json:"fill_unknown_said,omitempty"`
 	// AwaySent signs the away block the session was last sent whole
 	// (BlockSignature), "" when none stands; a state written before the field
-	// reads as none. The resets remove the file and so send it again; the one
-	// at a session's start keeps AwayUnsigned (ResetAtStart).
+	// reads as none. A reset leaves AwayUnsigned in its place, and so sends
+	// the block again.
 	AwaySent string `json:"away_sent,omitempty"`
 }
 
 // AwayUnsigned is the away mark that signs no block, and yet is not no block
-// sent: the session was given one by its start, or its record was not read at a
-// prompt. The next prompt sends the block whole while the mode holds, and says
+// sent: the session was given one by its start or before a reset, or its record
+// was not read at a prompt. The next prompt sends the block whole while the mode holds, and says
 // once that it has ended when it does not.
 const AwayUnsigned = "unread"
 
@@ -615,17 +615,6 @@ func SaveState(session string, st SessionState) error {
 	return fsutil.WriteFileAtomicInRoot(dir, sessionLeaf(session), data, 0o600)
 }
 
-// ResetAtStart is ResetState as a session starts. The hook that gives the away
-// block at a start runs before the reset, so the mark it left (AwayUnsigned) is
-// kept, alone.
-func ResetAtStart(session string) error {
-	mark := LoadState(session).AwaySent
-	if err := ResetState(session); err != nil || mark != AwayUnsigned {
-		return err
-	}
-	return SaveState(session, SessionState{AwaySent: mark})
-}
-
 // LoadBackstop reads rules.force_refresh_every_n from <repoRoot>/.abcd/config.json
 // — the fixed-N full-refresh backstop (D1). Event-driven reset is the primary
 // refresh, so this only bounds how long a matched domain or note stays deduped:
@@ -653,7 +642,15 @@ func LoadBackstop(repoRoot string) int {
 // prompt re-injects every matching domain). A missing file or folder, or no
 // home, is not an error; a folder stateFolder refuses is, so the hook never
 // reports a reset it did not make.
+//
+// A session sent the away block is still to be told of the mode's end, whether
+// it is resumed or compacted in between, and the hook that gives the block at a
+// start runs before this one. So a mark is kept as AwayUnsigned, alone; one
+// that cannot be written goes with the file.
 func ResetState(session string) error {
+	if LoadState(session).AwaySent != "" && SaveState(session, SessionState{AwaySent: AwayUnsigned}) == nil {
+		return nil
+	}
 	dir, _, _, err := stateFolder(false)
 	if errors.Is(err, ErrNoStateHome) || os.IsNotExist(err) {
 		return nil

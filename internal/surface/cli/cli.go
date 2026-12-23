@@ -2494,11 +2494,7 @@ outside the dedup ledger.`,
 				// (iss-2608261550491547's reason).
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd %s\n", termsafe.Sanitize(err.Error()))
 			}
-			reset := rules.ResetState
-			if in.Event == "SessionStart" {
-				reset = rules.ResetAtStart
-			}
-			if err := reset(session); err != nil {
+			if err := rules.ResetState(session); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: reset failed (%s)\n", termsafe.Sanitize(err.Error()))
 				return nil
 			}

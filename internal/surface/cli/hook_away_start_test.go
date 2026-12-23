@@ -87,6 +87,28 @@ func TestASessionGivenTheBlockAtItsStartIsToldTheModeEnded(t *testing.T) {
 	}
 }
 
+// TestAResetAfterTheEndStillLeavesItToBeTold: the person ends the mode, and the
+// session a prompt sent the block is resumed or compacted before its next one.
+func TestAResetAfterTheEndStillLeavesItToBeTold(t *testing.T) {
+	for _, source := range []string{"resume", "compact"} {
+		t.Run(source, func(t *testing.T) {
+			root := awayCheckout(t)
+			ownHookBudgets(t, 10*time.Second)
+			setAway(t)
+			wantWholeBlock(t, "the prompt", promptText(t, "g6", root, "one"))
+			personEndsTheMode(t)
+			if source == "compact" {
+				payload, _ := json.Marshal(map[string]string{"session_id": "g6", "cwd": root, "hook_event_name": "PreCompact"})
+				if _, _, err := runSplit(t, string(payload), "hook", "prompt-router-reset"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			startUnderAway(t, "g6", root, source)
+			wantEndedOnce(t, "g6", root)
+		})
+	}
+}
+
 // TestASessionStartedInTheModeStillGetsTheBlockWhole: the start's mark signs no
 // block, so the first prompt carries it whole and the second names it.
 func TestASessionStartedInTheModeStillGetsTheBlockWhole(t *testing.T) {

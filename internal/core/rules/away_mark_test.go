@@ -3,7 +3,7 @@ package rules
 import "testing"
 
 // TestMarkAwaySent: the mark is the one field changed, over whatever ledgers
-// were saved since, and a state a reset removed is not made again.
+// were saved since, and a state a reset cleared is not marked again.
 func TestMarkAwaySent(t *testing.T) {
 	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
 	saved := SessionState{Count: 4, Ledger: map[string]string{"PII": "a"}, Recalled: map[string]string{"mem-1": "b"}, FillUnknownSaid: true}
@@ -23,48 +23,46 @@ func TestMarkAwaySent(t *testing.T) {
 	if err := MarkAwaySent("s", "sig"); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadState("s"); got.AwaySent != "" || got.Count != 0 {
-		t.Errorf("a reset state was made again: %+v", got)
+	if got := LoadState("s"); got.AwaySent != AwayUnsigned || got.Count != 0 {
+		t.Errorf("a reset state was marked again: %+v", got)
 	}
 }
 
-// TestResetAtStartKeepsTheStartsMarkAlone: the reset at a session's start keeps
-// the mark the start left, and nothing else; a mark that signs a block, and
-// every ledger, goes with it, and so does the start's mark at any other reset.
-func TestResetAtStartKeepsTheStartsMarkAlone(t *testing.T) {
+// TestResetKeepsAMarkThatSignsNoBlock: a reset clears every ledger and keeps of
+// a mark, signed or a start's, only that there was one; with none it leaves
+// none, and no file.
+func TestResetKeepsAMarkThatSignsNoBlock(t *testing.T) {
 	t.Setenv("ABCD_RULES_STATE_DIR", t.TempDir())
-	saved := SessionState{Count: 4, Ledger: map[string]string{"PII": "a"}, Recalled: map[string]string{"mem-1": "b"}, FillUnknownSaid: true, AwaySent: "sig"}
-	save := func() {
-		t.Helper()
-		if err := SaveState("s", saved); err != nil {
+	for _, c := range []struct {
+		name, mark, want string
+		given            bool
+	}{
+		{name: "no block", want: ""},
+		{name: "a block a prompt sent", mark: "sig", want: AwayUnsigned},
+		{name: "a block the start gave", given: true, want: AwayUnsigned},
+		{name: "one of each", mark: "sig", given: true, want: AwayUnsigned},
+	} {
+		saved := SessionState{Count: 4, Ledger: map[string]string{"PII": "a"}, Recalled: map[string]string{"mem-1": "b"}, FillUnknownSaid: true, AwaySent: c.mark}
+		if err := SaveState(c.name, saved); err != nil {
 			t.Fatal(err)
 		}
-	}
-	want := func(where, mark string) {
-		t.Helper()
-		if got := LoadState("s"); got.AwaySent != mark || got.Count != 0 || len(got.Ledger) != 0 || len(got.Recalled) != 0 || got.FillUnknownSaid {
-			t.Errorf("%s: the state is %+v, want the mark %q alone", where, got, mark)
+		if c.given {
+			if err := NoteAwayGiven(c.name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// The second reset is the one a compaction adds to a start's.
+		for range 2 {
+			if err := ResetState(c.name); err != nil {
+				t.Fatal(err)
+			}
+			got := LoadState(c.name)
+			if got.AwaySent != c.want || got.Count != 0 || len(got.Ledger) != 0 || len(got.Recalled) != 0 || got.FillUnknownSaid {
+				t.Errorf("%s: the state is %+v, want the mark %q alone", c.name, got, c.want)
+			}
+			if got.AwayStands("sig", 0) {
+				t.Errorf("%s: after a reset the mark stands for a signed block", c.name)
+			}
 		}
 	}
-	save()
-	if err := ResetAtStart("s"); err != nil {
-		t.Fatal(err)
-	}
-	want("a signed mark", "")
-
-	save()
-	if err := NoteAwayGiven("s"); err != nil {
-		t.Fatal(err)
-	}
-	if err := ResetAtStart("s"); err != nil {
-		t.Fatal(err)
-	}
-	want("the start's mark", AwayUnsigned)
-	if LoadState("s").AwayStands("sig", 0) {
-		t.Error("the start's mark stands for a signed block")
-	}
-	if err := ResetState("s"); err != nil {
-		t.Fatal(err)
-	}
-	want("another reset", "")
 }
