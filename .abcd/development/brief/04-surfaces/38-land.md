@@ -314,7 +314,8 @@ in this machine's configuration, in one call, and writes the answer as a return
 for the review act. It asks the first model the block lists unless another of
 them is named. It sends a fixed instruction, the commit messages since the
 merge base, the full diff and the current text of each touched file that is not
-deleted, 900,000 bytes at most, with secrets redacted first. abcd writes the
+deleted, 900,000 bytes at most, with what the secret scanner finds redacted
+first. abcd writes the
 return's first line, which names the head, and the answer must end in one
 verdict section naming that head. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never
