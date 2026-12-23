@@ -634,7 +634,7 @@ type PublishedPin struct {
 // that a reproducible render of the release's tagged tree does not produce.
 // The served bytes are never pinned then, whatever the release's own
 // checksums.txt says: the catalog's digest is the trust every install follows,
-// so it is bound to the reviewed source, not to the release page.
+// so it is bound to the tagged tree, not to the release page.
 var ErrServedArchiveNotRendered = errors.New("the served plugin archive is not the archive the tagged tree renders")
 
 // PinRenderedArchive moves the catalog's plugin entry to a release's archive,

@@ -356,9 +356,10 @@ refuses a tag whose commit is not on HEAD's first-parent line.
 
 It first renders the plugin archive from the tree the release's tag names, in
 a private clone, exactly as the release gate renders it, so fetch the tags
-before you run it. The tag's commit has to be on HEAD's first-parent line, the
-commits the checked-out branch itself held: one that arrived inside a merged
-pull request is not on it. A tag off that line is refused before anything is
+before you run it. The tag's commit has to be on HEAD's first-parent line. Where
+pull requests land as merge commits, a commit that arrived inside one is not on
+that line; where they land by rebase or fast-forward, every commit of a pull
+request is on it and passes. A tag off that line is refused before anything is
 rendered or fetched, and so is a shallow checkout that cannot tell
 (`git fetch --unshallow`). The check judges the line, not which branch is
 checked out, so run it on the default branch or the maintenance branch the
