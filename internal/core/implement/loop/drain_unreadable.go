@@ -81,7 +81,8 @@ func unreadableRefusal(repoRoot string, bad []peers.Peer) error {
 //     names.
 //   - Any other branch: settle what its reason names, or delete it once spent.
 //   - Any other worktree: settle what its reason names, and before anyone
-//     removes it, `git -C "<path>" status --ignored` to list the ignored files
+//     removes it, `git -C "<path>" status --ignored --ignore-submodules=all`
+//     to list the ignored files
 //     a removal would delete, for whoever owns them to keep or move.
 func peerRemedy(p peers.Peer) string {
 	if strings.HasPrefix(p.NotRead, peers.NotReadSplit) {
@@ -103,7 +104,7 @@ func peerRemedy(p peers.Peer) string {
 		return "`git worktree repair`, run in this repository with no argument, points every worktree's git file back at it and touches no work"
 	}
 	return "settle what its reason names; no command to remove it is offered, because removing a worktree deletes its ignored files without asking, `.abcd/.work.local/` among them (a session's NEXT.md, scratch/, logs/ and transcripts/): `git -C " +
-		commandPath(p.Path) + " status --ignored` lists them, and whoever owns that work keeps or moves them before anyone removes the worktree (a worktree another tool has locked is that tool's: ask it first)"
+		commandPath(p.Path) + " status --ignored --ignore-submodules=all` lists them, and whoever owns that work keeps or moves them before anyone removes the worktree (a worktree another tool has locked is that tool's: ask it first)"
 }
 
 // peerOwnerUID is the owner lookup peerRemedy reads, a var because a second

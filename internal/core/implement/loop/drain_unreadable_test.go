@@ -201,7 +201,7 @@ func TestASplitLedgerPeerIsToldToSettleItsLedger(t *testing.T) {
 // .abcd/.work.local/, is told to settle what its reason names and is offered
 // no command that removes it: a plain `git worktree remove` deletes ignored
 // files without asking, so the remedy says so, names .abcd/.work.local/, and
-// gives instead `git -C "<path>" status --ignored`, with the worktree named by
+// gives instead `git -C "<path>" status --ignored --ignore-submodules=all`, with the worktree named by
 // a path a shell takes, quoted; that command, run as printed through a shell,
 // lists the ignored files and leaves them where they are.
 func TestAWorktreeOutsideHomeIsNamedByAPathAShellTakes(t *testing.T) {
@@ -252,9 +252,9 @@ func TestAWorktreeOutsideHomeIsNamedByAPathAShellTakes(t *testing.T) {
 			t.Errorf("the remedy says removal deletes ignored files (%q): %q", w, r.Remedy)
 		}
 	}
-	m := regexp.MustCompile("`(git -C '[^`]+' status --ignored)`").FindStringSubmatch(r.Remedy)
+	m := regexp.MustCompile("`(git -C '[^`]+' status --ignored --ignore-submodules=all)`").FindStringSubmatch(r.Remedy)
 	if m == nil {
-		t.Fatalf("the remedy gives git -C <path> status --ignored, quoted: %q", r.Remedy)
+		t.Fatalf("the remedy gives git -C <path> status --ignored --ignore-submodules=all, quoted: %q", r.Remedy)
 	}
 	if strings.Contains(m[1], "-C 'wt-sealed'") {
 		t.Fatalf("the command names the worktree by a path, not its folder name: %q", m[1])
@@ -350,7 +350,7 @@ func TestACommandPathKnowsHomeInAnotherCase(t *testing.T) {
 // owns says that account owns it, and offers no git command; a worktree whose
 // owner cannot be read says so, and offers no command at all; a branch git
 // cannot list is settled or deleted; and a worktree that cannot be read for
-// another reason is settled, with `git -C "<path>" status --ignored` to list
+// another reason is settled, with `git -C "<path>" status --ignored --ignore-submodules=all` to list
 // the ignored files a removal would delete, and no command that removes it.
 // None advises --force, and none claims git refuses to remove uncommitted work.
 func TestEachUnreadableReasonGetsItsOwnRemedy(t *testing.T) {
@@ -394,7 +394,7 @@ func TestEachUnreadableReasonGetsItsOwnRemedy(t *testing.T) {
 			[]string{"settle what its reason names, or delete the branch once its work is spent"}, []string{"git worktree"}},
 		{"a worktree whose folders cannot be read", peers.Peer{Source: peers.SourceWorktree, Branch: "b", Path: wt,
 			NotRead: "its record folders cannot be read: permission denied"},
-			[]string{"settle what its reason names", "`git -C \"$HOME\"'/wt' status --ignored`", "deletes its ignored files", "`.abcd/.work.local/`"},
+			[]string{"settle what its reason names", "`git -C \"$HOME\"'/wt' status --ignored --ignore-submodules=all`", "deletes its ignored files", "`.abcd/.work.local/`"},
 			[]string{"repair", "git worktree remove"}},
 		{"a worktree whose owner cannot be read", peers.Peer{Source: peers.SourceWorktree, Branch: "b", Path: filepath.Join(home, "unowned"),
 			NotRead: "its record folders cannot be read: permission denied"},
