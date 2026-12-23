@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/loop.go"
 remedy: "Print each value quoted, with %q, after the masking it already gets, and leave abcd's own words around it as they are. Test each line with a value that reads as a second clause of abcd's sentence."
-resolution: "Each of the seven lines now quotes the text it repeats: the model a receipt reports, an issue's or a spec step's title, a refused schema_version (a reading's too), a skip's reason, a recorded ground, a paused runner's first line of stderr, and an ADR's title in a brief."
+resolution: "Each of the seven lines now quotes the text it repeats: the model a receipt, a runner or a provider reports, an issue's or a spec step's title, a refused schema_version (a reading's too), a skip's reason, a recorded ground, a paused runner's first line of stderr, and an ADR's title in a brief."
 impact: fix
 ---
 

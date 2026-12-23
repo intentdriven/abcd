@@ -370,6 +370,10 @@ func TestADroppedBundleRecordsTheDropOnTheMemberAlone(t *testing.T) {
 	if hb := st.Bundle[m].HandBack; hb == nil || hb.Kind != HandBackStuck || !strings.Contains(hb.Reason, bundleThree) || !strings.Contains(hb.Home, "the peer who holds it") {
 		t.Fatalf("the drop is recorded on the member it stopped at, naming who holds it: %+v", st.Bundle[m].HandBack)
 	}
+	dropped := fmt.Sprintf("%s is dropped alone as %s, the reason recorded %q; its home: ", bundleThree, HandBackStuck, st.Bundle[m].HandBack.Reason)
+	if !slices.ContainsFunc(st.Record, func(e Entry) bool { return e.Issue == bundleThree && strings.HasPrefix(e.Note, dropped) }) {
+		t.Errorf("the run's record does not say %s: %+v", dropped, st.Record)
+	}
 	if st.LeadHandBack != nil || st.Bundle[st.member(bundleTwo)].HandBack != nil {
 		t.Fatalf("the drop is recorded on that member alone: lead %+v, %s %+v", st.LeadHandBack, bundleTwo, st.Bundle[st.member(bundleTwo)].HandBack)
 	}

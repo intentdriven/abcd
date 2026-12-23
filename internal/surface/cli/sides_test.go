@@ -40,7 +40,7 @@ func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 	renderDispatchLine(&b, &dispatched{receipt: oracle.ReceiptRoute{Agent: "scribe", ConnectionUsed: "openrouter",
 		ProviderCall: &oracle.CallRecord{ModelAsked: "typesafe/jev-1.13", ModelReported: "typesafe/jev-1.13-20260915",
 			ServedProvider: "Fireworks", Cost: &oracle.Cost{Amount: 0.00042, Unit: oracle.CostCredits}}}})
-	for _, want := range []string{"model reported typesafe/jev-1.13-20260915", "served by Fireworks", "cost 0.00042 credits"} {
+	for _, want := range []string{"model asked \"typesafe/jev-1.13\"", "model reported \"typesafe/jev-1.13-20260915\"", "served by \"Fireworks\"", "cost 0.00042 credits"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("dispatch line %q lacks %q", b.String(), want)
 		}

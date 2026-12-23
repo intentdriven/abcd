@@ -121,7 +121,9 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	}
 	quoted := func(text string) string {
 		if s := read(text); s != "" {
-			return fmt.Sprintf("%q", s)
+			// Cut before it is quoted, so a note, which cuts what it keeps at
+			// maxResolutionText, never loses the closing quote.
+			return fmt.Sprintf("%q", clipBytes(s, maxResolutionText/2))
 		}
 		return ""
 	}

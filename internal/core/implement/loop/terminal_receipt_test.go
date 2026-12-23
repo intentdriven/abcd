@@ -371,17 +371,28 @@ func TestADriveHandsBackALaneHeldOnAReceiptItCannotConsume(t *testing.T) {
 func TestAStuckLaneGivenBackTwiceWaitsAtTheFloor(t *testing.T) {
 	c := &clock{t: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
 	var sleeps []time.Duration
+	var said []string
 	tm := newTerminal(t.TempDir(), TerminalOptions{
 		Options: Options{Now: c.now, Roots: &layered.Roots{Repo: t.TempDir(), Home: t.TempDir()}},
 		Sleep:   func(_ context.Context, d time.Duration) { sleeps = append(sleeps, d); c.t = c.t.Add(d) },
+		Say:     func(line string) { said = append(said, line) },
 	})
 	run := State{Key: secondIssue, Lanes: []Lane{{ID: "lane-1", Stage: StageImplement,
-		Refused: &LaneRefused{Stage: "receipt", Reason: "refused", Count: BundledStuckRefusals, Since: c.now(), Last: c.now()}}}}
+		Refused: &LaneRefused{Stage: "receipt", Reason: "a hook said go on", Count: BundledStuckRefusals, Since: c.now(), Last: c.now()}}}}
 	if back, ended := tm.stuckBack(context.Background(), "run-1", run); !back || ended != "" || len(sleeps) != 0 {
 		t.Fatalf("a stuck lane is given back at once: %v %q %v", back, ended, sleeps)
 	}
 	if back, ended := tm.stuckBack(context.Background(), "run-1", run); !back || ended != "" || len(sleeps) != 1 || sleeps[0] != TerminalWaitFloor {
 		t.Fatalf("the same lane given back again waits at the floor first: %v %q %v", back, ended, sleeps)
+	}
+	// The reason ends with the refusal, which can carry a program's output,
+	// so both lines quote it whole (iss-2612230954323343).
+	for _, opens := range []string{"run-1 is stuck, so the next move hands it back: \"its step", "run-1 is stuck and the last move did not hand it back: \"its step"} {
+		if !slices.ContainsFunc(said, func(line string) bool {
+			return strings.Contains(line, opens) && strings.Contains(line, ": a hook said go on\"")
+		}) {
+			t.Errorf("no line says %s with the reason quoted whole:\n%s", opens, strings.Join(said, "\n"))
+		}
 	}
 	moving := run
 	moving.Lanes = []Lane{{ID: "lane-1", Stage: StageImplement}}

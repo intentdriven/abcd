@@ -6,6 +6,15 @@ import (
 	"time"
 )
 
+// TestALongRefusalKeepsItsClosingQuote: a refusal past what a note keeps is cut
+// inside its quotes, so the words abcd puts after it stay outside them.
+func TestALongRefusalKeepsItsClosingQuote(t *testing.T) {
+	_, why := laneBackWords(DrainRoute{Kind: HandBackStuck, Reason: strings.Repeat("a hook spoke. ", 600)}, nil)
+	if kept := maskNoteText(why); kept != why || !strings.HasSuffix(kept, "...\"; its run keeps the lane's worktree and branch") {
+		t.Fatalf("a note keeps %d of %d bytes, ending %q", len(kept), len(why), kept[max(0, len(kept)-80):])
+	}
+}
+
 // TestALineQuotesTextAbcdDidNotWrite (iss-2612230950510254): a title, a skip's
 // or a refusal's reason and a runner's output stand quoted in the line that repeats them, so
 // where they start and end is plain however they read.
