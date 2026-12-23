@@ -1122,6 +1122,9 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	if res.Bundle != "" {
 		fmt.Fprintf(w, "  bundle:  %s (the lane's own commits, saved before its branch was deleted)\n", termsafe.Sanitize(res.Bundle))
 	}
+	if res.SavedAside != "" {
+		fmt.Fprintf(w, "  aside:   %s (what was uncommitted in the worktree, saved before it was removed)\n", termsafe.Sanitize(res.SavedAside))
+	}
 	if res.Released != "" {
 		fmt.Fprintf(w, "  released: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Released)))
 	}
