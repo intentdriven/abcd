@@ -52,16 +52,23 @@ func wantList(t *testing.T, reason, want string) {
 // 1: the other items are named by kind.
 func TestRefusalNamesTheOtherItemsByKind(t *testing.T) {
 	reason := refusal(t, renewalDue, failingPR, unpushedBr, uncarried)
-	wantList(t, reason, "Also owed: 3 that can move: pull request failing: #13 (feat/failing); to push: feat/unpushed; reservation with no pull request: iss-5.")
+	wantList(t, reason, "Also owed: 3 that can move: failing pull request #13 (feat/failing); to push feat/unpushed; reservation with no pull request iss-5.")
 }
 
 // 2: a branch with two items is named once, under the first of its kinds, and
 // the next item's own branch is not named again.
 func TestRefusalNamesABranchOnce(t *testing.T) {
 	wantList(t, refusal(t, behindPR, stackedItem("feat/x"), pushItem("feat/x")),
-		"Also owed: 1 that can move: work needed: feat/x.")
+		"Also owed: 1 that can move: work needed on feat/x.")
 	wantList(t, refusal(t, stackedItem("feat/y"), pushItem("feat/y"), pushItem("feat/z")),
-		"Also owed: 1 that can move: to push: feat/z.")
+		"Also owed: 1 that can move: to push feat/z.")
+}
+
+// 14: a branch with one item that waits and one that can move is named with
+// those that can move.
+func TestRefusalNamesABranchThatCanMoveWithThoseThatDo(t *testing.T) {
+	wantList(t, refusal(t, behindPR, stackedWait, pushItem("feat/waiting")),
+		"Also owed: 1 that can move: to push feat/waiting.")
 }
 
 // 3: what waits is named apart, each run once, a carrier's own branch with
@@ -100,7 +107,7 @@ func TestRefusalBoundsItsList(t *testing.T) {
 				names = append(names, branch)
 			}
 			got := listed(refusal(t, items...))
-			want := fmt.Sprintf("Also owed: 13 that can move: to push: %s and %d more.", strings.Join(names[1:1+c.shown], ", "), 13-c.shown)
+			want := fmt.Sprintf("Also owed: 13 that can move: to push %s and %d more.", strings.Join(names[1:1+c.shown], ", "), 13-c.shown)
 			if got != want {
 				t.Errorf("the list:\n got %q\nwant %q", got, want)
 			}
@@ -114,7 +121,7 @@ func TestRefusalBoundsItsList(t *testing.T) {
 // 5: a listed name is cleaned.
 func TestRefusalCleansANameItLists(t *testing.T) {
 	got := listed(refusal(t, behindPR, pushItem("feat/a\x1bb")))
-	if !strings.Contains(got, "to push: feat/a") || strings.ContainsRune(got, 0x1b) {
+	if !strings.Contains(got, "to push feat/a") || strings.ContainsRune(got, 0x1b) {
 		t.Errorf("the list = %q, want the branch named with its control character gone", got)
 	}
 }
@@ -182,12 +189,76 @@ func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 	}
 }
 
-// 10: a riding branch another session may have made is still to be left alone.
+// 10: a riding branch another session may have made is still to be left alone,
+// and the session that made it is not told to push it.
 func TestRefusalStillLeavesAPeersBranch(t *testing.T) {
 	item := onRide(unpushedBr, "feat/bundle")
 	item.Unclaimed = true
-	if reason := refusal(t, item); !strings.Contains(reason, "leave it untouched") {
-		t.Errorf("the reason does not say to leave a peer's branch: %q", reason)
+	for _, hold := range []bool{false, true} {
+		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), hold), owedOf(item), "")
+		for _, want := range []string{
+			"If this session made it, it lands with feat/bundle, so start and push nothing of its own.",
+			"If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it.",
+		} {
+			if !strings.Contains(reason, want) {
+				t.Errorf("hold %v: the reason lacks %q: %q", hold, want, reason)
+			}
+		}
+		for _, push := range []string{"push it if your standing instruction allows", "pushes wait", "abcd mode queue"} {
+			if strings.Contains(reason, push) {
+				t.Errorf("hold %v: a riding branch is given push words (%q): %q", hold, push, reason)
+			}
+		}
+	}
+}
+
+// 15: past the cap the person's line is the reason cut short, and the list
+// stands last, so the branches the checklist dropped are still named there.
+func TestRefusalPastTheCapKeepsTheDroppedBranch(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	items := []OwedItem{pushItem("feat/01")}
+	for i := 2; i <= 14; i++ {
+		items = append(items, pushItem(fmt.Sprintf("feat/%02d-%s", i, strings.Repeat("x", 100))))
+	}
+	owed := owedOf(items...)
+	owed.Notes = []string{"the pull requests were not read, so each branch was judged by git alone"}
+	owed.Dropped = []DroppedBranch{{Branch: "feat/superseded", Commits: 1}}
+	v := holdToCap(t, newSequence(t, awayRec(now, false), now), owed)
+	if v.Block {
+		t.Fatalf("the block past the cap is not let go: row %d", v.Row)
+	}
+	for _, want := range []string{"judged by git alone", "feat/superseded (1 commit not on any remote)", "Also owed: "} {
+		if !strings.Contains(v.SystemMessage, want) {
+			t.Errorf("the person's line lacks %q: %q", want, v.SystemMessage)
+		}
+	}
+}
+
+// 16: every line that names one item names one that can move: the person's
+// lines and a recorded stop's detail too.
+func TestEveryLineHandsOnAnItemThatCanMove(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	rec := awayRec(now, false)
+	owed := owedOf(onRide(stackedBr, "feat/bundle"), unpushedBr)
+	const item = "branch feat/unpushed has commits not pushed"
+
+	if got := presentLine(owed); !strings.Contains(got, "next: "+item) {
+		t.Errorf("the present line: %q", got)
+	}
+	if got := incompleteLine(owed); !strings.Contains(got, "work read as owed so far: "+item) {
+		t.Errorf("the line on a reading cut short: %q", got)
+	}
+	capped := holdToCap(t, newSequence(t, rec, now), owed)
+	if capped.Stop == nil || capped.Stop.Detail != item {
+		t.Errorf("the stop recorded past the cap: %+v, want the detail %q", capped.Stop, item)
+	}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
+	v := judgeAt(t, rec, owed, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?"}, st, now)
+	if v.Row != 1 || v.Block || v.Stop == nil {
+		t.Fatalf("row %d block %v stop %+v, want row 1 let go and recorded", v.Row, v.Block, v.Stop)
+	}
+	if v.Stop.Detail != item || !strings.Contains(v.SystemMessage, "Next: "+item) {
+		t.Errorf("a question past the cap: detail %q, line %q", v.Stop.Detail, v.SystemMessage)
 	}
 }
 
@@ -207,7 +278,7 @@ func TestRefusalListsAPeersBranchApart(t *testing.T) {
 	peers := pushItem("feat/peer")
 	peers.Unclaimed = true
 	wantList(t, refusal(t, behindPR, peers, pushItem("feat/z")),
-		"Also owed: 1 that can move: to push: feat/z. Only if this session made the branch, else leave it untouched: feat/peer.")
+		"Also owed: 1 that can move: to push feat/z. Only if this session made the branch, else leave it untouched: feat/peer.")
 }
 
 // 13: what the reader marks is named in a few words: the carrier's preflight,

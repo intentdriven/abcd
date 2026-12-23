@@ -218,8 +218,8 @@ func (o Owed) liveNamed() OwedItem {
 }
 
 // Next is the first item by owedKinds' order, the items of one kind in the
-// order they were given. The person's lines name it; the stop's reason hands
-// on the first by that order that can move (nextMovable).
+// order they were given, whether or not it can move. A line that names one
+// item to work on takes the first by that order that can (nextMovable).
 func (o Owed) Next() (OwedItem, bool) {
 	if len(o.Items) == 0 {
 		return OwedItem{}, false

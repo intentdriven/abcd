@@ -187,16 +187,18 @@
 // does not); past it the two-wake rule holds again, and its block says the
 // wait on the named branch is past the bound. Without a wake, the block names
 // the branch, the live work and since when. A block for owed work hands on
-// the first item that can move, the first of all when none can, and then
-// names the others by what can be done about them, at most twelve within
+// the first item that can move, the first of all when none can, and ends by
+// naming the others by what can be done about them, at most twelve within
 // maxReasonNote bytes with the rest counted; a riding item handed on is given
-// no push words. That is text alone: no verdict or fingerprint reads it. A
-// wake qualifies (qualifyingWake) when a session cron's latest fire time
-// (latestFire: its next match, by abcd's own five-field cron parser,
-// parseCron, plus the host's lateness) is no later than wakeDeadline, which is
-// never sooner than now plus MinWakeLead. The session's state lives in
-// the copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
-// session id ValidSessionID accepts. The session-start hook notes each
+// no push words. The person's lines and a recorded stop's detail name that
+// same item (nextMovable). That is text alone: no verdict or fingerprint reads
+// it. A wake qualifies (qualifyingWake)
+// when a session cron's latest fire time (latestFire: its next match, by
+// abcd's own five-field cron parser, parseCron, plus the host's lateness) is
+// no later than wakeDeadline, which is never sooner than now plus
+// MinWakeLead. The session's state lives in the copy's local tier
+// (SessionsDir, LoadSession, SaveSession), keyed by a session id
+// ValidSessionID accepts. The session-start hook notes each
 // session's start copy in the store (Store.NoteSessionCopy); ResolveCopy
 // reads it back.
 //
