@@ -119,23 +119,18 @@ func DatedReleases(root string) ([]DatedRelease, bool, error) {
 		}
 		return nil, false, err
 	}
-	return DatedReleasesIn(data), true, nil
-}
-
-// DatedReleasesIn is DatedReleases over CHANGELOG bytes the caller already
-// holds, such as the file at a commit rather than in the working tree.
-func DatedReleasesIn(data []byte) []DatedRelease {
 	var out []DatedRelease
 	EachDatedRelease(data, func(r DatedRelease) bool {
 		out = append(out, r)
 		return true
 	})
-	return out
+	return out, true, nil
 }
 
-// EachDatedRelease hands each dated heading of data to each, in file order,
-// until each answers false: for a caller on a deadline, which a file that is
-// nothing but headings must not hold past it.
+// EachDatedRelease hands each dated heading of data, CHANGELOG bytes the caller
+// already holds, to each, in file order, until each answers false: for a caller
+// on a deadline, which a file that is nothing but headings must not hold past
+// it.
 func EachDatedRelease(data []byte, each func(DatedRelease) bool) {
 	for rest := string(data); rest != ""; {
 		var line string

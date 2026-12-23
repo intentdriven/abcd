@@ -11,10 +11,15 @@ import (
 func TestEachDatedReleaseStopsWhenToldTo(t *testing.T) {
 	log := []byte("# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2026-01-03\r\n\n- A change.\n## [v1.1.0] - 2026-01-02\n## [1.0.0] - 2026-01-01")
 	all := []DatedRelease{{"1.2.0", "2026-01-03"}, {"1.1.0", "2026-01-02"}, {"1.0.0", "2026-01-01"}}
-	if got := DatedReleasesIn(log); !slices.Equal(got, all) {
-		t.Fatalf("the dated releases = %v; want %v", got, all)
-	}
 	var seen []DatedRelease
+	EachDatedRelease(log, func(r DatedRelease) bool {
+		seen = append(seen, r)
+		return true
+	})
+	if !slices.Equal(seen, all) {
+		t.Fatalf("the dated releases = %v; want %v", seen, all)
+	}
+	seen = nil
 	EachDatedRelease(log, func(r DatedRelease) bool {
 		seen = append(seen, r)
 		return len(seen) < 2
