@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/experiment_test.go"
 remedy: "build ./cmd/abcd once with the same flags and caches, untimed, before the timed go run, so go run only links"
-resolution: "the test builds ./cmd/abcd with -trimpath and the same caches before the subtests; with an empty cache the test passed in 54s"
+resolution: "A flags change fixed it (iss-2612191014369569): go run was given -trimpath on its own line, while the build the test makes took the flags of the caller, of which the macOS suite sets none. go run now takes the GOFLAGS of the caller and names no flag of its own, so it reuses that build and only links."
 impact: internal
 ---
 
