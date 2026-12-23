@@ -81,3 +81,7 @@ The cut also showed the bundle's boundaries:
 ## The person's ruling, 6 December
 
 The person ruled that a bundle becomes a distinct category in abcd, with clearly defined boundaries for what may and may not be bundled. With the technical facilitator on auto, abcd forms bundles itself. With a person as technical facilitator, that person either sets bundling to auto for the build stage, or forms bundles of issues and intents themselves, which a bundling agent may assist. The drain's grouping of small issues of one kind in one place (itd-2611201450052326) is one case of this category, not the whole of it.
+
+## Figures 2026-12-23
+
+Finished branches are still joined by hand, in all four sessions that reported on 23 December. One finished branch had then waited 1 hour 48 minutes for its full run (measured, from the start of its log), with three later branches waiting behind it. Joining takes 5 to 60 minutes of hand work a bundle (estimates: one session says 5 to 10 minutes a head, about eight heads that day; another 30 to 60 minutes a bundle).
