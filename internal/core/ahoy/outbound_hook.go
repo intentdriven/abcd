@@ -53,10 +53,12 @@ var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(o
 // the copy of the check abcd would otherwise save beside the hook
 // (outboundShimChainLine). A separator inside a quoted string can still read
 // as one. The } and ! that count as separators also let an argument read as
-// the program: echo ${a} ${b} lint outbound reads as running the check. An
-// unquoted braced expansion standing alone as the word is read, with or
-// without an operator (${name}, ${name:-abcd}); one that nests another braced
-// expansion is not.
+// the program: echo ${a} ${b} lint outbound reads as running the check. A
+// keyword such as if or then counts as a separator even inside a quoted
+// sentence or at the front of a longer word, so what follows it can read as
+// the program. An unquoted braced expansion standing alone as the word is
+// read, with or without an operator (${name}, ${name:-abcd}); one that nests
+// another braced expansion is not.
 var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[^}\n]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
 
 // outboundHookChainsCopyRe matches, in a hook's text without its comments
@@ -105,14 +107,16 @@ func hookCode(data []byte) []byte {
 	return code
 }
 
-// trailingComment is where a line's trailing comment starts, or -1: the first #
-// that follows a blank or one of ;&|(), itself not escaped, outside quotes and
-// ${...}. The whole line is left, comment and all, when it ends with a quote or
-// brace open (a lone apostrophe in a comment does that) or has $( or a backtick
-// inside double quotes, whose nested quoting is not followed. Each line is read
-// alone: the line that opens or closes a longer string is normally left whole,
-// but an inner line has no quote on it and is read as code. Here-documents, and
-// backticks and substitutions outside double quotes, are not followed either.
+// trailingComment is where a line's trailing comment starts, or -1: the first
+// # that follows a blank or one of ;&|(), itself not escaped, outside quotes
+// and ${...}. The whole line is left, comment and all, when it ends with a
+// quote or brace open (a lone apostrophe in a comment does that) or has $( or
+// a backtick inside double quotes, whose nested quoting is not followed. Each
+// line is read alone: the line that opens or closes a longer string is
+// normally left whole, but an inner line has no quote on it and is read as
+// code. Here-documents, and backticks and substitutions outside double quotes,
+// are not followed either: a # straight after a substitution's ), or a comment
+// inside backticks, can cut away a check later on that line.
 func trailingComment(line []byte) int {
 	at, braces, escaped := -1, 0, -1
 	var quote byte
