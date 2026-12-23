@@ -457,8 +457,8 @@ the `approval` path. Run inside a drive lane's worktree, or anywhere under
 one, it is refused with exit 2, since the gate never counts an approval there; run it from the main
 checkout or your own worktree. It is the person's own act: **never run it for the user.** The shell guard refuses it
 to an agent in either mode; tell the user the head is ready for their
-approval and let them run it. It takes no `--no-push`, `--no-enqueue` or
-`--record-review`.
+approval and let them run it. It takes no `--no-push`, `--no-enqueue`,
+`--record-review`, `--record-round` or recording flag.
 
 ## Brief a reviewer
 
@@ -482,8 +482,9 @@ The brief is built from the rule `--record-review` reads a return by, below, so
 the two cannot drift: a brief filled in with a passing verdict is recorded. A head
 or base that is not a commit the repository holds, an abbreviated base, a head
 resting on itself, and a branch given beside `--review-brief=<commit>` are each
-refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve` or
-`--record-review`. `--json` carries the `commit`, `rests_on` and the `brief`.
+refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve`,
+`--record-review`, `--record-round` or recording flag. `--json` carries the
+`commit`, `rests_on` and the `brief`.
 
 ## Have a provider review the branch
 
@@ -528,7 +529,7 @@ keeps each return's file name, verdict and digest, so the file name is how a
 provider's review is told from another's; a pair whose two returns name the same
 model, whichever blocks served it, is refused, as one reviewer twice; a model is
 compared by its id in lower case, with any `provider/` prefix, version suffix (`-001`, `@001`, a date,
-`-latest`, `-preview`, `-exp`, `-experimental`, `-beta`, `-rc1`, `-alpha1`), `@default` and any `:` tag but a
+`-latest`, `-preview`, `-exp`, `-experimental`, `-beta`, `-rc1`, `-alpha1`), `@default` or `@latest`, and any `:` tag but a
 size such as `:8b` dropped, and the reported model is compared too. A return without abcd's
 header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
 anything is sent: the default branch, a detached HEAD, a tree with uncommitted

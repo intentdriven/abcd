@@ -125,7 +125,7 @@ every way out of it.
 A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed; a
 repeat's start from the commit of the run it repeats, with that run's hidden
-tests.
+tests where it had any.
 
 After the `y`, where the repository's own check scores the tries, it is run once
 on that commit, before any model is asked and anything is paid. It can take up to 30 minutes. It runs as a
