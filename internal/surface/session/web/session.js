@@ -132,6 +132,8 @@ const WORDS = Object.freeze({
   suggestTooFast: "Your suggestion was not sent: suggestions came too fast. Wait a moment, then send it again.",
   suggestNotSent: "Your suggestion was not sent.",
   suggestWait: "Your last suggestion is still on its way. Send this one when it has arrived.",
+  pasteTooBig: "That is too much text to take at once. Paste it in smaller parts.",
+  editTooBig: "One edit was too large to send, so others do not see your later changes. To keep them, send the session to GitHub from this page.",
   suggestLost: "The connection dropped before your last suggestion was confirmed, so it may not have reached the team. Check Your suggestions, and send it again if it is not there.",
   noMembers: "No team member is connected to receive it.",
   mySuggestionsHeading: "Your suggestions",
@@ -306,6 +308,7 @@ const TAG_ATTRIBUTED_AWARENESS = 3;
 // A relay message is at most 256 KiB; the seed is sent in updates of at most
 // SEED_BUDGET bytes of text, and a longer file in pieces of SEED_PIECE UTF-16
 // units (three bytes each at most).
+const MAX_MESSAGE = 256 * 1024;
 const SEED_BUDGET = 160000;
 const SEED_PIECE = 50000;
 const QUOTE_CONTEXT = 32;
@@ -591,10 +594,19 @@ const notes = [];             // warnings the page keeps showing
 let suggestionInFlight = null;
 let suggestTimer = 0;
 const SUGGEST_TIMEOUT = 15000;
+// The most text the editor takes in one paste, drop or replacement: one edit
+// goes to the relay as one update, in one message of at most MAX_MESSAGE.
+const MAX_PASTE = 192 * 1024;
 let ws = null;
 let retries = 0;
 let retryTimer = 0;
-let outbox = [];              // a member's updates made while disconnected
+// A member's updates the relay has not been seen to hold, each with the
+// connection it was last sent on (null for none). A dropped connection can
+// lose what was sent on it without a word, and only a replay shows what the
+// relay has.
+let unheld = [];
+let replayed = [];            // the updates this connection's replay carried
+let replayDone = false;       // the replay on this connection has ended
 // A member's updates sent in the last few seconds: the relay drops an update
 // that comes too fast and says only "rate-limited", so they are all sent
 // again, merged, a moment later. Yjs applies an update it already has as
@@ -631,6 +643,8 @@ function openSocket() {
   const sock = new WebSocket(url);
   sock.binaryType = "arraybuffer";
   rosterSeen = false;
+  replayed = [];
+  replayDone = false;
   ws = sock;
   sock.onopen = () => { if (ws === sock) afterOpen(); };
   sock.onmessage = (ev) => { if (ws === sock) receive(ev.data); };
@@ -731,11 +745,13 @@ function receive(data) {
         if (bytes.length < 5) return;
         const num = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1);
         const update = bytes.slice(5);
+        if (!replayDone) replayed.push(update);
         if (!rosterSeen) held.push({ num, update });
         else admitUpdate(num, update);
       } else if (bytes[0] === TAG_UPDATE) {
         // An older relay's update, which names no sender: applied, credited
         // to nobody.
+        if (!replayDone) replayed.push(body.slice());
         noteUnattributed(body);
         Y.applyUpdate(doc, body, FROM_RELAY);
         settlePending();
@@ -903,7 +919,13 @@ function onJoined(msg) {
 }
 
 function onSynced() {
-  if (session.seeding) return; // the host's own fresh session: the seed follows
+  replayDone = true;
+  if (session.seeding) {
+    // The host's own session: the seed follows, or, back on a new connection
+    // while seeding, what of it the relay does not hold goes again.
+    sendUnheld();
+    return;
+  }
   session.synced = true;
   setStatus(WORDS.connected, false);
   if (session.role === "member") becomeMember();
@@ -916,12 +938,7 @@ function becomeMember() {
   session.role = "member";
   sendJSON({ type: "register", client: doc.clientID });
   trackDeletions();
-  const queued = outbox;
-  outbox = [];
-  for (const frame of queued) {
-    if (!sendBinary(TAG_UPDATE, frame)) outbox.push(frame);
-    else keepRecent(frame);
-  }
+  sendUnheld();
   if (was !== "member") openFile(currentPath);
 }
 
@@ -1057,16 +1074,87 @@ function plainError(code, text) {
 doc.on("update", (update, origin) => {
   if (origin === FROM_RELAY) return;
   if (session.role !== "member") return; // a guest's text never changes locally
-  if (!sendBinary(TAG_UPDATE, update)) outbox.push(update);
-  else keepRecent(update);
+  // A message over the relay's size closes the connection, and no smaller one
+  // says the same edit.
+  if (update.length >= MAX_MESSAGE) { warn(WORDS.editTooBig); return; }
+  const own = { update, sentOn: null };
+  unheld.push(own);
+  if (sendBinary(TAG_UPDATE, update)) {
+    own.sentOn = ws;
+    keepRecent(update);
+  }
 });
+// sendUnheld sends again this page's updates that the replay did not carry:
+// those made while disconnected, and those on their way when a connection
+// dropped. What the replay carried is dropped from the list and not sent, as
+// the relay's log is bounded.
+function sendUnheld() {
+  if (!replayDone || !session.inRoom) return;
+  const has = clocksOf(replayed);
+  replayed = [];
+  unheld = unheld.filter((own) => !carried(own.update, has));
+  sendMerged(unheld.filter((own) => own.sentOn !== ws));
+}
+// sendMerged sends updates, merged, in as few messages under the relay's size
+// as their order allows.
+function sendMerged(owns) {
+  let from = 0;
+  while (from < owns.length) {
+    let to = from + 1;
+    let size = owns[from].update.length;
+    while (to < owns.length && size + owns[to].update.length < MAX_MESSAGE) size += owns[to++].update.length;
+    const batch = owns.slice(from, to);
+    const merged = batch.length === 1 ? batch[0].update : Y.mergeUpdates(batch.map((own) => own.update));
+    if (!sendBinary(TAG_UPDATE, merged)) return;
+    for (const own of batch) own.sentOn = ws;
+    keepRecent(merged);
+    from = to;
+  }
+}
+// clocksOf is, for each Yjs client id, the clock ranges updates add and the
+// ranges they delete, each sorted and joined.
+function clocksOf(updates) {
+  const added = new Map(), deleted = new Map();
+  const note = (map, client, clock, length) => {
+    if (!map.has(client)) map.set(client, []);
+    map.get(client).push([clock, clock + length]);
+  };
+  for (const update of updates) {
+    let decoded;
+    try { decoded = Y.decodeUpdate(update); } catch { continue; }
+    // A Skip is a gap a merged update names, not content it carries.
+    for (const s of decoded.structs) if (s.constructor !== Y.Skip) note(added, s.id.client, s.id.clock, s.length);
+    for (const [client, ranges] of decoded.ds.clients) for (const r of ranges) note(deleted, client, r.clock, r.len);
+  }
+  for (const map of [added, deleted]) {
+    for (const [client, ranges] of map) {
+      ranges.sort((a, b) => a[0] - b[0]);
+      const joined = [ranges[0]];
+      for (const [from, to] of ranges.slice(1)) {
+        const last = joined[joined.length - 1];
+        if (from <= last[1]) last[1] = Math.max(last[1], to);
+        else joined.push([from, to]);
+      }
+      map.set(client, joined);
+    }
+  }
+  return { added, deleted };
+}
+// carried says whether has holds all that update adds and deletes.
+function carried(update, has) {
+  const decoded = Y.decodeUpdate(update);
+  const inside = (map, client, clock, length) => (map.get(client) || []).some(([from, to]) => clock >= from && clock + length <= to);
+  return decoded.structs.every((s) => s.constructor === Y.Skip || inside(has.added, s.id.client, s.id.clock, s.length)) &&
+    [...decoded.ds.clients].every(([client, ranges]) => ranges.every((r) => inside(has.deleted, client, r.clock, r.len)));
+}
 function keepRecent(update) {
   const now = Date.now();
   recentUpdates = recentUpdates.filter((u) => now - u.at < RESEND_WINDOW);
   recentUpdates.push({ at: now, update });
 }
-// resendRecent sends this page's recent updates again, merged into one,
-// after the relay dropped one of them for coming too fast.
+// resendRecent sends this page's recent updates again, merged, after the
+// relay dropped one of them for coming too fast. What no open connection
+// takes goes with the unheld ones on the next.
 function resendRecent() {
   clearTimeout(resendTimer);
   resendTimer = setTimeout(() => {
@@ -1074,9 +1162,7 @@ function resendRecent() {
     const recent = recentUpdates.filter((u) => now - u.at < RESEND_WINDOW * 2).map((u) => u.update);
     recentUpdates = [];
     if (recent.length === 0 || session.role !== "member") return;
-    const merged = Y.mergeUpdates(recent);
-    if (sendBinary(TAG_UPDATE, merged)) keepRecent(merged);
-    else outbox.push(merged);
+    sendMerged(recent.map((update) => ({ update, sentOn: null })));
   }, 1500);
 }
 
@@ -2893,6 +2979,17 @@ function renderSend() {
 // ---------------------------------------------------------------------------
 let view = null;
 let currentPath = "";
+// refuseBigEdit drops a paste, a drop or a replacement of more than MAX_PASTE
+// bytes, and says so. Each changed range counts a little over its text, for
+// what the update says about it.
+function refuseBigEdit(tr) {
+  if (!tr.docChanged || !(tr.isUserEvent("input") || tr.isUserEvent("move"))) return tr;
+  let bytes = 0;
+  tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => { bytes += 32 + utf8Length(inserted.toString()); });
+  if (bytes <= MAX_PASTE) return tr;
+  toast(WORDS.pasteTooBig);
+  return [];
+}
 function openFile(path) {
   if (view) { view.destroy(); view = null; }
   clear(ui.editor);
@@ -2914,6 +3011,7 @@ function openFile(path) {
     markdown(),
     EditorView.lineWrapping,
     yCollab(ytext, awareness),
+    EditorState.transactionFilter.of(refuseBigEdit),
   ];
   if (session.role !== "member") {
     // A guest reads and selects; the text changes only through a member.
