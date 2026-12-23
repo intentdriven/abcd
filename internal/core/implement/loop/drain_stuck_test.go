@@ -145,8 +145,9 @@ func TestThreeIdenticalRefusalsHandTheLaneBackAsStuck(t *testing.T) {
 // TestTheDrainsLineNamesWhatAHandedBackLaneLeftOpen: the drain's line on a
 // lane handed back with its pull request open names the request, and one whose
 // branch was pushed with no number stored names the branch; the route in the
-// drain's state carries the same words. A lane that pushed nothing says
-// nothing of either.
+// drain's state carries the same words in its wrote, with no field an
+// installed release would refuse the state over. A lane that pushed nothing
+// says nothing of either.
 func TestTheDrainsLineNamesWhatAHandedBackLaneLeftOpen(t *testing.T) {
 	for name, tc := range map[string]struct {
 		left func(l *Lane)
@@ -172,16 +173,16 @@ func TestTheDrainsLineNamesWhatAHandedBackLaneLeftOpen(t *testing.T) {
 			r := routeOf(t, mustDrain(t, repo, o, DrainOptions{}).Routed, secondIssue)
 			line := DrainSummaryLine(r)
 			if tc.want == "" {
-				if r.LeftOpen != "" || strings.Contains(line, "pull request") {
-					t.Fatalf("nothing was left open: %q\n%s", r.LeftOpen, line)
+				if strings.Contains(line, "pull request") {
+					t.Fatalf("nothing was left open: %s", line)
 				}
 				return
 			}
-			if !strings.Contains(line, "; "+r.LeftOpen) || !strings.Contains(r.LeftOpen, tc.want) {
-				t.Fatalf("the line names what the lane left open (%s): %q\n%s", tc.want, r.LeftOpen, line)
+			if !strings.Contains(line, tc.want) {
+				t.Fatalf("the line names what the lane left open (%s): %s", tc.want, line)
 			}
-			if kept := routeOf(t, formedState(t, repo).HandBacks, secondIssue); kept.LeftOpen != r.LeftOpen {
-				t.Fatalf("the drain's state keeps it: %q, want %q", kept.LeftOpen, r.LeftOpen)
+			if kept := routeOf(t, formedState(t, repo).HandBacks, secondIssue); !strings.Contains(kept.Wrote, tc.want) {
+				t.Fatalf("the drain's state keeps it in the route's wrote: %q", kept.Wrote)
 			}
 		})
 	}

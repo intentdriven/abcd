@@ -1947,10 +1947,8 @@ a `forming:` line; `lane` is the one in progress; `start` is
 the run this move started; `routed` are the hand-backs this move routed and
 `hand_backs` every one the drain has (`issue`, `from`: `lane`, `judgement`,
 `reservation` or `field`, `kind`, `route`, `draft`, `question`, `rule`, `home`, `reason`,
-`wrote`, `left_open`, the pull request a handed-back lane left on the forge, or the
-branch it pushed where its run stored no number, absent where it left none, on every route of
-a lane after its first, and on one taken in from a drive's note, whose `reason` says it, and
-`blob`); `judging` is the host judgement the drain awaits (`issue`,
+`wrote`, which on a lane's first route ends with the pull request the lane left on the forge, or
+says that the branch it pushed may have one where its run stored no number, and `blob`); `judging` is the host judgement the drain awaits (`issue`,
 `remedy_sha256`, `request`, `answer`, `requested_at`), `null` when it awaits
 none; `judged` is the answer this move took and `judgements` every one the
 drain has taken (`issue`, `remedy_sha256`, `answer`, `kind`, `reason`,

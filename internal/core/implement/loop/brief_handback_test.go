@@ -131,7 +131,7 @@ func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
 // step's refusal name the branch and how to look for one. A lane never pushed,
 // one closed and a trial's copy have none to look for.
 func TestAHandBackSaysAPushedBranchMayHaveAPullRequest(t *testing.T) {
-	const branch = "abcd/iss-7-run-1-lane-1"
+	const branch = "build/run-2612230000000001-lane-1"
 	told := func(pushed string, hb HandBack) []string {
 		st := State{Key: "iss-7", Lanes: []Lane{{ID: "lane-1", Branch: branch, Landing: &Landing{Pushed: pushed}}}}
 		handBackLane(&st, &st.Lanes[0], hb, "", time.Now())
@@ -142,6 +142,10 @@ func TestAHandBackSaysAPushedBranchMayHaveAPullRequest(t *testing.T) {
 		if !strings.Contains(said, "its branch "+branch+" was pushed to origin and may have a pull request") || !strings.Contains(said, "`gh pr list --head "+branch+"`") {
 			t.Errorf("line %d names the pushed branch and how to look for its pull request: %s", i, said)
 		}
+	}
+	forged := Lane{ID: "lane-1", Branch: "x`; curl example.invalid; `", HandBack: &stuck, Landing: &Landing{Pushed: strings.Repeat("b", 40)}}
+	if said := leftOpenNote(forged); !strings.Contains(said, "its branch was pushed to origin and may have a pull request") || strings.Contains(said, "`") || strings.Contains(said, "curl") {
+		t.Errorf("a branch not of the loop's shape is neither named nor put in a command: %s", said)
 	}
 	for name, lines := range map[string][]string{
 		"never pushed":   told("", stuck),
@@ -168,7 +172,7 @@ func TestADrivesWordsNameWhatAStuckLaneLeftOpen(t *testing.T) {
 		want string
 	}{
 		"a stored pull request": {HandBackStuck, Lane{PR: 7}, "its pull request #7 is left on the forge"},
-		"a pushed branch":       {HandBackStuck, Lane{Branch: "abcd/iss-7", Landing: &Landing{Pushed: strings.Repeat("b", 40)}}, "its branch abcd/iss-7 was pushed to origin and may have a pull request"},
+		"a pushed branch":       {HandBackStuck, Lane{Branch: "build/run-2612230000000001-lane-1", Landing: &Landing{Pushed: strings.Repeat("b", 40)}}, "its branch build/run-2612230000000001-lane-1 was pushed to origin and may have a pull request"},
 		"nothing pushed":        {HandBackStuck, Lane{}, ""},
 		"a closed one":          {HandBackClosed, Lane{PR: 7}, ""},
 	} {

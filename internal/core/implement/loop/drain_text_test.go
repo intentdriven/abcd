@@ -43,7 +43,7 @@ func writtenDrain() DrainState {
 			{Issue: "iss-2610010000000005", From: "lane", Kind: "unachievable", Route: RouteHome,
 				Home:   "the issue stays open for a person, with the lane's last findings",
 				Reason: "iss-2610010000000005 is handed back as UNACHIEVABLE: round 2 did not pass after 1 fix round, the run's cap (ruthless-reviewer FIX FIRST); the last findings: lane-1/ruthless-2.md",
-				Wrote:  "nothing: a flag in this summary", LeftOpen: "its pull request #7 is left on the forge", At: &at},
+				Wrote:  "nothing: a flag in this summary", At: &at},
 		},
 		Judging: &DrainJudging{Issue: "iss-2610010000000006", RemedySHA256: strings.Repeat("ab", 32),
 			Request: DrainJudgementRequestRel, Answer: DrainJudgementAnswerRel, RequestedAt: at},

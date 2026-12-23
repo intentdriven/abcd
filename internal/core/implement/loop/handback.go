@@ -183,7 +183,9 @@ func unmeetableSaid(kept []string) string {
 // trial's copy never opens one. One adopted from outside the loop is not the
 // loop's to have closed, so it is left to the person with no command, as
 // discardHeld leaves it. A lane pushed at its landing whose state took no
-// number may have opened one all the same, so its branch is named instead.
+// number may have opened one all the same, so its branch is named instead,
+// with the command to look by, only where the name has the shape the loop
+// gives one (LaneBranch): a hand-written state file can hold any text there.
 func leftOpenNote(lane Lane) string {
 	hb := lane.HandBack
 	if hb == nil || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
@@ -192,6 +194,9 @@ func leftOpenNote(lane Lane) string {
 	if lane.PR <= 0 {
 		if !lane.pushedAtLanding() {
 			return ""
+		}
+		if !LaneBranch(lane.Branch) {
+			return "; its branch was pushed to " + claim.Remote + " and may have a pull request the run never recorded, whose commits could still be merged"
 		}
 		return fmt.Sprintf("; its branch %s was pushed to %s and may have a pull request the run never recorded, whose commits could still be merged (look for one with `gh pr list --head %s`)",
 			lane.Branch, claim.Remote, lane.Branch)
@@ -210,14 +215,13 @@ func (l Lane) pushedAtLanding() bool {
 	return l.Branch != "" && l.Landing != nil && l.Landing.Pushed != ""
 }
 
-// leftOpen is leftOpenNote of the run's current lane as a clause of its own,
-// "" where the lane left nothing open.
+// leftOpen is leftOpenNote of the run's current lane, "" where it has none.
 func (s State) leftOpen() string {
 	i := s.current()
 	if i < 0 {
 		return ""
 	}
-	return strings.TrimPrefix(leftOpenNote(s.Lanes[i]), "; ")
+	return leftOpenNote(s.Lanes[i])
 }
 
 // handBackMove is what the caller is told once a lane is handed back.

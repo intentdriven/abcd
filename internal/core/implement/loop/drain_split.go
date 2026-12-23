@@ -60,9 +60,7 @@ func splitLane(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, r
 	if rel := releaseHandedBack(repoRoot, split, hb, now); rel != "" {
 		note += "; " + rel
 	}
-	if open := run.leftOpen(); open != "" {
-		note += "; " + open
-	}
+	note += run.leftOpen()
 	routes, err := routeAlone(repoRoot, hr, st, l, split, origin, blobs, now)
 	return routes, note, err
 }
