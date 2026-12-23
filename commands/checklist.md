@@ -136,10 +136,11 @@ up to date when it does, naming each reference the note lists with
 A branch of this session's that is superseded, which only the person may
 delete, is retired by setting the item that names it as `branch:<name>` to
 `dropped` with `set --state dropped`, which records the branch's tip in the
-item as `dropped_heads`. While that tip is still the branch's tip and no item
-in another state names the branch, the stop check does not count it as owed
-or as owned work. A commit made on the branch after the drop makes it owed
-again, and so does a dropped item with no tip recorded; setting the state to
+item as `dropped_heads`. While that tip is still the branch's tip and no
+`working` or `waiting` item names the branch, the stop check does not count it
+as owed or as owned work; a dropped item with no tip, or an older tip,
+recorded retires nothing and keeps nothing. A commit made on the branch after
+the drop makes it owed again; setting the state to
 `dropped` again records the tips afresh. Every stop, blocked or allowed and
 whether or not anything else is owed, names each retired branch that still
 holds commits not pushed once, with how many (for example `vertex4-1210 (3
@@ -156,9 +157,25 @@ time at the list's own read says so in one line on stderr, adds no block for
 the list and leaves no note. Run the bare verb to see the list then.
 
 A write starts from what the reader returns: when checklist.json fails its
-checks it builds on the last good copy, and when both fail it starts a new
-list; either way it says so (on stderr, or as `notice` with `--json`). Relay
-that line too.
+checks it builds on the last good copy, first setting the checklist.json it
+replaces aside, unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same
+file under a new name, never over a name already there), and says both (on
+stderr, or as `notice` with `--json`); relay that line too. When the reader
+passed checklist.json over because it carries a secret, the file set aside
+still holds it, and the notice says reading and removing it are the person's
+to do. When checklist.json cannot be set aside, the write is refused and
+nothing is written; the refusal says what this account needs. A refusal for
+the file's mode, owner or a second name names which, with its own remedy
+(chmod 600, the owning account's chown, or a fresh copy renamed over it), and
+never says to delete the list. A new list starts only where no checklist file
+exists. When a checklist file exists and neither it nor the last good copy can
+be read, `add` and `set` refuse at exit 2 (`checklist/unreadable`), change
+nothing, and carry the reader's reason. A field a newer abcd wrote is one cause;
+a secret scanner that cannot run, a matched secret, a hard link and a git that
+did not answer are others. Relay the reason, which `abcd checklist --json` also
+shows, and help fix what it names; suggest updating abcd if a newer one wrote
+the files. Moving the two files aside comes last, and only as the person's
+deliberate choice to start a new list.
 
 `updated_by` records the host's session id where the host exports one, and
 otherwise the name the away record would give the writer. No verb makes a
