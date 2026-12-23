@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +43,9 @@ const (
 	// fakeAgentRulesEnv is the same for the rules the person's configuration
 	// gives the agent itself, which opencode reads after OPENCODE_CONFIG's.
 	fakeAgentRulesEnv = "ABCD_RUNNER_FAKE_AGENT_RULES"
+	// fakeSpoke is the file a mode that waits to be killed leaves in the log
+	// directory once it has written everything its test reads.
+	fakeSpoke = "spoke"
 )
 
 func TestMain(m *testing.M) {
@@ -186,6 +190,7 @@ func fakeHarness(mode string) int {
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_1","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50}},"session_id":"fake-session-1"}`)
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_2","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":1100,"cache_creation_input_tokens":0}},"session_id":"fake-session-1"}`)
 		}
+		_ = os.WriteFile(filepath.Join(logDir, fakeSpoke), nil, 0o600)
 		time.Sleep(60 * time.Second)
 		return 0
 	case "hang":
@@ -194,7 +199,12 @@ func fakeHarness(mode string) int {
 		if err := child.Start(); err != nil {
 			return 3
 		}
-		_ = os.WriteFile(filepath.Join(logDir, "child.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+		// Renamed into place: a test takes the file's presence to mean the
+		// pid is whole.
+		pid := filepath.Join(logDir, "child.pid")
+		if os.WriteFile(pid+".new", []byte(strconv.Itoa(child.Process.Pid)), 0o600) == nil {
+			_ = os.Rename(pid+".new", pid)
+		}
 		time.Sleep(60 * time.Second)
 		return 0
 	case "flood":
@@ -356,6 +366,7 @@ func fakeHarness(mode string) int {
 		// as an interactive session waits, until it is killed.
 		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1791000000,"rateLimitType":"five_hour"},"session_id":"fake-session-1"}`)
+		_ = os.WriteFile(filepath.Join(logDir, fakeSpoke), nil, 0o600)
 		time.Sleep(time.Minute)
 		return 0
 	case "hugemodel", "ctrlmodel", "suffixmodel":
@@ -814,6 +825,45 @@ func (f fakeEnv) request(role string) Request {
 		SessionID: "run-2609300400000000-lane-1-" + role,
 		Timeout:   20 * time.Second,
 	}
+}
+
+// longestKillBound is the longest limit launchUntilSpoken gives a launch: under
+// the minute a fake sleeps, so it is still the limit that ends it.
+const longestKillBound = 32 * time.Second
+
+// launchUntilSpoken is for a test that has a process killed at its limit and
+// reads what that process first wrote under dir. The process is the test binary
+// starting again, which on a loaded machine can outlast a short limit, and a
+// kill that came before it had written marker proves nothing. So launch, which
+// returns its run's failure, is run again under a longer limit when that failure
+// is a kill (ErrKilled) and marker is missing, and only then: every other launch
+// is the test's to judge, at once. A launch builds anew whatever its test
+// counts, a ledger or a harness's receipts.
+func launchUntilSpoken(t *testing.T, dir, marker string, bound time.Duration, launch func(time.Duration) error) {
+	t.Helper()
+	path := filepath.Join(dir, marker)
+	for {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		failure := launch(bound)
+		if _, err := os.Stat(path); err == nil || !errors.Is(failure, ErrKilled) {
+			return
+		}
+		if bound == longestKillBound {
+			t.Fatalf("the launch never wrote %s: each was killed first, the last under a limit of %s", marker, bound)
+		}
+		bound = min(4*bound, longestKillBound)
+	}
+}
+
+// failureOf is a dispatch's failure as an error, nil when it had none: a nil
+// *Failure handed over as an error is not nil, and errors.Is would panic on it.
+func failureOf(out Outcome) error {
+	if out.Failure == nil {
+		return nil
+	}
+	return out.Failure
 }
 
 // argv returns what the named fake harness was launched with.
