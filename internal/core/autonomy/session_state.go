@@ -70,15 +70,18 @@ type SessionState struct {
 	// ConversationWindow after it, under the record it was typed under, the
 	// session reads as present (iss-2611260602137306, Conversing).
 	PersonPromptAt time.Time `json:"person_prompt_at,omitzero"`
-	// CronPrompts are the hashed prompts of the session's wakes the stop
-	// checks have seen, present or away (KeepWakes), newest last and at most
-	// maxCronPrompts, so the prompt hook can tell a wake firing from the
+	// CronPrompts are the hashed prompts (wakeKey) of the session's wakes the
+	// stop checks have seen, present or away (KeepWakes), newest last and at
+	// most maxCronPrompts, so the prompt hook can tell a wake firing from the
 	// person typing.
 	CronPrompts []string `json:"cron_prompts,omitempty"`
-	// CronPromptsUnmatched marks a session whose last stop listed wakes
-	// that cannot all be told from the person typing (more than CronPrompts
-	// keeps, or a slash command): no prompt opens its window while it holds.
+	// CronPromptsUnmatched marks a session whose stop listed wakes that
+	// cannot all be told from the person typing (unmatchableWakes): no prompt
+	// opens its window while it holds.
 	CronPromptsUnmatched bool `json:"cron_prompts_unmatched,omitempty"`
+	// CronPromptsUnmatchedGone says the last listing of wakes held none such
+	// and the mark stands anyway: the next such listing clears it (KeepWakes).
+	CronPromptsUnmatchedGone bool `json:"cron_prompts_unmatched_gone,omitempty"`
 }
 
 // sessionStatePath is the session's state file below the working copy at
