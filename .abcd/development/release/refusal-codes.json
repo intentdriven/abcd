@@ -249,6 +249,9 @@
       "code": "launch/receipts-refused"
     },
     {
+      "code": "mode/person-only"
+    },
+    {
       "code": "needs/already-listed"
     },
     {
