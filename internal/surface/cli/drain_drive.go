@@ -1953,12 +1953,17 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 
 // passedCheckFailed is err, from the check a drive makes after a lane's
 // preflight passed, as the loop says it: the preflight passed, and the check
-// named stopped the lane. A wall's own name and detail are the check's.
+// named stopped the lane. A wall's own name and detail are the check's, and a
+// changed tool gives its reason alone, since the preflight was run.
 func passedCheckFailed(check string, err error) error {
 	detail := err.Error()
 	var we *runner.WallError
 	if errors.As(err, &we) {
 		check, detail = fmt.Sprintf("the check %q", we.Wall), we.Detail
+	}
+	var changed *runner.ToolChangedError
+	if errors.As(err, &changed) {
+		detail = changed.Reason()
 	}
 	return &loop.PreflightPassedCheckFailed{Check: check, Detail: detail, Err: err}
 }
