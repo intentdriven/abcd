@@ -104,13 +104,12 @@ type briefSources struct {
 }
 
 // citedADR is one ADR the intent cites, as the lane's base holds it: its
-// standing in words (adrStanding), the records its superseded_by names, and the
-// other ADRs that say they change it (markADRs).
+// standing in words (adrStanding), and the other ADRs that say they change it
+// (markADRs).
 type citedADR struct {
 	ID, Title, Path string
 	Found           bool
 	standing        string
-	by              []string
 	changed         []adrChange
 }
 
@@ -233,6 +232,11 @@ func readBriefSources(repoRoot string, st State, lane *Lane) (briefSources, erro
 	src.conventions, src.conventionsFrom = conventionsSection(string(agents))
 
 	ids := adrCiteRe.FindAllString(src.intentText, -1)
+	for i, id := range ids {
+		if c := recordid.CanonADRID(id); c != "" {
+			ids[i] = c // one ADR cited in two spellings is listed once
+		}
+	}
 	slices.Sort(ids)
 	var adrs []baseEntry
 	if len(ids) > 0 {
@@ -385,7 +389,10 @@ func (b baseTree) readable(e baseEntry, limit int64) error {
 	if e.kind != "blob" || (e.mode != "100644" && e.mode != "100755") {
 		return fmt.Errorf("the base holds it as mode %s %s, not a regular file", e.mode, e.kind)
 	}
-	if e.size < 0 || e.size > limit {
+	if e.size < 0 {
+		return fmt.Errorf("this checkout does not hold its content")
+	}
+	if e.size > limit {
 		return fmt.Errorf("it is %d bytes, past the %d-byte cap", e.size, limit)
 	}
 	return nil
@@ -394,8 +401,11 @@ func (b baseTree) readable(e baseEntry, limit int64) error {
 // describeADR is the cited ADR as the base holds it, routed by the id its
 // filename claims and confirmed by its frontmatter id, as record.Describe
 // routes and confirms one on disk; titled by its first heading.
+//
+// A file whose name claims the id and that cannot be read, or whose frontmatter
+// gives another id, is listed with that said, since the base does hold it.
 func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
-	canonical := recordid.CanonADRID(id)
+	canonical, out := recordid.CanonADRID(id), citedADR{ID: id}
 	for _, e := range entries {
 		name := strings.TrimPrefix(e.path, decide.ADRsRelDir+"/")
 		if canonical == "" || strings.Contains(name, "/") || !strings.HasSuffix(name, ".md") || recordid.ADRFileID(name) != canonical {
@@ -403,10 +413,14 @@ func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 		}
 		data, err := b.blob(e, maxRecordBytes)
 		if err != nil {
+			out = citedADR{ID: canonical, Title: strings.TrimSuffix(name, ".md"), Path: e.path, Found: true,
+				standing: "its record could not be read, so its status is unknown"}
 			continue
 		}
 		lines := strings.Split(string(data), "\n")
 		if recordid.CanonADRID(strings.Trim(strings.TrimSpace(frontmatter.Fields(lines)["id"].Value), `"'`)) != canonical {
+			out = citedADR{ID: canonical, Title: strings.TrimSuffix(name, ".md"), Path: e.path, Found: true,
+				standing: "its frontmatter does not give this id, so its status is unknown"}
 			continue
 		}
 		title := strings.TrimSuffix(name, ".md")
@@ -416,10 +430,9 @@ func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 				break
 			}
 		}
-		fields := frontmatter.Fields(lines)
-		return citedADR{ID: canonical, Title: title, Path: e.path, Found: true, standing: adrStanding(fields), by: handlesIn(fields["superseded_by"].Value)}
+		return citedADR{ID: canonical, Title: title, Path: e.path, Found: true, standing: adrStanding(frontmatter.Fields(lines))}
 	}
-	return citedADR{ID: id}
+	return out
 }
 
 // folders names the status folders a record's copies sit in.

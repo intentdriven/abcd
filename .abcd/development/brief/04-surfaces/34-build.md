@@ -1066,8 +1066,9 @@ it quotes, the brief names every later decision whose text names it, by id and
 by its path where the brief does not quote that one too, and a decision a review
 withdrew is marked withdrawn. Beside each cited ADR and under each quoted decision
 it names every ADR whose frontmatter says it supersedes, reverses or refines
-that one, with its status. A file either search matches that cannot be read, or is
-refused as a record, is named with the reason. The brief never judges which of two
+that one, with that ADR's own status. A file either search matches that is refused as a
+record, and one there that cannot be read, its content missing from the checkout
+included, is named with the reason. The brief never judges which of two
 decisions holds, and sends the implementer to the later record
 (iss-2612222313424910). An issue lane's brief
 quotes the decisions naming the issue the same way. It opens by naming each source and the base it was read

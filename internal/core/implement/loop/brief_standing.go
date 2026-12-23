@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/decide"
@@ -34,6 +35,14 @@ const withdrawnLine = "Withdrawn on review: the earlier rule it would have chang
 // value out of the file it refused.
 const maxBriefReason = 300
 
+// How much of one file's own text a brief repeats: the bytes of a path, the
+// record ids of one frontmatter value, and the files it could not read.
+const (
+	maxBriefPath    = 300
+	maxBriefHandles = 5
+	maxBriefUnread  = 20
+)
+
 // The frontmatter fields by which an ADR says it changes another record, each
 // with the verb a brief says it with.
 var adrChangeFields = []struct{ field, verb string }{
@@ -43,8 +52,9 @@ var adrChangeFields = []struct{ field, verb string }{
 var (
 	// adrStatusRe is a status a brief repeats: a plain word or a few.
 	adrStatusRe = regexp.MustCompile(`^[A-Za-z][A-Za-z -]{0,39}$`)
-	// recordHandleRe is a record id as an ADR's frontmatter names one.
-	recordHandleRe = regexp.MustCompile(`^[a-z]{3}-[0-9]{1,32}$`)
+	// recordHandleRe is a record id as an ADR's frontmatter names one, in
+	// either case, as recordid reads one.
+	recordHandleRe = regexp.MustCompile(`^(?i:[a-z]{3})-[0-9]{1,32}$`)
 )
 
 // adrChange is one ADR that says in its frontmatter that it changes another
@@ -54,7 +64,7 @@ type adrChange struct {
 }
 
 func (c adrChange) String() string {
-	return c.id + " (" + termsafe.CodeSpan(c.path) + ", " + c.standing + ") " + c.verb
+	return c.id + " (" + briefPath(c.path) + ", " + c.standing + ") " + c.verb
 }
 
 // skippedNaming is a file the record reader refused that names decisions a
@@ -70,11 +80,17 @@ func byDecisionID(x, y decisions.Decision) int { return strings.Compare(x.ID, y.
 
 // filesMentioning is every record file directly under dir at the base that
 // holds one of ids as a substring, by repo-relative path: one `git grep`, whose
-// hits the caller reads and judges by the whole id. Empty ids are ignored, and
-// with none left nothing is searched. Colour is off by name: a checkout's own
+// hits the caller reads and judges by the whole id. Case is ignored, since an
+// ADR's id is read in either. Empty ids are ignored, and with none left nothing
+// is searched. A record file is decisions.IsRecordFile's, so a README and a
+// file that is not markdown are left out. Colour is off by name: a checkout's own
 // color.grep would otherwise wrap each path in escapes that match no entry.
+//
+// git passes over a file whose content the checkout does not hold with a line
+// on stderr and an exit that says all is well, so a record file the listing
+// gives no size is returned too: the caller's read of it fails, and is named.
 func (b baseTree) filesMentioning(base, dir string, ids []string) ([]baseEntry, error) {
-	args := []string{"grep", "--no-color", "-z", "-l", "-F"}
+	args := []string{"grep", "--no-color", "-z", "-l", "-i", "-F"}
 	n := len(args)
 	for _, id := range ids {
 		if id != "" {
@@ -90,13 +106,12 @@ func (b baseTree) filesMentioning(base, dir string, ids []string) ([]baseEntry, 
 	if err != nil {
 		return nil, fmt.Errorf("searching %s at %s: %w", dir, base, err)
 	}
-	if none {
-		return nil, nil
-	}
 	mentions := map[string]bool{}
-	for _, hit := range strings.Split(string(hits), "\x00") {
-		if _, rel, ok := strings.Cut(hit, ":"); ok {
-			mentions[rel] = true
+	if !none {
+		for _, hit := range strings.Split(string(hits), "\x00") {
+			if _, rel, ok := strings.Cut(hit, ":"); ok {
+				mentions[rel] = true
+			}
 		}
 	}
 	entries, err := b.list(dir+"/", false)
@@ -104,7 +119,8 @@ func (b baseTree) filesMentioning(base, dir string, ids []string) ([]baseEntry, 
 		return nil, fmt.Errorf("reading %s at %s: %w", dir, base, err)
 	}
 	return slices.DeleteFunc(entries, func(e baseEntry) bool {
-		return !mentions[e.path] || !decisions.IsRecordFile(strings.TrimPrefix(e.path, dir+"/"))
+		missing := e.kind == "blob" && e.size < 0
+		return !(mentions[e.path] || missing) || !decisions.IsRecordFile(strings.TrimPrefix(e.path, dir+"/"))
 	}), nil
 }
 
@@ -116,19 +132,33 @@ func adrStanding(fields map[string]frontmatter.Field) string {
 	if s, ok := frontmatter.ScalarString(fields["status"].Value); ok && adrStatusRe.MatchString(s) {
 		standing = s
 	}
-	if by := handlesIn(fields["superseded_by"].Value); len(by) > 0 {
-		standing += ", by " + strings.Join(by, " and ")
+	by, more := handlesIn(fields["superseded_by"].Value), ""
+	if n := len(by) - maxBriefHandles; n > 0 {
+		by, more = by[:maxBriefHandles], fmt.Sprintf(" and %d more", n)
+	}
+	if len(by) > 0 {
+		standing += "; its superseded_by names " + strings.Join(by, " and ") + more
 	}
 	return standing
 }
 
 // handlesIn is every record id a frontmatter value names, one id or an inline
-// list of them; anything else in it is left out.
+// list of them, each once however it is spelled; anything else in it is left
+// out.
 func handlesIn(value string) []string {
 	if frontmatter.IsNull(value) {
 		return nil
 	}
-	return slices.DeleteFunc(frontmatter.StringList(value), func(h string) bool { return !recordHandleRe.MatchString(h) })
+	seen := map[string]bool{}
+	return slices.DeleteFunc(frontmatter.StringList(value), func(h string) bool {
+		key := h
+		if c := recordid.CanonADRID(h); c != "" {
+			key = c
+		}
+		again := seen[key]
+		seen[key] = true
+		return again || !recordHandleRe.MatchString(h)
+	})
 }
 
 // sameRecord reports whether two record ids name one record: an ADR by its
@@ -144,12 +174,14 @@ func sameRecord(a, b string) bool {
 // they supersede, reverse or refine it, in the folder's order; and the files
 // that mention one of ids but cannot be read.
 func (b baseTree) adrsChanging(base string, ids []string) (map[string][]adrChange, []decisions.Skipped, error) {
-	// An ordinal is written with and without its leading zeros, and the search
-	// is by substring, so both spellings are searched for.
+	// An ordinal is written with or without leading zeros, up to four digits,
+	// and the search is by substring, so each spelling is searched for.
 	spellings := slices.Clone(ids)
 	for _, id := range ids {
-		if n, ok := strings.CutPrefix(id, "adr-"); ok && len(n) < 4 {
-			spellings = append(spellings, "adr-"+strings.Repeat("0", 4-len(n))+n)
+		if n, ok := strings.CutPrefix(id, "adr-"); ok {
+			for ; len(n) < 4; n = "0" + n {
+				spellings = append(spellings, "adr-0"+n)
+			}
 		}
 	}
 	entries, err := b.filesMentioning(base, decide.ADRsRelDir, spellings)
@@ -169,11 +201,12 @@ func (b baseTree) adrsChanging(base string, ids []string) (map[string][]adrChang
 			continue
 		}
 		fields := frontmatter.Fields(strings.Split(string(data), "\n"))
+		standing := adrStanding(fields)
 		for _, f := range adrChangeFields {
 			for _, h := range handlesIn(fields[f.field].Value) {
 				for _, want := range ids {
 					if sameRecord(h, want) && !sameRecord(id, want) {
-						changes[want] = append(changes[want], adrChange{id: id, path: e.path, standing: adrStanding(fields), verb: f.verb})
+						changes[want] = append(changes[want], adrChange{id: id, path: e.path, standing: standing, verb: f.verb})
 					}
 				}
 			}
@@ -182,8 +215,8 @@ func (b baseTree) adrsChanging(base string, ids []string) (map[string][]adrChang
 	return changes, unread, nil
 }
 
-// markADRs writes on each cited ADR found at the base the ADRs that change it.
-// One its own superseded_by already names is not said twice.
+// markADRs writes on each cited ADR found at the base the ADRs that change it,
+// each with its own standing: a replacement may have been replaced in turn.
 func (b baseTree) markADRs(base string, adrs []citedADR) ([]decisions.Skipped, error) {
 	var ids []string
 	for _, a := range adrs {
@@ -196,12 +229,7 @@ func (b baseTree) markADRs(base string, adrs []citedADR) ([]decisions.Skipped, e
 		return nil, err
 	}
 	for i := range adrs {
-		for _, c := range changes[adrs[i].ID] {
-			if c.verb == "supersedes" && slices.ContainsFunc(adrs[i].by, func(h string) bool { return sameRecord(h, c.id) }) {
-				continue
-			}
-			adrs[i].changed = append(adrs[i].changed, c)
-		}
+		adrs[i].changed = changes[adrs[i].ID]
 	}
 	return unread, nil
 }
@@ -211,7 +239,7 @@ func (a citedADR) line() string {
 	if !a.Found {
 		return fmt.Sprintf("- %s — not found at the lane's base\n", a.ID)
 	}
-	s := fmt.Sprintf("- %s — %s (`%s`): %s", a.ID, a.Title, a.Path, a.standing)
+	s := fmt.Sprintf("- %s — %s (%s): %s", a.ID, termsafe.SanitizeLine(a.Title), briefPath(a.Path), a.standing)
 	for _, c := range a.changed {
 		s += "; " + c.String() + " it"
 	}
@@ -294,7 +322,7 @@ func (d namedDecisions) renderStanding(b *bytes.Buffer, r decisions.Decision) {
 	if later := d.later[r.ID]; len(later) > 0 {
 		names := make([]string, len(later))
 		for i, l := range later {
-			where := termsafe.CodeSpan(l.Path)
+			where := briefPath(l.Path)
 			if slices.ContainsFunc(d.records, func(q decisions.Decision) bool { return q.ID == l.ID }) {
 				where = "quoted here"
 			}
@@ -315,20 +343,36 @@ func (d namedDecisions) renderStanding(b *bytes.Buffer, r decisions.Decision) {
 // names a quoted decision, or it was never read.
 func (d namedDecisions) renderSkipped(b *bytes.Buffer) {
 	for _, s := range d.refused {
-		fmt.Fprintf(b, "- %s names it but is not read as a record: %s\n", termsafe.CodeSpan(s.Path), briefReason(s))
+		fmt.Fprintf(b, "- %s names it but is not read as a record: %s\n", briefPath(s.Path), briefReason(s))
 	}
 	for _, s := range d.laterRefused {
-		fmt.Fprintf(b, "- %s names %s, quoted here, but is not read as a record: %s\n", termsafe.CodeSpan(s.Path), strings.Join(s.ids, " and "), briefReason(s.Skipped))
+		fmt.Fprintf(b, "- %s names %s, quoted here, but is not read as a record: %s\n", briefPath(s.Path), strings.Join(s.ids, " and "), briefReason(s.Skipped))
 	}
 	renderUnread(b, d.unread)
 }
 
-// renderUnread writes a line for each file a search matched whose text could
-// not be read, so what it says of any record is unknown.
+// renderUnread writes a line for each file a search gave whose text could not
+// be read, up to maxBriefUnread, and how many more there are: what any of them
+// says of a record in the brief is unknown.
 func renderUnread(b *bytes.Buffer, unread []decisions.Skipped) {
-	for _, s := range unread {
-		fmt.Fprintf(b, "- %s matches the search for these ids but could not be read: %s\n", termsafe.CodeSpan(s.Path), briefReason(s))
+	for i, s := range unread {
+		if i == maxBriefUnread {
+			fmt.Fprintf(b, "- and %d more files there could not be read.\n", len(unread)-i)
+			return
+		}
+		fmt.Fprintf(b, "- %s could not be read, so whether it names any of these is unknown: %s\n", briefPath(s.Path), briefReason(s))
 	}
+}
+
+// briefPath is a path as a brief prints it, on one line whatever the file is
+// called: a code span, or quoted and escaped where the name holds a control or
+// hidden character. A long one is cut.
+func briefPath(p string) string {
+	c := clipBytes(p, maxBriefPath)
+	if termsafe.SanitizeLine(c) != c {
+		return strconv.QuoteToASCII(c)
+	}
+	return termsafe.CodeSpan(c)
 }
 
 // briefReason is a reader's reason on one line, cleaned and capped.
