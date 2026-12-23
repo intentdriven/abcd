@@ -44,6 +44,9 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"Land a branch whose work is committed: the checkout's current branch, or the one\n" +
 			"named, from the worktree that has it checked out. Each step can be resumed by\n" +
 			"running abcd land again.\n\n" +
+			"A branch named review is the subcommand's name, so:\n" +
+			"  land --state review and land --approve review reach abcd land review, not the branch;\n" +
+			"  check the branch out and run land with no branch given.\n\n" +
 			"land runs the branch's own `make preflight` with your environment and\n" +
 			"credentials, so run it only on a branch whose content you trust.\n\n" +
 			"  1. Origin: every fetch and push URL of origin must be the repository the forge\n" +
@@ -313,6 +316,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringVar(&reviewBrief, "review-brief", "", "print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing")
 	cmd.Flags().Lookup("review-brief").NoOptDefVal = reviewBriefOfBranch
 	cmd.Flags().BoolVar(&state, "state", false, "report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing")
+	cmd.AddCommand(newLandReviewCommand(asJSON))
 	cmd.Flags().StringVar(&restsOn, "rests-on", "", "make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>")
 	return cmd
 }

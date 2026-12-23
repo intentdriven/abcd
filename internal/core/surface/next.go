@@ -594,6 +594,10 @@ var nextSteps = map[string]Next{
 		step("abcd reserve <record-id> --release", "to release the record's reservation once it merges"),
 	),
 
+	"abcd land review": steps(
+		step("abcd land --record-review <return>", "to record the review return it wrote for the head"),
+	),
+
 	"abcd landings": none("the listing answers how each change landed; nothing usually follows"),
 
 	"abcd launch": steps(

@@ -390,6 +390,13 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"names it in an echoed sentence", "#!/bin/sh\necho \"and runs \\`abcd lint outbound\\`, and\" >&2\nexit 0\n", true},
 		{"runs it from PATH", "#!/bin/sh\nset -e\nabcd lint outbound --label \"commit message\" \"$1\"\n", false},
 		{"runs it as an if condition", "#!/bin/sh\nif ! \"$bin\" lint outbound \"$1\"; then exit 1; fi\n", false},
+		{"runs it through a braced expansion", "#!/bin/sh\n${bin} lint outbound --label \"commit message\" \"$1\" || exit 1\n", false},
+		{"runs a braced expansion as an if condition", "#!/bin/sh\nif ! ${ABCD_BIN} lint outbound \"$1\"; then exit 1; fi\n", false},
+		{"only names a braced expansion in a comment", "#!/bin/sh\n# ${bin} lint outbound\nexit 0 # ${bin} lint outbound\n", true},
+		{"only echoes a braced expansion", "#!/bin/sh\necho ${bin} lint outbound\nexit 0\n", true},
+		{"runs another program under a braced directory", "#!/bin/sh\n${tools}/other lint outbound \"$1\"\n", true},
+		{"runs another program named after a braced expansion", "#!/bin/sh\n${prefix}other lint outbound \"$1\"\n", true},
+		{"runs a braced expansion with an operator", "#!/bin/sh\n${bin:-abcd} lint outbound \"$1\"\n", true},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
