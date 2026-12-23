@@ -70,17 +70,19 @@ what to build, how to choose it, which work, which model reviews every try, whic
 models build it, how much each model thinks, how many times each, and how long a try
 may run. The commit
 checked out when the command was typed is the one the work is read at and every try
-starts from. Work that is not ready is not listed. Work the lab cannot take, and a
+starts from; a repeat instead takes the commit and the hidden tests of the run it
+repeats. Work that is not ready is not listed. Work the lab cannot take, and a
 model that cannot have the part asked about, is drawn grey with the reason the lab
 would give, and cannot be chosen.
 Work is chosen in one of three ways. By hand: the person ticks it. At random: the
 person ticks the sizes to draw from (a size with nothing ready cannot be ticked) and how
 many, and the work drawn is shown as the work of the plan. Or by repeating an earlier
-experiment of this repository: the list shows each by its date and limit, d opens its
+experiment of this repository: the list shows each, up to the newest forty, by its date and limit, d opens its
 details (what it ran, each builder's results and the peaks of what was recorded of the
-machine, or that none was), and the one chosen supplies the work, the reviewer, the
-builders, the tries, the limit and the thinking levels as answers the person can still
-change. A model of the earlier run that is no longer available is named in red where its
+machine, or that none was), and the one chosen supplies the work, which is not asked
+again, and the reviewer, which is asked only where it is no longer on offer or the run
+had none; the builders, what to record, the tries, the limit and the thinking levels
+are answers the person can still change. A model of the earlier run that is no longer available is named in red where its
 step is asked, and a run that cannot be repeated is grey with the reason. A lab or run
 that cannot be read is left out with a note and never stops the command.
 
@@ -107,7 +109,8 @@ at a time is the only answer, and running them together is shown grey, since the
 does not. With any, what to record of the machine meanwhile: every metric is read
 once before it is offered, one that cannot be read is grey with the reason, and the
 rest start ticked. Any number is an answer, none included. The plan says what is
-recorded, and with no local builder it is the machine's load alone.
+recorded, and with no local builder it is the processor's load, the free memory and
+the swap, which the plan calls load.
 
 ESC goes back to the question before, and at the first one leaves. Every answer,
 tick and cursor row is as the person left it, and only what rests on a changed
@@ -159,7 +162,8 @@ spending cap. The reviewer reads a task's tries once they are all in, and once t
 last try of the run is, a grey line says that it is reading. When the last review
 is in, the command says `Finished`, or `Failed` where at least one try never ran or
 the run broke off, with the time taken and the line that reads the run back. It
-exits 0 for either: what the tries came to is the report's to say. A run that is recorded and cannot be carried through exits 1.
+exits 0 where the run came to its end, whatever its tries came to, which is the
+report's to say; one that broke off, or whose findings cannot be read, exits 1.
 
 An interrupt, a termination and a closed terminal each stop every runner with its
 process group and keep the tries that had ended. The first two say how many, and
@@ -170,7 +174,9 @@ watching their costs or their limits, so Ctrl-C is the one way to stop. The term
 signal (SIGTSTP) is not ignored, only its key is off; the key session still ignores
 SIGTTIN, and what the run starts inherits that.
 
-The last screen's time is the tries times the longest one may run, and leaves out
+The last screen's time is the tries of the longest lane (the local ones, one
+provider's, or every paid one where a paid builder's cost is known only at a try's
+end) times the longest one may run, and leaves out the reviews,
 each try's check (up to 30 minutes), a local model's server starting, and any wait at
 the load gate or while a provider is out.
 
