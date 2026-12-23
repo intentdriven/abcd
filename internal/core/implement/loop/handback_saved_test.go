@@ -136,7 +136,7 @@ func TestAHandBackWhoseSaveFailsRemovesNothing(t *testing.T) {
 	}
 	r := mustRefusal(t, err)
 	receipt := RunRelDir + "/" + runID + "/" + l.ID + "/" + ReceiptFileName
-	if !strings.Contains(r.Reason, "could not be saved before its branch is deleted: the disk is full") ||
+	if !strings.Contains(r.Reason, "could not be saved before its branch is deleted: \"the disk is full\"") ||
 		!strings.Contains(r.Remedy, "abcd implement receipt "+receipt) || !strings.Contains(r.Remedy, "this hand-in removed nothing") {
 		t.Fatalf("the refusal says why and names the receipt to hand back again: %+v", r)
 	}
@@ -923,19 +923,51 @@ func TestTheWayPastAHandedBackRunSaysWhatToTakeFirst(t *testing.T) {
 	}
 }
 
+// recordLane records the run's fingerprint with the lane's worktree in it, as
+// the worktree stage does where it proves the lane's hooks, so that a later
+// check has a worktree to miss.
+func recordLane(t *testing.T, repo *gittest.Repo, runID string, l Lane) {
+	t.Helper()
+	if _, err := AcceptConfigChange(repo.Root(), runID, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	wantLaneRecorded(t, repo, runID, l, true)
+}
+
+// wantLaneRecorded wants the run's recorded fingerprint to hold the lane's
+// worktree, or not, as held says.
+func wantLaneRecorded(t *testing.T, repo *gittest.Repo, runID string, l Lane, held bool) {
+	t.Helper()
+	root, err := os.OpenRoot(repo.Root())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	was, ok, err := readFingerprint(root, runID)
+	if err != nil || !ok {
+		t.Fatalf("premise: the run records its fingerprint: %v", err)
+	}
+	if _, got := was.Worktrees[filepath.Clean(l.Worktree)]; got != held {
+		t.Fatalf("premise: the fingerprint holds the lane's worktree is %v, not %v: %+v", got, held, was.Worktrees)
+	}
+}
+
 // TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone: a worktree the loop
 // removed at the hand-back, or one kept and then removed by hand, is no change
 // to the repository's configuration, for the lane's discard or for any other
 // check of the run. Anything left standing at its path is.
 func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
-	// handedBack hands a lane back with the run's fingerprint already taken,
-	// keeping its worktree when kept.
-	handedBack := func(t *testing.T, kept bool) (*gittest.Repo, string, Lane) {
+	// handedBack hands a lane back, keeping its worktree when kept and then
+	// removing it by hand. The run's fingerprint holds the worktree when
+	// recorded, and was taken before the lane had one otherwise.
+	handedBack := func(t *testing.T, kept, recorded bool) (*gittest.Repo, string, Lane) {
 		t.Helper()
 		repo, runID, l, dir := awaitingLane(t)
 		laneCommit(t, repo, l, "one.txt")
-		if err := configTripwire(repo.Root(), runID); err != nil {
-			t.Fatalf("premise: the run has its fingerprint: %v", err)
+		if recorded {
+			recordLane(t, repo, runID, l)
+		} else {
+			wantLaneRecorded(t, repo, runID, l, false)
 		}
 		if kept {
 			repo.Git("worktree", "lock", l.Worktree)
@@ -944,13 +976,18 @@ func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
 			t.Fatalf("the hand-back is taken: %v", err)
 		}
 		if kept {
+			wantLaneRecorded(t, repo, runID, l, recorded)
 			repo.Git("worktree", "remove", "--force", "--force", l.Worktree)
 		}
 		return repo, runID, l
 	}
-	for name, kept := range map[string]bool{"removed by the loop": false, "removed by hand": true} {
+	for name, c := range map[string]struct{ kept, recorded bool }{
+		"removed by the loop":             {recorded: true},
+		"removed by hand":                 {kept: true, recorded: true},
+		"removed by hand, never recorded": {kept: true},
+	} {
 		t.Run(name, func(t *testing.T) {
-			repo, runID, _ := handedBack(t, kept)
+			repo, runID, _ := handedBack(t, c.kept, c.recorded)
 			if err := configTripwire(repo.Root(), runID); err != nil {
 				t.Fatalf("the run's own check: %v", err)
 			}
@@ -960,7 +997,7 @@ func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
 		})
 	}
 	t.Run("discarded", func(t *testing.T) {
-		repo, runID, l := handedBack(t, true)
+		repo, runID, l := handedBack(t, true, true)
 		if _, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID)); err != nil {
 			t.Fatalf("the lane is discarded: %v", err)
 		}
@@ -982,7 +1019,7 @@ func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
 		},
 	} {
 		t.Run(name+" at its path", func(t *testing.T) {
-			repo, runID, l := handedBack(t, true)
+			repo, runID, l := handedBack(t, true, true)
 			if err := c.stand(l.Worktree); err != nil {
 				t.Fatal(err)
 			}
@@ -1004,9 +1041,7 @@ func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
 func TestAHandBackOfAGoneWorktreeStillChecksTheConfiguration(t *testing.T) {
 	repo, runID, l, dir := awaitingLane(t)
 	tip := laneCommit(t, repo, l, "one.txt")
-	if err := configTripwire(repo.Root(), runID); err != nil {
-		t.Fatalf("premise: the run has its fingerprint: %v", err)
-	}
+	recordLane(t, repo, runID, l)
 	if err := os.Rename(l.Worktree, filepath.Join(t.TempDir(), "aside")); err != nil {
 		t.Fatal(err)
 	}
@@ -1052,9 +1087,7 @@ func TestTheWayPastAHandedBackRunLooksAgainBeforeADiscardRemoves(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			repo, runID, l, _ := issueAwaiting(t)
 			laneCommit(t, repo, l, "one.txt")
-			if err := configTripwire(repo.Root(), runID); err != nil {
-				t.Fatalf("premise: the run has its fingerprint: %v", err)
-			}
+			recordLane(t, repo, runID, l)
 			aside := filepath.Join(t.TempDir(), "aside")
 			if err := os.Rename(l.Worktree, aside); err != nil {
 				t.Fatal(err)

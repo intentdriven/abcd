@@ -153,7 +153,7 @@ func TestWhichEndedOrStuckLaneStillHoldsItsIssue(t *testing.T) {
 		}, held: true},
 		"a split bundle with nothing on the forge": {end: func(st *State, l *Lane) {
 			handedBack(HandBackStuck)(st, l)
-			st.Bundle = []Member{{Issue: eligibleIssue, Split: true}}
+			st.Bundle = []Member{{Issue: eligibleIssue, Footprint: []string{"AGENTS.md"}, Split: true}}
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {

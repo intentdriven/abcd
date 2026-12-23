@@ -39,7 +39,8 @@ func TestADiscardOfAWorktreeGitWillNotRemoveIsRefusedUntilRemovedByHand(t *testi
 		t.Run(name, func(t *testing.T) {
 			repo, runID, l, _ := issueAwaiting(t)
 			fixture(t, repo, l)
-			tip := repo.Git("-C", l.Worktree, "rev-parse", "HEAD")
+			tip := laneCommit(t, repo, l, "one.txt")
+			recordLane(t, repo, runID, l)
 			state := stateBytes(t, repo.Root(), runID)
 			_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 			if err == nil {
@@ -51,6 +52,7 @@ func TestADiscardOfAWorktreeGitWillNotRemoveIsRefusedUntilRemovedByHand(t *testi
 				t.Fatalf("the refusal says why and what to do: %+v", r)
 			}
 			wantNothingRemoved(t, repo, runID, l, state)
+			wantLaneRecorded(t, repo, runID, l, true)
 			repo.Git("worktree", "remove", "--force", "--force", l.Worktree)
 			res, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 			if err != nil {
