@@ -671,7 +671,7 @@ func (r *Record) RecordedLines() []string {
 		lines = append(lines, fmt.Sprintf("%s %s", count(r.DroppedStops, "earlier stop", "earlier stops"), kept))
 	}
 	for _, n := range r.Notices {
-		lines = append(lines, "note: "+NoticeWords(n))
+		lines = append(lines, "note: "+noticeWords(n))
 	}
 	return lines
 }
@@ -709,8 +709,8 @@ func stopLine(s Stop) string {
 
 func clean(s string) string { return termsafe.CleanProseLine(s, echoCap*2) }
 
-// NoticeWords is a stored notice as it is printed.
-func NoticeWords(n string) string { return termsafe.CleanProseLine(n, noteCap) }
+// noticeWords is a stored notice as it is printed.
+func noticeWords(n string) string { return termsafe.CleanProseLine(n, noteCap) }
 
 func shortHead(h string) string {
 	if len(h) > 12 {

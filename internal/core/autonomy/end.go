@@ -329,7 +329,7 @@ func (s Store) endRecord(res *BackResult, who Who, c Caller, now time.Time, hand
 		res.HomeDirsAlarm = s.ShownHomeDirsAlarm(cur, now)
 		if c.Agent == "" && cur != nil {
 			for _, n := range cur.side.fresh {
-				res.Notes = append(res.Notes, NoticeWords(n))
+				res.Notes = append(res.Notes, noticeWords(n))
 			}
 			s.showSettled(res, cur)
 			// The closing and its notes are stored as printed, so no later

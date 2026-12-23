@@ -44,7 +44,7 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 	now := time.Date(2026, 12, 4, 21, 30, 0, 0, time.UTC)
 	words := []string{"push the release branch", "merge the docs pull request"}
 	rec := &Record{Queue: []QueuedStep{{Step: words[0], At: now.Add(-time.Hour)}, {Step: words[1], At: now.Add(-time.Minute)}}}
-	answers := HandedAnswers(rec.Queue)
+	answers := handedAnswers(rec.Queue)
 	if len(answers) != 2 {
 		t.Fatalf("mode back hands back %d answers, want one per queued step: %+v", len(answers), answers)
 	}
@@ -87,7 +87,7 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 		t.Errorf("a queued step's key is not stable: %s", k)
 	}
 	// Nothing handed back: no line.
-	if a := HandedAnswers(nil); len(a) != 0 {
+	if a := handedAnswers(nil); len(a) != 0 {
 		t.Errorf("no step hands back %d answers", len(a))
 	}
 	after, _ := os.ReadFile(filepath.Join(main, filepath.FromSlash(AnswersRelPath)))

@@ -294,7 +294,7 @@ func Back(cwd string, c Caller, o Options) (BackResult, error) {
 	// Each step the close shows the person for the first time is a line of
 	// the answers log, appended before the write that marks it shown.
 	hand := func(steps []QueuedStep) {
-		if e := RecordAnswers(cwd, now, HandedAnswers(steps)...); e != nil {
+		if e := RecordAnswers(cwd, now, handedAnswers(steps)...); e != nil {
 			res.AnswersErr = e
 		}
 	}
@@ -331,7 +331,7 @@ type AckResult struct {
 	// before the acknowledgement.
 	Lines []string
 	// Shown are the open steps the acknowledgement shows the person for the
-	// first time, each a line of the answers log (HandedAnswers).
+	// first time, each a line of the answers log (handedAnswers).
 	Shown []QueuedStep
 	// AnswersErr is as in BackResult, for Shown.
 	AnswersErr error
@@ -376,7 +376,7 @@ func Acknowledge(cwd string, c Caller, o Options) (AckResult, error) {
 		closing.Acknowledged = &Acknowledging{By: who.Name, From: who.Copy, At: now.Truncate(time.Second)}
 		res.Shown = cur.markShown()
 		cur.settledPrinted = true
-		res.AnswersErr = RecordAnswers(cwd, now, HandedAnswers(res.Shown)...)
+		res.AnswersErr = RecordAnswers(cwd, now, handedAnswers(res.Shown)...)
 		if cur.Closed == nil {
 			cur.Close(who, c, now)
 		}
@@ -526,7 +526,7 @@ func (s Store) ShownNotes(rec *Record) []string {
 		out = append(out, carriedWords(rec.CarriedFromAgent))
 	}
 	for _, n := range notices {
-		out = append(out, NoticeWords(n))
+		out = append(out, noticeWords(n))
 	}
 	if n := rec.UnshownSettled(); n > 0 {
 		out = append(out, fmt.Sprintf("%s not yet shown to you, in %s; `abcd mode back` prints them", count(n, "settled step", "settled steps"), s.Display(SettledFile)))
