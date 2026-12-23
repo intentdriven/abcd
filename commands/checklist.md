@@ -156,10 +156,17 @@ time at the list's own read says so in one line on stderr, adds no block for
 the list and leaves no note. Run the bare verb to see the list then.
 
 A write starts from what the reader returns: when checklist.json fails its
-checks it builds on the last good copy, first keeping the checklist.json it
-replaces beside it as `checklist.unreadable-<UTC stamp>.json` (owner-only, never
-over a file already there), and says both (on stderr, or as `notice` with
-`--json`); relay that line too. A new list starts only where no checklist file
+checks it builds on the last good copy, first setting the checklist.json it
+replaces aside, unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same
+file under a new name, never over a name already there), and says both (on
+stderr, or as `notice` with `--json`); relay that line too. When the reader
+passed checklist.json over because it carries a secret, the file set aside
+still holds it, and the notice says reading and removing it are the person's
+to do. When checklist.json cannot be set aside, the write is refused and
+nothing is written; the refusal says what this account needs. A refusal for
+the file's mode, owner or a second name names which, with its own remedy
+(chmod 600, the owning account's chown, or a fresh copy renamed over it), and
+never says to delete the list. A new list starts only where no checklist file
 exists. When a checklist file exists and neither it nor the last good copy can
 be read, `add` and `set` refuse at exit 2 (`checklist/unreadable`), change
 nothing, and carry the reader's reason. A field a newer abcd wrote is one cause;
