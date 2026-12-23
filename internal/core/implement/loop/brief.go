@@ -692,6 +692,22 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("## The spec's steps before yours\n\n")
 	renderEarlierSteps(&b, st, lane, src.steps)
 
+	// The hand-back the receipt reader takes from any lane (takeHandBack), said
+	// here so a record that cannot be built as written is met before the build
+	// and not by its reviewers (iss-2612222313445941).
+	p("## Handing the work back\n\n")
+	p("What the record only leaves open is not a reason to hand the work back: settle it, as said above.\n")
+	p("Hand it back where the record cannot be built as written: your step contradicts itself, the rest of\n")
+	p("the record, the code at your base, or a decision in force, so that keeping to one side breaks the\n")
+	p("other. Then stop, and do not choose a side. Write your report and the receipt below with a `handback`\n")
+	p("in it, and the loop discards the lane's work, runs no validator, and returns %s to a person to\n", st.Intent)
+	p("replan. Its kinds:\n\n")
+	for _, k := range intentHandBackKinds {
+		p("- `%s`: %s\n", k.kind, k.means)
+	}
+	p("\n`reason` says in a sentence what contradicts what, naming both; `home` is required for %s.\n\n",
+		strings.Join(intentHomeKinds(), " and "))
+
 	p("## What you hand back\n\n")
 	p("Write these three files, then stop:\n\n")
 	p("1. Your report, `%s`: what you built, what you did not, and what a reviewer should look at.\n", at(ReportFileName))
@@ -720,6 +736,8 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("```\n\n")
 	p("`resolves` names each capture your lane fixed, or is left out when it fixed none. Do not resolve\n")
 	p("a capture yourself: the landing runs `capture resolve` for each one named here, with its commit.\n\n")
+	p("To hand the work back instead, leave `commits`, `definition_of_done` and `resolves` out and add\n")
+	p("`\"handback\": {\"kind\": \"<kind>\", \"reason\": \"<what contradicts what>\", \"home\": \"<the record that has to change>\"}`.\n\n")
 	p("`output` and `report` are paths inside `%s`. The loop verifies the receipt before anything else\n", laneDir)
 	p("runs: every commit exists on the branch past its base, the definition of done's output exists and\n")
 	p("its exit code is 0, and the report exists. A receipt short of any of these is refused, naming what\n")

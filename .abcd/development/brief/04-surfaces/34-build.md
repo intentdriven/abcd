@@ -1085,6 +1085,13 @@ tests, so a lane's test waits behind other narrow runs and stands aside for a
 whole preflight for five minutes at most; its race tests run in the repository's
 pre-push gate, or, where that gate has none and the conventions ask for them,
 as a gated run of their own.
+It also says when an intent's lane hands the work back instead
+(iss-2612222313445941): only where the record cannot be built as written,
+because it contradicts itself, the code at the base or a decision in force. The
+receipt then carries a `handback` of kind `design-finding`, whose `home` names
+the record that has to change, or `trust-rule`; the loop discards the lane's
+work before any validator, and the intent is the person's to replan. What the
+record only leaves open stays the implementer's to settle and report.
 Before the record it carries, the brief states the outbound policy
 in its own right, quoted from `scanner.OutboundPolicy`, the value the lint
 rules and the commit gates quote (itd-152): no live session URL and no tool

@@ -655,7 +655,10 @@ the result's `hand_back` names the kind, the reason, the home and the
 ends the lane that way only when `handbacks` names every issue the run still
 holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing.
-`/abcd:drain` routes it by kind.
+`/abcd:drain` routes it by kind. An intent's lane may hand its work back the
+same way, as its brief says: as `design-finding` or `trust-rule`, and only where
+the record contradicts itself, the code or a decision in force. The run then
+stops, and the intent is the person's to replan.
 
 A run the drain opens for a bundle is keyed by its lead and carries its members
 (the run state's `bundle`); it still has one lane, one branch and one pull

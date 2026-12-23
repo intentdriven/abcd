@@ -147,12 +147,33 @@ var laneHandBackKinds = []struct {
 	{HandBackSecondPackage, "the fix reaches a second package the remedy did not name; the issue is flagged with the home you name", true},
 }
 
+// intentHandBackKinds are the kinds an intent's lane is offered, each a kind of
+// laneHandBackKinds said for a spec step, in the order the brief lists them.
+// The other two are about an issue's remedy: a change a user sees, or a second
+// package, is what an intent's step may ask for, and no reason to hand it back.
+var intentHandBackKinds = []struct{ kind, means string }{
+	{HandBackDesignFinding, "the record contradicts itself, the code or a decision in force; `home` names the record that has to change"},
+	{HandBackTrustRule, "the step as written breaks a rule about trust or safety that the conventions or a decision state"},
+}
+
 // homeKinds are the kinds that name a home.
 func homeKinds() []string {
 	var out []string
 	for _, k := range laneHandBackKinds {
 		if k.home {
 			out = append(out, "`"+k.kind+"`")
+		}
+	}
+	return out
+}
+
+// intentHomeKinds are the kinds an intent's lane is offered that name a home.
+func intentHomeKinds() []string {
+	home := homeKinds()
+	var out []string
+	for _, k := range intentHandBackKinds {
+		if q := "`" + k.kind + "`"; slices.Contains(home, q) {
+			out = append(out, q)
 		}
 	}
 	return out
