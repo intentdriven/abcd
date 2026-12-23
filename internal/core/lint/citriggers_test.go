@@ -113,8 +113,8 @@ func TestCIClassifierRunsTheFullMatrixOffPullRequests(t *testing.T) {
 // default branch: the merge queue's, the nightly schedule's and a dispatched
 // run's. The check of the merged result runs every declared check for every
 // change (adr-2611241456284353), so a lane a pull request stands down still runs
-// there. Two jobs stand down on one of them, each named with its events: a lane
-// added to this table is a lane the landing no longer runs.
+// there. Two jobs and one step stand down on one of them, each named with its
+// events: a lane added to these tables is a lane the landing no longer runs.
 func TestOnlyAPullRequestStandsALaneDown(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	const rel = ".github/workflows/ci.yml"
@@ -124,6 +124,11 @@ func TestOnlyAPullRequestStandsALaneDown(t *testing.T) {
 		macOSSuiteJob: {"merge_group"},
 		// The action reads a pull request's diff, which no other event carries.
 		"dependency-review": {"merge_group", "schedule", "workflow_dispatch"},
+	}
+	// The step leaves a queue entry's commit to the queue's run, so it is a
+	// question only a pull request asks.
+	pullRequestOnly := map[string]bool{
+		ubuntuCheckJob + "/Leave a queue entry's commit to the queue's run": true,
 	}
 
 	_, jobsPart, ok := strings.Cut(workflow, "\njobs:\n")
@@ -180,7 +185,7 @@ func TestOnlyAPullRequestStandsALaneDown(t *testing.T) {
 					continue
 				}
 				for _, step := range jobSteps(block) {
-					if !runs(where+" step "+step.label, step.cond) {
+					if !pullRequestOnly[id+"/"+step.label] && !runs(where+" step "+step.label, step.cond) {
 						t.Errorf("%s step %q does not run on a %s event (inert=%q, if %q); only a pull "+
 							"request may stand a step down", where, step.label, event, inert, step.cond)
 					}

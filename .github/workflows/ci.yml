@@ -130,7 +130,8 @@ jobs:
   # it stood down deliberately or lost its classifier, and the second reading
   # would let a source change through unbuilt. So it reports its verdict on
   # stdout and exits zero on every path, an abort resolves to the full matrix,
-  # and the dependents guard against it failing anyway.
+  # and the lanes that read it run when it answers nothing. The check job alone
+  # refuses a pull request on a missing answer, on purpose.
   changes:
     timeout-minutes: 5
     runs-on: ubuntu-latest
@@ -330,6 +331,12 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # Each test step's outcome, which the check job reads: a job whose test
+    # steps were skipped still succeeds.
+    outputs:
+      outside: ${{ steps.outside.outcome }}
+      guards: ${{ steps.guards.outcome }}
+      race: ${{ steps.race.outcome }}
     env:
       ABCD_CI_LEG: ubuntu suite
       ABCD_CI_JOB_CAP_MINUTES: 115
@@ -472,6 +479,7 @@ jobs:
       # Every package ./... matches that ./internal/... does not;
       # TestTheOutsideInternalStepRunsWhatTheRaceLaneDoesNot holds the set.
       - name: Test (outside internal)
+        id: outside
         if: github.event_name != 'pull_request'
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
@@ -487,6 +495,7 @@ jobs:
       # under internal/ and fails until this step names exactly those tests and
       # their packages.
       - name: Test (plain-only guards)
+        id: guards
         if: github.event_name != 'pull_request'
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
@@ -538,6 +547,7 @@ jobs:
       # same count as the preflight recipe;
       # TestCIRacePassesShardLikePreflight holds them to it.
       - name: Test (race, internal)
+        id: race
         if: github.event_name != 'pull_request'
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
@@ -704,20 +714,55 @@ jobs:
   # run in the merge queue, which is how someone opening a pull request learns
   # what ran. On every other event it passes only when both jobs succeeded. A
   # failure, a cancellation, or a skip anywhere else fails it, and `always()` on
-  # the job and the step makes a run cancelled midway read as failed, as in
-  # check-macos. Its own ceiling is small, so the jobs it needs keep their room
-  # under the merge queue's response timeout. release.yml's verify reads this
-  # job's success on the released commit, from the queue's run alone.
-  # TestUbuntuCheckFailsUnlessBothJobsSucceeded runs this script over every result
-  # per event.
+  # the job and the steps makes a run cancelled midway read as failed, as in
+  # check-macos. Failing a pull request on a changes job that gave no answer is
+  # meant, although every quick check may be green: a classifier that stops
+  # answering is to be seen there. Its own ceiling is small, so the jobs it needs
+  # keep their room under the merge queue's response timeout. release.yml's
+  # verify reads this job's success on the released commit, from the queue's run
+  # alone.
+  #
+  # It reads the outcome of each of ubuntu-suite's test steps as well as the job's
+  # result, since a job whose steps were skipped succeeds: each must read success
+  # on every event but a pull request, and skipped on one. The tests that hold the
+  # conditions run inside those steps.
+  #
+  # A queue entry's commit is judged by the queue's run: on a pull request whose
+  # head is the head of a merge-queue entry this job fails, as it does when those
+  # refs cannot be read.
+  #
+  # TestUbuntuCheckFailsUnlessBothJobsSucceeded runs the second step's script over
+  # every result per event, and TestAQueueEntrysCommitIsJudgedByTheQueuesRun
+  # the first's.
   check:
     name: check (ubuntu-latest)
     needs: [changes, ubuntu-suite, ubuntu-loop-race]
     if: always()
     timeout-minutes: 5
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      - name: Leave a queue entry's commit to the queue's run
+        id: queue
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ -z "$HEAD_SHA" ]; then
+            echo "::error title=check (ubuntu-latest)::the event names no head commit"
+            exit 1
+          fi
+          if ! queued=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/git/matching-refs/heads/gh-readonly-queue/" --jq '.[].object.sha'); then
+            echo "::error title=check (ubuntu-latest)::the merge queue's refs could not be read, so this quick check cannot pass; run the job again"
+            exit 1
+          fi
+          if grep -qxF -- "$HEAD_SHA" <<<"$queued"; then
+            echo "::error title=check (ubuntu-latest)::${HEAD_SHA} is the head of a merge-queue entry, and a queue entry's commit is judged by the queue's run"
+            exit 1
+          fi
+
       - name: Require both Linux test jobs' success
         if: always()
         env:
@@ -725,12 +770,24 @@ jobs:
           INERT: ${{ needs.changes.outputs.inert }}
           SUITE_RESULT: ${{ needs.ubuntu-suite.result }}
           LOOP_RESULT: ${{ needs.ubuntu-loop-race.result }}
+          OUTSIDE_OUTCOME: ${{ needs.ubuntu-suite.outputs.outside }}
+          GUARDS_OUTCOME: ${{ needs.ubuntu-suite.outputs.guards }}
+          RACE_OUTCOME: ${{ needs.ubuntu-suite.outputs.race }}
+          QUEUE_OUTCOME: ${{ steps.queue.outcome }}
         run: |
           echo "ubuntu-suite concluded '${SUITE_RESULT}' and ubuntu-loop-race '${LOOP_RESULT}' on a ${EVENT_NAME} event (inert '${INERT}')"
           if [ "$SUITE_RESULT" != success ]; then
             echo "::error title=check (ubuntu-latest)::ubuntu-suite's result is '${SUITE_RESULT}', not success; read that job of this run"
             exit 1
           fi
+          want=success
+          if [ "$EVENT_NAME" = pull_request ]; then want=skipped; fi
+          for outcome in "$OUTSIDE_OUTCOME" "$GUARDS_OUTCOME" "$RACE_OUTCOME"; do
+            if [ "$outcome" != "$want" ]; then
+              echo "::error title=check (ubuntu-latest)::ubuntu-suite's test steps read '${OUTSIDE_OUTCOME}', '${GUARDS_OUTCOME}' and '${RACE_OUTCOME}'; on a ${EVENT_NAME} event each must read '${want}'"
+              exit 1
+            fi
+          done
           if [ "$EVENT_NAME" = pull_request ]; then
             if [ "$INERT" != true ] && [ "$INERT" != false ]; then
               echo "::error title=check (ubuntu-latest)::the changes job gave no answer (inert '${INERT}'); read that job of this run"
@@ -741,8 +798,10 @@ jobs:
               exit 1
             fi
             msg="The unit and race tests stood down on this pull request. This check covers the format gate, build, vet, record-lint, issue drift, docs-lint and the site render, and the other checks report on their own. The unit and race tests run in the merge queue, on the merged result, before anything lands; a test that fails there takes this pull request out of the queue. The macOS suite runs nightly and on each release."
-            echo "::notice title=Unit and race tests run in the merge queue::${msg}"
-            printf '### Unit and race tests run in the merge queue\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
+            if [ "$QUEUE_OUTCOME" != failure ]; then
+              echo "::notice title=Unit and race tests run in the merge queue::${msg}"
+              printf '### Unit and race tests run in the merge queue\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
           if [ "$LOOP_RESULT" != success ]; then
