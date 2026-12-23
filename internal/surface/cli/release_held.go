@@ -38,6 +38,20 @@ func noteLatestHold(errw io.Writer, tag string, h *update.Hold) {
 	case h.Shape == update.HoldCatalogueBehind:
 		err = recordReleaseHeld(copies.Held{Release: tag, Names: h.Names, ReadAt: time.Now()})
 	}
+	noteUnrecorded(errw, tag, err)
+}
+
+// dropWithdrawnHold drops a hold on record of a release newer than latest, the
+// latest release there is: that release was withdrawn, so nothing waits for it.
+func dropWithdrawnHold(errw io.Writer, latest string) {
+	if h, ok := readReleaseHeld(); ok && ahoy.ReleaseOlder(latest, h.Release) {
+		noteUnrecorded(errw, h.Release, removeReleaseHeld())
+	}
+}
+
+// noteUnrecorded is the one note of a record of tag that could not be kept or
+// dropped, nothing when err is nil.
+func noteUnrecorded(errw io.Writer, tag string, err error) {
 	if err != nil {
 		wf := summaryFrame(errw, false)
 		fmt.Fprintf(errw, "note: whether %s waits for its plugin catalogue could not be recorded (%s)\n",

@@ -493,3 +493,37 @@ func TestAPluginCopyAtTheHeldReleaseEndsTheHold(t *testing.T) {
 		})
 	}
 }
+
+// TestARefusedWithdrawalDropsItsHold: a bare update refused because the latest
+// release is older than the newest one this machine has had drops a record of
+// a release newer than the latest, since nothing waits for a withdrawn
+// release; a record of the latest stays, and a named tag touches neither.
+func TestARefusedWithdrawalDropsItsHold(t *testing.T) {
+	for name, tc := range map[string]struct {
+		release string
+		args    []string
+		kept    bool
+	}{
+		"a hold of the withdrawn release": {release: "v0.19.1"},
+		"a hold of the latest":            {release: "v0.19.0", kept: true},
+		"a named tag":                     {release: "v0.19.1", args: []string{"v0.19.0"}, kept: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			updateAtTerminal(t, behindFake())
+			if err := ahoy.RecordReleaseMark("v0.19.1", true); err != nil {
+				t.Fatal(err)
+			}
+			if err := ahoy.RecordReleaseHeld(copies.Held{Release: tc.release, Names: "v0.18.3", ReadAt: time.Now()}); err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			run(append([]string{"update"}, tc.args...), strings.NewReader("n\n"), &out, &out)
+			if refused := strings.Contains(out.String(), "may have withdrawn"); refused != (tc.args == nil) {
+				t.Fatalf("refused = %v:\n%s", refused, out.String())
+			}
+			if got, ok := ahoy.ReadReleaseHeld(); ok != tc.kept {
+				t.Errorf("record = %+v (ok=%v), want kept = %v", got, ok, tc.kept)
+			}
+		})
+	}
+}

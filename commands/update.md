@@ -170,7 +170,9 @@ and reach no network, so a bare `abcd update` or `update --check` that reads the
 catalogue and finds it behind the latest release records that in
 `~/.abcd.noindex/release-held`: the release held, the release the catalogue
 names (empty when it names none) and when it was read. One that finds the
-release not held, or the catalogue past it, removes the record. A catalogue that
+release not held, or the catalogue past it, removes the record, and a bare run
+refused because the latest release is older than the newest this machine has had
+removes a record of a release newer than the latest. A catalogue that
 could not be read, or that names the release with another digest, changes
 nothing, and neither does a run that reads no catalogue or one with a tag. While
 the record names the newest release installed and is under 24 hours old, and no

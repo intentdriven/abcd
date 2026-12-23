@@ -209,6 +209,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// to go back on purpose (iss-2609151847117977).
 			if requested == "" {
 				if mark, ok := ahoy.ReadReleaseMark(); ok && ahoy.ReleaseOlder(tag, mark) {
+					dropWithdrawnHold(cmd.ErrOrStderr(), tag)
 					res.Report = update.Report{
 						Action:     update.ActionRefused,
 						TargetPath: fsutil.RedactHome(tgt.Path),

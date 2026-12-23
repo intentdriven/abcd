@@ -211,7 +211,9 @@ network, so the verb and its check leave them what they read
 (iss-2612230109231012). A bare run or a check that finds the catalogue behind the
 latest release records it as held, in the same abcd home (`release-held`): the
 release, the one the catalogue names and when it was read. One that finds the
-release named, or the catalogue past it, removes the record. A catalogue that
+release named, or the catalogue past it, removes the record, and a bare run
+refused as older than the newest-release mark removes a record of a release
+newer than the latest. A catalogue that
 could not be read or that names another digest, a release named on the command
 line, and a run that reads no catalogue change nothing. A record that could not
 be kept is one note on stderr, never a failed run. The session-start line, the
