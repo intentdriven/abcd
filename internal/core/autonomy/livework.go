@@ -55,7 +55,8 @@ import (
 // read count nothing and are a note. So does an answer that leaves out, without
 // an error, a process asked about at, above or beneath a counted run: the
 // holders are then not known, and no branch is marked as waiting on the gate.
-// With one slot the arguments are not read.
+// With one slot the arguments are read only where a go runs beneath a marker's
+// process, to tell a waiter's own question from its command.
 //
 // The counted runs come from any checkout of any repository of this account:
 // markers live under abcd's home, with no repository filter. So one such run,
