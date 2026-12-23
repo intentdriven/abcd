@@ -111,10 +111,19 @@ func TestBareRenderOmitsAbcdMachinery(t *testing.T) {
 		"scripts/check-reviews.sh", "make smoke", "make build", "make fmt-check", "abcd lint docs",
 		"semantic-release-gate", "Cross-compile the four binaries",
 		"./internal/...",
+		// The tag a managed repository gets must not carry abcd's name.
+		"abcd $TAG",
 	} {
 		if strings.Contains(rel, needle) {
 			t.Errorf("bare release.yml must not contain abcd-specific %q", needle)
 		}
+	}
+	gate, err := Render(GateSubstitutions("trunk", ""))
+	if err != nil {
+		t.Fatalf("render gate profile: %v", err)
+	}
+	if strings.Contains(string(gate.ReleaseYML), "abcd $TAG") {
+		t.Error("the gate workflow's tags must not carry abcd's name")
 	}
 	// The generic build + deterministic gates + rehearsal must be present. The
 	// race leg runs over the whole module, not the abcd-specific internal/ tree.
