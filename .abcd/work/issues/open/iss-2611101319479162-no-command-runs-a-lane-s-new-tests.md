@@ -17,3 +17,7 @@ No command runs a lane's new tests against the code of the head before the chang
 ## Figures 2026-12-23
 
 Every builder that reported on 23 December does this by hand. Two sessions made about 23 such runs, at 10 to 25 minutes each with the queue (estimate). One hand-made copy of the old code was wrong and gave failures that meant nothing. One new test used a sample too short to reach what it checks, and two reviewers and the author read it without noticing.
+
+## Figures 2026-12-23, evening
+
+The order matters: the run on the old code belongs before the fix is built and reviewed. Twice on 23 December a claim read from a manual or from code was built on and reviewed before the run on the old code showed what was so. In one, a fix was built on a reading of a tool's manual and reviewed twice, and the run then showed that the fault exists only in a narrower case, so a smaller fix replaced it (about 30 minutes of building and two review rounds, measured from the messages). In the other, a review's prediction was accepted and the test written for it passed on the old code, because the state the fault needs never arose in the test (about 20 minutes and one more pair of queued runs, estimate). Asked for: the short run on the old code early, with its own place in the queue.

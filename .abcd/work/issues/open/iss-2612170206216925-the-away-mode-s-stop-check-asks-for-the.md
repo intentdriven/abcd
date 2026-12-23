@@ -20,3 +20,13 @@ A second shape met on 17 December: the base's preflight had passed and a release
 ## Figures 2026-12-23, afternoon
 
 Counted in one session from 12:30 to 13:58 GMT on 23 December: fifteen turns that moved nothing. A branch whose full run was another session's bundle was named eight times in six minutes, and a branch that goes out inside another of the same session three more times; a checklist item in the waiting state and a set wake released neither. Two other sessions reported the same several times an hour, one of them for a head that two reviewers were reading while three runs of it were queued and a peer had asked for the full run to wait. Asked for: a branch whose head another waiting branch contains, or that the checklist says lands inside another, owes nothing of its own.
+
+## Figures 2026-12-23, evening
+
+Three more shapes on 23 December in which a branch owes nothing that its session can do:
+
+- a branch that waits for its agreed turn at a full run (about 8 extra turns between 13:35 and 14:05, counted);
+- a records-only branch that rides with a code branch and has no full run of its own, named again and again although nothing can move it, and while the session is never idle its own scheduled checks cannot fire;
+- a backup branch whose removal waits for the person, named for about four hours.
+
+Asked for: the check accepts waiting for a turn, riding with another branch and waiting for the person as reasons to owe nothing.
