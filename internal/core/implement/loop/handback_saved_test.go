@@ -695,3 +695,54 @@ func TestAHandBackDoesNotResetABranchThatMoved(t *testing.T) {
 	}
 	wantStillUncommitted(t, l, "one.txt", "edited\n")
 }
+
+// A lane whose index records a submodule: git removes no such worktree without
+// --force, so the hand-back uses it where the worktree's status lists nothing.
+
+// withSubmodule commits, in the lane's worktree, a gitlink with a repository
+// checked out at its path, and returns the lane's tip.
+func withSubmodule(t *testing.T, repo *gittest.Repo, l Lane) string {
+	t.Helper()
+	sub := gittest.NewRepo(t)
+	sub.Write("s.txt", "s\n")
+	sub.Commit("sub seed")
+	repo.Git("clone", "-q", sub.Root(), filepath.Join(l.Worktree, "vendored"))
+	repo.Git("-C", l.Worktree, "add", "--", "vendored")
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: vendored")
+	return strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
+}
+
+func TestAHandBackOfALaneWithASubmoduleIsTaken(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	tip := withSubmodule(t, repo, l)
+	res, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
+	if err != nil {
+		t.Fatalf("a lane holding a submodule is handed back: %v", err)
+	}
+	wantHandBackSaved(t, repo, runID, res, l, tip)
+}
+
+// TestAHandBackOfALaneWithASubmoduleKeepsAFileThatAppeared: the forced removal
+// is made only of a worktree whose status lists nothing, so a file made after
+// the worktree was read refuses the receipt and stays.
+func TestAHandBackOfALaneWithASubmoduleKeepsAFileThatAppeared(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	withSubmodule(t, repo, l)
+	standInSave(t, func(save func(*os.Root, string, string, Lane) (string, int, string, error), root *os.Root, repoRoot, id string, lane Lane) (string, int, string, error) {
+		uncommitted(t, l, "late.txt", "made since the worktree was read\n")
+		return save(root, repoRoot, id, lane)
+	})
+	state := stateBytes(t, repo.Root(), runID)
+	_, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{})
+	if err == nil {
+		t.Fatal("a worktree holding a file nothing saved is not removed")
+	}
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "could not discard the lane's worktree") {
+		t.Fatalf("the refusal says why: %+v", r)
+	}
+	wantNothingRemoved(t, repo, runID, l, state)
+	wantStillUncommitted(t, l, "late.txt", "made since the worktree was read\n")
+	if b := bundlesIn(t, repo, runID); len(b) != 0 {
+		t.Fatalf("the bundle this hand-in made is taken away: %v", b)
+	}
+}

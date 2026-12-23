@@ -1135,7 +1135,8 @@ A lane's stages run in order:
    `bundle` and the run's record names too. What is uncommitted in the
    worktree is saved aside under the lane's directory of the run, as a take-over
    saves it, named under `aside` and in the record with how many files it holds;
-   files git ignores go with the worktree. A bundle or an aside that cannot be
+   files git ignores go with the worktree, as do changes inside a checked-out
+   submodule. A bundle or an aside that cannot be
    written refuses the receipt with the worktree and branch kept, and a refusal
    after the aside was written names it. The lanes beside it finish and are
    held as above. Tell the user what contradicts what, the discarded head, the

@@ -1847,7 +1847,7 @@ too, and the bundle is kept as long as the run's directory. What is uncommitted
 in the lane's worktree does not refuse the hand-back: it is saved aside under
 the lane's directory of the run, as a take-over saves it, and the result names
 it under `aside`, the run's record with how many files it holds; files git
-ignores go with the worktree. A bundle or an aside that cannot be written
+ignores go with the worktree, as do changes inside a checked-out submodule. A bundle or an aside that cannot be written
 refuses the receipt with the worktree and branch kept. Once the landing's
 records commit is made, an issue whose fix an earlier receipt named is not
 handed back alone: the receipt is refused, and passes with the issue fixed on

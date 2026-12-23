@@ -683,7 +683,7 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	// A refusal from here names the aside: the next hand-in finds nothing left
 	// to save, so it names none.
 	for _, path := range worktrees {
-		if _, err := pickGit(c.RepoRoot, "worktree", "remove", "--", path); err != nil {
+		if err := removeHandedBackWorktree(c.RepoRoot, path); err != nil {
 			unsave()
 			return "", refuse("receipt", "", lane.ID, joinNext("git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()), asideSaid),
 				"settle what git reports, then "+again)
@@ -719,6 +719,28 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		*c.saved = saved
 	}
 	return tip, nil
+}
+
+// removeHandedBackWorktree removes a handed-back lane's worktree at path, as
+// the person's own git removes it, without --force, so that a change made
+// since the worktree was read is refused rather than lost. git removes no
+// worktree holding a submodule that way, so where it refuses and the lane's
+// index names one, the worktree is removed with --force, and only when its
+// status, read as the rest of the loop reads it, lists nothing. Changes inside
+// a checked-out submodule are not in that status and go with the worktree.
+func removeHandedBackWorktree(repoRoot, path string) error {
+	_, err := pickGit(repoRoot, "worktree", "remove", "--", path)
+	if err == nil {
+		return nil
+	}
+	if links, lerr := gitutil.Gitlinks(path); lerr != nil || len(links) == 0 {
+		return err
+	}
+	if dirty, _, serr := worktreeChanges(path, ""); serr != nil || dirty {
+		return err
+	}
+	_, err = pickGit(repoRoot, "worktree", "remove", "--force", "--", path)
+	return err
 }
 
 // reasonOf is what err says for a refusal of the caller's own to carry: a
