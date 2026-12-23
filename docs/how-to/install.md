@@ -996,7 +996,8 @@ and reports it the same way.
 
 ```bash
 make preflight   # the pre-push gate: it waits its turn at the load gate
-                 # (a records-only change waits only at the narrow gate),
+                 # (a records-only change holds no whole run's place and
+                 # waits only at the narrow gate),
                  # then runs the load check (load-check, a
                  # warning, never a failure), then fmt-check, lint-reviews,
                  # lint-issues, record-lint, issue-drift,

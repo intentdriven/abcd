@@ -25,6 +25,15 @@ import (
 //   - an `abcd implement load --wait` queued ahead of this one, or running the
 //     command it gates (a race gate's waiter, `--race-gate`, never is).
 //
+// A waiter is running its command when it has a child that is not an errand of
+// its own (IsErrand). A `make preflight` with the make of its records goal
+// directly beneath it (PreflightRecordsGoal) is a records-only run: it runs no
+// unit or race stage, its test lines are narrow runs, and it holds no place
+// (iss-2612042056121798). Both are read from the table and the arguments, so
+// every account reads them alike. An abcd that knows neither counts a queued
+// waiter at its errand as running, and a records-only run as a whole one: it
+// waits longer, and never opens more runs at once.
+//
 // That is with one slot, the default (Ahead.Shut): above one, the running
 // preflights and the waiters running their commands shut it only once they
 // take every slot, and a preflight queued at its race gate takes none
@@ -69,20 +78,52 @@ const abcdProgram = "abcd"
 // macOS: one of its children while it waits.
 const psProgram = "ps"
 
-// errandPrograms are the base names of a waiter's own children while it
-// waits: the ps it reads the machine with, and the git and gh it renews its
-// holder's reservations through (iss-2610170926295770). A child named one of
-// them is the waiter's errand, never its gated command, so it marks no waiter
-// running; the gated command is make or go in practice, and a waiter gating
-// git or gh itself would read as queued while it runs.
+// errandPrograms are the base names of the programs a waiter runs only for
+// itself: the ps it reads the machine with, and the git and gh it renews its
+// holder's reservations through (iss-2610170926295770). A waiter's gated
+// command is make or go in practice, and a waiter gating git or gh itself
+// would read as queued while it runs.
 var errandPrograms = []string{psProgram, "git", "gh"}
 
-func isErrandName(name string) bool { return slices.Contains(errandPrograms, name) }
+// zombieName is what macOS ps names a child that has exited and is not yet
+// reaped: it runs nothing.
+const zombieName = "<defunct>"
 
-// IsErrandName reports whether a process's base name is one a waiter's own
-// errands run under (errandPrograms): the ps it reads the machine with and
-// the git and gh it renews reservations through.
-func IsErrandName(name string) bool { return isErrandName(name) }
+// IsErrand reports whether p, a direct child of a waiter, is one of the
+// waiter's own errands rather than the command it gates, so it does not mark
+// the waiter as running (iss-2612042056121798). It is judged by what the child
+// is, with args the arguments the look read, keyed by pid:
+//
+//   - a zombie runs nothing;
+//   - ps, git and gh are errands (errandPrograms), in macOS's "(git)" form too,
+//     the name ps gives a child whose arguments it cannot read, one starting or
+//     ending;
+//   - so is "(abcd)", the waiter's own fork before it runs its program: the
+//     mark it opened with is still its child while its command starts;
+//   - go is an errand only as `go env`, the question a waiter asks go about its
+//     cache and its flags. The gated command is often `go test`, so the name
+//     alone never tells: a go whose arguments were not read is the command.
+//
+// Anything else, the open look's `sleep` mark and a make or go in parentheses
+// among it, is the gated command: what cannot be told apart reads as running,
+// the side that opens no extra run.
+func IsErrand(p Proc, args map[int][]string) bool {
+	if p.Name == zombieName {
+		return true
+	}
+	name, unread := strings.CutPrefix(p.Name, "(")
+	if unread {
+		name = strings.TrimSuffix(name, ")")
+		if isAbcdName(name) {
+			return true
+		}
+	}
+	if name == GoProgram {
+		words := goCommand(args[p.PID])
+		return len(words) > 0 && words[0] == "env"
+	}
+	return slices.Contains(errandPrograms, name)
+}
 
 func isMakeName(name string) bool { return slices.Contains(makePrograms, name) }
 
@@ -127,6 +168,11 @@ func makeNamesGoal(args []string, goal string) bool {
 	return false
 }
 
+// PreflightRecordsGoal is the goal `make preflight` runs a records-only
+// change's gates, build, vet and audit tests under, as a make directly beneath
+// itself: the Makefile's records-only preflight rule.
+const PreflightRecordsGoal = "preflight-records"
+
 // PreflightStagesGoal is the goal of the command `make preflight` gates
 // through the load gate's command form: the Makefile's PREFLIGHT_STAGES_MAKE.
 const PreflightStagesGoal = "preflight-stages"
@@ -142,14 +188,17 @@ const PreflightStagesGoal = "preflight-stages"
 // the environment (MAKEFLAGS and the like) is not, and a shell that runs that
 // make is not read into.
 func IsPreflightStagesCommand(cmd []string) bool {
-	if len(cmd) == 0 || !isMakeName(path.Base(cmd[0])) {
-		return false
-	}
+	return len(cmd) > 0 && isMakeName(path.Base(cmd[0])) && onlyGoal(cmd[1:], PreflightStagesGoal)
+}
+
+// onlyGoal reports whether args, a make's arguments after the program name,
+// are the one goal and nothing but --no-print-directory beside it.
+func onlyGoal(args []string, goal string) bool {
 	goals := 0
-	for _, a := range cmd[1:] {
+	for _, a := range args {
 		switch a {
 		case "--no-print-directory":
-		case PreflightStagesGoal:
+		case goal:
 			goals++
 		default:
 			return false
@@ -324,9 +373,11 @@ func (a Ahead) Shut(slots int) (preflight, waiter bool) {
 
 // QueueAhead reads what is ahead of self at the first gate from one snapshot
 // and the candidates' arguments (args, keyed by pid, the program name
-// dropped). A waiter with a child other than ps is running its command. A
-// preflight with a first gate's waiter beneath it that is not running a
-// command is queued at its gate, and that waiter is its place in the queue. A
+// dropped). A waiter with a child that is not its own errand (IsErrand) is
+// running its command. A records-only preflight (PreflightRecordsGoal) is in
+// no list: it holds no place. A preflight with a first gate's waiter beneath it
+// that is not running a command is queued at its gate, and that waiter is its
+// place in the queue. A
 // waiter beneath a waiter running its command takes that ancestor's place,
 // ahead of every queued waiter. A race waiter (isRaceWaiter) is never in this
 // queue: it waits at the race gate (RaceAhead), and a preflight whose waiter
@@ -356,8 +407,14 @@ func QueueAhead(snap Snapshot, self Self, args map[int][]string) Ahead {
 	}
 	out.Waiters = append(append([]int(nil), runningW...), out.Queued...)
 	sort.Ints(out.Waiters)
+	recordsOnly := map[int]bool{}
+	for _, p := range snap.Procs {
+		if isMakeName(p.Name) && onlyGoal(args[p.PID], PreflightRecordsGoal) {
+			recordsOnly[p.PPID] = true
+		}
+	}
 	for _, pid := range t.candidates {
-		if t.chain[pid] || !isMakeName(t.byPID[pid].Name) || !isPreflightMake(args[pid]) {
+		if t.chain[pid] || !isMakeName(t.byPID[pid].Name) || !isPreflightMake(args[pid]) || recordsOnly[pid] {
 			continue
 		}
 		queued := false
@@ -496,10 +553,29 @@ func AbcdUnder(snap Snapshot, root int) []int {
 	return out
 }
 
+// QueuedCandidates returns, in pid order, the processes QueuedUnder asks the
+// arguments of: the abcd processes descended from root (AbcdUnder), and the go
+// processes directly beneath them, which only their arguments tell an errand
+// from a command (IsErrand).
+func QueuedCandidates(snap Snapshot, root int) []int {
+	out := AbcdUnder(snap, root)
+	abcd := make(map[int]bool, len(out))
+	for _, pid := range out {
+		abcd[pid] = true
+	}
+	for _, p := range snap.Procs {
+		if p.Name == GoProgram && abcd[p.PPID] {
+			out = append(out, p.PID)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
 // QueuedUnder returns, in pid order, the waiters descended from root that are
 // queued at either gate: an `implement load --wait` or `--race-gate` (args,
-// keyed by pid, the program name dropped) with no child but its own errands,
-// so it runs no command yet. A runner reads it to stop its clock while the
+// keyed by pid, the program name dropped) with no child but its own errands
+// (IsErrand), so it runs no command yet. A runner reads it to stop its clock while the
 // role it started waits for its turn at the load gate (iss-2611021751406429):
 // time spent queued behind other preflights is the machine's, not the role's.
 func QueuedUnder(snap Snapshot, root int, args map[int][]string) []int {
@@ -508,7 +584,7 @@ func QueuedUnder(snap Snapshot, root int, args map[int][]string) []int {
 	}
 	running := map[int]bool{}
 	for _, p := range snap.Procs {
-		if !isErrandName(p.Name) {
+		if !IsErrand(p, args) {
 			running[p.PPID] = true
 		}
 	}
@@ -537,7 +613,7 @@ func readGate(snap Snapshot, self Self, args map[int][]string) gateTable {
 		t.byPID[p.PID] = p
 	}
 	for _, p := range snap.Procs {
-		if !isErrandName(p.Name) {
+		if !IsErrand(p, args) {
 			if parent, ok := t.byPID[p.PPID]; ok && isAbcdName(parent.Name) {
 				t.running[p.PPID] = true
 			}
@@ -694,7 +770,8 @@ func GoTestParallelism(snap Snapshot, slots int) int {
 // JustOpened returns, in pid order, the waiters at one gate, the race gate's
 // when race is set and the first gate's otherwise, outside self's process and
 // its ancestors, that are running their command and opened within window of
-// the snapshot: a waiter with a child other than ps is running its command,
+// the snapshot: a waiter with a child that is not its own errand (IsErrand) is
+// running its command,
 // and it opened when its oldest such child started. An opener reads it just
 // before it starts its command (implement.WaitLoad): across accounts no hold
 // keeps two waiters from opening in one moment, so each looks once more and
@@ -714,7 +791,7 @@ func JustOpened(snap Snapshot, self Self, args map[int][]string, window time.Dur
 	}
 	since := map[int]time.Duration{}
 	for _, p := range snap.Procs {
-		if isErrandName(p.Name) {
+		if IsErrand(p, args) {
 			continue
 		}
 		if parent, ok := byPID[p.PPID]; ok && isAbcdName(parent.Name) {

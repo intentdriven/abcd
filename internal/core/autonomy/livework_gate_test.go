@@ -267,6 +267,10 @@ func TestFullGateTellsAQueuedRunFromARunningOne(t *testing.T) {
 	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != queued {
 		t.Errorf("a queued run renewing its reservation: %+v, want %q", it.Live, queued)
 	}
+	tb.procs[livePID+1] = tableProc{me(), "(git)", start}
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != queued {
+		t.Errorf("a queued run whose git cannot be read: %+v, want %q", it.Live, queued)
+	}
 	tb.procs[livePID+1] = tableProc{me(), "make", start}
 	running := "the load gate, full while feat/live's preflight runs"
 	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != running {

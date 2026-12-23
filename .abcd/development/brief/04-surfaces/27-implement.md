@@ -288,18 +288,30 @@ it exits 0 on every status: it never
 waits or signals anything. With its wait flag, which takes no site flag, it is the one waiter
 concurrent sessions gate a preflight or a race run with, and `make preflight`
 waits at it once, as one whole run (a records-only change takes a shorter
-rule whose tests wait only at the narrow gate), running `make precheck`'s audit tests beside that
+rule, which holds no whole run's place and whose tests wait only at the narrow gate), running `make precheck`'s audit tests beside that
 wait as narrow runs, the first whose tests fail stopping the run with no receipt
 (iss-2611232155447855): it blocks until the one-minute load is
 below the wait limit, no other `go test -race` run is live, no other
-`make preflight` is running and no other waiter is ahead of it in the queue (one
+full `make preflight` is running and no other waiter is ahead of it in the queue (one
 that started earlier, whatever its pid, or within two seconds of it with the
 lower pid; iss-2610222125175640) or running its command, under any account; a waiter beneath a waiter
 running its command takes that ancestor's place, ahead of every queued waiter. All of that is read from
 the process table, which shows every account's processes, judged from each
 candidate's arguments with the waiter's own ancestry excluded
 (iss-2610140638074587): no file another account can write is read; the gate
-reads only the process table. A waiter queued ahead still delays the
+reads only the process table. A waiter is running its command when it has a
+child other than its own errands: its reads of the table, the git and gh that
+renew its reservations, and `go env`, told by its arguments, with a zombie and
+macOS's `(git)` form of a child it cannot read counted as errands too, and
+anything that cannot be told apart counted as the command
+(`machineload.IsErrand`). The Go cache's path is asked of go once, before the
+waiter queues. A records-only `make preflight` is told by the make of
+`preflight-records` directly beneath it (`machineload.PreflightRecordsGoal`) and
+is no running preflight to any gate, while its test lines are narrow runs like
+any other (iss-2612042056121798). The waiting line says which of the waiters
+ahead are queued and which run their command. An abcd that knows neither
+reading counts a queued waiter at its errand, and a records-only run, as
+running: beside a newer one it waits longer and never opens more runs at once. A waiter queued ahead still delays the
 ones behind it, under any account, until it opens or reaches its own timeout,
 even when only its own account's stricter wait limit keeps it shut; there is no
 channel by which it could tell them so without a shared writable file. The one

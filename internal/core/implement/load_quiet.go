@@ -349,8 +349,8 @@ func measureHolders(w *holderWatch, h *WaitHolder, slots []int, snap machineload
 	return out
 }
 
-// withoutReaders is snap without a waiter's own errands: any ps, git or gh
-// (machineload.IsErrandName) that is a direct child of a load waiter in
+// withoutReaders is snap without a waiter's own errands (machineload.IsErrand:
+// a ps, git, gh or `go env`) that are a direct child of a load waiter in
 // holder's tree, with everything beneath it. The waiters are holder itself
 // when waiter says it is one (a command hold's holder), and it or any abcd
 // beneath it whose arguments, as args read them, run `implement load --wait` or
@@ -362,9 +362,9 @@ func measureHolders(w *holderWatch, h *WaitHolder, slots []int, snap machineload
 // look, or a few seconds later, and a member gone between looks counts as
 // work, so left in, a holder's own errands would keep it from being quiet. Any
 // other abcd in the tree, a verb a test or a stage runs, is the run's work, git
-// children and all. A waiter's gated command is make or go, never one of these
-// names, and another's errand is gone before its arguments could be asked
-// for, so for it the name is the handle there is.
+// children and all. A waiter's gated command is make or a go that is not `go
+// env`, and another waiter's ps or git is gone before its arguments could be
+// asked for, so for those the name is the handle there is.
 func withoutReaders(snap machineload.Snapshot, holder int, waiter bool, args map[int][]string) machineload.Snapshot {
 	readers := map[int]bool{}
 	if waiter {
@@ -376,7 +376,7 @@ func withoutReaders(snap machineload.Snapshot, holder int, waiter bool, args map
 		}
 	}
 	snap.Procs = slices.DeleteFunc(slices.Clone(snap.Procs), func(p machineload.Proc) bool {
-		return readers[p.PPID] && machineload.IsErrandName(p.Name)
+		return readers[p.PPID] && machineload.IsErrand(p, args)
 	})
 	return snap
 }

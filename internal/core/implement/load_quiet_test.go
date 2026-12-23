@@ -631,14 +631,30 @@ func TestWaitMarksAWholeRunQuietPastItsWaitersReads(t *testing.T) {
 	n := 0
 	req.Read = func() (machineload.Snapshot, error) {
 		s, err := tb.read()
-		if n++; n%2 == 0 {
+		switch n++; n % 4 {
+		case 0:
 			s.Procs = append(s.Procs, machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 20 * time.Millisecond, Name: "ps"})
-		} else {
+		case 1:
 			s.Procs = append(s.Procs,
 				machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 30 * time.Millisecond, Name: "git"},
 				machineload.Proc{PID: 9500 + n, PPID: 9000 + n, PGID: 70000, UID: 502, CPU: 40 * time.Millisecond, Name: "git-remote-https"})
+		case 2:
+			// The waiter asking go where its cache is (errandArgs below).
+			s.Procs = append(s.Procs, machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 30 * time.Millisecond, Name: "go"})
+		default:
+			s.Procs = append(s.Procs, machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 10 * time.Millisecond, Name: "(git)"})
 		}
 		return s, err
+	}
+	readArgs := req.ReadArgs
+	req.ReadArgs = func(pids []int) (map[int][]string, error) {
+		got, err := readArgs(pids)
+		for _, p := range pids {
+			if p >= 9000 && p < 9500 {
+				got[p] = []string{"env", "GOCACHE"}
+			}
+		}
+		return got, err
 	}
 	req.Timeout = QuietSpan + 2*time.Minute
 	res, err := WaitLoad(req)

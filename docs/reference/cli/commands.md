@@ -4095,15 +4095,20 @@ value out of range, is reported loudly and every default is used.
 With --wait it waits for capacity instead of warning, and it is the one waiter
 concurrent sessions gate a preflight or a race run with, in place of a hand-written
 loop; `make preflight` waits at it once, as one whole run (a records-only change
-waits at no whole-run gate). It blocks until the
+waits at no whole-run gate and holds no whole run's place). It blocks until the
 one-minute load average is below the wait limit (`wait-load <load>` in the same
 file; by default twice the online core count), no other `go test -race` run is
-live, no other `make preflight` is running and no other waiter is ahead of it in
+live, no other full `make preflight` is running and no other waiter is ahead of it in
 the queue (one that started earlier, whatever its pid, or within two seconds of
 it with the lower pid) or running its command, under any account: all of it is
 read from the process table, which shows every account's processes: no file
 another account can write is read; the gate reads only the process table (and,
-for the wait limit, your own load-limits). A waiter ahead of yours still delays
+for the wait limit, your own load-limits). A waiter is running its command when
+it has a child other than its own errands: its reads of the table, the git and gh
+that renew its reservations, and `go env`, told by its arguments. A records-only
+preflight is told by the `make preflight-records` directly beneath it. The waiting
+line says which of the waiters ahead are queued and which run their command.
+A waiter ahead of yours still delays
 yours until it opens or reaches its own --timeout, whatever account it runs
 under and whatever its own account's wait limit is, with one exception: a
 waiter ahead with a higher pid, as after the process ids wrap, may run an abcd

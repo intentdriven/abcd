@@ -120,7 +120,13 @@ func (r *owedReader) readLiveWork() {
 		r.note("whether a whole test run is live for an owed item was not read (%s), so none is counted as waiting on one", termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 256))
 		return
 	}
-	runs := liveWholeRuns(marks, snap, tab, uint32(os.Geteuid()))
+	// A go child of a run's waiter is told from its command by its arguments,
+	// so they are read only when there is one; unread, it counts as the command.
+	var args map[int][]string
+	if goBeneathAMarker(marks, snap) {
+		args, _ = r.gateArgs(snap)
+	}
+	runs := liveWholeRuns(marks, snap, args, tab, uint32(os.Geteuid()))
 	if len(runs) == 0 {
 		return
 	}
@@ -402,10 +408,19 @@ func runsIn(runs []liveRun, wts []gitutil.Worktree, branch string) bool {
 	return false
 }
 
+// goBeneathAMarker reports whether snap holds a go directly beneath a marker's
+// process.
+func goBeneathAMarker(marks []implement.WholeRunMarker, snap machineload.Snapshot) bool {
+	return slices.ContainsFunc(snap.Procs, func(p machineload.Proc) bool {
+		return p.Name == machineload.GoProgram &&
+			slices.ContainsFunc(marks, func(m implement.WholeRunMarker) bool { return m.PID == p.PPID })
+	})
+}
+
 // liveRun is a whole run's marker its process proves: the checkout it runs
 // in, the commit it was written at, and when the process started, as the
 // table read it. queued says its waiter runs no command yet: the table holds
-// no child of it but its own errands (machineload.IsErrandName), as the gate
+// no child of it but its own errands (machineload.IsErrand), as the gate
 // judges a waiter.
 type liveRun struct {
 	pid    int
@@ -421,12 +436,12 @@ type liveRun struct {
 // table's read and the marker's own slack). Any other marker counts for
 // nothing: a command that is not the preflight's stages, another account's
 // process, a later process given the pid, or a run that has ended.
-func liveWholeRuns(marks []implement.WholeRunMarker, snap machineload.Snapshot, tab sessionname.Table, uid uint32) []liveRun {
+func liveWholeRuns(marks []implement.WholeRunMarker, snap machineload.Snapshot, args map[int][]string, tab sessionname.Table, uid uint32) []liveRun {
 	byPID := make(map[int]machineload.Proc, len(snap.Procs))
 	running := map[int]bool{}
 	for _, p := range snap.Procs {
 		byPID[p.PID] = p
-		if !machineload.IsErrandName(p.Name) {
+		if !machineload.IsErrand(p, args) {
 			running[p.PPID] = true
 		}
 	}

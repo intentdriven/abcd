@@ -2175,7 +2175,8 @@ too, and the check never fails for either. It reads the memory pressure too
 
 `make preflight` gates itself: it waits at `implement load --wait` once, as one
 whole run, before any of its stages (a records-only change takes a shorter
-rule whose tests wait only at the narrow gate), so run it plain, with no wrapper and no
+rule, which holds no whole run's place and whose tests wait only at the narrow
+gate), so run it plain, with no wrapper and no
 waiter loop of your own. Beside that wait it runs `make precheck`'s audit
 tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
@@ -2193,13 +2194,20 @@ write a waiter loop: a hand-written
 `pgrep -f "go test -race"` loop matched its own shell, whose command line
 carries that string, and never opened. `--wait` blocks until the one-minute
 load average is below the wait limit (`wait-load`, by default twice the online
-core count), no other `go test -race` run is live, no other `make preflight`
-is running, and no other waiter is ahead of it in the queue (one that started
-earlier, whatever its pid, or within two seconds of it with the lower pid) or
-running its command, under any account. All of that is read from the process
-table, which shows every account's processes, judged from each process's
-arguments with the waiter's own process and ancestors excluded: no file another
-account can write is read; the gate reads only the process table. A plain
+core count), no other `go test -race` run is live, no other full `make
+preflight` is running, and no other waiter is ahead of it in the queue (one that
+started earlier, whatever its pid, or within two seconds of it with the lower
+pid) or running its command, under any account. All of that is read from the
+process table, which shows every account's processes, judged from each
+process's arguments with the waiter's own process and ancestors excluded: no
+file another account can write is read; the gate reads only the process table.
+A waiter is running its command when it has a child other than its own errands:
+its reads of the table, the git and gh that renew its reservations, and `go
+env`, told by its arguments, so a waiter that is only asking something for
+itself reads as queued (iss-2612042056121798). A records-only `make preflight`
+is told by the `make preflight-records` directly beneath it, and is no running
+preflight to any gate. The waiting line says which of the waiters ahead are
+queued and which run their command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
 waiting line names each such run by pid ("with 2 go test runs outside the gate

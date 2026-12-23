@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/machineload"
@@ -189,13 +190,36 @@ func realDiskProbe(floor uint64) diskProbe {
 	}
 }
 
+// goCacheAsked keeps the last answer to where the Go build cache is, with the
+// environment it was given under.
+var goCacheAsked struct {
+	sync.Mutex
+	env, dir string
+}
+
 // goCacheDir is the Go build cache's directory (machineload.GoCacheDir), asked
 // of the go PATH finds held to the in-checkout rule (tools.LookPath, from the
 // working directory); a go that rule refuses is not asked, and the cache is
-// then where go would put it.
+// then where go would put it. A waiter is asked at its first look, before it
+// queues, and keeps the answer while its environment names the same go and
+// cache and the directory is there, so it starts no go of its own at later
+// looks, which every other account's gate would see beneath it
+// (iss-2612042056121798).
 func goCacheDir() string {
+	var env strings.Builder
+	for _, name := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "GOENV", "GOCACHE"} {
+		env.WriteString(os.Getenv(name) + "\x00")
+	}
+	goCacheAsked.Lock()
+	defer goCacheAsked.Unlock()
+	if goCacheAsked.env == env.String() {
+		if fi, err := os.Stat(goCacheAsked.dir); err == nil && fi.IsDir() {
+			return goCacheAsked.dir
+		}
+	}
 	goBin, _ := tools.LookPath("go", "")
-	return machineload.GoCacheDir(goBin)
+	goCacheAsked.env, goCacheAsked.dir = env.String(), machineload.GoCacheDir(goBin)
+	return goCacheAsked.dir
 }
 
 // checkDisk reads the volumes holding the Go build cache and the worktree
