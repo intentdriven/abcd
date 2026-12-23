@@ -310,7 +310,7 @@ func publishedOnGitHub(top string) (map[string]bool, bool) {
 func (ds denySet) scanInputs(commits []commitText, texts []checkText) (commitFindings, textFindings []CheckFinding) {
 	findings := []CheckFinding{}
 	for _, c := range commits {
-		findings = append(findings, ds.scan(c.message, "commit "+c.sha, "message", 1)...)
+		findings = append(findings, ds.scanMessage(c)...)
 		for _, add := range c.added {
 			where := "added line in " + ds.nameOr(add.path, "a file the commit changes")
 			for _, run := range add.runs {
@@ -332,6 +332,30 @@ func (ds denySet) scanInputs(commits []commitText, texts []checkText) (commitFin
 		findings = append(findings, ds.scan(t.body, src, "", 1)...)
 	}
 	return commitFindings, findings
+}
+
+// scanMessage scans a commit's message in the converted form, and then the
+// bytes git stores wherever they differ from it: the stored form adds a finding
+// only of a kind and line the converted form did not report, so a message both
+// forms read alike is reported once. Where the two differ, or the stored bytes
+// are not UTF-8, no line is quoted: each form masks only what it matched.
+func (ds denySet) scanMessage(c commitText) []CheckFinding {
+	source := "commit " + c.sha
+	found := ds.scan(c.message, source, "message", 1)
+	alike := strings.TrimRight(c.stored, "\n") == strings.TrimRight(c.message, "\n")
+	if alike && utf8.ValidString(c.stored) {
+		return found
+	}
+	converted := len(found)
+	for _, f := range ds.scan(c.stored, source, "message", 1) {
+		if !slices.ContainsFunc(found[:converted], func(g CheckFinding) bool { return g.Kind == f.Kind && g.Line == f.Line }) {
+			found = append(found, f)
+		}
+	}
+	for i := range found {
+		found[i].Snippet = ""
+	}
+	return found
 }
 
 // embargoedRecord reports whether a store's state links id to an advisory not yet
@@ -415,11 +439,13 @@ func readCheckFiles(names []string, stdin io.Reader) ([]checkText, error) {
 	return out, nil
 }
 
-// commitText is what one commit of the range makes public: its message, and
-// the lines it adds, file by file.
+// commitText is what one commit of the range makes public: its message, as git
+// converts it from the encoding its header names and as the commit stores it,
+// and the lines it adds, file by file.
 type commitText struct {
 	sha     string
 	message string
+	stored  string
 	added   []fileAdds
 }
 
@@ -439,7 +465,10 @@ type addedRun struct {
 // an option. Every git call is isolated (no hook, no repository-configured
 // program) and reads the objects as stored (RunCappedBytesAsStoredContext):
 // no refs/replace entry, graft file or commit-graph changes a commit's
-// message, parents or patch from the ones a push sends. The patch passes
+// message, parents or patch from the ones a push sends. A message is read
+// twice: %B, converted from the encoding the commit's header names, and the
+// stored bytes (storedMessages), which are what a push sends when the header
+// does not match them. The patch passes
 // --no-ext-diff and --no-textconv so no diff
 // driver or text conversion the repository configures runs, or decides what
 // the check reads; --text keeps a file marked binary from hiding its lines.
@@ -467,12 +496,19 @@ func readRange(top, rng string) ([]commitText, error) {
 	if err != nil {
 		return nil, refuse("git could not list the range's commits", "narrow the range, then run it again")
 	}
-	var out []commitText
-	for _, sha := range strings.Fields(string(list)) {
+	shas := strings.Fields(string(list))
+	for _, sha := range shas {
 		if !gitutil.IsFullSHA(sha) {
 			return nil, refuse("git listed the range in a form this abcd does not read", "run it again; if it persists, report it")
 		}
-		msg, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), top, "", maxCheckText, "log", "-1", "--no-show-signature", "--format=%B", sha, "--")
+	}
+	stored, err := storedMessages(top, shas)
+	if err != nil {
+		return nil, err
+	}
+	var out []commitText
+	for i, sha := range shas {
+		msg, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), top, "", maxCheckText, "log", "-1", "--no-show-signature", "--encoding=UTF-8", "--format=%B", sha, "--")
 		if err != nil {
 			return nil, refuse("a commit message of the range could not be read within the check's limit", "narrow the range, then run it again")
 		}
@@ -497,7 +533,27 @@ func readRange(top, rng string) ([]commitText, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, commitText{sha: sha, message: string(msg), added: added})
+		out = append(out, commitText{sha: sha, message: string(msg), stored: stored[i], added: added})
+	}
+	return out, nil
+}
+
+// storedMessages is each commit's message byte for byte as git stores it, what
+// follows the commit's first blank line, in the order asked. One `git cat-file
+// --batch` reads the whole range, capped as the check's other git answers are.
+func storedMessages(top string, shas []string) ([]string, error) {
+	// Each answer is a header line, the commit and a newline.
+	limit := min(len(shas)*(maxCheckText+128), maxCheckGit)
+	objects, err := gitutil.CatFileBatch(top, shas, limit)
+	if err != nil {
+		return nil, refuse("a commit message of the range could not be read within the check's limit", "narrow the range, then run it again")
+	}
+	out := make([]string, len(objects))
+	for i, o := range objects {
+		if o.Missing || o.Type != "commit" || len(o.Content) > maxCheckText {
+			return nil, refuse("a commit message of the range could not be read within the check's limit", "narrow the range, then run it again")
+		}
+		_, out[i], _ = strings.Cut(o.Content, "\n\n")
 	}
 	return out, nil
 }
@@ -976,6 +1032,9 @@ func (ds denySet) scan(text, source, where string, firstLine int) []CheckFinding
 		}
 	}
 	lines := strings.Split(strings.ReplaceAll(string(masked), "\x00", ""), "\n")
+	// A text that is not UTF-8, or holds a NUL, may show in a line what was not
+	// matched there, so none of it is quoted.
+	quotable := utf8.ValidString(text) && !strings.ContainsRune(text, 0)
 	var out []CheckFinding
 	for _, sp := range spans {
 		n := strings.Count(text[:sp.start], "\n")
@@ -983,8 +1042,11 @@ func (ds denySet) scan(text, source, where string, firstLine int) []CheckFinding
 		if firstLine > 0 {
 			line = firstLine + n
 		}
-		out = append(out, CheckFinding{Kind: sp.kind, Source: source, Where: where, Line: line,
-			Snippet: capRunes(strings.TrimRight(lines[n], "\r"), snippetRunes)})
+		snippet := ""
+		if quotable {
+			snippet = capRunes(strings.TrimRight(lines[n], "\r"), snippetRunes)
+		}
+		out = append(out, CheckFinding{Kind: sp.kind, Source: source, Where: where, Line: line, Snippet: snippet})
 	}
 	return out
 }
@@ -1003,7 +1065,8 @@ func (ds denySet) nameOr(name, fallback string) string {
 // other compatibility forms become their plain letters and digits), then
 // lower case; every dash (Unicode's dash punctuation and the minus sign)
 // becomes the hyphen-minus; an invisible format character (a zero-width
-// space, a soft hyphen, a direction mark) is dropped; every run of white
+// space, a soft hyphen, a direction mark) is dropped, and so is a NUL, which
+// is every other byte of a UTF-16 text; every run of white
 // space becomes one space, except that a run holding a line break between a
 // hyphen that ends a word and a word that goes on is dropped, so a token
 // wrapped at its hyphen ("GHSA-xxxx-xxxx-" at a line's end, "xxxx" on the
@@ -1040,7 +1103,7 @@ func normalise(text string) (string, []int) {
 				}
 				spaceBreaks = spaceBreaks || r == '\n' || r == '\r'
 				continue
-			case unicode.Is(unicode.Cf, r):
+			case r == 0, unicode.Is(unicode.Cf, r):
 				continue
 			case unicode.Is(unicode.Pd, r) || r == '\u2212':
 				r = '-'
