@@ -2,9 +2,12 @@ package autonomy
 
 import (
 	"context"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // conversation.go — the person talking while away (iss-2611260602137306). The
@@ -38,7 +41,8 @@ const maxCronPrompts = 32
 // command (expanded) or a loop's sentinel such as `<<autonomous-loop>>`
 // (resolved to the loop's instructions), so it reaches the prompt hook other
 // than as the stop lists it (dcn-2611262236204687). A plain-text wake's prompt
-// arrives as it was set.
+// arrives as it was set; one the host listed cut short is known by its opening
+// (wakeKey).
 func unmatchableWakes(crons []SessionCron) bool {
 	if distinctPrompts(crons) > maxCronPrompts {
 		return true
@@ -114,7 +118,7 @@ func distinctPrompts(crons []SessionCron) int {
 	seen := map[string]bool{}
 	for _, c := range crons {
 		if strings.TrimSpace(c.Prompt) != "" {
-			seen[promptHash(c.Prompt)] = true
+			seen[wakeKey(c.Prompt)] = true
 		}
 	}
 	return len(seen)
@@ -123,9 +127,45 @@ func distinctPrompts(crons []SessionCron) int {
 // promptHash is a prompt's hash as the state keeps it, surrounding space aside.
 func promptHash(prompt string) string { return hashText(strings.TrimSpace(prompt)) }
 
-// knownCronPrompt reports whether prompt is one of the session's wakes.
+// cutWake matches a wake's prompt the host listed cut short. The stop payload
+// caps it at 1000 characters and ends it with a marker counting the rest
+// (code.claude.com/docs/en/hooks, Stop input), while the wake fires with its
+// whole prompt (iss-2612230531552747). The cap itself is not read here, so a
+// host that moves it is still matched.
+var cutWake = regexp.MustCompile(`(?s)^(.+)… \[\+[0-9]+ chars\]$`)
+
+// wakeKey is a listed wake's prompt as the state keeps it: its hash, or for one
+// cut short the length of what is left, in UTF-16 units, a colon and the hash
+// of that part.
+func wakeKey(listed string) string {
+	p := strings.TrimSpace(listed)
+	if m := cutWake.FindStringSubmatch(p); m != nil {
+		return strconv.Itoa(len(utf16.Encode([]rune(m[1])))) + ":" + promptHash(m[1])
+	}
+	return promptHash(p)
+}
+
+// knownCronPrompt reports whether prompt is one of the session's wakes: the
+// same text, or for a wake listed cut short, text opening with the part the
+// host listed. A prompt the person types with that same opening, a thousand
+// characters of it, reads as the wake too: that costs them a window, where the
+// other error reads an unattended session as attended.
 func knownCronPrompt(st SessionState, prompt string) bool {
-	return slices.Contains(st.CronPrompts, promptHash(prompt))
+	p := strings.TrimSpace(prompt)
+	if slices.Contains(st.CronPrompts, promptHash(p)) {
+		return true
+	}
+	units := utf16.Encode([]rune(p))
+	return slices.ContainsFunc(st.CronPrompts, func(key string) bool {
+		length, hash, cut := strings.Cut(key, ":")
+		if !cut {
+			return false
+		}
+		// A cut inside a character reaches the stop as a replacement
+		// character, and cutting the same UTF-16 units here leaves the same.
+		n, err := strconv.Atoi(length)
+		return err == nil && n > 0 && n <= len(units) && promptHash(string(utf16.Decode(units[:n]))) == hash
+	})
 }
 
 // rememberCrons adds the wakes' prompts to known, newest last, each once, and
@@ -139,7 +179,7 @@ func rememberCrons(known []string, crons []SessionCron) []string {
 		if strings.TrimSpace(c.Prompt) == "" {
 			continue
 		}
-		h := promptHash(c.Prompt)
+		h := wakeKey(c.Prompt)
 		out = slices.DeleteFunc(out, func(k string) bool { return k == h })
 		out = append(out, h)
 	}

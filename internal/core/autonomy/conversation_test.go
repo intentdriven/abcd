@@ -2,9 +2,13 @@ package autonomy
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 // conversation_test.go — iss-2611260602137306: a prompt the person types while
@@ -183,6 +187,69 @@ func TestSlashWakeOpensNoWindow(t *testing.T) {
 	v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: slash.SessionCrons[:1]}, v.State, now)
 	if !personPrompt(v.State, "status?") {
 		t.Error("a session that no longer holds a slash-command wake still opens no window")
+	}
+}
+
+// listedWake is a wake as the host's stop payload lists it: its prompt capped
+// at 1000 characters, with a marker counting the rest
+// (code.claude.com/docs/en/hooks, Stop input). It goes through the payload's
+// JSON, so a character the cap splits arrives as it does from the host.
+func listedWake(t *testing.T, prompt string) SessionCron {
+	t.Helper()
+	const limit = 1000
+	units := utf16.Encode([]rune(prompt))
+	var b strings.Builder
+	for _, u := range units[:min(limit, len(units))] {
+		fmt.Fprintf(&b, "\\u%04x", u)
+	}
+	if n := len(units) - limit; n > 0 {
+		fmt.Fprintf(&b, "… [+%d chars]", n)
+	}
+	var c SessionCron
+	if err := json.Unmarshal([]byte(`{"id":"a","schedule":"8,28,48 * * * *","recurring":true,"prompt":"`+b.String()+`"}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// TestLongWakeOpensNoWindow: a wake whose prompt is over the host's cap is
+// listed cut short and fires whole, and is still known as the wake
+// (iss-2612230531552747), while a prompt the person types stays theirs.
+func TestLongWakeOpensNoWindow(t *testing.T) {
+	now := at(t, "2026-12-23 05:30")
+	away := awayRec(now, false)
+	for _, c := range []struct{ name, prompt string }{
+		{"under the cap", strings.Repeat("a", 999)},
+		{"at the cap", strings.Repeat("a", 1000)},
+		{"one past the cap", strings.Repeat("a", 1001)},
+		{"only a space past the cap", strings.Repeat("a", 1000) + "\n"},
+		{"well past the cap", "Look at the build.\n" + strings.Repeat("a line of the wake\n", 90)},
+		{"space around it", "  \n" + strings.Repeat("a", 1100) + "\n"},
+		{"cut after a space", strings.Repeat("a", 999) + " " + strings.Repeat("b", 50)},
+		{"cut inside a character", strings.Repeat("a", 999) + "🙂" + strings.Repeat("b", 50)},
+		{"wide characters before the cut", strings.Repeat("🙂", 400) + strings.Repeat("a", 400)},
+		{"the marker's own text inside it", strings.Repeat("a", 500) + "… [+7 chars]" + strings.Repeat("b", 700)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := StopInput{SessionCrons: []SessionCron{listedWake(t, c.prompt)}}
+			v := judgeAt(t, away, Owed{}, in, SessionState{}, now)
+			for _, fired := range []string{c.prompt, strings.TrimSpace(c.prompt)} {
+				if personPrompt(v.State, fired) {
+					t.Error("the wake firing reads as the person's prompt")
+				}
+			}
+			// Text of the person's own, and the wake's opening short of the
+			// cap with other words after it, are theirs.
+			opening := string([]rune(strings.TrimSpace(c.prompt))[:300])
+			for _, typed := range []string{"status?", opening, opening + " and then stop"} {
+				if !personPrompt(v.State, typed) {
+					t.Errorf("a prompt the person typed (%d characters) reads as the wake", len([]rune(typed)))
+				}
+			}
+			if again, changed := KeepWakes(v.State, in.SessionCrons, now); changed || !slices.Equal(again.CronPrompts, v.State.CronPrompts) {
+				t.Error("a stop listing the same wake again changed the state")
+			}
+		})
 	}
 }
 
