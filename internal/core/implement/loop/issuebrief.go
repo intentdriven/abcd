@@ -198,7 +198,9 @@ func renderIssueBrief(st State, lane Lane, laneDir string, src issueBriefSources
 	p("## Handing the issue back\n\n")
 	p("An issue reaches you because its fields say it needs no decision. If you find one in it, stop:\n")
 	p("do not decide it. Write the receipt below with a `handback` in place of `resolves`, and the loop\n")
-	p("discards the lane's work and hands the issue back to a person by its kind:\n\n")
+	p("discards the lane's work and hands the issue back to a person by its kind. Before you hand the lane's\n")
+	p("work back, commit what is worth keeping and remove the rest: anything uncommitted in your worktree\n")
+	p("refuses the hand-back. The kinds:\n\n")
 	for _, k := range laneHandBackKinds {
 		p("- `%s`: %s\n", k.kind, k.means)
 	}
@@ -329,7 +331,9 @@ func renderBundleBrief(st State, lane Lane, laneDir string, src issueBriefSource
 	p("the loop hands that issue alone back to a person by its kind, while the lane goes on and lands the\n")
 	p("others. Take the commits you made for it out of the branch: a receipt that hands back an issue whose\n")
 	p("commit an earlier receipt named is refused while that commit is still on the branch. If you hand\n")
-	p("back every issue, leave the branch as it is: the loop discards the lane's work. The kinds:\n\n")
+	p("back every issue, the loop discards the lane's work: leave the commits on the branch as they are,\n")
+	p("commit anything else worth keeping and remove the rest, since anything uncommitted in your worktree\n")
+	p("refuses the hand-back. The kinds:\n\n")
 	for _, k := range laneHandBackKinds {
 		p("- `%s`: %s\n", k.kind, k.means)
 	}

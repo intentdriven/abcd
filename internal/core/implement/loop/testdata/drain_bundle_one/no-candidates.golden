@@ -409,7 +409,9 @@ Where it runs none and the conventions ask for race tests, run them as a whole r
 
 An issue reaches you because its fields say it needs no decision. If you find one in it, stop:
 do not decide it. Write the receipt below with a `handback` in place of `resolves`, and the loop
-discards the lane's work and hands the issue back to a person by its kind:
+discards the lane's work and hands the issue back to a person by its kind. Before you hand the lane's
+work back, commit what is worth keeping and remove the rest: anything uncommitted in your worktree
+refuses the hand-back. The kinds:
 
 - `user-visible`: the fix changes what a user sees, which the remedy did not name; the issue is handed back to a person, with your reason written onto the open issue as its handed_back: field, and no intent or issue is minted
 - `trust-rule`: the fix turns on a rule about trust or safety; the issue is flagged as needing a decision record, with your reason as the question, which is also written onto the open issue as its decision_needed: field
