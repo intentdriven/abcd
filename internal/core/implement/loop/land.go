@@ -670,6 +670,12 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 		}
 	}
 
+	// Each resolution names a commit the judged head reaches before anything is
+	// written, so `capture resolve` stamps one RS003 accepts.
+	if err := repointResolutions(lane); err != nil {
+		return Outcome{}, err
+	}
+
 	wt := lane.Worktree
 	// Each finding the round left at the cap becomes an open issue, through the
 	// ledger's capture, in the records this commit carries. It is filed before the
@@ -1003,6 +1009,80 @@ func landingHeadOff(lane Lane) error {
 	return refuse(string(StageLand), "", lane.ID,
 		"the lane's worktree has HEAD "+off+", not on refs/heads/"+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", so the landing's records commit would not sit on the judged head",
 		"put the lane's worktree back on its branch "+lane.Branch+" at the judged head "+shortSHA(lane.HeadSHA)+", then run `abcd implement step` again")
+}
+
+// repointBudget bounds the reads repointResolutions makes for one landing, and
+// repointCap each read's output.
+const (
+	repointBudget = 2 * time.Minute
+	repointCap    = 32 << 20
+)
+
+// repointResolutions makes each resolution the lane carries name a commit the
+// judged head reaches (iss-2610080243358597). A fix round that rebased or
+// amended the lane's branch, and whose receipt did not name the resolution
+// afresh, leaves an earlier receipt's commit off the branch: it is repointed at
+// the commit the lane's own range holds with the same change, by stable patch
+// id, the newest when more than one does. One with no such commit is refused
+// naming the stale commit, since `capture resolve` would stamp a commit RS003
+// refuses. The repoint is kept on the lane, so the records and the pull
+// request name the commit the branch carries.
+func repointResolutions(lane *Lane) error {
+	ctx, cancel := context.WithTimeout(context.Background(), repointBudget)
+	defer cancel()
+	for i, r := range lane.Resolves {
+		if on, err := gitutil.IsAncestorAsStored(lane.Worktree, r.Commit, lane.HeadSHA); err == nil && on {
+			continue
+		}
+		now := samePatchOnLane(ctx, *lane, r.Commit)
+		if now == "" {
+			return refuse(string(StageLand), "", lane.ID,
+				fmt.Sprintf("the lane's receipt resolves %s with %s, which the judged head %s does not reach (a fix round rebased or amended %s), and no commit of the lane's since %s carries the same change, so `capture resolve` would stamp a commit RS003 refuses",
+					r.Issue, shortSHA(r.Commit), shortSHA(lane.HeadSHA), lane.Branch, shortSHA(diffBase(*lane))),
+				"set that resolution's commit in the run's state to the commit on "+lane.Branch+" that fixed "+r.Issue+", then run `abcd implement step` again")
+		}
+		lane.Resolves[i].Commit = now
+	}
+	return nil
+}
+
+// samePatchOnLane is the newest commit of the lane's own range, its diff base
+// to its judged head, whose stable patch id is stale's, "" when none is or
+// stale is no commit this repository still stores.
+func samePatchOnLane(ctx context.Context, lane Lane, stale string) string {
+	if !gitutil.IsFullSHA(stale) {
+		return ""
+	}
+	read := func(stdin string, args ...string) string {
+		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, lane.Worktree, stdin, repointCap, args...)
+		if err != nil {
+			return ""
+		}
+		return string(out)
+	}
+	ids := func(p string) [][2]string {
+		if p == "" {
+			return nil
+		}
+		var out [][2]string
+		for _, line := range strings.Split(strings.TrimSpace(read(p, "patch-id", "--stable")), "\n") {
+			if id, sha, ok := strings.Cut(line, " "); ok && id != "" && gitutil.IsFullSHA(sha) {
+				out = append(out, [2]string{id, sha})
+			}
+		}
+		return out
+	}
+	want := ids(read("", "show", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H", stale+"^{commit}", "--"))
+	if len(want) != 1 {
+		return ""
+	}
+	for _, c := range ids(read("", "log", "-p", "--no-merges", "--no-decorate", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H",
+		diffBase(lane)+".."+lane.HeadSHA, "--")) {
+		if c[0] == want[0][0] {
+			return c[1]
+		}
+	}
+	return ""
 }
 
 // worktreeHeadOff says where the lane's worktree's HEAD stands when it is not the lane's
