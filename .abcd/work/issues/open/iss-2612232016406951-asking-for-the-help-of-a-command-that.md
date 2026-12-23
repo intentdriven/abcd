@@ -2,7 +2,7 @@
 schema_version: 1
 id: "iss-2612232016406951"
 slug: "asking-for-the-help-of-a-command-that"
-severity: "nitpick"
+severity: "minor"
 category: "ux"
 source: "agent-observation"
 found_during: "reports on what slows building, testing and landing, 23 Dec 2026, fourth round"

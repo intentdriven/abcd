@@ -12,4 +12,4 @@ found_at: "internal/core/launch"
 remedy: "Add a release check that names each configuration member the last release refuses, so that the release notes tell people to update before the file is changed."
 ---
 
-Nothing compares the configuration that a change writes with what the last release reads. On 23 December 2026 a new member of a provider block, which makes every older abcd refuse all providers, was found only by a plan reviewer who read old tags. That fault has a record of its own; this one is about the missing check. Any project whose released program reads a configuration that a newer one writes has the same.
+Nothing compares the configuration that a change writes with what the last release reads. On 23 December 2026 a new member of a provider block, which makes every older abcd refuse all providers, was found only by a plan reviewer who read old tags. This record is about the missing check, not about that fault. Any project whose released program reads a configuration that a newer one writes has the same.
