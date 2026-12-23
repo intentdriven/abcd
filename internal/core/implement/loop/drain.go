@@ -293,8 +293,12 @@ type DrainRoute struct {
 	Reason   string `json:"reason"`
 	// Wrote is the record change the route made, in words; "nothing" for a
 	// flag.
-	Wrote string     `json:"wrote"`
-	At    *time.Time `json:"at,omitempty"`
+	Wrote string `json:"wrote"`
+	// LeftOpen names what a handed-back lane left on the forge, whose commits
+	// can still be merged: its pull request, or the branch it pushed where the
+	// run stored no number. "" where it left nothing.
+	LeftOpen string     `json:"left_open,omitempty"`
+	At       *time.Time `json:"at,omitempty"`
 	// Blob is the blob id of the issue's record on origin's default branch
 	// when the hand-back was routed, "" without origin: once that record
 	// changes, the drain takes the issue up again (drain_readmit.go).
@@ -3054,6 +3058,9 @@ func DrainSummaryLine(r DrainRoute) string {
 		b.WriteString(words(" (", r.Reason, true) + ")")
 	}
 	fmt.Fprintf(&b, "; wrote %s", r.Wrote)
+	if r.LeftOpen != "" {
+		b.WriteString("; " + r.LeftOpen)
+	}
 	return b.String()
 }
 

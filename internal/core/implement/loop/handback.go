@@ -182,17 +182,42 @@ func unmeetableSaid(kept []string) string {
 // discarded or its run stopped. A closed one's own reason names it, and a
 // trial's copy never opens one. One adopted from outside the loop is not the
 // loop's to have closed, so it is left to the person with no command, as
-// discardHeld leaves it.
+// discardHeld leaves it. A lane pushed at its landing whose state took no
+// number may have opened one all the same, so its branch is named instead.
 func leftOpenNote(lane Lane) string {
 	hb := lane.HandBack
-	if lane.PR <= 0 || hb == nil || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
+	if hb == nil || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
 		return ""
+	}
+	if lane.PR <= 0 {
+		if !lane.pushedAtLanding() {
+			return ""
+		}
+		return fmt.Sprintf("; its branch %s was pushed to %s and may have a pull request the run never recorded, whose commits could still be merged (look for one with `gh pr list --head %s`)",
+			lane.Branch, claim.Remote, lane.Branch)
 	}
 	if lane.Landing.adopted() {
 		return fmt.Sprintf("; pull request #%d, adopted from outside the loop, is left to the person", lane.PR)
 	}
 	return fmt.Sprintf("; its pull request #%d is left on the forge, and while it is open the commits pushed there can still be merged (close it with `gh pr close %d`)",
 		lane.PR, lane.PR)
+}
+
+// pushedAtLanding reports whether the lane's landing pushed its branch, after
+// which the forge may hold a pull request the state never took: opened, then
+// not read back.
+func (l Lane) pushedAtLanding() bool {
+	return l.Branch != "" && l.Landing != nil && l.Landing.Pushed != ""
+}
+
+// leftOpen is leftOpenNote of the run's current lane as a clause of its own,
+// "" where the lane left nothing open.
+func (s State) leftOpen() string {
+	i := s.current()
+	if i < 0 {
+		return ""
+	}
+	return strings.TrimPrefix(leftOpenNote(s.Lanes[i]), "; ")
 }
 
 // handBackMove is what the caller is told once a lane is handed back.

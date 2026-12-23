@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -126,6 +127,7 @@ func TestABundleHandedBackStuckIsSplit(t *testing.T) {
 	now := time.Now().UTC()
 	if err := mutate(repo.Root(), runID, func(_ *os.Root, st *State) (bool, error) {
 		st.Lanes[st.current()].Refused = &LaneRefused{Stage: string(StageImplement), Reason: "the issue finished", Count: 1, Since: now, Last: now, Final: "finished"}
+		st.Lanes[st.current()].PR = 7
 		return true, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -137,6 +139,11 @@ func TestABundleHandedBackStuckIsSplit(t *testing.T) {
 		if kind, _ := tombstoneTrailers(t, bare, id); kind != "" {
 			t.Fatalf("%s is released plainly, not tombstoned: %q", id, kind)
 		}
+	}
+	// The split bundle's open pull request can still merge beside the lanes
+	// its issues are taken up in, so the split's line names it.
+	if said := res.Next; !strings.Contains(said, "its pull request #7 is left on the forge") {
+		t.Fatalf("the split's line names the pull request the bundle left open:\n%s", said)
 	}
 }
 

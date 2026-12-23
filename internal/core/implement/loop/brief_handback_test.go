@@ -125,6 +125,37 @@ func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
 	}
 }
 
+// TestAHandBackSaysAPushedBranchMayHaveAPullRequest: a landing that pushed its
+// branch and then failed before its state took a pull request's number may
+// have opened one all the same, so the record line, the next line and a later
+// step's refusal name the branch and how to look for one. A lane never pushed,
+// one closed and a trial's copy have none to look for.
+func TestAHandBackSaysAPushedBranchMayHaveAPullRequest(t *testing.T) {
+	const branch = "abcd/iss-7-run-1-lane-1"
+	told := func(pushed string, hb HandBack) []string {
+		st := State{Key: "iss-7", Lanes: []Lane{{ID: "lane-1", Branch: branch, Landing: &Landing{Pushed: pushed}}}}
+		handBackLane(&st, &st.Lanes[0], hb, "", time.Now())
+		return []string{st.Record[0].Note, handBackMove(st, st.Lanes[0]), handedBackRefusal(st).Error()}
+	}
+	stuck := HandBack{Kind: HandBackStuck, Reason: "its step has been refused the same way 3 times in a row", Home: "a person"}
+	for i, said := range told(strings.Repeat("b", 40), stuck) {
+		if !strings.Contains(said, "its branch "+branch+" was pushed to origin and may have a pull request") || !strings.Contains(said, "`gh pr list --head "+branch+"`") {
+			t.Errorf("line %d names the pushed branch and how to look for its pull request: %s", i, said)
+		}
+	}
+	for name, lines := range map[string][]string{
+		"never pushed":   told("", stuck),
+		"a closed one":   told(strings.Repeat("b", 40), HandBack{Kind: HandBackClosed, Reason: "its pull request was closed without merging", Home: "a person"}),
+		"a trial's copy": told(strings.Repeat("b", 40), HandBack{Verdict: VerdictCellFailed}),
+	} {
+		for i, said := range lines {
+			if strings.Contains(said, "may have a pull request") {
+				t.Errorf("%s, line %d: there is none to look for: %s", name, i, said)
+			}
+		}
+	}
+}
+
 // TestAnIntentLanesHandBackKindsAreOnesTheLoopTakes: a kind the brief offered
 // and the receipt reader refused would cost the lane a round, and a kind whose
 // home the brief does not ask for would be refused the same way.
