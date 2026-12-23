@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/ledger_dispatch_test.go"
 remedy: "Have each fake harness write a marker once it has written what its test reads, and launch again under a longer limit only when a launch failed as a kill and left no marker."
-resolution: "Each fake leaves a marker once it has written what its test reads (a marker file, child.pid or left.pid, the pid files renamed into place). The five tests launch again under a longer limit only when a launch failed as a kill (ErrKilled) and left no marker; every other launch is judged once. Regression tests cover a fake silent on its first launch and a failure that is not a kill. A kill between the fifth test's harness starting its child and recording the pid still leaves that child to its own 60s sleep."
+resolution: "Each fake leaves a marker once it has written what its test reads (a marker file, child.pid or left.pid, the pid files renamed into place). The five tests launch again under a longer limit only when a launch failed as a kill (ErrKilled) and left no marker; every other launch is judged once. Regression tests cover a fake silent on its first launch and a failure that is not a kill. A kill between the fifth test's harness starting an escaped child and recording its pid still leaves that child to its own 60s sleep."
 impact: internal
 ---
 

@@ -73,14 +73,20 @@ func TestAKilledLaunchKeepsWhatItSpent(t *testing.T) {
 
 // TestAFakeSlowToSpeakIsLaunchedAgain: a fake killed before it had said
 // anything is launched again under a longer limit, and the launch it did speak
-// in is the one judged (iss-2612230107083257). The fake is silent on its first
-// launch whatever the limit, so no machine's speed decides it.
+// in is the one judged (iss-2612230107083257). The first launch's fake says
+// nothing and sleeps past every limit, so no machine's speed decides whether
+// there is a second.
 func TestAFakeSlowToSpeakIsLaunchedAgain(t *testing.T) {
-	f := newFake(t, "spend-hang-late", Claude)
+	f := newFake(t, "sleeper", Claude)
 	var c *Config
 	launches := 0
 	launchUntilSpoken(t, f.log, fakeSpoke, time.Second/2, func(bound time.Duration) error {
 		launches++
+		mode := "spend-hang"
+		if launches == 1 {
+			mode = "sleeper"
+		}
+		t.Setenv(fakeModeEnv, mode)
 		c = mustLoad(t, claudeRoute, "")
 		req := f.request("ruthless-reviewer")
 		req.Timeout = bound

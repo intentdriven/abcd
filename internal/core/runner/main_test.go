@@ -46,9 +46,6 @@ const (
 	// fakeSpoke is the file a mode that waits to be killed leaves in the log
 	// directory once it has written everything its test reads.
 	fakeSpoke = "spoke"
-	// fakeQuiet is the file the spend-hang-late mode leaves on the launch it
-	// says nothing in.
-	fakeQuiet = "quiet"
 )
 
 func TestMain(m *testing.M) {
@@ -179,20 +176,11 @@ func fakeHarness(mode string) int {
 			_ = os.WriteFile(filepath.Join(logDir, "left.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
 		}
 		return 0
-	case "spend-hang", "spend-hang-late":
+	case "spend-hang":
 		// A run that works, spends, and is killed before its closing event
 		// (iss-2611021751406429): claude's assistant messages carry their
 		// usage, repeated on each content block; opencode's finished steps
-		// carry their own cost. The -late one says nothing on its first launch,
-		// however long that lasts, and speaks on every later one.
-		if mode == "spend-hang-late" {
-			quiet := filepath.Join(logDir, fakeQuiet)
-			if _, err := os.Stat(quiet); err != nil {
-				_ = os.WriteFile(quiet, nil, 0o600)
-				time.Sleep(60 * time.Second)
-				return 0
-			}
-		}
+		// carry their own cost.
 		if name == "opencode" {
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.25,"tokens":{"input":100,"output":20,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.5,"tokens":{"input":200,"output":30,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
