@@ -142,7 +142,6 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.StreamWithIndexAsCheckedOut", stageEnv, false},
 	// abcd's own reads of refs, objects and the repository's settings.
 	{"gitutil.CatFileBatch", isolatedEnv, false},
-	{"gitutil.CatFileBatchContext", isolatedEnv, false},
 	{"gitutil.CheckoutRoot", isolatedEnv, false},
 	{"gitutil.CommonDir", isolatedEnv, false},
 	{"gitutil.CommonDirContext", isolatedEnv, false},
@@ -172,7 +171,6 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.MergeDriverOverrides", isolatedEnv, false},
 	{"gitutil.MergeDriverOverridesContext", isolatedEnv, false},
 	{"gitutil.RepoConfig", isolatedEnv, false},
-	{"gitutil.ResolveCommit", isolatedEnv, false},
 	{"gitutil.RevParseAbsPath", isolatedEnv, false},
 	{"gitutil.RootCommit", isolatedEnv, false},
 	{"gitutil.RootCommitContext", isolatedEnv, false},
