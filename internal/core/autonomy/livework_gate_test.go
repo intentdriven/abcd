@@ -37,6 +37,7 @@ func (f *fx) readGate(tb *table, slots int, err error) Owed {
 	o := f.opts()
 	o.Record = f.awayRecord(false)
 	o.ProcTable = tb.read
+	o.ProcArgs = tb.readArgs
 	o.PreflightSlots = func(string) (int, error) { return slots, err }
 	return f.readWith(o)
 }
@@ -157,13 +158,22 @@ func TestFullGateNamesTheFirstRunAndCountsTheRest(t *testing.T) {
 	long := strings.Repeat("x", 90)
 	var runs []liveRun
 	var wts []gitutil.Worktree
-	for _, n := range []string{"a", "b", "c", "d"} {
+	tb := &table{procs: map[int]tableProc{}, ppid: map[int]int{}, args: map[int][]string{}}
+	for i, n := range []string{"a", "b", "c", "d"} {
 		dir := t.TempDir()
-		runs = append(runs, liveRun{pid: 100, dir: dir, since: time.Now()})
+		// Each run is a waiter running its command: one unit of work.
+		pid := 100 + 2*i
+		tb.procs[pid] = tableProc{me(), "abcd", time.Now()}
+		tb.args[pid] = []string{"implement", "load", "--wait", "--", "make", "--no-print-directory", "preflight-stages"}
+		tb.procs[pid+1] = tableProc{me(), "make", time.Now()}
+		tb.ppid[pid+1] = pid
+		tb.args[pid+1] = []string{"--no-print-directory", "preflight-stages"}
+		runs = append(runs, liveRun{pid: pid, dir: dir, since: time.Now().Add(time.Duration(i) * time.Second)})
 		wts = append(wts, gitutil.Worktree{Path: dir, Branch: "refs/heads/" + n + long})
 	}
 	r := &owedReader{
 		ctx: context.Background(), root: f.root, receiptsMinted: true,
+		procTable: tb.read, procArgs: tb.readArgs,
 		slotsRead: func(string) (int, error) { return 4, nil },
 		items:     []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
 	}
