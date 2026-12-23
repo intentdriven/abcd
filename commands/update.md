@@ -111,7 +111,9 @@ one copy was found and they all stand at one release, the receipt says so in
 grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
 could not be read` when a copy's version was not read). A refused update
 levels nothing. `abcd update --check` draws the same lines against the latest
-release, when that release is known and the binary is a stamped release, and runs none of them, and `abcd --version` adds a `copies:` line
+release, when that release is known, and runs none of them; a build from source
+is offered no removal of a second copy, and a binary behind a held release is
+drawn the hold alone. `abcd --version` adds a `copies:` line
 with one line for each copy beneath it, and `next: abcd update, then start a
 new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under `--check`; its `--json` carries the
@@ -178,7 +180,8 @@ nothing, and neither does a run that reads no catalogue or one with a tag. A
 check reads the catalogue wherever a plugin step needs it, and also where only
 the binary on the command path is behind and a hold is on record; where that
 read finds the catalogue still behind, the plain check says that the release
-waits for its plugin catalogue. While the
+waits for its plugin catalogue, and where the catalogue cannot be read or names
+another digest, it says that hold's summary. While the
 release held is the newest installed or a later one, the reading is under 24
 hours old and no plugin copy from abcd's marketplace stands at it, each of
 those four says that the release waits for its plugin catalogue, how long ago

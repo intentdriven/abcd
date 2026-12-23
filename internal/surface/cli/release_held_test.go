@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -658,24 +659,29 @@ func folderMachine(t *testing.T) {
 // person to update --check, so a check that plans no plugin step still reads
 // the catalogue, once, where the command-path binary is behind and a hold is
 // on record; with none on record it reads nothing. A check that does plan a
-// step reads once for both. The plain form of the extra read says the release
-// still waits where it finds the catalogue behind, and nothing otherwise.
+// step reads once for both. The plain form of the extra read says on one line
+// that the release still waits where it finds the catalogue behind, or why it
+// could not tell, and nothing where the record was dropped.
 func TestUpdateCheckLooksAgainForAHeldCommandPathBinary(t *testing.T) {
 	withStep := func(t *testing.T) {
 		repo := hermeticRepo(t)
 		t.Setenv("ABCD_PLUGIN_ROOT", layCopies(t, repo, "0.18.3", "", "0.18.3"))
 		latestRelease(t, "v0.19.0", "v0.19.0")
 	}
+	const waits = "v0.19.0 waits for its plugin catalogue"
+	said := []string{waits, heldUnreadable().Summary, heldMismatch().Summary}
 	for name, tc := range map[string]struct {
 		setup       func(t *testing.T)
 		hold        *update.Hold
 		seeded      bool
 		reads       int
 		want, names string
-		says        bool
+		says        string
 	}{
 		"the catalogue has moved":      {setup: folderMachine, seeded: true, reads: 1, want: "none"},
-		"the catalogue is behind":      {setup: folderMachine, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3", says: true},
+		"the catalogue is behind":      {setup: folderMachine, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3", says: waits},
+		"the catalogue cannot be read": {setup: folderMachine, hold: heldUnreadable(), seeded: true, reads: 1, want: "kept", says: heldUnreadable().Summary},
+		"another digest":               {setup: folderMachine, hold: heldMismatch(), seeded: true, reads: 1, want: "kept", says: heldMismatch().Summary},
 		"the catalogue is ahead":       {setup: folderMachine, hold: catalogueAt("v0.20.0"), seeded: true, reads: 1, want: "none"},
 		"nothing held":                 {setup: folderMachine, want: "none"},
 		"a plugin step reads for both": {setup: withStep, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3"},
@@ -684,15 +690,27 @@ func TestUpdateCheckLooksAgainForAHeldCommandPathBinary(t *testing.T) {
 			t.Run(name+" "+strings.Join(args[1:], " "), func(t *testing.T) {
 				tc.setup(t)
 				if tc.seeded {
-					if err := ahoy.RecordReleaseHeld(copies.Held{Release: "v0.19.0", Names: "v0.18.1", ReadAt: time.Now().Add(-time.Hour)}); err != nil {
+					seed := copies.Held{Release: "v0.19.0", Names: "v0.18.1", ReadAt: time.Now().Add(-time.Hour)}
+					if tc.want == "kept" {
+						seed = earlierHold
+					}
+					if err := ahoy.RecordReleaseHeld(seed); err != nil {
 						t.Fatal(err)
 					}
 				}
 				calls := standCatalogue(t, tc.hold)
 				started := time.Now()
 				out := string(runCLI(t, args...))
-				if says := strings.Contains(out, "v0.19.0 waits for its plugin catalogue"); len(args) == 2 && says != tc.says {
-					t.Errorf("says the release waits = %v, want %v:\n%s", says, tc.says, out)
+				if len(args) == 2 {
+					var lines []string
+					for _, l := range strings.Split(out, "\n") {
+						if l = strings.TrimSpace(l); slices.Contains(said, l) {
+							lines = append(lines, l)
+						}
+					}
+					if got := strings.Join(lines, "|"); got != tc.says {
+						t.Errorf("says %q, want %q:\n%s", got, tc.says, out)
+					}
 				}
 				if len(*calls) != tc.reads {
 					t.Errorf("catalogue reads = %v, want %d", *calls, tc.reads)

@@ -658,8 +658,8 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
 			}
 		}
-		if res.stillWaits {
-			updateSub(w, st, copies.Held{Release: res.Latest}.Waits())
+		if res.looked != "" {
+			fmt.Fprintln(w, updateIndent+st.grey(wholeField(summaryFrame(w, false), res.looked)))
 		}
 	}
 	if verbose {
