@@ -67,8 +67,10 @@ was removed. Later output is the set the manifest leaves out, less the
 provenance file ([§ 5](#5-output-shape)). A lifeboat whose files still match its
 manifest holds nothing else; one whose files do not is judged file by file
 against the new pack, so an edited copy and an outdated one are both named. A
-lifeboat packed from another repository is judged the same way, since this source
-cannot make its files again. The
+lifeboat whose source root commit differs (another repository, or a shallow clone
+of this one) is judged the same way, and so, where neither source has a root
+commit, is one from a folder of another name; a fork sharing the root commit is
+not told apart. The
 folder is judged before anything is written and again once it has been moved
 aside for the swap, and only what was read there is deleted: a file that arrives
 later stays in the folder moved aside, which the report names. A macOS

@@ -1293,7 +1293,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 				var aside *lifeboat.MovedAsideError
 				if errors.As(err, &aside) {
 					return refused(2, refusal.DisembarkMovedAside, msg+
-						"; nothing was packed. To pack anew and leave it where it is, pass --replace")
+						"; nothing was packed. To leave it where it is, pack to another folder")
 				}
 				return &exitError{Code: 2, Msg: msg}
 			}

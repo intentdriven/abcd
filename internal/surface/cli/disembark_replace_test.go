@@ -60,7 +60,8 @@ func TestDisembarkPackAsksBeforeReplacing(t *testing.T) {
 func TestDisembarkPackNamesAFolderMovedAside(t *testing.T) {
 	repo := probeRepo(t)
 	t.Setenv("HOME", t.TempDir())
-	dest := filepath.Join(t.TempDir(), "lifeboat")
+	// A name the error boundary withholds, so the refusal cannot lean on it.
+	dest := filepath.Join(t.TempDir(), "lifeboat2")
 	runCLI(t, "disembark", "pack", repo, dest)
 	if err := os.Rename(dest, dest+".abcd-prev-1"); err != nil {
 		t.Fatal(err)
@@ -75,10 +76,20 @@ func TestDisembarkPackNamesAFolderMovedAside(t *testing.T) {
 	if env.Code != "disembark/moved-aside" {
 		t.Errorf("code = %q, want disembark/moved-aside", env.Code)
 	}
-	for _, want := range []string{"lifeboat.abcd-prev-1", "rename it to lifeboat", "--replace"} {
+	for _, want := range []string{"the folder beside <dest> whose name ends in .abcd-prev-1", "rename it to <dest>", "another folder"} {
 		if !strings.Contains(env.Error, want) {
 			t.Errorf("the refusal does not say %q: %s", want, env.Error)
 		}
+	}
+	// Once the folder is renamed back, a pack with the flag would remove that
+	// lifeboat's work, so no next step offers it.
+	for where, got := range map[string]string{"error": env.Error, "next": env.Next, "hint": env.Hint} {
+		if strings.Contains(got, "--replace") || strings.Contains(got, "not repeated here") {
+			t.Errorf("the %s says %q", where, got)
+		}
+	}
+	if env.Next != "abcd disembark pack <repo> <other-folder>" {
+		t.Errorf("next = %q", env.Next)
 	}
 	if _, serr := os.Stat(dest); !os.IsNotExist(serr) {
 		t.Errorf("the refused pack wrote the destination: %v", serr)

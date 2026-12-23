@@ -44,18 +44,18 @@ type LaterWorkError struct {
 	// folder ends in a slash and stands for everything in it.
 	Paths []string
 	// Unsealed says the lifeboat's files no longer match its manifest, and
-	// OtherSource that it was packed from another repository. Either way Paths
-	// holds every file the new pack would not write back unchanged.
+	// OtherSource why it may come from another source. Either way Paths holds
+	// every file the new pack would not write back unchanged.
 	Unsealed    bool
-	OtherSource bool
+	OtherSource string
 }
 
 func (e *LaterWorkError) Error() string {
 	msg := "the lifeboat at the destination holds what packing does not write, and replacing it would remove: " +
 		strings.Join(sanitizeAll(e.Paths), ", ")
 	var why []string
-	if e.OtherSource {
-		why = append(why, "it was packed from another repository")
+	if e.OtherSource != "" {
+		why = append(why, e.OtherSource)
 	}
 	if e.Unsealed {
 		why = append(why, "its files no longer match its manifest")
@@ -74,22 +74,29 @@ const asideMark = ".abcd-prev-"
 // folder an earlier pack moved aside stands beside it: a pack stopped while it
 // replaced a lifeboat leaves exactly that. Nothing has been changed when it is
 // returned.
+//
+// The message names each folder by its role and the end of its name, never by
+// the destination's: a refusal withholds what the caller typed.
 type MovedAsideError struct {
-	Paths []string // the folders moved aside, the home directory redacted
-	Name  string   // the destination's own name
+	Endings []string // what follows the destination's name in each folder's name
 }
 
 func (e *MovedAsideError) Error() string {
-	what, put := "a folder an earlier pack moved aside stands", "to put it back"
-	if len(e.Paths) > 1 {
-		what, put = "folders earlier packs moved aside stand", "to put one back"
+	ends := strings.Join(sanitizeAll(e.Endings), ", ")
+	if len(e.Endings) > 1 {
+		return "nothing stands at <dest>, and earlier packs moved folders aside: those beside <dest> whose names end in " +
+			ends + "; to put one back, rename it to <dest>"
 	}
-	return fmt.Sprintf("nothing stands at the destination, and %s beside it: %s; %s, rename it to %s",
-		what, strings.Join(sanitizeAll(e.Paths), ", "), put, sanitize(e.Name))
+	return "nothing stands at <dest>, and an earlier pack moved a folder aside: the folder beside <dest> whose name ends in " +
+		ends + "; to put it back, rename it to <dest>"
 }
 
-// movedAside lists what an earlier pack of dest moved aside and left there, as
-// paths in name order.
+// asideUnseen is what a pack reports where the folder holding the destination
+// cannot be listed: it goes on, and says what it could not look for.
+const asideUnseen = "the folder holding the destination could not be listed, so a lifeboat an earlier pack moved aside there is not named"
+
+// movedAside lists the folders an earlier pack of dest moved aside and left
+// there, as paths in name order. A file or link so named is no such folder.
 func movedAside(dest string) ([]string, error) {
 	parent := filepath.Dir(dest)
 	entries, err := os.ReadDir(parent)
@@ -103,6 +110,9 @@ func movedAside(dest string) ([]string, error) {
 	var found []string
 	for _, e := range entries {
 		n := e.Name()
+		if !e.IsDir() {
+			continue
+		}
 		if strings.HasPrefix(n, prefix) || caseFoldingFS() && len(n) >= len(prefix) && strings.EqualFold(n[:len(prefix)], prefix) {
 			found = append(found, filepath.Join(parent, n))
 		}
@@ -116,8 +126,8 @@ type standing struct {
 	dirs     []string       // every directory, each before what it holds
 	lost     []string       // what replacing it would lose, named and sorted
 	unsealed bool
-	// otherSource says the lifeboat was packed from another repository.
-	otherSource bool
+	// otherSource says why the lifeboat may come from another source.
+	otherSource string
 	lostFiles   map[string]bool // the files behind lost
 	empty       []string        // directories holding nothing but Finder metadata
 }
@@ -241,10 +251,10 @@ func readStanding(dir string, planned []PlannedFile) (standing, error) {
 		return standing{}, err
 	}
 	s.unsealed = !sealed || ManifestSHA256(packed) != prov.ManifestSHA256
-	s.otherSource = prov.SourceRootSHA != source
+	s.otherSource = otherSource(prov, source)
 	// What this source wrote and left unchanged is written again. Anything else
 	// is kept only when the new pack holds the very same bytes.
-	if s.unsealed || s.otherSource {
+	if s.unsealed || s.otherSource != "" {
 		again := make(map[string][]byte, len(planned))
 		for _, f := range planned {
 			again[f.Path] = f.Content
@@ -260,18 +270,32 @@ func readStanding(dir string, planned []PlannedFile) (standing, error) {
 	return s, nil
 }
 
-// plannedSource is the root commit the planned provenance names.
-func plannedSource(planned []PlannedFile) (string, error) {
+// otherSource says why the lifeboat that prov describes may come from another
+// source than planned's, or "". A shallow clone reports the oldest commit it
+// holds as its root, so its root differs from a full clone's. Two sources with no
+// root commit are told apart by folder name alone.
+func otherSource(prov, planned Provenance) string {
+	switch {
+	case prov.SourceRootSHA != planned.SourceRootSHA:
+		return "its source root commit differs (another repository, or a shallow clone of this one)"
+	case planned.SourceRootSHA == "" && prov.SourceName != planned.SourceName:
+		return "neither source has a root commit, and their folder names differ"
+	}
+	return ""
+}
+
+// plannedSource is the planned provenance, empty where planned holds none.
+func plannedSource(planned []PlannedFile) (Provenance, error) {
 	for _, f := range planned {
 		if f.Path == ProvenanceName {
 			var p Provenance
 			if err := json.Unmarshal(f.Content, &p); err != nil {
-				return "", fmt.Errorf("the planned %s is not valid JSON: %w", ProvenanceName, err)
+				return Provenance{}, fmt.Errorf("the planned %s is not valid JSON: %w", ProvenanceName, err)
 			}
-			return p.SourceRootSHA, nil
+			return p, nil
 		}
 	}
-	return "", nil
+	return Provenance{}, nil
 }
 
 // readStandingDir lists one directory, refusing one it cannot read to the end

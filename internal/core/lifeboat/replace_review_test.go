@@ -47,9 +47,12 @@ func TestPackNamesAFolderAnEarlierPackMovedAside(t *testing.T) {
 	}
 	name := filepath.Base(aside)
 
+	// By role, never by the destination's own name: a refusal withholds what
+	// the caller typed, so a name built on it would not arrive.
 	_, err := Pack(repo, dest, okScan)
-	if err == nil || !strings.Contains(err.Error(), name) {
-		t.Fatalf("want a refusal naming %s, got: %v", name, err)
+	want := "the folder beside <dest> whose name ends in .abcd-prev-.abcd-lifeboat-staging-1; to put it back, rename it to <dest>"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("want a refusal saying %q, got: %v", want, err)
 	}
 	if _, serr := os.Stat(dest); !os.IsNotExist(serr) {
 		t.Errorf("the refused pack wrote the destination: %v", serr)
@@ -91,6 +94,9 @@ func TestPackAsksBeforeReplacingAnotherRepositorysLifeboat(t *testing.T) {
 	_, err := Pack(repo, dest, okScan)
 	if err == nil || !strings.Contains(err.Error(), "docs/adrs/0007-theirs.md") {
 		t.Fatalf("want a refusal naming the other repository's record, got: %v", err)
+	}
+	if why := "its source root commit differs (another repository, or a shallow clone of this one)"; !strings.Contains(err.Error(), why) {
+		t.Errorf("the refusal does not say %q: %v", why, err)
 	}
 	if !sameState(before, dirState(t, dest)) {
 		t.Error("the refused pack changed the lifeboat")
@@ -142,5 +148,111 @@ func TestPackReportsAsRemovedOnlyWhatItDeleted(t *testing.T) {
 	}
 	if res.KeptAside == "" {
 		t.Error("the report does not say the old folder is kept")
+	}
+	if len(res.LeftAside) != 0 {
+		t.Errorf("left aside = %v, want the folder this pack kept named once, as kept", res.LeftAside)
+	}
+}
+
+// plainSource is a source with no git history, in a folder of the given name.
+func plainSource(t *testing.T, name, record string) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), name)
+	putFile(t, dir, "README.md", "# "+name+"\n\nA project with a record.\n")
+	putFile(t, dir, ".abcd/development/decisions/adrs/"+record, "# 1. "+name+"\n\n## Context\n\nWe decided.\n")
+	return dir
+}
+
+// TestPackTellsTwoFoldersWithoutGitApart: neither has a root commit, so their
+// names are what says the lifeboat is another's.
+func TestPackTellsTwoFoldersWithoutGitApart(t *testing.T) {
+	dest, _ := packInto(t, plainSource(t, "theirs", "0007-theirs.md"), okScan)
+	before := dirState(t, dest)
+
+	mine := plainSource(t, "mine", "0001-mine.md")
+	_, err := Pack(mine, dest, okScan)
+	if err == nil || !strings.Contains(err.Error(), "docs/adrs/0007-theirs.md") {
+		t.Fatalf("want a refusal naming the other folder's record, got: %v", err)
+	}
+	if !sameState(before, dirState(t, dest)) {
+		t.Error("the refused pack changed the lifeboat")
+	}
+}
+
+// TestPackGoesOnBesideAParentItCannotList: a folder that may be written and not
+// listed took a pack before, and still does.
+func TestPackGoesOnBesideAParentItCannotList(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root lists every folder")
+	}
+	repo := packFixture(t)
+	parent := filepath.Join(t.TempDir(), "drop")
+	if err := os.Mkdir(parent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(parent, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(parent, 0o755) })
+	t.Setenv("HOME", t.TempDir())
+
+	dest := filepath.Join(parent, "lifeboat")
+	for _, pass := range []string{"first", "second"} {
+		res, err := Pack(repo, dest, okScan)
+		if err != nil {
+			t.Fatalf("the %s pack: %v", pass, err)
+		}
+		if text, data := reportOf(t, res); !strings.Contains(text, "could not be listed") || !strings.Contains(data, "left_aside_unseen") {
+			t.Errorf("the %s report does not say the folder could not be listed:\n%s\n%s", pass, text, data)
+		}
+	}
+}
+
+// TestPackNamesAFolderMovedAsideWhileItPlanned: the list is read again after
+// the swap.
+func TestPackNamesAFolderMovedAsideWhileItPlanned(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	beforeSwap = func() { putFile(t, dest+".abcd-prev-late", "x", "x\n") }
+	t.Cleanup(func() { beforeSwap = nil })
+
+	res, err := Pack(repo, dest, okScan)
+	if err != nil {
+		t.Fatalf("Pack: %v", err)
+	}
+	if text, data := reportOf(t, res); !strings.Contains(text, ".abcd-prev-late") || !strings.Contains(data, ".abcd-prev-late") {
+		t.Errorf("the report does not name the folder moved aside late:\n%s\n%s", text, data)
+	}
+}
+
+// TestPackPassesOverAFileNamedLikeAFolderMovedAside: only a folder is one.
+func TestPackPassesOverAFileNamedLikeAFolderMovedAside(t *testing.T) {
+	repo := packFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	dest := filepath.Join(t.TempDir(), "boat")
+	if err := os.WriteFile(dest+".abcd-prev-notes.txt", []byte("notes\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := Pack(repo, dest, okScan)
+	if err != nil {
+		t.Fatalf("Pack beside a file: %v", err)
+	}
+	if len(res.LeftAside) != 0 {
+		t.Errorf("left aside = %v, want none", res.LeftAside)
+	}
+}
+
+// TestPackSaysWhereTheOldFolderIsWhenItCannotPutItBack: by role and ending,
+// for the same reason as the refusal above.
+func TestPackSaysWhereTheOldFolderIsWhenItCannotPutItBack(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	afterAsideJudged = func(string) { putFile(t, dest, "in-the-way.txt", "x\n") }
+	t.Cleanup(func() { afterAsideJudged = nil })
+
+	_, err := Pack(repo, dest, okScan)
+	want := "is kept beside it, its name ending in .abcd-prev-"
+	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "rename it to <dest>") {
+		t.Fatalf("want a refusal saying %q and to rename it to <dest>, got: %v", want, err)
 	}
 }
