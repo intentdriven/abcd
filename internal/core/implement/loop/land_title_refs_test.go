@@ -81,10 +81,41 @@ func TestATitleKeepsItsSentenceWhenItsRecordIDsGo(t *testing.T) {
 		"iss-1 and iss-2":                            "",
 		"iss-12.":                                    "",
 		"A plain title names nothing":                "A plain title names nothing",
+		// An id that is part of a slug or a path goes with its token.
+		"list the spc-83-operator-surfaces members as planned": "list the spec members as planned",
+		"drafts/itd-10-purge-uninstall.md lags the code":       "an intent lags the code",
+		"run-1-2 stalls at the push":                           "a run stalls at the push",
+		// Distinct records stay apart, and one named again is "that".
+		"adr-29 and adr-25 still narrate adr-6 in prose, but adr-6 is in no store": "a decision and another decision still narrate a third decision in prose, but that decision is in no store",
+		"the iss-12 fix breaks the iss-13 parser":                                  "the issue fix breaks the other issue parser",
+		// A bracket nested in another is judged with it.
+		"Crash on empty list (see [iss-12])": "Crash on empty list",
+		"panics (on a list, see [iss-12])":   "panics (on a list, see an issue)",
 	} {
 		if got := withoutRecordIDs(in); got != want {
 			t.Errorf("withoutRecordIDs(%q):\n got %q\nwant %q", in, got, want)
 		}
+	}
+}
+
+// TestATitleWithoutSpacesIsCutAtItsCapAndNotInsideAnID: a title written
+// without spaces keeps its length at the cap, a single early space does not
+// pull the cut back to it, and an id the cap falls in still goes whole.
+func TestATitleWithoutSpacesIsCutAtItsCapAndNotInsideAnID(t *testing.T) {
+	const full = "iss-2611290852012305"
+	cjk := strings.Repeat("修", 110) + full + strings.Repeat("正", 10)
+	got := issueStepTitle(capture.DrainVerdict{ID: "iss-1", Title: cjk})
+	for _, id := range issuemention.Mentioned(got) {
+		if id != full {
+			t.Errorf("a title without spaces ends in part of an id (%s):\n%s", id, got)
+		}
+	}
+	if got != strings.Repeat("修", 110)+"…" {
+		t.Errorf("a title without spaces is cut before the id it would split: %q", got)
+	}
+	long := "Fix: " + strings.Repeat("x", 130)
+	if got := issueStepTitle(capture.DrainVerdict{ID: "iss-1", Title: long}); len([]rune(got)) != maxIssueTitle+1 {
+		t.Errorf("one early space does not pull the cut back to it: %q", got)
 	}
 }
 

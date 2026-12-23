@@ -2980,43 +2980,132 @@ func pointsOnly(s string) bool {
 	return !slices.ContainsFunc(words, func(w string) bool { return !titlePointers[strings.ToLower(w)] })
 }
 
-// withoutRecordIDs is s with no record id left in it (iss-2610080546203039):
-// a parenthesis or square bracket holding only ids and the words that point
-// at them goes whole, any other id becomes its family's noun ("from iss-N:"
-// reads "from an issue:"), and a title that says nothing but ids is "".
+// titleOrdinals name the third and later distinct records of one family a
+// title names; past them each is "further".
+var titleOrdinals = []string{"third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"}
+
+// withoutRecordIDs is s with no record id left in it (iss-2610080546203039).
+// A parenthesis or square bracket holding only ids and the words that point
+// at them goes whole, innermost first, so `(see [iss-N])` goes too; one that
+// says more keeps its words. Any other id becomes its family's noun, the
+// whole token it sits in with it when it is part of a slug or a path
+// (`spc-N-a-slug`, `drafts/itd-N-x.md`): the first of a family "an issue",
+// the second "another issue", then "a third issue", and an id named again
+// "that issue", so a title about which records it names keeps them apart.
+// After a determiner the noun is bare ("the iss-N fix" reads "the issue
+// fix"). A title that says nothing but ids is "".
 func withoutRecordIDs(s string) string {
-	s = titleBracketRe.ReplaceAllStringFunc(s, func(b string) string {
-		if titleRecordIDRe.MatchString(b) && pointsOnly(b) {
-			return ""
-		}
-		return b
-	})
+	s = withoutPointingBrackets(s)
 	if pointsOnly(s) {
 		return ""
 	}
 	var out strings.Builder
+	seen := map[string]bool{}
+	count := map[string]int{}
 	last := 0
 	for _, m := range titleRecordIDRe.FindAllStringSubmatchIndex(s, -1) {
-		out.WriteString(s[last:m[0]])
-		noun, ok := titleFamilyNoun[strings.ToLower(s[m[2]:m[3]])]
+		if m[0] < last {
+			continue // inside a token already taken whole
+		}
+		start, end, idEnd := m[0], m[1], m[1]
+		possessive := m[4] >= 0
+		if possessive {
+			idEnd = m[4]
+		} else {
+			for start > last && !strings.ContainsRune(" ([\"'`", rune(s[start-1])) {
+				start--
+			}
+			for end < len(s) && titleTokenGoesOn(s, end) {
+				end++
+			}
+		}
+		family := strings.ToLower(s[m[2]:m[3]])
+		kind, ok := titleFamilyNoun[family]
 		if !ok {
-			noun = "a record"
+			kind = "a record"
 		}
-		before := strings.Fields(out.String())
-		if len(before) > 0 && titleDeterminers[strings.ToLower(before[len(before)-1])] {
-			_, noun, _ = strings.Cut(noun, " ")
+		article, bare, _ := strings.Cut(kind, " ")
+		before := strings.Fields(out.String() + s[last:start])
+		determined := len(before) > 0 && titleDeterminers[strings.ToLower(before[len(before)-1])]
+		var noun string
+		switch id := strings.ToLower(s[m[0]:idEnd]); {
+		case seen[id] && determined:
+			noun = bare
+		case seen[id]:
+			noun = "that " + bare
+		default:
+			seen[id] = true
+			count[family]++
+			switch n := count[family]; {
+			case n == 1 && determined:
+				noun = bare
+			case n == 1:
+				noun = article + " " + bare
+			case n == 2 && determined:
+				noun = "other " + bare
+			case n == 2:
+				noun = "another " + bare
+			default:
+				ord := "further"
+				if n-3 < len(titleOrdinals) {
+					ord = titleOrdinals[n-3]
+				}
+				noun = ord + " " + bare
+				if !determined {
+					noun = "a " + noun
+				}
+			}
 		}
-		if m[4] >= 0 {
+		if possessive {
 			noun += "'s"
 		}
+		out.WriteString(s[last:start])
 		out.WriteString(noun)
-		last = m[1]
+		last = end
 	}
 	out.WriteString(s[last:])
 	t := strings.Join(strings.Fields(out.String()), " ")
 	t = strings.ReplaceAll(t, " ,", ",")
 	t = strings.ReplaceAll(t, " .", ".")
 	return strings.Trim(t, " ,;:-")
+}
+
+// titleTokenGoesOn reports whether the token an id sits in goes on at s[j]:
+// a slug's hyphen, a path's slash or an extension's dot does; a space, a
+// closing bracket or quote, or punctuation that ends a clause does not.
+func titleTokenGoesOn(s string, j int) bool {
+	switch c := s[j]; {
+	case c == ' ' || strings.ContainsRune(")]\"'`,;:!?", rune(c)):
+		return false
+	case c == '.':
+		return j+1 < len(s) && s[j+1] != ' '
+	}
+	return true
+}
+
+// withoutPointingBrackets takes out each bracket that holds only record ids
+// and the words that point at them, innermost first. One nested in another
+// bracket leaves an id of its family in its place, so the bracket around it
+// is judged with it: `(see [iss-N])` goes whole, and `(on a list, see
+// [iss-N])` keeps its words and reads "see an issue".
+func withoutPointingBrackets(s string) string {
+	for n := 0; ; n++ {
+		m := slices.IndexFunc(titleBracketRe.FindAllStringIndex(s, -1), func(m []int) bool {
+			b := s[m[0]:m[1]]
+			return titleRecordIDRe.MatchString(b) && pointsOnly(b)
+		})
+		if m < 0 {
+			return s
+		}
+		loc := titleBracketRe.FindAllStringIndex(s, -1)[m]
+		b := s[loc[0]:loc[1]]
+		in := ""
+		if depth := strings.Count(s[:loc[0]], "(") + strings.Count(s[:loc[0]], "[") - strings.Count(s[:loc[0]], ")") - strings.Count(s[:loc[0]], "]"); depth > 0 {
+			family := titleRecordIDRe.FindStringSubmatch(b)[1]
+			in = " " + family + "-" + strings.Repeat("0", n+1)
+		}
+		s = s[:loc[0]] + in + s[loc[1]:]
+	}
 }
 
 // titleRefs is a `Refs:` line for each issue the pull request's title or
