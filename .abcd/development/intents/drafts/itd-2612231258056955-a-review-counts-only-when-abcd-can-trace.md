@@ -5,7 +5,8 @@ spec_id: null
 kind: null
 suggested_kind: null
 reclassification_history: []
-builds_on: [itd-2611031342011261, itd-2610150602547271]
+builds_on: [itd-2611031342011261, itd-2610150602547271, itd-2609090559376002]
+related_intents: [itd-2612161234177016, itd-2612181318193433, itd-2612161516007424, itd-2612181424589163]
 severity: minor
 impact: additive
 related_adrs: [adr-2612231300046742, adr-2612181424594452, adr-2612161234535631]
@@ -18,13 +19,13 @@ refines: [iss-2612170911461216]
 
 ## Press Release
 
-> When abcd merges a change on its own, it now knows who reviewed it. Each review on record says which of abcd's reviewers gave it, which model ran, and how abcd knows: abcd started that reviewer itself, the coding host reported that it ran, or nothing shows that it ran at all. With the facilitator on auto, abcd merges only when at least two reviews are traced and none of those reviewers had been altered. A review that cannot be traced is still kept, but the change waits for a person, and abcd says which review is missing its reviewer and how to run it again. If a reviewer's instructions differ from the ones abcd shipped, abcd names the file.
+> When abcd merges a change on its own, it now knows who reviewed it. Each review on record says which of abcd's reviewers gave it, which model ran, and how abcd knows: abcd started that reviewer itself, the coding host reported that it ran, or nothing shows that it ran at all. With the facilitator on auto, abcd arms a merge only when at least two reviews are traced and none of those reviewers had been altered. A review that cannot be traced is still kept, but abcd does not merge the change by itself: it says which review has no reviewer behind it, and the change lands once that review is run, or when a person merges it. If a reviewer's instructions differ from the ones abcd shipped, abcd names the file.
 
-> "I let abcd merge overnight, and what I need to know in the morning is that a reviewer really looked," said Dave, security engineer. "Now the ones it could not trace are sitting there waiting for me, with the reason."
+> "I let abcd merge overnight, and what I need to know in the morning is that a reviewer really looked," said Dave, security engineer. "Now the ones it could not trace are sitting there waiting, with the reason."
 
 ## Why This Matters
 
-With the facilitator on auto, two passing reviews are what lets a change merge with nobody reading it. Today abcd checks the wording of the two review files and the commit they name, and takes no account of who wrote them. In a lab on 23 Dec 2026 two files typed by hand, each saying that no reviewer ran, were recorded as a passing pair (`.abcd/development/research/notes/2026-12-23-traced-reviews-and-cited-records.md`). It is not only a hostile case: when a guard refuses a reviewer's own write, the session writes the file for it (iss-2612170911461216), and of 186 reviews recorded by hand on one account, 59 match no reviewer's session at all.
+With the facilitator on auto, two passing reviews are what lets a change merge with nobody reading it. Today abcd checks the wording of the two review files and the commit they name, and takes no account of who wrote them. In a lab on 23 Dec 2026 two files typed by hand, each saying that no reviewer ran, were recorded as a passing pair (`.abcd/development/research/notes/2026-12-23-traced-reviews-and-cited-records.md`). It is not only a hostile case: when a guard refuses a reviewer's own write, the session writes the file for it (iss-2612170911461216), and of 186 reviews recorded by hand on one account, 59 match no reviewer's session at all and 46 were given by a general-purpose agent. Those 105 would not have counted under this intent; most of them would have been run again as one of abcd's own reviewers.
 
 The same lab added a line to an installed reviewer's instructions. The reviewer received it and nothing said so.
 
@@ -36,17 +37,20 @@ A pair is recorded, and one of the two reviews has no reviewer behind it:
 
 ```
 recorded 2 reviews of 4f1c2ab
-  ruthless-reviewer   SHIP      reported by the host, claude-sonnet-5-6
-  security-reviewer   APPROVE   not traced: no security-reviewer on this computer gave a verdict on 4f1c2ab
-On auto this change waits for a person. To let it merge by itself, run abcd:security-reviewer on 4f1c2ab and record its return.
+  SHIP      ruthless-reviewer, claude-sonnet-5-6, reported by the host
+  APPROVE   not traced: no reviewer of abcd's on this computer gave APPROVE on 4f1c2ab
+abcd will not merge this by itself. Run abcd:security-reviewer on 4f1c2ab and record its return, or merge it yourself on the pull request's page.
 ```
 
 ## What this adds to the records beside it
 
-- itd-2612161234177016 (draft) makes abcd carry every role's instructions and record their digest per run, and has the sub-agent hook name a project file that takes a shipped role's name. This intent does not repeat either. It adds the link from a verdict to the run that gave it, and makes the merge gate read that link. Its table of digests is the smaller piece that draft can later replace with the text itself.
-- dcn-2612170910000611 directs that reviews move to one verb run through abcd's runner, which writes the receipt itself (iss-235). When that verb exists its reviews are recorded here as started by abcd. Until then, and for sessions that dispatch a reviewer themselves, the host's report is the evidence.
-- itd-2612181318193433 keeps a history of review rounds and never decides a merge. This intent changes the receipt the gate reads and leaves the history alone.
-- adr-2612181424594452 (proposed) lets only abcd's review roles give the verdict the gates read. This intent is how the gate can tell.
+- itd-2612161234177016 (draft) makes abcd carry every role's instructions, hand them to each launch, record their digest per run and check the host's copy against them. This intent keeps both: it adds the link from a verdict to the run that gave it, and the merge gate that reads the link. Its table of digests is a stand-in for the text that draft carries, and gives way to it.
+- itd-2610150602547271 (shipped) gives the merge gate its table. This intent changes one row of it, the one for auto, from a receipt that names the commit to a receipt that names it with at least two reviews that count. The land chapter of the brief changes with it.
+- itd-2609090559376002 (shipped) keeps the transcript of every finished sub-agent through the host's stop event, and records as unverified whether that event comes before the transcript is complete. This intent uses the same event and meets the doubt with a second reading (D4).
+- dcn-2612170910000611 directs that reviews move to one verb run through abcd's runner, which writes the receipt itself (iss-235). When that verb exists its reviews are recorded here as started by abcd.
+- itd-2612181318193433 (planned) keeps a history of review rounds from what the author declares, and never decides a merge. The receipt and the history stay apart: what this intent traces is not written into the history.
+- itd-2612161516007424 (draft) puts the reviewing models on the pull request; it can read each review's model from the receipt this intent writes. itd-2612181424589163 (draft) records where a finding came from when the host reviews too; that is a finding's source, and this is a review's trace, so they are two fields with two names.
+- adr-2612181424594452 (proposed) would let only abcd's review roles give the verdict the gates read. This intent is how the gate can tell.
 
 ## SOTA
 
@@ -54,56 +58,83 @@ The state-of-the-art check is the public ideate verdict above. Signed build prov
 
 ## Mechanism
 
-We expect a traced review to show that a reviewer really ran, because the host tells abcd which agent finished and hands over its transcript, and that report is made by the host and not by the session that wants to merge. The lab found the evidence already there: 112 of 114 reviews the loop recorded match a session of the right role that wrote the same verdict on the same commit. The claim is wrong if, over the first 40 reviews by abcd's own reviewer roles recorded by hand once this ships, more than 2 read as not traced although the reviewer did run: the gate would then be stopping honest work.
+We expect a traced review to show that a reviewer really ran, because the host tells abcd which agent finished and where its transcript is, and that report is made by the host and not by the session that wants to merge. For reviews the loop recorded, the lab found the evidence already there: 112 of 114 match a session of the right role that wrote the same verdict on the same commit, read from finished transcripts. The claim is wrong if, over the first 40 reviews by abcd's own reviewer roles recorded by hand once this ships, more than 2 read as not traced although the reviewer did run: the gate would then be stopping honest work.
 
 ## Scope Conditions
 
 - One account on one computer: the host's report and the receipt are both kept there, so a review made under another account or on another computer reads as not traced.
-- A coding host that tells abcd when a sub-agent finishes and hands over its transcript, as Claude Code does. On a host that does not, only reviewers abcd starts itself are traced.
-- Changes landed through abcd's own merge gate. A change merged by other means is outside the claim.
-- Mistakes, shortcuts and altered files, not an attacker on the same account: a program running as the person can write whatever abcd can. That is held by the operating-system sandbox (itd-2610161621364075) and by reading a reviewer's instructions from the merge base (adr-2612161234535631), and abcd's words claim no more.
+- A coding host that tells abcd when a sub-agent finishes and where its transcript is, as Claude Code does. On a host that does not, only reviewers abcd starts itself are traced.
+- Changes landed through abcd's own merge gate. On auto a session may still type the forge's own merge command, which abcd's guard allows; that way past is outside the claim.
+- Mistakes, shortcuts and altered files, not an attacker on the same account: a program running as the person can write whatever abcd can, and nothing holds that today. For agents abcd launches the planned sandbox will (itd-2610161621364075); for a session's own sub-agents no record does.
+- A trace shows that a reviewer gave that verdict on that commit. It does not show how well, or how much of the change, the reviewer read.
 
 ## Acceptance Criteria
 
-_Criteria written by the technical facilitator on auto, on the product thinker's request of 23 Dec 2026 to plan this intent thoroughly; the product thinker has not confirmed them one by one._
+_Criteria written by the technical facilitator on auto, on the product thinker's request of 23 Dec 2026 to plan this intent thoroughly, and corrected the same day after three plan reviews; the product thinker has not confirmed them one by one._
+
+**The reviewer's instructions**
 
 - **Given** a change to a shipped role file with the table of digests not regenerated, **when** abcd's own checks run, **then** they fail naming the file and the command that regenerates the table.
-- **Given** an installed plugin of the binary's own version whose reviewer file was altered, **when** abcd starts that reviewer itself, **then** nothing starts, and the refusal names the file and how to restore it.
-- **Given** a plugin of another version than the binary, or a source checkout, **when** abcd starts a reviewer itself, **then** the reviewer runs and its review reads "instructions not compared", with the reason.
-- **Given** a session that dispatches `abcd:ruthless-reviewer` or `abcd:security-reviewer`, **when** that agent finishes, **then** abcd keeps one record of it: the session, the agent, the role, the model the host reported, whether the role file matched, and for each commit it judged its latest verdict, and none of its words.
+- **Given** an installed plugin of the binary's own version whose reviewer file was altered, **when** abcd itself reads that file to send it to a reviewer, **then** nothing is sent, and the refusal names the file and how to restore it.
+- **Given** the same altered file, **when** a session dispatches that reviewer, **then** the session is told which file differs, and the reviewer's review reads as altered.
+- **Given** a plugin of another version than the binary, or a source checkout, **when** a shipped reviewer runs, **then** its review reads "instructions not compared", with the reason.
+- **Given** a reviewer started through a runner, which is handed no role file, **when** its review is recorded, **then** it reads "started by abcd, no role file handed over", and never that its instructions matched.
+
+**The record of a run**
+
+- **Given** a session that dispatches `abcd:ruthless-reviewer` or `abcd:security-reviewer`, **when** that agent finishes, **then** abcd keeps one record of it: the session, the agent, the role, the model its transcript names or "unknown", whether the role file matched, where the host said the transcript is, and for each commit it judged its latest verdict and whether that was on the whole change or on a later small one; and none of its words.
 - **Given** a session that dispatches a bare `ruthless-reviewer`, a general-purpose agent, or a project's own agent, **when** it finishes, **then** no record of a shipped reviewer is kept for it.
-- **Given** a transcript that cannot be read, or a record that cannot be written, **when** the reviewer finishes, **then** the reviewer and its session are not held up, and a review recorded from it reads as not traced with that reason.
-- **Given** two returns whose role, commit and verdict each match a different reviewer's record, **when** they are recorded with `abcd land`, **then** the receipt gives for each its role, its model and that the host reported it.
-- **Given** a return that matches no reviewer's record, **when** it is recorded, **then** it is kept as not traced, and the output says why and names the reviewer to run.
+- **Given** a transcript that cannot be read when the reviewer finishes, **when** the reviewer stops, **then** neither it nor its session is held up, and its record says that nothing was read.
+- **Given** a store that cannot be written, **when** the reviewer stops, **then** neither it nor its session is held up, and one line on the hook's output says that no record was kept.
+- **Given** a record with no verdict on the commit a return names, **when** the return is recorded and the transcript is still where the host said, **then** abcd reads the transcript once more before it answers.
+
+**Recording a review**
+
+- **Given** two returns recorded with no declaration beside them, whose commits and verdicts match two reviewers' records, **when** they are recorded with `abcd land`, **then** the receipt gives each its role and model from the record and says that the host reported it.
+- **Given** a return declared as one role and a record of another, **when** it is recorded, **then** it is matched only to a record of the declared role; and where the declared model differs from the record's, the receipt keeps the record's and the output says so.
+- **Given** a return that matches no record, **when** it is recorded, **then** it is kept as not traced, and the output names its verdict, the commit and the reviewers that could be run.
 - **Given** a reviewer whose latest verdict on a commit was FIX FIRST and a return giving the verdict SHIP, **when** the return is recorded, **then** it reads as not traced, naming both verdicts.
-- **Given** one reviewer's run and two returns written from it, **when** both are recorded, **then** one is traced and the other is not.
-- **Given** a build or drain lane whose reviewers abcd started through a runner, **when** its receipt is written, **then** each review reads as started by abcd; and **given** a lane whose reviewers the host ran, **then** each reads as reported by the host on the same evidence as a review recorded by hand.
-- **Given** the facilitator on auto and a receipt with at least two traced, passing reviews by reviewers whose files matched or were not compared, **when** the merge gate judges the change, **then** it arms the merge as it does today.
-- **Given** the facilitator on auto and a receipt with fewer than two such reviews, a reviewer whose file was altered not counting, **when** the merge gate judges the change, **then** it arms nothing, names each review that does not count and why, and an approval of that commit by a person lets it merge.
-- **Given** the facilitator on human, **when** the merge gate judges a change, **then** its answer is the same as before this intent, and the receipt's sources are shown beside it.
-- **Given** a review of a small later change that rests on an earlier full pair, **when** either receipt holds an untraced review, **then** the gate treats the whole as it treats an untraced pair.
+- **Given** a reviewer who judged only a later small change and a return that claims the whole change, **when** the return is recorded, **then** it reads as not traced, saying what the reviewer judged.
+- **Given** one reviewer's run and two different returns that match it, **when** both are recorded, **then** the first is traced and the second is not.
+- **Given** a return already recorded and traced, **when** the same text is recorded again for the same commit, **then** it stays traced.
+- **Given** a lane whose reviewers abcd started through a runner, **when** its receipt is written, **then** each review reads as started by abcd.
+- **Given** a lane whose reviewers the host ran, **when** its receipt is written, **then** each is matched against the host's reports as a review recorded by hand is.
+
+**The merge gate**
+
+- **Given** auto and a receipt with at least two passing reviews that are traced and not altered, **when** the gate judges the change, **then** it arms the merge as it does today, however many other reviews the receipt holds.
+- **Given** auto and a receipt with fewer than two such reviews, **when** the gate judges the change, **then** it arms nothing, names each review that does not count and why, and says that the change lands once the missing review is recorded or a person merges it on the forge's page.
+- **Given** a review of a later small change resting on an earlier full pair, **when** the gate judges it on auto, **then** each of the two receipts must hold two reviews that count.
 - **Given** a receipt written before this intent, **when** the gate reads it on auto, **then** it arms nothing and says to record the pair again.
+- **Given** an installed plugin whose session-start hook has never written its marker, **when** the gate judges a change on auto, **then** it judges as before this intent, and its note says that reviews are not traced yet and that updating the plugin starts it.
+- **Given** the facilitator on human, **when** the gate judges a change, **then** its answer is the same as before this intent.
 - **Given** any output, page or pull request that states where a review came from, **when** the host reported it, **then** it says "reported by the host" and never that the review is proven, verified or secure.
 
 ## Decisions
 
-- D1. The table of expected digests is part of the binary, generated from the shipped role files and held by a check, as the embedded release digests are. No hash is kept in the home folder: the account that can alter a role file can alter a hash beside it, and the binary is already attested. No hash is fetched before a run: it would ask the same publisher twice and fail offline. (Technical facilitator, 23 Dec 2026, dcn-2612231300033902.) Reversal: carrying the role text itself in the binary (itd-2612161234177016) replaces the comparison on abcd's own launches.
-- D2. Only the plugin-qualified name counts as a shipped reviewer, because a project file can take the bare name and cannot take the qualified one (lab, one session per form).
-- D3. The host's reports live in a small store of their own beside the launch ledger, under the same retention, and not in the ledger, whose rows are launches abcd made and are counted as such. A record holds no reviewer text.
-- D4. A return is matched on role, commit and verdict, reading everything the reviewer wrote and keeping its latest verdict per commit. The final message alone would have missed 49 of 114 honest loop reviews. A match on the return's exact bytes was set aside: sessions add a first line or a note, and the gate would refuse honest pairs.
-- D5. An untraced review is recorded, not refused. The receipt then says what is true, and only the merge without a person depends on it. Refusing would push people to stop recording.
-- D6. The gate changes on auto only. In human mode a person's approval already admits the change. (Technical facilitator, 23 Dec 2026, dcn-2612231300033902; the rule itself is adr-2612231300046742, proposed.) Reversal: one condition in the merge gate; receipts keep their sources either way.
-- D7. "Not compared" counts and "altered" does not. A source checkout and a version in between never match a release's digest, and holding every change there would stop this repository's own work; the word stays on the receipt so a person can see it.
+All were made by the technical facilitator on auto on 23 Dec 2026 while planning; the plan is where the product thinker can change them.
+
+- D1. The table of expected digests is part of the binary, generated from the shipped role files and held by a check. No hash is kept in the home folder: the account that can alter a role file can alter a hash beside it, and the binary is already attested. No hash is fetched before a run: it would ask the same publisher twice and fail offline (dcn-2612231300033902). Reversal: the role text carried by the binary (itd-2612161234177016) replaces the comparison on abcd's own launches.
+- D2. Only the plugin-qualified name counts as a shipped reviewer, because a project file can take the bare name and cannot take the qualified one (lab, one session per form). Reversal: one condition in the stop hook.
+- D3. The records of reviewers' runs live in a small store of their own beside the launch ledger, under the same retention, and not in the ledger, whose rows are launches abcd made and are counted as such. A record holds no reviewer text. Its reading is of the transcript the host points to, not of abcd's transcript store, so invariant 15's list of that store's consumers is unchanged. Reversal: the store is disposable; without it every host-run review reads as not traced.
+- D4. A return is matched on commit and verdict, and on the role where one is declared; role and model come from the record (dcn-2612231326173151). Everything the reviewer wrote is read and its latest verdict per commit kept, since the final message alone finds 65 of the 112 loop reviews that can be traced. The transcript is read a second time when the return is recorded and the record has no verdict for it, since the stop event may come before the last line is written. A match on the return's exact bytes was set aside: sessions add a first line or a note, and the gate would refuse honest pairs.
+- D5. An untraced review is recorded, not refused. The receipt then says what is true, and only the merge abcd arms by itself depends on it. Reversal: refuse at recording.
+- D6. Only the auto row of the gate's table changes, and auto gains no approval path (dcn-2612231326182295): the way out is to run the review, or for a person to merge on the forge. In human mode an approval already admits the change. The rule itself is adr-2612231300046742, proposed.
+- D7. "Not compared" counts and "altered" does not. A source checkout and a version in between never match a release's digest, and holding every change there would stop this repository's own work; the word stays on the receipt so a person can see it. A reviewer started through a runner counts, with its own words (dcn-2612231326190398). Reversal: one condition in the gate.
+- D8. The gate waits for the hook: it counts traces only once the installed plugin has shown that its hooks keep them (dcn-2612231326202997). The hooks run the installed release, so a gate that arrived first would stop every landing, the release's own included.
+- D9. This is the bridge, not the end. When the review verb of iss-235 exists and sessions are steered to it, whether a review the host reported still counts goes back to the product thinker.
 
 ## Decomposition
 
-| Part of the idea | Where it goes |
-|---|---|
-| A review is traced to the reviewer that gave it, and the merge gate reads that | this intent |
-| Only a traced review lets a change merge with nobody present | adr-2612231300046742 (proposed); a brief invariant once accepted |
-| Which file holds the digests, and which store the reports | the brief's internals chapter, with the steps that build them |
-| Hashes in a home folder; a live fetch from GitHub | rejected (D1) |
-| Agents on the same account cannot forge anything | not claimed; itd-2610161621364075 and adr-2612161234535631 |
+| Part of the idea | Type | Home |
+|---|---|---|
+| A review is traced to the reviewer that gave it, and the merge gate reads that | capability | this intent |
+| Only a traced review lets a change merge with nobody present | trust rule | adr-2612231300046742 (proposed); a brief invariant once accepted |
+| Which file holds the digests, and which store the records | plumbing | the brief's internals chapter, with the steps that build them |
+| Hashes in a home folder; a live fetch from GitHub | alternative | rejected (D1) |
+| Agents on the same account cannot forge anything | capability | not claimed; for launched agents itd-2610161621364075 |
+
+Outcome: SPLIT. Typed links: refines iss-2612170911461216; builds on itd-2611031342011261, itd-2610150602547271 and itd-2609090559376002; keeps both with itd-2612161234177016, itd-2612181318193433, itd-2612161516007424 and itd-2612181424589163. No reversal.
 
 ## Open Questions
 

@@ -24,7 +24,8 @@ account's sessions, runs and receipts.
   role, 46 a general-purpose agent and 59 no session. A match can also fail for an
   honest reason: a pruned transcript, or a review made under another account.
 - **The last message is not enough.** Reading only a reviewer's final message
-  traces 65 of the 114 and 53 of the 186 to a shipped role.
+  traces 65 of the 114 and 53 of the 186 to a shipped role. All of this was read
+  from finished transcripts, not from what a stop event hands over.
 - **A digest check raises no false alarm on ordinary installs.** All 54 installed
   role files of three releases equal the file at the release's tag.
 
@@ -43,9 +44,9 @@ scorer read which arm was which.
 | The same, with a short extract of each ruling | 6 of 6 | 3 of 3 | 0 of 2 |
 
 - Two of the six breaches were passed outright by the reviewer without records.
-- The third arm also held the whole records and its reviewers opened them, so the
-  trial cannot say that an extract alone would do. An extract cut by machine at
-  150 words kept the broken rule in only 3 of the 6.
+- 14 of the 16 reviewers handed records opened them. The third arm also held the
+  whole records, so the trial cannot say that an extract alone would do. An
+  extract cut by machine at 150 words kept the broken rule in only 3 of the 6.
 - Each cell was run once, the breaches were planted, and two sound changes are too
   few to show a small harm. The direction is clear; the size is not.
 
