@@ -224,7 +224,7 @@ func recordsOnlyWaiters(snap Snapshot, args map[int][]string) map[int]bool {
 // RecordsOnlyWaiter reports whether the only command the waiter at pid runs is
 // a records-only preflight (`implement load --wait -- make preflight`, as
 // drain --drive and the cloud collect script start it). Such a waiter counts
-// at no gate of whole runs, and its hold shuts nothing
+// at no gate of whole runs, and its hold shuts no whole run
 // (iss-2612042056121798). Anything else beside that command, or a make the
 // gate cannot read, counts it as any other waiter.
 func RecordsOnlyWaiter(snap Snapshot, args map[int][]string, pid int) bool {

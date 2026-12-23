@@ -147,10 +147,10 @@ func TestWaitFirstGateIgnoresARaceGatesHold(t *testing.T) {
 	}
 }
 
-// TestWaitARecordsOnlyRunsHoldShutsNothing: at one slot a wrapper's command
+// TestWaitARecordsOnlyRunsHoldShutsNoWholeRun: at one slot a wrapper's command
 // hold (`--wait -- make preflight`) shuts its account's next waiter while its
 // preflight is a full run, and not once that preflight is a records-only one.
-func TestWaitARecordsOnlyRunsHoldShutsNothing(t *testing.T) {
+func TestWaitARecordsOnlyRunsHoldShutsNoWholeRun(t *testing.T) {
 	opened := waitT0.Add(-30 * time.Minute)
 	age := 30 * time.Minute
 	for name, records := range map[string]bool{"a full run": false, "a records-only run": true} {

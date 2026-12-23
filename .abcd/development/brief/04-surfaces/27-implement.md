@@ -314,7 +314,7 @@ told by the make of `preflight-records` directly beneath it
 while its test lines are narrow runs like any other. A waiter whose only command
 it is (`--wait -- make preflight`, as `drain --drive` and the cloud collect
 script start it) counts at no gate of whole runs, and its command hold shuts
-nothing (`machineload.RecordsOnlyWaiter`); a second command beside it, or a make
+no whole run (`machineload.RecordsOnlyWaiter`); a second command beside it, or a make
 that cannot be read, counts the waiter as any other (iss-2612042056121798). The waiting line says which of the waiters
 ahead are queued and which run their command. An abcd that knows neither
 reading counts a queued waiter at its errand, and a records-only run, as
