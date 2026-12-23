@@ -174,13 +174,17 @@ func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) 
 // releases; which branch is checked out is not judged. A shallow checkout does
 // not hold the history that answers, and says so.
 func releaseCommit(repoRoot, tag string) (string, error) {
-	// git looks a missing refs/tags/<tag> up again below refs/tags, so the tag
-	// is held to the name git stores it under, which a listing gives.
+	// A lookup by name is not the tag: git looks a missing refs/tags/<tag> up
+	// again below refs/tags, and where the file system ignores case it opens
+	// another tag's loose file. So the ref is read once, by a listing, which
+	// gives the name git stores and the object under it, and the commit is that
+	// object's.
 	ref := "refs/tags/" + tag
-	stored, err := gitutil.RunCappedAsStored(repoRoot, 64<<10, "for-each-ref", "--count=1", "--format=%(refname)", ref)
+	row, err := gitutil.RunCappedAsStored(repoRoot, 64<<10, "for-each-ref", "--count=1", "--format=%(refname) %(objectname)", ref)
+	name, object, _ := strings.Cut(row, " ")
 	commit := ""
-	if err == nil && stored == ref {
-		commit, err = gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	if err == nil && name == ref {
+		commit, err = gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", object+"^{commit}")
 	}
 	if err != nil || commit == "" {
 		return "", fmt.Errorf("this checkout holds no tag %s to render the archive from; fetch the tags and run it again", tag)

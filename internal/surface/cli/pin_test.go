@@ -206,6 +206,69 @@ func TestLaunchPinRefusesATagStoredUnderANestedName(t *testing.T) {
 	assertPinRefused(t, r.Root(), origins, "holds no tag v0.4.1")
 }
 
+// TestLaunchPinTakesTheTagsCommitFromTheListing: an annotated tag, and a tag of
+// one, name a commit as a lightweight tag does and are pinned; a tag of a tree
+// or a blob names none and is refused.
+func TestLaunchPinTakesTheTagsCommitFromTheListing(t *testing.T) {
+	r, _, rendered := cutAndTagRelease(t)
+	archive := launch.PluginArchiveName("abcd", "0.4.1")
+	origins := serveRelease(t, map[string][]byte{
+		"checksums.txt": []byte(digestOf(rendered) + "  " + archive + "\n"),
+		archive:         rendered,
+	})
+	r.Git("tag", "-a", "-m", "inner", "inner", "HEAD")
+	for _, c := range []struct {
+		name string
+		tag  []string
+		pins bool
+	}{
+		{"a tag of a tree", []string{"v0.4.1", "HEAD^{tree}"}, false},
+		{"an annotated tag of a blob", []string{"-a", "-m", "blob", "v0.4.1", "HEAD:CHANGELOG.md"}, false},
+		{"lightweight", []string{"v0.4.1", "HEAD"}, true},
+		{"annotated", []string{"-a", "-m", "release", "v0.4.1", "HEAD"}, true},
+		{"a tag of an annotated tag", []string{"-a", "-m", "outer", "v0.4.1", "inner"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r.Git(append([]string{"tag", "-f"}, c.tag...)...)
+			*origins = nil
+			if !c.pins {
+				assertPinRefused(t, r.Root(), origins, "holds no tag v0.4.1")
+				return
+			}
+			out, err := shipIn(t, r, "launch", "pin")
+			if code := exitCodeOf(err); code != 0 || !strings.Contains(string(out), "now names v0.4.1") {
+				t.Fatalf("exit = %d, want 0 and the entry moved\n%s\n%v", code, out, err)
+			}
+			r.Git("checkout", "-q", "--", ".")
+		})
+	}
+}
+
+// TestLaunchPinReadsTheListedTagWhereCaseIsIgnored: where the file system
+// ignores case, a packed v0.4.1 beside a loose V0.4.1 is listed by its own
+// name, while a lookup by that name opens the other tag's file. The listed one
+// is the release, so it is the one pinned.
+func TestLaunchPinReadsTheListedTagWhereCaseIsIgnored(t *testing.T) {
+	r, _, rendered := cutAndTagRelease(t)
+	r.Git("pack-refs", "--all")
+	r.Git("checkout", "-q", "-b", "side")
+	r.Git("commit", "-q", "--allow-empty", "-m", "never merged")
+	r.Git("tag", "V0.4.1")
+	r.Git("checkout", "-q", "-")
+	if r.Git("rev-parse", "refs/tags/v0.4.1") != r.Git("rev-parse", "side") {
+		t.Skip("this file system tells case apart, so no lookup of v0.4.1 can open V0.4.1's file")
+	}
+	archive := launch.PluginArchiveName("abcd", "0.4.1")
+	serveRelease(t, map[string][]byte{
+		"checksums.txt": []byte(digestOf(rendered) + "  " + archive + "\n"),
+		archive:         rendered,
+	})
+	out, err := shipIn(t, r, "launch", "pin")
+	if code := exitCodeOf(err); code != 0 || !strings.Contains(string(out), "now names v0.4.1") {
+		t.Fatalf("exit = %d, want 0 and the entry moved\n%s\n%v", code, out, err)
+	}
+}
+
 // TestLaunchPinPinsAReleaseBehindHEAD: the branch the release was cut from has
 // moved on past the tag, by a merged branch among others, and the release is
 // still pinned there and on a branch cut from it.
