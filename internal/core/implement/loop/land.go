@@ -3652,8 +3652,8 @@ func removeLaneTree(repoRoot, path string) error {
 	}
 	for _, l := range links {
 		at := filepath.Join(path, filepath.FromSlash(l))
-		if _, err := os.Lstat(filepath.Join(at, ".git")); err == nil {
-			return &submoduleHeld{path: l, checkedOut: true}
+		if git, err := os.Lstat(filepath.Join(at, ".git")); err == nil {
+			return &submoduleHeld{path: l, checkedOut: true, ownGitDir: git.IsDir()}
 		}
 		entries, err := os.ReadDir(at)
 		if errors.Is(err, os.ErrNotExist) {
@@ -3670,8 +3670,12 @@ func removeLaneTree(repoRoot, path string) error {
 // submoduleHeld is a worktree removal not made: the directory of the submodule
 // at path holds what the worktree's status does not list.
 type submoduleHeld struct {
-	path       string
-	checkedOut bool
+	path string
+	// checkedOut is a .git standing at path. ownGitDir is that .git being a
+	// directory, so the commits are in it and move with it; one that is a file
+	// may point into the lane worktree's own git directory, whose commits go
+	// with the worktree.
+	checkedOut, ownGitDir bool
 }
 
 // Error names the path quoted and masked, since the lane's index holds it.
@@ -3685,10 +3689,14 @@ func (e *submoduleHeld) Error() string {
 
 // wayOut is what the person does about it before the same command again.
 func (e *submoduleHeld) wayOut() string {
-	if e.checkedOut {
-		return fmt.Sprintf("push what that submodule holds, then run `git submodule deinit` on %q in the lane's worktree, which git refuses while it has local changes", termsafe.Sanitize(e.path))
+	path := termsafe.Sanitize(e.path)
+	switch {
+	case e.ownGitDir:
+		return fmt.Sprintf("move the repository at %q out of the lane's worktree, its commits with it, and leave an empty directory in its place", path)
+	case e.checkedOut:
+		return fmt.Sprintf("push the commits the submodule at %q holds, since they are stored with the lane's worktree and go with it, then move its directory out and leave an empty one in its place", path)
 	}
-	return fmt.Sprintf("move what %q holds out of the lane's worktree", termsafe.Sanitize(e.path))
+	return fmt.Sprintf("move what %q holds out of the lane's worktree", path)
 }
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and

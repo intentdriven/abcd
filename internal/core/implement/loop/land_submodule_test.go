@@ -36,25 +36,28 @@ func TestADiscardOfALaneThatOnceHeldASubmoduleIsTaken(t *testing.T) {
 	wantLaneGone(t, repo, l)
 }
 
-func TestADiscardOfALaneWithACheckedOutSubmoduleIsRefusedUntilDeinit(t *testing.T) {
+func TestADiscardOfALaneWithACheckedOutSubmoduleIsRefusedUntilItIsMovedOut(t *testing.T) {
 	repo, runID, l, _ := issueAwaiting(t)
-	withSubmodule(t, repo, l)
+	_, settings := declaredSubmodule(t, repo, runID, l)
 	state := stateBytes(t, repo.Root(), runID)
 	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 	if err == nil {
 		t.Fatal("a checked-out submodule is not removed unseen")
 	}
 	r := mustRefusal(t, err)
-	if !strings.Contains(r.Reason, `has a submodule checked out at "vendored"`) || !strings.Contains(r.Remedy, "git submodule deinit") ||
-		!strings.Contains(r.Remedy, "abcd implement step --discard "+l.ID) {
-		t.Fatalf("the refusal names the submodule and the way out: %+v", r)
+	wantSubmoduleRefusal(t, r, wayOfADeclaredSubmodule)
+	if !strings.Contains(r.Remedy, "abcd implement step --discard "+l.ID) {
+		t.Fatalf("the refusal names the command again: %+v", r)
 	}
 	wantNothingRemoved(t, repo, runID, l, state)
-	repo.Git("-C", l.Worktree, "submodule", "deinit", "vendored")
+	moveOut(t, l)
 	if _, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID)); err != nil {
-		t.Fatalf("discarded once deinitialised: %v", err)
+		t.Fatalf("discarded once it is moved out: %v", err)
 	}
 	wantLaneGone(t, repo, l)
+	if got := mainSubmoduleConfig(repo); got != settings {
+		t.Fatalf("the main checkout's submodule settings are as they were:\n%s\nwant:\n%s", got, settings)
+	}
 }
 
 // TestALandingRemovesASubmoduleWorktreeAsADiscardDoes: the last step of a

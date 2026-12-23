@@ -637,16 +637,94 @@ func TestAHandBackOfALaneThatOnceHeldASubmoduleIsTaken(t *testing.T) {
 	wantHandBackTaken(t, repo, runID, l, handingLaneBack(t, runID, l, dir), tip)
 }
 
-func TestAHandBackOfALaneWithACheckedOutSubmoduleIsRefusedUntilDeinit(t *testing.T) {
+// declaredSubmodule is withSubmodule with the submodule's git directory taken
+// into the lane worktree's own, as git's own submodule commands leave it, so its
+// .git is a file. The main checkout holds settings for it, which the run
+// accepts; they are returned with the lane's tip.
+func declaredSubmodule(t *testing.T, repo *gittest.Repo, runID string, l Lane) (tip, settings string) {
+	t.Helper()
+	tip = withSubmodule(t, repo, l)
+	repo.Git("-C", l.Worktree, "submodule", "absorbgitdirs")
+	repo.Git("config", "submodule.vendored.url", "https://example.invalid/vendored.git")
+	repo.Git("config", "submodule.vendored.active", "true")
+	if _, err := AcceptConfigChange(repo.Root(), runID, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	return tip, mainSubmoduleConfig(repo)
+}
+
+// mainSubmoduleConfig is every submodule setting of the main checkout.
+func mainSubmoduleConfig(repo *gittest.Repo) string {
+	return repo.Git("config", "--get-regexp", "^submodule[.]")
+}
+
+// moveOut moves the lane's vendored directory out of its worktree, leaves an
+// empty one in its place and returns where it went.
+func moveOut(t *testing.T, l Lane) string {
+	t.Helper()
+	at, to := filepath.Join(l.Worktree, "vendored"), filepath.Join(t.TempDir(), "vendored")
+	if err := os.Rename(at, to); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(at, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return to
+}
+
+// wantSubmoduleRefusal wants a refusal naming the checked-out submodule and,
+// as its way out, way.
+func wantSubmoduleRefusal(t *testing.T, r *Refusal, way string) {
+	t.Helper()
+	if !strings.Contains(r.Reason, `has a submodule checked out at "vendored"`) || !strings.Contains(r.Remedy, way) {
+		t.Fatalf("the refusal names the submodule and the way out %q: %+v", way, r)
+	}
+}
+
+// The two ways out of a checked-out submodule: a repository of its own moves
+// with its commits, and a declared one's are pushed first.
+const (
+	wayOfAClone             = `move the repository at "vendored" out of the lane's worktree, its commits with it, and leave an empty directory in its place`
+	wayOfADeclaredSubmodule = `push the commits the submodule at "vendored" holds, since they are stored with the lane's worktree and go with it, then move its directory out and leave an empty one in its place`
+)
+
+func TestAHandBackOfALaneWithACheckedOutSubmoduleIsRefusedUntilItIsMovedOut(t *testing.T) {
 	repo, runID, l, dir := awaitingLane(t)
-	tip := withSubmodule(t, repo, l)
+	tip, settings := declaredSubmodule(t, repo, runID, l)
+	path := handingLaneBack(t, runID, l, dir)
+	wantSubmoduleRefusal(t, wantHandBackRefused(t, repo, runID, l, path), wayOfADeclaredSubmodule)
+	moveOut(t, l)
+	wantHandBackTaken(t, repo, runID, l, path, tip)
+	if got := mainSubmoduleConfig(repo); got != settings {
+		t.Fatalf("the main checkout's submodule settings are as they were:\n%s\nwant:\n%s", got, settings)
+	}
+}
+
+// TestAHandBackOfALaneWithACloneTakenInIsRefusedUntilItIsMovedOut: a clone made
+// in the worktree and committed with `git add -A` is a gitlink no .gitmodules
+// names, with its history in its own .git directory.
+func TestAHandBackOfALaneWithACloneTakenInIsRefusedUntilItIsMovedOut(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	sub := gittest.NewRepo(t)
+	sub.Write("s.txt", "s\n")
+	sub.Commit("sub seed")
+	clone := filepath.Join(l.Worktree, "vendored")
+	repo.Git("clone", "-q", sub.Root(), clone)
+	head := strings.TrimSpace(repo.Git("-C", clone, "rev-parse", "HEAD"))
 	path := handingLaneBack(t, runID, l, dir)
 	r := wantHandBackRefused(t, repo, runID, l, path)
-	if !strings.Contains(r.Reason, `has a submodule checked out at "vendored"`) || !strings.Contains(r.Remedy, "git submodule deinit") {
-		t.Fatalf("the refusal names the submodule and the way out: %+v", r)
+	if !strings.Contains(r.Reason, "not committed") || !strings.Contains(r.Reason, `"vendored/"`) {
+		t.Fatalf("refused first as uncommitted: %+v", r)
 	}
-	repo.Git("-C", l.Worktree, "submodule", "deinit", "vendored")
+	repo.Git("-C", l.Worktree, "add", "-A")
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: everything")
+	tip := strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "HEAD"))
+	wantSubmoduleRefusal(t, wantHandBackRefused(t, repo, runID, l, path), wayOfAClone)
+	moved := moveOut(t, l)
 	wantHandBackTaken(t, repo, runID, l, path, tip)
+	if got := strings.TrimSpace(repo.Git("-C", moved, "log", "-1", "--format=%H")); got != head {
+		t.Fatalf("the clone's history is read where it was moved to: %q, want %s", got, head)
+	}
 }
 
 // TestAHandBackOfALaneThatOnceHeldASubmoduleKeepsAFileThatAppeared: the forced
