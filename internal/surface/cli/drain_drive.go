@@ -27,6 +27,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/dogfood"
+	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -1410,6 +1411,8 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Review:           review,
 		Preflight:        drivePreflight(detail, p, repoRoot, f.tools),
 		PreflightAllowed: driveGateCheck(repoRoot),
+		Disk:             driveDisk,
+		OutputLog:        lg.path,
 		Say:              say,
 		Event:            scr.event,
 		State:            func(st loop.DriveState) { f.step.from(st); scr.state(st) },
@@ -1841,6 +1844,16 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 	}, detail
 }
 
+// driveDisk is the drive's own reading of the disk
+// (loop.TerminalOptions.Disk): what is short of the floor a lane's preflight is
+// judged by and above bytes more, the zero value for room, and for a disk that
+// cannot be read. A preflight is not handed the environment's count of runs,
+// so the floor is the config's (implement.DiskFloorFromConfig).
+func driveDisk(above uint64) loop.DiskShort {
+	act, need := implement.ReadDisk("", implement.DiskFloorFromConfig("")+above).Shortage()
+	return loop.DiskShort{Act: act, Need: need}
+}
+
 // drivePreflight runs the repository's preflight in checkout, the drive's own
 // checkout of a lane's head, whose full commit id is head, behind the load gate, as a process group of its
 // own, so the terminal's interrupt does not reach it, and with only what a
@@ -1880,6 +1893,11 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 // lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
 // what a link under that Go root reaches outside it, or anything a program
 // loads from outside PATH and that Go root.
+//
+// A run that failed has the disk read before its Go folder is removed, and a
+// short disk is returned as a loop.PreflightDiskLow wrapping what the run would
+// otherwise return: the drive waits on it rather than count it against the
+// lane. It rests on the drive's own reading, never on a line the run prints.
 func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string, log io.Writer) error {
 	return func(ctx context.Context, checkout, head string, log io.Writer) error {
 		program, args, err := drivePreflightProgram()
@@ -1935,7 +1953,15 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 				// log; the refusal gives one reason whichever gate words it read.
 				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+wholeField(summaryFrame(w, false), fsutil.RedactHome(line)))
 			}
-			return preflightRunError(ctx, err, kept)
+			failed := preflightRunError(ctx, err, kept)
+			// Read here, before the deferred removal of the run's folder frees
+			// what it took.
+			if ctx.Err() == nil {
+				if short := driveDisk(0); short != (loop.DiskShort{}) {
+					return &loop.PreflightDiskLow{Short: short, Err: failed}
+				}
+			}
+			return failed
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
 		// a change made while it ran, and left in place, refuses it. What refuses
@@ -2058,7 +2084,9 @@ const gateGaveUpReason = "its preflight's load gate gave up, with nothing it gat
 // or a signal has no exit status. Other refusals inside make's recipes still
 // exit 2 and open a fix round, not told apart here: a recipe's child killed for
 // memory, a receipt check over a tree that moved, a merge check that refuses,
-// and a missing preflight target (dcn-2612091934560186).
+// and a missing preflight target (dcn-2612091934560186). Where the drive finds
+// the disk short after the run, drivePreflight wraps the error either way, and
+// the loop waits before it reads what is wrapped.
 func preflightRunError(ctx context.Context, err error, tail []byte) error {
 	var ee *exec.ExitError
 	if ctx.Err() != nil || !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
