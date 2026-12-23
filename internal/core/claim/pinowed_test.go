@@ -154,7 +154,7 @@ func TestTheReleasesPastTheCatalogueAreTheNewestOnceEach(t *testing.T) {
 }
 
 // TestNoMoreReleasesAreAskedForThanTheCap: the oldest past it are let go, so
-// git's argument list stays bounded whatever the changelog holds.
+// what git is asked stays bounded whatever the changelog holds.
 func TestNoMoreReleasesAreAskedForThanTheCap(t *testing.T) {
 	var log strings.Builder
 	for minor := 10; minor < 10+3*maxPinCandidates; minor++ {
