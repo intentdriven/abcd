@@ -2112,8 +2112,13 @@ written and the transcript step below is over, so a hook the host ends before
 then sends it whole again. On every prompt the person is shown
 one line naming who set it, from which working copy, the steps queued and
 items handed back, and abcd mode back; once its window has lapsed unclosed
-with a queued step or a recorded stop, one line naming abcd mode back
-instead. Plain stdout is then one object carrying that line as systemMessage
+with a step, a settled step, a stop or a note unread, or a watched home-folder
+directory missing, one line naming abcd mode back instead, and the session is
+given one line saying that the window ended and its checks no longer hold.
+Once an agent's session has ended the mode, every prompt gives the session one
+line saying it has ended and its checks no longer hold, and the person one
+saying who ended it, when and how many steps are queued, pointing at bare abcd
+mode. Both go once the person acknowledges the record. Plain stdout is then one object carrying that line as systemMessage
 beside the additional context (and sessionTitle when owed), and the --json
 envelope carries it as system_message.
 
