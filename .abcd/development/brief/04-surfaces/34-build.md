@@ -1095,6 +1095,10 @@ with no validator run on it, holds the lanes beside it, and the intent is the
 person's to replan. The reason and the home are quoted as the implementer's
 words wherever the hand-back is told. What the record only leaves open stays the
 implementer's to settle and report.
+The brief has the implementer keep a file it writes and reads back, such as a
+commit message, in the lane worktree's `.abcd/.work.local/`, since every agent
+of a session shares the host's scratchpad, and read each commit's message back
+before anything is pushed.
 Before the record it carries, the brief states the outbound policy
 in its own right, quoted from `scanner.OutboundPolicy`, the value the lint
 rules and the commit gates quote (itd-152): no live session URL and no tool
