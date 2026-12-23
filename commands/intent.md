@@ -1161,7 +1161,10 @@ what it would ask the issue ledger to do, or the refusal the real run would give
 in the same words and with the same exit 2. Nothing is written anywhere. A record
 the ledger would file is named with `<id>` where its minted id goes, and an open
 issue it would link instead (the one already carrying an owed audit check) is
-named by its own id, so a re-ingest the real run leaves unchanged plans nothing. With
+named by its own id, so a re-ingest the real run leaves unchanged plans nothing. A
+failed verdict with no open carrier that would hold the next release plans the
+new `major` and each issue it would decline, and a passing verdict's plan shows each issue
+it would move from `open/` to `resolved/`. With
 `--json` the usual result carries `"dry_run": true`, `would_write` and
 `would_do`. A verdict the ingest would quarantine plans the quarantine.
 
@@ -1295,17 +1298,40 @@ audit-owed flag naming each such criterion, the receipt, the remedy and the
 issue carrying the check. The ingest captures that issue itself — a `major`
 `bug` for a failure, a `minor` `inconsistency` for an undecided verdict, with
 the remedy "fix, then re-run the audit" or "re-run the audit" — and a later
-failed or undecided audit of the same receipt links to it while it is open,
-concurrent ingests included; where several open issues carry one receipt's
-check, the oldest is linked and the others are declined as its duplicates
-(`owed_issue`, `owed_issue_linked`, `audit_owed` in the JSON; `audit owed:` and
-`captured`/`carried by` lines in the text). Commit the captured record with the
-intent. To pay the check, fix what failed, run `intent audit <itd-N>` (status
-`check_owed`: the request is rewritten for the re-run), hand the request to the
-auditor, and ingest its verdict: one that judges no criterion `NOT_MET` or
+undecided audit of the same receipt links to it while it is open, concurrent
+ingests included. A later failed audit links to it only where the release's
+findings gate would stop the next cut for it: `major` or `critical`, not in the
+ledger at the newest release tag, and not deferred for this cut. Otherwise the
+ingest files a new `major` (`critical` where an issue it replaces is), which
+names what it replaces, declines the old one as its duplicate and names the new
+one in the flag, since a failed re-run is new evidence for this cut. Where the
+tag or its ledger cannot be read, or an open carrier is deferred past a release
+tag this clone does not hold (`git fetch --tags` brings it), the ingest is
+refused and nothing moves.
+Where several open issues carry one receipt's check, the most severe that may be
+linked is kept, the oldest among equals, and the others are declined as its
+duplicates (`owed_issue`, `owed_issue_linked`, `audit_owed` in the JSON;
+`audit owed:` and `captured`/`carried by` lines in the text). Commit the
+captured record, and the move of any issue declined, with the intent. To pay
+the check, fix what failed, run `intent audit <itd-N>` (status `check_owed`:
+the request is rewritten for the re-run), hand the request to the auditor,
+and ingest its verdict: one that judges no criterion `NOT_MET` or
 `INCONCLUSIVE` clears the flag with a dated line and resolves every open issue
-carrying that check (`flag_cleared` names the flagged one). A ledger that cannot file refuses the ingest with nothing
-written; ingest the verdict again once it can.
+carrying that check (`flag_cleared` names the flagged one).
+
+**A refused verdict moves nothing.** The whole Audit Notes block is composed
+and checked (its citations, its size, its redaction) before the ledger is
+asked, so a refusal leaves every issue where it was. The record is written
+under the ledger's lock and the intent store's, once an owed check's flag names
+an issue that still carries it, or a passing verdict's check has no open issue;
+where another run moved them meanwhile, the ledger is asked again. A write that
+fails after the ledger has moved puts the issues back, except what another run's
+recorded verdict rests on (an issue its flag names, or whose flag it cleared),
+and a ledger
+that cannot file or resolve refuses the ingest; ingest the verdict again once
+the cause is gone. A
+refusal that could not put the ledger back says so and names no unwritten
+state: read the records under `.abcd/work/issues` before committing.
 
 ## Drain: pay the owed reviews, oldest first
 

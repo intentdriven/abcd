@@ -290,6 +290,16 @@ adds and the names of the files it adds, and nothing else: branch names and
 annotated tag messages are not checked. Each commit is read as git stores it,
 the form a push sends: a `refs/replace/` entry, a `.git/info/grafts` file or a
 commit-graph does not change the message, the parents or the lines it reads.
+A message is searched both as the commit stores it and as git converts it to
+UTF-8 from the encoding the commit's header names, so a header that does not
+match the text hides nothing from the check. Where the two differ, or the
+stored bytes are not UTF-8, a finding in the message quotes no line of it.
+
+A `--file` text and an added line are matched with their NUL bytes dropped, so
+UTF-16 text is read, and a finding in a text that is not UTF-8 or holds a NUL
+quotes no line. The check converts no encoding: outside plain ASCII, a title
+written in Latin-1 or UTF-16 is not found, and nothing inside a compressed file
+(a zip, a document package, an image) is read.
 
 The check reads every embargo store under this account's home, whichever
 repository each belongs to, so a second clone, a shallow clone or a repository
