@@ -341,7 +341,7 @@ func TestASecondResumeThatPressesYBesideARunningOneIsRefusedWithExit3(t *testing
 // one made again, scores it first, and starts only the try that never began.
 func TestAResumeNeverMakesAgainACopyWhoseCheckDidNotEnd(t *testing.T) {
 	w := newExperimentWorld(t)
-	writeRel(t, w.repo, "Makefile", strings.ReplaceAll("test:\n\t@if [ -e BIN/holdcheck ] && [ -e made.txt ]; then echo $$$$ >> BIN/checkpids; exec sleep 600; fi; test ! -f broken.txt\n", "BIN", w.bin))
+	writeRel(t, w.repo, "Makefile", strings.ReplaceAll("test:\n\t@if [ -e BIN/holdcheck ] && [ -e made.md ]; then echo $$$$ >> BIN/checkpids; exec sleep 600; fi; test ! -f broken.txt\n", "BIN", w.bin))
 	w.commit(t, "a check that can be held")
 	if err := os.WriteFile(filepath.Join(w.bin, "holdcheck"), nil, 0o600); err != nil {
 		t.Fatal(err)

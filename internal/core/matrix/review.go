@@ -288,7 +288,7 @@ func assembleReview(ctx context.Context, in reviewInputs) (ReviewRequest, Review
 		man.Withheld = append(man.Withheld, WithheldPath{Path: clip512(p), Reason: reason})
 	}
 	total := 0
-	for _, p := range changedPaths(frozen, copied) {
+	for _, p := range changedByCopy(ctx, in.RepoRoot, in.Dir, in.Frozen, frozen, copied) {
 		if err := ctx.Err(); err != nil {
 			return ReviewRequest{}, ReviewManifest{}, errors.New("the review's request was not assembled before its deadline")
 		}
@@ -408,7 +408,8 @@ func (in reviewInputs) validate() error {
 
 // treeEntry is one file of a tree: its git mode, its object, its size and,
 // for a copy's file read in full, its bytes. withheld is set where the copy's
-// entry was not read, and says why.
+// entry is not held, and says why; a file past what a review reads still has
+// its mode and size, and its object where it is the frozen commit's.
 type treeEntry struct {
 	mode     string
 	oid      string
@@ -432,7 +433,7 @@ func readBlob(ctx context.Context, repoRoot, oid string, size int64) ([]byte, er
 // readCopyTree reads the copy's tree at dir as plain data, through an
 // os.Root: every regular file within maxReviewFileBytes in full, with its
 // object computed in the frozen tree's object format, and every other entry
-// marked withheld with the reason, unread. A directory named .git, at any
+// marked withheld with the reason, none of it kept (largeEntry). A directory named .git, at any
 // depth and in any letter case, is never entered, and a file of that name
 // never read.
 func readCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry, rules ...*exportRules) (map[string]treeEntry, error) {
@@ -449,6 +450,7 @@ type copyWalk struct {
 	ctx     context.Context
 	root    *os.Root
 	newHash func() hash.Hash
+	frozen  map[string]treeEntry
 	bound   int
 	batch   int
 	listed  int
@@ -471,7 +473,7 @@ func walkCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry, 
 		return nil, 0, errors.New("the copy's tree is not a directory that can be read")
 	}
 	defer root.Close()
-	w := &copyWalk{ctx: ctx, root: root, newHash: sha1.New, bound: bound, batch: max(batch, 1), tree: map[string]treeEntry{}}
+	w := &copyWalk{ctx: ctx, root: root, newHash: sha1.New, frozen: frozen, bound: bound, batch: max(batch, 1), tree: map[string]treeEntry{}}
 	if len(rules) > 0 {
 		w.rules = rules[0]
 	}
@@ -597,7 +599,7 @@ func (w *copyWalk) entry(p string, de fs.DirEntry) (bool, error) {
 	data, err := fsutil.ReadGuardedInRoot(w.root, filepath.FromSlash(p), maxReviewFileBytes)
 	switch {
 	case errors.Is(err, fsutil.ErrTooBig):
-		w.tree[p] = treeEntry{withheld: withheldTooLarge}
+		w.tree[p] = w.largeEntry(p)
 		return false, nil
 	case errors.Is(err, fsutil.ErrNotRegular):
 		w.tree[p] = treeEntry{withheld: withheldNotRegular}
@@ -610,11 +612,38 @@ func (w *copyWalk) entry(p string, de fs.DirEntry) (bool, error) {
 		return false, fmt.Errorf("the copy's tree holds more than %d bytes, more than a review reads", maxReviewReadBytes)
 	}
 	mode := "100644"
-	if fi, err := w.root.Lstat(filepath.FromSlash(p)); err == nil && fi.Mode().Perm()&0o111 != 0 {
-		mode = "100755"
+	if fi, err := w.root.Lstat(filepath.FromSlash(p)); err == nil {
+		mode = fileMode(fi)
 	}
 	w.tree[p] = treeEntry{mode: mode, oid: blobOID(w.newHash, data), size: int64(len(data)), data: data}
 	return false, nil
+}
+
+// fileMode is git's mode of the regular file fi describes.
+func fileMode(fi fs.FileInfo) string {
+	if fi.Mode().Perm()&0o111 != 0 {
+		return "100755"
+	}
+	return "100644"
+}
+
+// largeEntry is a file past what a review reads. It is never held in memory,
+// and is hashed, as a stream, only where it is the size of the frozen commit's,
+// so one left as it was is not taken for changed.
+func (w *copyWalk) largeEntry(p string) treeEntry {
+	e := treeEntry{withheld: withheldTooLarge}
+	fi, err := w.root.Lstat(filepath.FromSlash(p))
+	if err != nil {
+		return e
+	}
+	e.mode, e.size = fileMode(fi), fi.Size()
+	if fe, ok := w.frozen[p]; ok && fe.mode != "120000" {
+		how, err := frozenTest{mode: fe.mode, oid: fe.oid, path: p, size: fe.size}.compare(w.root, w.newHash)
+		if err == nil && how == "" {
+			e.oid = fe.oid
+		}
+	}
+	return e
 }
 
 // openDirInRoot opens the directory d of root to list it, judged by Lstat
@@ -679,6 +708,39 @@ func changedPaths(frozen, copied map[string]treeEntry) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// changedByCopy is changedPaths less each file git reads as the frozen
+// commit's: a checkout rewrites a file's line endings where the commit's
+// attributes say so, and git's answer, not the bytes', says whether it was
+// edited. An edit to an attribute file is a change git still reports, so it
+// hides no other. Where git cannot be asked, what differs in bytes is changed.
+func changedByCopy(ctx context.Context, repoRoot, dir, commit string, frozen, copied map[string]treeEntry) []string {
+	paths := changedPaths(frozen, copied)
+	var ask []frozenTest
+	for _, p := range paths {
+		fe, ce := frozen[p], copied[p]
+		// A file on both sides in one mode, of a size the frozen text could
+		// take rewritten.
+		if fe.mode != "" && fe.mode != "120000" && ce.mode == fe.mode && ce.size <= 2*fe.size+maxReviewFileBytes {
+			ask = append(ask, frozenTest{mode: fe.mode, oid: fe.oid, path: p, size: fe.size})
+		}
+	}
+	if len(ask) == 0 {
+		return paths
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return paths
+	}
+	defer root.Close()
+	changed, err := gitChanged(ctx, repoRoot, root, dir, commit, ask)
+	if err != nil {
+		return paths
+	}
+	return slices.DeleteFunc(paths, func(p string) bool {
+		return !changed[p] && slices.ContainsFunc(ask, func(ft frozenTest) bool { return ft.path == p })
+	})
 }
 
 // underUnreadable reports whether p lies under a directory of the copy's tree

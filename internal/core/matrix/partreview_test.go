@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -130,5 +131,41 @@ func TestAReviewDrawnByHandSetsAPartlyShownTryApart(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(r.Root(), "app.py")); err == nil {
 		t.Error("the draw wrote into the checkout")
+	}
+}
+
+// What the frozen commit holds and the copy left as it was is no change,
+// whatever a review could make of it: a file over its size limit, and one a
+// checkout rewrote the line endings of. The same file over the limit edited,
+// at its own size, is a change a reviewer cannot be shown.
+func TestAFileTheCopyLeftAloneIsNoChange(t *testing.T) {
+	image := "\x00" + strings.Repeat("a", maxReviewFileBytes)
+	r, home, m, rec := seedLabWith(t, map[string]string{
+		".gitattributes": "*.py text eol=crlf\n",
+		"docs/logo.png":  image,
+		"big.py":         strings.Repeat("x = 1\n", maxReviewFileBytes/6+1),
+		"tool.py":        "x = 1\n",
+	}, map[int]map[string]string{
+		1: {"feature.go": "package feature // fixed\n", "notes.md": "the feature is fixed\n"},
+		2: {"feature.go": "package feature // fixed\n", "docs/logo.png": image[:len(image)-1] + "b"},
+		3: {"notes.md": "not fixed yet\n"},
+	})
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v", err)
+	}
+	a := askedOf(t, r, m, rec, "feature-a")
+	var asked []string
+	for _, c := range a.Copies {
+		asked = append(asked, fmt.Sprintf("%d %s", c.Key.Repeat, c.Truth))
+	}
+	slices.Sort(asked)
+	// The first is seeded beside itself.
+	want := []string{"1 " + string(TruthPassing), "1 " + string(TruthSeeded), "3 " + string(TruthFailing)}
+	slices.Sort(want)
+	if !slices.Equal(asked, want) {
+		t.Errorf("the review asks of %v, apart %+v; want the first copy, its seeded one and the third", asked, a.Apart)
+	}
+	if len(a.Apart) != 1 || a.Apart[0].Key.Repeat != 2 || !strings.Contains(a.Apart[0].Reason, notShown) {
+		t.Errorf("the draw sets apart %+v; want the second copy alone, which edited the file over the limit", a.Apart)
 	}
 }

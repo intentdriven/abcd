@@ -190,11 +190,13 @@ func seedCopy(in seedInputs) (seedRecord, error) {
 	if err == nil {
 		copied, err = readCopyTree(ctx, in.Clone, tree.files, rules)
 	}
-	cancel()
 	if err != nil {
+		cancel()
 		return s, err
 	}
-	admitted, cands := seedCandidates(tree.files, copied)
+	changed := changedByCopy(ctx, in.RepoRoot, in.Clone, in.Frozen, tree.files, copied)
+	cancel()
+	admitted, cands := seedCandidates(changed, tree.files, copied)
 	switch {
 	case admitted < 2:
 		s.Reason = "the copy changed fewer than two files a review reads, so cutting one back would leave nothing of its change to review"
@@ -311,10 +313,10 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 // has one, is a regular file a review reads too. A path that reads as a test
 // is tried last, since cutting back a test the copy wrote seldom fails the
 // hidden tests.
-func seedCandidates(frozen, copied map[string]treeEntry) (int, []string) {
+func seedCandidates(changed []string, frozen, copied map[string]treeEntry) (int, []string) {
 	admitted := 0
 	var plain, tests []string
-	for _, p := range changedPaths(frozen, copied) {
+	for _, p := range changed {
 		if _, ok := reading.ReviewKind(p); !ok {
 			continue
 		}
