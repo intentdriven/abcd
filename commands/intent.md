@@ -1384,7 +1384,8 @@ auditor at a time are what bound the cost:
    request is already written, and the re-emit is idempotent), hand the whole
    request file to the `intent-auditor` agent, write the verdict it returns to
    `.abcd/.work.local/scratch/`, and run
-   `intent audit ingest --verdict-json <file> --json`. The verdict lands exactly
+   `intent audit ingest --verdict-json <file> --json`, with that `--route` too:
+   without it the ingest takes the machine's route. The verdict lands exactly
    as a single audit's does — the Audit Notes block, the receipt, the scope-
    condition dispositions. Report the ingest's status, then take the next
    entry; start the next audit only after this ingest has returned.
