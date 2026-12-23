@@ -370,7 +370,7 @@ func TestReleaseGateStagesEachWorkInADirectoryOfTheirOwn(t *testing.T) {
 		t.Fatalf("parse the release-gate manifest: %v", err)
 	}
 	for name, tc := range map[string]struct{ text, want string }{
-		"the pinned context": {manifest.Prompt.Context, "only in a directory you make for yourself with mktemp -d under ~/.abcd.noindex/<root-sha>/"},
+		"the pinned context": {manifest.Prompt.Context, "only in a directory you make for yourself with mktemp -d under " + abcdhome.Display() + "/<root-sha>/"},
 		"the runbook":        {readRepoFile(t, root, ".abcd/development/release-gate/README.md"), "**Give each stage a directory of its own.**"},
 	} {
 		if flat := strings.Join(strings.Fields(tc.text), " "); !strings.Contains(flat, tc.want) {
