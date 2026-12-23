@@ -1054,6 +1054,10 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
+	// A sub-agent's spending is in no event of opencode's, so no cost holds it.
+	if t.began() && p.pin.Runner == runner.OpenCode && runner.OpenCodeDelegated(check.transcript()) {
+		t.CostFloor = true
+	}
 	lc.idle = !t.began()
 	back := launchBack{transcript: check.transcript()}
 	if res.Made() {

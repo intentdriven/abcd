@@ -46,8 +46,19 @@ package runner
 //     over. A model that keeps repeating is then stopped by the run's time
 //     limit and nothing sooner, which is the accepted bound.
 //
-// The rules asked for are the build agent's. A run names no agent, so a
-// person's default_agent is the one that works, and no command of opencode's
+// A model-matrix cell's run is sealed with one rule more (iss-2612222330295177):
+// the task tool, which starts a sub-agent, is denied. run mode prints nothing
+// of a sub-agent's session, so what it spends no one could read, hold to the
+// run's cap or put in its report. The denial is written under noDelegationKey,
+// as the grant is under grantKey, so it is read after every rule the person
+// wrote for the task tool; the rules read after the sealed file decide over it,
+// so opencode is asked which tools the agent has, and a cell whose agent still
+// has that one is not started. A cell's run names the build agent, the one
+// asked about, so what was checked is what runs.
+//
+// The rules asked for are the build agent's. A run that is no cell names no
+// agent, so a person's default_agent is the one that works, and no command of
+// opencode's
 // names it without printing the whole configuration, its keys included
 // (`debug config`), which abcd asks for in a model-matrix cell alone and reads
 // two settings of (cellkey.go). The grant cannot override that
@@ -77,12 +88,23 @@ const (
 	grantKey          = "external_director?"
 )
 
+// taskTool is opencode's tool that starts a sub-agent, noDelegationKey the key
+// a cell's denial of it is written under, a pattern that matches that
+// permission alone and is no key a person writes, and cellAgent the agent a
+// cell's run works as.
+const (
+	taskTool        = "task"
+	noDelegationKey = "tas?"
+	cellAgent       = "build"
+)
+
 // rulesTimeout bounds asking opencode for the rules a run would have.
 const rulesTimeout = time.Minute
 
 // openCodeConfig is a run's sealed configuration, whole: what its pin needs,
-// the address of the key a cell is handed, the grant of its own folders, and the
-// setting that keeps a refusal from ending the session. Nothing else is written.
+// the address of the key a cell is handed, the grant of its own folders, a
+// cell's denial of the task tool, and the setting that keeps a refusal from
+// ending the session. Nothing else is written.
 type openCodeConfig struct {
 	Schema       string                       `json:"$schema"`
 	Provider     map[string]any               `json:"provider,omitempty"`
@@ -201,18 +223,36 @@ func openCodeMatch(s, pattern string) bool {
 	return err == nil && ok
 }
 
-// rules asks bin, under seal, for the permission rules a run would have.
-func (o *OpenCodeCLI) rules(ctx context.Context, bin string, seal []string, dir string) ([]openCodeRule, error) {
-	res, err := o.launch.run(ctx, OpenCode, bin, []string{"debug", "agent", "build", "--pure"}, seal, dir, rulesTimeout)
+// openCodeAgent is what `debug agent` says of the agent a run would work as:
+// its permission rules, and which tools it has.
+type openCodeAgent struct {
+	Permission []openCodeRule  `json:"permission"`
+	Tools      map[string]bool `json:"tools"`
+}
+
+// rules asks bin, under seal, for the permission rules and tools a run would
+// have.
+func (o *OpenCodeCLI) rules(ctx context.Context, bin string, seal []string, dir string) (openCodeAgent, error) {
+	res, err := o.launch.run(ctx, OpenCode, bin, []string{"debug", "agent", cellAgent, "--pure"}, seal, dir, rulesTimeout)
 	if ctx.Err() != nil && err != nil {
-		return nil, err
+		return openCodeAgent{}, err
 	}
-	var agent struct {
-		Permission []openCodeRule `json:"permission"`
-	}
+	var agent openCodeAgent
 	if err != nil || json.Unmarshal(res.stdout, &agent) != nil || len(agent.Permission) == 0 {
-		return nil, fail(OpenCode, ReasonFailed, "opencode did not say which permission rules the run would have (`opencode debug agent "+
+		return openCodeAgent{}, fail(OpenCode, ReasonFailed, "opencode did not say which permission rules the run would have (`opencode debug agent "+
 			"build`), so whether you deny the folder its brief and receipt sit in is not known, and the run is not started")
 	}
-	return agent.Permission, nil
+	return agent, nil
+}
+
+// undelegated refuses a cell whose agent has the task tool under the sealed
+// configuration, or is not said to be without it.
+func undelegated(agent openCodeAgent) error {
+	if has, said := agent.Tools[taskTool]; said && !has {
+		return nil
+	}
+	return fail(OpenCode, ReasonFailed, "opencode did not say the copy's agent is without the task tool, which starts a sub-agent whose "+
+		"spending opencode prints nowhere, so no spending cap could hold the copy: a rule of yours that opencode reads after the one "+
+		"abcd writes may allow it (agent.build.permission or agent.build.tools, ~/.opencode/opencode.json or an organisation's "+
+		"configuration), so the copy is not started: take that rule out, or run the cell on another runner")
 }

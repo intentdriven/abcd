@@ -30,6 +30,11 @@ package matrix
 // Two things spend past the cap, and neither can be held: the step, or the
 // response, that crosses it is paid for before anyone hears of it.
 //
+// A sub-agent of an opencode copy would be a third, since run mode prints
+// nothing of its session: a cell's run is started without the task tool
+// (runner's opencode_grant.go), and a stream that shows its call all the same
+// ends its copy, as a step that cannot be read does.
+//
 // A cost a runner reports in OpenRouter's credits is set against the cap at face
 // value, an over-count where a credit is worth less than a dollar and never an
 // under-count.
@@ -461,6 +466,9 @@ func (s *spender) report(r runner.SpendReport) {
 		return
 	}
 	switch {
+	case r.Delegated:
+		s.stop("it gave work to a sub-agent, whose spending nothing reports, so its spending cannot be held to the run's cap")
+		return
 	case r.Unread:
 		s.stop("what one of its steps cost could not be read, so its spending cannot be held to the run's cap")
 		return

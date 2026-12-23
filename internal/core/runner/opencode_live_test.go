@@ -79,7 +79,7 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cfg.Permission, err = grants(folders, before)
+			cfg.Permission, err = grants(folders, before.Permission)
 			if c.folder == "refused" {
 				if err == nil {
 					t.Fatal("a folder the person denies was not refused")
@@ -96,17 +96,17 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := granted(folders, after); (err != nil) != (c.folder == "undecided") {
-				t.Fatalf("the run's folder comes to %s (%v), want %s", ruling(after, lane), err, c.folder)
+			if err := granted(folders, after.Permission); (err != nil) != (c.folder == "undecided") {
+				t.Fatalf("the run's folder comes to %s (%v), want %s", ruling(after.Permission, lane), err, c.folder)
 			} else if err != nil {
 				return
 			}
 			for _, d := range []string{beside, root, filepath.Join(lane, "sub")} {
-				if got, was := ruling(after, d), ruling(before, d); got != was {
+				if got, was := ruling(after.Permission, d), ruling(before.Permission, d); got != was {
 					t.Errorf("the grant changed %s from %s to %s", d, was, got)
 				}
 			}
-			if got := ruling(after, beside); got != c.other {
+			if got := ruling(after.Permission, beside); got != c.other {
 				t.Errorf("a folder beside it comes to %s, want %s", got, c.other)
 			}
 		})

@@ -134,10 +134,11 @@ func fakeHarness(mode string) int {
 			}
 		}
 		own += os.Getenv(fakeAgentRulesEnv)
-		fmt.Println(`{"name":"build","permission":[{"permission":"*","action":"allow","pattern":"*"},` +
+		rules := `[{"permission":"*","action":"allow","pattern":"*"},` +
 			`{"permission":"external_directory","pattern":"*","action":"ask"},` +
 			`{"permission":"external_directory","pattern":"/tmp/opencode/*","action":"allow"},` +
-			`{"permission":"read","pattern":"*.env","action":"ask"}` + own + `],"tools":{"bash":true}}`)
+			`{"permission":"read","pattern":"*.env","action":"ask"}` + own + `]`
+		fmt.Printf("{\"name\":\"build\",\"permission\":%s,\"tools\":{\"bash\":true,\"task\":%t}}\n", rules, fakeHasTool("task", rules))
 		return 0
 	}
 	// The configuration a run points opencode at, copied as the run saw it,
@@ -545,6 +546,22 @@ func fakeRefused(mode, receipt string) int {
 	}
 	fmt.Printf("%s\n%s\n%s\n", stepStart, toolEvent(tool, refusedSays, map[string]any{"filePath": at}), stepFinish)
 	return 0
+}
+
+// fakeHasTool is whether an agent with rules has tool: opencode 1.18 takes a
+// tool away where the last rule over its name denies every pattern.
+func fakeHasTool(tool, rules string) bool {
+	var list []openCodeRule
+	if json.Unmarshal([]byte(rules), &list) != nil {
+		return true
+	}
+	has := true
+	for _, r := range list {
+		if openCodeMatch(tool, r.Permission) {
+			has = r.Pattern != "*" || r.Action != "deny"
+		}
+	}
+	return has
 }
 
 // keySubstitution is how a sealed file names a key's variable.

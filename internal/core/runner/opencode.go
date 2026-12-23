@@ -24,7 +24,9 @@ package runner
 // and receipt sit in, and no other folder outside its directory, never over a
 // denial of the person's, and that hands any other refusal to the model as the
 // tool call's error instead of ending the session (opencode_grant.go). abcd
-// does not pass the flag that approves every request unasked.
+// does not pass the flag that approves every request unasked. A model-matrix
+// cell's run is also denied the task tool, and works as the build agent
+// (opencode_grant.go).
 //
 // The runner reaches opencode through run mode only; its server's session
 // endpoints, where a server is already up, are a later adapter.
@@ -35,7 +37,8 @@ package runner
 // (itd-166 decision 6, iss-2610161709506207). Its step-finish events carry
 // each step's tokens and the cost opencode computed, which a run sums. Run
 // mode emits the run's own session's events only, so a sub-agent's steps are
-// not among them and the sums are a floor.
+// not among them and the sums are a floor wherever a run gave work to one; a
+// model-matrix cell's run cannot (opencode_grant.go).
 
 import (
 	"bytes"
@@ -43,6 +46,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"strconv"
@@ -82,6 +86,9 @@ type OpenCodeCLI struct {
 	// (thinkingSource).
 	source string
 	probe  func(context.Context) (*oracle.LocalServed, error)
+	// cell says the run is a model-matrix cell's, which is given no sub-agent
+	// (opencode_grant.go).
+	cell bool
 	// key is the one key a model-matrix cell's run is handed (cellkey.go), nil
 	// for none and for every launch outside a cell.
 	key    *handedKey
@@ -99,6 +106,9 @@ func (*OpenCodeCLI) Name() string { return OpenCode }
 
 func (o *OpenCodeCLI) args(req Request) []string {
 	a := []string{"run", "--format=json", "--pure", "--dir=" + req.Dir, "--file=" + req.Brief}
+	if o.cell {
+		a = append(a, "--agent="+cellAgent)
+	}
 	if m := req.modelOr(o.model); m != "" {
 		a = append(a, "--model="+m)
 	}
@@ -152,23 +162,34 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	}
 	defer os.RemoveAll(sealed.dir)
 	seal := sealed.env()
-	// The folders the run must reach outside its directory (opencode_grant.go).
-	if folders := handoffFolders(req); len(folders) > 0 {
-		rules, err := o.rules(ctx, bin, seal, req.Dir)
+	// The folders the run must reach outside its directory, and the tool a
+	// cell's run must be without (opencode_grant.go).
+	if folders := handoffFolders(req); len(folders) > 0 || o.cell {
+		agent, err := o.rules(ctx, bin, seal, req.Dir)
 		if err != nil {
 			return Answer{}, nil, err
 		}
-		if cfg.Permission, err = grants(folders, rules); err != nil {
+		give, err := grants(folders, agent.Permission)
+		if err != nil {
 			return Answer{}, nil, err
 		}
-		if len(cfg.Permission) > 0 {
+		if len(give) > 0 {
+			if cfg.Permission == nil {
+				cfg.Permission = map[string]map[string]string{}
+			}
+			maps.Copy(cfg.Permission, give)
 			if err := sealed.write(cfg); err != nil {
 				return Answer{}, nil, err
 			}
-			if rules, err = o.rules(ctx, bin, seal, req.Dir); err != nil {
+			if agent, err = o.rules(ctx, bin, seal, req.Dir); err != nil {
 				return Answer{}, nil, err
 			}
-			if err := granted(folders, rules); err != nil {
+			if err := granted(folders, agent.Permission); err != nil {
+				return Answer{}, nil, err
+			}
+		}
+		if o.cell {
+			if err := undelegated(agent); err != nil {
 				return Answer{}, nil, err
 			}
 		}

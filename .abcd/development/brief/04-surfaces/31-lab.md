@@ -114,7 +114,12 @@ that copy alone, as tried and not passed; a run launched by hand keeps its
 runners' limits. Each
 copy's runner is started directly in its clone in the runners' cell mode, on
 the same blind brief a host cell's copy is made from, so within a task the
-cells differ only by model and harness. The harness joins a process group abcd's
+cells differ only by model and harness. An opencode copy or judge is started
+without the task tool, which starts a sub-agent whose spending opencode's run
+mode prints nowhere, and works as the build agent (iss-2612222330295177); one
+whose agent still has that tool under the configuration abcd writes is not
+started, and a stream that shows its call all the same ends a capped copy and
+says its cost is a floor. The harness joins a process group abcd's
 own supervisor leads (spc-2612160118357936 step 4), which ends the group whole
 once abcd is gone, killed outright included, and once the longest the load gate
 lets the copy run has passed, never at its limit, so a copy that waited there is

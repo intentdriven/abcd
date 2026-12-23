@@ -446,7 +446,12 @@ key is in neither the store nor the shell, or a block with no key whose shell
 variable is no vendor's), it is refused, saying how to store one, and never
 started on whatever sign-in opencode holds in your home; only a model server on
 this machine needs no key. Each such refusal comes before a copy is
-claimed, so none is spent.
+claimed, so none is spent. An opencode copy or judge is started without the
+task tool, so it gives no work to a sub-agent, whose spending no spending cap
+could see. Where a rule of yours that opencode reads last gives that tool back
+(`agent.build.permission`, `~/.opencode/opencode.json` or an organisation's
+configuration), the copy is recorded as not started, saying so: take the rule
+out before the launch.
 The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
