@@ -17,3 +17,9 @@ Nothing ever removes a finished run's folder under .abcd/.work.local/run, and a 
 ## Further cases, added 2026-12-23
 
 The logs of unattended drives are never removed either. Each abcd drain --drive adds one file under .abcd/.work.local/logs, and the largest three here were 42, 13 and 8 MB on 22 December 2026. This costs disk space only, since nothing reads them in bulk. Let the same retention in abcd sweep cover drain-drive-*.log: list those older than the limit whose drive has ended, and keep any that an open issue still names. Found by the review of the commits of 7 to 20 December 2026.
+
+## Note, 23 December 2026: the Stop hook reads every run too
+
+Every session's Stop hook reads and decodes the state of every past run at the end of each turn, then drops it all when this copy holds no live reservation: readLanes (internal/core/autonomy/owedread.go) reads each state.json before liveMine is asked about it. In the main checkout that is 243 files and 10.3 MB for each turn. Reading and parsing them in a short script took about 40 ms with a warm disk cache; no Stop hook was run to time it, and the cost grows with each run. This is older than the reviewed commits.
+
+The smallest cure is in ReadOwed: do not call readLanes when r.mine is empty. Put the guard there and not inside readLanes, because TestALaneCheckTheBudgetEndedIsACutReading and one case of TestEachOwedReadMarksASpentDeadline call readLanes with no reservations and expect a cut reading. Reading the two empty maps is safe. All that goes is the note that the runs' lanes were not read, with its cut mark, and a copy that owes no run loses nothing by it. Test, failing first: commit a file under one run folder and hold no reservation; today Owed.Notes carries that note, afterwards it does not.
