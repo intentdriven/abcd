@@ -338,6 +338,8 @@ func TestOneRuleForWhereAnAgentKeepsItsFiles(t *testing.T) {
 		"AGENTS.md":                      readRepoFile(t, root, "AGENTS.md"),
 		"the managed block ahoy plants":  readRepoFile(t, root, "internal/core/ahoy/defaults/claude-md-marker-block.md"),
 		"the brief's row for the domain": readRepoFile(t, root, ".abcd/development/brief/02-constraints/04-naming.md"),
+		"the build chapter":              readRepoFile(t, root, ".abcd/development/brief/04-surfaces/34-build.md"),
+		"a lane's brief":                 readRepoFile(t, root, "internal/core/implement/loop/testdata/issue-brief-unbundled.golden"),
 	} {
 		flat := strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "`", "")
 		if !strings.Contains(flat, "commit message") {

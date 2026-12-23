@@ -4,14 +4,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
 )
 
 // TestEveryBriefSaysWhereACommitMessageGoes is iss-2612230539037074: every
 // agent a session starts shares the host's scratchpad, and two builders that
 // wrote their commit messages there under one name committed with each other's.
 // Every implementer brief, the bundle's included, says on one line that the
-// file goes in the lane worktree's own local tier, and has the builder read
-// each commit's message back and make a wrong one again before any push.
+// file goes in the lane worktree's own local tier, says where a test copy and
+// anything else read back goes, and has the builder read each commit's message
+// back and make a wrong one again before any push.
 func TestEveryBriefSaysWhereACommitMessageGoes(t *testing.T) {
 	briefs := briefsForTest()
 	lane := Lane{ID: "lane-1", Branch: "build/x", BaseSHA: strings.Repeat("a", 40), Worktree: "wt"}
@@ -31,6 +34,8 @@ func TestEveryBriefSaysWhereACommitMessageGoes(t *testing.T) {
 		}
 		flat := strings.Join(strings.Fields(brief), " ")
 		for _, want := range []string{
+			"A copy of the tree to test on, or anything else you write to read back, goes in a directory of its own that you make under `" + abcdhome.Display() + "/`, outside every working tree",
+			"never in the host's shared scratchpad, not even for one turn",
 			"the host's scratchpad is shared by every agent of the session",
 			"read the message back with `git log -1 --format=%B`",
 			"compare its subject and its `Assisted-by:`, `Refs:` and `Resolves:` lines with what you meant",
