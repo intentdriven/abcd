@@ -51,6 +51,25 @@ scorer read which arm was which.
 - Each cell was run once, the breaches were planted, and two sound changes are too
   few to show a small harm. The direction is clear; the size is not.
 
+A second trial the same day tried the list the intent plans rather than whole
+records handed over: the same eight changes, each with a list of 20 records, one
+line each, that a reviewer opens as it judges fit. In one arm the records cited
+where the change edits came first, marked to read whole. The other was built to
+fail: nothing marked, no order, and the broken record 3rd to 20th.
+
+| List | Breaches found | Unrelated defects found | Findings on sound changes |
+|---|---|---|---|
+| Marked and in order | 6 of 6 | 3 of 3 | 0 of 2, one nitpick |
+| Unmarked, in no order | 6 of 6 | 3 of 3 | 0 of 2 |
+
+- The reviewers read a median of about 2,000 words (506 to 12,488) from lists of
+  10,369 to 88,414, and read the broken record whole in 11 of the 12.
+- The marking made no difference here. By the rule planned, four of the six
+  broken records belong in the first group; the trial put a fifth there by
+  misjudging an added function.
+- Each list was filled to 20 with records cited further off than a real list's,
+  each cell was run once, and the scorer knew which arm was which.
+
 How much there is to hand over, over the last 60 merged changes to production Go:
 a median of 2 records cited in the changed lines and 12.5 in or on the
 declarations a change touches, 18,545 words whole (86,007 at the 90th
