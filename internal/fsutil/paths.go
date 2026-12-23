@@ -447,9 +447,9 @@ func RedactHome(s string) string {
 // HomeRedactor is RedactHome with the home read and resolved once, now: the
 // function it returns redacts every string it is given with the spellings as
 // they stood when it was made. It is for one pass over many strings, such as a
-// run state's mask (iss-2611070737220024), made for that pass and dropped with
-// it. A caller that kept it longer would keep a home that may since have moved,
-// and leave a path under the new one whole.
+// run state's mask (iss-2611070737220024, dcn-2612230717216603), made for that
+// pass and dropped with it. A caller that kept it longer would keep a home that
+// may since have moved, and leave a path under the new one whole.
 func HomeRedactor() func(string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
