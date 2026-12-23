@@ -13,3 +13,7 @@ remedy: "Add one command that runs only the whole-tree tests as a single narrow 
 ---
 
 Quick tests that read the whole source are met only inside the full run or in a late review. They check unused exports, exit codes, store readers, command texts and layer rules. They sit in files a branch never touches, so a filtered test run passes without them. Measured on one computer from the full-run logs of 19 to 23 December 2026: 6 of 9 failed full runs failed on such a test, and the six took about 400 minutes, waiting included. On 23 December three such tests failed on a combined branch and were first seen by the fifth code review; they need under 7 seconds to run, and that round's two reviews took 14 and 17 minutes. Builders run them by hand before a full run. make precheck and preflight already run audit tests, but as many separate queued runs (iss-2612132133274076), and nothing asks for them before a review. Any project with convention tests (architecture rules, snapshot lists, lint written as a test) has the same: they live outside the changed files.
+
+## Figures 2026-12-23, second round
+
+One more case on 23 December: TestNoSecondCodeSpanPairer (internal/termsafe) needs a list entry whenever a file starts looking for a backtick, and one session learned of a one-line miss only from the full run, having run make precheck-gates and not all of make precheck. Whether make precheck picks that test was not checked.
