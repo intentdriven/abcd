@@ -31,3 +31,7 @@ A second part: no command says which stage and package a full run is on, whether
 A run of several test groups has no one-line result. One queued run's log held `exit=0` for the first group and `exit=1` for the second, 200 lines apart, and only the first was read (the cost is in iss-2612231149501851).
 
 In another session one branch's test list was queued at about 18:47 and first started at about 19:17. Reviews came back in between and the code changed four times, so the waiting run was stopped and queued again each time: about 30 minutes from the first queueing to the first result (measured from the logs' times). The first two runs then each showed something the readings had not, two faulty tests and a real fault that shows only in some runs. Asked for: a run of the same tests from the same worktree takes over the place of the one it replaces.
+
+## Figures 2026-12-23, fifth round
+
+A background run was again reported as passed although 2 of its 23 tests had failed: the command ended with a line that writes the exit code into the log, and that line succeeded. It was seen only by counting the results. Asked for: the load gate writes the log and a one-line result itself (passed, failed, skipped, exit code), so that no command has to be wrapped around it.

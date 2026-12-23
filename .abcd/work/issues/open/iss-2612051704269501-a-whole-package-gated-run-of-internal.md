@@ -13,3 +13,7 @@ remedy: "Have the narrow gate refuse, or shard on its own, a whole-package run o
 ---
 
 A whole-package gated run of internal/core/implement/loop under the narrow gate cannot finish within a 40-minute test timeout: the narrow mode holds each run to two cores and the package has over 2200 tests, so even a third of it times out with no failing test. On 5 December several builders burned repeated 40-minute runs this way before falling back to filtered runs; the lane definition of done still tells lanes to run changed packages whole.
+
+## Figures 2026-12-23, fifth round
+
+On the evening of 23 December the loop package needed over 70 minutes as one process on a loaded machine, while with three shards its last 452 tests took 15 minutes; a run started by hand does not get the shards unless the person knows the variable for them.

@@ -17,3 +17,7 @@ The nightly run's macOS shards that got no runner are run again as soon as the r
 ## Figures 2026-12-23, fourth round
 
 Later on 23 December no Mac machine came from GitHub for hours, and a run of the five parts that was started by hand was cancelled as a whole, each part after 15 minutes.
+
+## Figures 2026-12-23, fifth round
+
+A probe run the same evening got 0, 1 and 1 of its five macOS jobs a machine in three attempts. Each job without a machine is cancelled after 15 minutes, and after the third attempt nothing runs it again. No nightly run had passed since 17 December. By 22:14 three jobs of a fourth attempt ran at once. Asked for: in a release run, keep asking for the missing jobs beyond two times, or run them one after another while machines are scarce.

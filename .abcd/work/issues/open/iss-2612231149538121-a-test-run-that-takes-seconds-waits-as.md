@@ -27,3 +27,7 @@ Five runs of one or two named tests each waited their turn at the narrow gate on
 ## Figures 2026-12-23, fourth round
 
 A run of 12 tests that takes 11 seconds was queued at 17:41, queued again at about 17:45 after a change and started at about 17:56; its repeat for two tests, 4 seconds long, was queued at 17:56 and done at 18:05. That is about 11 and 9 minutes of waiting for 15 seconds of tests, compiling included (measured from the logs' times). Both waited in one row with runs of 5 to 20 minutes. Asked for: a run says how long it may last at most, and runs under a minute pass ahead or take a place of their own.
+
+## Figures 2026-12-23, fifth round
+
+Asked again the same evening, after a change went through five review rounds with none of its tests run: let a run of a few named tests with a limit of about a minute start during another run's race stage, while memory and load allow.

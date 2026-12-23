@@ -17,3 +17,7 @@ When a test run reaches its time limit, no test after the hung one runs, and wit
 ## Figures 2026-12-23, fourth round
 
 A second shape, a run that names many tests: 565 tests of the loop package and 231 of the command line were queued as one run with a 20-minute limit. The loop part was cut off with 526 done, one cut off midway and 38 never started. The 39 had to be found from the log and queued as a run of their own, which cost one more place in the queue and about 4 minutes of running (measured), and about 5 minutes to list them (estimate). Asked for: at the cut-off, print the names that did not finish as a ready `-run` pattern.
+
+## Figures 2026-12-23, fifth round
+
+Seen again the same evening: what a cut-off run had not reached was worked out by hand from the order of the tests in the source, and a script was written that prints them as a `-run` pattern.
