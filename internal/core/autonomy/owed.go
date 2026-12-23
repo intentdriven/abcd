@@ -100,6 +100,12 @@ type OwedItem struct {
 type LiveWork struct {
 	What  string    `json:"what"`
 	Since time.Time `json:"since"`
+	// Carrier is the branch whose running preflight the item rides, "" for
+	// any other live work. markRiding alone sets it.
+	Carrier string `json:"carrier,omitempty"`
+	// waitsFor is what the item waits for in a few words, for the stop's list
+	// of what else is owed, where Carrier does not name it.
+	waitsFor string
 }
 
 func (i OwedItem) key() string {
@@ -211,8 +217,9 @@ func (o Owed) liveNamed() OwedItem {
 	return OwedItem{Live: &LiveWork{}}
 }
 
-// Next is the item the session is handed: the first by owedKinds' order, the
-// items of one kind in the order they were given.
+// Next is the first item by owedKinds' order, the items of one kind in the
+// order they were given. The person's lines name it; the stop's reason hands
+// on the first by that order that can move (nextMovable).
 func (o Owed) Next() (OwedItem, bool) {
 	if len(o.Items) == 0 {
 		return OwedItem{}, false

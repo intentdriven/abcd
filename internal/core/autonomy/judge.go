@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -384,13 +385,20 @@ func DeclinedCallLine() string {
 	return "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
 }
 
+// owedReason is the reason a stop held for owed work gives: the next item,
+// one that can move, what to do about it, the caller's tail, the other owed
+// items by name (alsoOwed), and the reading's notes.
 func owedReason(rec *Record, owed Owed, tail string) string {
-	item, _ := owed.Next()
+	item := nextMovable(owed)
 	var b strings.Builder
 	fmt.Fprintf(&b, "abcd: the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
 	switch {
 	case item.Unclaimed:
 		b.WriteString(" " + unclaimedWords(rec, item))
+	case needsPush(item.Kind) && item.Live != nil && item.Live.Carrier != "":
+		// A push now would need a preflight of its own: the carrier's run
+		// covers the branch, so it is given no push words.
+		b.WriteString(" It lands with " + termsafe.CleanProseLine(item.Live.Carrier, owedNameBytes) + ".")
 	case needsPush(item.Kind):
 		b.WriteString(" " + pushWords(rec, item))
 	}
@@ -398,6 +406,9 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 		b.WriteString(" " + tail)
 	}
 	b.WriteString(" " + DeclinedCallLine())
+	if s := alsoOwed(owed, item); s != "" {
+		b.WriteString(" " + s)
+	}
 	for _, n := range owed.Notes {
 		b.WriteString(" " + termsafe.CleanProseLine(n, maxReasonNote))
 	}
@@ -405,6 +416,179 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 		b.WriteString(" " + n)
 	}
 	return b.String()
+}
+
+// canMove reports whether there is something to do for i now: no live work
+// stands for it, and it is not a stacked branch waiting only on checks still
+// running (never capped; a renewal, never capped either, is the session's to
+// make).
+func canMove(i OwedItem) bool {
+	return i.Live == nil && (i.Capped || i.Kind != OwedStacked)
+}
+
+// nextMovable is the item the stop's reason hands on: the first, in Next's
+// order, that can move, and Next's own when none can.
+func nextMovable(owed Owed) OwedItem {
+	var movable []OwedItem
+	for _, i := range owed.Items {
+		if canMove(i) {
+			movable = append(movable, i)
+		}
+	}
+	if item, ok := (Owed{Items: movable}).Next(); ok {
+		return item
+	}
+	item, _ := owed.Next()
+	return item
+}
+
+// The bounds on alsoOwed's sentence, which maxReasonNote bounds in bytes too:
+// how many names it gives, the rest counted, and each name's own cap.
+const (
+	maxOwedNames  = 12
+	owedNameBytes = 80
+)
+
+// The parts of alsoOwed's sentence, in the order it gives them.
+const (
+	owedMoves = iota // can move
+	owedMaybe        // owed only if this session made the branch
+	owedWaits        // waiting, nothing to do now
+	owedParts
+)
+
+// owedGroup is names alsoOwed gives together, in its part, after head and
+// before tail.
+type owedGroup struct {
+	part       int
+	head, tail string
+	names      []string
+}
+
+// alsoOwed is the sentence naming the owed items beside next, by what can be
+// done about them; "" with none. A branch is named once, under the first of
+// its kinds in owedKinds' order, and next's own not at all. It ends at a name,
+// and counts the names its bounds leave out.
+func alsoOwed(owed Owed, next OwedItem) string {
+	seen := map[string]bool{owedSubject(next): true}
+	var groups []owedGroup
+	total, moving := 0, 0
+	for _, kind := range owedKinds() {
+		for _, i := range owed.Items {
+			if i.Kind != kind || seen[owedSubject(i)] {
+				continue
+			}
+			seen[owedSubject(i)] = true
+			g := owedGroup{part: owedMoves, head: owedHead(kind)}
+			switch {
+			case !canMove(i):
+				g = owedGroup{part: owedWaits, tail: " (" + waitLabel(i) + ")"}
+			case i.Unclaimed:
+				g = owedGroup{part: owedMaybe}
+			default:
+				moving++
+			}
+			at := slices.IndexFunc(groups, func(o owedGroup) bool {
+				return o.part == g.part && o.head == g.head && o.tail == g.tail
+			})
+			if at < 0 {
+				at, groups = len(groups), append(groups, g)
+			}
+			groups[at].names = append(groups[at].names, owedListName(i))
+			total++
+		}
+	}
+	// By part, so the names left out are the waiting ones first.
+	slices.SortStableFunc(groups, func(a, b owedGroup) int { return a.part - b.part })
+	heads := [owedParts]string{
+		fmt.Sprintf("%d that can move: ", moving),
+		"only if this session made the branch, else leave it untouched: ",
+		"waiting, nothing to do now: ",
+	}
+	sentence := func(shown int) string {
+		var parts [owedParts][]string
+		left := shown
+		for _, g := range groups {
+			if n := min(left, len(g.names)); n > 0 {
+				left -= n
+				parts[g.part] = append(parts[g.part], g.head+strings.Join(g.names[:n], ", ")+g.tail)
+			}
+		}
+		var said []string
+		for p, names := range parts {
+			if len(names) == 0 {
+				continue
+			}
+			head := heads[p]
+			if len(said) > 0 {
+				head = strings.ToUpper(head[:1]) + head[1:]
+			}
+			said = append(said, head+strings.Join(names, "; "))
+		}
+		s := "Also owed: " + strings.Join(said, ". ")
+		if more := total - shown; more > 0 {
+			s += fmt.Sprintf(" and %d more", more)
+		}
+		return s + "."
+	}
+	for shown := min(total, maxOwedNames); shown > 0; shown-- {
+		if s := sentence(shown); len(s) <= maxReasonNote {
+			return s
+		}
+	}
+	return ""
+}
+
+// owedSubject is what an item is about: its branch, or its record.
+func owedSubject(i OwedItem) string {
+	if i.Branch != "" {
+		return "branch\x00" + i.Branch
+	}
+	return "record\x00" + i.Record
+}
+
+// owedHead is the words before the items of kind that can move.
+func owedHead(kind OwedKind) string {
+	switch kind {
+	case OwedRenewal:
+		return "reservation to renew: "
+	case OwedFailing:
+		return "pull request failing: "
+	case OwedBehind:
+		return "behind its base: "
+	case OwedStacked:
+		return "work needed: "
+	case OwedUnpushed:
+		return "to push: "
+	case OwedUncarried:
+		return "reservation with no pull request: "
+	}
+	return ""
+}
+
+// owedListName is an item's name in alsoOwed's sentence.
+func owedListName(i OwedItem) string {
+	if i.Branch == "" {
+		return termsafe.CleanProseLine(i.Record, owedNameBytes)
+	}
+	name := termsafe.CleanProseLine(i.Branch, owedNameBytes)
+	if i.PR > 0 && (i.Kind == OwedFailing || i.Kind == OwedBehind) {
+		return fmt.Sprintf("#%d (%s)", i.PR, name)
+	}
+	return name
+}
+
+// waitLabel is what an item that cannot move waits for, in a few words.
+func waitLabel(i OwedItem) string {
+	switch {
+	case i.Live == nil:
+		return "its checks"
+	case i.Live.Carrier != "":
+		return termsafe.CleanProseLine(i.Live.Carrier, owedNameBytes) + "'s preflight"
+	case i.Live.waitsFor != "":
+		return i.Live.waitsFor
+	}
+	return termsafe.CleanProseLine(i.Live.What, owedNameBytes)
 }
 
 // droppedWords names the branches the checklist dropped that still hold

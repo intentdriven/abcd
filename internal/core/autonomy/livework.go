@@ -151,8 +151,9 @@ func (r *owedReader) readLiveWork() {
 			continue
 		}
 		it.Live = &LiveWork{
-			What:  fmt.Sprintf("a whole test run (abcd process %d) queued or started at %s (the commit its stages test is not known)", run.pid, shortHead(it.Head)),
-			Since: run.since,
+			What:     fmt.Sprintf("a whole test run (abcd process %d) queued or started at %s (the commit its stages test is not known)", run.pid, shortHead(it.Head)),
+			Since:    run.since,
+			waitsFor: termsafe.CleanProseLine(it.Branch, owedNameBytes) + "'s preflight",
 		}
 	}
 	// Before the gate, so the mark names the run that carries the branch.
@@ -213,8 +214,9 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 				continue
 			}
 			it.Live = &LiveWork{
-				What:  termsafe.CleanProseLine(carrier, 120) + "'s preflight, whose commit holds this branch",
-				Since: run.since,
+				What:    termsafe.CleanProseLine(carrier, 120) + "'s preflight, whose commit holds this branch",
+				Since:   run.since,
+				Carrier: carrier,
 			}
 			// First, since the reason is cut from its end.
 			it.Reason = fmt.Sprintf("%s rides %s, whose preflight is running: start none of its own; %s",
@@ -325,7 +327,7 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 		what = fmt.Sprintf("the load gate, full while %s and %d more run", runName(runs[0], wts), len(runs)-1)
 	}
 	for _, i := range waiting {
-		r.items[i].Live = &LiveWork{What: what, Since: since}
+		r.items[i].Live = &LiveWork{What: what, Since: since, waitsFor: "a full load gate"}
 	}
 }
 
