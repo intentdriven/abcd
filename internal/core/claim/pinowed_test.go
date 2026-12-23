@@ -177,8 +177,9 @@ func TestAChangelogOfHeadingsIsLeftAtTheDeadline(t *testing.T) {
 }
 
 // TestRefsBelowATagsNameDoNotHideAnOwedPin: a listing answers a name with every
-// ref below it, so the tags are asked for by name alone, and a flood of refs
-// below a release still being cut leaves the tagged release before it said.
+// ref below it, so the tags are looked up by name and only one that is found is
+// listed; a flood of refs below a release still being cut is never read, and
+// leaves the tagged release before it said.
 func TestRefsBelowATagsNameDoNotHideAnOwedPin(t *testing.T) {
 	w := newWorld(t)
 	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
