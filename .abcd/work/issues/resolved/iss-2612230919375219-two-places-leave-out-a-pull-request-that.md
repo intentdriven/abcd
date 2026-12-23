@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/drain.go"
 remedy: "Carry the lane's open pull request into the drain's route and name it in the line, as leftOpenNote does. Where the lane's branch was pushed and no number is stored, say that the branch is on origin and may have a pull request. Test both."
+resolution: "The drain's summary line, and the line of a failed bundle's split, now name the pull request a handed-back lane left open. Where the lane pushed its branch and its run stored no number, every line that names a hand-back says the branch may have a pull request and gives the command to look for it."
+impact: fix
 ---
 
 Two places leave out a pull request that a handed-back lane has open on the forge. The drain's summary line does not name it: routeHandBack in internal/core/implement/loop/drain.go carries only the kind, the reason and the home, though the build loop's record, its next line and a later step's refusal do name it. And where a lane opened its request but the check of the request's text then failed, the run's state never stored the number, so a lane handed back as stuck after that names no request anywhere, though that check's own refusal usually does.
