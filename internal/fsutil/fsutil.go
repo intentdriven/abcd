@@ -75,8 +75,9 @@ const FirstPieceBytes = 4 << 10
 // descriptor, so a file over limit is refused even when its start would have
 // been enough. It then reads in pieces, calling enough after each with all it
 // has read, and returns at the first true without reading the rest. A file
-// enough never accepts is returned whole, and one that grows past limit while
-// being read is refused with ErrTooBig.
+// enough never accepts is returned whole. ErrTooBig also refuses a file that
+// grew so far that the bytes read pass limit; growth beyond the piece enough
+// accepted goes unseen, where ReadGuarded would refuse it.
 func ReadGuardedPrefix(path string, limit int64, enough func(read []byte) bool) ([]byte, error) {
 	f, fi, err := OpenRegular(path)
 	if err != nil {

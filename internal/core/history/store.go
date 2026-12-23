@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"iter"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -372,7 +374,7 @@ func marshalRecord(r Record, body string) []byte {
 	if r.SpawnDepth > 0 {
 		fmt.Fprintf(&b, "%s: %d\n", fmSpawnDepth, r.SpawnDepth)
 	}
-	if stamps := wellFormedStamps(r.ContextStamps); len(stamps) > 0 {
+	if stamps := wellFormedStamps(slices.Values(r.ContextStamps)); len(stamps) > 0 {
 		fmt.Fprintf(&b, "%s: %s\n", fmContextStamps, strings.Join(stamps, ","))
 	}
 	b.WriteString("---\n")
@@ -429,7 +431,9 @@ func parseHeader(data []byte) (rec Record, bodyAt int, err error) {
 	bodyAt = len(headerOpen) + end + len(headerClose)
 
 	fields := map[string]string{}
-	for _, line := range strings.Split(head, "\n") {
+	// Walked, not split into a list: a header of nothing but line breaks
+	// would otherwise cost many times its own size.
+	for line := range strings.SplitSeq(head, "\n") {
 		if line == "" {
 			continue
 		}
@@ -476,7 +480,7 @@ func parseHeader(data []byte) (rec Record, bodyAt int, err error) {
 	r.AdoptedProject = fields[fmAdoptedProject]
 	r.SpawnDepth, _ = strconv.Atoi(fields[fmSpawnDepth])
 	if raw := fields[fmContextStamps]; raw != "" {
-		r.ContextStamps = wellFormedStamps(strings.Split(raw, ","))
+		r.ContextStamps = wellFormedStamps(strings.SplitSeq(raw, ","))
 	}
 	return r, bodyAt, nil
 }
@@ -504,10 +508,10 @@ func headerSettled() func(read []byte) bool {
 // Anything else in the field — a hand edit, a truncation — is not evidence of a
 // context a session held, so it is dropped on both the write and the read
 // rather than counted.
-func wellFormedStamps(in []string) []string {
+func wellFormedStamps(in iter.Seq[string]) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, s := range in {
+	for s := range in {
 		s = strings.TrimSpace(s)
 		if _, ok := sessionkind.Parse(s); !ok || seen[s] {
 			continue
