@@ -10,19 +10,18 @@ import (
 
 // The per-event timeouts in hooks/hooks.json are a ruling, not a default to
 // drift from (iss-323; the product thinker's rulings of 2026-09-29, J25 as
-// corrected by CH1 and CH2). The every-message hook, UserPromptSubmit, runs
-// hooks/bootstrap.sh as a salvage and declares 120 seconds, because the host's
-// default for that event is shorter than bootstrap's download worst case and a
-// killed salvage stamps .bootstrap.attempt and suppresses the retry for ten
-// minutes. The before-command (PreToolUse) and before-compaction (PreCompact)
-// salvage hooks declare no timeout and take the host's default of ten minutes,
-// so a slow first download always finishes there. SessionStart, the primary
-// provisioner, declares 240. The transcript hooks declare none. The wait must
-// also never be silent: every entry that runs bootstrap.sh, SessionStart
-// included, names a statusMessage, the host's spinner text shown while a hook
-// runs, because the salvage command itself sends bootstrap's output to
-// /dev/null. One message serves entries whose limits are two, four and ten
-// minutes, so it promises no duration.
+// corrected by CH1 and CH2). The every-message hook, UserPromptSubmit,
+// declares 120 seconds and runs no download (dcn-2612231255428297): a try
+// that short is cut on a slow line and uses up the pause between tries. The
+// salvage hooks declare no timeout and take the host's default of ten
+// minutes, of which each gives its whole try 540 seconds. SessionStart, the
+// primary provisioner, declares 240 and gives it 200. A line too slow for the
+// deadline is said to be so (iss-2612231250144846). The transcript hooks declare
+// none. The wait must also never be silent: every entry that runs
+// bootstrap.sh, SessionStart included, names a statusMessage, the host's
+// spinner text shown while a hook runs, because the salvage command itself
+// sends bootstrap's output to /dev/null. One message serves entries whose
+// limits are four and ten minutes, so it promises no duration.
 
 // wantHookTimeouts pins every event the manifest declares and the timeout its
 // one handler carries; 0 means the field is absent. An event added, removed or
@@ -115,7 +114,7 @@ func TestEverySalvageEntryShowsItsWait(t *testing.T) {
 		}
 	}
 	slices.Sort(provisioning)
-	if want := []string{"PermissionRequest", "PostToolUse", "PreCompact", "PreToolUse", "SessionStart", "UserPromptSubmit"}; !slices.Equal(provisioning, want) {
+	if want := []string{"PermissionRequest", "PostToolUse", "PreCompact", "PreToolUse", "SessionStart"}; !slices.Equal(provisioning, want) {
 		t.Errorf("the entries that run hooks/bootstrap.sh are %v, want %v — a hook that starts or stops provisioning updates the timeout table too", provisioning, want)
 	}
 }
