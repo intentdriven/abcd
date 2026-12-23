@@ -50,8 +50,8 @@ const stopKeptPrefix = "stopped: a stop set by "
 var defaultStopHome = runstop.MachineStopHome
 
 // accountStopHome is the account's own home (runstop.AccountHome), which is where the
-// verb writes a stop and which the variable a process inherits does not move. A test
-// names a fixture.
+// verb writes a stop and which the variable a process inherits does not move (except on
+// Linux for an account /etc/passwd does not list). A test names a fixture.
 var accountStopHome = runstop.ThisAccountHome
 
 // afterStopCheck runs between a move's check and its lock; a test sets a stop there.
