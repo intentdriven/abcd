@@ -35,13 +35,14 @@ export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
 # Pass VERSION=vX.Y.Z to stamp the version (release builds); omit for a dev build.
+# CGO_ENABLED=0: all four programs are built alike on any machine and need no C library.
 build:
 	@mkdir -p $(BINDIR)
 	@for target in $(TARGETS); do \
 		goos=$${target%/*}; goarch=$${target#*/}; \
 		out=$(BINDIR)/$(BINARY)-$$goos-$$goarch; \
 		echo "building $$out"; \
-		GOOS=$$goos GOARCH=$$goarch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/abcd || exit 1; \
+		CGO_ENABLED=0 GOOS=$$goos GOARCH=$$goarch go build -trimpath -ldflags "$(LDFLAGS)" -o $$out ./cmd/abcd || exit 1; \
 	done
 
 test:
