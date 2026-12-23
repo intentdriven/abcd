@@ -69,7 +69,12 @@ Every verb runs against what the repository says it ships, declared once in
 - `lockstep` — for a kind other than `plugin`, the JSON files held in lockstep
   with the version-location primary: each carries the version at its own
   `json_pointer`, or at the primary's when it names none. A plugin's lockstep is
-  the pinned manifest table, so a list declared for one is refused.
+  the pinned manifest table, so a list declared for one is refused. A cut writes
+  no version into any of these files: the change you release sets it. The
+  primary is named in `.abcd/config/version-location.json`, which a list needs:
+  `{"outcome": "accept", "blocked": false, "manifest_path": "package.json",
+  "json_pointer": "/version"}`. Where the files carry no version they are left
+  so; where any carries one, every one must agree with the primary.
 - `site` — the release-rendered site opt-in, read and validated but not yet
   acted on.
 
@@ -726,12 +731,18 @@ Then summarise the JSON for the user:
   primary from `.abcd/config/version-location.json` and every declared lockstep
   file, reads no plugin manifest, and refuses a declared file it cannot read by
   name; a kind with neither a contract nor a list holds nothing in lockstep, and
-  the result says so. Both feed `would_refuse_on`, so a lockstep drift or a
+  the result says so. A source tree that commits a version is read at the
+  `public` polarity, and `lockstep.tree` says so. Both feed `would_refuse_on`, so a lockstep drift or a
   retention refusal is invisible to anyone who reads only the gate list.
-- `would_refuse_on` — if non-empty, every finding a cut would refuse on, from
-  every gate at once, so the user can fix them in one pass. A dirty working tree
-  is among them: the preview has no override, and the cut refuses one unless it
-  is passed `--allow-dirty`.
+- `would_refuse_on` — if non-empty, every finding the pre-flight checks would
+  refuse on, from every gate at once, so the user can fix them in one pass. A
+  dirty working tree is among them: the preview has no override.
+- `gates_run_in_cut` — whether `launch ship` runs those checks by itself. It does
+  only where the repository publishes its plugin archive (a plugin can also ask
+  with `--payload-dir`, and then a dirty tree is refused unless it is passed
+  `--allow-dirty`). Where it is `false` the cut does not check these, the preview
+  prints `the cut does not check these; settle them before you cut`, and you
+  relay that with the list.
 - `warnings` — the warn-tier concerns. They refuse nothing, unless the
   repository's `.abcd/config/launch-payload.json` sets `"strict_warnings": true`,
   in which case each also appears in `would_refuse_on`.
@@ -850,6 +861,26 @@ guardrails reads objects as git stores them, with no replace ref, graft file or
 commit-graph in force, so a record, a tree or which tags lie behind the base
 tag reads as the push and the tag send it.
 
+A project that keeps no command snapshot gets no surface check: `guard` reads
+`not_armed`, its line says a change to a command surface was not checked, and the
+impact each record declares decides the version. A repository that has never
+released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one
+`## ` heading is `## [Unreleased]`, with no version number in any heading) is
+cut from `0.0.0`, over every record in the terminal folders.
+
+With no tag of any name and no `CHANGELOG.md`, the cut is refused as
+`no-changelog`: commit one holding `## [Unreleased]` and it is a first release.
+A project that has released before fetches its tags, or tags that release's
+commit, first. A committed file that is only missing from the working tree is
+restored, and one written and not committed is committed.
+A shallow clone is told to run `git fetch --unshallow --tags`. Where a cut
+otherwise asks for a release tag, tag the commit your last release was made
+from; if nothing has been released yet, tag the commit before your first
+finished record, for example `v0.0.0`, not the commit you are on, because what
+is finished before the tag is never listed. Pushing the tag starts a release
+where the tagged commit carries the release workflow. Only tags that start with
+`v` are read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
+
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
 `--json`: the note itself under `freeze.freeze`, with `release`, `commit`,
@@ -928,7 +959,8 @@ Exit codes gate the flow:
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
   the tree being cut has dropped or brought back from retirement
-  (`refusal-codes`). A refusal is a result to relay, not a crash, and not
+  (`refusal-codes`), or no `CHANGELOG.md` to write into (`no-changelog`: one
+  holding the line `## [Unreleased]` is enough). A refusal is a result to relay, not a crash, and not
   something to work around.
 - **2** — a structural fault (the repository could not be read). Relay it and stop.
 
@@ -1008,7 +1040,9 @@ at HEAD has been removed from the ledger rather than answered — and the ledger
 status signal *is* folder membership, so a record in no folder has no status left
 to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
-come back before it can be resolved, wontfixed or deferred.
+come back before it can be resolved, wontfixed or deferred. A first cut has no
+earlier tag to compare with, so it cannot see a finding that was deleted before
+it.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,
@@ -1770,7 +1804,8 @@ writes, and it has no flag that waives a finding.
   agree with it (adr-20). Use it on a public tree: a marketplace install or a
   release source archive.
 - `--tree dev` requires every version key absent (adr-19), as a development
-  checkout carries them.
+  checkout carries them. A kind other than `plugin` whose files carry a version
+  is checked for agreement instead, and `tree` reads `public`.
 - `--root` names the tree; the default is the working directory. The tree's own
   `.abcd/config/version-location.json` and artefact declaration are read.
 

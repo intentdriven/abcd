@@ -90,6 +90,11 @@ type DryRunReport struct {
 	Gates         []GateSummary `json:"gates"`
 	WouldPublish  bool          `json:"would_publish"` // always false in dry-run
 	WouldRefuseOn []string      `json:"would_refuse_on,omitempty"`
+	// GatesRunInCut reports whether `launch ship` runs the pre-flight checks by
+	// itself here, which it does only where it renders the payload for a
+	// published plugin archive. Where it is false, nothing in the cut refuses
+	// on what WouldRefuseOn lists.
+	GatesRunInCut bool `json:"gates_run_in_cut"`
 	// Warnings are the warn-tier concerns: surfaced, refusing nothing unless
 	// the repository configures the suite strict.
 	Warnings []string `json:"warnings,omitempty"`
@@ -120,6 +125,11 @@ func DryRun(req DryRunRequest) (DryRunReport, error) {
 	}
 	report.Kind = art.Kind
 	report.Targets = req.Targets
+	// A contract that cannot be read leaves this false; the lockstep check
+	// reports the contract itself.
+	if archive, err := DeclaresPluginArchive(req.RepoRoot); err == nil {
+		report.GatesRunInCut = archive
+	}
 
 	bundle, tree, err := kindBundle(req.RepoRoot, art)
 	if err != nil {

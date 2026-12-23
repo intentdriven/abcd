@@ -591,7 +591,11 @@ The **manifest lockstep check** also runs for real on the preview, at its `dev`
 polarity over the working tree — the polarity adr-19 requires the committed
 manifests to satisfy, which is that they carry no version key — and folds any
 drift, or an unreadable version-location contract, into what the preview would
-refuse on. The preview's retention plan refuses where the existing release tags
+refuse on. A binary or application may commit its version, and the files that
+carry one are then held to agreement instead. The preview's refusals are
+refusals of the cut only where the cut runs the pre-flight suite, which it does
+where the repository publishes its plugin archive; elsewhere the preview says
+that the cut does not check them. The preview's retention plan refuses where the existing release tags
 could not be listed or the checkout is shallow, rather than reading an unread or
 partly fetched tag set as the whole release set.
 
@@ -785,12 +789,12 @@ of records derives `1.0.0` from a `0.y.z` base.
 A cut that cannot proceed is **refused under a named kind**, and the kind is the
 wire format both front doors emit (`internal/core/release/emit.go`). Every one
 is fail-closed: the cut stops rather than deriving a number or a changelog that
-would be wrong. There are twelve, and an operator sees them as
+would be wrong. There are thirteen, and an operator sees them as
 `refused (<kind>)`.
 
 | Kind | Raised when |
 |---|---|
-| `no-release-tag` | there is no immutable base to measure the cut from |
+| `no-release-tag` | there is no immutable base to measure the cut from: no release tag, in a repository that may have released. One that never released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one `## ` heading is `## [Unreleased]`, with no version number in any heading) is cut from `0.0.0` over every record in the terminal folders |
 | `release-in-flight` | the newest changelog heading is ahead of the newest tag, so a release sits between its merge and its tag |
 | `unlabelled-record` | a record the cut adds carries no valid impact |
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
@@ -801,6 +805,7 @@ would be wrong. There are twelve, and an operator sees them as
 | `unlanded-reference` | a record's prose cites a record the tree being cut does not hold: a pending reference record-lint accepted while its record was in review, or a forward-looking marker's, whose record never landed; every citing line is named, and the remedy is to land that record or correct the reference (iss-2611031731385043) |
 | `doc-fidelity` | a surface the binary ships that no brief chapter names, whatever the cut ships; or, where the cut ships an intent, the brief lags the surface it delivered or no saved docs review names the commit being cut ([`10-docs.md`](10-docs.md), itd-60) |
 | `refusal-codes` | a refusal code the last release's ledger lists is missing from the ledger at HEAD, or a code it lists as retired is live again; every code is named, and the remedy is to restore the code in the registry, marked retired where its refusal is gone, or to give a changed refusal a new code ([`41-explain.md`](41-explain.md), adr-2610301638558260) |
+| `no-changelog` | there is no `CHANGELOG.md` for the ingest to write the dated section into; one holding the line `## [Unreleased]` is enough, and in a full clone with no tag of any name it makes the cut a first release |
 | `empty-cut` | nothing user-facing shipped, so there is no release |
 
 `release-in-flight` is the one an operator meets most often outside a release
@@ -816,6 +821,13 @@ A regroup or a rewording is not a break, so the diff never reads them, but a
 binary whose placement or sentence disagrees with the snapshot committed at
 `HEAD` is refused as stale, and the refusal names each moved verb and each
 reworded sentence.
+
+The guardrail is armed only where a command snapshot is kept: HEAD's tree or some
+release tag's carries one. Only abcd's own tree writes it, so in any other
+repository the verdict is `not_armed`, the cut goes on, and its report says that
+a change to a command surface was not checked and that each record's declared
+impact decides the version (iss-2611060809192132). A snapshot missing on one side
+only is still refused.
 
 **Refusal-code guardrail.** A refusal code is a promise once a release has
 carried it ([adr-2610301638558260](../../decisions/adrs/2610301638558260-a-published-refusal-code-is-never.md)).

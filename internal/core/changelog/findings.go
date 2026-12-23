@@ -194,17 +194,24 @@ type FindingGuard struct {
 func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 	g := FindingGuard{BaseTag: baseTag, Status: FindingGuardPassed}
 
-	atBase, err := ledgerIDsAt(root, baseTag)
-	if err != nil {
-		return FindingGuard{}, err
+	// An empty baseTag is a first release's: there is no standing backlog, so
+	// every open finding was captured in the cycle being cut.
+	var atBase map[string]struct{}
+	if baseTag != "" {
+		var err error
+		if atBase, err = ledgerIDsAt(root, baseTag); err != nil {
+			return FindingGuard{}, err
+		}
 	}
 	stillOpen, err := openRecordsAt(root, "HEAD")
 	if err != nil {
 		return FindingGuard{}, err
 	}
-	deleted, err := deletedRecords(root, baseTag)
-	if err != nil {
-		return FindingGuard{}, err
+	var deleted []Finding
+	if baseTag != "" {
+		if deleted, err = deletedRecords(root, baseTag); err != nil {
+			return FindingGuard{}, err
+		}
 	}
 	g.Deleted = deleted
 	uncommitted, err := uncommittedOpenRecords(root)
@@ -569,6 +576,8 @@ func readWaiver(fields map[string]frontmatter.Field, baseTag string) (reason, wa
 		return "", "", false
 	}
 	switch {
+	case baseTag == "":
+		return "", "a first release takes no deferral: there is no tag to defer past", true
 	case after == "":
 		return "", fmt.Sprintf("%s is set but %s is not, so the deferral names no release cycle "+
 			"(set %s: %s)", deferralReasonField, deferredAfterField, deferredAfterField, baseTag), true
@@ -596,6 +605,14 @@ func unfixedReason(baseTag string, unfixed []Finding) string {
 			line += "\n      ! " + f.WaiverErr
 		}
 		lines = append(lines, line)
+	}
+	// A deferral names the tag it is deferred past, so before the first
+	// release there is none to offer.
+	if baseTag == "" {
+		return fmt.Sprintf("findings are still open and this is the first release:\n%s\n"+
+			"fix each and resolve its record in this cut, or record the decision not to fix it (`abcd capture wontfix`); "+
+			"a first release takes no deferral",
+			strings.Join(lines, "\n"))
 	}
 	return fmt.Sprintf("this cycle captured findings it has not answered — each was recorded since %s "+
 		"and is still open:\n%s\nfix it and resolve the record in this cut, record the decision not to fix it "+
