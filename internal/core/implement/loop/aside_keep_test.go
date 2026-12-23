@@ -1496,3 +1496,222 @@ func TestARestartLeavesASubmodulesOwnFiles(t *testing.T) {
 	}
 	holds(t, sub, "s.txt", "s\nunsaved work\n")
 }
+
+// repoAt makes a git repository of its own at dir, holding one committed file,
+// i.txt.
+func repoAt(t *testing.T, repo *gittest.Repo, dir string) {
+	t.Helper()
+	repo.Git("init", "-q", dir)
+	writeIn(t, dir, "i.txt", "i\n")
+	repo.Git("-C", dir, "add", "i.txt")
+	repo.Git("-C", dir, "commit", "-q", "-m", "inner")
+}
+
+// clearedFor takes away what stands at rel in the lane's worktree.
+func clearedFor(t *testing.T, l Lane, rel string) {
+	t.Helper()
+	if err := os.RemoveAll(filepath.Join(l.Worktree, rel)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// folderRefused restarts a lane in which a folder at rel holds what no patch
+// does, and fails the test unless the restart is refused, naming each of
+// named, with nothing saved or moved. It then follows the remedy: with the
+// folder moved out of the worktree the restart passes, what stood at rel in
+// the last commit is back, and the folder is where it was moved to.
+func folderRefused(t *testing.T, repo *gittest.Repo, runID string, l Lane, dir, rel string, named ...string) {
+	t.Helper()
+	head := headOf(repo, l)
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, removing what only the folder held")
+	}
+	r := mustRefusal(t, err)
+	for _, name := range named {
+		if !strings.Contains(r.Reason, `"`+name+`"`) {
+			t.Fatalf("the refusal names %s: %v", name, err)
+		}
+	}
+	if r.Stage != stageRestart || !strings.HasPrefix(r.Remedy, "move that folder out of the lane's worktree ") ||
+		!strings.Contains(r.Remedy, ", then run `abcd implement step --restart lane-1` again") {
+		t.Fatalf("the refusal and its remedy: %v", err)
+	}
+	noAside(t, dir)
+	if got := headOf(repo, l); got != head {
+		t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
+	}
+	moved := filepath.Join(t.TempDir(), "moved")
+	if err := os.Rename(filepath.Join(l.Worktree, rel), moved); err != nil {
+		t.Fatalf("the folder is where it was: %v", err)
+	}
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with the folder moved out: %v", err)
+	}
+	if changed := repo.Git("-C", l.Worktree, "diff", "--name-only", "HEAD"); changed != "" {
+		t.Fatalf("what the last commit has at %s is back: %q", rel, changed)
+	}
+	if info, err := os.Lstat(moved); err != nil || !info.IsDir() {
+		t.Fatalf("the folder is where it was moved to: %v", err)
+	}
+}
+
+// TestARepositoryInAFolderWhereAFileWasIsNotDropped: the staging records a git
+// repository by its commit alone, and the reset removes a folder standing
+// where a file or link was, so a restart over one is refused, one a
+// .gitmodules in the worktree says to ignore included.
+func TestARepositoryInAFolderWhereAFileWasIsNotDropped(t *testing.T) {
+	for name, c := range map[string]struct {
+		link, ignored bool
+		inner         string
+	}{
+		"below where a file was":              {inner: "tool/inner"},
+		"where a file was":                    {inner: "tool"},
+		"below where a link was":              {link: true, inner: "tool/inner"},
+		"below where a file was, set ignored": {ignored: true, inner: "tool/inner"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, dir := awaitingLane(t)
+			if c.link {
+				if err := os.Symlink("elsewhere", filepath.Join(l.Worktree, "tool")); err != nil {
+					t.Skipf("no symbolic links: %v", err)
+				}
+				repo.Git("-C", l.Worktree, "add", "tool")
+				repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: a link")
+			} else {
+				laneCommitAt(t, repo, l, "tool", "tool\n")
+			}
+			clearedFor(t, l, "tool")
+			repoAt(t, repo, filepath.Join(l.Worktree, filepath.FromSlash(c.inner)))
+			if c.ignored {
+				writeIn(t, l.Worktree, ".gitmodules", "[submodule \"inner\"]\n\tpath = "+c.inner+"\n\turl = ./inner\n\tignore = all\n")
+			}
+			folderRefused(t, repo, runID, l, dir, "tool", c.inner)
+		})
+	}
+}
+
+// TestIgnoredFilesInAFolderWhereAFileWasAreNotDropped: no patch holds a file
+// git ignores, and the reset removes a folder standing where a file was, so a
+// restart over one is refused, under the repository's ignore files and the
+// person's own, and where the disk takes the folder for a name in another
+// case.
+func TestIgnoredFilesInAFolderWhereAFileWasAreNotDropped(t *testing.T) {
+	t.Run("beside new files", func(t *testing.T) {
+		repo, runID, l, dir := awaitingLane(t)
+		laneCommitAt(t, repo, l, ".gitignore", "*.log\n")
+		laneCommitAt(t, repo, l, "tool", "tool\n")
+		clearedFor(t, l, "tool")
+		writeIn(t, l.Worktree, "tool/new.txt", "new\n")
+		writeIn(t, l.Worktree, "tool/sub/run.log", "log\n")
+		writeIn(t, l.Worktree, "tool/run.log", "log\n")
+		folderRefused(t, repo, runID, l, dir, "tool", "tool/run.log", "tool/sub/")
+	})
+	t.Run("alone, under the person's ignore file", func(t *testing.T) {
+		repo, runID, l, dir := awaitingLane(t)
+		personGlobalConfig(t)
+		laneCommitAt(t, repo, l, "tool", "tool\n")
+		clearedFor(t, l, "tool")
+		writeIn(t, l.Worktree, "tool/run.scratch", "scratch\n")
+		folderRefused(t, repo, runID, l, dir, "tool", "tool/")
+	})
+	t.Run("in another case", func(t *testing.T) {
+		repo, runID, l, dir := awaitingLane(t)
+		if !foldsCase(t, l.Worktree) {
+			t.Skip("the disk keeps names of different case apart")
+		}
+		laneCommitAt(t, repo, l, ".gitignore", "*.log\n")
+		laneCommitAt(t, repo, l, "Tool", "tool\n")
+		clearedFor(t, l, "Tool")
+		writeIn(t, l.Worktree, "tool/run.log", "log\n")
+		writeIn(t, l.Worktree, "tool/new.txt", "new\n")
+		repoAt(t, repo, filepath.Join(l.Worktree, "tool", "inner"))
+		folderRefused(t, repo, runID, l, dir, "tool", "tool/inner", "tool/run.log")
+	})
+}
+
+// TestAnIgnoredFileWrittenBeforeTheResetIsNotDropped: the second look refuses
+// an ignored file that appears, after the save, in a folder the reset removes.
+func TestAnIgnoredFileWrittenBeforeTheResetIsNotDropped(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	laneCommitAt(t, repo, l, ".gitignore", "*.log\n")
+	laneCommitAt(t, repo, l, "tool", "tool\n")
+	clearedFor(t, l, "tool")
+	writeIn(t, l.Worktree, "tool/new.txt", "new\n")
+	ran := atTheSecondLook(t, func() { writeIn(t, l.Worktree, "tool/run.log", "log\n") })
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil || !*ran {
+		t.Fatalf("the restart passed, removing the file: %v", err)
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"tool/run.log"`) {
+		t.Fatalf("the refusal names the file: %v", err)
+	}
+	earlierCopy(t, r.Reason, runID)
+	holds(t, l.Worktree, "tool/run.log", "log\n")
+}
+
+// TestAReplacementTheAsideHoldsStillRestarts is a guard: a new repository where
+// nothing was tracked, which stays on the disk, a tracked folder turned into a
+// repository and a tracked file turned into a folder of new files, both held in
+// the patch, restart, with an ignored file outside those folders.
+func TestAReplacementTheAsideHoldsStillRestarts(t *testing.T) {
+	restarted := func(t *testing.T, repo *gittest.Repo, runID string) RestartAside {
+		t.Helper()
+		res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		if err != nil {
+			t.Fatalf("nothing would be lost: %v", err)
+		}
+		return res.Aside
+	}
+	t.Run("a new repository", func(t *testing.T) {
+		repo, runID, l, _ := awaitingLane(t)
+		repoAt(t, repo, filepath.Join(l.Worktree, "fresh"))
+		restarted(t, repo, runID)
+		holds(t, l.Worktree, "fresh/i.txt", "i\n")
+	})
+	t.Run("a folder turned into a repository", func(t *testing.T) {
+		repo, runID, l, _ := awaitingLane(t)
+		laneCommitAt(t, repo, l, "pkg/f", "f\n")
+		writeIn(t, l.Worktree, "pkg/f", "edited\n")
+		repo.Git("init", "-q", filepath.Join(l.Worktree, "pkg"))
+		if patch := patchOf(t, repo, restarted(t, repo, runID)); !strings.Contains(patch, "+edited") {
+			t.Fatalf("the folder's file is in the patch:\n%s", patch)
+		}
+	})
+	t.Run("a file turned into a folder", func(t *testing.T) {
+		repo, runID, l, _ := awaitingLane(t)
+		laneCommitAt(t, repo, l, ".gitignore", "*.log\n")
+		laneCommitAt(t, repo, l, "tool", "tool\n")
+		writeIn(t, l.Worktree, "other.log", "log\n")
+		clearedFor(t, l, "tool")
+		writeIn(t, l.Worktree, "tool/one", "first\n")
+		writeIn(t, l.Worktree, "tool/sub/two", "second\n")
+		patch := patchOf(t, repo, restarted(t, repo, runID))
+		if !strings.Contains(patch, "+first") || !strings.Contains(patch, "+second") {
+			t.Fatalf("the folder's files are in the patch:\n%s", patch)
+		}
+		holds(t, l.Worktree, "tool", "tool\n")
+		holds(t, l.Worktree, "other.log", "log\n")
+	})
+}
+
+// TestAReplacedCommitDoesNotStandForTheLanesOwn: with a replace ref that reads
+// the lane's last commit as the one before it, the aside still names what
+// differs from the last commit itself.
+func TestAReplacedCommitDoesNotStandForTheLanesOwn(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	laneCommitAt(t, repo, l, "a.txt", "one\n")
+	laneCommitAt(t, repo, l, "a.txt", "other\n")
+	repo.Git("-C", l.Worktree, "replace", "HEAD", "HEAD~1")
+	writeIn(t, l.Worktree, "b.txt", "new\n")
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Aside.Files, []string{"b.txt"}) {
+		t.Fatalf("the uncommitted work is b.txt alone: %v", res.Aside.Files)
+	}
+}
