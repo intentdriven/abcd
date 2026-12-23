@@ -25,8 +25,10 @@ var driveReadTools = runner.PreflightTools
 // driveTools is the reading of what a drive's preflight runs: the programs it
 // starts by name, every directory on its PATH and the whole Go root its go
 // selects in the drive's checkout (runner.PreflightTools), taken once, as the drive begins in this process and
-// before any stage, and held only in memory. Each preflight is held to it, and
-// so is each re-execution, which would otherwise begin a process that takes
+// before any stage, and held only in memory. Each preflight is held to it: a
+// difference one finds refuses it, and one still there at the next check before
+// a stage ends the drive, since every later preflight would meet it too. So is
+// each re-execution held, which would otherwise begin a process that takes
 // its reading afresh, after stages have run: a difference found there keeps
 // the drive where it is and ends it at its next check before a stage. It is
 // taken once the start's wall checks have written the stage's files and named
@@ -45,9 +47,25 @@ type driveTools struct {
 	handed string
 	// note is what the reading has to say and has not yet said (noteOnce).
 	note string
-	// stop is a difference found before or across a re-execution, which ends the drive.
+	// suspected says a check found a difference (check) that the next check
+	// before a stage looks at again (beforeStage).
+	suspected bool
+	// stop is a difference that ends the drive: one found before or across a
+	// re-execution, or one a check found that was still there at the next check
+	// before a stage.
 	stop error
 }
+
+// driveToolsStayed is a difference a check found that was still there at the
+// next check before a stage. It says so in its own words, since the preflight
+// may have passed and the check after it found the change.
+type driveToolsStayed struct{ changed *runner.ToolChangedError }
+
+func (e *driveToolsStayed) Error() string {
+	return "the drive ends, since what its preflights run changed and stayed changed: " + e.changed.Reason()
+}
+
+func (e *driveToolsStayed) Unwrap() error { return e.changed }
 
 // driveOwnFiles are the drive's own binary at target and the two names a move
 // writes beside it, its staging name and its kept copy, which the reading
@@ -128,8 +146,7 @@ func (d *driveTools) reading() (runner.ToolSnapshot, runner.Profile, bool) {
 	return d.began, d.p, d.taken
 }
 
-// stopped is a difference found before or across a re-execution, nil when
-// none was.
+// stopped is a difference that ends the drive (stop), nil when none has.
 func (d *driveTools) stopped() error {
 	if d == nil {
 		return nil
@@ -140,7 +157,9 @@ func (d *driveTools) stopped() error {
 }
 
 // check holds the PATH env carries to the reading; nothing is held before one
-// is taken.
+// is taken. A difference is returned, and noted as suspected for the next check
+// before a stage to look at again: a file there only for a moment refuses this
+// preflight and no more.
 func (d *driveTools) check(env []string) error {
 	if d == nil {
 		return nil
@@ -149,13 +168,50 @@ func (d *driveTools) check(env []string) error {
 	if !taken {
 		return nil
 	}
-	return began.Check(env)
+	err := began.Check(env)
+	var changed *runner.ToolChangedError
+	if errors.As(err, &changed) {
+		d.mu.Lock()
+		d.suspected = true
+		d.mu.Unlock()
+	}
+	return err
+}
+
+// lookAgain compares what the preflight would be given now with the reading,
+// where a check found a difference, the comparison outside d.mu (reading). One
+// still there is kept as stop and returned. One gone again is forgotten. Any
+// other error is returned and nothing is kept, as holdForMove treats one.
+func (d *driveTools) lookAgain() error {
+	d.mu.Lock()
+	suspected := d.suspected
+	d.mu.Unlock()
+	if !suspected {
+		return nil
+	}
+	began, p, _ := d.reading()
+	err := began.Check(runner.PreflightEnv(p, ""))
+	var changed *runner.ToolChangedError
+	if err != nil && !errors.As(err, &changed) {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if changed == nil {
+		d.suspected = false
+		return nil
+	}
+	if d.stop == nil {
+		d.stop = &driveToolsStayed{changed}
+	}
+	return d.stop
 }
 
 // driveMoveRefused is a re-execution onto tag not made, since something the
 // preflight runs changed since the drive began: cause is a
-// *runner.ToolChangedError, or driveHandedOver for a start whose first reading
-// was not the one it was handed.
+// *runner.ToolChangedError, or the driveToolsStayed that holds one, or
+// driveHandedOver for a start whose first reading was not the one it was
+// handed.
 type driveMoveRefused struct {
 	tag   string
 	cause error
@@ -248,16 +304,18 @@ func (d *driveTools) backEnv(env []string) []string {
 	return d.reexecEnv(env)
 }
 
-// beforeStage is next with a difference found before or across a re-execution
-// put first, so the drive ends on it before any stage runs.
+// beforeStage is next with a difference that ends the drive put first, so the
+// drive ends on it before any stage runs: one already kept (stop), or one a
+// check found that is still there now (lookAgain). Nothing is compared while
+// no check has found one, since a reading of a whole Go root is not cheap.
 func (d *driveTools) beforeStage(next func() error) func() error {
 	return func() error {
 		if d != nil {
-			d.mu.Lock()
-			stop := d.stop
-			d.mu.Unlock()
-			if stop != nil {
+			if stop := d.stopped(); stop != nil {
 				return stop
+			}
+			if err := d.lookAgain(); err != nil {
+				return err
 			}
 		}
 		return next()

@@ -461,10 +461,13 @@ is read. It
 holds each lane's preflight, and each move onto a new release, to that reading, and hands
 the reading to the release it moves onto, which holds its own first reading to it; a move
 back to the kept copy after a release fails to start hands it the reading the drive began
-with, and one whose first reading already differed puts the kept copy back without starting it: any
+with, and one whose first reading already differed puts the kept copy back without starting it: a
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
-A change you made yourself, such as a `go install` during the drive, refuses every later
-lane in the same way: check it, then start the drive again, which takes a new reading. The
+A preflight's first refusal is looked at again before the next step. A change still there ends
+the drive, naming what changed and where, with the lane kept at its landing for the next drive;
+one that is gone again by then stops nothing, and the drive runs the preflight again. A change
+you made yourself, such as a `go install` during the drive, ends the drive that way: check it,
+then start the drive again, which takes a new reading. The
 drive's own binary, which each preflight starts first, is held to the digest the drive
 pinned directly before the preflight starts, and a preflight that passed is compared once
 more as it ends, so a change made while it ran and left in place refuses it; the drive
