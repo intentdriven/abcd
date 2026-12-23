@@ -308,6 +308,9 @@ func drivePassOver(repoRoot string) func(id, foundAt string) string {
 // driveFlags are what `abcd drain --drive` was given.
 type driveFlags struct {
 	yes bool
+	// unchecked is why the start could not check for a preflight target, "" where
+	// it saw the word or did not ask (driveLandGate).
+	unchecked string
 	// tools is the reading of the programs the preflight runs, taken once as the
 	// drive begins in this process and held to before each preflight and each
 	// re-execution (driveTools).
@@ -544,6 +547,10 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 	if !f.yes && !connectIsTerminal(cmd.InOrStdin()) {
 		return false, nil, driveRefusal("there is no terminal to ask at; `abcd drain --drive --yes` is the scripted yes")
 	}
+	gates := "a change to the Makefile, scripts/ or the hooks is not a drive's: it needs a person's own session; every lane lands through `make preflight`, which must write a receipt"
+	if f.unchecked != "" {
+		gates += "; the target could not be checked: " + f.unchecked
+	}
 	rows := []drivescreen.Row{
 		{Label: "cap", Text: driveCapLine(f.maxLanes, drain)},
 		{Label: "estimate", Text: driveEstimateLine(f.maxLanes, runs)},
@@ -564,7 +571,7 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 		drivescreen.Row{Label: "runner", Text: "claude"},
 		drivescreen.Row{Label: "route", Text: "the subscription logged in there, on the separate login " + abcdhome.Display("profiles", name)},
 		drivescreen.Row{Label: "profile", Text: name + ", a separate login and settings on this one account; a stage's shell reads what this account can"},
-		drivescreen.Row{Label: "gates", Text: "a change to the Makefile, scripts/ or the hooks is not a drive's: it needs a person's own session"},
+		drivescreen.Row{Label: "gates", Text: gates},
 		drivescreen.Row{Label: "first", Text: "one short live launch checks the tools, the guard and the shell, on the same subscription"},
 		// What a change to the machine's configuration reaches during the drive
 		// (iss-2611110527425474): the runner settings, the provider blocks and the
@@ -1005,6 +1012,13 @@ func startDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) 
 	cfg, p, err := drivePreconditions(ctx, cmd, repoRoot, roots, f.profile)
 	if err != nil {
 		return err
+	}
+	// Not asked of a drive that started itself again: a refusal there would read
+	// as a release that cannot start, and put the older one back.
+	if !f.resuming() {
+		if f.unchecked, err = driveLandGate(repoRoot); err != nil {
+			return err
+		}
 	}
 	if err := fsutil.EnsureRealDirAll(repoRoot, filepath.ToSlash(filepath.Dir(driveLockRel)), 0o700); err != nil {
 		return driveRefusal("%s", err.Error())

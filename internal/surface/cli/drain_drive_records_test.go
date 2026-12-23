@@ -26,7 +26,8 @@ func recordsWorld(t *testing.T) (*driveWorld, []string) {
 	t.Helper()
 	w := newDriveWorld(t)
 	w.passWalls(t)
-	for rel, body := range map[string]string{".gitignore": ".abcd/.work.local/\n", "docs/page.md": "# page\n"} {
+	// The make file holds the target a drive's lanes land through.
+	for rel, body := range map[string]string{".gitignore": ".abcd/.work.local/\n", "docs/page.md": "# page\n", "Makefile": "preflight:\n\t@true\n"} {
 		path := filepath.Join(w.repo, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
