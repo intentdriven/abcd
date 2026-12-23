@@ -47,6 +47,10 @@ var passingVerdicts = map[string]bool{"SHIP": true, "APPROVE": true}
 // another after it.
 var knownVerdicts = []string{"NEEDS-INPUT", "FIX FIRST", "APPROVE", "BLOCK", "SHIP"}
 
+// UnusableLabel opens the line a kept answer states it is no return with
+// (abcd land review).
+const UnusableLabel = "Unusable answer: "
+
 var fullSHA = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // verdictEnd is what may follow a verdict word on its line, once the emphasis closing

@@ -139,6 +139,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			return res, refuse(2, "%s already exists; a return is never replaced, so name another path; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(o.Out)))
 		}
 	}
+	// The answer is paid for, so where it goes is proven before anything is
+	// sent.
+	if err := provable(root, branch, res, o.Out); err != nil {
+		return res, refuse(2, "%s; nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
 
 	tok, err := newMarkerToken()
 	if err != nil {
@@ -173,14 +178,17 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
-	if len(answer) > MaxAnswerBytes {
-		return res, refuse(1, "the answer is %d bytes, over the %d a return may hold; nothing was written", len(answer), MaxAnswerBytes)
+	over := len(answer)
+	if over > MaxAnswerBytes {
+		answer = cutAt(answer, MaxAnswerBytes)
 	}
-	text := returnText(res, answer)
-	verdict, err := checkReturn(text, head)
+	verdict, err := checkReturn(returnText(res, "", answer), head)
+	if over > MaxAnswerBytes {
+		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, MaxAnswerBytes)
+	}
 	if err != nil {
-		kept, kerr := write(root, branch, res, text, o.Out, true)
 		why := termsafe.Sanitize(err.Error())
+		kept, kerr := keep(root, branch, res, returnText(res, why, answer), o.Out, true)
 		if kerr != nil {
 			return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
 				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
@@ -189,12 +197,51 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kept)))
 	}
 	res.Verdict = verdict
+	text := returnText(res, "", answer)
 	path, err := write(root, branch, res, text, o.Out, false)
 	if err != nil {
-		return res, refuse(1, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		if o.Out != "" {
+			if kept, kerr := write(root, branch, res, text, "", false); kerr == nil {
+				return res, refuse(1, "%s; the return is kept at %s", why, termsafe.Sanitize(fsutil.RedactHome(kept)))
+			}
+		}
+		return res, refuse(1, "%s; the answer could not be kept", why)
 	}
 	res.Path = path
 	return res, nil
+}
+
+// provable proves a return can be written where this run would put it: it
+// creates the file write would create and removes it again.
+func provable(root, branch string, res Result, out string) error {
+	path, err := write(root, branch, res, "", out, false)
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return fmt.Errorf("the file made to prove the return can be written cannot be removed: %w", err)
+	}
+	return nil
+}
+
+// keep writes an answer where it belongs and, when that fails for a named
+// --out, under the main checkout's local tier instead, so no paid answer is
+// dropped.
+func keep(root, branch string, res Result, text, out string, unusable bool) (string, error) {
+	path, err := write(root, branch, res, text, out, unusable)
+	if err != nil && out != "" {
+		return write(root, branch, res, text, "", unusable)
+	}
+	return path, err
+}
+
+// cutAt is s cut to at most n bytes, never inside a character.
+func cutAt(s string, n int) string {
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // pickTarget reads the provider configuration and picks the block and model. A
@@ -531,10 +578,14 @@ const verdictHeading = "### Verdict"
 var answerVerdict = regexp.MustCompile(`^\*\*(SHIP|FIX FIRST)\*\* ([0-9a-f]{40}|[0-9a-f]{64})[ \t]*$`)
 
 // returnText is the file written for res: its first line states the head, in
-// abcd's words and not the model's, then who answered, then the answer.
-func returnText(res Result, answer string) string {
+// abcd's words and not the model's, then who answered, then the answer. A
+// non-empty unusable says why the answer is no return, at the top of the file.
+func returnText(res Result, unusable, answer string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
+	if unusable != "" {
+		fmt.Fprintf(&b, "%s%s\n\n", landing.UnusableLabel, unusable)
+	}
 	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
 	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
 	if res.ModelReported != "" {
@@ -608,23 +659,39 @@ var unsafeSegment = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 // write puts the return at out, or under the main checkout's local tier.
 //
 // With unusable set it writes an answer that is no return, beside where the
-// return would stand and named <name>.unusable.md, never replacing a file.
+// return would stand and named <name>.unusable.md, or <name>-2.unusable.md and
+// on where that stands already, never replacing a file.
 func write(root, branch string, res Result, text, out string, unusable bool) (string, error) {
 	if out != "" {
 		abs, err := filepath.Abs(out)
 		if err != nil {
 			return "", err
 		}
-		if unusable {
-			abs = strings.TrimSuffix(abs, ".md") + ".unusable.md"
-		}
 		if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
 			return "", fmt.Errorf("the return's directory cannot be made: %w", err)
 		}
-		if err := createNew(abs, text); err != nil {
-			return "", fmt.Errorf("the return cannot be written: %w", err)
+		if !unusable {
+			if err := createNew(abs, text); err != nil {
+				return "", fmt.Errorf("the return cannot be written: %w", err)
+			}
+			return abs, nil
 		}
-		return abs, nil
+		stem := strings.TrimSuffix(abs, ".md")
+		for n := 1; n <= 99; n++ {
+			name := stem + ".unusable.md"
+			if n > 1 {
+				name = fmt.Sprintf("%s-%d.unusable.md", stem, n)
+			}
+			err := createNew(name, text)
+			if errors.Is(err, os.ErrExist) {
+				continue
+			}
+			if err != nil {
+				return "", fmt.Errorf("the answer cannot be written: %w", err)
+			}
+			return name, nil
+		}
+		return "", errors.New("ninety-nine unusable answers already stand beside --out; read them")
 	}
 	main := mainCheckout(root)
 	seg := strings.Trim(unsafeSegment.ReplaceAllString(branch, "-"), ".-")

@@ -47,7 +47,10 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
 			"sha> naming the head; otherwise exit 1, no return is written and the answer is kept\n" +
-			"beside the target as <name>.unusable.md. The default path is\n" +
+			"beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the\n" +
+			"size a return may hold cut there and saying so at its top. Where the return would go is\n" +
+			"proven writable before anything is sent; a write that fails after all keeps the answer\n" +
+			"in the local tier and names the path. The default path is\n" +
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +
@@ -55,7 +58,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree\n" +
 			"with uncommitted changes, a branch with no commits beyond the default, an unknown or\n" +
 			"repository-declared provider, a model the block does not list, a key not stored, an --out\n" +
-			"that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
+			"that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
 			"(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,\n" +
 			"*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,\n" +
 			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +

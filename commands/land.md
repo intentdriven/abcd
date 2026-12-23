@@ -514,7 +514,11 @@ The return's first line, `Reviewed head: <full sha>`, is written by abcd, not ta
 from the model; a header names the provider, the model asked and the one reported,
 and the tokens. An answer without the verdict section, or one whose verdict names
 another commit, exits 1 and writes no return; the answer is kept beside the target
-as `<name>.unusable.md`, which is never counted as a return. The default path is the main
+as `<name>.unusable.md` (the next one `<name>-2.unusable.md`), which is never counted as a
+return; an answer over the size a return may hold is kept the same way, cut at that size
+and saying so at its top. Where the return would go is proven writable before anything is
+sent, and a write that fails after the answer arrives keeps it in the local tier and names
+the path. The default path is the main
 checkout's `.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md`, or
 `--out`; a return already there is never replaced (a second review of the same head
 is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Record it with the other reviewer's return:
@@ -527,8 +531,8 @@ dropped and in lower case, and the reported model is compared too. A return with
 header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
 anything is sent: the default branch, a detached HEAD, a tree with uncommitted
 changes, a branch with no commits beyond the default, an unknown provider, a model
-the block does not list, a key not stored, an `--out` that exists, and material over
-the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
+the block does not list, a key not stored, an `--out` that exists or a return that
+cannot be written where it would go, and material over the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
 text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
 model would judge less than the change. A touched path (deleted ones too) is refused for a different
 reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
