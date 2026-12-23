@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -435,6 +436,31 @@ func TestDeriveRepoFactsRejectsHostileInputs(t *testing.T) {
 	mustWrite(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main]\ninjected: [x\n")
 	if b, _ := DeriveRepoFacts(dir); b != "main" {
 		t.Errorf("a hostile branch name must fall back to %q, got %q", "main", b)
+	}
+}
+
+// The scaffold's report names the newest dated version that the workflow it
+// brings in will not release, and says nothing of one once the workflow is
+// there, since a version dated since then is released.
+func TestScaffoldReportNamesTheVersionItWillNotRelease(t *testing.T) {
+	dir := t.TempDir()
+	declarePlugin(t, dir)
+	gitInit(t, dir, "main")
+	mustWrite(t, filepath.Join(dir, "CHANGELOG.md"),
+		"# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2024-01-01\n\n## [1.1.0] - 2023-06-01\n")
+
+	for run, want := range []bool{true, false} {
+		rep, err := Scaffold(Request{RepoRoot: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(data), `"will_not_release":"1.2.0"`); got != want {
+			t.Errorf("run %d: the report names the version = %v, want %v: %s", run+1, got, want, data)
+		}
 	}
 }
 
