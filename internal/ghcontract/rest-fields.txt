@@ -35,9 +35,22 @@ pull-request.head.ref
 # workflow_runs.id, the run a dropped pull request's hand-back names for
 # `gh run rerun <id> --failed` (itd-2611141610201875), was read 2026-11-27 by
 # one live, read-only GET of the merge-queue runs listing: a number.
+# total_count, and the runs' event, status and run_attempt (the landings
+# CI-runs reader, itd-2612181318193433), were confirmed present by one live,
+# read-only GET against abcd's own repository on 2026-12-20, printing the keys
+# only (names, not types):
+#   GET repos/{owner}/{repo}/actions/runs?per_page=1
+# That read also showed name, head_branch, head_sha, conclusion and created_at
+# present. Their types, and the new fields' types, come from the forge's
+# published REST reference, not the live read: total_count is a number; event
+# and status are strings; run_attempt is a number.
+workflow-runs.total_count
 workflow-runs.workflow_runs
 workflow-runs.workflow_runs.id
 workflow-runs.workflow_runs.name
+workflow-runs.workflow_runs.event
+workflow-runs.workflow_runs.status
+workflow-runs.workflow_runs.run_attempt
 workflow-runs.workflow_runs.head_branch
 workflow-runs.workflow_runs.head_sha
 workflow-runs.workflow_runs.conclusion
