@@ -436,9 +436,15 @@ func TestRideUnreadBranchListingMarksNothing(t *testing.T) {
 }
 
 // 20: with no default branch known nothing carries, since the default branch
-// itself could.
+// itself could. feat/inner has an upstream it is ahead of, so it is owed with
+// no default branch to judge it against.
 func TestNoRideWithNoDefaultBranch(t *testing.T) {
-	f := rideFx(t)
+	f := newFx(t)
+	f.mintReceipts()
+	f.branchHere("feat/inner")
+	f.push("feat/inner")
+	f.commitOn("feat/inner", "more inner work", "")
+	f.branchHere("feat/bundle")
 	f.git("branch", "-m", "main", "base")
 	f.git("remote", "set-head", "origin", "-d")
 	f.git("update-ref", "-d", "refs/remotes/origin/main")
@@ -466,8 +472,8 @@ func TestNoRideOnAListingOfThePersonsAlone(t *testing.T) {
 	wantNoRide(t, f.readWith(o), OwedUnpushed, "feat/inner")
 }
 
-// 22: a receipt lookup that fails grants no ride, and says so: a receipt git
-// tracks is refused.
+// 22: a receipt lookup that fails grants no ride and no wait on a full gate,
+// and says so once: a receipt git tracks is refused.
 func TestNoRideWhenTheReceiptIsNotRead(t *testing.T) {
 	f := rideFx(t)
 	inner := f.head("feat/inner")
@@ -479,6 +485,8 @@ func TestNoRideWhenTheReceiptIsNotRead(t *testing.T) {
 	if n := strings.Count(strings.Join(owed.Notes, "\n"), "the preflight receipts were not read"); n != 1 {
 		t.Errorf("the unread receipt is noted %d times, want once: %v", n, owed.Notes)
 	}
+	// The one live run fills an allowance of one.
+	wantNoRide(t, f.readGate(tb, 1, nil), OwedUnpushed, "feat/inner")
 }
 
 // 19: with long branch names the line a refused stop prints, cut where it is,

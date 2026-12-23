@@ -75,10 +75,10 @@ import (
 // more.
 //
 // The second is a full gate: an owed branch whose next step is its preflight
-// (no receipt names its head) while the counted whole runs fill the allowance
-// the load gate admits at once (the person's load.preflights, one by
-// default). The session cannot start that preflight until a running one ends,
-// so the branch is waiting on the gate.
+// (the lookup for a receipt naming its head answered that there is none) while
+// the counted whole runs fill the allowance the load gate admits at once (the
+// person's load.preflights, one by default). The session cannot start that
+// preflight until a running one ends, so the branch is waiting on the gate.
 //
 // For the gate, the counted runs come from any checkout of any repository of
 // this account: markers live under abcd's home, with no repository filter. So
@@ -234,8 +234,8 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 }
 
 // noReceiptNames reports whether the lookup answered that no preflight receipt
-// names head. A lookup that failed cannot say, so it grants no ride, and is
-// noted once a check.
+// names head. A lookup that failed cannot say, so it grants no ride and no
+// wait on the gate, and is noted once a check.
 func (r *owedReader) noReceiptNames(head string) bool {
 	p, err := landing.ReceiptOutsideLanesContext(r.ctx, r.root, head)
 	if r.cutShort(err != nil) {
@@ -244,7 +244,7 @@ func (r *owedReader) noReceiptNames(head string) bool {
 	if err != nil {
 		if !r.receiptUnread {
 			r.receiptUnread = true
-			r.note("the preflight receipts were not read for a branch inside a running preflight's commit, so it is not counted as riding it")
+			r.note("the preflight receipts were not read for an owed branch, so it is not counted as waiting on a running preflight")
 		}
 		return false
 	}
@@ -313,7 +313,7 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 		if it.Live != nil || it.Kind != OwedUnpushed || runsIn(runs, wts, it.Branch) {
 			continue
 		}
-		if r.hasReceipt(it.Head) || r.cut {
+		if !r.noReceiptNames(it.Head) {
 			continue
 		}
 		waiting = append(waiting, i)

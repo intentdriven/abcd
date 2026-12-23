@@ -390,9 +390,9 @@ func pastRiderTail(owed Owed, item OwedItem) string {
 	case item.Live == nil || item.Live.Carrier == "":
 		return ""
 	case mayBeAnothers(owed, item):
-		return "That run has gone on too long to wait for: if this session made the branch, it may now run a preflight of its own."
+		return "This wait has gone on too long: if this session made the branch, it may now run a preflight of its own."
 	}
-	return "That run has gone on too long to wait for: this branch may now run a preflight of its own."
+	return "This wait has gone on too long: this branch may now run a preflight of its own."
 }
 
 // DeclinedCallLine is the one line the stop's owed-work note and the away

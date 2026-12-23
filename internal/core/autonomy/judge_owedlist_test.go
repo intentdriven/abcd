@@ -530,7 +530,7 @@ func TestRefusalCountsTheRestApart(t *testing.T) {
 func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	rec := awayRec(now, false)
-	const may = "That run has gone on too long to wait for: this branch may now run a preflight of its own."
+	const may = "This wait has gone on too long: this branch may now run a preflight of its own."
 	rider := owedOf(onRide(unpushedBr, "feat/bundle"))
 	own := owedOf(running(unpushedBr, now))
 	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
