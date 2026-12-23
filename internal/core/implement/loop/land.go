@@ -81,6 +81,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
 	"github.com/intentdriven/abcd/internal/core/grounds"
 	"github.com/intentdriven/abcd/internal/core/intent"
+	"github.com/intentdriven/abcd/internal/core/issuemention"
 	"github.com/intentdriven/abcd/internal/core/issuerecord"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/landing"
@@ -2807,28 +2808,76 @@ func findPR(c Context, lane Lane) (*openPR, error) {
 // lines assistedByTrailers derives from the lane's receipts, since the change
 // the body describes carries those models' work and a squash merge may adopt
 // the body as its message (ruling R4, the technical facilitator, 2026-10-02).
+//
+// The title is a conventional prefix with no scope and names no record
+// (iss-2610080546203039): `fix:` for an issue's run, `feat:` for an intent's,
+// then the step's or the issue's title with every record id taken out. The
+// body names the records, and declares each issue it names (titleRefs).
 func prTitle(st State, lane Lane) string {
 	if st.hasMembers() {
 		return bundleTitle(st, lane)
 	}
-	if iss := st.Issue(); iss != "" {
-		return fmt.Sprintf("fix(%s): %s", iss, lane.StepTitle)
+	prefix := "feat: "
+	if st.Issue() != "" {
+		prefix = "fix: "
 	}
-	return fmt.Sprintf("build(%s): %s, step %d of %s", st.Intent, lane.StepTitle, lane.SpecStep, st.Spec)
+	words := withoutRecordIDs(lane.StepTitle)
+	if words == "" {
+		words = "the lane's change"
+	}
+	return prefix + words
 }
 
-// bundleTitle is the pull request's title for a run with members: its area,
-// then how many issues it resolves and the first of them, for example
-// `fix(.abcd/development/brief/04-surfaces): 4 issues, iss-A and 3 more`.
+// bundleTitle is the pull request's title for a run with members: how many
+// issues it resolves, then its area, for example
+// `fix: 4 issues in .abcd/development/brief/04-surfaces`. The issues
+// themselves are named in the body, each on its own `Resolves:` line.
 func bundleTitle(st State, lane Lane) string {
-	resolved := resolvedIDs(st, lane)
-	switch len(resolved) {
-	case 0:
-		return fmt.Sprintf("fix(%s): the bundle led by %s", bundleArea(st, lane.Worktree), st.Key)
-	case 1:
-		return fmt.Sprintf("fix(%s): 1 issue, %s", bundleArea(st, lane.Worktree), resolved[0])
+	where := ""
+	if area := bundleArea(st, lane.Worktree); area != "." && withoutRecordIDs(area) == area {
+		where = " in " + area
 	}
-	return fmt.Sprintf("fix(%s): %d issues, %s and %d more", bundleArea(st, lane.Worktree), len(resolved), resolved[0], len(resolved)-1)
+	switch n := len(resolvedIDs(st, lane)); n {
+	case 0:
+		return "fix: a bundle of issues" + where
+	case 1:
+		return "fix: 1 issue" + where
+	default:
+		return fmt.Sprintf("fix: %d issues%s", n, where)
+	}
+}
+
+// titleRecordIDRe finds a record id written in a title: a family the record
+// mints a numbered id in (recordid's handle families) or a build run's, as a
+// whole token.
+var titleRecordIDRe = regexp.MustCompile(`(?i)\b(?:adr|itd|spc|iss|dcn|rdi|rdg|dsp|adm|srp|rfm|cond|mem|run)-[0-9]+(?:'s)?\b`)
+
+// titleIDParenRe is a parenthesis that names a record id, taken out whole, so
+// `(resolves iss-N)` leaves nothing behind.
+var titleIDParenRe = regexp.MustCompile(`(?i)\s*\([^()]*\b(?:adr|itd|spc|iss|dcn|rdi|rdg|dsp|adm|srp|rfm|cond|mem|run)-[0-9]+[^()]*\)`)
+
+// withoutRecordIDs is s with every record id taken out: a parenthesis naming
+// one goes whole, any other id goes with the space before it, and the
+// punctuation an id leaves dangling at either end goes with it.
+func withoutRecordIDs(s string) string {
+	s = titleIDParenRe.ReplaceAllString(s, "")
+	s = titleRecordIDRe.ReplaceAllString(s, "")
+	s = strings.Join(strings.Fields(s), " ")
+	s = strings.ReplaceAll(s, " ,", ",")
+	s = strings.ReplaceAll(s, " .", ".")
+	return strings.Trim(s, " ,;:-")
+}
+
+// titleRefs is a `Refs:` line for each issue the pull request's title or
+// body names that none of its lines declares, so RS004 passes the text the
+// landing wrote with no edit by hand (iss-2610080546203039): an issue's or a
+// step's title quoted in the body may name another issue.
+func titleRefs(title, body string) []string {
+	var out []string
+	for _, id := range issuemention.Undeclared(title, body) {
+		out = append(out, "Refs: "+id)
+	}
+	return out
 }
 
 // resolvedIDs is each issue of the run the lane resolves, in the run's order:
@@ -2940,6 +2989,7 @@ func prBodyParked(st State, lane Lane, assisted []string, parked bool) string {
 		p("- %s was handed back alone by the lane, for a person; it is not resolved here.\n", id)
 	}
 	trailers = append(trailers, resolutionTrailers(st, lane)...)
+	trailers = append(trailers, titleRefs(prTitle(st, lane), b.String()+"\n"+strings.Join(trailers, "\n"))...)
 	trailers = append(append(trailers, composedAssistedBy()), assisted...)
 	p("\n%s\n", strings.Join(trailers, "\n"))
 	return b.String()
