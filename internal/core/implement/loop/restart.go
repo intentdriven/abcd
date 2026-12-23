@@ -262,19 +262,32 @@ func sparseCheckout(worktree string) (bool, error) {
 
 // indexOnly is each path the worktree's own index holds a change to, against
 // head, that the snapshot's files do not name and at which nothing stands on
-// the disk: the reset would drop the change and no patch holds it. Only a
+// the disk: the reset would drop the change and no patch holds it. A path the
+// index holds that is deleted or moved on the disk is left out: that is
+// ordinary work, and the patch holds what is to be held. Only a
 // sparse checkout is asked, where a file can be staged and off the disk; in an
 // ordinary one a file added and deleted again reads the same, and is nothing to
 // keep.
 func indexOnly(worktree, head string, files []string) ([]string, error) {
-	out, err := pickGitAsStored(worktree, "--no-optional-locks", "diff", "--cached", "--name-only", "-z", "--no-renames",
-		"--no-ext-diff", "--no-textconv", head, "--")
+	listed := func(args ...string) ([]string, error) {
+		out, err := pickGitAsStored(worktree, append([]string{"--no-optional-locks", "diff", "--name-only", "-z",
+			"--no-renames", "--no-ext-diff", "--no-textconv"}, args...)...)
+		paths := nulFields(out)
+		slices.Sort(paths)
+		return paths, err
+	}
+	staged, err := listed("--cached", head, "--")
+	if err != nil {
+		return nil, err
+	}
+	deleted, err := listed("--diff-filter=D", "--ignore-submodules=dirty", "--")
 	if err != nil {
 		return nil, err
 	}
 	var only []string
-	for _, f := range nulFields(out) {
-		if _, held := slices.BinarySearch(files, f); held {
+	for _, f := range staged {
+		_, held := slices.BinarySearch(files, f)
+		if _, gone := slices.BinarySearch(deleted, f); held || gone {
 			continue
 		}
 		_, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(f)))

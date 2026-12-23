@@ -926,3 +926,42 @@ func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
 		}
 	}
 }
+
+// TestASparseLanesStagedFileMovedOrDeletedIsNoIndexOnlyChange: in a sparse lane
+// a new file staged and then deleted, or renamed, is ordinary work: the restart
+// passes, and the new name is in the patch.
+func TestASparseLanesStagedFileMovedOrDeletedIsNoIndexOnlyChange(t *testing.T) {
+	for _, renamed := range []bool{false, true} {
+		name := "staged, then deleted"
+		if renamed {
+			name = "staged, then renamed"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, _ := sparseLane(t)
+			writeIn(t, l.Worktree, "inside/n.txt", "new\n")
+			repo.Git("-C", l.Worktree, "add", "--", "inside/n.txt")
+			n := filepath.Join(l.Worktree, "inside", "n.txt")
+			want := []string{"inside/a.txt"}
+			if renamed {
+				if err := os.Rename(n, filepath.Join(l.Worktree, "inside", "m.txt")); err != nil {
+					t.Fatal(err)
+				}
+				want = append(want, "inside/m.txt")
+			} else if err := os.Remove(n); err != nil {
+				t.Fatal(err)
+			}
+			writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatalf("nothing would be lost: %v", err)
+			}
+			if !slices.Equal(res.Aside.Files, want) {
+				t.Fatalf("the patch names what stands on the disk: %v, want %v", res.Aside.Files, want)
+			}
+			if patch := patchOf(t, repo, res.Aside); renamed && !strings.Contains(patch, "+new") {
+				t.Fatalf("the new name is in the patch:\n%s", patch)
+			}
+		})
+	}
+}
