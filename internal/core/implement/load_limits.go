@@ -195,8 +195,12 @@ type RunLimitView struct {
 // RunLimitResult is a move made: the limit as it now reads, and the file.
 type RunLimitResult struct {
 	RunLimitView
-	Reset bool   `json:"reset,omitempty"`
-	File  string `json:"file"`
+	Reset bool `json:"reset,omitempty"`
+	// ReplacedUnparsed says the reset found a file that did not parse and
+	// replaced it whole: every run value in it is gone, the other limits'
+	// included, and the person's own values apply.
+	ReplacedUnparsed bool   `json:"replaced_unparsed,omitempty"`
+	File             string `json:"file"`
 }
 
 func specFor(key string) (runLimitSpec, bool) {
@@ -214,10 +218,28 @@ func isChoice(key string) bool {
 	return slices.Contains(runChoiceKeys, key) || slices.Contains(runChoiceKeys, head)
 }
 
+// errRunLimitsUnparsed marks the one unusable run state a reset replaces: a
+// file read safely, as this account's own, whose content does not parse. A
+// file refused for what it is, or one that cannot be read, never carries it.
+var errRunLimitsUnparsed = errors.New("does not parse")
+
+// withResetHint is err, naming the reset of key that clears the run state
+// when that is what stands in the way. A caller that was given the key passes
+// "<key>": a refusal never repeats an argument typed, so the key itself would
+// be withheld from the command it names.
+func withResetHint(err error, key string) error {
+	if !errors.Is(err, errRunLimitsUnparsed) {
+		return err
+	}
+	return fmt.Errorf("%w; `abcd implement load limit %s --reset` replaces the whole file, so every run value in it is gone and the person's own values apply", err, key)
+}
+
 // readRunLimits reads the run state under home, keeping only the values that
 // still hold (runLimitEntry.live): absent is empty; one that is not a regular
-// file this account owns that no one else can write, within its cap, or that
-// does not parse, is an error.
+// file this account owns that no one else can write, within its cap, is an
+// error, and so is one that does not parse (errRunLimitsUnparsed), content of
+// another shape included. Its schema_version is not judged: a file of another
+// version that parses is read for the values it holds.
 func readRunLimits(home string) (map[string]runLimitEntry, error) {
 	raw, why, err := fsutil.ReadHomeDeclaration(home, abcdhome.Rel(RunLimitsFileRel), maxRunLimitsBytes)
 	switch why {
@@ -233,7 +255,7 @@ func readRunLimits(home string) (map[string]runLimitEntry, error) {
 	}
 	var doc runLimitsDoc
 	if err := json.Unmarshal(raw, &doc); err != nil {
-		return nil, fmt.Errorf("%s does not parse: %v", abcdhome.Display(RunLimitsFileRel), err)
+		return nil, fmt.Errorf("%s %w: %v", abcdhome.Display(RunLimitsFileRel), errRunLimitsUnparsed, err)
 	}
 	now := runLimitNow()
 	live := map[string]runLimitEntry{}
@@ -300,7 +322,7 @@ func RunLimits(getenv func(string) string, home string) ([]RunLimitView, error) 
 	}
 	limits, err := readRunLimits(home)
 	if err != nil {
-		return nil, err
+		return nil, withResetHint(err, PreflightSlotsKey)
 	}
 	var out []RunLimitView
 	for _, s := range runLimitSpecs {
@@ -317,6 +339,13 @@ func RunLimits(getenv func(string) string, home string) ([]RunLimitView, error) 
 // writing nothing, a key that is a choice or not a movable limit
 // (implement/limit-not-movable), and a value past the person's own or outside
 // the key's values (implement/limit-past-person).
+//
+// A run state that does not parse holds no key to take out, so a reset
+// replaces it whole, with one holding no run value, and says so
+// (RunLimitResult.ReplacedUnparsed); a value set over it is refused, naming
+// that reset. Every run value lost leaves the person's own, never a looser
+// one. A run state refused for what it is, or that cannot be read, is left
+// as it stands by both.
 func SetRunLimit(req RunLimitRequest) (RunLimitResult, error) {
 	getenv := req.Getenv
 	if getenv == nil {
@@ -336,8 +365,12 @@ func SetRunLimit(req RunLimitRequest) (RunLimitResult, error) {
 			"name one of "+strings.Join(runLimitKeys(), ", ")))
 	}
 	limits, err := readRunLimits(req.Home)
-	if err != nil {
-		return RunLimitResult{}, err
+	replaced := req.Reset && errors.Is(err, errRunLimitsUnparsed)
+	switch {
+	case replaced:
+		limits = map[string]runLimitEntry{}
+	case err != nil:
+		return RunLimitResult{}, withResetHint(err, "<key>")
 	}
 	if req.Reset {
 		delete(limits, key)
@@ -363,9 +396,13 @@ func SetRunLimit(req RunLimitRequest) (RunLimitResult, error) {
 	}
 	v, err := spec.view(getenv, req.Home, limits)
 	if err != nil {
+		if replaced {
+			err = fmt.Errorf("%s did not parse and was replaced, so every run value in it is gone, but the person's own value cannot be read: %w",
+				abcdhome.Display(RunLimitsFileRel), err)
+		}
 		return RunLimitResult{}, err
 	}
-	return RunLimitResult{RunLimitView: v, Reset: req.Reset, File: abcdhome.Display(RunLimitsFileRel)}, nil
+	return RunLimitResult{RunLimitView: v, Reset: req.Reset, ReplacedUnparsed: replaced, File: abcdhome.Display(RunLimitsFileRel)}, nil
 }
 
 // runLimitKeys is every movable key, in order.
