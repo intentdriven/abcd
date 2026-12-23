@@ -259,7 +259,8 @@ func TestASetOfAnswersIsRecordedAndLaunchedInOneAct(t *testing.T) {
 // the record naming it, are rewritten once it is recorded launches nothing.
 func TestARunRewrittenAfterTheYesIsNotLaunched(t *testing.T) {
 	r, h := machine(t)
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","false"]}}`)
+	// The check passes on the frozen commit, as the run's first check must.
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","true "]}}`)
 	r.Commit("a check")
 	standInRunner(t)
 	a := chosen()
@@ -279,7 +280,7 @@ func TestARunRewrittenAfterTheYesIsNotLaunched(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Of one length, so the record's count of its bytes still holds.
-		other := []byte(strings.Replace(string(decl), `"false"`, `"true "`, 1))
+		other := []byte(strings.Replace(string(decl), `"true "`, `"false"`, 1))
 		rec, err := os.ReadFile(filepath.Join(dir, "run.json"))
 		if err != nil {
 			t.Fatal(err)

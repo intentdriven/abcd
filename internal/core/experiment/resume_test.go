@@ -331,7 +331,9 @@ func TestAPlanChangedSinceTheApprovalIsRefusedNamingWhatChanged(t *testing.T) {
 			})
 		}},
 		"a check": {names: "declaration's check", change: func(t *testing.T, h Host, run string) {
-			rewriteDeclaration(t, h, run, func(d string) string { return strings.Replace(d, `"test ! -f broken.txt"`, `"test -d broken.txt"`, 1) })
+			rewriteDeclaration(t, h, run, func(d string) string {
+				return strings.Replace(d, `"test ! -f broken.txt"`, `"test ! -d broken.txt"`, 1)
+			})
 		}},
 		"a cap": {names: "the spending cap", change: func(t *testing.T, h Host, _ string) {
 			p := abcdhome.Path(h.Home, "config.json")
