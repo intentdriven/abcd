@@ -139,9 +139,10 @@ func TestTheNewestReleaseIsNamedHoweverTheChangelogIsOrdered(t *testing.T) {
 }
 
 // TestTheReleasesPastTheCatalogueAreTheNewestOnceEach: a heading said again takes
-// no other release's place, and one at or before the catalogue's is left out.
+// no other release's place, and one at or before the catalogue's, or whose
+// version no release tag may hold, is left out.
 func TestTheReleasesPastTheCatalogueAreTheNewestOnceEach(t *testing.T) {
-	log := "## [1.9.0] - x\n## [1.11.0] - x\n## [0.1.0] - x\n## [1.12.0] - x\n" +
+	log := "## [1234567890.0.0] - x\n## [1.9.0] - x\n## [1.11.0] - x\n## [0.1.0] - x\n## [1.12.0] - x\n" +
 		strings.Repeat("## [1.12.0] - x\n", 2*maxPinCandidates) + "## [1.10.0] - x\n## [2.0.0] - x\n"
 	var got []string
 	for _, v := range releasesPast(context.Background(), launch.Semver{Major: 1, Minor: 9}, []byte(log)) {
@@ -175,9 +176,9 @@ func TestAChangelogOfHeadingsIsLeftAtTheDeadline(t *testing.T) {
 	}
 }
 
-// TestRefsBelowATagsNameDoNotHideAnOwedPin: git lists every ref below a name it
-// is asked for, and a flood of them below a release still being cut leaves the
-// tagged release before it said.
+// TestRefsBelowATagsNameDoNotHideAnOwedPin: a listing answers a name with every
+// ref below it, so the tags are asked for by name alone, and a flood of refs
+// below a release still being cut leaves the tagged release before it said.
 func TestRefsBelowATagsNameDoNotHideAnOwedPin(t *testing.T) {
 	w := newWorld(t)
 	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
@@ -189,8 +190,15 @@ func TestRefsBelowATagsNameDoNotHideAnOwedPin(t *testing.T) {
 		fmt.Fprintf(&refs, "create refs/tags/v1.11.0/%s%04d %s\n", strings.Repeat("a", 180), i, sha)
 	}
 	runGitStdin(t, p.dir, refs.String(), "update-ref", "--stdin")
+	calls, _ := gitOnPath(t, 0, nil)
+	calls()
 	if owed := p.read().PinOwed; owed == nil || owed.Release != "v1.10.0" {
 		t.Fatalf("the pin owed = %+v; want v1.10.0", owed)
+	}
+	for _, c := range calls() {
+		if strings.Contains(c, "for-each-ref") && strings.Contains(c, "v1.11.0") {
+			t.Errorf("the tag is asked for by a listing, which every ref below it answers: %s", c)
+		}
 	}
 }
 

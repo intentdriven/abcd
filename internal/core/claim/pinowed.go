@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
-	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // A release whose plugin catalogue pin is still owed (iss-2612222305158750). In
@@ -96,25 +96,21 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	}
 	// Each candidate is asked for by its full name, among the checkout's own
 	// tags, which any fetch brings, and origin's release tags as `abcd status`
-	// last fetched them. Git answers a name with every ref below it too, so the
-	// listing is read line by line and only the names asked for are kept: refs
-	// pushed below one cannot fill it.
-	ask, tagged := []string{"for-each-ref", "--format=%(refname)"}, map[string]bool{}
+	// last fetched them. cat-file answers each name alone, in the order asked;
+	// a listing (for-each-ref) would answer it with every ref below it, which
+	// whoever pushes tags could make as long as they like.
+	var ask strings.Builder
 	for _, v := range later {
-		for _, ref := range []string{"refs/tags/" + v.Tag(), ReleaseTagsTracking + v.Tag()} {
-			ask, tagged[ref] = append(ask, ref), false
-		}
+		ask.WriteString("refs/tags/" + v.Tag() + "\n" + ReleaseTagsTracking + v.Tag() + "\n")
 	}
-	trace(ask...)
-	if err := gitutil.EachAsStoredContext(ctx, root, maxListingLine, func(ref string) {
-		if _, asked := tagged[ref]; asked {
-			tagged[ref] = true
-		}
-	}, ask...); err != nil {
+	out, err := storedGitInput(ctx, root, ask.String(), 64<<10, "cat-file", "--batch-check=%(objecttype)")
+	kinds := strings.Split(string(out), "\n")
+	if err != nil || len(kinds) < 2*len(later) {
 		return nil
 	}
-	for _, v := range later {
-		if tagged["refs/tags/"+v.Tag()] || tagged[ReleaseTagsTracking+v.Tag()] {
+	tagged := func(kind string) bool { return kind == "commit" || kind == "tag" }
+	for i, v := range later {
+		if tagged(kinds[2*i]) || tagged(kinds[2*i+1]) {
 			return &PinOwed{Release: v.Tag(), Names: names.Tag(), session: o.Session}
 		}
 	}
@@ -131,7 +127,7 @@ func releasesPast(ctx context.Context, names launch.Semver, log []byte) []launch
 			later = nil
 			return false
 		}
-		v, err := launch.ParseSemver(r.Version)
+		v, err := launch.ParseReleaseTag("v" + r.Version)
 		if err != nil || !launch.CoreGreater(v, names) {
 			return true
 		}

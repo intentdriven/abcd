@@ -58,7 +58,7 @@ func TestStatusNamesAReleaseWhosePinIsOwed(t *testing.T) {
 	if _, text, _ := reserveRun(t, pat, "status", "--list"); !strings.Contains(text, "  "+got.Owed.Text+"\n") {
 		t.Fatalf("status --list:\n%s\nwant the line %q", text, got.Owed.Text)
 	}
-	if _, text, _ := reserveRun(t, pat, "status"); !strings.Contains(text, "  ! Plugin catalogue behind\n    abcd launch pin\n") {
+	if _, text, _ := reserveRun(t, pat, "status"); !strings.Contains(text, "  ! Plugin catalogue behind\n    abcd launch pin --tag v1.10.0\n") {
 		t.Fatalf("status:\n%s\nwant the warning and its command", text)
 	}
 

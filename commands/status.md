@@ -252,8 +252,9 @@ A short warning names each thing not read or unknown: `Fetch failed` (the
 last view is shown) or `Never fetched`, with `abcd status` under it; `No local
 tier` (`abcd ahoy install`); `Status not read`; the scheduled workflow
 (`Scheduled CI failed`, `CI gave no verdict`, `CI verdict stale`, `CI name
-invalid`, `CI state unknown`); `Plugin catalogue behind` (`abcd launch pin`) while
-the newest release's catalogue pin is owed; `Announcements unread` when status branches
+invalid`, `CI state unknown`); `Plugin catalogue behind`
+(`abcd launch pin --tag <release>`) while the newest release's catalogue pin is owed;
+`Announcements unread` when status branches
 past what one read takes, status branches whose names are not read or a failed
 fetch of them leave announcements out (with `abcd status` when the next read
 takes more in); `Old copies kept`, `Senders unchecked`, `Records unchecked`

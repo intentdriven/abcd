@@ -104,7 +104,9 @@ func statusWarnings(out statusOutput) []summary.Warning {
 		add("CI state unknown", "")
 	}
 	if out.PinOwed != nil {
-		add("Plugin catalogue behind", "abcd launch pin")
+		// With the release: without one the verb takes the newest dated, which
+		// may still be being cut.
+		add("Plugin catalogue behind", "abcd launch pin --tag "+out.PinOwed.Release)
 	}
 	statusUnread := false
 	for _, u := range out.Unread {
