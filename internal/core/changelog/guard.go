@@ -137,8 +137,12 @@ func GuardSurface(root string, current surface.Snapshot) (SurfaceGuard, error) {
 		if !kept {
 			return notArmedGuard(g), nil
 		}
+		advice, err := noTagAdvice(root)
+		if err != nil {
+			return SurfaceGuard{}, err
+		}
 		return refuseGuard(g, "no release tag found — the surface baseline is read from the last release tag, "+
-			"and without one no break can be detected (tag the current release first)"), nil
+			"and without one no break can be detected: "+advice), nil
 	}
 	g.BaseTag = base.Tag()
 

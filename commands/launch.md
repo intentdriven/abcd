@@ -857,6 +857,12 @@ released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one
 heading is `## [Unreleased]`) is cut from `0.0.0`, over every record in the
 terminal folders.
 
+Where a cut asks for a release tag, tag the commit your last release was made
+from; if nothing has been released yet, tag the commit before your first
+finished record, for example `v0.0.0`, not the commit you are on, because what
+is finished before the tag is never listed. Only tags that start with `v` are
+read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
+
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
 `--json`: the note itself under `freeze.freeze`, with `release`, `commit`,

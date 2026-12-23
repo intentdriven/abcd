@@ -118,8 +118,11 @@ func Derive(root string) (Derivation, error) {
 			return Derivation{}, err
 		}
 		if !first {
-			return refuse(d, RefusalNoReleaseTag, "no release tag found — a cut needs an immutable base (tag the current release first; a repository "+
-				"that has never released has a CHANGELOG.md whose one heading is `## [Unreleased]`)"), nil
+			advice, err := noTagAdvice(root)
+			if err != nil {
+				return Derivation{}, err
+			}
+			return refuse(d, RefusalNoReleaseTag, "no release tag found — a cut needs an immutable base: "+advice), nil
 		}
 	} else {
 		d.Base, d.BaseTag = base, base.Tag()
@@ -219,6 +222,34 @@ func namesNoRelease(content string) bool {
 		}
 	}
 	return true
+}
+
+// noTagAdvice says which commit to tag where a release tag is missing, for the
+// refusals that ask for one (iss-2612231314387684). ShippedSince subtracts
+// every record already finished at the tag, so tagging the commit a person is
+// on would drop that work from every changelog. Where the repository spells its
+// releases without the v, the newest of those is named, since no release tag is
+// read from it.
+func noTagAdvice(root string) (string, error) {
+	advice := "tag the commit your last release was made from; if nothing has been released yet, " +
+		"tag the commit before your first finished record, for example v0.0.0, not the commit you are on, " +
+		"because what is finished before the tag is never listed"
+	tags, err := gitutil.Run(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags")
+	if err != nil {
+		return "", fmt.Errorf("listing tags: %w", err)
+	}
+	var newest launch.Semver
+	unread := ""
+	for _, tag := range strings.Fields(tags) {
+		v, err := launch.ParseReleaseTag("v" + tag)
+		if err == nil && (unread == "" || launch.CoreGreater(v, newest)) {
+			newest, unread = v, tag
+		}
+	}
+	if unread != "" {
+		advice += "; abcd reads only tags that start with v, and the newest without one here is " + unread
+	}
+	return advice, nil
 }
 
 // uncommittedReason names every uncommitted record path and the way out.
