@@ -134,6 +134,8 @@ func bundleResolvingTwo(t *testing.T) (repo *gittest.Repo, runID, lead, two stri
 	repo, _, runID, l, dir := bundleAwaiting(t)
 	lead, two = bundleFix(t, repo, l, bundleLead), bundleFix(t, repo, l, bundleTwo)
 	rc := goodReceipt(t, runID, l, dir, lead, two)
+	// The landing's Assisted-by: trailer takes a model in this form.
+	rc.Model = "claude-mythos-5"
 	rc.Resolves = []Resolution{resolving(bundleLead, lead), resolving(bundleTwo, two)}
 	rc.HandBacks = []IssueHandBack{handingBack(bundleThree)}
 	if _, err := Receipt(repo.Root(), runID, writeReceipt(t, dir, rc), DefaultStages(), Options{}); err != nil {
