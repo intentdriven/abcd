@@ -1909,7 +1909,7 @@ func renderFindings(w io.Writer, fs []loop.Finding) {
 // renderJudges renders each round's judge on a line of its own: its class,
 // the roles it was handed and what it did, and beneath it each location it
 // struck with its reason, which the judge keeps once the round's findings are
-// dropped (iss-2611182238519860).
+// dropped (iss-2611182238519860), quoted as the judge's words.
 func renderJudges(w io.Writer, js []loop.RecordJudge) {
 	for _, j := range js {
 		did := "out, its return awaited"
@@ -1923,7 +1923,7 @@ func renderJudges(w io.Writer, js []loop.RecordJudge) {
 		}
 		fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("    round %d judge, %s, on %s: %s", j.Round, j.ClassPhrase(), strings.Join(j.Roles, " and "), did)))
 		for _, s := range j.Strikes {
-			fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("      %s:%d  struck: %s", s.File, s.Line, s.Reason)))
+			fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("      %s:%d  struck, in the judge's words: %q", s.File, s.Line, s.Reason)))
 		}
 		if j.Ruled && j.Struck > 0 && len(j.Strikes) == 0 {
 			fmt.Fprintln(w, "      the locations and reasons of its strikes were not kept: an abcd before state version 29 recorded the judge, "+

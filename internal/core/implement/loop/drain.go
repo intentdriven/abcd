@@ -2992,22 +2992,60 @@ func writeDrain(repoRoot string, st DrainState) error {
 	return fsutil.WriteFileAtomicInRoot(root, DrainStateRel, data, filePerm)
 }
 
-// DrainSummaryLine is a route in one line, for the text surfaces.
+// inWords is an agent's text as a line of abcd's own carries it: quoted, and
+// named as by's words. Each run of spaces is made one first, so the check for a
+// host session's command (hostWords) reads the words as they were.
+func inWords(by, text string) string {
+	return fmt.Sprintf("in %s words, %q", by, strings.Join(strings.Fields(text), " "))
+}
+
+// routeAuthor names whose words a route's question and reason are, and its home
+// for the kinds that name one: the implementer of the lane that handed the
+// issue back, or the judgement, which an agent or the decision adapter gave
+// (drain_decide.go) and the route does not say which. "" is a route abcd worded
+// itself.
+func routeAuthor(r DrainRoute) string {
+	switch r.Kind {
+	case HandBackUserVisible, HandBackTrustRule, HandBackDesignFinding, HandBackSecondPackage:
+	default:
+		return ""
+	}
+	switch r.From {
+	case "lane":
+		return "its implementer's"
+	case DrainFromJudgement:
+		return "the judgement's"
+	}
+	return "an agent's"
+}
+
+// DrainSummaryLine is a route in one line, for the text surfaces. A session
+// acts on the line, so what an agent wrote into the route stands quoted and
+// named as that agent's words, as a lane's own summary has it
+// (handBackSummary).
 func DrainSummaryLine(r DrainRoute) string {
+	by := routeAuthor(r)
+	words := func(label, text string, agents bool) string {
+		if by == "" || !agents || text == "" {
+			return label + text
+		}
+		return label + inWords(by, text)
+	}
+	named := slices.Contains(homeKinds(), "`"+r.Kind+"`")
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s (%s, %s): ", r.Issue, r.From, r.Kind)
 	switch r.Route {
 	case RoutePromoted:
 		fmt.Fprintf(&b, "promoted to %s", r.Draft)
 	case RouteDecisionRecord:
-		fmt.Fprintf(&b, "needs a decision record; the question: %s", r.Question)
+		b.WriteString(words("needs a decision record; the question: ", r.Question, true))
 	case RouteRule:
 		fmt.Fprintf(&b, "a person's by the rule %s: %s", r.Rule, r.Reason)
 	case RouteHome:
-		fmt.Fprintf(&b, "a person's, its home: %s", r.Home)
+		b.WriteString(words("a person's, its home: ", r.Home, named))
 	}
 	if r.Route != RouteRule && r.Reason != "" && r.Route != RouteDecisionRecord {
-		fmt.Fprintf(&b, " (%s)", r.Reason)
+		b.WriteString(words(" (", r.Reason, true) + ")")
 	}
 	fmt.Fprintf(&b, "; wrote %s", r.Wrote)
 	return b.String()

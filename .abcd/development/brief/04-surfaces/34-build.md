@@ -1058,10 +1058,19 @@ still the base's: the intent and the spec whole, the conventions of `AGENTS.md` 
 section between `<!-- working-conventions … -->` and
 `<!-- /working-conventions -->` when it marks one, the whole file when it does
 not), and the decisions the intent cites (each ADR id in the intent, with its
-title and path; every decision record in `.abcd/work/decisions/` whose text
+title, its path, its status and the record that replaced it; every decision record in `.abcd/work/decisions/` whose text
 names the intent or its spec, in id order, with any such file the record reader
 refuses named rather than quoted; and, in a managed repository that kept its
-frozen single log, every entry of it naming either). An issue lane's brief
+frozen single log, every entry of it naming either). Under each decision record
+it quotes, the brief names every later decision whose text names it, by id and
+by its path where the brief does not quote that one too, and a decision a review
+withdrew is marked withdrawn. Beside each cited ADR and under each quoted decision
+it names every ADR whose frontmatter says it supersedes, reverses or refines
+that one, with that ADR's own status. A file either search matches that is refused as a
+record, and one there that cannot be read, its content missing from the checkout
+included, is named with the reason. The brief never judges which of two
+decisions holds, and sends the implementer to the later record
+(iss-2612222313424910). An issue lane's brief
 quotes the decisions naming the issue the same way. It opens by naming each source and the base it was read
 at, then gives the lane (the spec step it builds, the worktree, the branch), the
 spec's steps before the lane's (itd-2609212103565953, criterion 4), each with
@@ -1076,6 +1085,16 @@ tests, so a lane's test waits behind other narrow runs and stands aside for a
 whole preflight for five minutes at most; its race tests run in the repository's
 pre-push gate, or, where that gate has none and the conventions ask for them,
 as a gated run of their own.
+It also says when an intent's lane hands the work back instead
+(iss-2612222313445941): only where the record cannot be built as written,
+because it contradicts itself, the code at the base, a decision in force or a
+rule the conventions state. The receipt then carries a `handback` of kind
+`design-finding`, whose `home` names the record that has to change, or
+`trust-rule`; at a first round or a later one, the loop discards the lane's work
+with no validator run on it, holds the lanes beside it, and the intent is the
+person's to replan. The reason and the home are quoted as the implementer's
+words wherever the hand-back is told. What the record only leaves open stays the
+implementer's to settle and report.
 Before the record it carries, the brief states the outbound policy
 in its own right, quoted from `scanner.OutboundPolicy`, the value the lint
 rules and the commit gates quote (itd-152): no live session URL and no tool

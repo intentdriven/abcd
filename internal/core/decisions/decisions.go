@@ -172,6 +172,13 @@ func Parse(rel string, content []byte) (Decision, error) {
 	return d, nil
 }
 
+// IsRecordFile reports whether a file of this name in the folder is read as a
+// record: a markdown file that is not the folder's README. Every reader of the
+// folder asks it, so none reports a README as a record it could not read.
+func IsRecordFile(name string) bool {
+	return strings.HasSuffix(name, ".md") && !strings.EqualFold(name, "README.md")
+}
+
 // List reads every decision record in repoRoot's folder and returns them in id
 // order, oldest first: the id is the stamp, so id order is mint order. A folder
 // that does not exist holds no decisions, and that is an empty list rather than
@@ -208,7 +215,7 @@ func List(repoRoot string) ([]Decision, []Skipped, error) {
 	for _, e := range entries {
 		name := e.Name()
 		rel := RelDir + "/" + name
-		if e.IsDir() || !strings.HasSuffix(name, ".md") || strings.EqualFold(name, "README.md") {
+		if e.IsDir() || !IsRecordFile(name) {
 			continue
 		}
 		if e.Type()&os.ModeSymlink != 0 {
