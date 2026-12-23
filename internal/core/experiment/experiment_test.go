@@ -150,7 +150,7 @@ func standInRunnerWith(t *testing.T, prelude string) {
 		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"external_director?"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}],"tools":{"task":false}}'; exit 0;; esac` + "\n" +
 		prelude +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
-		"echo changed > made.txt\necho changed > made.md\n" +
+		"echo changed > made.md\n" +
 		`printf '{"schema_version": 1, "outcome": "made"}' > "$r"` + "\n" +
 		"cat '" + stream + "'\n"
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o700); err != nil {
