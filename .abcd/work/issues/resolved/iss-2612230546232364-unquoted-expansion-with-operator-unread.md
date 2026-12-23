@@ -20,4 +20,4 @@ A commit-msg hook that runs the check as an unquoted braced expansion with an op
 
 ## Grounds
 
-- pursued: a commit-msg hook that begins a command with an unquoted braced expansion with an operator, nesting no other, in front of lint outbound draws no not-wired note; such a hook still drawing it would show it wrong
+- pursued: a commit-msg hook that runs an unquoted braced expansion with an operator, nesting no other, at the start of a line or after a separator the pattern lists, in front of lint outbound draws no not-wired note; such a hook still drawing it would show it wrong, while a command begun any other way, inside backticks for one, is not claimed

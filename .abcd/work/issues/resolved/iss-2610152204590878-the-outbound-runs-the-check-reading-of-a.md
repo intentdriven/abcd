@@ -20,4 +20,4 @@ The outbound 'runs the check' reading of a hook's text does not recognise an unq
 
 ## Grounds
 
-- pursued: a commit-msg hook that begins a command with an unquoted ${name} in front of lint outbound draws no not-wired note; such a hook still drawing it would show it wrong
+- pursued: a commit-msg hook that runs an unquoted ${name}, at the start of a line or after a separator the pattern lists, in front of lint outbound draws no not-wired note; such a hook still drawing it would show it wrong, while a command begun any other way, inside backticks for one, is not claimed
