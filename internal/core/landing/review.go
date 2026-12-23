@@ -452,12 +452,36 @@ func holdsCommit(repoRoot, sha string) error {
 	return nil
 }
 
+// unusableHeaderLines is how far down a return the line saying it is unusable
+// is looked for: abcd writes it right under the Reviewed head line.
+const unusableHeaderLines = 10
+
+// refuseUnusable refuses an answer abcd land review kept as no return: its name
+// ends .unusable.md, or its first lines say that it is one, whatever verdict it
+// states.
+func refuseUnusable(returns []ReviewReturn) error {
+	for _, r := range returns {
+		unusable := strings.HasSuffix(strings.ToLower(r.Name), ".unusable.md")
+		lines := strings.Split(NormalizeLineBreaks(r.Text), "\n")
+		for _, ln := range lines[:min(len(lines), unusableHeaderLines)] {
+			unusable = unusable || strings.HasPrefix(strings.TrimSpace(ln), strings.TrimSpace(UnusableLabel))
+		}
+		if unusable {
+			return fmt.Errorf("the return %s is an answer kept as unusable, which is no return: run the review again, or fix it, take .unusable out of its name and remove its %q line", clip(r.Name), strings.TrimSpace(UnusableLabel))
+		}
+	}
+	return nil
+}
+
 // judgeReturns applies the stop rule to a review pair's returns on head and gives
 // each one's entry in the receipt. states is the rule binding a return to what it
 // read; its refusal names the return.
 func judgeReturns(returns []ReviewReturn, head string, states func(text string) error) ([]reviewRecordEntry, error) {
 	if len(returns) < minReviewers {
 		return nil, fmt.Errorf("a review receipt needs the review pair's returns, at least two; %d given", len(returns))
+	}
+	if err := refuseUnusable(returns); err != nil {
+		return nil, err
 	}
 	if err := refuseOneReviewer(returns); err != nil {
 		return nil, err

@@ -198,7 +198,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
 				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
 		}
-		return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return until you fix it and name it",
+		return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return: to use it, fix it, take .unusable out of its name and remove its Unusable answer line",
 			termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kept)))
 	}
 	res.Verdict = verdict

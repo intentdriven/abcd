@@ -601,7 +601,8 @@ through the same read.
 `--record-review` records that the review pair's returns passed the stop rule for
 the branch's head, as judged by the build of abcd that runs it, and lands nothing:
 it pushes, gates and arms nothing. Give it once per reviewer's return, at least
-two. Ask each reviewer in its brief to open its return with this line, since a
+two. An answer `land review` kept as unusable is refused whatever verdict it states: a
+file whose name ends `.unusable.md`, or whose first lines open with `Unusable answer:`. Ask each reviewer in its brief to open its return with this line, since a
 reviewer's stock return opens with its analysis. Each return's first line must read
 exactly `Reviewed head: <name>`, naming
 the head by at least its first nine characters (as the build loop's briefs
