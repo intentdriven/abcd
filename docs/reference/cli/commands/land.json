@@ -93,8 +93,8 @@
       "example": "abcd land review work-gemini",
       "next": [
         {
-          "command": "abcd land --record-review <return>",
-          "when": "to record the review return it wrote for the head"
+          "command": "abcd land --record-review <return> --record-review <return>",
+          "when": "to record its return and the other reviewer's, as the pair for the head"
         }
       ]
     }
