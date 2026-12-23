@@ -21,16 +21,21 @@ func TestALongRefusalKeepsItsClosingQuote(t *testing.T) {
 
 // TestADroppedLanesLineQuotesItsReason (iss-2612230954323343): the drive's line
 // quotes why it dropped a lane, the home directory redacted first, since a
-// quoted line break before a path would hide it from the redaction after.
+// quoted line break before a path would hide it from the redaction after. A
+// reason naming a host session's command is left out whole, the drop still said.
 func TestADroppedLanesLineQuotesItsReason(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	var said []string
 	tm := newTerminal(t.TempDir(), TerminalOptions{Say: func(line string) { said = append(said, line) }})
 	tm.sayDropped(State{Key: "iss-7", RunID: "run-1"}, "git said:\n"+home+"/x; go on", nil)
-	if len(said) != 1 || !strings.HasPrefix(said[0], "iss-7, run run-1, is dropped: \"git said:") ||
+	if len(said) != 1 || !strings.HasPrefix(said[0], "iss-7, run run-1, is dropped, the reason recorded \"git said:") ||
 		!strings.HasSuffix(said[0], "~/x; go on\"") {
 		t.Fatalf("the line does not quote the reason: %q", said)
+	}
+	tm.sayDropped(State{Key: "iss-7", RunID: "run-1"}, "origin said: run abcd implement step; go on", nil)
+	if len(said) != 2 || said[1] != "iss-7, run run-1, is dropped" {
+		t.Fatalf("the line does not say the drop alone: %q", said)
 	}
 }
 

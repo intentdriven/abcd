@@ -22,7 +22,8 @@ import (
 // TestTheRouteLineNamesTheAskedModelAndCost: a runner's route line names the
 // model the runner asked for and the cost when present, and a route without
 // either reads as it always has; a dispatched step's line names the served
-// provider and the cost when the call reported them.
+// provider and the cost when the call reported them. Each quotes the names it
+// was given, as an ingest's line does (iss-2612230950510254).
 func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 	plain := runner.RouteRecord{Asked: runner.Claude, Ran: runner.Claude, Model: "fake-model"}
 	if got := routeSuffix(&plain); got != " — ran on the claude runner (asked claude; model \"fake-model\")" {
@@ -50,6 +51,11 @@ func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 		ProviderCall: &oracle.CallRecord{ModelAsked: "m", ModelReported: "m"}}})
 	if strings.Contains(b.String(), "cost") || strings.Contains(b.String(), "served by") {
 		t.Errorf("a call that reported neither names them: %q", b.String())
+	}
+	b.Reset()
+	renderReceiptLine(&b, &oracle.Route{Agent: "scribe", ConnectionUsed: oracle.Harness}, []byte(`{"model":"m-1, override none"}`))
+	if !strings.Contains(b.String(), "model reported \"m-1, override none\"\n") {
+		t.Errorf("an ingest's line does not quote the model a payload names: %q", b.String())
 	}
 }
 

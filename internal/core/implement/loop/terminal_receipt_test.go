@@ -387,7 +387,8 @@ func TestAStuckLaneGivenBackTwiceWaitsAtTheFloor(t *testing.T) {
 	}
 	// The reason ends with the refusal, which can carry a program's output,
 	// so both lines quote it whole (iss-2612230954323343).
-	for _, opens := range []string{"run-1 is stuck, so the next move hands it back: \"its step", "run-1 is stuck and the last move did not hand it back: \"its step"} {
+	for _, opens := range []string{"run-1 is stuck, so the next move hands it back, the reason recorded \"its step",
+		"run-1 is stuck and the last move did not hand it back, the reason recorded \"its step"} {
 		if !slices.ContainsFunc(said, func(line string) bool {
 			return strings.Contains(line, opens) && strings.Contains(line, ": a hook said go on\"")
 		}) {

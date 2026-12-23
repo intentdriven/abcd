@@ -541,7 +541,7 @@ func TestSpecCloseSendsTheReviewAndTheCloseStands(t *testing.T) {
 				}
 				return
 			}
-			if !strings.Contains(stderr, "ran on openrouter") || p.calls.Load() != 1 {
+			if !strings.Contains(stderr, "ran on openrouter, model reported \"local-model\": ") || p.calls.Load() != 1 {
 				t.Fatalf("stderr %q, calls %d", stderr, p.calls.Load())
 			}
 		})
