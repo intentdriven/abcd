@@ -190,11 +190,13 @@ func seedCopy(in seedInputs) (seedRecord, error) {
 	if err == nil {
 		copied, err = readCopyTree(ctx, in.Clone, tree.files, rules)
 	}
-	cancel()
 	if err != nil {
+		cancel()
 		return s, err
 	}
-	admitted, cands := seedCandidates(tree.files, copied)
+	changed := changedByCopy(ctx, in.RepoRoot, in.Clone, in.Frozen, tree.files, copied)
+	cancel()
+	admitted, cands := seedCandidates(changed, tree.files, copied)
 	switch {
 	case admitted < 2:
 		s.Reason = "the copy changed fewer than two files a review reads, so cutting one back would leave nothing of its change to review"
@@ -208,15 +210,16 @@ func seedCopy(in seedInputs) (seedRecord, error) {
 	}
 	var last string
 	for _, p := range cands {
-		seeded, why, err := seedOnce(in, tree, p)
+		seeded, why, unshown, err := seedOnce(in, tree, p)
 		if err != nil {
 			return seedRecord{}, err
 		}
 		if seeded != nil {
 			return *seeded, nil
 		}
-		// Every other cut of a partly shown change is partly shown too.
-		if why == partlyShown {
+		// Cutting one file back leaves the others a reviewer is not shown, so
+		// no other cut is tried.
+		if unshown {
 			s.Reason = why
 			return s, nil
 		}
@@ -228,14 +231,13 @@ func seedCopy(in seedInputs) (seedRecord, error) {
 
 // seedOnce cuts back the copy's change to p in a fresh export of its clone
 // and runs the hidden tests on that tree: the seeded copy where they fail it,
-// else why it is not one.
-func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, error) {
+// else why it is not one, and whether that is a change not shown whole.
+func seedOnce(in seedInputs, tree frozenTree, p string) (_ *seedRecord, why string, unshown bool, _ error) {
 	work, err := makeExport(in.Store, in.Run)
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
 	var out *seedRecord
-	var why string
 	err = func() error {
 		dir := filepath.Join(work, "seeded")
 		if err := os.Mkdir(dir, 0o700); err != nil {
@@ -279,8 +281,8 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 		defer acancel()
 		req, man, err := assembleReview(actx, reviewInputs{RepoRoot: in.RepoRoot, Frozen: in.Frozen, Dir: dir, Store: in.Store,
 			Run: in.Run, Label: in.Label, Also: []string{in.Clone, work}})
-		if man.partial() {
-			why = partlyShown
+		if reason := man.unshown(); reason != "" {
+			why, unshown = reason, true
 			return nil
 		}
 		if err != nil {
@@ -300,9 +302,9 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 		err = errors.New("the seeded copy's tree could not be removed from the clone store")
 	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", false, err
 	}
-	return out, why, nil
+	return out, why, unshown, nil
 }
 
 // seedCandidates is how many paths the copy changed that a review reads, and,
@@ -311,10 +313,10 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 // has one, is a regular file a review reads too. A path that reads as a test
 // is tried last, since cutting back a test the copy wrote seldom fails the
 // hidden tests.
-func seedCandidates(frozen, copied map[string]treeEntry) (int, []string) {
+func seedCandidates(changed []string, frozen, copied map[string]treeEntry) (int, []string) {
 	admitted := 0
 	var plain, tests []string
-	for _, p := range changedPaths(frozen, copied) {
+	for _, p := range changed {
 		if _, ok := reading.ReviewKind(p); !ok {
 			continue
 		}

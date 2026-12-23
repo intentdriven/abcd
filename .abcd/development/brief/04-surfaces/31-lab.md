@@ -94,10 +94,14 @@ the host is back and every one launched is written. A code task's
 copies are then reviewed through blinded requests, each assembled from the
 frozen tree and the copy's clone read as data under an opaque label, whose
 answers are scored before they are recorded. A copy that changed a file outside
-`.abcd` and `.git` that a request does not carry is handed to no reviewer and
-named with why, since a verdict on part of a change is none on the change; what
-the frozen commit's ignore rules name and the commit does not hold is no part of
-it. A writing task's judging packet is
+the `.abcd` folder at the tree's root that a request does not carry is handed to
+no reviewer, and one that changed nothing a request carries is too; each is
+named with why, since a verdict on part of a change is none on the change. A
+file left as the frozen commit holds it is no change, whatever its size and
+however a checkout rewrote its line endings. What the frozen commit's ignore
+rules name and the commit does not hold is no part of the change a reviewer is
+shown; for a copy hidden tests score, the report counts those paths. A writing
+task's judging packet is
 drawn from its made copies with every mention of where a copy ran, its alias,
 every task, cell, route and model and every maker withheld, however it is
 spelt (split by invisible characters or by separators between its letters, in

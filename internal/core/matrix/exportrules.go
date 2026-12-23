@@ -47,6 +47,8 @@ type exportRules struct {
 	view, dir string
 	// all leaves nothing out for being ignored (whole).
 	all bool
+	// skipped counts the paths a review's walk left unread for them.
+	skipped int
 }
 
 // whole is r as a bundle reads a copy: the same links carried, and nothing left

@@ -147,8 +147,8 @@ if [ -e BIN/tstp ]; then
 	kill -CONT $c; wait $c
 fi
 if [ -e BIN/slowpack ]; then cp BIN/slowpack big.txt; fi # a copy that takes a while to pack
-echo changed > made.txt
-echo changed > made.md # a review reads no .txt
+echo changed > made.md # a reviewer is shown it whole
+if [ -e BIN/partly ]; then echo changed > made.txt; fi # a review reads no .txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
 cat BIN/stream.jsonl
 `, "BIN", w.bin)
@@ -677,6 +677,26 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	}
 	if whole, packed := w.copies(t); len(whole) != 0 || len(packed) != 4 {
 		t.Errorf("the copies %v are left whole and %v are packed; want all four packed", whole, packed)
+	}
+}
+
+// A try that also changed a file a reviewer is not shown is read by no one,
+// and the end screen says so, naming the file, in place of the verdict.
+func TestATryAReviewerCannotBeShownIsDrawnAsNotReviewed(t *testing.T) {
+	w := newExperimentWorld(t)
+	if err := os.WriteFile(filepath.Join(w.bin, "partly"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	s.exitsWith(0)
+	screen := strings.Join(strings.Fields(strings.Join(s.screen().Rows(), " ")), " ")
+	if !strings.Contains(screen, "not reviewed: it changed") || !strings.Contains(screen, "made.txt") || strings.Contains(screen, "no defect found") {
+		t.Errorf("the end screen does not say the tries were not reviewed and why:\n%s", screen)
+	}
+	if got := w.reviews(t); got != 0 {
+		t.Errorf("%d readings were asked for of tries no reviewer can be shown whole", got)
 	}
 }
 

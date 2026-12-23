@@ -482,11 +482,14 @@ the review is drawn once, so it is refused while one is out.
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix review --json <lab-id> <run-id> <task>
 ```
 
-A copy is reviewed only where every file it changed outside `.abcd` can be
-shown: Go, Markdown, JSON, YAML and TOML files, `go.sum`, `go.mod` and
-`Makefile`, each up to 1 MiB. Any other copy gets no request, and the report
-names it with that reason. What the frozen commit's ignore rules name and the
-commit does not hold is no part of the change a reviewer is shown.
+A copy is reviewed only where every file it changed outside the `.abcd`
+folder at the project's root can be shown: Go, Markdown, JSON, YAML and TOML
+files, `go.sum`, `go.mod` and `Makefile`, each up to 1 MiB and in no folder
+named `agents` or `evals`. Any other copy gets no request: `apart` lists it
+with the reason, as the report does. What the frozen commit's ignore rules
+name and the commit does not hold is no part of the change a reviewer is
+shown; for a copy hidden tests score, the report says how many such paths its
+reviewers were not shown.
 
 `requests` gives each reviewer cell's blinded `request` about each copy under
 an opaque `label`. Hand each `handed_off` request, and nothing else, to a fresh
