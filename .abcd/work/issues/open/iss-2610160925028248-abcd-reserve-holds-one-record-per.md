@@ -17,3 +17,7 @@ abcd reserve holds one record per reservation and caps a person at ten live rese
 ## Figures 2026-12-23
 
 On 23 December one issue was held back from 11:23 because one person's sessions already held ten reservations, several of them for finished work that waited to land. The present count, which keeps a queued pull request's hold, was decided in dcn-2611251747513582.
+
+## Figures 2026-12-23, fourth round
+
+A follow-up on a file already being worked took the last of the ten places a person may hold, while another session's work waited for one, and a second issue of the same file was then refused. The place was given back and the files were added to a reservation already held, which is safe only because both issues were on one branch not yet pushed (about 3 minutes, measured, 17:34 to 17:37). Asked for as well: the refusal says who waits for a place.

@@ -30,3 +30,7 @@ Three more shapes on 23 December in which a branch owes nothing that its session
 - a backup branch whose removal waits for the person, named for about four hours.
 
 Asked for: the check accepts waiting for a turn, riding with another branch and waiting for the person as reasons to owe nothing.
+
+## Figures 2026-12-23, fourth round
+
+One more case of the stacked shape: the reminder named a full run as the next thing two branches needed, though both would still change before landing, since they waited for a base that had not merged. A run started on its word would have cost an hour or more and counted for nothing (estimate). After two scheduled checks a third was not accepted. Asked for: say that the landing waits for the base and leave the full run out, and accept a wake while a named pull request is in the queue.
