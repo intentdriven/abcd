@@ -2999,9 +2999,11 @@ func inWords(by, text string) string {
 	return fmt.Sprintf("in %s words, %q", by, strings.Join(strings.Fields(text), " "))
 }
 
-// routeAuthor names the agent whose words a route's question and reason are,
-// and its home for the kinds that name one: the implementer of the lane that
-// handed the issue back, or the judge. "" is a route abcd worded itself.
+// routeAuthor names whose words a route's question and reason are, and its home
+// for the kinds that name one: the implementer of the lane that handed the
+// issue back, or the judgement, which an agent or the decision adapter gave
+// (drain_decide.go) and the route does not say which. "" is a route abcd worded
+// itself.
 func routeAuthor(r DrainRoute) string {
 	switch r.Kind {
 	case HandBackUserVisible, HandBackTrustRule, HandBackDesignFinding, HandBackSecondPackage:
@@ -3012,7 +3014,7 @@ func routeAuthor(r DrainRoute) string {
 	case "lane":
 		return "its implementer's"
 	case DrainFromJudgement:
-		return "the judge's"
+		return "the judgement's"
 	}
 	return "an agent's"
 }

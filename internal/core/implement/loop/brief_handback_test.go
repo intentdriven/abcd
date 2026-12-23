@@ -91,8 +91,7 @@ func TestAHandBacksWordsAreMarkedAsTheImplementers(t *testing.T) {
 // TestAHandBackNamesThePullRequestItLeavesOpen: a lane that entered its sync
 // again keeps the pull request it opened, whose commits can still merge after
 // the summary calls the lane's work discarded, so the record line, the next
-// line and a later step's refusal name it. A landing's own hand-back, whose
-// reason names the pull request, says it once.
+// line and a later step's refusal name it, whatever ended the lane.
 func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
 	told := func(pr int, hb HandBack, note string) []string {
 		st := State{Key: "iss-7", Lanes: []Lane{{ID: "lane-1", PR: pr}}}

@@ -382,8 +382,9 @@ func resolvesIssue(lane Lane, rc LaneReceipt, issue string) bool {
 // carries no top-level `handback`; each hand-back holds as a lane's
 // (handBackGaps); and an issue it hands back whose resolution commit from an
 // earlier round is still reachable from the lane's branch is refused naming
-// that commit, so its change is off the branch before the lane goes on. A
-// sync's receipt (sync) names no resolution, so an issue it leaves out stands
+// that commit, so its change is off the branch before the lane goes on, unless
+// the receipt hands back every issue the run still holds, which ends the lane
+// and discards its branch. A sync's receipt (sync) names no resolution, so an issue it leaves out stands
 // on the resolution an earlier receipt declared. The values named are the
 // implementer's, so a refused one is described, never quoted.
 func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, sync bool) []string {

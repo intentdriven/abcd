@@ -655,8 +655,9 @@ the result's `hand_back` names the kind, the reason, the home and the
 ends the lane that way only when `handbacks` names every issue the run still
 holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing. A
-lane handed back after its pull request was opened, at a sync it entered again
-or as `stuck`, leaves the request on the forge: the run's record names it, and so
+lane handed back after its pull request was opened, at a sync it entered again,
+with its fix rounds spent after one, or as `stuck`, leaves the request on the
+forge: the run's record names it, and so
 does `next` or, after a drain's hand-back, a later step's refusal, with the
 command that closes it unless the request was adopted from outside the loop.
 Tell the person.

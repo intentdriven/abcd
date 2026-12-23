@@ -408,15 +408,16 @@ func judgeAnswer(a JudgementAnswer, j DrainJudging, plan capture.DrainPlan, now 
 }
 
 // JudgementSummary is a judgement in one line, for the text surfaces. The
-// reason is the judge's text in a line a session acts on, so it stands quoted
-// as the judge's words, as DrainSummaryLine has it.
+// reason is an agent's text in a line a session acts on, unless the decision
+// adapter answered, so it stands quoted as the judgement's words, as
+// DrainSummaryLine has it.
 func JudgementSummary(j DrainJudgement) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s", j.Issue, j.Answer)
 	if j.Kind != "" {
 		fmt.Fprintf(&b, " (%s)", j.Kind)
 	}
-	b.WriteString(": " + inWords("the judge's", j.Reason))
+	b.WriteString(": " + inWords("the judgement's", j.Reason))
 	switch {
 	case !j.Applied:
 		fmt.Fprintf(&b, "; %s", j.Note)
