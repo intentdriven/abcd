@@ -9,7 +9,7 @@ found_during: "code review of the commits of 7 to 20 December 2026"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "scripts/cloud/brief.sh"
-remedy: "Pinning these settings is ruled out, since a security fix does not change how a repository reaches its remote. Within that rule the scripts can say so when such a setting is present, before their first git call that reaches the remote. If the person wants neither, close it because the same settings run without abcd, and withdraw the advisory or say on its page that no change will come."
+remedy: "Pinning these settings is ruled out, since a security fix does not change how a repository reaches its remote. Within that rule the scripts can say so when such a setting is present, before their first git call that reaches the remote. If the person rules that it is not a fault of abcd and wants no notice, close it because the same settings run without abcd, and withdraw the advisory or say on its page that no change will come."
 decision_needed: "Is GHSA-6qfc-4w8q-9mrr a fault of abcd? The reviewers of December say no, because the person's own git fetch runs the same program. If it is not, should the scripts still give a notice before the finding is closed? Closing it, lowering it and changing the advisory are the person's acts."
 ---
 
