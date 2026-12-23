@@ -165,7 +165,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 			return v
 		}
 		v.Row, v.Reason = 5, owedReason(rec, owed,
-			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)))
+			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)), false)
 		return holdStop(v, next, in, owed, false, false, time.Time{})
 	}
 	owed, handBacks := settleHandBacks(rec, owed, away)
@@ -216,7 +216,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		// The owed set is not taken as seen: the next check names it.
 		next.Fingerprint = st.Fingerprint
 	case !owed.Empty() && changed:
-		v.Row, v.Reason = 2, owedReason(rec, owed, "")
+		v.Row, v.Reason = 2, owedReason(rec, owed, "", false)
 	case !owed.Empty() && wake && (!owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
 		v.Row = 3
 		if owed.HasCapped() && !live {
@@ -228,15 +228,15 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 			tail = fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
 				termsafe.CleanProseLine(owed.liveNamed().Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound))
 		}
-		v.Row, v.Reason = 4, owedReason(rec, owed, tail)
+		v.Row, v.Reason = 4, owedReason(rec, owed, tail, pastBound)
 	case !owed.Empty() && live:
 		it := owed.liveNamed()
 		v.Row, v.Reason = 5, owedReason(rec, owed,
 			fmt.Sprintf("%s is waiting on %s, live since %s: schedule a look before %s (a cron that fires by then, the host's lateness included), or take another meanwhile.",
-				termsafe.CleanProseLine(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)))
+				termsafe.CleanProseLine(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)), true)
 	case !owed.Empty():
 		v.Row, v.Reason = 5, owedReason(rec, owed,
-			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)))
+			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)), false)
 	case wake:
 		v.Row = 6
 	default:
@@ -384,15 +384,30 @@ func DeclinedCallLine() string {
 	return "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
 }
 
-func owedReason(rec *Record, owed Owed, tail string) string {
+func owedReason(rec *Record, owed Owed, tail string, waitSaid bool) string {
 	item, _ := owed.Next()
 	var b strings.Builder
 	fmt.Fprintf(&b, "abcd: the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
+	var follow string
 	switch {
 	case item.Unclaimed:
-		b.WriteString(" " + unclaimedWords(rec, item))
+		follow = unclaimedWords(rec, item)
 	case needsPush(item.Kind):
-		b.WriteString(" " + pushWords(rec, item))
+		follow = pushWords(rec, item)
+	}
+	// The named item is waiting on live work: said here, naming the branch,
+	// unless the row's own tail already speaks of that wait (waitSaid, set by
+	// the row, never read from the text). The advice to take another item is
+	// not repeated when the sentence after already gives it.
+	if item.Live != nil && !waitSaid {
+		w := fmt.Sprintf("%s is waiting on %s.", termsafe.CleanProseLine(item.Branch, 256), termsafe.CleanProseLine(item.Live.What, 256))
+		if !strings.Contains(follow, "take another item meanwhile") {
+			w = strings.TrimSuffix(w, ".") + ": take another item meanwhile."
+		}
+		b.WriteString(" " + w)
+	}
+	if follow != "" {
+		b.WriteString(" " + follow)
 	}
 	if tail != "" {
 		b.WriteString(" " + tail)
