@@ -1016,7 +1016,7 @@ func startDrive(cmd *cobra.Command, asJSON bool, repoRoot string, f driveFlags) 
 	// Not asked of a drive that started itself again: a refusal there would read
 	// as a release that cannot start, and put the older one back.
 	if !f.resuming() {
-		if f.unchecked, err = driveLandGate(repoRoot); err != nil {
+		if f.unchecked, err = driveLandGate(ctx, repoRoot); err != nil {
 			return err
 		}
 	}

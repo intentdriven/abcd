@@ -8,6 +8,7 @@ package cli
 // never land.
 
 import (
+	"context"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,6 +21,10 @@ import (
 // driveLandReadCap bounds the listing of the tree's root, and each make file
 // read from it. Past it the start cannot tell, and goes on.
 const driveLandReadCap = 1 << 20
+
+// driveLandMakeFiles is the most entries under a make file's name the start
+// reads. A root with more lets it go on.
+const driveLandMakeFiles = 8
 
 // A false refusal costs a person the whole drive, so each mark below lets the
 // start go on.
@@ -51,20 +56,28 @@ var (
 // as it opens, which may be ahead of that, so the refusal names git fetch. Anything it cannot
 // read or cannot tell lets the start go on, and unchecked then says why, for the
 // plan; it is "" where a make file holds the word. Make itself is not asked,
-// since make runs shell calls while it reads a file.
-func driveLandGate(repoRoot string) (unchecked string, err error) {
+// since make runs shell calls while it reads a file. Where ctx ends, a read
+// under way ends with it and nothing is refused: the start says itself that it
+// was interrupted.
+func driveLandGate(ctx context.Context, repoRoot string) (unchecked string, err error) {
 	ref := gitutil.DefaultRef(repoRoot)
 	if ref == "" {
 		return "there is no default branch to read, or git did not answer", nil
 	}
-	branch := termsafe.Sanitize(gitutil.ShortRef(ref))
+	// Quoted wherever it is said, so no branch name reads as abcd's own words.
+	branch := strconv.Quote(termsafe.Sanitize(gitutil.ShortRef(ref)))
 	noAnswer := "git did not answer for " + branch
-	sha, err := gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", ref+"^{commit}", "--")
+	read := func(maxBytes int, args ...string) (string, error) {
+		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, repoRoot, "", maxBytes, args...)
+		return string(out), err
+	}
+	sha, err := read(4096, "rev-parse", "--verify", "--quiet", ref+"^{commit}", "--")
+	sha = strings.TrimSpace(sha)
 	if err != nil || !gitutil.IsFullSHA(sha) {
 		return noAnswer, nil
 	}
 	// --full-tree lists the root of the tree from whatever folder git runs in.
-	listing, err := gitutil.RunCappedAsStored(repoRoot, driveLandReadCap, "ls-tree", "-z", "--full-tree", sha)
+	listing, err := read(driveLandReadCap, "ls-tree", "-z", "--full-tree", sha)
 	if err != nil {
 		return noAnswer, nil
 	}
@@ -84,7 +97,9 @@ func driveLandGate(repoRoot string) (unchecked string, err error) {
 		if !strings.EqualFold(name, "GNUmakefile") && !strings.EqualFold(name, "makefile") {
 			continue
 		}
-		makefiles++
+		if makefiles++; makefiles > driveLandMakeFiles {
+			return "there are more make files at the root of " + branch + " than the start reads", nil
+		}
 		// The first reason stands; a later make file may still hold the word.
 		file := strconv.Quote(termsafe.Sanitize(name)) + " on " + branch
 		because := func(why string) {
@@ -96,7 +111,10 @@ func driveLandGate(repoRoot string) (unchecked string, err error) {
 			because("is a link, a folder or a submodule")
 			continue
 		}
-		body, err := gitutil.RunCappedAsStored(repoRoot, driveLandReadCap, "cat-file", "blob", fields[2])
+		body, err := read(driveLandReadCap, "cat-file", "blob", fields[2])
+		if ctx.Err() != nil {
+			return "", nil
+		}
 		switch {
 		case err != nil:
 			because("is past 1 MiB or could not be read")
@@ -114,9 +132,15 @@ func driveLandGate(repoRoot string) (unchecked string, err error) {
 		found = "has a make file at its root with no preflight target and no include line"
 		named = ". If make already has the target under a name it works out, put the word preflight in a comment in that file"
 	}
-	return "", driveRefusal("%s, read as this checkout last fetched it, %s. A drive lands every lane through `make preflight`, "+
+	// git fetch leaves a stale origin/HEAD where it is, so a branch read under
+	// origin has a third way on.
+	setHead := ""
+	if strings.HasPrefix(ref, "refs/remotes/origin/") {
+		setHead = ", or run `git remote set-head origin --auto` if that is not origin's default branch"
+	}
+	return "", driveRefusal("the default branch %s, read as this checkout last fetched it, %s. A drive lands every lane through `make preflight`, "+
 		"so that target must run the repository's checks and write a preflight receipt for the commit it checked: "+
 		"the file %s/<commit id>, whose first line is `commit <commit id>`. "+
-		"Add the target on %s, or run `git fetch` if it is already there, then start the drive again%s",
-		branch, found, landing.ReceiptsRelDir, branch, named)
+		"Add the target on %s, or run `git fetch` if it is already there%s, then start the drive again%s",
+		branch, found, landing.ReceiptsRelDir, branch, setHead, named)
 }

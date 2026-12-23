@@ -56,7 +56,10 @@ func (w *driveWorld) commit(t *testing.T, files map[string]string) {
 func (w *driveWorld) refusedAtTheMakeFile(t *testing.T, wants ...string) {
 	t.Helper()
 	text := refusedDrive(t, "drain", "--drive", "--yes")
-	wants = append(wants, "main", "as this checkout last fetched it", "`make preflight`",
+	if strings.Contains(text, "set-head") {
+		t.Errorf("a repository with no origin is sent to set origin's head:\n%s", text)
+	}
+	wants = append(wants, `the default branch "main", read as this checkout last fetched it`, `Add the target on "main"`, "`make preflight`",
 		"preflight receipt", ".abcd/.work.local/preflight-receipts/<commit id>", "git fetch", "nothing started, nothing reserved")
 	for _, want := range wants {
 		if !strings.Contains(text, want) {
@@ -131,9 +134,10 @@ func TestTheDefaultBranchDecidesAndNotTheWorkingFolder(t *testing.T) {
 const (
 	uncheckedLead = "the target could not be checked: "
 	noBranchNote  = "there is no default branch to read, or git did not answer"
-	includeNote   = `"Makefile" on main brings rules in through an include, a catch-all rule or eval, so the target may come from there`
-	notAFileNote  = `"Makefile" on main is a link, a folder or a submodule`
-	pastCapNote   = `"Makefile" on main is past 1 MiB or could not be read`
+	includeNote   = `"Makefile" on "main" brings rules in through an include, a catch-all rule or eval, so the target may come from there`
+	notAFileNote  = `"Makefile" on "main" is a link, a folder or a submodule`
+	pastCapNote   = `"Makefile" on "main" is past 1 MiB or could not be read`
+	manyNote      = `there are more make files at the root of "main" than the start reads`
 )
 
 func TestADriveThatMayHavePreflightStarts(t *testing.T) {
@@ -261,5 +265,94 @@ func TestThePlanSaysThatEveryLaneLandsThroughPreflight(t *testing.T) {
 	want := "every lane lands through `make preflight`, which must write a receipt"
 	if logged := driveLogText(t, w.repo); !strings.Contains(logged, want) {
 		t.Fatalf("the plan lacks %q:\n%s", want, logged)
+	}
+}
+
+// gitSaid runs one git command in the drive world's repository, giving it
+// stdin, and returns what it said.
+func (w *driveWorld) gitSaid(t *testing.T, stdin string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", w.repo}, args...)...)
+	cmd.Env = gittest.Env(t)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git %v: %v", args, err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// makeFiles commits n spellings of the make file names at the root, none with
+// the word. It writes the tree through git alone, since a disk that ignores
+// letter case cannot hold the names side by side.
+func (w *driveWorld) makeFiles(t *testing.T, n int) {
+	t.Helper()
+	w.commit(t, map[string]string{"Makefile": "test:\n"})
+	blob := w.gitSaid(t, "", "rev-parse", "HEAD:Makefile")
+	tree := w.gitSaid(t, "", "ls-tree", "HEAD") + "\n"
+	for _, name := range []string{"makefile", "MAKEFILE", "MakeFile", "MAkefile", "makeFile", "GNUmakefile", "gnumakefile", "GNUMakefile"}[:n-1] {
+		tree += "100644 blob " + blob + "\t" + name + "\n"
+	}
+	commit := w.gitSaid(t, "", "commit-tree", "-p", "HEAD", "-m", "fixture", w.gitSaid(t, tree, "mktree"))
+	w.git(t, "update-ref", "HEAD", commit)
+}
+
+// Past eight entries under those names the start reads no more, and goes on.
+func TestADriveReadsAtMostEightMakeFiles(t *testing.T) {
+	t.Run("eight are read", func(t *testing.T) {
+		w := newDriveWorld(t)
+		w.passWalls(t)
+		w.makeFiles(t, 8)
+		w.refusedAtTheMakeFile(t, noPreflightTarget)
+	})
+	t.Run("nine are more than it reads", func(t *testing.T) {
+		w := newDriveWorld(t)
+		w.passWalls(t)
+		w.makeFiles(t, 9)
+		var out, errb strings.Builder
+		if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 {
+			t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+		}
+		if logged := driveLogText(t, w.repo); !strings.Contains(logged, uncheckedLead+manyNote) {
+			t.Fatalf("the plan lacks %q:\n%s", uncheckedLead+manyNote, logged)
+		}
+	})
+}
+
+// A branch name is quoted, so it cannot read as abcd's own words, and one read
+// under origin names the way past a stale origin/HEAD.
+func TestARefusalQuotesAnOddBranchAndNamesTheWayPastAStaleOriginHead(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	w.commit(t, map[string]string{"README.md": "a product\n"})
+	const odd = "origin/a\u00a0;b"
+	w.git(t, "update-ref", "refs/remotes/"+odd, "HEAD")
+	w.git(t, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/"+odd)
+	text := refusedDrive(t, "drain", "--drive", "--yes")
+	for _, want := range []string{
+		`the default branch "origin/a\u00a0;b", read as this checkout last fetched it`,
+		`Add the target on "origin/a\u00a0;b"`,
+		"or run `git remote set-head origin --auto` if that is not origin's default branch",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, odd) {
+		t.Errorf("the branch name is printed bare:\n%s", text)
+	}
+}
+
+// A start interrupted as it reads is not refused: it says itself that it was.
+func TestAnInterruptedStartIsNotRefusedForItsMakeFile(t *testing.T) {
+	w := newDriveWorld(t)
+	w.commit(t, map[string]string{"README.md": "a product\n"})
+	if _, err := driveLandGate(context.Background(), w.repo); err == nil {
+		t.Fatal("the fixture is not one the start refuses")
+	}
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := driveLandGate(ended, w.repo); err != nil {
+		t.Fatalf("a start whose context ended is refused: %v", err)
 	}
 }
