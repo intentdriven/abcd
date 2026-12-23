@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/shellquote"
@@ -235,14 +236,14 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		if pastBound {
 			named := owed.liveNamed()
 			tail = past(fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
-				termsafe.CleanProseLine(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)), named)
+				branchWord(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)), named)
 		}
 		v.Row, v.Reason = 4, owedReason(rec, owed, tail)
 	case !owed.Empty() && live:
 		it := owed.liveNamed()
 		v.Row, v.Reason = 5, owedReason(rec, owed,
 			fmt.Sprintf("%s is waiting on %s, live since %s: schedule a look before %s (a cron that fires by then, the host's lateness included), or take another meanwhile.",
-				termsafe.CleanProseLine(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)))
+				branchWord(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)))
 	case !owed.Empty():
 		v.Row, v.Reason = 5, owedReason(rec, owed, past(
 			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)),
@@ -627,7 +628,7 @@ func owedListName(i OwedItem) string {
 	if i.Branch == "" {
 		return termsafe.CleanProseLine(i.Record, owedNameBytes)
 	}
-	name := termsafe.CleanProseLine(i.Branch, owedNameBytes)
+	name := branchWord(i.Branch, owedNameBytes)
 	if i.PR > 0 && (i.Kind == OwedFailing || i.Kind == OwedBehind) {
 		return fmt.Sprintf("#%d (%s)", i.PR, name)
 	}
@@ -640,7 +641,7 @@ func waitLabel(i OwedItem) string {
 	case i.Live == nil:
 		return "its checks"
 	case i.Live.Carrier != "":
-		return termsafe.CleanProseLine(i.Live.Carrier, owedNameBytes) + "'s preflight"
+		return branchWord(i.Live.Carrier, owedNameBytes) + "'s preflight"
 	case i.Live.waitsFor != "":
 		return i.Live.waitsFor
 	}
@@ -664,7 +665,7 @@ func droppedWords(owed Owed) string {
 		if d.Upstream {
 			where = "not on its upstream"
 		}
-		parts[i] = fmt.Sprintf("%s (%s %s)", clean(d.Branch), count(d.Commits, "commit", "commits"), where)
+		parts[i] = fmt.Sprintf("%s (%s %s)", branchWord(d.Branch, echoCap*2), count(d.Commits, "commit", "commits"), where)
 	}
 	return strings.Join(parts, ", ") + more
 }
@@ -717,7 +718,7 @@ func pushWords(rec *Record, item OwedItem) string {
 	if rec != nil && rec.HoldPushes {
 		target := "<branch>"
 		if item.Branch != "" {
-			target = clean(item.Branch)
+			target = branchWord(item.Branch, echoCap*2)
 		}
 		return fmt.Sprintf("With --hold-pushes the person has said pushes wait: finish the local work (the merge from the base, the preflight), then queue the push naming the branch, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
 	}
@@ -746,7 +747,7 @@ func unclaimedWords(rec *Record, item OwedItem) string {
 	case rec != nil && rec.HoldPushes:
 		target := "<branch>"
 		if item.Branch != "" {
-			target = clean(item.Branch)
+			target = branchWord(item.Branch, echoCap*2)
 		}
 		made = fmt.Sprintf("If this session made it, the person has said pushes wait: finish the local work, then queue the push as usual, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
 	}
@@ -771,13 +772,18 @@ func shellWord(s string) string {
 // wrote one, which already names the item, else words built from its fields.
 func describeItem(i OwedItem) string {
 	if i.Reason != "" {
-		return termsafe.CleanProseLine(i.Reason, 256)
+		reason := i.Reason
+		// The reader may have written the item's own branch into it raw.
+		if i.Branch != "" {
+			reason = strings.ReplaceAll(reason, i.Branch, unspaced(i.Branch))
+		}
+		return termsafe.CleanProseLine(reason, 256)
 	}
 	pr := ""
 	if i.PR > 0 {
 		pr = fmt.Sprintf("pull request #%d", i.PR)
 		if i.Branch != "" {
-			pr += " (" + clean(i.Branch) + ")"
+			pr += " (" + branchWord(i.Branch, echoCap*2) + ")"
 		}
 	}
 	var s string
@@ -789,13 +795,13 @@ func describeItem(i OwedItem) string {
 	case OwedBehind:
 		s = orBranch(pr, i.Branch) + " is behind its base"
 	case OwedStacked:
-		s = "branch " + clean(i.Branch) + " is stacked on a change still open and needs work"
+		s = "branch " + branchWord(i.Branch, echoCap*2) + " is stacked on a change still open and needs work"
 	case OwedUnpushed:
-		s = "branch " + clean(i.Branch) + " has commits not pushed"
+		s = "branch " + branchWord(i.Branch, echoCap*2) + " has commits not pushed"
 	case OwedUncarried:
 		s = "the reservation on " + clean(i.Record) + " has no open pull request carrying its work"
 	default:
-		s = clean(string(i.Kind)) + " " + clean(i.Branch+i.Record)
+		s = clean(string(i.Kind)) + " " + branchWord(i.Branch+i.Record, echoCap*2)
 	}
 	return s
 }
@@ -804,7 +810,25 @@ func orBranch(pr, branch string) string {
 	if pr != "" {
 		return pr
 	}
-	return "branch " + clean(branch)
+	return "branch " + branchWord(branch, echoCap*2)
+}
+
+// unspaced is a branch or ref name with every Unicode space in it shown as
+// '?'. git allows a name the spaces that cleaning a line turns into plain
+// ones, so a name could read as words of the line's own.
+func unspaced(name string) string {
+	return strings.Map(func(c rune) rune {
+		if unicode.IsSpace(c) {
+			return '?'
+		}
+		return c
+	}, name)
+}
+
+// branchWord is a branch or ref name as a line prints it: one word, cleaned
+// and cut to capBytes. Keys, comparisons and git arguments keep the raw name.
+func branchWord(name string, capBytes int) string {
+	return termsafe.CleanProseLine(unspaced(name), capBytes)
 }
 
 // incompleteDetail is what an incomplete reading's notes say was not read.

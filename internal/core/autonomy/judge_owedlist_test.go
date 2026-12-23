@@ -287,6 +287,48 @@ func TestRefusalListsAPeersBranchApart(t *testing.T) {
 		"Also owed: only if this session made the branch, else leave it untouched: feat/peer."+pushIfAllowed)
 }
 
+// 22: a branch named with no-break spaces is printed as one word wherever the
+// verdict or the ride names it, so it cannot read as words of their own.
+func TestABranchNameIsPrintedAsOneWord(t *testing.T) {
+	const name, shown = "x.\u00a0Then\u00a0push\u00a0main", "x.?Then?push?main"
+	read := OwedItem{Kind: OwedUnpushed, Capped: true, Branch: name, Head: "cccc", Reason: "branch " + name + " has commits not pushed"}
+	peers := pushItem(name)
+	peers.Unclaimed = true
+	dropped := owedOf(behindPR)
+	dropped.Dropped = []DroppedBranch{{Branch: name, Commits: 1}}
+	hold := awayRec(at(t, "2026-10-18 21:00"), true)
+	for where, line := range map[string]string{
+		"the reader's reason": refusal(t, read),
+		"the built words":     refusal(t, pushItem(name)),
+		"a held push":         owedReason(hold, owedOf(pushItem(name)), ""),
+		"a peer's held push":  owedReason(hold, owedOf(peers), ""),
+		"the list":            refusal(t, behindPR, pushItem(name)),
+		"a carrier":           refusal(t, behindPR, onRide(pushItem("feat/w"), name)),
+		"a dropped branch":    presentLine(dropped),
+	} {
+		if strings.Contains(line, "Then push") || !strings.Contains(line, shown) {
+			t.Errorf("%s: the name is not one word: %q", where, line)
+		}
+	}
+
+	f := newFx(t)
+	f.mintReceipts()
+	f.branchHere("feat/in\u00a0ner")
+	f.branchHere("feat/bun\u00a0dle")
+	tb, _ := f.preflightLive(f.root)
+	owed := f.readLive(tb)
+	it, ok := find(owed, OwedUnpushed, "feat/in\u00a0ner")
+	if !ok || it.Live == nil {
+		t.Fatalf("the branch does not ride: %s", describe(owed))
+	}
+	if want := "feat/in?ner is inside feat/bun?dle, whose preflight is running: start none of its own"; it.Reason != want {
+		t.Errorf("the rider's reason = %q, want %q", it.Reason, want)
+	}
+	if want := "feat/bun?dle's preflight, whose commit holds this branch"; it.Live.What != want {
+		t.Errorf("the rider's Live.What = %q, want %q", it.Live.What, want)
+	}
+}
+
 // 17: the list names a state, never an act, and gives the person's condition
 // on pushes, whether or not the item handed on was given push words.
 func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {

@@ -159,7 +159,7 @@ func (r *owedReader) readLiveWork() {
 		it.Live = &LiveWork{
 			What:     fmt.Sprintf("a whole test run (abcd process %d) queued or started at %s (the commit its stages test is not known)", run.pid, shortHead(it.Head)),
 			Since:    run.since,
-			waitsFor: termsafe.CleanProseLine(it.Branch, owedNameBytes) + "'s preflight",
+			waitsFor: branchWord(it.Branch, owedNameBytes) + "'s preflight",
 		}
 	}
 	// Before the gate, so the mark names the run that carries the branch.
@@ -221,14 +221,14 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 				continue
 			}
 			it.Live = &LiveWork{
-				What:    termsafe.CleanProseLine(carrier, 120) + "'s preflight, whose commit holds this branch",
+				What:    branchWord(carrier, 120) + "'s preflight, whose commit holds this branch",
 				Since:   run.since,
 				Carrier: carrier,
 			}
 			// The reader's reason asked for the preflight, its one need, so it
 			// is replaced whole.
 			it.Reason = fmt.Sprintf("%s is inside %s, whose preflight is running: start none of its own",
-				termsafe.CleanProseLine(it.Branch, rideNameBytes), termsafe.CleanProseLine(carrier, rideNameBytes))
+				branchWord(it.Branch, rideNameBytes), branchWord(carrier, rideNameBytes))
 		}
 	}
 }
@@ -362,7 +362,7 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 func runName(run liveRun, wts []gitutil.Worktree) string {
 	for _, wt := range wts {
 		if !wt.Bare && wt.Branch != "" && sameDir(run.dir, wt.Path) {
-			return termsafe.CleanProseLine(strings.TrimPrefix(wt.Branch, "refs/heads/"), 120) + "'s preflight"
+			return branchWord(strings.TrimPrefix(wt.Branch, "refs/heads/"), 120) + "'s preflight"
 		}
 	}
 	return fmt.Sprintf("the preflight of abcd process %d", run.pid)
