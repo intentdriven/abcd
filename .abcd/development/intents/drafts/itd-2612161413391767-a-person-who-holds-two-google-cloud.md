@@ -50,6 +50,7 @@ We expect abcd to hold every opencode launch on this route because the sealed ru
 - A request is capped at an output of 8192 and a context of 128000 tokens with compaction off, so a session only grows: a brief over 64000 bytes is refused, and a lane whose prompt passes 96000 tokens goes back as too large for this route (dcn-2612230127429793).
 - A launch needs a bound above twice the worst cost of one request. With no per-run figure set and the default weekly limit, only a model whose worst request is under an eighth of a dollar launches (dcn-2612230127403467).
 - The route stops for a model whose rate entry is older than 90 days, with no override, until a release refreshes it, and an alias or preview name has no entry, so the preview models among the person's class equivalents cannot be routed here yet (dcn-2612230127447649).
+- A bill can pass a launch's bound by the request already in flight at a stop and by a step seen to overrun, each as large as the model's true window at its highest rate, not the worst request the bound was sized on (dcn-2612230127403467).
 - The caps hold per machine and per operating-system account: the same key used by abcd elsewhere, or by anything outside abcd, is not counted (dcn-2612230127436092, dcn-2612230127403467).
 - Moving every opencode route to 2.x (step 3) is a breaking change for a person on opencode 1.x, and from step 1 the shipped single-call steps on a Vertex block are held to the limit and the rate table; the intent declares impact breaking.
 
@@ -137,7 +138,7 @@ Proof runs in three tiers, a fake opencode, stub-provider lanes on the real pinn
 ## What's Out of Scope
 
 - Gemini building in the unattended drive, which waits for opencode's wall (open question 1, resolved); the drive's Gemini reviewer is in scope (step 1).
-- A shipped cap for any period but the weekly USD 1 of dcn-2612181503259527 (the per-run bound of a quarter of the week is derived from it, and the person's own figure replaces it); a hold on a request already sent, which needs a seam this route does not have (a named residual, dcn-2612230127403467).
+- A shipped cap for any period but the weekly USD 1 of dcn-2612181503259527 (the per-run bound of a quarter of the week is derived from it, and the person's own figure replaces it); a hook that holds the next request back until the spend is judged; the request in flight is a named residual instead (dcn-2612230127403467).
 - The interim one-shot Gemini reviewer on the oracle seam, built elsewhere (dcn-2612181440277656); its calls on a Vertex block are held to the same ledger (dcn-2612230127436092).
 - The service-account credential file, and a token minted from one: a later decision (dcn-2612161500042483).
 - opencode's shared background service: never joined, started or configured.
