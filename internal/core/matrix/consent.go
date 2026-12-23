@@ -198,6 +198,9 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (plan Pl
 	}
 	plan, err = buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
 		API: api, CheckRoute: routeCheck(roots), Cap: cap, Cores: cores})
+	if err == nil {
+		err = testCommandsStart(repoRoot, d)
+	}
 	if err == nil && at.experiment {
 		err = experimentSpends(d, plan)
 	}

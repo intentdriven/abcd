@@ -52,6 +52,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/procgroup"
@@ -276,7 +277,8 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 		}
 	}
 	beforeTestStart()
-	run, startErr := runTestCommand(runCtx, in.Command, tree, tmp, in.Deadline+hiddenBackstopMargin)
+	env := testEnv(os.Environ(), tmp, in.RepoRoot)
+	run, startErr := runTestCommand(runCtx, in.Command, tree, env, in.Deadline+hiddenBackstopMargin)
 	// Whether the run was cut, and by what, is read before the output is
 	// screened, so a screen that takes long never makes a run that ended in
 	// time read as killed.
@@ -774,7 +776,7 @@ type testRun struct {
 }
 
 // runTestCommand runs argv in dir as one process group of its own, under ctx,
-// with testEnv(tmp) for its environment and nothing on its standard input.
+// with env for its environment (testEnv) and nothing on its standard input.
 // Both streams go to one pipe abcd made, handed to the command as a file, so
 // the leader's end is read the moment it exits, whatever still holds the
 // pipe: a child left in the group holding its output never keeps the run to
@@ -787,8 +789,8 @@ type testRun struct {
 // itself ending on a signal means the group was ended before abcd saw the
 // command end. It returns an error only when the command could not be started or
 // held, or its program not found.
-func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backstop time.Duration) (testRun, error) {
-	// A bare name is found on abcd's PATH, as exec.Command finds it; a name
+func runTestCommand(ctx context.Context, argv []string, dir string, env []string, backstop time.Duration) (testRun, error) {
+	// A bare name is found on the PATH the command is given (env); a name
 	// holding a slash is read against the export, the command's working
 	// directory, as exec reads it against Dir. Either is checked here, so a
 	// program that is not there is the run's error, never the copy's failure.
@@ -796,7 +798,13 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 	if strings.Contains(prog, "/") && !filepath.IsAbs(prog) {
 		prog = filepath.Join(dir, prog)
 	}
-	prog, err := exec.LookPath(prog)
+	var search string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
+			search = v
+		}
+	}
+	prog, err := lookProgram(search, prog)
 	if err != nil {
 		return testRun{cut: ctx.Err() != nil}, err
 	}
@@ -824,7 +832,7 @@ func runTestCommand(ctx context.Context, argv []string, dir, tmp string, backsto
 	defer alive.Close()
 	cmd := exec.CommandContext(ctx, procgroup.SuperviseShell, sargs...)
 	cmd.Dir = dir
-	cmd.Env = testEnv(os.Environ(), tmp)
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = pw, pw
 	cmd.ExtraFiles = []*os.File{lr}
 	procgroup.Bound(cmd, hiddenGrace)
@@ -894,9 +902,28 @@ var testEnvNames = []string{
 // left out when they hold some in a shape that cannot be taken apart.
 var testProxyNames = []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy", "GOPROXY"}
 
+// lookProgram is the program a test command names: a path as it stands, and a
+// bare name as the first folder of search that holds it as a program.
+func lookProgram(search, name string) (string, error) {
+	if strings.Contains(name, "/") {
+		return exec.LookPath(name)
+	}
+	for _, d := range filepath.SplitList(search) {
+		if !filepath.IsAbs(d) {
+			continue
+		}
+		if p, err := exec.LookPath(filepath.Join(d, name)); err == nil {
+			return p, nil
+		}
+	}
+	return "", &exec.Error{Name: name, Err: exec.ErrNotFound}
+}
+
 // testEnv is what a test run's environment holds of env, with TMPDIR set to
-// tmp, the export's own, so what the tests leave there goes with the export.
-func testEnv(env []string, tmp string) []string {
+// tmp, the export's own, so what the tests leave there goes with the export,
+// and with PATH cut to what tests no project of the person's: nothing inside
+// checkout and no virtual environment (runner.SearchPathOutside).
+func testEnv(env []string, tmp, checkout string) []string {
 	var out []string
 	for _, kv := range env {
 		k, v, ok := strings.Cut(kv, "=")
@@ -908,6 +935,8 @@ func testEnv(env []string, tmp string) []string {
 			if clean, ok := proxyListClean(v); ok {
 				out = append(out, k+"="+clean)
 			}
+		case k == "PATH":
+			out = append(out, k+"="+runner.SearchPathOutside(v, checkout))
 		case slices.Contains(testEnvNames, k):
 			out = append(out, kv)
 		}

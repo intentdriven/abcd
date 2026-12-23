@@ -539,7 +539,7 @@ func TestTheTestEnvironmentAllowlistNamesNoCredential(t *testing.T) {
 			}
 		}
 	}
-	env := testEnv([]string{"PATH=/bin", "HTTPS_PROXY=http://a:b@[bad", "NOEQUALS", "GH_TOKEN=x"}, "/tmp/t")
+	env := testEnv([]string{"PATH=/bin", "HTTPS_PROXY=http://a:b@[bad", "NOEQUALS", "GH_TOKEN=x"}, "/tmp/t", "")
 	if !slices.Equal(env, []string{"PATH=/bin", "TMPDIR=/tmp/t"}) {
 		t.Errorf("testEnv = %q", env)
 	}

@@ -497,7 +497,10 @@ its task's copies before they start. When a copy is handed back or its launch
 ends, abcd reads its tree before the compliance check and records that tree's
 digest in the trial; the tests then run in an export of that tree with the
 tests added, never in the clone, as one owned process group with an
-environment that carries no credential, ended whole at its deadline or at a
+environment that carries no credential, its search path without any folder of
+the run's checkout or a virtual environment's `bin` (the builder's harness is
+given the same path, and a `test_command` whose program only such a folder holds
+is refused when the run is planned), ended whole at its deadline or at a
 stop abcd receives, and by its own leader once abcd is gone or the deadline
 is well past, so it never outlives abcd's stop (dcn-2611280309537858). The
 command's exit status gives passed or failed, a run abcd did not see end

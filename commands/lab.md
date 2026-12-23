@@ -282,7 +282,13 @@ written once. Where abcd runs a code copy's hidden tests, it reads the copy's
 tree before the compliance check (the trial's `tree_digest`), then runs the
 task's `test_command` in an export of that tree with the hidden tests added,
 never in the clone, as one process group with an allowlisted environment
-carrying no credential, killed whole at its deadline of 30 minutes, or when
+carrying no credential, its search path without the checkout's own folders or any
+virtual environment's `bin`, so a `test_command` whose program is found only
+there is refused when the run is planned, before any copy is paid for. The hidden
+tests' export leaves out only `.git` and carries only a relative link that leads
+down its own tree, so a copy holding any other link, as installed packages often
+do, is `unexamined` and not scored. The group
+is killed whole at its deadline of 30 minutes, or when
 abcd receives an interrupt, a termination or a hangup during the run. Should
 abcd be stopped in a way it cannot catch, the group ends itself: a shell that
 leads it kills it whole 30 seconds past the deadline, or as soon as abcd is

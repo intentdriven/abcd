@@ -379,7 +379,7 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 	launch.stdoutTap = tapped(launch.stdoutTap, spend)
 	started = true
 	req.Spend.started()
-	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), seal, req.Dir, req.timeout())
+	res, err := launch.run(ctx, Claude, bin, c.args(req, synced), searchPathSealed(seal, req), req.Dir, req.timeout())
 	spend.Close()
 	tap.Close()
 	if tap != nil && req.ActivityLost != nil {

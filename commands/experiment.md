@@ -97,8 +97,11 @@ The command refuses, with exit 2 and nothing started:
   `.abcd/config.json` committed at HEAD, and no earlier run that had hidden
   tests;
 - an `experiment.check` that is set and cannot run, whatever an earlier run had:
-  it is not a list of words, is empty, or names a program this machine or the
-  commit does not hold. The message gives the reason.
+  it is not a list of words, is empty, names a program this machine or the
+  commit does not hold, or names one found only in a virtual environment's `bin`
+  folder or inside the checkout, where it would test the project installed there
+  and not the try (name `uv run pytest`, or a committed script that builds its
+  own environment). The message gives the reason.
 
 Past those it asks the person, one screen at a time: what to build, which intents
 (by hand, drawn at random from the sizes ticked, or repeating an earlier experiment of
