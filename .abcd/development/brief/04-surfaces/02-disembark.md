@@ -66,11 +66,15 @@ pack to another folder, or ask for the replacement, after which the report names
 was removed. Later output is the set the manifest leaves out, less the
 provenance file ([§ 5](#5-output-shape)). A lifeboat whose files still match its
 manifest holds nothing else; one whose files do not is judged file by file
-against the new pack, so an edited copy and an outdated one are both named. The
+against the new pack, so an edited copy and an outdated one are both named. A
+lifeboat packed from another repository is judged the same way, since this source
+cannot make its files again. The
 folder is judged before anything is written and again once it has been moved
 aside for the swap, and only what was read there is deleted: a file that arrives
 later stays in the folder moved aside, which the report names. A macOS
-`.DS_Store` file never makes a pack ask.
+`.DS_Store` file never makes a pack ask. A pack stopped during the swap can leave
+the old folder beside an absent destination: the next pack is refused and says
+how to put it back, and a pack that goes ahead names any folder moved aside.
 
 **Synthesise over an already-packed lifeboat.** The press release, the
 principles and the review each run in one of two modes: deterministic from the

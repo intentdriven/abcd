@@ -53,3 +53,34 @@ func TestDisembarkPackAsksBeforeReplacing(t *testing.T) {
 		t.Errorf("the report does not name what it removed:\n%s", text)
 	}
 }
+
+// TestDisembarkPackNamesAFolderMovedAside: a pack stopped while replacing a
+// lifeboat leaves it under another name, and the next one says so under its own
+// refusal code rather than packing a new one beside it.
+func TestDisembarkPackNamesAFolderMovedAside(t *testing.T) {
+	repo := probeRepo(t)
+	t.Setenv("HOME", t.TempDir())
+	dest := filepath.Join(t.TempDir(), "lifeboat")
+	runCLI(t, "disembark", "pack", repo, dest)
+	if err := os.Rename(dest, dest+".abcd-prev-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	var stdout, stderr strings.Builder
+	code := Run([]string{"disembark", "pack", repo, dest, "--json"}, &stdout, &stderr)
+	var env errorEnvelope
+	if err := json.Unmarshal([]byte(stdout.String()), &env); err != nil || code != 2 {
+		t.Fatalf("want a refusal at exit 2, got %d (%v):\n%s%s", code, err, stdout.String(), stderr.String())
+	}
+	if env.Code != "disembark/moved-aside" {
+		t.Errorf("code = %q, want disembark/moved-aside", env.Code)
+	}
+	for _, want := range []string{"lifeboat.abcd-prev-1", "rename it to lifeboat", "--replace"} {
+		if !strings.Contains(env.Error, want) {
+			t.Errorf("the refusal does not say %q: %s", want, env.Error)
+		}
+	}
+	if _, serr := os.Stat(dest); !os.IsNotExist(serr) {
+		t.Errorf("the refused pack wrote the destination: %v", serr)
+	}
+}

@@ -133,11 +133,13 @@ Summarise the JSON result for the user:
   (`~/.abcd.noindex/voyage/<source-root-sha>/disembark/history.jsonl`); `voyage_note`
   explains a skip (e.g. a source with no root-commit SHA).
 - `omissions` — any records deliberately left out, declared rather than dropped.
-- `removed` — what a `--replace` pack removed that packing does not write, a
+- `removed` — what a `--replace` pack deleted that packing does not write, a
   folder ending in a slash. Name each to the user.
 - `kept_aside` — present only when something in the old lifeboat arrived,
   changed or could not be removed while it was being replaced: the old folder is
   still there, at that path, holding it. Tell the user.
+- `left_aside` — folders beside `<dest>` that an earlier pack moved aside and
+  left there (`<dest>.abcd-prev-…`). The pack does not touch them. Tell the user.
 
 ## Packing over an earlier lifeboat
 
@@ -150,8 +152,14 @@ pack over a lifeboat holding any of those, or any file or folder abcd did not
 write there, is refused before anything is written (exit 2). The refusal names
 each file or folder it would lose. Where the lifeboat's files no longer match its
 manifest, abcd cannot tell an edited copy from an old one, so it names every file
-the new pack would not write back unchanged. The `.DS_Store` file a macOS file
-manager leaves behind never makes it ask.
+the new pack would not write back unchanged. It does the same over a lifeboat
+packed from another repository (a different `source_root_sha`). The `.DS_Store`
+file a macOS file manager leaves behind never makes it ask.
+
+A pack stopped while it replaced a lifeboat can leave nothing at `<dest>` and the
+old folder beside it. The next pack is then refused (exit 2) and names the folder:
+renaming it to `<dest>` puts it back, and `--replace` packs anew and leaves it
+where it is.
 
 There are two ways on, and the choice is the user's: pack to another folder, or
 remove what was named with `--replace`:
@@ -161,7 +169,8 @@ remove what was named with `--replace`:
 ```
 
 **Never add `--replace` on your own.** Relay the list, and pass the flag only
-when the user says those files may go. It overrides this refusal alone.
+when the user says those files may go, or that a folder moved aside may stay
+where it is. It overrides these two refusals alone.
 
 ## What the pack refuses
 

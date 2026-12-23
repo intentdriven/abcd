@@ -1290,6 +1290,11 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 					return refused(2, refusal.DisembarkLaterWork, msg+
 						"; nothing was packed. To keep them, pack to another folder; to remove them, pass --replace")
 				}
+				var aside *lifeboat.MovedAsideError
+				if errors.As(err, &aside) {
+					return refused(2, refusal.DisembarkMovedAside, msg+
+						"; nothing was packed. To pack anew and leave it where it is, pass --replace")
+				}
 				return &exitError{Code: 2, Msg: msg}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {

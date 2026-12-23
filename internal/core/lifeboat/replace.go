@@ -14,12 +14,14 @@ package lifeboat
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -41,18 +43,71 @@ type LaterWorkError struct {
 	// Paths are what replacing the lifeboat would remove, relative to it; a
 	// folder ends in a slash and stands for everything in it.
 	Paths []string
-	// Unsealed says the lifeboat's files no longer match its manifest, so
-	// Paths holds every file the new pack would not write back unchanged.
-	Unsealed bool
+	// Unsealed says the lifeboat's files no longer match its manifest, and
+	// OtherSource that it was packed from another repository. Either way Paths
+	// holds every file the new pack would not write back unchanged.
+	Unsealed    bool
+	OtherSource bool
 }
 
 func (e *LaterWorkError) Error() string {
 	msg := "the lifeboat at the destination holds what packing does not write, and replacing it would remove: " +
 		strings.Join(sanitizeAll(e.Paths), ", ")
+	var why []string
+	if e.OtherSource {
+		why = append(why, "it was packed from another repository")
+	}
 	if e.Unsealed {
-		msg += " (its files no longer match its manifest, so each one this pack would not write back unchanged is named)"
+		why = append(why, "its files no longer match its manifest")
+	}
+	if len(why) > 0 {
+		msg += " (" + strings.Join(why, " and ") + ", so each file this pack would not write back unchanged is named)"
 	}
 	return msg
+}
+
+// asideMark is what swapIntoPlace puts after the destination's name on the
+// folder it moves out of the way, and so what a later pack looks for.
+const asideMark = ".abcd-prev-"
+
+// MovedAsideError refuses a pack where nothing stands at the destination while a
+// folder an earlier pack moved aside stands beside it: a pack stopped while it
+// replaced a lifeboat leaves exactly that. Nothing has been changed when it is
+// returned.
+type MovedAsideError struct {
+	Paths []string // the folders moved aside, the home directory redacted
+	Name  string   // the destination's own name
+}
+
+func (e *MovedAsideError) Error() string {
+	what, put := "a folder an earlier pack moved aside stands", "to put it back"
+	if len(e.Paths) > 1 {
+		what, put = "folders earlier packs moved aside stand", "to put one back"
+	}
+	return fmt.Sprintf("nothing stands at the destination, and %s beside it: %s; %s, rename it to %s",
+		what, strings.Join(sanitizeAll(e.Paths), ", "), put, sanitize(e.Name))
+}
+
+// movedAside lists what an earlier pack of dest moved aside and left there, as
+// paths in name order.
+func movedAside(dest string) ([]string, error) {
+	parent := filepath.Dir(dest)
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		if notPresent(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	prefix := filepath.Base(dest) + asideMark
+	var found []string
+	for _, e := range entries {
+		n := e.Name()
+		if strings.HasPrefix(n, prefix) || caseFoldingFS() && len(n) >= len(prefix) && strings.EqualFold(n[:len(prefix)], prefix) {
+			found = append(found, filepath.Join(parent, n))
+		}
+	}
+	return found, nil
 }
 
 // standing is what stands in a folder a pack is about to replace.
@@ -61,6 +116,10 @@ type standing struct {
 	dirs     []string       // every directory, each before what it holds
 	lost     []string       // what replacing it would lose, named and sorted
 	unsealed bool
+	// otherSource says the lifeboat was packed from another repository.
+	otherSource bool
+	lostFiles   map[string]bool // the files behind lost
+	empty       []string        // directories holding nothing but Finder metadata
 }
 
 // standingFile is one non-directory entry as it was read.
@@ -95,7 +154,7 @@ func judgeReplaced(dir string, planned []PlannedFile, replace bool) (standing, e
 		return standing{}, fmt.Errorf("cannot tell what the lifeboat at the destination holds, so it is not replaced: %w", err)
 	}
 	if len(s.lost) > 0 && !replace {
-		return standing{}, &LaterWorkError{Paths: s.lost, Unsealed: s.unsealed}
+		return standing{}, &LaterWorkError{Paths: s.lost, Unsealed: s.unsealed, OtherSource: s.otherSource}
 	}
 	return s, nil
 }
@@ -112,7 +171,6 @@ func readStanding(dir string, planned []PlannedFile) (standing, error) {
 
 	var (
 		s     standing
-		empty []string // directories holding nothing but Finder metadata
 		count int
 	)
 	var walk func(r *os.Root, prefix string, depth int) error
@@ -123,7 +181,7 @@ func readStanding(dir string, planned []PlannedFile) (standing, error) {
 		}
 		count += len(entries)
 		if prefix != "" && !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() != finderMetadata }) {
-			empty = append(empty, prefix)
+			s.empty = append(s.empty, prefix)
 		}
 		for _, e := range entries {
 			rel := path.Join(prefix, e.Name())
@@ -178,8 +236,15 @@ func readStanding(dir string, planned []PlannedFile) (standing, error) {
 	if err != nil {
 		return standing{}, err
 	}
-	if !sealed || ManifestSHA256(packed) != prov.ManifestSHA256 {
-		s.unsealed = true
+	source, err := plannedSource(planned)
+	if err != nil {
+		return standing{}, err
+	}
+	s.unsealed = !sealed || ManifestSHA256(packed) != prov.ManifestSHA256
+	s.otherSource = prov.SourceRootSHA != source
+	// What this source wrote and left unchanged is written again. Anything else
+	// is kept only when the new pack holds the very same bytes.
+	if s.unsealed || s.otherSource {
 		again := make(map[string][]byte, len(planned))
 		for _, f := range planned {
 			again[f.Path] = f.Content
@@ -190,8 +255,23 @@ func readStanding(dir string, planned []PlannedFile) (standing, error) {
 			}
 		}
 	}
-	s.lost = nameLost(s, empty, lost, planned)
+	s.lostFiles = lost
+	s.lost = nameLost(s, s.empty, lost, planned, nil)
 	return s, nil
+}
+
+// plannedSource is the root commit the planned provenance names.
+func plannedSource(planned []PlannedFile) (string, error) {
+	for _, f := range planned {
+		if f.Path == ProvenanceName {
+			var p Provenance
+			if err := json.Unmarshal(f.Content, &p); err != nil {
+				return "", fmt.Errorf("the planned %s is not valid JSON: %w", ProvenanceName, err)
+			}
+			return p.SourceRootSHA, nil
+		}
+	}
+	return "", nil
 }
 
 // readStandingDir lists one directory, refusing one it cannot read to the end
@@ -215,7 +295,8 @@ func readStandingDir(r *os.Root, bound int) ([]fs.DirEntry, error) {
 
 // nameLost names what would be lost: each lost file and each folder the pack
 // would not make, a folder standing for its contents when nothing in it stays.
-func nameLost(s standing, empty []string, lost map[string]bool, planned []PlannedFile) []string {
+// still are folders that stand whatever their files say.
+func nameLost(s standing, empty []string, lost map[string]bool, planned []PlannedFile, still []string) []string {
 	stays := map[string]bool{} // folders that hold something kept or packed again
 	keep := func(rel string) {
 		for d := path.Dir(rel); d != "."; d = path.Dir(d) {
@@ -224,6 +305,10 @@ func nameLost(s standing, empty []string, lost map[string]bool, planned []Planne
 	}
 	for _, f := range planned {
 		keep(f.Path)
+	}
+	for _, d := range still {
+		stays[d] = true
+		keep(d)
 	}
 	for _, f := range s.files {
 		if !lost[f.rel] && path.Base(f.rel) != finderMetadata {
@@ -258,14 +343,39 @@ func nameLost(s standing, empty []string, lost map[string]bool, planned []Planne
 	return slices.Compact(names)
 }
 
+// removedNames names, out of what s judged lost, what deleted says was really
+// removed. A file or folder that stayed is not named, and neither is a folder
+// around it.
+func (s standing) removedNames(deleted map[string]bool, planned []PlannedFile) []string {
+	gone := map[string]bool{}
+	for f := range s.lostFiles {
+		if deleted[f] {
+			gone[f] = true
+		}
+	}
+	var empty, still []string
+	for _, d := range s.empty {
+		if deleted[d] {
+			empty = append(empty, d)
+		}
+	}
+	for _, d := range s.dirs {
+		if !deleted[d] {
+			still = append(still, d)
+		}
+	}
+	return nameLost(s, empty, gone, planned, still)
+}
+
 // removeStanding deletes from the folder at dir exactly what s read there, and
-// then the folder. It reports false when the folder is still there, which is
-// what happens when something arrived or changed after the read: that is left
-// where it is rather than removed unseen.
-func removeStanding(dir string, s standing) bool {
+// then the folder. It returns what it deleted, and false when the folder is
+// still there, which is what happens when something arrived or changed after the
+// read: that is left where it is rather than removed unseen.
+func removeStanding(dir string, s standing) (map[string]bool, bool) {
+	deleted := map[string]bool{}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return false
+		return deleted, false
 	}
 	defer root.Close()
 	for _, f := range s.files {
@@ -273,13 +383,17 @@ func removeStanding(dir string, s standing) bool {
 		if err != nil || !os.SameFile(f.info, now) || f.info.Size() != now.Size() || !f.info.ModTime().Equal(now.ModTime()) {
 			continue
 		}
-		_ = root.Remove(f.rel)
+		if root.Remove(f.rel) == nil {
+			deleted[f.rel] = true
+		}
 	}
 	// Deepest first. A folder that still holds something refuses its removal.
 	for _, d := range slices.Backward(s.dirs) {
 		_ = root.Remove(path.Join(d, finderMetadata))
-		_ = root.Remove(d)
+		if root.Remove(d) == nil {
+			deleted[d] = true
+		}
 	}
 	_ = root.Remove(finderMetadata)
-	return os.Remove(dir) == nil
+	return deleted, os.Remove(dir) == nil
 }

@@ -45,6 +45,9 @@ type PackResult struct {
 	// KeptAside is where the old lifeboat still is when something in it arrived,
 	// changed or could not be removed while it was replaced; empty otherwise.
 	KeptAside string `json:"kept_aside,omitempty"`
+	// LeftAside names the folders beside the destination that earlier packs moved
+	// aside and left there.
+	LeftAside []string `json:"left_aside,omitempty"`
 }
 
 // Render is the human-readable pack summary.
@@ -75,6 +78,12 @@ func (r PackResult) Render() string {
 			fmt.Fprintf(&b, "    - %s\n", sanitize(p))
 		}
 	}
+	if len(r.LeftAside) > 0 {
+		b.WriteString("  beside it, moved aside by an earlier pack and not touched:\n")
+		for _, p := range r.LeftAside {
+			fmt.Fprintf(&b, "    - %s\n", sanitize(p))
+		}
+	}
 	if r.KeptAside != "" {
 		fmt.Fprintf(&b, "  the old folder is kept: something in it arrived, changed or could not be removed\n    %s\n", sanitize(r.KeptAside))
 	}
@@ -90,7 +99,9 @@ func (r PackResult) Render() string {
 //
 // Over an earlier lifeboat that holds what packing does not write, Pack changes
 // nothing and returns a LaterWorkError naming it; PackReplacing is the call that
-// removes it.
+// removes it. Where nothing stands at dest and a folder an earlier pack moved
+// aside stands beside it, Pack returns a MovedAsideError; PackReplacing packs
+// anew and names the folder, which neither call touches.
 func Pack(repoRoot, dest string, scan SecretScan, opts ...ProbeOption) (PackResult, error) {
 	return pack(repoRoot, dest, scan, false, opts...)
 }
@@ -117,6 +128,24 @@ func pack(repoRoot, dest string, scan SecretScan, replace bool, opts ...ProbeOpt
 	}
 	if err := destinationGate(destAbs, repoAbs); err != nil {
 		return PackResult{}, err
+	}
+
+	// A pack stopped while replacing a lifeboat leaves it under another name.
+	aside, err := movedAside(destAbs)
+	if err != nil {
+		return PackResult{}, fmt.Errorf("pack: cannot look for a folder an earlier pack moved aside: %w", err)
+	}
+	for i := range aside {
+		aside[i] = fsutil.RedactHome(aside[i])
+	}
+	if len(aside) > 0 && !replace {
+		exists, err := fsutil.Exists(destAbs)
+		if err != nil {
+			return PackResult{}, fmt.Errorf("pack: cannot inspect destination: %w", err)
+		}
+		if !exists {
+			return PackResult{}, fmt.Errorf("pack: %w", &MovedAsideError{Paths: aside, Name: filepath.Base(destAbs)})
+		}
 	}
 
 	lb, err := Plan(repoAbs, opts...)
@@ -161,6 +190,7 @@ func pack(repoRoot, dest string, scan SecretScan, replace bool, opts ...ProbeOpt
 		Omissions:      lb.Omissions,
 		Removed:        swapped.removed,
 		KeptAside:      fsutil.RedactHome(swapped.keptAside),
+		LeftAside:      aside,
 	}
 	// The voyage ledger is operator-local logging: a failure to append does not
 	// unmake the packed lifeboat (its _provenance.json is authoritative), so it
@@ -401,7 +431,7 @@ func swapIntoPlace(staging, dest string, planned []PlannedFile, replace bool) (s
 		return swapResult{}, os.Rename(staging, dest)
 	}
 	// The backup name borrows staging's unique suffix so it cannot collide.
-	backup := dest + ".abcd-prev-" + filepath.Base(staging)
+	backup := dest + asideMark + filepath.Base(staging)
 	if err := os.Rename(dest, backup); err != nil {
 		return swapResult{}, err
 	}
@@ -423,8 +453,9 @@ func swapIntoPlace(staging, dest string, planned []PlannedFile, replace bool) (s
 	if err := os.Rename(staging, dest); err != nil {
 		return restore(err)
 	}
-	res := swapResult{removed: held.lost}
-	if !removeStanding(backup, held) {
+	deleted, gone := removeStanding(backup, held)
+	res := swapResult{removed: held.removedNames(deleted, planned)}
+	if !gone {
 		res.keptAside = backup
 	}
 	return res, nil
