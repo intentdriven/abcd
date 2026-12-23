@@ -1268,7 +1268,9 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"worktree is not touched, and a validator of the round that is still out unmarked is left\n" +
 			"alone. It is refused, changing nothing, while the run has an outage (open or given up),\n" +
 			"for a blank --yielded, for a lane with neither an implementer out nor an await a rate\n" +
-			"limit kept, or for a worktree that is not the one the loop derives.\n" +
+			"limit kept, or for a worktree that is not the one the loop derives. It is refused too,\n" +
+			"with nothing reset, when not all of the uncommitted work can be saved, or when the\n" +
+			"worktree or the partial receipt is no longer what was saved.\n" +
 			"land follows a passing round, one step per call: it checks the lane's worktree is clean\n" +
 			"at the judged head, an uncommitted edit to the lane's own spec record aside, which its commit carries;\n" +
 			"on an intent lane it marks the lane's step landed on the open spec with a `- landed:`\n" +
