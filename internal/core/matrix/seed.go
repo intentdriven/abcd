@@ -215,6 +215,11 @@ func seedCopy(in seedInputs) (seedRecord, error) {
 		if seeded != nil {
 			return *seeded, nil
 		}
+		// Every other cut of a partly shown change is partly shown too.
+		if why == partlyShown {
+			s.Reason = why
+			return s, nil
+		}
 		last = why
 	}
 	s.Reason = clipTo(termsafe.SanitizeLine("no cut-back the copy was tried with made its hidden tests fail ("+last+"), so it seeds no defect"), maxReasonBytes)
