@@ -79,7 +79,7 @@ _Criteria written by the technical facilitator on auto, on the product thinker's
 
 - **Given** a change to a shipped role file with the table of digests not regenerated, **when** abcd's own checks run, **then** they fail naming the file and the command that regenerates the table.
 - **Given** an installed plugin of the binary's own version whose reviewer file was altered, **when** abcd itself reads that file to send it to a reviewer, **then** nothing is sent, and the refusal names the file and how to restore it.
-- **Given** the same altered file, **when** a session has dispatched that reviewer and records its return, **then** the review reads as altered, and the output names the file and how to restore it, unless an unaltered run of the same reviewer gave the same verdict on that commit.
+- **Given** the same altered file, **when** a session has dispatched that reviewer and records its return, **then** the review reads as altered, and the output names the file and how to restore it, unless the run of an unaltered reviewer fits the return as well.
 - **Given** a plugin of another version than the binary, or a source checkout, **when** a shipped reviewer runs, **then** its review reads "instructions not compared", with the reason.
 - **Given** a reviewer whose step abcd sent to a provider itself, **when** its review is recorded, **then** it reads as started by abcd, with whether the role file abcd sent matched.
 - **Given** a reviewer started through a runner, which is handed no role file, **when** its review is recorded, **then** it reads "started by abcd, no role file handed over", and never that its instructions matched.
