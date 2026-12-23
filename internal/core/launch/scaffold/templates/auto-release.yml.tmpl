@@ -22,8 +22,8 @@ name: auto-release
 # Only the NEWEST dated version is ever tagged: older CHANGELOG versions are left
 # alone, because tagging them at the current HEAD would mis-point an immutable
 # tag at the wrong code.
-<%- if not .Abcd %> A version CHANGELOG.md already dated when this file arrived
-# on <% .DefaultBranch %> is never released, one squashed or merged in with this
+<%- if not .Abcd %> A version found dated in CHANGELOG.md when this file arrived
+# on <% .DefaultBranch %> is not released, one squashed or merged in with this
 # file included: add the next dated version heading to release.
 #
 # Idempotent:
@@ -140,13 +140,19 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 <%- if not .Abcd %>
-          # A version CHANGELOG.md already dated when this file arrived is never
+          # A version found dated in CHANGELOG.md when this file arrived is not
           # released: that would publish an old version number on today's code.
           # It arrived in the last commit that added it on this branch's
           # first-parent line (the merge, for a pull request), and the changelog
           # is read as that commit holds it. That is read from history, never from
           # this push, so a refused release of a later version is still retried.
           # What cannot be read releases nothing.
+          # A rebase merge lands each commit on its own, so there only a heading
+          # in or before this file's commit is held. Three limits: the date must
+          # stand on the heading's own line; this file is to reach the branch by
+          # a pull request, since a local commit joined by `git pull` can hide a
+          # version dated before it; a changelog renamed into place afterwards
+          # counts as new.
           workflow=.github/workflows/auto-release.yml
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "The newest dated version in CHANGELOG.md cannot be read."
           shallow="$(git rev-parse --is-shallow-repository)"

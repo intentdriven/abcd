@@ -296,12 +296,15 @@ refuses nothing unless the repository configures the suite strict. There is no
 version flag at all: the version is derived, never authored
 ([adr-31](../../decisions/adrs/0031-derived-versioning-from-intents.md)).
 
-**A scaffolded `auto-release.yml` releases no version that was already dated
-when it arrived.** It reads `CHANGELOG.md` as the commit that last added it on
-the default branch's first-parent line holds it: a version dated there is never
+**A scaffolded `auto-release.yml` holds back the versions already dated when it
+arrived.** It reads `CHANGELOG.md` as the commit that last added it on the default
+branch's first-parent line holds it: a version it finds dated there is not
 released, one squashed or merged in with the workflow included, and a history
-that cannot answer releases nothing. The report names that version when it writes
-the workflow for the first time.
+that cannot answer releases nothing. Its limits: the date must stand on the
+heading's own line; the workflow is to reach the default branch by a pull
+request, since a local commit joined by `git pull` can hide a version dated before
+it; and a changelog renamed into place afterwards counts as new. The report names
+the newest dated version when it writes the workflow for the first time.
 
 **The scaffold writes the release machinery into a managed repo that lacks
 it**, shaped by the declared artefact kind and refused without one. A plugin
@@ -311,7 +314,7 @@ reviews-charter check. Any other kind receives the gate as a workflow of its own
 called — never triggered by a tag push, so it cannot race a tag-driven workflow
 the repository already runs — plus the runbook and the charter check, a
 `CHANGELOG.md` holding only the empty `[Unreleased]` anchor when it has none (an
-existing changelog is never opened), and `auto-release.yml` calling the gate
+existing changelog is never changed), and `auto-release.yml` calling the gate
 unless a release workflow of its own is in charge. That workflow is left
 byte-for-byte; the report names it as left alone and prints the job to add to it
 so it calls the gate before its build step, with `publish: false` so the gate
