@@ -9,7 +9,7 @@ found_during: "security review of the lines that name a handed-back lane's pull 
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/drain_notes.go"
-remedy: "Keep the run's id in the note for these kinds too, and have the fold (foldHandBackNote) end the route's wrote with what that run's lane left open, as routeLaneHandBack does, and add it to the handed_back: line but not to the question a decision_needed: marker holds. Check first that the installed release still reads a note that names a run for these kinds. Test both kinds through a drive's note and the drain that takes it in."
+remedy: "Keep the words on what the lane left open beside the note, in a file no release reads, as drain-wordings.json does for the drain's state. Do not put the run's id in the note: v0.19.1 refuses a note of these kinds that names a run, so the hand-back would never reach the issue through it. Have the fold (foldHandBackNote) end the route's wrote with those words, as routeLaneHandBack does, and add them to the handed_back: line but not to the question a decision_needed: marker holds. Test both kinds through a drive's note and the drain that takes it in."
 refines: [iss-2612100701545475]
 ---
 
