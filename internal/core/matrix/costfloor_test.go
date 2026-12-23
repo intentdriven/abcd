@@ -143,6 +143,24 @@ func TestAReportShowsACostThatIsNotWholeAsALowerBound(t *testing.T) {
 			t.Fatalf("or-cheap has %d launched with no trial and its cost %s is marked %v, said %v; want it marked",
 				cheap.Launched, asJSONText(t, cheap.Costs), flag, said)
 		}
+		// Its launch was stopped, so it passes nothing and the cost per pass
+		// stands, a lower bound like the total.
+		if len(cheap.Costs) != 1 || cheap.Costs[0].PerPass == nil {
+			t.Fatalf("or-cheap's cost %s gives no cost per pass, though its stopped copy cannot pass", asJSONText(t, cheap.Costs))
+		}
+	})
+	t.Run("a copy awaiting its score", func(t *testing.T) {
+		r, _, m, rec := reportLab(t)
+		handOffIn(t, r, m, rec, TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 6}, KindCode, HandOffLaunched,
+			"awaits its hidden tests' result")
+		rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cheap := codeCell(t, rep, "or-cheap")
+		if flag, said := marked(t, cheap, rep); !flag || !said {
+			t.Fatalf("or-cheap's cost %s is marked a lower bound %v and said %v; want it marked", asJSONText(t, cheap.Costs), flag, said)
+		}
 		// The copy may still pass, which would lower the cost per pass.
 		if len(cheap.Costs) != 1 || cheap.Costs[0].PerPass != nil {
 			t.Fatalf("or-cheap's cost %s gives a cost per pass while a copy may still pass", asJSONText(t, cheap.Costs))

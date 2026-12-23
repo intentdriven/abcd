@@ -99,7 +99,9 @@ func TestALevelIsAllThatChangesInWhatARunnerStartsWith(t *testing.T) {
 			want := []string{"--print", "--bare", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
 				"--setting-sources=user", "--permission-mode", "dontAsk", "--allowedTools=Read,Grep", "--add-dir=" + f.lane, "--model=claude-opus-5-5"}
 			if tc.runner == OpenCode {
-				want = []string{"run", "--format=json", "--pure", "--dir=" + f.repo, "--file=" + req.Brief, "--model=openrouter/vendor/model"}
+				// A cell's run names the agent it works as.
+				want = []string{"run", "--format=json", "--pure", "--dir=" + f.repo, "--file=" + req.Brief, "--agent=build",
+					"--model=openrouter/vendor/model"}
 			}
 			switch {
 			case tc.level != "" && tc.runner == Claude:

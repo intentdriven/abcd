@@ -52,7 +52,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	stageEnvExtra = []string{fakeModeEnv, fakeLogEnv}
+	// A cell's stand-in carries these too: the rules and the default agent a
+	// test says the person has.
+	stageEnvExtra = []string{fakeModeEnv, fakeLogEnv, fakeAgentRulesEnv, fakeDefaultAgentEnv}
 	stageGitRead = func(Profile) ([]byte, error) {
 		return []byte("[user]\n\tname = \"Pat Example\"\n\temail = \"pat@example.invalid\"\n"), nil
 	}
