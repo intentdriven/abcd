@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/experiment"
+	"github.com/intentdriven/abcd/internal/core/matrix"
 )
 
 // The declared check is run once on the frozen commit after the yes and before
@@ -102,5 +103,26 @@ func TestTryLimitRows(t *testing.T) {
 	}
 	if rows := tryLimitRows(nil); rows != nil {
 		t.Errorf("no limit is shown as %+v", rows)
+	}
+}
+
+// The screen before the question says of a check that never ran that it could
+// not, and of one whose output is withheld that it is.
+func TestTheFailedCheckScreenSaysWhatWasNotSeen(t *testing.T) {
+	commit := strings.Repeat("a", 40)
+	unrun := strings.Join(firstCheckFailedLines(&matrix.FirstCheck{Commit: commit, Unexported: true,
+		Reason: "a copy of the frozen commit cannot be exported: the copy's link abs is absolute"}, "make test"), "\n")
+	for _, want := range []string{"could not run", "link abs", "will not be scored"} {
+		if !strings.Contains(unrun, want) {
+			t.Errorf("the screen of a check that could not run does not say %q:\n%s", want, unrun)
+		}
+	}
+	if strings.Contains(unrun, "failed") || strings.Contains(unrun, "It ran in") {
+		t.Errorf("the screen of a check that could not run says it ran:\n%s", unrun)
+	}
+	withheld := strings.Join(firstCheckFailedLines(&matrix.FirstCheck{Commit: commit, Withheld: true,
+		Reason: "its declared check failed: the test command exited 1"}, "make test"), "\n")
+	if !strings.Contains(withheld, "withheld") {
+		t.Errorf("the screen does not say the output is withheld:\n%s", withheld)
 	}
 }

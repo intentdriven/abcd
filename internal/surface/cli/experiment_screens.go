@@ -1041,22 +1041,7 @@ func (x *experimentScreens) checkFirst(p *experiment.Prepared) error {
 	case first == nil || first.Passed:
 		return nil
 	}
-	lines := []string{fmt.Sprintf("  The check failed on the frozen commit %.12s: %s", first.Commit, c.CommandLine()),
-		"  " + inertReason(first.Reason)}
-	printed := strings.Split(strings.TrimRight(first.Output, "\n"), "\n")
-	if n := len(printed) - firstCheckShown; n > 0 {
-		printed = printed[n:]
-	}
-	for _, ln := range printed {
-		if ln != "" {
-			lines = append(lines, "    "+termsafe.SanitizeLine(ln))
-		}
-	}
-	lines = append(lines,
-		"  It ran in a fresh copy of the commit: no installed packages, no .git,",
-		"  and only a short list of variables. Every try's copy is made the same",
-		"  way, so a try may fail for the same reason.")
-	if err := ask.WriteLines(out, lines...); err != nil {
+	if err := ask.WriteLines(out, firstCheckFailedLines(first, c.CommandLine())...); err != nil {
 		return experimentNotStarted(err)
 	}
 	yes, err := goOnAnyway(x.in, out)
@@ -1070,6 +1055,35 @@ func (x *experimentScreens) checkFirst(p *experiment.Prepared) error {
 	}
 	first.Accept()
 	return nil
+}
+
+// firstCheckFailedLines says how the check's run on the frozen commit did not
+// pass, before the question whether to pay all the same. command is the check
+// as the plan shows it.
+func firstCheckFailedLines(first *matrix.FirstCheck, command string) []string {
+	if first.Unexported {
+		return []string{fmt.Sprintf("  The check could not run on the frozen commit %.12s: %s", first.Commit, command),
+			"  " + inertReason(first.Reason),
+			"  A try whose copy still holds that will not be scored."}
+	}
+	lines := []string{fmt.Sprintf("  The check failed on the frozen commit %.12s: %s", first.Commit, command),
+		"  " + inertReason(first.Reason)}
+	printed := strings.Split(strings.TrimRight(first.Output, "\n"), "\n")
+	if n := len(printed) - firstCheckShown; n > 0 {
+		printed = printed[n:]
+	}
+	for _, ln := range printed {
+		if ln != "" {
+			lines = append(lines, "    "+termsafe.SanitizeLine(ln))
+		}
+	}
+	if first.Withheld {
+		lines = append(lines, "  All it printed is withheld from this screen.")
+	}
+	return append(lines,
+		"  It ran in a fresh copy of the commit: no installed packages, no .git,",
+		"  and only a short list of variables. Every try's copy is made the same",
+		"  way, so a try may fail for the same reason.")
 }
 
 // goOnAnyway asks, after a failed first run of the check, whether to pay for
