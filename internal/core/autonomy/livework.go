@@ -3,6 +3,7 @@ package autonomy
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,41 +23,69 @@ import (
 // preflight's whole test run, a full preflight waiting at the load gate or
 // running past it (a records-only preflight waits at no whole-run gate and writes no
 // marker), whose waiter records itself under abcd's home
-// (implement.WholeRunMarker). A marker counts only when its command is the
-// preflight's stages, the commit it recorded when it was written is the
-// item's head (the run was queued or started at that commit; the commit its
-// stages test is not known, and a commit made while it is queued leaves it
-// uncounted), its checkout is the worktree the item's branch is checked out
-// in, and its process is in the table as this account's, named abcd and
-// started when the marker says (within the start tolerance widened by each
-// reading's slack, as sessionname.Table judges a host), while no receipt
-// names that head: with a receipt the next step is the push, not a wait. A
-// run started before a commit therefore does not count for that commit. A
-// checkout whose abcd predates the marker's present shape writes none that
-// counts, and its items keep the two-wake rule.
+// (implement.WholeRunMarker). A marker stands for an item's own branch only
+// when its command is the preflight's stages, the commit it recorded when it
+// was written is the item's head (the run was queued or started at that
+// commit; the commit its stages test is not known, and a commit made while it
+// is queued leaves it uncounted), its checkout is the worktree the item's
+// branch is checked out in, and its process is in the table as this
+// account's, named abcd and started when the marker says (within the start
+// tolerance widened by each reading's slack, as sessionname.Table judges a
+// host), while no receipt names that head: with a receipt the next step is
+// the push, not a wait. A run started before a commit therefore does not
+// count for that commit. A checkout whose abcd predates the marker's present
+// shape writes none that counts, and its items keep the two-wake rule.
 //
 // A process of this account can write a marker and run under abcd's name, so
 // the proof holds against other accounts and stale state, not against this
 // account's own agent. That a counted marker is a real preflight is a must
 // nothing enforces.
 //
-// One more thing counts, and only on top of that proof: an owed branch whose
-// next step is its preflight (no receipt names its head) while the counted
-// whole runs fill the allowance the load gate admits at once (the person's
-// load.preflights, one by default). The session cannot start that preflight
-// until a running one ends, so the branch is waiting on the gate.
+// Two more things count, and only on top of that proof.
 //
-// The counted runs come from any checkout of any repository of this account:
-// markers live under abcd's home, with no repository filter. So one such run,
-// with the default allowance of one, marks every preflight-owed branch in this
-// repository waiting. The mark names the first running branch (or, for a run
-// outside this repository's worktrees, its process id) and counts the rest.
-// That is within the proof's admitted limit above, and the mark is capped by
-// LiveWorkBound. Nothing else is waiting on the gate: not a push, a land, a
-// merge or a review, and not a branch whose own run is the one running (at
-// another head); a repository that mints no receipts is never marked. An
-// allowance that cannot be read counts nothing and is a note, and the
-// two-wake rule applies.
+// The first is a ride (markRiding). A branch merged into a bundle gets no
+// preflight of its own: the bundle's run covers it, and only that run can
+// move it. An item rides a counted run when all of these hold:
+//
+//   - its next step is its preflight: it is an unpushed branch, or a stacked
+//     one whose only need is the preflight (OwedItem.PreflightOnly), receipts
+//     are minted here and none names its head;
+//   - it has no open pull request, in a listing that was read and not cut at
+//     its limit;
+//   - the run is in a worktree of this repository that has another branch
+//     checked out, the carrier, and that worktree's HEAD is still the commit
+//     the run's marker recorded;
+//   - its head is that commit or an ancestor of it;
+//   - the carrier is not the default branch, the checklist has not dropped
+//     it, and its open pull request, if it has one, goes into the default
+//     branch.
+//
+// A riding item's reason opens by saying so, and to start none of its own.
+// It stays owed, and a run that ends with no receipt for it asks for it
+// again. Two limits, each bounded by the run's end: ancestry still calls a
+// branch contained when the carrier merged it and then reverted the merge,
+// and a carrier that another session's checklist dropped is not seen here.
+// Only a running preflight carries a branch. A receipt on the containing
+// branch does not: it never expires, so it would excuse work inside a branch
+// nobody lands any more.
+//
+// The second is a full gate: an owed branch whose next step is its preflight
+// (no receipt names its head) while the counted whole runs fill the allowance
+// the load gate admits at once (the person's load.preflights, one by
+// default). The session cannot start that preflight until a running one ends,
+// so the branch is waiting on the gate.
+//
+// For the gate, the counted runs come from any checkout of any repository of
+// this account: markers live under abcd's home, with no repository filter. So
+// one such run, with the default allowance of one, marks every preflight-owed
+// branch in this repository waiting. The mark names the first running branch
+// (or, for a run outside this repository's worktrees, its process id) and
+// counts the rest. That is within the proof's admitted limit above, and the
+// mark is capped by LiveWorkBound. Nothing else is waiting on the gate: not a
+// push, a land, a merge or a review, and not a branch whose own run is the
+// one running (at another head); a repository that mints no receipts is never
+// marked. An allowance that cannot be read counts nothing and is a note, and
+// the two-wake rule applies.
 //
 // Not counted, and must not be until something proves it: a build run's lane
 // agent (the loop's judgement of its agents is its own, and answers unknown
@@ -127,7 +156,108 @@ func (r *owedReader) readLiveWork() {
 			Since: run.since,
 		}
 	}
+	// Before the gate, so the mark names the run that carries the branch.
+	r.markRiding(cands, runs, wts)
 	r.waitOnFullGate(cands, runs, wts)
+}
+
+// rideNameBytes caps each branch name in the note a riding item's reason
+// opens with. The two names and the words with them then come to at most 220
+// bytes, under the 256 the reason is cut at (describeItem), so "start none of
+// its own" is always read.
+const rideNameBytes = 80
+
+// markRiding marks each candidate that rides a counted run: its branch's head
+// is inside the commit that run's preflight was queued or started at, in
+// another branch's worktree. The head comment of this file has every
+// condition. A read that fails or is cut short marks nothing.
+func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Worktree) {
+	// Where no receipts are minted no preflight is owed, and a listing not
+	// read, or cut at its limit, cannot say a branch has no pull request.
+	if !r.receiptsMinted || !r.list.read || r.list.truncated {
+		return
+	}
+	var riders []int
+	for _, i := range cands {
+		it := r.items[i]
+		preflightNext := it.Kind == OwedUnpushed || (it.Kind == OwedStacked && it.PreflightOnly)
+		if it.Live != nil || !preflightNext || it.PR != 0 {
+			continue
+		}
+		if _, open := r.list.byHead(it.Branch, r.person); open {
+			continue
+		}
+		riders = append(riders, i)
+	}
+	if len(riders) == 0 {
+		return
+	}
+	// A counted commit -> each local branch inside it -> that branch's head,
+	// listed once for each commit.
+	inside := map[string]map[string]string{}
+	for _, run := range runs {
+		carrier, ok := carrierOf(run, wts)
+		if !ok || carrier == r.defName || slices.Contains(r.droppedNames, carrier) {
+			continue
+		}
+		if p, open := r.list.byHead(carrier, r.person); open && p.BaseRefName != r.defName {
+			continue
+		}
+		held, listed := inside[run.head]
+		if !listed {
+			held = r.branchesInside(run.head)
+			inside[run.head] = held
+		}
+		for _, i := range riders {
+			it := &r.items[i]
+			if it.Live != nil || it.Branch == carrier || held[it.Branch] != it.Head {
+				continue
+			}
+			if r.hasReceipt(it.Head) || r.cut {
+				continue
+			}
+			it.Live = &LiveWork{
+				What:  termsafe.CleanProseLine(carrier, 120) + "'s preflight, whose commit holds this branch",
+				Since: run.since,
+			}
+			// First, since the reason is cut from its end.
+			it.Reason = fmt.Sprintf("%s rides %s, whose preflight is running: start none of its own; %s",
+				termsafe.CleanProseLine(it.Branch, rideNameBytes), termsafe.CleanProseLine(carrier, rideNameBytes), it.Reason)
+		}
+	}
+}
+
+// carrierOf is the branch checked out in the worktree run is in, while that
+// worktree's HEAD is still the commit the run's marker recorded.
+func carrierOf(run liveRun, wts []gitutil.Worktree) (string, bool) {
+	for _, wt := range wts {
+		branch, ok := strings.CutPrefix(wt.Branch, "refs/heads/")
+		if ok && !wt.Bare && wt.Head == run.head && sameDir(run.dir, wt.Path) {
+			return branch, true
+		}
+	}
+	return "", false
+}
+
+// branchesInside is each local branch whose head is commit or an ancestor of
+// it, with that head; nil when git did not say.
+func (r *owedReader) branchesInside(commit string) map[string]string {
+	out, err := r.git("for-each-ref", "--merged="+commit, "--format=%(refname) %(objectname)", "refs/heads/")
+	if r.cutShort(err != nil) {
+		return nil
+	}
+	if err != nil {
+		r.note("the branches inside a running preflight's commit were not listed, so none is counted as riding it")
+		return nil
+	}
+	held := map[string]string{}
+	for _, line := range strings.Split(out, "\n") {
+		ref, head, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			held[name] = head
+		}
+	}
+	return held
 }
 
 // waitOnFullGate marks each candidate whose next step is its preflight, and

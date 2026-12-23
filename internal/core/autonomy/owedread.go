@@ -1771,10 +1771,12 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 	if isLane, passed := r.lanePassed(name, head); isLane && !passed {
 		need("the review of its head", false)
 	}
+	preflight := false
 	switch {
 	case r.receiptsMinted:
 		if r.owesPreflight(head) {
 			need("the preflight (no receipt names its head)", false)
+			preflight = true
 		}
 	case hasPR && checks == checksPending:
 		need("its checks, still running", true)
@@ -1794,7 +1796,8 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 	if notVerified != "" {
 		reason += "; " + notVerified
 	}
-	r.add(OwedItem{Kind: OwedStacked, Capped: capped, Branch: name, PR: p.Number, Head: head, Reason: reason})
+	r.add(OwedItem{Kind: OwedStacked, Capped: capped, Branch: name, PR: p.Number, Head: head, Reason: reason,
+		PreflightOnly: preflight && len(needs) == 1})
 }
 
 // unpushed reports whether b holds commits not on its upstream, or, with no

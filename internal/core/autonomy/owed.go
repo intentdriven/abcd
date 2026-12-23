@@ -71,9 +71,15 @@ type OwedItem struct {
 	// Live is the live work standing for the item, when the reading found
 	// some (livework.go): the preflight's whole test run of this account,
 	// its marker written at the item's head, in the worktree its branch is
-	// checked out in, while no receipt names the head. Nor is it part of the item's identity, so the fingerprints do not
-	// change as the run ages or ends.
+	// checked out in, or, for an item that rides another branch's run, at a
+	// commit that holds the item's head, while no receipt names the head. Nor
+	// is it part of the item's identity, so the fingerprints do not change as
+	// the run ages or ends.
 	Live *LiveWork `json:"live,omitempty"`
+	// PreflightOnly marks a stacked branch whose one need is its preflight,
+	// so that it may ride another branch's running preflight (livework.go).
+	// Nor is it part of the item's identity.
+	PreflightOnly bool `json:"-"`
 	// Unclaimed marks a branch's item that is owed only if this session made
 	// the branch (iss-2611211734561033): no record names the session that
 	// did, it is not checked out in a store worktree, and another live
