@@ -19,7 +19,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> A person who installs abcd gets a suggested model and a suggested effort for every model class and every review, in words that say what the work needs. The four classes are called hardest, strong, everyday and light. With nothing configured, code review runs on the strong class at high effort, and security reviews and plan reviews run on the strong class at extra-high effort. A code or security review never runs on the model that wrote the change, so there it runs on another class. The person rules that builders run on Sonnet 5.6 at high effort; a session has to name it, and this table does not set the builder. The person's own settings win, for a class or for one kind of review, and a repository that names a reviewer's class gets no more than that class's own effort. abcd shows which model and effort each will run at and which file said so. A settings file that still uses an old class word is refused with the new word named.
+> A person who installs abcd gets a suggested model and a suggested effort for every model class and every review, in words that say what the work needs. The four classes are called hardest, strong, everyday and light. With nothing configured, code review runs on the strong class at high effort, and security reviews and plan reviews run on the strong class at extra-high effort, which abcd asks at that class alone: at any other class a reviewer gets that class's own effort. A code or security review never runs on the model that wrote the change, so there it runs on another class. The person rules that builders run on Sonnet 5.6 at high effort; a session has to name it, and this table does not set the builder. The person's own settings win, for a class or for one kind of review, and a repository's choice of class never buys more than the person would get without it. abcd shows which model and effort each will run at and which file said so. A settings file that still uses an old class word is refused with the new word named.
 
 ## Why This Matters
 
@@ -73,7 +73,8 @@ effort.
 - An effort reaches a model only where abcd launches a role through a runner that passes it, or asks a host session for it. A reviewer started by hand gets nothing from abcd. A harness setting can override a level abcd passed or asked for.
 - A higher effort spends more of the person's budget, and a subscription's classes may share one usage window.
 - A repository that uses the new words cannot be read by an earlier abcd.
-- A repository that names a class for code or security review gets that class's own effort at most (brief invariants 31 and 33). abcd's own repository names its reviewers' class today (dcn-2612230812482298), so until step 4 its security review runs at `high`.
+- abcd's `xhigh`, for the security review and plan reviews, holds at class `top` (`strong` after step 4) alone; at any other class a reviewer takes that class's own effort. So until step 4 an unconfigured security review stays at `research` at `high`, and abcd's own repository, which names `top` (dcn-2612230812482298), is asked at `xhigh` from step 2.
+- A repository's choice never buys more than the run would get without it (brief invariants 31 and 33).
 - A plan review may run on the model that wrote the draft.
 - `review.reviewers` governs the code and security reviews alone.
 
@@ -104,9 +105,12 @@ reports its own levels could later supply. No dependency is added.
 All are proposed by the technical facilitator and unconfirmed, apart from the
 efforts and classes the person ruled.
 
+### Every step
+
+- **Given** a state written by any step here, **when** an abcd from before that step reads it, **then** it is refused as a newer abcd's state.
+
 ### Step 1: levels and an effort for each model
 
-- **Given** no `models` configuration, **when** the suggested table is read, **then** each class names a model and either an effort level or none.
 - **Given** no `models` configuration, **when** the table is read, **then** Anthropic's row is `research` `anthropic/claude-fable-5-2` at `high`, `top` `anthropic/claude-opus-5-6` at `high`, `default` `anthropic/claude-sonnet-5-6` at `high` and `small` `anthropic/claude-haiku-5-5` at `medium`.
 - **Given** any row of the table, **when** it is shown, **then** it carries the date it was reviewed and its source.
 - **Given** a class holding a model other than its row's and no `models.effort`, **when** the class's effort resolves, **then** it is `high`.
@@ -122,23 +126,23 @@ efforts and classes the person ruled.
 - **Given** a role launched at a class through opencode, **when** the run records it, **then** it says the effort was not passed.
 - **Given** a known model that takes an effort, **when** abcd asks the claude runner or a host for one, **then** the record says asked, not confirmed.
 - **Given** a matrix cell set to a level on a model the levels table has no row for, an alias included, **when** the matrix is checked, **then** it is refused as today.
-- **Given** a state this step wrote, **when** an earlier abcd reads it, **then** it is refused as a newer abcd's state.
 
 ### Step 2: an effort for each role, stored with the run
 
 - **Given** nothing configured, **when** a run resolves its reviews, **then** the code review is asked at `high`.
-- **Given** nothing configured, **when** a run resolves its reviews, **then** the security review is asked at `xhigh`.
-- **Given** an effort named at more than one place, **when** a review role's effort resolves, **then** the first of these set wins: the person's `review.effort` for the role, the person's `models.effort` (its one level, or its entry for the class), abcd's effort for the role, abcd's effort for the class.
+- **Given** nothing configured, **when** a run resolves its reviews before step 4, **then** the security review runs at `research` and is asked at `high`.
+- **Given** a repository whose `review.reviewers` names `top`, and no effort set by the person, **when** a run resolves its reviews, **then** the security review is asked at `xhigh`.
+- **Given** an effort named at more than one place, **when** a review role's effort resolves, **then** the first of these set wins: the person's `review.effort` for the role, the person's `models.effort` (its one level, or its entry for the class), abcd's effort for the role (at class `top` alone), abcd's effort for the class.
 - **Given** `models.effort` set to `medium` and no `review.effort`, **when** a run's start shows the security review, **then** it shows `medium` and names the person's file.
 - **Given** a `models.effort` that holds a review below abcd's effort for its role, **when** a run starts, **then** one line names the role, both levels and `review.effort`.
 - **Given** a `review.effort` key other than `ruthless-reviewer`, `security-reviewer` or `plan-review`, or a value that is not a level, **when** a run starts, **then** it is refused with nothing written, naming the key and what is accepted.
 - **Given** a repository that sets `models.effort` or `review.effort`, **when** a run resolves its reviews, **then** the value is skipped with one line naming the person's file.
-- **Given** a reviewer whose class a repository names, stronger than the one the person's file or the bundled set gives, **when** its effort resolves, **then** it is no higher than the class's own, which is the person's `models.effort` for that class or else abcd's.
-- **Given** a repository that names the same class as the person's file or the bundled set gives, or a weaker one, **when** the effort resolves, **then** the role's effort applies: the security review of a repository that names `top` is asked at `xhigh`.
-- **Given** a review on a route that spends money and a repository naming a class stronger than the person's file or the bundled set gives, **when** the run starts, **then** the reviewer runs at the person's or the bundled class, with one line naming the person's file.
-- **Given** a reviewer moved to another class, **when** its effort resolves there, **then** the same order applies with the new class in place of the old.
+- **Given** a repository that names a role's classes, and a reviewer that runs, named or moved there, at a class stronger than the strongest one the person's file, or else the bundled set, gives that role, **when** its effort resolves, **then** it is the class's own (the person's `models.effort` for it, or else abcd's) and no role effort, the person's `review.effort` included.
+- **Given** a person's `review.reviewers` naming `top`, a repository's naming `default` and a lane the `default` class's model wrote, **when** the reviewer walks round to `research`, **then** it is asked at `research`'s own effort, whatever the person's `review.effort` holds.
+- **Given** a review on a route that spends money and a repository naming a class stronger than the strongest one the person's file, or else the bundled set, gives the role, **when** the run starts, **then** the reviewer runs at that strongest class, with one line naming the person's file.
+- **Given** a person's `review.reviewers` naming `top`, a repository's naming `default` and a lane the `default` class's model wrote, on a route that spends money, **when** the reviewer is moved, **then** it runs at `top`, not `research`, with one line naming the person's file.
+- **Given** a reviewer moved to another class, **when** its effort resolves there, **then** the same order applies at the new class, so abcd's `xhigh` holds only where that class is `top`.
 - **Given** a run start, **when** the state is written, **then** it stores for each review role, at each class, the level set and the level asked, or none.
-- **Given** a state this step wrote, **when** an earlier abcd reads it, **then** it is refused as a newer abcd's state.
 - **Given** a resumed run whose files have since changed, **when** a reviewer is handed out, **then** its effort is the stored one.
 - **Given** a stored state whose reviewer holds an effort other than the one stored for its role and class, **when** it is read, **then** it is refused.
 - **Given** a state with no effort stored for a role, **when** a reviewer is moved, **then** it takes the stored effort of its new class.
@@ -151,10 +155,6 @@ efforts and classes the person ruled.
 - **Given** a review handed to a host session, a plan review included, **when** abcd writes the `awaiting` payload, **then** it names the class, the model and the effort or none.
 - **Given** the same hand-off, **when** abcd says what to do next, **then** it asks for the effort by name.
 - **Given** an await for a plan review, **when** the state is read, **then** a class named with no reviewer index is accepted.
-- **Given** a plan review of a draft whose last commit that changed it carries an `Assisted-by:` trailer, **when** the run records the review, **then** it names that model as the draft's writer.
-- **Given** a draft whose last commit that changed it carries no such trailer, **when** the run records the review, **then** it says the writer is unknown.
-- **Given** a plan review on the model that wrote the draft, **when** the run records it, **then** it says the two are the same.
-- **Given** a state this step wrote, **when** an earlier abcd reads it, **then** it is refused as a newer abcd's state.
 
 ### Step 4: the new words and the reviewers' move
 
@@ -162,7 +162,7 @@ efforts and classes the person ruled.
 - **Given** a person's file naming an old class word in `models.classes`, `models.effort`, `review.reviewers` or `review.judge`, **when** a run starts, **then** it is refused with nothing written, naming the file, the key and the new word, except as the fourth criterion here says.
 - **Given** a repository's `review.reviewers` or `review.judge` naming an old class word, **when** a run starts, **then** it is refused in the same way.
 - **Given** a file that names `middle`, `below` or `smallest`, or a class map that sets `top` and not `research`, **when** it is refused, **then** the refusal maps by the older names: `top` to `hardest`, `middle` to `strong`, `below` to `everyday`, `smallest` to `light`.
-- **Given** nothing configured, **when** a run resolves its reviews, **then** each code and security reviewer is at `strong`.
+- **Given** nothing configured, **when** a run resolves its reviews, **then** each code and security reviewer is at `strong`, the security review at `xhigh`.
 - **Given** abcd's own `.abcd/config.json`, **when** it is read, **then** it holds no `review.reviewers` key.
 - **Given** an update to a release holding this step, **when** abcd reports what changed, **then** it says the class words and the default reviewers changed.
 - **Given** the same update, **when** a configuration file still holds an old word, **then** the report names the file.
@@ -174,18 +174,15 @@ efforts and classes the person ruled.
 - **Given** a stored or carried review set that mixes old and new words, **when** it is read, **then** it is refused.
 - **Given** a drive carrying a review set in old words into this release, **when** the new process reads it, **then** the set is renamed and accepted.
 - **Given** that drive, **when** only the class words differ, **then** no change to the review set is reported.
-- **Given** a state this step wrote, **when** an earlier abcd reads it, **then** it is refused as a newer abcd's state.
 
 ## What's In Scope
 
-Four steps, in order. Each carries the pages that describe what it changes.
+Four steps, in order. Each carries the pages that describe what it changes. Steps 1 to 3 are planned as one spec. Step 4 is a spec of its own, planned only once the person has answered the open question.
 
-1. **The levels table and an effort for each model.** Rows written as the vendor writes them, the known "takes none" rows (`claude-haiku-4-5` among them) and the stored value for them. The suggested table's new ids and efforts. The model the model-matrix Reviewer step starts on (`internal/core/experiment/offers.go`) moves with the `top` row. A raised state version.
-2. **An effort for each role, stored with the run.** `review.effort`, the order of precedence, the cap where a repository names a stronger class, invariant 33 on a route that spends, the drift line and a raised state version. Brief invariant 31 and adr-2612100728170293 are extended to the role key.
-3. **Plan reviews and the run record.** The class, model and effort of a plan review, the hand-off, the draft's writer and a raised state version.
-4. **The new words and the reviewers' move.** The rename, the refusals, the migration of stored and carried sets, the drive's rehearsal, the bundled reviewers' move to `strong`, the removal of abcd's own `review.reviewers` key, the rewording of the `MODELS` domain of `.abcd/rules.json`, the pages that name the words and the generated CLI reference, the after-update action and the rewrite of the v0.17 one in `internal/core/afterupdate/act.go`, and a raised state version. This step is the breaking one and ships the intent, so its changelog line and news go out in the release that carries it. It waits for two things from the person: the answer to the open question, and the edit of their own config file, made as part of landing it.
-
-A follow-up to step 4, not a condition of it: a word check for abcd's own repository only, and the rewording of older open records. The check reads `.abcd/development/intents/drafts/` and `planned/`, `.abcd/development/specs/open/`, the brief, `commands/`, `docs/` and `.abcd/rules.json` for "research class", "top class", "default class", "small class", each as "class research" and so on, "research and default", "research and top", and an old word as a value of `review.reviewers`, `review.judge` or a key of `models.classes`. It leaves out decision records and any passage that maps an old word to its new one. The records to reword are itd-2612092118041024 and its spec, itd-2612100728152309, itd-2610100704270254, itd-2611150636483483, itd-2612131636505927, itd-2612161516090811 and spc-2610301925429250.
+1. **The levels table and an effort for each model.** Rows written as the vendor writes them, the known "takes none" rows (`claude-haiku-4-5` among them) and the stored value for them. The suggested table's new ids and efforts. The model the model-matrix Reviewer step starts on (`internal/core/experiment/offers.go`) moves with the `top` row. A raised state version. It resolves an issue of its own, filed when the step is planned.
+2. **An effort for each role, stored with the run.** `review.effort`, the order of precedence, the cap on a repository's choice, invariant 33 on a route that spends, the drift line and a raised state version. Brief invariant 31 and adr-2612100728170293 are extended to the role key. This intent owns the rule for the three review roles, and step 2 of itd-2612100728152309 refers to it. It resolves an issue of its own, filed when the step is planned.
+3. **Plan reviews and the run record.** The class, model and effort of a plan review, the hand-off and a raised state version. It resolves an issue of its own, filed when the step is planned.
+4. **The new words and the reviewers' move.** The rename, the refusals, the migration of stored and carried sets, the drive's rehearsal, the bundled reviewers' move to `strong`, the removal of abcd's own `review.reviewers` key, the rewording of the `MODELS` domain of `.abcd/rules.json`, the pages that name the words and the generated CLI reference, the after-update action and the rewrite of the v0.17 one in `internal/core/afterupdate/act.go`, and a raised state version. This step is the breaking one and ships the intent, so its changelog line and news go out in the release that carries it. It waits for the person's answer to the open question. It lands as one of the last changes before a release, and the person edits their own config file when that release is installed, because until then the installed release reads the old words only.
 
 ## What's Out of Scope
 
@@ -206,9 +203,7 @@ A follow-up to step 4, not a condition of it: a word check for abcd's own reposi
 
 ## Open Questions
 
-- **Deferred** to the person, and asked already as question 6 of itd-2612131636505927: where a reviewer goes when the `strong` class's model wrote the lane. Step 4 waits for the answer. A build that names no builder model runs on the session's own model. Today the bundled reviewer is the strongest class, so a change Opus wrote keeps it. After step 4 that reviewer would share the writer's model and move to Sonnet under today's rule, which takes the next class in order and never `light`.
-  - **To `everyday`, today's rule.** Gain: no new rule, less spent, and the strongest class is left for other work. Cost: the reviewer is a step below the model that wrote the lane, and a reviewer no stronger than the builder tends to miss what the builder missed (dcn-2612131637299397).
-  - **To `hardest`.** Gain: the review stays a step above the build. Cost: it spends the strongest model, which runs out first, and the suggested model there is a Fable one, which no work uses (dcn-2612230812482298), so the person would map another.
+- **Deferred** to the person, as question 6 of itd-2612131636505927: where a reviewer goes when the `strong` class's model wrote the lane. That question holds both answers, `everyday` and `hardest`, each with its gain and cost, so one answer there settles this. Step 4 waits for it. A build that names no builder model runs on the session's own model. Today the bundled reviewer is the strongest class, so a change Opus wrote keeps it. After step 4 that reviewer would share the writer's model and move to Sonnet under today's rule, which takes the next class in order and never `light`.
 
 ## Decomposition
 
@@ -218,7 +213,7 @@ A follow-up to step 4, not a condition of it: a word check for abcd's own reposi
 | A repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both extended to the role key |
 | The levels table, the key for a role's effort, the record's words | plumbing | the brief's configuration chapter, at planning |
 | The after-update action | plumbing | step 4 |
-| The word check and the rewording of older records | follow-up | named in step 4 |
+| The word check and the rewording of older records | follow-up | iss-2612230923119184 |
 | A class and effort for the builder and other roles | later capability | itd-2612100728152309 |
 | The setup questions and the reach check | later capability | itd-2612161516090811 |
 | Rows for other vendors | later capability | iss-2612092138550090 |
