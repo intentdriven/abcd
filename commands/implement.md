@@ -2662,7 +2662,8 @@ waiter behind the hold says so in one more `waiting for capacity:` line, as a
 fact: `the holder (pid N, <checkout>) has held the test slot for M using little
 CPU (under 10% of a core for the last 10m0s); if it is yours and stuck, stop it
 by its own pid`. The holder says the same on its own standard error while
-others queue at any gate it holds. That notice speaks of a command hold, which
+others queue at any gate it holds, unless its only command is a records-only
+preflight, whose hold shuts no whole run. That notice speaks of a command hold, which
 a command that is not a race run takes only at one preflight at a time; above
 one such a run holds its slot under the two-minute settle hold, so no notice
 names it, and a stalled one is shown after `holding:` (below) with its CPU and,

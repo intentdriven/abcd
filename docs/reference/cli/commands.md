@@ -4303,7 +4303,8 @@ A command hold lasts until its command exits, starts its own race run or has run
 the holder's whole process tree has used no more than
 10% of a core for 10m0s, each waiter behind it says so in one more
 `waiting for capacity:` line naming its pid, its checkout and how long it has held
-the slot, and the holder says so on its own standard error while others queue.
+the slot, and the holder says so on its own standard error while others queue,
+unless its only command is a records-only preflight.
 Little CPU is a fact, not a verdict: a slow run waiting on its subprocesses uses
 little too. The hold stays in force and nothing is signalled; a tree with a
 waiter of its own queued at a gate is not counted quiet; only your own

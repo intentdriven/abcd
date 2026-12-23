@@ -360,7 +360,8 @@ its reservation renewal), which are not the run's work. When the tree has used n
 more than a tenth of a core for ten minutes (`QuietShare`, `QuietSpan`), the
 waiters' `waiting for capacity:` line says so as a fact, with the holder's pid,
 the checkout its hold record names and how long it has held the slot, and the
-holder says it on its own standard error while others queue. That notice
+holder says it on its own standard error while others queue, unless its only
+command is a records-only preflight, whose hold shuts no whole run. That notice
 speaks of a command hold, which a command that is not a race run takes only at
 one preflight at a time; above one such a run holds its slot under the settle
 hold, so no notice names it, and a stalled one is shown in the `holding:` part

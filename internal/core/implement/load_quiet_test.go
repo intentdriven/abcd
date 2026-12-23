@@ -252,6 +252,44 @@ func holdWatchLooks(w *HoldWatch, clock *fakeClock) (time.Duration, []int) {
 	return quiet, waiting
 }
 
+// TestHoldWatchSaysNothingOfARecordsOnlyRunsHold: a holder whose only command
+// is a records-only preflight shuts no whole run, so it never tells its owner
+// that others queue for its slot and to stop it, though its tree is quiet while
+// its audit waits at the narrow gate and another full run queues.
+func TestHoldWatchSaysNothingOfARecordsOnlyRunsHold(t *testing.T) {
+	for name, records := range map[string]bool{"a full run": false, "a records-only run": true} {
+		clock := &fakeClock{now: waitT0}
+		read := quietTable(clock, 0)
+		args := map[int][]string{
+			778:   {"preflight"},
+			60000: {"implement", "load", "--wait", "--", "make", "preflight"},
+		}
+		if records {
+			args[780] = []string{"--no-print-directory", "preflight-records"}
+		}
+		w := &HoldWatch{
+			Read: func() (machineload.Snapshot, error) {
+				s, err := read()
+				if records {
+					s.Procs = append(s.Procs, machineload.Proc{PID: 780, PPID: 778, PGID: 777, UID: 501, Age: time.Minute + clock.Now().Sub(waitT0), Name: "make"})
+				}
+				return s, err
+			},
+			ReadArgs: func([]int) (map[int][]string, error) { return args, nil },
+			Self:     machineload.Self{PID: 777, UID: 501},
+			Now:      clock.Now,
+			Gates:    []string{GateTests},
+		}
+		quiet, waiting := holdWatchLooks(w, clock)
+		if records && len(waiting) != 0 {
+			t.Errorf("%s: quiet %s, waiting %v; want nobody said to wait on it", name, quiet, waiting)
+		}
+		if !records && (quiet < QuietSpan || !reflect.DeepEqual(waiting, []int{60000})) {
+			t.Errorf("%s: quiet %s, waiting %v; want at least %s quiet with [60000] waiting", name, quiet, waiting, QuietSpan)
+		}
+	}
+}
+
 // quietTable is a quiet holder's table on clock, with waiter 60000 queued
 // beside it, and a fresh ps child of psParent at each read (none
 // when psParent is zero).

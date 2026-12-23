@@ -433,7 +433,9 @@ type HoldWatch struct {
 
 // Look takes one look and returns how long the holder's tree has been quiet
 // and the waiters queued at its gate outside the tree, in pid order; the
-// quiet time is zero while the tree is not quiet. A table that cannot be read
+// quiet time is zero while the tree is not quiet. A holder whose only command
+// is a records-only preflight has no waiters: its hold shuts no whole run
+// (machineload.RecordsOnlyWaiter). A table that cannot be read
 // measured nothing, so the look gives the last readable look's answer again,
 // as a waiter keeps its verdict: read as not quiet, it would end a quiet the
 // tree never left and say it again at the next readable look.
@@ -450,8 +452,12 @@ func (hw *HoldWatch) Look() (time.Duration, []int) {
 	// The holder is this process, so its start needs no proving; one read
 	// from its age would differ by a second between looks on macOS.
 	quiet := hw.w.observe(snap.Procs, hw.Self.PID, 0, queuedUnder(snap, hw.Self, args, hw.Self.PID), hw.Now())
+	gates := hw.Gates
+	if machineload.RecordsOnlyWaiter(snap, args, hw.Self.PID) {
+		gates = nil
+	}
 	var waiting []int
-	for _, gate := range hw.Gates {
+	for _, gate := range gates {
 		for _, q := range machineload.QueuedAt(snap, hw.Self, args, gate == GateRace) {
 			if !machineload.Descends(snap.Procs, q, hw.Self.PID) && !slices.Contains(waiting, q) {
 				waiting = append(waiting, q)
