@@ -221,12 +221,12 @@ intake above says.
 ## A release whose catalogue pin is owed
 
 In a repository that publishes a plugin archive, the catalogue moves to a new
-release on a change of its own after the tag (`04-launch.md`; `abcd launch pin`),
-and a cut called done at the tag leaves every install and update on the previous
-release with nothing in the repository saying so (iss-2612222305158750). Both
-facts are on disk in any checkout that has fetched, so the view compares them at
-`origin/HEAD` and touches no network: the newest release `CHANGELOG.md` dates there
-whose tag this checkout holds (among its own tags and those `abcd status` last
+release on a change of its own after the tag (`04-launch.md`, *The pinned plugin
+archive*), and a cut called done at the tag leaves every install and update on
+the previous release with nothing in the repository saying so
+(iss-2612222305158750). Both facts are on disk in any checkout that has fetched,
+so the view compares them at `origin/HEAD` and touches no network: the newest
+release `CHANGELOG.md` dates there whose tag this checkout holds (among its own tags and those `abcd status` last
 fetched), and the release whose archive the catalogue there names for the plugin
 `.claude-plugin/plugin.json` names. While the first is later, one line names both
 releases and the command. The changelog says what a release is and the tag that it
