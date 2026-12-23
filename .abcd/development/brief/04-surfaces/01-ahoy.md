@@ -249,7 +249,8 @@ the provider block (base URL, the key's name, the models) into
 `~/.abcd.noindex/config.json`. A failed verification writes nothing. Nothing reaches the
 repository or the harness's settings. Every fault the configuration read would
 refuse (a model an `oracle.denylist` entry matches, a malformed model, a base URL that is plain HTTP to
-another machine, a provider already configured, a key name already holding a
+another machine, a provider already configured, unless the run changes only its
+uses or its weekly limit, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
@@ -286,7 +287,8 @@ verification. Off a terminal, a setup with no model named is refused.
 
 At a terminal the setup asks only for what was not given, one step a screen:
 the kind of service, its name, the project and location or the address, where
-the key lives, the key, the model, and the uses. Each screen draws the answers
+the key lives, the key, the model, the weekly limit of an account that spends
+money, and the uses. Each screen draws the answers
 so far as a grey tree above the question, a value given on the command line
 marked with where it came from, and the step being asked in blue; going back
 returns to the step asked before with the later answers kept, and going back
@@ -304,6 +306,16 @@ asks for another model, and a key refused at the model list or at the
 verification asks for the key again, every other answer kept, the service's
 own reason shown beneath; off a terminal either refusal ends the setup naming
 the model and the address asked.
+
+For an account that spends money (one that holds a key, or a `vertex` block)
+the setup first asks, after the verification, what it may spend in a week, in
+US dollars, and the end screen says the limit. The answer is kept in
+`~/.abcd.noindex/config.json` beside the block, never in a repository. With no
+answer a `vertex` account has the shipped limit of 1.00 and any other account
+has none. The limit is kept and not yet enforced. Naming a configured provider
+of this sort alone at a terminal asks the same question again and changes
+nothing else, with no key asked and no call made; the weekly-limit flag changes
+only the limit too, and is refused off a terminal.
 
 After the verification the setup asks what the provider should do: cold
 readings, release notes and the drain's checks, any number of
@@ -463,7 +475,9 @@ The appendix lists the sub-verbs and their options.
   the proof of belonging carries its reason in place of those columns. So does
   a worktree a fenced launch holds, or whose `.git` file cannot be read: abcd
   starts no git there, so its row gives the branch the checkout's own list
-  names and says its state is unknown until the launch ends
+  names and says why: a fenced worktree's state is unknown until the launch
+  ends, and where the `.git` file cannot be read it is unknown whether a fenced
+  launch holds it
   ([`../05-internals/03-configuration.md` § The worktree store](../05-internals/03-configuration.md#the-worktree-store)).
   A directory under the store whose name abbreviates this repository's root
   commit is "not a lane", named with the full-key lane it should have been.
