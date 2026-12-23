@@ -1,0 +1,11 @@
+---
+id: dcn-2612231705571117
+slug: on-auto-a-review-of-a-commit-that-does
+date: 2026-12-23
+door: two-way
+risk: low
+reverse: "Drop the criterion and the failing rows of step 6's table, and let two counting passes arm beside a failing review."
+files: [".abcd/development/intents/planned/itd-2612231258056955-a-review-counts-only-when-abcd-can-trace.md", ".abcd/development/specs/open/spc-2612231439181841-a-review-counts-only-when-abcd-can-trace.md", ".abcd/development/decisions/adrs/2612231300046742-only-a-traced-review-lets-a-change-merge.md"]
+on_auto: true
+---
+2026-12-23 — On auto, a review of a commit that does not pass holds the merge gate shut whatever else counts: abcd arms nothing where any review the commit's receipt holds does not pass, or where the loop's own reviewers gave the commit a verdict that does not pass. So that every asker of the gate sees it, the loop writes a failing review of a pushed head into that head's receipt, beside what is there or in a receipt of its own; a later recording by hand keeps that entry, and a withdrawal of the loop's pair takes out its passing entries only. It is cleared by a later round of the loop on that commit, by a new commit, or by a person merging on the forge's page. A review that passes and does not count still holds nothing up. A receipt for a later small change is never folded into one for the whole change, or the other way round: the loop's own pair replaces it, and the replaced receipt is kept aside. Across the entries two recordings bring together, one run still stands behind one return, and the refusal of two returns of one model holds as it does within one recording. For a review abcd had a provider make, that refusal takes the model from the record of the call and not from the return's header; two reviewers the host ran on one model stay a pair, as today. Grounds: a receipt holding a failing review proves nothing already (holdsPair in internal/core/landing/delta.go), and the criterion as first planned would have loosened that; a gate that several callers ask must find the refusal in the one place they all read. Decided by the technical facilitator on auto after a head review of 23 Dec 2026 (itd-2612231258056955).
