@@ -151,7 +151,9 @@ func TestEveryReadmeFirstRunCommandRunsAsAnAgentRunsIt(t *testing.T) {
 			t.Fatalf("%s in a worktree: %v\n%s", command, err, out)
 		}
 		id := filed(lane, hadThere)
-		gitCmd(t, lane, "add", "-A")
+		// The record alone is committed: the ledger's lock file beside the
+		// status folders is no part of it.
+		gitCmd(t, lane, "add", "--", ".abcd/work/issues/open")
 		gitCommit(t, lane, "commit", "-q", "-m", "file the first issue")
 		t.Chdir(repo)
 		if slices.ContainsFunc(issueRecords(t, repo), func(r string) bool { return strings.Contains(r, id) }) {
