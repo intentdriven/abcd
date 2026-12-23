@@ -139,7 +139,7 @@ func TestBackEndsAnyRecord(t *testing.T) {
 			}
 			st, _ := openStore(home, root)
 			c.spoil(t, st, now)
-			res, err := Back(root, o)
+			res, err := Back(root, Caller{}, o)
 			if err != nil {
 				t.Fatalf("back: %v", err)
 			}
@@ -180,7 +180,7 @@ func TestBackWithLockHeld(t *testing.T) {
 	var res BackResult
 	var berr error
 	if err := st.WithLock(func() error {
-		res, berr = Back(root, o)
+		res, berr = Back(root, Caller{}, o)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

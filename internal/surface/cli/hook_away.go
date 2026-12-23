@@ -49,7 +49,7 @@ func awayBlock(rec *autonomy.Record, auto bool) string {
 	b.WriteString(autonomy.QuestionRoute(auto) + "\n")
 	b.WriteString("An intent's open planning question is never a reason to stop: settle it " + intent.OpenQuestionsAwayRoute + " (iss-2611260602175153).\n")
 	b.WriteString(autonomy.DeclinedCallLine() + "\n")
-	b.WriteString("\nRun `abcd mode back` only on the person's word in this session.\n")
+	b.WriteString("\nRun `abcd mode back` only on the person's word in this session. A record this session closes stays in front of the person (bare `abcd mode` and `abcd mode queue` show what it held, and setting the mode again carries it) until the person runs `abcd mode back --ack` at their own terminal.\n")
 	return b.String()
 }
 
@@ -92,7 +92,10 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 	case holds:
 		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec}
 	case rec.Lapsed(now):
-		return awayView{Block: asBlock(rec.LapsedSessionLine()), Message: rec.LapsedLine()}
+		// The stop check no longer looks, so a watched home-folder directory
+		// gone is told here (iss-2612201912320408).
+		dirs := st.ShownHomeDirsAlarm(rec, now) != ""
+		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs)}
 	}
 	return awayView{}
 }

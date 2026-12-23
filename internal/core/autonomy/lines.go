@@ -40,14 +40,18 @@ func (r *Record) StandingLine() string {
 
 // LapsedLine is the one line the prompt hook shows the person on every prompt
 // while the record has lapsed unclosed holding a queued step or a recorded
-// stop, and "" otherwise (dcn-2610181003474765). It says what is unread and
+// stop, or with a watched home-folder directory to tell of (homeDirs,
+// iss-2612201912320408), and "" otherwise (dcn-2610181003474765). It says what is unread and
 // what the end means: the checks the away mode adds are gone, so sessions ask
 // and stop again (iss-2611211733085834).
-func (r *Record) LapsedLine() string {
-	if !r.lapsedUnread() {
+func (r *Record) LapsedLine(homeDirs bool) string {
+	if !r.lapsedUnread(homeDirs) {
 		return ""
 	}
 	var parts []string
+	if homeDirs {
+		parts = append(parts, "watched home-folder directories reported missing")
+	}
 	if n := r.OpenCount(); n > 0 {
 		parts = append(parts, count(n, "step", "steps")+" queued")
 	}
@@ -56,6 +60,9 @@ func (r *Record) LapsedLine() string {
 	}
 	if n := len(r.Stops); n > 0 {
 		parts = append(parts, count(n, "stop", "stops")+" recorded")
+	}
+	if n := len(r.Notices); n > 0 {
+		parts = append(parts, count(n, "note", "notes")+" kept")
 	}
 	return fmt.Sprintf("abcd: the away window ended at %s with %s, not yet read, and sessions ask and stop again. `abcd mode back` prints them and closes it.",
 		showTime(r.Ends()), strings.Join(parts, " and "))
@@ -66,8 +73,8 @@ func (r *Record) LapsedLine() string {
 // (iss-2611211733085834): the window ended, the checks the away mode adds no
 // longer hold, and only the person's word sets it again. Without it a session
 // cannot tell that its questions and turn ends are no longer checked.
-func (r *Record) LapsedSessionLine() string {
-	if !r.lapsedUnread() {
+func (r *Record) LapsedSessionLine(homeDirs bool) string {
+	if !r.lapsedUnread(homeDirs) {
 		return ""
 	}
 	return fmt.Sprintf("The away window ended at %s and its record is not yet closed: the checks the away mode adds (a question refused, a turn's end checked) no longer hold, and the mode is set again only on the person's word in this session.",
@@ -75,10 +82,11 @@ func (r *Record) LapsedSessionLine() string {
 }
 
 // lapsedUnread reports whether the record holds something the person has not
-// read: a queued step, a settled step kept for the person to see, or a
-// recorded stop.
-func (r *Record) lapsedUnread() bool {
-	return r.OpenCount() > 0 || len(r.SettledSteps()) > 0 || len(r.Stops) > 0
+// read: a queued step, a settled step kept for the person to see, a recorded
+// stop, a note of something lost or kept aside, or a watched home-folder directory to tell of (homeDirs, which the
+// caller reads from the store: Store.ShownHomeDirsAlarm).
+func (r *Record) lapsedUnread(homeDirs bool) bool {
+	return homeDirs || r.OpenCount() > 0 || len(r.SettledSteps()) > 0 || len(r.Stops) > 0 || len(r.Notices) > 0
 }
 
 func count(n int, one, many string) string {

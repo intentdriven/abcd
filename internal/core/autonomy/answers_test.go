@@ -44,15 +44,9 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 	now := time.Date(2026, 12, 4, 21, 30, 0, 0, time.UTC)
 	words := []string{"push the release branch", "merge the docs pull request"}
 	rec := &Record{Queue: []QueuedStep{{Step: words[0], At: now.Add(-time.Hour)}, {Step: words[1], At: now.Add(-time.Minute)}}}
-	answers := ModeBackAnswers(BackResult{State: "away", Record: rec, Queued: rec.Queue})
+	answers := HandedAnswers(rec.Queue)
 	if len(answers) != 2 {
 		t.Fatalf("mode back hands back %d answers, want one per queued step: %+v", len(answers), answers)
-	}
-	// A record kept fitted lets its oldest queued step go after back printed
-	// it: that step is still handed back, so it still has its line.
-	fitted := ModeBackAnswers(BackResult{State: "lapsed", Record: &Record{Queue: rec.Queue[1:]}, Queued: rec.Queue})
-	if len(fitted) != 2 || fitted[0].Subject != queuedStepKey(rec.Queue[0]) {
-		t.Errorf("a step the fitted record let go has no line: %+v", fitted)
 	}
 	if err := RecordAnswers(linked, now, answers...); err != nil {
 		t.Fatal(err)
@@ -92,9 +86,9 @@ func TestAnswersLogRecordsModeBack(t *testing.T) {
 	if k := queuedStepKey(rec.Queue[0]); k != queuedStepKey(QueuedStep{Step: words[0], At: now.Add(-time.Hour)}) {
 		t.Errorf("a queued step's key is not stable: %s", k)
 	}
-	// Nothing ended, nothing handed back: no line.
-	if a := ModeBackAnswers(BackResult{State: "none", Record: rec}); len(a) != 0 {
-		t.Errorf("a back that ended nothing hands back %d answers", len(a))
+	// Nothing handed back: no line.
+	if a := HandedAnswers(nil); len(a) != 0 {
+		t.Errorf("no step hands back %d answers", len(a))
 	}
 	after, _ := os.ReadFile(filepath.Join(main, filepath.FromSlash(AnswersRelPath)))
 	if !bytes.Equal(after, raw) {

@@ -7422,7 +7422,10 @@ at the terminal running the agents), or `product-thinker` (the loop is parked
 on the product thinker, who answers on a surface of their own). An absent
 store reads as `managed`. While an away record holds, it says when the away
 mode ends, with how many steps are queued beneath; --json carries both under
-`away`, absent otherwise. Below that, it counts the host's approval prompts that
+`away`, absent otherwise. A record an agent's session closed with `abcd mode back`
+is shown whole (its open, classed and settled steps, items handed back, stops and
+who closed it; `closed_by_agent` in --json) until the person runs `abcd mode back
+--ack` at their own terminal. Below that, it counts the host's approval prompts that
 met nobody at the terminal in the last 24 hours, by whether abcd refused them
 and the agent went on or they waited for an answer. --list shows the queued
 steps under a heading of their own, oldest first, each with when it was queued,
@@ -7500,7 +7503,8 @@ pushes wait for their return; it narrows what sessions do and grants nothing.
 The away mode grants no rights: the person's own standing instruction decides
 what is committed, pushed, and opened or merged as a pull request. It ends at its
 time or with `abcd mode back`; a prompt never ends it. Setting it again keeps
-whatever is queued or recorded and not yet read.
+whatever is queued or recorded and not yet read, a record an agent's session
+closed included until the person acknowledges it (`abcd mode back --ack`).
 
 Setting it from a session whose setting reads as off a profile prints one line on stderr opening
 WARNING:, after the set, naming what abcd cannot check and addressed to the person. The mode is set and
@@ -7514,6 +7518,12 @@ abcd drain --drive is the unattended start: it runs agents of its own on a separ
 The record lives in ~/.abcd.noindex/away/<root-sha>/record.json, keyed on the repository's
 root commit, and is changed under its lock, which only `abcd mode back` goes
 around. A record merely past its 64 KiB is carried, its oldest lines let go.
+Settled steps are kept beside it in settled.json, and the fields added since
+v0.19.1 in extras.json, so an older build's write of the record erases neither.
+A side file or record.json that is gone, or an agent's close an older build set
+over, is named in a note that bare `abcd mode` shows. So is the away sentinel
+of a record not yet ended or read that had gone when the mode is set again,
+which is also said on stderr.
 Exit 2 on a refusal (an unreadable or past --until, one past seven days, no local
 tier, no checkout, or a record or lock that is not safely this account's) with
 nothing written. No network request.
@@ -7535,7 +7545,7 @@ abcd mode autonomous --until 09:00
 
 End the away mode, printing what was queued and recorded one line each: Writes its ending whatever the record's or lock's state; refuses outside a git checkout.
 
-**Usage:** `abcd mode back`
+**Usage:** `abcd mode back [flags]`
 
 End the away mode: print one plain line per queued step, per item handed back
 and per recorded stop (a stop at the host's cap is labelled "possibly forced by
@@ -7546,12 +7556,46 @@ no record, or one already closed, it says there is nothing to end.
 A session runs it only on the person's word in that session. It ends the mode
 whatever state the record is in: one past its 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
-safely this account's, is replaced by a closed record, printing nothing from
-it; and a lock not had in time is gone around. Each is named on its own line.
-Each queued step it hands back is one line of the answers log
-(.abcd/.work.local/answers.jsonl in the main checkout), named by a key made from
-the step's time and words, never by its words.
+safely this account's, is kept as record.json.unreadable-<UTC time>, extras.json
+with it, and replaced by a closed record, printing nothing from it; and a lock
+not had in time is gone around. Each is named on its own line. With nothing left
+to end, your own back still prints the settled steps no back printed.
+Each queued step it shows the person for the first time is one line of the
+answers log (.abcd/.work.local/answers.jsonl in the main checkout), named by a
+key made from the step's time and words, never by its words; a close from an
+agent's session shows the person nothing, so it logs nothing.
+
+From an agent's session it is not refused, and the closing records the session
+id and that it was an agent's. A process is an agent's session when a host's
+session marker or a run stage's variable is set, or when its standard input
+and standard output are not both a terminal, as `abcd decide --reviewed`
+judges its caller. Where that mark, or a copy of a file it would replace, cannot
+be kept, or the closing cannot be read back, an agent's close is refused (exit 2)
+and the mode is not ended. An unreadable extras.json is kept aside before the
+record is closed, a later back that finds no record it can read names the
+copies kept before, and a record an older build closed with steps still open
+waits for --ack, its closer not known.
+A record an agent's session closed stays in front of the person: bare `abcd
+mode` and `abcd mode queue` show what it held (its open, classed and settled
+steps, items handed back and stops) and who closed it, its steps may still be
+settled, and setting the mode again carries it (should that record lapse unread,
+the same view returns), until the person runs `abcd mode back --ack` at their
+own terminal, or, once the mode is set again, their own `abcd mode back`: that is
+what empties a carried queue. --ack marks the agent's closing acknowledged,
+printing the record's lines and logging each open step not yet shown, and
+closes a carried record that lapsed unread as the person's, so nothing of it
+is shown or carried again; it writes nothing when none waits, and while a
+carried record holds, the person's own `abcd mode back` ends it. From an
+agent's session --ack exits 3 and writes nothing. A known limit remains: a
+process at a terminal with no marker set passes as the person's. A record
+the person closed needs no acknowledgement.
 No network request.
+
+**Flags:**
+
+```
+      --ack[=true|false]   acknowledge, at your own terminal, a record an agent's session closed, so it is no longer shown or carried
+```
 
 **Example:**
 
@@ -7572,11 +7616,15 @@ with other work. `abcd mode back` prints each queued step on one line.
 Bare `abcd mode queue` counts the steps queued in a record not yet ended and lists
 them, one per line, oldest first, and writes nothing: the away mode holds as
 before. With no record, or one already ended, it counts none. With --json it
-carries the count and the steps.
+carries the count and the steps. A record an agent's session closed with `abcd
+mode back` is listed the same, with who closed it, its items handed back and
+its stops (`closed_by_agent` in --json), until the person runs `abcd mode back
+--ack` at their own terminal; so is --settled, and its steps may be settled. A
+record carried from it by setting the mode again shows the same once it lapses.
 
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
-empty step or one over 500 characters, and when the queue is full (no open or
-classed step is ever cut); either form exits 2 when the record or its lock is not safely this account's.
+empty step or one over 500 characters, and when the queue is full (no step is
+ever cut); either form exits 2 when the record or its lock is not safely this account's.
 While facilitator.mode is auto (as the default branch holds it), a step needs
 --act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
 Without one it exits 2: a technical or product question is settled with
@@ -7591,14 +7639,19 @@ which stays the same) settled, keeping what settled it, the session's working co
 and when. The listing, --json, the away line and the stop check count open steps
 only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode
 back` list them under a heading of their own, with the session id where the
-environment set one and whether an agent marker was set. A settled step under a
-class is never let go; one with none may be, oldest first, only when the queue
-reaches its budget, and every one is counted in a line those listings print. A new
-step that would need more room is refused, naming the budget.
+environment set one and whether an agent marker was set. A settled step moves
+whole out of the queue into settled.json beside the record, freeing its room, and
+is never let go; a settle that would take settled.json past 63 KiB exits 2, naming
+the file, and the step stays open. A new step the queue has no room for is
+refused, naming the budget. Settled steps an older build let go are counted in a
+line those listings print.
 A step queued under an --act class is the person's to settle: from an agent's
-session (a host's session marker or a run stage's variable set) --settle on it
-exits 3, naming the act, and writes nothing; a process with no marker looks like a
-person's terminal and passes, a known limit. --settle exits 2, writing nothing,
+session (a host's session marker or a run stage's variable set, or standard
+input and standard output not both a terminal, as `abcd mode back` judges)
+--settle on it exits 3, naming the act, and writes nothing; a process at a
+terminal with no marker set passes as the person's, a known limit. A step with
+no class may be settled by anyone; one whose class cannot be known (an older
+build queued it, or extras.json was lost) is the person's. --settle exits 2, writing nothing,
 on a handle naming no open step (a settled step is not open, so it is refused
 too) and on a blank --by.
 

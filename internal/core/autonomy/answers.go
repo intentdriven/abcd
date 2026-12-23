@@ -167,16 +167,16 @@ func queuedStepKey(q QueuedStep) string {
 	return "step-" + hex.EncodeToString(sum[:8])
 }
 
-// ModeBackAnswers are the answers `abcd mode back` took, one per queued step
-// it printed (BackResult.Queued, read before the record kept is fitted): each
-// handed back to the person at the terminal, the facilitator's to answer. A
-// back that ended nothing took none.
-func ModeBackAnswers(res BackResult) []Answer {
-	if res.State == "none" {
-		return nil
-	}
-	out := make([]Answer, 0, len(res.Queued))
-	for _, q := range res.Queued {
+// HandedAnswers are the answers for steps handed to the person, one per
+// step: each handed back to the person at the terminal, the facilitator's to
+// answer. Back and Acknowledge append them for the steps their write first
+// shows the person (BackResult.Queued, read before the record kept is
+// fitted, and AckResult.Shown), before that write; a back that ends nothing,
+// and an agent's session's back, hand nothing to the person
+// (iss-2612222328489228).
+func HandedAnswers(steps []QueuedStep) []Answer {
+	out := make([]Answer, 0, len(steps))
+	for _, q := range steps {
 		out = append(out, Answer{Verb: AnswerVerbModeBack, Subject: queuedStepKey(q), Role: string(mode.Facilitator), Outcome: AnswerHandedBack})
 	}
 	return out

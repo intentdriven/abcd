@@ -84,6 +84,9 @@ func assertAwayBlock(t *testing.T, where, text string) {
 		// iss-2612022221066637: a declined call never stops the owed work.
 		"A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it.",
 		"Run `abcd mode back` only on the person's word in this session",
+		// iss-2612222328489228: a record an agent's session closes stays in
+		// front of the person until they acknowledge it.
+		"until the person runs `abcd mode back --ack` at their own terminal",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%s: the away block misses %q:\n%s", where, want, text)
@@ -222,6 +225,8 @@ func TestSessionStartNotesCopy(t *testing.T) {
 // on every prompt until that verb closes it; one with neither shows nothing.
 func TestPromptRouterLapsedWindowLine(t *testing.T) {
 	root := awayCheckout(t)
+	// The person ends the record at their own terminal.
+	atOwnTerminal(t)
 	st := awayStore(t, root)
 	lapse := func(queue, stop bool) {
 		t.Helper()
@@ -291,6 +296,8 @@ func TestPromptRouterLapsedWindowLine(t *testing.T) {
 // nothing again.
 func TestPromptRouterLapsedWindowTellsTheSession(t *testing.T) {
 	root := awayCheckout(t)
+	// The person ends the record at their own terminal.
+	atOwnTerminal(t)
 	st := awayStore(t, root)
 	lapse := func(queue bool) {
 		t.Helper()

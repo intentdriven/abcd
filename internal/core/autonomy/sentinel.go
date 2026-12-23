@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -45,20 +46,72 @@ func (s Store) laySentinel(now time.Time) error {
 	return fsutil.WriteFileAtomicInRoot(dir, s.rootSHA, []byte(body), abcdhome.FileMode)
 }
 
-// SentinelAlarm is the stop check's read of the sentinel: "" unless rec holds
-// at now, laid a sentinel, and the file is absent. Any other failure to read
-// it (a folder this account cannot search) is no alarm: the alarm is for a
-// file that has gone, not for one that cannot be seen.
+// sentinelGone reports whether rec, not yet ended or read by the person,
+// laid a sentinel that is now absent.
+func (s Store) sentinelGone(rec *Record) bool {
+	if !rec.unreadByPerson() || !rec.SentinelLaid {
+		return false
+	}
+	_, err := os.Lstat(s.SentinelPath())
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+// SentinelAlarm is the stop check's read of the sentinel: "" unless rec is
+// watched at now (Record.Watched), laid a sentinel, and the file is absent.
+// Any other failure to read it (a folder this account cannot search) is no
+// alarm: the alarm is for a file that has gone, not for one that cannot be
+// seen.
 func (s Store) SentinelAlarm(rec *Record, now time.Time) string {
-	if rec == nil || !rec.SentinelLaid || !rec.Holds(now) {
+	return awayWords(rec, now, s.sentinelFound(rec, now))
+}
+
+// sentinelFound says the sentinel has gone, "" when rec is not watched, laid
+// none, or it stands.
+func (s Store) sentinelFound(rec *Record, now time.Time) string {
+	if rec == nil || !rec.SentinelLaid || !rec.Watched(now) {
 		return ""
 	}
 	if _, err := os.Lstat(s.SentinelPath()); !errors.Is(err, fs.ErrNotExist) {
 		return ""
 	}
-	return fmt.Sprintf("%s, which the away mode laid when it began at %s, has gone: part of the home folder may have been deleted. "+
-		"Stop starting programs, check what is left of the home folder, and leave this for the person.",
+	return fmt.Sprintf("%s, which the away mode laid when it began at %s, has gone: part of the home folder may have been deleted.",
 		abcdhome.Display(SentinelDir, s.rootSHA), showTime(rec.Start))
+}
+
+// alarmAdvice closes each away alarm: what the agent does on reading it.
+const alarmAdvice = "Stop starting programs, check what is left of the home folder, and leave this for the person."
+
+// AwayAlarm is the stop check's whole read of the home folder while away:
+// the sentinel's alarm and the watched directories' (homewatch.go), either or
+// both, the advice said once. "" when neither is raised.
+func (s Store) AwayAlarm(rec *Record, now time.Time) string {
+	return awayWords(rec, now, s.sentinelFound(rec, now), s.watchedFound(rec, now))
+}
+
+// awayWords is an alarm over what was found: each finding that is not empty,
+// then the advice, once. "" when nothing was found. Where rec is watched at
+// now only because an agent's session closed the away mode, the alarm opens
+// by saying so and naming what ends the check: the person may be back and
+// moving folders, and nothing else tells them. It goes first so that a front
+// door that cuts a long line keeps it.
+func awayWords(rec *Record, now time.Time, found ...string) string {
+	var said []string
+	for _, f := range found {
+		if f != "" {
+			said = append(said, f)
+		}
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	if c := rec.AgentClosing(now); c != nil {
+		who := "An agent's session ended the away mode at " + showTime(c.At)
+		if c.MarkLost {
+			who = "Who ended the away mode at " + showTime(c.At) + " is not known"
+		}
+		said = append([]string{who + ", and this check goes on until the person runs `abcd mode back --ack` at their own terminal, which is also what to do if they made the change themselves."}, said...)
+	}
+	return strings.Join(append(said, alarmAdvice), " ")
 }
 
 // FoldSentinelAlarm puts the alarm, headed "abcd: ", ahead of everything
