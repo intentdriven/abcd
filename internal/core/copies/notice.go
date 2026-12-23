@@ -50,10 +50,11 @@ const (
 // NoticeOf is the notice for inv at now, false when the copies do not differ.
 // held is the release this account last found held for its plugin catalogue,
 // the zero Held when none is on record. While it is the newest release
-// installed and a copy behind is one abcd update levels, the notice says what
-// the copies wait for in place of the step: abcd update holds the binary and
-// the plugin copies alike until then, so the step would send the person round
-// in a circle (iss-2612230109231012).
+// installed, no plugin copy from abcd's marketplace stands at it and a copy
+// behind is one abcd update levels, the notice says what the copies wait for
+// in place of the step: abcd update holds the binary and the plugin copies
+// alike until then, so the step would send the person round in a circle
+// (iss-2612230109231012).
 func NoticeOf(inv Inventory, held Held, now time.Time) (Notice, bool) {
 	if inv.Verdict != Differ {
 		return Notice{}, false
@@ -95,7 +96,7 @@ func NoticeOf(inv Inventory, held Held, now time.Time) (Notice, bool) {
 			n.Context = append(n.Context, c.Version+" · "+plainName(c))
 		}
 	}
-	if len(n.waiting) > 0 && held.holds(inv.Newest, now) {
+	if len(n.waiting) > 0 && held.holds(inv.Newest, now) && !inv.catalogueNamedNewest() {
 		n.Held = &held
 		n.Notes = append(n.Notes, held.Release+noteWaits)
 		switch {

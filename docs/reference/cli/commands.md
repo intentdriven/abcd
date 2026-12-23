@@ -9110,7 +9110,8 @@ that reads the catalogue and finds it behind the latest release notes that
 in ~/.abcd.noindex/release-held, and one that finds it is not removes
 the note. For a day after that reading a session's start, the board, ahoy
 and --version say the copies behind wait for the catalogue, in place of
-naming this command.
+naming this command, unless a plugin copy from abcd's marketplace already
+stands at that release, which shows the catalogue has named it.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this

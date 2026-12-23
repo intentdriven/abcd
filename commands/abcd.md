@@ -116,7 +116,8 @@ copy, and grey notes: that the host's `/plugin` updates one scope, and to start
 a new session when the session's own plugin is behind. Relay them as printed,
 and offer to run `abcd update`, which levels every copy on the person's yes.
 When the newest copy's release was found held for its plugin catalogue within
-the last day, the notes say that it waits for the catalogue and that `abcd
+the last day, and no plugin copy from abcd's marketplace stands at it (one that
+does shows the catalogue has since named it), the notes say that it waits for the catalogue and that `abcd
 update` levels the copies once it is out, there is no `step`, and `in_use.held`
 carries the `release`, the release its catalogue names instead
 (`catalogue_names`) and `read_at`: relay it, and do not offer the update yet.

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -174,12 +176,49 @@ func TestUpdateOfANamedReleaseKeepsNoHold(t *testing.T) {
 	}
 }
 
+// layCopies lays the computer's copies for the checkout at root and returns
+// the user-scope plugin's folder: that plugin at user, a project-scope one at
+// project and the binary on the command path at binary, "" for a copy that is
+// not there. The plugin copies are from abcd's marketplace, and the binary is
+// dated by the download record in the user-scope plugin's folder.
+func layCopies(t *testing.T, root, user, project, binary string) string {
+	t.Helper()
+	other := project
+	if other == "" {
+		other = user
+	}
+	userRoot := copiesFixture(t, root, user, other)
+	if project == "" {
+		rec := `{"version": 2, "plugins": {"abcd@abcd-marketplace": [
+ {"scope": "user", "installPath": "` + userRoot + `", "version": "` + user + `"}]}}`
+		if err := os.WriteFile(filepath.Join(os.Getenv("HOME"), ".claude", "plugins", "installed_plugins.json"), []byte(rec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if binary == "" {
+		return userRoot
+	}
+	binDir := t.TempDir()
+	body := []byte("\x7fELFfake " + binary)
+	if err := os.WriteFile(filepath.Join(binDir, "abcd"), body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(body)
+	meta := "release_tag=v" + binary + "\nbinary_sha256=" + hex.EncodeToString(sum[:]) + "\n"
+	if err := os.WriteFile(filepath.Join(userRoot, ".binary-meta"), []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+pathWithoutAbcd(os.Getenv("PATH")))
+	return userRoot
+}
+
 // checkMachine is a machine whose latest release is v0.19.0 and whose running
-// abcd is version, with the user-scope plugin behind the project-scope one.
+// abcd is version, with the binary on the command path at that release and
+// both plugin copies behind it.
 func checkMachine(t *testing.T, version string) {
 	t.Helper()
 	repo := hermeticRepo(t)
-	t.Setenv("ABCD_PLUGIN_ROOT", copiesFixture(t, repo, "0.18.3", "0.19.0"))
+	t.Setenv("ABCD_PLUGIN_ROOT", layCopies(t, repo, "0.18.3", "0.18.3", "0.19.0"))
 	var fetches int32
 	origFetcher, origVersion := newReleaseFetcher, core.Version
 	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.19.0"} }
@@ -242,37 +281,36 @@ func TestAHoldThatCannotBeKeptIsOneNote(t *testing.T) {
 }
 
 // surfaceMachine is a managed checkout whose session runs the user-scope
-// plugin at v0.17.1, behind the project-scope one at v0.18.1.
-func surfaceMachine(t *testing.T) string {
+// plugin at user, with the project-scope plugin and the binary on the command
+// path as layCopies lays them.
+func surfaceMachine(t *testing.T, user, project, binary string) {
 	t.Helper()
 	root := managedCheckout(t)
 	statusRecord(t, root)
-	user := copiesFixture(t, root, "0.17.1", "0.18.1")
-	t.Setenv("ABCD_PLUGIN_ROOT", user)
+	t.Setenv("ABCD_PLUGIN_ROOT", layCopies(t, root, user, project, binary))
 	setBoardWidth(t, 80)
 	t.Setenv("NO_COLOR", "1")
-	return root
 }
 
 // heldSurfaces are the surfaces that draw the notice, with what each prints of
-// copies behind a held v0.18.1.
+// a plugin copy behind a held v0.19.1.
 var heldSurfaces = []struct {
 	args []string
 	says string
 }{
-	{nil, "\n  ! This session's plugin behind: v0.17.1\n" +
-		"    v0.18.1 waits for its plugin catalogue\n" +
+	{nil, "\n  ! This session's plugin behind: v0.19.0\n" +
+		"    v0.19.1 waits for its plugin catalogue\n" +
 		"    abcd update levels the copy once it is out\n"},
-	{[]string{"--view", "facilitator", "--format", "text"}, "\n  ! This session's plugin behind: v0.17.1\n" +
-		"    v0.18.1 waits for its plugin catalogue\n" +
+	{[]string{"--view", "facilitator", "--format", "text"}, "\n  ! This session's plugin behind: v0.19.0\n" +
+		"    v0.19.1 waits for its plugin catalogue\n" +
 		"    abcd update levels the copy once it is out\n"},
-	{[]string{"--format", "markdown"}, "- ! This session's plugin behind: v0.17.1\n" +
-		"  - v0.18.1 waits for its plugin catalogue\n" +
+	{[]string{"--format", "markdown"}, "- ! This session's plugin behind: v0.19.0\n" +
+		"  - v0.19.1 waits for its plugin catalogue\n" +
 		"  - abcd update levels the copy once it is out\n"},
-	{[]string{"ahoy"}, "\n! This session's plugin behind: v0.17.1\n" +
-		"  v0.18.1 waits for its plugin catalogue\n" +
+	{[]string{"ahoy"}, "\n! This session's plugin behind: v0.19.0\n" +
+		"  v0.19.1 waits for its plugin catalogue\n" +
 		"  abcd update levels the copy once it is out\n"},
-	{[]string{"--version"}, "\n  next:      v0.18.1 waits for its plugin catalogue; abcd update levels the copy once it is out\n"},
+	{[]string{"--version"}, "\n  next:      v0.19.1 waits for its plugin catalogue; abcd update levels the copy once it is out\n"},
 	{[]string{"--json"}, `"held": {`},
 	{[]string{"ahoy", "--json"}, `"held": {`},
 	{[]string{"--version", "--json"}, `"held": {`},
@@ -290,16 +328,16 @@ func layHeld(t *testing.T, body string) {
 	}
 }
 
-// heldRead is the record's body for v0.18.1 read at at.
+// heldRead is the record's body for v0.19.1 read at at.
 func heldRead(at time.Time) string {
-	return "release_tag=v0.18.1\ncatalogue_names=v0.18.0\nread_at=" + at.UTC().Format(time.RFC3339) + "\n"
+	return "release_tag=v0.19.1\ncatalogue_names=v0.19.0\nread_at=" + at.UTC().Format(time.RFC3339) + "\n"
 }
 
 // otherRecords are the records that change no surface.
 var otherRecords = map[string]string{
 	"stale":      heldRead(time.Now().Add(-25 * time.Hour)),
 	"future":     heldRead(time.Now().Add(time.Hour)),
-	"unreadable": "release_tag=v0.18.1\nread_at=yesterday\n",
+	"unreadable": "release_tag=v0.19.1\nread_at=yesterday\n",
 }
 
 // TestEverySurfaceSaysWhatTheCopiesWaitFor: while the hold stands each surface
@@ -308,7 +346,7 @@ var otherRecords = map[string]string{
 func TestEverySurfaceSaysWhatTheCopiesWaitFor(t *testing.T) {
 	for _, s := range heldSurfaces {
 		t.Run(strings.Join(append([]string{"abcd"}, s.args...), " "), func(t *testing.T) {
-			surfaceMachine(t)
+			surfaceMachine(t, "0.19.0", "", "0.19.1")
 			plain := string(runCLI(t, s.args...))
 			if strings.Contains(plain, s.says) || strings.Contains(plain, "waits for its plugin catalogue") {
 				t.Fatalf("with no record:\n%s", plain)
@@ -348,11 +386,11 @@ func TestEverySurfaceSaysWhatTheCopiesWaitFor(t *testing.T) {
 // start, held, cleared, stale and unreadable; the hook reads no release and no
 // catalogue, and leaves the record as it was.
 func TestSessionStartSaysWhatTheCopiesWaitFor(t *testing.T) {
-	const plain = "abcd: this session's plugin is v0.17.1, behind v0.18.1. Run `abcd update`, which levels every copy; /plugin updates one scope. Then start a new session."
-	const held = "abcd: this session's plugin is v0.17.1, behind v0.18.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out."
+	const plain = "abcd: this session's plugin is v0.19.0, behind v0.19.1. Run `abcd update`, which levels every copy. Then start a new session."
+	const held = "abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out."
 	repo, _ := sessionEndRepo(t)
 	noAmbientPluginRoot(t)
-	user := copiesFixture(t, repo, "0.17.1", "0.18.1")
+	user := layCopies(t, repo, "0.19.0", "", "0.19.1")
 	t.Setenv("CLAUDE_PLUGIN_ROOT", user)
 	t.Setenv("ABCD_PLUGIN_ROOT", "")
 	calls := standCatalogue(t, heldBehind())
@@ -401,5 +439,53 @@ func TestSessionStartSaysWhatTheCopiesWaitFor(t *testing.T) {
 	}
 	if len(*calls) != 0 {
 		t.Errorf("the hook read the catalogue: %v", *calls)
+	}
+}
+
+// TestAPluginCopyAtTheHeldReleaseEndsTheHold: every copy is at v0.18.3 and
+// v0.19.0 is recorded as held; then the catalogue names it and the person's
+// host updates one plugin copy, leaving another copy behind. The host installs
+// only what the catalogue names, so each surface gives the plain step again,
+// whatever the record still says.
+func TestAPluginCopyAtTheHeldReleaseEndsTheHold(t *testing.T) {
+	recordHeld := func(t *testing.T) {
+		t.Helper()
+		if err := ahoy.RecordReleaseHeld(copies.Held{Release: "v0.19.0", Names: "v0.18.3", ReadAt: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct{ user, project, binary string }{
+		"the project-scope plugin left behind":       {"0.19.0", "0.18.3", ""},
+		"the binary on the command path left behind": {"0.19.0", "", "0.18.3"},
+		"the session's plugin left behind":           {"0.18.3", "0.19.0", ""},
+	} {
+		for _, s := range heldSurfaces {
+			t.Run(name+"/"+strings.Join(append([]string{"abcd"}, s.args...), " "), func(t *testing.T) {
+				surfaceMachine(t, tc.user, tc.project, tc.binary)
+				plain := string(runCLI(t, s.args...))
+				recordHeld(t)
+				if got := string(runCLI(t, s.args...)); got != plain {
+					t.Errorf("the record still holds:\n%s\nwant\n%s", got, plain)
+				}
+			})
+		}
+		t.Run(name+"/session start", func(t *testing.T) {
+			repo, _ := sessionEndRepo(t)
+			noAmbientPluginRoot(t)
+			t.Setenv("CLAUDE_PLUGIN_ROOT", layCopies(t, repo, tc.user, tc.project, tc.binary))
+			t.Setenv("ABCD_PLUGIN_ROOT", "")
+			recordHeld(t)
+			stdout, stderr, code := runSessionStart(startPayload("s1", repo), "hook", "session-start")
+			if code != 0 {
+				t.Fatalf("exit %d: %s", code, stderr)
+			}
+			var obj sessionStartObject
+			if err := json.Unmarshal([]byte(stdout), &obj); err != nil {
+				t.Fatalf("%v:\n%s", err, stdout)
+			}
+			if !strings.Contains(obj.SystemMessage, "Run `abcd update`, which levels every copy") || strings.Contains(obj.SystemMessage, "plugin catalogue") {
+				t.Errorf("the line = %q, want the plain step", obj.SystemMessage)
+			}
+		})
 	}
 }

@@ -1,6 +1,9 @@
 package copies
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Held is a release `abcd update` found out but not offered: the plugin
 // catalogue did not name it yet when it was read (iss-2612230109231012). The
@@ -34,6 +37,16 @@ func (h Held) holds(newest string, now time.Time) bool {
 // copy from another marketplace and a binary off the command path are not.
 func (c Copy) waits() bool {
 	return c.Kind == KindPathBinary || (c.Kind.Plugin() && c.PluginID == MarketplaceID)
+}
+
+// catalogueNamedNewest reports whether inv shows that abcd's plugin catalogue
+// has named its newest release: a plugin copy from abcd's marketplace stands
+// at it, and the host installs only what that catalogue names. A record that
+// says the release is held is then out of date.
+func (inv Inventory) catalogueNamedNewest() bool {
+	return slices.ContainsFunc(inv.Copies, func(c Copy) bool {
+		return c.Kind.Plugin() && c.PluginID == MarketplaceID && c.Version == inv.Newest
+	})
 }
 
 // WithoutHeldSteps is inv, as WithSteps set it, while a release is held: a copy

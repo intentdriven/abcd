@@ -34,8 +34,13 @@ var (
 	otherMarket   = Copy{Kind: KindPluginUser, Scope: "user", PluginID: "abcd@elsewhere", Version: "v0.19.0", Answering: true}
 	fromFolder    = Copy{Kind: KindPluginByPath, Version: "v0.19.0", Answering: true}
 	pathBehind    = Copy{Kind: KindPathBinary, Version: "v0.18.3"}
-	pathNewest    = Copy{Kind: KindPathBinary, Version: "v0.19.1"}
-	newestRunning = Copy{Kind: KindRunning, Version: "v0.19.1"}
+	// Copies standing at the held release.
+	userAtNewest    = Copy{Kind: KindPluginUser, Scope: "user", PluginID: MarketplaceID, Version: "v0.19.1"}
+	projectAtNewest = Copy{Kind: KindPluginProject, Scope: "project", PluginID: MarketplaceID, Version: "v0.19.1"}
+	otherAtNewest   = Copy{Kind: KindPluginUser, Scope: "user", PluginID: "abcd@elsewhere", Version: "v0.19.1"}
+	folderAtNewest  = Copy{Kind: KindPluginByPath, Version: "v0.19.1"}
+	pathNewest      = Copy{Kind: KindPathBinary, Version: "v0.19.1"}
+	newestRunning   = Copy{Kind: KindRunning, Version: "v0.19.1"}
 )
 
 // TestAHeldReleaseIsWaitedForNotUpdatedTo: each copy abcd update levels, the
@@ -115,8 +120,10 @@ func TestAWaitingCopyIsGivenNoStep(t *testing.T) {
 }
 
 // TestAHoldThatDoesNotApplyChangesNothing: a record that is stale, dated in
-// the future, or of another release, copies abcd update never levels, and
-// copies that agree each read as they do with no record.
+// the future, or of another release, a plugin copy from abcd's marketplace
+// already at the release, which shows the catalogue has named it, copies abcd
+// update never levels, and copies that agree each read as they do with no
+// record.
 func TestAHoldThatDoesNotApplyChangesNothing(t *testing.T) {
 	at := func(d time.Duration) Held {
 		h := heldAt()
@@ -134,6 +141,8 @@ func TestAHoldThatDoesNotApplyChangesNothing(t *testing.T) {
 		"read in the future":             {behind, at(time.Second)},
 		"another release":                {behind, other},
 		"a plugin loaded from a folder":  {compared(fromFolder, pathNewest), heldAt()},
+		"the user-scope plugin at it":    {compared(userAtNewest, projectPlugin), heldAt()},
+		"the project-scope plugin at it": {compared(projectAtNewest, pathBehind, newestRunning), heldAt()},
 		"a plugin of another market":     {compared(otherMarket, pathNewest), heldAt()},
 		"a root differing from itself":   {compared(Copy{Kind: KindPluginUser, PluginID: MarketplaceID, Version: "v0.19.1", BinaryVersion: "v0.19.0"}), heldAt()},
 		"copies that agree at a release": {compared(pathNewest, newestRunning), heldAt()},
@@ -157,5 +166,18 @@ func TestAHoldThatDoesNotApplyChangesNothing(t *testing.T) {
 	// With no record the plain step stands.
 	if line := StartLine(behind, Held{}, heldNow); line != "abcd: this session's plugin is v0.19.0, behind v0.19.1. Run `abcd update`, which levels every copy. Then start a new session." {
 		t.Errorf("with no record the start line = %q", line)
+	}
+}
+
+// TestOnlyAbcdsMarketplaceShowsTheCatalogueNamedIt: a copy at the held release
+// from another marketplace, or loaded from its folder, says nothing of abcd's
+// catalogue, so the copies abcd update levels are still said to wait.
+func TestOnlyAbcdsMarketplaceShowsTheCatalogueNamedIt(t *testing.T) {
+	for name, at := range map[string]Copy{"another marketplace": otherAtNewest, "a folder": folderAtNewest} {
+		t.Run(name, func(t *testing.T) {
+			if n, ok := NoticeOf(compared(at, projectPlugin), heldAt(), heldNow); !ok || n.Held == nil || n.Step != "" {
+				t.Errorf("notice = %+v, want the copy held", n)
+			}
+		})
 	}
 }

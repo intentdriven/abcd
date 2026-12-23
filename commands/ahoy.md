@@ -103,7 +103,9 @@ Then summarise the JSON for the user:
   (the host's `/plugin` updates one scope; start a new session when the
   session's own plugin is behind). Each copy's own step stays in `--json`. When
   `copies.held` is present, abcd found that release held for its plugin
-  catalogue within the last day (`release`, `catalogue_names`, `read_at`): the
+  catalogue within the last day (`release`, `catalogue_names`, `read_at`), and
+  no plugin copy from abcd's marketplace stands at it, which would show the
+  catalogue has since named it: the
   warning then says what the copies wait for in place of `abcd update`, and a
   copy that waits carries no `step`, so relay that and offer no update yet. A
   `gaps` entry is a plugin copy at project or local scope: abcd keeps one copy

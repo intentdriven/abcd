@@ -928,7 +928,9 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  found held for its plugin catalogue, the release
                                  the catalogue named and when it was read; removed
                                  by the next one that finds it not held, and
-                                 passed over after a day (iss-2612230109231012)
+                                 passed over after a day, or once a plugin copy
+                                 from abcd's marketplace stands at the release
+                                 (iss-2612230109231012)
   trusted-roots                  foreign-uid configuration roots the caller vouches for
   local-transcript-roots         checkouts whose transcripts are pulled in to
                                  <repo>/.abcd/.work.local/transcripts/ instead
@@ -1887,8 +1889,9 @@ a plugin copy is behind and plugin copies sit at more than one scope, and `then 
 the copy answering is a plugin the host loaded and it is behind. A session's
 plugin behind copies that already agree is told only `start a new session to
 load v0.18.2`. While the newest release installed is on record as held for its
-plugin catalogue and the record is under a day old (`release-held`,
-iss-2612230109231012), the step gives way to two grey notes, `v0.18.2 waits for
+plugin catalogue, the record is under a day old (`release-held`,
+iss-2612230109231012) and no plugin copy from abcd's marketplace stands at that
+release, which would show the catalogue has named it, the step gives way to two grey notes, `v0.18.2 waits for
 its plugin catalogue` and `abcd update levels the copy once it is out` (`levels
 them` for several, `levels 1 of them` when a copy it never levels, such as a
 plugin loaded from its folder, is behind too): the verb holds the binary on the

@@ -131,7 +131,8 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"in " + abcdhome.Display("release-held") + ", and one that finds it is not removes\n" +
 			"the note. For a day after that reading a session's start, the board, ahoy\n" +
 			"and --version say the copies behind wait for the catalogue, in place of\n" +
-			"naming this command.\n\n" +
+			"naming this command, unless a plugin copy from abcd's marketplace already\n" +
+			"stands at that release, which shows the catalogue has named it.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +

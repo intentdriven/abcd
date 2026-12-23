@@ -173,12 +173,16 @@ names (empty when it names none) and when it was read. One that finds the
 release not held, or the catalogue past it, removes the record. A catalogue that
 could not be read, or that names the release with another digest, changes
 nothing, and neither does a run that reads no catalogue or one with a tag. While
-the record names the newest release installed and is under 24 hours old, each of
+the record names the newest release installed and is under 24 hours old, and no
+plugin copy from abcd's marketplace stands at that release, each of
 those four says that the release waits for its plugin catalogue and that
 `abcd update` levels the copies once it is out, in place of `abcd update` as the
 step, for the binary on the command path and each plugin copy from abcd's
 marketplace: the run holds both alike. After 24 hours the plain step comes back,
-so nobody waits on an old reading. A record that cannot be written is one
+so nobody waits on an old reading. A plugin copy from abcd's marketplace at the
+release ends the hold sooner, since the host installs only what the catalogue
+names: one the person's `/plugin` took there leaves the other copies behind with
+`abcd update` as the step again. A record that cannot be written is one
 `note:` line on stderr and never fails the run.
 
 **Only asking.** When the user wants to know whether a newer release exists
