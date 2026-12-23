@@ -21,6 +21,7 @@ Each review on a landing receipt gains where it came from: started by abcd, repo
 - **A receipt recorded by hand is not undone by the loop.** Where the loop writes a lane's receipt over one that names the same commit, it keeps each review that counts and adds its own beside it; a passing hand-recorded review never replaces a failing one of the loop's.
 - **The check before a push** asks the same reader as the gate. On auto it refuses in the gate's own words when fewer than two reviews count, and names the push without a queue as the way to open the pull request for a person.
 - **The loop asks the host for the right agent.** The reviewer's request, the step's output and the build and drain pages name `abcd:<role>`, since a general-purpose agent given the same brief leaves no trace.
+- **A provider's review of a branch** (`abcd land review`) is recorded in the same store by the verb itself, when it writes the return: provider, model asked and reported, commit, verdict. The return is matched to that record as to any run. The header the verb writes keeps its one use, refusing two returns of one model as a pair, and proves nothing about origin.
 - **When the rule starts.** The plugin's payload carries a line saying that its hooks keep reviewers' runs. The gate reads it from the installed plugin the host's own records name, never from a folder an environment variable points at. Older payload: judged as before, with the note. No plugin: only reviews abcd started count.
 - **Impact.** The change narrows what arms a merge on auto, as an earlier change that made old receipts stop counting did (iss-2611060104145956), so the intent is marked breaking and step 6 adds the action the update names.
 
@@ -35,8 +36,8 @@ The closing change resolves iss-2612170911461216, whose complaint is that a reco
    - tests: the table equals the digests of the shipped role files; an edited role file with a stale table fails naming the file and the command; matched, altered and not compared are told apart, the last for another version and for a source checkout; an altered reviewer's file abcd reads to send is refused naming the file and the repair, and another role's is sent; a not-compared one is sent
    - needs: none
 2. The store of reviewers' runs
-   - packages: internal/core/reviewrun, .abcd/development/brief/05-internals
-   - tests: a second stop of one agent rewrites its file; two sessions ending at once both keep theirs; the latest verdict per commit is kept, with whole change or later small one; no reviewer text is stored; an unnamed model reads unknown; files age out with the launch ledger's retention; a store that cannot be written is an error the caller can say; the store is in both copies of the brief's inventory of abcd's home
+   - packages: internal/core/reviewrun, internal/core/landreview, .abcd/development/brief/05-internals
+   - tests: a second stop of one agent rewrites its file; two sessions ending at once both keep theirs; the latest verdict per commit is kept, with whole change or later small one; no reviewer text is stored; an unnamed model reads unknown; files age out with the launch ledger's retention; a provider's review of a branch keeps a record with its provider and models, and an unusable answer keeps none; a store that cannot be written is an error the caller can say; the store is in both copies of the brief's inventory of abcd's home
    - needs: none
 3. The stop hook keeps a reviewer's run
    - packages: internal/surface/cli, internal/core/reviewrun, hooks, .abcd/development/brief/04-surfaces
@@ -44,7 +45,7 @@ The closing change resolves iss-2612170911461216, whose complaint is that a reco
    - needs: 1, 2
 4. Matching a return, and the receipt's new fields
    - packages: internal/core/landing, internal/core/reviewrun, internal/surface/cli, commands, .abcd/development/release/surface.json, docs/reference/cli, .abcd/development/brief/04-surfaces
-   - tests: the stock call with no declaration traces an honest pair; a declared role narrows the match and the record's model wins; no match, an earlier FIX FIRST, a small-change review claimed for the whole, and a second different return in one receipt on one run each read not traced with their reason; a pair recorded again stays traced, with a note added to one return too; every return recorded by hand adds one line to the count; a reviewer continued after its first stop, and one whose transcript was incomplete, are each found by the second reading; an altered role file is named with its repair; a session that kept no run is told that restarting may be needed; the outputs of the land verb, the gate's note and the receipt say "reported by the host" and never proven, verified or secure; the review sheet is unchanged
+   - tests: the stock call with no declaration traces an honest pair; a declared role narrows the match and the record's model wins; no match, an earlier FIX FIRST, a small-change review claimed for the whole, and a second different return in one receipt on one run each read not traced with their reason; a pair recorded again stays traced, with a note added to one return too; every return recorded by hand adds one line to the count; a reviewer continued after its first stop, and one whose transcript was incomplete, are each found by the second reading; an altered role file is named with its repair; a session that kept no run is told that restarting may be needed; a provider's review of the branch reads as started by abcd, and a typed header with no record as not traced; the outputs of the land verb, the gate's note and the receipt say "reported by the host" and never proven, verified or secure; the review sheet is unchanged
    - needs: 2, 3
 5. Loop receipts say where each review came from
    - packages: internal/core/implement/loop, internal/core/landing, commands, .abcd/development/brief/04-surfaces
@@ -57,5 +58,5 @@ The closing change resolves iss-2612170911461216, whose complaint is that a reco
 
 ## Footprint
 
-- packages: internal/core/roledigest, internal/core/reviewrun, internal/core/landing, internal/core/implement/loop, internal/core/ahoy, internal/core/afterupdate, internal/surface/cli, hooks, commands, Makefile, docs/reference/cli, .abcd/development/release/surface.json, .abcd/development/brief/04-surfaces, .abcd/development/brief/05-internals
+- packages: internal/core/roledigest, internal/core/reviewrun, internal/core/landreview, internal/core/landing, internal/core/implement/loop, internal/core/ahoy, internal/core/afterupdate, internal/surface/cli, hooks, commands, Makefile, docs/reference/cli, .abcd/development/release/surface.json, .abcd/development/brief/04-surfaces, .abcd/development/brief/05-internals
 - tests: digest table and comparison tests; review-run store tests; stop-hook tests over recorded transcripts; landing match, receipt, push-check and decision-table tests; loop receipt tests

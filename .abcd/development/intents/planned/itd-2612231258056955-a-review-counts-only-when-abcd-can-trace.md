@@ -103,6 +103,7 @@ _Criteria written by the technical facilitator on auto, on the product thinker's
 - **Given** one reviewer's run and two different returns that match it, **when** both are recorded in one receipt, **then** the first is traced and the second is not.
 - **Given** a return already recorded and traced, **when** the same text is recorded again for the same commit, **then** it stays traced.
 - **Given** a lane whose reviewers abcd started through a runner, **when** its receipt is written, **then** each review reads as started by abcd.
+- **Given** a branch that `abcd land review` had a provider review, **when** its return is recorded, **then** it reads as started by abcd, naming the provider and the model, with no role file handed over; and a return that only carries such a header, with no record of the call, reads as not traced.
 - **Given** a lane whose reviewers the host ran, **when** its receipt is written, **then** each is matched against the host's reports as a review recorded by hand is.
 
 **The merge gate**
@@ -131,6 +132,7 @@ All were made by the technical facilitator on auto on 23 Dec 2026 while planning
 - D9. This is the bridge, not the end. When the review verb of iss-235 exists and sessions are steered to it, whether a review the host reported still counts goes back to the product thinker.
 - D10. The build ships as breaking, and the update names what to do with a receipt written before it (dcn-2612231439557594).
 - D11. One run stands behind one return within a receipt and not across recordings, and an altered reviewer's file is not sent, for reviewers only (dcn-2612231439576576).
+- D12. A review abcd had a provider make through `abcd land review` counts as started by abcd, from a record of the call and never from the header in the return (dcn-2612231446065138).
 
 ## Decomposition
 
