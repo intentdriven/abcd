@@ -85,12 +85,13 @@ var (
 )
 
 // effectiveGoFlags is go's own answer to what GOFLAGS is for the command cmd, from
-// the environment, GOENV's file or `go env -w` alike, from the same directory, asked
-// of the program the command itself would start (gatedProgram).
+// the environment, GOENV's file or `go env -w` alike, from the same directory, a
+// -C's included, asked of the program the command itself would start (gatedProgram).
 func effectiveGoFlags(cmd []string) (string, error) {
 	var prefix []string
-	for _, a := range cmd[1:] {
+	for i, a := range cmd[1:] {
 		if a == "test" {
+			prefix = append(prefix, leadingChdir(cmd[i+2:])...)
 			break
 		}
 		prefix = append(prefix, a)
@@ -106,6 +107,17 @@ func effectiveGoFlags(cmd []string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(raw)), nil
+}
+
+// leadingChdir is go test's own -C where it leads args, in either spelling.
+func leadingChdir(args []string) []string {
+	switch {
+	case len(args) > 1 && args[0] == "-C":
+		return args[:2]
+	case len(args) > 0 && strings.HasPrefix(args[0], "-C="):
+		return args[:1]
+	}
+	return nil
 }
 
 // narrowRefused says why a narrow command cannot be honoured under what it would
