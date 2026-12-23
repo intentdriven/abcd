@@ -446,7 +446,7 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 				// The watched directories first: a delete while away is the
 				// gravest thing the person can learn at their return.
 				if out.HomeDirsAlarm != "" {
-					fmt.Fprintln(w, "abcd: "+termsafe.SanitizeLine(out.HomeDirsAlarm))
+					fmt.Fprintln(w, "abcd: "+wholeField(summaryFrame(w, false), out.HomeDirsAlarm))
 				}
 				for _, l := range out.Lines {
 					fmt.Fprintln(w, l)
@@ -526,17 +526,18 @@ func modeBackAck(cmd *cobra.Command, asJSON bool, cwd string, caller autonomy.Ca
 			return
 		}
 		// The watched directories first, as `abcd mode back` puts them.
+		f := summaryFrame(w, false)
 		if out.HomeDirsAlarm != "" {
-			fmt.Fprintln(w, "abcd: "+termsafe.SanitizeLine(out.HomeDirsAlarm))
+			fmt.Fprintln(w, "abcd: "+wholeField(f, out.HomeDirsAlarm))
 		}
 		for _, l := range out.Lines {
 			fmt.Fprintln(w, l)
 		}
 		for _, n := range notes {
-			fmt.Fprintln(w, "abcd: "+termsafe.CleanProseLine(n, 512))
+			fmt.Fprintln(w, "abcd: "+wholeField(f, n))
 		}
-		fmt.Fprintf(w, "abcd: acknowledged the record closed by %s from %s at %s (%s)\n", whoWords(termsafe.CleanProseLine(out.ClosedBy, 128)),
-			termsafe.CleanProseLine(out.ClosedFrom, 512), out.ClosedAt.Local().Format("2006-01-02 15:04 MST"), res.Closing.Provenance())
+		fmt.Fprintf(w, "abcd: acknowledged the record closed by %s from %s at %s (%s)\n", whoWords(wholeField(f, out.ClosedBy)),
+			wholeField(f, out.ClosedFrom), out.ClosedAt.Local().Format("2006-01-02 15:04 MST"), res.Closing.Provenance())
 	})
 }
 
