@@ -13,3 +13,7 @@ remedy: "Add a red-check mode to the narrow gate that runs the named new tests o
 ---
 
 No command runs a lane's new tests against the code of the head before the change, so watching a new test fail first is done by hand every round. On 9 Nov at 07:05 a fix-round agent saved its fixed scripts aside and restored the committed versions with git show; on 8 Nov at 00:40 watching a test fail at the judged head meant making a copy with git archive; on 9 Nov lane agents removed their change, ran the new tests and put it back.
+
+## Figures 2026-12-23
+
+Every builder that reported on 23 December does this by hand. Two sessions made about 23 such runs, at 10 to 25 minutes each with the queue (estimate). One hand-made copy of the old code was wrong and gave failures that meant nothing. One new test used a sample too short to reach what it checks, and two reviewers and the author read it without noticing.
