@@ -2856,8 +2856,8 @@ update` as the one step when it levels a copy behind, with `/plugin updates one
 scope` when a plugin copy is behind and plugin copies sit at more than one scope, and adds `Then start a
 new session` when the plugin root the hook is handed is the copy behind; a
 session's plugin behind copies that already agree is told only to start a new
-session. While `~/.abcd.noindex/release-held` names the newest release installed,
-is under a day old and no plugin copy from abcd's marketplace stands at that
+session. While `~/.abcd.noindex/release-held` names the newest release installed
+or a later one, is under a day old and no plugin copy from abcd's marketplace stands at that
 release, the line says instead that the release is waiting for
 its plugin catalogue and that `abcd update` will level the copies once that is
 out, then how long ago the catalogue was read and that the update check looks

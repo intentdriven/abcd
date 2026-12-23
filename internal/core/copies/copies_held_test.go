@@ -18,6 +18,11 @@ func heldAt() Held {
 	return Held{Release: "v0.19.1", Names: "v0.19.0", ReadAt: heldNow.Add(-time.Hour)}
 }
 
+// heldLater is v0.19.2 held an hour before heldNow, its catalogue at v0.19.1.
+func heldLater() Held {
+	return Held{Release: "v0.19.2", Names: "v0.19.1", ReadAt: heldNow.Add(-time.Hour)}
+}
+
 // compared is an inventory of cs, compared as Read compares them.
 func compared(cs ...Copy) Inventory {
 	inv := Inventory{Copies: cs}
@@ -72,6 +77,14 @@ func TestAHeldReleaseIsWaitedForNotUpdatedTo(t *testing.T) {
 			"2 copies behind v0.19.1",
 			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels them once it is out",
 			"abcd: 2 copies are behind v0.19.1: this session's plugin (v0.19.0) and the binary on the command path (v0.18.3). v0.19.1 is waiting for its plugin catalogue. `abcd update` will level them once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
+		"a release later than every copy": {compared(sessionPlugin, pathNewest), heldLater(),
+			"This session's plugin behind: v0.19.0",
+			"v0.19.2 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels the copy once it is out",
+			"abcd: this session's plugin is v0.19.0, behind v0.19.1. v0.19.2 is waiting for its plugin catalogue. `abcd update` will level it once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
+		"a later release, a plugin copy at the newest installed": {compared(userAtNewest, projectPlugin, pathBehind, newestRunning), heldLater(),
+			"2 copies behind v0.19.1",
+			"v0.19.2 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels them once it is out",
+			"abcd: 2 copies are behind v0.19.1: the project-scope plugin (v0.18.3) and the binary on the command path (v0.18.3). v0.19.2 is waiting for its plugin catalogue. `abcd update` will level them once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
 		"a plugin from its folder beside them": {compared(fromFolder, projectPlugin, pathBehind, newestRunning), heldAt(),
 			"3 copies behind v0.19.1",
 			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels 2 of them once it is out|then start a new session",
@@ -120,7 +133,7 @@ func TestAWaitingCopyIsGivenNoStep(t *testing.T) {
 }
 
 // TestAHoldThatDoesNotApplyChangesNothing: a record that is stale, dated in
-// the future, or of another release, a plugin copy from abcd's marketplace
+// the future, or of an earlier release or none, a plugin copy from abcd's marketplace
 // already at the release, which shows the catalogue has named it, copies abcd
 // update never levels, and copies that agree each read as they do with no
 // record.
@@ -139,7 +152,9 @@ func TestAHoldThatDoesNotApplyChangesNothing(t *testing.T) {
 	}{
 		"read a day ago":                 {behind, at(-HeldFor)},
 		"read in the future":             {behind, at(time.Second)},
-		"another release":                {behind, other},
+		"an earlier release":             {behind, other},
+		"a release that is none":         {behind, Held{Release: "vnext", ReadAt: heldNow}},
+		"a later one, copies agreeing":   {compared(pathNewest, newestRunning), heldLater()},
 		"a plugin loaded from a folder":  {compared(fromFolder, pathNewest), heldAt()},
 		"the user-scope plugin at it":    {compared(userAtNewest, projectPlugin), heldAt()},
 		"the project-scope plugin at it": {compared(projectAtNewest, pathBehind, newestRunning), heldAt()},

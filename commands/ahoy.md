@@ -102,8 +102,9 @@ Then summarise the JSON for the user:
   one command that levels every copy and asks the person first, and its notes
   (the host's `/plugin` updates one scope; start a new session when the
   session's own plugin is behind). Each copy's own step stays in `--json`. When
-  `copies.held` is present, abcd found that release held for its plugin
-  catalogue within the last day (`release`, `catalogue_names`, `read_at`), and
+  `copies.held` is present, abcd found that release, the newest installed or a
+  later one, held for its plugin catalogue within the last day (`release`,
+  `catalogue_names`, `read_at`), and
   no plugin copy from abcd's marketplace stands at it, which would show the
   catalogue has since named it: the warning then says what
   the copies wait for in place of `abcd update` as the

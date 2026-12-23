@@ -928,7 +928,8 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  found held for its plugin catalogue, the release
                                  the catalogue named and when it was read; removed
                                  by the next one that finds it not held, and
-                                 passed over after a day, or once a plugin copy
+                                 passed over after a day, once a copy newer than
+                                 the release is installed, or once a plugin copy
                                  from abcd's marketplace stands at the release
                                  (iss-2612230109231012)
   trusted-roots                  foreign-uid configuration roots the caller vouches for
@@ -1888,8 +1889,8 @@ path), then grey notes: `levels every copy; /plugin updates one scope` when
 a plugin copy is behind and plugin copies sit at more than one scope, and `then start a new session` when
 the copy answering is a plugin the host loaded and it is behind. A session's
 plugin behind copies that already agree is told only `start a new session to
-load v0.18.2`. While the newest release installed is on record as held for its
-plugin catalogue, the record is under a day old (`release-held`,
+load v0.18.2`. While the newest release installed, or a later one, is on record
+as held for its plugin catalogue, the record is under a day old (`release-held`,
 iss-2612230109231012) and no plugin copy from abcd's marketplace stands at that
 release, which would show the catalogue has named it, the step gives way to
 three grey notes: `v0.18.2 waits for its plugin catalogue`, how long ago the

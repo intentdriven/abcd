@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -212,21 +213,40 @@ func renderVersion(w io.Writer, out versionOutput) {
 // build, which abcd update would swap only past the same hold, read it here.
 // A current binary under a catalogue ahead of its release has no hold: as
 // abcd update draws it, each copy from abcd's marketplace stays where it is
-// (dcn-2612131417099703).
+// (dcn-2612131417099703). With no step to read the catalogue for, a current or
+// dev build reads it where the binary on the command path is behind and a hold
+// is on record, only to keep or drop that record: the notice sends the person
+// to this check.
 func checkLevel(errw io.Writer, cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
 	inv, steps := planLevel(cwd, res.Latest)
 	if res.state == checkCurrent || res.state == checkDevBuild {
-		h := levelHold(steps, func() *update.Hold {
+		read := false
+		look := func() *update.Hold {
+			read = true
 			h := holdFor(res.Latest, false, resolveUpdateTarget(), "")
 			noteLatestHold(errw, res.Latest, h)
 			return h
-		})
+		}
+		h := levelHold(steps, look)
 		if res.state == checkCurrent && catalogueAhead(h, res.Latest) {
 			return inv, stranded(steps)
 		}
 		res.Hold = h
+		if !read && pathBinaryBehind(inv, res.Latest) {
+			if _, held := readReleaseHeld(); held {
+				look()
+			}
+		}
 	}
 	return inv, steps
+}
+
+// pathBinaryBehind reports whether the binary on the command path is a release
+// older than latest.
+func pathBinaryBehind(inv copies.Inventory, latest string) bool {
+	return slices.ContainsFunc(inv.Copies, func(c copies.Copy) bool {
+		return c.Kind == copies.KindPathBinary && ahoy.ReleaseOlder(c.Version, latest)
+	})
 }
 
 // runReleaseCheck fetches the latest release exactly once and compares it

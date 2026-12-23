@@ -174,9 +174,11 @@ release not held, or the catalogue past it, removes the record, and a bare run
 refused because the latest release is older than the newest this machine has had
 removes a record of a release newer than the latest. A catalogue that
 could not be read, or that names the release with another digest, changes
-nothing, and neither does a run that reads no catalogue or one with a tag. While
-the record names the newest release installed and is under 24 hours old, and no
-plugin copy from abcd's marketplace stands at that release, each of
+nothing, and neither does a run that reads no catalogue or one with a tag. A
+check reads the catalogue wherever a plugin step needs it, and also where only
+the binary on the command path is behind and a hold is on record. While the
+release held is the newest installed or a later one, the reading is under 24
+hours old and no plugin copy from abcd's marketplace stands at it, each of
 those four says that the release waits for its plugin catalogue, how long ago
 the catalogue was read, that `abcd update --check` looks again and that
 `abcd update` levels the copies once it is out, in place of `abcd update` as the

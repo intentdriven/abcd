@@ -47,13 +47,15 @@ const (
 	noteLooksAgain = "; " + LevelCommand + " --check looks again"
 	noteLevelsOne  = "abcd update levels the copy once it is out"
 	noteLevelsAll  = "abcd update levels them once it is out"
+	// startWaits ends the start line's sentence about a held release.
+	startWaits = " is waiting for its plugin catalogue."
 )
 
 // NoticeOf is the notice for inv at now, false when the copies do not differ.
 // held is the release this account last found held for its plugin catalogue,
 // the zero Held when none is on record. While it is the newest release
-// installed, no plugin copy from abcd's marketplace stands at it and a copy
-// behind is one abcd update levels, the notice says what the copies wait for
+// installed or a later one, no plugin copy from abcd's marketplace stands at it
+// and a copy behind is one abcd update levels, the notice says what the copies wait for
 // in place of the step: abcd update holds the binary and the plugin copies
 // alike until then, so the step would send the person round in a circle
 // (iss-2612230109231012).
@@ -98,7 +100,7 @@ func NoticeOf(inv Inventory, held Held, now time.Time) (Notice, bool) {
 			n.Context = append(n.Context, c.Version+" · "+plainName(c))
 		}
 	}
-	if len(n.waiting) > 0 && held.holds(inv.Newest, now) && !inv.catalogueNamedNewest() {
+	if len(n.waiting) > 0 && held.holds(inv.Newest, now) && !inv.catalogueNamed(held.Release) {
 		n.Held = &held
 		n.Notes = append(n.Notes, held.Release+noteWaits, readAgo(now.Sub(held.ReadAt))+noteLooksAgain)
 		switch {
@@ -179,7 +181,7 @@ func article(name string) string {
 // there is nothing to say: no copy is behind another installed copy. It says
 // what the notice says, as one sentence each: the copy behind, abcd update
 // when it levels a copy behind, and the new session when the session's own
-// plugin is behind; or, while held keeps the newest release from being offered
+// plugin is behind; or, while held keeps a release from being offered
 // (NoticeOf), what the copies wait for, that abcd update levels them then,
 // when the catalogue was read and how to look again. It names only what was
 // read.
@@ -193,10 +195,14 @@ func StartLine(inv Inventory, held Held, now time.Time) string {
 	if len(n.behind) == 1 {
 		c := n.behind[0]
 		b.WriteString(article(plainName(c)) + " is " + c.Version + ", behind " + n.newest)
-		if n.Held != nil {
-			b.WriteString(", which is waiting for its plugin catalogue")
+		switch {
+		case n.Held == nil:
+			b.WriteString(".")
+		case n.Held.Release == n.newest:
+			b.WriteString(", which" + startWaits)
+		default:
+			b.WriteString(". " + n.Held.Release + startWaits)
 		}
-		b.WriteString(".")
 	} else {
 		parts := make([]string, len(n.behind))
 		for i, c := range n.behind {
@@ -206,7 +212,7 @@ func StartLine(inv Inventory, held Held, now time.Time) string {
 		b.WriteString(strconv.Itoa(len(n.behind)) + " copies are behind " + n.newest + ": " +
 			strings.Join(parts[:last], ", ") + " and " + parts[last] + ".")
 		if n.Held != nil {
-			b.WriteString(" " + n.newest + " is waiting for its plugin catalogue.")
+			b.WriteString(" " + n.Held.Release + startWaits)
 		}
 	}
 	if n.Held != nil {

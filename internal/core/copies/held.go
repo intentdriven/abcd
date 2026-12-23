@@ -35,12 +35,12 @@ func readAgo(d time.Duration) string {
 	return "read " + strconv.Itoa(int(d/time.Hour)) + " h ago"
 }
 
-// holds reports whether h says anything of a copy behind newest at now: it
-// names newest, the newest release installed, and its reading is under
-// HeldFor old and not from the future.
+// holds reports whether h says anything at now of copies whose newest release
+// installed is newest: it names that release or a later one, and its reading
+// is under HeldFor old and not from the future.
 func (h Held) holds(newest string, now time.Time) bool {
 	age := now.Sub(h.ReadAt)
-	return h.Release != "" && h.Release == newest && age >= 0 && age < HeldFor
+	return releaseShape.MatchString(h.Release) && !older(h.Release, newest) && age >= 0 && age < HeldFor
 }
 
 // waits reports whether c, a copy behind a held release, is one abcd update
@@ -52,13 +52,13 @@ func (c Copy) waits() bool {
 	return c.Kind == KindPathBinary || (c.Kind.Plugin() && c.PluginID == MarketplaceID)
 }
 
-// catalogueNamedNewest reports whether inv shows that abcd's plugin catalogue
-// has named its newest release: a plugin copy from abcd's marketplace stands
-// at it, and the host installs only what that catalogue names. A record that
-// says the release is held is then out of date.
-func (inv Inventory) catalogueNamedNewest() bool {
+// catalogueNamed reports whether inv shows that abcd's plugin catalogue has
+// named release: a plugin copy from abcd's marketplace stands at it, and the
+// host installs only what that catalogue names. A record that says the release
+// is held is then out of date.
+func (inv Inventory) catalogueNamed(release string) bool {
 	return slices.ContainsFunc(inv.Copies, func(c Copy) bool {
-		return c.Kind.Plugin() && c.PluginID == MarketplaceID && c.Version == inv.Newest
+		return c.Kind.Plugin() && c.PluginID == MarketplaceID && c.Version == release
 	})
 }
 

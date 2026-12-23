@@ -129,11 +129,11 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"catalogue for the binary's swap and is never held. A bare run or --check\n" +
 			"that reads the catalogue and finds it behind the latest release notes that\n" +
 			"in " + abcdhome.Display("release-held") + ", and one that finds it is not removes\n" +
-			"the note. For a day after that reading a session's start, the board, ahoy\n" +
-			"and --version say the copies behind wait for the catalogue, how long ago\n" +
-			"it was read and that --check looks again, in place of giving this command\n" +
-			"as the step, unless a plugin copy from abcd's marketplace already stands\n" +
-			"at that release, which shows the catalogue has named it.\n\n" +
+			"the note. For 24 hours after that reading, while the release held is the\n" +
+			"newest installed or a later one and no plugin copy from abcd's marketplace\n" +
+			"stands at it, a session's start, the board, ahoy and --version say the\n" +
+			"copies behind wait for the catalogue, how long ago it was read and that\n" +
+			"--check looks again, in place of giving this command as the step.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +
