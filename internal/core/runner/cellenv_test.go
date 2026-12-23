@@ -598,9 +598,9 @@ func TestAKeyABlockNamesAndTheStoreLacksIsNotTakenFromTheShell(t *testing.T) {
 
 // TestAKeyGoesOnlyToItsBlocksAddress: opencode is told the block's address in
 // the run's own file, and the package that calls it, and asked, without the key,
-// which its settings come to. Another address or package, or no answer it can be
-// read from, ends the dispatch as the run's
-// error with the run never started and no key in the ledger's entry.
+// which its settings come to. Another address or package ends the dispatch as
+// the run's error; where no answer can be read at all, the copy is not
+// started. Either way the run never starts and the ledger's entry holds no key.
 func TestAKeyGoesOnlyToItsBlocksAddress(t *testing.T) {
 	for _, mode := range []string{"address-elsewhere", "address-other-case", "address-unnamed", "address-package", "address-garbage", "address-fails"} {
 		t.Run(mode, func(t *testing.T) {
