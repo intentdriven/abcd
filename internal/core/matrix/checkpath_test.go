@@ -90,6 +90,9 @@ func TestAPlanRefusesATestCommandFoundOnlyInAVirtualEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := lab.Preflight(r.Root(), m.ID); err != nil {
+		t.Fatal(err)
+	}
 	for _, program := range []string{"abcd-venv-check", filepath.Join(bin, "abcd-venv-check")} {
 		_, _, err := PlanForLab(r.Root(), m.ID, hiddenDeclaration("/work/hidden", []string{program}), 16)
 		if err == nil || !strings.Contains(err.Error(), "virtual environment") {

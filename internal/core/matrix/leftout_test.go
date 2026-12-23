@@ -62,12 +62,16 @@ func TestATryWithInstalledPackagesIsScored(t *testing.T) {
 	if !tr.Passed() {
 		t.Fatalf("a try with installed packages is %s (%s); want it scored and passed", tr.Status, tr.Reason)
 	}
+	// A code copy is packed once its task's review is drawn.
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v", err)
+	}
 	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	i := slices.IndexFunc(copies, func(c BundledCopy) bool { return c.Key == orCheap(1) })
-	if i < 0 || copies[i].State != BundleKept {
+	if i < 0 || copies[i].State != BundleKept || !strings.Contains(copies[i].Reason, "node_modules/.bin/abs") {
 		t.Errorf("a try holding a link a pack cannot carry is packed as %+v; want it kept", copies)
 	}
 	if _, err := os.Stat(filepath.Join(clone, "node_modules", "pkg", "cli.js")); err != nil {
@@ -88,6 +92,9 @@ func TestATryWithIgnoredFilesIsPackedWithThem(t *testing.T) {
 	})
 	if !tr.Passed() {
 		t.Fatalf("a try with installed packages is %s (%s); want it passed", tr.Status, tr.Reason)
+	}
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v", err)
 	}
 	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
@@ -127,7 +134,9 @@ func TestALinkTheExportCannotCarryIsLeftOutAndNamed(t *testing.T) {
 	tr := launchEdited(t, r, home, m, rec, orCheap(1), func(c string) {
 		putFile(t, c, "made.txt", "made\n")
 		symlink(t, "/etc/hosts", filepath.Join(c, "escape"))
-		symlink(t, "../../x", filepath.Join(c, "up"))
+		// Out of the tree and past the clone store, which the compliance check
+		// would exclude the copy for.
+		symlink(t, strings.Repeat("../", 24)+"nowhere", filepath.Join(c, "up"))
 	})
 	if !tr.Passed() || !strings.Contains(tr.Reason, "escape") || !strings.Contains(tr.Reason, "up") {
 		t.Errorf("a try with links out of its tree is %s (%s); want it passed without them, each named", tr.Status, tr.Reason)
