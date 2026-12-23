@@ -352,8 +352,10 @@ the mode, each prompt tells the session so and that the checks no longer hold,
 and shows the person who ended it, when and how many steps are queued, until
 they acknowledge the record or the mode is set again. A session that was sent
 the block, by a prompt or at its start, is told once that the mode has ended,
-when the person ends it or when its time passes with nothing unread. While the
-away record cannot be read, each prompt tells the session and the person so.
+when the person ends it or when its time passes with nothing unread, at its
+next prompt in this repository: the mark is kept by repository
+(iss-2612231933142767). While the away record cannot be read, each prompt tells
+the session and the person so.
 
 **Reading it without ending it.** While the record holds, bare `abcd mode`
 prints a second line under the badge's state saying when the away mode ends

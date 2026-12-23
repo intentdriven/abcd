@@ -2377,11 +2377,14 @@ outside the dedup ledger.`,
 					mark = rules.AwayUnsigned
 				}
 			}
-			if away.Repo == "" {
-				// No repository named, so no word of its away mode went out:
-				// the next prompt that names one gets the block whole.
+			// Where no repository is named, no word of its away mode goes out,
+			// and a backstop's prompt brings back the block of the one
+			// repository it stands in: the next prompt in any other gets its
+			// block whole.
+			if away.Repo == "" || state.AwayBackstop(backstop) {
 				res.State.UnsignAway()
-			} else {
+			}
+			if away.Repo != "" {
 				res.State.MarkAway(away.Repo, mark)
 			}
 			if err := rules.SaveState(session, res.State); err != nil {

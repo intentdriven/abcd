@@ -15,7 +15,7 @@ import (
 // hook_away_start_test.go — iss-2612231859162549: a session given the away
 // block at its start is told of the mode's end as one sent it by a prompt is.
 
-const awayEnded = "The away mode has ended"
+const awayEnded = "The away mode has ended in this repository"
 
 // startUnderAway runs the two hooks of a session's start in the order
 // hooks/session-start.sh runs them, the reset last, and returns the first's
@@ -196,6 +196,25 @@ func TestTheEndIsToldOnlyInTheRepositoryOfTheBlock(t *testing.T) {
 			wantEndedOnce(t, "g7", other)
 		})
 	}
+}
+
+// TestTheBackstopInAnotherRepositoryIsNotLost: where the backstop's prompt comes
+// while the session stands in a second repository, the next one at home carries
+// the block whole.
+func TestTheBackstopInAnotherRepositoryIsNotLost(t *testing.T) {
+	root := awayCheckout(t)
+	other := anotherCheckout(t)
+	ownHookBudgets(t, 10*time.Second)
+	setAway(t)
+	wantWholeBlock(t, "prompt 1", promptText(t, "g10", root, "hello"))
+	for n := 2; n <= 14; n++ {
+		wantStandingLine(t, "prompt "+itoa(n), promptText(t, "g10", root, "hello"))
+	}
+	if got := promptText(t, "g10", other, "hello"); strings.Contains(got, "## AWAY") || strings.Contains(got, awayEnded) {
+		t.Errorf("prompt 15, in the other repository, gives the session:\n%s", got)
+	}
+	wantWholeBlock(t, "prompt 16, back at home", promptText(t, "g10", root, "hello"))
+	wantStandingLine(t, "prompt 17", promptText(t, "g10", root, "hello"))
 }
 
 // TestAPromptThatNamesNoRepositoryKeepsTheMarkUnsigned: after a prompt outside

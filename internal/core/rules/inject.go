@@ -179,13 +179,18 @@ func BlockSignature(parts ...string) string {
 
 // AwayStands reports whether repo's away block signed sig is the one this
 // session was last sent, so the prompt after the state s need only name it. It is
-// false on a backstop prompt, which sends it whole again; backstop <= 0 is
-// DefaultRefreshBackstop. The interval is at most DefaultRefreshBackstop: the
-// configured one is a committed key of the repository's, which may bring the
-// block back sooner and never thins it out.
+// false on a backstop prompt (AwayBackstop), which sends it whole again.
 func (s SessionState) AwayStands(repo, sig string, backstop int) bool {
-	every := min(refreshEvery(backstop), DefaultRefreshBackstop)
-	return sig != "" && s.AwaySent[repo] == sig && (s.Count+1)%every != 0
+	return sig != "" && s.AwaySent[repo] == sig && !s.AwayBackstop(backstop)
+}
+
+// AwayBackstop reports whether the prompt after the state s is one that brings
+// the away block back whole; backstop <= 0 is DefaultRefreshBackstop. The
+// interval is at most DefaultRefreshBackstop: the configured one is a committed
+// key of the repository's, which may bring the block back sooner and never
+// thins it out.
+func (s SessionState) AwayBackstop(backstop int) bool {
+	return (s.Count+1)%min(refreshEvery(backstop), DefaultRefreshBackstop) == 0
 }
 
 // MarkAwaySent records sig as repo's away block the session was sent, once it

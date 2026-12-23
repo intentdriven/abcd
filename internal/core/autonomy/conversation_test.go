@@ -552,6 +552,7 @@ func TestNotePrompt(t *testing.T) {
 		{"a number in a one-word heading", "[TODO 2] fix the page", true},
 		{"a link", "[text](url) read this", true},
 		{"a turn the person asks about", "Your previous turn had ended early, why?", true},
+		{"a turn the person carries on", "Your previous turn had ended. Carry on with the tests.", true},
 		{"a digest the person asks for", "A new activity digest would help", true},
 		{"a hand-back further on", "why does [Subagent hand-back] show?", true},
 		{"a restart the person reports", "Claude Code restarted, go on please", true},
