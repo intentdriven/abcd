@@ -2123,8 +2123,9 @@ Once an agent's session has ended the mode, every prompt gives the session one
 line saying it has ended and its checks no longer hold, and the person one
 saying who ended it, when and how many steps are queued, pointing at bare abcd
 mode. Both go once the person acknowledges the record or the mode is set
-again. A session sent the block is told once that the mode has ended, and while
-the away record cannot be read each prompt says so. Plain stdout is then one object carrying that line as systemMessage
+again. A session whose prompt was sent the block is told once that the mode has
+ended, and while the away record cannot be read each prompt says so. Plain
+stdout is then one object carrying that line as systemMessage
 beside the additional context (and sessionTitle when owed), and the --json
 envelope carries it as system_message.
 

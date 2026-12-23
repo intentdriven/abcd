@@ -79,8 +79,8 @@ worktree store is. Setting it also lays a sentinel,
 `~/.abcd.noindex/away-sentinels/<root-sha>`, and while the record holds, or a
 close by an agent's session waits for the person's acknowledgement, each stop
 check looks for it and, when it has gone, says in every answer it gives that
-part of the home folder may have been deleted (iss-2612170710530084). <!--
-record-lint: forward-looking --> A delete stopped before it reaches abcd's
+part of the home folder may have been deleted (iss-2612170710530084). A delete
+stopped before it reaches abcd's
 folder leaves the sentinel in place, so setting the mode also records in the
 away record the home folder's top-level real directories, judged by `Lstat` so
 links and plain files are left out, each by its name and, on the home folder's
@@ -343,10 +343,10 @@ again only on the person's word (iss-2611211733085834). A record that ended
 with nothing unread says nothing to anyone. Once an agent's session has ended
 the mode, each prompt tells the session so and that the checks no longer hold,
 and shows the person who ended it, when and how many steps are queued, until
-they acknowledge the record or the mode is set again. A session that was sent
-the block is told once that the mode has ended when the person ends it. While
-the away record cannot be read, each prompt tells the session and the person
-so.
+they acknowledge the record or the mode is set again. A session whose prompt
+was sent the block is told once that the mode has ended when the person ends
+it. While the away record cannot be read, each prompt tells the session and
+the person so.
 
 **Reading it without ending it.** While the record holds, bare `abcd mode`
 prints a second line under the badge's state saying when the away mode ends
