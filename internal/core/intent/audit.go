@@ -984,29 +984,127 @@ func IngestVerdictBytes(repoRoot string, raw []byte) (IngestVerdictResult, error
 	}
 	// A verdict that leaves a check owed, or clears one, is answered by the
 	// ledger (ruling DQ1c; audit_owed.go). The ledger's lock precedes this
-	// store's, so the verdict is judged under this lock first, the ledger is
-	// asked with it released, and the write below judges the record afresh.
-	// A ledger that cannot answer refuses the ingest with nothing written, so
-	// the receipt stays as it was and the same verdict can be ingested again.
+	// store's, so the verdict is judged and its whole block composed and
+	// checked under this lock first, the ledger is asked with it released, and
+	// the write below judges the record afresh. A refusal, the ledger's own
+	// included, leaves nothing moved, so the receipt stays as it was and the
+	// same verdict can be ingested again.
 	var pv owedPreview
 	if err := withIntentMintLock(repoRoot, func() error {
 		var err error
-		pv, err = previewOwed(repoRoot, raw, rcp)
-		return err
+		if pv, err = previewOwed(repoRoot, raw, rcp); err != nil {
+			return err
+		}
+		return checkBeforeLedger(repoRoot, raw, rcp, pv)
 	}); err != nil {
 		return IngestVerdictResult{}, err
 	}
-	lg, err := askAuditLedger(repoRoot, pv)
+	lg, err := askAuditLedger(pv)
 	if err != nil {
 		return IngestVerdictResult{}, err
 	}
+	// Another ingest may have run since the ledger answered. So the record is
+	// written under both locks, once the ledger confirms that answer still
+	// holds; where it does not, this ask is put back and the ledger is asked
+	// again.
 	var res IngestVerdictResult
-	err = withIntentMintLock(repoRoot, func() error {
-		var err error
-		res, err = ingestLocked(repoRoot, raw, rcp, lg)
+	for asks := 1; ; asks++ {
+		hold := func(fn func() error) error { return withIntentMintLock(repoRoot, fn) }
+		if pv.confirmable() {
+			hold = func(fn func() error) error { return WithLedgerThenMintLock(repoRoot, repoLedgerLock(repoRoot), fn) }
+		}
+		err = hold(func() error {
+			if err := ledgerStands(pv, lg); err != nil {
+				return err
+			}
+			var err error
+			res, err = ingestLocked(repoRoot, raw, rcp, lg)
+			return err
+		})
+		if !errors.Is(err, errCarrierMoved) || asks == auditAsks {
+			break
+		}
+		if lg.undo != nil {
+			if uerr := lg.undo(); uerr != nil && !auditKept(uerr) {
+				return IngestVerdictResult{}, refuseAfterLedger(func() error { return uerr }, err, "")
+			}
+		}
+		// The record may name another issue by now.
+		if err := withIntentMintLock(repoRoot, func() error {
+			var err error
+			pv, err = previewOwed(repoRoot, raw, rcp)
+			return err
+		}); err != nil {
+			return IngestVerdictResult{}, err
+		}
+		if lg, err = askAuditLedger(pv); err != nil {
+			return IngestVerdictResult{}, err
+		}
+	}
+	if err != nil {
+		tail := ""
+		if lg.undo != nil {
+			tail = "; the issue ledger was put back as it was"
+		}
+		return IngestVerdictResult{}, refuseAfterLedger(lg.undo, err, tail)
+	}
+	return res, nil
+}
+
+// confirmable reports whether the ledger can be asked, under its lock, whether
+// its answer to pv still holds.
+func (pv owedPreview) confirmable() bool {
+	return pv.owed != nil && auditOwedCarriers != nil || pv.owed == nil && pv.clearRcp != "" && auditOwedClearPlan != nil
+}
+
+// ledgerStands is errCarrierMoved where the ledger's answer to pv no longer
+// holds: the issue an owed check's flag will name is not the one it would link
+// now, or a passing verdict's check has an open carrier again. It reads through
+// the practice run's lookups, which take no lock.
+func ledgerStands(pv owedPreview, lg auditLedgerOutcome) error {
+	switch {
+	case !pv.confirmable():
+	case pv.owed != nil:
+		c, err := auditOwedCarriers(*pv.owed)
+		if err == nil && lg.issue != "" && c.Link != lg.issue {
+			err = errCarrierMoved
+		}
 		return err
-	})
-	return res, err
+	default:
+		moves, err := auditOwedClearPlan(pv.cleared())
+		if err == nil && len(moves) > 0 {
+			err = errCarrierMoved
+		}
+		return err
+	}
+	return nil
+}
+
+// auditAsks bounds how often one ingest asks the ledger while other ingests
+// keep moving what it answered.
+const auditAsks = 3
+
+var errCarrierMoved = errors.New("intent: another run moved the issues carrying the owed check before the verdict was written; " +
+	"ingest the verdict again")
+
+// checkBeforeLedger makes every refusal the write would make before the ledger
+// is asked: the block is composed and checked (its citations, its size, the
+// redactor it went through) with no issue named on its flag, since the issue
+// may not be filed yet. A verdict that would leave the record as it stands
+// writes nothing, so it is refused nothing. A verdict the ledger is not asked
+// about is judged by the write alone.
+func checkBeforeLedger(repoRoot string, raw []byte, rcp string, pv owedPreview) error {
+	if !(pv.owed != nil && auditOwedFiler != nil) && !(pv.clearRcp != "" && auditOwedClearer != nil) {
+		return nil
+	}
+	if pv.owed != nil && pv.flagged != "" {
+		res, _, err := planLocked(repoRoot, raw, rcp, auditLedgerOutcome{issue: pv.flagged})
+		if err == nil && res.Status == "noop" {
+			return nil
+		}
+	}
+	_, _, err := planLocked(repoRoot, raw, rcp, auditLedgerOutcome{})
+	return err
 }
 
 // verdictReceipt is the ingest's lenient first pass, shared by the ingest and
@@ -1064,6 +1162,7 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 	var writes []auditWrite
 	var pv owedPreview
 	var extras []string
+	var moves []dryrun.Write
 	// The ingest takes the lock only where the store exists, because taking
 	// it creates the store; the plan follows it, so it creates nothing.
 	if _, err := os.Lstat(filepath.Join(repoRoot, IntentsRelDir)); errors.Is(err, fs.ErrNotExist) {
@@ -1080,7 +1179,7 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 			return VerdictIngestPlan{}, err
 		}
 		var lg auditLedgerOutcome
-		if lg, extras, err = planAuditLedger(repoRoot, pv); err != nil {
+		if lg, extras, moves, err = planAuditLedger(repoRoot, pv); err != nil {
 			return VerdictIngestPlan{}, err
 		}
 		if err := withIntentMintLock(repoRoot, func() error {
@@ -1091,7 +1190,8 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 			return VerdictIngestPlan{}, err
 		}
 	}
-	var p dryrun.Plan
+	// The ledger's moves come first, as the ingest makes them.
+	p := dryrun.Plan{Writes: moves}
 	for _, w := range writes {
 		action := dryrun.Replace
 		if _, err := os.Lstat(filepath.Join(repoRoot, filepath.FromSlash(w.rel))); err != nil {
@@ -1104,13 +1204,23 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 		p.Writes = append(p.Writes, pw)
 	}
 	// The filer runs before the record is judged afresh, so the duplicates it
-	// declines are declined whether or not the record changes.
+	// declines are declined whether or not the record changes. Where it would
+	// file over the carriers it declines (a failed check none of them may
+	// carry), the filing is named first, since they are its duplicates.
+	refiles := len(extras) > 0 && !res.OwedIssueLinked
+	keep := "the open issue carrying the same owed check"
+	if refiles {
+		keep = "the new issue carrying the same owed check"
+		p.Effects = append(p.Effects, dryrun.Effect{
+			Effect: "file a new major issue carrying the owed check, critical where one it replaces is: no open issue carrying it would hold the next release",
+			Target: pv.owed.IntentID + " " + pv.owed.ReceiptID})
+	}
 	for _, id := range extras {
 		p.Effects = append(p.Effects, dryrun.Effect{
-			Effect: "decline as a duplicate of " + res.OwedIssue + ", the open issue carrying the same owed check", Target: id})
+			Effect: "decline as a duplicate of " + res.OwedIssue + ", " + keep, Target: id})
 	}
 	switch {
-	case res.Status != "ingested":
+	case refiles || res.Status != "ingested":
 	case pv.owed != nil && auditOwedFiler != nil && res.OwedIssueLinked:
 		p.Effects = append(p.Effects, dryrun.Effect{
 			Effect: "link the open issue already carrying the owed check", Target: res.OwedIssue})
@@ -1118,8 +1228,8 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 		p.Effects = append(p.Effects, dryrun.Effect{
 			Effect: "file the owed check in the issue ledger, or link the open issue already carrying it",
 			Target: pv.owed.IntentID + " " + pv.owed.ReceiptID})
-	case pv.clearRcp != "" && auditOwedClearer != nil && pv.clearIss != "":
-		p.Effects = append(p.Effects, dryrun.Effect{Effect: "resolve the issue carrying the owed check", Target: pv.clearIss})
+	case pv.clearRcp != "" && auditOwedClearer != nil && pv.flagged != "":
+		p.Effects = append(p.Effects, dryrun.Effect{Effect: "resolve the issue carrying the owed check", Target: pv.flagged})
 	case pv.clearRcp != "" && auditOwedClearer != nil:
 		p.Effects = append(p.Effects, dryrun.Effect{
 			Effect: "resolve any open issue still carrying the owed check (none may be open)", Target: pv.clearItd + " " + pv.clearRcp})
@@ -1129,27 +1239,36 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 
 // planAuditLedger is askAuditLedger as a practice run, called with the intent
 // store's lock released as that is: the ledger outcome the ingest would write
-// with, and the extra open carriers the filer would decline as duplicates. An
-// owed check an open issue already carries is linked to it, the oldest first
-// as the filer links; with none open, or no lookup linked, the ledger would
-// mint the id at the write.
-func planAuditLedger(repoRoot string, pv owedPreview) (auditLedgerOutcome, []string, error) {
+// with, the open carriers the filer would decline as duplicates, and the
+// writes a passing verdict's moves would make. An owed
+// check is linked to the open issue the lookup says the filer would link; where
+// it names none, or no lookup is linked, the ledger would mint the id at the
+// write.
+func planAuditLedger(repoRoot string, pv owedPreview) (auditLedgerOutcome, []string, []dryrun.Write, error) {
 	switch {
 	case pv.owed != nil && auditOwedFiler != nil:
 		if auditOwedCarriers != nil {
-			carriers, err := auditOwedCarriers(*pv.owed)
+			c, err := auditOwedCarriers(*pv.owed)
 			if err != nil {
-				return auditLedgerOutcome{}, nil, fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not be read for the issue carrying it: %w", pv.owed.IntentID, err)
+				return auditLedgerOutcome{}, nil, nil, fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not be read for the issue carrying it: %w", pv.owed.IntentID, err)
 			}
-			if len(carriers) > 0 {
-				return auditLedgerOutcome{issue: carriers[0], linked: true}, carriers[1:], nil
+			if c.Link != "" {
+				return auditLedgerOutcome{issue: c.Link, linked: true}, c.Decline, nil, nil
+			}
+			return auditLedgerOutcome{issue: "iss-" + dryrun.MintedID}, c.Decline, nil, nil
+		}
+		return auditLedgerOutcome{issue: "iss-" + dryrun.MintedID}, nil, nil, nil
+	case pv.clearRcp != "" && auditOwedClearer != nil:
+		var moves []dryrun.Write
+		if auditOwedClearPlan != nil {
+			var err error
+			if moves, err = auditOwedClearPlan(pv.cleared()); err != nil {
+				return auditLedgerOutcome{}, nil, nil, fmt.Errorf("intent: the audit of %s passes and the issue carrying its owed check could not be resolved: %w", pv.clearItd, err)
 			}
 		}
-		return auditLedgerOutcome{issue: "iss-" + dryrun.MintedID}, nil, nil
-	case pv.clearRcp != "" && auditOwedClearer != nil:
-		return auditLedgerOutcome{cleared: pv.clearIss}, nil, nil
+		return auditLedgerOutcome{cleared: pv.flagged}, nil, moves, nil
 	}
-	return auditLedgerOutcome{}, nil, nil
+	return auditLedgerOutcome{}, nil, nil, nil
 }
 
 // owedPreview is what the first hold of the lock judged: the owed check a
@@ -1157,9 +1276,10 @@ func planAuditLedger(repoRoot string, pv owedPreview) (auditLedgerOutcome, []str
 // the ledger for nothing (an unresolvable or invalid payload, which the write
 // refuses or quarantines on its own terms).
 type owedPreview struct {
-	owed      *AuditOwed
+	owed *AuditOwed
+	// flagged is the issue the record's flag names, if it carries one.
+	flagged   string
 	clearRcp  string
-	clearIss  string
 	clearItd  string
 	clearRoot string
 }
@@ -1178,39 +1298,48 @@ func previewOwed(repoRoot string, raw []byte, rcp string) (owedPreview, error) {
 	if verr != nil {
 		return owedPreview{}, nil
 	}
+	iss, _ := flaggedIssue(content, rcp)
 	if crit, failed := owedCriteria(v); len(crit) > 0 {
 		return owedPreview{owed: &AuditOwed{RepoRoot: repoRoot, IntentID: it.ID, IntentPath: filepath.ToSlash(it.Path),
-			ReceiptID: rcp, Criteria: crit, Failed: failed}}, nil
+			ReceiptID: rcp, Criteria: crit, Failed: failed}, flagged: iss}, nil
 	}
 	// A passing verdict clears the flag when the receipt carries one, and
 	// sweeps the open carriers of its check either way: an ingest that filed
 	// a carrier and then failed to write the intent left one on an unflagged
 	// receipt, and it must not outlive the check it carries.
-	iss, _ := flaggedIssue(content, rcp)
-	return owedPreview{clearRcp: rcp, clearIss: iss, clearItd: it.ID, clearRoot: repoRoot}, nil
+	return owedPreview{flagged: iss, clearRcp: rcp, clearItd: it.ID, clearRoot: repoRoot}, nil
+}
+
+// cleared is what a passing verdict asks of the ledger.
+func (pv owedPreview) cleared() AuditCleared {
+	return AuditCleared{RepoRoot: pv.clearRoot, IntentID: pv.clearItd, ReceiptID: pv.clearRcp, IssueID: pv.flagged}
 }
 
 // askAuditLedger files the owed check or resolves the cleared one, with the
-// intent store's lock released. With no ledger linked it asks nothing.
-func askAuditLedger(repoRoot string, pv owedPreview) (auditLedgerOutcome, error) {
+// intent store's lock released. With no ledger linked it asks nothing. A
+// ledger that fails part of the way is put back before the refusal.
+func askAuditLedger(pv owedPreview) (auditLedgerOutcome, error) {
 	switch {
 	case pv.owed != nil && auditOwedFiler != nil:
 		f, err := auditOwedFiler(*pv.owed)
 		if err != nil {
-			return auditLedgerOutcome{}, fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not file it: %w; "+
-				"nothing was written, and ingesting the verdict again retries", pv.owed.IntentID, err)
+			return auditLedgerOutcome{}, refuseAfterLedger(f.Undo,
+				fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not file it: %w", pv.owed.IntentID, err),
+				"; nothing was written, and ingesting the verdict again retries")
 		}
-		return auditLedgerOutcome{issue: f.IssueID, linked: f.Linked}, nil
+		return auditLedgerOutcome{issue: f.IssueID, linked: f.Linked, undo: f.Undo}, nil
 	case pv.clearRcp != "" && auditOwedClearer != nil:
-		if err := auditOwedClearer(AuditCleared{RepoRoot: repoRoot, IntentID: pv.clearItd, ReceiptID: pv.clearRcp, IssueID: pv.clearIss}); err != nil {
+		undo, err := auditOwedClearer(pv.cleared())
+		if err != nil {
 			what := "an open issue carrying its owed check"
-			if pv.clearIss != "" {
-				what = pv.clearIss + ", which carries its owed check,"
+			if pv.flagged != "" {
+				what = pv.flagged + ", which carries its owed check,"
 			}
-			return auditLedgerOutcome{}, fmt.Errorf("intent: the audit of %s passes and %s could not be resolved: %w; "+
-				"nothing was written, and ingesting the verdict again retries", pv.clearItd, what, err)
+			return auditLedgerOutcome{}, refuseAfterLedger(undo,
+				fmt.Errorf("intent: the audit of %s passes and %s could not be resolved: %w", pv.clearItd, what, err),
+				"; nothing was written, and ingesting the verdict again retries")
 		}
-		return auditLedgerOutcome{cleared: pv.clearIss}, nil
+		return auditLedgerOutcome{cleared: pv.flagged, undo: undo}, nil
 	}
 	return auditLedgerOutcome{}, nil
 }

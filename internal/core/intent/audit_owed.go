@@ -1,10 +1,14 @@
 package intent
 
 import (
+	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 )
 
 // audit_owed.go — what an after-merge fidelity audit that fails or comes back
@@ -26,8 +30,12 @@ import (
 // from init (SetAuditLedger), as it registers its lock (SetLedgerLock). The
 // ledger's lock comes before this store's in the one lock order, so the ingest
 // calls the seam with the intent store's lock RELEASED: it judges the verdict
-// under the lock, files or resolves, and then writes the record under the lock
-// again, judging it afresh (IngestVerdictBytes).
+// and composes and checks the whole block under the lock, files or resolves,
+// and then writes the record under the ledger lock and this store's, once the
+// ledger confirms that the issue a flag will name carries the check still, or
+// that none is open for a pass, judging the record afresh (IngestVerdictBytes). A write refused or failed after the ledger moved puts
+// the ledger back (the seam's undo), so a verdict that is not recorded has
+// moved nothing.
 
 // OwedCriterion is one criterion an audit judged NOT_MET or INCONCLUSIVE.
 type OwedCriterion struct {
@@ -61,6 +69,17 @@ func (o AuditOwed) Remedy() string {
 type AuditFiling struct {
 	IssueID string
 	Linked  bool
+	// Undo puts back every record the filing wrote or moved; nil when it
+	// changed nothing. A filer that fails part of the way sets it too.
+	Undo func() error
+}
+
+// AuditCarriers is the ledger's answer to a practice run: Link, the open issue
+// the filer would link ("" where it would file one), and Decline, the open
+// carriers of the same check it would decline as that issue's duplicates.
+type AuditCarriers struct {
+	Link    string
+	Decline []string
 }
 
 // AuditCleared asks the ledger to resolve the open issues carrying the owed
@@ -74,12 +93,17 @@ type AuditCleared struct {
 }
 
 var (
-	auditOwedFiler   func(AuditOwed) (AuditFiling, error)
-	auditOwedClearer func(AuditCleared) error
+	auditOwedFiler func(AuditOwed) (AuditFiling, error)
+	// auditOwedClearer resolves the cleared check's carriers and returns how
+	// to put them back, nil when it moved none, on an error too.
+	auditOwedClearer func(AuditCleared) (func() error, error)
+	// auditOwedClearPlan is the clearer's read-only half, for a practice run:
+	// the writes its moves would make.
+	auditOwedClearPlan func(AuditCleared) ([]dryrun.Write, error)
 	// auditOwedCarriers is the filer's read-only half, for a practice run:
-	// the open issues already carrying an owed check, oldest first, which the
-	// filer would link (the first) and decline as duplicates (the rest).
-	auditOwedCarriers func(AuditOwed) ([]string, error)
+	// what the filer would link and decline among the open issues already
+	// carrying an owed check.
+	auditOwedCarriers func(AuditOwed) (AuditCarriers, error)
 	// auditNow dates the clearance line; a test pins it.
 	auditNow = time.Now
 )
@@ -88,17 +112,58 @@ var (
 // checks, for the package that owns the ledger to call once, from init. In a
 // binary that links no ledger both stay nil: the flag is still written, and
 // says that no issue carries it.
-func SetAuditLedger(file func(AuditOwed) (AuditFiling, error), clear func(AuditCleared) error) {
+func SetAuditLedger(file func(AuditOwed) (AuditFiling, error), clear func(AuditCleared) (func() error, error)) {
 	auditOwedFiler, auditOwedClearer = file, clear
 }
 
+// SetAuditClearPlan registers the ledger's read-only account of the moves a
+// passing re-audit makes, which PlanVerdictIngest reports as writes.
+func SetAuditClearPlan(plan func(AuditCleared) ([]dryrun.Write, error)) {
+	auditOwedClearPlan = plan
+}
+
 // SetAuditCarrierLookup registers the ledger's read-only lookup of the open
-// issues carrying an owed check, oldest first, which PlanVerdictIngest asks in
-// place of the filer: a re-ingest the filer would link to an open carrier is
-// planned with that carrier's id, so a noop is planned as a noop. Unset, the
-// plan reports the id the ledger would mint (dryrun.MintedID).
-func SetAuditCarrierLookup(lookup func(AuditOwed) ([]string, error)) {
+// issues carrying an owed check, which PlanVerdictIngest asks in place of the
+// filer: a re-ingest the filer would link to an open carrier is planned with
+// that carrier's id, so a noop is planned as a noop. Where the filer would
+// file, and unset, the plan reports the id the ledger would mint
+// (dryrun.MintedID).
+func SetAuditCarrierLookup(lookup func(AuditOwed) (AuditCarriers, error)) {
 	auditOwedCarriers = lookup
+}
+
+// What an undo keeps because another ingest's recorded verdict rests on it:
+// not a failure to put the ledger back, and said in the refusal.
+var (
+	ErrAuditFlagNames   = errors.New("except an issue another run's flag names")
+	ErrAuditFlagCleared = errors.New("except an issue whose flag another run cleared")
+)
+
+// auditKept reports whether an undo's answer only says what it kept.
+func auditKept(err error) bool {
+	return errors.Is(err, ErrAuditFlagNames) || errors.Is(err, ErrAuditFlagCleared)
+}
+
+// AuditFlagNames reports whether any intent record has a flag line naming
+// issueID, for the ledger before it withdraws a record. A line shaped as a flag
+// anywhere in a record counts, which only keeps a record. It takes no lock.
+func AuditFlagNames(repoRoot, issueID string) (bool, error) {
+	corpus, err := Load(repoRoot)
+	if err != nil {
+		return false, err
+	}
+	for _, it := range corpus.Intents {
+		data, err := readRepoFile(filepath.Join(repoRoot, it.Path), it.Path)
+		if err != nil {
+			return false, err
+		}
+		for _, ln := range strings.Split(string(data), "\n") {
+			if m := owedFlagRe.FindStringSubmatch(strings.TrimRight(ln, "\r")); m != nil && m[2] == issueID {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
 }
 
 // owedCriteria is every criterion of v judged NOT_MET or INCONCLUSIVE, in the
@@ -176,9 +241,28 @@ func hasOwedFlag(content, rcp string) bool {
 }
 
 // auditLedgerOutcome is what the ledger answered between the two holds of the
-// intent store's lock, handed to the write.
+// intent store's lock, handed to the write, and how to put the ledger back if
+// the write is refused.
 type auditLedgerOutcome struct {
 	issue   string
 	linked  bool
 	cleared string
+	undo    func() error
+}
+
+// refuseAfterLedger puts back what the ledger moved for a verdict that is not
+// being recorded and returns cause, followed by tail. Where the ledger cannot
+// all be put back, the refusal says so instead, and drops the words that would
+// say nothing was written.
+func refuseAfterLedger(undo func() error, cause error, tail string) error {
+	if undo != nil {
+		if err := undo(); auditKept(err) {
+			return fmt.Errorf("%w; the issue ledger was put back as it was, %w", cause, err)
+		} else if err != nil {
+			said := strings.NewReplacer(" (nothing written)", "", "; nothing written", "").Replace(cause.Error())
+			return fmt.Errorf("intent: the verdict was not recorded, and the issue ledger moved for it could not all be put back: %w; "+
+				"read the records under .abcd/work/issues before committing, then ingest the verdict again. The refusal: %s", err, said)
+		}
+	}
+	return fmt.Errorf("%w%s", cause, tail)
 }
