@@ -13,3 +13,7 @@ remedy: "State in AGENTS.md and the lane brief template that the narrow gate's -
 ---
 
 The lane brief's narrow-gate form (implement load --wait --narrow --timeout 2m) makes a lane's test run time out and rejoin the back of the queue when the gate is saturated, so on 2026-12-09 a lane waited over two hours without its test ever starting while ten narrow runs sat ahead; a 6h timeout holds the run's place. The two-minute form is copied from AGENTS.md's drain-lane definition of done into every hand-written lane brief.
+
+## Figures 2026-12-23, second round
+
+Seen again on 23 December on the other account: a narrow run started with --timeout 2m lost its place at each timeout and went back to the end of the queue, 14 timeouts for one small test (measured, from one session's log).

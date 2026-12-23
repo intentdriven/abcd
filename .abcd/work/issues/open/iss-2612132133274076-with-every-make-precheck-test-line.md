@@ -19,3 +19,7 @@ With every make precheck test line routed through the load gate (iss-26121317232
 ## Deferral 2026-12-14
 
 Deferred past v0.19.0: dcn-2612141117587547: the fix is the weighted slot pool the auto-pacing ideate reframing names, and graduating that reframing to an intent is the person's act; meanwhile a precheck that empties the test cache took about 28 minutes on 14 Dec (29 gated runs at load 6 to 15) and a mostly cached rerun about 14, against 51 at a mean load near 16 on 13 Dec, and no gate is skipped.
+
+## Figures 2026-12-23, second round
+
+From the other account: make precheck queues each audit run at the narrow gate separately, 28 runs at about ten minutes each by one builder's report, and 27 audit groups at 11 to 30 minutes each in another session's log. A small lane committed at 09:19 was handed in at 10:55, mostly waiting there, and the run was stopped after 2 audits: about 1.5 hours on one small lane (measured from its commit and hand-in times). The workaround was one narrow run with the audits' combined -run pattern. The report asks for the gate to be taken once for the whole precheck, with the audits run inside that one place.
