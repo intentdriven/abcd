@@ -36,6 +36,7 @@ func installedRepo() map[string]string {
 // the secret scan a clone bound for a provider passes first, so such a builder
 // never starts.
 func localBuilder(in *runInputs) {
+	in.Declaration = []byte(strings.Replace(string(in.Declaration), "openrouter/vendor/model", "local/qwen", 1))
 	i := slices.IndexFunc(in.Cells, func(c CellPin) bool { return c.Cell == "or-cheap" })
 	rev := in.Cells[slices.IndexFunc(in.Cells, func(c CellPin) bool { return c.Source == SourceLocal })]
 	in.Cells[i] = CellPin{Cell: "or-cheap", Role: RoleBuilder, Source: SourceLocal, Runner: "opencode", Model: rev.Model,
@@ -111,6 +112,7 @@ func TestACopyHiddenTestsScoreLeavesNothingOut(t *testing.T) {
 	hr := newHiddenRun(t, func(clone string) {
 		symlink(t, "/etc/hosts", filepath.Join(clone, "node_modules", ".bin", "abs"))
 	})
+	hr.in.Command = sh("exit 0")
 	out, err := runHiddenTests(context.Background(), hr.in)
 	if err != nil || out.Status != StatusUnexamined || out.Score != nil || !strings.Contains(out.Reason, "node_modules/.bin/abs") {
 		t.Errorf("a hidden-test copy with a link its export cannot carry = %+v, %v; want it unexamined, naming it", out, err)
@@ -121,7 +123,7 @@ func TestACopyHiddenTestsScoreLeavesNothingOut(t *testing.T) {
 // left out and named on the trial, and the try is scored without it. A link put
 // where the commit holds a file leaves the try unscored.
 func TestALinkTheExportCannotCarryIsLeftOutAndNamed(t *testing.T) {
-	r, home, m, rec, _ := checkedLab(t, installedRepo(), "/bin/sh", "scripts/check.sh")
+	r, home, m, rec, _ := checkedLabWith(t, installedRepo(), localBuilder, "/bin/sh", "scripts/check.sh")
 	tr := launchEdited(t, r, home, m, rec, orCheap(1), func(c string) {
 		putFile(t, c, "made.txt", "made\n")
 		symlink(t, "/etc/hosts", filepath.Join(c, "escape"))

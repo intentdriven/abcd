@@ -285,7 +285,7 @@ func TestTheReportListsLimitationsAndSuggestedImprovements(t *testing.T) {
 		"a substitution builds",      // a path built at run time
 		"smallest difference",        // an unsized comparison
 		"model and harness together", // the harness confound
-		"could not examine",          // the unexamined copy
+		"could not be examined",      // the unexamined copy
 		"did not run",                // the copy an outage stopped
 		"fewer than three judges",    // the writing floor
 		"guess",                      // people are not asked to guess
@@ -296,7 +296,7 @@ func TestTheReportListsLimitationsAndSuggestedImprovements(t *testing.T) {
 		}
 	}
 	improve := strings.Join(rep.Improvements, "\n")
-	for _, want := range []string{"min_difference", "three judges", "transcript", "pin"} {
+	for _, want := range []string{"min_difference", "three judges", "left unexamined for", "pin"} {
 		if !strings.Contains(improve, want) {
 			t.Errorf("the improvements suggest nothing of %q:\n%s", want, improve)
 		}

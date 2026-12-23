@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/lab"
 )
 
 // venvBin is the bin folder of a virtual environment made at dir, holding an
@@ -69,7 +71,7 @@ func TestAScoringRunsPathNamesNoVirtualEnvironmentNorTheCheckout(t *testing.T) {
 	}
 	hr.in.Command = []string{"abcd-venv-check"}
 	out, err := runHiddenTests(context.Background(), hr.in)
-	if err != nil || out.Status == StatusPassed {
+	if out.Status == StatusPassed || err == nil || !strings.Contains(err.Error(), "could not be run") {
 		t.Errorf("a program only a virtual environment holds = %+v, %v; want it not run", out, err)
 	}
 	if _, err := os.Stat(ran); err == nil {
@@ -84,8 +86,12 @@ func TestAPlanRefusesATestCommandFoundOnlyInAVirtualEnvironment(t *testing.T) {
 	r := experimentMachine(t)
 	bin := venvBin(t, filepath.Join(r.Root(), ".venv"), "abcd-venv-check", "")
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	m, err := lab.Mint(r.Root(), "how do two models compare?", "")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, program := range []string{"abcd-venv-check", filepath.Join(bin, "abcd-venv-check")} {
-		_, _, err := PlanForLab(r.Root(), "", hiddenDeclaration("/work/hidden", []string{program}), 16)
+		_, _, err := PlanForLab(r.Root(), m.ID, hiddenDeclaration("/work/hidden", []string{program}), 16)
 		if err == nil || !strings.Contains(err.Error(), "virtual environment") {
 			t.Errorf("a plan whose test_command is %s = %v; want it refused", program, err)
 		}
