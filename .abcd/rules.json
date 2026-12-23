@@ -224,9 +224,7 @@
       "recall": [
         "builder",
         "reviewer",
-        "review",
         "subagent",
-        "agent",
         "model",
         "sonnet",
         "opus",
