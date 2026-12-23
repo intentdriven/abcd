@@ -106,9 +106,13 @@ func unstarted(err error) {
 }
 
 // keepUsed puts on fl what the launch of runner had spent, as its transcript
-// shows it, where fl is no failure of its model and the model had begun.
+// shows it: for a failure of its model, so the copy's cost is counted, and for
+// any other once the model had begun. A failure that carries its spend already,
+// from a killed launch (Spent) or the answer the contract refused (Used), keeps
+// it.
 func keepUsed(fl *Failure, runner string, transcript []byte) {
-	if fl.NotRun() == "" || !fl.Began() {
+	own := fl.NotRun() == ""
+	if fl.Used != nil || own && fl.Spent != nil || !own && !fl.Began() {
 		return
 	}
 	// The marker is a line of its own, which no event can hold.
@@ -116,10 +120,25 @@ func keepUsed(fl *Failure, runner string, transcript []byte) {
 	ans := openCodeSpent(events)
 	if runner == Claude {
 		ans = claudeSpent(events)
+		// A zero on an error result says nothing of the cost (claudeSpend).
+		if ans.Cost != nil && ans.Cost.Amount == 0 && claudeErred(events) {
+			ans.Cost = nil
+		}
 	}
 	if ans.Usage != nil || ans.Cost != nil {
 		fl.Used = spendOf(ans)
 	}
+}
+
+// claudeErred reports whether the run's result event says it is an error.
+func claudeErred(out []byte) bool {
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var ev claudeEvent
+		if json.Unmarshal(bytes.TrimSpace(line), &ev) == nil && ev.Type == "result" && ev.IsError {
+			return true
+		}
+	}
+	return false
 }
 
 // openCodeRejected opens the error opencode 1.18.31 gives a tool call whose

@@ -171,6 +171,12 @@ type CellCost struct {
 	Total      float64  `json:"total"`
 	PerPass    *float64 `json:"per_pass"`
 	Comparable string   `json:"comparable"`
+	// LowerBound says a metered copy of the cell did not report all it spent,
+	// so Total and PerPass are at least what they say.
+	LowerBound bool `json:"lower_bound,omitempty"`
+	// PerPassPending says PerPass is left out because a copy may still pass,
+	// which would lower it, so no lower bound of it is known.
+	PerPassPending bool `json:"per_pass_pending,omitempty"`
 }
 
 // Comparison is two builder cells' pass rates set against each other.
@@ -905,13 +911,13 @@ func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
 		if r := reviews[d.ID]; r != nil {
 			row.Reviews = *r
 		}
-		row.Costs = costs(pin.Source, ts, passed)
 		row.HostReported = len(hostReported)
 		if len(hostReported) > 0 {
 			b.limit("the hidden tests' results of %s on %s (%s) are the host's report: abcd neither placed nor ran those tests, so the cell's pass rate, and any comparison on it, rests on the host's word", task.ID, d.ID, repeatList(hostReported))
 			b.improve("run %s's hidden tests through abcd, naming their folder and test command in the declaration of a new run, so %s's pass rate is measured rather than reported", task.ID, d.ID)
 		}
 		b.unreturnedInto(task.ID, &row)
+		row.Costs = b.costs(task.ID, d.ID, pin.Source, ts, passed)
 		b.cellLimits(task.ID, row)
 		cr.Cells = append(cr.Cells, row)
 	}
@@ -935,6 +941,45 @@ func (b *reportBuilder) cellLimits(task string, row CodeCell) {
 	if row.Excluded > 0 {
 		b.limit("%d copies of %s on %s broke a rule of the run and are excluded, named in their trial records", row.Excluded, task, row.Cell)
 	}
+}
+
+// costs is costs of cell's copies ts of task, marked a lower bound, and said
+// among the limitations, where a metered copy of them did not report all it
+// spent: a copy whose model began with no cost or only a floor of one, and one
+// launched that holds no trial. While a copy is launching or awaits its score
+// the bound has no cost per pass.
+func (b *reportBuilder) costs(task, cell string, src Source, ts []TrialRecord, passes int) []CellCost {
+	out := costs(src, ts, passes)
+	if !src.Metered() {
+		return out
+	}
+	short, pending := 0, false
+	for _, t := range ts {
+		if t.began() && (t.Cost == nil || t.CostFloor) {
+			short++
+		}
+	}
+	for _, u := range b.unreturned {
+		if u.Task != task || u.Cell != cell {
+			continue
+		}
+		switch u.State {
+		case UnreturnedLaunching, UnreturnedInterrupted, UnreturnedAwaitingScore:
+			short += len(u.Repeats)
+			pending = pending || u.State != UnreturnedInterrupted && len(u.Repeats) > 0
+		}
+	}
+	if short == 0 {
+		return out
+	}
+	for i := range out {
+		out[i].LowerBound = true
+		if pending {
+			out[i].PerPass, out[i].PerPassPending = nil, true
+		}
+	}
+	b.limit("the cost of %s on %s is a lower bound: %d of its copies did not report all they spent, or hold no trial yet", task, cell, short)
+	return out
 }
 
 // costs is a cell's spend by unit over its copies, and the cost per pass, with
@@ -1113,7 +1158,7 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 	for _, c := range cells {
 		g := good[c]
 		ts := b.of(task.ID, c)
-		g.Costs = costs(b.pin(c).Source, ts, g.GoodCopies)
+		g.Costs = b.costs(task.ID, c, b.pin(c).Source, ts, g.GoodCopies)
 		var model int64
 		n := 0
 		for _, t := range ts {
@@ -1151,10 +1196,15 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 	b.unrankModels(task.ID, row.Ratings)
 	ge, order := agreement(res.Members, seed)
 	row.Agreement = &WritingAgreement{GoodEnough: ge, Order: order}
+	// Judges who ranked one pair overlap already: it is copies they lack.
+	advice := "overlap the judges' subsets of %s, so copies are judged twice or more and agreement can be estimated"
+	if order.Units == 1 {
+		advice = "add copies to %s, so its judges rank more than one pair of them and agreement can be estimated"
+	}
 	for _, a := range []Agreement{ge, order} {
 		if a.Alpha == nil {
 			b.limit("the judges' agreement on %s is not estimable: %s", task.ID, a.NotEstimable)
-			b.improve("overlap the judges' subsets of %s, so copies are judged twice or more and agreement can be estimated", task.ID)
+			b.improve(advice, task.ID)
 		}
 	}
 	for _, r := range row.Ratings {

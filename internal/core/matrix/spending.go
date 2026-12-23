@@ -30,6 +30,11 @@ package matrix
 // Two things spend past the cap, and neither can be held: the step, or the
 // response, that crosses it is paid for before anyone hears of it.
 //
+// A sub-agent of an opencode copy would be a third, since run mode prints
+// nothing of its session: a cell's run is started without the task tool
+// (runner's opencode_grant.go), and a stream that shows its call all the same
+// ends its copy, as a step that cannot be read does.
+//
 // A cost a runner reports in OpenRouter's credits is set against the cap at face
 // value, an over-count where a credit is worth less than a dollar and never an
 // under-count.
@@ -461,6 +466,9 @@ func (s *spender) report(r runner.SpendReport) {
 		return
 	}
 	switch {
+	case r.Delegated:
+		s.stop("it gave work to a sub-agent, whose spending nothing reports, so its spending cannot be held to the run's cap")
+		return
 	case r.Unread:
 		s.stop("what one of its steps cost could not be read, so its spending cannot be held to the run's cap")
 		return
@@ -509,11 +517,38 @@ func (s *spender) started() bool {
 	return s.began
 }
 
+// unheard reports whether a try that failed as f may have spent more than it
+// was heard to: one that was killed, or whose output does not read whole or
+// passed its bound.
+func unheard(f *runner.Failure) bool {
+	return f != nil && (errors.Is(f, runner.ErrKilled) || f.Reason == runner.ReasonUnparsable || f.Cut)
+}
+
+// endedInStep reports whether a try that failed as f, nil for one that did not,
+// ended inside a step, by its transcript. A try lost to a provider that is down
+// before its model did anything opened a step that cost nothing.
+func endedInStep(f *runner.Failure, transcript []byte) bool {
+	if f != nil && f.ProviderDown() && !f.Began() {
+		return false
+	}
+	return runner.OpenCodeStepOpen(transcript)
+}
+
+// unended is told a try of s's launch ended inside a step, whose cost no one
+// reported.
+func (s *spender) unended() {
+	if s == nil {
+		return
+	}
+	s.b.mu.Lock()
+	defer s.b.mu.Unlock()
+	s.cut = true
+}
+
 // tried is told how one try of s's launch failed, nil for one that did not: one
-// that was killed, or whose output does not read whole, may have spent more than
-// it was heard to.
+// that may have spent more than it was heard to (unheard) is counted so.
 func (s *spender) tried(f *runner.Failure) {
-	if s == nil || f == nil || !errors.Is(f, runner.ErrKilled) && f.Reason != runner.ReasonUnparsable {
+	if s == nil || !unheard(f) {
 		return
 	}
 	s.b.mu.Lock()

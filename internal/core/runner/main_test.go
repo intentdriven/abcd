@@ -43,13 +43,18 @@ const (
 	// fakeAgentRulesEnv is the same for the rules the person's configuration
 	// gives the agent itself, which opencode reads after OPENCODE_CONFIG's.
 	fakeAgentRulesEnv = "ABCD_RUNNER_FAKE_AGENT_RULES"
+	// fakeDefaultAgentEnv is the default_agent member of the person's opencode
+	// configuration, as JSON.
+	fakeDefaultAgentEnv = "ABCD_RUNNER_FAKE_DEFAULT_AGENT"
 	// fakeSpoke is the file a mode that waits to be killed leaves in the log
 	// directory once it has written everything its test reads.
 	fakeSpoke = "spoke"
 )
 
 func TestMain(m *testing.M) {
-	stageEnvExtra = []string{fakeModeEnv, fakeLogEnv}
+	// A cell's stand-in carries these too: the rules and the default agent a
+	// test says the person has.
+	stageEnvExtra = []string{fakeModeEnv, fakeLogEnv, fakeAgentRulesEnv, fakeDefaultAgentEnv}
 	stageGitRead = func(Profile) ([]byte, error) {
 		return []byte("[user]\n\tname = \"Pat Example\"\n\temail = \"pat@example.invalid\"\n"), nil
 	}
@@ -134,10 +139,11 @@ func fakeHarness(mode string) int {
 			}
 		}
 		own += os.Getenv(fakeAgentRulesEnv)
-		fmt.Println(`{"name":"build","permission":[{"permission":"*","action":"allow","pattern":"*"},` +
+		rules := `[{"permission":"*","action":"allow","pattern":"*"},` +
 			`{"permission":"external_directory","pattern":"*","action":"ask"},` +
 			`{"permission":"external_directory","pattern":"/tmp/opencode/*","action":"allow"},` +
-			`{"permission":"read","pattern":"*.env","action":"ask"}` + own + `],"tools":{"bash":true}}`)
+			`{"permission":"read","pattern":"*.env","action":"ask"}` + own + `]`
+		fmt.Printf("{\"name\":\"build\",\"permission\":%s,\"tools\":{\"bash\":true,\"task\":%t}}\n", rules, fakeHasTool("task", rules))
 		return 0
 	}
 	// The configuration a run points opencode at, copied as the run saw it,
@@ -547,6 +553,22 @@ func fakeRefused(mode, receipt string) int {
 	return 0
 }
 
+// fakeHasTool is whether an agent with rules has tool: opencode 1.18 takes a
+// tool away where the last rule over its name denies every pattern.
+func fakeHasTool(tool, rules string) bool {
+	var list []openCodeRule
+	if json.Unmarshal([]byte(rules), &list) != nil {
+		return true
+	}
+	has := true
+	for _, r := range list {
+		if openCodeMatch(tool, r.Permission) {
+			has = r.Pattern != "*" || r.Action != "deny"
+		}
+	}
+	return has
+}
+
 // keySubstitution is how a sealed file names a key's variable.
 var keySubstitution = regexp.MustCompile(`\{env:[A-Z0-9_]+\}`)
 
@@ -614,7 +636,11 @@ func fakeDebugConfig(mode string) int {
 	case "address-fails":
 		return 1
 	}
-	raw, _ := json.Marshal(map[string]any{"provider": providers})
+	config := map[string]any{"provider": providers}
+	if agent := os.Getenv(fakeDefaultAgentEnv); agent != "" {
+		config["default_agent"] = json.RawMessage(agent)
+	}
+	raw, _ := json.Marshal(config)
 	fmt.Println(string(raw))
 	return 0
 }

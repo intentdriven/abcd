@@ -203,10 +203,16 @@ func TestAComparisonUnderItsPowerEstimateStatesTheSmallestDetectableDifference(t
 // judges, each ranking their subset in the order shown.
 func writingRun(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, judges int) {
 	t.Helper()
-	in := writingInputs(2, 3, judges)
+	writingRunOf(t, r, m, rec, 3, judges)
+}
+
+// writingRunOf is writingRun with copies of them from each of its two cells.
+func writingRunOf(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, copies, judges int) {
+	t.Helper()
+	in := writingInputs(2, copies, judges)
 	in.Run = rec.RunID
 	for i := range in.Copies {
-		in.Copies[i].Key.Cell = []string{"host-big", "or-cheap"}[i/3]
+		in.Copies[i].Key.Cell = []string{"host-big", "or-cheap"}[i/copies]
 	}
 	p, k := draw(t, in, seedA)
 	if err := writeJudging(r.Root(), m.ID, p, k); err != nil {

@@ -598,9 +598,9 @@ func TestAKeyABlockNamesAndTheStoreLacksIsNotTakenFromTheShell(t *testing.T) {
 
 // TestAKeyGoesOnlyToItsBlocksAddress: opencode is told the block's address in
 // the run's own file, and the package that calls it, and asked, without the key,
-// which its settings come to. Another address or package, or no answer it can be
-// read from, ends the dispatch as the run's
-// error with the run never started and no key in the ledger's entry.
+// which its settings come to. Another address or package ends the dispatch as
+// the run's error; where no answer can be read at all, the copy is not
+// started. Either way the run never starts and the ledger's entry holds no key.
 func TestAKeyGoesOnlyToItsBlocksAddress(t *testing.T) {
 	for _, mode := range []string{"address-elsewhere", "address-other-case", "address-unnamed", "address-package", "address-garbage", "address-fails"} {
 		t.Run(mode, func(t *testing.T) {
@@ -608,8 +608,29 @@ func TestAKeyGoesOnlyToItsBlocksAddress(t *testing.T) {
 			t.Setenv("OPENROUTER_API_KEY", "")
 			c, keys := cellMachine(t)
 			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, "openrouter/vendor/model")
-			cellRefused(t, f, OpenCode, out, err, keys, "openrouter", "address")
-			if strings.Contains(err.Error(), "a-value-never-kept") {
+			var said string
+			// An answer that cannot be read at all is refused at the first thing
+			// read from it, the person's default agent, so the copy is not
+			// started.
+			if mode == "address-garbage" || mode == "address-fails" {
+				if err != nil || out.Failure == nil || out.Failure.NotRun() != NotRunUnstarted ||
+					!strings.Contains(out.Failure.Detail, "default_agent") {
+					t.Fatalf("want the cell not started, naming default_agent, got %v %+v", err, out.Failure)
+				}
+				if ranWith(t, f, OpenCode) != "not started" {
+					t.Error("the harness was started")
+				}
+				said = out.Failure.Detail
+				for name, v := range keys {
+					if v != "" && strings.Contains(said, v) {
+						t.Errorf("the refusal carries the value of %s", name)
+					}
+				}
+			} else {
+				cellRefused(t, f, OpenCode, out, err, keys, "openrouter", "address")
+				said = err.Error()
+			}
+			if strings.Contains(said, "a-value-never-kept") {
 				t.Error("the refusal carries what opencode printed")
 			}
 			if e := oneEntry(t, c); e.Key != "" || e.Route == RouteKey || e.Outcome != OutcomeFailed {

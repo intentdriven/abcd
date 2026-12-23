@@ -114,7 +114,13 @@ that copy alone, as tried and not passed; a run launched by hand keeps its
 runners' limits. Each
 copy's runner is started directly in its clone in the runners' cell mode, on
 the same blind brief a host cell's copy is made from, so within a task the
-cells differ only by model and harness. The harness joins a process group abcd's
+cells differ only by model and harness. An opencode copy is started without the
+task tool, which starts a sub-agent whose spending opencode's run mode prints
+nowhere (iss-2612222330295177), and names the agent it works as, the person's
+`default_agent` or the build agent, so their denials for it hold; one whose
+agent still has that tool under the configuration abcd writes is not started,
+and a stream that shows its call all the same ends a capped copy and says its
+cost is a floor. The harness joins a process group abcd's
 own supervisor leads (spc-2612160118357936 step 4), which ends the group whole
 once abcd is gone, killed outright included, and once the longest the load gate
 lets the copy run has passed, never at its limit, so a copy that waited there is
@@ -141,8 +147,10 @@ is the model's: a folder, the one its brief sits in among them, a sibling of
 the receipt, a link to it, a path in the model's text, and any shell call,
 whatever folder it started in, since what its command reaches is the model's
 choice. So are a time limit reached, which leaves its cell ranked, and a copy
-that changed nothing. What a copy
-that did not run had spent is kept on its record and held against the spending cap,
+that changed nothing. What a harness
+reported of a copy's tokens and cost is kept on its record, whether the copy
+failed or did not run, and one ended or cut off in a step no one reports says its
+cost is a floor. What a copy that did not run had spent is held against the spending cap,
 which counts what the harness reports, so a run's key should carry a limit set
 at the provider too. A copy that ended so once its model had begun might have
 gone either way, so the report draws its cell unranked on that task until the
@@ -431,7 +439,8 @@ A recorded run's report is read from its records in the lab and writes nothing
 (spc-2610161949559050 step 8). A code task gives each builder's pass rate on
 its hidden tests with a 95% interval and its pass^k, what the reviewers caught
 of its copies, its cost per passing build stated by source with what that cost
-is comparable with, and its model time apart from the time spent waiting on
+is comparable with and marked a lower bound where a metered copy did not report
+all it spent or holds no trial yet, and its model time apart from the time spent waiting on
 gates; a copy that did not run, or one the compliance check set apart, is
 counted apart and in no rate, and each that did not run is named with its
 reason. The report also names the copies whose model's last turn
@@ -447,7 +456,8 @@ it could have detected and is not ranked. A written doc gives each model's
 rating from a regularised Bradley–Terry fit of every judge's ranking, with an
 interval bootstrapped over judges and copies and whether it is separable from
 the others, how often its copies were good enough, the judges' agreement as
-Krippendorff's alpha with an interval (or not estimable, saying why) and each
+Krippendorff's alpha with an interval (or not estimable, saying why), chance
+disagreement on the order of copies taken as one half within each pair, and each
 copy's length; below three judges it gives each judge's ranking and the
 good-enough counts only. Guests and the host's own self-blinded rankings are
 reported apart. Every report lists the run's limitations and the improvements
