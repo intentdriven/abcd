@@ -6,12 +6,18 @@ import (
 	"time"
 )
 
-// SetLockTimeout shortens Update's wait for the lock in a test and returns
+// SetLockTimeout shortens UpdateKept's wait for the lock in a test and returns
 // the restore.
 func SetLockTimeout(d time.Duration) (restore func()) {
 	was := lockTimeout
 	lockTimeout = d
 	return func() { lockTimeout = was }
+}
+
+// Update is UpdateKept for a test that does not look at the path set aside.
+func Update(repoRoot string, change func(Result) (Checklist, error)) error {
+	_, err := UpdateKept(repoRoot, change)
+	return err
 }
 
 // SwapOwnerForTest substitutes the owner lookup Read applies to each file,

@@ -24,10 +24,9 @@ import (
 
 // checklist.go — the `abcd checklist` verbs, the front door onto
 // internal/core/checklist (itd-2610170638184486, spc-2610230805429429 step 2).
-// Every write goes through checklist.Update, under the checklist's lock, and
-// so through checklist.Write, whose schema and secret refusals
-// reach the caller as they are: the field and the rule or pattern kind, never
-// the value, at exit 2.
+// Every write goes through checklist.UpdateKept, under the checklist's lock,
+// and its schema and secret refusals reach the caller as they are: the field
+// and the rule or pattern kind, never the value, at exit 2.
 //
 // The spec names a `show` verb for the whole list; the naming rule forbids a
 // sub-verb that renames the bare state (brief 02-constraints/04-naming.md), so
@@ -318,7 +317,7 @@ func checklistRoot(verb string) (string, error) {
 }
 
 // checklistWrite is add's and set's shared path: read the checklist, apply
-// change, stamp it and write it, all under the lock checklist.Update holds,
+// change, stamp it and write it, all under the lock checklist.UpdateKept holds,
 // then print the item change answers the index of.
 //
 // A write starts from what the reader returns. When checklist.json fails its
@@ -334,7 +333,7 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 	if err != nil {
 		return err
 	}
-	// The whole cycle runs under the checklist's lock (checklist.Update), so a
+	// The whole cycle runs under the checklist's lock (checklist.UpdateKept), so a
 	// concurrent writer's item is never lost to this one's write.
 	var (
 		c      checklist.Checklist

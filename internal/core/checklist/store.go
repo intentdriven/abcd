@@ -155,8 +155,8 @@ func (e *SecretError) Error() string {
 // for the text (ErrScannerUnavailable), and a secret (a *SecretError). A
 // refused write leaves both files as they were.
 //
-// write takes no lock: a read-change-write goes through Update, which holds the
-// checklist's lock across the read, the change and this write. A caller that
+// write takes no lock: a read-change-write goes through UpdateKept, which holds
+// the checklist's lock across the read, the change and this write. A caller that
 // reads, changes and calls write itself loses a concurrent writer's item.
 //
 // Last-good is written from this call's own validated and scanned bytes, never
@@ -241,7 +241,7 @@ func writeKeeping(repoRoot string, c Checklist, keep bool) (string, error) {
 }
 
 // WriteForTest writes c as write does, for a test outside this package that
-// needs a checklist on disk; production writes go through Update.
+// needs a checklist on disk; production writes go through UpdateKept.
 func WriteForTest(repoRoot string, c Checklist) error { return write(repoRoot, c) }
 
 // MarkWrittenForTest marks err as raised after a write changed a file, as
@@ -718,15 +718,16 @@ const LockRelPath = TierRelPath + "/checklist.lock"
 // one scan and two atomic writes. A var only so a test can shorten it.
 var lockTimeout = 10 * time.Second
 
-// ErrLockHeld is Update's refusal when another writer held the checklist's
+// ErrLockHeld is UpdateKept's refusal when another writer held the checklist's
 // lock past the wait, or the lock file is not a plain file: nothing was
 // written.
 var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lock, or its lock file is not a plain file; nothing was written")
 
-// Update is the one read-change-write cycle: it reads the checklist as Read
-// does, hands the result to change, and writes what change returns through
-// write, holding the checklist's lock across all three. Every writer that
-// builds on what is there goes through it.
+// UpdateKept is the one read-change-write cycle: it reads the checklist as Read
+// does, hands the result to change, and writes what change returns, holding the
+// checklist's lock across all three. Every writer that builds on what is there
+// goes through it. It answers the repo-relative path a checklist.json the
+// reader could not use was set aside as, or "" when none was.
 //
 // WHY a lock: a session's verb, its stop hook and sub-agents sharing the
 // worktree write one checklist, and two unlocked cycles that read the same
@@ -734,13 +735,6 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // item is the failure the checklist exists to prevent. The lock is fsutil's
 // one inter-process primitive (iss-129), the one `abcd decide` and the memory
 // store take, never a lock of this package's own.
-func Update(repoRoot string, change func(Result) (Checklist, error)) error {
-	_, err := UpdateKept(repoRoot, change)
-	return err
-}
-
-// UpdateKept is Update, answering also the repo-relative path a checklist.json
-// the reader could not use was set aside as, or "" when none was.
 //
 // WHY keep it: when checklist.json fails and the last good copy reads, the
 // write builds on that copy and replaces checklist.json, and whatever
