@@ -384,8 +384,12 @@ func resolvesIssue(lane Lane, rc LaneReceipt, issue string) bool {
 // earlier round is still reachable from the lane's branch is refused naming
 // that commit, so its change is off the branch before the lane goes on, unless
 // the receipt hands back every issue the run still holds, which ends the lane
-// and discards its branch. A sync's receipt (sync) names no resolution, so an issue it leaves out stands
-// on the resolution an earlier receipt declared. The values named are the
+// and discards its branch. Past the landing's records commit that change stays:
+// the records commit stands on it and has filed the issue as resolved, so the
+// refusal names the two receipts that pass instead, the fix on top of the
+// branch or every issue handed back (dcn-2612231146398095). A sync's receipt
+// (sync) names no resolution, so an issue it leaves out stands on the
+// resolution an earlier receipt declared. The values named are the
 // implementer's, so a refused one is described, never quoted.
 func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, sync bool) []string {
 	if !st.hasMembers() {
@@ -458,7 +462,13 @@ func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, syn
 			continue
 		}
 		c := lane.Resolves[i].Commit
-		if on, err := gitutil.IsAncestorAsStored(repoRoot, c, "refs/heads/"+lane.Branch); err == nil && on {
+		on, err := gitutil.IsAncestorAsStored(repoRoot, c, "refs/heads/"+lane.Branch)
+		switch {
+		case err != nil || !on:
+		case lane.pastRecords():
+			gaps = append(gaps, fmt.Sprintf("%[1]s's fix: the landing has already recorded %[1]s as resolved, so it is not handed back alone; either fix it on top of %[2]s and name it in resolves, or hand back every issue the run still holds (%[3]s)",
+				hb.Issue, lane.Branch, andList(st.Issues())))
+		default:
 			gaps = append(gaps, fmt.Sprintf("%s's change off the lane's branch: it is handed back, and %s, the commit an earlier receipt named as its fix, is still reachable from %s (take it out of the branch, then name the commits that remain)",
 				hb.Issue, shortSHA(c), lane.Branch))
 		}
