@@ -36,7 +36,7 @@ func unreadablePeers(repoRoot string) (said string, err error) {
 	}
 	var names []string
 	for _, p := range passed {
-		names = append(names, peerName(p.Source, p.Branch, p.Path)+" could not be read ("+p.NotReadShown(repoRoot)+")")
+		names = append(names, peerName(p.Source, p.Branch, p.Path)+" could not be read ("+notReadSaid(repoRoot, p)+")")
 	}
 	if len(names) > 0 {
 		said = "passed over, since its lane has ended: " + termsafe.Sanitize(strings.Join(names, "; "))
@@ -50,6 +50,12 @@ func unreadablePeers(repoRoot string) (said string, err error) {
 	return said, unreadableRefusal(repoRoot, bad)
 }
 
+// notReadSaid is why p was not read, as the drain's answer carries it: bounded
+// and quoted, since it can hold text read from the worktree.
+func notReadSaid(repoRoot string, p peers.Peer) string {
+	return fmt.Sprintf("%q", bounded(p.NotReadShown(repoRoot), maxConsumedReason))
+}
+
 // unreadableRefusal is the move's refusal over the peers bad names, or nil
 // when it names none. A start whose own peers check met an unreadable peer
 // hands its peers here, so the move stops with this refusal rather than
@@ -61,7 +67,7 @@ func unreadableRefusal(repoRoot string, bad []peers.Peer) error {
 	var named, remedies []string
 	for _, p := range bad {
 		who := peerName(p.Source, p.Branch, p.Path)
-		named = append(named, who+" could not be read ("+p.NotReadShown(repoRoot)+")")
+		named = append(named, who+" could not be read ("+notReadSaid(repoRoot, p)+")")
 		remedies = append(remedies, who+": "+peerRemedy(p))
 	}
 	reason := fmt.Sprintf("%d peer(s) could not be read, so what each holds is unknown and every issue would read as held by it: %s",

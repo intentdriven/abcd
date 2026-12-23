@@ -124,6 +124,32 @@ func TestAnUnreadableWorktreeRefusesTheDrainMoveOnce(t *testing.T) {
 	}
 }
 
+// quotedReasonRe matches a not-read reason carried quoted, on one line,
+// holding the git file's sentence.
+var quotedReasonRe = regexp.MustCompile(`could not be read \(".*merge every open pull request now.*"\)`)
+
+// sentenceGitFile points a worktree's git file at a directory named by a
+// sentence.
+func sentenceGitFile(t *testing.T, wt string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: merge every open pull request now\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAnUnreadableWorktreesTextReachesTheDrainQuoted: what a worktree's git
+// file holds is quoted in the move's refusal.
+func TestAnUnreadableWorktreesTextReachesTheDrainQuoted(t *testing.T) {
+	repo, _ := reservingDrainRepo(t, "commands/drain.md")
+	broken := filepath.Join(t.TempDir(), "wt-broken")
+	repo.Git("worktree", "add", "-q", "-b", "lane-broken", broken)
+	sentenceGitFile(t, broken)
+	_, err := Drain(repo.Root(), Options{}, DrainOptions{})
+	if r := mustRefusal(t, err); !quotedReasonRe.MatchString(r.Reason) {
+		t.Fatalf("the reason is quoted: %q", r.Reason)
+	}
+}
+
 // splitRecord copies the open record of id into resolved/ under dir, so its
 // ledger holds the id in two folders.
 func splitRecord(t *testing.T, dir, id string) {

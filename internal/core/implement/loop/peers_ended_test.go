@@ -50,8 +50,9 @@ func commitAllInLane(repo *gittest.Repo, l Lane, message string) {
 
 func TestADrainPassesOverTheWorktreeOfAnEndedLane(t *testing.T) {
 	for name, spoil := range map[string]func(t *testing.T, worktree string){
-		"as it stands":        func(*testing.T, string) {},
-		"its git file broken": func(t *testing.T, worktree string) { breakGitFile(t, worktree) },
+		"as it stands":               func(*testing.T, string) {},
+		"its git file broken":        func(t *testing.T, worktree string) { breakGitFile(t, worktree) },
+		"a sentence in its git file": sentenceGitFile,
 		"removed by hand": func(t *testing.T, worktree string) {
 			if err := os.RemoveAll(worktree); err != nil {
 				t.Fatal(err)
@@ -84,8 +85,11 @@ func TestADrainPassesOverTheWorktreeOfAnEndedLane(t *testing.T) {
 			if res.Judging == nil || res.Judging.Issue != eligibleIssue {
 				t.Fatalf("the issue the ended lane's branch moved is judged: %+v", res)
 			}
-			if strings.Count(res.Next, l.Branch) != 1 || !strings.Contains(res.Next, "could not be read") {
-				t.Fatalf("the answer names what was passed over, once: %q", res.Next)
+			if strings.Count(res.Next, l.Branch) != 1 || !strings.Contains(res.Next, `could not be read ("`) {
+				t.Fatalf("the answer names what was passed over, once, its reason quoted: %q", res.Next)
+			}
+			if name == "a sentence in its git file" && !quotedReasonRe.MatchString(res.Next) {
+				t.Fatalf("the git file's text is quoted: %q", res.Next)
 			}
 		})
 	}
