@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -34,8 +35,8 @@ import (
 //	1  the release does not serve its archive or checksums.txt yet; nothing
 //	   was written.
 //	2  a structural fault — no dated release, a --tag that is not a release
-//	   tag, a tag this checkout does not hold, one HEAD does not reach or
-//	   cannot be shown to reach, a render refusal, a catalog
+//	   tag, a tag this checkout does not hold, one not shown to be on HEAD's
+//	   first-parent line, a render refusal, a catalog
 //	   pinned to a later release, a served archive that fails the release's
 //	   own checksum or is not the archive the tagged tree renders, or a fetch
 //	   that failed. Nothing was written.
@@ -48,10 +49,13 @@ serves it. The archive is first rendered from the tree the release's tag
 names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
-and the render's digest. The tag must be in this checkout, and HEAD must reach
-the commit it names. Run it after the release is published, from the branch the
-release was cut from, then land the change: until then the entry keeps naming
-the previous release's archive, which exists.
+and the render's digest. The tag must be in this checkout, and the commit it
+names on HEAD's first-parent line: one that arrived inside a merged branch is
+refused. Run it after the release is published, from the default branch or the
+maintenance branch the release was cut from, then land the change: until then
+the entry keeps naming the previous release's archive, which exists. A tag on
+neither branch's first-parent line must not be pinned, since anyone who can push
+tags may have placed it.
 
 Without --tag the release is the one CHANGELOG.md dates newest.`,
 		Args: cobra.NoArgs,
@@ -83,9 +87,9 @@ Without --tag the release is the one CHANGELOG.md dates newest.`,
 			if err != nil {
 				return pinRefused(scrubPaths(err))
 			}
-			// The digest is bound to the reviewed source: the archive is
-			// rendered from the release's tagged tree, the render the release
-			// gate makes, before anything is fetched or written.
+			// The digest is bound to the release's source: the archive is
+			// rendered from the tagged tree, the render the release gate
+			// makes, before anything is fetched or written.
 			rendered, err := renderArchiveAtTag(cwd, version)
 			if err != nil {
 				return pinRefused(scrubPaths(err))
@@ -160,28 +164,45 @@ func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) 
 	return a, nil
 }
 
-// releaseCommit is the commit tag names, when HEAD of this checkout reaches it.
-// Whoever may push tags can put one on a commit no review passed, so only a
-// release that is part of the history the pin is committed on top of is
-// rendered. HEAD, so a maintenance branch pins its own releases. A shallow
+// releaseCommit is the commit tag names, when it is on HEAD's first-parent
+// line: the commits the checked-out branch itself held, not those a merge
+// brought in, which were never its tree. Whoever may push tags can put one on
+// any commit, so only such a commit is rendered. HEAD, so a maintenance branch
+// pins its own releases; which branch is checked out is not judged. A shallow
 // checkout does not hold the history that answers, and says so.
 func releaseCommit(repoRoot, tag string) (string, error) {
-	commit, err := gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", "refs/tags/"+tag+"^{commit}")
-	if err != nil {
+	// git looks a missing refs/tags/<tag> up again below refs/tags, so the tag
+	// is held to the name git stores it under, which a listing gives.
+	ref := "refs/tags/" + tag
+	stored, err := gitutil.RunCappedAsStored(repoRoot, 64<<10, "for-each-ref", "--count=1", "--format=%(refname)", ref)
+	commit := ""
+	if err == nil && stored == ref {
+		commit, err = gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	}
+	if err != nil || commit == "" {
 		return "", fmt.Errorf("this checkout holds no tag %s to render the archive from; fetch the tags and run it again", tag)
 	}
-	reached, err := gitutil.IsAncestorAsStored(repoRoot, commit, "HEAD")
-	if reached {
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	held := false
+	err = gitutil.EachAsStoredContext(ctx, repoRoot, 128, func(line string) {
+		if line == commit {
+			held = true
+			stop()
+		}
+	}, "rev-list", "--first-parent", "HEAD", "--")
+	if held {
 		return commit, nil
 	}
-	const remedy = "check out the branch the release was cut from, up to date, and run it again (nothing was written)"
 	if full := gitutil.RequireFullHistory(repoRoot); full != nil {
-		return "", fmt.Errorf("whether HEAD reaches the tag %s cannot be told: %w (nothing was written)", tag, full)
+		return "", fmt.Errorf("whether HEAD's first-parent line holds the tag %s cannot be told: %w (nothing was written)", tag, full)
 	}
 	if err != nil {
-		return "", fmt.Errorf("git could not say whether HEAD reaches the tag %s: %w; %s", tag, err, remedy)
+		return "", fmt.Errorf("git could not say whether HEAD's first-parent line holds the tag %s: %w; check out the default branch or the maintenance branch the release was cut from and run it again (nothing was written)", tag, err)
 	}
-	return "", fmt.Errorf("HEAD does not reach the commit the tag %s names, so it is not part of this checkout's history; %s", tag, remedy)
+	return "", fmt.Errorf("the commit the tag %s names is not on HEAD's first-parent line, so this branch never held it as its own; "+
+		"run it on the default branch or the maintenance branch the release was cut from, brought up to date. "+
+		"A tag on neither's first-parent line must not be pinned: anyone who can push tags may have placed it (nothing was written)", tag)
 }
 
 // pinRefused is launch pin's structural refusal (exit 2).

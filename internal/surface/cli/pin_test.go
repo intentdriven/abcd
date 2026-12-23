@@ -109,12 +109,43 @@ func TestLaunchPinMovesTheEntryOnlyOncePublished(t *testing.T) {
 	}
 }
 
-// TestLaunchPinRefusesATagHEADDoesNotReach: the release's tag is on a side
-// branch and the release serves exactly the archive that tree renders, so only
-// the tag's place tells it was never part of this history. The verb refuses
-// (exit 2) before anything is fetched or written; so does a checkout whose HEAD
-// git cannot read, and a shallow one, which cannot tell.
-func TestLaunchPinRefusesATagHEADDoesNotReach(t *testing.T) {
+// assertPinRefused runs launch pin of v0.4.1 in the checkout at root and holds
+// it to a refusal (exit 2) that says each of want, with the catalog and the
+// surface snapshot as they were and the release asked for nothing.
+func assertPinRefused(t *testing.T, root string, origins *[]string, want ...string) {
+	t.Helper()
+	catalog := filepath.Join(root, ".claude-plugin/marketplace.json")
+	before := readFileString(t, catalog)
+	snapshot := readFileString(t, filepath.Join(root, SurfaceSnapshotPath))
+	t.Chdir(root)
+	out, err := runCLIErr(t, "launch", "pin", "--tag", "v0.4.1")
+	if code := exitCodeOf(err); code != 2 {
+		t.Fatalf("exit = %d, want 2\n%s\n%v", code, out, err)
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("the refusal %q lacks %q", err, w)
+		}
+	}
+	if got := readFileString(t, catalog); got != before {
+		t.Errorf("a refused move rewrote the catalog:\n%s", got)
+	}
+	if got := readFileString(t, filepath.Join(root, SurfaceSnapshotPath)); got != snapshot {
+		t.Error("a refused move rewrote the surface snapshot")
+	}
+	if len(*origins) != 0 {
+		t.Errorf("a refused move asked the release for its assets: %v", *origins)
+	}
+}
+
+// TestLaunchPinRefusesATagOffHEADsFirstParentLine: the release's tag is on a
+// commit of a side branch and the release serves exactly the archive that tree
+// renders, so only the tag's place tells it was never this branch's own. The
+// verb refuses (exit 2) before anything is fetched or written, the branch still
+// apart or merged: a merged branch's inner commit is reached from HEAD and was
+// never a tree of its own here. So does a checkout whose HEAD git cannot read,
+// and a shallow one, which cannot tell.
+func TestLaunchPinRefusesATagOffHEADsFirstParentLine(t *testing.T) {
 	r, _, _ := cutAndTagRelease(t)
 	r.Git("checkout", "-q", "-b", "side")
 	r.Git("commit", "-q", "--allow-empty", "-m", "never merged")
@@ -134,58 +165,75 @@ func TestLaunchPinRefusesATagHEADDoesNotReach(t *testing.T) {
 		archive:         served,
 	})
 
-	refused := func(t *testing.T, root, want string) {
-		t.Helper()
-		catalog := filepath.Join(root, ".claude-plugin/marketplace.json")
-		before := readFileString(t, catalog)
-		snapshot := readFileString(t, filepath.Join(root, SurfaceSnapshotPath))
-		t.Chdir(root)
-		out, err := runCLIErr(t, "launch", "pin", "--tag", "v0.4.1")
-		if code := exitCodeOf(err); code != 2 {
-			t.Fatalf("exit = %d, want 2\n%s\n%v", code, out, err)
-		}
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal %q lacks %q", err, want)
-		}
-		if got := readFileString(t, catalog); got != before {
-			t.Errorf("a refused move rewrote the catalog:\n%s", got)
-		}
-		if got := readFileString(t, filepath.Join(root, SurfaceSnapshotPath)); got != snapshot {
-			t.Error("a refused move rewrote the surface snapshot")
-		}
-		if len(*origins) != 0 {
-			t.Errorf("a refused move asked the release for its assets: %v", *origins)
-		}
-	}
+	offLine := []string{"not on HEAD's first-parent line", "must not be pinned"}
 	t.Run("a side branch", func(t *testing.T) {
-		refused(t, r.Root(), "HEAD does not reach")
+		assertPinRefused(t, r.Root(), origins, offLine...)
+	})
+	t.Run("a merged branch's inner commit", func(t *testing.T) {
+		r.Git("checkout", "-q", "side")
+		r.Git("commit", "-q", "--allow-empty", "-m", "the branch's last commit")
+		r.Git("checkout", "-q", "-")
+		r.Git("merge", "-q", "--no-ff", "-m", "merge side", "side")
+		r.Git("merge-base", "--is-ancestor", "refs/tags/v0.4.1", "HEAD") // the case is drawn
+		assertPinRefused(t, r.Root(), origins, offLine...)
 	})
 	t.Run("a shallow checkout", func(t *testing.T) {
 		shallow := filepath.Join(t.TempDir(), "shallow")
 		r.Git("clone", "-q", "--depth", "1", "file://"+r.Root(), shallow)
 		r.Git("-C", shallow, "fetch", "-q", "--depth", "1", "origin", "refs/tags/v0.4.1:refs/tags/v0.4.1")
-		refused(t, shallow, "git fetch --unshallow")
+		assertPinRefused(t, shallow, origins, "git fetch --unshallow")
 	})
 	t.Run("git cannot say", func(t *testing.T) {
 		r.Git("checkout", "-q", "--orphan", "unborn")
-		refused(t, r.Root(), "git could not say whether HEAD reaches")
+		assertPinRefused(t, r.Root(), origins, "git could not say whether")
 	})
 }
 
+// TestLaunchPinRefusesATagStoredUnderANestedName: git looks a missing
+// refs/tags/v0.4.1 up again below refs/tags, so a tag whose own name is that
+// ref would answer for the release's tag, here on the very commit the release
+// was cut at.
+func TestLaunchPinRefusesATagStoredUnderANestedName(t *testing.T) {
+	r, _, rendered := cutAndTagRelease(t)
+	r.Git("tag", "refs/tags/v0.4.1", "HEAD")
+	r.Git("tag", "-d", "v0.4.1")
+	r.Git("rev-parse", "--verify", "refs/tags/v0.4.1^{commit}") // the case is drawn
+	archive := launch.PluginArchiveName("abcd", "0.4.1")
+	origins := serveRelease(t, map[string][]byte{
+		"checksums.txt": []byte(digestOf(rendered) + "  " + archive + "\n"),
+		archive:         rendered,
+	})
+	assertPinRefused(t, r.Root(), origins, "holds no tag v0.4.1")
+}
+
 // TestLaunchPinPinsAReleaseBehindHEAD: the branch the release was cut from has
-// moved on past the tag, and the release is still pinned.
+// moved on past the tag, by a merged branch among others, and the release is
+// still pinned there and on a branch cut from it.
 func TestLaunchPinPinsAReleaseBehindHEAD(t *testing.T) {
 	r, _, rendered := cutAndTagRelease(t)
+	r.Git("checkout", "-q", "-b", "work")
 	r.Git("commit", "-q", "--allow-empty", "-m", "work after the release")
+	r.Git("checkout", "-q", "-")
+	r.Git("merge", "-q", "--no-ff", "-m", "merge work", "work")
 	archive := launch.PluginArchiveName("abcd", "0.4.1")
 	serveRelease(t, map[string][]byte{
 		"checksums.txt": []byte(digestOf(rendered) + "  " + archive + "\n"),
 		archive:         rendered,
 	})
-	out, err := shipIn(t, r, "launch", "pin")
-	if code := exitCodeOf(err); code != 0 {
-		t.Fatalf("a release behind HEAD: exit = %d, want 0\n%s\n%v", code, out, err)
+	pins := func(t *testing.T) {
+		t.Helper()
+		out, err := shipIn(t, r, "launch", "pin")
+		if code := exitCodeOf(err); code != 0 || !strings.Contains(string(out), "now names v0.4.1") {
+			t.Fatalf("exit = %d, want 0 and the entry moved\n%s\n%v", code, out, err)
+		}
+		r.Git("checkout", "-q", "--", ".")
 	}
+	t.Run("on the branch it was cut from", pins)
+	t.Run("on a pin branch cut from it", func(t *testing.T) {
+		r.Git("checkout", "-q", "-b", "pin")
+		r.Git("commit", "-q", "--allow-empty", "-m", "the pin branch's own")
+		pins(t)
+	})
 }
 
 // TestLaunchPinRefusesAServedArchiveTheTagDoesNotRender: the release serves an
