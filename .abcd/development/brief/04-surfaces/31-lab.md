@@ -515,7 +515,16 @@ The command is read at the frozen commit and carried in the declaration, so the
 digest covers it and a copy that edits the setting changes nothing of what
 runs; a declaration carrying another is refused. The plan shows it with the
 line the person consents to. It runs as hidden tests do, in an export of the
-copy whose tree is the one recorded, under the same bounds. It shows that
+copy whose tree is the one recorded, under the same bounds, except that this
+export alone leaves out what the frozen commit's ignore rules name and the commit
+does not hold, such as installed packages, read from that commit and never from
+the copy. It carries a link only where it is relative and every step of it stays
+inside the tree; any other link the commit does not hold is left out and named on
+the trial, and one put where the commit holds a file leaves the copy unexamined.
+Its review reads the same. Its bundle holds all of the clone but `.git`, the
+ignored files among it, since the clone is deleted once bundled; a clone holding a
+link a bundle cannot carry is kept whole. A hidden-test copy is exported whole or left
+unexamined. It shows that
 nothing broke, not that the item was delivered. A copy that changed nothing, as
 git reads its tree against the frozen commit, is not a pass, and the command
 does not run on it. A copy that edited a test the frozen commit holds, a file

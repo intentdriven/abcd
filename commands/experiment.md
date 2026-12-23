@@ -122,6 +122,13 @@ every way out of it.
 A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed.
 
+A try's check and its review leave out what the frozen commit's ignore rules name
+and the commit does not hold, such as the packages a model installed, so a check
+installs what it needs itself. A link is carried only where it is relative and
+stays inside the copy. Any other link the commit does not hold is left out and
+named on the try; one put where the commit holds a file leaves the try unscored.
+The pack holds the installed files too.
+
 The run then needs nothing more typed, and waits for the last review as it does for
 the last try. It ends with the run's id, the time taken, a row for each model that
 built, and the line that reads the run back. `Failed` there means that at least one
@@ -146,8 +153,9 @@ into one file and deleted:
 Which file is which try is in the run's records, under the lab's
 `state/matrix/<run-id>/bundles/<task>/<builder>/<n>.json`. A try whose review did not
 come is packed too, and its files are in the pack. A try that did not run or
-was set aside keeps its copy whole beside `bundles/`, and so does every try of a run
-that was stopped; so does one that could not be packed, which a line names. Ctrl-C
+was set aside keeps its copy whole beside `bundles/`, and so does every try of a
+run that was stopped; so does one that could not be packed, which a line names, such as one holding a
+link a pack cannot carry, as a virtual environment's do. Ctrl-C
 while the copies are packed stops there too: what was packed stays packed, the copy
 being packed and the rest stay whole, and the run ends stopped.
 

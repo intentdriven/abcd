@@ -232,7 +232,8 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
 		defer cancel()
-		digest, w, err := exportCopy(ctx, in.Clone, dir)
+		// Only hidden tests seed a copy, so its export leaves nothing out.
+		digest, w, err := exportCopy(ctx, in.Clone, dir, nil)
 		switch {
 		case err != nil:
 			return err
@@ -246,7 +247,7 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 		if err := cutBack(ctx, in.RepoRoot, dir, tree, p); err != nil {
 			return err
 		}
-		seededDigest, w, err := copyTreeDigest(ctx, dir)
+		seededDigest, w, err := copyTreeDigest(ctx, dir, nil)
 		switch {
 		case err != nil:
 			return err
@@ -255,7 +256,7 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 			return nil
 		}
 		ran, err := runHiddenTests(context.Background(), hiddenRunInputs{RepoRoot: in.RepoRoot, Store: in.Store, Run: in.Run, Task: in.Task.ID,
-			Tests: in.Tests, Clone: dir, TreeDigest: seededDigest, Command: in.Task.TestCommand, Deadline: hiddenRunDeadline})
+			Tests: in.Tests, Clone: dir, Frozen: in.Frozen, TreeDigest: seededDigest, Command: in.Task.TestCommand, Deadline: hiddenRunDeadline})
 		if err != nil {
 			return fmt.Errorf("its hidden tests did not run to an outcome on the cut-back tree: %w", err)
 		}

@@ -72,6 +72,48 @@ func assembleFor(t *testing.T, src *gittest.Repo, frozen, store, clone string) (
 	return req, man
 }
 
+// Of a copy the repository's own check scored, what the frozen commit's ignore
+// rules name and the commit does not hold is no part of the change, whatever
+// the copy's own rules say, so no reviewer is shown it.
+func TestAReviewLeavesOutWhatTheFrozenCommitIgnores(t *testing.T) {
+	src := gittest.NewRepo(t)
+	src.Write(".gitignore", "node_modules/\n")
+	src.Write("widget.go", "package widget\n")
+	src.Commit("frozen")
+	frozen := src.Git("rev-parse", "HEAD")
+	store := filepath.Join(t.TempDir(), "matrix-store")
+	key := TrialKey{Task: "widget", Cell: "gpt5-builder", Repeat: 1}
+	clone, err := makeClone(src.Root(), store, reviewRun, frozen, key, keyAlias(key))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"widget.go":                 "package widget\n\nconst Size = 2\n",
+		".gitignore":                "# the copy's own rules say nothing here\n",
+		"node_modules/pkg/index.js": "installed by the builder\n",
+	} {
+		at := filepath.Join(clone, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	req, man, err := assembleReview(context.Background(), reviewInputs{RepoRoot: src.Root(), Frozen: frozen, Dir: clone,
+		Label: "copy-0a1b2c3d", Run: reviewRun, Store: store, Declared: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent, err := json.Marshal([]any{req, man})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(sent), "widget.go") || strings.Contains(string(sent), "node_modules/pkg") {
+		t.Errorf("the reviewer is shown what the frozen commit ignores, or not the change: %s", sent)
+	}
+}
+
 // TestAReviewerRequestCarriesNoTrailerAuthorBranchOrRunMetadata: the step's
 // first test. The request is the copy's diff from the frozen tree and nothing
 // of how it was made: no trailer, author, branch, run id, cell, clone path or

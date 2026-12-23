@@ -505,6 +505,12 @@ refusal draws nothing. It is what the person's judging session shows; hand the s
 back with `--verdicts <file>` (and `--host <login>` when the host judged too,
 whose rankings are reported apart).
 
+A copy an experiment's own check scores (`declared_check`) is exported without
+what the frozen commit's ignore rules name and the commit does not hold, such as
+the packages its model installed. Its reviewer is shown only what that export
+carries; its pack holds all of the clone but `.git`, and a clone holding a link a
+pack cannot carry is `kept` whole. A copy hidden tests score has none of this.
+
 **Judge a check task** in two phases, once every copy of it handed to you is
 back:
 

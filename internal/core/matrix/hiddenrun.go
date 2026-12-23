@@ -53,6 +53,7 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/lab"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/procgroup"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -107,6 +108,9 @@ type hiddenRunInputs struct {
 	// copy that was made, and is not scored.
 	Clone      string
 	TreeDigest string
+	// Frozen is the commit the copy was cloned at, whose ignore rules say what
+	// the export of a declared check leaves out (exportrules.go).
+	Frozen string
 	// Command is the declaration's test command, run with no shell between:
 	// its first word is the program, found on the allowlisted PATH.
 	Command []string
@@ -158,6 +162,9 @@ func (in hiddenRunInputs) validate() error {
 	}
 	if !filepath.IsAbs(in.Clone) {
 		return errors.New("the copy's clone is not named by an absolute path")
+	}
+	if !gitutil.IsFullSHA(in.Frozen) {
+		return errors.New("the frozen commit is not named by its full object name")
 	}
 	if !sha256Re.MatchString(in.TreeDigest) {
 		return errors.New("the copy's tree digest is not a sha256 in hex")
@@ -229,7 +236,18 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	runCtx, cancel := context.WithTimeout(ctx, in.Deadline)
 	defer cancel()
 
-	digest, why, err := exportCopy(runCtx, in.Clone, tree)
+	var digest, why string
+	var left []string
+	var rules *exportRules
+	// Only the repository's own check leaves files out: a copy hidden tests
+	// score is exported whole or left unexamined.
+	if in.Declared {
+		rules, err = readExportRules(runCtx, in.RepoRoot, in.Frozen)
+		defer rules.close()
+	}
+	if err == nil {
+		digest, why, err = exportInto(runCtx, in.Clone, tree, nil, rules, &left)
+	}
 	if err == nil && why == "" && runCtx.Err() == nil && digest != in.TreeDigest {
 		why = fmt.Sprintf("the copy's tree read for its export has digest %s, not the %s recorded when the copy was made, "+
 			"so it is not the copy that was made and is not scored", digest[:16], in.TreeDigest[:16])
@@ -279,6 +297,7 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 		return hiddenOutcome{}, fmt.Errorf("the run was stopped while the copy's %s ran; the copy is not scored", called)
 	}
 	screenedOut := screenTestOutput(in, work, run.output)
+	defer func() { out.Reason = withLeftOut(out.Reason, left) }()
 	if run.cut {
 		o := unexamined(fmt.Sprintf("the %s did not end within the run's deadline of %s, and its process group was killed", called, in.Deadline))
 		o.Output = screenedOut
@@ -306,6 +325,25 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 			Score: in.score(0), Output: screenedOut}, nil
 	}
 	return hiddenOutcome{}, errors.New("the test command's end could not be read, so no copy is scored by it")
+}
+
+// maxLeftNamed is how many of the links left out of an export a reason names.
+const maxLeftNamed = 5
+
+// withLeftOut is reason naming the links left out of the scored copy, bounded.
+func withLeftOut(reason string, left []string) string {
+	if len(left) == 0 {
+		return reason
+	}
+	more := ""
+	if n := len(left) - maxLeftNamed; n > 0 {
+		left, more = left[:maxLeftNamed], fmt.Sprintf(" and %d more", n)
+	}
+	shown := make([]string, len(left))
+	for i, p := range left {
+		shown[i] = exportShown(p)
+	}
+	return clipTo(termsafe.SanitizeLine(reason+"; left out of the scored copy, as an export cannot carry them: "+strings.Join(shown, ", ")+more), maxReasonBytes)
 }
 
 // beforeTestStart is called once the copy is exported and its hidden tests
@@ -363,19 +401,23 @@ func makeExport(store, run string) (string, error) {
 // plain data: every regular file with its executable bit, every directory, and
 // every link whose target is relative and climbs nowhere, read through an
 // os.Root with every entry judged by Lstat and no link followed. A directory or
-// file named .git, at any depth and in any letter case, is not copied. It
-// returns why the copy could not be exported whole (a link that is absolute or
-// climbs, a FIFO, device or socket, an entry or byte bound passed), which makes
-// the run unexamined, and an error for a failure on the export's side and for
-// a ctx that ends before the tree is read whole, so no digest is ever given
-// for part of a tree.
-func exportCopy(ctx context.Context, clone, dst string) (string, string, error) {
-	return exportInto(ctx, clone, dst, nil)
+// file named .git, at any depth and in any letter case, is not copied. With
+// rules (exportrules.go), what they name and the frozen commit does not hold is
+// left out, a relative link that climbs and stays inside the tree is carried,
+// and any other link the commit does not hold is left out. It returns why the
+// copy could not be exported whole (a link it can neither carry nor leave out,
+// a FIFO, device or socket, an entry or byte bound passed), which makes the run
+// unexamined, and an error for a failure on the export's side and for a ctx
+// that ends before the tree is read whole, so no digest is ever given for part
+// of a tree.
+func exportCopy(ctx context.Context, clone, dst string, rules *exportRules) (string, string, error) {
+	return exportInto(ctx, clone, dst, nil, rules, nil)
 }
 
 // exportInto is exportCopy that also writes every entry it reads to tw, where
-// tw is set: the copy's bundle (bundle.go).
-func exportInto(ctx context.Context, clone, dst string, tw *tar.Writer) (string, string, error) {
+// tw is set: the copy's bundle (bundle.go); and names in left, where set, the
+// links it left out.
+func exportInto(ctx context.Context, clone, dst string, tw *tar.Writer, rules *exportRules, left *[]string) (string, string, error) {
 	if fi, err := os.Lstat(clone); err != nil || !fi.IsDir() {
 		return "", "", errors.New("the copy's clone is not a directory that can be read")
 	}
@@ -384,7 +426,7 @@ func exportInto(ctx context.Context, clone, dst string, tw *tar.Writer) (string,
 		return "", "", errors.New("the copy's clone is not a directory that can be read")
 	}
 	defer src.Close()
-	e := &export{ctx: ctx, src: src, tw: tw}
+	e := &export{ctx: ctx, src: src, tw: tw, rules: rules}
 	if dst != "" {
 		out, err := os.OpenRoot(dst)
 		if err != nil {
@@ -393,18 +435,50 @@ func exportInto(ctx context.Context, clone, dst string, tw *tar.Writer) (string,
 		defer out.Close()
 		e.dst = out
 	}
-	dirs := []string{"."}
-	for len(dirs) > 0 {
-		d := dirs[len(dirs)-1]
-		dirs = dirs[:len(dirs)-1]
-		sub, why, err := e.dir(d)
-		if err != nil || why != "" {
-			return "", why, err
-		}
+	stopped := func() error {
 		if err := ctx.Err(); err != nil {
-			return "", "", fmt.Errorf("the copy's tree was not read whole before the read was stopped or its deadline passed: %w", err)
+			return fmt.Errorf("the copy's tree was not read whole before the read was stopped or its deadline passed: %w", err)
 		}
-		dirs = append(dirs, sub...)
+		return nil
+	}
+	// The tree is read level by level, so the commit's rules are asked once for
+	// each and nothing under a folder they name is listed.
+	for level := []string{"."}; len(level) > 0; {
+		var listed []listedEntry
+		for _, d := range level {
+			ents, why, err := e.list(d)
+			if err == nil && why == "" {
+				err = stopped()
+			}
+			if err != nil || why != "" {
+				return "", why, err
+			}
+			listed = append(listed, ents...)
+		}
+		ignored, err := e.ignored(listed)
+		if err != nil {
+			return "", "", err
+		}
+		level = nil
+		for _, l := range listed {
+			if ignored[l.path] {
+				continue
+			}
+			isDir, why, err := e.entry(l.path, l.de)
+			if err != nil || why != "" {
+				return "", why, err
+			}
+			if err := stopped(); err != nil {
+				return "", "", err
+			}
+			if isDir {
+				level = append(level, l.path)
+			}
+		}
+	}
+	if left != nil {
+		slices.Sort(e.left)
+		*left = e.left
 	}
 	return e.digest(), "", nil
 }
@@ -413,8 +487,8 @@ func exportInto(ctx context.Context, clone, dst string, tw *tar.Writer) (string,
 // reads it (exportCopy), written nowhere: what the run records when the copy
 // is made, so the export its hidden tests later run in is proved to be that
 // copy. It returns why the tree cannot be exported whole, as exportCopy does.
-func copyTreeDigest(ctx context.Context, clone string) (string, string, error) {
-	return exportCopy(ctx, clone, "")
+func copyTreeDigest(ctx context.Context, clone string, rules *exportRules) (string, string, error) {
+	return exportCopy(ctx, clone, "", rules)
 }
 
 // copyTreeTag heads what a copy's tree digest is taken over.
@@ -442,21 +516,30 @@ type export struct {
 	dst *os.Root
 	// tw, where set, is the copy's bundle (bundle.go): every entry the
 	// export reads is written to it as it is to dst.
-	tw      *tar.Writer
+	tw *tar.Writer
+	// rules are the frozen commit's, nil where nothing is left out, and left
+	// the links that have been.
+	rules   *exportRules
+	left    []string
 	listed  int
 	copied  int64
 	entries []string
 }
 
-// dir copies the entries of the directory d, listed in batches, and returns
-// its subdirectories to copy.
-func (e *export) dir(d string) ([]string, string, error) {
+// listedEntry is one entry of the copy's tree as its directory listed it.
+type listedEntry struct {
+	path string
+	de   fs.DirEntry
+}
+
+// list is the entries of the directory d, listed in batches, .git aside.
+func (e *export) list(d string) ([]listedEntry, string, error) {
 	f, err := openDirInRoot(e.src, d)
 	if err != nil {
 		return nil, fmt.Sprintf("the copy's directory %s could not be listed", exportShown(d)), nil
 	}
 	defer f.Close()
-	var sub []string
+	var out []listedEntry
 	for {
 		if e.ctx.Err() != nil {
 			return nil, "", nil
@@ -466,30 +549,39 @@ func (e *export) dir(d string) ([]string, string, error) {
 			if e.listed++; e.listed > maxExportEntries {
 				return nil, fmt.Sprintf("the copy's tree holds more than %d entries, more than an export copies", maxExportEntries), nil
 			}
-			p := path.Join(d, de.Name())
-			isDir, why, err := e.entry(p, de)
-			if err != nil || why != "" {
-				return nil, why, err
-			}
-			if isDir {
-				sub = append(sub, p)
+			if !strings.EqualFold(de.Name(), ".git") {
+				out = append(out, listedEntry{path.Join(d, de.Name()), de})
 			}
 		}
 		switch {
 		case errors.Is(err, io.EOF), err == nil && len(ents) == 0:
-			return sub, "", nil
+			return out, "", nil
 		case err != nil:
 			return nil, fmt.Sprintf("the copy's directory %s could not be listed whole", exportShown(d)), nil
 		}
 	}
 }
 
+// ignored is which of listed the commit's rules name and the commit does not
+// hold, none without rules or for a bundle.
+func (e *export) ignored(listed []listedEntry) (map[string]bool, error) {
+	if e.rules == nil || e.rules.all {
+		return nil, nil
+	}
+	var ask []string
+	dirs := map[string]bool{}
+	for _, l := range listed {
+		if !e.rules.held[l.path] {
+			ask = append(ask, l.path)
+			dirs[l.path] = l.de.IsDir()
+		}
+	}
+	return e.rules.ignored(e.ctx, ask, dirs)
+}
+
 // entry copies one listed entry at p, and reports whether it is a directory
 // to copy.
 func (e *export) entry(p string, de fs.DirEntry) (bool, string, error) {
-	if strings.EqualFold(path.Base(p), ".git") {
-		return false, "", nil
-	}
 	name := filepath.FromSlash(p)
 	t := de.Type()
 	switch {
@@ -509,8 +601,17 @@ func (e *export) entry(p string, de fs.DirEntry) (bool, string, error) {
 		if err != nil {
 			return false, fmt.Sprintf("the copy's link %s could not be read", exportShown(p)), nil
 		}
-		if !inertLink(target) {
-			return false, fmt.Sprintf("the copy's link %s is absolute or climbs, and an export carries only a link that leads down its own tree", exportShown(p)), nil
+		switch {
+		case e.rules == nil:
+			if !inertLink(target) {
+				return false, fmt.Sprintf("the copy's link %s is absolute or climbs, and an export carries only a link that leads down its own tree", exportShown(p)), nil
+			}
+		case carries(e.src, p, target):
+		case !e.rules.held[p]:
+			e.left = append(e.left, p)
+			return false, "", nil
+		default:
+			return false, fmt.Sprintf("the copy's link %s is absolute or leads out of its tree, and an export carries only a relative link that stays inside it", exportShown(p)), nil
 		}
 		e.entries = append(e.entries, "l\x00"+p+"\x00"+target+"\x00")
 		if e.dst != nil {
@@ -951,7 +1052,7 @@ func checkOutputRel(by ScoreCheck, run string, key TrialKey) string {
 // are proved to be one. A tree an export cannot read whole leaves the copy
 // unexamined, saying why; a tree that cannot be read at all is an error, and
 // the copy is not taken back.
-func digestForChecks(clone string, by ScoreCheck, t TrialRecord) (TrialRecord, error) {
+func digestForChecks(repoRoot, clone string, by ScoreCheck, t TrialRecord) (TrialRecord, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
 	defer cancel()
 	if by == ScoredByDeclaredCheck {
@@ -959,7 +1060,15 @@ func digestForChecks(clone string, by ScoreCheck, t TrialRecord) (TrialRecord, e
 	} else {
 		t.HiddenTests = HiddenTestsByAbcd
 	}
-	digest, why, err := copyTreeDigest(ctx, clone)
+	var rules *exportRules
+	if by == ScoredByDeclaredCheck {
+		var err error
+		if rules, err = readExportRules(ctx, repoRoot, t.FrozenCommit); err != nil {
+			return t, fmt.Errorf("copy %s's tree could not be read for its %s: %w", t.Key, by.called(), err)
+		}
+		defer rules.close()
+	}
+	digest, why, err := copyTreeDigest(ctx, clone, rules)
 	switch {
 	case err != nil:
 		return t, fmt.Errorf("copy %s's tree could not be read for its %s: %w", t.Key, by.called(), err)
@@ -988,7 +1097,7 @@ func scoreByAbcd(ctx context.Context, repoRoot, labID, store string, consented C
 		return TrialRecord{}, fmt.Errorf("copy %s is not scored: %w", t.Key, err)
 	}
 	out, err := runHiddenTests(ctx, hiddenRunInputs{RepoRoot: repoRoot, Store: store, Run: t.Run, Task: t.Key.Task, Tests: checks.tests,
-		Clone: clone, TreeDigest: t.TreeDigest, Command: checks.command, Declared: checks.by == ScoredByDeclaredCheck, Deadline: hiddenRunDeadline})
+		Clone: clone, Frozen: t.FrozenCommit, TreeDigest: t.TreeDigest, Command: checks.command, Declared: checks.by == ScoredByDeclaredCheck, Deadline: hiddenRunDeadline})
 	if err != nil {
 		return TrialRecord{}, fmt.Errorf("copy %s's %s did not run to an outcome, so it is not scored: %w", t.Key, checks.by.called(), err)
 	}

@@ -137,10 +137,19 @@ func BundleScored(ctx context.Context, repoRoot, home, labID, run string) ([]Bun
 	if rec.RootSHA != proc.Entry().RootSHA {
 		return nil, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab, so none of its clones is bundled or deleted", run)
 	}
+	// The copy the repository's own check scored is read by the rules its
+	// export was.
+	var rules *exportRules
+	if d.Experiment != nil && len(d.Experiment.Check) > 0 {
+		if rules, err = readExportRules(ctx, repoRoot, rec.FrozenCommit); err != nil {
+			return nil, err
+		}
+		defer rules.close()
+	}
 	var out []BundledCopy
 	err = proc.WithStateLock(bundleLock(run), bundleLockWait, func() error {
 		var err error
-		out, err = bundleLocked(ctx, proc, home, rec, d)
+		out, err = bundleLocked(ctx, proc, home, rec, d, rules)
 		return err
 	})
 	if errors.Is(err, fsutil.ErrLockContention) {
@@ -150,7 +159,7 @@ func BundleScored(ctx context.Context, repoRoot, home, labID, run string) ([]Bun
 }
 
 // bundleLocked is BundleScored once it holds the run's sweep lock.
-func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec RunRecord, d Declaration) ([]BundledCopy, error) {
+func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec RunRecord, d Declaration, rules *exportRules) ([]BundledCopy, error) {
 	run := rec.RunID
 	trials, err := readTrials(proc, run, run+"/trials")
 	if err != nil {
@@ -201,7 +210,7 @@ func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec Run
 		default:
 			continue
 		}
-		bc, err := bundleOne(ctx, proc, store, rec, t)
+		bc, err := bundleOne(ctx, proc, store, rec, t, rules)
 		if err != nil {
 			return out, err
 		}
@@ -214,8 +223,11 @@ func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec Run
 
 // bundleOne bundles and deletes scored copy t's clone, nil where it has none
 // left to bundle.
-func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRecord, t TrialRecord) (*BundledCopy, error) {
+func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRecord, t TrialRecord, rules *exportRules) (*BundledCopy, error) {
 	run, key := rec.RunID, t.Key
+	if t.CheckUsed() != ScoredByDeclaredCheck {
+		rules = nil
+	}
 	alias, err := readAlias(proc, run, key)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -248,7 +260,7 @@ func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRe
 		// A sweep cut short between its bundle and the deletion: the clone
 		// is deleted only where the bundle on disk is the one recorded and
 		// the clone is still the tree it holds.
-		if why := bundleStands(ctx, store, run, alias, br, clone, fi); why != "" {
+		if why := bundleStands(ctx, store, run, alias, br, clone, fi, rules.whole()); why != "" {
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -272,7 +284,13 @@ func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRe
 			Reason: "what sat at its clone's path was not a directory, so it was removed as it is, never followed, and nothing was bundled"}, nil
 	}
 	packCtx, cancel := context.WithTimeout(ctx, complianceDeadline)
-	data, digest, why, err := makeBundle(packCtx, clone)
+	data, digest, why, err := makeBundle(packCtx, clone, rules.whole())
+	// The trial's digest is of what its check ran on, which the export of a
+	// declared check narrows by the commit's ignore rules.
+	scored := digest
+	if rules != nil && err == nil && why == "" {
+		scored, why, err = copyTreeDigest(packCtx, clone, rules)
+	}
 	cancel()
 	if cerr := ctx.Err(); cerr != nil {
 		// A stop is not a copy that could not be bundled: nothing was written,
@@ -284,7 +302,7 @@ func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRe
 		return kept("its clone could not be bundled (" + err.Error() + "), so it is kept"), nil
 	case why != "":
 		return kept("its clone cannot be bundled whole (" + why + "), so it is kept"), nil
-	case t.TreeDigest != "" && digest != t.TreeDigest:
+	case t.TreeDigest != "" && scored != t.TreeDigest:
 		return kept("its clone is no longer the tree its trial scored, so it is kept as it is for the person to look into"), nil
 	}
 	path, err := writeBundle(store, run, alias, data)
@@ -312,7 +330,7 @@ func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRe
 // clone (fi, as read), "" where it does: the bundle file is there, a regular
 // file within its bound whose digest is the one recorded, and the clone is
 // still a directory holding the tree the bundle holds.
-func bundleStands(ctx context.Context, store, run, alias string, br bundleRecord, clone string, fi os.FileInfo) string {
+func bundleStands(ctx context.Context, store, run, alias string, br bundleRecord, clone string, fi os.FileInfo, rules *exportRules) string {
 	data, err := fsutil.ReadGuarded(bundleFile(store, run, alias), maxBundleBytes)
 	if err != nil {
 		return "its bundle is recorded and cannot be read, so its clone is kept"
@@ -325,8 +343,9 @@ func bundleStands(ctx context.Context, store, run, alias string, br bundleRecord
 	}
 	ctx, cancel := context.WithTimeout(ctx, complianceDeadline)
 	defer cancel()
-	digest, why, err := copyTreeDigest(ctx, clone)
-	if err != nil || why != "" || digest != br.TreeDigest {
+	var left []string
+	digest, why, err := exportInto(ctx, clone, "", nil, rules, &left)
+	if err != nil || why != "" || len(left) > 0 || digest != br.TreeDigest {
 		return "its clone is not the tree its bundle holds, so it is kept"
 	}
 	return ""
@@ -334,15 +353,20 @@ func bundleStands(ctx context.Context, store, run, alias string, br bundleRecord
 
 // makeBundle is the copy's tree at clone as a gzipped tar, read as an export
 // reads it, and its tree's digest (copyTreeDigest). why says why the tree
-// cannot be bundled whole.
-func makeBundle(ctx context.Context, clone string) ([]byte, string, string, error) {
+// cannot be bundled whole: a bundled copy's clone is deleted, so one holding a
+// link a bundle cannot carry is not bundled.
+func makeBundle(ctx context.Context, clone string, rules *exportRules) ([]byte, string, string, error) {
 	var buf boundedBuffer
 	buf.limit = maxBundleBytes
 	gz := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gz)
-	digest, why, err := exportInto(ctx, clone, "", tw)
+	var left []string
+	digest, why, err := exportInto(ctx, clone, "", tw, rules, &left)
 	if err != nil || why != "" {
 		return nil, "", why, err
+	}
+	if len(left) > 0 {
+		return nil, "", fmt.Sprintf("it holds %d links a bundle cannot carry, the first of them %s", len(left), exportShown(left[0])), nil
 	}
 	if err := tw.Close(); err != nil {
 		return nil, "", "", err

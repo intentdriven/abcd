@@ -1395,7 +1395,7 @@ func (l *copyLauncher) finish(rec RunRecord, p launchPick, t TrialRecord, back l
 		}
 		if t.Status == "" {
 			var err error
-			if t, err = digestForChecks(cloneDir(store, rec.RunID, p.alias), p.checks.by, t); err != nil {
+			if t, err = digestForChecks(l.repoRoot, cloneDir(store, rec.RunID, p.alias), p.checks.by, t); err != nil {
 				return t, false, err
 			}
 		}

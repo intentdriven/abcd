@@ -194,7 +194,7 @@ func reviewRequests(ctx context.Context, proc *lab.Procedure, repoRoot, home, ru
 		}
 		actx, cancel := context.WithTimeout(ctx, complianceDeadline)
 		req, man, err := assembleReview(actx, reviewInputs{RepoRoot: repoRoot, Frozen: rec.FrozenCommit,
-			Dir: cloneDir(store, run, alias), Store: store, Run: run, Label: labels[i]})
+			Dir: cloneDir(store, run, alias), Store: store, Run: run, Label: labels[i], Declared: t.CheckUsed() == ScoredByDeclaredCheck})
 		cancel()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
