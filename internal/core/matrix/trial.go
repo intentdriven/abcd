@@ -177,10 +177,13 @@ type TrialRecord struct {
 	Fallbacks []runner.FallbackReceipt `json:"fallbacks"`
 	// Usage and Cost are the copy's totals; a count or cost not reported is
 	// listed in Unpinned.
-	Usage      oracle.Usage `json:"usage"`
-	Cost       *oracle.Cost `json:"cost"`
-	StartedAt  time.Time    `json:"started_at,omitzero"`
-	FinishedAt time.Time    `json:"finished_at,omitzero"`
+	Usage oracle.Usage `json:"usage"`
+	Cost  *oracle.Cost `json:"cost"`
+	// CostFloor says the copy may have spent more than Cost records: it was
+	// ended in a step no one reports.
+	CostFloor  bool      `json:"cost_floor,omitempty"`
+	StartedAt  time.Time `json:"started_at,omitzero"`
+	FinishedAt time.Time `json:"finished_at,omitzero"`
 	// ModelTimeMS is the time the models spent, excluding GateWaitMS, the
 	// time spent waiting on gates (the code report's criterion).
 	ModelTimeMS int64             `json:"model_time_ms"`
@@ -279,7 +282,7 @@ func (t TrialRecord) validate() error {
 	if t.Status == StatusNotStarted && t.Score != nil {
 		return fmt.Errorf("the trial %s did not run, so it carries no score", t.Key)
 	}
-	if !t.began() && (t.Usage != (oracle.Usage{}) || t.Cost != nil) {
+	if !t.began() && (t.Usage != (oracle.Usage{}) || t.Cost != nil || t.CostFloor) {
 		return fmt.Errorf("the trial %s never began, so it carries no tokens or cost", t.Key)
 	}
 	if len(t.Fallbacks) > 0 && t.Status != StatusExcluded {

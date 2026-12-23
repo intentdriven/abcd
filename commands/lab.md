@@ -597,7 +597,9 @@ abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copie
 apart (`not_started`, the copies that did not run, `unexamined`, `excluded`, in
 no rate), `reviews`
 (`confirmed` findings on failing copies, `unconfirmed` flags on passing ones),
-`costs` by unit with `per_pass` and what the figure is `comparable` with, and
+`costs` by unit with `per_pass` and what the figure is `comparable` with
+(`lower_bound` where a metered copy did not report all it spent, so the total and
+`per_pass` are at least what they say: tell the person so), and
 `model_time_ms` apart from `gate_wait_ms`; and `comparisons`, each `ranked` only
 at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest

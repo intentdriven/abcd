@@ -1314,7 +1314,15 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 			un.Add(f, oracle.NotReported)
 		}
 		t.Unpinned = un.List()
-		spent = failureCost(res.Outcome.Failure)
+		// What the harness reported before it failed is the copy's, whether
+		// the failure is its model's or not.
+		if used := failureSpend(res.Outcome.Failure); used != nil {
+			t.Cost, spent = used.Cost, used.Cost
+			if used.Usage != nil {
+				t.Usage = *used.Usage
+			}
+			t.CostFloor = used.Cost != nil && errors.Is(res.Outcome.Failure, runner.ErrKilled)
+		}
 	}
 	if t.Unpinned == nil {
 		t.Unpinned = []oracle.Unpinned{}
@@ -1324,15 +1332,10 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 		// A copy that never began spent nothing a trial carries; one whose
 		// model had begun keeps its time, which says so (began), and what its
 		// stream shows it spent.
-		t.Usage, t.Cost, t.ModelTimeMS = oracle.Usage{}, nil, 0
 		if f := res.Outcome.Failure; f != nil && f.Began() {
 			t.ModelTimeMS = max(1, min(finished.Sub(started).Milliseconds(), maxMS))
-			if f.Used != nil {
-				t.Cost = f.Used.Cost
-				if f.Used.Usage != nil {
-					t.Usage = *f.Used.Usage
-				}
-			}
+		} else {
+			t.Usage, t.Cost, t.CostFloor, t.ModelTimeMS = oracle.Usage{}, nil, false, 0
 		}
 		t.Status, t.Reason = StatusNotStarted, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	case StatusExcluded, StatusFailed:
@@ -1347,16 +1350,22 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 	return t, spent
 }
 
-// failureCost is what a launch that failed as f had spent, nil where f says
+// failureSpend is what a launch that failed as f had spent, nil where f says
 // nothing of it.
-func failureCost(f *runner.Failure) *oracle.Cost {
+func failureSpend(f *runner.Failure) *runner.Spend {
 	switch {
 	case f == nil:
 		return nil
 	case f.Spent != nil:
-		return f.Spent.Cost
-	case f.Used != nil:
-		return f.Used.Cost
+		return f.Spent
+	}
+	return f.Used
+}
+
+// failureCost is the cost of failureSpend, nil where f says nothing of it.
+func failureCost(f *runner.Failure) *oracle.Cost {
+	if s := failureSpend(f); s != nil {
+		return s.Cost
 	}
 	return nil
 }

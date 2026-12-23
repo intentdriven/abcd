@@ -323,8 +323,8 @@ type Failure struct {
 	// read for opencode alone; the claude harness reports the tokens of each
 	// message.
 	Worked bool
-	// Used is what a model-matrix cell's launch had spent when it ended for a
-	// reason that is not its model's (NotRun); nil for every other failure,
+	// Used is what a model-matrix cell's launch had spent when it failed, its
+	// model's failure or not (NotRun); nil for every failure outside a cell,
 	// and where its stream shows none. It is apart from Spent, which a
 	// fallback receipt carries and a budget is charged by.
 	Used *Spend
