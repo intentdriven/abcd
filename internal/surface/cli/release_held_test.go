@@ -33,15 +33,16 @@ func catalogueAt(names string) *update.Hold {
 }
 
 // wantRecord checks what the run left on record: "written" as release held
-// with the catalogue at names and read just now, "kept" as earlierHold, or
-// "none".
-func wantRecord(t *testing.T, want, release, names string) {
+// with the catalogue at names and read since started, which the record keeps to
+// the second, "kept" as earlierHold, or "none".
+func wantRecord(t *testing.T, want, release, names string, started time.Time) {
 	t.Helper()
 	got, ok := ahoy.ReadReleaseHeld()
 	switch want {
 	case "written":
-		if age := time.Since(got.ReadAt); !ok || got.Release != release || got.Names != names || age < 0 || age > time.Minute {
-			t.Errorf("record = %+v (ok=%v), want %s held just now, the catalogue at %q", got, ok, release, names)
+		if !ok || got.Release != release || got.Names != names ||
+			got.ReadAt.Before(started.Truncate(time.Second)) || got.ReadAt.After(time.Now()) {
+			t.Errorf("record = %+v (ok=%v), want %s held since %s, the catalogue at %q", got, ok, release, started, names)
 		}
 	case "kept":
 		if !ok || got != earlierHold {
@@ -90,8 +91,9 @@ func eachHold(t *testing.T, release string, setup func(t *testing.T), run func(t
 				}
 				h := tc.hold()
 				standCatalogue(t, h)
+				started := time.Now()
 				run(t, h)
-				wantRecord(t, want, release, tc.names)
+				wantRecord(t, want, release, tc.names, started)
 			})
 		}
 	}
@@ -164,8 +166,9 @@ func TestUpdateOfANamedReleaseKeepsNoHold(t *testing.T) {
 					}
 				}
 				standCatalogue(t, tc.hold)
+				started := time.Now()
 				updateRun(t, tc.tag)
-				wantRecord(t, want, "", "")
+				wantRecord(t, want, "", "", started)
 			})
 		}
 	}
