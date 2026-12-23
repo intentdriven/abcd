@@ -131,15 +131,17 @@ in a session holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel opening `<<`, resolved to the loop's instructions;
-dcn-2611262236204687), no prompt is. The first stop that lists the session's
-wakes without one keeps it so, since a one-shot wake already queued may be off
-that list and still fire; a later such stop ends it, but only a turn's first
-stop, never one in a turn the hook already continued. A whole turn that runs
-ahead of the queued wake is not covered: its first stop ends it, and the wake
-then reads as the person's once. A stop the check allows before reading its
-wakes keeps none, so a wake made in that turn reads as the person's once, at its
-first firing. The window is read only under the record it was opened under, so a
-prompt typed under one record opens nothing under the next. Every other
+dcn-2611262236204687), no prompt is. No stop ends that, since a one-shot wake
+already queued may be off the list and still to be submitted behind other
+prompts. Once a stop lists the session's wakes without one, the first prompt
+submitted that is not empty, not one of the host's own and not a known wake ends
+it; that prompt opens no window, since it may be the queued wake, so the
+person's next one does. A wake gone while the person was present costs their
+first prompt under a later away record the same way (dcn-2612231018377961). A
+stop the check allows before reading its wakes keeps none, so a wake made in
+that turn reads as the person's once, at its first firing. The window is read
+only under the record it was opened under, so a prompt typed under one record
+opens nothing under the next. Every other
 session stays away, and the window closes on its own, so the person can add to
 a conversation without ending the mode and setting it again. Anything running
 as the same account can write the session's state or run the prompt hook by

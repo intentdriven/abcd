@@ -232,15 +232,15 @@ nothing. A session holding more wakes than its state keeps (32), a wake listed
 cut with under 500 characters left once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
-instructions), has no prompt open its window. The first stop that lists the
-session's wakes without one does not clear that, since a one-shot wake already
-queued may be off the list and still fire. A later such stop clears it, but only
-a turn's first stop: one in a turn the hook already continued never does, as a
-queued wake cannot fire between a blocked stop and the next of the same turn. A
-whole turn that runs ahead of the queued wake is not covered: its first stop
-clears that, and the wake then reads as the person's once. A stop whose payload
-carries no wakes leaves it as it was. A prompt typed under
-one away record opens nothing under the next. Every other session stays away,
+instructions), has no prompt open its window. No stop ends that, since a
+one-shot wake already queued may be off the list and still to be submitted behind
+other prompts. Once a stop lists the session's wakes without one, the first
+prompt submitted that is not empty, not one of the host's own and not a known
+wake ends it; that prompt opens no window, since it may be the queued wake, so
+the person's next one does. A wake gone while the person was present costs their
+first prompt under a later away record the same way. A stop whose payload carries
+no wakes leaves it as it was. A prompt typed under one away record opens nothing
+under the next. Every other session stays away,
 and once the 15 minutes pass the checks hold again in that session at its next
 turn's end: answer the person, then carry on with the owed work. Anything
 running as this account can write the session's state or run the prompt hook

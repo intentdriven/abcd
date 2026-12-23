@@ -115,10 +115,9 @@ type Verdict struct {
 // naming the window, so a session the person spoke to is still read again once
 // the window ends (dcn-2611262057069959).
 //
-// stop_hook_active decides no row; it keeps the wakes' mark from clearing
-// (KeepWakes) and drives the count of consecutive blocks (false sets it to one,
-// true adds one, but sets it to one when the owed set moved since a stop the cap
-// let go). A block whose count would pass the cap
+// stop_hook_active decides no row; it drives the count of consecutive blocks
+// (false sets it to one, true adds one, but sets it to one when the owed set
+// moved since a stop the cap let go). A block whose count would pass the cap
 // is not made: the stop is allowed, recorded as a stop possibly forced by the
 // cap, with the owed reason as the person's line (iss-2611291415429473). The
 // one exception is a question past the cap with nothing owed and a qualifying
@@ -129,7 +128,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	// Every check that reads the payload keeps the session's wakes, present or
 	// away, cut short or not, so the prompt hook knows a wake set before the
 	// mode was (iss-2611260602137306).
-	kept, keptChanged := KeepWakes(st, in.SessionCrons, in.StopHookActive, now)
+	kept, keptChanged := KeepWakes(st, in.SessionCrons, now)
 	if owed.Incomplete {
 		// The check ran out of its time budget: it fails open, allowing the
 		// stop with a line naming what was not read, and, while away,

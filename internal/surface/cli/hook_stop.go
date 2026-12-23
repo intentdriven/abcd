@@ -418,7 +418,7 @@ func stopKeepWakes(copyRoot string, p stopPayload, now time.Time) {
 	if err != nil {
 		return
 	}
-	if next, changed := autonomy.KeepWakes(st, p.SessionCrons, p.StopHookActive, now); changed {
+	if next, changed := autonomy.KeepWakes(st, p.SessionCrons, now); changed {
 		_ = autonomy.SaveSession(copyRoot, p.SessionID, next)
 	}
 }
