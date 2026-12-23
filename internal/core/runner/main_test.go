@@ -25,6 +25,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 const (
@@ -56,6 +58,7 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv(fakeModeEnv); mode != "" {
 		os.Exit(fakeHarness(mode))
 	}
+	gittest.NoExitSleep()
 	os.Exit(m.Run())
 }
 
