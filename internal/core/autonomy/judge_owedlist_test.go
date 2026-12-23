@@ -303,6 +303,8 @@ func TestABranchNameIsPrintedAsOneWord(t *testing.T) {
 		"the list":           refusal(t, behindPR, pushItem(name)),
 		"a carrier":          refusal(t, behindPR, onRide(pushItem("feat/w"), name)),
 		"a dropped branch":   presentLine(dropped),
+		"a hand-back":        strings.Join((&Record{HandedBack: []HandBack{{Branch: name, Head: "cccc"}}}).RecordedLines(), "\n"),
+		"a checklist ref":    namedRefs([]string{"branch:" + name}, noteListBytes),
 	} {
 		if strings.Contains(line, "Then push") || !strings.Contains(line, shown) {
 			t.Errorf("%s: the name is not one word: %q", where, line)
