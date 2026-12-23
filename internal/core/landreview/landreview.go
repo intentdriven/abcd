@@ -455,7 +455,7 @@ func assemble(ctx context.Context, root, base, head, tok string) (string, error)
 	if b.Len() > MaxMaterialBytes {
 		return "", over()
 	}
-	diff, err := gitRead(root, "diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv", base+".."+head)
+	diff, err := changeDiff(root, base, head, gitRead)
 	if r, ok := err.(*Refusal); ok {
 		return "", r
 	}
@@ -528,6 +528,76 @@ func assemble(ctx context.Context, root, base, head, tok string) (string, error)
 		return "", over()
 	}
 	return b.String(), nil
+}
+
+// binarySniff is how many of a blob's first bytes git reads to call it binary:
+// a NUL among them.
+const binarySniff = 8000
+
+// sniffer keeps the first binarySniff bytes written to it and takes the rest.
+type sniffer struct{ b []byte }
+
+func (s *sniffer) Write(p []byte) (int, error) {
+	if room := binarySniff - len(s.b); room > 0 {
+		s.b = append(s.b, p[:min(room, len(p))]...)
+	}
+	return len(p), nil
+}
+
+// changeDiff is the change's diff, every file whose sides are all text diffed
+// as text whatever .gitattributes says of it, so a removed line is never
+// hidden behind "Binary files differ". A file with a binary side, or a
+// submodule, is diffed as git does it. A side that cannot be read to tell
+// refuses the review.
+func changeDiff(root, base, head string, gitRead func(string, ...string) (string, error)) (string, error) {
+	span := base + ".." + head
+	raw, err := gitRead(root, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--ignore-submodules=none", span)
+	if err != nil {
+		return "", err
+	}
+	var text, other []string
+	fields := strings.Split(raw, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		// ":<old mode> <new mode> <old object> <new object> <status>", then the path.
+		meta, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
+		if len(meta) != 5 {
+			return "", errors.New("git listed the change in a form this abcd does not read")
+		}
+		binary := false
+		for side := 0; side < 2 && !binary; side++ {
+			switch mode := meta[side]; mode {
+			case "000000":
+			case "160000":
+				binary = true
+			default:
+				var s sniffer
+				if err := gitutil.StreamAsStored(root, &s, "cat-file", "blob", meta[2+side]); err != nil {
+					return "", refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", termsafe.Sanitize(strconv.Quote(path)))
+				}
+				binary = bytes.IndexByte(s.b, 0) >= 0
+			}
+		}
+		if binary {
+			other = append(other, ":(literal)"+path)
+		} else {
+			text = append(text, ":(literal)"+path)
+		}
+	}
+	args := []string{"diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv"}
+	if len(other) == 0 {
+		return gitRead(root, append(args, "--text", span)...)
+	}
+	var out string
+	if len(text) > 0 {
+		if out, err = gitRead(root, slices.Concat(args, []string{"--text", span, "--"}, text)...); err != nil {
+			return "", err
+		}
+	}
+	rest, err := gitRead(root, slices.Concat(args, []string{span, "--"}, other)...)
+	if err != nil {
+		return "", err
+	}
+	return out + rest, nil
 }
 
 // secretNames are the base-name patterns of files that hold secrets, matched

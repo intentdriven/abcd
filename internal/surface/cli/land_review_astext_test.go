@@ -69,3 +69,35 @@ func TestLandReviewSendsTheStoredTextNotAReplacement(t *testing.T) {
 		t.Fatalf("the diff and the file section do not both hold the stored text:\n%s", sent)
 	}
 }
+
+// A line removed from a file the repository already marks -diff is in the diff
+// sent, and so is the text of a deleted one.
+func TestLandReviewSendsTheRemovedLinesOfANoDiffFile(t *testing.T) {
+	dir, _ := landWorld(t)
+	gitCmd(t, dir, "checkout", "-q", "main")
+	writeRel(t, dir, ".gitattributes", "tool.sh -diff\ngone.sh -diff\n")
+	writeRel(t, dir, "tool.sh", "echo kept\necho the removed check\n")
+	writeRel(t, dir, "gone.sh", "echo the deleted check\n")
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "tools on the default branch")
+	gitCmd(t, dir, "push", "-q", "origin", "main")
+	gitCmd(t, dir, "fetch", "-q", "origin")
+	gitCmd(t, dir, "checkout", "-q", "feat/x")
+	gitCmd(t, dir, "rebase", "-q", "main")
+	writeRel(t, dir, "tool.sh", "echo kept\n")
+	gitCmd(t, dir, "rm", "-q", "gone.sh")
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "drop the checks")
+	head := headOf(t, dir)
+	f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) })
+	reviewHome(t, f, false)
+	if code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	sent := sentText(t, f)
+	for _, want := range []string{"-echo the removed check\n", "-echo the deleted check\n"} {
+		if !strings.Contains(sent, want) {
+			t.Errorf("the removed line %q was not sent:\n%s", want, sent)
+		}
+	}
+}

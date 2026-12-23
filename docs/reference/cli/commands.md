@@ -6425,7 +6425,7 @@ for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
 The material is the commit messages since the merge base with origin's default branch,
-the full diff, and the current text of every file the diff touches (a deleted file is not sent;
+the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;
 a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
 a demanding review that ends in a ### Verdict section naming the head. The whole
 material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the

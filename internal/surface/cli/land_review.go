@@ -33,7 +33,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
 			"The material is the commit messages since the merge base with origin's default branch,\n" +
-			"the full diff, and the current text of every file the diff touches (a deleted file is not sent;\n" +
+			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;\n" +
 			"a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for\n" +
 			"a demanding review that ends in a ### Verdict section naming the head. The whole\n" +
 			"material is capped at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes: over it, exit 2 and nothing is sent. Before anything leaves the\n" +

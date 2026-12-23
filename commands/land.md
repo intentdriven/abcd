@@ -496,6 +496,7 @@ checkout's branch in one call, and writes the answer as a review return for
 `--record-review`, so a pair's second reviewer need not be a Claude agent
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
+(a text file is diffed as text whatever `.gitattributes` says of it, so no removed line goes unseen)
 and the current text of every file the diff touches (a deleted file is not sent; a binary file,
 or one over 200 KB, refuses the review), with a fixed instruction asking for a
 demanding review of correctness, error handling, security and tests, each finding
