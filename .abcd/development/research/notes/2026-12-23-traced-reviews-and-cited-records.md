@@ -34,7 +34,8 @@ account's sessions, runs and receipts.
 Eight small changes were written against real code: six break a ruling that a
 comment in the changed file cites, two are sound, and three of the six also carry
 an unrelated defect. Each went to a fresh reviewer three ways, 24 reviews in all,
-with one model. The answers were scored against a key written first, before the
+with one model. The six breaching changes are kept in
+`2026-12-23-cited-records-cases/`. The answers were scored against a key written first, before the
 scorer read which arm was which.
 
 | What the reviewer had | Breaches found | Unrelated defects found | Findings on sound changes |
