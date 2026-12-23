@@ -213,6 +213,8 @@ func renderMatrixReport(w io.Writer, r matrix.Report) {
 					fmt.Fprintf(w, "    cost: none recorded (%s)\n", s(k.Comparable))
 				case k.PerPass != nil:
 					fmt.Fprintf(w, "    cost: %s%.2f %s, %s%.2f a passing build (%s)\n", least, k.Total, s(k.Unit), least, *k.PerPass, s(k.Comparable))
+				case k.PerPassPending:
+					fmt.Fprintf(w, "    cost: %s%.2f %s, none a passing build while a copy may still pass (%s)\n", least, k.Total, s(k.Unit), s(k.Comparable))
 				default:
 					fmt.Fprintf(w, "    cost: %s%.2f %s, no passing build (%s)\n", least, k.Total, s(k.Unit), s(k.Comparable))
 				}

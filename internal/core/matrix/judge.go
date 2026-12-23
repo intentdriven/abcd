@@ -689,6 +689,9 @@ func (l *copyLauncher) judgeOne(ctx context.Context, rec RunRecord, j judgeJob, 
 		defer done()
 		out, err := dispatch(ctx, req, check)
 		s.tried(out.Failure)
+		if runner.OpenCodeStepOpen(check.transcript()) {
+			s.unended()
+		}
 		finished = l.now()
 		return out, err
 	})

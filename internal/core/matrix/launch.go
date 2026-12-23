@@ -1043,6 +1043,9 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		defer done()
 		out, err := dispatch(ctx, req, check)
 		s.tried(out.Failure)
+		if runner.OpenCodeStepOpen(check.transcript()) {
+			s.unended()
+		}
 		finished = l.now()
 		return out, err
 	})
@@ -1054,8 +1057,9 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
-	// A sub-agent's spending is in no event of opencode's, so no cost holds it.
-	if t.began() && p.pin.Runner == runner.OpenCode && runner.OpenCodeDelegated(check.transcript()) {
+	// What a step no one reports or a sub-agent spent is in no cost.
+	if t.began() && (unheard(res.Outcome.Failure) || p.pin.Runner == runner.OpenCode &&
+		(runner.OpenCodeStepOpen(check.transcript()) || runner.OpenCodeDelegated(check.transcript()))) {
 		t.CostFloor = true
 	}
 	lc.idle = !t.began()
@@ -1325,7 +1329,6 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 			if used.Usage != nil {
 				t.Usage = *used.Usage
 			}
-			t.CostFloor = used.Cost != nil && errors.Is(res.Outcome.Failure, runner.ErrKilled)
 		}
 	}
 	if t.Unpinned == nil {

@@ -178,7 +178,7 @@ func TestEachRoutesLevelIsSpelledAsItsDocumentationSays(t *testing.T) {
 		if m := changedMember(json.RawMessage(tc.want), got); m != "" {
 			t.Errorf("%s at %s passes %s; want %s", tc.model, tc.level, got, tc.want)
 		}
-		if argv := o.args(Request{Dir: "/d", Brief: "/b", Thinking: tc.level}); !slices.Contains(argv, "--variant=abcd-"+tc.level) {
+		if argv := o.args(Request{Dir: "/d", Brief: "/b", Thinking: tc.level}, ""); !slices.Contains(argv, "--variant=abcd-"+tc.level) {
 			t.Errorf("%s at %s is started as %q, which picks no variant", tc.model, tc.level, argv)
 		}
 		// What the run had without a level is there still.

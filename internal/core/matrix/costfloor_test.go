@@ -1,6 +1,7 @@
 package matrix
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -19,6 +20,9 @@ import (
 // spentStep is one finished step of opencode's run mode that reports its cost.
 const spentStep = `{"type":"step_finish","sessionID":"ses_1","part":{"type":"step-finish","reason":"stop","cost":0.25,"tokens":{"input":900,"output":50}}}`
 
+// stepBegun is the event that opens a step of opencode's run mode.
+const stepBegun = `{"type":"step_start","sessionID":"ses_1","part":{"type":"step-start"}}`
+
 func asJSONText(t *testing.T, v any) string {
 	t.Helper()
 	raw, err := json.Marshal(v)
@@ -30,8 +34,9 @@ func asJSONText(t *testing.T, v any) string {
 
 // TestAFailedOrKilledCopyCarriesTheCostItReported: a copy that ends on its own
 // with no valid receipt, one whose harness exits non-zero and one ended at its
-// time limit each keep the cost and tokens their harness reported; the one
-// ended in a step no one reports says its cost is a floor.
+// time limit each keep the cost and tokens their harness reported; one ended at
+// its limit, one that ends inside a step, one whose output does not read and one
+// whose output passes its bound say their cost is a floor.
 func TestAFailedOrKilledCopyCarriesTheCostItReported(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -42,6 +47,11 @@ func TestAFailedOrKilledCopyCarriesTheCostItReported(t *testing.T) {
 		{"no receipt", func(logs string) string { return fakeOpenCode(logs, "", spentStep, 0) }, 0, false},
 		{"exits non-zero", func(logs string) string { return fakeOpenCode(logs, string(madeReceipt), spentStep, 1) }, 0, false},
 		{"ended at its limit", func(string) string { return "#!/bin/sh\necho '" + spentStep + "'\nexec /bin/sleep 300\n" }, 3 * time.Second, true},
+		{"ends inside a step", func(logs string) string { return fakeOpenCode(logs, "", spentStep+"\n"+stepBegun, 1) }, 0, true},
+		{"output that does not read", func(logs string) string { return fakeOpenCode(logs, "", spentStep+"\nnot an event", 0) }, 0, true},
+		{"output past its bound", func(string) string {
+			return "#!/bin/sh\necho '" + spentStep + "'\n/usr/bin/head -c 34000000 /dev/zero | /usr/bin/tr '\\0' ' '\n"
+		}, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, home, m, rec, _ := checkLab(t)
@@ -133,5 +143,29 @@ func TestAReportShowsACostThatIsNotWholeAsALowerBound(t *testing.T) {
 			t.Fatalf("or-cheap has %d launched with no trial and its cost %s is marked %v, said %v; want it marked",
 				cheap.Launched, asJSONText(t, cheap.Costs), flag, said)
 		}
+		// The copy may still pass, which would lower the cost per pass.
+		if len(cheap.Costs) != 1 || cheap.Costs[0].PerPass != nil {
+			t.Fatalf("or-cheap's cost %s gives a cost per pass while a copy may still pass", asJSONText(t, cheap.Costs))
+		}
 	})
+}
+
+// TestACopyThatEndsInsideAStepCountsAtItsDeclaredCostAtLeast: a capped copy
+// whose harness exits inside a step spent more than it said, so the cap counts
+// it at its declared cost, as it counts one that was killed.
+func TestACopyThatEndsInsideAStepCountsAtItsDeclaredCostAtLeast(t *testing.T) {
+	r, home, m, rec, _ := checkLab(t, func(in *runInputs) {
+		in.Declaration = []byte(strings.Replace(string(in.Declaration), `"settings": {"temperature": 0.6}`,
+			`"settings": {"temperature": 0.6}, "cost_per_copy": {"amount": 2, "unit": "usd"}`, 1))
+	})
+	key := TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	awaitRunner(t, r, home, m, rec, key, KindCode)
+	l := testLauncher(r, home, m, launchCell(t, home, fakeOpenCode(t.TempDir(), "", spentStep+"\n"+stepBegun, 1)))
+	if _, err := l.launch(context.Background(), rec.RunID, &key, nil); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := l.spendings(rec.RunID)
+	if err != nil || len(kept) != 1 || kept[0].Spent == nil || !sameSum(*kept[0].Spent, 2) {
+		t.Fatalf("the run's spending records read %+v, %v; want the copy counted at its declared 2", kept, err)
+	}
 }

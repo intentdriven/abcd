@@ -25,8 +25,8 @@ package runner
 // denial of the person's, and that hands any other refusal to the model as the
 // tool call's error instead of ending the session (opencode_grant.go). abcd
 // does not pass the flag that approves every request unasked. A model-matrix
-// cell's run is also denied the task tool, and works as the build agent
-// (opencode_grant.go).
+// cell's run is also denied the task tool, and names the agent it works as, the
+// person's default_agent or build (opencode_grant.go).
 //
 // The runner reaches opencode through run mode only; its server's session
 // endpoints, where a server is already up, are a later adapter.
@@ -104,10 +104,12 @@ func newOpenCode(model string) *OpenCodeCLI {
 // Name is the route's name.
 func (*OpenCodeCLI) Name() string { return OpenCode }
 
-func (o *OpenCodeCLI) args(req Request) []string {
+// args is the run's arguments; agent names the agent it works as, "" for the
+// one opencode chooses.
+func (o *OpenCodeCLI) args(req Request, agent string) []string {
 	a := []string{"run", "--format=json", "--pure", "--dir=" + req.Dir, "--file=" + req.Brief}
-	if o.cell {
-		a = append(a, "--agent="+cellAgent)
+	if agent != "" {
+		a = append(a, "--agent="+agent)
 	}
 	if m := req.modelOr(o.model); m != "" {
 		a = append(a, "--model="+m)
@@ -162,10 +164,19 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	}
 	defer os.RemoveAll(sealed.dir)
 	seal := sealed.env()
+	// A cell's run names the agent it works as, and the rules asked for are
+	// that agent's (opencode_grant.go).
+	asked, named := buildAgent, ""
+	if o.cell {
+		if named, err = o.defaultAgent(ctx, bin, seal, req.Dir); err != nil {
+			return Answer{}, nil, err
+		}
+		asked = named
+	}
 	// The folders the run must reach outside its directory, and the tool a
 	// cell's run must be without (opencode_grant.go).
 	if folders := handoffFolders(req); len(folders) > 0 || o.cell {
-		agent, err := o.rules(ctx, bin, seal, req.Dir)
+		agent, err := o.rules(ctx, bin, seal, req.Dir, asked)
 		if err != nil {
 			return Answer{}, nil, err
 		}
@@ -181,7 +192,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 			if err := sealed.write(cfg); err != nil {
 				return Answer{}, nil, err
 			}
-			if agent, err = o.rules(ctx, bin, seal, req.Dir); err != nil {
+			if agent, err = o.rules(ctx, bin, seal, req.Dir, asked); err != nil {
 				return Answer{}, nil, err
 			}
 			if err := granted(folders, agent.Permission); err != nil {
@@ -215,7 +226,7 @@ func (o *OpenCodeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte,
 	names := namedPathsOf(req)
 	started = true
 	req.Spend.started()
-	res, err := run.run(ctx, OpenCode, bin, o.args(req), searchPathSealed(seal, req), req.Dir, req.timeout())
+	res, err := run.run(ctx, OpenCode, bin, o.args(req, named), searchPathSealed(seal, req), req.Dir, req.timeout())
 	spend.Close()
 	transcript := res.transcript()
 	if err != nil {

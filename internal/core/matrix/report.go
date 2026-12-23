@@ -174,6 +174,9 @@ type CellCost struct {
 	// LowerBound says a metered copy of the cell did not report all it spent,
 	// so Total and PerPass are at least what they say.
 	LowerBound bool `json:"lower_bound,omitempty"`
+	// PerPassPending says PerPass is left out because a copy may still pass,
+	// which would lower it, so no lower bound of it is known.
+	PerPassPending bool `json:"per_pass_pending,omitempty"`
 }
 
 // Comparison is two builder cells' pass rates set against each other.
@@ -943,13 +946,14 @@ func (b *reportBuilder) cellLimits(task string, row CodeCell) {
 // costs is costs of cell's copies ts of task, marked a lower bound, and said
 // among the limitations, where a metered copy of them did not report all it
 // spent: a copy whose model began with no cost or only a floor of one, and one
-// launched that holds no trial.
+// launched that holds no trial. While a copy is launching or awaits its score
+// the bound has no cost per pass.
 func (b *reportBuilder) costs(task, cell string, src Source, ts []TrialRecord, passes int) []CellCost {
 	out := costs(src, ts, passes)
 	if !src.Metered() {
 		return out
 	}
-	short := 0
+	short, pending := 0, false
 	for _, t := range ts {
 		if t.began() && (t.Cost == nil || t.CostFloor) {
 			short++
@@ -962,6 +966,7 @@ func (b *reportBuilder) costs(task, cell string, src Source, ts []TrialRecord, p
 		switch u.State {
 		case UnreturnedLaunching, UnreturnedInterrupted, UnreturnedAwaitingScore:
 			short += len(u.Repeats)
+			pending = pending || u.State != UnreturnedInterrupted && len(u.Repeats) > 0
 		}
 	}
 	if short == 0 {
@@ -969,6 +974,9 @@ func (b *reportBuilder) costs(task, cell string, src Source, ts []TrialRecord, p
 	}
 	for i := range out {
 		out[i].LowerBound = true
+		if pending {
+			out[i].PerPass, out[i].PerPassPending = nil, true
+		}
 	}
 	b.limit("the cost of %s on %s is a lower bound: %d of its copies did not report all they spent, or hold no trial yet", task, cell, short)
 	return out

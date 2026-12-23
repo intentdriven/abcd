@@ -608,7 +608,13 @@ func TestAKeyGoesOnlyToItsBlocksAddress(t *testing.T) {
 			t.Setenv("OPENROUTER_API_KEY", "")
 			c, keys := cellMachine(t)
 			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, "openrouter/vendor/model")
-			cellRefused(t, f, OpenCode, out, err, keys, "openrouter", "address")
+			// An answer that cannot be read at all is refused at the first thing
+			// read from it, the person's default agent.
+			says := []string{"openrouter", "address"}
+			if mode == "address-garbage" || mode == "address-fails" {
+				says = []string{"default_agent"}
+			}
+			cellRefused(t, f, OpenCode, out, err, keys, says...)
 			if strings.Contains(err.Error(), "a-value-never-kept") {
 				t.Error("the refusal carries what opencode printed")
 			}

@@ -446,12 +446,13 @@ key is in neither the store nor the shell, or a block with no key whose shell
 variable is no vendor's), it is refused, saying how to store one, and never
 started on whatever sign-in opencode holds in your home; only a model server on
 this machine needs no key. Each such refusal comes before a copy is
-claimed, so none is spent. An opencode copy or judge is started without the
-task tool, so it gives no work to a sub-agent, whose spending no spending cap
-could see. Where a rule of yours that opencode reads last gives that tool back
-(`agent.build.permission`, `~/.opencode/opencode.json` or an organisation's
-configuration), the copy is recorded as not started, saying so: take the rule
-out before the launch.
+claimed, so none is spent. An opencode copy is started without the task tool,
+so it gives no work to a sub-agent, whose spending no spending cap could see.
+It works as your opencode `default_agent`, or as `build` where you set none, so
+what you deny that agent is denied to the copy. Where a rule of yours that
+opencode reads last gives the task tool back (that agent's own permission,
+`~/.opencode/opencode.json` or an organisation's configuration), the copy is
+recorded as not started, saying so: take the rule out before the launch.
 The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
@@ -604,7 +605,8 @@ no rate), `reviews`
 (`confirmed` findings on failing copies, `unconfirmed` flags on passing ones),
 `costs` by unit with `per_pass` and what the figure is `comparable` with
 (`lower_bound` where a metered copy did not report all it spent, so the total and
-`per_pass` are at least what they say: tell the person so), and
+`per_pass` are at least what they say: tell the person so; `per_pass_pending`
+where a copy may still pass, so no cost a passing build is given), and
 `model_time_ms` apart from `gate_wait_ms`; and `comparisons`, each `ranked` only
 at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
@@ -629,7 +631,8 @@ results says so in its `note`, with `host_reported` set, and a limitation names
 those copies. `writing` gives each model's
 `ratings` (a regularised Bradley–Terry rating, its `interval` and whether it is
 `separable`), `agreement` (alpha with an interval, or `not_estimable` saying
-why; on the order of copies, nought is what judges ranking at random reach), `good_enough` and each copy's length; with fewer than three judges,
+why; on the order of copies, nought is what judges ranking at random reach),
+`good_enough` and each copy's length; with fewer than three judges,
 `floor` says so and `rankings` holds each judge's ranking instead. `check` gives
 the table the person's locked verdicts unlocked, null until then. `drift`, on a
 re-run, lists every field that drifted from the first run with both values.

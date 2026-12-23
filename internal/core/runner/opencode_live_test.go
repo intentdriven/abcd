@@ -75,7 +75,7 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer os.RemoveAll(s.dir)
-			before, err := o.rules(context.Background(), bin, s.env(), repo)
+			before, err := o.rules(context.Background(), bin, s.env(), repo, buildAgent)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -92,7 +92,7 @@ func TestLiveOpenCodeGrantStandsBesideThePersonsRules(t *testing.T) {
 			if err := s.write(cfg); err != nil {
 				t.Fatal(err)
 			}
-			after, err := o.rules(context.Background(), bin, s.env(), repo)
+			after, err := o.rules(context.Background(), bin, s.env(), repo, buildAgent)
 			if err != nil {
 				t.Fatal(err)
 			}

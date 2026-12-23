@@ -517,11 +517,28 @@ func (s *spender) started() bool {
 	return s.began
 }
 
+// unheard reports whether a try that failed as f may have spent more than it
+// was heard to: one that was killed, or whose output does not read whole or
+// passed its bound.
+func unheard(f *runner.Failure) bool {
+	return f != nil && (errors.Is(f, runner.ErrKilled) || f.Reason == runner.ReasonUnparsable || f.Cut)
+}
+
+// unended is told a try of s's launch ended inside a step, whose cost no one
+// reported.
+func (s *spender) unended() {
+	if s == nil {
+		return
+	}
+	s.b.mu.Lock()
+	defer s.b.mu.Unlock()
+	s.cut = true
+}
+
 // tried is told how one try of s's launch failed, nil for one that did not: one
-// that was killed, or whose output does not read whole, may have spent more than
-// it was heard to.
+// that may have spent more than it was heard to (unheard) is counted so.
 func (s *spender) tried(f *runner.Failure) {
-	if s == nil || f == nil || !errors.Is(f, runner.ErrKilled) && f.Reason != runner.ReasonUnparsable {
+	if s == nil || !unheard(f) {
 		return
 	}
 	s.b.mu.Lock()

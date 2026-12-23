@@ -361,7 +361,11 @@ func agreement(rankings []JudgeRanking, seed [32]byte) (goodEnough, order Agreem
 		}
 	}
 	rng := rand.New(rand.NewChaCha8(seed))
-	return unitAgreement(marks, krippendorff, rng), unitAgreement(pairs, pairAlpha, rng)
+	good, order := unitAgreement(marks, krippendorff, rng), unitAgreement(pairs, pairAlpha, rng)
+	if order.Units == 1 {
+		order.NotEstimable = "only one pair of copies was judged by two judges or more, and one pair cannot tell agreement from chance"
+	}
+	return good, order
 }
 
 // unitAgreement is the agreement over units, each the values its judges gave
@@ -424,7 +428,8 @@ func unitAgreement(byUnit map[string][]string, alphaOf func([][]string) (float64
 // so chance disagreement is one half within each, not what the ids of every
 // pair's copies pooled would give: alpha is one minus twice the observed
 // disagreement, with no small-sample term, over units each judged twice or
-// more; false with none.
+// more; false with fewer than two, since judges who order one pair at random
+// often agree on it, and every resample of it is the same.
 func pairAlpha(units [][]string) (float64, bool) {
 	var observed, n float64
 	for _, vs := range units {
@@ -439,7 +444,7 @@ func pairAlpha(units [][]string) (float64, bool) {
 		observed += float64(differ) / float64(len(vs)-1)
 		n += float64(len(vs))
 	}
-	if n == 0 {
+	if len(units) < 2 {
 		return 0, false
 	}
 	return 1 - 2*observed/n, true

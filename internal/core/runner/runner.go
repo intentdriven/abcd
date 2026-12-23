@@ -333,6 +333,9 @@ type Failure struct {
 	// short (an answer never written) can name it (Sides.StoppedShort); ""
 	// where it said none or the failure came before any turn.
 	FinishReason string
+	// Cut says the launch's output passed its bound and the rest was
+	// discarded, so what it reported of its spending may be short.
+	Cut bool
 	// cause is the launch stage that failed (ErrNotOnPath, ErrRefused,
 	// ErrNotStarted), nil for every other failure; errors.Is reads it.
 	cause error

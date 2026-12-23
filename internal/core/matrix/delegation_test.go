@@ -29,8 +29,8 @@ func TestACappedCopyWhoseStreamShowsATaskCallIsEnded(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, ok := trialOf(t, r, m, rec, key)
-	if !ok || got.Status != StatusNotStarted || !strings.Contains(got.Reason, "sub-agent") {
-		t.Fatalf("the copy that gave work to a sub-agent = %+v; want it ended by the cap, saying why", got)
+	if !ok || got.Status != StatusNotStarted || !strings.Contains(got.Reason, "sub-agent") || !strings.Contains(asJSONText(t, got), `"cost_floor":true`) {
+		t.Fatalf("the copy that gave work to a sub-agent = %s; want it ended by the cap, saying why, its cost a floor", asJSONText(t, got))
 	}
 }
 
@@ -50,5 +50,25 @@ func TestACopyWhoseStreamShowsATaskCallSaysItsCostIsAFloor(t *testing.T) {
 	got, ok := trialOf(t, r, m, rec, key)
 	if !ok || !strings.Contains(asJSONText(t, got), `"cost_floor":true`) {
 		t.Fatalf("the copy that gave work to a sub-agent = %s; want its cost a floor", asJSONText(t, got))
+	}
+}
+
+// TestACopyThatEndedInsideAStepSaysItsCostIsAFloor: a transcript whose last
+// step has no end shows a step no one reported the cost of, however the copy
+// ended.
+func TestACopyThatEndedInsideAStepSaysItsCostIsAFloor(t *testing.T) {
+	r, home, m, rec, _ := checkLab(t)
+	key := TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	awaitRunner(t, r, home, m, rec, key, KindCode)
+	out := servedOutcome()
+	out.Receipt.Route.Ran = runner.OpenCode
+	f := &fakeCell{outs: []runner.Outcome{out}, answer: []byte(`{"schema_version": 1, "outcome": "failed", "reason": "no"}`),
+		transcript: func(runner.Request) string { return stepBegun + "\n" + spentStep + "\n" + stepBegun + "\n" }}
+	if _, err := launchOne(t, testLauncher(r, home, m, f.dispatch), rec, key); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := trialOf(t, r, m, rec, key)
+	if !ok || !strings.Contains(asJSONText(t, got), `"cost_floor":true`) {
+		t.Fatalf("the copy that ended inside a step = %s; want its cost a floor", asJSONText(t, got))
 	}
 }

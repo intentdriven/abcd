@@ -234,8 +234,9 @@ var openCodeStepRe = regexp.MustCompile(`^\{\s*"type"\s*:\s*"step_finish"`)
 
 // openCodeToolUseRe is the start of a tool_use event and openCodeTaskToolRe
 // the task tool's name in one, by which a line too long or too broken to read
-// whole is still known. A name inside a call's own input is escaped, so it
-// matches neither.
+// whole is still known. Such a line of another tool whose input holds a member
+// "tool" naming the task tool matches too, and is taken for a task call, which
+// ends the copy rather than let its spending go unseen.
 var (
 	openCodeToolUseRe  = regexp.MustCompile(`^\{\s*"type"\s*:\s*"tool_use"`)
 	openCodeTaskToolRe = regexp.MustCompile(`"tool"\s*:\s*"` + taskTool + `"`)
@@ -265,6 +266,27 @@ func OpenCodeDelegated(transcript []byte) bool {
 		}
 	}
 	return false
+}
+
+// OpenCodeStepOpen reports whether an opencode launch's transcript ends inside
+// a step: its last step_start has no step_finish, so what that step cost was
+// never reported.
+func OpenCodeStepOpen(transcript []byte) bool {
+	open := false
+	for _, line := range bytes.Split(transcript, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if openCodeStepRe.Match(line) {
+			open = false
+			continue
+		}
+		var ev struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(line, &ev) == nil && ev.Type == "step_start" {
+			open = true
+		}
+	}
+	return open
 }
 
 // openCodeSpend is what one line of opencode's output says of the run's cost: a

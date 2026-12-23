@@ -434,11 +434,13 @@ review is skipped.
   Every run through opencode, pinned or not, reads a configuration abcd seals
   for that run alone (iss-2612160104546713, dcn-2612160133564383). A
   model-matrix cell's also denies the task tool, under a pattern key read after
-  the person's own rules for it, and its run names the build agent: opencode's
-  run mode prints nothing of a sub-agent's session, so what one spent could be
-  held to no spending cap (iss-2612222330295177). opencode is asked which tools
-  that agent has, and a cell whose agent still has that one, or is not said to
-  be without it, is not started. opencode
+  the person's own rules for it: opencode's run mode prints nothing of a
+  sub-agent's session, so what one spent could be held to no spending cap
+  (iss-2612222330295177). Its run names the person's `default_agent`, read from
+  `opencode debug config`, or the build agent where they set none, so their
+  denials for that agent hold the copy. opencode is asked which tools that agent
+  has, and a cell whose agent still has that one, or is not said to be without
+  it, is not started; nor is one whose configuration cannot be read. opencode
   asks before a tool touches a folder outside its working directory, run mode
   answers every question with a rejection, and a rejection ends the session,
   while a role's brief and receipt sit outside that directory. The sealed

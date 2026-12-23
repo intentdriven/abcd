@@ -70,3 +70,18 @@ func TestJudgesWhoOrderAtRandomHaveAnOrderAlphaNearNought(t *testing.T) {
 		}
 	}
 }
+
+// TestOnePairJudgedIsNotEstimable: one pair of copies is one draw between two
+// orders, so three judges who agree on it may as well have chosen at random: no
+// alpha and no interval, and the percentage still given.
+func TestOnePairJudgedIsNotEstimable(t *testing.T) {
+	_, order := agreement([]JudgeRanking{
+		writingRanking("j1", nil, "a/1", "b/1"),
+		writingRanking("j2", nil, "a/1", "b/1"),
+		writingRanking("j3", nil, "a/1", "b/1"),
+	}, [32]byte{5})
+	if order.Alpha != nil || order.Interval != nil || order.NotEstimable == "" || order.Units != 1 ||
+		order.Percent == nil || *order.Percent != 1 {
+		t.Errorf("the order agreement over one pair = %+v; want it not estimable, saying why, with its percentage", order)
+	}
+}

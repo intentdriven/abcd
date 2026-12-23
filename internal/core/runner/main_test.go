@@ -43,6 +43,9 @@ const (
 	// fakeAgentRulesEnv is the same for the rules the person's configuration
 	// gives the agent itself, which opencode reads after OPENCODE_CONFIG's.
 	fakeAgentRulesEnv = "ABCD_RUNNER_FAKE_AGENT_RULES"
+	// fakeDefaultAgentEnv is the default_agent member of the person's opencode
+	// configuration, as JSON.
+	fakeDefaultAgentEnv = "ABCD_RUNNER_FAKE_DEFAULT_AGENT"
 	// fakeSpoke is the file a mode that waits to be killed leaves in the log
 	// directory once it has written everything its test reads.
 	fakeSpoke = "spoke"
@@ -631,7 +634,11 @@ func fakeDebugConfig(mode string) int {
 	case "address-fails":
 		return 1
 	}
-	raw, _ := json.Marshal(map[string]any{"provider": providers})
+	config := map[string]any{"provider": providers}
+	if agent := os.Getenv(fakeDefaultAgentEnv); agent != "" {
+		config["default_agent"] = json.RawMessage(agent)
+	}
+	raw, _ := json.Marshal(config)
 	fmt.Println(string(raw))
 	return 0
 }

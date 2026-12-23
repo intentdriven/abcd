@@ -53,18 +53,21 @@ package runner
 // as the grant is under grantKey, so it is read after every rule the person
 // wrote for the task tool; the rules read after the sealed file decide over it,
 // so opencode is asked which tools the agent has, and a cell whose agent still
-// has that one is not started. A cell's run names the build agent, the one
-// asked about, so what was checked is what runs.
+// has that one is not started.
 //
-// The rules asked for are the build agent's. A run that is no cell names no
-// agent, so a person's default_agent is the one that works, and no command of
-// opencode's
-// names it without printing the whole configuration, its keys included
-// (`debug config`), which abcd asks for in a model-matrix cell alone and reads
-// two settings of (cellkey.go). The grant cannot override that
-// agent's own denial, which is read after it; but a question or a denial kept
-// for that agent alone is not seen before the run, and one kept for build
-// alone refuses a run build would not have made.
+// A cell's run names the agent asked about, so what was checked is what runs:
+// the person's default_agent, so that the denials they keep for it hold the
+// copy, or the build agent where they set none. A configuration that cannot be
+// read, or a default_agent that is no name abcd can pass on, refuses the cell.
+//
+// The rules asked for a run that is no cell are the build agent's. Such a run
+// names no agent, so a person's default_agent is the one that works, and no
+// command of opencode's names it without printing the whole configuration, its
+// keys included (`debug config`), which abcd asks for in a model-matrix cell
+// alone and reads two settings of (cellkey.go and here). The grant cannot
+// override that agent's own denial, which is read after it; but a question or a
+// denial kept for that agent alone is not seen before such a run, and one kept
+// for build alone refuses a run build would not have made.
 
 import (
 	"bytes"
@@ -90,13 +93,16 @@ const (
 
 // taskTool is opencode's tool that starts a sub-agent, noDelegationKey the key
 // a cell's denial of it is written under, a pattern that matches that
-// permission alone and is no key a person writes, and cellAgent the agent a
-// cell's run works as.
+// permission alone and is no key a person writes, and buildAgent opencode's
+// agent for a run whose person sets no default_agent.
 const (
 	taskTool        = "task"
 	noDelegationKey = "tas?"
-	cellAgent       = "build"
+	buildAgent      = "build"
 )
+
+// maxAgentName bounds the name of an agent abcd passes to opencode.
+const maxAgentName = 200
 
 // rulesTimeout bounds asking opencode for the rules a run would have.
 const rulesTimeout = time.Minute
@@ -230,17 +236,47 @@ type openCodeAgent struct {
 	Tools      map[string]bool `json:"tools"`
 }
 
-// rules asks bin, under seal, for the permission rules and tools a run would
-// have.
-func (o *OpenCodeCLI) rules(ctx context.Context, bin string, seal []string, dir string) (openCodeAgent, error) {
-	res, err := o.launch.run(ctx, OpenCode, bin, []string{"debug", "agent", cellAgent, "--pure"}, seal, dir, rulesTimeout)
+// defaultAgent asks bin, under seal, which agent a run that names none works
+// as: the person's default_agent, or build where they set none. `debug config`
+// prints the whole configuration, of which this reads that one member.
+func (o *OpenCodeCLI) defaultAgent(ctx context.Context, bin string, seal []string, dir string) (string, error) {
+	res, err := o.launch.run(ctx, OpenCode, bin, []string{"debug", "config", "--pure"}, seal, dir, rulesTimeout)
+	if ctx.Err() != nil && err != nil {
+		return "", err
+	}
+	var config map[string]json.RawMessage
+	if err != nil || json.Unmarshal(res.stdout, &config) != nil || config == nil {
+		return "", fail(OpenCode, ReasonFailed, "opencode did not say which agent a run would work as (default_agent, `opencode debug "+
+			"config`), so which of your denials would hold the copy is not known, and it is not started")
+	}
+	raw, set := config["default_agent"]
+	if !set {
+		return buildAgent, nil
+	}
+	var name string
+	// A name that opens with a hyphen would be read as a flag.
+	if json.Unmarshal(raw, &name) != nil || len(name) > maxAgentName || strings.HasPrefix(name, "-") ||
+		strings.ContainsFunc(name, unicode.IsControl) {
+		return "", fail(OpenCode, ReasonFailed, "your opencode default_agent is no agent's name abcd can pass to opencode, so which of your "+
+			"denials would hold the copy is not known, and it is not started: name the agent by its own name")
+	}
+	if name == "" {
+		return buildAgent, nil
+	}
+	return name, nil
+}
+
+// rules asks bin, under seal, for the permission rules and tools a run working
+// as the agent named would have.
+func (o *OpenCodeCLI) rules(ctx context.Context, bin string, seal []string, dir, name string) (openCodeAgent, error) {
+	res, err := o.launch.run(ctx, OpenCode, bin, []string{"debug", "agent", name, "--pure"}, seal, dir, rulesTimeout)
 	if ctx.Err() != nil && err != nil {
 		return openCodeAgent{}, err
 	}
 	var agent openCodeAgent
 	if err != nil || json.Unmarshal(res.stdout, &agent) != nil || len(agent.Permission) == 0 {
-		return openCodeAgent{}, fail(OpenCode, ReasonFailed, "opencode did not say which permission rules the run would have (`opencode debug agent "+
-			"build`), so whether you deny the folder its brief and receipt sit in is not known, and the run is not started")
+		return openCodeAgent{}, fail(OpenCode, ReasonFailed, "opencode did not say which permission rules the run would have (`opencode debug "+
+			"agent`), so whether you deny the folder its brief and receipt sit in is not known, and the run is not started")
 	}
 	return agent, nil
 }
@@ -253,6 +289,6 @@ func undelegated(agent openCodeAgent) error {
 	}
 	return fail(OpenCode, ReasonFailed, "opencode did not say the copy's agent is without the task tool, which starts a sub-agent whose "+
 		"spending opencode prints nowhere, so no spending cap could hold the copy: a rule of yours that opencode reads after the one "+
-		"abcd writes may allow it (agent.build.permission or agent.build.tools, ~/.opencode/opencode.json or an organisation's "+
+		"abcd writes may allow it (your agent's own permission or tools, ~/.opencode/opencode.json or an organisation's "+
 		"configuration), so the copy is not started: take that rule out, or run the cell on another runner")
 }

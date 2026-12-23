@@ -2,6 +2,8 @@ package runner
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -83,5 +85,49 @@ func TestATaskCallIsSpendingThatCannotBeRead(t *testing.T) {
 	}
 	if r, ok := openCodeSpend(call("bash"), true); ok {
 		t.Errorf("a shell call says %+v of the run's cost; want nothing", r)
+	}
+}
+
+// TestACellWorksAsThePersonsDefaultAgent: where the person's configuration
+// names a default agent, a cell's run names that agent, whose rules opencode
+// then applies to it, their denials included, and it is the agent asked which
+// tools the copy would have; the task tool is refused for it as for any.
+func TestACellWorksAsThePersonsDefaultAgent(t *testing.T) {
+	cell := func(t *testing.T, agent, agentRules string) (fakeEnv, Outcome) {
+		t.Helper()
+		f := newFake(t, "ok", Claude, OpenCode)
+		t.Setenv(fakeDefaultAgentEnv, agent)
+		t.Setenv(fakeAgentRulesEnv, agentRules)
+		h := newHarness(t, mustLoad(t, routed(routedMachine), ""), false)
+		h.d.Cell = true
+		out, err := h.d.Dispatch(context.Background(), f.request("ruthless-reviewer"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f, out
+	}
+
+	f, out := cell(t, `"careful"`, "")
+	if out.Failure != nil {
+		t.Fatalf("the cell did not run: %+v", out.Failure)
+	}
+	if argv := f.argv(t, OpenCode); !slices.Contains(argv, "--agent=careful") || slices.Contains(argv, "--agent=build") {
+		t.Errorf("the cell does not run as the person's default agent: %v", argv)
+	}
+	asked, err := os.ReadFile(filepath.Join(f.log, "rules.argv.json"))
+	if err != nil || !strings.Contains(string(asked), `"agent","careful"`) {
+		t.Errorf("the agent asked about is not the one the run names: %s %v", asked, err)
+	}
+
+	f, out = cell(t, `"careful"`, taskAllowed)
+	if out.Failure == nil || out.Failure.NotRun() != NotRunUnstarted || !strings.Contains(out.Failure.Detail, "task tool") || f.launched(OpenCode) {
+		t.Errorf("a default agent with the task tool = %+v; want the copy not started, naming the tool", out.Failure)
+	}
+
+	for _, unreadable := range []string{`7`, `"--dir=/"`} {
+		f, out = cell(t, unreadable, "")
+		if out.Failure == nil || out.Failure.NotRun() != NotRunUnstarted || !strings.Contains(out.Failure.Detail, "default_agent") || f.launched(OpenCode) {
+			t.Errorf("a default_agent of %s = %+v; want the copy not started, naming the setting", unreadable, out.Failure)
+		}
 	}
 }
