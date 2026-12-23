@@ -13,3 +13,7 @@ remedy: "Have a gated go test run record which tests finished, and on a time lim
 ---
 
 When a test run reaches its time limit, no test after the hung one runs, and without -v the log does not name them, so the whole package has to run again. On 23 December 2026 a run of internal/surface/cli ended at its 40-minute limit (measured from its log), and running the whole package again was put at about 40 minutes (estimate). The session wrote a script that runs the package in four parts, each with a limit and a log of its own. Any project whose tests can hang has the same.
+
+## Figures 2026-12-23, fourth round
+
+A second shape, a run that names many tests: 565 tests of the loop package and 231 of the command line were queued as one run with a 20-minute limit. The loop part was cut off with 526 done, one cut off midway and 38 never started. The 39 had to be found from the log and queued as a run of their own, which cost one more place in the queue and about 4 minutes of running (measured), and about 5 minutes to list them (estimate). Asked for: at the cut-off, print the names that did not finish as a ready `-run` pattern.

@@ -23,3 +23,7 @@ Read from many logs on 23 December: narrow runs waited 16 to 45 minutes for test
 Named tests of a few seconds waited 40, 28 and 20 minutes on 23 December (measured). A reviewer's one small test waited about 40 minutes and gave its verdict only once a limit was set; another reviewer gave up after 9 minutes and calculated the figures instead; one session waited 28 minutes for two five-second tests, and another about 20 minutes for each of two runs on the old code.
 
 Five runs of one or two named tests each waited their turn at the narrow gate one after the other: 94 minutes of waiting for 14 seconds of testing (measured from their logs). Asked for: one turn runs a list of short tests, each checked as today, together under a short limit.
+
+## Figures 2026-12-23, fourth round
+
+A run of 12 tests that takes 11 seconds was queued at 17:41, queued again at about 17:45 after a change and started at about 17:56; its repeat for two tests, 4 seconds long, was queued at 17:56 and done at 18:05. That is about 11 and 9 minutes of waiting for 15 seconds of tests, compiling included (measured from the logs' times). Both waited in one row with runs of 5 to 20 minutes. Asked for: a run says how long it may last at most, and runs under a minute pass ahead or take a place of their own.

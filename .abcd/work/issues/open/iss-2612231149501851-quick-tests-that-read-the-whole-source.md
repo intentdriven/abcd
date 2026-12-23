@@ -21,3 +21,7 @@ One more case on 23 December: TestNoSecondCodeSpanPairer (internal/termsafe) nee
 ## Figures 2026-12-23, afternoon
 
 make precheck-gates takes about 4 minutes and runs no test, so it leaves out four tests that failed only in the full run or in a late queued run after 12:15 GMT on 23 December: TestSurfaceChapterProseStatesNoShape (twice), TestHookGitCallsMatchBaseline, TestCommandFactsFilesMatchTheCommittedCopies and TestEveryGitCommandADriveRunsIsInTheTable. That made five heads (counted), each costing a new head, a short confirmation and a new full run. The four together run in under two minutes (measured by the session that reported it). The smallest first step is to add them to precheck-gates. For any project abcd manages, abcd could keep a list of the tests that failed only in a full run and offer them for the quick check.
+
+## Figures 2026-12-23, fourth round
+
+Three more cases on the evening of 23 December. A full run was started on a head whose quick tests had not all run, because `make precheck` runs all 27 small checks but takes about half an hour. The part picked by hand held the guard sweep of internal/core/guard, which failed at 19:41 and was missed in a log of two results, and the full run found it again ten minutes in: about 15 minutes, a new head, two short re-reads and the peer's word again (measured). A golden test of a brief's text failed two joins after the lane that changed the brief had not refreshed it. And no command names which test covers a changed help string, so it is looked for by hand.
