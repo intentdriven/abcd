@@ -192,12 +192,11 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // a scratch index in tmp: the binary patch, the paths it changes, and staged,
 // each changed entry of that index with its status, modes and blob ids, which
 // the second look compares beside the patch. The worktree's own index is never
-// written. The
-// working tree is staged as the person's own git stages it (pickGitIndex):
-// through the clean filters and ignore files their global config names, so a
-// file a filter smudged and the agent never touched is not uncommitted work,
-// and a file their global ignore names is neither saved aside nor, by the clean
-// that follows, deleted (iss-2610111729375108).
+// written. The working tree is staged as the person's own git stages it
+// (pickGitIndex): through the clean filters and ignore files their global
+// config names, so a file a filter smudged and the agent never touched is not
+// uncommitted work, and a file their global ignore names is neither saved aside
+// nor, by the clean that follows, deleted (iss-2610111729375108).
 // A change to a tracked file that the staging left out
 // is in no patch, so it refuses the snapshot (*unheldChanges); so does, in a
 // sparse checkout, a change that only the worktree's own index holds
