@@ -1840,7 +1840,15 @@ a lane's, before any lane opens. A lane without members that meets a decision wr
 its receipt in place of `resolves`; the loop discards the lane's worktree and
 branch and ends it. A lane with members is refused a `handback`: it hands each
 issue back alone in `handbacks`, and the loop ends it so only when every issue
-it still holds is handed back. The drain routes each hand-back, and no route
+it still holds is handed back. Either way of ending a lane first saves its
+commits that the default branch does not hold to a bundle in the run's
+directory, which the result names under `bundle` and the run's record names
+too; a bundle that cannot be written refuses the receipt with nothing removed,
+and the bundle is kept as long as the run's directory. Once the landing's
+records commit is made, an issue whose fix an earlier receipt named is not
+handed back alone while that fix is on the branch: the receipt is refused, and
+passes with the issue fixed on top and named in `resolves`, or with every issue
+the run still holds in `handbacks`. The drain routes each hand-back, and no route
 mints an intent or an issue: a hand-back returns the issue to the product
 thinker or the technical facilitator, who decides what becomes of it, the
 facilitator while `facilitator.mode` is auto, never the drain
