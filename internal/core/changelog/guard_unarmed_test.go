@@ -1,6 +1,9 @@
 package changelog
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -229,12 +232,13 @@ func TestDeriveWithNoTagAndNoChangelogAsksForOne(t *testing.T) {
 				r.commit("no changelog is kept")
 				r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n")
 			},
-			want: []string{"written and not committed"},
+			want: []string{"written and not committed",
+				"if this project has released before, fetch its tags or tag that release's commit first"},
 			deny: []string{"there is no CHANGELOG.md"},
 		},
 		"committed, missing from the working tree": {
 			edit: func(r *fixtureRepo) { r.remove("CHANGELOG.md") },
-			want: []string{"git restore"},
+			want: []string{"git restore", " :/CHANGELOG.md"},
 			deny: []string{"create it", "there is no CHANGELOG.md"},
 		},
 	}
@@ -261,4 +265,29 @@ func TestDeriveWithNoTagAndNoChangelogAsksForOne(t *testing.T) {
 			}
 		})
 	}
+	// The command is run from where a person may stand: a folder with a
+	// changelog of its own, whose uncommitted words it must leave alone.
+	t.Run("the command it names works from a sub-folder", func(t *testing.T) {
+		r := unreleasedRepo(t)
+		r.write("pkg/CHANGELOG.md", "# pkg\n")
+		r.commit("a package with a changelog of its own")
+		r.write("pkg/CHANGELOG.md", "# pkg\n\nnot yet committed\n")
+		r.remove("CHANGELOG.md")
+		d, err := Derive(r.root)
+		if err != nil {
+			t.Fatalf("Derive: %v", err)
+		}
+		named := regexp.MustCompile("`git (restore [^`]*)`").FindStringSubmatch(d.RefusalReason)
+		if named == nil {
+			t.Fatalf("reason = %q, want it to name a git restore", d.RefusalReason)
+		}
+		r.git(append([]string{"-C", "pkg"}, strings.Fields(named[1])...)...)
+		if _, err := os.Stat(filepath.Join(r.root, "CHANGELOG.md")); err != nil {
+			t.Errorf("the root changelog is not restored: %v", err)
+		}
+		got, err := os.ReadFile(filepath.Join(r.root, "pkg", "CHANGELOG.md"))
+		if err != nil || !strings.Contains(string(got), "not yet committed") {
+			t.Errorf("pkg/CHANGELOG.md = %q (%v), want its uncommitted words kept", got, err)
+		}
+	})
 }

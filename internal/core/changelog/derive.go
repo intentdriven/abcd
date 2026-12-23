@@ -250,9 +250,10 @@ func namesNoRelease(content string) bool {
 }
 
 // NoChangelogReason is what a cut with no CHANGELOG.md to write into is told,
-// by which copy is missing. A committed file is restored, not written over, and
-// where no release tag exists (tagged false) a project that released without one
-// is told so before a new file makes its cut a first release.
+// by which copy is missing. A committed file is restored, not written over, by a
+// path git reads from the top of the tree whatever folder the person is in. Where
+// no release tag exists (tagged false) a project that released without one is
+// told so before a new file makes its cut a first release.
 func NoChangelogReason(root string, tagged bool) (string, error) {
 	committed, err := changelogAtHead(root)
 	if err != nil {
@@ -260,15 +261,15 @@ func NoChangelogReason(root string, tagged bool) (string, error) {
 	}
 	if committed {
 		return "CHANGELOG.md is committed and missing from the working tree, and the cut writes the dated section " +
-			"into it: restore it with `git restore --source=HEAD --staged --worktree CHANGELOG.md` and cut again", nil
-	}
-	if _, err := os.Lstat(filepath.Join(root, "CHANGELOG.md")); err == nil {
-		return "CHANGELOG.md is written and not committed, and the cut reads it at HEAD: commit it and cut again", nil
-	} else if !os.IsNotExist(err) {
-		return "", err
+			"into it: restore it with `git restore --source=HEAD --staged --worktree :/CHANGELOG.md` and cut again", nil
 	}
 	reason := "there is no CHANGELOG.md, which the cut writes the dated section into: create it at " +
 		"the repository root holding the one line `## [Unreleased]`, commit it and cut again"
+	if _, err := os.Lstat(filepath.Join(root, "CHANGELOG.md")); err == nil {
+		reason = "CHANGELOG.md is written and not committed, and the cut reads it at HEAD: commit it and cut again"
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
 	if !tagged {
 		reason += "; if this project has released before, fetch its tags or tag that release's commit first"
 	}
