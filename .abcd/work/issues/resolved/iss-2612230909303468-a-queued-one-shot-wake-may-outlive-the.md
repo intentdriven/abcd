@@ -9,8 +9,8 @@ found_during: "review of the long-wake fix for iss-2612230531552747"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/conversation.go"
-remedy: "Keep the mark through the first stop that no longer lists such a wake, and clear it only at a later such stop that is a turn's first, one with stop_hook_active false."
-resolution: "The mark now stands through the first stop that lists a set of wakes without such a wake and clears at a later one, and only at a turn's first stop: a stop in a turn the hook already continued never clears it, since a queued wake cannot have been submitted between a blocked stop and the next one of the same turn. A stop whose payload carries no wakes field changes nothing, and a new wake of that kind starts the count again. The accepted cost is that a prompt of the person just after such a wake is deleted opens no window. One case stays open and is accepted (dcn-2612231018377961): another queued prompt, a background report say, runs ahead of the queued wake, the first stop of that turn clears the mark, and the wake then reads as the person typing, once."
+remedy: "Let no stop end the mark. Once a stop lists the wakes without such a wake, end it with the first submitted prompt that nothing else accounts for, and open no window on that prompt."
+resolution: "No stop ends the mark. Once a stop lists the wakes of the session without such a wake, the first prompt that is not empty, not one of the host's own and not a known wake ends it and opens no window, since it may be the queued wake (dcn-2612231018377961). A stop whose payload carries no wakes field changes nothing, and a new wake of that kind sets the mark again. The accepted cost is one prompt of the person, the first after such a wake is gone, that opens no window."
 impact: fix
 ---
 

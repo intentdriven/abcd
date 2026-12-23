@@ -251,7 +251,7 @@ func TestLiveWorkCutShortLeavesTheState(t *testing.T) {
 	if v.Block || v.Stop == nil || v.Stop.Kind != StopCheckIncomplete {
 		t.Fatalf("a cut-short reading: %+v, want allowed, the stop recorded", v)
 	}
-	want, _ := KeepWakes(SessionState{Wakes: 2}, in.SessionCrons, false, now)
+	want, _ := KeepWakes(SessionState{Wakes: 2}, in.SessionCrons, now)
 	if v.State.Wakes != 2 || v.State.State != "" || v.State.Fingerprint != "" || !slices.Equal(v.State.CronPrompts, want.CronPrompts) {
 		t.Errorf("a cut-short reading moved the state past the wakes: %+v", v.State)
 	}

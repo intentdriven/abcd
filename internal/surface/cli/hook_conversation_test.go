@@ -147,10 +147,11 @@ func sessionStateFile(root, session string) string {
 	return filepath.Join(root, filepath.FromSlash(autonomy.SessionsDir), session+".json")
 }
 
-// TestAllowedStopInAContinuedTurnKeepsTheMark: a stop allowed before the check
-// could judge it tells the keeping whether its turn was already continued, so a
-// queued wake's mark is not cleared there, only at a turn's first stop.
-func TestAllowedStopInAContinuedTurnKeepsTheMark(t *testing.T) {
+// TestQueuedWakeBehindAHostPromptOpensNoWindow: through both hooks, the stops
+// that no longer list a wake no key can match, allowed unjudged here, leave its
+// mark, and so does a background task's report; the queued wake's prompt then
+// ends it and opens nothing, and the person's next prompt opens the window.
+func TestQueuedWakeBehindAHostPromptOpensNoWindow(t *testing.T) {
 	ownHookBudgets(t, 10*time.Second)
 	root := awayCheckout(t)
 	setAwayAt(t, root, time.Now().Add(-time.Minute), false)
@@ -167,18 +168,19 @@ func TestAllowedStopInAContinuedTurnKeepsTheMark(t *testing.T) {
 			t.Fatalf("a stop whose owed work could not be read: %s; want it allowed", so)
 		}
 	}
-	none := func(continued bool) string {
-		return strings.Replace(stopHookPayload(t, "queued", root, continued, "Done."), `"session_crons":null`, `"session_crons":[]`, 1)
-	}
+	none := strings.Replace(stopHookPayload(t, "queued", root, false, "Done."), `"session_crons":null`, `"session_crons":[]`, 1)
 	allowed(strings.Replace(stopHookPayload(t, "queued", root, false, "Done.", "*/10 * * * *"), `"prompt":"look"`, `"prompt":"/abcd:status"`, 1))
-	allowed(none(false))
-	allowed(none(true))
-	if ctx := promptAt(t, "queued", root, "status?"); strings.Contains(ctx, conversationMark) {
-		t.Errorf("a continued turn's stop cleared the mark:\n%s", ctx)
+	allowed(none)
+	allowed(none)
+	if ctx := promptAt(t, "queued", root, "<task-notification>\n<task-id>a1</task-id>\n</task-notification>"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("a background report opened the window:\n%s", ctx)
 	}
-	allowed(none(false))
+	allowed(none)
+	if ctx := promptAt(t, "queued", root, "<command-name>/abcd:status</command-name>"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("the queued wake opened the window:\n%s", ctx)
+	}
 	if ctx := promptAt(t, "queued", root, "status?"); !strings.Contains(ctx, conversationMark) {
-		t.Errorf("a turn's first stop left the mark:\n%s", ctx)
+		t.Errorf("the person's prompt after the queued wake opened nothing:\n%s", ctx)
 	}
 }
 

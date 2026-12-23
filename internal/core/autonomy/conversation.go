@@ -94,34 +94,20 @@ func (s SessionState) Conversing(rec *Record, now time.Time) bool {
 
 // KeepWakes is st as a stop check leaves it for the prompt hook: the wakes the
 // stop's payload lists remembered (and the mark of wakes that cannot all be
-// matched set or cleared, unmatchableWakes), and a stamp later than now
-// dropped.
+// matched set, unmatchableWakes), and a stamp later than now dropped.
 // changed reports whether that differs from st, so a check with nothing new
 // writes nothing. Every stop the check reads keeps them, the person present or
 // away, so a wake set before the mode was is known at its first prompt.
-// continued is the payload's stop_hook_active: this stop's turn was already
-// continued by the hook.
-func KeepWakes(st SessionState, crons []SessionCron, continued bool, now time.Time) (next SessionState, changed bool) {
+func KeepWakes(st SessionState, crons []SessionCron, now time.Time) (next SessionState, changed bool) {
 	next = st
 	next.CronPrompts = rememberCrons(st.CronPrompts, crons)
 	// A payload with no wakes field is one whose host did not reach its task
-	// list, so it leaves the mark as it was. A list without a wake the mark
-	// covers leaves the mark standing, since a one-shot wake the host has queued
-	// may be off the list and still to be submitted. The mark clears at a later
-	// such list, and only at a turn's first stop: a queued wake cannot have been
-	// submitted between a blocked stop and the next one of the same turn. The
-	// accepted cost is a prompt of the person's, just after such a wake is
-	// deleted, that opens no window.
-	//
-	// A whole turn in between is not covered. The host queues a due task at low
-	// priority (code.claude.com/docs/en/scheduled-tasks), so another queued
-	// prompt can run first, and its turn's first stop clears the mark before the
-	// wake fires, which then reads as the person's once. That is accepted
-	// (dcn-2612231018377961).
+	// list, so it leaves the mark as it was. No stop ends the mark: a list
+	// without a wake it covers only says so (CronPromptsUnmatchedGone), and a
+	// prompt ends it from there (NotePrompt).
 	if crons != nil {
 		unmatched := unmatchableWakes(crons)
-		clears := st.CronPromptsUnmatchedGone && !continued
-		next.CronPromptsUnmatched = unmatched || (st.CronPromptsUnmatched && !clears)
+		next.CronPromptsUnmatched = unmatched || st.CronPromptsUnmatched
 		next.CronPromptsUnmatchedGone = !unmatched && next.CronPromptsUnmatched
 	}
 	if next.PersonPromptAt.After(now) {
@@ -231,13 +217,19 @@ func rememberCrons(known []string, crons []SessionCron) []string {
 	return out
 }
 
-// personPrompt reports whether a submitted prompt is the person's: not empty,
-// not one of the host's own envelopes, and not a wake the stop checks have
-// seen. In a session whose last stop listed wakes that cannot all be matched
-// (unmatchableWakes), no prompt is.
+// personPrompt reports whether a submitted prompt is the person's: one nothing
+// else accounts for (unaccountedPrompt), in a session with no mark of wakes
+// that cannot all be matched (CronPromptsUnmatched).
 func personPrompt(st SessionState, prompt string) bool {
+	return !st.CronPromptsUnmatched && unaccountedPrompt(st, prompt)
+}
+
+// unaccountedPrompt reports whether nothing accounts for a submitted prompt: it
+// is not empty, not one of the host's own envelopes, and not a wake the stop
+// checks have seen. It is the person's, or a wake no key can match.
+func unaccountedPrompt(st SessionState, prompt string) bool {
 	p := strings.TrimSpace(prompt)
-	if p == "" || st.CronPromptsUnmatched || knownCronPrompt(st, p) {
+	if p == "" || knownCronPrompt(st, p) {
 		return false
 	}
 	for _, pre := range hostPromptPrefixes {
@@ -256,14 +248,31 @@ func personPrompt(st SessionState, prompt string) bool {
 // open a window later. It reports the window open only when the stamp counts
 // under rec, the record holding now (Conversing): a prompt in the record's
 // first second is stamped but opens nothing.
+//
+// The mark of wakes that cannot all be matched ends here and at no stop, since
+// a one-shot wake the host has queued may be off a stop's list and still to be
+// submitted behind other prompts. Once a stop has listed the session's wakes
+// without one, the first prompt nothing else accounts for (unaccountedPrompt)
+// ends the mark and opens no window, since it may be that wake; a host prompt,
+// submitted mid-turn as well as between turns, a known wake and an empty prompt
+// leave it. The accepted cost is one prompt of the person's that opens nothing:
+// their first after such a wake is gone, which for a wake gone while they were
+// present is their first under a later away record.
 func NotePrompt(ctx context.Context, copyRoot, sessionID, prompt string, rec *Record, now time.Time) (bool, error) {
 	st, err := LoadSession(ctx, copyRoot, sessionID)
 	if err != nil {
 		return false, err
 	}
 	if !personPrompt(st, prompt) {
-		if st.PersonPromptAt.After(now) {
+		ends := st.CronPromptsUnmatchedGone && unaccountedPrompt(st, prompt)
+		if ends {
+			st.CronPromptsUnmatched, st.CronPromptsUnmatchedGone = false, false
+		}
+		stale := st.PersonPromptAt.After(now)
+		if stale {
 			st.PersonPromptAt = time.Time{}
+		}
+		if ends || stale {
 			if err := SaveSession(copyRoot, sessionID, st); err != nil {
 				return false, err
 			}
