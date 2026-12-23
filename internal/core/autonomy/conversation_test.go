@@ -478,6 +478,8 @@ func TestNotePrompt(t *testing.T) {
 		{"relayed message", "<relay from=\"thread\">\nhello\n</relay>", false},
 		{"teammate message", "<teammate-message teammate_id=\"a1\">\ndone\n</teammate-message>", false},
 		{"artifact comment", "[Artifact comment sent to Claude]\nComment threads:", false},
+		{"a peer session mid-turn", "A peer session sent a message while you were working:\nhi", false},
+		{"coordinator message", "The coordinator sent a message while you were working:\nhi", false},
 		{"usage reset", "Your claude.ai usage limit has reset. Continue the task", false},
 		{"continued session", "This session is being continued from a previous conversation that ran out of context.", false},
 		{"empty", "   ", false},
