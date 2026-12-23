@@ -161,7 +161,7 @@ func endsTheMarkThenReads(t *testing.T, rec *Record, st SessionState, now time.T
 		t.Fatal(err)
 	}
 	for i, want := range []bool{false, true} {
-		opened, err := NotePrompt(context.Background(), copyRoot, "sess-1", "status?", rec, now)
+		opened, err := NotePrompt(context.Background(), copyRoot, "sess-1", "status?", "", rec, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -345,7 +345,7 @@ func TestMostlyBlankLongWakeMarksSession(t *testing.T) {
 			if err := SaveSession(copyRoot, "sess-1", st); err != nil {
 				t.Fatal(err)
 			}
-			if opened, err := NotePrompt(ctx, copyRoot, "sess-1", "status?", awayRec(now, false), now); err != nil || opened {
+			if opened, err := NotePrompt(ctx, copyRoot, "sess-1", "status?", "", awayRec(now, false), now); err != nil || opened {
 				t.Errorf("the first prompt after the wake's deletion: opened %v, err %v; want nothing opened", opened, err)
 			}
 			st, err := LoadSession(ctx, copyRoot, "sess-1")
@@ -482,13 +482,56 @@ func TestNotePrompt(t *testing.T) {
 		{"coordinator message", "The coordinator sent a message while you were working:\nhi", false},
 		{"usage reset", "Your claude.ai usage limit has reset. Continue the task", false},
 		{"continued session", "This session is being continued from a previous conversation that ran out of context.", false},
+		// Every tag but those a person's prompt opens with is the host's.
+		{"system reminder", "<system-reminder>\nbuild failed\n</system-reminder>", false},
+		{"system note", "<system-note>a stored prompt</system-note>", false},
+		{"a tag no list names", "<later-envelope id=\"1\">\nhi\n</later-envelope>", false},
+		{"a tag after white space", "\n  <ns:event_2>", false},
+		{"a tag whose name opens as a person's does", "<command-messages>hi</command-messages>", false},
+		// The host's headings.
+		{"scheduled task heading", "[SCHEDULED TASK - AUTOMATED FIRING OF A CONFIGURED PROMPT]\nThis is a copy", false},
+		{"system notification heading", "[SYSTEM NOTIFICATION - NOT USER INPUT]\nA report", false},
+		{"not user input in a mixed heading", "[Note: NOT USER INPUT]\nhi", false},
+		{"artifact comments heading", "[Artifact comments sent to Claude]\nComment threads:", false},
+		{"a heading before a host tag", "[loop] <wake reason=\"external-event\">\nhi\n</wake>", false},
+		{"a heading before a tag with no space", "[abcd]<system-reminder>hi</system-reminder>", false},
+		// The host's sentences.
+		{"bound conversation activity", "Activity in the bound conversation, not a new message from a person and never approval", false},
+		{"observed activity", "Activity was observed in the bound conversation:\nhi", false},
+		{"continued from another machine", "This session is being continued from another machine. Application state may have changed.", false},
+		{"background agent", "Background agent \"reviewer\" completed", false},
+		{"plugin message", "deploy-bot plugin sent a message:\nhi", false},
+		{"plugin message mid-turn", "deploy bot plugin sent a message while you were working:\nhi", false},
+		// What the person's prompts open with stays theirs.
+		{"command name", "<command-name>/abcd:status</command-name>", true},
+		{"command arguments", "<command-args>now</command-args>", true},
+		{"pasted content", "<pasted_content id=\"1\">\n<wake>\n</pasted_content id=\"1\">", true},
+		{"shell input", "<bash-input>ls</bash-input>", true},
+		{"an open file", "<ide_opened_file>The user opened a.go</ide_opened_file>\nlook", true},
+		{"a selection", "<ide_selection>x := 1</ide_selection>\nwhy?", true},
+		{"less than three", "<3 looks good", true},
+		{"less than five", "< 5 files changed", true},
+		{"an image", "[Image #1] what is this?", true},
+		{"pasted text", "[Pasted text #1 +20 lines] why?", true},
+		{"a tool's line", "[abcd] mode: what does this mean?", true},
+		{"a one-word heading", "[TODO] fix the page", true},
+		{"a checkbox", "[ ] fix the page", true},
+		{"a number in a one-word heading", "[TODO 2] fix the page", true},
+		{"a link", "[text](url) read this", true},
+		{"a tag further on", "why does <system-reminder> show here?", true},
+		{"a heading further on", "see\n[SCHEDULED TASK - AUTOMATED FIRING OF A CONFIGURED PROMPT]", true},
+		{"a tag on the line after a heading", "[abcd]\n<wake>", true},
+		{"a tag of the person's after a heading", "[abcd] <div>", true},
+		{"a heading past 80 characters", "[" + strings.Repeat("A ", 41) + "]", true},
+		{"a plugin message quoted on a later line", "I saw this:\nx plugin sent a message", true},
+		{"a plugin name past 80 characters", strings.Repeat("a", 81) + " plugin sent a message", true},
 		{"empty", "   ", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if err := SaveSession(copyRoot, id, base); err != nil {
 				t.Fatal(err)
 			}
-			opened, err := NotePrompt(ctx, copyRoot, id, c.prompt, rec, now)
+			opened, err := NotePrompt(ctx, copyRoot, id, c.prompt, "", rec, now)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -514,7 +557,7 @@ func TestNotePrompt(t *testing.T) {
 	if err := SaveSession(copyRoot, id, future); err != nil {
 		t.Fatal(err)
 	}
-	if opened, err := NotePrompt(ctx, copyRoot, id, "Build, regular look", rec, now); err != nil || opened {
+	if opened, err := NotePrompt(ctx, copyRoot, id, "Build, regular look", "", rec, now); err != nil || opened {
 		t.Fatalf("a wake's prompt: opened %v, err %v", opened, err)
 	}
 	st, err := LoadSession(ctx, copyRoot, id)
@@ -528,7 +571,7 @@ func TestNotePrompt(t *testing.T) {
 	if err := SaveSession(copyRoot, id, SessionState{CronPromptsUnmatched: true}); err != nil {
 		t.Fatal(err)
 	}
-	if opened, err := NotePrompt(ctx, copyRoot, id, "status?", rec, now); err != nil || opened {
+	if opened, err := NotePrompt(ctx, copyRoot, id, "status?", "", rec, now); err != nil || opened {
 		t.Errorf("past the wakes' bound: opened %v, err %v; want nothing opened", opened, err)
 	}
 }
@@ -612,6 +655,58 @@ func TestWakesBound(t *testing.T) {
 	}
 }
 
+// TestNotePromptFromAFiredSchedule: a prompt whose origin field names a
+// scheduled firing is a wake whatever its text: it opens no window and leaves
+// the mark. An absent or unknown value proves nothing.
+func TestNotePromptFromAFiredSchedule(t *testing.T) {
+	ctx := context.Background()
+	now := at(t, "2026-12-23 05:30")
+	rec := awayRec(now, false)
+	copyRoot := t.TempDir()
+	const id = "sess-1"
+	note := func(t *testing.T, st SessionState, source string) (bool, SessionState) {
+		t.Helper()
+		if err := SaveSession(copyRoot, id, st); err != nil {
+			t.Fatal(err)
+		}
+		opened, err := NotePrompt(ctx, copyRoot, id, "status?", source, rec, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		after, err := LoadSession(ctx, copyRoot, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return opened, after
+	}
+	marked := SessionState{CronPromptsUnmatched: true, CronPromptsUnmatchedGone: true}
+	for _, c := range []struct {
+		name, source string
+		fired        bool
+	}{
+		{"a loop's wakeup", "loop_wakeup", true},
+		{"a scheduled wakeup", "schedule_wakeup", true},
+		{"no origin", "", false},
+		{"an unknown origin", "a_later_value", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			opened, st := note(t, SessionState{}, c.source)
+			if opened == c.fired || st.Conversing(rec, now) == c.fired {
+				t.Errorf("opened = %v, Conversing = %v, want %v", opened, st.Conversing(rec, now), !c.fired)
+			}
+			opened, st = note(t, marked, c.source)
+			if opened || st.CronPromptsUnmatched != c.fired || st.CronPromptsUnmatchedGone != c.fired {
+				t.Errorf("marked session: opened %v, mark %v, gone %v; want nothing opened and the mark held = %v",
+					opened, st.CronPromptsUnmatched, st.CronPromptsUnmatchedGone, c.fired)
+			}
+			_, st = note(t, SessionState{PersonPromptAt: now.Add(time.Hour)}, c.source)
+			if st.PersonPromptAt.After(now) {
+				t.Errorf("a stamp later than now was kept: %v", st.PersonPromptAt)
+			}
+		})
+	}
+}
+
 // TestMarkEndsWithAPromptNothingAccountsFor: a one-shot wake the host has
 // queued may be gone from a stop's list and still be submitted, so no stop ends
 // the mark. Once a stop has listed the wakes without it, the first prompt that
@@ -663,7 +758,7 @@ func TestMarkEndsWithAPromptNothingAccountsFor(t *testing.T) {
 			copyRoot := t.TempDir()
 			for i, s := range c.steps {
 				if !s.stop {
-					got, err := NotePrompt(ctx, copyRoot, "sess-1", s.prompt, away, now)
+					got, err := NotePrompt(ctx, copyRoot, "sess-1", s.prompt, "", away, now)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -694,11 +789,11 @@ func TestNotePromptInTheRecordsFirstSecond(t *testing.T) {
 	rec := awayRec(now, false)
 	rec.Start = now.Truncate(time.Second)
 	copyRoot := t.TempDir()
-	if opened, err := NotePrompt(ctx, copyRoot, "sess-1", "status?", rec, now); err != nil || opened {
+	if opened, err := NotePrompt(ctx, copyRoot, "sess-1", "status?", "", rec, now); err != nil || opened {
 		t.Errorf("a prompt in the record's first second: opened %v, err %v; want nothing reported open", opened, err)
 	}
 	later := now.Add(2 * time.Second)
-	if opened, err := NotePrompt(ctx, copyRoot, "sess-1", "status?", rec, later); err != nil || !opened {
+	if opened, err := NotePrompt(ctx, copyRoot, "sess-1", "status?", "", rec, later); err != nil || !opened {
 		t.Errorf("a prompt two seconds in: opened %v, err %v; want it open", opened, err)
 	}
 }
