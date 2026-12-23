@@ -13,3 +13,11 @@ remedy: "Record how long each test run took, keyed on its packages and test filt
 ---
 
 A test run that takes seconds waits as long as a long one, because the gate does not order waiters by how long they are expected to run. Seen by every session and builder that reported on 23 December 2026. Measured: one session's 31 queued runs waited 5 hours 8 minutes in all, about 10 minutes each, among them 20 minutes 44 seconds for 8 seconds of tests (some waits overlapped, so the sum is not elapsed time); another waited about 23 minutes for a run of 150 seconds; one builder's three runs of 1 to 3 seconds waited 8 to 19 minutes. This is not a double of iss-2610241920339387, resolved in October, which gave short runs a gate of their own: many sessions now share that gate, so what is missing is an order by expected length inside it, not another gate. itd-2612161124426010 (draft) sizes admissions from one pool and says nothing about that order; iss-2611101320131523 asks for a waiter to be shown its place and an estimate. Any project where several agents share one computer has the same.
+
+## Figures 2026-12-23, afternoon
+
+Read from many logs on 23 December: narrow runs waited 16 to 45 minutes for tests of 5 seconds to 5 minutes, with 12 to 25 waiting at a time. While full runs hold the machine the gate admits 3 narrow runs and not the 6 of the setting, which is by design. A second gap in the same queue: nothing lets a waiting run step behind another. Twice a session ended its own waiting runs by hand, seven in all, none of which had started testing, so that a release's runs went first; the one it kept waited 22 minutes 48 seconds for 3 minutes 54 seconds of testing (measured from its log). Asked for: a flag that lets a waiting run step behind another branch's and keep its place among the rest.
+
+## Figures 2026-12-23, evening
+
+Named tests of a few seconds waited 40, 28 and 20 minutes on 23 December (measured). A reviewer's one small test waited about 40 minutes and gave its verdict only once a limit was set; another reviewer gave up after 9 minutes and calculated the figures instead; one session waited 28 minutes for two five-second tests, and another about 20 minutes for each of two runs on the old code.

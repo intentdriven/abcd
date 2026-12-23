@@ -17,3 +17,7 @@ The lane brief's narrow-gate form (implement load --wait --narrow --timeout 2m) 
 ## Figures 2026-12-23, second round
 
 Seen again on 23 December on the other account: a narrow run started with --timeout 2m lost its place at each timeout and went back to the end of the queue, 14 timeouts for one small test (measured, from one session's log).
+
+## Figures 2026-12-23, afternoon
+
+The same limit was misread another way on 23 December: a brief gave the gate nine minutes, meant for the test run, the gate took it as the longest wait, and the run gave up in the queue and lost its place: about 10 minutes and one place (measured, from the builder's report). Asked for: an option named for the wait, or a line as the run queues that says how long it will wait and that the place is lost afterwards.

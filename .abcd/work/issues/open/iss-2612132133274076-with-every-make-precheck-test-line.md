@@ -27,3 +27,7 @@ The preflight of a change that touches only records makes the same gated runs as
 ## Figures 2026-12-23, second round
 
 From the other account: make precheck queues each audit run at the narrow gate separately, 28 runs at about ten minutes each by one builder's report, and 27 audit groups at 11 to 30 minutes each in another session's log. A small lane committed at 09:19 was handed in at 10:55, mostly waiting there, and the run was stopped after 2 audits: about 1.5 hours on one small lane (measured from its commit and hand-in times). The workaround was one narrow run with the audits' combined -run pattern. The report asks for the gate to be taken once for the whole precheck, with the audits run inside that one place.
+
+## Figures 2026-12-23, evening
+
+The audit runs that go beside a full run are meant to warn early, and they queue like everybody's small runs, so the warning comes late. On the other account on 23 December, 9 of 27 audit packages had passed 13 minutes before the full run ended, with single waits at the narrow gate of 24, 19 and 12 minutes (measured); on this account 12 of 27 had passed after more than two hours. Asked for: the small checks of one full run take one turn together, or stand before the small runs of others.
