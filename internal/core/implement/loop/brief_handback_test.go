@@ -111,6 +111,11 @@ func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
 			}
 		}
 	}
+	adopted := Lane{ID: "lane-1", PR: 7, HandBack: &stuck, Landing: &Landing{AdoptedFrom: "their-branch"}}
+	if said := leftOpenNote(adopted); !strings.Contains(said, "pull request #7, adopted from outside the loop, is left to the person") ||
+		strings.Contains(said, "gh pr close") {
+		t.Errorf("a pull request the loop did not open is left to the person, with no command to close it: %s", said)
+	}
 	closed := HandBack{Kind: HandBackClosed, Reason: "pull request #7 was closed without merging", Home: "a person"}
 	for name, lines := range map[string][]string{"no pull request": told(0, finding, ""), "a closed one": told(7, closed, "")} {
 		for i, said := range lines {

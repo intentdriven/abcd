@@ -656,8 +656,10 @@ ends the lane that way only when `handbacks` names every issue the run still
 holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing. A
 lane handed back after its pull request was opened, at a sync it entered again
-or as `stuck`, leaves the request on the forge: `next` and the run's record name
-it with the command that closes it, so tell the person.
+or as `stuck`, leaves the request on the forge: the run's record names it, and so
+does `next` or, after a drain's hand-back, a later step's refusal, with the
+command that closes it unless the request was adopted from outside the loop.
+Tell the person.
 `/abcd:drain` routes it by kind. An intent's lane may hand its work back the
 same way, as its brief says: as `design-finding` or `trust-rule`, and only where
 the record contradicts itself, the code, a decision in force or a rule the

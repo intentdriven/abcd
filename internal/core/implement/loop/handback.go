@@ -156,11 +156,16 @@ func handBackSummary(key string, hb HandBack) string {
 // forge: a lane that entered its sync again keeps the one it opened, and what
 // it pushed there can still merge while the summary calls the lane's work
 // discarded or its run stopped. A closed one's own reason names it, and a
-// trial's copy never opens one.
+// trial's copy never opens one. One adopted from outside the loop is not the
+// loop's to have closed, so it is left to the person with no command, as
+// discardHeld leaves it.
 func leftOpenNote(lane Lane) string {
 	hb := lane.HandBack
 	if lane.PR <= 0 || hb == nil || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
 		return ""
+	}
+	if lane.Landing.adopted() {
+		return fmt.Sprintf("; pull request #%d, adopted from outside the loop, is left to the person", lane.PR)
 	}
 	return fmt.Sprintf("; its pull request #%d is left on the forge, and while it is open the commits pushed there can still be merged (close it with `gh pr close %d`)",
 		lane.PR, lane.PR)
