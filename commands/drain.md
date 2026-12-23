@@ -1843,12 +1843,13 @@ issue back alone in `handbacks`, and the loop ends it so only when every issue
 it still holds is handed back. Either way of ending a lane first saves its
 commits that the default branch does not hold to a bundle in the run's
 directory, which the result names under `bundle` and the run's record names
-too, and the bundle is kept as long as the run's directory. What is uncommitted
-in the lane's worktree does not refuse the hand-back: it is saved aside under
-the lane's directory of the run, as a take-over saves it, and the result names
-it under `aside`, the run's record with how many files it holds; files git
-ignores go with the worktree, as do changes inside a checked-out submodule. A bundle or an aside that cannot be written
-refuses the receipt with the worktree and branch kept. Once the landing's
+too; a bundle that cannot be written refuses the receipt with nothing removed,
+and the bundle is kept as long as the run's directory. A worktree with anything
+uncommitted refuses the hand-back too, as a person's discard is refused, naming
+what is there: commit what is worth keeping on the lane's branch, remove the
+rest and hand the receipt back again. Files git ignores go with the worktree. A
+checked-out submodule in the worktree refuses as well, naming it: push what it
+holds and `git submodule deinit` it first. Once the landing's
 records commit is made, an issue whose fix an earlier receipt named is not
 handed back alone: the receipt is refused, and passes with the issue fixed on
 top of the branch and named in `resolves`, or with every issue the run still
