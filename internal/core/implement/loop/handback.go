@@ -364,7 +364,7 @@ func heldMove(lane Lane) string {
 // directory holds the commits its lanes saved, and nothing of the run is left
 // once it is gone to remove a worktree a lane still has, so both come first.
 func handedBackWayOut(st State) string {
-	way := "to build it afresh once it is replanned, take what you want from any bundle in it, "
+	way := "to build it afresh once it is replanned, take what you want from any bundle in the run's directory, "
 	var stands []string
 	for _, l := range st.Lanes {
 		if l.Worktree != "" && fsutil.IsRealDir(l.Worktree) {
@@ -375,7 +375,7 @@ func handedBackWayOut(st State) string {
 		way += "remove the worktree " + strings.Join(stands, " and ") + " still " + plural(len(stands), "has", "have") +
 			", since nothing of the run is left to do it afterwards, "
 	}
-	return way + "then remove the run's directory, " + RunRelDir + "/" + st.RunID
+	return way + "then remove that directory, " + RunRelDir + "/" + st.RunID
 }
 
 // handedBack reports whether any lane of the run was handed back.

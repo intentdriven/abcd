@@ -907,9 +907,9 @@ func TestADiscardKeepsTheBundleOfABranchThatMovedBeforeItsRemovalFailed(t *testi
 func TestTheWayPastAHandedBackRunSaysWhatToTakeFirst(t *testing.T) {
 	st := State{RunID: "run-2612230000000001", Lanes: []Lane{{ID: "lane-1", Stage: StageHandedBack, Worktree: t.TempDir()}}}
 	said := handedBackWayOut(st)
-	bundle := strings.Index(said, "take what you want from any bundle in it")
+	bundle := strings.Index(said, "take what you want from any bundle in the run's directory")
 	worktree := strings.Index(said, "remove the worktree lane-1 still has")
-	dir := strings.Index(said, "remove the run's directory, "+RunRelDir+"/"+st.RunID)
+	dir := strings.Index(said, "remove that directory, "+RunRelDir+"/"+st.RunID)
 	if bundle < 0 || worktree < bundle || dir < worktree {
 		t.Fatalf("the bundles, then the worktree, then the directory: %q", said)
 	}
@@ -917,7 +917,7 @@ func TestTheWayPastAHandedBackRunSaysWhatToTakeFirst(t *testing.T) {
 		t.Fatalf("a discard does not take every handed-back lane: %q", said)
 	}
 	st.Lanes[0].Worktree = filepath.Join(t.TempDir(), "gone")
-	if said = handedBackWayOut(st); strings.Contains(said, "worktree") || !strings.Contains(said, "any bundle in it") {
+	if said = handedBackWayOut(st); strings.Contains(said, "worktree") || !strings.Contains(said, "any bundle in the run's directory") {
 		t.Fatalf("a lane with no worktree left names none: %q", said)
 	}
 }
