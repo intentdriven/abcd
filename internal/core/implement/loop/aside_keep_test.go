@@ -1083,6 +1083,61 @@ func TestTwoFilesWhoseNamesDifferOnlyInCaseAreEachHeld(t *testing.T) {
 	holds(t, l.Worktree, "outside/two.txt", "lower\nagent edit\n")
 }
 
+// TestATwinReadThroughALinkIsNoTwin: with one of two directories that differ
+// only in case replaced by a link to the other, git reads the file under the
+// link as deleted, so it holds nothing for the edited one: the restart is
+// refused and the edit stays.
+func TestATwinReadThroughALinkIsNoTwin(t *testing.T) {
+	repo, runID, l, dir := sparseLane(t)
+	if foldsCase(t, l.Worktree) {
+		t.Skip("this disk takes the two names for one directory")
+	}
+	laneCommitAt(t, repo, l, ".gitignore", "/outside/Dir\n")
+	commitTwoNames(t, repo, l, "outside/Dir/f.txt", "outside/dir/f.txt")
+	writeIn(t, l.Worktree, "outside/dir/f.txt", "lower\nagent edit\n")
+	if err := os.Symlink("dir", filepath.Join(l.Worktree, "outside", "Dir")); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, dropping the edit outside the set")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, "does not hold the change") || !strings.Contains(r.Reason, `"outside/dir/f.txt"`) {
+		t.Fatalf("the refusal names the edited file: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "outside/dir/f.txt", "lower\nagent edit\n")
+}
+
+// TestAFilesTimeAloneDoesNotFailTheSecondLook: a file nobody wrote between the
+// two looks, whose time moved from long past to long ahead, does not refuse the
+// restart.
+func TestAFilesTimeAloneDoesNotFailTheSecondLook(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	personGlobalConfig(t)
+	laneCommitAt(t, repo, l, ".gitattributes", "*.bin filter=fake\n")
+	laneCommitAt(t, repo, l, "asset.bin", "REAL\n")
+	writeIn(t, l.Worktree, "asset.bin", "REAL\nand more\n")
+	timed := func(year int) {
+		when := time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(filepath.Join(l.Worktree, "asset.bin"), when, when); err != nil {
+			t.Fatal(err)
+		}
+	}
+	timed(2000)
+	ran := atTheSecondLook(t, func() { timed(2100) })
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil || !*ran {
+		t.Fatalf("nothing was written between the two looks: %v", err)
+	}
+	if !slices.Equal(res.Aside.Files, []string{"asset.bin"}) {
+		t.Fatalf("the filtered file's edit is saved: %v", res.Aside.Files)
+	}
+}
+
 // TestAStagedPathTheDiskCannotAnswerForIsNamed: a staged name too long for the
 // disk has nothing standing at it and is refused as one only the index holds,
 // with its remedy. Any other failure to read what stands at a staged path
@@ -1095,18 +1150,16 @@ func TestAStagedPathTheDiskCannotAnswerForIsNamed(t *testing.T) {
 	}
 	t.Run("a name too long", func(t *testing.T) {
 		repo, runID, l, dir := sparseLane(t)
-		long := "outside/" + strings.Repeat("x", 300)
-		stage(t, repo, l, long)
-		// Without the sparse mark a new name off the disk reads as added and
-		// then deleted, which is not asked for on the disk.
-		repo.Git("-C", l.Worktree, "update-index", "--skip-worktree", "--", long)
+		// Its directory is on the disk, so the name itself is what cannot be
+		// read, and git does not list it as deleted.
+		stage(t, repo, l, "inside/"+strings.Repeat("x", 300))
 
 		_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
 		if err == nil {
 			t.Fatal("the restart passed, dropping what only the index holds")
 		}
 		r := mustRefusal(t, err)
-		if !strings.Contains(r.Reason, "own index holds") || !strings.Contains(r.Reason, "outside/xxx") {
+		if !strings.Contains(r.Reason, "own index holds") || !strings.Contains(r.Reason, "inside/xxx") {
 			t.Fatalf("the refusal names the path: %v", err)
 		}
 		noAside(t, dir)

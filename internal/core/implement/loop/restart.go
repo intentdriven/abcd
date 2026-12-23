@@ -189,58 +189,65 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 }
 
 // snapshot captures everything uncommitted in worktree, against head, through
-// a scratch index in tmp: the binary patch and the paths it changes. The
-// worktree's own index is never written. The working tree is staged as the
-// person's own git stages it (pickGitIndex): through the clean filters and
-// ignore files their global config names, so a file a filter smudged and the
-// agent never touched is not uncommitted work, and a file their global ignore
-// names is neither saved aside nor, by the clean that follows, deleted
-// (iss-2610111729375108). The patch itself is read from the index alone,
-// isolated. A change to a tracked file that the staging left out is in no
-// patch, so it refuses the snapshot (*unheldChanges); so does, in a sparse
-// checkout, a change that only the worktree's own index holds
+// a scratch index in tmp: the binary patch, the paths it changes, and staged,
+// each changed entry of that index with its status, modes and blob ids, which
+// the second look compares. The worktree's own index is never written. The
+// working tree is staged as the person's own git stages it (pickGitIndex):
+// through the clean filters and ignore files their global config names, so a
+// file a filter smudged and the agent never touched is not uncommitted work,
+// and a file their global ignore names is neither saved aside nor, by the clean
+// that follows, deleted (iss-2610111729375108).
+// A change to a tracked file that the staging left out
+// is in no patch, so it refuses the snapshot (*unheldChanges); so does, in a
+// sparse checkout, a change that only the worktree's own index holds
 // (*indexOnlyChanges), which is read and never written.
-func snapshot(worktree, head, tmp string) ([]byte, []string, error) {
+func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged string, err error) {
 	index := filepath.Join(tmp, "index")
 	if _, err := gitutil.RunWithIndex(worktree, index, 4096, "read-tree", head); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	if _, err := addAllGitIndex(worktree, index); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	unheld, err := unstagedTracked(worktree, index)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	sparse, err := sparseCheckout(worktree)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	if len(unheld) > 0 {
-		return nil, nil, &unheldChanges{paths: unheld, sparse: sparse}
+		return nil, nil, "", &unheldChanges{paths: unheld, sparse: sparse}
 	}
-	patch, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
+	diffed, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
+	}
+	// The raw entries are read from the index and head alone, no file.
+	raw, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
+		"diff-index", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev", head, "--")
+	if err != nil {
+		return nil, nil, "", err
 	}
 	names, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"diff", "--cached", "--name-only", "-z", "--no-renames", head, "--")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	files := nulFields(string(names))
+	files = nulFields(string(names))
 	slices.Sort(files)
 	if sparse {
 		only, err := indexOnly(worktree, head, files)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, "", err
 		}
 		if len(only) > 0 {
-			return nil, nil, &indexOnlyChanges{paths: only}
+			return nil, nil, "", &indexOnlyChanges{paths: only}
 		}
 	}
-	return patch, files, nil
+	return diffed, files, string(raw), nil
 }
 
 // nulFields are the fields of git's NUL-terminated output, never nil.
@@ -328,42 +335,56 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 // person's "false", a file the staging skipped and nothing changed would be
 // listed.
 func unstagedTracked(worktree, index string) ([]string, error) {
-	out, err := pickGitIndex(worktree, index, "-c", "diff.autoRefreshIndex=true",
-		"diff", "--name-only", "-z", "--diff-filter=d", "--no-renames", "--ignore-submodules=dirty",
-		"--no-ext-diff", "--no-textconv", "--")
+	differing := func(filter string) ([]string, error) {
+		out, err := pickGitIndex(worktree, index, "-c", "diff.autoRefreshIndex=true",
+			"diff", "--name-only", "-z", "--diff-filter="+filter, "--no-renames", "--ignore-submodules=dirty",
+			"--no-ext-diff", "--no-textconv", "--")
+		return nulFields(out), err
+	}
+	paths, err := differing("d")
 	if err != nil {
 		return nil, err
 	}
-	paths := nulFields(out)
 	if len(paths) == 0 {
 		return paths, nil
 	}
-	return withoutSharedNames(worktree, index, paths)
+	// A name git reads as deleted does not stand on the disk, though a link in
+	// place of a directory on its way lets Lstat find a file there.
+	gone, err := differing("D")
+	if err != nil {
+		return nil, err
+	}
+	return withoutSharedNames(worktree, index, paths, gone)
 }
 
 // withoutSharedNames is listed without each name whose file the scratch index
 // holds under another name differing only in case. On a disk that ignores case
 // two such tracked names are one file, which the staging stages under one of
 // them, so the comparison lists the other however often it runs. A name is left
-// out only where the other is not listed itself and both name the same file on
-// the disk: a disk that keeps case apart holds two files, each held to its own.
-func withoutSharedNames(worktree, index string, listed []string) ([]string, error) {
+// out only where the other is neither listed itself nor read as deleted (gone)
+// and both name the same file on the disk: a disk that keeps case apart holds
+// two files, each held to its own. Names are matched by their lower case.
+func withoutSharedNames(worktree, index string, listed, gone []string) ([]string, error) {
 	out, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes, "ls-files", "-z")
 	if err != nil {
 		return nil, err
 	}
-	held := nulFields(string(out))
-	isListed := make(map[string]bool, len(listed))
-	for _, p := range listed {
-		isListed[p] = true
+	folded := map[string][]string{}
+	for _, p := range nulFields(string(out)) {
+		key := strings.ToLower(p)
+		folded[key] = append(folded[key], p)
+	}
+	noTwin := make(map[string]bool, len(listed)+len(gone))
+	for _, p := range slices.Concat(listed, gone) {
+		noTwin[p] = true
 	}
 	stat := func(p string) (os.FileInfo, error) {
 		return os.Lstat(filepath.Join(worktree, filepath.FromSlash(p)))
 	}
 	kept := []string{}
 	for _, p := range listed {
-		shared := slices.ContainsFunc(held, func(other string) bool {
-			if other == p || isListed[other] || !strings.EqualFold(other, p) {
+		shared := slices.ContainsFunc(folded[strings.ToLower(p)], func(other string) bool {
+			if other == p || noTwin[other] {
 				return false
 			}
 			mine, err := stat(p)
@@ -674,13 +695,15 @@ func afterEarlierAsides(err error, earlier []earlierAside) error {
 // provedAside is what proveAside read of a gone agent's leavings, for
 // saveAside to write: the lane's worktree and the commit it is reset to (reset
 // is false for a validator, whose worktree is not touched), the uncommitted
-// work's patch and files, and the partial receipt with its file name.
+// work's patch, files and staged entries, and the partial receipt with its file
+// name.
 type provedAside struct {
 	reset       bool
 	lw          LaneWorktree
 	head        string
 	patch       []byte
 	files       []string
+	staged      string
 	partial     []byte
 	receiptName string
 }
@@ -735,7 +758,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	p.patch, p.files, err = snapshot(p.lw.Path, p.head, tmp)
+	p.patch, p.files, p.staged, err = snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
 	again := ", then run `abcd implement step --restart " + laneID + "` again; nothing was changed"
@@ -887,13 +910,18 @@ var beforeSecondLook = func() {}
 var errOtherWork = errors.New("its uncommitted work is not what was saved")
 
 // lookAgain holds the lane's worktree to what p saved of it: still on the
-// lane's branch, at the last commit the patch applies to, with the same patch
-// and the same files uncommitted. A commit made since is in no patch and the
-// reset would drop it from the branch, and on another branch the reset would
-// move that one. The error says, as a clause, what differs; a read that fails
-// is an error too. A clean filter that answers differently each time gives
-// another patch for a file nobody wrote: a known limit, since such a lane
-// cannot be restarted while the filter is on.
+// lane's branch, at the last commit the patch applies to, with the same entries
+// staged against it (each path, its status, modes and blob ids). A commit made
+// since is in no patch and the reset would drop it from the branch, and on
+// another branch the reset would move that one. The error says, as a clause,
+// what differs; a read that fails is an error too.
+//
+// The staged entries are compared, not the patches.
+// What this gives up is a change on the disk that git would store as the same
+// content, which git calls no change either.
+// A clean filter that answers differently each time gives
+// another blob for a file nobody wrote: a known limit, since such a lane cannot
+// be restarted while the filter is on.
 func lookAgain(p provedAside) error {
 	ref, err := gitutil.Run(p.lw.Path, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil || ref != "refs/heads/"+p.lw.Branch {
@@ -911,7 +939,7 @@ func lookAgain(p provedAside) error {
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
 	}
 	defer os.RemoveAll(tmp)
-	patch, files, err := snapshot(p.lw.Path, p.head, tmp)
+	_, _, staged, err := snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
 	switch {
@@ -920,7 +948,7 @@ func lookAgain(p provedAside) error {
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
 	}
-	if !bytes.Equal(patch, p.patch) || !slices.Equal(files, p.files) {
+	if staged != p.staged {
 		return errOtherWork
 	}
 	return nil
