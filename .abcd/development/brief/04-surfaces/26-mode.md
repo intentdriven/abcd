@@ -212,13 +212,19 @@ the host's cap labelled "possibly forced by the cap"), records who ended it and
 from which working copy, and closes the record, on a record whose time has
 passed as on one that holds.
 
+A queued step may name its class of act, one of a closed list that the queue
+verb's help prints; while `facilitator.mode` is auto a step with no class is
+refused, exit 2. An open step is marked settled by its handle and the words
+that settle it: anyone may settle a step queued with no class, and only the
+person one with a class, or one whose class cannot be known.
+
 **Settled steps and the record's two other files.** A step settled with the
 queue verb leaves the queue: under the record's lock it moves whole (its
 words, time, copy, class, handle and settling) out of `record.json` into
 `settled.json` beside it. Settling therefore frees the queue's room, and no
-settled step is ever let go: bare `abcd mode`, its list form, the listing of
-settled steps, the ending of the mode and their JSON read every settled step's
-words from there, so the person can check each settling on their return. A
+settled step is ever let go: bare `abcd mode` counts them, and its list form,
+the listing of settled steps, the ending of the mode and the JSON of each read
+every settled step's words from there, so the person can check each settling on their return. A
 settling that would take `settled.json` past 63 KiB (the last KiB of the
 file's bound is left for the printed marker and a longer stamp) is refused,
 exit 2, naming the file; the step stays open and nothing is written. Ending
@@ -340,12 +346,12 @@ unread and that sessions ask and stop again, and every prompt gives the
 session one line as well: the window ended, the checks the away mode adds (a
 question refused, a turn's end checked) no longer hold, and the mode is set
 again only on the person's word (iss-2611211733085834). A record that ended
-with nothing unread says nothing to anyone. Once an agent's session has ended
+with nothing unread shows the person nothing. Once an agent's session has ended
 the mode, each prompt tells the session so and that the checks no longer hold,
 and shows the person who ended it, when and how many steps are queued, until
 they acknowledge the record or the mode is set again. A session whose prompt
-was sent the block is told once that the mode has ended when the person ends
-it. While the away record cannot be read, each prompt tells the session and
+was sent the block is told once that the mode has ended, when the person ends
+it or when its time passes with nothing unread. While the away record cannot be read, each prompt tells the session and
 the person so.
 
 **Reading it without ending it.** While the record holds, bare `abcd mode`
@@ -353,7 +359,7 @@ prints a second line under the badge's state saying when the away mode ends
 and how many steps are queued, and its JSON carries both under `away`.
 Asking for the queue without naming a step lists the queued steps of a record
 not yet ended, one per line, oldest first, and writes nothing: it takes no
-lock and the away mode holds as before. With no record, or one already ended, it prints nothing,
+lock and the away mode holds as before. With no record, or one already ended, it counts none,
 unless an agent's session ended it and the person has not yet acknowledged it
 (above). So
 the person, or a session, can read what waits without ending the mode to see
@@ -430,7 +436,10 @@ product thinker or the technical facilitator is refused, naming
 `abcd decide`, since a stop parked on a person who is away is a question
 nobody answers.
 
-Every refusal of the away verbs exits 2 with nothing written: an unreadable
+Two acts are the person's alone and exit 3, writing nothing, from an agent's
+session, a process with no terminal included: acknowledging a record, and
+settling a step queued under a class of act or whose class cannot be known.
+Every other refusal of the away verbs exits 2 with nothing written: an unreadable
 or past end, one past seven days, a checkout without the local tier (checked
 only when setting the mode), no checkout, no home folder or no root commit to
 key the record on, a queued step with no record holding, with no words or over
@@ -441,7 +450,8 @@ lock that fails the checks, and a record the write would take past 64 KiB.
 Listing the queue refuses a record or lock that fails the checks or does not
 parse, and where there is no checkout, no home folder or no root commit to key
 the record on. Ending the mode refuses only where there is no checkout, no home folder or no
-root commit to key the record on. None makes a network request.
+root commit to key the record on, and, from an agent's session, where what the
+close would replace cannot be kept or its mark cannot be written or read back. None makes a network request.
 
 ## A session off a profile
 
