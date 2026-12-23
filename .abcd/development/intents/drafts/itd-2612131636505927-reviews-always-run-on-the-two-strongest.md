@@ -56,6 +56,7 @@ production_mode: hand-written
 3. **How the offer is put when nobody is at the terminal.** A queued step under away mode, a standing answer the person sets ahead of time, or neither.
 4. **How a reviewer the person routes to a model outside the class map** (itd-2612100707088457) meets the rule.
 5. **Whether a repository may lower the review classes below the two strongest** for a person who set this rule. Point 3 of adr-2612100728170293 lets a repository's `review.reviewers` lower a class on a spending route; keeping the two-class rule whole would amend that point, and leaving it lets a repository weaken a review the person asked for.
+   On 2026-12-23 the person ruled this repository's review set to be `top` alone (dcn-2612230812482298), so the research and default set named above and in question 2 no longer applies here, while the general question stays open.
 6. **What the top seat does when the builder is at top.** It may go to default as today while research runs (the review set then holds a review below the build; never while research is out, when no review runs below top), wait for another top-class model, or the builder's own class may be default whenever research is available, so the top review never meets its own work.
 
 ## Typed Links

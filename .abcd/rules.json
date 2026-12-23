@@ -219,6 +219,23 @@
       "rules": [
         "Never write what the product thinker, the technical facilitator or the person said as a quotation, with no exceptions: in a decision, an intent's entries and interview answers, a spec, an issue, an ADR, the brief, a grounds line, a step queued with `abcd mode queue`, a commit message or a pull-request body, restate it in your own plain words, keeping its meaning and naming whose it was (the product thinker ruled that a record restates people), never inside quotation marks and never marked verbatim or word for word. A person's words relayed by an agent are still theirs. Outside the rule: a fictional persona's quote in a press release, an on-screen label, and the text of a record or a document quoted as itself. record-lint (on the lines a change adds under the record) and `abcd lint outbound` (on a commit message or pull-request body) refuse a line that gives one of those roles a quoting word and then a quoted span."
       ]
+    },
+    "MODELS": {
+      "recall": [
+        "builder",
+        "reviewer",
+        "subagent",
+        "model",
+        "sonnet",
+        "opus",
+        "fable"
+      ],
+      "aliases": [
+        "sub-agent"
+      ],
+      "rules": [
+        "Name the model in every agent call. A builder runs on the `default` class (Sonnet 5.6 today) at high effort. A code reviewer runs on the `top` class (Opus 5.6 today) at high effort. A security reviewer or a plan reviewer runs on the `top` class at xhigh effort. A reviewer is never the model that wrote the change where another choice exists. Never use the `small` class for any of them. Decision: dcn-2612230812482298."
+      ]
     }
   },
   "schema_version": 1
