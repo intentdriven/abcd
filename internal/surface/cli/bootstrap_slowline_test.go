@@ -590,13 +590,15 @@ func TestFailedTryRestartsThePause(t *testing.T) {
 	for _, event := range events {
 		t.Run(event, func(t *testing.T) {
 			root := hookRoot(t, longFailure, false)
+			// Cut to the second: a file system may keep whole seconds.
+			before := time.Now().Truncate(time.Second)
 			hookRun(t, event, root, "")
 			info, err := os.Stat(filepath.Join(root, ".bootstrap.attempt"))
 			if err != nil {
 				t.Fatalf("a failed try must keep its marker: %v", err)
 			}
-			if age := time.Since(info.ModTime()); age > time.Minute {
-				t.Errorf("%s left the marker %s old, so the next try starts at once", event, age)
+			if info.ModTime().Before(before) {
+				t.Errorf("%s left the marker dated %s, from before the try, so the next try starts at once", event, info.ModTime())
 			}
 		})
 	}
