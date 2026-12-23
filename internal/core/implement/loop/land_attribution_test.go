@@ -474,8 +474,9 @@ func TestThePullRequestBodyEndsWithTheLabelAndTheModels(t *testing.T) {
 		}
 	}
 	// An issue lane, which delivers nothing, still ends with the disclosure.
-	issue := prBody(State{RunID: "run-1", Key: eligibleIssue}, Lane{ID: "lane-1", StepTitle: "The renderer panics"}, []string{"Assisted-by: Claude:claude-a"})
-	if !strings.HasSuffix(issue, "\n\n"+label+"\nAssisted-by: Claude:claude-a\n") {
+	issue := prBody(State{RunID: "run-1", Key: eligibleIssue}, Lane{ID: "lane-1", StepTitle: "The renderer panics",
+		Resolves: []Resolution{{Issue: eligibleIssue, Commit: strings.Repeat("a", 40)}}}, []string{"Assisted-by: Claude:claude-a"})
+	if !strings.HasSuffix(issue, "\n\nResolves: "+eligibleIssue+"\n"+label+"\nAssisted-by: Claude:claude-a\n") {
 		t.Errorf("an issue lane's body ends with the label and the model:\n%s", issue)
 	}
 }

@@ -89,9 +89,29 @@ quotes the file. A change is held to the same gate, so no item is written
 that the next read would drop: while git tracks the list it refuses with exit
 2 and says to untrack it with `git rm --cached`; it refuses with exit 2 a
 working copy in a fenced launch; it refuses a tier the reader
-refuses; and it refuses with exit 2 a list the reader refuses for its mode or
-owner, and a working copy whose filesystem does not keep the owner-only mode
-or the owner, which a write shows.
+refuses; and it refuses with exit 2 a list the reader refuses for its mode,
+its owner or a second name, and a working copy whose filesystem does not keep
+the owner-only mode or the owner, which a write shows. That refusal names
+which of the three failed and its own remedy (chmod 600 as the owner; the
+owning account's chown; a fresh copy renamed over checklist.json, or the other
+name removed), says when the files were already written, and never says to
+delete the list. A write builds on the last good copy when only the file
+fails, first setting the checklist.json it replaces aside, unchanged, as
+`checklist.unreadable-<UTC stamp>.json`: the name is moved by a hard link and
+an unlink, not the bytes copied, so nothing is read, no space is needed, no
+partial file is left, a name already there is never replaced, and a retry
+after a failed write finds nothing left to set aside. The notice names the
+file, and says when it still holds a secret the reader found; a file that
+cannot be set aside refuses the write with nothing written. A write starts a
+new list only where no checklist file exists, and an existence check that
+fails for any cause but absence counts as a file there: when a file exists
+and the reader can use neither, a write refuses with exit 2
+(`checklist/unreadable`), changes nothing, and carries the reader's reason. A
+field a newer abcd wrote is one possible cause among several (a scanner that
+cannot run, a matched secret, a hard link, a git that did not answer); the
+refusal says to read the reason first, to update abcd if a newer one wrote
+the files, and only last, as the deliberate way to start a new list, to move
+the two files aside.
 
 The guard refuses the host's own file tools any path ending in the local
 tier's two checklist files, wherever it is, in a working copy or not, whatever
@@ -166,8 +186,9 @@ session that has recorded a branch as superseded cannot clear it from the
 owed work itself, since deleting a branch is the person's act, so the stop
 check reads the list as it reads the owed work: a branch of the session's own
 that an item in state `dropped` names as `branch:<name>`, whose tip is still
-the one the item recorded when it was dropped, and that no item in another
-state names, is neither owed nor counted as owned work. Setting an item to
+the one the item recorded when it was dropped, and that no `working` or
+`waiting` item names, is neither owed nor counted as owned work; a `done` item
+or another dropped item naming it keeps nothing. Setting an item to
 `dropped` records the tip of each branch it names in the item's
 `dropped_heads`, and leaving that state clears it, so a commit made on the
 branch after the drop makes it owed again, and a dropped item with no tip

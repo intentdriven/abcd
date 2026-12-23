@@ -507,12 +507,13 @@ None.
 None.
 
 == pull request title
-fix(iss-2609300000000103): The renderer panics on an empty list (iss-2609300000000103)
+fix: The renderer panics on an empty list
 == pull request body
 This pull request fixes iss-2609300000000103 ("The renderer panics on an empty list (iss-2609300000000103)") by its remedy. The implement loop built it in run <RUN> as lane-1, and wrote this text from the run's records.
 
 - Branch ``, from <BASE> to .
 
 Admitted-by: drain adr-2609300000000001
+Refs: iss-2609300000000103
 Assisted-by: abcd:dev
 
