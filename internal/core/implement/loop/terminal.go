@@ -4874,8 +4874,9 @@ func (t *terminal) stopOver(runID string, c control) string {
 // reached origin reads as released, never as lapsed, so no start takes such a run, and
 // the person's take-over (`abcd implement resume --take`) is the way on. Otherwise it
 // says who holds the run and the act that frees it: a live driver in another terminal or a
-// host session keeps it, and a process table that cannot be read leaves it, since whether
-// its driver lives cannot be told and a take-over resets the run's worktrees.
+// host session keeps it, and a process table that cannot be read leaves it, saying what the
+// read failed with, since whether its driver lives cannot be told and a take-over resets
+// the run's worktrees.
 func (t *terminal) mayTake(run State, c control) string {
 	if why := t.stopOver(run.RunID, c); why != "" {
 		return why
@@ -4893,8 +4894,8 @@ func (t *terminal) mayTake(run State, c control) string {
 	d := *c.Driver
 	tab, err := readProcs()
 	if err != nil {
-		return fmt.Sprintf("the process table cannot be read, so whether %s still drives run %s cannot be told, and the run is left as it stands; a drive's next start looks again",
-			driverName(d), id)
+		return fmt.Sprintf("the process table cannot be read, so whether %s still drives run %s cannot be told, and the run is left as it stands; a drive's next start looks again%s",
+			driverName(d), id, tableSaid(err))
 	}
 	if !tab.Alive(d.host()) {
 		return ""
