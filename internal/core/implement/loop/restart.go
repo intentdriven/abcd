@@ -15,12 +15,14 @@ package loop
 // again on a scratch index and never the working tree; only then is it saved
 // aside and the lane's worktree reset to its head and cleaned. A patch that
 // does not prove out refuses the restart with nothing changed, because a reset
-// after a save that cannot be replayed would lose the work. Before anything the
-// gone agent left is taken away a second look is made: at the worktree, where it
-// is to be reset, for a commit or a change since the first, and at the partial
-// receipt's path, for one that changed, went or appeared. Either refuses with
-// everything left as it is; this shortens the gap and does not close it, since
-// what is written after the second look is still lost. The reset runs in
+// after a save that cannot be replayed would lose the work, and so does a
+// change to a tracked file that the staging leaves out, as it does one outside
+// a sparse checkout's set. Before anything the gone agent left is taken away a
+// second look is made: at the worktree, where it is to be reset, for a commit
+// or a change since the first, and at the partial receipt's path, for one that
+// changed, went or appeared. Either refuses with everything left as it is; this
+// shortens the gap and does not close it, since what is written after the
+// second look is still lost. The reset runs in
 // the lane's worktree alone, at the path the loop derives for the lane, never
 // at a path the state file merely names. A restart is refused while the run has
 // an outage, open or given up: a fresh agent started into the same outage dies
@@ -191,7 +193,8 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // agent never touched is not uncommitted work, and a file their global ignore
 // names is neither saved aside nor, by the clean that follows, deleted
 // (iss-2610111729375108). The patch itself is read from the index alone,
-// isolated.
+// isolated. A change to a tracked file that the staging left out is in no
+// patch, so it refuses the snapshot (*unheldChanges).
 func snapshot(worktree, head, tmp string) ([]byte, []string, error) {
 	index := filepath.Join(tmp, "index")
 	if _, err := gitutil.RunWithIndex(worktree, index, 4096, "read-tree", head); err != nil {
@@ -199,6 +202,13 @@ func snapshot(worktree, head, tmp string) ([]byte, []string, error) {
 	}
 	if _, err := addAllGitIndex(worktree, index); err != nil {
 		return nil, nil, err
+	}
+	unheld, err := unstagedTracked(worktree, index)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(unheld) > 0 {
+		return nil, nil, &unheldChanges{paths: unheld}
 	}
 	patch, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
@@ -218,6 +228,49 @@ func snapshot(worktree, head, tmp string) ([]byte, []string, error) {
 	}
 	slices.Sort(files)
 	return patch, files, nil
+}
+
+// unstagedTracked is each tracked file whose content or mode in worktree is not
+// what the scratch index at index holds, once the whole working tree has been
+// staged into it: git add leaves a changed file outside a sparse checkout's set
+// out without an error. The comparison reads the files as the staging did
+// (pickGitIndex, so through the person's clean filters), and never the
+// worktree's own index. A deletion is not listed, since a file the sparse set
+// leaves off the disk reads as one. diff.autoRefreshIndex is pinned on: with a
+// person's "false", a file the staging skipped and nothing changed would be
+// listed.
+func unstagedTracked(worktree, index string) ([]string, error) {
+	out, err := pickGitIndex(worktree, index, "-c", "diff.autoRefreshIndex=true",
+		"diff", "--name-only", "-z", "--diff-filter=d", "--no-renames", "--ignore-submodules=dirty",
+		"--no-ext-diff", "--no-textconv", "--")
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\x00") {
+		if p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths, nil
+}
+
+// unheldChanges is a snapshot refused because the worktree holds a change to a
+// tracked file that the scratch index does not.
+type unheldChanges struct{ paths []string }
+
+// Error names the first few paths, each bounded, with the home folder
+// redacted, and quoted, since a file's name is the repository's text.
+func (e *unheldChanges) Error() string {
+	var named []string
+	for i, p := range e.paths {
+		if i == maxNamedUnsaved {
+			named = append(named, fmt.Sprintf("and %d more", len(e.paths)-i))
+			break
+		}
+		named = append(named, fmt.Sprintf("%q", bounded(p, maxNamedShown)))
+	}
+	return fmt.Sprintf("the save aside does not hold the change to %d tracked file(s) (%s)", len(e.paths), strings.Join(named, ", "))
 }
 
 // restartLane restarts a lane whose implementer died, or yielded on a network
@@ -499,6 +552,12 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	}
 	defer os.RemoveAll(tmp)
 	p.patch, p.files, err = snapshot(p.lw.Path, p.head, tmp)
+	var unheld *unheldChanges
+	if errors.As(err, &unheld) {
+		return refuse(stageRestart, "", laneID,
+			unheld.Error()+", as git leaves a file outside a sparse checkout's set out of what it stages, and a reset would drop such a change, so nothing is saved or reset",
+			"save those files by hand and put them back as the last commit has them, or widen the sparse checkout of the lane's worktree to take them in, then run `abcd implement step --restart "+laneID+"` again; nothing was changed")
+	}
 	if err != nil {
 		return refuse(stageRestart, "", laneID, "git could not capture the lane's uncommitted work: "+fsutil.RedactHome(err.Error()),
 			"settle what git reports in the lane's worktree, then run `abcd implement step --restart "+laneID+"` again; nothing was changed")

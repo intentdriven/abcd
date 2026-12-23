@@ -2,7 +2,8 @@ package loop
 
 // aside_keep_test.go holds the tests of what a save aside must not lose: work
 // written or committed while it runs, the partial receipt's included
-// (iss-2612231540338673).
+// (iss-2612231540338673), and a change to a tracked file the snapshot's staging
+// leaves out (iss-2612231540314723).
 
 import (
 	"errors"
@@ -481,4 +482,198 @@ func TestAKeptValidatorsReturnIsReadAgain(t *testing.T) {
 		t.Fatalf("the same restart run again: %v", err)
 	}
 	holds(t, filepath.Join(f.repo.Root(), filepath.FromSlash(res.Aside.Path)), filepath.Base(limited.Receipt), "# Review\n\nwhole")
+}
+
+// sparseLane is a lane whose implementer committed a file in inside/ and one in
+// outside/, in a worktree then narrowed to inside/ (and the root's files), so
+// outside/ is absent from the disk.
+func sparseLane(t *testing.T) (*gittest.Repo, string, Lane, string) {
+	t.Helper()
+	repo, runID, l, dir := awaitingLane(t)
+	laneCommitAt(t, repo, l, "inside/a.txt", "a\n")
+	laneCommitAt(t, repo, l, "outside/b.txt", "b\n")
+	repo.Git("-C", l.Worktree, "sparse-checkout", "set", "inside")
+	// Narrowing sets a repository setting the run's first check did not see.
+	if _, err := AcceptConfigChange(repo.Root(), runID, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(l.Worktree, "outside", "b.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("outside/ is off the disk in the sparse checkout (%v)", err)
+	}
+	return repo, runID, l, dir
+}
+
+// TestASparseLanesEditOutsideTheSetIsNotDropped: a change to a tracked file
+// outside a sparse checkout's set, which git leaves out of what it stages,
+// refuses the restart with nothing changed and the file named; widening the
+// set, as the remedy says, lets the restart save it.
+func TestASparseLanesEditOutsideTheSetIsNotDropped(t *testing.T) {
+	repo, runID, l, dir := sparseLane(t)
+	head := headOf(repo, l)
+	writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+	writeIn(t, l.Worktree, "outside/b.txt", "b\nedited outside\n")
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, dropping the edit outside the sparse set")
+	}
+	r := mustRefusal(t, err)
+	if r.Stage != stageRestart || !strings.Contains(r.Reason, `"outside/b.txt"`) || strings.Contains(r.Reason, "inside/a.txt") {
+		t.Fatalf("the refusal names the file the save cannot hold, and no other: %v", err)
+	}
+	if !strings.Contains(r.Remedy, "by hand") || !strings.Contains(r.Remedy, "sparse checkout") {
+		t.Fatalf("the remedy: %q", r.Remedy)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+	holds(t, l.Worktree, "outside/b.txt", "b\nedited outside\n")
+	if got := headOf(repo, l); got != head {
+		t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
+	}
+
+	repo.Git("-C", l.Worktree, "sparse-checkout", "add", "outside")
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatalf("with the set widened: %v", err)
+	}
+	if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, "edited inside") || !strings.Contains(patch, "edited outside") {
+		t.Fatalf("both edits are saved:\n%s", patch)
+	}
+}
+
+// TestASparseLanesEditsInsideTheSetAreSaved is a guard: with the files outside
+// the set absent, and one there again unchanged, the edits inside are saved as
+// before.
+func TestASparseLanesEditsInsideTheSetAreSaved(t *testing.T) {
+	for _, present := range []bool{false, true} {
+		name := "outside absent"
+		if present {
+			name = "outside there unchanged"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, _ := sparseLane(t)
+			writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+			if present {
+				writeIn(t, l.Worktree, "outside/b.txt", "b\n")
+			}
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(res.Aside.Files, []string{"inside/a.txt"}) {
+				t.Fatalf("the edit inside is all that is saved: %v", res.Aside.Files)
+			}
+		})
+	}
+}
+
+// TestAnIndexOrFilterDifferenceIsNoUnheldChange is a guard: a file taken out of
+// the worktree's own index and a file a clean filter changes are read from the
+// working tree as the staging reads it, so neither refuses a restart.
+func TestAnIndexOrFilterDifferenceIsNoUnheldChange(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	personGlobalConfig(t)
+	laneCommitAt(t, repo, l, ".gitattributes", "*.bin filter=fake\n")
+	laneCommitAt(t, repo, l, "asset.bin", "REAL\n")
+	laneCommitAt(t, repo, l, "cached.txt", "cached\n")
+	writeIn(t, l.Worktree, "asset.bin", "REAL\nand more\n")
+	repo.Git("-C", l.Worktree, "rm", "-q", "--cached", "--", "cached.txt")
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(res.Aside.Files, []string{"asset.bin"}) {
+		t.Fatalf("the filtered file's edit is all that is saved: %v", res.Aside.Files)
+	}
+}
+
+// unheldIn stages the worktree at dir into a scratch index read from HEAD, as
+// a snapshot does, and lists what the comparison finds left out.
+func unheldIn(t *testing.T, dir string) []string {
+	t.Helper()
+	index := filepath.Join(t.TempDir(), "index")
+	if _, err := pickGitIndex(dir, index, "read-tree", "HEAD"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := addAllGitIndex(dir, index); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := unstagedTracked(dir, index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return paths
+}
+
+// TestTheUnheldComparisonListsOnlyWhatTheStagingLeftOut: nothing in an ordinary
+// checkout; nothing in a sparse one where only files inside the set changed,
+// with the others absent or there unchanged, whatever the person's
+// diff.autoRefreshIndex says; and the changed file outside the set.
+func TestTheUnheldComparisonListsOnlyWhatTheStagingLeftOut(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	personGlobalConfig(t)
+	repo.Write(".gitattributes", "*.bin filter=fake\n")
+	repo.Write("inside/a.txt", "a\n")
+	repo.Write("inside/reverted.txt", "r\n")
+	repo.Write("outside/b.txt", "b\n")
+	repo.Write("outside/asset.bin", "PTR\n")
+	repo.Write("cached.txt", "cached\n")
+	repo.Commit("the tree")
+	dir := repo.Root()
+	none := func(when string) {
+		t.Helper()
+		if got := unheldIn(t, dir); len(got) != 0 {
+			t.Fatalf("%s: nothing is left out of the staging, yet %q is listed", when, got)
+		}
+	}
+
+	none("a clean ordinary checkout")
+	writeIn(t, dir, "inside/a.txt", "a\nedited\n")
+	writeIn(t, dir, "outside/asset.bin", "REAL\nedited\n")
+	writeIn(t, dir, "new.txt", "new\n")
+	writeIn(t, dir, "inside/reverted.txt", "staged then put back\n")
+	repo.Git("add", "--", "inside/reverted.txt")
+	writeIn(t, dir, "inside/reverted.txt", "r\n")
+	repo.Git("rm", "-q", "--cached", "--", "cached.txt")
+	if err := os.Remove(filepath.Join(dir, "outside", "b.txt")); err != nil {
+		t.Fatal(err)
+	}
+	none("an ordinary checkout with work of every kind")
+
+	repo.Git("reset", "-q", "--hard")
+	repo.Git("clean", "-q", "-f", "-d")
+	repo.Git("sparse-checkout", "set", "inside")
+	writeIn(t, dir, "inside/a.txt", "a\nedited\n")
+	none("a sparse checkout with the other files absent")
+
+	writeIn(t, dir, "outside/b.txt", "b\n")
+	writeIn(t, dir, "outside/asset.bin", "REAL\n")
+	none("files outside the set there unchanged, one as its filter smudges it")
+	cfg := os.Getenv("GIT_CONFIG_GLOBAL")
+	body, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg, append(body, []byte("[diff]\n\tautoRefreshIndex = false\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	none("the same with diff.autoRefreshIndex false")
+
+	writeIn(t, dir, "outside/b.txt", "b\nedited outside\n")
+	if got := unheldIn(t, dir); !slices.Equal(got, []string{"outside/b.txt"}) {
+		t.Fatalf("the changed file outside the set is listed, alone: %q", got)
+	}
+}
+
+// TestUnheldChangesAreNamedBounded: the refusal's names are quoted and bounded
+// in number and length.
+func TestUnheldChangesAreNamedBounded(t *testing.T) {
+	long := strings.Repeat("x", maxNamedShown+50)
+	e := &unheldChanges{paths: []string{long, "a\nb", "c", "d", "e", "f", "g"}}
+	said := e.Error()
+	if !strings.Contains(said, "7 tracked file(s)") || !strings.Contains(said, "and 2 more") ||
+		strings.Contains(said, "\n") || strings.Contains(said, strings.Repeat("x", maxNamedShown+1)) || strings.Contains(said, `"f"`) {
+		t.Fatalf("the names are quoted and bounded: %s", said)
+	}
 }
