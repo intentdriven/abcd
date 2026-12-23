@@ -62,7 +62,10 @@ puts the price in its declaration, while a plain lab run needs none;
 class map `models.classes` and each class's effort `models.effort`
 (`internal/core/implement/loop/reviewset.go`), the question limits
 under `question` (below), the spot-check's window and sample under `spotcheck`
-(below), the status line's table under `statusline` (`statusline.elements`,
+(below), the provider review's `land_review.fixture_paths` (exact paths, or
+folders ending in a slash, whose files may be sent although named like a secret;
+read from `.abcd/config.json` at the branch's base commit alone, so a branch
+cannot clear its own files; `internal/core/landreview/landreview.go`), the status line's table under `statusline` (`statusline.elements`,
 `statusline.detail_order` and `statusline.thresholds`, from the machine's file
 and then the repository's working-tree file, `visible: false` from either layer
 hiding an element; below), and the runner
@@ -351,7 +354,9 @@ working tree, from a copy or from `~/.abcd.noindex/config.json`, which does not
 hold it and is not asked. Absent, there is no such check. A value that is not a
 list of words, is empty, or holds more than 64 words or a word of more than
 1024 bytes or with a hidden character is refused naming the key and the file,
-and so is one whose first word is a program not on this machine or a path that
+and so is one whose first word is a program not on this machine, a program
+found only in, or named by a whole path into, a virtual environment's bin folder
+or the checkout, or a relative path that
 is no executable file of that commit, a link among them, since where one leads
 is not checked: name the file itself; a misspelt key under `experiment` is
 refused the same way. The command runs in an export of the copy, which holds no
@@ -456,7 +461,8 @@ rather than skipped:
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
   refused: a checkout must never be able to aim the person's key at a server of
   its choosing. `abcd ahoy connect` writes the block once its verification
-  succeeds (asked at most twice, below), and it is the one write abcd makes to `~/.abcd.noindex/config.json`.
+  succeeds (asked at most twice, below). It also writes the uses' routes and the
+  weekly limit, and is the one command that writes `~/.abcd.noindex/config.json`.
 - **A block names its API kind** (adr-2612081302311943). With no `api` member a
   block is `openai`, the chat-completions kind above, and reads exactly as
   before; `"api": "openai"` is the same block. `"api": "vertex"` is Gemini on
@@ -1950,8 +1956,9 @@ machine figure lowers the reservation cap, which is the repository's
 `reservation.max_live` at origin's default branch, else ten, and one stderr
 line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
 a home outright, before it creates anything under it, since a hold kept there
-would queue apart from the machine's. Its one
-write is the provider block `ahoy connect` adds, and every other config read
+would queue apart from the machine's. Its only
+writer is `ahoy connect` (the provider block, its uses' routes and its weekly
+limit), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
 repository's `.abcd/config/oracle-routing.json`, and written owner-only on the
@@ -2859,7 +2866,8 @@ scope` when a plugin copy is behind and plugin copies sit at more than one scope
 new session` when the plugin root the hook is handed is the copy behind; a
 session's plugin behind copies that already agree is told only to start a new
 session. While `~/.abcd.noindex/release-held` names the newest release installed
-or a later one, is under a day old and no plugin copy from abcd's marketplace stands at that
+or a later one, is under a day old, a copy behind is one `abcd update` levels
+and no plugin copy from abcd's marketplace stands at that
 release, the line says instead that the release is waiting for
 its plugin catalogue and that `abcd update` will level the copies once that is
 out, then how long ago the catalogue was read and that the update check looks
