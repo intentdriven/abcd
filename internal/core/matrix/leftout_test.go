@@ -92,6 +92,33 @@ func TestATryWithInstalledPackagesIsScored(t *testing.T) {
 	}
 }
 
+// Each copy is read by the frozen commit's rules alone: a folder one try made
+// under an ignored name says nothing of another try's file of that name.
+func TestEachCopyIsPackedByTheRulesReadForItAlone(t *testing.T) {
+	files := installedRepo()
+	files[".gitignore"] = "node_modules/\nbuild/\n"
+	r, home, m, rec, _ := checkedLabWith(t, files, localBuilder, "/bin/sh", "scripts/check.sh")
+	for i, made := range []string{"build/out", "build"} {
+		tr := launchEdited(t, r, home, m, rec, orCheap(i+1), func(c string) {
+			putFile(t, c, "made.txt", "made\n")
+			putFile(t, c, made, "x\n")
+		})
+		if !tr.Passed() {
+			t.Fatalf("try %d is %s (%s); want it passed", i+1, tr.Status, tr.Reason)
+		}
+	}
+	drawn(t, r, m, rec)
+	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if c := bundled(copies, orCheap(i+1)); c == nil || c.State != BundleBundled {
+			t.Errorf("try %d's copy is %+v; want it packed", i+1, c)
+		}
+	}
+}
+
 // A pack holds what the check's export left out too, since the folder is deleted
 // once packed: ignored files alone, such as a test run's cache, keep no folder.
 func TestATryWithIgnoredFilesIsPackedWithThem(t *testing.T) {

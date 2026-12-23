@@ -138,13 +138,11 @@ func BundleScored(ctx context.Context, repoRoot, home, labID, run string) ([]Bun
 		return nil, fmt.Errorf("the run %s is keyed on another repository's root commit than its lab, so none of its clones is bundled or deleted", run)
 	}
 	// The copy the repository's own check scored is read by the rules its
-	// export was.
-	var rules *exportRules
+	// export was, read afresh for each copy: reading one copy's paths leaves
+	// folders behind that would change what git says of the next's.
+	var rules func() (*exportRules, error)
 	if d.Experiment != nil && len(d.Experiment.Check) > 0 {
-		if rules, err = readExportRules(ctx, repoRoot, rec.FrozenCommit); err != nil {
-			return nil, err
-		}
-		defer rules.close()
+		rules = func() (*exportRules, error) { return readExportRules(ctx, repoRoot, rec.FrozenCommit) }
 	}
 	var out []BundledCopy
 	err = proc.WithStateLock(bundleLock(run), bundleLockWait, func() error {
@@ -159,7 +157,7 @@ func BundleScored(ctx context.Context, repoRoot, home, labID, run string) ([]Bun
 }
 
 // bundleLocked is BundleScored once it holds the run's sweep lock.
-func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec RunRecord, d Declaration, rules *exportRules) ([]BundledCopy, error) {
+func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec RunRecord, d Declaration, rules func() (*exportRules, error)) ([]BundledCopy, error) {
 	run := rec.RunID
 	trials, err := readTrials(proc, run, run+"/trials")
 	if err != nil {
@@ -210,7 +208,14 @@ func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec Run
 		default:
 			continue
 		}
-		bc, err := bundleOne(ctx, proc, store, rec, t, rules)
+		var own *exportRules
+		if rules != nil && t.CheckUsed() == ScoredByDeclaredCheck {
+			if own, err = rules(); err != nil {
+				return out, err
+			}
+		}
+		bc, err := bundleOne(ctx, proc, store, rec, t, own)
+		own.close()
 		if err != nil {
 			return out, err
 		}
@@ -222,12 +227,10 @@ func bundleLocked(ctx context.Context, proc *lab.Procedure, home string, rec Run
 }
 
 // bundleOne bundles and deletes scored copy t's clone, nil where it has none
-// left to bundle.
+// left to bundle. rules are the frozen commit's, read for this copy alone, and
+// nil for one the repository's own check did not score.
 func bundleOne(ctx context.Context, proc *lab.Procedure, store string, rec RunRecord, t TrialRecord, rules *exportRules) (*BundledCopy, error) {
 	run, key := rec.RunID, t.Key
-	if t.CheckUsed() != ScoredByDeclaredCheck {
-		rules = nil
-	}
 	alias, err := readAlias(proc, run, key)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
