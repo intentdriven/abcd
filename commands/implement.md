@@ -1128,7 +1128,12 @@ over each of the run's lanes' own diff.
    and ingests the verdict of the audit that lane took, read as the bytes the
    loop recorded it from (one whose digest is not the one recorded with it is
    refused, and nothing is committed), and for each capture the
-   lane's receipts declared fixed it runs `capture resolve` with that commit. It
+   lane's receipts declared fixed it runs `capture resolve` with that commit.
+   A commit a fix round's rebase or amend left off the lane's branch is first
+   repointed at the lane's commit with the same change, by stable patch id;
+   with none, the landing is refused naming the stale commit before anything
+   is written, and the resolution's commit in the run's state is corrected by
+   hand. It
    commits them on the lane's branch with `Delivers:` (when the close ships the
    intent) and `Resolves:` trailers, an `Admitted-by:` naming the rule the run
    was admitted under (`build <spc-N>`, `build <iss-N>`, or `drain <adr-N>` for
@@ -1194,7 +1199,12 @@ over each of the run's lanes' own diff.
 4. It opens the pull request through `gh`, with a body written from the run's
    records and passed through the outbound scrub, then re-reads the body the
    forge holds and strips a session URL or tool footer the harness appended.
-   Its trailers carry the records commit's `Admitted-by:` line, and it ends
+   Its title takes a conventional prefix with no scope and names no record:
+   `fix:` for an issue's run and `feat:` for an intent's, then the step's or
+   the issue's title with every record id taken out, or for a bundle the
+   count of issues it resolves and their area.
+   Its trailers carry the records commit's `Admitted-by:` line, a `Refs:` for
+   each issue the title or body names that no other line declares, and it ends
    with `Assisted-by: abcd:<version>` (abcd wrote its text) and
    then one `Assisted-by:` per model the lane's receipts reported (the change
    carries their work); a lane whose receipt reports no model is refused before
