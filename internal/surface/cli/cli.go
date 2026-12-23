@@ -2026,10 +2026,6 @@ func routerEmit(cmd *cobra.Command, v routerView) error {
 	return nil
 }
 
-// awayUnread is the away mark of a session whose record was not read at a
-// prompt: no block's signature, and not no block sent.
-const awayUnread = "unread"
-
 // newHookCommand builds the operator-internal `hook` sub-tree: the Claude Code
 // prompt-router entrypoints (itd-3). These are NOT a user surface — they are the
 // injection transport, one front door onto internal/core/rules alongside the
@@ -2123,9 +2119,9 @@ Once an agent's session has ended the mode, every prompt gives the session one
 line saying it has ended and its checks no longer hold, and the person one
 saying who ended it, when and how many steps are queued, pointing at bare abcd
 mode. Both go once the person acknowledges the record or the mode is set
-again. A session whose prompt was sent the block is told once that the mode has
-ended, and while the away record cannot be read each prompt says so. Plain
-stdout is then one object carrying that line as systemMessage
+again. A session that was sent the block, by a prompt or at its start, is told
+once that the mode has ended, and while the away record cannot be read each
+prompt says so. Plain stdout is then one object carrying that line as systemMessage
 beside the additional context (and sessionTitle when owed), and the --json
 envelope carries it as system_message.
 
@@ -2330,14 +2326,15 @@ outside the dedup ledger.`,
 					away.Block = withAway(asBlock(away.Record.StandingLine()))
 				}
 			}
-			// A session sent the block is told once that the mode has ended,
-			// and this save drops the mark. A record not read says nothing of
-			// an end: the mark stays, as one that signs no block, so the block
-			// goes whole once the record reads and the end is told later.
+			// A session sent the block, by a prompt or by its start, is told
+			// once that the mode has ended, and this save drops the mark. A
+			// record not read says nothing of an end: the mark stays, as one
+			// that signs no block, so the block goes whole once the record
+			// reads and the end is told later.
 			if !away.Holds && state.AwaySent != "" {
 				switch {
 				case !away.Read:
-					awaySent = awayUnread
+					awaySent = rules.AwayUnsigned
 				case whole == "":
 					away.Block = withAway(modeEndedBlock())
 				}
@@ -2363,14 +2360,19 @@ outside the dedup ledger.`,
 			}
 			res.State.Recalled = mem.Ledger
 			// A block going whole has not reached the session yet, so the
-			// state is saved with no mark and the new one follows the
-			// output (rules.MarkAwaySent). The earlier mark is not kept:
+			// state is saved without its mark, which follows the output
+			// (rules.MarkAwaySent). An earlier mark is not kept as it is:
 			// on the backstop's prompt it has the same signature, and
-			// would have the next prompt send the line.
+			// would have the next prompt send the line. The mark that
+			// signs no block takes its place, since the session has had
+			// a block and is still to be told of the end.
 			res.State.AwaySent = awaySent
 			owed := away.Holds && awaySent != "" && !named
 			if owed {
 				res.State.AwaySent = ""
+				if state.AwaySent != "" {
+					res.State.AwaySent = rules.AwayUnsigned
+				}
 			}
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))
@@ -2492,7 +2494,11 @@ outside the dedup ledger.`,
 				// (iss-2608261550491547's reason).
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd %s\n", termsafe.Sanitize(err.Error()))
 			}
-			if err := rules.ResetState(session); err != nil {
+			reset := rules.ResetState
+			if in.Event == "SessionStart" {
+				reset = rules.ResetAtStart
+			}
+			if err := reset(session); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: reset failed (%s)\n", termsafe.Sanitize(err.Error()))
 				return nil
 			}
@@ -2614,7 +2620,19 @@ outside the dedup ledger.`,
 			// (itd-2611251834407931): read from disk, shown as the host's
 			// systemMessage, never in what the model is handed.
 			person := sessionStartCopiesLine(ctx, cwd)
-			defer func() { emitSessionStart(ctx, cmd, out.String(), person, cwd) }()
+			// A session given the away block here is marked once the output is
+			// written, so that a prompt after the mode's end says so
+			// (iss-2612231859162549).
+			awayGiven := false
+			defer func() {
+				emitSessionStart(ctx, cmd, out.String(), person, cwd)
+				if !awayGiven || in.SessionID == "" {
+					return
+				}
+				if err := rules.NoteAwayGiven(hookSession(in)); err != nil {
+					diagnosticLine(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)", fsutil.RedactHome(err.Error()))
+				}
+			}()
 			// Naming first, before the drain's time budget: it reserves the
 			// name the first prompt sets, and writes nothing to stdout
 			// (hook_session_name.go).
@@ -2631,6 +2649,7 @@ outside the dedup ledger.`,
 			// session's start copy noted (spc-2610180914469489 step 2). The
 			// block is the home store's own words, never a tracked file's.
 			if block := sessionStartAway(cmd.ErrOrStderr(), in, cwd); block != "" {
+				awayGiven = true
 				fmt.Fprint(out, block)
 			}
 			// The findings an earlier session left in this checkout, by

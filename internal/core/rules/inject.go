@@ -134,9 +134,16 @@ type SessionState struct {
 	FillUnknownSaid bool `json:"fill_unknown_said,omitempty"`
 	// AwaySent signs the away block the session was last sent whole
 	// (BlockSignature), "" when none stands; a state written before the field
-	// reads as none. The resets remove the file and so send it again.
+	// reads as none. The resets remove the file and so send it again; the one
+	// at a session's start keeps AwayUnsigned (ResetAtStart).
 	AwaySent string `json:"away_sent,omitempty"`
 }
+
+// AwayUnsigned is the away mark that signs no block, and yet is not no block
+// sent: the session was given one by its start, or its record was not read at a
+// prompt. The next prompt sends the block whole while the mode holds, and says
+// once that it has ended when it does not.
+const AwayUnsigned = "unread"
 
 // BlockSignature signs a block the prompt hook sends whole once and then only
 // names, from the parts that make it a new block when one changes.
@@ -167,6 +174,15 @@ func MarkAwaySent(session, sig string) error {
 		return nil
 	}
 	st.AwaySent = sig
+	return SaveState(session, st)
+}
+
+// NoteAwayGiven leaves AwayUnsigned for a session its start gave the away
+// block. It takes the place of any mark there, which names a block given
+// earlier.
+func NoteAwayGiven(session string) error {
+	st := LoadState(session)
+	st.AwaySent = AwayUnsigned
 	return SaveState(session, st)
 }
 
@@ -597,6 +613,17 @@ func SaveState(session string, st SessionState) error {
 		return err
 	}
 	return fsutil.WriteFileAtomicInRoot(dir, sessionLeaf(session), data, 0o600)
+}
+
+// ResetAtStart is ResetState as a session starts. The hook that gives the away
+// block at a start runs before the reset, so the mark it left (AwayUnsigned) is
+// kept, alone.
+func ResetAtStart(session string) error {
+	mark := LoadState(session).AwaySent
+	if err := ResetState(session); err != nil || mark != AwayUnsigned {
+		return err
+	}
+	return SaveState(session, SessionState{AwaySent: mark})
 }
 
 // LoadBackstop reads rules.force_refresh_every_n from <repoRoot>/.abcd/config.json

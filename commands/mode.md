@@ -623,9 +623,9 @@ Once your session has ended the mode, every prompt gives you one line saying
 it has ended and its checks no longer hold, and the person one saying who
 ended it, when and how many steps are queued, pointing at bare `abcd mode`.
 Both go once they acknowledge the record or the mode is set again. Once the
-person ends the mode, a session whose prompt was sent the block is told so
-once. While the away record cannot be read, every prompt tells you and the
-person so.
+person ends the mode, a session that was sent the block, by a prompt or at its
+start, is told so once. While the away record cannot be read, every prompt
+tells you and the person so.
 
 ## Where the host has no status surface
 
