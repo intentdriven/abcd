@@ -422,6 +422,9 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"runs it after a hash joined to a substitution", "#!/bin/sh\necho $(date)#b; abcd lint outbound \"$1\"\n", false},
 		{"runs it after a hash in a comment inside backticks", "#!/bin/sh\nx=`foo # bar`; abcd lint outbound \"$1\"\n", false},
 		{"runs it after a hash in an ANSI-C string", "#!/bin/bash\necho $'a\\' # b' \\'; abcd lint outbound $1\n", false},
+		// A backtick inside the comment itself does not keep it.
+		{"only names it in a comment holding backticks", "#!/bin/sh\nexit 0 # see `docs`; abcd lint outbound\n", true},
+		{"only names abcd's copy in a comment holding backticks", "#!/bin/sh\nexit 0 # was: `hooks/abcd-commit-msg`\n", true},
 		// A quoted expansion or backslash does not keep a comment.
 		{"only names it in a comment after a quoted expansion", "#!/bin/sh\necho \"${x}\" # later; abcd lint outbound\n", true},
 		{"only names it in a comment after a single-quoted backslash", "#!/bin/sh\necho 'a\\' # later; abcd lint outbound\n", true},

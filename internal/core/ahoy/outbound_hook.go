@@ -111,10 +111,10 @@ func hookCode(data []byte) []byte {
 // # that follows a blank, ; or &, itself not escaped, outside quotes and
 // ${...}. The whole line is left, comment and all, when it ends with a quote
 // or brace open (a string may span lines; a lone apostrophe in a comment does
-// the same), and when it has a backtick outside single quotes, $( inside
-// double quotes or the start of a $'...' string, none of which is followed.
-// Each line is read alone and nested or multi-line quoting or substitution is
-// not followed, so a check can be missed or a comment kept.
+// the same), and when ahead of any such # it has a backtick outside single
+// quotes, $( inside double quotes or the start of a $'...' string, none of
+// which is followed. Each line is read alone and nested or multi-line quoting
+// or substitution is not followed, so a check can be missed or a comment kept.
 func trailingComment(line []byte) int {
 	at, braces, escaped := -1, 0, -1
 	var quote byte
@@ -126,10 +126,11 @@ func trailingComment(line []byte) int {
 		case c == '$' && quote != '\'' && i+1 < len(line) && line[i+1] == '{':
 			braces++
 			i++
-		// Shell this reading does not follow: the line is left whole.
-		case c == '`' && quote != '\'',
-			c == '$' && quote == '"' && i+1 < len(line) && line[i+1] == '(',
-			c == '$' && quote == 0 && i+1 < len(line) && line[i+1] == '\'':
+		// Shell this reading does not follow, ahead of any comment: the line
+		// is left whole.
+		case at < 0 && (c == '`' && quote != '\'' ||
+			c == '$' && quote == '"' && i+1 < len(line) && line[i+1] == '(' ||
+			c == '$' && quote == 0 && i+1 < len(line) && line[i+1] == '\''):
 			return -1
 		case quote != 0:
 			if c == quote {
