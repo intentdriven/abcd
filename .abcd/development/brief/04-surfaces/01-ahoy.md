@@ -312,10 +312,11 @@ and the model verified, written into the machine's configuration by the same
 writer as the block; a use left unchosen loses the routes that pointed at this
 provider. A provider that holds a key is offered only the uses ruling DR5 lets
 it take, so release notes go to a keyless provider alone. No provider is offered
-intent audits, since an audit's request does not carry the delivered code, and a
-route an earlier setup wrote for them is removed like any use left unchosen.
+intent audits, since an audit's request does not carry the delivered code, and an
+auditor route to the provider is removed like any use left unchosen, though it
+is set by hand and also serves the consistency pass.
 The setup ends on a short screen (iss-2612111654587344): the provider ready,
-which model answered and how fast, one line per use, and the command that
+which model answered and how fast, each route removed, one line per use, and the command that
 changes the uses later, which on a provider already configured changes its
 uses alone, with no key asked and no call made. Going back from the uses takes
 back the block the setup wrote, and the routes its uses step wrote, and

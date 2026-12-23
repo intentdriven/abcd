@@ -107,8 +107,18 @@ func runOwedDrain(cmd *cobra.Command, asJSON bool, max int, auditRoute *routeFla
 		} else {
 			fmt.Fprintf(w, "next: %s (receipt %s) — request: %s\n", step.Next.IntentID, step.Next.ReceiptID, step.Next.RequestPath)
 			renderRequestLine(w, route)
+			// A --route given here goes on both next commands: without it they
+			// take the machine's route, which may name a provider and be refused.
+			var given string
+			for _, text := range auditRoute.texts {
+				given += " --" + routeFlagName + " " + previewQuote(termsafe.Sanitize(text))
+			}
+			again := "run this again"
+			if given != "" {
+				again = "run `abcd intent audit --owed" + given + "`"
+			}
 			fmt.Fprintln(w, "  hand the whole request to the intent-auditor agent, ingest its verdict with "+
-				"`abcd intent audit ingest --verdict-json <file>`, then run this again for the next")
+				"`abcd intent audit ingest --verdict-json <file>"+given+"`, then "+again+" for the next")
 			fmt.Fprintln(w, "  a NOT_MET verdict is captured (`abcd capture`, naming the receipt), never fixed by the drain")
 		}
 		fmt.Fprintln(w, "this command runs no reviewer: every entry stays owed until its verdict is ingested")

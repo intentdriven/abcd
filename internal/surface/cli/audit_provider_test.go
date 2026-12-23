@@ -100,13 +100,13 @@ type emittedAudit struct {
 	RequestPath string `json:"request_path"`
 }
 
-// TestNoProviderIsSentTheAuditOfOneIntent: an audit that failed leaves an
+// TestAProviderIsSentNoAuditOfOneIntent: an audit that failed leaves an
 // open major issue. With the auditor then routed to a provider, keyed or not,
 // `intent audit <itd-N>` exits 2 with no call and nothing written, so a
 // complete "all met" answer from a model that never saw the delivery cannot
 // close that issue. --route intent-auditor=host-decides runs the request and
 // the ingest on the host.
-func TestNoProviderIsSentTheAuditOfOneIntent(t *testing.T) {
+func TestAProviderIsSentNoAuditOfOneIntent(t *testing.T) {
 	for _, keyed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "keyless", true: "keyed"}[keyed], func(t *testing.T) {
 			srcRoot := repoRootFromTest(t)
@@ -183,10 +183,10 @@ func TestNoProviderIsSentTheAuditOfOneIntent(t *testing.T) {
 	}
 }
 
-// TestNoProviderIsSentTheOwedAudit is the same rule on the drain: `intent
+// TestAProviderIsSentNoOwedAudit is the same rule on the drain: `intent
 // audit --owed` with the auditor on a provider exits 2 with no call and
 // nothing written, every review stays owed, and the host route runs the step.
-func TestNoProviderIsSentTheOwedAudit(t *testing.T) {
+func TestAProviderIsSentNoOwedAudit(t *testing.T) {
 	for _, keyed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "keyless", true: "keyed"}[keyed], func(t *testing.T) {
 			srcRoot := repoRootFromTest(t)
@@ -220,6 +220,10 @@ func TestNoProviderIsSentTheOwedAudit(t *testing.T) {
 			if !strings.Contains(out, "next: itd-21") || !strings.Contains(out, "runs no reviewer") || p.calls.Load() != 0 {
 				t.Errorf("calls %d, drain render:\n%s", p.calls.Load(), out)
 			}
+			// The routing given goes on both commands the drain prints:
+			// without it they take the machine's route and are refused.
+			wantSays(t, out, "`abcd intent audit ingest --verdict-json <file> --route intent-auditor=host-decides`",
+				"`abcd intent audit --owed --route intent-auditor=host-decides`")
 		})
 	}
 }
@@ -248,5 +252,23 @@ func TestSpecCloseSendsNoReviewAndTheCloseStands(t *testing.T) {
 				t.Errorf("the review is not left owed:\n%s", record)
 			}
 		})
+	}
+}
+
+// TestConnectUseSaysTheRouteItRemoves: choosing a provider's uses removes its
+// auditor route, which the consistency pass still uses, so the text output
+// names what was removed, not the JSON alone.
+func TestConnectUseSaysTheRouteItRemoves(t *testing.T) {
+	hermeticEnv(t)
+	t.Chdir(t.TempDir())
+	atTerminal(t, "", nil)
+	pointMachine(t, os.Getenv("HOME"), "http://127.0.0.1:9", false, "", "intent-auditor")
+	stdout, stderr, err, _ := runConnect(t, "", "openrouter", "--use", "readings")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	wantSays(t, stdout, "Routes to openrouter removed:", "oracle.roles.intent-auditor")
+	if cfg := machineConfig(t); strings.Contains(cfg, "intent-auditor") {
+		t.Errorf("the auditor route was kept:\n%s", cfg)
 	}
 }

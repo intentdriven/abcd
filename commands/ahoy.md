@@ -1996,10 +1996,11 @@ offered only the uses its routes can take: a keyed route takes only
 self-contained agents, so release notes are offered to a provider set up with
 `--home none` alone. No provider is offered intent audits, because an audit's
 request does not carry the delivered code; an `oracle.roles.intent-auditor`
-route an earlier setup wrote to this provider is removed here like any other
-use left unticked. The end screen says the provider is
-ready, which model answered and how fast, one line per use, and the
-`--use` command that changes them; ESC there goes back to the uses, the ticks
+route to this provider is removed here like any other use left unticked. That
+route also serves the consistency pass (`intent consistency`): it is set by
+hand, and goes when uses are chosen for this provider. The end screen says the
+provider is ready, which model answered and how fast, each route it removed,
+one line per use, and the `--use` command that changes them; ESC there goes back to the uses, the ticks
 kept, and the file always matches the screen the run ends on. ESC at the uses
 step takes back the block this run wrote and the routes its uses step wrote,
 leaving every other route, and returns to the model, or to the
