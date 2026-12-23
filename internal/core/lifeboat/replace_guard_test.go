@@ -1,6 +1,7 @@
 package lifeboat
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -216,5 +217,116 @@ func TestPackCatchesWorkArrivingBeforeTheSwap(t *testing.T) {
 	}
 	if got := siblings(t, dest); !slices.Equal(got, beside) {
 		t.Errorf("the refused pack left %v beside the lifeboat, want %v", got, beside)
+	}
+}
+
+// refusedAsNotALifeboat holds the second look's refusal of a folder that no
+// longer shows abcd produced it, which the replace flag does not lift.
+func refusedAsNotALifeboat(t *testing.T, err error) {
+	t.Helper()
+	var later *LaterWorkError
+	if err == nil || errors.As(err, &later) || !strings.Contains(err.Error(), "carries no parseable "+ProvenanceName) {
+		t.Fatalf("want the refusal of a folder with no parseable provenance, got: %v", err)
+	}
+}
+
+// TestPackReplacingRefusesWhenTheProvenanceStopsReading: the flag asks for
+// later work to go, not for a folder that no longer shows it is a lifeboat.
+func TestPackReplacingRefusesWhenTheProvenanceStopsReading(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, file string){
+		"no longer parses": func(t *testing.T, file string) {
+			if err := os.WriteFile(file, []byte("not json"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"gone": func(t *testing.T, file string) {
+			if err := os.Remove(file); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"cannot be read": func(t *testing.T, file string) {
+			if os.Getuid() == 0 {
+				t.Skip("root reads every file")
+			}
+			if err := os.Chmod(file, 0o000); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := packFixture(t)
+			dest, _ := packInto(t, repo, okScan)
+			putFile(t, dest, "notes.txt", "mine\n")
+			beside := siblings(t, dest)
+			file := filepath.Join(dest, ProvenanceName)
+
+			// readable lets dirState read a file the case shut, and reports
+			// whether it was there to open.
+			readable := func() { _ = os.Chmod(file, 0o644) }
+			var before map[string]string
+			beforeSwap = func() {
+				spoil(t, file)
+				if fi, err := os.Lstat(file); err == nil && fi.Mode().Perm() == 0 {
+					readable()
+					before = dirState(t, dest)
+					if err := os.Chmod(file, 0o000); err != nil {
+						t.Fatal(err)
+					}
+					return
+				}
+				before = dirState(t, dest)
+			}
+			t.Cleanup(func() { beforeSwap = nil; readable() })
+
+			_, err := PackReplacing(repo, dest, okScan)
+			refusedAsNotALifeboat(t, err)
+			readable()
+			if before == nil || !sameState(before, dirState(t, dest)) {
+				t.Error("the folder at the destination is not as it stood before the swap")
+			}
+			if got := siblings(t, dest); !slices.Equal(got, beside) {
+				t.Errorf("the refused pack left %v beside the lifeboat, want %v", got, beside)
+			}
+		})
+	}
+}
+
+// TestPackKeepsFilesArrivingAtAnEmptyDestination: a destination that held
+// nothing at the first look and holds another's files at the swap is not
+// replaced, with the flag or without it.
+func TestPackKeepsFilesArrivingAtAnEmptyDestination(t *testing.T) {
+	calls := map[string]func(string, string, SecretScan, ...ProbeOption) (PackResult, error){
+		"Pack":          Pack,
+		"PackReplacing": PackReplacing,
+	}
+	for name, call := range calls {
+		for start, exists := range map[string]bool{"an empty folder": true, "nothing": false} {
+			t.Run(name+" over "+start, func(t *testing.T) {
+				repo := packFixture(t)
+				t.Setenv("HOME", t.TempDir())
+				dest := filepath.Join(t.TempDir(), "lifeboat")
+				if exists {
+					if err := os.Mkdir(dest, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var before map[string]string
+				beforeSwap = func() {
+					putFile(t, dest, "unrelated.txt", "not abcd's\n")
+					putFile(t, dest, "sub/other.txt", "not abcd's either\n")
+					before = dirState(t, dest)
+				}
+				t.Cleanup(func() { beforeSwap = nil })
+
+				_, err := call(repo, dest, okScan)
+				refusedAsNotALifeboat(t, err)
+				if before == nil || !sameState(before, dirState(t, dest)) {
+					t.Error("the files that arrived are not as they were")
+				}
+				if got, want := siblings(t, dest), []string{"lifeboat"}; !slices.Equal(got, want) {
+					t.Errorf("beside the destination: %v, want %v", got, want)
+				}
+			})
+		}
 	}
 }
