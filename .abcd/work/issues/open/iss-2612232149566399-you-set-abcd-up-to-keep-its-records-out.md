@@ -19,3 +19,5 @@ You set abcd up to keep its records out of git (`--visibility public`), and late
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Can wait one release: it has stood since v0.19.0, so this cut makes nothing worse, and it was confirmed only while the cut was being tested. The record is not deleted: it stays in the worktree's folder, the clean-up names that folder before it removes it, and the automatic sweep keeps such a worktree. Repositories set to private, and those that commit .abcd/, are not affected. The first step, refusing the write and naming the main checkout, is built right after the release.
+
+Added 23 December 2026: builds and drains stop in such a repository too. Git ignores the plan as well, so it never reaches origin, and `abcd build` of an intent reserves it, opens a lane and is then refused at the brief, each time; the advice to land the plan on the default branch first cannot be followed there. `abcd drain` plans from origin and says that nothing eligible is left while issues are open in the checkout. The first step of the repair should say so at the start of both, before anything is reserved. Seen in two throwaway repositories set to public.
