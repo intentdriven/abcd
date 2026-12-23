@@ -385,9 +385,9 @@ block. This repository's own config carries twelve of these blocks — `docs`,
 `facilitator`, `github`, `meta`, `oracle`, `outbound`, `readme`, `release`, `repo`, `review`, `sessions`
 and `status`. All but `facilitator`, `github`, `release`, `review` and `status`, which this repository
 sets by hand for its own merging, the App its reservation sweep runs as, release cuts, review set and scheduled workflow, are what an
-unremarkable managed repo carries; `review` holds `review.reviewers` naming the `top` class,
-so each of the two review roles runs one reviewer, at the class above the builder's while the
-builder is on `default`, where the bundled set runs one at `research` (iss-2612021707229946).
+unremarkable managed repo carries; `review` holds `review.reviewers`, this repository's own
+classes for its reviewers, where the bundled set runs one reviewer per role at
+`research` (iss-2612021707229946).
 
 ### The provider adapter's keys
 
