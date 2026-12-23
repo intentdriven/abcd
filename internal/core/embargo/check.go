@@ -96,6 +96,9 @@ type CheckRequest struct {
 	Allow    []string
 	Records  []string
 	Now      func() time.Time
+
+	// commits reads the range; CheckContext sets it.
+	commits func(top string) ([]commitText, error)
 }
 
 // CheckFinding is one place the check refuses. It names where the match is
@@ -154,6 +157,13 @@ type heldStore struct {
 	st   State
 }
 
+// CheckContext is Check reading the request's commit range, whose reads end
+// when ctx ends. Check alone reads no range.
+func CheckContext(ctx context.Context, req CheckRequest) (CheckResult, error) {
+	req.commits = func(top string) ([]commitText, error) { return readRange(ctx, top, req.Range) }
+	return Check(req)
+}
+
 // Check is the outbound embargo check. It reads the commit range and the
 // files, and reports every unpublished advisory's id, its reserved CVE id, its
 // title (unless the advisory was moved to the public track, which is fixed in
@@ -178,6 +188,12 @@ type heldStore struct {
 // nothing under embargo, and the check passes saying so. A store under
 // another home that this repository never registered is not read.
 func Check(req CheckRequest) (CheckResult, error) {
+	if req.commits == nil {
+		if strings.TrimSpace(req.Range) != "" {
+			return CheckResult{}, refuse("a commit range was not read", "check it with CheckContext")
+		}
+		req.commits = func(string) ([]commitText, error) { return nil, nil }
+	}
 	now := clock(req.Now)
 	if strings.TrimSpace(req.Range) == "" && len(req.Files) == 0 && len(req.Records) == 0 {
 		return CheckResult{}, refusal.Wrap(refusal.EmbargoMissingInput,
@@ -200,7 +216,7 @@ func Check(req CheckRequest) (CheckResult, error) {
 	if err != nil {
 		return CheckResult{}, err
 	}
-	commits, err := readRange(top, req.Range)
+	commits, err := req.commits(top)
 	if err != nil {
 		return CheckResult{}, err
 	}
@@ -478,7 +494,7 @@ type addedRun struct {
 // is not: one from a parent in the range is read in the commit of the range
 // that added it, and one from a parent reachable from the range's start is
 // taken as already out, as the default branch is when a branch merges it.
-func readRange(top, rng string) ([]commitText, error) {
+func readRange(ctx context.Context, top, rng string) ([]commitText, error) {
 	rng = strings.TrimSpace(rng)
 	if rng == "" {
 		return nil, nil
@@ -492,7 +508,7 @@ func readRange(top, rng string) ([]commitText, error) {
 	if err1 != nil || err2 != nil {
 		return nil, refuse("an end of --range names no commit in this repository", "name two commits, branches or tags this checkout holds")
 	}
-	list, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), top, "", maxCheckGit, "rev-list", "--reverse", from+".."+to, "--")
+	list, err := gitutil.RunCappedBytesAsStoredContext(ctx, top, "", maxCheckGit, "rev-list", "--reverse", from+".."+to, "--")
 	if err != nil {
 		return nil, refuse("git could not list the range's commits", "narrow the range, then run it again")
 	}
@@ -502,17 +518,17 @@ func readRange(top, rng string) ([]commitText, error) {
 			return nil, refuse("git listed the range in a form this abcd does not read", "run it again; if it persists, report it")
 		}
 	}
-	stored, err := storedMessages(top, shas)
+	stored, err := storedMessages(ctx, top, shas)
 	if err != nil {
 		return nil, err
 	}
 	var out []commitText
 	for i, sha := range shas {
-		msg, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), top, "", maxCheckText, "log", "-1", "--no-show-signature", "--encoding=UTF-8", "--format=%B", sha, "--")
+		msg, err := gitutil.RunCappedBytesAsStoredContext(ctx, top, "", maxCheckText, "log", "-1", "--no-show-signature", "--encoding=UTF-8", "--format=%B", sha, "--")
 		if err != nil {
 			return nil, refuse("a commit message of the range could not be read within the check's limit", "narrow the range, then run it again")
 		}
-		parents, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), top, "", maxCheckText, "log", "-1", "--no-show-signature", "--format=%P", sha, "--")
+		parents, err := gitutil.RunCappedBytesAsStoredContext(ctx, top, "", maxCheckText, "log", "-1", "--no-show-signature", "--format=%P", sha, "--")
 		if err != nil {
 			return nil, refuse("a commit of the range could not be read within the check's limit", "narrow the range, then run it again")
 		}
@@ -526,9 +542,9 @@ func readRange(top, rng string) ([]commitText, error) {
 		if len(ps) < 2 {
 			// --root reads a commit with no parent whatever log.showRoot
 			// says: a merge leaves a line from that parent to it.
-			added, err = commitAdds(top, "log", "-1", "--no-show-signature", "--format=", "-p", "--root", sha)
+			added, err = commitAdds(ctx, top, "log", "-1", "--no-show-signature", "--format=", "-p", "--root", sha)
 		} else {
-			added, err = mergeAdds(top, sha, ps)
+			added, err = mergeAdds(ctx, top, sha, ps)
 		}
 		if err != nil {
 			return nil, err
@@ -541,10 +557,10 @@ func readRange(top, rng string) ([]commitText, error) {
 // storedMessages is each commit's message byte for byte as git stores it, what
 // follows the commit's first blank line, in the order asked. One `git cat-file
 // --batch` reads the whole range, capped as the check's other git answers are.
-func storedMessages(top string, shas []string) ([]string, error) {
+func storedMessages(ctx context.Context, top string, shas []string) ([]string, error) {
 	// Each answer is a header line, the commit and a newline.
 	limit := min(len(shas)*(maxCheckText+128), maxCheckGit)
-	objects, err := gitutil.CatFileBatch(top, shas, limit)
+	objects, err := gitutil.CatFileBatchContext(ctx, top, shas, limit)
 	if err != nil {
 		return nil, refuse("a commit message of the range could not be read within the check's limit", "narrow the range, then run it again")
 	}
@@ -560,10 +576,10 @@ func storedMessages(top string, shas []string) ([]string, error) {
 
 // commitAdds runs git with args (a commit's patch, or a diff between two
 // commits) under the check's patch options and reads the lines it adds.
-func commitAdds(top string, args ...string) ([]fileAdds, error) {
+func commitAdds(ctx context.Context, top string, args ...string) ([]fileAdds, error) {
 	full := append(args, "--no-ext-diff", "--no-textconv", "--text", "--no-color", "--no-renames", "--no-relative",
 		"--unified=0", "--src-prefix=a/", "--dst-prefix=b/", "--")
-	patch, err := gitutil.RunCappedBytesAsStoredContext(context.Background(), top, "", maxCheckGit, full...)
+	patch, err := gitutil.RunCappedBytesAsStoredContext(ctx, top, "", maxCheckGit, full...)
 	if err != nil {
 		return nil, refuse("a commit of the range could not be read within the check's limit", "narrow the range, then run it again")
 	}
@@ -575,12 +591,12 @@ func commitAdds(top string, args ...string) ([]fileAdds, error) {
 // it when each parent's diff adds it at the same line of the merge's tree.
 // Consecutive kept lines stay one run, so a token wrapped across them still
 // reads whole.
-func mergeAdds(top, sha string, parents []string) ([]fileAdds, error) {
+func mergeAdds(ctx context.Context, top, sha string, parents []string) ([]fileAdds, error) {
 	type lines map[int]string
 	var perParent []map[string]lines
 	var order []string
 	for i, p := range parents {
-		adds, err := commitAdds(top, "diff", p, sha)
+		adds, err := commitAdds(ctx, top, "diff", p, sha)
 		if err != nil {
 			return nil, err
 		}

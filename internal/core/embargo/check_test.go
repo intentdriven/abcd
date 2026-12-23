@@ -1,6 +1,7 @@
 package embargo
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -208,7 +209,7 @@ func TestCheckPassesStoreRelativeConstants(t *testing.T) {
 	base := r.Git("rev-parse", "HEAD")
 	r.Write("internal/core/embargo/state.go", "package embargo\n\nconst StateRel = \""+StateRel+"\"\n")
 	r.Commit("feat: name the state file")
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestCheckReadsMergeCommitDiffs(t *testing.T) {
 	r.Git("commit", "-q", "-m", "merge side")
 	merge := r.Git("rev-parse", "HEAD")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +327,7 @@ func TestCheckReadsRangeMessagesAndAddedLines(t *testing.T) {
 	r.Commit("subject line\n\nbody names " + titleOpen)
 	msgCommit := r.Git("rev-parse", "HEAD")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +364,7 @@ func TestCheckRunsNoRepoDiffDriver(t *testing.T) {
 	r.Write("leak.txt", "names "+ghsaOpen+"\n")
 	r.Commit("add a file")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -738,7 +739,7 @@ func TestCheckSkipsWhatAMergeBringsInFromOutsideTheRange(t *testing.T) {
 	r.Git("commit", "-q", "-m", "merge main")
 	merge := r.Git("rev-parse", "HEAD")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: main + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: main + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -839,7 +840,7 @@ func TestCheckReadsAMergesLineAfterABlankItBringsIn(t *testing.T) {
 	r.Git("commit", "-q", "-m", "merge main")
 	merge := r.Git("rev-parse", "HEAD")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: main + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: main + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -875,7 +876,7 @@ func TestCheckReadsAnOctopusMergeOnce(t *testing.T) {
 	r.Git("commit", "-q", "-m", "merge one and two")
 	merge := r.Git("rev-parse", "HEAD")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -907,7 +908,7 @@ func TestCheckReadsARootCommitAMergeBringsIn(t *testing.T) {
 	r.Git("switch", "-q", "main")
 	r.Git("merge", "-q", "--no-ff", "--allow-unrelated-histories", "-m", "merge other", "other")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}

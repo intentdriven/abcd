@@ -1,6 +1,7 @@
 package embargo
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,7 +47,7 @@ func TestCheckReadsTheStoredBytesOfAMessageItsEncodingHeaderDoesNotMatch(t *test
 		t.Fatalf("fixture: the converted form must not hold the id, got %q", converted)
 	}
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestCheckStillReadsAMessageInAnOlderEncodingByItsConvertedForm(t *testing.T
 	base := r.Git("rev-parse", "HEAD")
 	sha := handMadeCommit(t, cf, base, "ISO-8859-1", latin1(accentedTitle)+"\n")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestCheckConvertsAMessageToUTF8WhateverTheRepositorySays(t *testing.T) {
 	r.Git("config", "i18n.commitEncoding", "ISO-8859-1")
 	sha := handMadeCommit(t, cf, base, "ISO-8859-1", latin1(accentedTitle)+"\n")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +110,7 @@ func TestCheckPrintsNoLineOfAMessageItsTwoFormsReadDifferently(t *testing.T) {
 	base := r.Git("rev-parse", "HEAD")
 	sha := handMadeCommit(t, cf, base, "ISO-8859-1", "see "+ghsaOpen+" on "+accentedTitle+"\n")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestCheckReadsAnAddedUTF16File(t *testing.T) {
 	r.Write("wide.txt", utf16LE("see "+ghsaOpen+"\n"))
 	r.Commit("add a wide file")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}

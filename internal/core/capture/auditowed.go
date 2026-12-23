@@ -38,12 +38,12 @@ func init() {
 // run: the open issue the filer would link, or none where it would file, and
 // the open carriers it would decline as duplicates. It files nothing and takes
 // no lock, so it writes nothing.
-func lookupAuditOwed(o intent.AuditOwed) (intent.AuditCarriers, error) {
+func lookupAuditOwed(ctx context.Context, o intent.AuditOwed) (intent.AuditCarriers, error) {
 	open, err := openOwedCarriers(o.RepoRoot, o.IntentID, o.ReceiptID)
 	if err != nil {
 		return intent.AuditCarriers{}, err
 	}
-	return chooseCarrier(o, open)
+	return chooseCarrier(ctx, o, open)
 }
 
 // chooseCarrier splits the open carriers of o's owed check, ordered as
@@ -55,14 +55,14 @@ func lookupAuditOwed(o intent.AuditOwed) (intent.AuditCarriers, error) {
 // evidence for this cut. A carrier deferred past a release this clone holds no
 // tag for is refused (liveDeferralAnchor): the newest local tag may then not be
 // the newest release, so what holds cannot be judged.
-func chooseCarrier(o intent.AuditOwed, open []Issue) (intent.AuditCarriers, error) {
+func chooseCarrier(ctx context.Context, o intent.AuditOwed, open []Issue) (intent.AuditCarriers, error) {
 	keep := 0
 	if o.Failed && len(open) > 0 {
-		cut, err := changelog.NewCutHold(o.RepoRoot)
+		cut, err := changelog.NewCutHold(ctx, o.RepoRoot)
 		if err != nil {
 			return intent.AuditCarriers{}, fmt.Errorf("the newest release tag's ledger could not be read, so no open issue can be linked as holding the next release: %w", err)
 		}
-		anchor, err := liveDeferralAnchor(context.Background(), o.RepoRoot, open)
+		anchor, err := liveDeferralAnchor(ctx, o.RepoRoot, open)
 		if err != nil {
 			return intent.AuditCarriers{}, err
 		}
@@ -133,7 +133,7 @@ const (
 // is declined as its duplicate through the ledger's own duplicate closure
 // (wontfix with a duplicates link), after the lock is released since that verb
 // takes it.
-func fileAuditOwed(o intent.AuditOwed) (intent.AuditFiling, error) {
+func fileAuditOwed(ctx context.Context, o intent.AuditOwed) (intent.AuditFiling, error) {
 	rr, ir, err := resolveRoots(o.RepoRoot, "")
 	if err != nil {
 		return intent.AuditFiling{}, err
@@ -148,7 +148,7 @@ func fileAuditOwed(o intent.AuditOwed) (intent.AuditFiling, error) {
 		if err != nil {
 			return err
 		}
-		c, err := chooseCarrier(o, open)
+		c, err := chooseCarrier(ctx, o, open)
 		if err != nil {
 			return err
 		}

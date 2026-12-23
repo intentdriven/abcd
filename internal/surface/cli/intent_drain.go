@@ -78,7 +78,7 @@ func runOwedDrain(cmd *cobra.Command, asJSON bool, max int, auditRoute *routeFla
 		}
 		route = fell
 		if d != nil {
-			ing, err := intent.IngestVerdictBytes(repoRoot, d.payload)
+			ing, err := intent.IngestVerdictBytes(cmd.Context(), repoRoot, d.payload)
 			if err != nil {
 				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit --owed: the answer from "+termsafe.Sanitize(d.receipt.ConnectionUsed)+
 					": "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))

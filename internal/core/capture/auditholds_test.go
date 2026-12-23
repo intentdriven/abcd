@@ -2,6 +2,8 @@ package capture
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -67,7 +69,7 @@ func TestAFailedReRunAfterTheReleaseFilesAMajorTheGateStopsFor(t *testing.T) {
 	old := ingestAs(t, r.Root(), rcp, "NOT_MET").OwedIssue
 	r.Commit("a failed audit")
 	r.Git("tag", "v0.1.0")
-	plan, err := intent.PlanVerdictIngest(r.Root(), auditVerdict(t, r.Root(), rcp, "NOT_MET"))
+	plan, err := intent.PlanVerdictIngest(context.Background(), r.Root(), auditVerdict(t, r.Root(), rcp, "NOT_MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,13 +121,32 @@ func TestAnUnreadableReleaseTagRefusesAFailedReRunBeforeAnythingMoves(t *testing
 	assertIngestMovedNothing(t, r.Root(), raw, "release tag")
 }
 
+// The read of what holds the next release ends with the ingest's context: the
+// refusal leaves the failure on the open issue that carries it.
+func TestAnEndedContextLeavesTheFailureOnItsIssue(t *testing.T) {
+	r, rcp := auditOwedGitRepo(t)
+	r.Git("tag", "v0.1.0")
+	first := ingestAs(t, r.Root(), rcp, "NOT_MET").OwedIssue
+	raw := bytes.Replace(auditVerdict(t, r.Root(), rcp, "NOT_MET"),
+		[]byte("judged against the delivered code"), []byte("read again"), 1)
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := intent.IngestVerdictBytes(ended, r.Root(), raw); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v; want the ended context", err)
+	}
+	if got := onlyMajorCarrier(t, r.Root()).ID; got != first {
+		t.Fatalf("the failure must stay on %s, the open major is %s", first, got)
+	}
+	assertFlagCarriedBy(t, r.Root(), first)
+}
+
 // afterTheFirstAsk runs then once, between the first ask of the ledger for an
 // owed check and the write that follows it.
 func afterTheFirstAsk(t *testing.T, then func()) {
 	t.Helper()
 	ran := false
-	intent.SetAuditLedger(func(o intent.AuditOwed) (intent.AuditFiling, error) {
-		f, err := fileAuditOwed(o)
+	intent.SetAuditLedger(func(ctx context.Context, o intent.AuditOwed) (intent.AuditFiling, error) {
+		f, err := fileAuditOwed(ctx, o)
 		if !ran {
 			ran = true
 			then()
@@ -147,7 +168,7 @@ func TestAFiledCarrierAnotherVerdictNamesSurvivesTheUndo(t *testing.T) {
 	dir := filepath.Dir(filepath.Join(root, aoShipped))
 	var named string
 	afterTheFirstAsk(t, func() {
-		res, err := intent.IngestVerdictBytes(root, second)
+		res, err := intent.IngestVerdictBytes(context.Background(), root, second)
 		if err != nil {
 			t.Fatalf("the second ingest: %v", err)
 		}
@@ -157,7 +178,7 @@ func TestAFiledCarrierAnotherVerdictNamesSurvivesTheUndo(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	})
-	_, err := intent.IngestVerdictBytes(root, first)
+	_, err := intent.IngestVerdictBytes(context.Background(), root, first)
 	if err == nil || !strings.Contains(err.Error(), "except an issue another run's flag names") {
 		t.Fatalf("the refusal must say what stays, got %v", err)
 	}
@@ -175,7 +196,7 @@ func TestAFailureWhoseCarrierAPassResolvedIsFiledAgain(t *testing.T) {
 	passed := auditVerdict(t, root, rcp, "MET")
 	var resolved []Issue
 	afterTheFirstAsk(t, func() {
-		if _, err := intent.IngestVerdictBytes(root, passed); err != nil {
+		if _, err := intent.IngestVerdictBytes(context.Background(), root, passed); err != nil {
 			t.Fatalf("the passing ingest: %v", err)
 		}
 		l, err := List(ListRequest{RepoRoot: root, State: StateResolved})
@@ -184,7 +205,7 @@ func TestAFailureWhoseCarrierAPassResolvedIsFiledAgain(t *testing.T) {
 		}
 		resolved = l.Issues
 	})
-	res, err := intent.IngestVerdictBytes(root, failed)
+	res, err := intent.IngestVerdictBytes(context.Background(), root, failed)
 	if err != nil {
 		t.Fatalf("the failing ingest: %v", err)
 	}
@@ -261,13 +282,13 @@ func TestAPassOverAFailureRecordedMeanwhileLeavesNoCarrierOpen(t *testing.T) {
 	failed := auditVerdict(t, root, rcp, "NOT_MET")
 	var second string
 	afterTheFirstClear(t, func() {
-		res, err := intent.IngestVerdictBytes(root, failed)
+		res, err := intent.IngestVerdictBytes(context.Background(), root, failed)
 		if err != nil {
 			t.Fatalf("the failing ingest: %v", err)
 		}
 		second = res.OwedIssue
 	})
-	res, err := intent.IngestVerdictBytes(root, passed)
+	res, err := intent.IngestVerdictBytes(context.Background(), root, passed)
 	if err != nil {
 		t.Fatalf("the passing ingest: %v", err)
 	}
@@ -296,7 +317,7 @@ func TestAFailedPassDoesNotReopenWhatAnotherPassRecorded(t *testing.T) {
 	second := bytes.Replace(first, []byte("judged against the delivered code"), []byte("the second reading"), 1)
 	dir := filepath.Dir(filepath.Join(root, aoShipped))
 	afterTheFirstClear(t, func() {
-		if _, err := intent.IngestVerdictBytes(root, second); err != nil {
+		if _, err := intent.IngestVerdictBytes(context.Background(), root, second); err != nil {
 			t.Fatalf("the second pass: %v", err)
 		}
 		if err := os.Chmod(dir, 0o500); err != nil {
@@ -304,7 +325,7 @@ func TestAFailedPassDoesNotReopenWhatAnotherPassRecorded(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	})
-	_, err := intent.IngestVerdictBytes(root, first)
+	_, err := intent.IngestVerdictBytes(context.Background(), root, first)
 	if err == nil || !strings.Contains(err.Error(), "another run cleared") {
 		t.Fatalf("the refusal must say what stays, got %v", err)
 	}
@@ -335,7 +356,7 @@ func TestTheFiledCarrierStaysWhereTheDeclinedOneCannotBeReopened(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	})
-	_, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "NOT_MET"))
+	_, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "NOT_MET"))
 	if err == nil || !strings.Contains(err.Error(), "could not all be put back") {
 		t.Fatalf("the refusal must say the ledger was not put back, got %v", err)
 	}
