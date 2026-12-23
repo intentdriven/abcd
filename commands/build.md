@@ -1137,9 +1137,10 @@ A lane's stages run in order:
    refused, and nothing is committed), and it runs `capture resolve` for each
    capture the receipts named in `resolves`, with that commit (one a fix
    round's rebase or amend left off the branch is first repointed at the
-   lane's commit with the same change, by stable patch id, and with none the
-   landing is refused naming the stale commit and the state field to set,
-   before anything is written; `/abcd:implement` says more),
+   lane's commit with the same change, by patch id with white space kept,
+   and with none the landing is refused naming the stale commit and the
+   state field to set, before anything is written; `/abcd:implement` says
+   more),
    committing them
    on the lane's branch with `Delivers:` and `Resolves:` trailers, the
    `Admitted-by:` the run was admitted under (and a `Refs:` for an admitted

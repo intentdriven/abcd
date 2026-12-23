@@ -1130,14 +1130,18 @@ over each of the run's lanes' own diff.
    refused, and nothing is committed), and for each capture the
    lane's receipts declared fixed it runs `capture resolve` with that commit.
    A commit a fix round's rebase or amend left off the lane's branch is first
-   repointed at the lane's commit with the same change, by stable patch id,
-   and repointed again when a later call finds the records commit a killed
-   call made. With none, or with a commit the repository no longer stores,
-   the landing is refused naming the stale commit before anything is
-   written; set `lanes[].resolves[].commit` for that issue in
-   `.abcd/.work.local/run/<run-id>/state.json` to the commit that fixed it. A
-   read of the lane's commits that fails is refused as that, with what git
-   said. It
+   repointed at the lane's commit with the same change, by patch id with
+   white space kept, and repointed again when a later call finds the
+   records commit a killed call made, whose resolved records must then name
+   the commits the lane's resolutions do. With none, with a commit the
+   repository no longer stores, or with one the lane's diff base already
+   reaches (no commit of the lane's own), the landing is refused naming the
+   commit before anything is written; set `lanes[].resolves[].commit` for
+   that issue in `.abcd/.work.local/run/<run-id>/state.json` to the name,
+   full or abbreviated, of the lane's commit that fixed it. A read of the
+   lane's commits that fails is refused as that, with what git said, and a
+   diff base in the state that is not a full commit name is refused before
+   git reads it. It
    commits them on the lane's branch with `Delivers:` (when the close ships the
    intent) and `Resolves:` trailers, an `Admitted-by:` naming the rule the run
    was admitted under (`build <spc-N>`, `build <iss-N>`, or `drain <adr-N>` for
@@ -1208,10 +1212,13 @@ over each of the run's lanes' own diff.
    the issue's title with no record id left in it, or for a bundle the
    count of issues it resolves and their area. A parenthesis or square
    bracket holding only ids and the words that point at them goes whole,
-   any other id becomes its family's noun (`from iss-N:` reads
-   `from an issue:`), and a title of ids alone reads `the lane's change`.
-   An issue's title over 120 characters is cut between words, so it never
-   ends in part of an id.
+   innermost first; any other id becomes its family's noun (`from iss-N:`
+   reads `from an issue:`), taking with it the slug or path it is part of,
+   a second record of a family reads `another issue`, a third
+   `a third issue`, and one named again `that issue`; and a title of ids
+   alone reads `the lane's change`. An issue's title over 120 characters is
+   cut at a space within 20 characters of the cap, else at the cap, and
+   before any id the cut would split, so it never ends in part of an id.
    Its trailers carry the records commit's `Admitted-by:` line, a `Refs:` for
    each issue the title or body names that no other line declares, and it ends
    with `Assisted-by: abcd:<version>` (abcd wrote its text) and

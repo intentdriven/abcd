@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/land.go"
 remedy: "When a fix round's receipt names new commits, re-derive each resolves entry's commit from the lane's current branch (the fix receipt's commits, or the patch-id equivalent of the original commit after a rebase) before the landing writes resolved_by.commit, and refuse the landing naming the stale sha when it is not an ancestor of the lane head."
-resolution: "The landing repoints a resolution whose commit the judged head no longer reaches at the lane's commit with the same stable patch id, before anything is written, and refuses naming the stale commit when none carries the same change."
+resolution: "The landing repoints a resolution whose commit the judged head no longer reaches at the lane's commit with the same patch id, white space kept, before anything is written, and refuses naming the stale commit when none carries the same change."
 impact: fix
 resolved_by:
   commit: "f67d6fe9f59f5b9224f335a11ab1ea8f5173fe3a"
