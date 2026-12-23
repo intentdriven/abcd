@@ -17,7 +17,8 @@ package loop
 // does not prove out refuses the restart with nothing changed, because a reset
 // after a save that cannot be replayed would lose the work, and so does a
 // change to a tracked file that the staging leaves out, as it does one outside
-// a sparse checkout's set. Before anything the gone agent left is taken
+// a sparse checkout's set, and, in a sparse one, a change that only the lane's
+// own index holds, on no disk. Before anything the gone agent left is taken
 // away a second look is made: at the worktree, where it is to be reset, for a
 // commit or a change since the first, and at the partial receipt's path, for one
 // that changed, went or appeared. Either refuses with everything left as it is;
@@ -195,7 +196,9 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // names is neither saved aside nor, by the clean that follows, deleted
 // (iss-2610111729375108). The patch itself is read from the index alone,
 // isolated. A change to a tracked file that the staging left out is in no
-// patch, so it refuses the snapshot (*unheldChanges). It also returns what
+// patch, so it refuses the snapshot (*unheldChanges); so does, in a sparse
+// checkout, a change that only the worktree's own index holds
+// (*indexOnlyChanges), which is read and never written. It also returns what
 // stood at each path the patch names, taken after the staging and before that
 // comparison, so that no change between the two reads goes unseen: one made
 // after the record differs from it at the second look (untouched), and one made
@@ -240,6 +243,15 @@ func snapshot(worktree, head, tmp string) ([]byte, []string, map[string]fileReco
 	if len(unheld) > 0 {
 		return fail(&unheldChanges{paths: unheld, sparse: sparse})
 	}
+	if sparse {
+		only, err := indexOnly(worktree, head, files)
+		if err != nil {
+			return fail(err)
+		}
+		if len(only) > 0 {
+			return fail(&indexOnlyChanges{paths: only})
+		}
+	}
 	patch, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
 	if err != nil {
@@ -268,6 +280,34 @@ func nulFields(out string) []string {
 func sparseCheckout(worktree string) (bool, error) {
 	out, err := pickGit(worktree, "config", "--type=bool", "--default=false", "--get", "core.sparseCheckout")
 	return strings.TrimSpace(out) == "true", err
+}
+
+// indexOnly is each path the worktree's own index holds a change to, against
+// head, that the snapshot's files do not name and at which nothing stands on
+// the disk: the reset would drop the change and no patch holds it. Only a
+// sparse checkout is asked, where a file can be staged and off the disk; in an
+// ordinary one a file added and deleted again reads the same, and is nothing to
+// keep.
+func indexOnly(worktree, head string, files []string) ([]string, error) {
+	out, err := pickGitAsStored(worktree, "--no-optional-locks", "diff", "--cached", "--name-only", "-z", "--no-renames",
+		"--no-ext-diff", "--no-textconv", head, "--")
+	if err != nil {
+		return nil, err
+	}
+	var only []string
+	for _, f := range nulFields(out) {
+		if _, held := slices.BinarySearch(files, f); held {
+			continue
+		}
+		fi, err := standsAt(worktree, f)
+		if err != nil {
+			return nil, err
+		}
+		if fi == nil {
+			only = append(only, f)
+		}
+	}
+	return only, nil
 }
 
 // goneOrBack is each path of the patch that no longer stands as the staging
@@ -405,6 +445,14 @@ func (e *unheldChanges) Error() string {
 		return fmt.Sprintf("%d tracked file(s) (%s) changed while they were read", len(e.paths), quotedPaths(e.paths))
 	}
 	return fmt.Sprintf("the save aside does not hold the change to %d tracked file(s) (%s)", len(e.paths), quotedPaths(e.paths))
+}
+
+// indexOnlyChanges is a snapshot refused because only the worktree's own index
+// holds a change (indexOnly).
+type indexOnlyChanges struct{ paths []string }
+
+func (e *indexOnlyChanges) Error() string {
+	return fmt.Sprintf("the lane's own index holds a change to %d file(s) (%s) that no file on the disk holds", len(e.paths), quotedPaths(e.paths))
 }
 
 // quotedPaths names the first few paths, each bounded, with the home folder
@@ -708,6 +756,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	defer os.RemoveAll(tmp)
 	p.patch, p.files, p.records, err = snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
+	var only *indexOnlyChanges
 	again := ", then run `abcd implement step --restart " + laneID + "` again" + unchangedRemedy
 	switch {
 	case errors.As(err, &unheld) && unheld.sparse:
@@ -717,6 +766,9 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	case errors.As(err, &unheld):
 		return refuse(stageRestart, "", laneID, unheld.Error()+", so nothing is saved or reset",
 			"see what still writes in the lane's worktree"+again)
+	case errors.As(err, &only):
+		return refuse(stageRestart, "", laneID, only.Error()+", and a reset would drop it, so nothing is saved or reset",
+			"widen the sparse checkout of the lane's worktree so that those files are on the disk, or save them by hand and unstage them"+again)
 	}
 	if err != nil {
 		return refuse(stageRestart, "", laneID, "git could not capture the lane's uncommitted work: "+fsutil.RedactHome(err.Error()),
@@ -869,8 +921,9 @@ func lookAgain(p provedAside) error {
 	defer os.RemoveAll(tmp)
 	patch, files, records, err := snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
+	var only *indexOnlyChanges
 	switch {
-	case errors.As(err, &unheld):
+	case errors.As(err, &unheld), errors.As(err, &only):
 		return err
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)

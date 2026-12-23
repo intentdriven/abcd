@@ -3,7 +3,8 @@ package loop
 // aside_keep_test.go holds the tests of what a save aside must not lose: work
 // written or committed while it runs, the partial receipt's included
 // (iss-2612231540338673), a change to a tracked file the snapshot's staging
-// leaves out (iss-2612231540314723).
+// leaves out, and, in a sparse checkout, one only the lane's index holds
+// (iss-2612231540314723).
 
 import (
 	"errors"
@@ -1036,6 +1037,84 @@ func TestAPathGoneOrBackWhileItIsReadRefuses(t *testing.T) {
 			}
 			if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
 				t.Fatalf("with nothing writing, the same restart: %v", err)
+			}
+		})
+	}
+}
+
+// stageOutsideAndTakeItOff leaves a change to outside/b.txt staged in a sparse
+// lane's own index, with nothing of it on the disk.
+func stageOutsideAndTakeItOff(t *testing.T, repo *gittest.Repo, l Lane) {
+	t.Helper()
+	writeIn(t, l.Worktree, "outside/b.txt", "b\nstaged outside\n")
+	repo.Git("-C", l.Worktree, "add", "--sparse", "--", "outside/b.txt")
+	repo.Git("-C", l.Worktree, "sparse-checkout", "reapply")
+	if _, err := os.Lstat(filepath.Join(l.Worktree, "outside", "b.txt")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("outside/b.txt is off the disk again (%v)", err)
+	}
+}
+
+// TestASparseLanesStagedWorkOnNoDiskIsNotDropped: in a sparse lane a change
+// only the lane's index holds refuses the restart with nothing changed and the
+// file named, at the first read and at the second; widening the set, as the
+// remedy says, lets the restart save it.
+func TestASparseLanesStagedWorkOnNoDiskIsNotDropped(t *testing.T) {
+	removeOutside := func(_ *testing.T, repo *gittest.Repo, l Lane) {
+		repo.Git("-C", l.Worktree, "rm", "-q", "--sparse", "--", "outside/b.txt")
+	}
+	cases := []struct {
+		name   string
+		act    func(t *testing.T, repo *gittest.Repo, l Lane)
+		during bool
+		staged string
+		saved  string
+	}{
+		{"added, then taken off the disk", stageOutsideAndTakeItOff, false, "M\toutside/b.txt", "staged outside"},
+		{"removed", removeOutside, false, "D\toutside/b.txt", "deleted file mode"},
+		{"staged during the save", stageOutsideAndTakeItOff, true, "M\toutside/b.txt", "staged outside"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, dir := sparseLane(t)
+			head := headOf(repo, l)
+			writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+			if c.during {
+				atTheSecondLook(t, func() { c.act(t, repo, l) })
+			} else {
+				c.act(t, repo, l)
+			}
+
+			_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err == nil {
+				t.Fatal("the restart passed, dropping the change only the index holds")
+			}
+			r := mustRefusal(t, err)
+			if !strings.Contains(r.Reason, "own index holds") || !strings.Contains(r.Reason, `"outside/b.txt"`) || strings.Contains(r.Reason, "inside/a.txt") {
+				t.Fatalf("the refusal names the file only the index holds, and no other: %v", err)
+			}
+			if c.during {
+				leftNoAside(t, dir, err.Error())
+			} else {
+				noAside(t, dir)
+				if !strings.Contains(r.Remedy, "sparse checkout") || !strings.Contains(r.Remedy, "unstage") {
+					t.Fatalf("the remedy: %q", r.Remedy)
+				}
+			}
+			holds(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+			if got := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-status"); got != c.staged {
+				t.Fatalf("the index is left as it was: %q", got)
+			}
+			if got := headOf(repo, l); got != head {
+				t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
+			}
+
+			repo.Git("-C", l.Worktree, "sparse-checkout", "add", "outside")
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatalf("with the set widened: %v", err)
+			}
+			if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, c.saved) || !strings.Contains(patch, "edited inside") {
+				t.Fatalf("both changes are saved:\n%s", patch)
 			}
 		})
 	}
