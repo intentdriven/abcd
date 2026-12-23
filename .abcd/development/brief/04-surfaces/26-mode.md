@@ -131,7 +131,7 @@ typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
 `<pasted_content>`, `<bash-input>`, `<terminal>`, `<browser>`,
 `<browser_instruction>` and the `<ide_…>` ones), with a bracketed heading of the
 host's on its first line (one saying NOT USER INPUT, one of two words or more in
-capitals, one beginning `Artifact comment`, `Cross-session`,
+capitals and no small letter, one beginning `Artifact comment`, `Cross-session`,
 `Sent to Claude from` or `Verified human message relayed`, or one a host tag
 follows), or with one of the host's sentences, such as another
 session's message or a usage-limit resumption. So a prompt the person begins
