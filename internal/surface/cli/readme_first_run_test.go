@@ -65,7 +65,7 @@ func readmeArgs(command string) []string {
 // agent session runs it, in a repository's main checkout. The one that is
 // refused there is the one the README says goes through a worktree, and the
 // terminal form it gives beside it files in one step.
-func TestEveryReadmeFirstRunCommandRunsAsAnAgentRunsIt(t *testing.T) {
+func TestEveryCommittedReadmeFirstRunCommandRunsAsAnAgentRunsIt(t *testing.T) {
 	section, commands := readmeFirstRun(t)
 	repo := hermeticRepo(t)
 	asPerson(t)
