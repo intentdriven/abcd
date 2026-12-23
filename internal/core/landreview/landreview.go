@@ -120,11 +120,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil || head == "" {
 		return res, refuse(2, "the branch's head cannot be resolved")
 	}
-	base, err := gitutil.Run(root, "merge-base", head, ref)
+	base, err := gitutil.RunCappedAsStored(root, 4096, "merge-base", head, ref)
 	if err != nil || base == "" {
 		return res, refuse(2, "the branch shares no history with %s", gitutil.ShortRef(ref))
 	}
-	if n, err := gitutil.Run(root, "rev-list", "--count", base+".."+head); err != nil || n == "0" {
+	if n, err := gitutil.RunCappedAsStored(root, 4096, "rev-list", "--count", base+".."+head); err != nil || n == "0" {
 		return res, refuse(2, "the branch has no commits beyond %s; there is nothing to review", gitutil.ShortRef(ref))
 	}
 	res.Head, res.Base = head, base
@@ -149,7 +149,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	input, err := assemble(root, base, head, tok)
+	input, err := assemble(ctx, root, base, head, tok)
 	if err != nil {
 		return res, err
 	}
@@ -333,13 +333,14 @@ func instructions(head, tok string) string {
 
 // assemble builds the review input: commit messages, the full diff and the
 // current text of each touched file. Past MaxMaterialBytes it stops reading and
-// says so.
-func assemble(root, base, head, tok string) (string, error) {
+// says so. Every read is of history as stored, as the landing's own checks read
+// it, so a replace ref cannot send the reviewer other text than a push carries.
+func assemble(ctx context.Context, root, base, head, tok string) (string, error) {
 	// A read that ran past the cap is told by git's own overflow, never by the
 	// length of what was kept: a cut inside a run of blanks leaves text that
 	// looks small enough.
 	gitRead := func(root string, args ...string) (string, error) {
-		out, err := gitutil.RunCappedBytes(root, MaxMaterialBytes, args...)
+		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxMaterialBytes, args...)
 		if err != nil && strings.Contains(err.Error(), "exceeded the") {
 			return "", refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes)
 		}
@@ -393,7 +394,7 @@ func assemble(root, base, head, tok string) (string, error) {
 		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	var secret []string
-	fixtures := declaredFixtures(root, base)
+	fixtures := declaredFixtures(ctx, root, base)
 	for _, path := range strings.Split(touched, "\x00") {
 		if path != "" && secretName(path, fixtures) {
 			secret = append(secret, strconv.Quote(path))
@@ -421,7 +422,7 @@ func assemble(root, base, head, tok string) (string, error) {
 		if b.Len() > MaxMaterialBytes {
 			return "", over()
 		}
-		text, skip := fileText(root, head, path)
+		text, skip := fileText(ctx, root, head, path)
 		if skip != "" {
 			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
 			continue
@@ -486,8 +487,8 @@ func publicHalf(base string) bool {
 // branch's base commit holds it, names under land_review.fixture_paths: exact
 // paths, or a folder written with a trailing slash. A list the branch itself
 // adds or edits is not read, so a change cannot clear its own files.
-func declaredFixtures(root, base string) []string {
-	raw, err := gitutil.RunCappedBytes(root, 256*1024, "cat-file", "blob", base+":.abcd/config.json")
+func declaredFixtures(ctx context.Context, root, base string) []string {
+	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", 256*1024, "cat-file", "blob", base+":.abcd/config.json")
 	if err != nil {
 		return nil
 	}
@@ -557,10 +558,10 @@ func markName(path string) string {
 }
 
 // fileText is the text of path at head, or why it is not sent.
-func fileText(root, head, path string) (text, skip string) {
+func fileText(ctx context.Context, root, head, path string) (text, skip string) {
 	// The blob is read exactly as stored and whole: a read that ran past the
 	// cap is an error, never a cut-short text, and no whitespace is trimmed.
-	raw, err := gitutil.RunCappedBytes(root, MaxFileBytes, "cat-file", "blob", head+":"+path)
+	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxFileBytes, "cat-file", "blob", head+":"+path)
 	switch {
 	case err != nil && strings.Contains(err.Error(), "exceeded the"):
 		return "", fmt.Sprintf("over %d KB", MaxFileBytes/1024)

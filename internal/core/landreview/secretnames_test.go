@@ -1,6 +1,7 @@
 package landreview
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,20 +145,20 @@ func TestAssembleSendsADeclaredFixtureAndRefusesTheRest(t *testing.T) {
 	root, base, head := fixtureRepo(t, declared, map[string]string{
 		"tools/certs/dev.pem": "test key words\n",
 	}, false)
-	if _, err := assemble(root, base, head, "tok"); err != nil {
+	if _, err := assemble(context.Background(), root, base, head, "tok"); err != nil {
 		t.Errorf("a declared fixture refused: %v", err)
 	}
 	root, base, head = fixtureRepo(t, declared, map[string]string{"pkg/testdata/server.key": "words\n"}, false)
-	if _, err := assemble(root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "server.key") {
+	if _, err := assemble(context.Background(), root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "server.key") {
 		t.Errorf("a key under a fixture folder was not refused: %v", err)
 	}
 	root, base, head = fixtureRepo(t, declared, map[string]string{"tools/certs/prod.pem": "words\n"}, false)
-	if _, err := assemble(root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "prod.pem") {
+	if _, err := assemble(context.Background(), root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "prod.pem") {
 		t.Errorf("an undeclared key was not refused: %v", err)
 	}
 	// A list the change itself adds does not clear the change's own files.
 	root, base, head = fixtureRepo(t, declared, map[string]string{"tools/certs/dev.pem": "words\n"}, true)
-	if _, err := assemble(root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "dev.pem") {
+	if _, err := assemble(context.Background(), root, base, head, "tok"); err == nil || !strings.Contains(err.Error(), "dev.pem") {
 		t.Errorf("a list added by the change cleared its own file: %v", err)
 	}
 }

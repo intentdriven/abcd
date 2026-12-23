@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -40,5 +42,30 @@ func TestLandReviewSendsAWholeNoDiffFileAndNoDeletedBinary(t *testing.T) {
 	}
 	if !strings.Contains(sent, "Binary files") {
 		t.Fatalf("the deleted binary is not one line of git's own:\n%s", sent)
+	}
+}
+
+// The material is what the push carries: a replace ref standing other text in
+// for a touched blob changes nothing that is sent.
+func TestLandReviewSendsTheStoredTextNotAReplacement(t *testing.T) {
+	dir, _ := landWorld(t)
+	writeRel(t, dir, "gate.sh", "echo the stored check\n")
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "a check")
+	head := headOf(t, dir)
+	stored := strings.TrimSpace(gitCmd(t, dir, "rev-parse", "HEAD:gate.sh"))
+	standIn := filepath.Join(t.TempDir(), "standin")
+	if err := os.WriteFile(standIn, []byte("echo the stand-in text\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gitCmd(t, dir, "replace", stored, strings.TrimSpace(gitCmd(t, dir, "hash-object", "-w", standIn)))
+	f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) })
+	reviewHome(t, f, false)
+	if code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini"); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+	sent := sentText(t, f)
+	if strings.Contains(sent, "stand-in text") || strings.Count(sent, "echo the stored check") != 2 {
+		t.Fatalf("the diff and the file section do not both hold the stored text:\n%s", sent)
 	}
 }
