@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +16,7 @@ import (
 // one wrote or the secret scanner cannot run, add and set refuse with
 // checklist/unreadable, carry the reader's reason and change nothing. When
 // only checklist.json fails, the write builds on the last good copy and
-// replaces checklist.json, keeping it first as
+// replaces checklist.json, setting it aside first, unchanged, as
 // checklist.unreadable-<UTC stamp>.json and saying so. A new list starts only
 // where no checklist file exists.
 
@@ -210,9 +211,59 @@ func TestChecklistWriteBuildsOnLastGoodWhenOnlyTheFileIsBad(t *testing.T) {
 		t.Errorf("the kept copy's mode = %v, %v; want 0600", fi.Mode(), err)
 	}
 	rel := checklist.TierRelPath + "/" + filepath.Base(got[0])
-	for _, want := range []string{"The write builds on that copy.", "was kept as " + rel} {
+	for _, want := range []string{"The write builds on that copy.", "set aside, unchanged, as " + rel} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("the notice does not say %q:\n%s", want, errOut)
 		}
+	}
+	if strings.Contains(errOut, "still holds the secret") {
+		t.Errorf("the notice names a secret the file does not hold:\n%s", errOut)
+	}
+}
+
+// TestChecklistWriteSaysTheFileSetAsideStillHoldsItsSecret: a checklist.json
+// the reader passed over because it carries a secret is set aside with that
+// secret in it, and the notice says so, and that reading and removing it are
+// the person's to do, without repeating the secret.
+func TestChecklistWriteSaysTheFileSetAsideStillHoldsItsSecret(t *testing.T) {
+	root := checklistCheckout(t)
+	mustChecklist(t, "add", "Build the verbs")
+	p := checklistPath(root, checklist.FileRelPath)
+	raw, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok := secretToken()
+	if err := os.WriteFile(p, []byte(strings.Replace(string(raw), "Build the verbs", "Build the verbs "+tok, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runChecklist(t, "add", "A second item")
+	if code != 0 {
+		t.Fatalf("add: exit %d\n%s%s", code, out, errOut)
+	}
+	for _, want := range []string{"carries a secret", "set aside, unchanged, as", "still holds the secret", "the person's to do"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("the notice does not say %q:\n%s", want, errOut)
+		}
+	}
+	assertNoSecretEcho(t, "the notice", out+errOut, tok)
+}
+
+// TestChecklistRefusalSaysNothingWrittenOnlyWhenNothingWas: the "(nothing
+// written)" tail is added to a refusal raised before the write, never to one
+// raised after it changed a file or set one aside.
+func TestChecklistRefusalSaysNothingWrittenOnlyWhenNothingWas(t *testing.T) {
+	before := &checklist.NotKeptError{Clause: "has another name as well (a hard link), so a checked write did not make it"}
+	if msg := checklistRefusal("add", before).Error(); !strings.HasSuffix(msg, "(nothing written)") {
+		t.Errorf("a refusal before the write does not say nothing was written: %s", msg)
+	}
+	after := checklist.MarkWrittenForTest(fmt.Errorf("%w (the unreadable checklist.json was set aside as x)",
+		&checklist.NotKeptError{Clause: "is owned by another account, or its owner could not be read", Written: true}))
+	msg := checklistRefusal("add", after).Error()
+	if strings.Contains(msg, "nothing written") {
+		t.Errorf("a refusal after the write says nothing was written: %s", msg)
+	}
+	if !strings.Contains(msg, "were written") || !strings.Contains(msg, "set aside as x") {
+		t.Errorf("a refusal after the write does not say what was written: %s", msg)
 	}
 }

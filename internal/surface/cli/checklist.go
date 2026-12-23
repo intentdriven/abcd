@@ -323,11 +323,12 @@ func checklistRoot(verb string) (string, error) {
 //
 // A write starts from what the reader returns. When checklist.json fails its
 // checks the reader returns the last good copy, and the write builds on that,
-// keeping the checklist.json it replaces beside it as
+// setting the checklist.json it replaces aside, unchanged, as
 // checklist.unreadable-<UTC stamp>.json (checklist.UpdateKept); the notice
-// says both, on stderr in text form and as a field with --json. A new list
-// starts only where no checklist file exists: when a file exists and none can
-// be read, the write is refused with the reader's reason and changes nothing.
+// says both, and that the file still holds any secret the reader found, on
+// stderr in text form and as a field with --json. A new list starts only
+// where no checklist file exists: when a file exists and none can be read,
+// the write is refused with the reader's reason and changes nothing.
 func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(root string, c *checklist.Checklist) (int, error)) error {
 	root, err := checklistRoot(verb)
 	if err != nil {
@@ -339,9 +340,10 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		c      checklist.Checklist
 		i      int
 		notice string
+		secret bool
 	)
 	kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
-		c, notice = res.Checklist, ""
+		c, notice, secret = res.Checklist, "", res.FileSecret
 		switch {
 		case res.Source == checklist.FromLastGood:
 			notice = res.Reason + " The write builds on that copy."
@@ -366,7 +368,10 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 		return checklistRefusal(verb, err)
 	}
 	if kept != "" {
-		notice += " The checklist.json it replaced was kept as " + kept + "."
+		notice += " The checklist.json it replaced was set aside, unchanged, as " + kept + "."
+		if secret {
+			notice += " That file still holds the secret the reader found; reading it and removing it are the person's to do."
+		}
 	}
 	out := checklistItemOutput{ID: c.Items[i].ID, Item: c.Items[i], Notice: notice}
 	if !asJSON && notice != "" {
@@ -412,7 +417,9 @@ func checklistRefusal(verb string, err error) error {
 		errors.Is(err, gitutil.ErrNoCheckoutRoot), errors.Is(err, errChecklistNoItem),
 		errors.Is(err, checklist.ErrLockHeld), errors.Is(err, checklist.ErrTracked), errors.Is(err, checklist.ErrLaneHeld), errors.Is(err, checklist.ErrNotKept):
 		msg := strings.TrimPrefix(err.Error(), "checklist: ")
-		if !strings.Contains(msg, "nothing was written") {
+		// A refusal raised after the write changed a file or set one aside
+		// says so itself; the tail would contradict it.
+		if !checklist.Wrote(err) && !strings.Contains(msg, "nothing was written") {
 			msg += " (nothing written)"
 		}
 		return &exitError{Code: 2, Msg: prefix + ": " + msg}
