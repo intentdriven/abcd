@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612231859162549"
+slug: "a-session-that-got-the-away-block-when"
+severity: "minor"
+category: "bug"
+source: "impl-review"
+found_during: "the last reading of the joined release bundle"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/surface/cli/hook_away.go"
+remedy: "In the session-start hook, once it has written the away block, leave the mark that signs no block (awayUnread) in the session's state, so that the first prompt sends the block whole while the mode holds and the line that it has ended once it does not. Write it after the session's reset; rules.MarkAwaySent leaves a state with Count 0 alone, so it needs a form that writes one. Test: the start hook under a holding record, the person's back, then the first prompt, which carries the ended line, and the second, which does not; the same after a compaction. Then take the words 'whose prompt' out of the sentence in commands/mode.md, 26-mode.md and the prompt hook's help."
+---
+
+A session that got the away block when it started is not told when the person ends the mode before its first prompt. The session-start hook gives the block on every source, a compaction included, and leaves no mark in the session's state; the prompt hook says once that the mode has ended only where its own mark stands. So a person who comes back, opens a session, runs abcd mode back in a terminal and then types has a session that still reads the block with its rule never to ask them, and hears nothing of the end. The block is a text the agent keeps to: the checks at a question and at a turn's end read the record itself and stop on their own. Read in the code, not run.
