@@ -238,9 +238,12 @@ other prompts. Once a stop lists the session's wakes without one, the first
 prompt submitted that is not empty, not one of the host's own and not a known
 wake ends it; that prompt opens no window, since it may be the queued wake, so
 the person's next one does. A wake gone while the person was present costs their
-first prompt under a later away record the same way. A stop whose payload carries
-no wakes leaves it as it was. A prompt typed under one away record opens nothing
-under the next. Every other session stays away,
+first prompt under a later away record the same way. Two cases are not covered, a
+second such wake queued behind the first and a wake still queued when the person
+types a prompt, which ends the mark, so that the queued wake then reads as the
+person's. A stop whose payload carries no wakes leaves it as it was. A prompt
+typed under one away record opens nothing under the next. Every other session
+stays away,
 and once the 15 minutes pass the checks hold again in that session at its next
 turn's end: answer the person, then carry on with the owed work. Anything
 running as this account can write the session's state or run the prompt hook
