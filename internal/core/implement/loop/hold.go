@@ -345,6 +345,14 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 			did = append(did, bundleNote(bundle, n, lane.Branch))
 		}
 		if lane.Worktree != "" {
+			// Looked at again: the check before this move passed over a
+			// worktree that was not there, and one may stand there now.
+			if !o.AcceptConfig {
+				if err := configTripwireIn(repoRoot, root, st.RunID, lane.ID); err != nil {
+					unsaveBundle(c, root, lane, bundle, tip)
+					return false, err
+				}
+			}
 			if err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again"); err != nil {
 				unsaveBundle(c, root, lane, bundle, tip)
 				return false, err

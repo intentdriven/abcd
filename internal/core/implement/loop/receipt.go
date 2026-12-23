@@ -637,14 +637,16 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	}
 	again := "run `abcd implement receipt " + receiptRel + "` again"
 	// A status can run a content filter the repository configures, so the
-	// configuration is checked first, as before every git step of the loop.
-	// Both are asked only of a worktree that is there: the check counts a
-	// missing one as a change, which would refuse the retry after a cut-off.
+	// configuration is checked first, as before every git step of the loop. A
+	// worktree that is gone is no change for this lane (laneWorktrees), so the
+	// retry after a cut-off passes, and has no status to read.
 	gone := laneWorktreeGone(c.RepoRoot, c.State.RunID, lane)
-	if len(worktrees) > 0 && !gone {
-		if err := configTripwireIn(c.RepoRoot, root, c.State.RunID); err != nil {
+	if len(worktrees) > 0 {
+		if err := configTripwireIn(c.RepoRoot, root, c.State.RunID, lane.ID); err != nil {
 			return "", err
 		}
+	}
+	if len(worktrees) > 0 && !gone {
 		left, err := statusPaths(lane.Worktree)
 		if err != nil {
 			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),

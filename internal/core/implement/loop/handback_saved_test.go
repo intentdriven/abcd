@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -994,6 +995,86 @@ func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
 			refused("the run's own check", configTripwire(repo.Root(), runID))
 			_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
 			refused("the discard", err)
+		})
+	}
+}
+
+// TestAHandBackOfAGoneWorktreeStillChecksTheConfiguration: a changed shared
+// setting refuses it, and the gone worktree alone does not.
+func TestAHandBackOfAGoneWorktreeStillChecksTheConfiguration(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	tip := laneCommit(t, repo, l, "one.txt")
+	if err := configTripwire(repo.Root(), runID); err != nil {
+		t.Fatalf("premise: the run has its fingerprint: %v", err)
+	}
+	if err := os.Rename(l.Worktree, filepath.Join(t.TempDir(), "aside")); err != nil {
+		t.Fatal(err)
+	}
+	path := handingLaneBack(t, runID, l, dir)
+	repo.Git("config", "filter.added.clean", "cat")
+	state := stateBytes(t, repo.Root(), runID)
+	_, err := Receipt(repo.Root(), runID, path, DefaultStages(), Options{})
+	if err == nil {
+		t.Fatal("the hand-back is refused")
+	}
+	if r := mustRefusal(t, err); r.Stage != StageConfig || !strings.Contains(r.Reason, "git configuration changed") {
+		t.Fatalf("refused at the configuration check: %+v", r)
+	}
+	if got := repo.Git("rev-parse", "refs/heads/"+l.Branch); got != tip || !bytes.Equal(state, stateBytes(t, repo.Root(), runID)) || len(bundlesIn(t, repo, runID)) != 0 {
+		t.Fatalf("nothing is removed or saved: %s %v", got, bundlesIn(t, repo, runID))
+	}
+	repo.Git("config", "--unset", "filter.added.clean")
+	wantHandBackTaken(t, repo, runID, l, path, tip)
+}
+
+// TestTheWayPastAHandedBackRunLooksAgainBeforeADiscardRemoves: a discard
+// whose check found no worktree compares what stands there by the removal.
+func TestTheWayPastAHandedBackRunLooksAgainBeforeADiscardRemoves(t *testing.T) {
+	for name, meanwhile := range map[string]func(t *testing.T, repo *gittest.Repo, l Lane, aside string){
+		"the worktree put back beside a changed setting": func(t *testing.T, repo *gittest.Repo, l Lane, aside string) {
+			if err := os.Rename(aside, l.Worktree); err != nil {
+				t.Fatal(err)
+			}
+			repo.Git("config", "filter.added.clean", "cat")
+		},
+		"a repository of its own at the path": func(t *testing.T, repo *gittest.Repo, l Lane, _ string) {
+			own := filepath.Join(t.TempDir(), "own")
+			repo.Git("init", "-q", own)
+			repo.Git("-C", own, "config", "filter.added.clean", "cat")
+			if err := os.Mkdir(l.Worktree, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(l.Worktree, ".git"), []byte("gitdir: "+filepath.Join(own, ".git")+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, _ := issueAwaiting(t)
+			laneCommit(t, repo, l, "one.txt")
+			if err := configTripwire(repo.Root(), runID); err != nil {
+				t.Fatalf("premise: the run has its fingerprint: %v", err)
+			}
+			aside := filepath.Join(t.TempDir(), "aside")
+			if err := os.Rename(l.Worktree, aside); err != nil {
+				t.Fatal(err)
+			}
+			standInSave(t, func(save func(*os.Root, string, string, Lane) (string, int, string, error), root *os.Root, repoRoot, id string, lane Lane) (string, int, string, error) {
+				meanwhile(t, repo, l, aside)
+				return save(root, repoRoot, id, lane)
+			})
+			state := stateBytes(t, repo.Root(), runID)
+			_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+			if err == nil {
+				t.Fatal("the discard is refused")
+			}
+			if r := mustRefusal(t, err); r.Stage != StageConfig || !strings.Contains(r.Reason, "git configuration changed") {
+				t.Fatalf("refused at the configuration check: %+v", r)
+			}
+			wantNothingRemoved(t, repo, runID, l, state)
+			if b := bundlesIn(t, repo, runID); len(b) != 0 {
+				t.Fatalf("no bundle is left: %v", b)
+			}
 		})
 	}
 }
