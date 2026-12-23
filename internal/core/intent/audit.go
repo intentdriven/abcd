@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -942,12 +943,12 @@ func auditProvenanceBlock(p auditPolicy) string {
 //   - a rendered block citing a record id the repository's record gate
 //     refuses -> reject, nothing written (checkReviewCitations);
 //   - otherwise -> INGESTED (OWED stub replaced by the rendered verdict).
-func ingestVerdict(repoRoot, verdictPath string) (IngestVerdictResult, error) {
+func ingestVerdict(ctx context.Context, repoRoot, verdictPath string) (IngestVerdictResult, error) {
 	raw, err := readVerdictFile(verdictPath)
 	if err != nil {
 		return IngestVerdictResult{}, err
 	}
-	return IngestVerdictBytes(repoRoot, raw)
+	return IngestVerdictBytes(ctx, repoRoot, raw)
 }
 
 // ReadVerdict reads a verdict file the way IngestVerdict does (guarded, capped),
@@ -961,7 +962,7 @@ func ReadVerdict(verdictPath string) ([]byte, error) {
 // same bytes to the ingest and to whatever else it reports from the payload
 // (the receipt's model_reported), so the two can never describe different
 // reads of a file that changed between them.
-func IngestVerdictBytes(repoRoot string, raw []byte) (IngestVerdictResult, error) {
+func IngestVerdictBytes(ctx context.Context, repoRoot string, raw []byte) (IngestVerdictResult, error) {
 	rcp, err := verdictReceipt(raw)
 	if err != nil {
 		return IngestVerdictResult{}, err
@@ -999,7 +1000,7 @@ func IngestVerdictBytes(repoRoot string, raw []byte) (IngestVerdictResult, error
 	}); err != nil {
 		return IngestVerdictResult{}, err
 	}
-	lg, err := askAuditLedger(pv)
+	lg, err := askAuditLedger(ctx, pv)
 	if err != nil {
 		return IngestVerdictResult{}, err
 	}
@@ -1014,7 +1015,7 @@ func IngestVerdictBytes(repoRoot string, raw []byte) (IngestVerdictResult, error
 			hold = func(fn func() error) error { return WithLedgerThenMintLock(repoRoot, repoLedgerLock(repoRoot), fn) }
 		}
 		err = hold(func() error {
-			if err := ledgerStands(pv, lg); err != nil {
+			if err := ledgerStands(ctx, pv, lg); err != nil {
 				return err
 			}
 			var err error
@@ -1037,7 +1038,7 @@ func IngestVerdictBytes(repoRoot string, raw []byte) (IngestVerdictResult, error
 		}); err != nil {
 			return IngestVerdictResult{}, err
 		}
-		if lg, err = askAuditLedger(pv); err != nil {
+		if lg, err = askAuditLedger(ctx, pv); err != nil {
 			return IngestVerdictResult{}, err
 		}
 	}
@@ -1061,11 +1062,11 @@ func (pv owedPreview) confirmable() bool {
 // holds: the issue an owed check's flag will name is not the one it would link
 // now, or a passing verdict's check has an open carrier again. It reads through
 // the practice run's lookups, which take no lock.
-func ledgerStands(pv owedPreview, lg auditLedgerOutcome) error {
+func ledgerStands(ctx context.Context, pv owedPreview, lg auditLedgerOutcome) error {
 	switch {
 	case !pv.confirmable():
 	case pv.owed != nil:
-		c, err := auditOwedCarriers(*pv.owed)
+		c, err := auditOwedCarriers(ctx, *pv.owed)
 		if err == nil && lg.issue != "" && c.Link != lg.issue {
 			err = errCarrierMoved
 		}
@@ -1153,7 +1154,7 @@ type VerdictIngestPlan struct {
 // ingest asks the filer, or dryrun.MintedID where the ledger would mint one.
 // A payload the ingest would refuse is refused here in the same words; one it
 // would quarantine plans the quarantine.
-func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
+func PlanVerdictIngest(ctx context.Context, repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 	rcp, err := verdictReceipt(raw)
 	if err != nil {
 		return VerdictIngestPlan{}, err
@@ -1179,7 +1180,7 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 			return VerdictIngestPlan{}, err
 		}
 		var lg auditLedgerOutcome
-		if lg, extras, moves, err = planAuditLedger(repoRoot, pv); err != nil {
+		if lg, extras, moves, err = planAuditLedger(ctx, repoRoot, pv); err != nil {
 			return VerdictIngestPlan{}, err
 		}
 		if err := withIntentMintLock(repoRoot, func() error {
@@ -1244,11 +1245,11 @@ func PlanVerdictIngest(repoRoot string, raw []byte) (VerdictIngestPlan, error) {
 // check is linked to the open issue the lookup says the filer would link; where
 // it names none, or no lookup is linked, the ledger would mint the id at the
 // write.
-func planAuditLedger(repoRoot string, pv owedPreview) (auditLedgerOutcome, []string, []dryrun.Write, error) {
+func planAuditLedger(ctx context.Context, repoRoot string, pv owedPreview) (auditLedgerOutcome, []string, []dryrun.Write, error) {
 	switch {
 	case pv.owed != nil && auditOwedFiler != nil:
 		if auditOwedCarriers != nil {
-			c, err := auditOwedCarriers(*pv.owed)
+			c, err := auditOwedCarriers(ctx, *pv.owed)
 			if err != nil {
 				return auditLedgerOutcome{}, nil, nil, fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not be read for the issue carrying it: %w", pv.owed.IntentID, err)
 			}
@@ -1318,10 +1319,10 @@ func (pv owedPreview) cleared() AuditCleared {
 // askAuditLedger files the owed check or resolves the cleared one, with the
 // intent store's lock released. With no ledger linked it asks nothing. A
 // ledger that fails part of the way is put back before the refusal.
-func askAuditLedger(pv owedPreview) (auditLedgerOutcome, error) {
+func askAuditLedger(ctx context.Context, pv owedPreview) (auditLedgerOutcome, error) {
 	switch {
 	case pv.owed != nil && auditOwedFiler != nil:
-		f, err := auditOwedFiler(*pv.owed)
+		f, err := auditOwedFiler(ctx, *pv.owed)
 		if err != nil {
 			return auditLedgerOutcome{}, refuseAfterLedger(f.Undo,
 				fmt.Errorf("intent: the audit of %s leaves a check owed and the ledger could not file it: %w", pv.owed.IntentID, err),

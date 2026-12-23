@@ -778,7 +778,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the close parked no fidelity receipt for the audit to answer: "+fsutil.RedactHome(res.AuditEmitError),
 				"settle what the emit names, then run `abcd implement step` again")
 		}
-		ing, err := intent.IngestVerdictBytes(wt, verdict)
+		ing, err := intent.IngestVerdictBytes(context.Background(), wt, verdict)
 		if err != nil {
 			return Outcome{}, refuse(string(StageLand), "", lane.ID, "the audit's verdict did not ingest at the close: "+fsutil.RedactHome(err.Error()),
 				"the verdict is the one the closing lane's audit returned; restore it, then run `abcd implement step` again")

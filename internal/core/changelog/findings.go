@@ -1,6 +1,7 @@
 package changelog
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"sort"
@@ -461,12 +462,13 @@ type CutHold struct {
 // NewCutHold reads the anchor of the next cut at root, the newest release tag,
 // and the ledger it holds. With no release tag every record is new. A tag or a
 // ledger that cannot be read is an error, never an answer.
-func NewCutHold(root string) (CutHold, error) {
-	base, tagged, err := LatestReleaseTag(root)
+// Its git reads end when ctx ends.
+func NewCutHold(ctx context.Context, root string) (CutHold, error) {
+	base, tagged, err := LatestReleaseTagContext(ctx, root)
 	if err != nil || !tagged {
 		return CutHold{}, err
 	}
-	atBase, err := ledgerIDsAt(root, base.Tag())
+	atBase, err := ledgerIDsAtContext(ctx, root, base.Tag())
 	if err != nil {
 		return CutHold{}, err
 	}
@@ -618,8 +620,13 @@ func gradeLabel(severity string) string {
 // ref — all three status directories, because the question is whether the
 // finding EXISTED, not where it sat.
 func ledgerIDsAt(root string, ref string) (map[string]struct{}, error) {
+	return ledgerIDsAtContext(context.Background(), root, ref)
+}
+
+// ledgerIDsAtContext is ledgerIDsAt bound to ctx.
+func ledgerIDsAtContext(ctx context.Context, root string, ref string) (map[string]struct{}, error) {
 	ids := map[string]struct{}{}
-	paths, err := recordPathsIn(root, ref, statusPathspecs()...)
+	paths, err := recordPathsInContext(ctx, root, ref, statusPathspecs()...)
 	if err != nil {
 		return nil, err
 	}
@@ -663,16 +670,22 @@ func statusPathspecs() []string {
 //
 // -z makes git emit raw NUL-separated paths, so a path containing a quote, a
 // backslash or a newline cannot be mangled by git's default path quoting.
-// The tree is read as stored (RunCappedAsStored), so no refs/replace entry or
-// commit-graph stands another tree in for the one ref holds.
+// The tree is read as stored (RunCappedBytesAsStoredContext), so no
+// refs/replace entry or commit-graph stands another tree in for the one ref
+// holds.
 func recordPathsIn(root string, ref string, pathspecs ...string) (map[string]struct{}, error) {
+	return recordPathsInContext(context.Background(), root, ref, pathspecs...)
+}
+
+// recordPathsInContext is recordPathsIn bound to ctx.
+func recordPathsInContext(ctx context.Context, root string, ref string, pathspecs ...string) (map[string]struct{}, error) {
 	args := append([]string{"ls-tree", "-r", "-z", "--name-only", ref, "--"}, pathspecs...)
-	out, err := gitutil.RunCappedAsStored(root, maxLedgerListing, args...)
+	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxLedgerListing, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing records at %s: %w", ref, err)
 	}
 	paths := map[string]struct{}{}
-	for _, p := range strings.Split(out, "\x00") {
+	for _, p := range strings.Split(string(out), "\x00") {
 		if p == "" {
 			continue
 		}

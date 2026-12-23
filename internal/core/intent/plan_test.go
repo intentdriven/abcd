@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -99,7 +100,7 @@ func TestPlanVerdictIngestWritesNothing(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := prepassTree(t, root)
-			plan, err := PlanVerdictIngest(root, raw)
+			plan, err := PlanVerdictIngest(context.Background(), root, raw)
 			if err != nil {
 				t.Fatalf("PlanVerdictIngest: %v", err)
 			}
@@ -107,7 +108,7 @@ func TestPlanVerdictIngestWritesNothing(t *testing.T) {
 			if plan.Result.Status != tc.status || len(plan.Plan.Writes) != tc.writes {
 				t.Fatalf("plan = %s with writes %+v; want %s with %d", plan.Result.Status, plan.Plan.Writes, tc.status, tc.writes)
 			}
-			res, err := IngestVerdictBytes(root, raw)
+			res, err := IngestVerdictBytes(context.Background(), root, raw)
 			if err != nil || res.Status != tc.status {
 				t.Fatalf("the ingest = %+v (%v)", res, err)
 			}
@@ -128,9 +129,9 @@ func TestPlanVerdictIngestRefusesAsTheIngestDoes(t *testing.T) {
 	shipOne(t, root)
 	raw := []byte(validVerdict("rcp-000000000000"))
 	before := prepassTree(t, root)
-	_, perr := PlanVerdictIngest(root, raw)
+	_, perr := PlanVerdictIngest(context.Background(), root, raw)
 	planTreeUnchanged(t, root, before)
-	_, ierr := IngestVerdictBytes(root, raw)
+	_, ierr := IngestVerdictBytes(context.Background(), root, raw)
 	if perr == nil || ierr == nil || perr.Error() != ierr.Error() {
 		t.Fatalf("plan refuses as %v, the ingest as %v", perr, ierr)
 	}
@@ -144,7 +145,7 @@ func TestPlanVerdictIngestRefusesAsTheIngestDoes(t *testing.T) {
 func TestPlanVerdictIngestLinksTheOpenCarrierOfAReIngest(t *testing.T) {
 	f := withFakeAuditLedger(t)
 	prevLookup := auditOwedCarriers
-	SetAuditCarrierLookup(func(o AuditOwed) (AuditCarriers, error) {
+	SetAuditCarrierLookup(func(_ context.Context, o AuditOwed) (AuditCarriers, error) {
 		return AuditCarriers{Link: f.open[o.ReceiptID]}, nil
 	})
 	t.Cleanup(func() { auditOwedCarriers = prevLookup })
@@ -155,7 +156,7 @@ func TestPlanVerdictIngestLinksTheOpenCarrierOfAReIngest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := PlanVerdictIngest(root, raw)
+	first, err := PlanVerdictIngest(context.Background(), root, raw)
 	if err != nil {
 		t.Fatalf("PlanVerdictIngest: %v", err)
 	}
@@ -163,13 +164,13 @@ func TestPlanVerdictIngestLinksTheOpenCarrierOfAReIngest(t *testing.T) {
 		len(first.Plan.Writes) != 1 || first.Plan.Writes[0].Pending == "" {
 		t.Fatalf("a first failing verdict must plan a filing with the minted id pending: %+v", first)
 	}
-	if _, err := IngestVerdictBytes(root, raw); err != nil {
+	if _, err := IngestVerdictBytes(context.Background(), root, raw); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	filed := len(f.filed)
 
 	before := prepassTree(t, root)
-	again, err := PlanVerdictIngest(root, raw)
+	again, err := PlanVerdictIngest(context.Background(), root, raw)
 	if err != nil {
 		t.Fatalf("PlanVerdictIngest again: %v", err)
 	}
@@ -181,7 +182,7 @@ func TestPlanVerdictIngestLinksTheOpenCarrierOfAReIngest(t *testing.T) {
 		len(again.Plan.Writes) != 0 || len(again.Plan.Effects) != 0 {
 		t.Fatalf("a re-ingest of the same failing verdict must plan the ingest's noop linking %s: %+v", f.nextID, again)
 	}
-	res, err := IngestVerdictBytes(root, raw)
+	res, err := IngestVerdictBytes(context.Background(), root, raw)
 	if err != nil || res.Status != again.Result.Status || res.OwedIssue != again.Result.OwedIssue || res.OwedIssueLinked != again.Result.OwedIssueLinked {
 		t.Fatalf("the ingest = %+v (%v), the plan = %+v", res, err, again.Result)
 	}

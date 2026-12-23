@@ -4255,7 +4255,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
 			}
 			if ingestDryRun {
-				plan, err := intent.PlanVerdictIngest(repoRoot, payload)
+				plan, err := intent.PlanVerdictIngest(cmd.Context(), repoRoot, payload)
 				if err != nil {
 					return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
 				}
@@ -4267,7 +4267,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 					}
 				})
 			}
-			res, err := intent.IngestVerdictBytes(repoRoot, payload)
+			res, err := intent.IngestVerdictBytes(cmd.Context(), repoRoot, payload)
 			if err != nil {
 				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit ingest: "+err.Error())
 			}
