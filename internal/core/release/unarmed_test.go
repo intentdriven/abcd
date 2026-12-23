@@ -112,6 +112,15 @@ func TestEmitRefusesWithNoChangelogToWrite(t *testing.T) {
 			}
 		})
 	}
+	t.Run("committed, missing from the working tree", func(t *testing.T) {
+		r := smallRepo(t, "v0.4.0")
+		r.Remove("CHANGELOG.md")
+		cut := emit(t, r)
+		if len(cut.Refusals) != 1 || !strings.Contains(cut.Refusals[0].Reason, "git restore") ||
+			strings.Contains(cut.Refusals[0].Reason, "released before") {
+			t.Errorf("refusals %+v, want one that says to restore the file and nothing of earlier releases", cut.Refusals)
+		}
+	})
 }
 
 // Another project's section says what was listed, and nothing of abcd's

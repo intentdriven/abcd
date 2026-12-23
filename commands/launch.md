@@ -870,6 +870,9 @@ cut from `0.0.0`, over every record in the terminal folders.
 
 With no tag of any name and no `CHANGELOG.md`, the cut is refused as
 `no-changelog`: commit one holding `## [Unreleased]` and it is a first release.
+A project that has released before fetches its tags, or tags that release's
+commit, first. A committed file that is only missing from the working tree is
+restored, and one written and not committed is committed.
 A shallow clone is told to run `git fetch --unshallow --tags`. Where a cut
 otherwise asks for a release tag, tag the commit your last release was made
 from; if nothing has been released yet, tag the commit before your first

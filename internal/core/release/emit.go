@@ -247,9 +247,9 @@ type Cut struct {
 // door owns the walk; this owns the judgement.
 //
 // The order is deliberate. The derivation runs first, and if it refuses this
-// returns THAT refusal alone: its four refusals (no tag, release in flight, an
-// unlabelled record, a record move left uncommitted) all mean the anchor or the
-// record set cannot be trusted, and
+// returns THAT refusal alone: its five refusals (no tag, no changelog, release
+// in flight, an unlabelled record, a record move left uncommitted) all mean the
+// anchor or the record set cannot be trusted, and
 // every later check reads the same inputs — so continuing would restate one fault
 // as three and send the operator hunting for bugs that are not there. Once the
 // derivation holds, the remaining checks all run and accumulate, because they are
@@ -284,10 +284,13 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 	// The ingest writes the dated section into this file, so a cut without it
 	// must not read ready.
 	if _, err := os.Stat(filepath.Join(root, changelogFile)); errors.Is(err, fs.ErrNotExist) {
-		cut.Refusals = append(cut.Refusals, Refusal{
-			Kind:   RefusalNoChangelog,
-			Reason: changelog.NoChangelogReason,
-		})
+		// A derivation that passed with no file in the working tree has a tag:
+		// a first release requires the file.
+		reason, err := changelog.NoChangelogReason(root, true)
+		if err != nil {
+			return Cut{}, err
+		}
+		cut.Refusals = append(cut.Refusals, Refusal{Kind: RefusalNoChangelog, Reason: reason})
 	}
 
 	guard, err := changelog.GuardSurface(root, current)

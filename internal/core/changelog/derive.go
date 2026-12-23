@@ -86,9 +86,11 @@ const (
 // A repository that has never released (FirstRelease) is measured from 0.0.0
 // and no tag: every record in the terminal folders is the release's contents.
 //
-// It refuses (rather than deriving a number that would be wrong) in four cases,
+// It refuses (rather than deriving a number that would be wrong) in five cases,
 // each fail-closed:
 //
+//   - No tag of any name and no CHANGELOG.md, committed and in the working tree
+//     (no-changelog). The changelog is what to put right, and no tag.
 //   - No release tag where a release may exist. There is no immutable base;
 //     inventing one would report every record ever written as this release's
 //     contents.
@@ -127,7 +129,11 @@ func Derive(root string) (Derivation, error) {
 				return Derivation{}, err
 			}
 			if without {
-				return refuse(d, RefusalNoChangelog, NoChangelogReason), nil
+				reason, err := NoChangelogReason(root, false)
+				if err != nil {
+					return Derivation{}, err
+				}
+				return refuse(d, RefusalNoChangelog, reason), nil
 			}
 			advice, err := noTagAdvice(root)
 			if err != nil {
@@ -205,12 +211,8 @@ func FirstRelease(root string) (bool, error) {
 		}
 		return false, err
 	}
-	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", "HEAD", "--", "CHANGELOG.md")
-	if err != nil {
-		return false, fmt.Errorf("looking for CHANGELOG.md at HEAD: %w", err)
-	}
-	if strings.Trim(listed, "\x00") == "" {
-		return false, nil
+	if atHead, err := changelogAtHead(root); err != nil || !atHead {
+		return false, err
 	}
 	committed, err := gitutil.RunCappedAsStored(root, MaxChangelogBytes, "cat-file", "blob", "HEAD:CHANGELOG.md")
 	if err != nil {
@@ -247,13 +249,44 @@ func namesNoRelease(content string) bool {
 	return true
 }
 
-// NoChangelogReason is what a cut with no CHANGELOG.md to write into is told.
-const NoChangelogReason = "there is no CHANGELOG.md, which the cut writes the dated section into: create it at " +
-	"the repository root holding the one line `## [Unreleased]`, commit it and cut again"
+// NoChangelogReason is what a cut with no CHANGELOG.md to write into is told,
+// by which copy is missing. A committed file is restored, not written over, and
+// where no release tag exists (tagged false) a project that released without one
+// is told so before a new file makes its cut a first release.
+func NoChangelogReason(root string, tagged bool) (string, error) {
+	committed, err := changelogAtHead(root)
+	if err != nil {
+		return "", err
+	}
+	if committed {
+		return "CHANGELOG.md is committed and missing from the working tree, and the cut writes the dated section " +
+			"into it: restore it with `git restore --source=HEAD --staged --worktree CHANGELOG.md` and cut again", nil
+	}
+	if _, err := os.Lstat(filepath.Join(root, "CHANGELOG.md")); err == nil {
+		return "CHANGELOG.md is written and not committed, and the cut reads it at HEAD: commit it and cut again", nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	reason := "there is no CHANGELOG.md, which the cut writes the dated section into: create it at " +
+		"the repository root holding the one line `## [Unreleased]`, commit it and cut again"
+	if !tagged {
+		reason += "; if this project has released before, fetch its tags or tag that release's commit first"
+	}
+	return reason, nil
+}
+
+// changelogAtHead reports whether HEAD's tree holds CHANGELOG.md.
+func changelogAtHead(root string) (bool, error) {
+	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", "HEAD", "--", "CHANGELOG.md")
+	if err != nil {
+		return false, fmt.Errorf("looking for CHANGELOG.md at HEAD: %w", err)
+	}
+	return strings.Trim(listed, "\x00") != "", nil
+}
 
 // lacksChangelog reports whether a complete clone with no tag of any name has
-// no CHANGELOG.md, in the working tree or at HEAD. Writing one is then the
-// whole remedy: the repository is cut as a first release, with no tag.
+// no CHANGELOG.md in the working tree or none at HEAD, so that the changelog,
+// and no tag, is what to put right first.
 func lacksChangelog(root string) (bool, error) {
 	tags, err := gitutil.Run(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/tags")
 	if err != nil {
@@ -268,11 +301,8 @@ func lacksChangelog(root string) (bool, error) {
 	} else if err != nil {
 		return false, err
 	}
-	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", "HEAD", "--", "CHANGELOG.md")
-	if err != nil {
-		return false, fmt.Errorf("looking for CHANGELOG.md at HEAD: %w", err)
-	}
-	return strings.Trim(listed, "\x00") == "", nil
+	committed, err := changelogAtHead(root)
+	return err == nil && !committed, err
 }
 
 func isShallow(root string) (bool, error) {

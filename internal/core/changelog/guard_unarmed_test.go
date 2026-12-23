@@ -207,24 +207,41 @@ func TestGuardFindingsBeforeTheFirstRelease(t *testing.T) {
 	}
 }
 
-// With no tag of any name and no changelog, the one step that is enough is to
-// write one: no commit need be tagged.
+// With no tag of any name and no changelog to write into, the refusal says which
+// copy is missing: writing a new file over a committed one, or for a project that
+// has released, would talk it into a first release.
 func TestDeriveWithNoTagAndNoChangelogAsksForOne(t *testing.T) {
-	cases := map[string]func(*fixtureRepo){
-		"none": func(r *fixtureRepo) {
-			r.remove("CHANGELOG.md")
-			r.commit("no changelog is kept")
+	cases := map[string]struct {
+		edit       func(*fixtureRepo)
+		want, deny []string
+	}{
+		"none": {
+			edit: func(r *fixtureRepo) {
+				r.remove("CHANGELOG.md")
+				r.commit("no changelog is kept")
+			},
+			want: []string{"## [Unreleased]",
+				"if this project has released before, fetch its tags or tag that release's commit first"},
 		},
-		"written and not committed": func(r *fixtureRepo) {
-			r.remove("CHANGELOG.md")
-			r.commit("no changelog is kept")
-			r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n")
+		"written and not committed": {
+			edit: func(r *fixtureRepo) {
+				r.remove("CHANGELOG.md")
+				r.commit("no changelog is kept")
+				r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n")
+			},
+			want: []string{"written and not committed"},
+			deny: []string{"there is no CHANGELOG.md"},
+		},
+		"committed, missing from the working tree": {
+			edit: func(r *fixtureRepo) { r.remove("CHANGELOG.md") },
+			want: []string{"git restore"},
+			deny: []string{"create it", "there is no CHANGELOG.md"},
 		},
 	}
-	for name, edit := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			r := unreleasedRepo(t)
-			edit(r)
+			tc.edit(r)
 			d, err := Derive(r.root)
 			if err != nil {
 				t.Fatalf("Derive: %v", err)
@@ -232,8 +249,15 @@ func TestDeriveWithNoTagAndNoChangelogAsksForOne(t *testing.T) {
 			if !d.Refused || d.RefusalKind != RefusalKind("no-changelog") {
 				t.Fatalf("Refused = %v kind %q, want no-changelog", d.Refused, d.RefusalKind)
 			}
-			if !strings.Contains(d.RefusalReason, "## [Unreleased]") || strings.Contains(d.RefusalReason, "tag the commit") {
-				t.Errorf("reason = %q, want the changelog line and no word of tagging", d.RefusalReason)
+			for _, want := range tc.want {
+				if !strings.Contains(d.RefusalReason, want) {
+					t.Errorf("reason = %q, want it to say %q", d.RefusalReason, want)
+				}
+			}
+			for _, deny := range append(tc.deny, "tag the commit") {
+				if strings.Contains(d.RefusalReason, deny) {
+					t.Errorf("reason = %q, want no %q", d.RefusalReason, deny)
+				}
 			}
 		})
 	}
