@@ -80,7 +80,8 @@ type SessionState struct {
 	// opens its window while it holds.
 	CronPromptsUnmatched bool `json:"cron_prompts_unmatched,omitempty"`
 	// CronPromptsUnmatchedGone says the last listing of wakes held none such
-	// and the mark stands anyway: the next such listing clears it (KeepWakes).
+	// and the mark stands anyway: the next such listing at a turn's first stop
+	// clears it, never one in a turn the hook already continued (KeepWakes).
 	CronPromptsUnmatchedGone bool `json:"cron_prompts_unmatched_gone,omitempty"`
 }
 
