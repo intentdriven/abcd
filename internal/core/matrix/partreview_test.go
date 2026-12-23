@@ -13,7 +13,7 @@ import (
 )
 
 // notShown is the part of the reason a try is not reviewed that says why.
-const notShown = "it changed files a reviewer is not shown"
+const notShown = "a reviewer is not shown"
 
 // putIn writes files into the copy whose clone is at dir.
 func putIn(t *testing.T, dir string, files map[string]string) {
@@ -77,7 +77,7 @@ func TestATryAReviewerCannotBeShownWholeIsNotReviewed(t *testing.T) {
 	}
 	said := strings.Join(rep.Limitations, "\n")
 	for _, task := range []string{"feature-a", "feature-b"} {
-		if want := "no reviewer was asked about the copy of " + task + " on local-a (repeat 1): " + notShown; !strings.Contains(said, want) {
+		if want := "no reviewer was asked about the copy of " + task + " on local-a (repeat 1): it changed app.py, which " + notShown; !strings.Contains(said, want) {
 			t.Errorf("the report does not say %q:\n%s", want, said)
 		}
 	}
@@ -167,5 +167,74 @@ func TestAFileTheCopyLeftAloneIsNoChange(t *testing.T) {
 	}
 	if len(a.Apart) != 1 || a.Apart[0].Key.Repeat != 2 || !strings.Contains(a.Apart[0].Reason, notShown) {
 		t.Errorf("the draw sets apart %+v; want the second copy alone, which edited the file over the limit", a.Apart)
+	}
+}
+
+// drawnByHand draws feature-a's review of a seeded-lab run whose first copy
+// changed as edits say, over a commit holding files, and reads the report.
+func drawnByHand(t *testing.T, files, edits map[string]string) (reviewAsked, string) {
+	t.Helper()
+	other := map[string]string{"notes.md": "not fixed yet\n"}
+	r, home, m, rec := seedLabWith(t, files, map[int]map[string]string{1: edits, 2: other, 3: other})
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v; want the task drawn", err)
+	}
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return askedOf(t, r, m, rec, "feature-a"), strings.Join(rep.Limitations, "\n")
+}
+
+// apartReason is why the first copy was set apart, "" where it was not.
+func apartReason(a reviewAsked) string {
+	for _, c := range a.Apart {
+		if c.Key.Repeat == 1 {
+			return c.Reason
+		}
+	}
+	return ""
+}
+
+// The project's records are those under .abcd at the tree's root: a folder of
+// that name further down is the builder's own code.
+func TestOnlyTheRootRecordsFolderIsNoPartOfAChange(t *testing.T) {
+	a, _ := drawnByHand(t, nil, map[string]string{"feature.go": "package feature // fixed\n", "pkg/.abcd/impl.py": "x = 1\n"})
+	if why := apartReason(a); !strings.Contains(why, "it changed pkg/.abcd/impl.py, which "+notShown) {
+		t.Errorf("the copy is set apart for %q; want the file under a nested .abcd, which no reviewer is shown", why)
+	}
+}
+
+// A folder named agents or evals is one no review carries, and the reason names
+// the file.
+func TestAFileNoReviewCarriesIsNamed(t *testing.T) {
+	a, _ := drawnByHand(t, nil, map[string]string{"feature.go": "package feature // fixed\n", "internal/agents/x.go": "package agents\n"})
+	want := "it changed internal/agents/x.go, which " + notShown + ": a review carries no such file"
+	if why := apartReason(a); why != want {
+		t.Errorf("the copy is set apart for %q; want %q", why, want)
+	}
+}
+
+// A copy that changed only the records and what the ignore rules name leaves a
+// reviewer nothing to read: it is set apart, and the task is still drawn.
+func TestACopyWithNothingToShowIsSetApart(t *testing.T) {
+	a, _ := drawnByHand(t, map[string]string{".gitignore": "__pycache__/\n"},
+		map[string]string{".abcd/work/decisions/dcn-1-a-record.md": "a record\n", "__pycache__/a.pyc": "\x00compiled"})
+	if why := apartReason(a); !strings.Contains(why, "it changed nothing a reviewer is shown") {
+		t.Errorf("the copy is set apart for %q; want that it changed nothing a reviewer is shown", why)
+	}
+}
+
+// A copy hidden tests score runs whole, so what its reviewer was not shown for
+// the ignore rules is counted and the report says it, without setting it apart.
+func TestIgnoredPathsOfACopyHiddenTestsScoreAreCounted(t *testing.T) {
+	a, limits := drawnByHand(t, map[string]string{".gitignore": "lib/\n"},
+		map[string]string{"feature.go": "package feature // fixed\n", "notes.md": "fixed\n", "web/lib/api.go": "package lib\n"})
+	if len(a.Apart) != 0 {
+		t.Errorf("the review sets apart %+v; want the copy read", a.Apart)
+	}
+	want := "the reviewers of the copy of feature-a on host-big (repeat 1) were not shown 1 path(s) the frozen commit's ignore rules name"
+	if !strings.Contains(limits, want) {
+		t.Errorf("the report does not say %q:\n%s", want, limits)
 	}
 }

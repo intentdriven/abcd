@@ -144,9 +144,10 @@ stays inside the copy. Any other link the commit does not hold is left out and
 named on the try; one put where the commit holds a file leaves the try unscored.
 The pack holds the installed files too.
 
-A reviewer reads a try only where it can be shown every file the try changed outside `.abcd`: Go,
-Markdown, JSON, YAML and TOML files, `go.sum`, `go.mod` and `Makefile`, each up to 1 MiB. Any other
-try stands under not reviewed, with that reason.
+A reviewer reads a try only where it can be shown every file the try changed outside the `.abcd`
+folder at the project's root: Go, Markdown, JSON, YAML and TOML files, `go.sum`, `go.mod` and
+`Makefile`, each up to 1 MiB and in no folder named `agents` or `evals`. Any other try stands under
+not reviewed, naming the first file left out.
 
 A try or a review on a harness that reports its cost only at its end is handed
 five times its declared price as its own limit, never more than what is left of

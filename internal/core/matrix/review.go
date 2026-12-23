@@ -109,9 +109,9 @@ const (
 	withheldLineEndings = "a change of line endings alone, which the diff reads as none"
 )
 
-// partlyShown is why a try a reviewer cannot be shown whole is not reviewed.
-const partlyShown = "it changed files a reviewer is not shown: a review carries only Go, Markdown, JSON, YAML " +
-	"and TOML files, go.sum, go.mod and Makefile, each up to 1 MiB"
+// errNothingShown is a change none of which is a reviewer's to read.
+var errNothingShown = errors.New("it changed nothing a reviewer is shown: only the project's records, " +
+	"files its ignore rules name, or line endings")
 
 // redactedMark stands in the request's text where the copy wrote where it
 // ran.
@@ -196,17 +196,31 @@ type ReviewManifest struct {
 	Withheld      []WithheldPath       `json:"withheld"`
 	WithheldMore  int                  `json:"withheld_more"`
 	Redactions    int                  `json:"redactions"`
+	// IgnoredPaths is how many paths of the copy's tree the frozen commit's
+	// ignore rules left unread, a folder they name counting once.
+	IgnoredPaths int `json:"ignored_paths,omitempty"`
 }
 
-// partial says a file the copy changed outside the project's records and git's
-// own folder is not in the request, so a verdict on it would not be one on the
-// change.
-func (m ReviewManifest) partial() bool {
-	return m.WithheldMore > 0 || slices.ContainsFunc(m.Withheld, func(w WithheldPath) bool {
-		return w.Reason != withheldLineEndings && !slices.ContainsFunc(strings.Split(w.Path, "/"), func(part string) bool {
-			return strings.EqualFold(part, ".abcd") || strings.EqualFold(part, ".git")
-		})
-	})
+// unshown is why a reviewer cannot be shown the change whole, naming the first
+// file left out, or "" where nothing is: a verdict on what is shown would not
+// be one on the change. The project's records, under .abcd at the tree's root,
+// and line endings alone are no part of it.
+func (m ReviewManifest) unshown() string {
+	for _, w := range m.Withheld {
+		top, _, _ := strings.Cut(w.Path, "/")
+		if w.Reason == withheldLineEndings || strings.EqualFold(top, ".abcd") {
+			continue
+		}
+		why := w.Reason
+		if why == withheldByTable {
+			why = "a review carries no such file"
+		}
+		return "it changed " + exportShown(w.Path) + ", which a reviewer is not shown: " + why
+	}
+	if m.WithheldMore > 0 {
+		return "it changed more files a reviewer is not shown than a review lists"
+	}
+	return ""
 }
 
 // reviewInputs is what one request is assembled from.
@@ -253,8 +267,8 @@ func encodeReviewRequest(r ReviewRequest) ([]byte, error) {
 }
 
 // assembleReview assembles one copy's request and its manifest. A copy that
-// changed nothing the include table admits is refused, so no reviewer is
-// asked to judge an empty request. What the frozen commit's ignore rules name
+// changed nothing a reviewer is shown is refused (errNothingShown), so no
+// reviewer is asked to judge an empty request. What the frozen commit's ignore rules name
 // and the commit does not hold, such as a cache or installed packages, is no
 // part of the change.
 func assembleReview(ctx context.Context, in reviewInputs) (ReviewRequest, ReviewManifest, error) {
@@ -279,7 +293,7 @@ func assembleReview(ctx context.Context, in reviewInputs) (ReviewRequest, Review
 	req := ReviewRequest{Type: ReviewRequestType, SchemaVersion: ReviewSchema, Label: in.Label, Ask: reviewAsk, Items: []ReviewItem{}}
 	man := ReviewManifest{Type: ReviewManifestType, SchemaVersion: ReviewSchema, Label: in.Label,
 		Assembler: reading.AssemblerVersion(), AskSHA256: sha256Hex([]byte(reviewAsk)),
-		Items: []ReviewManifestItem{}, Withheld: []WithheldPath{}}
+		Items: []ReviewManifestItem{}, Withheld: []WithheldPath{}, IgnoredPaths: rules.skipped}
 	withhold := func(p, reason string) {
 		if len(man.Withheld) >= maxWithheld {
 			man.WithheldMore++
@@ -380,7 +394,7 @@ func assembleReview(ctx context.Context, in reviewInputs) (ReviewRequest, Review
 			Bytes: len(text), SHA256: sha256Hex([]byte(text))})
 	}
 	if len(req.Items) == 0 {
-		return ReviewRequest{}, man, errors.New("the copy changed nothing the include table admits, so there is nothing to review")
+		return ReviewRequest{}, man, errNothingShown
 	}
 	data, err := encodeReviewRequest(req)
 	if err != nil {
@@ -534,6 +548,7 @@ func (w *copyWalk) listDir(d string) ([]string, error) {
 			}
 			p := path.Join(d, de.Name())
 			if ignored[p] {
+				w.rules.skipped++
 				continue
 			}
 			isDir, err := w.entry(p, de)

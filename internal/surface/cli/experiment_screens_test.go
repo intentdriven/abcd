@@ -681,7 +681,7 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 }
 
 // A try that also changed a file a reviewer is not shown is read by no one,
-// and the end screen says so, with why, in place of the verdict.
+// and the end screen says so, naming the file, in place of the verdict.
 func TestATryAReviewerCannotBeShownIsDrawnAsNotReviewed(t *testing.T) {
 	w := newExperimentWorld(t)
 	if err := os.WriteFile(filepath.Join(w.bin, "partly"), nil, 0o600); err != nil {
@@ -692,7 +692,7 @@ func TestATryAReviewerCannotBeShownIsDrawnAsNotReviewed(t *testing.T) {
 	s.presses("y")
 	s.exitsWith(0)
 	screen := strings.Join(strings.Fields(strings.Join(s.screen().Rows(), " ")), " ")
-	if !strings.Contains(screen, "not reviewed: it changed") || strings.Contains(screen, "no defect found") {
+	if !strings.Contains(screen, "not reviewed: it changed") || !strings.Contains(screen, "made.txt") || strings.Contains(screen, "no defect found") {
 		t.Errorf("the end screen does not say the tries were not reviewed and why:\n%s", screen)
 	}
 	if got := w.reviews(t); got != 0 {

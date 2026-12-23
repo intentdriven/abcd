@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -231,7 +232,7 @@ func TestACopyThatChangedNothingTheTableAdmitsIsNotReviewed(t *testing.T) {
 	}
 	_, man, err := assembleReview(context.Background(), reviewInputs{RepoRoot: src.Root(), Frozen: frozen, Dir: clone,
 		Label: "copy-00000000", Run: reviewRun, Store: store})
-	if err == nil || !strings.Contains(err.Error(), "nothing the include table admits") {
+	if !errors.Is(err, errNothingShown) {
 		t.Fatalf("a copy with nothing to review is refused: %v (%+v)", err, man)
 	}
 	if strings.Contains(err.Error(), clone) || strings.Contains(err.Error(), src.Root()) {
@@ -345,7 +346,7 @@ func TestEveryChangedPathTravelsOrIsWithheldWithAReason(t *testing.T) {
 	if travelled["empty.go"] != changeAdded || travelled["gone.go"] != changeDeleted {
 		t.Errorf("the empty files travel as added and deleted: %v", travelled)
 	}
-	if man.partial() {
+	if man.unshown() != "" {
 		t.Errorf("a change of line endings alone leaves the change partly shown: %v", man.Withheld)
 	}
 	if withheld["crlf.go"] != withheldLineEndings {
