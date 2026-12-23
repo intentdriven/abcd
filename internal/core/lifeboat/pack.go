@@ -96,13 +96,7 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 	if err := destinationGate(destAbs, repoAbs); err != nil {
 		return PackResult{}, err
 	}
-	keep := func() error {
-		if replaceDelegated {
-			return nil
-		}
-		return refuseDelegatedOutput(destAbs)
-	}
-	if err := keep(); err != nil {
+	if err := refuseDelegatedOutput(destAbs, replaceDelegated); err != nil {
 		return PackResult{}, err
 	}
 
@@ -129,7 +123,7 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 	// returned as it stands, in the words the first one uses.
 	var refused error
 	written, bytesW, err := writeLifeboat(destAbs, lb, func() error {
-		refused = keep()
+		refused = refuseDelegatedOutput(destAbs, replaceDelegated)
 		return refused
 	})
 	if refused != nil {

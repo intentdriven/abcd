@@ -218,10 +218,11 @@ func (m *recordModes) read(record string) bool {
 
 // refuseDelegatedOutput is the pack's check on its destination, made once the
 // gate has passed it and again just before it is replaced. An absent or empty
-// destination holds nothing. Anything else is inspected as a lifeboat, and one
-// whose provenance does not read is refused: it cannot be shown to hold
-// nothing.
-func refuseDelegatedOutput(dest string) error {
+// destination holds nothing. Anything else must still read as a lifeboat, or it
+// is refused: it cannot be shown to hold nothing. With replaceDelegated the
+// caller has confirmed that delegated output may go, so that output is not
+// looked for and only the refusals before it apply.
+func refuseDelegatedOutput(dest string, replaceDelegated bool) error {
 	fi, err := os.Lstat(dest)
 	if err != nil {
 		if notPresent(err) {
@@ -240,6 +241,9 @@ func refuseDelegatedOutput(dest string) error {
 	}
 	if !isAbcdLifeboat(dest) {
 		return fmt.Errorf("pack: the destination is not empty and carries no parseable %s, so what it holds cannot be inspected; refusing to replace it", ProvenanceName)
+	}
+	if replaceDelegated {
+		return nil
 	}
 	files, err := delegatedOutput(dest)
 	if err != nil {

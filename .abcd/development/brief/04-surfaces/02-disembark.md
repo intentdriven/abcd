@@ -86,12 +86,6 @@ no model passes: the synthesis artefacts are written later, by the synthesis
 sub-verbs, over an already-packed lifeboat.
 
 ```
-INVENTORY (read-only)
-  walk the source and its record families → the planned lifeboat file set,
-  each brief section grounded from the source per internal/core/lifeboat/mapping.go,
-  plus a per-section coverage report (grounded | partial | blank)
-                           │
-                           ▼
 DESTINATION SAFETY GATE
   refuse unless <dest> is absent, empty, or carries a parseable _provenance.json
   → never overwrite a directory abcd did not produce (adr-35)
@@ -102,6 +96,12 @@ DELEGATED OUTPUT CHECK
   refuse a lifeboat holding output a later delegated step wrote, unless the
   caller confirmed the replacement; nothing is written
   (asked again just before the swap, after the write below to staging)
+                           │
+                           ▼
+INVENTORY (read-only)
+  walk the source and its record families → the planned lifeboat file set,
+  each brief section grounded from the source per internal/core/lifeboat/mapping.go,
+  plus a per-section coverage report (grounded | partial | blank)
                            │
                            ▼
 SECRET SCAN (before any write)

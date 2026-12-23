@@ -151,14 +151,17 @@ func printedAs(rel string) string {
 }
 
 // assertRepackRefused re-packs repo over dest and holds the refusal: the typed
-// error listing exactly want, its text naming or counting each, and not one byte
-// written beside, inside or for the destination.
+// error listing exactly want, its text naming or counting each, not one byte
+// written beside, inside or for the destination, and no planned file ever scanned.
 func assertRepackRefused(t *testing.T, repo, dest string, want []string) {
 	t.Helper()
 	home, parent := os.Getenv("HOME"), filepath.Dir(dest)
 	beforeDest, beforeHome := contentTree(t, parent), contentTree(t, home)
 
-	_, err := Pack(repo, dest, okScan)
+	_, err := Pack(repo, dest, func([]PlannedFile) error {
+		t.Error("the refused re-pack went on to plan and scan before refusing")
+		return nil
+	})
 
 	var kept *DelegatedOutputError
 	if !errors.As(err, &kept) {
@@ -271,8 +274,13 @@ func TestRepackOverDeterministicOutputProceeds(t *testing.T) {
 	if _, err := ReviewLifeboat(dest, realSourceDir(t), nil, okScan); err != nil {
 		t.Fatal(err)
 	}
-	// A file browser's droppings in an output directory are not output.
+	// A file browser's droppings in an output directory are not output, an empty
+	// output directory holds none, and the older review home is read the same way.
 	plant("review/.DS_Store", "x")(t, dest)
+	plant("audit/oracle-aaaaaaaaaaaa.json", `{"mode":"deterministic"}`)(t, dest)
+	if err := os.MkdirAll(filepath.Join(dest, "graveyard", "low-confidence"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 
 	if _, err := Pack(repo, dest, okScan); err != nil {
 		t.Fatalf("re-pack over deterministic output: %v", err)
@@ -364,26 +372,81 @@ func TestRepackRefusesOutputWrittenDuringThePack(t *testing.T) {
 	}
 }
 
-// A lifeboat the gate accepted whose provenance no longer reads is not one with
-// nothing to lose.
+// A lifeboat the gate accepted whose provenance no longer reads cannot be shown
+// to hold nothing, with no delegated output in it and with or without the
+// confirmation.
 func TestRepackRefusesWhenTheProvenanceStopsReading(t *testing.T) {
+	for name, repack := range map[string]func(string, string, SecretScan, ...ProbeOption) (PackResult, error){
+		"unconfirmed": Pack,
+		"confirmed":   PackReplacingDelegated,
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := packFixture(t)
+			dest, _ := packInto(t, repo, okScan)
+			var before string
+			_, err := repack(repo, dest, func([]PlannedFile) error {
+				plant(ProvenanceName, "not json")(t, dest)
+				before = contentTree(t, filepath.Dir(dest))
+				return nil
+			})
+			assertUninspectable(t, err)
+			if contentTree(t, filepath.Dir(dest)) != before {
+				t.Error("the refused re-pack changed the destination or left something beside it")
+			}
+		})
+	}
+}
+
+// assertUninspectable holds the refusal of a destination that cannot be shown to
+// be a lifeboat, which no confirmation lifts.
+func assertUninspectable(t *testing.T, err error) {
+	t.Helper()
+	var kept *DelegatedOutputError
+	if err == nil || errors.As(err, &kept) || !strings.Contains(err.Error(), "carries no parseable") {
+		t.Fatalf("pack error = %v, want the refusal of a directory with no parseable provenance", err)
+	}
+}
+
+// The confirmation is for delegated output. A destination that was
+// absent when the pack started and holds another's files at the swap is not
+// replaced on it.
+func TestPackReplacingDelegatedKeepsFilesThatArriveDuringThePack(t *testing.T) {
 	repo := packFixture(t)
-	dest, _ := packInto(t, repo, okScan)
+	t.Setenv("HOME", t.TempDir())
+	parent := t.TempDir()
+	dest := filepath.Join(parent, "lifeboat")
+	home := contentTree(t, os.Getenv("HOME"))
 	var before string
-	_, err := Pack(repo, dest, func([]PlannedFile) error {
-		plant("principles.json", `{"mode":"delegated"}`)(t, dest)
-		plant(ProvenanceName, "not json")(t, dest)
-		before = contentTree(t, filepath.Dir(dest))
+
+	_, err := PackReplacingDelegated(repo, dest, func([]PlannedFile) error {
+		plant("unrelated.txt", "not abcd's")(t, dest)
+		before = contentTree(t, parent)
 		return nil
 	})
-	if err == nil {
-		t.Fatal("re-pack over a lifeboat whose provenance stopped reading succeeded")
+
+	assertUninspectable(t, err)
+	if contentTree(t, parent) != before {
+		t.Error("the refused pack changed the arrived files or left something beside them")
 	}
-	if contentTree(t, filepath.Dir(dest)) != before {
-		t.Error("the refused re-pack changed the destination or left something beside it")
+	if contentTree(t, os.Getenv("HOME")) != home {
+		t.Error("the refused pack wrote under HOME (the voyage log)")
 	}
-	if err := refuseDelegatedOutput(dest); err == nil {
-		t.Error("an unreadable provenance in a non-empty destination counted as nothing to lose")
+}
+
+// A confirmed re-pack has nothing to ask of the output it was told to replace,
+// so it does not inspect it and cannot be held by an inspection that fails.
+func TestPackReplacingDelegatedDoesNotInspectTheOutput(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	delegatedReview(t, dest)
+	prior := listLifeboatDir
+	t.Cleanup(func() { listLifeboatDir = prior })
+	listLifeboatDir = func(*os.Root, int) ([]fs.DirEntry, bool, error) {
+		t.Error("a confirmed re-pack listed an output directory")
+		return nil, false, errors.New("input/output error")
+	}
+	if _, err := PackReplacingDelegated(repo, dest, okScan); err != nil {
+		t.Fatalf("PackReplacingDelegated: %v", err)
 	}
 }
 
@@ -414,6 +477,12 @@ func TestDelegatedOutputInspectionIsBounded(t *testing.T) {
 	got, err := delegatedOutputWithin(dest, records)
 	if err != nil || len(got) != 0 {
 		t.Errorf("within a bound of exactly the three records: listed %v, err %v; want none", got, err)
+	}
+	// The bound is on the total: one byte short of it, the last record read
+	// (the review's) no longer fits.
+	got, err = delegatedOutputWithin(dest, records-1)
+	if err != nil || len(got) != 2 {
+		t.Errorf("one byte short of the three records: listed %v, err %v; want the last pair", got, err)
 	}
 	got, err = delegatedOutputWithin(dest, 0)
 	if err != nil || len(got) != 6 {
@@ -451,4 +520,29 @@ func TestRepackListsADirectoryItCannotList(t *testing.T) {
 		return nil, false, errors.New("input/output error")
 	}
 	assertRepackRefused(t, repo, dest, []string{"review"})
+}
+
+// The listing the check uses says when it failed, so that a failed read is never
+// taken for an empty directory.
+func TestReadDirListingReportsAFailedListing(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entries, _, err := readDirListing(root, 10); err != nil || len(entries) != 0 {
+		t.Errorf("an empty directory: entries %v, err %v; want none and no error", entries, err)
+	}
+	root.Close()
+	if _, _, err := readDirListing(root, 10); err == nil {
+		t.Error("a directory that cannot be opened listed without an error")
+	}
+}
+
+// An existing empty directory holds nothing, so neither check refuses it.
+func TestRepackCheckLetsAnEmptyDirectoryThrough(t *testing.T) {
+	repo := packFixture(t)
+	t.Setenv("HOME", t.TempDir())
+	if _, err := Pack(repo, t.TempDir(), okScan); err != nil {
+		t.Fatalf("pack into an empty directory: %v", err)
+	}
 }
