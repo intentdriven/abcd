@@ -96,9 +96,11 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	}
 	// Each candidate is asked for by its full name, among the checkout's own
 	// tags, which any fetch brings, and origin's release tags as `abcd status`
-	// last fetched them. cat-file answers each name alone, in the order asked;
-	// a listing (for-each-ref) would answer it with every ref below it, which
-	// whoever pushes tags could make as long as they like.
+	// last fetched them. cat-file gives each name one answer, in the order
+	// asked; a listing (for-each-ref) would answer it with every ref below it,
+	// which whoever pushes tags could make as long as they like. A missing tag
+	// can still be answered by a ref named refs/tags/refs/tags/<tag>, through
+	// git's lookup rules, which dcn-2612222340043907 keeps.
 	var ask strings.Builder
 	for _, v := range later {
 		ask.WriteString("refs/tags/" + v.Tag() + "\n" + ReleaseTagsTracking + v.Tag() + "\n")
