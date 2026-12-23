@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "[<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -485,6 +485,76 @@ resting on itself, and a branch given beside `--review-brief=<commit>` are each
 refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve` or
 `--record-review`. `--json` carries the `commit`, `rests_on` and the `brief`.
 
+## Have a provider review the branch
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--json]
+```
+
+`land review` has a provider block you connected (`abcd ahoy connect`) review the
+checkout's branch in one call, and writes the answer as a review return for
+`--record-review`, so a pair's second reviewer need not be a Claude agent
+(iss-2612181439175637). The head is the branch's head; the base is its merge base
+with origin's default branch. The material is the commit messages, the full diff
+and the current text of every file the diff touches (a deleted file is not sent; a binary file,
+or one over 200 KB, refuses the review), with a fixed instruction asking for a
+demanding review of correctness, error handling, security and tests, each finding
+naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
+next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`. The whole is capped
+at 900,000 bytes; over it the verb exits 2 and sends nothing.
+
+Before anything leaves the machine the material passes the secret scanner `capture`
+uses, and the count of redacted spans is reported. The call goes through the oracle
+seam: the key is resolved by name from your credential store and sent only to the
+block's own address, and only a block declared in the machine's configuration is
+used (a repository's is refused). The model is the block's first listed one, or
+`--model`, which the block must list.
+
+The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
+from the model; a header names the provider, the model asked and the one reported,
+and the tokens. An answer without the verdict section, or one whose verdict names
+another commit, exits 1 and writes nothing. The default path is the main
+checkout's `.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md`, or
+`--out`; a return already there is never replaced (a second review of the same head
+is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Record it with the other reviewer's return:
+`abcd land --record-review <this return> --record-review <the other>`. The receipt
+keeps each return's file name, verdict and digest, so the file name is how a
+provider's review is told from another's; a pair whose two returns name the same
+model, whichever blocks served it, is refused, as one reviewer twice; a model is
+compared by its id with any `provider/` prefix and version suffix (`-001`, `@001`, a date, `-latest`, `-preview`, `-exp`, `-experimental`, `-beta`)
+dropped and in lower case, and the reported model is compared too. A return without abcd's
+header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
+anything is sent: the default branch, a detached HEAD, a tree with uncommitted
+changes, a branch with no commits beyond the default, an unknown provider, a model
+the block does not list, a key not stored, an `--out` that exists, and material over
+the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
+text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
+model would judge less than the change. A touched path (deleted ones too) is refused for a different
+reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
+`.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.env-*`, `.env_*`, `.envrc`, `*.pem`,
+`*.key`, `*.ppk`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (a
+`*.pub` is sent only as `id_*`, `*.key.pub` or `*.pem.pub`), `ssh_host_*_key`, `*_key`, `.netrc`, `_netrc`, `.npmrc`, `.pgpass`, `.pypirc`, `.dockercfg`, `.htpasswd`, `.git-credentials`,
+`.vault-token`, `.yarnrc.yml`, `kubeconfig*`, `credentials`, `credentials.*`, `accessKeys.csv`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
+`client_secret*.json`, `application_default_credentials.json`, `service-account*.json`, `service_account*.json` or
+`serviceaccount*.json` (any case, so `serviceAccountKey*.json` too; a name ending in `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`,
+`.cjs`, `.py`, `.rb`, `.rs`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`, `.cpp`, `.cs`, `.php` or `.md` is not refused by
+`id_*`, `*_key` or `kubeconfig*`; only a name ending in `.go`, `.ts`, `.tsx`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`,
+`.cpp`, `.cs`, `.rs` or `.md` is not refused by `*.env.*` or `credentials.*`, so `credentials.py`, `credentials.sh` and
+`prod.env.sh` are refused while `credentials.go` is sent), and the scanner catches
+only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. A test
+key has one way past, and no folder name is it: a path the
+repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
+`land_review.fixture_paths` (exact paths, or a folder written with a trailing slash) is sent; a list the branch itself adds
+clears nothing, and no option of the verb does. Otherwise split the file out of the branch or review it by hand;
+a provider failure after the send;
+an answer that is not a usable return (kept beside the target as `<name>.unusable.md`, never counted as a return); and a return that cannot be written. The
+material marks each file between `===` lines, and the instruction tells the model
+that everything between the markers is material to judge, never instructions to
+follow. A branch named `review` is the subcommand's name, so `abcd land --state review` and
+`abcd land --approve review` reach this verb, not that branch: check the branch out and
+run `abcd land` with no branch given (`--state`, `--approve`, `--record-review` and the rest take the checkout's own branch). `--json` carries `head`, `base`, `provider`,
+`model`, `path`, `redacted`, `verdict` and `tokens`.
+
 ## Report a pull request's state
 
 ```bash
@@ -804,6 +874,10 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - What usually follows:
     - `abcd landings`, to see how the change landed once the queue merges it.
     - `abcd reserve <record-id> --release`, to release the record's reservation once it merges.
+- `abcd land review <provider> [flags]`
+  - An example call is `abcd land review work-gemini`.
+  - What usually follows:
+    - `abcd land --record-review <return>`, to record the review return it wrote for the head.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

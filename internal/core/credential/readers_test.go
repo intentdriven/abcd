@@ -24,6 +24,24 @@ var bypassPatterns = []struct {
 		regexp.MustCompile(`os\.(Getenv|LookupEnv)\("[A-Za-z0-9_]*(?i:token|secret|passw|api_?key|_key)[A-Za-z0-9_]*"\)`)},
 }
 
+// otherProgramsFiles are the quoted names another program gives its own
+// credential file, which no abcd store uses: a line naming one, such as a
+// list of file names a review never sends, reads no abcd credential.
+var otherProgramsFiles = map[string]bool{
+	`"application_default_credentials.json"`: true,
+}
+
+// bypassIn reports whether one pattern takes the line for a bypass, once each
+// quoted name another program owns is taken out of it.
+func bypassIn(re *regexp.Regexp, line string) bool {
+	for _, m := range re.FindAllString(line, -1) {
+		if !otherProgramsFiles[m] {
+			return true
+		}
+	}
+	return false
+}
+
 // TestEveryReaderGoesThroughTheStore (criterion 4, adr-2609221017021499
 // ruling 3): outside this package, no production code reads a credential any
 // way but Store(...).Resolve, writes one any way but Set or Walk, names the
@@ -67,7 +85,7 @@ func TestEveryReaderGoesThroughTheStore(t *testing.T) {
 					continue
 				}
 				for _, b := range bypassPatterns {
-					if b.re.MatchString(line) {
+					if bypassIn(b.re, line) {
 						rel, _ := filepath.Rel(root, p)
 						t.Errorf("%s:%d %s:\n\t%s", filepath.ToSlash(rel), i+1, b.why, strings.TrimSpace(line))
 					}
@@ -93,6 +111,7 @@ func TestTheReaderGrepCatchesABypass(t *testing.T) {
 		`p := filepath.Join(home, ".abcd", "credentials.json")`,
 		`p := home + "/.abcd/credentials.json"`,
 		`p := "old-credentials.json"`,
+		`names := []string{"application_default_credentials.json", "credentials.json"}`,
 		`p := filepath.Join(home, ".abcd", "credential-homes.json")`,
 		`exec.Command("security", "find-generic-password", "-w")`,
 		`tok := os.Getenv("CLOUDFLARE_API_TOKEN")`,
@@ -100,7 +119,7 @@ func TestTheReaderGrepCatchesABypass(t *testing.T) {
 	} {
 		hit := false
 		for _, b := range bypassPatterns {
-			hit = hit || b.re.MatchString(line)
+			hit = hit || bypassIn(b.re, line)
 		}
 		if !hit {
 			t.Errorf("the grep misses a bypass: %s", line)
@@ -111,9 +130,9 @@ func TestTheReaderGrepCatchesABypass(t *testing.T) {
 // TestTheReaderGrepPassesAnotherProgramsFile: the fence denies a harness's own
 // sign-in file by name, which reads no credential.
 func TestTheReaderGrepPassesAnotherProgramsFile(t *testing.T) {
-	for _, line := range []string{`".claude/.credentials.json",`, `filepath.Join(dir, ".credentials.json")`} {
+	for _, line := range []string{`".claude/.credentials.json",`, `filepath.Join(dir, ".credentials.json")`, `"credentials", "application_default_credentials.json", "client_secret*.json",`} {
 		for _, b := range bypassPatterns {
-			if b.re.MatchString(line) {
+			if bypassIn(b.re, line) {
 				t.Errorf("the grep takes %s for a bypass: it %s", line, b.why)
 			}
 		}

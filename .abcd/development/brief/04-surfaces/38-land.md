@@ -21,6 +21,7 @@ person's records group beside `build`, and its page is on a person's `/abcd:` me
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `review` | review | shipped |
 
 ## The steps
 
@@ -705,7 +706,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd land`
 
-Sub-verbs: none.
+Sub-verbs: `abcd land review`.
 
 | Flag | Type |
 |---|---|
@@ -722,5 +723,14 @@ Sub-verbs: none.
 | `--review-brief` | string |
 | `--reviewer` | stringArray |
 | `--state` | bool |
+
+### `abcd land review`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--model` | string |
+| `--out` | string |
 
 <!-- surface-appendix:end -->

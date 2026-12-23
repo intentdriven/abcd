@@ -455,6 +455,9 @@ func judgeReturns(returns []ReviewReturn, head string, states func(text string) 
 	if len(returns) < minReviewers {
 		return nil, fmt.Errorf("a review receipt needs the review pair's returns, at least two; %d given", len(returns))
 	}
+	if err := refuseOneReviewer(returns); err != nil {
+		return nil, err
+	}
 	var entries []reviewRecordEntry
 	seen := map[string]string{}
 	for _, r := range returns {
