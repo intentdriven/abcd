@@ -468,10 +468,10 @@ func TestSessionStartKeepsThePauseAfterOtherFailures(t *testing.T) {
 	}
 }
 
-// TestEveryHookLineNamesASlowConnection: the line a hook writes for a missing
+// TestEveryHookEventLineNamesASlowConnection: the line a hook writes for a missing
 // binary names a slow connection, not only a missing network, and the installer
 // that has no time limit.
-func TestEveryHookLineNamesASlowConnection(t *testing.T) {
+func TestEveryHookEventLineNamesASlowConnection(t *testing.T) {
 	events := []string{"SessionStart", "UserPromptSubmit"}
 	for _, h := range commandSalvageHooks {
 		events = append(events, h.event)
@@ -491,11 +491,11 @@ func TestEveryHookLineNamesASlowConnection(t *testing.T) {
 	}
 }
 
-// TestEveryHookDeadlineStaysUnderItsHostLimit: each hook that runs the bootstrap
+// TestEverySalvageEntryDeadlineStaysUnderItsHostLimit: each hook that runs the bootstrap
 // gives its try a deadline clearly below the limit hooks/hooks.json sets for it,
 // or below the host's ten minutes where it sets none, so the host never ends the
 // hook first and lets the event pass without the hook's line.
-func TestEveryHookDeadlineStaysUnderItsHostLimit(t *testing.T) {
+func TestEverySalvageEntryDeadlineStaysUnderItsHostLimit(t *testing.T) {
 	const hostDefault = 600
 	const margin = 30
 	doc := decodedHooksManifest(t)
