@@ -2,6 +2,7 @@ package loop
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -110,8 +111,9 @@ func handedBackLane(st State, kind string) *Lane {
 // keeps a refusal that is not why it stopped, and is said by its hand-back's
 // reason. Text the loop read rather than wrote (a refusal's reason, the
 // hand-back's) is said only where it names no host session's command
-// (hostWords), and a refusal's or a stuck lane's reason is quoted, since it
-// can carry what git, a hook or the forge printed.
+// (hostWords), and a refusal's or a stuck lane's reason is quoted, with why the
+// refusal cannot change, since each can carry what git, a hook or the forge
+// printed, or a file's name.
 func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	read := func(text string) string {
 		if said, _, host := hostWords(text); !host {
@@ -120,12 +122,19 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		return ""
 	}
 	quoted := func(text string) string {
-		if s := read(text); s != "" {
-			// Cut before it is quoted, so a note, which cuts what it keeps at
-			// maxResolutionText, never loses the closing quote.
-			return fmt.Sprintf("%q", clipBytes(s, maxResolutionText/2))
+		s := read(text)
+		if s == "" {
+			return ""
 		}
-		return ""
+		// A note cuts what it keeps at maxResolutionText, so the text is cut
+		// here first, by its length once quoted, and its closing quote stays: a
+		// sentence quotes two texts at most.
+		const most = maxResolutionText / 3
+		q := strconv.Quote(s)
+		for n := most; len(q) > most; n /= 2 {
+			q = strconv.Quote(clipBytes(s, n))
+		}
+		return q
 	}
 	reason, home := r.Reason, r.Home
 	if lane != nil && lane.HandBack != nil {
@@ -164,7 +173,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		}
 	case ref.Final != "":
 		ask, why = askStuckFinal, "its step was refused at "+refusedAt(*ref)+" in a way that cannot change"
-		if s := read(ref.Final); s != "" {
+		if s := quoted(ref.Final); s != "" {
 			why += " (" + s + ")"
 		}
 		if s := last(); s != "" {

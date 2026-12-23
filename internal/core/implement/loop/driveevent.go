@@ -322,10 +322,35 @@ func HostFree(line string) string {
 	return said
 }
 
+// splitUnquoted is s split at sep, but for a sep inside a text %q quoted: cut
+// there, a note could lose the opening quote and say the rest as abcd's own
+// words. Where the quotes of s do not pair, every sep splits it.
+func splitUnquoted(s, sep string) []string {
+	var parts []string
+	from, quoted := 0, false
+	for i := 0; i < len(s); i++ {
+		switch {
+		case quoted && s[i] == '\\':
+			i++
+		case s[i] == '"':
+			quoted = !quoted
+		case !quoted && strings.HasPrefix(s[i:], sep):
+			parts = append(parts, s[from:i])
+			from = i + len(sep)
+			i = from - 1
+		}
+	}
+	if quoted {
+		return strings.Split(s, sep)
+	}
+	return append(parts, s[from:])
+}
+
 // hostFreeNote is a note, clauses joined by "; " and their parts by ", ", as
 // a line may say it: each part naming a host session's command
 // (hostOnlyVerbs) is left out, with the parts after it that hang on it, and
-// the parts left out are the Host detail,
+// the parts left out are the Host detail; a text in quotes is one part, left
+// out or kept whole (splitUnquoted),
 // so the line keeps what a person may act on; hostReason where nothing is
 // left (hostWords).
 func hostFreeNote(note string) (said, detail string, host bool) {
@@ -337,10 +362,10 @@ func hostFreeNote(note string) (said, detail string, host bool) {
 	// proportion to its length.
 	var keep []string
 	var held [][]string
-	for _, clause := range strings.Split(note, "; ") {
+	for _, clause := range splitUnquoted(note, "; ") {
 		var parts []string
 		dropped := false
-		for _, part := range strings.Split(clause, ", ") {
+		for _, part := range splitUnquoted(clause, ", ") {
 			if _, _, h := hostWords(part); h {
 				held = append(held, []string{part})
 				dropped = true

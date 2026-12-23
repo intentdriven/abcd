@@ -168,7 +168,7 @@ func TestATrialsRunnerFailureIsTheCellsFailure(t *testing.T) {
 	if res.Awaiting != nil || res.Paused != nil {
 		t.Fatalf("the cell's role is handed to no one and not paused for a retry: awaiting %+v paused %+v", res.Awaiting, res.Paused)
 	}
-	if res.HandBack == nil || res.HandBack.Verdict != VerdictCellFailed || !strings.Contains(res.HandBack.Reason, "Not logged in") {
+	if res.HandBack == nil || res.HandBack.Verdict != VerdictCellFailed || !strings.Contains(res.HandBack.Reason, "; its stderr began: \"Not logged in") {
 		t.Fatalf("the lane ends as the cell's failure, naming the runner's: %+v", res.HandBack)
 	}
 	st, err := ReadState(root, id)

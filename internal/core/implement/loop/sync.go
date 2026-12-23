@@ -275,7 +275,11 @@ func undeclared(ps []string, gen claim.Generated) []string {
 // at once (stuck.go). The merge was aborted and nothing is pushed. unread is
 // why the declaration could not be read, "" when it was.
 func undeclaredConflict(lane Lane, def, merged string, paths []string, unread string) *Refusal {
-	named := namedPaths(termsafe.SanitizeAll(paths))
+	names := termsafe.SanitizeAll(paths)
+	for i, p := range names {
+		names[i] = strconv.Quote(p)
+	}
+	named := namedPaths(names)
 	reason := fmt.Sprintf("merging %s at %s into %s conflicts in %s, which %s's default branch does not declare generated (linguist-generated in .gitattributes), so the lane is a person's: the merge is aborted with the branch unchanged, and nothing is pushed",
 		termsafe.Sanitize(def), shortSHA(merged), termsafe.Sanitize(lane.Branch), named, Remote)
 	if unread != "" {

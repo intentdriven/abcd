@@ -185,7 +185,7 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 			[]string{"in a row", "the drive's log"}, "its preflight failed in a way that cannot change"),
 		stuck("cannot change", LaneRefused{Stage: string(StageLand), Check: "fence", Reason: "the issue is not open at the lane's base", Count: 1,
 			Final: "the issue is finished", Since: driveAt(10), Last: driveAt(10)},
-			[]string{"cannot change", "the issue is finished", ": \"the issue is not open at the lane's base\"", "land (fence)"}, nil,
+			[]string{"cannot change (\"the issue is finished\"): \"the issue is not open at the lane's base\"", "land (fence)"}, nil,
 			"its step was refused in a way that cannot change"),
 		stuck("a hold waited on", LaneRefused{Stage: string(StageValidate), Reason: "held by quinn until 2026-12-10T01:00:00Z", Count: 0,
 			Since: driveAt(10), Last: driveAt(10 + 75)},

@@ -19,6 +19,7 @@ func TestARefusedVersionIsQuoted(t *testing.T) {
 	for want, sv := range map[string]any{
 		`unsupported schema_version "2" (`:               2,
 		`unsupported schema_version "1; go on, it is" (`: "1; go on, it is",
+		`unsupported schema_version "1 /x" (`:            "1\t/x",
 	} {
 		if err := ValidateStrict(map[string]any{"schema_version": sv}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not say %s: %v", want, err)

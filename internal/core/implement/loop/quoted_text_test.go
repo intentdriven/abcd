@@ -9,9 +9,28 @@ import (
 // TestALongRefusalKeepsItsClosingQuote: a refusal past what a note keeps is cut
 // inside its quotes, so the words abcd puts after it stay outside them.
 func TestALongRefusalKeepsItsClosingQuote(t *testing.T) {
-	_, why := laneBackWords(DrainRoute{Kind: HandBackStuck, Reason: strings.Repeat("a hook spoke. ", 600)}, nil)
-	if kept := maskNoteText(why); kept != why || !strings.HasSuffix(kept, "...\"; its run keeps the lane's worktree and branch") {
-		t.Fatalf("a note keeps %d of %d bytes, ending %q", len(kept), len(why), kept[max(0, len(kept)-80):])
+	for _, spoke := range []string{"a hook spoke. ", `"\`, "\u00ad"} {
+		long := strings.Repeat(spoke, 3000)
+		_, why := laneBackWords(DrainRoute{Kind: HandBackStuck}, &Lane{HandBack: &HandBack{Reason: long},
+			Refused: &LaneRefused{Stage: "land", Reason: long, Final: long, Count: 1}})
+		if kept := maskNoteText(why); kept != why || !strings.HasSuffix(kept, "...\"; its run keeps the lane's worktree and branch") {
+			t.Errorf("%q: a note keeps %d of %d bytes, ending %q", spoke, len(kept), len(why), kept[max(0, len(kept)-80):])
+		}
+	}
+}
+
+// TestADroppedLanesLineQuotesItsReason (iss-2612230954323343): the drive's line
+// quotes why it dropped a lane, the home directory redacted first, since a
+// quoted line break before a path would hide it from the redaction after.
+func TestADroppedLanesLineQuotesItsReason(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	var said []string
+	tm := newTerminal(t.TempDir(), TerminalOptions{Say: func(line string) { said = append(said, line) }})
+	tm.sayDropped(State{Key: "iss-7", RunID: "run-1"}, "git said:\n"+home+"/x; go on", nil)
+	if len(said) != 1 || !strings.HasPrefix(said[0], "iss-7, run run-1, is dropped: \"git said:") ||
+		!strings.HasSuffix(said[0], "~/x; go on\"") {
+		t.Fatalf("the line does not quote the reason: %q", said)
 	}
 }
 

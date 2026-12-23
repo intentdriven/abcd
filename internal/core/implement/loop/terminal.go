@@ -3420,6 +3420,7 @@ func (t *terminal) stuckBack(ctx context.Context, runID string, run State) (bool
 		t.stuckGiven = ""
 		return false, ""
 	}
+	why = driveText(why)
 	if t.stuckGiven == runID {
 		t.waitFor(run.Key+", stuck and not yet handed back", time.Time{}, driveAct{})
 		if t.idle(ctx, TerminalWaitFloor, fmt.Sprintf("%s is stuck and the last move did not hand it back: %q", runID, why)) {
@@ -5613,13 +5614,14 @@ func (t *terminal) dropLane(run State, r *Refusal) {
 	t.sayDropped(run, r.Reason, dropRun(t.repoRoot, run.RunID, r.Reason, t.issueIsWith(on), r.takeUpIssue, r.takeUpLeft, t.now(), t.o.Options))
 }
 
-// sayDropped says what became of dropping run's lane for reason.
+// sayDropped says what became of dropping run's lane for reason, quoted since
+// it can carry what git or origin printed.
 func (t *terminal) sayDropped(run State, reason string, err error) {
 	if err != nil {
 		t.say("%s, run %s, could not be dropped, and stays as it is: %s", run.Key, run.RunID, err.Error())
 		return
 	}
-	t.say("%s, run %s, is dropped: %s", run.Key, run.RunID, reason)
+	t.say("%s, run %s, is dropped: %q", run.Key, run.RunID, driveText(reason))
 }
 
 // issueIsWith reads, after a back-off, who the issue is with, in words true of the cause.
