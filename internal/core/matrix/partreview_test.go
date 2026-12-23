@@ -238,3 +238,15 @@ func TestIgnoredPathsOfACopyHiddenTestsScoreAreCounted(t *testing.T) {
 		t.Errorf("the report does not say %q:\n%s", want, limits)
 	}
 }
+
+// The copy's own git settings are shown to no reviewer, so they decide nothing
+// about what it changed: line endings the commit's attributes do not ask for
+// are its own edit.
+func TestTheCopysOwnGitSettingsHideNoChange(t *testing.T) {
+	config := "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tautocrlf = true\n"
+	a, _ := drawnByHand(t, map[string]string{"tool.py": "x = 1\n"},
+		map[string]string{"feature.go": "package feature // fixed\n", "tool.py": "x = 1\r\n", ".git/config": config})
+	if why := apartReason(a); !strings.Contains(why, "it changed tool.py, which "+notShown) {
+		t.Errorf("the copy is set apart for %q; want the file it rewrote, which no reviewer is shown", why)
+	}
+}

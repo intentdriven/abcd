@@ -728,8 +728,11 @@ func changedPaths(frozen, copied map[string]treeEntry) []string {
 // changedByCopy is changedPaths less each file git reads as the frozen
 // commit's: a checkout rewrites a file's line endings where the commit's
 // attributes say so, and git's answer, not the bytes', says whether it was
-// edited. An edit to an attribute file is a change git still reports, so it
-// hides no other. Where git cannot be asked, what differs in bytes is changed.
+// edited. git is asked without the copy's own line-ending settings, which no
+// reviewer is shown. It reads the tree's attribute files: one the copy changed
+// is itself reported, but one it added where the commit ignores it is not
+// read here, so what that one has git read past goes unreported. Where git
+// cannot be asked, what differs in bytes is changed.
 func changedByCopy(ctx context.Context, repoRoot, dir, commit string, frozen, copied map[string]treeEntry) []string {
 	paths := changedPaths(frozen, copied)
 	var ask []frozenTest
@@ -744,12 +747,7 @@ func changedByCopy(ctx context.Context, repoRoot, dir, commit string, frozen, co
 	if len(ask) == 0 {
 		return paths
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return paths
-	}
-	defer root.Close()
-	changed, err := gitChanged(ctx, repoRoot, root, dir, commit, ask)
+	changed, err := gitChanged(ctx, repoRoot, nil, dir, commit, ask)
 	if err != nil {
 		return paths
 	}
