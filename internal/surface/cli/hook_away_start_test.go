@@ -3,9 +3,13 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/mode"
 )
 
 // hook_away_start_test.go — iss-2612231859162549: a session given the away
@@ -29,18 +33,32 @@ func startUnderAway(t *testing.T, session, root, source string) string {
 	return so
 }
 
-// refusedPrompt runs the prompt hook with an output that takes nothing.
-func refusedPrompt(t *testing.T, session, root, prompt string) {
+// refusedHook runs a hook with an output that takes nothing.
+func refusedHook(t *testing.T, verb, payload string) {
 	t.Helper()
 	var se bytes.Buffer
 	cmd := NewRootCommand()
 	cmd.SetOut(closedWriter{})
 	cmd.SetErr(&se)
-	cmd.SetIn(strings.NewReader(awayPromptPayload(session, root, prompt)))
-	cmd.SetArgs([]string{"hook", "prompt-router"})
+	cmd.SetIn(strings.NewReader(payload))
+	cmd.SetArgs([]string{"hook", verb})
 	if err := cmd.Execute(); err != nil {
-		t.Fatalf("prompt-router: %v\n%s", err, se.String())
+		t.Fatalf("%s: %v\n%s", verb, err, se.String())
 	}
+}
+
+// anotherCheckout is a second repository abcd manages under the test's home.
+func anotherCheckout(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	gitInitAt(t, root)
+	root = realPath(t, root)
+	if err := os.MkdirAll(filepath.Join(root, filepath.FromSlash(mode.TierRelPath)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	gitCommitAt(t, root, "the seed of another repository")
+	gitAt(t, root, "config", "--local", "user.name", "Alice")
+	return root
 }
 
 func personEndsTheMode(t *testing.T) {
@@ -133,19 +151,69 @@ func TestASessionStartedAfterTheEndIsToldNothing(t *testing.T) {
 	}
 }
 
+// TestTheEndIsToldOnlyInTheRepositoryOfTheBlock: a session that moves to a
+// repository with no away record is not told there that the mode has ended, and
+// is told once at home when it has, whatever the other repository's own mode.
+func TestTheEndIsToldOnlyInTheRepositoryOfTheBlock(t *testing.T) {
+	for _, given := range []string{"a start", "a prompt"} {
+		t.Run(given, func(t *testing.T) {
+			root := awayCheckout(t)
+			other := anotherCheckout(t)
+			if a, b := awayStore(t, root).RootSHA(), awayStore(t, other).RootSHA(); a == b {
+				t.Fatalf("both repositories have the root commit %s", a)
+			}
+			ownHookBudgets(t, 10*time.Second)
+			setAway(t)
+			if given == "a start" {
+				startUnderAway(t, "g7", root, "startup")
+			} else {
+				wantWholeBlock(t, "the prompt", promptText(t, "g7", root, "one"))
+			}
+			elsewhere := func(where string) {
+				t.Helper()
+				if got := promptText(t, "g7", other, "elsewhere"); strings.Contains(got, awayEnded) || strings.Contains(got, "## AWAY") {
+					t.Errorf("%s, in the other repository, the session is told:\n%s", where, got)
+				}
+			}
+			elsewhere("while the mode holds")
+			back := promptText(t, "g7", root, "back")
+			if given == "a start" {
+				wantWholeBlock(t, "back at home", back)
+			} else {
+				wantStandingLine(t, "back at home", back)
+			}
+
+			// The other repository's own mode, set and ended, leaves this one's.
+			t.Chdir(other)
+			setAway(t)
+			wantWholeBlock(t, "the other repository's own block", promptText(t, "g7", other, "two"))
+			t.Chdir(root)
+			personEndsTheMode(t)
+			wantStandingLine(t, "the other repository's, after this one's end", promptText(t, "g7", other, "three"))
+			wantEndedOnce(t, "g7", root)
+			t.Chdir(other)
+			personEndsTheMode(t)
+			wantEndedOnce(t, "g7", other)
+		})
+	}
+}
+
 // TestABlockNotDeliveredKeepsAnEarlierOnesMark: where a prompt's block could
 // not be written, a session given one before is still told of the end, and one
-// that never had one is not.
+// that never had one is not, whether a prompt or its start failed to give it.
 func TestABlockNotDeliveredKeepsAnEarlierOnesMark(t *testing.T) {
 	root := awayCheckout(t)
 	ownHookBudgets(t, 10*time.Second)
 	setAway(t)
 	startUnderAway(t, "g4", root, "startup")
-	refusedPrompt(t, "g4", root, "one")
-	refusedPrompt(t, "g5", root, "one")
+	refusedHook(t, "prompt-router", awayPromptPayload("g4", root, "one"))
+	refusedHook(t, "prompt-router", awayPromptPayload("g5", root, "one"))
+	refusedHook(t, "session-start", awayStartPayload("g8", root, "startup"))
 	personEndsTheMode(t)
 	wantEndedOnce(t, "g4", root)
-	if got := promptText(t, "g5", root, "two"); strings.Contains(got, awayEnded) {
-		t.Errorf("a session no block reached is told the mode ended:\n%s", got)
+	for _, session := range []string{"g5", "g8"} {
+		if got := promptText(t, session, root, "two"); strings.Contains(got, awayEnded) {
+			t.Errorf("%s: a session no block reached is told the mode ended:\n%s", session, got)
+		}
 	}
 }

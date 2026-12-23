@@ -517,6 +517,7 @@ func TestNotePrompt(t *testing.T) {
 		{"following observer", "A background observer that follows your work (watch) reports", false},
 		{"observer's note", "A background observer of your work sent a report.\nhi", false},
 		{"observer's report after a turn", "Your previous turn had ended. An observer's report arrived afterwards and starts a new turn.", false},
+		{"events after a turn", "Your previous turn had ended. These events arrived afterwards and start a new turn.", false},
 		{"activity digest", "A new activity digest is in the result of the `ObservedActivity` tool call beside this note.", false},
 		{"sub-agent's hand-back", "[Subagent hand-back] The text below is the final report of a subagent", false},
 		{"a sub-agent's hand-back after white space", "\n  [Subagent hand-back] hi", false},

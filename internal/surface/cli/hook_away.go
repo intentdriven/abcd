@@ -69,6 +69,9 @@ type awayView struct {
 	// Read is whether the record was read, so that one which does not hold
 	// is known not to.
 	Read bool
+	// Repo is the root commit of the repository whose record was asked for,
+	// "" where none was: what the session's away mark is kept by.
+	Repo string
 }
 
 // readPromptAway reads the away record for the repository whose root commit
@@ -94,20 +97,20 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 	if err != nil {
 		diagnosticLine(stderr, "abcd mode: %s; read as not away", fsutil.RedactHome(err.Error()))
 		person, session := autonomy.UnreadLines()
-		return awayView{Block: asBlock(session), Message: person}
+		return awayView{Block: asBlock(session), Message: person, Repo: drained.sha}
 	}
 	switch {
 	case holds:
-		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec, Read: true}
+		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec, Read: true, Repo: drained.sha}
 	case rec.Lapsed(now):
 		// The stop check no longer looks, so a watched home-folder directory
 		// gone is told here (iss-2612201912320408).
 		dirs := st.ShownHomeDirsAlarm(rec, now) != ""
-		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs), Read: true}
+		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs), Read: true, Repo: drained.sha}
 	case rec.Unacknowledged():
-		return awayView{Block: asBlock(rec.EndedSessionLine()), Message: rec.EndedLine(), Read: true}
+		return awayView{Block: asBlock(rec.EndedSessionLine()), Message: rec.EndedLine(), Read: true, Repo: drained.sha}
 	}
-	return awayView{Read: true}
+	return awayView{Read: true, Repo: drained.sha}
 }
 
 // promptConversation opens the session's conversation window when the away
@@ -259,19 +262,21 @@ func managedRootContext(ctx context.Context, cwd string) (string, bool) {
 }
 
 // sessionStartAway notes the session's start copy and returns the away block
-// when the record holds. Both happen only in a checkout abcd manages (one with
+// when the record holds, with the root commit the session's mark for it is kept
+// by, "" where the session's id is not one to keep it under. Both happen only in a checkout abcd manages (one with
 // `.abcd/` at its root), and the note only the first time for a session, so a
 // compaction or resume run from a worktree the session made keeps the start.
-func sessionStartAway(stderr io.Writer, in hookInput, cwd string) string {
+func sessionStartAway(stderr io.Writer, in hookInput, cwd string) (block, repo string) {
 	if stageActive() {
-		return ""
+		return "", ""
 	}
 	root, ok := managedRoot(cwd)
 	if !ok {
-		return ""
+		return "", ""
 	}
 	if autonomy.ValidSessionID(in.SessionID) {
 		if _, st, err := autonomy.Resolve(root, autonomy.Options{}); err == nil {
+			repo = st.RootSHA()
 			if _, err := st.NoteSessionCopy(in.SessionID, root, time.Now()); err != nil {
 				diagnosticLine(stderr, "abcd mode: the session's start copy was not noted (%s)", fsutil.RedactHome(err.Error()))
 			}
@@ -279,11 +284,11 @@ func sessionStartAway(stderr io.Writer, in hookInput, cwd string) string {
 	}
 	rec, holds, ok := readAwayFailOpen(stderr, root)
 	if !ok || !holds {
-		return ""
+		return "", ""
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), hookBudget)
 	defer cancel()
-	return awayBlock(rec, facilitatorAuto(ctx, stderr, root))
+	return awayBlock(rec, facilitatorAuto(ctx, stderr, root)), repo
 }
 
 // promptOutput is the prompt hook's object when it shows the person a line:

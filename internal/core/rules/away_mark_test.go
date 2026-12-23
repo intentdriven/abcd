@@ -10,20 +10,20 @@ func TestMarkAwaySent(t *testing.T) {
 	if err := SaveState("s", saved); err != nil {
 		t.Fatal(err)
 	}
-	if err := MarkAwaySent("s", "sig"); err != nil {
+	if err := MarkAwaySent("s", "repo", "sig"); err != nil {
 		t.Fatal(err)
 	}
 	got := LoadState("s")
-	if got.AwaySent != "sig" || got.Count != 4 || got.Ledger["PII"] != "a" || got.Recalled["mem-1"] != "b" || !got.FillUnknownSaid {
+	if got.AwaySent["repo"] != "sig" || got.Count != 4 || got.Ledger["PII"] != "a" || got.Recalled["mem-1"] != "b" || !got.FillUnknownSaid {
 		t.Errorf("after the mark the state is %+v", got)
 	}
 	if err := ResetState("s"); err != nil {
 		t.Fatal(err)
 	}
-	if err := MarkAwaySent("s", "sig"); err != nil {
+	if err := MarkAwaySent("s", "repo", "sig"); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadState("s"); got.AwaySent != AwayUnsigned || got.Count != 0 {
+	if got := LoadState("s"); got.AwaySent["repo"] != AwayUnsigned || got.Count != 0 {
 		t.Errorf("a reset state was marked again: %+v", got)
 	}
 }
@@ -42,12 +42,13 @@ func TestResetKeepsAMarkThatSignsNoBlock(t *testing.T) {
 		{name: "a block the start gave", given: true, want: AwayUnsigned},
 		{name: "one of each", mark: "sig", given: true, want: AwayUnsigned},
 	} {
-		saved := SessionState{Count: 4, Ledger: map[string]string{"PII": "a"}, Recalled: map[string]string{"mem-1": "b"}, FillUnknownSaid: true, AwaySent: c.mark}
+		saved := SessionState{Count: 4, Ledger: map[string]string{"PII": "a"}, Recalled: map[string]string{"mem-1": "b"}, FillUnknownSaid: true}
+		saved.MarkAway("repo", c.mark)
 		if err := SaveState(c.name, saved); err != nil {
 			t.Fatal(err)
 		}
 		if c.given {
-			if err := NoteAwayGiven(c.name); err != nil {
+			if err := NoteAwayGiven(c.name, "repo"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -57,10 +58,10 @@ func TestResetKeepsAMarkThatSignsNoBlock(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := LoadState(c.name)
-			if got.AwaySent != c.want || got.Count != 0 || len(got.Ledger) != 0 || len(got.Recalled) != 0 || got.FillUnknownSaid {
+			if got.AwaySent["repo"] != c.want || got.Count != 0 || len(got.Ledger) != 0 || len(got.Recalled) != 0 || got.FillUnknownSaid {
 				t.Errorf("%s: the state is %+v, want the mark %q alone", c.name, got, c.want)
 			}
-			if got.AwayStands("sig", 0) {
+			if got.AwayStands("repo", "sig", 0) {
 				t.Errorf("%s: after a reset the mark stands for a signed block", c.name)
 			}
 		}

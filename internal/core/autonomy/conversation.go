@@ -132,7 +132,7 @@ var hostSentences = []string{
 	"Your background observer (",
 	"A background observer that follows your work (",
 	"A background observer of your work sent a report",
-	"Your previous turn had ended. An observer",
+	"Your previous turn had ended. ",
 	"A new activity digest is in the result of the",
 	"[Subagent hand-back",
 	"[Sent by the page in artifact",

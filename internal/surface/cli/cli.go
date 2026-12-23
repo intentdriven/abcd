@@ -2316,13 +2316,16 @@ outside the dedup ledger.`,
 			// id there is nothing to remember it by, so it goes whole.
 			backstop := rules.LoadBackstop(root)
 			state := rules.LoadState(session)
+			// The mark of the repository this prompt stands in. Another's is
+			// carried through as it is: its mode is not this one's to end.
+			marked := state.AwaySent[away.Repo]
 			awaySent, named := "", false
 			if away.Holds && in.SessionID != "" {
 				// The whole text is signed, so anything the block gains or
 				// loses, a new line of its own included, is meant to send
 				// it whole again at the next prompt.
 				awaySent = rules.BlockSignature(away.Record.Start.UTC().Format(time.RFC3339Nano), whole)
-				if named = state.AwayStands(awaySent, backstop); named {
+				if named = state.AwayStands(away.Repo, awaySent, backstop); named {
 					away.Block = withAway(asBlock(away.Record.StandingLine()))
 				}
 			}
@@ -2331,7 +2334,7 @@ outside the dedup ledger.`,
 			// record not read says nothing of an end: the mark stays, as one
 			// that signs no block, so the block goes whole once the record
 			// reads and the end is told later.
-			if !away.Holds && state.AwaySent != "" {
+			if !away.Holds && marked != "" {
 				switch {
 				case !away.Read:
 					awaySent = rules.AwayUnsigned
@@ -2366,14 +2369,15 @@ outside the dedup ledger.`,
 			// would have the next prompt send the line. The mark that
 			// signs no block takes its place, since the session has had
 			// a block and is still to be told of the end.
-			res.State.AwaySent = awaySent
+			mark := awaySent
 			owed := away.Holds && awaySent != "" && !named
 			if owed {
-				res.State.AwaySent = ""
-				if state.AwaySent != "" {
-					res.State.AwaySent = rules.AwayUnsigned
+				mark = ""
+				if marked != "" {
+					mark = rules.AwayUnsigned
 				}
 			}
+			res.State.MarkAway(away.Repo, mark)
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))
 				// A state that cannot be written would hold the block as
@@ -2435,7 +2439,7 @@ outside the dedup ledger.`,
 					if !out.wrote() {
 						return
 					}
-					if err := rules.MarkAwaySent(session, awaySent); err != nil {
+					if err := rules.MarkAwaySent(session, away.Repo, awaySent); err != nil {
 						diagnosticLine(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)", fsutil.RedactHome(err.Error()))
 					}
 				}
@@ -2619,13 +2623,15 @@ outside the dedup ledger.`,
 			// A session given the away block here is marked once the output is
 			// written, so that a prompt after the mode's end says so
 			// (iss-2612231859162549).
-			awayGiven := false
+			awayGiven := ""
 			defer func() {
+				written := &watchedWriter{w: cmd.OutOrStdout()}
+				cmd.SetOut(written)
 				emitSessionStart(ctx, cmd, out.String(), person, cwd)
-				if !awayGiven || in.SessionID == "" {
+				if awayGiven == "" || !written.wrote() {
 					return
 				}
-				if err := rules.NoteAwayGiven(hookSession(in)); err != nil {
+				if err := rules.NoteAwayGiven(hookSession(in), awayGiven); err != nil {
 					diagnosticLine(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)", fsutil.RedactHome(err.Error()))
 				}
 			}()
@@ -2644,8 +2650,8 @@ outside the dedup ledger.`,
 			// The away block, on every source, compaction included, and the
 			// session's start copy noted (spc-2610180914469489 step 2). The
 			// block is the home store's own words, never a tracked file's.
-			if block := sessionStartAway(cmd.ErrOrStderr(), in, cwd); block != "" {
-				awayGiven = true
+			if block, repo := sessionStartAway(cmd.ErrOrStderr(), in, cwd); block != "" {
+				awayGiven = repo
 				fmt.Fprint(out, block)
 			}
 			// The findings an earlier session left in this checkout, by

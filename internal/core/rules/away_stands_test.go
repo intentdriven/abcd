@@ -6,7 +6,8 @@ import (
 )
 
 // TestAwayStands: a block stands when it is the one last sent, on every prompt
-// but a backstop one, and never for a state written before the field.
+// but a backstop one, never in another repository, and never for a state
+// written before the field.
 func TestAwayStands(t *testing.T) {
 	sig := BlockSignature("window", "block")
 	if sig == BlockSignature("window", "block, changed") || sig == BlockSignature("another window", "block") ||
@@ -14,10 +15,10 @@ func TestAwayStands(t *testing.T) {
 		t.Fatal("a changed part keeps the signature")
 	}
 	var old SessionState
-	if err := json.Unmarshal([]byte(`{"count":3,"ledger":{}}`), &old); err != nil {
+	if err := json.Unmarshal([]byte(`{"count":3,"ledger":{},"away_sent":"`+sig+`"}`), &old); err != nil {
 		t.Fatal(err)
 	}
-	if old.AwayStands(sig, 0) || old.AwayStands("", 0) {
+	if old.AwayStands("repo", sig, 0) || old.AwayStands("repo", "", 0) {
 		t.Error("a state written before the field reads as having sent the block")
 	}
 	for _, c := range []struct {
@@ -29,12 +30,15 @@ func TestAwayStands(t *testing.T) {
 		// A larger configured interval never thins the block out.
 		{14, 1_000_000, false}, {29, 1_000_000, false}, {14, 16, false}, {15, 16, true},
 	} {
-		st := SessionState{Count: c.count, AwaySent: sig}
-		if got := st.AwayStands(sig, c.backstop); got != c.want {
+		st := SessionState{Count: c.count, AwaySent: map[string]string{"repo": sig}}
+		if got := st.AwayStands("repo", sig, c.backstop); got != c.want {
 			t.Errorf("after %d prompts with a backstop of %d: stands = %v, want %v", c.count, c.backstop, got, c.want)
 		}
+		if st.AwayStands("another", sig, c.backstop) {
+			t.Error("a block stands in a repository it was not sent for")
+		}
 	}
-	if (SessionState{Count: 1, AwaySent: sig}).AwayStands(BlockSignature("window", "block, changed"), 0) {
+	if (SessionState{Count: 1, AwaySent: map[string]string{"repo": sig}}).AwayStands("repo", BlockSignature("window", "block, changed"), 0) {
 		t.Error("a changed block stands")
 	}
 }
@@ -42,8 +46,14 @@ func TestAwayStands(t *testing.T) {
 // TestInjectWithinKeepsAwaySent: the loader hands the field on, so a caller
 // that saves the state it got back does not forget what was sent.
 func TestInjectWithinKeepsAwaySent(t *testing.T) {
-	res := InjectWithin(RuleSet{}, "hello", SessionState{AwaySent: "sig"}, 0, BracketUnknown, RulesBudget(0))
-	if res.State.AwaySent != "sig" {
+	prev := SessionState{AwaySent: map[string]string{"repo": "sig", "another": "other"}}
+	res := InjectWithin(RuleSet{}, "hello", prev, 0, BracketUnknown, RulesBudget(0))
+	if res.State.AwaySent["repo"] != "sig" || res.State.AwaySent["another"] != "other" {
 		t.Errorf("AwaySent = %q", res.State.AwaySent)
+	}
+	// Setting one repository's mark leaves the other's, and the state before.
+	res.State.MarkAway("repo", "")
+	if _, there := res.State.AwaySent["repo"]; there || res.State.AwaySent["another"] != "other" || prev.AwaySent["repo"] != "sig" {
+		t.Errorf("after the mark: %q, before it %q", res.State.AwaySent, prev.AwaySent)
 	}
 }
