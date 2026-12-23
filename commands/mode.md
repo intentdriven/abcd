@@ -222,20 +222,41 @@ soon enough. While work is owed and no wake is held, the turn's end is held,
 naming the window: the session may wait for the person's reply only holding a
 wake, so the checks read it again once the window ends. The prompt hook says
 so in one line beside the away block or the line naming it. A prompt that one of the session's own
-wakes fires, a background task's report, another session's message and the
-host's own resumptions open nothing. Every stop the check reads, present or
-away, keeps the session's wakes so their prompts are known; a stop it allows
+wakes fires opens nothing. Neither does one the hook's `source` names as a
+scheduled firing (`loop_wakeup` or `schedule_wakeup`), nor one read as the
+host's own by how it opens: with a tag other than those around what the person
+typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
+`<pasted_content>`, `<bash-input>`, `<terminal>`, `<browser>`,
+`<browser_instruction>` and the `<ide_…>` ones), with a bracketed heading of the
+host's (one saying NOT USER INPUT, one of two words or more in capitals, one
+beginning `Artifact comment`, `Cross-session`, `Sent to Claude from` or
+`Verified human message relayed`, or one a host tag follows), or with one of the
+host's sentences, such as another session's message or a usage-limit resumption.
+So a prompt the person begins with a tag of their own, such as HTML to look at,
+opens nothing either; their next one does.
+Every stop the check reads, present or away, keeps the session's wakes so their prompts are known; a stop it allows
 before reading them (its time spent before the checkout is named, a session
 state it cannot read, a payload it cannot read, or a turn the host ends on an
 error) keeps nothing, so a wake made in that turn reads as the person's at its
-first firing and opens one window, whose own turn's end then keeps it. A
-session holding more wakes than its state keeps (32), or a wake whose prompt
-the host turns into other text when it fires (a slash command, expanded, or a
-loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
-instructions), has no prompt open its window; a stop listing an empty set of
-wakes clears that, and one whose payload carries no wakes leaves it. A prompt
-typed under
-one away record opens nothing under the next. Every other session stays away,
+first firing and opens one window, whose own turn's end then keeps it. A wake
+the host lists cut short, past 1000 characters, is known by the part listed, so
+a typed prompt that opens with that whole part reads as that wake and opens
+nothing. A session holding more wakes than its state keeps (32), a wake listed
+cut with under 500 characters left once its blank ends are off, or a wake whose
+prompt the host turns into other text when it fires (a slash command, expanded,
+or a loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
+instructions), has no prompt open its window. No stop ends that, since a
+one-shot wake already queued may be off the list and still to be submitted behind
+other prompts. Once a stop lists the session's wakes without one, the first
+prompt submitted that is not empty, not one of the host's own and not a known
+wake ends it; that prompt opens no window, since it may be the queued wake, so
+the person's next one does. A wake gone while the person was present costs their
+first prompt under a later away record the same way. Two cases are not covered, a
+second such wake queued behind the first and a wake still queued when the person
+types a prompt, which ends the mark, so that the queued wake then reads as the
+person's. A stop whose payload carries no wakes leaves it as it was. A prompt
+typed under one away record opens nothing under the next. Every other session
+stays away,
 and once the 15 minutes pass the checks hold again in that session at its next
 turn's end: answer the person, then carry on with the owed work. Anything
 running as this account can write the session's state or run the prompt hook

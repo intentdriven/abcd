@@ -104,7 +104,7 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 // hook's deadline: a deadline spent opens nothing and names nothing, and any
 // other failure is named on stderr and opens nothing, so the session stays
 // away, as it was.
-func promptConversation(ctx context.Context, stderr io.Writer, cwd, sessionID, prompt string, rec *autonomy.Record) string {
+func promptConversation(ctx context.Context, stderr io.Writer, cwd, sessionID, prompt, source string, rec *autonomy.Record) string {
 	if stageActive() || !autonomy.ValidSessionID(sessionID) || ctx.Err() != nil {
 		return ""
 	}
@@ -112,7 +112,7 @@ func promptConversation(ctx context.Context, stderr io.Writer, cwd, sessionID, p
 	if err != nil {
 		return ""
 	}
-	opened, err := autonomy.NotePrompt(ctx, copyRoot, sessionID, prompt, rec, time.Now())
+	opened, err := autonomy.NotePrompt(ctx, copyRoot, sessionID, prompt, source, rec, time.Now())
 	if err != nil {
 		if ctx.Err() == nil {
 			diagnosticLine(stderr, "abcd mode: the prompt did not open the conversation window (%s)", fsutil.RedactHome(err.Error()))

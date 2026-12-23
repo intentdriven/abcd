@@ -6692,9 +6692,15 @@ serves it. The archive is first rendered from the tree the release's tag
 names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
-and the render's digest. The tag must be in this checkout. Run it
-after the release is published, then land the change: until then the entry
-keeps naming the previous release's archive, which exists.
+and the render's digest. The tag must be in this checkout, and the commit it
+names on HEAD's first-parent line. Where pull requests land as merge commits,
+that refuses a commit that arrived inside one; where they land by rebase or
+fast-forward, every commit of a pull request is on the line and passes. Run it
+after the release is published, from the default branch or the maintenance
+branch the release was cut from, then land the change: until then the entry
+keeps naming the previous release's archive, which exists. A tag on neither
+branch's first-parent line must not be pinned, since anyone who can push tags
+may have placed it.
 
 Without --tag the release is the one CHANGELOG.md dates newest.
 
@@ -8995,6 +9001,14 @@ prompt carries what the refresh found. None of this changes an exit. With no
 such key nothing is asked, kept or shown; a key that could not name a workflow's
 file, and a config that could not be read here, each say so.
 
+In a repository whose release publishes a plugin archive
+(publishes_plugin_archive in .abcd/config/version-location.json), one line
+says so while the newest release CHANGELOG.md dates on the default branch and a
+tag names is later than the release the plugin catalogue there names, naming
+both and `abcd launch pin`, here and once to each session at a prompt, until
+the catalogue moves. It is read from what was last fetched, and changes no
+exit.
+
 An announcement stands for its life from when this checkout first fetched it,
 not by the sender's clock. One whose sender is not its branch's owner, one
 that does not read as an announcement (never shown but by its branch and the
@@ -9194,7 +9208,14 @@ to, read from the release repository's default branch, names its plugin
 archive and checksum; until then the run is held: it installs nothing,
 says what it waits on, and exits 0. --check reports the same hold. A
 named release older than the one installed, the way back, reads no
-catalogue for the binary's swap and is never held.
+catalogue for the binary's swap and is never held. A bare run or --check
+that reads the catalogue and finds it behind the latest release notes that
+in ~/.abcd.noindex/release-held, and one that finds it is not removes
+the note. For 24 hours after that reading, while the release held is the
+newest installed or a later one and no plugin copy from abcd's marketplace
+stands at it, a session's start, the board, ahoy and --version say the
+copies behind wait for the catalogue, how long ago it was read and that
+--check looks again, in place of giving this command as the step.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
