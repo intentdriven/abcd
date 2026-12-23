@@ -6439,7 +6439,8 @@ first listed one; --model names another the block lists.
 The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
 model; a header names the provider, the model asked and reported, and tokens. The answer
 must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
-sha> naming the head; otherwise exit 1 and nothing is written. The default path is
+sha> naming the head; otherwise exit 1, no return is written and the answer is kept
+beside the target as <name>.unusable.md. The default path is
 <main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
 A review return records no one's identity beyond its file name.
 
