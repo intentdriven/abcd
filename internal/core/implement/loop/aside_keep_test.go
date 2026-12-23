@@ -891,6 +891,8 @@ func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
 	}
 	r := mustRefusal(t, err)
 	asides := f.abs(RunRelDir + "/" + f.runID + "/lane-1/" + AsideDirName)
+	// The line a refusal prints ends in what it wrote.
+	wrote := r.Wrote
 	entries, rerr := os.ReadDir(asides)
 	if rerr != nil || len(entries) != 2 {
 		t.Fatalf("both saves left their aside: %v %v", entries, rerr)
@@ -912,6 +914,9 @@ func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
 	if own == "" || !strings.Contains(r.Reason, own+" is an earlier copy") {
 		t.Fatalf("the second's own aside is named (%s): %v", own, err)
 	}
+	if wrote != "wrote the aside at "+held+"; wrote the aside at "+own {
+		t.Fatalf("the refusal says it wrote both asides: %q", wrote)
+	}
 	if _, err := os.Lstat(f.abs(first.Receipt)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the first's return has left its path (%v)", err)
 	}
@@ -928,27 +933,215 @@ func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
 }
 
 // TestAfterEarlierAsidesNamesThemAndDropsNothingChanged: a refusal that comes
-// after earlier saves names their asides, and its remedy no longer says that
-// nothing was changed. With no earlier save it is returned as it is, and an
-// error that is no refusal keeps its cause.
+// after earlier saves names their asides and says it wrote them, before what it
+// wrote itself, and its remedy no longer says that nothing was changed. With no
+// earlier save it is returned as it is, and an error that is no refusal keeps
+// its cause.
 func TestAfterEarlierAsidesNamesThemAndDropsNothingChanged(t *testing.T) {
 	refused := refuse(stageRestart, "", "lane-1", "the reason", "the remedy; nothing was changed")
-	r := mustRefusal(t, afterEarlierAsides(refused, []string{"one aside", "another"}))
-	if r.Reason != "the reason; one aside; another" || r.Remedy != "the remedy" {
-		t.Fatalf("the refusal: %q, %q", r.Reason, r.Remedy)
+	two := []earlierAside{{dir: "one", said: "one aside"}, {dir: "two", said: "another"}}
+	r := mustRefusal(t, afterEarlierAsides(refused, two))
+	if r.Reason != "the reason; one aside; another" || r.Remedy != "the remedy" || r.Wrote != "wrote the aside at one; wrote the aside at two" {
+		t.Fatalf("the refusal: %q, %q, %q", r.Reason, r.Remedy, r.Wrote)
 	}
-	if got := afterEarlierAsides(refused, nil); got != refused {
+	refused.Wrote = wroteAside("own")
+	if r := mustRefusal(t, afterEarlierAsides(refused, two[:1])); r.Wrote != "wrote the aside at one; wrote the aside at own" {
+		t.Fatalf("what it wrote itself stays: %q", r.Wrote)
+	}
+	if got := afterEarlierAsides(refused, nil); got != error(refused) {
 		t.Fatalf("with no earlier save it is as it was: %v", got)
 	}
 	plain := errors.New("the disk is full")
-	if got := afterEarlierAsides(plain, []string{"one aside"}); !errors.Is(got, plain) || !strings.Contains(got.Error(), "one aside") {
+	if got := afterEarlierAsides(plain, two[:1]); !errors.Is(got, plain) || !strings.Contains(got.Error(), "one aside") {
 		t.Fatalf("an error keeps its cause and names the aside: %v", got)
 	}
 }
 
+// TestARefusalAfterAnAsideSaysItWroteIt: a refused second look and a reset git
+// cannot make both come after the aside is written, and each says so.
+func TestARefusalAfterAnAsideSaysItWroteIt(t *testing.T) {
+	cases := []struct {
+		name string
+		late func(t *testing.T, repo *gittest.Repo, l Lane)
+		says string
+	}{
+		{"the second look", func(t *testing.T, _ *gittest.Repo, l Lane) {
+			writeIn(t, l.Worktree, "late.txt", "written late\n")
+		}, "not what was saved"},
+		{"the failed reset", func(t *testing.T, repo *gittest.Repo, l Lane) {
+			// A lock on the lane's index stops the reset and nothing before it.
+			lock := repo.Git("-C", l.Worktree, "rev-parse", "--path-format=absolute", "--git-path", "index.lock")
+			writeIn(t, filepath.Dir(lock), filepath.Base(lock), "")
+		}, "git could not reset"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, dir, _ := deadLane(t)
+			ran := atTheSecondLook(t, func() { c.late(t, repo, l) })
+
+			_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if !*ran || err == nil {
+				t.Fatalf("the restart is refused after its save: %v", err)
+			}
+			r := mustRefusal(t, err)
+			if !strings.Contains(r.Reason, c.says) {
+				t.Fatalf("the refusal (%q): %v", c.says, err)
+			}
+			stamp, _ := asideOf(t, dir)
+			at := RunRelDir + "/" + runID + "/lane-1/" + AsideDirName + "/" + stamp
+			if r.Wrote != "wrote the aside at "+at {
+				t.Fatalf("the refusal says it wrote the aside at %s: %q", at, r.Wrote)
+			}
+		})
+	}
+}
+
+// foldsCase reports whether the disk holding dir takes two names that differ
+// only in case for one file.
+func foldsCase(t *testing.T, dir string) bool {
+	t.Helper()
+	writeIn(t, dir, "case-probe", "")
+	defer os.Remove(filepath.Join(dir, "case-probe"))
+	_, err := os.Lstat(filepath.Join(dir, "CASE-PROBE"))
+	return err == nil
+}
+
+// commitTwoNames commits, on the lane's branch, two tracked files whose names
+// differ only in case, through the index alone, so that any disk can hold them.
+// The first reads "upper\n" and the second "lower\n"; neither is written out.
+func commitTwoNames(t *testing.T, repo *gittest.Repo, l Lane, upper, lower string) {
+	t.Helper()
+	for rel, body := range map[string]string{upper: "upper\n", lower: "lower\n"} {
+		from := filepath.Join(t.TempDir(), "blob")
+		writeIn(t, filepath.Dir(from), "blob", body)
+		blob := repo.Git("-C", l.Worktree, "hash-object", "-w", "--no-filters", from)
+		repo.Git("-C", l.Worktree, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+rel)
+	}
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: two names")
+}
+
+// TestTwoTrackedNamesForOneFileAreNotReadAsAChange: on a disk that ignores case
+// two tracked names that differ only in case are one file. The restart passes,
+// and an edit of that file is in the patch.
+func TestTwoTrackedNamesForOneFileAreNotReadAsAChange(t *testing.T) {
+	for _, edited := range []bool{false, true} {
+		name := "untouched"
+		if edited {
+			name = "edited"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, _ := awaitingLane(t)
+			if !foldsCase(t, l.Worktree) {
+				t.Skip("this disk keeps the two names apart")
+			}
+			commitTwoNames(t, repo, l, "Pair.txt", "pair.txt")
+			body := "lower\n"
+			if edited {
+				body += "agent edit\n"
+			}
+			writeIn(t, l.Worktree, "pair.txt", body)
+
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatalf("the two names are one file: %v", err)
+			}
+			if !edited {
+				if len(res.Aside.Files) != 0 {
+					t.Fatalf("nothing was uncommitted: %v", res.Aside.Files)
+				}
+				return
+			}
+			if patch := patchOf(t, repo, res.Aside); len(res.Aside.Files) != 1 || !strings.Contains(patch, "+agent edit") {
+				t.Fatalf("the edit is saved: %v\n%s", res.Aside.Files, patch)
+			}
+		})
+	}
+}
+
+// TestTwoFilesWhoseNamesDifferOnlyInCaseAreEachHeld: on a disk that keeps case
+// apart they are two files, and an edit of one that git leaves out of what it
+// stages, outside a sparse set, still refuses the restart.
+func TestTwoFilesWhoseNamesDifferOnlyInCaseAreEachHeld(t *testing.T) {
+	repo, runID, l, dir := sparseLane(t)
+	if foldsCase(t, l.Worktree) {
+		t.Skip("this disk takes the two names for one file")
+	}
+	commitTwoNames(t, repo, l, "outside/Two.txt", "outside/two.txt")
+	writeIn(t, l.Worktree, "outside/Two.txt", "upper\n")
+	writeIn(t, l.Worktree, "outside/two.txt", "lower\nagent edit\n")
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, dropping the edit of the second file")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, "does not hold the change") || !strings.Contains(r.Reason, `"outside/two.txt"`) {
+		t.Fatalf("the refusal names the edited file: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "outside/two.txt", "lower\nagent edit\n")
+}
+
+// TestAStagedPathTheDiskCannotAnswerForIsNamed: a staged name too long for the
+// disk has nothing standing at it and is refused as one only the index holds,
+// with its remedy. Any other failure to read what stands at a staged path
+// refuses with the path quoted and not repeated in full.
+func TestAStagedPathTheDiskCannotAnswerForIsNamed(t *testing.T) {
+	stage := func(t *testing.T, repo *gittest.Repo, l Lane, rel string) {
+		t.Helper()
+		blob := repo.Git("-C", l.Worktree, "rev-parse", "HEAD:outside/b.txt")
+		repo.Git("-C", l.Worktree, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+rel)
+	}
+	t.Run("a name too long", func(t *testing.T) {
+		repo, runID, l, dir := sparseLane(t)
+		stage(t, repo, l, "outside/"+strings.Repeat("x", 300))
+
+		_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		if err == nil {
+			t.Fatal("the restart passed, dropping what only the index holds")
+		}
+		r := mustRefusal(t, err)
+		if !strings.Contains(r.Reason, "own index holds") || !strings.Contains(r.Reason, "outside/xxx") {
+			t.Fatalf("the refusal names the path: %v", err)
+		}
+		noAside(t, dir)
+		theTwoSteps(t, r.Remedy)
+		repo.Git("-C", l.Worktree, "reset", "-q")
+		if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+			t.Fatalf("with everything unstaged: %v", err)
+		}
+	})
+	t.Run("a directory that cannot be searched", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("root searches any directory")
+		}
+		repo, runID, l, dir := sparseLane(t)
+		stage(t, repo, l, "outside/locked/f")
+		locked := filepath.Join(l.Worktree, "outside", "locked")
+		if err := os.MkdirAll(locked, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(locked, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+
+		_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		if err == nil {
+			t.Fatal("the restart passed over a path it could not read")
+		}
+		r := mustRefusal(t, err)
+		if !strings.Contains(r.Reason, `reading what stands at "outside/locked/f": permission denied`) || strings.Contains(r.Reason, locked) {
+			t.Fatalf("the path is quoted and not repeated in full: %v", err)
+		}
+		noAside(t, dir)
+	})
+}
+
 // theTwoSteps are the commands an index-only refusal's remedy names, the
-// write-out and the unstaging; it fails the test where the remedy names them
-// not, or says to widen the sparse set.
+// write-out and the unstaging of everything staged; it fails the test where the
+// remedy names them not, does not say it takes all of the staged changes, or
+// says to widen the sparse set.
 func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
 	t.Helper()
 	parts := strings.Split(remedy, "`")
@@ -956,8 +1149,11 @@ func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
 		t.Fatalf("the remedy names two steps and no widening: %q", remedy)
 	}
 	write, unstage = parts[1], parts[3]
-	if write != "git diff-index --cached -p --binary --no-ext-diff HEAD -- <path> > <file>" || unstage != "git reset -- <path>" {
+	if write != "git diff-index --cached -p --binary --no-ext-diff HEAD > <file>" || unstage != "git reset" {
 		t.Fatalf("the two steps: %q, %q", write, unstage)
+	}
+	if !strings.Contains(remedy, "all of the lane's staged changes") {
+		t.Fatalf("the remedy says the steps take everything staged: %q", remedy)
 	}
 	return write, unstage
 }
@@ -966,7 +1162,8 @@ func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
 // outside the set by a git that leaves its entry unmarked reads as deleted on
 // the disk, and is held by the index alone: the restart is refused with the
 // path named. Carrying the remedy out, under a person's settings for how a
-// diff is shown, keeps the edit in a file and lets the restart run to its end.
+// diff is shown, keeps the edit, and the change staged inside the set with it,
+// in one file and lets the restart run to its end.
 func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -996,6 +1193,8 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 			repo, runID, l, dir := sparseLane(t)
 			head := headOf(repo, l)
 			writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
+			writeIn(t, l.Worktree, "inside/m.txt", "staged inside\n")
+			repo.Git("-C", l.Worktree, "add", "--", "inside/m.txt")
 			c.stage(t, repo, l)
 			if _, err := os.Lstat(filepath.Join(l.Worktree, "outside", "b.txt")); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("the edit is on no disk (%v)", err)
@@ -1013,7 +1212,7 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 				t.Fatalf("the refusal names the path: %v", err)
 			}
 			noAside(t, dir)
-			if got := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-status"); got != "M\toutside/b.txt" {
+			if got := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-status"); got != "A\tinside/m.txt\nM\toutside/b.txt" {
 				t.Fatalf("the index is left as it was: %q", got)
 			}
 			if got := headOf(repo, l); got != head {
@@ -1023,16 +1222,13 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 			write, unstage := theTwoSteps(t, r.Remedy)
 			attributes := filepath.Join(t.TempDir(), "attributes")
 			writeIn(t, filepath.Dir(attributes), "attributes", "*.txt diff=up\n")
-			// run is a command of the remedy, for this path, as a person with
-			// such settings runs it.
+			// run is a command of the remedy, as a person with such settings runs
+			// it.
 			run := func(command string) string {
 				args := []string{"-c", "color.diff=always", "-c", "diff.external=echo external-tool",
 					"-c", "core.attributesFile=" + attributes, "-c", "diff.up.textconv=tr a-z A-Z <",
 					"-c", "diff.noprefix=true", "-c", "diff.submodule=log", "-C", l.Worktree}
-				for _, a := range strings.Fields(strings.TrimPrefix(command, "git ")) {
-					args = append(args, strings.ReplaceAll(a, "<path>", "outside/b.txt"))
-				}
-				return repo.Git(args...)
+				return repo.Git(append(args, strings.Fields(strings.TrimPrefix(command, "git "))...)...)
 			}
 			saved := filepath.Join(t.TempDir(), "saved.patch")
 			toFile, _ := strings.CutSuffix(write, " > <file>")
@@ -1042,8 +1238,8 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 				t.Fatalf("the index equals the last commit: %q", left)
 			}
 			patch, err := os.ReadFile(saved)
-			if err != nil || !strings.Contains(string(patch), c.line) {
-				t.Fatalf("the written patch holds the edit (%q): %v\n%s", c.line, err, patch)
+			if err != nil || !strings.Contains(string(patch), c.line) || !strings.Contains(string(patch), "+staged inside") {
+				t.Fatalf("the written patch holds the edit (%q) and the change staged beside it: %v\n%s", c.line, err, patch)
 			}
 			repo.Git("-C", l.Worktree, "apply", "--check", "--cached", saved)
 
@@ -1051,8 +1247,8 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 			if err != nil {
 				t.Fatalf("with the edit unstaged: %v", err)
 			}
-			if !slices.Equal(res.Aside.Files, []string{"inside/a.txt"}) {
-				t.Fatalf("the edit inside the set is saved: %v", res.Aside.Files)
+			if !slices.Equal(res.Aside.Files, []string{"inside/a.txt", "inside/m.txt"}) {
+				t.Fatalf("the work inside the set is saved: %v", res.Aside.Files)
 			}
 		})
 	}

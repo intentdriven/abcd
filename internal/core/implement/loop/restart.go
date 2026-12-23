@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -268,9 +269,9 @@ func sparseCheckout(worktree string) (bool, error) {
 // on the disk needs no such rule, since the snapshot names it; one the snapshot
 // does not name carries a staged edit off the disk with no sparse mark. What
 // still passes: a new file staged outside the set, off the disk with no mark,
-// reads the same as one added and then deleted. Only a sparse checkout is
-// asked: the gate saves the git calls and leaves ordinary checkouts as they
-// were.
+// reads the same as one added and then deleted. A name too long for the disk has
+// nothing standing at it. Only a sparse checkout is asked: the gate saves the
+// git calls and leaves ordinary checkouts as they were.
 func indexOnly(worktree, head string, files []string) ([]string, error) {
 	listed := func(args ...string) ([]string, error) {
 		out, err := pickGitAsStored(worktree, append([]string{"--no-optional-locks", "diff", "--name-only", "-z",
@@ -300,10 +301,17 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 		}
 		_, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(f)))
 		switch {
-		case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		case err == nil:
+		case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG):
 			only = append(only, f)
-		case err != nil:
-			return nil, err
+		default:
+			// The path is named once, quoted; the error the lstat gave is
+			// kept without the path it would repeat raw.
+			var pe *fs.PathError
+			if errors.As(err, &pe) {
+				err = pe.Err
+			}
+			return nil, fmt.Errorf("reading what stands at %s: %w", quotedPaths([]string{f}), err)
 		}
 	}
 	return only, nil
@@ -315,7 +323,8 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 // out without an error. The comparison reads the files as the staging did
 // (pickGitIndex, so through the person's clean filters), and never the
 // worktree's own index. A deletion is not listed, since a file the sparse set
-// leaves off the disk reads as one. diff.autoRefreshIndex is pinned on: with a
+// leaves off the disk reads as one, and nor is a name whose file another name
+// holds (withoutSharedNames). diff.autoRefreshIndex is pinned on: with a
 // person's "false", a file the staging skipped and nothing changed would be
 // listed.
 func unstagedTracked(worktree, index string) ([]string, error) {
@@ -325,13 +334,50 @@ func unstagedTracked(worktree, index string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
-	for _, p := range strings.Split(out, "\x00") {
-		if p != "" {
-			paths = append(paths, p)
+	paths := nulFields(out)
+	if len(paths) == 0 {
+		return paths, nil
+	}
+	return withoutSharedNames(worktree, index, paths)
+}
+
+// withoutSharedNames is listed without each name whose file the scratch index
+// holds under another name differing only in case. On a disk that ignores case
+// two such tracked names are one file, which the staging stages under one of
+// them, so the comparison lists the other however often it runs. A name is left
+// out only where the other is not listed itself and both name the same file on
+// the disk: a disk that keeps case apart holds two files, each held to its own.
+func withoutSharedNames(worktree, index string, listed []string) ([]string, error) {
+	out, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes, "ls-files", "-z")
+	if err != nil {
+		return nil, err
+	}
+	held := nulFields(string(out))
+	isListed := make(map[string]bool, len(listed))
+	for _, p := range listed {
+		isListed[p] = true
+	}
+	stat := func(p string) (os.FileInfo, error) {
+		return os.Lstat(filepath.Join(worktree, filepath.FromSlash(p)))
+	}
+	kept := []string{}
+	for _, p := range listed {
+		shared := slices.ContainsFunc(held, func(other string) bool {
+			if other == p || isListed[other] || !strings.EqualFold(other, p) {
+				return false
+			}
+			mine, err := stat(p)
+			if err != nil {
+				return false
+			}
+			its, err := stat(other)
+			return err == nil && os.SameFile(mine, its)
+		})
+		if !shared {
+			kept = append(kept, p)
 		}
 	}
-	return paths, nil
+	return kept, nil
 }
 
 // unheldChanges is a snapshot refused because the worktree holds a change to a
@@ -538,18 +584,18 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 			proved[n] = p
 		}
 		var told []Await
-		var earlier []string
+		var earlier []earlierAside
 		for n, k := range gone {
 			aw := lane.Awaits[k]
 			aside, err := saveAside(repoRoot, root, st.RunID, laneID, aw, proved[n], why, now)
 			if err != nil {
 				return false, afterEarlierAsides(err, earlier)
 			}
+			said := fmt.Sprintf("the aside at %s was saved before this for the %s, which left no partial return", aside.Path, aw.Role)
 			if aside.Receipt != "" {
-				earlier = append(earlier, fmt.Sprintf("the aside at %s, saved before this, holds the %s's partial return, which has left its path", aside.Path, aw.Role))
-			} else {
-				earlier = append(earlier, fmt.Sprintf("the aside at %s was saved before this for the %s, which left no partial return", aside.Path, aw.Role))
+				said = fmt.Sprintf("the aside at %s, saved before this, holds the %s's partial return, which has left its path", aside.Path, aw.Role)
 			}
+			earlier = append(earlier, earlierAside{dir: aside.Path, said: said})
 			if told == nil {
 				res.Aside = aside
 			}
@@ -592,20 +638,35 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 	return res, retold, err
 }
 
+// earlierAside is an aside saved for an earlier await of one restart: its
+// directory, and what a later refusal says of it.
+type earlierAside struct{ dir, said string }
+
+// wroteAside is a refusal's Wrote for the aside written at dir.
+func wroteAside(dir string) string { return "wrote the aside at " + dir }
+
 // afterEarlierAsides is err, a save aside's refusal at a later await, naming
-// each aside already saved for the earlier ones (earlier, a clause each). Those
-// stay saved, so no remedy goes on saying that nothing was changed.
-func afterEarlierAsides(err error, earlier []string) error {
+// each aside already saved for the earlier ones, in its reason and in what it
+// says it wrote. Those stay saved, so no remedy goes on saying that nothing was
+// changed.
+func afterEarlierAsides(err error, earlier []earlierAside) error {
 	if len(earlier) == 0 {
 		return err
 	}
-	said := strings.Join(earlier, "; ")
+	var said, wrote []string
+	for _, e := range earlier {
+		said, wrote = append(said, e.said), append(wrote, wroteAside(e.dir))
+	}
 	r, ok := AsRefusal(err)
 	if !ok {
-		return fmt.Errorf("%w; %s", err, said)
+		return fmt.Errorf("%w; %s", err, strings.Join(said, "; "))
 	}
 	out := *r
-	out.Reason = r.Reason + "; " + said
+	out.Reason = r.Reason + "; " + strings.Join(said, "; ")
+	if r.Wrote != "" {
+		wrote = append(wrote, r.Wrote)
+	}
+	out.Wrote = strings.Join(wrote, "; ")
 	out.Remedy = strings.TrimSuffix(r.Remedy, "; nothing was changed")
 	return &out
 }
@@ -689,11 +750,13 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	case errors.As(err, &only):
 		// Widening the set is no remedy: an entry with no sparse mark does not
 		// come back to the disk, and the next snapshot would record a deletion.
-		// The write-out is plumbing, which does not read the person's display
-		// settings; it writes an unmerged file as one line only, with both
-		// sides still in their commits.
+		// Both steps take everything staged, so no file name is typed and the
+		// paths not named here are settled too. The write-out is plumbing,
+		// which does not read the person's display settings; it writes an
+		// unmerged file as one line only, with both sides still in their
+		// commits.
 		return refuse(stageRestart, "", laneID, only.Error()+", and a reset would drop it, so nothing is saved or reset",
-			"in the lane's worktree, write each staged change out by hand to a file outside that worktree (`git diff-index --cached -p --binary --no-ext-diff HEAD -- <path> > <file>`) and unstage it (`git reset -- <path>`)"+again)
+			"in the lane's worktree, write all of the lane's staged changes out by hand to a file outside that worktree (`git diff-index --cached -p --binary --no-ext-diff HEAD > <file>`) and unstage them all (`git reset`)"+again)
 	}
 	if err != nil {
 		return refuse(stageRestart, "", laneID, "git could not capture the lane's uncommitted work: "+fsutil.RedactHome(err.Error()),
@@ -725,8 +788,9 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 // either no longer stands as it was saved, or cannot be read, the save is
 // refused with the worktree, the branch and the receipt's path left as they
 // are. That refusal, and one where git cannot reset the worktree, name the
-// aside. A refused second look leaves its aside, so several copies can build up
-// while something keeps writing, which is accepted.
+// aside and say it was written (Wrote). A refused second look leaves its aside,
+// so several copies can build up while something keeps writing, which is
+// accepted.
 func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p provedAside, why string, now time.Time) (RestartAside, error) {
 	head, patch, partial, receiptName := p.head, p.patch, p.partial, p.receiptName
 	laneDir, err := laneRel(runID, laneID, stageRestart)
@@ -769,10 +833,12 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 		if errors.Is(err, errOtherWork) {
 			filtered = " (a clean filter that answers differently each time reads as such a change too)"
 		}
-		return refuse(stageRestart, "", laneID,
+		refused := refuse(stageRestart, "", laneID,
 			looked+", and "+fsutil.RedactHome(err.Error())+
 				", so the worktree, the branch and the partial receipt are left as they are; the aside at "+dir+" is an earlier copy",
 			"see what still writes "+writes+filtered+", then run `abcd implement step --restart "+laneID+"` again")
+		refused.Wrote = wroteAside(dir)
+		return refused
 	}
 	if p.reset {
 		if err := lookAgain(p); err != nil {
@@ -804,9 +870,11 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 		_, err = pickGit(p.lw.Path, "clean", "-f", "-d", "--quiet", "--")
 	}
 	if err != nil {
-		return RestartAside{}, refuse(stageRestart, "", laneID,
+		refused := refuse(stageRestart, "", laneID,
 			"the uncommitted work is saved aside at "+dir+", but git could not reset the lane's worktree: "+fsutil.RedactHome(err.Error()),
 			"settle what git reports in the lane's worktree, then run `abcd implement step --restart "+laneID+"` again")
+		refused.Wrote = wroteAside(dir)
+		return RestartAside{}, refused
 	}
 	return aside, nil
 }
