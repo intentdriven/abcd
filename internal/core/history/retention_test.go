@@ -42,6 +42,9 @@ func TestThreadsKeepNoRecordBody(t *testing.T) {
 		t.Errorf("8 spine threads over 8 MiB of bodies keep %d KiB after a collection, want under 2 MiB", kept>>10)
 	}
 	runtime.KeepAlive(threads)
+	// Alive across both measurements, or whatever the listing still held would
+	// be freed between them and hide what the threads keep.
+	runtime.KeepAlive(records)
 }
 
 func TestUnframedScalarsKeepNoTranscript(t *testing.T) {
