@@ -696,7 +696,10 @@ first), then in grey `abcd update` when it levels a copy behind, `levels every
 copy; /plugin updates one scope` when a plugin copy is behind and plugin copies sit at more than one scope,
 and `then start a new session` when the copy answering is a plugin the host
 loaded and it is behind; a session's plugin behind copies that already agree is
-told only to start a new session. A plugin copy at
+told only to start a new session. While the newest release installed is on
+record as held for its plugin catalogue, a day at most, the grey lines say that
+it waits for the catalogue and that `abcd update` levels the copies once it is
+out, and there is no step (iss-2612230109231012). A plugin copy at
 project scope for this project adds `! A second plugin copy` with the host
 command that removes it beneath, whole on one grey line so it can be copied in one, and never
 run (dcn-2612041814302005); a copy the project's committed settings enable is
@@ -705,7 +708,7 @@ The Markdown form draws each as one list item instead, the in-use line as
 `- abcd v0.17.1 (plugin, user scope)`, the warning as an item with its grey
 lines as items beneath it, and each removal command on its gap's item. The JSON form
 carries the same as `in_use`: `version`, `what`, `differ`, `behind`, `context`,
-`step`, `notes` and `gaps`.
+`step`, `notes`, `held` and `gaps`.
 
 The full answer is a flag on the root, where every tool keeps its version, and
 not a verb (itd-2609212130136102); the appendix below lists it. It tells
@@ -734,7 +737,8 @@ other than the one this session resolves (see *A superseded plugin root names
 itself* below); the plain render prints that note on a `note:` line. When more than one copy of
 abcd was found or they differ, a `copies:` line follows with one line for each
 copy beneath it and, when they differ, `next: abcd update, then start a new
-session`; the JSON form carries the same as `copies`. The update
+session`, or what the copies behind wait for while the release is on record as
+held; the JSON form carries the same as `copies`, with `held` then. The update
 verb's check emits the same report with a `check` object added in its JSON form; its plain render is the short form [`21-update.md`](21-update.md) describes.
 
 When the online check finds an update, the answer carries the command that takes it,

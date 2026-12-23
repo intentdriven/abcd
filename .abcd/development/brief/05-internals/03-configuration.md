@@ -1958,7 +1958,10 @@ install's answered consent), the status line's settings in `statusline.json`
 `cache-attestation` (the release whose published manifest the cached binary
 matched, without which install never promotes the cache to the owned PATH
 copy) and `release-mark` (the newest release this machine has installed or
-verified, raised by the bootstrap and recorded by `abcd update`), the load check's three limits in
+verified, raised by the bootstrap and recorded by `abcd update`), `release-held`
+(the latest release `abcd update` or its check found held for its plugin
+catalogue, written and removed by those two alone and read by the notice that
+says a copy is behind, iss-2612230109231012), the load check's three limits in
 `load-limits` (`stray-minutes`, `extreme-load` and `wait-load`; read-only and
 never created, itd-2609231434459890), the external
 credentials adapters resolve by name through the credential store, whose abcd
@@ -2098,7 +2101,8 @@ user scope that abcd reads as the caller's own word, through the owner and
 permission guard (a regular file this uid owns that no one else can write) —
 `rules.json`, `memory.json`, the pages under `memory/`, `trusted-roots`,
 `local-transcript-roots`, `filter-roots`, `dogfood-roots`, `holder-ids`,
-`holder-id`, `path-entry`, `cache-attestation`, `release-mark`, `config.json`,
+`holder-id`, `path-entry`, `cache-attestation`, `release-mark`, `release-held`,
+`config.json`,
 `oracle-routing.json`, `statusline.json`, `load-limits`, `credentials.json`,
 `credential-homes.json`, `tools.json`, `identity.json`,
 `identity/<root-sha>.json`, the files of `away/<root-sha>/`, the one-shot allows
@@ -2852,11 +2856,15 @@ update` as the one step when it levels a copy behind, with `/plugin updates one
 scope` when a plugin copy is behind and plugin copies sit at more than one scope, and adds `Then start a
 new session` when the plugin root the hook is handed is the copy behind; a
 session's plugin behind copies that already agree is told only to start a new
-session. Its stdout is then one
+session. While `~/.abcd.noindex/release-held` names the newest release installed
+and is under a day old, the line says instead that the release is waiting for
+its plugin catalogue and that `abcd update` will level the copies once that is
+out (iss-2612230109231012). Its stdout is then one
 JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<the text it would otherwise print>}}`,
 so the host shows the line to the person and the model's context carries no
 version and no command; with nothing to say the stdout is the plain text, as
-before. The line reads the disk (`internal/core/copies`), looks for no
+before. The line reads the disk (`internal/core/copies`, and that one record
+when the copies differ), looks for no
 release, writes nothing, and is shown at each start while a copy is behind;
 a plugin root that differs only from itself gives no line, and none is shown
 on a stage of a walled launch.

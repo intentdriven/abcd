@@ -924,6 +924,11 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  verified, raised by the bootstrap and recorded by
                                  `abcd update`; lowered only by `abcd update <tag>`
                                  naming an older tag (iss-2609151847117977)
+  release-held                   the latest release `abcd update` or its check
+                                 found held for its plugin catalogue, the release
+                                 the catalogue named and when it was read; removed
+                                 by the next one that finds it not held, and
+                                 passed over after a day (iss-2612230109231012)
   trusted-roots                  foreign-uid configuration roots the caller vouches for
   local-transcript-roots         checkouts whose transcripts are pulled in to
                                  <repo>/.abcd/.work.local/transcripts/ instead
@@ -954,9 +959,9 @@ with one line saying which test it failed (for `filter-roots`, a note in
 `holder-ids` is read through the same guard, but a file failing it, or holding
 a line that is not a holder id, refuses the act that needed it; a render reads
 it as declaring no id and names why.
-`path-entry`, `cache-attestation` and `release-mark` are held to the same test,
-by the install verb and by the hook shims that consult `path-entry`, and a file
-failing it vouches for nothing.
+`path-entry`, `cache-attestation`, `release-mark` and `release-held` are held to
+the same test, by the verbs that read them and by the hook shims that consult
+`path-entry`, and a file failing it vouches for nothing.
 `load-limits` is a setting, not a declaration, but it is read through the same
 guard as the four that widen trust, and a file failing it, or holding a line that
 does not parse, is reported loudly and all three of its limits take their defaults.
@@ -1881,7 +1886,14 @@ path), then grey notes: `levels every copy; /plugin updates one scope` when
 a plugin copy is behind and plugin copies sit at more than one scope, and `then start a new session` when
 the copy answering is a plugin the host loaded and it is behind. A session's
 plugin behind copies that already agree is told only `start a new session to
-load v0.18.2`. Each copy's own step stays in the JSON form: the host's own
+load v0.18.2`. While the newest release installed is on record as held for its
+plugin catalogue and the record is under a day old (`release-held`,
+iss-2612230109231012), the step gives way to two grey notes, `v0.18.2 waits for
+its plugin catalogue` and `abcd update levels the copy once it is out` (`levels
+them` for several, `levels 1 of them` when a copy it never levels, such as a
+plugin loaded from its folder, is behind too): the verb holds the binary on the
+command path and the plugin copies from abcd's marketplace alike until then.
+Each copy's own step stays in the JSON form: the host's own
 `claude plugin update <id> --scope <scope>` for a plugin copy of abcd's own
 marketplace, as the installed host's help gives it (said in words where the
 help shows no scoped update command, and always in words for a copy from
@@ -1910,7 +1922,8 @@ never run, and nothing is guessed from a folder's name. The host's help is
 read only when a plugin copy differs. The JSON form carries the same list as
 `copies`: each copy with `kind`, `what`, `version`, `answering`, `release`,
 `differs`, `declared` and its `step`, the `verdict`, `other_projects`,
-`partial` and `gaps`.
+`partial` and `gaps`, and `held` (`release`, `catalogue_names`, `read_at`) while
+the copies behind wait for that release.
 
 **The dry run** renders the detection envelope as JSON and nothing else, so the
 plugin command can summarise state off the folder kind and the gaps and name
