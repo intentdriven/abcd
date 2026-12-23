@@ -306,12 +306,14 @@ own reason shown beneath; off a terminal either refusal ends the setup naming
 the model and the address asked.
 
 After the verification the setup asks what the provider should do: cold
-readings, intent audits, release notes and the drain's checks, any number of
+readings, release notes and the drain's checks, any number of
 them or none. Each use chosen routes its agents or judgement to the provider
 and the model verified, written into the machine's configuration by the same
 writer as the block; a use left unchosen loses the routes that pointed at this
 provider. A provider that holds a key is offered only the uses ruling DR5 lets
-it take, so intent audits and release notes go to a keyless provider alone.
+it take, so release notes go to a keyless provider alone. No provider is offered
+intent audits, since an audit's request does not carry the delivered code, and a
+route an earlier setup wrote for them is removed like any use left unchosen.
 The setup ends on a short screen (iss-2612111654587344): the provider ready,
 which model answered and how fast, one line per use, and the command that
 changes the uses later, which on a provider already configured changes its
@@ -373,8 +375,8 @@ A delegating verb whose agent's `oracle.roles` entry points at a configured
 provider sends the step there itself (spc-2609251028149555), and a provider
 whose block names a key takes only the self-contained agents under ruling DR5
 of 2026-09-29, with `oracle.bundled_context_providers` as the person's
-machine-only override; both the board and the setup say so in their `dispatch`
-line.
+machine-only override, and no provider is sent the audit of one intent; both the
+board and the setup say so in their `dispatch` line.
 
 ### The credential store and its walkthrough
 

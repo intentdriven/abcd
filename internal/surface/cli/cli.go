@@ -4197,9 +4197,9 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// A step on a provider is refused before anything is written when
-			// the provider would refuse it (ruling DR5 of 2026-09-29).
-			if err := auditRoute.admit("abcd intent audit", route); err != nil {
+			// No provider is sent the audit of one intent, so a route to one
+			// is refused before anything is written.
+			if err := refuseAuditOnProvider("abcd intent audit", route); err != nil {
 				return err
 			}
 			res, err := intent.ReEmitAuditWith(repoRoot, args[0],
@@ -4207,9 +4207,6 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return peerHeldRefusal(repoRoot, "abcd intent audit: ", args[0], refusal.IntentHeldByPeer,
 					exitWith(2, intentRefusalCode(err), "abcd intent audit: "+fsutil.RedactHome(err.Error())))
-			}
-			if res.RequestWritten && route.OnProvider() {
-				return dispatchAudit(cmd, auditRoute, route, repoRoot, res, *asJSON)
 			}
 			// Only a receipt still owed has a request for the host to act on; a
 			// terminal one is reported as it stands, with no request block.
@@ -4260,9 +4257,11 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := hostPayloadOnProvider("abcd intent audit ingest", route,
-				"run `abcd intent audit <itd-N>`, which sends the review there and ingests the answer"); err != nil {
-				return err
+			// A verdict is never recorded under a provider's name: no provider is
+			// sent this audit, so the host's own says so with --route.
+			if why := auditProviderReason(route); why != "" {
+				return &exitError{Code: 2, Msg: "abcd intent audit ingest: " + why + ", so a verdict is refused on that route: pass " +
+					auditHostRoute + " to ingest the host auditor's verdict"}
 			}
 			// Read once: the ingest validates these bytes and the receipt's
 			// model_reported is read from them, so the two describe one read.
@@ -4331,7 +4330,7 @@ func newIntentAuditCommand(asJSON *bool) *cobra.Command {
 		"walk the intent store and the issue ledger for promote joins that do not read the same from both ends (related_issues ↔ related_intents); warns on stderr, exits 0")
 	auditCmd.Flags().BoolVar(&strict, "strict", false, "with --issue-drift: exit 1 when any finding is reported (the CI mode)")
 	auditCmd.Flags().BoolVar(&owed, "owed", false,
-		"drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, except that a head routed to a provider is sent there and its verdict ingested")
+		"drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, and refuses an auditor routed to a provider")
 	auditCmd.Flags().IntVar(&maxOwed, "max", 0, "with --owed: list at most n owed reviews (0: no cap); the summary names how many remain")
 	return auditCmd
 }

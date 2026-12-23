@@ -1716,7 +1716,10 @@ Relay `dispatch` too: a delegating verb whose agent's `oracle.roles` entry
 points at a provider sends the step there itself and ingests the answer, and
 every other step runs on the host. A provider whose block names a key takes
 only the self-contained agents, the four cold-reading positions (ruling DR5 of
-2026-09-29); every other agent pointed at one is refused before any call.
+2026-09-29); every other agent pointed at one is refused before any call. The
+audit of one intent is sent to no provider, keyed or not, because its request
+does not carry the delivered code; it runs on the host with `--route
+intent-auditor=host-decides`.
 `oracle.bundled_context_providers` in `~/.abcd.noindex/config.json` is the person's
 override, naming providers that may take bundled-context requests for
 file-reading agents; it is read from the machine alone, a repository declaring
@@ -1984,22 +1987,24 @@ naming the model and the address asked, and nothing is written.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
-cold readings (`oracle.roles.cold-reading-*`), intent audits
-(`oracle.roles.intent-auditor`), release notes
+cold readings (`oracle.roles.cold-reading-*`), release notes
 (`oracle.roles.release-changelog-composer`) and the drain's checks
 (`oracle.judgements.eligibility-residual`). Each use ticked sets its routes in
 `~/.abcd.noindex/config.json` to `<provider>/<model>`; a use left unticked
 loses the routes that pointed at this provider. A provider that holds a key is
 offered only the uses its routes can take: a keyed route takes only
-self-contained agents, so intent audits and release notes are offered to a
-provider set up with `--home none` alone. The end screen says the provider is
+self-contained agents, so release notes are offered to a provider set up with
+`--home none` alone. No provider is offered intent audits, because an audit's
+request does not carry the delivered code; an `oracle.roles.intent-auditor`
+route an earlier setup wrote to this provider is removed here like any other
+use left unticked. The end screen says the provider is
 ready, which model answered and how fast, one line per use, and the
 `--use` command that changes them; ESC there goes back to the uses, the ticks
 kept, and the file always matches the screen the run ends on. ESC at the uses
 step takes back the block this run wrote and the routes its uses step wrote,
 leaving every other route, and returns to the model, or to the
 step asked before it, with the ticks kept for when the uses are asked again.
-`--use <list>` (`readings`, `audits`, `notes`, `drain`, comma-separated;
+`--use <list>` (`readings`, `notes`, `drain`, comma-separated;
 `none` clears them) answers the step without asking, and on a provider already
 configured changes only its uses: no key is asked and no call is made. Which
 work goes to a provider is the person's own choice, so `--use` is refused off

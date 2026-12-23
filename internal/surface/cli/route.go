@@ -328,28 +328,12 @@ func routeCloseRequest(cmd *cobra.Command, repoRoot string, res intent.Reconcile
 			id, termsafe.Sanitize(fsutil.RedactHome(strings.TrimPrefix(err.Error(), "abcd spec close: "))), id)
 		return
 	}
-	if !route.OnProvider() || !emitted.RequestWritten {
+	why := auditProviderReason(route)
+	if why == "" || !emitted.RequestWritten {
 		return
 	}
-	// The auditor is routed to a provider, so the review is sent there. The
-	// close is a record move and stands whatever the review does: a refusal or
-	// a failed call leaves the review owed, said on stderr.
-	d, _, err := rf.sendRequest(cmd, "spec close", route, auditAgent, repoRoot, emitted.RequestPath)
-	if err == nil && d != nil {
-		var ing intent.IngestVerdictResult
-		if ing, err = intent.IngestVerdictBytes(cmd.Context(), repoRoot, d.payload); err == nil {
-			model := ""
-			if d.receipt.ProviderCall != nil {
-				model = ", model reported " + modelSaid(d.receipt.ProviderCall.ModelReported)
-			}
-			fmt.Fprintf(stderr, "abcd spec close — the fidelity review for %s ran on %s%s: %s (receipt %s)\n",
-				id, termsafe.Sanitize(d.receipt.ConnectionUsed), termsafe.Sanitize(model), termsafe.Sanitize(ing.Status), termsafe.Sanitize(ing.ReceiptID))
-			renderAuditOwed(stderr, ing)
-			return
-		}
-	}
-	if err != nil {
-		fmt.Fprintf(stderr, "WARNING: abcd spec close — the fidelity review for %s was not run (the close stands, the review stays owed): %s\n",
-			id, termsafe.Sanitize(fsutil.RedactHome(strings.TrimPrefix(err.Error(), "spec close: "))))
-	}
+	// The close is a record move and stands. Nothing is sent: the review stays
+	// owed, said on stderr with the command that runs it on the harness.
+	fmt.Fprintf(stderr, "WARNING: abcd spec close — the fidelity review for %s was not run (the close stands, the review stays owed): "+
+		"%s; run it on the %s with `abcd intent audit %s %s`\n", id, why, oracle.Harness, id, auditHostRoute)
 }
