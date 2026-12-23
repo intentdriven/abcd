@@ -1613,8 +1613,9 @@ the clock or the network. What reruns on every check is what is declared or foun
   walking above it.
 
 The hosted run is the backstop: every hosted test step, the eval lanes' included,
-passes `-count=1`, on every pull request and merge-queue entry and in each release
-cut's gates. A working tree that differs from HEAD runs in the worktree reusing
+passes `-count=1`. The unit and race tests run on every merge-queue entry, on the
+result that lands, and in each release cut's gates; a pull request runs the eval
+lanes and no unit or race test. A working tree that differs from HEAD runs in the worktree reusing
 nothing, since its edits are what to test, and so does a directory refused or a list
 unread. `make preflight PREFLIGHT_FRESH=1` reuses nothing, for a person who wants that:
 the full rule whatever the change, a records-only one included, with `tests cut` on

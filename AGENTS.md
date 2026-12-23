@@ -198,14 +198,18 @@ agent's; the `DOGFOODING` domain in `.abcd/rules.json` carries the whole rule.
 For this repository the line is
 `mkdir -p ~/.abcd.noindex && printf '%s\t%s\t%s\n' '<checkout>' 'https://github.com/intentdriven/abcd.git' main >> ~/.abcd.noindex/dogfood-roots`.
 
-CI (`.github/workflows/ci.yml`) runs `ubuntu-suite` on Linux on every event —
-build, vet, test and the race-enabled internal tests, with the `make fmt-check`
-format gate, the record-lint, issue-drift and docs-lint steps and the
-site-render gate — and `ubuntu-loop-race`, the loop package's race tests.
-Nightly and on demand the macOS suite runs in five `macos-suite` shards.
-`check` and `check-macos` report the two required contexts from ubuntu, failing
-unless every job they read passed; on a pull request or a queue entry the
-shards stand down and say so. A queue entry tests on Linux the tree that lands.
+CI (`.github/workflows/ci.yml`) runs the quick checks on a pull request and every
+test on the result that lands. `ubuntu-suite` builds and vets on Linux on every
+event, with the `make fmt-check` format gate, the record-lint, issue-drift and
+docs-lint steps and the site-render gate. A pull request runs no unit or race
+test, whatever it touches. A queue entry, the nightly run and a run by hand also
+run them: `ubuntu-suite`'s test steps and `ubuntu-loop-race`, the loop package's
+race tests. Nightly and on demand the macOS suite runs in five `macos-suite`
+shards. `check` and `check-macos` report the two required contexts from ubuntu,
+failing unless every job they read did what its event calls for; on a pull
+request `check` says the unit and race tests run in the merge queue, and on a
+pull request or a queue entry the shards stand down and say so. A queue entry
+tests on Linux the tree that lands.
 Each release cut runs that suite too: `release.yml`'s tag and publish jobs need `macos-gate`.
 The workflow triggers on pull requests, merge-queue entries, a nightly
 schedule and by hand, never on a push to `main`: every commit there is a
@@ -218,12 +222,12 @@ Separate jobs run the reviews-charter check
 (RS001–RS006), full-history secret scanning (`gitleaks`), a workflow audit
 (`zizmor`), dependency review, `govulncheck`, and the smoke harness
 (`make smoke`). A
-fail-closed classifier stands the race lane and the `zizmor`,
+fail-closed classifier stands the `zizmor`,
 `govulncheck` and smoke jobs down on a pull request confined to `docs/`,
 `.abcd/development/`, `.abcd/work/`, the root prose files and the
-community-health files in `.github/`; the Linux unit lane, the format gate and
-the record gates always run, and every other event, the merge-queue entry
-included, runs those lanes.
+community-health files in `.github/`; the format gate and the record gates
+always run, and every other event, the merge-queue entry included, runs those
+jobs.
 
 ## Working-tree layout (three tiers under `.abcd/`)
 
