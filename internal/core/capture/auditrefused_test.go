@@ -2,6 +2,7 @@ package capture
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -48,7 +49,7 @@ func owedCarrierRepo(t *testing.T) (root, rcp, carrier string) {
 func assertIngestMovedNothing(t *testing.T, root string, raw []byte, want string) {
 	t.Helper()
 	before := treeHashes(t, root)
-	_, err := intent.IngestVerdictBytes(root, raw)
+	_, err := intent.IngestVerdictBytes(context.Background(), root, raw)
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("err = %v, want a refusal naming %q", err, want)
 	}
@@ -150,7 +151,7 @@ func TestAFailedWriteAfterTheLedgerMovedPutsItBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-			_, err := intent.IngestVerdictBytes(root, raw)
+			_, err := intent.IngestVerdictBytes(context.Background(), root, raw)
 			if cerr := os.Chmod(dir, 0o700); cerr != nil {
 				t.Fatal(cerr)
 			}
@@ -166,7 +167,7 @@ func TestAFailedWriteAfterTheLedgerMovedPutsItBack(t *testing.T) {
 			}
 			assertSameTree(t, before, after)
 
-			res, err := intent.IngestVerdictBytes(root, raw)
+			res, err := intent.IngestVerdictBytes(context.Background(), root, raw)
 			if err != nil || res.Status != "ingested" {
 				t.Fatalf("the same verdict must ingest once the write can land: %+v (%v)", res, err)
 			}
@@ -176,7 +177,7 @@ func TestAFailedWriteAfterTheLedgerMovedPutsItBack(t *testing.T) {
 
 func TestAPassingAuditResolvesTheCarrierAndClearsTheFlagTogether(t *testing.T) {
 	root, rcp, carrier := owedCarrierRepo(t)
-	res, err := intent.IngestVerdictBytes(root, passingVerdictSaying(t, root, rcp, "as itd-10 asks"))
+	res, err := intent.IngestVerdictBytes(context.Background(), root, passingVerdictSaying(t, root, rcp, "as itd-10 asks"))
 	if err != nil || res.FlagCleared != carrier {
 		t.Fatalf("ingest = %+v (%v)", res, err)
 	}
@@ -200,7 +201,7 @@ func TestThePlanOfAPassingReAuditShowsTheMove(t *testing.T) {
 	root, rcp, _ := owedCarrierRepo(t)
 	raw := auditVerdict(t, root, rcp, "MET")
 	before := treeHashes(t, root)
-	plan, err := intent.PlanVerdictIngest(root, raw)
+	plan, err := intent.PlanVerdictIngest(context.Background(), root, raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +215,7 @@ func TestThePlanOfAPassingReAuditShowsTheMove(t *testing.T) {
 	if len(moves) != 1 || !strings.Contains(moves[0].From, "/issues/open/") || !strings.Contains(moves[0].Path, "/issues/resolved/") {
 		t.Fatalf("the plan must show the carrier's move: %+v", plan.Plan)
 	}
-	if _, err := intent.IngestVerdictBytes(root, raw); err != nil {
+	if _, err := intent.IngestVerdictBytes(context.Background(), root, raw); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(moves[0].Path))); err != nil {

@@ -337,7 +337,7 @@ func routeCloseRequest(cmd *cobra.Command, repoRoot string, res intent.Reconcile
 	d, _, err := rf.sendRequest(cmd, "spec close", route, auditAgent, repoRoot, emitted.RequestPath)
 	if err == nil && d != nil {
 		var ing intent.IngestVerdictResult
-		if ing, err = intent.IngestVerdictBytes(repoRoot, d.payload); err == nil {
+		if ing, err = intent.IngestVerdictBytes(cmd.Context(), repoRoot, d.payload); err == nil {
 			model := ""
 			if d.receipt.ProviderCall != nil {
 				model = ", model reported " + d.receipt.ProviderCall.ModelReported

@@ -32,6 +32,16 @@ type BatchObject struct {
 // never grown by copying, and each object's content is a slice of it: what
 // the batch holds in memory is about maxBytes, however many objects it reads.
 func CatFileBatch(root string, objects []string, maxBytes int) ([]BatchObject, error) {
+	return CatFileBatchContext(context.Background(), root, objects, maxBytes)
+}
+
+// CatFileBatchContext is CatFileBatch bound to ctx: git's process group is
+// ended when ctx ends, and the answer is then ctx's own error; a context
+// already ended runs no git.
+func CatFileBatchContext(ctx context.Context, root string, objects []string, maxBytes int) ([]BatchObject, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("git cat-file --batch: %w", err)
+	}
 	if len(objects) == 0 {
 		return nil, nil
 	}
@@ -43,14 +53,18 @@ func CatFileBatch(root string, objects []string, maxBytes int) ([]BatchObject, e
 		in.WriteString(o)
 		in.WriteByte('\n')
 	}
-	cmd := asStored(isolatedGit(root, "cat-file", "--batch"))
+	cmd := asStored(isolatedGitContext(ctx, root, "cat-file", "--batch"))
 	cmd.Stdin = strings.NewReader(in.String())
 	w := &capBuilder{remaining: maxBytes}
 	w.b.Grow(maxBytes)
 	e := &capWriter{remaining: 4096}
 	// Started through procgroup.RunToEOF, so a start that never returns is
 	// abandoned at its bound (procgroup.ErrStartStalled) rather than waited on.
-	if err := procgroup.RunToEOF(context.Background(), cmd, w, e); err != nil {
+	err := procgroup.RunToEOF(ctx, cmd, w, e)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, fmt.Errorf("git cat-file --batch: %w", ctxErr)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("%w (stderr: %q)", err, strings.TrimSpace(string(e.buf)))
 	}
 	if w.overflowed {

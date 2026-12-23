@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -93,7 +94,7 @@ type AuditCleared struct {
 }
 
 var (
-	auditOwedFiler func(AuditOwed) (AuditFiling, error)
+	auditOwedFiler func(context.Context, AuditOwed) (AuditFiling, error)
 	// auditOwedClearer resolves the cleared check's carriers and returns how
 	// to put them back, nil when it moved none, on an error too.
 	auditOwedClearer func(AuditCleared) (func() error, error)
@@ -103,7 +104,7 @@ var (
 	// auditOwedCarriers is the filer's read-only half, for a practice run:
 	// what the filer would link and decline among the open issues already
 	// carrying an owed check.
-	auditOwedCarriers func(AuditOwed) (AuditCarriers, error)
+	auditOwedCarriers func(context.Context, AuditOwed) (AuditCarriers, error)
 	// auditNow dates the clearance line; a test pins it.
 	auditNow = time.Now
 )
@@ -112,7 +113,7 @@ var (
 // checks, for the package that owns the ledger to call once, from init. In a
 // binary that links no ledger both stay nil: the flag is still written, and
 // says that no issue carries it.
-func SetAuditLedger(file func(AuditOwed) (AuditFiling, error), clear func(AuditCleared) (func() error, error)) {
+func SetAuditLedger(file func(context.Context, AuditOwed) (AuditFiling, error), clear func(AuditCleared) (func() error, error)) {
 	auditOwedFiler, auditOwedClearer = file, clear
 }
 
@@ -128,7 +129,7 @@ func SetAuditClearPlan(plan func(AuditCleared) ([]dryrun.Write, error)) {
 // that carrier's id, so a noop is planned as a noop. Where the filer would
 // file, and unset, the plan reports the id the ledger would mint
 // (dryrun.MintedID).
-func SetAuditCarrierLookup(lookup func(AuditOwed) (AuditCarriers, error)) {
+func SetAuditCarrierLookup(lookup func(context.Context, AuditOwed) (AuditCarriers, error)) {
 	auditOwedCarriers = lookup
 }
 

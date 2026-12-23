@@ -1,6 +1,7 @@
 package embargo
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -51,7 +52,7 @@ func TestCheckEndsAnIDOnlyAtAnASCIILetterOrDigitAsWritten(t *testing.T) {
 		base := r.Git("rev-parse", "HEAD")
 		r.Write("notes.go", "package notes\n\nconst note = \"see\\n"+ghsaOpen+"\"\n")
 		r.Commit("add a note")
-		res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+		res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,7 +110,7 @@ func TestCheckNamesNoFileWhoseNameIsNotUTF8(t *testing.T) {
 	r.Git("update-index", "--add", "--cacheinfo", "100644,"+blob+",w\xffde.txt")
 	sha := r.Git("commit-tree", r.Git("write-tree"), "-p", base, "-m", "add a file")
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + ".." + sha})
 	if err != nil {
 		t.Fatal(err)
 	}
