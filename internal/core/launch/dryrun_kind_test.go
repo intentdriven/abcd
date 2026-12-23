@@ -129,3 +129,40 @@ func TestDryRunForAPluginNamesThePayloadTree(t *testing.T) {
 		t.Errorf("kind %q, scanned tree %q", report.Kind, report.ScannedTree)
 	}
 }
+
+// An application that commits its version, as an npm project must, is held to
+// agreement: matching files are no drift, and a lagging one is named with the
+// primary it lags (iss-2612231314408650).
+func TestDryRunHoldsACommittedVersionToAgreement(t *testing.T) {
+	r := gittest.NewRepo(t)
+	r.Write(ArtefactRelPath, `{"kind": "application", "lockstep": ["app/meta.json"]}`)
+	r.Write(versionLocationRelPath, `{"outcome":"accept","blocked":false,"manifest_path":"package.json","json_pointer":"/version"}`)
+	r.Write("package.json", `{"name":"tool","version":"1.4.0"}`)
+	r.Write("app/meta.json", `{"version":"1.4.0"}`)
+	r.Commit("an application at 1.4.0")
+
+	lockstepLines := func() []string {
+		report, err := DryRun(DryRunRequest{RepoRoot: r.Root(), Version: "1.4.0", ExistingTags: []Semver{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		for _, reason := range report.WouldRefuseOn {
+			if strings.HasPrefix(reason, "lockstep") {
+				lines = append(lines, reason)
+			}
+		}
+		return lines
+	}
+
+	if lines := lockstepLines(); len(lines) != 0 {
+		t.Errorf("agreeing committed versions were refused: %q", lines)
+	}
+	r.Write("app/meta.json", `{"version":"1.3.0"}`)
+	r.Commit("leave one file behind")
+	lines := lockstepLines()
+	if len(lines) != 1 || !strings.Contains(lines[0], "app/meta.json") ||
+		!strings.Contains(lines[0], "package.json") || !strings.Contains(lines[0], `"1.3.0"`) {
+		t.Errorf("lockstep lines = %q, want one naming app/meta.json at 1.3.0 and package.json", lines)
+	}
+}

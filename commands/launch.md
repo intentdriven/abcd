@@ -69,7 +69,12 @@ Every verb runs against what the repository says it ships, declared once in
 - `lockstep` — for a kind other than `plugin`, the JSON files held in lockstep
   with the version-location primary: each carries the version at its own
   `json_pointer`, or at the primary's when it names none. A plugin's lockstep is
-  the pinned manifest table, so a list declared for one is refused.
+  the pinned manifest table, so a list declared for one is refused. A cut writes
+  no version into any of these files: the change you release sets it. The
+  primary is named in `.abcd/config/version-location.json`, which a list needs:
+  `{"outcome": "accept", "blocked": false, "manifest_path": "package.json",
+  "json_pointer": "/version"}`. Where the files carry no version they are left
+  so; where any carries one, every one must agree with the primary.
 - `site` — the release-rendered site opt-in, read and validated but not yet
   acted on.
 
@@ -726,7 +731,8 @@ Then summarise the JSON for the user:
   primary from `.abcd/config/version-location.json` and every declared lockstep
   file, reads no plugin manifest, and refuses a declared file it cannot read by
   name; a kind with neither a contract nor a list holds nothing in lockstep, and
-  the result says so. Both feed `would_refuse_on`, so a lockstep drift or a
+  the result says so. A source tree that commits a version is read at the
+  `public` polarity, and `lockstep.tree` says so. Both feed `would_refuse_on`, so a lockstep drift or a
   retention refusal is invisible to anyone who reads only the gate list.
 - `would_refuse_on` — if non-empty, every finding a cut would refuse on, from
   every gate at once, so the user can fix them in one pass. A dirty working tree
@@ -1783,7 +1789,8 @@ writes, and it has no flag that waives a finding.
   agree with it (adr-20). Use it on a public tree: a marketplace install or a
   release source archive.
 - `--tree dev` requires every version key absent (adr-19), as a development
-  checkout carries them.
+  checkout carries them. A kind other than `plugin` whose files carry a version
+  is checked for agreement instead, and `tree` reads `public`.
 - `--root` names the tree; the default is the working directory. The tree's own
   `.abcd/config/version-location.json` and artefact declaration are read.
 
