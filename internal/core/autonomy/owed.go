@@ -88,6 +88,10 @@ type OwedItem struct {
 	// session did not make is a peer's, to be left untouched. Nor is it part
 	// of the item's identity.
 	Unclaimed bool `json:"unclaimed,omitempty"`
+	// SessionMade marks a branch's item whose branch the created-branch list
+	// names this session as the maker of. Only the stop's words read it: such
+	// a branch is this session's own though the live sessions were not read.
+	SessionMade bool `json:"-"`
 	// ReplacedConflictPR is the number of the pull request whose conflict
 	// the forge reported and this unpushed item replaced, because the local
 	// head already merged the default branch as last fetched (mergedLocally);

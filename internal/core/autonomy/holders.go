@@ -289,7 +289,8 @@ func (r *owedReader) peersWorktree(name string) bool {
 // and another live session started in this copy, where the
 // record that keeps the branch was written. It stays owed, so this session's
 // own unrecorded work is still caught; only the stop's words change. A branch
-// whose creator is known, or a check with no session id, is left as it is.
+// whose creator is known, or a check with no session id, is left as it is, but
+// that one recorded as this session's is marked so (OwedItem.SessionMade).
 func (r *owedReader) markUnclaimed() {
 	if !ValidSessionID(r.me) {
 		return
@@ -306,6 +307,7 @@ func (r *owedReader) markUnclaimed() {
 			memo[name] = un
 		}
 		r.items[i].Unclaimed = un
+		r.items[i].SessionMade = r.recordedBy[name] == r.me
 	}
 }
 

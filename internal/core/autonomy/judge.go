@@ -474,10 +474,11 @@ func nextMovable(owed Owed) OwedItem {
 
 // mayBeAnothers reports whether item's branch may be another session's: it is
 // owed only if this session made it (Unclaimed), or the live sessions were not
-// read (Owed.LiveUnread). The stop gives it no act to take without that
-// condition, handed on or listed.
+// read (Owed.LiveUnread) and no record names this session as its maker
+// (SessionMade). The stop gives it no act to take without that condition,
+// handed on or listed.
 func mayBeAnothers(owed Owed, item OwedItem) bool {
-	return item.Unclaimed || owed.LiveUnread && item.Branch != ""
+	return item.Unclaimed || owed.LiveUnread && item.Branch != "" && !item.SessionMade
 }
 
 // The bounds on alsoOwed's sentence, which maxReasonNote bounds in bytes too:
@@ -507,18 +508,21 @@ type owedGroup struct {
 // each is in, never an act to take; "" with none. A branch is named once, under
 // the first of its kinds in owedKinds' order that can move, or that waits where
 // none can, and next's own not at all. Where the live sessions were not read,
-// every branch that can move is named as owed only if this session made it.
-// Where one that can move has a push to come, the person's condition on pushes
-// follows the names (pushCondition). It ends at a name or that condition, and
-// counts apart the names its bounds leave out.
+// every branch that can move, but one the record says this session made, is
+// named as owed only if this session made it.
+// Where one that can move has a push to come (a stacked branch counted as
+// one), the person's condition on pushes follows the names (pushCondition). It
+// ends at a name or that condition, and counts apart the names its bounds leave
+// out.
 func alsoOwed(rec *Record, owed Owed, next OwedItem) string {
 	seen := map[string]bool{owedSubject(next): true}
 	var groups []owedGroup
 	total, moving := 0, 0
 	// Of every item, not only the one that names its branch: a branch listed
-	// as stacked may hold commits not pushed too.
+	// as stacked may hold commits not pushed too. A stacked branch counts, its
+	// merge having a push to come.
 	pushes := slices.ContainsFunc(owed.Items, func(i OwedItem) bool {
-		return canMove(i) && needsPush(i.Kind) && owedSubject(i) != owedSubject(next)
+		return canMove(i) && (needsPush(i.Kind) || i.Kind == OwedStacked) && owedSubject(i) != owedSubject(next)
 	})
 	// The items that can move first, so a branch with one of each is named with
 	// them.
@@ -599,7 +603,7 @@ func alsoOwed(rec *Record, owed Owed, next OwedItem) string {
 // to come, with no full stop.
 func pushCondition(rec *Record) string {
 	if rec != nil && rec.HoldPushes {
-		return "Pushes wait for the person: queue each as `abcd mode queue \"push <branch>\" --act held-push`"
+		return "Pushes wait for the person: queue each as `abcd mode queue 'push <branch>' --act held-push`"
 	}
 	return "Push only if your standing instruction allows"
 }
@@ -636,7 +640,7 @@ func owedListName(i OwedItem) string {
 	if i.Branch == "" {
 		return termsafe.CleanProseLine(i.Record, owedNameBytes)
 	}
-	name := branchWord(i.Branch, owedNameBytes)
+	name := strings.ReplaceAll(branchWord(i.Branch, owedNameBytes), "'", "?")
 	if i.PR > 0 && (i.Kind == OwedFailing || i.Kind == OwedBehind) {
 		return fmt.Sprintf("#%d (%s)", i.PR, name)
 	}
@@ -730,7 +734,7 @@ func pushWords(rec *Record, item OwedItem) string {
 		}
 		return fmt.Sprintf("With --hold-pushes the person has said pushes wait: finish the local work (the merge from the base, the preflight), then queue the push naming the branch, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
 	}
-	return "Do the local work, then push if your standing instruction allows; queue only if the person has said pushes wait. A push you may not send stays owed: queue it with `abcd mode queue \"<step>\" --act held-push` for the person and take another item meanwhile."
+	return "Do the local work, then push if your standing instruction allows; queue only if the person has said pushes wait. A push you may not send stays owed: queue it with `abcd mode queue 'push <branch>' --act held-push` for the person and take another item meanwhile."
 }
 
 // maxReasonNote bounds each note the stop's reason carries. A note naming up

@@ -630,7 +630,7 @@ func (r *Record) Terms() []string {
 	}
 	lines := []string{fmt.Sprintf("Away %s, set by %s from %s.", until, showWho(r.SetBy), showCopy(r.SetFrom))}
 	if r.HoldPushes {
-		lines = append(lines, "The person said pushes wait for their return (--hold-pushes): finish the local work, then queue the push with `abcd mode queue \"<step>\" --act held-push`.")
+		lines = append(lines, "The person said pushes wait for their return (--hold-pushes): finish the local work, then queue the push with `abcd mode queue 'push <branch>' --act held-push`.")
 	}
 	lines = append(lines,
 		"The away mode grants no rights: the person's own standing instruction decides what is committed, pushed, and opened or merged as a pull request.",

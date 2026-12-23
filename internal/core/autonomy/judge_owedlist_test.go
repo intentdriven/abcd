@@ -413,7 +413,7 @@ func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {
 		condition string
 	}{
 		{false, "Push only if your standing instruction allows."},
-		{true, "Pushes wait for the person: queue each as `abcd mode queue \"push <branch>\" --act held-push`."},
+		{true, "Pushes wait for the person: queue each as `abcd mode queue 'push <branch>' --act held-push`."},
 	} {
 		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), c.hold), items, "")
 		wantList(t, reason, "Also owed: 1 that can move: commits not pushed on feat/y. "+c.condition)
@@ -421,6 +421,71 @@ func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {
 			t.Errorf("hold %v: the stacked item was given push words: %q", c.hold, reason)
 		}
 	}
+}
+
+// 17b: the queue command the stop suggests for a held push names the push.
+func TestTheStopsQueueCommandNamesThePush(t *testing.T) {
+	const cmd = "`abcd mode queue 'push <branch>' --act held-push`"
+	for name, got := range map[string]string{
+		"a push":    refusal(t, pushItem("feat/y")),
+		"the terms": strings.Join(awayRec(at(t, "2026-10-18 21:00"), true).Terms(), "\n"),
+	} {
+		if !strings.Contains(got, cmd) {
+			t.Errorf("%s does not give %s: %q", name, cmd, got)
+		}
+	}
+}
+
+// 17c: a listed name is shown with ? in place of each '.
+func TestRefusalListShowsAnApostropheAsAMark(t *testing.T) {
+	wantList(t, refusal(t, behindPR, pushItem("feat/it's")),
+		"Also owed: 1 that can move: commits not pushed on feat/it?s."+pushIfAllowed)
+}
+
+// 17d: a listed stacked branch that can move has a push to come, so the
+// condition on pushes follows it with no other branch listed.
+func TestRefusalListGivesTheConditionForAStackedBranch(t *testing.T) {
+	wantList(t, refusal(t, behindPR, stackedItem("feat/x")),
+		"Also owed: 1 that can move: work needed on feat/x."+pushIfAllowed)
+}
+
+// 17e: a branch the record says this session made is its own though the live
+// sessions were not read; one with no maker recorded is not.
+func TestARecordedBranchIsThisSessionsWithTheLiveSessionsUnread(t *testing.T) {
+	f := newFx(t)
+	for name, session := range map[string]string{"feat/mine": sessMe, "feat/other": ""} {
+		f.git("branch", name)
+		f.commitOn(name, "work", "")
+		f.recordCreated(name, session)
+	}
+	reads := 0
+	o := f.opts()
+	o.Record = f.awayRecord(false)
+	o.SessionID = sessMe
+	// made checks each branch's mark in a reading.
+	made := func(owed Owed) {
+		t.Helper()
+		for name, want := range map[string]bool{"feat/mine": true, "feat/other": false} {
+			if it, ok := find(owed, OwedUnpushed, name); !ok || it.SessionMade != want {
+				t.Errorf("%s: SessionMade = %v, want %v: %s", name, it.SessionMade, want, describe(owed))
+			}
+		}
+	}
+
+	o.LiveSessions = liveAs(&reads, occupancy.Session{ID: sessMe, Checkout: f.root})
+	made(f.readWith(o))
+
+	o.LiveSessions = func() ([]occupancy.Session, error) { return nil, errors.New("no process table") }
+	owed := f.readWith(o)
+	made(owed)
+	if !owed.LiveUnread {
+		t.Fatalf("the fixture must leave the live sessions unread: %s", describe(owed))
+	}
+	reason := owedReason(o.Record, owed, "")
+	if want := "Next: branch feat/mine has commits not pushed. Do the local work"; !strings.Contains(reason, want) {
+		t.Errorf("the recorded branch is not given as this session's own (%q): %q", want, reason)
+	}
+	wantList(t, reason, "Also owed: only if this session made the branch, else leave it untouched: feat/other."+pushIfAllowed)
 }
 
 // 17a: where the live sessions were not read, a branch handed on is given no
