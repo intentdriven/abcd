@@ -7,7 +7,7 @@ suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2611101419006280, itd-2610240922461281, itd-2612100728152309]
 refines: [itd-2611150636483483]
-related_intents: [itd-2612100707088457]
+related_intents: [itd-2612100707088457, itd-2612230820598786]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -18,7 +18,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> A person's reviews always run on the two strongest model classes, research and top (Fable and Opus in today's class map), so the strongest review is always made a step above the build. When the strongest class runs out of budget part-way through a run, abcd does not quietly review with a smaller model. It tells the person in one line that the strongest class is out, and offers to lower the builder by one class, from top to default (Sonnet today), so the review that can still run, at top, stays a step above the build. The person takes the offer or leaves it; abcd never takes it for them. Every record names the class and model each role ran on, so a lowered builder is never read as the stronger model's work, and the builder goes back to its own class when the strongest class has budget again.
+> A person who sets their reviews to the two strongest model classes, research and top (Fable and Opus in today's class map), has the strongest review always made a step above the build. When the strongest class runs out of budget part-way through a run, abcd does not quietly review with a smaller model. It tells the person in one line that the strongest class is out, and offers to lower the builder by one class, from top to default (Sonnet today), so the review that can still run, at top, stays a step above the build. The person takes the offer or leaves it; abcd never takes it for them. Every record names the class and model each role ran on, so a lowered builder is never read as the stronger model's work, and the builder goes back to its own class when the strongest class has budget again.
 
 ## Why This Matters
 
@@ -52,7 +52,7 @@ production_mode: hand-written
 ## Open Questions
 
 1. **What a review round counts while research is out.** The review at top alone may complete the round, with the record saying research was out; or the research review stays owed and the round waits for it. The first keeps work moving; the second keeps the two-class rule whole.
-2. **Whether the bundled review set changes.** The bundled set is one reviewer at research, and abcd's own repository names research and default. The ruling is the person's for their runs; whether it becomes the bundled default, and what abcd's own `.abcd/config.json` names, is open.
+2. **Whether the bundled review set changes.** The bundled set is one reviewer at research, and abcd's own repository names research and default. The ruling is the person's for their runs; whether it becomes the bundled default, and what abcd's own `.abcd/config.json` names, is open. Answered on 23 December 2026 for both (dcn-2612230825310173): the bundled reviewers are one per role at the class this intent calls top, to be named strong, and abcd's own `review.reviewers` key is deleted.
 3. **How the offer is put when nobody is at the terminal.** A queued step under away mode, a standing answer the person sets ahead of time, or neither.
 4. **How a reviewer the person routes to a model outside the class map** (itd-2612100707088457) meets the rule.
 5. **Whether a repository may lower the review classes below the two strongest** for a person who set this rule. Point 3 of adr-2612100728170293 lets a repository's `review.reviewers` lower a class on a spending route; keeping the two-class rule whole would amend that point, and leaving it lets a repository weaken a review the person asked for.
@@ -64,6 +64,7 @@ production_mode: hand-written
 - refines: itd-2611150636483483 (fallback to a smaller model when a budget is exhausted): this intent settles that no review role falls back, and lowers the builder by offer instead (dcn-2612131637299397).
 - builds_on: itd-2611101419006280 (the class map and its order), itd-2610240922461281 (how many models review) and itd-2612100728152309 (a class per role, the implementer included).
 - related: itd-2612100707088457 (reviewers on a harness-less model).
+- related: itd-2612230820598786 (a suggested model and effort for each class and review), which moves the bundled reviewers to the class this intent calls top and renames the classes.
 
 ## Audit Notes
 
