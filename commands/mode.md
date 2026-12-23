@@ -30,6 +30,10 @@ Bare invocation is read-only. Run:
 
 Then tell the user the `state`. An absent store reads as `managed`; outside any git checkout the print form refuses (exit 2), because there is no repository whose state could be read.
 
+While an away record holds (below), the prompt hook gives a session the
+`## AWAY` block once and on its later prompts one line saying that it stands.
+`abcd mode --list` ends with that block, under `away.block` with `--json`.
+
 While an away record holds (below), the JSON also carries `away`: `until`,
 the time the away mode ends, `open_ended`, `queued`, how many steps wait
 for the person's return, and `steps`, those steps oldest first, each with `at`
@@ -217,7 +221,7 @@ session's when nothing is owed or the session holds a scheduled wake that fires
 soon enough. While work is owed and no wake is held, the turn's end is held,
 naming the window: the session may wait for the person's reply only holding a
 wake, so the checks read it again once the window ends. The prompt hook says
-so in one line beside the away block. A prompt that one of the session's own
+so in one line beside the away block or the line naming it. A prompt that one of the session's own
 wakes fires, a background task's report, another session's message and the
 host's own resumptions open nothing. Every stop the check reads, present or
 away, keeps the session's wakes so their prompts are known; a stop it allows

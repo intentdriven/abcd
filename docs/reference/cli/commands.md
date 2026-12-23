@@ -7408,7 +7408,9 @@ steps under a heading of their own, oldest first, each with when it was queued,
 then the prompts one line each, newest first: whether it was refused or waited,
 what it wanted, since when and which session. --json carries the steps under
 `away.steps` beside the count, and the prompts under `prompts`, absent when
-there are none.
+there are none. While an away record holds, --list ends with the AWAY block the
+hooks give a session, under `away.block` in --json: the prompt hook sends it
+once and then names this command.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
 when it stops for a verdict or before it asks a question, naming whom it is
@@ -7449,7 +7451,7 @@ mode grants no rights; the person's standing instruction decides what is pushed.
 **Flags:**
 
 ```
-      --list[=true|false]   list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way
+      --list[=true|false]   list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way. While the away mode holds, it ends with the AWAY block the hooks send
 ```
 
 **Example:**
@@ -8331,9 +8333,12 @@ a note or page in full or as one line — or as not fitting the per-turn
 budget, or as too long for any turn even as one line. The budget sits just under
 what the host keeps of one hook's output, so a domain that does not fit is sent
 short and never cut, and the away block the hook reads first takes its share
-of it here too. The status block it also reads first is not counted, since
-reading it would write this checkout's status state. Notes and pages share one ranked order, a BM25F relevance
-score that decides which of them fit the budget: each shows its rank and
+of it here too, whole, as a session's first prompt gets it; on the later
+prompts the hook sends one line in its place, which leaves the rules more.
+The status block it also reads first is not counted, since reading it would
+write this checkout's status state. Notes and pages share one ranked order, a
+BM25F relevance score that decides which of them fit the budget: each shows
+its rank and
 score and, under it, every matched term with the fields it was found in
 (recall words, title, body) and what it added to the score. It reads
 against an empty ledger and writes nothing. On a drive's stage it reads the

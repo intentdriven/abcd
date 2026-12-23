@@ -2346,7 +2346,8 @@ top-ranked one; and `unknown`, when nothing tells how full the session is,
 keeps rules in full and sends notes and pages as one line each. Whatever the
 bracket, the turn's budget holds: a domain that does not fit goes `shrunk` or,
 with no room for its first rule, `pointer`. The away block the hook reads
-first takes its share of that budget here too; the status block it also
+first takes its share of that budget here too, whole, as on a session's first
+prompt (later prompts carry one line in its place, which leaves the rules more); the status block it also
 reads first is not counted, since reading it would write this checkout's
 status state. On a drive's stage it reads the rules as the lane's base commit
 holds them and recalls no notes or pages, as the hook does there, and `stage`

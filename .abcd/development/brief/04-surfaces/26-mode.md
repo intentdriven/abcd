@@ -40,8 +40,8 @@ consented to at install; nothing else in the host's settings calls abcd.
 
 While the mode is `auto`, read as the merge gate reads it (the default branch's committed
 copy and the machine layer, git only, inside the prompt hook's one deadline),
-every prompt also gives the session one line beside the away block, whether
-or not the person is away, outside the rules loader's dedup ledger: the
+every prompt also gives the session one line beside the away block or the line
+naming it, whether or not the person is away, outside the rules loader's dedup ledger: the
 technical facilitator is on auto, so a technical question is decided and
 recorded with `abcd decide` and not asked, and finished work does not wait for
 a person to read it; an act a command page reserves to the person is still
@@ -148,10 +148,21 @@ from which working copy, and closes the record, on a record whose time has
 passed as on one that holds.
 
 **What the sessions are told, and when it ends.** While the record holds,
-the session-start hook (every source, a compaction included) and the prompt
-hook (every prompt, outside the rules loader's dedup ledger) give the session
-the away block, and the prompt hook shows the person one line naming the
-verb that ends it. Once its time has passed while the record is not yet closed
+the session-start hook (every source, a compaction included) gives the session
+the away block. The prompt hook gives it, outside the rules loader's dedup
+ledger, on a session's first prompt, and on each later one a single line of at
+most 300 characters in its place: the mode still holds and until when, never
+ask the person but decide and record, the block sent earlier stands, and bare
+`abcd mode` with its list flag shows it again (iss-2612230853209315). The hook
+sends the block whole again when its words or its window have changed (another
+end, the facilitator's mode, the mode set again), after a compaction or a new
+start, on the dedup ledger's refresh backstop (every 15th prompt by default),
+and on every prompt with no session id or whose session state cannot be kept.
+What the line leaves of the hook's budget goes to the rules. A host counts a
+notification, a wake and another session's message as prompts, so the block
+repeated on each of them was paid on every turn of an unattended session. The
+prompt hook also shows the person one line on every prompt naming the verb that
+ends the mode. Once its time has passed while the record is not yet closed
 and holds a queued step or a recorded stop, the person's line says what is
 unread and that sessions ask and stop again, and every prompt gives the
 session one line as well: the window ended, the checks the away mode adds (a
@@ -166,7 +177,8 @@ Asking for the queue without naming a step lists the queued steps of a record
 not yet ended, one per line, oldest first, and writes nothing: it takes no
 lock and the away mode holds as before. With no record, or one already ended, it prints nothing. So
 the person, or a session, can read what waits without ending the mode to see
-it (iss-2611220942578412).
+it (iss-2611220942578412). The listing of the steps and prompts, asked for
+with the list flag, ends with the away block as the hooks send it.
 
 **The approval prompts that met nobody.** While the person is away, or a build
 or drain runs, the host's approval prompts have nobody to answer them

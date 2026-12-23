@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -48,6 +49,11 @@ type modeAway struct {
 	// ShedSettled counts settled steps let go to keep the queue within its
 	// bound, so a settled step missing from the list is accounted for.
 	ShedSettled int `json:"shed_settled,omitempty"`
+	// Block is the away block as the hooks send it, carried by --list alone:
+	// the command the prompt hook's one line names (iss-2612230853209315).
+	Block string `json:"block,omitempty"`
+	// rec is the record the fields above were read from.
+	rec *autonomy.Record
 }
 
 // modeQueuedStep is one step queued for the person's return: when it was
@@ -99,7 +105,9 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"then the prompts one line each, newest first: whether it was refused or waited,\n" +
 			"what it wanted, since when and which session. --json carries the steps under\n" +
 			"`away.steps` beside the count, and the prompts under `prompts`, absent when\n" +
-			"there are none.\n\n" +
+			"there are none. While an away record holds, --list ends with the AWAY block the\n" +
+			"hooks give a session, under `away.block` in --json: the prompt hook sends it\n" +
+			"once and then names this command.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
 			"when it stops for a verdict or before it asks a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
@@ -145,9 +153,15 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 				}
 				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd),
 					Prompts: recentPrompts(cmd.ErrOrStderr(), cwd, time.Now())}
+				if list && out.Away != nil {
+					out.Away.Block = listedAwayBlock(cmd.ErrOrStderr(), cwd, out.Away.rec)
+				}
 				return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 					if list {
 						writeSummary(w, modePromptsSummary(out), false)
+						if out.Away != nil && out.Away.Block != "" {
+							fmt.Fprintf(w, "\n%s", wholeLines(summaryFrame(w, false), out.Away.Block))
+						}
 						return
 					}
 					writeSummary(w, modeSummary(out), false)
@@ -188,7 +202,7 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&list, "list", false, "list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way")
+	cmd.Flags().BoolVar(&list, "list", false, "list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way. While the away mode holds, it ends with the AWAY block the hooks send")
 	cmd.AddCommand(newModeAutonomousCommand(asJSON), newModeBackCommand(asJSON), newModeQueueCommand(asJSON))
 	return cmd
 }
@@ -231,7 +245,7 @@ func awayHeld(errw io.Writer, cwd string) *modeAway {
 	if !away {
 		return nil
 	}
-	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), Steps: []modeQueuedStep{}, Settled: []modeSettledStep{}, ShedSettled: rec.ShedSettled}
+	a := &modeAway{rec: rec, Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), Steps: []modeQueuedStep{}, Settled: []modeSettledStep{}, ShedSettled: rec.ShedSettled}
 	for _, q := range rec.Queue {
 		step := termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4)
 		if q.Open() {
@@ -246,6 +260,18 @@ func awayHeld(errw io.Writer, cwd string) *modeAway {
 		})
 	}
 	return a
+}
+
+// listedAwayBlock is the away block for rec as the hooks word it for the
+// checkout holding cwd, under the facilitator's mode there.
+func listedAwayBlock(stderr io.Writer, cwd string, rec *autonomy.Record) string {
+	root, err := mode.Root(cwd)
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), hookBudget)
+	defer cancel()
+	return awayBlock(rec, facilitatorAuto(ctx, stderr, root))
 }
 
 // stateWords is the closed vocabulary as strings, for shell completion.
