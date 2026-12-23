@@ -1,0 +1,134 @@
+package matrix
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/lab"
+)
+
+// notShown is the part of the reason a try is not reviewed that says why.
+const notShown = "it changed files a reviewer is not shown"
+
+// putIn writes files into the copy whose clone is at dir.
+func putIn(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		putFile(t, dir, name, body)
+	}
+}
+
+// A verdict on part of a change would stand for a review of it, so a try a
+// reviewer cannot be shown whole is in no request and counts in neither what
+// was read nor what had no defect found, while the task's other tries are read.
+func TestATryAReviewerCannotBeShownWholeIsNotReviewed(t *testing.T) {
+	r, home, m, rec := reviewLab(t, localBuilderCells, meteredReviewerCell, "25", 1)
+	c := &reviewerCell{}
+	l := testLauncher(r, home, m, nil)
+	l.configure = building(t, r, m, rec, c.dispatch, func(_ context.Context, key TrialKey, clone string) {
+		switch {
+		case key.Cell != "local-a":
+			write(t, clone, "made.md", "made\n")
+		case key.Task == "feature-a":
+			write(t, clone, "app.py", "print('partial')\n")
+			write(t, clone, "README.md", "read me beside it\n")
+		default:
+			write(t, clone, "app.py", "print('alone')\n")
+		}
+	})
+	res, err := l.launch(context.Background(), rec.RunID, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range []string{"feature-a", "feature-b"} {
+		a := askedOf(t, r, m, rec, task)
+		apart := TrialKey{Task: task, Cell: "local-a", Repeat: 1}
+		if len(a.Copies) != 1 || a.Copies[0].Key.Cell != "local-b" {
+			t.Errorf("the review of %s asks of %+v; want the other builder's try alone", task, a.Copies)
+		}
+		if len(a.Apart) != 1 || a.Apart[0].Key != apart || !strings.Contains(a.Apart[0].Reason, notShown) {
+			t.Errorf("the review of %s sets apart %+v; want local-a's try, saying why", task, a.Apart)
+		}
+		if asked := strings.Join(a.Requests, "\n"); strings.Contains(asked, "app.py") || strings.Contains(asked, "read me beside it") {
+			t.Errorf("part of the try reached a reviewer of %s:\n%s", task, asked)
+		}
+	}
+	f, err := ReadFindings(r.Root(), m.ID, rec.RunID, res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range f.Builders {
+		if b.Cell == "local-a" && (b.Read != 0 || b.NoDefect != 0 || len(b.Unread) != 2 ||
+			slices.ContainsFunc(b.Unread, func(n TryNote) bool { return !strings.Contains(n.Reason, notShown) })) {
+			t.Errorf("local-a's findings = %+v; want neither try read, each with why", b)
+		}
+		if b.Cell == "local-b" && b.Read != 2 {
+			t.Errorf("local-b's findings = %+v; want both tries read", b)
+		}
+	}
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := strings.Join(rep.Limitations, "\n")
+	for _, task := range []string{"feature-a", "feature-b"} {
+		if want := "no reviewer was asked about the copy of " + task + " on local-a (repeat 1): " + notShown; !strings.Contains(said, want) {
+			t.Errorf("the report does not say %q:\n%s", want, said)
+		}
+	}
+}
+
+// Of a run reviewed by hand, a try a reviewer cannot be shown whole is set
+// apart and the rest of its task is drawn: source files alone, or beside files
+// that are shown, set a try apart, as a seeded copy of it is not scored. The
+// project's records and what its ignore rules name are no part of the change.
+func TestAReviewDrawnByHandSetsAPartlyShownTryApart(t *testing.T) {
+	record := ".abcd/work/decisions/dcn-1-a-record.md"
+	r, home, m, rec := seedLabWith(t, map[string]string{".gitignore": "__pycache__/\nnode_modules/\n"}, map[int]map[string]string{
+		1: {"feature.go": "package feature // fixed\n", "notes.md": "the feature is fixed\n", "app.py": "print('partial')\n"},
+		2: {"app.py": "print('alone')\n"},
+		3: {"feature.go": "package feature // fixed\n", record: "a record\n",
+			"__pycache__/app.pyc": "\x00compiled", "node_modules/pkg/package.json": "{\"installed\": true}\n"},
+	})
+	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
+		t.Fatalf("ReviewRequests = %v; want the task drawn without the tries it cannot show", err)
+	}
+	a := askedOf(t, r, m, rec, "feature-a")
+	whole := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 3}
+	if len(a.Copies) != 1 || a.Copies[0].Key != whole || a.Copies[0].Truth == TruthSeeded {
+		t.Fatalf("the review asks of %+v; want the third try alone, and no seeded copy", a.Copies)
+	}
+	var apart []int
+	for _, c := range a.Apart {
+		if strings.Contains(c.Reason, notShown) {
+			apart = append(apart, c.Key.Repeat)
+		}
+	}
+	slices.Sort(apart)
+	if !slices.Equal(apart, []int{1, 2}) {
+		t.Errorf("the draw sets apart %+v; want the first two tries, saying why", a.Apart)
+	}
+	if !strings.Contains(a.Requests[0], "feature.go") || strings.Contains(a.Requests[0], "installed") {
+		t.Errorf("the request is not the change alone:\n%s", a.Requests[0])
+	}
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Close()
+	partly := TrialKey{Task: "feature-a", Cell: "host-big", Repeat: 1}
+	raw, err := proc.ReadState(seedRel(rec.RunID, "feature-a", partly))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, err := readSeed(raw, rec.RunID, "feature-a", partly); err != nil || s.Seeded || !strings.Contains(s.Reason, notShown) {
+		t.Errorf("the partly shown try's seed = %+v, %v; want it unseeded, saying why", s, err)
+	}
+	if _, err := os.Stat(filepath.Join(r.Root(), "app.py")); err == nil {
+		t.Error("the draw wrote into the checkout")
+	}
+}

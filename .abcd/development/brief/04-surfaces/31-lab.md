@@ -93,7 +93,11 @@ or a judging is drawn once, so it waits until every copy of its task handed to
 the host is back and every one launched is written. A code task's
 copies are then reviewed through blinded requests, each assembled from the
 frozen tree and the copy's clone read as data under an opaque label, whose
-answers are scored before they are recorded. A writing task's judging packet is
+answers are scored before they are recorded. A copy that changed a file outside
+`.abcd` and `.git` that a request does not carry is handed to no reviewer and
+named with why, since a verdict on part of a change is none on the change; what
+the frozen commit's ignore rules name and the commit does not hold is no part of
+it. A writing task's judging packet is
 drawn from its made copies with every mention of where a copy ran, its alias,
 every task, cell, route and model and every maker withheld, however it is
 spelt (split by invisible characters or by separators between its letters, in
@@ -288,8 +292,9 @@ fresh export of the copy and never in its clone, and runs the hidden tests on
 that tree: a cut they fail is a defect proved by construction, and the tree
 goes to the reviewers under a label of its own, keeping its source copy's key,
 so the report's `recall_seeded` has a denominator whose truth is known. A copy
-whose score is the host's report, or that changed fewer than two files a
-review reads, is not seeded, and says why; each seed is recorded as it is
+whose score is the host's report, that changed fewer than two files a review
+reads, or whose cut-back tree a reviewer could not be shown whole, is not seeded,
+and says why; each seed is recorded as it is
 proved, so a draw cut short resumes from them, and a report with no seeded
 copy says recall on seeded defects was not measured.
 
@@ -538,8 +543,8 @@ does not hold, such as installed packages, read from that commit and never from
 the copy. It carries a link only where it is relative and every step of it stays
 inside the tree; any other link the commit does not hold is left out and named on
 the trial, and one put where the commit holds a file leaves the copy unexamined.
-Its review reads the same. Its bundle holds all of the clone but `.git`, the
-ignored files among it, since the clone is deleted once bundled; a clone holding a
+The review of any copy reads it the same way. Its bundle
+holds all of the clone but `.git`, the ignored files among it, since the clone is deleted once bundled; a clone holding a
 link a bundle cannot carry is kept whole. A hidden-test copy is exported whole or left
 unexamined. It shows that
 nothing broke, not that the item was delivered. A copy that changed nothing, as

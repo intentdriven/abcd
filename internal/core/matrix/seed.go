@@ -181,8 +181,14 @@ func seedCopy(in seedInputs) (seedRecord, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), complianceDeadline)
 	tree, err := readFrozenTree(ctx, in.RepoRoot, in.Frozen)
 	var copied map[string]treeEntry
+	var rules *exportRules
 	if err == nil {
-		copied, err = readCopyTree(ctx, in.Clone, tree.files)
+		// Read as the review reads it, so no file it leaves out is cut back.
+		rules, err = readExportRules(ctx, in.RepoRoot, in.Frozen)
+		defer rules.close()
+	}
+	if err == nil {
+		copied, err = readCopyTree(ctx, in.Clone, tree.files, rules)
 	}
 	cancel()
 	if err != nil {
@@ -268,6 +274,10 @@ func seedOnce(in seedInputs, tree frozenTree, p string) (*seedRecord, string, er
 		defer acancel()
 		req, man, err := assembleReview(actx, reviewInputs{RepoRoot: in.RepoRoot, Frozen: in.Frozen, Dir: dir, Store: in.Store,
 			Run: in.Run, Label: in.Label, Also: []string{in.Clone, work}})
+		if man.partial() {
+			why = partlyShown
+			return nil
+		}
 		if err != nil {
 			why = "the cut-back tree's review request could not be assembled: " + err.Error()
 			return nil
