@@ -109,11 +109,13 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 		return nil
 	}
 	// cat-file looks a name it does not find up again below refs/tags, so a tag
-	// stored as refs/tags/refs/tags/<tag> answers for a release not tagged yet.
-	// show-ref --verify takes the exact name alone.
+	// stored as refs/tags/refs/tags/<tag> answers for a release not tagged yet,
+	// and where the file system ignores case a tag V1.2.0 answers for v1.2.0. The
+	// ref about to be named is therefore held to the name git stores it under,
+	// which a listing gives, the exact name ahead of any below it.
 	exact := func(ref string) bool {
-		_, err := storedGitCtx(ctx, root, 64<<10, "show-ref", "--verify", "--quiet", ref)
-		return err == nil
+		stored, err := storedGitCtx(ctx, root, 64<<10, "for-each-ref", "--count=1", "--format=%(refname)", ref)
+		return err == nil && stored == ref
 	}
 	for i, ref := range refs {
 		if (kinds[i] == "commit" || kinds[i] == "tag") && exact(ref) {

@@ -219,6 +219,24 @@ func TestATagNamedAsAReleasesRefDoesNotTagIt(t *testing.T) {
 	}
 }
 
+// TestATagThatDiffersInCaseDoesNotTagARelease: where the file system ignores
+// case, git finds a tag V1.11.0 it has not packed under the name v1.11.0 too, so
+// the name it stores is what counts. Elsewhere the two are plainly apart.
+func TestATagThatDiffersInCaseDoesNotTagARelease(t *testing.T) {
+	w := newWorld(t)
+	w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.11.0", "1.10.0", "1.9.0"))
+	w.tagOrigin("v1.10.0")
+	p := w.clone("9+pat@users.noreply.github.com", "")
+	w.tagOrigin("V1.11.0")
+	p.git("fetch", "--tags", "origin") // a clone packs its refs, a fetch leaves them loose
+	if ref := p.git("for-each-ref", "refs/tags/V1.11.0"); ref == "" {
+		t.Fatal("the checkout holds no tag V1.11.0; the case is not drawn")
+	}
+	if owed := p.read().PinOwed; owed == nil || owed.Release != "v1.10.0" {
+		t.Fatalf("the pin owed = %+v; want v1.10.0", owed)
+	}
+}
+
 // TestATagOnlyTheStatusFetchBroughtIsRead: a checkout that fetches no tags of
 // its own still holds origin's release tags from abcd status.
 func TestATagOnlyTheStatusFetchBroughtIsRead(t *testing.T) {
