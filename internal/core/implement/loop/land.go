@@ -591,6 +591,11 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 			return Outcome{}, err
 		}
 		// A call killed after its commit and before its state write: found.
+		// The repoint that call made on its resolutions is made again, against
+		// the judged head, before the head moves to the commit found.
+		if err := repointResolutions(st.RunID, lane); err != nil {
+			return Outcome{}, err
+		}
 		ld.Records, ld.RecordsDone, lane.HeadSHA = tip, true, tip
 		note := "found the landing's records commit " + shortSHA(tip) + " on " + lane.Branch
 		// The cap mark is written where the commit is made; a call killed before it
@@ -673,7 +678,7 @@ func landRecords(c Context, lane *Lane) (Outcome, error) {
 
 	// Each resolution names a commit the judged head reaches before anything is
 	// written, so `capture resolve` stamps one RS003 accepts.
-	if err := repointResolutions(lane); err != nil {
+	if err := repointResolutions(st.RunID, lane); err != nil {
 		return Outcome{}, err
 	}
 
@@ -1026,64 +1031,93 @@ const (
 // the commit the lane's own range holds with the same change, by stable patch
 // id, the newest when more than one does. One with no such commit is refused
 // naming the stale commit, since `capture resolve` would stamp a commit RS003
-// refuses. The repoint is kept on the lane, so the records and the pull
-// request name the commit the branch carries.
-func repointResolutions(lane *Lane) error {
+// refuses. A commit the repository no longer stores is refused as that, and a
+// read that fails (git, the output cap, the budget) as a read that failed,
+// never as a change no commit carries. The repoint is kept on the lane, so the
+// records and the pull request name the commit the branch carries; a call that
+// finds the records commit a killed call made repoints again (landRecords).
+func repointResolutions(runID string, lane *Lane) error {
 	ctx, cancel := context.WithTimeout(context.Background(), repointBudget)
 	defer cancel()
 	for i, r := range lane.Resolves {
-		if on, err := gitutil.IsAncestorAsStored(lane.Worktree, r.Commit, lane.HeadSHA); err == nil && on {
+		held := fmt.Sprintf("the lane's receipt resolves %s with %s", r.Issue, shortSHA(r.Commit))
+		correct := "set lanes[].resolves[].commit for " + r.Issue + " in " + StateRelPath(runID) + " to the commit on " + lane.Branch + " that fixed it, then run `abcd implement step` again"
+		unread := func(err error) error {
+			return refuse(string(StageLand), "", lane.ID,
+				fmt.Sprintf("%s, and the lane's commits since %s could not be read to find it on %s: %s", held, shortSHA(diffBase(*lane)), lane.Branch, termsafe.Sanitize(fsutil.RedactHome(err.Error()))),
+				fmt.Sprintf("settle what git names (each read is capped at %d MiB and all of them at %s), then run `abcd implement step` again", repointCap>>20, repointBudget))
+		}
+		_, missing, err := gitutil.RunCappedExitOneAsStoredContext(ctx, lane.Worktree, maxCommitName, "rev-parse", "--verify", "-q", r.Commit+"^{commit}")
+		if err != nil {
+			return unread(err)
+		}
+		if missing || !gitutil.IsFullSHA(r.Commit) {
+			return refuse(string(StageLand), "", lane.ID, held+", which names no commit this repository stores, so `capture resolve` would stamp a commit RS003 refuses", correct)
+		}
+		on, err := gitutil.IsAncestorAsStored(lane.Worktree, r.Commit, lane.HeadSHA)
+		if err != nil {
+			return unread(err)
+		}
+		if on {
 			continue
 		}
-		now := samePatchOnLane(ctx, *lane, r.Commit)
+		now, err := samePatchOnLane(ctx, *lane, r.Commit)
+		if err != nil {
+			return unread(err)
+		}
 		if now == "" {
 			return refuse(string(StageLand), "", lane.ID,
-				fmt.Sprintf("the lane's receipt resolves %s with %s, which the judged head %s does not reach (a fix round rebased or amended %s), and no commit of the lane's since %s carries the same change, so `capture resolve` would stamp a commit RS003 refuses",
-					r.Issue, shortSHA(r.Commit), shortSHA(lane.HeadSHA), lane.Branch, shortSHA(diffBase(*lane))),
-				"set that resolution's commit in the run's state to the commit on "+lane.Branch+" that fixed "+r.Issue+", then run `abcd implement step` again")
+				fmt.Sprintf("%s, which the judged head %s does not reach (a fix round rebased or amended %s), and no commit of the lane's since %s carries the same change, so `capture resolve` would stamp a commit RS003 refuses",
+					held, shortSHA(lane.HeadSHA), lane.Branch, shortSHA(diffBase(*lane))), correct)
 		}
 		lane.Resolves[i].Commit = now
 	}
 	return nil
 }
 
+// maxCommitName bounds git's answer naming one commit.
+const maxCommitName = 1 << 10
+
 // samePatchOnLane is the newest commit of the lane's own range, its diff base
-// to its judged head, whose stable patch id is stale's, "" when none is or
-// stale is no commit this repository still stores.
-func samePatchOnLane(ctx context.Context, lane Lane, stale string) string {
-	if !gitutil.IsFullSHA(stale) {
-		return ""
-	}
-	read := func(stdin string, args ...string) string {
+// to its judged head, whose stable patch id is stale's, "" when none is. A
+// read that fails is returned as its error.
+func samePatchOnLane(ctx context.Context, lane Lane, stale string) (string, error) {
+	read := func(stdin string, args ...string) (string, error) {
 		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, lane.Worktree, stdin, repointCap, args...)
-		if err != nil {
-			return ""
-		}
-		return string(out)
+		return string(out), err
 	}
-	ids := func(p string) [][2]string {
-		if p == "" {
-			return nil
+	ids := func(args ...string) ([][2]string, error) {
+		p, err := read("", args...)
+		if err != nil || p == "" {
+			return nil, err
+		}
+		got, err := read(p, "patch-id", "--stable")
+		if err != nil {
+			return nil, err
 		}
 		var out [][2]string
-		for _, line := range strings.Split(strings.TrimSpace(read(p, "patch-id", "--stable")), "\n") {
+		for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
 			if id, sha, ok := strings.Cut(line, " "); ok && id != "" && gitutil.IsFullSHA(sha) {
 				out = append(out, [2]string{id, sha})
 			}
 		}
-		return out
+		return out, nil
 	}
-	want := ids(read("", "show", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H", stale+"^{commit}", "--"))
-	if len(want) != 1 {
-		return ""
+	want, err := ids("show", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H", stale+"^{commit}", "--")
+	if err != nil || len(want) != 1 {
+		return "", err
 	}
-	for _, c := range ids(read("", "log", "-p", "--no-merges", "--no-decorate", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H",
-		diffBase(lane)+".."+lane.HeadSHA, "--")) {
+	have, err := ids("log", "-p", "--no-merges", "--no-decorate", "--no-ext-diff", "--no-textconv", "--no-color", "--format=commit %H",
+		diffBase(lane)+".."+lane.HeadSHA, "--")
+	if err != nil {
+		return "", err
+	}
+	for _, c := range have {
 		if c[0] == want[0][0] {
-			return c[1]
+			return c[1], nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // worktreeHeadOff says where the lane's worktree's HEAD stands when it is not the lane's
