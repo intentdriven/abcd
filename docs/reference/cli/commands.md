@@ -2736,7 +2736,7 @@ abcd embark probe ../lifeboat
 
 ### `abcd experiment`
 
-Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.
+Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.
 
 **Usage:** `abcd experiment`
 
@@ -2767,10 +2767,11 @@ before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C
 leaves at any, exit 130. The lab made for the last screen is cleared away on
 every way out of it.
 
-After the y, the check is run once on the frozen commit, in a fresh copy with no
-installed packages and no .git, before anything is paid; it can take up to 30
-minutes. Where it fails, its last lines are shown and it asks whether to go on;
-Enter means no, and nothing is spent.
+After the y, where the repository's own check scores the tries, it is run once
+on the frozen commit, in a fresh copy with no installed packages and no .git,
+before anything is paid; it can take up to 30 minutes. Where it fails, its
+last lines are shown and it asks whether to go on; Enter means no, and nothing
+is spent.
 
 The tries then run with nothing more to type, until the last one ends and its
 review is in. Ctrl-C stops them, exit 130, and keeps the tries that had
