@@ -63,9 +63,9 @@ func (p PinOwed) key() string {
 // answer. It is nil when nothing is owed and when there is nothing to compare: a
 // repository that publishes no plugin archive (which costs one git call), no
 // origin/HEAD pointing at a branch of origin's, a catalogue that names no
-// release's archive, or a file that does not read. The changelog says which versions are releases and a tag that one
-// was cut, so a stray tag is never read as a release, and one dated and not yet
-// tagged is still being cut.
+// release's archive, or a file that does not read. The changelog says which
+// versions are releases and a tag that one was cut, so a stray tag is never read
+// as a release, and one dated and not yet tagged is still being cut.
 //
 // It holds itself to a share of ctx's remaining time, so a slow repository loses
 // this answer and leaves the rest of that time to what is drawn after it.
