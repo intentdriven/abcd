@@ -963,7 +963,9 @@ A stop is a recorded state every run reads before each move, never a signal to a
 terminal, because a stop can only take hold at a tool-call boundary
 (dcn-2611031722512037). The person's own command, from their own account, writes it;
 the same command lifts it, and the lift is recorded; the guard refuses both to an agent.
-The account's home is the account database's, whatever the environment says. With a shared folder chosen at setup in each account
+The account's home is the account database's, whatever the environment says,
+except on Linux for an account `/etc/passwd` does not list, whose home is
+`HOME` (iss-2612231849523220). With a shared folder chosen at setup in each account
 ([`01-ahoy.md`](01-ahoy.md)) the stop is
 `<folder>/abcd-stop-<number>/abcd-stop.json`, in a directory of the person's own, named by their account's number, on a machine no other person shares
 (dcn-2611041550139264); without one it is `~/.abcd.noindex/stop.json`, which reaches
