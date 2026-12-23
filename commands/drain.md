@@ -144,6 +144,12 @@ This page always calls the drain one move at a time, and an agent never drives
 it any other way. `abcd drain --drive` is the person's own form of the verb, typed
 in a plain terminal with no host session; it refuses inside an agent's own session.
 
+Before you start one, have more free disk space than the load gate's floor: 8 GiB, or 4 GiB
+for each preflight `load.preflights` admits where that is more (`commands/implement.md`).
+Under the floor the gate refuses the drive's preflight, and the drive hands a finished lane
+back as stuck instead of landing it, then opens the next. The lane's code is kept, and a
+drain takes the issue again once its record changes (iss-2612231831480238).
+
 It runs on a subscription alone, on one separate login: a directory under
 `~/.abcd.noindex/profiles/` that `abcd start` makes (`/abcd:start`), or the person by
 hand, and that the person logs the harness into once, in
