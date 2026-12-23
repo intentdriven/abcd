@@ -10,25 +10,31 @@
 //	}
 //
 // Shard does nothing unless the environment asks for shards: ShardsEnv set to a
-// count above one, and go test running the whole package with nothing but the
-// flags Run knows to be safe to repeat (-test.timeout, -test.count, -test.v,
-// -test.short, -test.failfast, -test.paniconexit0, and go test's own
-// -test.testlogfile, which each shard writes apart and Shard merges, so go
-// test's cache reads the inputs of every shard). Then it lists the
-// package's tests, deals them into that many shares of about equal weight (by
-// the Weights a package passes ShardBy; Shard passes none, which deals them
-// round-robin), runs that many copies of its own binary at once, each over one
-// share under -test.run
-// and each with its own -test.timeout, and writes each copy's output whole, in
-// order, once all have ended. The result is a failure when any copy failed.
-// Any other flag (a -test.run of the caller's own, a profile, -json's
-// test2json stream, a fuzz or bench run) runs the package as one process, as
-// without the variable. Each shard runs the TestMain again, as a shard, and
-// so makes the set-up its share needs.
+// count above one, and the package's tests run with nothing but the flags Run
+// knows to be safe to repeat (-test.timeout, -test.count, -test.v,
+// -test.short, -test.failfast, -test.skip, -test.paniconexit0, and go test's
+// own -test.testlogfile, which each shard writes apart and Shard merges, so go
+// test's cache reads the inputs of every shard), and a -test.run it can deal
+// by. Then it lists the package's tests, keeps those the -test.run names (all
+// of them with none), deals them into that many shares of about equal weight
+// (by the Weights a package passes ShardBy; Shard passes none, which deals
+// them round-robin), runs that many copies of its own binary at once, each over
+// one share under -test.run and each with its own -test.timeout, and writes
+// each copy's output whole, in order, once all have ended. The result is a
+// failure when any copy failed. Any other flag (a profile, -json's test2json
+// stream, a fuzz or bench run) runs the package as one process, as without the
+// variable. Each shard runs the TestMain again, as a shard, and so makes the
+// set-up its share needs.
+//
+// A -test.run is dealt by only when go test started the binary (it passes
+// -test.paniconexit0) and the pattern names top-level tests alone: no "/" and
+// no space. A test binary that a test of its own package starts again, naming
+// a helper by -test.run, so stays the one process the test talks to, and a
+// pattern naming subtests stays as it was written.
 //
 // PartEnv narrows a run to one part of the package's tests, for a package too
 // long for one runner (iss-2612021244212147): set to i/k, Shard deals the
-// package's test list into k parts, by the same deal it shares out its
+// package's test list (under a -test.run, the tests it names) into k parts, by the same deal it shares out its
 // processes by, and runs only the i-th, as the processes ShardsEnv asks for, or
 // as one. The k runs of a package, one per part, run each of its tests once
 // between them. A part that is not i/k with 1 <= i <= k is refused, exit 2, before
@@ -146,6 +152,9 @@ func planFor(getenv func(string) string, args []string) (plan, bool, error) {
 			return plan{}, false, nil
 		}
 	}
+	if _, ok := selection(args); !ok {
+		return plan{}, false, nil
+	}
 	return plan{procs: n, part: part, parts: parts}, true, nil
 }
 
@@ -172,16 +181,57 @@ func readPart(v string) (int, int, error) {
 }
 
 // repeatable reports whether a test binary flag means the same in every
-// shard. -test.v=test2json is left out: -json reads one framed stream.
+// shard, -test.run among them, which selection reads. -test.v=test2json is left
+// out: -json reads one framed stream.
 func repeatable(arg string) bool {
 	name, value, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 	switch name {
-	case "test.timeout", "test.count", "test.short", "test.failfast", "test.paniconexit0", "test.testlogfile", "test.skip":
+	case "test.timeout", "test.count", "test.short", "test.failfast", "test.paniconexit0", "test.testlogfile", "test.skip", "test.run":
 		return true
 	case "test.v":
 		return value != "test2json"
 	}
 	return false
+}
+
+// selection reads the -test.run of args, the last one given as the flag
+// package reads it: nil when none names anything. ok is false for one Shard
+// does not deal by (see the package comment), a pattern that is none included,
+// which the one process then reports.
+func selection(args []string) (*regexp.Regexp, bool) {
+	pattern, goTest := "", false
+	for _, a := range args {
+		name, value, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		switch name {
+		case "test.run":
+			pattern = value
+		case "test.paniconexit0":
+			goTest = true
+		}
+	}
+	if pattern == "" {
+		return nil, true
+	}
+	if !goTest || strings.ContainsAny(pattern, "/ \t\n") {
+		return nil, false
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, false
+	}
+	return re, true
+}
+
+// selected are the names a -test.run of re runs: the tests, examples and fuzz
+// targets it matches, never a benchmark, which only -test.bench runs.
+func selected(names []string, re *regexp.Regexp) []string {
+	var out []string
+	for _, name := range names {
+		if !strings.HasPrefix(name, "Benchmark") && re.MatchString(name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // split deals names into at most n non-empty shares by w, the partition both a
@@ -234,9 +284,9 @@ func deal(names []string, n int, w Weights) []string {
 	return patterns
 }
 
-// runShards lists bin's tests, keeps p's part of them, runs p.procs copies of
-// it at once over a share each, and writes their output in order once every
-// copy has ended.
+// runShards lists bin's tests, keeps those args' -test.run names and then p's
+// part of them, runs p.procs copies of it at once over a share each, and writes
+// their output in order once every copy has ended.
 func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.Writer) int {
 	env := append(os.Environ(), childEnv+"=1")
 	list := exec.Command(bin, "-test.list", ".")
@@ -255,6 +305,14 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 	if len(names) == 0 {
 		return single(bin, args, env, stdout, stderr)
 	}
+	total := len(names)
+	if re, _ := selection(args); re != nil {
+		// A whole package none of whose tests is named runs as written, so go
+		// test says there was nothing to run.
+		if names = selected(names, re); len(names) == 0 && p.parts == 1 {
+			return single(bin, args, env, stdout, stderr)
+		}
+	}
 	label := ""
 	if p.parts > 1 {
 		label = fmt.Sprintf("part %d of %d, ", p.part, p.parts)
@@ -263,7 +321,7 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 		if shares := split(all, p.parts, w); p.part <= len(shares) {
 			names = shares[p.part-1]
 		}
-		count := fmt.Sprintf("testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), len(all))
+		count := fmt.Sprintf("testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), total)
 		fmt.Fprint(stdout, count)
 		// go test drops a passing package's output, stderr included, so the
 		// count also goes to the runner's job summary, where a green shard shows it.
@@ -280,6 +338,8 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 	cmds := make([]*exec.Cmd, len(patterns))
 	outs := make([]bytes.Buffer, len(patterns))
 	for i, pattern := range patterns {
+		// After any -test.run of the caller's, so this one stands: it names
+		// only tests the caller's named.
 		a := append(append([]string{}, rest...), "-test.run="+pattern)
 		if logfile != "" {
 			a = append(a, "-test.testlogfile="+shardLog(logfile, i))
