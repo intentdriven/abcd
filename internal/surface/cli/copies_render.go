@@ -22,10 +22,14 @@ import (
 const copiesMeasure = 52
 
 // copiesView is the copies as `ahoy --json` carries them: the inventory, each
-// copy with its step, and the copies abcd does not keep.
+// copy with its step, the copies abcd does not keep and, while the copies
+// behind wait for a held release, that release.
 type copiesView struct {
 	copies.Inventory
 	Gaps []copies.Gap `json:"gaps,omitempty"`
+	Held *copies.Held `json:"held,omitempty"`
+	// notice is what the list says of copies that differ, nil when they agree.
+	notice *copies.Notice
 }
 
 // readCopiesView takes the inventory for cwd and, only when a plugin copy
@@ -36,7 +40,11 @@ func readCopiesView(cwd string) *copiesView {
 	if copies.NeedsHelp(inv) {
 		help = ahoy.HostHelp(cwd)
 	}
-	return &copiesView{Inventory: copies.WithSteps(inv, help), Gaps: copies.Gaps(inv)}
+	v := &copiesView{Inventory: copies.WithSteps(inv, help), Gaps: copies.Gaps(inv)}
+	if n, ok := copiesNotice(inv); ok {
+		v.notice, v.Held = &n, n.Held
+	}
+	return v
 }
 
 // renderCopies draws the view. grey paints the sub-lines.
@@ -98,9 +106,9 @@ func renderCopies(w io.Writer, v *copiesView, grey bool) {
 		fact(fmt.Sprintf("%d %s for other projects", v.OtherProjects, copiesPlural(v.OtherProjects, "copy", "copies")))
 	}
 	// The copies that differ, said once: the copy behind, the one step that
-	// levels every copy, and its notes (dcn-2612071545079102). Each copy's
-	// own step stays in --json.
-	if nt, ok := copies.NoticeOf(v.Inventory); ok {
+	// levels every copy, or what they wait for, and its notes
+	// (dcn-2612071545079102). Each copy's own step stays in --json.
+	if nt := v.notice; nt != nil {
 		fact("! " + nt.Lead)
 		for _, c := range nt.Context {
 			sub(c)

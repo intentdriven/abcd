@@ -1,8 +1,10 @@
 package copies
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Notice is what copies that differ owe the person, said once and alike by
@@ -22,8 +24,14 @@ type Notice struct {
 	// Notes are the lines under the step: that the host's /plugin updates
 	// one scope, and the new session.
 	Notes []string `json:"notes,omitempty"`
+	// Held is the release the copies behind wait for, set while abcd update
+	// holds it for its plugin catalogue. Step is then empty, since abcd update
+	// levels none of them until the catalogue names it, and Notes say so.
+	Held *Held `json:"held,omitempty"`
 
-	behind  []Copy
+	behind []Copy
+	// waiting are the copies behind that Held keeps where they are.
+	waiting []Copy
 	newest  string
 	scopes  bool
 	restart bool
@@ -34,10 +42,19 @@ const (
 	noteScopes     = "levels every copy; /plugin updates one scope"
 	noteThenStart  = "then start a new session"
 	noteStartToUse = "start a new session to load "
+	noteWaits      = " waits for its plugin catalogue"
+	noteLevelsOne  = "abcd update levels the copy once it is out"
+	noteLevelsAll  = "abcd update levels them once it is out"
 )
 
-// NoticeOf is the notice for inv, false when the copies do not differ.
-func NoticeOf(inv Inventory) (Notice, bool) {
+// NoticeOf is the notice for inv at now, false when the copies do not differ.
+// held is the release this account last found held for its plugin catalogue,
+// the zero Held when none is on record. While it is the newest release
+// installed and a copy behind is one abcd update levels, the notice says what
+// the copies wait for in place of the step: abcd update holds the binary and
+// the plugin copies alike until then, so the step would send the person round
+// in a circle (iss-2612230109231012).
+func NoticeOf(inv Inventory, held Held, now time.Time) (Notice, bool) {
 	if inv.Verdict != Differ {
 		return Notice{}, false
 	}
@@ -52,6 +69,9 @@ func NoticeOf(inv Inventory) (Notice, bool) {
 			continue
 		}
 		n.behind = append(n.behind, c)
+		if c.waits() {
+			n.waiting = append(n.waiting, c)
+		}
 		if c.Kind.Plugin() || c.Kind == KindPathBinary {
 			levels = true
 		}
@@ -74,6 +94,25 @@ func NoticeOf(inv Inventory) (Notice, bool) {
 		for _, c := range n.behind {
 			n.Context = append(n.Context, c.Version+" · "+plainName(c))
 		}
+	}
+	if len(n.waiting) > 0 && held.holds(inv.Newest, now) {
+		n.Held = &held
+		n.Notes = append(n.Notes, held.Release+noteWaits)
+		switch {
+		case len(n.waiting) < len(n.behind):
+			n.Notes = append(n.Notes, "abcd update levels "+strconv.Itoa(len(n.waiting))+" of them once it is out")
+		case len(n.behind) == 1:
+			n.Notes = append(n.Notes, noteLevelsOne)
+		default:
+			n.Notes = append(n.Notes, noteLevelsAll)
+		}
+		// The new session is owed now only where abcd update never levels the
+		// session's own copy; the update that levels one says it itself.
+		n.restart = n.restart && !slices.ContainsFunc(n.waiting, func(c Copy) bool { return c.Answering })
+		if n.restart {
+			n.Notes = append(n.Notes, noteThenStart)
+		}
+		return n, true
 	}
 	if levels {
 		n.Step = LevelCommand
@@ -137,9 +176,11 @@ func article(name string) string {
 // there is nothing to say: no copy is behind another installed copy. It says
 // what the notice says, as one sentence each: the copy behind, abcd update
 // when it levels a copy behind, and the new session when the session's own
-// plugin is behind. It names only what was read.
-func StartLine(inv Inventory) string {
-	n, ok := NoticeOf(inv)
+// plugin is behind; or, while held keeps the newest release from being offered
+// (NoticeOf), what the copies wait for and that abcd update levels them then.
+// It names only what was read.
+func StartLine(inv Inventory, held Held, now time.Time) string {
+	n, ok := NoticeOf(inv, held, now)
 	if !ok || len(n.behind) == 0 {
 		return ""
 	}
@@ -147,7 +188,11 @@ func StartLine(inv Inventory) string {
 	b.WriteString("abcd: ")
 	if len(n.behind) == 1 {
 		c := n.behind[0]
-		b.WriteString(article(plainName(c)) + " is " + c.Version + ", behind " + n.newest + ".")
+		b.WriteString(article(plainName(c)) + " is " + c.Version + ", behind " + n.newest)
+		if n.Held != nil {
+			b.WriteString(", which is waiting for its plugin catalogue")
+		}
+		b.WriteString(".")
 	} else {
 		parts := make([]string, len(n.behind))
 		for i, c := range n.behind {
@@ -156,6 +201,16 @@ func StartLine(inv Inventory) string {
 		last := len(parts) - 1
 		b.WriteString(strconv.Itoa(len(n.behind)) + " copies are behind " + n.newest + ": " +
 			strings.Join(parts[:last], ", ") + " and " + parts[last] + ".")
+		if n.Held != nil {
+			b.WriteString(" " + n.newest + " is waiting for its plugin catalogue.")
+		}
+	}
+	if n.Held != nil {
+		b.WriteString(" `" + LevelCommand + "` will level " + n.waitingNames() + " once that is out.")
+		if n.restart {
+			b.WriteString(" Then start a new session.")
+		}
+		return b.String()
 	}
 	if n.Step != "" {
 		b.WriteString(" Run `" + n.Step + "`, which levels every copy")
@@ -171,4 +226,25 @@ func StartLine(inv Inventory) string {
 		b.WriteString(" Start a new session to load " + n.newest + ".")
 	}
 	return b.String()
+}
+
+// waitingNames is the copies abcd update levels once the catalogue is out, as
+// the start line's sentence takes them: "it" or "them" when they are every
+// copy behind, else each by name.
+func (n Notice) waitingNames() string {
+	if len(n.waiting) == len(n.behind) {
+		if len(n.waiting) == 1 {
+			return "it"
+		}
+		return "them"
+	}
+	names := make([]string, len(n.waiting))
+	for i, c := range n.waiting {
+		names[i] = article(plainName(c))
+	}
+	last := len(names) - 1
+	if last == 0 {
+		return names[0]
+	}
+	return strings.Join(names[:last], ", ") + " and " + names[last]
 }

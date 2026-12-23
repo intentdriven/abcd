@@ -125,6 +125,27 @@ func TestMain(m *testing.M) {
 	// itself stays asserted.
 	shippedCatalogueHold = catalogueHold
 	catalogueHold = func(string, bool) *update.Hold { return nil }
+	// Nor does one here keep a held release in the machine's own home, or read
+	// one from it: a test that set no HOME gets no record and writes none.
+	machineHome := os.Getenv("HOME")
+	readReleaseHeld = func() (copies.Held, bool) {
+		if os.Getenv("HOME") == machineHome {
+			return copies.Held{}, false
+		}
+		return ahoy.ReadReleaseHeld()
+	}
+	recordReleaseHeld = func(h copies.Held) error {
+		if os.Getenv("HOME") == machineHome {
+			return nil
+		}
+		return ahoy.RecordReleaseHeld(h)
+	}
+	removeReleaseHeld = func() error {
+		if os.Getenv("HOME") == machineHome {
+			return nil
+		}
+		return ahoy.RemoveReleaseHeld()
+	}
 	// No install here downloads abcd: the download question is offered only
 	// with a downloader wired, and the download's own tests stand one in.
 	ahoyDownloadRelease = nil
