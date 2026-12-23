@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -42,6 +43,11 @@ const (
 	// fakeAgentRulesEnv is the same for the rules the person's configuration
 	// gives the agent itself, which opencode reads after OPENCODE_CONFIG's.
 	fakeAgentRulesEnv = "ABCD_RUNNER_FAKE_AGENT_RULES"
+	// fakeSpoke is the file a mode that waits to be killed leaves in the log
+	// directory once it has written everything its test reads.
+	fakeSpoke = "spoke"
+	// fakeLateBy is how long the spend-hang-late mode says nothing.
+	fakeLateBy = time.Second
 )
 
 func TestMain(m *testing.M) {
@@ -172,11 +178,14 @@ func fakeHarness(mode string) int {
 			_ = os.WriteFile(filepath.Join(logDir, "left.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
 		}
 		return 0
-	case "spend-hang":
+	case "spend-hang", "spend-hang-late":
 		// A run that works, spends, and is killed before its closing event
 		// (iss-2611021751406429): claude's assistant messages carry their
 		// usage, repeated on each content block; opencode's finished steps
-		// carry their own cost.
+		// carry their own cost. The -late one is slow to say any of it.
+		if mode == "spend-hang-late" {
+			time.Sleep(fakeLateBy)
+		}
 		if name == "opencode" {
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.25,"tokens":{"input":100,"output":20,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.5,"tokens":{"input":200,"output":30,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
@@ -186,6 +195,7 @@ func fakeHarness(mode string) int {
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_1","usage":{"input_tokens":100,"output_tokens":20,"cache_read_input_tokens":1000,"cache_creation_input_tokens":50}},"session_id":"fake-session-1"}`)
 			fmt.Println(`{"type":"assistant","message":{"id":"msg_2","usage":{"input_tokens":7,"output_tokens":3,"cache_read_input_tokens":1100,"cache_creation_input_tokens":0}},"session_id":"fake-session-1"}`)
 		}
+		_ = os.WriteFile(filepath.Join(logDir, fakeSpoke), nil, 0o600)
 		time.Sleep(60 * time.Second)
 		return 0
 	case "hang":
@@ -194,7 +204,12 @@ func fakeHarness(mode string) int {
 		if err := child.Start(); err != nil {
 			return 3
 		}
-		_ = os.WriteFile(filepath.Join(logDir, "child.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+		// Renamed into place: a test takes the file's presence to mean the
+		// pid is whole.
+		pid := filepath.Join(logDir, "child.pid")
+		if os.WriteFile(pid+".new", []byte(strconv.Itoa(child.Process.Pid)), 0o600) == nil {
+			_ = os.Rename(pid+".new", pid)
+		}
 		time.Sleep(60 * time.Second)
 		return 0
 	case "flood":
@@ -356,6 +371,7 @@ func fakeHarness(mode string) int {
 		// as an interactive session waits, until it is killed.
 		fmt.Fprintln(os.Stdout, `{"type":"system","subtype":"init","session_id":"fake-session-1","model":"fake-model","plugins":[]}`)
 		fmt.Fprintln(os.Stdout, `{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1791000000,"rateLimitType":"five_hour"},"session_id":"fake-session-1"}`)
+		_ = os.WriteFile(filepath.Join(logDir, fakeSpoke), nil, 0o600)
 		time.Sleep(time.Minute)
 		return 0
 	case "hugemodel", "ctrlmodel", "suffixmodel":
@@ -813,6 +829,35 @@ func (f fakeEnv) request(role string) Request {
 		Tools:     []string{"Read", "Grep"},
 		SessionID: "run-2609300400000000-lane-1-" + role,
 		Timeout:   20 * time.Second,
+	}
+}
+
+// longestKillBound is the longest limit launchUntilSpoken gives a launch: under
+// the minute a fake sleeps, so it is still the limit that ends it.
+const longestKillBound = 32 * time.Second
+
+// launchUntilSpoken is for a test that has a fake killed at its limit and reads
+// what the fake wrote first. The fake is the test binary starting again, which
+// on a loaded machine can outlast a short limit: a kill before the fake left
+// marker proves nothing, so launch runs again under a longer one, building its
+// own config, ledger and harness each time. A launch that left marker, or ended
+// inside its limit, is the test's to judge and is never run again.
+func (f fakeEnv) launchUntilSpoken(t *testing.T, marker string, bound time.Duration, launch func(time.Duration)) {
+	t.Helper()
+	path := filepath.Join(f.log, marker)
+	for {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+		start := time.Now()
+		launch(bound)
+		if _, err := os.Stat(path); err == nil || time.Since(start) < bound {
+			return
+		}
+		if bound == longestKillBound {
+			t.Fatalf("the fake never wrote %s: every launch reached its limit first, the last one %s", marker, bound)
+		}
+		bound = min(4*bound, longestKillBound)
 	}
 }
 

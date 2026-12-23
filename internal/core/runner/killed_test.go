@@ -30,13 +30,17 @@ func TestAKilledLaunchKeepsWhatItSpent(t *testing.T) {
 		t.Run(tc.runner, func(t *testing.T) {
 			f := newFake(t, "spend-hang", Claude, OpenCode)
 			machine := `{"roles":{"ruthless-reviewer":{"runner":"` + tc.runner + `"}},` + strings.TrimPrefix(routedMachine, "{")
-			h := newHarness(t, mustLoad(t, machine, ""), true)
-			req := f.request("ruthless-reviewer")
-			req.Timeout = time.Second
-			out, err := h.d.Dispatch(context.Background(), req)
-			if err != nil {
-				t.Fatal(err)
-			}
+			var h *harness
+			var out Outcome
+			f.launchUntilSpoken(t, fakeSpoke, time.Second, func(bound time.Duration) {
+				h = newHarness(t, mustLoad(t, machine, ""), true)
+				req := f.request("ruthless-reviewer")
+				req.Timeout = bound
+				var err error
+				if out, err = h.d.Dispatch(context.Background(), req); err != nil {
+					t.Fatal(err)
+				}
+			})
 			if !out.Handoff || len(h.receipts) != 1 {
 				t.Fatalf("outcome = %+v, receipts %v; want one fallback to the host", out, h.receipts)
 			}
@@ -61,6 +65,30 @@ func TestAKilledLaunchKeepsWhatItSpent(t *testing.T) {
 				t.Errorf("tally = %+v, want the spend counted", c)
 			}
 		})
+	}
+}
+
+// TestAFakeSlowToSpeakIsLaunchedAgain: a fake killed before it had said
+// anything is launched again under a longer limit, and the launch it did speak
+// in is the one judged (iss-2612230107083257).
+func TestAFakeSlowToSpeakIsLaunchedAgain(t *testing.T) {
+	f := newFake(t, "spend-hang-late", Claude)
+	var c *Config
+	launches := 0
+	f.launchUntilSpoken(t, fakeSpoke, fakeLateBy/2, func(bound time.Duration) {
+		launches++
+		c = mustLoad(t, claudeRoute, "")
+		req := f.request("ruthless-reviewer")
+		req.Timeout = bound
+		if _, err := newHarness(t, c, true).d.Dispatch(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if launches < 2 {
+		t.Errorf("launches = %d, want the one killed before the fake spoke and another", launches)
+	}
+	if e := oneEntry(t, c); e.Outcome != OutcomeStopped || e.Usage == nil || e.Usage.PromptTokens != 107 {
+		t.Errorf("entry = %+v", e)
 	}
 }
 
