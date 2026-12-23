@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612231851245433"
+slug: "a-person-or-agent-who-runs-abcd-lint-in"
+severity: "nitpick"
+category: "tech-debt"
+source: "impl-review"
+found_during: "code review of the commits of 7 to 20 December 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/core/repolint/rule_privacy.go"
+remedy: "Share files among four workers, keeping each file's findings in order. Keep the optional gitleaks pass one at a time, in listing order, after the workers, because after its first failure no later file is given to it; its findings stay ahead of that file's others. A file no worker could read gives the same `not scanned` warning. No cheap whole-file first look: the rule also reads lines with percent signs and escapes undone, so it could miss a leak. Test, failing first: many small files, one with a finding, one unreadable; several are read at once and the output is unchanged."
+---
+
+A person or agent who runs `abcd lint` in a very large repository waits while nothing is shown. The privacy rule (`privacyHygiene.Eval`) reads and searches every tracked file one after another in one thread, leaving other cores idle. On an invented repository of 60,000 files a run took 16 seconds at load 14 and 34 at load 62, with 16 to 22 seconds of processor time; 800 files take 0.6 seconds. No hook, preflight or CI step runs bare `abcd lint`. Reading every tracked file is intended; only the waiting is at issue. The times were measured and the cause read in the code and in a sample of one run; no test was run. The silence is recorded in iss-2612161110146771.

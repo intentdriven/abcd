@@ -13,3 +13,5 @@ remedy: "Work out the root and the root commit once in each hook and pass them t
 ---
 
 The hooks that run at every prompt and at the end of every turn start 16 and 18 git processes each, and take about 0.17 and 0.15 seconds with nothing to report. Much of that asks the same question again: the prompt hook asks git for the checkout's root six times and for the root commit twice, and the stop hook asks for the root four times and lists the worktrees twice. It is not noticed on a quiet machine. On a loaded one it uses up the time the prompt's status block has (iss-2611060835502818). The cost is older than December 2026. The guard makes its second git call at every tool call it judges, which is the most frequent hook of all, and leaving that call out changes no outcome. The status line, drawn every few seconds, asks for the root commit twice each time.
+
+Added 23 December 2026: on an invented repository of 500,000 commits, asking once per hook also shortens the root-commit walks but does not bring the status block back (iss-2610142227520380).
