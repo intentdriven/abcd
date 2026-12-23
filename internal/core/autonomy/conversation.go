@@ -95,6 +95,13 @@ var hostTags = []string{
 	"cross-session-message", "agent-message", "teammate-message", "channel",
 }
 
+// hostHeadings begin the host's headings that are not in capitals: comments on an
+// artifact, a notice about another session, and a message from an artifact's page
+// or relayed from a bound thread.
+var hostHeadings = []string{
+	"Artifact comment", "Cross-session ", "Sent to Claude from ", "Verified human message relayed ",
+}
+
 // hostSentences open the host's prompts that carry neither a tag nor a heading:
 // another session's, a peer session's or a coordinator's message, a usage-limit
 // resumption, a continued session's summary, a restart or a move of the host, a
@@ -122,6 +129,7 @@ var hostSentences = []string{
 	`Background agent "`,
 	"Your background observer (",
 	"A background observer that follows your work (",
+	"A background observer of your work sent a report",
 }
 
 // hostPrompt reports whether a prompt, its leading white space gone, opens as
@@ -139,11 +147,11 @@ func hostPrompt(p string) bool {
 
 // hostHeading reports whether a bracketed heading is the host's, by what it
 // holds or by one of the host's tags following it on its line after blanks only.
-// A person's [Image #1] or [TODO] is neither, nor is a heading in a script that
-// has no capitals.
+// A person's [Image #1] or [TODO] is neither. Only words with a capital letter
+// count, so a heading in a script that has none is the person's.
 func hostHeading(heading, rest string) bool {
 	if strings.Contains(heading, "NOT USER INPUT") ||
-		strings.HasPrefix(heading, "Artifact comment") || strings.HasPrefix(heading, "Cross-session ") {
+		slices.ContainsFunc(hostHeadings, func(h string) bool { return strings.HasPrefix(heading, h) }) {
 		return true
 	}
 	if m := openingTag.FindStringSubmatch(strings.TrimLeft(rest, " \t")); m != nil && slices.Contains(hostTags, m[1]) {
@@ -151,11 +159,11 @@ func hostHeading(heading, rest string) bool {
 	}
 	words := 0
 	for _, w := range strings.Fields(heading) {
-		if strings.ContainsFunc(w, unicode.IsLetter) {
+		if strings.ContainsFunc(w, unicode.IsUpper) {
 			words++
 		}
 	}
-	return words >= 2 && strings.ContainsFunc(heading, unicode.IsUpper) && !strings.ContainsFunc(heading, unicode.IsLower)
+	return words >= 2 && !strings.ContainsFunc(heading, unicode.IsLower)
 }
 
 // Conversing reports whether the person typed a prompt in this session within
