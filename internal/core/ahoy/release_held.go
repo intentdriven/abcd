@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -92,20 +94,42 @@ func RecordReleaseHeld(h copies.Held) error {
 
 // RemoveReleaseHeld drops the record; absent is fine. It goes through home's
 // descriptor as removePathEntry does, so nothing behind a link is removed. A
-// ~/.abcd.noindex that is refused or is not there holds no record a reader
-// would take, so it leaves nothing to remove.
+// refusal of the home scope can come of where this run stands and leave a
+// record other runs read, so it is returned; a ~/.abcd.noindex that is a link,
+// no folder or not there holds no record any run would take.
 func RemoveReleaseHeld() error {
-	home, refused := homeScope()
-	if refused != "" {
-		return nil
+	home, err := homeScopeErr()
+	if err != nil {
+		if noReleaseHeld() {
+			return nil
+		}
+		return err
 	}
 	dir, err := fsutil.OpenHomeScope(home, path.Dir(releaseHeldRel))
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, fsutil.ErrHomeScopeSymlinked) || errors.Is(err, fsutil.ErrNotRealDir) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	defer dir.Close()
 	if err := dir.Remove(path.Base(releaseHeldRel)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// noReleaseHeld reports that HOME names a folder with no record any run would
+// take: none there, or one behind a linked ~/.abcd.noindex. A HOME that names
+// no folder reports false, since where its record would be is not known.
+func noReleaseHeld() bool {
+	home, err := os.UserHomeDir()
+	if err != nil || !filepath.IsAbs(home) {
+		return false
+	}
+	if fsutil.HomeScopeLink(home, releaseHeldRel) != nil {
+		return true
+	}
+	_, err = os.Lstat(filepath.Join(home, filepath.FromSlash(releaseHeldRel)))
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }

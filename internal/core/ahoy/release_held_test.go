@@ -140,3 +140,41 @@ func TestReleaseHeldStaysOutFromBehindALink(t *testing.T) {
 		t.Errorf("the file behind the link changed: %q (%v)", raw, err)
 	}
 }
+
+// TestReleaseHeldRemovalReturnsARefusalThatLeavesTheRecord: run from a folder
+// that holds home, the home scope is refused for that run alone, so a record
+// there is one other runs still read and its removal returns the refusal. With
+// no record there, or with no folder to hold one, there is nothing to say.
+func TestReleaseHeldRemovalReturnsARefusalThatLeavesTheRecord(t *testing.T) {
+	home, _ := setupUserScope(t)
+	t.Chdir(filepath.Dir(home))
+	if err := RemoveReleaseHeld(); err != nil {
+		t.Errorf("with no record: %v", err)
+	}
+	file := abcdhome.Path(home, "release-held")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(heldBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveReleaseHeld(); err == nil {
+		t.Error("the record stays and nothing says so")
+	}
+	if raw, err := os.ReadFile(file); err != nil || string(raw) != heldBody {
+		t.Errorf("the record changed: %q (%v)", raw, err)
+	}
+	// A file where the folder goes holds no record.
+	if err := os.RemoveAll(filepath.Dir(file)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Dir(file), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, cwd := range []string{filepath.Dir(home), t.TempDir()} {
+		t.Chdir(cwd)
+		if err := RemoveReleaseHeld(); err != nil {
+			t.Errorf("with a file for the folder, from %s: %v", cwd, err)
+		}
+	}
+}
