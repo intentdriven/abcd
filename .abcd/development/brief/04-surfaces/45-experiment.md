@@ -178,7 +178,8 @@ The end screen then gives each builder a row, from the lab's own records: the
 tries passed of those that counted, coloured by whether all, some or none did; the
 median time of a try; how many of the tries the reviewer read it found no defect
 in; how many edited an existing test or a file the check rests on; and how many did
-not run, were set aside by a rule of the run, or were not reviewed. The reasons
+not run, were set aside by a rule of the run, or were not reviewed, which a try
+a reviewer cannot be shown whole is ([`31-lab.md`](31-lab.md)). The reasons
 stand under the row, those alike together, each masked as any text abcd did not
 write is, and so do the reasons of the tries that failed. Where the check printed
 something on a failed try, the folder that keeps it is named. Calls that ended

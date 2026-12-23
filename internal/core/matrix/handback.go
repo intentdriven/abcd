@@ -61,8 +61,9 @@ type reviewAsked struct {
 	Task          string         `json:"task"`
 	Copies        []ReviewedCopy `json:"copies"`
 	Requests      []string       `json:"requests"`
-	// Apart is every copy an experiment's own draw could hand to no reviewer,
-	// and why; a draw made by hand is refused over one instead.
+	// Apart is every copy handed to no reviewer, and why: one a reviewer cannot
+	// be shown whole, and, in an experiment's own draw, one no request could be
+	// made for, over which a draw made by hand is refused instead.
 	Apart []apartCopy `json:"apart,omitempty"`
 }
 
@@ -194,10 +195,15 @@ func reviewRequests(ctx context.Context, proc *lab.Procedure, repoRoot, home, ru
 		}
 		actx, cancel := context.WithTimeout(ctx, complianceDeadline)
 		req, man, err := assembleReview(actx, reviewInputs{RepoRoot: repoRoot, Frozen: rec.FrozenCommit,
-			Dir: cloneDir(store, run, alias), Store: store, Run: run, Label: labels[i], Declared: t.CheckUsed() == ScoredByDeclaredCheck})
+			Dir: cloneDir(store, run, alias), Store: store, Run: run, Label: labels[i]})
 		cancel()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		// A verdict on the part shown would count as a review of the try.
+		if man.partial() {
+			apart(t.Key, partlyShown)
+			continue
 		}
 		if err != nil && unasked {
 			apart(t.Key, err.Error())

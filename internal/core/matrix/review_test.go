@@ -72,9 +72,9 @@ func assembleFor(t *testing.T, src *gittest.Repo, frozen, store, clone string) (
 	return req, man
 }
 
-// Of a copy the repository's own check scored, what the frozen commit's ignore
-// rules name and the commit does not hold is no part of the change, whatever
-// the copy's own rules say, so no reviewer is shown it.
+// What the frozen commit's ignore rules name and the commit does not hold is no
+// part of the change, whatever the copy's own rules say, so no reviewer is
+// shown it.
 func TestAReviewLeavesOutWhatTheFrozenCommitIgnores(t *testing.T) {
 	src := gittest.NewRepo(t)
 	src.Write(".gitignore", "node_modules/\n")
@@ -101,7 +101,7 @@ func TestAReviewLeavesOutWhatTheFrozenCommitIgnores(t *testing.T) {
 		}
 	}
 	req, man, err := assembleReview(context.Background(), reviewInputs{RepoRoot: src.Root(), Frozen: frozen, Dir: clone,
-		Label: "copy-0a1b2c3d", Run: reviewRun, Store: store, Declared: true})
+		Label: "copy-0a1b2c3d", Run: reviewRun, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,6 +344,9 @@ func TestEveryChangedPathTravelsOrIsWithheldWithAReason(t *testing.T) {
 	}
 	if travelled["empty.go"] != changeAdded || travelled["gone.go"] != changeDeleted {
 		t.Errorf("the empty files travel as added and deleted: %v", travelled)
+	}
+	if man.partial() {
+		t.Errorf("a change of line endings alone leaves the change partly shown: %v", man.Withheld)
 	}
 	if withheld["crlf.go"] != withheldLineEndings {
 		t.Errorf("a change of line endings alone is withheld and says so: %v", man.Withheld)
