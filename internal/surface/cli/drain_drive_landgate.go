@@ -60,7 +60,7 @@ var (
 // under way ends with it and nothing is refused: the start says itself that it
 // was interrupted.
 func driveLandGate(ctx context.Context, repoRoot string) (unchecked string, err error) {
-	ref := gitutil.DefaultRef(repoRoot)
+	ref := gitutil.DefaultRefContext(ctx, repoRoot)
 	if ref == "" {
 		return "there is no default branch to read, or git did not answer", nil
 	}

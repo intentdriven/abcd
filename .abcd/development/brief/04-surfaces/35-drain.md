@@ -1253,7 +1253,11 @@ own `.gitignore` files ignore it (no other ignore source is read) or it is in th
 tier, and an untracked `.gitignore` or `.gitattributes` is a difference, ignored or not,
 unless a directory above it is one the head's `.gitignore` files ignore as a whole, as a
 tool's cache directory such as `.pytest_cache/` often is. A hold after a preflight that exited 0 stands for that head: the drive does not
-run the preflight on it again. Only a head the drive saw
+run the preflight on it again. A drive reads once, as it begins, what its preflights run: the
+programs they start by name, the names in the folders on their `PATH` and the whole Go root. A
+difference refuses a preflight; where the check before the next step finds one still, the drive
+ends there and names it, since every later preflight would be refused too, and the lane keeps its
+commits and reviews at its landing. Only a head the drive saw
 pass there lands a lane, and the receipt that preflight minted is taken into the main
 checkout's local tier, where the pre-push hook finds it. A lane at its landing that changes the Makefile, `scripts/`, the active
 hooks, the forge's workflow folder (`.github/`) or abcd's configuration, receipts or

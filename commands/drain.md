@@ -463,10 +463,11 @@ the reading to the release it moves onto, which holds its own first reading to i
 back to the kept copy after a release fails to start hands it the reading the drive began
 with, and one whose first reading already differed puts the kept copy back without starting it: a
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
-A preflight's first refusal is looked at again before the next step. A change still there ends
-the drive, naming what changed and where, with the lane kept at its landing for the next drive;
-one that is gone again by then stops nothing, and the drive runs the preflight again. A change
-you made yourself, such as a `go install` during the drive, ends the drive that way: check it,
+Each such refusal of a preflight is looked at again before the next step. Where what it runs still
+differs, the drive ends, naming what changed and where, with the lane kept at its landing for
+the next drive, unless that refusal was the one that reached the stuck bound of identical
+refusals; a change that is gone again by then stops nothing, and the drive runs the preflight
+again. A change you made yourself, such as a `go install` during the drive, ends the drive that way: check it,
 then start the drive again, which takes a new reading. The
 drive's own binary, which each preflight starts first, is held to the digest the drive
 pinned directly before the preflight starts, and a preflight that passed is compared once

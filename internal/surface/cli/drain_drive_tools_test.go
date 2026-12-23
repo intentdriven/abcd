@@ -458,7 +458,7 @@ func atALanding(t *testing.T, script func(ahead string) string, run func(o loop.
 	}
 }
 
-const driveStayed = "the drive ends, since what its preflights run changed and stayed changed: "
+const driveStayed = "the drive ends, since what its preflights run changed and was still different when looked at again: "
 
 // passes is a preflight that passes and changes nothing.
 func passes(string) string { return "exit 0" }

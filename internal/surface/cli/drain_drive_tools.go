@@ -56,13 +56,14 @@ type driveTools struct {
 	stop error
 }
 
-// driveToolsStayed is a difference a check found that was still there at the
-// next check before a stage. It says so in its own words, since the preflight
-// may have passed and the check after it found the change.
+// driveToolsStayed is a difference from the drive's first reading at the check
+// before a stage that follows one a preflight's check found, the same or another.
+// It says so in its own words, since the preflight may have passed and the check
+// after it found the change.
 type driveToolsStayed struct{ changed *runner.ToolChangedError }
 
 func (e *driveToolsStayed) Error() string {
-	return "the drive ends, since what its preflights run changed and stayed changed: " + e.changed.Reason()
+	return "the drive ends, since what its preflights run changed and was still different when looked at again: " + e.changed.Reason()
 }
 
 func (e *driveToolsStayed) Unwrap() error { return e.changed }
