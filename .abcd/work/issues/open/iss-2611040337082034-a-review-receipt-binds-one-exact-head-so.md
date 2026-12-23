@@ -31,3 +31,7 @@ One new sentence, one merged records branch or a moved default branch voids the 
 ## Figures 2026-12-23, fourth round
 
 A session that reads a branch which another session is still joining has the same gap from the reader's side. On 23 December one release bundle got new commits at 19:21, from 19:28 to 19:30 and at 19:40 while it was being read, and one commit already read was made again with a better message. Working out each time what was new, and whether what had been read was still in it, took three rounds of about 5 minutes (measured by the clock), with `git log` from the last head read and `git merge-base --is-ancestor` for each commit. Asked for: abcd keeps the last head a reader passed and shows only what is new since then, also after a commit was made again.
+
+## Figures 2026-12-23, fifth round
+
+Three commits that changed test files alone, each on an approved head, cost four re-readings each (two reviewers and two gate reviewers) and a peer's approval. Asked for: a commit that changes test files alone takes one reader and the receipt carries over. The same evening a repair that changed no file but moved the head needed the full-run receipt again: a full run with all its tests reused, the 27 audit groups for the third time that evening, two confirmations and a peer's approval. Asked for: where a head's tree equals the tree of one with a receipt and the new commits are only merges of the default branch and reverts of records, run the record gates alone.
