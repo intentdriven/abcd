@@ -32,9 +32,9 @@ type standInDisk struct {
 	above []uint64
 }
 
-func (d *standInDisk) read(above uint64) DiskShort {
-	d.above = append(d.above, above)
-	need := diskFloorStood + above
+func (d *standInDisk) read(look DiskLook) DiskShort {
+	d.above = append(d.above, look.Above)
+	need := diskFloorStood + look.Above
 	if d.free >= need {
 		return DiskShort{}
 	}

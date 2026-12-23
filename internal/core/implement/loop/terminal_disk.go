@@ -73,14 +73,14 @@ func (d *terminalDisk) ended(head string) {
 	}
 }
 
-// holdForDisk looks for the floor and above bytes more, and where the disk is
-// short waits once. held reports that it did; again that the run is stepped on
+// holdForDisk looks at the disk as look asks, and where it is short waits
+// once. held reports that it did; again that the run is stepped on
 // here, no move reaching it; ended why the run ends, "" to go on.
-func (t *terminal) holdForDisk(ctx context.Context, runID string, above uint64) (held, again bool, ended string) {
+func (t *terminal) holdForDisk(ctx context.Context, runID string, look DiskLook) (held, again bool, ended string) {
 	if t.o.Disk == nil {
 		return false, false, ""
 	}
-	short := t.o.Disk(above)
+	short := t.o.Disk(look)
 	if short == (DiskShort{}) {
 		t.disk.short = DiskShort{}
 		return false, false, ""
@@ -147,6 +147,16 @@ func (t *terminal) preflightDiskLow(runID string, lane Lane, head string, low *P
 	}
 	t.disk.heads[head] = h
 	return false
+}
+
+// DiskLook is what one reading of the disk is asked (TerminalOptions.Disk).
+type DiskLook struct {
+	// Above is the bytes wanted above the floor.
+	Above uint64
+	// Agent is whether the look is before an agent is paid. A stage uses the
+	// person's own Go build cache, a preflight one made under abcd's home, so
+	// only this look judges the volume of the person's cache too.
+	Agent bool
 }
 
 // DiskShort is what a drive's reading of the disk finds short

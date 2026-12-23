@@ -367,6 +367,9 @@ func (d DiskCheck) Line() string {
 	return "not checked: " + orUnread(d.Reason)
 }
 
+// AtHome is the check judged on the volume holding abcd's home alone.
+func (d DiskCheck) AtHome() DiskCheck { return d }
+
 // Shortage is the check's short volumes as a wait names them: act carries each
 // one's free space and the floor, and need the volume and the floor alone,
 // which stay the same from one look to the next. Both are "" unless a volume

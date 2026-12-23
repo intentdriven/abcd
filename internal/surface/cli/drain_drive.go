@@ -1411,7 +1411,7 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Review:           review,
 		Preflight:        drivePreflight(detail, p, repoRoot, f.tools),
 		PreflightAllowed: driveGateCheck(repoRoot),
-		Disk:             driveDisk,
+		Disk:             driveDiskLook(detail, p),
 		OutputLog:        lg.path,
 		Say:              say,
 		Event:            scr.event,
@@ -1849,9 +1849,18 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 // judged by and above bytes more, the zero value for room, and for a disk that
 // cannot be read. A preflight is not handed the environment's count of runs,
 // so the floor is the config's (implement.DiskFloorFromConfig).
-func driveDisk(above uint64) loop.DiskShort {
-	act, need := implement.ReadDisk("", implement.DiskFloorFromConfig("")+above).Shortage()
+func driveDisk(look loop.DiskLook) loop.DiskShort {
+	act, need := implement.ReadDisk("", implement.DiskFloorFromConfig("")+look.Above).Shortage()
 	return loop.DiskShort{Act: act, Need: need}
+}
+
+// driveDiskLimit is the longest one reading of the disk is waited for.
+var driveDiskLimit = time.Minute
+
+// driveDiskLook is the drive's reading as its loop asks it before a preflight
+// or an agent.
+func driveDiskLook(_ io.Writer, _ runner.Profile) func(loop.DiskLook) loop.DiskShort {
+	return driveDisk
 }
 
 // drivePreflight runs the repository's preflight in checkout, the drive's own
@@ -1957,7 +1966,7 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 			// Read here, before the deferred removal of the run's folder frees
 			// what it took.
 			if ctx.Err() == nil {
-				if short := driveDisk(0); short != (loop.DiskShort{}) {
+				if short := driveDisk(loop.DiskLook{}); short != (loop.DiskShort{}) {
 					return &loop.PreflightDiskLow{Short: short, Err: failed}
 				}
 			}

@@ -170,7 +170,7 @@ func TestTheDriveHandsItsTerminalTheDiskReading(t *testing.T) {
 
 	t.Setenv(implement.PreflightSlotsEnv, "1")
 	floors := readDiskAs(t, shortDisk)
-	short := read(implement.DiskPerPreflight)
+	short := read(loop.DiskLook{Above: implement.DiskPerPreflight})
 	if want := 4 * implement.DiskPerPreflight; len(*floors) != 1 || (*floors)[0] != want {
 		t.Fatalf("asked %v, want the three runs' floor and one run more: %d", *floors, want)
 	}
@@ -180,7 +180,7 @@ func TestTheDriveHandsItsTerminalTheDiskReading(t *testing.T) {
 	readDiskAs(t, func(floor uint64) implement.DiskCheck {
 		return implement.DiskCheck{Status: implement.DiskUnknown, FloorBytes: floor, Reason: "no volume could be read"}
 	})
-	if short := read(0); short != (loop.DiskShort{}) {
+	if short := read(loop.DiskLook{}); short != (loop.DiskShort{}) {
 		t.Fatalf("a disk that cannot be read is room: %+v", short)
 	}
 }

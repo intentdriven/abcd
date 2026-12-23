@@ -223,7 +223,7 @@ type TerminalOptions struct {
 	// drive looks before a lane's preflight and before it pays a lane's
 	// agent, and waits where the disk is short (terminal_disk.go). Nil, and
 	// a reading that cannot be made, read as room.
-	Disk func(above uint64) DiskShort
+	Disk func(look DiskLook) DiskShort
 	// OutputLog is the drive's log, relative to the checkout, where a
 	// preflight's output is written; "" where none was opened.
 	OutputLog string
@@ -3320,7 +3320,7 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			// (terminal_disk.go). The stages before pay none, and the worktree
 			// stage asks for the trim of the Go cache.
 			if lane.Stage == StageImplement || lane.Stage == StageValidate {
-				if held, again, ended := t.holdForDisk(ctx, runID, 0); held {
+				if held, again, ended := t.holdForDisk(ctx, runID, DiskLook{Agent: true}); held {
 					if again {
 						continue
 					}
@@ -4226,7 +4226,7 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 	// With the disk short no preflight runs: the gate would admit none, and
 	// its refusal would be counted against the lane. A head that already
 	// passed is not run again, so it never waits here.
-	if waited, again, ended := t.holdForDisk(ctx, runID, t.disk.above(head)); waited {
+	if waited, again, ended := t.holdForDisk(ctx, runID, DiskLook{Above: t.disk.above(head)}); waited {
 		return again, ended, nil
 	}
 	// The preflight runs in the drive's own checkout of the lane's stored head,
