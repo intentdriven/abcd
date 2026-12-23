@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
@@ -106,5 +107,18 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
 	}
 	fmt.Fprintf(w, "  return:   %s\n", path)
-	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", shellquote.Single(path))
+	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", pasteablePath(wholeField(wf, res.Path)))
+}
+
+// pasteablePath is path as a printed command names it. Under HOME the ~/ stands
+// bare, since a shell does not expand a quoted one, and the rest is
+// single-quoted; any other path is quoted whole.
+func pasteablePath(path string) string {
+	home, _ := os.UserHomeDir()
+	for _, h := range fsutil.HomeSpellings(home) {
+		if rest, ok := strings.CutPrefix(path, h+"/"); ok {
+			return "~/" + shellquote.Single(rest)
+		}
+	}
+	return shellquote.Single(path)
 }
