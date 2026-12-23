@@ -1925,6 +1925,7 @@ func TestAStagedIgnoredFileIsReadAsThePersonsSettingsReadIt(t *testing.T) {
 	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
 		t.Fatal(err)
 	}
+	notThere(t, l.Worktree, "x.scratch")
 }
 
 // TestAStagedIgnoredFileInTheResetsWayIsSaved: a folder stands where the last
@@ -1971,6 +1972,38 @@ func TestAStagedIgnoredEntryWithNothingToReadPassesTheRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	holds(t, l.Worktree, "else.log/in.log", "elsewhere\n")
+}
+
+// TestFilesStagedInAFolderThatBecameARepositoryAreNamed: the staging holds the
+// folder as one entry, so the staged file is in no patch and the reset would
+// delete it. The restart is refused naming it, and passes once the repository
+// is moved out of the worktree.
+func TestFilesStagedInAFolderThatBecameARepositoryAreNamed(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	writeIn(t, l.Worktree, "pkg/f.txt", "staged\n")
+	repo.Git("-C", l.Worktree, "add", "--", "pkg/f.txt")
+	repoAt(t, repo, filepath.Join(l.Worktree, "pkg"))
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, deleting the staged file")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"pkg/f.txt"`) || !strings.Contains(r.Reason, "a git repository of its own now") ||
+		!strings.HasPrefix(r.Remedy, "move that repository out of the lane's worktree ") {
+		t.Fatalf("the refusal names the staged file and the way on: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "pkg/f.txt", "staged\n")
+
+	out := filepath.Join(t.TempDir(), "pkg")
+	if err := os.Rename(filepath.Join(l.Worktree, "pkg"), out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with the repository moved out: %v", err)
+	}
+	holds(t, out, "f.txt", "staged\n")
 }
 
 // TestACaseOnlyRenameIsNotStagedTwice: on a disk that ignores case, a file the
@@ -2227,8 +2260,9 @@ func TestARestartThatCannotRemoveANewFileNamesTheCopy(t *testing.T) {
 }
 
 // TestAPatchTooLargeToSaveSaysHowToGoOn: the refusal says to move the large
-// work out or to ignore it, and either lets the restart through; ignored by a
-// rule not committed, it stays on the disk.
+// work out or to ignore it and unstage it, and either lets the restart through;
+// a rule alone does not while the lane's index holds it. Ignored by a rule not
+// committed, it stays on the disk.
 func TestAPatchTooLargeToSaveSaysHowToGoOn(t *testing.T) {
 	repo, runID, l, dir := awaitingLane(t)
 	line := strings.Repeat("a", 63) + "\n"
@@ -2246,9 +2280,17 @@ func TestAPatchTooLargeToSaveSaysHowToGoOn(t *testing.T) {
 	}
 	noAside(t, dir)
 
+	repo.Git("-C", l.Worktree, "add", "--", "deps")
 	appendRules(t, l, "deps/\n")
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err == nil {
+		t.Fatal("the restart passed with the large file staged")
+	} else if r := mustRefusal(t, err); !strings.Contains(r.Remedy, "unstage it if it was staged (`git reset -- <path>`)") {
+		t.Fatalf("the remedy for a staged file: %v", err)
+	}
+	noAside(t, dir)
+	repo.Git("-C", l.Worktree, "reset", "-q", "--", "deps")
 	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
-		t.Fatalf("with a rule for it: %v", err)
+		t.Fatalf("with a rule for it, unstaged: %v", err)
 	}
 	info, err := os.Stat(filepath.Join(l.Worktree, "deps", "blob.txt"))
 	if err != nil || info.Size() != int64(len(large)) {

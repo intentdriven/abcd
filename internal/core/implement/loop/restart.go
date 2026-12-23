@@ -27,9 +27,9 @@ package loop
 // this shortens the gap and does not close it: a change made after the second
 // look to a file of the last commit or to a new file the patch holds is still
 // lost, as are a new file then staged and a commit then made. A new file only
-// written then stays on the disk. The reset runs in
-// the lane's worktree alone, at the path the loop derives for the lane, never
-// at a path the state file merely names. A restart is refused while the run has
+// written then stays on the disk, unless it is in a folder the reset replaces.
+// The reset runs in the lane's worktree alone, at the path the loop derives for
+// the lane, never at a path the state file merely names. A restart is refused while the run has
 // an outage, open or given up: a fresh agent started into the same outage dies
 // the same way.
 
@@ -207,13 +207,14 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // uncommitted work, and a file their global ignore names is neither saved aside
 // nor, by the clean that follows, deleted (iss-2610111729375108). A file or link
 // git ignores that the worktree's own index holds, staged by hand, is then
-// staged from the disk too (stageOwnIgnored), since the reset deletes it.
-// A change to a tracked file that the staging left out
-// is in no patch, so it refuses the snapshot (*unheldChanges); so do what no
-// patch holds where the reset changes a path's kind (*inTheWayUnheld), and, in
-// a sparse checkout, a change that only the worktree's own index holds
-// (*indexOnlyChanges), which is read and never written. head's tree is read as it is stored, with no replace ref standing
-// in.
+// staged from the disk too (stageOwnIgnored), since the reset deletes it. A
+// change to a tracked file that the staging left out is in no patch, so it
+// refuses the snapshot (*unheldChanges); so do files staged in a folder that is
+// a repository of its own now (*stagedInRepository), what no patch holds where
+// the reset changes a path's kind (*inTheWayUnheld), and, in a sparse checkout,
+// a change that only the worktree's own index holds (*indexOnlyChanges), which
+// is read and never written. head's tree is read as it is stored, with no
+// replace ref standing in.
 func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged string, err error) {
 	index := filepath.Join(tmp, "index")
 	if _, err := gitutil.RunWithIndex(worktree, index, 4096, "--no-replace-objects", "read-tree", head); err != nil {
@@ -286,8 +287,10 @@ func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged 
 // Each is added by its own name, so nothing else below an ignored folder comes
 // with it. A name with no file or link at it, or one reached only through a
 // link, has nothing to read, and one whose file the scratch index holds under
-// a name differing only in case is held already. The worktree's own index is
-// read and never written.
+// a name differing only in case is held already. One in a folder that became a
+// git repository since cannot be staged beside that repository's entry, and
+// refuses the snapshot (*stagedInRepository). The worktree's own index is read
+// and never written.
 func stageOwnIgnored(worktree, index string) error {
 	own, err := gitutil.RunCappedBytes(worktree, maxAsidePatchBytes, "ls-files", "-z")
 	if err != nil {
@@ -306,6 +309,7 @@ func stageOwnIgnored(worktree, index string) error {
 		return os.Lstat(filepath.Join(worktree, filepath.FromSlash(p)))
 	}
 	var in strings.Builder
+	var within []string
 	for _, p := range nulFields(string(own)) {
 		if known[p] {
 			continue
@@ -316,6 +320,10 @@ func stageOwnIgnored(worktree, index string) error {
 			return err
 		}
 		if !stands {
+			continue
+		}
+		if inRepository(worktree, known, p) {
+			within = append(within, p)
 			continue
 		}
 		key := strings.ToLower(p)
@@ -332,11 +340,28 @@ func stageOwnIgnored(worktree, index string) error {
 		folded[key] = append(folded[key], p)
 		in.WriteString(p + "\x00")
 	}
+	if len(within) > 0 {
+		return &stagedInRepository{paths: within}
+	}
 	if in.Len() == 0 {
 		return nil
 	}
 	_, err = pickGitIndexInput(worktree, index, in.String(), "update-index", "--add", "-z", "--stdin")
 	return err
+}
+
+// inRepository reports whether a folder above p is a git repository that the
+// scratch index, whose names known has, holds as one entry.
+func inRepository(worktree string, known map[string]bool, p string) bool {
+	for dir := path.Dir(p); dir != "."; dir = path.Dir(dir) {
+		if !known[dir] {
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(dir), ".git")); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // fileOrLink reports whether a regular file or a link stands at p in worktree,
@@ -657,6 +682,15 @@ type inTheWayUnheld struct{ paths []string }
 
 func (e *inTheWayUnheld) Error() string {
 	return fmt.Sprintf("a folder stands where the lane's last commit has a file or link, or a file where it has a folder, and no patch holds %d path(s) there (%s), each a git repository of its own or ignored by git", len(e.paths), quotedPaths(e.paths))
+}
+
+// stagedInRepository is a snapshot refused because the lane staged files in a
+// folder that is a git repository of its own now: the staging holds that folder
+// as one entry and none of its files, and the reset deletes the staged ones.
+type stagedInRepository struct{ paths []string }
+
+func (e *stagedInRepository) Error() string {
+	return fmt.Sprintf("the lane staged %d file(s) (%s) in a folder that is a git repository of its own now, and no patch holds them", len(e.paths), quotedPaths(e.paths))
 }
 
 // patchTooLarge is a snapshot refused because the patch passes
@@ -1015,6 +1049,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	var blocking *inTheWayUnheld
 	var unlisted *inTheWayUnlisted
 	var large *patchTooLarge
+	var inside *stagedInRepository
 	again := ", then run `abcd implement step --restart " + laneID + "` again; nothing was changed"
 	switch {
 	case errors.As(err, &unheld) && unheld.sparse:
@@ -1027,12 +1062,15 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	case errors.As(err, &blocking):
 		return refuse(stageRestart, "", laneID, blocking.Error()+", and a reset would remove what stands there, so nothing is saved or reset",
 			"move it out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
+	case errors.As(err, &inside):
+		return refuse(stageRestart, "", laneID, inside.Error()+", and a reset would remove them, so nothing is saved or reset",
+			"move that repository out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
 	case errors.As(err, &unlisted):
 		return refuse(stageRestart, "", laneID, fsutil.RedactHome(unlisted.Error())+", and a reset would remove what stands there, so nothing is saved or reset",
 			"move those paths out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
 	case errors.As(err, &large):
 		return refuse(stageRestart, "", laneID, large.Error()+", so nothing is saved or reset",
-			"move what is large out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+", or add an ignore rule for what need not be saved (a folder of dependencies, say)"+again)
+			"move what is large out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+", or add an ignore rule for what need not be saved (a folder of dependencies, say) and unstage it if it was staged (`git reset -- <path>`)"+again)
 	case errors.As(err, &only):
 		// Widening the set is no remedy: an entry with no sparse mark does not
 		// come back to the disk, and the next snapshot would record a deletion.
@@ -1256,18 +1294,18 @@ var errOtherWork = errors.New("its uncommitted work is not what was saved")
 // The work is other where the entries staged against that commit (each path,
 // its status, modes and blob ids) and the patch both differ from what was
 // saved; neither alone tells, since either can differ for work nobody changed.
-// A change to what git would store does not pass: the
-// patch names the staged blob id of each file it holds, and what it leaves out
-// is a file that has not changed, or a submodule an ignore setting
-// names, from git's config or .gitmodules. Neither holds work the reset
+// A change to what git would store does not pass: the patch names the staged
+// blob id of each file it holds, and what it leaves out is a file that has not
+// changed, or a submodule an ignore setting names, from git's config or
+// .gitmodules. Neither holds work the reset
 // touches: the reset does not go into a submodule the last commit already has,
 // and a repository that would go with a folder standing where that commit has
 // a file or link refuses the snapshot (inTheWay).
 //
 // What this gives up is a change on the disk that git would store as the same
-// content, which git calls no change either.
-// A clean filter that answers differently each time can still refuse: a known limit, since
-// such a lane cannot be restarted while the filter is on (iss-2612231936324686).
+// content, which git calls no change either. A clean filter that answers
+// differently each time can still refuse: a known limit, since such a lane
+// cannot be restarted while the filter is on (iss-2612231936324686).
 func lookAgain(p provedAside) error {
 	ref, err := gitutil.Run(p.lw.Path, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil || ref != "refs/heads/"+p.lw.Branch {
@@ -1291,8 +1329,9 @@ func lookAgain(p provedAside) error {
 	var blocking *inTheWayUnheld
 	var unlisted *inTheWayUnlisted
 	var large *patchTooLarge
+	var inside *stagedInRepository
 	switch {
-	case errors.As(err, &unheld), errors.As(err, &only), errors.As(err, &blocking), errors.As(err, &unlisted), errors.As(err, &large):
+	case errors.As(err, &unheld), errors.As(err, &only), errors.As(err, &blocking), errors.As(err, &unlisted), errors.As(err, &large), errors.As(err, &inside):
 		return err
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
