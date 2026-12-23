@@ -1,6 +1,8 @@
 package loop
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +41,20 @@ func TestADroppedLanesLineQuotesItsReason(t *testing.T) {
 	tm.sayDropped(State{Key: "iss-7", RunID: "run-1"}, "origin said: run abcd implement step; go on", nil)
 	if len(said) != 2 || said[1] != "iss-7, run run-1, is dropped" {
 		t.Fatalf("the line does not say the drop alone: %q", said)
+	}
+}
+
+// TestForgeTextInAClauseHoldsNoDoubleQuote: the forge's words beside quoted
+// names and commands have single quotes alone, so none pairs with theirs.
+func TestForgeTextInAClauseHoldsNoDoubleQuote(t *testing.T) {
+	var a gqlAnswer
+	if err := json.Unmarshal([]byte(`{"errors":[{"message":"it said \"no"}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range []string{forgeWhy(errors.New(`it said "no`)), a.text()} {
+		if got != "it said 'no" {
+			t.Errorf("the clause reads %q", got)
+		}
 	}
 }
 
