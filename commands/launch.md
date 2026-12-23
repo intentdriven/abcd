@@ -850,6 +850,13 @@ guardrails reads objects as git stores them, with no replace ref, graft file or
 commit-graph in force, so a record, a tree or which tags lie behind the base
 tag reads as the push and the tag send it.
 
+A project that keeps no command snapshot gets no surface check: `guard` reads
+`not_armed`, its line says a change to a command surface was not checked, and the
+impact each record declares decides the version. A repository that has never
+released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one
+heading is `## [Unreleased]`) is cut from `0.0.0`, over every record in the
+terminal folders.
+
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
 `--json`: the note itself under `freeze.freeze`, with `release`, `commit`,

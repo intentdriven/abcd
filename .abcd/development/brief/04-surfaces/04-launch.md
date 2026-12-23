@@ -780,7 +780,7 @@ would be wrong. There are twelve, and an operator sees them as
 
 | Kind | Raised when |
 |---|---|
-| `no-release-tag` | there is no immutable base to measure the cut from |
+| `no-release-tag` | there is no immutable base to measure the cut from: no release tag, in a repository that may have released. One that never released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one heading is `## [Unreleased]`) is cut from `0.0.0` over every record in the terminal folders |
 | `release-in-flight` | the newest changelog heading is ahead of the newest tag, so a release sits between its merge and its tag |
 | `unlabelled-record` | a record the cut adds carries no valid impact |
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
@@ -806,6 +806,13 @@ A regroup or a rewording is not a break, so the diff never reads them, but a
 binary whose placement or sentence disagrees with the snapshot committed at
 `HEAD` is refused as stale, and the refusal names each moved verb and each
 reworded sentence.
+
+The guardrail is armed only where a command snapshot is kept: HEAD's tree or some
+release tag's carries one. Only abcd's own tree writes it, so in any other
+repository the verdict is `not_armed`, the cut goes on, and its report says that
+a change to a command surface was not checked and that each record's declared
+impact decides the version (iss-2611060809192132). A snapshot missing on one side
+only is still refused.
 
 **Refusal-code guardrail.** A refusal code is a promise once a release has
 carried it ([adr-2610301638558260](../../decisions/adrs/2610301638558260-a-published-refusal-code-is-never.md)).
