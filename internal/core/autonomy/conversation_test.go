@@ -450,6 +450,7 @@ func TestNotePrompt(t *testing.T) {
 		{"background report", "<task-notification>\n<task-id>a1</task-id>", false},
 		{"peer message", "Another Claude session sent a message: <cross-session-message from=\"x\">hi</cross-session-message>", false},
 		{"agent message", "<agent-message from=\"a1\">\ndone\n</agent-message>", false},
+		{"channel event", "<channel source=\"webhook\">\nbuild failed\n</channel>", false},
 		{"usage reset", "Your claude.ai usage limit has reset. Continue the task", false},
 		{"continued session", "This session is being continued from a previous conversation that ran out of context.", false},
 		{"empty", "   ", false},
