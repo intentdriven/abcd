@@ -10,6 +10,14 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/ahoy/outbound_hook.go"
 remedy: "Have hookCode cut trailing comments too (a # that starts a word outside quotes and outside a braced expansion) before either reading, with table cases for the separator form and the chained-copy form"
+resolution: "A trailing comment in a commit-msg hook is cut before the hook's text is read, so naming the check or its saved copy there no longer counts as running it; a comment on a line that ends with a quote or brace open, a lone apostrophe included, is still read."
+impact: fix
+resolved_by:
+  commit: "8fa041addb5f65bc62ac7dcc13b97e7bc4b2b8ac"
 ---
 
 A trailing comment in a commit-msg hook counts as the hook running the check. Only lines that start with # are dropped before the text is read, so exit 0 # later; abcd lint outbound is read as running abcd lint outbound, and exit 0 # was: hooks/abcd-commit-msg is read as calling the saved copy of the check. Neither hook runs any check, yet a repository that opted in sees no outbound.hook_foreign note from abcd ahoy, so nothing says that commit messages go unchecked. At 535abc1479, temporary table cases in TestAForeignHookThatRunsTheCheckIsNotReported showed the note missing for both, and raised as it should be for exit 0 # abcd lint outbound, which has no separator before the command. Read from the code and not run: the same reading tells an install with the opt-in that such a hook already runs the check itself, and for the first form no copy of the check is saved for the hook to call.
+
+## Grounds
+
+- pursued: a commit-msg hook that only names the check in a trailing comment draws the foreign-hook note; such a hook drawing none on a line with balanced quotes, or a hook that runs the check drawing one, would show it wrong
