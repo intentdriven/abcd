@@ -119,8 +119,8 @@ func PlanPressRelease(lifeboatDir string, raw []byte, scan SecretScan) (PressRel
 		return PressReleasePlan{}, err
 	}
 	planned := []PlannedFile{
-		plannedFile("press-release.json", data),
-		plannedFile("press-release.md", []byte(renderPressReleaseMarkdown(file))),
+		plannedFile(pressReleaseRel, data),
+		plannedFile(pressReleaseRenderRel, []byte(renderPressReleaseMarkdown(file))),
 	}
 	if err := scan(planned); err != nil {
 		return PressReleasePlan{}, err
@@ -130,8 +130,8 @@ func PlanPressRelease(lifeboatDir string, raw []byte, scan SecretScan) (PressRel
 		LifeboatDir:      fsutil.RedactHome(abs),
 		Mode:             file.Mode,
 		EvidenceRefs:     len(file.Evidence),
-		PressReleasePath: "press-release.json",
-		RenderPath:       "press-release.md",
+		PressReleasePath: pressReleaseRel,
+		RenderPath:       pressReleaseRenderRel,
 	}, SynthPlan: newSynthPlan(abs, planned)}, nil
 }
 

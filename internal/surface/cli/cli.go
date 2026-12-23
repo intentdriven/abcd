@@ -1147,7 +1147,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	// they say otherwise (iss-2608241828356533). It is offered on all three verbs
 	// because the salvage case — a dead or archived repository whose uncommitted
 	// residue is the only thing left — is a PACK, not just a report.
-	var probeIgnored, planIgnored, packIgnored, probeList bool
+	var probeIgnored, planIgnored, packIgnored, probeList, packConfirm bool
 
 	probeCmd := &cobra.Command{
 		Use: "probe [repo] [--list]",
@@ -1264,7 +1264,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	}
 
 	packCmd := &cobra.Command{
-		Use:  "pack <repo> <dest>",
+		Use:  "pack <repo> <dest> [--confirm]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoAbs, err := filepath.Abs(args[0])
@@ -1278,9 +1278,18 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return &exitError{Code: 2, Msg: "disembark pack: " + scrubPaths(err)}
 			}
-			res, err := lifeboat.Pack(repoAbs, args[1], scan, ignoredScope(packIgnored)...)
+			pack := lifeboat.Pack
+			if packConfirm {
+				pack = lifeboat.PackReplacingDelegated
+			}
+			res, err := pack(repoAbs, args[1], scan, ignoredScope(packIgnored)...)
 			if err != nil {
-				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark pack: %s", scrubPaths(err))}
+				msg := fmt.Sprintf("disembark pack: %s", scrubPaths(err))
+				var held *lifeboat.DelegatedOutputError
+				if errors.As(err, &held) {
+					msg += "; pass --confirm to replace the lifeboat and lose them"
+				}
+				return &exitError{Code: 2, Msg: msg}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprint(w, res.Render())
@@ -1505,6 +1514,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	probeCmd.Flags().BoolVar(&probeList, "list", false, "print every section with its status, tier, confidence and evidence")
 	planCmd.Flags().BoolVar(&planIgnored, "include-ignored", false, includeIgnoredUsage)
 	packCmd.Flags().BoolVar(&packIgnored, "include-ignored", false, includeIgnoredUsage)
+	packCmd.Flags().BoolVar(&packConfirm, "confirm", false, "replace a lifeboat holding delegated output, which the re-pack discards")
 
 	disembarkCmd.AddCommand(planCmd)
 	disembarkCmd.AddCommand(packCmd)

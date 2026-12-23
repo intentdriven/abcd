@@ -1,7 +1,7 @@
 ---
 name: disembark
 description: "Pack a repository into a lifeboat, probing and planning first: Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb."
-argument-hint: "pack <source-repo> <dest> | plan [<source-repo>] | probe [<source-repo>] [--list] | coverage <report.json>... | review <lifeboat-dir> <source-repo> [--review-json <file|->] [--dry-run] | principles <lifeboat-dir> [--principles-json <file|->] [--dry-run] | press-release <lifeboat-dir> [--press-release-json <file|->] [--dry-run] | graveyard <lifeboat-dir> --lessons-json <file|-> [--dry-run]"
+argument-hint: "pack <source-repo> <dest> [--confirm] | plan [<source-repo>] | probe [<source-repo>] [--list] | coverage <report.json>... | review <lifeboat-dir> <source-repo> [--review-json <file|->] [--dry-run] | principles <lifeboat-dir> [--principles-json <file|->] [--dry-run] | press-release <lifeboat-dir> [--press-release-json <file|->] [--dry-run] | graveyard <lifeboat-dir> --lessons-json <file|-> [--dry-run]"
 block: people
 ---
 
@@ -123,6 +123,35 @@ Each positional argument is a probe report emitted with `probe --json`.
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" disembark pack <source-repo> <dest> --json
 ```
+
+**Packing again replaces the whole lifeboat.** A `<dest>` that is already a
+lifeboat is rewritten from the source, and nothing a later verb wrote into it is
+carried over. Where that would discard delegated output, the pack refuses (exit
+2) and writes nothing. Delegated output is `graveyard/lessons.json`,
+`graveyard/low-confidence/`, and any `principles.json`/`.md`,
+`press-release.json`/`.md` or `review/` artefact (or an older pack's `audit/`)
+that does not record a deterministic run, one that cannot be read included. The
+refusal names each of `graveyard/lessons.json`, the principles files and the
+press-release files that would be lost, then gives each directory as a count,
+such as `graveyard/low-confidence/ (25 files)`, `review/ (2 files)` or `audit/
+(2 files)`; a directory it cannot list reads `review (cannot be listed)`. The
+files under a directory are not named, so list them from the lifeboat if the
+product thinker asks.
+
+Relay what the refusal says, then ask the product thinker, under a `Product`
+chip, whether to lose it. Only on their yes, run the pack again with
+`--confirm`:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" disembark pack <source-repo> <dest> --confirm --json
+```
+
+A lifeboat holding none of those is replaced at once, without the flag: what a
+synthesis verb wrote in its deterministic mode is made again by running the verb
+again. A file a person added by hand under `review/`, `audit/` or
+`graveyard/low-confidence/` counts with the rest; one added anywhere else, and a
+hand edit to a deterministic run's output, is not asked about and goes with the
+lifeboat. `--confirm` lifts this refusal alone, never the destination gate below.
 
 Summarise the JSON result for the user:
 
@@ -371,7 +400,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd disembark graveyard ../lifeboat --lessons-json lessons.json`.
   - What usually follows:
     - `abcd disembark principles <lifeboat-dir>`, to distil the lifeboat's principles.
-- `abcd disembark pack <repo> <dest> [flags]`
+- `abcd disembark pack <repo> <dest> [--confirm] [flags]`
   - An example call is `abcd disembark pack . ../lifeboat`.
   - What usually follows:
     - `abcd disembark review <lifeboat-dir> <source-repo>`, to review the packed lifeboat against its source.

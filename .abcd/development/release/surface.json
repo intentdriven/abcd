@@ -1686,6 +1686,13 @@
       "sentence": "Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses when the secret scanner is unavailable.",
       "flags": [
         {
+          "name": "confirm",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "include-ignored",
           "shorthand": "",
           "type": "bool",

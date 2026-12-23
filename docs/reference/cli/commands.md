@@ -1711,11 +1711,12 @@ abcd disembark graveyard ../lifeboat --lessons-json lessons.json
 
 Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses when the secret scanner is unavailable.
 
-**Usage:** `abcd disembark pack <repo> <dest> [flags]`
+**Usage:** `abcd disembark pack <repo> <dest> [--confirm] [flags]`
 
 **Flags:**
 
 ```
+      --confirm[=true|false]           replace a lifeboat holding delegated output, which the re-pack discards
       --include-ignored[=true|false]   also read files git ignores (widens the scan; the report says so)
 ```
 
