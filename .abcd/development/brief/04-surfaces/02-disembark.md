@@ -98,22 +98,26 @@ no model passes: the synthesis artefacts are written later, by the synthesis
 sub-verbs, over an already-packed lifeboat.
 
 ```
+DESTINATION SAFETY GATE
+  refuse unless <dest> is absent, empty, or carries a parseable _provenance.json
+  → never overwrite a directory abcd did not produce (adr-35)
+  refuse a <dest> reached through a symlink at any level inside a checkout
+                           │
+                           ▼
 INVENTORY (read-only)
   walk the source and its record families → the planned lifeboat file set,
   each brief section grounded from the source per internal/core/lifeboat/mapping.go,
   plus a per-section coverage report (grounded | partial | blank)
                            │
                            ▼
-DESTINATION SAFETY GATE
-  refuse unless <dest> is absent, empty, or carries a parseable _provenance.json
-  → never overwrite a directory abcd did not produce (adr-35)
-  refuse a <dest> reached through a symlink at any level inside a checkout
-  refuse a lifeboat holding what packing does not write, unless asked to replace it
-                           │
-                           ▼
 SECRET SCAN (before any write)
   scan the planned bytes; a hard-fail secret refuses the whole pack — never redact
   (an armed gitleaks scans them too; armed and not installed, it refuses the pack)
+                           │
+                           ▼
+LATER WORK CHECK (before any write)
+  refuse a lifeboat holding what packing does not write, unless asked to replace it
+  (asked again of the old folder, once it is moved aside for the swap)
                            │
                            ▼
 WRITE
