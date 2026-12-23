@@ -308,8 +308,8 @@ own reason shown beneath; off a terminal either refusal ends the setup naming
 the model and the address asked.
 
 For an account that spends money (one that holds a key, or a `vertex` block)
-the setup first asks, after the verification, what it may spend in a week, in
-US dollars, and the end screen says the limit. The answer is kept in
+the setup at a terminal also asks, after the verification and before the uses,
+what it may spend in a week, in US dollars, and the end screen says the limit. The answer is kept in
 `~/.abcd.noindex/config.json` beside the block, never in a repository. With no
 answer a `vertex` account has the shipped limit of 1.00 and any other account
 has none. The limit is kept and not yet enforced. Naming a configured provider
