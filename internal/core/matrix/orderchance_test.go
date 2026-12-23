@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"strings"
 	"testing"
 )
 
@@ -83,5 +84,24 @@ func TestOnePairJudgedIsNotEstimable(t *testing.T) {
 	if order.Alpha != nil || order.Interval != nil || order.NotEstimable == "" || order.Units != 1 ||
 		order.Percent == nil || *order.Percent != 1 {
 		t.Errorf("the order agreement over one pair = %+v; want it not estimable, saying why, with its percentage", order)
+	}
+}
+
+// TestOneJudgedPairAdvisesMoreCopies: where the judges all ranked the same two
+// copies, what would let their agreement be estimated is more copies, not an
+// overlap they already have.
+func TestOneJudgedPairAdvisesMoreCopies(t *testing.T) {
+	r, _, m, rec := reportLab(t)
+	writingRunOf(t, r, m, rec, 1, 3)
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Writing) != 1 || rep.Writing[0].Agreement == nil || rep.Writing[0].Agreement.Order.Units != 1 {
+		t.Fatalf("writing reports = %+v; want doc-page's one judged pair", rep.Writing)
+	}
+	said := strings.Join(rep.Improvements, "\n")
+	if !strings.Contains(said, "add copies to doc-page") || strings.Contains(said, "overlap the judges' subsets of doc-page") {
+		t.Errorf("the improvements for one judged pair = %s; want more copies, not more overlap", said)
 	}
 }

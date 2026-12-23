@@ -1196,10 +1196,15 @@ func (b *reportBuilder) writing(proc *lab.Procedure, task Task) (WritingRow, err
 	b.unrankModels(task.ID, row.Ratings)
 	ge, order := agreement(res.Members, seed)
 	row.Agreement = &WritingAgreement{GoodEnough: ge, Order: order}
+	// Judges who ranked one pair overlap already: it is copies they lack.
+	advice := "overlap the judges' subsets of %s, so copies are judged twice or more and agreement can be estimated"
+	if order.Units == 1 {
+		advice = "add copies to %s, so its judges rank more than one pair of them and agreement can be estimated"
+	}
 	for _, a := range []Agreement{ge, order} {
 		if a.Alpha == nil {
 			b.limit("the judges' agreement on %s is not estimable: %s", task.ID, a.NotEstimable)
-			b.improve("overlap the judges' subsets of %s, so copies are judged twice or more and agreement can be estimated", task.ID)
+			b.improve(advice, task.ID)
 		}
 	}
 	for _, r := range row.Ratings {

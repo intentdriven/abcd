@@ -1043,7 +1043,7 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		defer done()
 		out, err := dispatch(ctx, req, check)
 		s.tried(out.Failure)
-		if runner.OpenCodeStepOpen(check.transcript()) {
+		if endedInStep(out.Failure, check.transcript()) {
 			s.unended()
 		}
 		finished = l.now()

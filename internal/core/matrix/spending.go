@@ -524,6 +524,16 @@ func unheard(f *runner.Failure) bool {
 	return f != nil && (errors.Is(f, runner.ErrKilled) || f.Reason == runner.ReasonUnparsable || f.Cut)
 }
 
+// endedInStep reports whether a try that failed as f, nil for one that did not,
+// ended inside a step, by its transcript. A try lost to a provider that is down
+// before its model did anything opened a step that cost nothing.
+func endedInStep(f *runner.Failure, transcript []byte) bool {
+	if f != nil && f.ProviderDown() && !f.Began() {
+		return false
+	}
+	return runner.OpenCodeStepOpen(transcript)
+}
+
 // unended is told a try of s's launch ended inside a step, whose cost no one
 // reported.
 func (s *spender) unended() {

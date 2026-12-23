@@ -608,14 +608,29 @@ func TestAKeyGoesOnlyToItsBlocksAddress(t *testing.T) {
 			t.Setenv("OPENROUTER_API_KEY", "")
 			c, keys := cellMachine(t)
 			_, out, err := dispatchCell(t, f, c, "implementer", OpenCode, "openrouter/vendor/model")
+			var said string
 			// An answer that cannot be read at all is refused at the first thing
-			// read from it, the person's default agent.
-			says := []string{"openrouter", "address"}
+			// read from it, the person's default agent, so the copy is not
+			// started.
 			if mode == "address-garbage" || mode == "address-fails" {
-				says = []string{"default_agent"}
+				if err != nil || out.Failure == nil || out.Failure.NotRun() != NotRunUnstarted ||
+					!strings.Contains(out.Failure.Detail, "default_agent") {
+					t.Fatalf("want the cell not started, naming default_agent, got %v %+v", err, out.Failure)
+				}
+				if ranWith(t, f, OpenCode) != "not started" {
+					t.Error("the harness was started")
+				}
+				said = out.Failure.Detail
+				for name, v := range keys {
+					if v != "" && strings.Contains(said, v) {
+						t.Errorf("the refusal carries the value of %s", name)
+					}
+				}
+			} else {
+				cellRefused(t, f, OpenCode, out, err, keys, "openrouter", "address")
+				said = err.Error()
 			}
-			cellRefused(t, f, OpenCode, out, err, keys, says...)
-			if strings.Contains(err.Error(), "a-value-never-kept") {
+			if strings.Contains(said, "a-value-never-kept") {
 				t.Error("the refusal carries what opencode printed")
 			}
 			if e := oneEntry(t, c); e.Key != "" || e.Route == RouteKey || e.Outcome != OutcomeFailed {

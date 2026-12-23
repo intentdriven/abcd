@@ -169,3 +169,29 @@ func TestACopyThatEndsInsideAStepCountsAtItsDeclaredCostAtLeast(t *testing.T) {
 		t.Fatalf("the run's spending records read %+v, %v; want the copy counted at its declared 2", kept, err)
 	}
 }
+
+// TestACopyThatMetAnOutageCountsAtWhatItSaid: a try lost to a provider that is
+// down, a step opened and then the provider's error, cost nothing that went
+// unsaid, so the copy made on the next try counts at what it reported.
+func TestACopyThatMetAnOutageCountsAtWhatItSaid(t *testing.T) {
+	r, home, m, rec, _ := checkLab(t, func(in *runInputs) {
+		in.Declaration = []byte(strings.Replace(string(in.Declaration), `"settings": {"temperature": 0.6}`,
+			`"settings": {"temperature": 0.6}, "cost_per_copy": {"amount": 2, "unit": "usd"}`, 1))
+	})
+	key := TrialKey{Task: "feature-a", Cell: "or-cheap", Repeat: 1}
+	awaitRunner(t, r, home, m, rec, key, KindCode)
+	ran := filepath.Join(t.TempDir(), "ran")
+	made := strings.TrimPrefix(fakeOpenCode(t.TempDir(), string(madeReceipt), stepBegun+"\n"+spentStep, 0), "#!/bin/sh\n")
+	down := "if [ ! -e '" + ran + "' ]; then : > '" + ran + "'; printf '%s\\n' '" + openCodeDown + "'; exit 1; fi\n"
+	l := testLauncher(r, home, m, launchCell(t, home, "#!/bin/sh\n"+down+made))
+	if _, err := l.launch(context.Background(), rec.RunID, &key, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatalf("no try met the outage: %v", err)
+	}
+	kept, err := l.spendings(rec.RunID)
+	if err != nil || len(kept) != 1 || kept[0].Spent == nil || !sameSum(*kept[0].Spent, 0.25) {
+		t.Fatalf("the run's spending records read %+v, %v; want the copy counted at the 0.25 it reported", kept, err)
+	}
+}
