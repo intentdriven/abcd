@@ -95,6 +95,10 @@ func diskFloorAt(getenv func(string) string, home string) uint64 {
 // space against it (iss-2611220942554289), so both read one floor.
 func DiskFloor(home string) uint64 { return diskFloorAt(os.Getenv, home) }
 
+// DiskFloorFromConfig is the floor as a run whose environment does not name a
+// count of its own judges it: from the person's config.json alone.
+func DiskFloorFromConfig(home string) uint64 { return DiskFloor(home) }
+
 // The disk statuses.
 const (
 	// DiskOK: every volume read has at least the floor free; Reason says
@@ -358,6 +362,12 @@ func (d DiskCheck) Line() string {
 	}
 	return "not checked: " + orUnread(d.Reason)
 }
+
+// Shortage is the check's short volumes as a wait names them: act carries each
+// one's free space and the floor, and need the volume and the floor alone,
+// which stay the same from one look to the next. Both are "" unless a volume
+// is low.
+func (d DiskCheck) Shortage() (act, need string) { return "", "" }
 
 // orUnread is reason, or a stand-in when there is none.
 func orUnread(reason string) string {

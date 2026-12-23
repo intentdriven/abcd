@@ -218,6 +218,15 @@ type TerminalOptions struct {
 	// the landing's records commit on it, never what the worktree has checked
 	// out. A *PreflightRefused hands the lane back. Nil allows all.
 	PreflightAllowed func(worktree, base, head string) error
+	// Disk is the drive's own reading of the disk: what is short of the
+	// load gate's floor and above bytes more, the zero value for room. The
+	// drive looks before a lane's preflight and before it pays a lane's
+	// agent, and waits where the disk is short (terminal_disk.go). Nil, and
+	// a reading that cannot be made, read as room.
+	Disk func(above uint64) DiskShort
+	// OutputLog is the drive's log, relative to the checkout, where a
+	// preflight's output is written; "" where none was opened.
+	OutputLog string
 	// Stop is closed when a stop is asked for. The context stays live, so a
 	// call in flight finishes.
 	Stop <-chan struct{}
