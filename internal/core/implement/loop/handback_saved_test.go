@@ -965,22 +965,35 @@ func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
 		}
 		wantLaneGone(t, repo, l)
 	})
-	for name, stand := range map[string]func(path string) error{
-		"a link": func(path string) error { return os.Symlink(filepath.Dir(path), path) },
-		"a file": func(path string) error { return os.WriteFile(path, []byte("x\n"), 0o600) },
+	// A link is read and recorded as a change; git cannot enter a file, so the
+	// check stops on the read.
+	for name, c := range map[string]struct {
+		stand func(path string) error
+		said  string
+	}{
+		"a link": {
+			stand: func(path string) error { return os.Symlink(filepath.Dir(path), path) },
+			said:  "git configuration changed",
+		},
+		"a file": {
+			stand: func(path string) error { return os.WriteFile(path, []byte("x\n"), 0o600) },
+			said:  "a read the check of the repository's git configuration depends on gave no answer it can take",
+		},
 	} {
 		t.Run(name+" at its path", func(t *testing.T) {
 			repo, runID, l := handedBack(t, true)
-			if err := stand(l.Worktree); err != nil {
+			if err := c.stand(l.Worktree); err != nil {
 				t.Fatal(err)
 			}
-			if r := mustRefusal(t, configTripwire(repo.Root(), runID)); !strings.Contains(r.Reason, "git configuration changed") {
-				t.Fatalf("the run's own check: %+v", r)
+			refused := func(what string, err error) {
+				t.Helper()
+				if r := mustRefusal(t, err); r.Stage != StageConfig || !strings.Contains(r.Reason, c.said) {
+					t.Fatalf("%s: %+v", what, r)
+				}
 			}
+			refused("the run's own check", configTripwire(repo.Root(), runID))
 			_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
-			if r := mustRefusal(t, err); !strings.Contains(r.Reason, "git configuration changed") {
-				t.Fatalf("the discard: %+v", r)
-			}
+			refused("the discard", err)
 		})
 	}
 }
