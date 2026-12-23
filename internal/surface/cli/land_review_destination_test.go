@@ -68,6 +68,18 @@ func TestLandReviewNamesTheKeptAnswerByItsOwnName(t *testing.T) {
 	}
 }
 
+// Text abcd made stays whole, whatever was typed, a bare digit included; the
+// same word outside it is still withheld, and nothing else is left behind.
+func TestWithholdArgumentsAroundOwnTextKeepsThePath(t *testing.T) {
+	args := []string{"land", "review", "work-gemini", "--model", "0"}
+	own := "~/work/return-work-gemini-0.md"
+	got := withholdAroundOwn(NewRootCommand(), args, "work-gemini failed; kept at "+own+", by work-gemini", []string{own, own})
+	stand := "(argument 3, not repeated here)"
+	if want := stand + " failed; kept at " + own + ", by " + stand; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
 // An answer over the size limit is kept, cut at the limit, and says so at its
 // top.
 func TestLandReviewKeepsAnOverLongAnswerCutAtTheLimit(t *testing.T) {
