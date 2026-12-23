@@ -108,8 +108,9 @@
 // enforces. A build run's lane agent and a host's background agent abcd did
 // not start are not live work, and must not be counted as such until
 // something proves them; nothing enforces that beyond the reader reading
-// neither. The kinds, in the order the
-// next item is chosen (owedKinds): a renewal due, a failing pull request, a
+// neither. Owed.Next names an item with no live work standing for it first,
+// and one that has it only when every item does; within each, the first by
+// kind, in this order (owedKinds): a renewal due, a failing pull request, a
 // behind one, a stacked branch, an unpushed branch, and a reservation whose
 // work no pull request carries. Owed.Fingerprint and Owed.CappedFingerprint
 // compare two owed sets item by item, ignoring order and reasons.

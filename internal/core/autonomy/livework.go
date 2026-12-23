@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -50,20 +51,26 @@ import (
 // slot the runs are counted as the gate counts its slots: the markers beneath
 // one running unit of work count once, and a run beneath a unit parked at its
 // race gate holds none (machineload.Ahead.AtRaceGate), so the processes'
-// arguments are read, once a check and under its ctx; arguments that cannot be
-// read count nothing and are a note. With one slot they are not read.
+// arguments are read, once a check and under its ctx. Arguments that cannot be
+// read count nothing and are a note. So does an answer that leaves out, without
+// an error, a process asked about at, above or beneath a counted run: the
+// holders are then not known, and no branch is marked as waiting on the gate.
+// With one slot the arguments are not read.
 //
 // The counted runs come from any checkout of any repository of this account:
 // markers live under abcd's home, with no repository filter. So one such run,
 // with the default allowance of one, marks every preflight-owed branch in this
 // repository waiting. The mark names the first running branch (or, for a run
-// outside this repository's worktrees, its process id) and counts the rest.
-// That is within the proof's admitted limit above, and the mark is capped by
-// LiveWorkBound. Nothing else is waiting on the gate: not a push, a land, a
-// merge or a review, and not a branch whose own run is the one running (at
-// another head); a repository that mints no receipts is never marked. An
-// allowance that cannot be read counts nothing and is a note, and the
-// two-wake rule applies.
+// outside this repository's worktrees, its process id), counts the rest and
+// says the gate is full while they run; where the running ones do not fill the
+// allowance and a queued one holds a later starter out, it names that one and
+// says the gate is shut while it is queued. A run is queued when its waiter
+// has no command beneath it (liveRun.queued). That is within the proof's
+// admitted limit above, and the mark is capped by LiveWorkBound. Nothing else
+// is waiting on the gate: not a push, a land, a merge or a review, and not a
+// branch whose own run is the one running (at another head); a repository that
+// mints no receipts is never marked. An allowance that cannot be read counts
+// nothing and is a note, and the two-wake rule applies.
 //
 // Not counted, and must not be until something proves it: a build run's lane
 // agent (the loop's judgement of its agents is its own, and answers unknown
@@ -76,6 +83,8 @@ import (
 // the reading cut short when that ctx has ended (cutShort): a ctx already
 // ended reads no marker and starts no process read. A read that fails for any
 // other reason is a note, and no item is marked: the two-wake rule applies.
+// A receipt read that fails is a note too, and leaves its item unmarked; an
+// absent receipt is an answer (noReceipt).
 // The process table is read once a check (readProcs), here only when a
 // marker is found, and shared with a drive's hold on its lanes
 // (driveHolds), which may have read it already; the live sessions' read
@@ -126,7 +135,7 @@ func (r *owedReader) readLiveWork() {
 	for _, i := range cands {
 		it := &r.items[i]
 		run, ok := runFor(runs, wts, it.Branch, it.Head)
-		if !ok || r.hasReceipt(it.Head) || r.cut {
+		if !ok || !r.noReceipt(it.Branch, it.Head) || r.cut {
 			continue
 		}
 		it.Live = &LiveWork{
@@ -135,6 +144,23 @@ func (r *owedReader) readLiveWork() {
 		}
 	}
 	r.waitOnFullGate(cands, runs, wts)
+}
+
+// noReceipt reports that the receipt read answered and no receipt names head,
+// which a mark of live work needs. A read that failed cannot say, so it marks
+// nothing: the deadline marks the reading cut short, and any other reason is a
+// note.
+func (r *owedReader) noReceipt(branch, head string) bool {
+	p, err := landing.ReceiptOutsideLanesContext(r.ctx, r.root, head)
+	if r.cutShort(err != nil) {
+		return false
+	}
+	if err != nil {
+		r.note("the preflight receipt of branch %s was not read (%s), so it is not counted as waiting on a run or on the gate",
+			termsafe.CleanProseLine(branch, 128), termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 256))
+		return false
+	}
+	return p == ""
 }
 
 // waitOnFullGate marks each candidate whose next step is its preflight, and
@@ -154,7 +180,7 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 		if it.Live != nil || it.Kind != OwedUnpushed || runsIn(runs, wts, it.Branch) {
 			continue
 		}
-		if r.hasReceipt(it.Head) || r.cut {
+		if !r.noReceipt(it.Branch, it.Head) || r.cut {
 			continue
 		}
 		waiting = append(waiting, i)
@@ -184,9 +210,9 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 		// a later starter by any waiter queued ahead, whatever the slots, so a
 		// counted run of this account's queued at its first gate fills it even
 		// below the slots. The arguments are read once a check, only here.
-		held, queued, ok := r.gateHolders(runs, slots)
-		if !ok {
-			r.note("the processes' arguments were not read, so no owed branch is counted as waiting on a full gate")
+		held, queued, unread := r.gateHolders(runs, slots)
+		if unread != "" {
+			r.note("%s, so no owed branch is counted as waiting on a full gate", unread)
 			return
 		}
 		if len(held) < slots && !queued {
@@ -202,11 +228,25 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 			since = run.since
 		}
 	}
+	// The mark says full only of runs that run their command: short of that,
+	// it is a queued run that shuts the gate.
+	var running, queued []liveRun
+	for _, run := range runs {
+		if run.queued {
+			queued = append(queued, run)
+		} else {
+			running = append(running, run)
+		}
+	}
+	lead, state, one, several := running, "full", "runs", "run"
+	if len(running) < slots && len(queued) > 0 {
+		lead, state, one, several = queued, "shut", "is queued", "are queued"
+	}
 	// The first run is named and the rest counted, so the mark stays well
 	// under the cap the stop's reason is cut at (judge.go).
-	what := fmt.Sprintf("the load gate, full while %s runs", runName(runs[0], wts))
-	if len(runs) > 1 {
-		what = fmt.Sprintf("the load gate, full while %s and %d more run", runName(runs[0], wts), len(runs)-1)
+	what := fmt.Sprintf("the load gate, %s while %s %s", state, runName(lead[0], wts), one)
+	if len(lead) > 1 {
+		what = fmt.Sprintf("the load gate, %s while %s and %d more %s", state, runName(lead[0], wts), len(lead)-1, several)
 	}
 	for _, i := range waiting {
 		r.items[i].Live = &LiveWork{What: what, Since: since}
@@ -221,19 +261,45 @@ func (r *owedReader) waitOnFullGate(cands []int, runs []liveRun, wts []gitutil.W
 // counted run (not one beneath a unit at its race gate) sits beneath a waiter
 // queued ahead at the first gate, which shuts the gate to a later starter
 // whatever the slots are (machineload.Ahead.Shut); only this account's counted
-// runs say so, never another account's queued waiter. ok is false when the
-// table or the processes' arguments could not be read, under the check's ctx.
-func (r *owedReader) gateHolders(runs []liveRun, slots int) (held []liveRun, queued, ok bool) {
+// runs say so, never another account's queued waiter. unread says why the
+// holders are not known, and is empty when they are: the table or the
+// processes' arguments could not be read, under the check's ctx, or the answer
+// left out a process that bears on the count (argsLeftOut).
+func (r *owedReader) gateHolders(runs []liveRun, slots int) (held []liveRun, queued bool, unread string) {
+	const notRead = "the processes' arguments were not read"
 	snap, _, err := r.readProcs()
 	if err != nil {
-		return nil, false, false
+		return nil, false, notRead
 	}
 	args, ok := r.gateArgs(snap)
 	if !ok {
-		return nil, false, false
+		return nil, false, notRead
+	}
+	if argsLeftOut(runs, snap, args) {
+		return nil, false, "the arguments of a process at, above or beneath a whole test run were not read"
 	}
 	held, queued = holdersOf(runs, snap, args, slots)
-	return held, queued, true
+	return held, queued, ""
+}
+
+// argsLeftOut reports whether args, ReadArgs's answer, has no entry for a
+// process it was asked about that is a counted run, is beneath one or is above
+// one. ReadArgs leaves out a process it could not read without an error, and
+// the queue reads a missing entry as no arguments at all: a race waiter would
+// leave its run holding a slot, and a make above two markers would leave them
+// holding two.
+func argsLeftOut(runs []liveRun, snap machineload.Snapshot, args map[int][]string) bool {
+	for _, pid := range machineload.GateCandidates(snap, machineload.Self{}) {
+		if _, read := args[pid]; read {
+			continue
+		}
+		if slices.ContainsFunc(runs, func(run liveRun) bool {
+			return run.pid == pid || machineload.Descends(snap.Procs, pid, run.pid) || machineload.Descends(snap.Procs, run.pid, pid)
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // holdersOf is gateHolders over what was read.
@@ -338,12 +404,15 @@ func runsIn(runs []liveRun, wts []gitutil.Worktree, branch string) bool {
 
 // liveRun is a whole run's marker its process proves: the checkout it runs
 // in, the commit it was written at, and when the process started, as the
-// table read it.
+// table read it. queued says its waiter runs no command yet: the table holds
+// no child of it but its own errands (machineload.IsErrandName), as the gate
+// judges a waiter.
 type liveRun struct {
-	pid   int
-	dir   string
-	head  string
-	since time.Time
+	pid    int
+	dir    string
+	head   string
+	since  time.Time
+	queued bool
 }
 
 // liveWholeRuns are the preflight's markers whose pid the table holds as a
@@ -354,8 +423,12 @@ type liveRun struct {
 // process, a later process given the pid, or a run that has ended.
 func liveWholeRuns(marks []implement.WholeRunMarker, snap machineload.Snapshot, tab sessionname.Table, uid uint32) []liveRun {
 	byPID := make(map[int]machineload.Proc, len(snap.Procs))
+	running := map[int]bool{}
 	for _, p := range snap.Procs {
 		byPID[p.PID] = p
+		if !machineload.IsErrandName(p.Name) {
+			running[p.PPID] = true
+		}
 	}
 	var out []liveRun
 	for _, m := range marks {
@@ -366,7 +439,7 @@ func liveWholeRuns(marks []implement.WholeRunMarker, snap machineload.Snapshot, 
 		if !tab.Alive(sessionname.Host{PID: m.PID, StartUnix: m.StartUnix, Slack: m.StartSlack}) {
 			continue
 		}
-		out = append(out, liveRun{pid: m.PID, dir: m.Dir, head: m.Head, since: tab.ReadAt.Add(-p.Age)})
+		out = append(out, liveRun{pid: m.PID, dir: m.Dir, head: m.Head, since: tab.ReadAt.Add(-p.Age), queued: !running[m.PID]})
 	}
 	return out
 }

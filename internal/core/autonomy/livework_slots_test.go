@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -270,5 +271,92 @@ func TestLiveGateAnotherAccountsQueuedWaiterExcusesNothing(t *testing.T) {
 	}
 	if it := otherItem(t, f.readGate(tb, 3, nil)); it.Live != nil {
 		t.Fatalf("another account's queued waiter marked an item waiting: %+v", it.Live)
+	}
+}
+
+// TestLiveGateAMissingArgumentEntryIsUnread: ReadArgs leaves a process it
+// could not read out of its answer without an error. One at, above or beneath
+// a counted run leaves the holders uncounted, so nothing is marked and a note
+// says so: a race waiter whose entry is missing would otherwise leave its run
+// holding a slot, and a make whose entry is missing would leave its two
+// markers holding two.
+func TestLiveGateAMissingArgumentEntryIsUnread(t *testing.T) {
+	cases := map[string]func(t *testing.T) (*fx, *table){
+		"a race waiter beneath a run": func(t *testing.T) (*fx, *table) {
+			f, tb := slotsFx(t, 2, false)
+			parkRun(tb, 2, 9500)
+			delete(tb.args, 9500)
+			return f, tb
+		},
+		"the run's own process": func(t *testing.T) (*fx, *table) {
+			f, tb := slotsFx(t, 2, false)
+			delete(tb.args, livePID+2)
+			return f, tb
+		},
+		"a make above two markers": func(t *testing.T) (*fx, *table) {
+			f, tb := slotsFx(t, 1, false)
+			start := time.Now().Add(-20 * time.Minute).Truncate(time.Second)
+			second := livePID + 5
+			m := f.marker(second, start, f.root)
+			m.Head = f.head("main")
+			f.plant(m)
+			tb.procs[second] = tableProc{me(), "abcd", start}
+			tb.ppid[second] = runBase(1) + 3
+			tb.args[second] = []string{"implement", "load", "--wait", "--", "make", "--no-print-directory", "preflight-stages"}
+			tb.procs[9900] = tableProc{me(), "make", start}
+			tb.ppid[9900] = second
+			tb.args[9900] = []string{"--no-print-directory", "preflight-stages"}
+			delete(tb.args, runBase(1))
+			return f, tb
+		},
+	}
+	for name, build := range cases {
+		t.Run(name, func(t *testing.T) {
+			f, tb := build(t)
+			owed := f.readGate(tb, 2, nil)
+			if it := otherItem(t, owed); it.Live != nil {
+				t.Errorf("a missing argument entry marked the item waiting: %+v", it.Live)
+			}
+			if !strings.Contains(strings.Join(owed.Notes, "\n"), "arguments") {
+				t.Errorf("no note names the unread arguments: %v", owed.Notes)
+			}
+		})
+	}
+	// Control: a process outside every counted run takes nothing from the
+	// count, so its missing entry changes nothing.
+	f, tb := slotsFx(t, 2, false)
+	tb.procs[9700] = tableProc{me(), "abcd", time.Now().Add(-10 * time.Minute)}
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live == nil {
+		t.Error("a process outside every counted run stopped a full gate being known")
+	}
+}
+
+// TestLiveGateSaysShutForAQueuedRunAndFullForARunningOne: the mark says full
+// only of runs that run their command; where a queued one is what holds a
+// later starter out, it says the gate is shut while that run is queued.
+func TestLiveGateSaysShutForAQueuedRunAndFullForARunningOne(t *testing.T) {
+	what := func(t *testing.T, f *fx, tb *table, slots int) string {
+		t.Helper()
+		it := otherItem(t, f.readGate(tb, slots, nil))
+		if it.Live == nil {
+			t.Fatal("the item is not marked waiting")
+		}
+		return it.Live.What
+	}
+	f, tb := slotsFx(t, 3, false)
+	delete(tb.procs, runBase(3))
+	queueRun(tb, 2)
+	queueRun(tb, 3)
+	if got := what(t, f, tb, 3); !strings.HasPrefix(got, "the load gate, shut while ") || !strings.HasSuffix(got, " and 1 more are queued") {
+		t.Errorf("one running and two queued below three slots: %q", got)
+	}
+	f, tb = slotsFx(t, 2, false)
+	queueRun(tb, 2)
+	if got, want := what(t, f, tb, 3), "the load gate, shut while the preflight of abcd process 4244 is queued"; got != want {
+		t.Errorf("one running and one queued below three slots: %q, want %q", got, want)
+	}
+	f, tb = slotsFx(t, 2, false)
+	if got := what(t, f, tb, 2); !strings.HasPrefix(got, "the load gate, full while ") || !strings.HasSuffix(got, " and 1 more run") {
+		t.Errorf("two running in two slots: %q", got)
 	}
 }
