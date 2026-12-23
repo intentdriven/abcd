@@ -100,7 +100,7 @@ func wantRide(t *testing.T, o Owed, kind OwedKind, branch, carrier string, since
 	if d := it.Live.Since.Sub(since); d > time.Second || d < -time.Minute {
 		t.Errorf("%s %s: Live.Since = %s, want the run's start %s", kind, branch, it.Live.Since, since)
 	}
-	if want := branch + " is inside " + carrier + ", whose preflight is running: start none of its own"; it.Reason != want {
+	if want := branch + " is inside " + carrier + ", whose preflight is queued or running: start none of its own"; it.Reason != want {
 		t.Errorf("%s %s: Reason = %q, want %q", kind, branch, it.Reason, want)
 	}
 }

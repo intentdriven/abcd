@@ -64,17 +64,17 @@ import (
 //     open pull request from the carrier goes into the default branch.
 //
 // A riding item's reason is one sentence: that it is inside the carrier, whose
-// preflight is running, and to start none of its own. It stays owed, and a run
-// that ends with no receipt for it asks for it again; past LiveWorkBound the
-// stop lets it run its own (pastRiderTail). Four limits, each bounded by the
-// run's end: ancestry still calls a branch contained when the
-// carrier merged it and then reverted the merge; a carrier that another
+// preflight is queued or running, and to start none of its own. It stays owed,
+// and a run that ends with no receipt for it asks for it again; past
+// LiveWorkBound the stop lets it run its own (pastRiderTail). Four limits,
+// each bounded by the run's end: ancestry still calls a branch contained when
+// the carrier merged it and then reverted the merge; a carrier that another
 // session's checklist dropped is not seen here; a carrier cut from the branch,
 // not yet with a pull request, carries it all the same; and a carrier whose
-// pull request was closed looks like one that never had any. Only a running
-// preflight carries a branch. A receipt on the containing branch does not: it
-// never expires, so it would excuse work inside a branch nobody lands any
-// more.
+// pull request was closed looks like one that never had any. Only a preflight
+// queued or running carries a branch. A receipt on the containing branch does
+// not: it never expires, so it would excuse work inside a branch nobody lands
+// any more.
 //
 // The second is a full gate: an owed branch whose next step is its preflight
 // (the lookup for a receipt naming its head answered that there is none) while
@@ -188,10 +188,11 @@ func (r *owedReader) readLiveWork() {
 	// Before the gate, so the mark names the run that carries the branch.
 	r.markRiding(cands, runs, wts)
 	r.waitOnFullGate(cands, runs, wts)
+	r.noteUnreadReceipts()
 }
 
 // rideNameBytes caps each branch name in a riding item's reason. The two names
-// and the words with them then come to at most 223 bytes, under the 256 the
+// and the words with them then come to at most 233 bytes, under the 256 the
 // reason is cut at (describeItem), so "start none of its own" is always read.
 const rideNameBytes = 80
 
@@ -250,7 +251,7 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 			}
 			// The reader's reason asked for the preflight, its one need, so it
 			// is replaced whole.
-			it.Reason = fmt.Sprintf("%s is inside %s, whose preflight is running: start none of its own",
+			it.Reason = fmt.Sprintf("%s is inside %s, whose preflight is queued or running: start none of its own",
 				BranchWord(it.Branch, rideNameBytes), BranchWord(carrier, rideNameBytes))
 		}
 	}
@@ -259,24 +260,47 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 // noReceipt reports that the receipt read answered and no receipt names head,
 // which every mark of live work needs. A read that failed cannot say, so it
 // marks nothing: the deadline marks the reading cut short, and any other reason
-// is a note, given once for a branch however many marks ask.
+// is kept for the one note that names every such branch (noteUnreadReceipts).
 func (r *owedReader) noReceipt(branch, head string) bool {
 	p, err := landing.ReceiptOutsideLanesContext(r.ctx, r.root, head)
 	if r.cutShort(err != nil) {
 		return false
 	}
 	if err != nil {
-		if !r.receiptUnread[branch] {
-			if r.receiptUnread == nil {
-				r.receiptUnread = map[string]bool{}
-			}
-			r.receiptUnread[branch] = true
-			r.note("the preflight receipt of branch %s was not read (%s), so it is not counted as waiting on a run or on the gate",
-				BranchWord(branch, 128), termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 256))
+		if len(r.receiptsUnread) == 0 {
+			r.receiptUnreadWhy = err
+		}
+		if !slices.Contains(r.receiptsUnread, branch) {
+			r.receiptsUnread = append(r.receiptsUnread, branch)
 		}
 		return false
 	}
 	return p == ""
+}
+
+// noteUnreadReceipts notes the branches whose receipt lookup failed for a mark
+// of live work, all in one note however many they are, since one folder that
+// cannot be searched fails every lookup: at most maxHeldNamed by name, the rest
+// counted, and the first one's cause, last, where the cut at maxReasonNote takes
+// it before a name.
+func (r *owedReader) noteUnreadReceipts() {
+	named, more := r.receiptsUnread, ""
+	if len(named) == 0 {
+		return
+	}
+	why := termsafe.CleanProseLine(fsutil.RedactHome(r.receiptUnreadWhy.Error()), 256)
+	if len(named) == 1 {
+		r.note("the preflight receipt of branch %s was not read, so it is not counted as waiting on a run or on the gate: %s", BranchWord(named[0], owedNameBytes), why)
+		return
+	}
+	if n := len(named) - maxHeldNamed; n > 0 {
+		named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", n)
+	}
+	words := make([]string, len(named))
+	for i, b := range named {
+		words[i] = BranchWord(b, owedNameBytes)
+	}
+	r.note("the preflight receipts of branches %s%s were not read, so none of them is counted as waiting on a run or on the gate; for the first: %s", strings.Join(words, ", "), more, why)
 }
 
 // landsElsewhere reports whether any open pull request from branch in this

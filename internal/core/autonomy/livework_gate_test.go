@@ -12,6 +12,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // livework_gate_test.go: an owed branch whose next step is its preflight, while
@@ -318,7 +319,8 @@ func TestLiveUnreadReceiptMarksNothing(t *testing.T) {
 
 // TestLiveUnsearchableReceiptFolderMarksNothing: a receipt held where the
 // folder cannot be searched is not "no receipt names it": the branch, which may
-// owe only its push, is not marked waiting on the gate, and a note says why.
+// owe only its push, is not marked waiting on the gate, and one note, naming
+// every branch whose lookup failed so, says why.
 func TestLiveUnsearchableReceiptFolderMarksNothing(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root searches any folder")
@@ -344,10 +346,35 @@ func TestLiveUnsearchableReceiptFolderMarksNothing(t *testing.T) {
 	if it := otherItem(t, owed); it.Live != nil {
 		t.Errorf("an unsearchable receipts folder marked feat/other: %+v", it.Live)
 	}
-	if !strings.Contains(strings.Join(owed.Notes, "\n"), "receipt of branch feat/other") {
-		t.Errorf("no note names the unread receipt: %v", owed.Notes)
+	notes := strings.Join(owed.Notes, "\n")
+	if !strings.Contains(notes, "the preflight receipts of branches feat/live, feat/other were not read") || strings.Count(notes, "the preflight receipt") != 1 {
+		t.Errorf("no one note names both unread receipts: %v", owed.Notes)
 	}
 	if owed.Incomplete {
 		t.Errorf("an unsearchable folder read as a spent deadline: %v", owed.Notes)
+	}
+}
+
+// TestUnreadReceiptsAreOneBoundedNote: many branches whose receipts were not
+// read are one note, which names three, counts the rest, and keeps every word
+// but the cause under the cap a note is cut at.
+func TestUnreadReceiptsAreOneBoundedNote(t *testing.T) {
+	long := strings.Repeat("x", 100)
+	r := &owedReader{receiptUnreadWhy: errors.New(strings.Repeat("y", 400))}
+	for _, b := range []string{"a", "b", "c", "d", "e"} {
+		r.receiptsUnread = append(r.receiptsUnread, "feat/"+b+long)
+	}
+	r.noteUnreadReceipts()
+	if len(r.notes) != 1 {
+		t.Fatalf("%d notes, want one: %v", len(r.notes), r.notes)
+	}
+	cut := termsafe.CleanProseLine(r.notes[0], maxReasonNote)
+	for _, want := range []string{"feat/a", "feat/b", "feat/c", " and 2 more were not read, so none of them is counted", "for the first: y"} {
+		if !strings.Contains(cut, want) {
+			t.Errorf("the note, cut where the reason cuts it, lacks %q: %q", want, cut)
+		}
+	}
+	if strings.Contains(r.notes[0], "feat/d") {
+		t.Errorf("a fourth branch is named: %q", r.notes[0])
 	}
 }

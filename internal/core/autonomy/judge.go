@@ -207,12 +207,13 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	_, look, wake := qualifyingWake(in.SessionCrons, now, deadline, in.Location)
 
 	v := Verdict{Save: true, HandBacks: handBacks}
-	// past is a block's tail, with what the bound now lets the named item do.
-	past := func(tail string, named OwedItem) string {
+	// past is a block's tail, with what the bound now lets a riding item do,
+	// whether or not that item is the one the block hands on.
+	past := func(tail string) string {
 		if !pastBound {
 			return tail
 		}
-		return strings.TrimSpace(tail + " " + pastRiderTail(owed, named))
+		return strings.TrimSpace(tail + " " + pastRiderTail(owed, owed.liveNamed()))
 	}
 	qhash := ""
 	if endsOnQuestion(in.LastAssistantMessage) {
@@ -225,7 +226,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		// The owed set is not taken as seen: the next check names it.
 		next.Fingerprint = st.Fingerprint
 	case !owed.Empty() && changed:
-		v.Row, v.Reason = 2, owedReason(rec, owed, past("", nextMovable(owed)), false)
+		v.Row, v.Reason = 2, owedReason(rec, owed, past(""), false)
 	case !owed.Empty() && wake && (!owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
 		v.Row = 3
 		if owed.HasCapped() && !live {
@@ -236,7 +237,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		if pastBound {
 			named := owed.liveNamed()
 			tail = past(fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
-				BranchWord(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)), named)
+				BranchWord(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)))
 		}
 		v.Row, v.Reason = 4, owedReason(rec, owed, tail, pastBound)
 	case !owed.Empty() && live:
@@ -246,8 +247,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 				BranchWord(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)), true)
 	case !owed.Empty():
 		v.Row, v.Reason = 5, owedReason(rec, owed, past(
-			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)),
-			nextMovable(owed)), false)
+			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location))), false)
 	case wake:
 		v.Row = 6
 	default:
@@ -384,15 +384,16 @@ func questionReason(auto bool) string {
 
 // pastRiderTail is what a block says of item once the wait is past
 // LiveWorkBound and item rides another branch's run: its reason says to start
-// no preflight of its own, which no longer holds. "" for any other item.
+// no preflight of its own, which no longer holds. It names the branch, since
+// the block may hand on another item. "" for any other item.
 func pastRiderTail(owed Owed, item OwedItem) string {
 	switch {
 	case item.Live == nil || item.Live.Carrier == "":
 		return ""
 	case mayBeAnothers(owed, item):
-		return "This wait has gone on too long: if this session made the branch, it may now run a preflight of its own."
+		return "This wait has gone on too long: " + BranchWord(item.Branch, 256) + " may now run a preflight of its own, if this session made it."
 	}
-	return "This wait has gone on too long: this branch may now run a preflight of its own."
+	return "This wait has gone on too long: " + BranchWord(item.Branch, 256) + " may now run a preflight of its own."
 }
 
 // DeclinedCallLine is the one line the stop's owed-work note and the away

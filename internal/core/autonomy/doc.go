@@ -193,21 +193,21 @@
 // state each is in, never an act to take, at most twelve within maxReasonNote
 // bytes with the rest counted, the person's condition on pushes after the
 // names where one is to come; an item handed on that waits is said to, and for
-// what, once; a riding item handed on is given no push words, and past the
-// bound may run its own preflight; where the live sessions were not read, a
-// branch no record names this session as the maker of is handed on, as it is
-// listed, only on the condition that this session made it (mayBeAnothers). The
-// person's lines and a recorded stop's detail name that same item
-// (nextMovable), so the same owed set can be recorded as two stops, one while
-// an item waited and one after. No verdict or fingerprint reads any of this. A
-// wake qualifies (qualifyingWake) when a session cron's latest fire time
-// (latestFire: its next match, by abcd's own five-field cron parser,
-// parseCron, plus the host's lateness) is no later than wakeDeadline, which is
-// never sooner than now plus MinWakeLead. The session's state lives in the
-// copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
-// session id ValidSessionID accepts. The session-start hook notes each
-// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy reads
-// it back.
+// what, by its own reason, the tail or one more sentence; a riding item handed
+// on is given no push words, and past the bound may run its own preflight;
+// where the live sessions were not read, a branch no record names this session
+// as the maker of is handed on, as it is listed, only on the condition that
+// this session made it (mayBeAnothers). The person's lines and a recorded
+// stop's detail name that same item (nextMovable), so the same owed set can be
+// recorded as two stops, one while an item waited and one after. No verdict or
+// fingerprint reads any of this. A wake qualifies (qualifyingWake) when a
+// session cron's latest fire time (latestFire: its next match, by abcd's own
+// five-field cron parser, parseCron, plus the host's lateness) is no later
+// than wakeDeadline, which is never sooner than now plus MinWakeLead. The
+// session's state lives in the copy's local tier (SessionsDir, LoadSession,
+// SaveSession), keyed by a session id ValidSessionID accepts. The
+// session-start hook notes each session's start copy in the store
+// (Store.NoteSessionCopy); ResolveCopy reads it back.
 //
 // # The created-branch list
 //

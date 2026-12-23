@@ -197,8 +197,8 @@ func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 func TestRefusalSaysOnceThatTheNextItemWaits(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	ride := onRide(unpushedBr, "feat/bundle")
-	ride.Reason = "feat/unpushed is inside feat/bundle, whose preflight is running: start none of its own"
-	if reason := refusal(t, ride); strings.Contains(reason, " is waiting on ") || strings.Count(reason, "whose preflight is running") != 1 {
+	ride.Reason = "feat/unpushed is inside feat/bundle, whose preflight is queued or running: start none of its own"
+	if reason := refusal(t, ride); strings.Contains(reason, " is waiting on ") || strings.Count(reason, "whose preflight is queued or running") != 1 {
 		t.Errorf("a riding item is not said to wait once, by its own reason: %q", reason)
 	}
 	if reason := refusal(t, running(unpushedBr, now)); strings.Count(reason, "feat/unpushed is waiting on ") != 1 {
@@ -336,7 +336,7 @@ func TestABranchNameIsPrintedAsOneWord(t *testing.T) {
 	if !ok || it.Live == nil {
 		t.Fatalf("the branch does not ride: %s", describe(owed))
 	}
-	if want := "feat/in?ner is inside feat/bun?dle, whose preflight is running: start none of its own"; it.Reason != want {
+	if want := "feat/in?ner is inside feat/bun?dle, whose preflight is queued or running: start none of its own"; it.Reason != want {
 		t.Errorf("the rider's reason = %q, want %q", it.Reason, want)
 	}
 	if want := "feat/bun?dle's preflight, whose commit holds this branch"; it.Live.What != want {
@@ -635,13 +635,20 @@ func TestRefusalCountsTheRestApart(t *testing.T) {
 		"Also owed: 12 that can move: commits not pushed on "+strings.Join(names, ", ")+"."+pushIfAllowed+" 3 more not named here.")
 }
 
-// 21: past the bound on one preflight, a riding item the block names may run
-// its own; at the bound it may not yet, and no other item is told so.
+// 21: past the bound on one preflight, a riding item may run its own, and is
+// named, though the block hands on another item that cannot move either; at the
+// bound it may not yet, and no other item is told so.
 func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	rec := awayRec(now, false)
-	const may = "This wait has gone on too long: this branch may now run a preflight of its own."
+	const may = "This wait has gone on too long: feat/unpushed may now run a preflight of its own"
 	rider := owedOf(onRide(unpushedBr, "feat/bundle"))
+	behind := owedOf(stackedWait, onRide(unpushedBr, "feat/bundle"))
+	if next := nextMovable(behind); next.Branch != stackedWait.Branch {
+		t.Fatalf("%s is handed on, want %s, or the case below shows nothing", next.Branch, stackedWait.Branch)
+	}
+	peers := onRide(unpushedBr, "feat/bundle")
+	peers.Unclaimed = true
 	own := owedOf(running(unpushedBr, now))
 	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
 	for _, c := range []struct {
@@ -650,18 +657,25 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 		in   StopInput
 		past time.Duration
 		row  int
-		want bool
+		want string // what follows may, "" where it is not said
 	}{
-		{"at the bound, a wake", rider, wake, 0, 3, false},
-		{"past it, a wake", rider, wake, time.Second, 4, true},
-		{"past it, no wake", rider, StopInput{}, time.Second, 5, true},
-		{"past it, its own run", own, wake, time.Second, 4, false},
+		{"at the bound, a wake", rider, wake, 0, 3, ""},
+		{"past it, a wake", rider, wake, time.Second, 4, "."},
+		{"past it, no wake", rider, StopInput{}, time.Second, 5, "."},
+		{"past it, no wake, another handed on", behind, StopInput{}, time.Second, 5, "."},
+		{"past it, the set changed, another handed on", behind, wake, time.Second, 2, "."},
+		{"past it, perhaps another session's", owedOf(peers), wake, time.Second, 4, ", if this session made it."},
+		{"past it, its own run", own, wake, time.Second, 4, ""},
 	} {
 		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
 			Wakes: MaxWakesUnchanged, WaitingSince: now.Add(-LiveWorkBound - c.past)}
+		if c.row == 2 {
+			st.Fingerprint = "another set"
+		}
 		v := judgeAt(t, rec, c.owed, c.in, st, now)
-		if v.Row != c.row || strings.Contains(v.Reason, may) != c.want {
-			t.Errorf("%s: row %d reason %q, want row %d and the permission %v", c.name, v.Row, v.Reason, c.row, c.want)
+		said := strings.Contains(v.Reason, may)
+		if v.Row != c.row || said != (c.want != "") || said && !strings.Contains(v.Reason, may+c.want) {
+			t.Errorf("%s: row %d reason %q, want row %d and the permission ending %q", c.name, v.Row, v.Reason, c.row, c.want)
 		}
 	}
 }
