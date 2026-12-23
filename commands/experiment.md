@@ -149,9 +149,10 @@ five times its declared price as its own limit, never more than what is left of
 the spending cap, and holds that until it ends. The last screen shows the amount
 each such paid try stops at, in its `Try limit` row. One that ends without saying
 what it cost (its time limit, Ctrl-C, or killed) is counted at all it was handed,
-which the end and stop screens say with the amount. A try stopped at its own limit
-was tried and did not pass; one stopped because less than that was left of the cap
-did not run.
+which the end and stop screens say with the amount. The one exception: a call
+ended at its time limit while its provider was down, before its model did
+anything, counts as nothing. A try stopped at its own limit was tried and did not
+pass; one stopped because less than that was left of the cap did not run.
 
 Once the check has passed, or the person has said to go on, the run needs nothing
 more typed, and waits for the last review as it does for
