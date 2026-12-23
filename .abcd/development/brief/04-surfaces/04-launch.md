@@ -795,6 +795,7 @@ would be wrong. There are twelve, and an operator sees them as
 | `unlanded-reference` | a record's prose cites a record the tree being cut does not hold: a pending reference record-lint accepted while its record was in review, or a forward-looking marker's, whose record never landed; every citing line is named, and the remedy is to land that record or correct the reference (iss-2611031731385043) |
 | `doc-fidelity` | a surface the binary ships that no brief chapter names, whatever the cut ships; or, where the cut ships an intent, the brief lags the surface it delivered or no saved docs review names the commit being cut ([`10-docs.md`](10-docs.md), itd-60) |
 | `refusal-codes` | a refusal code the last release's ledger lists is missing from the ledger at HEAD, or a code it lists as retired is live again; every code is named, and the remedy is to restore the code in the registry, marked retired where its refusal is gone, or to give a changed refusal a new code ([`41-explain.md`](41-explain.md), adr-2610301638558260) |
+| `no-changelog` | there is no `CHANGELOG.md` for the ingest to write the dated section into; one holding the line `## [Unreleased]` is enough |
 | `empty-cut` | nothing user-facing shipped, so there is no release |
 
 `release-in-flight` is the one an operator meets most often outside a release

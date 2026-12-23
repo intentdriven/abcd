@@ -952,7 +952,8 @@ Exit codes gate the flow:
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
   the tree being cut has dropped or brought back from retirement
-  (`refusal-codes`). A refusal is a result to relay, not a crash, and not
+  (`refusal-codes`), or no `CHANGELOG.md` to write into (`no-changelog`: one
+  holding the line `## [Unreleased]` is enough). A refusal is a result to relay, not a crash, and not
   something to work around.
 - **2** — a structural fault (the repository could not be read). Relay it and stop.
 

@@ -16,7 +16,10 @@
 package release
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -124,6 +127,8 @@ const (
 	// and because a front door acting on the refusal cannot open a file that is
 	// no longer there.
 	RefusalDeletedFinding RefusalKind = "deleted-finding"
+	// RefusalNoChangelog: there is no file to write the dated section into.
+	RefusalNoChangelog RefusalKind = "no-changelog"
 	// RefusalEmptyCut: nothing user-facing shipped, so there is no release.
 	RefusalEmptyCut RefusalKind = "empty-cut"
 	// RefusalUnlandedReference: a record's prose cites a record the tree being
@@ -274,6 +279,16 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 	if derivation.Refused {
 		cut.Refusals = []Refusal{derivationRefusal(derivation)}
 		return sealed(cut), nil
+	}
+
+	// The ingest writes the dated section into this file, so a cut without it
+	// must not read ready.
+	if _, err := os.Stat(filepath.Join(root, changelogFile)); errors.Is(err, fs.ErrNotExist) {
+		cut.Refusals = append(cut.Refusals, Refusal{
+			Kind: RefusalNoChangelog,
+			Reason: "there is no " + changelogFile + ", which the cut writes the dated section into: create it at " +
+				"the repository root holding the one line `## [Unreleased]`, commit it and cut again",
+		})
 	}
 
 	guard, err := changelog.GuardSurface(root, current)
