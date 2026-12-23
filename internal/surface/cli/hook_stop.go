@@ -132,6 +132,10 @@ commit it was queued or started at (the commit the stages test is not
 known), with no receipt for that head: then every wake releases it, for at
 most 18 hours from the first check that found it (restarting when the set
 changes), and a stop with no wake names the branch, the run and since when.
+An item has such a run too when it rides another branch's: its next step is
+its preflight, it has no open pull request, and its head is inside the commit
+that run was queued or started at, in the worktree of a branch that lands
+into the default branch.
 A process of this account can write a marker and run under abcd's name, so
 this holds against other accounts and stale state, not against this
 account's own agent; nothing enforces more. A last message ending on a

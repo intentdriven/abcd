@@ -146,9 +146,13 @@
 // records-only preflight writes no marker) has a marker that says its command
 // is the preflight's stages and names the item's head as the commit it was
 // queued or started at, runs in the worktree the item's branch is checked out
-// in, and no receipt names that head (livework.go); Owed.CappedAllLive reports
-// that every capped item has it. The commit the stages test is not known: a
-// run queued or started before a commit does not count for it. A checkout whose abcd
+// in, and no receipt names that head (livework.go). It carries Live too when
+// it rides such a run in another branch's worktree: its next step is its
+// preflight, it has no open pull request, and its head is inside the commit
+// that run was queued or started at (livework.go has every condition).
+// Owed.CappedAllLive reports that every capped item has it. The commit the
+// stages test is not known: a run queued or started before a commit does not
+// count for it. A checkout whose abcd
 // predates the marker's present shape writes none that counts. A process of
 // this account can write a marker and run under abcd's name, so the proof
 // holds against other accounts and stale state, not against this account's
