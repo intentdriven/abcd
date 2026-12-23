@@ -782,15 +782,11 @@ func shellWord(s string) string {
 }
 
 // describeItem names an owed item in plain words: the reader's reason when it
-// wrote one, which already names the item, else words built from its fields.
+// wrote one, which already names the item, each branch in it as one word
+// (unspaced), else words built from its fields.
 func describeItem(i OwedItem) string {
 	if i.Reason != "" {
-		reason := i.Reason
-		// The reader may have written the item's own branch into it raw.
-		if i.Branch != "" {
-			reason = strings.ReplaceAll(reason, i.Branch, unspaced(i.Branch))
-		}
-		return termsafe.CleanProseLine(reason, 256)
+		return termsafe.CleanProseLine(i.Reason, 256)
 	}
 	pr := ""
 	if i.PR > 0 {

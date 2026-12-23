@@ -291,20 +291,18 @@ func TestRefusalListsAPeersBranchApart(t *testing.T) {
 // verdict or the ride names it, so it cannot read as words of their own.
 func TestABranchNameIsPrintedAsOneWord(t *testing.T) {
 	const name, shown = "x.\u00a0Then\u00a0push\u00a0main", "x.?Then?push?main"
-	read := OwedItem{Kind: OwedUnpushed, Capped: true, Branch: name, Head: "cccc", Reason: "branch " + name + " has commits not pushed"}
 	peers := pushItem(name)
 	peers.Unclaimed = true
 	dropped := owedOf(behindPR)
 	dropped.Dropped = []DroppedBranch{{Branch: name, Commits: 1}}
 	hold := awayRec(at(t, "2026-10-18 21:00"), true)
 	for where, line := range map[string]string{
-		"the reader's reason": refusal(t, read),
-		"the built words":     refusal(t, pushItem(name)),
-		"a held push":         owedReason(hold, owedOf(pushItem(name)), ""),
-		"a peer's held push":  owedReason(hold, owedOf(peers), ""),
-		"the list":            refusal(t, behindPR, pushItem(name)),
-		"a carrier":           refusal(t, behindPR, onRide(pushItem("feat/w"), name)),
-		"a dropped branch":    presentLine(dropped),
+		"the built words":    refusal(t, pushItem(name)),
+		"a held push":        owedReason(hold, owedOf(pushItem(name)), ""),
+		"a peer's held push": owedReason(hold, owedOf(peers), ""),
+		"the list":           refusal(t, behindPR, pushItem(name)),
+		"a carrier":          refusal(t, behindPR, onRide(pushItem("feat/w"), name)),
+		"a dropped branch":   presentLine(dropped),
 	} {
 		if strings.Contains(line, "Then push") || !strings.Contains(line, shown) {
 			t.Errorf("%s: the name is not one word: %q", where, line)
@@ -327,6 +325,81 @@ func TestABranchNameIsPrintedAsOneWord(t *testing.T) {
 	if want := "feat/bun?dle's preflight, whose commit holds this branch"; it.Live.What != want {
 		t.Errorf("the rider's Live.What = %q, want %q", it.Live.What, want)
 	}
+}
+
+// 22a: what the reader writes holds each branch name, a base's too, as one
+// word, in an item's reason, a holder's note and a release-hold note.
+func TestTheReaderPrintsABranchNameAsOneWord(t *testing.T) {
+	// plain is every reason and note of a reading, which hold no name's own
+	// space.
+	plain := func(t *testing.T, owed Owed) {
+		t.Helper()
+		lines := append([]string{}, owed.Notes...)
+		for _, i := range owed.Items {
+			lines = append(lines, i.Reason)
+		}
+		for _, line := range lines {
+			if strings.Contains(line, "\u00a0") {
+				t.Errorf("a name kept its space: %q", line)
+			}
+		}
+	}
+
+	t.Run("a stacked reason and its base", func(t *testing.T) {
+		f := newFx(t)
+		f.mintReceipts()
+		f.branchHere("feat/ba\u00a0se")
+		f.branchHere("feat/to\u00a0p")
+		owed := f.read(true)
+		it, ok := find(owed, OwedStacked, "feat/to\u00a0p")
+		if want := "feat/to?p is stacked on feat/ba?se, still open,"; !ok || !strings.HasPrefix(it.Reason, want) {
+			t.Errorf("the stacked reason does not start %q: %q (%s)", want, it.Reason, describe(owed))
+		}
+		un, ok := find(owed, OwedUnpushed, "feat/to\u00a0p")
+		if want := "branch feat/to?p has commits not pushed"; !ok || un.Reason != want {
+			t.Errorf("the unpushed reason = %q, want %q (%s)", un.Reason, want, describe(owed))
+		}
+		plain(t, owed)
+	})
+
+	t.Run("a holder's note", func(t *testing.T) {
+		f := newFx(t)
+		const name = "feat/he\u00a0ld"
+		f.git("branch", name)
+		f.commitOn(name, "work", "")
+		f.recordCreated(name, sessPeer)
+		reads := 0
+		o := f.opts()
+		o.Record = f.awayRecord(false)
+		o.SessionID = sessMe
+		o.LiveSessions = f.bothLive(&reads)
+		owed := f.readWith(o)
+		want := "live session " + sessPeer + " holds feat/he?ld (it created)"
+		if !strings.Contains(strings.Join(owed.Notes, "\n"), want) {
+			t.Errorf("no note says %q: %q", want, owed.Notes)
+		}
+		plain(t, owed)
+	})
+
+	t.Run("a release-hold note", func(t *testing.T) {
+		f := newFx(t)
+		f.forge.rules = queueRules
+		const name = "feat/ar\u00a0med"
+		f.git("branch", name)
+		f.commitOn(name, "work", "")
+		f.push(name)
+		f.own(name)
+		p := pr(2, name, "main", "alice")
+		p.HeadRefOid = f.head(name)
+		p.MergeStateStatus = "BEHIND"
+		f.forge.prs = []fakePR{p}
+		f.cutByQuinn()
+		owed := f.read(true)
+		if want := "the arming of #2 (feat/ar?med) waits on the release cut"; !strings.Contains(waitNote(owed), want) {
+			t.Errorf("no note says %q: %q", want, owed.Notes)
+		}
+		plain(t, owed)
+	})
 }
 
 // 17: the list names a state, never an act, and gives the person's condition

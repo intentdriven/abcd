@@ -109,7 +109,7 @@ func (r *owedReader) driveScope() {
 		if p, held := r.driveHolds(runDriverRec{session: lane.driver, host: lane.driverHost}); held {
 			delete(r.own, name)
 			delete(r.lanes, name)
-			r.holdDrive(p, fmt.Sprintf("%s (its run's lane)", name))
+			r.holdDrive(p, fmt.Sprintf("%s (its run's lane)", unspaced(name)))
 		}
 	}
 	for _, res := range r.mine {
@@ -204,12 +204,12 @@ func (r *owedReader) sessionScope() {
 		if c, ok := r.holder(claims); ok {
 			delete(r.own, name)
 			delete(r.lanes, name)
-			r.hold(c.session, fmt.Sprintf("%s (%s)", name, c.why))
+			r.hold(c.session, fmt.Sprintf("%s (%s)", unspaced(name), c.why))
 			continue
 		}
 		if r.peersWorktree(name) {
 			delete(r.own, name)
-			r.unclaimed = append(r.unclaimed, name)
+			r.unclaimed = append(r.unclaimed, unspaced(name))
 		}
 	}
 	for _, res := range r.mine {
