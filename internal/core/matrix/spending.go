@@ -519,8 +519,10 @@ func (s *spender) tried(f *runner.Failure) {
 	s.b.mu.Lock()
 	defer s.b.mu.Unlock()
 	s.cut = true
-	// One that ended without saying what it cost is counted at what it held.
-	s.unsaid = s.unsaid || s.atEnd && !s.told
+	// One that ended without saying what it cost is counted at what it held;
+	// one ended while its provider was down, before its model did anything,
+	// cost nothing that went unsaid.
+	s.unsaid = s.unsaid || s.atEnd && !s.told && (!f.ProviderDown() || f.Began())
 }
 
 // settle ends s: what it spent is counted, and written down, and what it held
@@ -544,9 +546,11 @@ func (s *spender) settle(cost *oracle.Cost, ran bool) error {
 		price = *s.price
 	}
 	switch {
-	case !ran && !seen:
-	case s.atEnd && (!seen || s.unsaid):
+	// A try that ended unsaid counts whether or not its model is seen to have
+	// begun.
+	case s.atEnd && (s.unsaid || ran && !seen):
 		spent, s.unsaid = max(spent, s.held), true
+	case !ran && !seen:
 	case !seen:
 		spent, unknown = price, s.price == nil
 	case s.cut:
