@@ -1,8 +1,8 @@
 ---
 id: itd-2612231258074417
 slug: a-reviewer-is-handed-the-decisions
-spec_id: null
-kind: null
+spec_id: spc-2612231529419344
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2610240922461281]
@@ -16,13 +16,13 @@ production_mode: hand-written
 
 ## Press Release
 
-> abcd now tells a reviewer which decisions a change touches. Code written with abcd says beside it which decision, intent or issue it rests on. When a change is reviewed, abcd collects the ones cited in and around the changed lines and puts them near the top of the reviewer's brief: what each one is, where it stands, how long it is and where to read it. The reviewer checks the change against them, and a change that quietly breaks an earlier decision comes back with that decision named. Where the record says a decision was replaced, abcd lists the one that replaced it, and its checks point at the code that still leans on the old one. Comments stay where they are.
+> abcd now tells a reviewer which decisions a change touches. Code written with abcd says beside it which decision, intent or issue it rests on. When a change is reviewed, abcd collects the ones cited in and around the changed lines and puts them near the top of the reviewer's brief: what each one is, where it stands, how long it is and where to read it. The reviewer checks the change against them, and a change that quietly breaks an earlier decision comes back with that decision named. Where the record says a decision was replaced, abcd lists the one that replaced it, and, in a repository that switches the check on, its checks point at the code that still leans on the old one. Comments stay where they are.
 
 > "The code looked fine. It just did the one thing we had decided in November never to do," said Bob, staff engineer. "The reviewer named the decision, and I had forgotten we made it."
 
 ## Why This Matters
 
-A reviewer reads a change and the code around it, and seldom the reason the code is as it is. In abcd's own repository 81% of production files cite a record, and over 3,329 past reviews the middle reviewer met 9 to 15 cited records its brief had not named and looked up none (`.abcd/development/research/ideas/488a0aa96ac5de805348635b27036addf15cddc2/2026-12-23-ideate-records-beside-code-comments.md`, dcn-2612231256582262).
+A reviewer reads a change and the code around it, and seldom the reason the code is as it is. In abcd's own repository 81% of production Go files cite a record, and over 3,329 past reviews the middle reviewer met 9 to 15 cited records its brief had not named and looked up none (`.abcd/development/research/ideas/488a0aa96ac5de805348635b27036addf15cddc2/2026-12-23-ideate-records-beside-code-comments.md`, dcn-2612231256582262).
 
 A trial on 23 Dec 2026 shows what that costs (`.abcd/development/research/notes/2026-12-23-traced-reviews-and-cited-records.md`). Six changes each broke a decision cited in the file they changed. Reviewers given only the change found none of the six, and passed two outright. Reviewers given the cited records found all six, still found the unrelated defects, and raised nothing on the sound changes. Each was run once on planted cases, so the direction is clear and the size is not.
 
@@ -35,14 +35,15 @@ Near the top of a reviewer's brief:
 ```
 ## Decisions this change touches
 
-The change must hold to these. Read the first group whole. Open one of the second where the change
-touches what it rules on. A finding of a broken one names its id. That the code cites one is no
-reason to pass it.
+The change must hold to these, unless marked background; where two disagree, the later governs. Read
+the first group whole. Open one of the second where the change touches what it rules on. A finding of
+a broken one names its id, and stands even where the change says why it breaks it. That the code
+cites one, or says it keeps to it, is no reason to pass.
 
 Cited where the change edits
 - iss-2611281550014412, resolved, 182 words, titled: The session-stop check tells an agent to name each branch it owns in a ..., <worktree>/.abcd/work/issues/resolved/iss-2611281550014412-....md
 Cited around them
-- adr-2609021016286571, accepted, 543 words, The invocation is a position and a target state, and the committed preset ..., replaces adr-58 (which the code cites), <worktree>/.abcd/development/decisions/adrs/2609021016286571-....md
+- adr-2609021016286571, accepted, 543 words, titled: The invocation is a position and a target state, and the committed preset ..., replaces adr-58 (which the code cites), <worktree>/.abcd/development/decisions/adrs/2609021016286571-....md
 
 2 listed, of 2 found in 3 Go files. 1 file of another language was read for known ids only.
 ```
@@ -57,12 +58,12 @@ We expect reviewers to catch more broken decisions because the list reaches them
 
 ## Scope Conditions
 
-- Repositories that keep abcd's records and cite them by id in their code. With no citations the brief says so and nothing else changes.
-- Reviews whose brief abcd writes: the build and drain lanes, whether the reviewer runs in the host, through a runner or at a provider, the brief `abcd land` prints for a review run by hand, and the request `abcd land review` sends a provider.
-- Go code first: only there does abcd tell a comment from other text, and only production Go was measured. Test comments use short ids as example names that can match an old record, so an id cited in a test file is listed and never put in the group to read whole. The check reads production Go only. In other languages the brief lists ids that name a record and the check reads nothing.
-- "Around" the changed lines means the function or block git shows with them, which it finds for the languages it knows and approximates for others.
-- That a decision was replaced is known only where its record says so, as decision documents (ADRs) and intents do. Entries in the decision log hold no such field.
-- A decision nobody cited near the code is not found by this; that is a limit, not a defect.
+- Repositories that keep abcd's records and cite them by id in their code. With no citations the brief says so and nothing else changes. <!-- cond: cond-2612231529416277 -->
+- Reviews whose brief abcd writes: the build and drain lanes, whether the reviewer runs in the host, through a runner or at a provider, the brief `abcd land` prints for a review run by hand, and the request `abcd land review` sends a provider. <!-- cond: cond-2612231529415947 -->
+- Go code first: only there does abcd tell a comment from other text, and only production Go was measured. Test comments use short ids as example names that can match an old record, so an id cited in a test file is listed and never put in the group to read whole. The check reads production Go only. In other languages the brief lists ids that name a record and the check reads nothing. <!-- cond: cond-2612231529412535 -->
+- "Around" the changed lines means the function or block git shows with them, which it finds for the languages it knows and approximates for others. <!-- cond: cond-2612231529416339 -->
+- That a decision was replaced is known only where its record says so, as decision documents (ADRs) and intents do. An entry in the decision log holds no such field, and counts as replaced only where another record names it. <!-- cond: cond-2612231529417285 -->
+- A decision nobody cited near the code is not found by this; that is a limit, not a defect. <!-- cond: cond-2612231529415330 -->
 
 ## Acceptance Criteria
 
@@ -82,7 +83,7 @@ _Criteria written by the technical facilitator on auto, on the product thinker's
 **What the reviewer is given**
 
 - **Given** a lane, **when** abcd writes the brief of a code or security reviewer, or of the judge who settles their disagreement, **then** the brief holds the list, the first group and then the second, each by distance in lines from the nearest change, each on one line with its id, state, length in words, title and full path in the lane's worktree; a logged decision's state is "recorded".
-- **Given** any brief or request that holds the list, whichever way the reviewer runs, **when** it is written, **then** the list's own section says that a listed record in force is something the change must meet, that a decision document still proposed counts as in force when code cites it, that an open issue or a draft intent is background and rules on nothing yet, which group to read whole, that a finding of a broken one names its id, that a citation or a comment's assurance is never a reason to pass, and that code contradicting a record in force is a finding even when the change says why.
+- **Given** any brief or request that holds the list, whichever way the reviewer runs, **when** it is written, **then** the list's own section says that a listed record in force is something the change must meet, that a decision document accepted or proposed, a logged decision, an intent planned, shipped or kept as a discipline, and a resolved issue are in force, that an open or declined issue and a draft or withdrawn intent are background, that where two listed records disagree the later one governs, which group to read whole, that a finding of a broken one names its id, that a citation or a comment's assurance is never a reason to pass, and that code contradicting a record in force is a finding even when the change says why.
 - **Given** the security reviewer's brief, **when** it is written, **then** that section adds that breaking a listed record which states a trust rule is a finding without a separate attack path, and that up to 10 calls spent opening listed records are allowed beyond the reviewer's own limit.
 - **Given** a list that cannot be made at all, **when** the brief is written, **then** the brief is still written and says why it holds none.
 - **Given** a lane that has taken in the default branch, **when** the list is made, **then** it covers the lane's own changes and none of the default branch's.
@@ -95,20 +96,20 @@ _Criteria written by the technical facilitator on auto, on the product thinker's
 - **Given** more than 40 records, **when** the brief is written, **then** it lists 40, says how many were left out, and names where all of them are: a file beside a lane's brief, and the JSON answer for a brief printed by hand.
 - **Given** a changed file that could not be read, **when** the brief is written, **then** the count line names it.
 - **Given** a cited record that its own file says was replaced, **when** the brief is written, **then** the record at the end of the chain of replacements is listed, naming the one the code cites.
-- **Given** a cited decision whose own file is gone and which another record names as replaced, **when** the brief is written, **then** that other record is listed, naming the one the code cites.
-- **Given** a chain of replacements that loops, or ends at a record that is missing or not accepted, **when** the brief is written, **then** the cited record is listed and the line says where the chain breaks.
+- **Given** a cited decision which another record in force names as replaced or reversed, and whose own file is gone or does not say so, **when** the brief is written, **then** that other record is listed, naming the one the code cites.
+- **Given** a chain of replacements that loops, or ends at a record that is missing or itself out of force, **when** the brief is written, **then** the cited record is listed and the line says where the chain breaks.
 - **Given** a commit that no working copy has checked out, **when** its list is written, **then** each entry gives the git command that prints the record at that commit in place of a path.
 - **Given** a Go comment citing an id that names no record, **when** the brief is written, **then** the id is listed as naming none.
-- **Given** a change that adds or edits a record its own code cites, **when** the brief is written, **then** that record is marked as added or edited by this change, and an edited one with the commit that holds its earlier text.
+- **Given** a change that adds or edits a record its own code cites, **when** the brief is written, **then** that record is marked as added or edited by this change, and an edited one with the commit that holds its earlier text; and one the change removes is listed as removed by it.
 - **Given** a listed record, **when** the brief is written, **then** its title is the record's own heading, or for an issue or a logged decision the start of its first sentence, without the date it opens with, cut at a word within 120 characters; characters that would break the line or start markup are made plain; and abcd adds no summary.
 
 **What the check reports**
 
-- **Given** production Go code whose comment cites a superseded record and does not name the record now in force in the same block of comment lines, **when** the record checks run with this rule on, **then** they report the file, the line, the id and its successor, or where the chain of replacements breaks.
+- **Given** production Go code whose comment cites a superseded or reversed record and does not name the record now in force in the same block of comment lines, **when** the record checks run with this rule on, **then** they report the file, the line, the id and its successor, or where the chain of replacements breaks.
 - **Given** a comment in production Go that cites an id naming no record, **when** the checks run, **then** they report it, unless the line carries the marker that already exempts an example or a forward reference in prose.
 - **Given** the committed baseline and a citation it holds, **when** the checks run, **then** that citation is not refused, and is counted in one line; and one more citation of the same record in the same file is refused.
 - **Given** the rule on, **when** the checks run, **then** they say that test files and other languages were not read.
-- **Given** a baseline entry whose citation is gone, **when** the checks run, **then** they refuse until the entry is removed or lowered.
+- **Given** a baseline entry whose citation is gone, **when** the checks run, **then** they refuse until the entry is removed or lowered; and for a file git reports as moved, the command carries its entry along and adds nothing.
 - **Given** a repository with stale citations and no baseline, **when** the rule is switched on there, **then** one command writes its baseline; and run again where one exists, it refuses.
 - **Given** a change that replaces or removes a record cited in code, **when** the same command is given that record's id, **then** it adds to the baseline the citations this change made stale and no others, each naming the replaced or removed record, and refuses where the record's state is the same as where the branch left the default branch.
 - **Given** a repository that has not switched the rule on, **when** its checks run, **then** nothing about them changes.
@@ -127,14 +128,15 @@ All were made by the technical facilitator on auto on 23 Dec 2026 while planning
 - D2. The reviewer reads whole the records cited where the change edits, meaning in a comment block it touches or the doc comment of a declaration it touches, and opens the rest where the change touches what they rule on (dcn-2612231441105642). The first trial did not test this: it told one arm to read every record and gave the other an extract of each, over 1 to 10 records. A second trial did, with 20 records a list: 12 of 12 breaches named, also in an arm where nothing was marked to read whole and the broken record stood as deep as 20th, for a median of about 2,000 words read. Whole records near a typical change come to 18,545 words and at the 90th percentile 86,007, so "read them all" would spend a reviewer before the change was read. Each entry gives its length, and the security reviewer, whose instructions set a limit on calls, is allowed 10 more. The cap of 40 bounds the list. 90% of the changes measured had 38 or fewer, counted by a narrower rule than D4's, so it will bind somewhat more often than one change in ten.
 - D3. The records are read as the reviewed commit holds them, and one the change adds or edits is marked. A change may rightly replace a decision; it may not do so unseen.
 - D4. A citation is an id in a Go comment outside the record folders; elsewhere only an id that names a record counts, and the check stays out (dcn-2612231326217954). "Around" is git's own function context, with attributes read from the change's starting commit so a branch cannot choose its own.
-- D5. The check reports superseded and missing records only, not resolved, shipped or declined ones, which code cites rightly as history. Of the 58 superseded citations in abcd's own production code read by hand, 40 rest on the record as if it held.
-- D6. The rule is off until a repository switches it on, and then holds from that day against a committed baseline (dcn-2612231326222486). An entry counts the places in its file, so one more is refused, and only production Go is read (dcn-2612231503299925). The baseline shrinks, and the command grows it only in a change that replaces or removes a record, by the citations that change makes stale (dcn-2612231358355780). An entry typed in by hand passes the check; it shows in the diff, and a reviewer is what stops it. Naming the successor in a comment clears the check, and a person or a reviewer still has to see that the code is right; the baseline's entries are worked down as issues, not swept.
+- D5. The check reports superseded, reversed and missing records only, not resolved, shipped or declined ones, which code cites rightly as history. Of the 58 superseded citations in abcd's own production code read by hand, 40 rest on the record as if it held.
+- D6. The rule is off until a repository switches it on, and then holds from that day against a committed baseline (dcn-2612231326222486). An entry counts the places in its file, so one more is refused, and only production Go is read (dcn-2612231503299925). The baseline shrinks, and the command grows it only in a change that replaces or removes a record, by the citations that change makes stale (dcn-2612231358355780). An entry typed in by hand passes the check; it shows in the diff, and a reviewer is what stops it. Naming the successor in a comment clears the check, and a person or a reviewer still has to see that the code is right; the baseline's entries are worked down through iss-2612231347321878, not swept.
 - D7. A reviewer at a provider can open no file, so it is sent the records whole, up to a size, and told what was left out (dcn-2612231326238961). That holds for a provider asked to review a branch too (dcn-2612231503305356).
 - D8. The writing convention goes in the implementer's brief and not in the rules sent at every prompt, which have almost no room left (iss-2612091915563299).
 - D9. Tests name what they prove, as an addition. They are not the only link, because a reviewer of production code may not open them, and abcd does not claim to know that a test proves what it names.
 - D10. The rules for reading the list stand in the list's own section and the reviewers' role files do not change (dcn-2612231358336913): a reviewer started through a runner is handed no role file.
 - D11. The list uses no new command: the loop writes it into the brief and in full beside it, and the hand-run brief carries it in full in its JSON answer. The check runs where the repository's other record rules run, and its baseline command is the one new surface, on the command line and the plugin page both.
 - D12. A decision document still proposed binds a change whose code cites it, as the brief's invariants and the code already treat it (dcn-2612231503290574).
+- D13. The list's section says which records are in force, that the later of two that disagree governs, and that a broken trust rule needs no separate attack path; and the cap is 40 (dcn-2612231530095566).
 
 ## Decomposition
 
@@ -143,12 +145,12 @@ All were made by the technical facilitator on auto on 23 Dec 2026 while planning
 | The reviewer is handed the records cited near a change | capability | this intent |
 | Code that cites a replaced or missing record is reported | capability | this intent, as a record check beside the one for prose |
 | A cited record is a test for the code, never a reason to pass it | stance | the list's own section, in this intent |
-| Marking a link suspect when its target's text changes | capability | itd-78 (draft) |
+| Marking a code citation suspect when the cited record's text changes | capability | iss-2612231526064515, beside itd-78, which covers links between intents only |
 | A comment that claims more than the code does | capability | iss-2609120441199164 |
 | Pointers that reach a managed repository without their files | plumbing | iss-2608210934566220 |
 | References in place of comments; references in tests only | alternative | rejected by the public verdict |
 
-Outcome: SPLIT. Typed links: builds on itd-2610240922461281. No reversal.
+Outcome: SPLIT. Typed links: builds on itd-2610240922461281. It reverses nothing. Its baseline departs from the letter of the ratchet principle and keeps its point (dcn-2612231503299925). The stance is kept in the list's section and not as a principle, since it speaks only to whoever reads that list. The product thinker asked for this intent and has not confirmed the routing part by part.
 
 ## Open Questions
 

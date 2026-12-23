@@ -36,7 +36,8 @@ comment in the changed file cites, two are sound, and three of the six also carr
 an unrelated defect. Each went to a fresh reviewer three ways, 24 reviews in all,
 with one model. The six breaching changes are kept in
 `2026-12-23-cited-records-cases/`. The answers were scored against a key written first, before the
-scorer read which arm was which.
+scorer read which arm was which. The second arm was told to read every record,
+1 to 10 of them; the third to open a whole one where the change touched it.
 
 | What the reviewer had | Breaches found | Unrelated defects found | Findings on sound changes |
 |---|---|---|---|
@@ -72,7 +73,7 @@ fail: nothing marked, no order, and the broken record 3rd to 20th.
 
 How much there is to hand over, over the last 60 merged changes to production Go:
 a median of 2 records cited in the changed lines and 12.5 in or on the
-declarations a change touches, 18,545 words whole (86,007 at the 90th
+declarations a change touches (38 at the 90th percentile, 111 at most), 18,545 words whole (86,007 at the 90th
 percentile). In 51 of the 60, one was cited nearby that no commit of the change
 named.
 
