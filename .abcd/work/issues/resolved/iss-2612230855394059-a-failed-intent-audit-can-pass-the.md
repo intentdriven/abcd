@@ -13,7 +13,7 @@ remedy: "On a failed audit, link only to an open issue that is already major or 
 resolution: "A failed audit now leaves the owed check on an open issue that holds the next release: it links one only where the findings gate would stop for it, and files a major or a critical otherwise. Decision dcn-2612230906009283 amends dcn-2609300000000027."
 impact: fix
 resolved_by:
-  commit: "dd2db59ffe"
+  commit: "a028ef0c76"
 ---
 
 A failed intent audit can pass the release gate. When an audit is first undecided, abcd files a minor issue for it. When the re-run of that audit then fails, abcd links the failure to the same minor and files no major. The release gate stops only for major and critical issues, so the cut goes through although an acceptance criterion was found not met. carriesOwedAudit in internal/core/capture/auditowed.go accepts any open issue that names the intent and the receipt, whatever its severity, and fileAuditOwed returns it before the new verdict's severity is used. Nothing else at the cut reads the audit. A re-run is the remedy abcd itself gives for an undecided audit, so ordinary use is enough. Two such minors are open, iss-2610241426406882 and iss-2610241604049754. Neither audit has been run again, so no failed audit has been hidden so far. Found by reading the code; auditowed_test.go requires the link to the same issue and does not look at its severity. The published advisory GHSA-35x3-5r24-jjmw describes the same matcher met by a planted issue, and no release holds a fix.
