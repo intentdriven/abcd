@@ -720,7 +720,7 @@ its commit range, and a provider call has no tools, so a model there cannot judg
 the delivery, while the ingest checks the answer's form alone. When the person's
 `oracle.roles.intent-auditor` points at a provider, keyed or not, the audit's
 emit and the owed drain exit 2 before anything is written or sent, naming the
-reason and `--route intent-auditor=host-decides`; a verdict ingest is refused on
+reason and the route override for the host; a verdict ingest is refused on
 that route too; and the close that ships an intent sends nothing, warns with the
 same command, and stands with the audit owed. That override keeps the request and
 the ingest on the harness.
