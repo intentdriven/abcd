@@ -174,11 +174,11 @@ func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) 
 // releases; which branch is checked out is not judged. A shallow checkout does
 // not hold the history that answers, and says so.
 func releaseCommit(repoRoot, tag string) (string, error) {
-	// A lookup by name is not the tag: git looks a missing refs/tags/<tag> up
-	// again below refs/tags, and where the file system ignores case it opens
-	// another tag's loose file. So the ref is read once, by a listing, which
-	// gives the name git stores and the object under it, and the commit is that
-	// object's.
+	// git looks a missing refs/tags/<tag> up again below refs/tags, so the tag
+	// has to be listed under this exact name. Where the file system ignores
+	// case, a lookup by name can open another tag's loose file although this
+	// tag is packed, so the commit is taken from the object the listing gives
+	// under that name.
 	ref := "refs/tags/" + tag
 	row, err := gitutil.RunCappedAsStored(repoRoot, 64<<10, "for-each-ref", "--count=1", "--format=%(refname) %(objectname)", ref)
 	name, object, _ := strings.Cut(row, " ")
