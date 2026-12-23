@@ -154,7 +154,7 @@ func TestASplitBranchCheckedOutNowhereRefusesNoMove(t *testing.T) {
 	splitRecord(t, repo.Root(), eligibleIssue)
 	repo.Commit("split the record")
 	repo.Git("checkout", "-q", "main")
-	if err := unreadablePeers(repo.Root()); err != nil {
+	if _, err := unreadablePeers(repo.Root()); err != nil {
 		t.Fatalf("a split branch checked out nowhere refuses the move: %v", err)
 	}
 }

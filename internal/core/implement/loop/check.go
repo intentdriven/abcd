@@ -11,10 +11,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/drainrule"
@@ -592,7 +594,7 @@ type peerSnapshot struct {
 // checkout has a root commit, and the reservations as last fetched, judged at
 // now, when it has a remote named origin.
 func readPeers(repoRoot string, now time.Time) (*peerSnapshot, error) {
-	rep, err := peers.Scan(repoRoot)
+	rep, _, err := scanPeers(repoRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -616,6 +618,72 @@ func readPeers(repoRoot string, now time.Time) (*peerSnapshot, error) {
 		}
 	}
 	return snap, nil
+}
+
+// scanPeers is peers.Scan without the worktrees of this checkout's own ended
+// lanes: nobody works in the worktree of a lane that is done, handed back or
+// discarded, so what its branch moved holds nothing. passed are those left out
+// that could not be read.
+func scanPeers(repoRoot string) (rep peers.Report, passed []peers.Peer, err error) {
+	if rep, err = peers.Scan(repoRoot); err != nil {
+		return rep, nil, err
+	}
+	ended, out, seen := endedLanes(repoRoot), map[string]bool{}, map[string]bool{}
+	mark := func(src peers.Source, path, branch string) {
+		if src == peers.SourceWorktree && branch != "" && ended[lanePath(path)] == branch {
+			out[branch] = true
+		}
+	}
+	// A worktree git will not answer for, or one that is gone, has its branch
+	// read as a peer of its own, so the branch goes with its worktree.
+	for _, p := range rep.Peers {
+		mark(p.Source, p.Path, p.Branch)
+	}
+	for _, s := range rep.Skipped {
+		mark(s.Source, s.Path, s.Branch)
+	}
+	for _, p := range rep.Unjudged() {
+		if out[p.Branch] && !seen[p.Branch] {
+			passed, seen[p.Branch] = append(passed, p), true
+		}
+	}
+	rep.Peers = slices.DeleteFunc(rep.Peers, func(p peers.Peer) bool { return out[p.Branch] })
+	return rep, passed, nil
+}
+
+// endedLanes maps the worktree path of every ended lane of this checkout's runs
+// to its branch, both derived from the run and lane ids. A run whose state
+// cannot be read adds none, so its lanes stay peers.
+func endedLanes(repoRoot string) map[string]string {
+	store, err := worktree.LaneFor(repoRoot)
+	if err != nil {
+		return nil
+	}
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	ids, err := runIDs(root)
+	if err != nil {
+		return nil
+	}
+	ended := map[string]string{}
+	for _, id := range ids {
+		st, err := readListedState(root, id)
+		if err != nil {
+			continue
+		}
+		for _, l := range st.Lanes {
+			if l.Stage != StageDone && l.Stage != StageHandedBack && l.Stage != StageDiscarded {
+				continue
+			}
+			if name, err := laneName(id, l.ID); err == nil {
+				ended[lanePath(store.Path(name))] = BranchPrefix + name
+			}
+		}
+	}
+	return ended
 }
 
 // readReservations reads the reservations as last fetched into snap, from
