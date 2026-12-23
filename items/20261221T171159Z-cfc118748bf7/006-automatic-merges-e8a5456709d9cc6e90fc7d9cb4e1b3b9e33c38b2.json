@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "cycle": "20261221T171159Z-cfc118748bf7",
+  "number": 6,
+  "group": "automatic-merges",
+  "key": "e8a5456709d9cc6e90fc7d9cb4e1b3b9e33c38b2",
+  "roles": [
+    "facilitator"
+  ],
+  "landing": {
+    "commit": "e8a5456709d9cc6e90fc7d9cb4e1b3b9e33c38b2",
+    "when": "2026-12-20T05:35:44Z",
+    "pr": 2193,
+    "merged_head": "75652432fbc3d9885e5b611fe2a09830165c0509",
+    "class": "automatic",
+    "rule_kind": "facilitator.mode",
+    "rule_id": "auto",
+    "rule_path": ".abcd/config.json",
+    "lane": "unknown",
+    "mode": "auto",
+    "resolves": [
+      "iss-2612181328336209"
+    ],
+    "unattended": true
+  }
+}
