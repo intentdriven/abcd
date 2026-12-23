@@ -1843,12 +1843,16 @@ issue back alone in `handbacks`, and the loop ends it so only when every issue
 it still holds is handed back. Either way of ending a lane first saves its
 commits that the default branch does not hold to a bundle in the run's
 directory, which the result names under `bundle` and the run's record names
-too; a bundle that cannot be written refuses the receipt with nothing removed,
-and the bundle is kept as long as the run's directory. Once the landing's
+too, and the bundle is kept as long as the run's directory. What is uncommitted
+in the lane's worktree does not refuse the hand-back: it is saved aside under
+the lane's directory of the run, as a take-over saves it, and the result names
+it under `aside`, the run's record with how many files it holds; files git
+ignores go with the worktree. A bundle or an aside that cannot be written
+refuses the receipt with the worktree and branch kept. Once the landing's
 records commit is made, an issue whose fix an earlier receipt named is not
-handed back alone while that fix is on the branch: the receipt is refused, and
-passes with the issue fixed on top and named in `resolves`, or with every issue
-the run still holds in `handbacks`. The drain routes each hand-back, and no route
+handed back alone: the receipt is refused, and passes with the issue fixed on
+top of the branch and named in `resolves`, or with every issue the run still
+holds in `handbacks`. The drain routes each hand-back, and no route
 mints an intent or an issue: a hand-back returns the issue to the product
 thinker or the technical facilitator, who decides what becomes of it, the
 facilitator while `facilitator.mode` is auto, never the drain
