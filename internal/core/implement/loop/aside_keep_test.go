@@ -1515,11 +1515,11 @@ func clearedFor(t *testing.T, l Lane, rel string) {
 	}
 }
 
-// folderRefused restarts a lane in which a folder at rel holds what no patch
-// does, and fails the test unless the restart is refused, naming each of
+// folderRefused restarts a lane in which what stands at rel, in the reset's
+// way, holds what no patch does, and fails the test unless the restart is refused, naming each of
 // named, with nothing saved or moved. It then follows the remedy: with the
-// folder moved out of the worktree the restart passes, what stood at rel in
-// the last commit is back, and the folder is where it was moved to.
+// thing at rel moved out of the worktree the restart passes, what the last
+// commit has there is back, and the thing is where it was moved to.
 func folderRefused(t *testing.T, repo *gittest.Repo, runID string, l Lane, dir, rel string, named ...string) {
 	t.Helper()
 	head := headOf(repo, l)
@@ -1533,7 +1533,7 @@ func folderRefused(t *testing.T, repo *gittest.Repo, runID string, l Lane, dir, 
 			t.Fatalf("the refusal names %s: %v", name, err)
 		}
 	}
-	if r.Stage != stageRestart || !strings.HasPrefix(r.Remedy, "move that folder out of the lane's worktree ") ||
+	if r.Stage != stageRestart || !strings.HasPrefix(r.Remedy, "move it out of the lane's worktree ") ||
 		!strings.Contains(r.Remedy, ", then run `abcd implement step --restart lane-1` again") {
 		t.Fatalf("the refusal and its remedy: %v", err)
 	}
@@ -1543,16 +1543,16 @@ func folderRefused(t *testing.T, repo *gittest.Repo, runID string, l Lane, dir, 
 	}
 	moved := filepath.Join(t.TempDir(), "moved")
 	if err := os.Rename(filepath.Join(l.Worktree, rel), moved); err != nil {
-		t.Fatalf("the folder is where it was: %v", err)
+		t.Fatalf("what stood in the way is where it was: %v", err)
 	}
 	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
-		t.Fatalf("with the folder moved out: %v", err)
+		t.Fatalf("with it moved out: %v", err)
 	}
 	if changed := repo.Git("-C", l.Worktree, "diff", "--name-only", "HEAD"); changed != "" {
 		t.Fatalf("what the last commit has at %s is back: %q", rel, changed)
 	}
-	if info, err := os.Lstat(moved); err != nil || !info.IsDir() {
-		t.Fatalf("the folder is where it was moved to: %v", err)
+	if _, err := os.Lstat(moved); err != nil {
+		t.Fatalf("it is where it was moved to: %v", err)
 	}
 }
 
@@ -1605,7 +1605,7 @@ func TestIgnoredFilesInAFolderWhereAFileWasAreNotDropped(t *testing.T) {
 		writeIn(t, l.Worktree, "tool/new.txt", "new\n")
 		writeIn(t, l.Worktree, "tool/sub/run.log", "log\n")
 		writeIn(t, l.Worktree, "tool/run.log", "log\n")
-		folderRefused(t, repo, runID, l, dir, "tool", "tool/run.log", "tool/sub/")
+		folderRefused(t, repo, runID, l, dir, "tool", "tool/run.log", "tool/sub/run.log")
 	})
 	t.Run("alone, under the person's ignore file", func(t *testing.T) {
 		repo, runID, l, dir := awaitingLane(t)
@@ -1613,7 +1613,7 @@ func TestIgnoredFilesInAFolderWhereAFileWasAreNotDropped(t *testing.T) {
 		laneCommitAt(t, repo, l, "tool", "tool\n")
 		clearedFor(t, l, "tool")
 		writeIn(t, l.Worktree, "tool/run.scratch", "scratch\n")
-		folderRefused(t, repo, runID, l, dir, "tool", "tool/")
+		folderRefused(t, repo, runID, l, dir, "tool", "tool/run.scratch")
 	})
 	t.Run("in another case", func(t *testing.T) {
 		repo, runID, l, dir := awaitingLane(t)
@@ -1628,6 +1628,98 @@ func TestIgnoredFilesInAFolderWhereAFileWasAreNotDropped(t *testing.T) {
 		repoAt(t, repo, filepath.Join(l.Worktree, "tool", "inner"))
 		folderRefused(t, repo, runID, l, dir, "tool", "tool/inner", "tool/run.log")
 	})
+}
+
+// submoduleAt commits, on the lane's branch, a submodule at rel.
+func submoduleAt(t *testing.T, repo *gittest.Repo, l Lane, rel string) {
+	t.Helper()
+	repoAt(t, repo, filepath.Join(l.Worktree, filepath.FromSlash(rel)))
+	repo.Git("-C", l.Worktree, "-c", "advice.addEmbeddedRepo=false", "add", "--", rel)
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "lane: submodule "+rel)
+}
+
+// TestAnIgnoredFileWhereAFolderWasIsNotDropped: no patch holds a file or link
+// git ignores, and the reset writes a folder of the last commit over one, so a
+// restart over it is refused, where the folder held files or a submodule, and
+// where the disk takes the file for the folder's name in another case.
+func TestAnIgnoredFileWhereAFolderWasIsNotDropped(t *testing.T) {
+	for name, c := range map[string]struct {
+		tracked   string
+		submodule bool
+		link      bool
+	}{
+		"a file":            {tracked: "dir/a.txt"},
+		"a link":            {tracked: "dir/a.txt", link: true},
+		"above a submodule": {tracked: "dir/sm", submodule: true},
+		"in another case":   {tracked: "Dir/sub/a.txt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, dir := awaitingLane(t)
+			top, _, _ := strings.Cut(c.tracked, "/")
+			if top != "dir" && !foldsCase(t, l.Worktree) {
+				t.Skip("the disk keeps names of different case apart")
+			}
+			if c.submodule {
+				submoduleAt(t, repo, l, c.tracked)
+			} else {
+				laneCommitAt(t, repo, l, c.tracked, "a\n")
+			}
+			laneCommitAt(t, repo, l, ".gitignore", "/dir\n")
+			clearedFor(t, l, top)
+			if c.link {
+				if err := os.Symlink("elsewhere", filepath.Join(l.Worktree, "dir")); err != nil {
+					t.Skipf("no symbolic links: %v", err)
+				}
+			} else {
+				writeIn(t, l.Worktree, "dir", "only here\n")
+			}
+			folderRefused(t, repo, runID, l, dir, "dir", "dir")
+		})
+	}
+}
+
+// TestAnIgnoredOuterFolderDoesNotHideWhatIsInTheWay: a file tracked in a folder
+// that .gitignore names, with nothing else tracked there, turned into a folder
+// with work in it, and a folder there turned into a file, are each refused by
+// the name of what no patch holds.
+func TestAnIgnoredOuterFolderDoesNotHideWhatIsInTheWay(t *testing.T) {
+	for name, c := range map[string]struct{ tracked, rel, written string }{
+		"a folder where a file was": {"x/tool", "x/tool", "x/tool/work.txt"},
+		"a file where a folder was": {"x/dir/a.txt", "x/dir", "x/dir"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, dir := awaitingLane(t)
+			laneCommitAt(t, repo, l, c.tracked, "one\n")
+			laneCommitAt(t, repo, l, ".gitignore", "x/\n")
+			clearedFor(t, l, c.rel)
+			writeIn(t, l.Worktree, c.written, "work\n")
+			folderRefused(t, repo, runID, l, dir, c.rel, c.written)
+		})
+	}
+}
+
+// TestAnIgnoredListTooLongToReadStillNamesWhereToLook: where git ignores more
+// names in the way than the listing reads, the restart is refused naming what
+// was asked about.
+func TestAnIgnoredListTooLongToReadStillNamesWhereToLook(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	laneCommitAt(t, repo, l, ".gitignore", "*.log\n")
+	laneCommitAt(t, repo, l, "tool", "tool\n")
+	clearedFor(t, l, "tool")
+	// 4500 names of 240 characters, over 1 MiB.
+	for i := range 4500 {
+		writeIn(t, l.Worktree, fmt.Sprintf("tool/%04d%s.log", i, strings.Repeat("n", 232)), "")
+	}
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, removing what only the folder held")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `listing what git ignores at "tool"`) || !strings.Contains(r.Reason, "more than") {
+		t.Fatalf("the refusal names where to look: %v", err)
+	}
+	noAside(t, dir)
 }
 
 // TestAnIgnoredFileWrittenBeforeTheResetIsNotDropped: the second look refuses
@@ -1653,9 +1745,11 @@ func TestAnIgnoredFileWrittenBeforeTheResetIsNotDropped(t *testing.T) {
 }
 
 // TestAReplacementTheAsideHoldsStillRestarts is a guard: a new repository where
-// nothing was tracked, which stays on the disk, a tracked folder turned into a
-// repository and a tracked file turned into a folder of new files, both held in
-// the patch, restart, with an ignored file outside those folders.
+// nothing was tracked, which stays on the disk, and, all held in the patch, a
+// tracked folder turned into a repository, into a new file and into a link, a
+// tracked file turned into a folder of new files, with an ignored file outside
+// it, a submodule turned into an ignored file, and a tracked file turned into
+// an empty folder git ignores, restart.
 func TestAReplacementTheAsideHoldsStillRestarts(t *testing.T) {
 	restarted := func(t *testing.T, repo *gittest.Repo, runID string) RestartAside {
 		t.Helper()
@@ -1694,6 +1788,48 @@ func TestAReplacementTheAsideHoldsStillRestarts(t *testing.T) {
 		}
 		holds(t, l.Worktree, "tool", "tool\n")
 		holds(t, l.Worktree, "other.log", "log\n")
+	})
+	for name, c := range map[string]struct {
+		link bool
+		want string
+	}{"a folder turned into a file": {want: "+new"}, "a folder turned into a link": {link: true, want: "+elsewhere"}} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, _ := awaitingLane(t)
+			laneCommitAt(t, repo, l, "dir/a.txt", "a\n")
+			clearedFor(t, l, "dir")
+			if c.link {
+				if err := os.Symlink("elsewhere", filepath.Join(l.Worktree, "dir")); err != nil {
+					t.Skipf("no symbolic links: %v", err)
+				}
+			} else {
+				writeIn(t, l.Worktree, "dir", "new\n")
+			}
+			if patch := patchOf(t, repo, restarted(t, repo, runID)); !strings.Contains(patch, c.want) {
+				t.Fatalf("what stands in the folder's place is in the patch:\n%s", patch)
+			}
+			holds(t, l.Worktree, "dir/a.txt", "a\n")
+		})
+	}
+	t.Run("a submodule turned into an ignored file", func(t *testing.T) {
+		repo, runID, l, _ := awaitingLane(t)
+		submoduleAt(t, repo, l, "dir/sm")
+		laneCommitAt(t, repo, l, ".gitignore", "/dir/sm\n")
+		clearedFor(t, l, "dir/sm")
+		writeIn(t, l.Worktree, "dir/sm", "only here\n")
+		if patch := patchOf(t, repo, restarted(t, repo, runID)); !strings.Contains(patch, "+only here") {
+			t.Fatalf("the file at the submodule's path is in the patch:\n%s", patch)
+		}
+	})
+	t.Run("a file turned into an ignored, empty folder", func(t *testing.T) {
+		repo, runID, l, _ := awaitingLane(t)
+		laneCommitAt(t, repo, l, "tool", "tool\n")
+		laneCommitAt(t, repo, l, ".gitignore", "tool/\n")
+		clearedFor(t, l, "tool")
+		if err := os.MkdirAll(filepath.Join(l.Worktree, "tool", "deeper"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		restarted(t, repo, runID)
+		holds(t, l.Worktree, "tool", "tool\n")
 	})
 }
 

@@ -251,9 +251,9 @@ var errResetStalled = errors.New("the reset (its content filters, such as a Git 
 // as the person's own `git reset --hard` does (commitGit's command): the
 // repository's reference-transaction and post-index-change hooks run, and the
 // files its filters smudge are written through them. It goes into no
-// submodule, whatever submodule.recurse says (noSubmoduleRecursion): a restart
-// saves none of a submodule's own files, and the merge a sync undoes changes
-// none. It is the one reset --hard the loop makes: a restart's, once the
+// submodule the last commit already has, whatever submodule.recurse says
+// (noSubmoduleRecursion): a restart saves none of a submodule's own files, and
+// the merge a sync undoes changes none. It is the one reset --hard the loop makes: a restart's, once the
 // uncommitted work is saved aside, and the undo of a sync's merge stopped at
 // its deadline. It is bounded by resetTimeout rather than commitTimeout, and a
 // stop there is refused as a reset that did not finish (errResetStalled), never

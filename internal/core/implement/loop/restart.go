@@ -200,11 +200,10 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // uncommitted work, and a file their global ignore names is neither saved aside
 // nor, by the clean that follows, deleted (iss-2610111729375108).
 // A change to a tracked file that the staging left out
-// is in no patch, so it refuses the snapshot (*unheldChanges); so do a git
-// repository or an ignored file in a folder that stands where head has a file
-// or link (*folderOnlyContent), and, in a sparse checkout, a change that only
-// the worktree's own index holds (*indexOnlyChanges), which is read and never
-// written. head's tree is read as it is stored, with no replace ref standing
+// is in no patch, so it refuses the snapshot (*unheldChanges); so do what no
+// patch holds where the reset changes a path's kind (*inTheWayUnheld), and, in
+// a sparse checkout, a change that only the worktree's own index holds
+// (*indexOnlyChanges), which is read and never written. head's tree is read as it is stored, with no replace ref standing
 // in.
 func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged string, err error) {
 	index := filepath.Join(tmp, "index")
@@ -232,18 +231,18 @@ func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged 
 	}
 	// The raw entries are read from the index and head alone, no file. An
 	// ignore setting would leave a new repository's entry out of them, one
-	// folderOnly has to see.
+	// inTheWay has to see.
 	raw, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"--no-replace-objects", "diff-index", "--cached", "--raw", "-z", "--no-renames", "--no-abbrev", "--ignore-submodules=none", head, "--")
 	if err != nil {
 		return nil, nil, "", err
 	}
-	held, err := folderOnly(worktree, index, string(raw))
+	unpatched, err := inTheWay(worktree, index, string(raw))
 	if err != nil {
 		return nil, nil, "", err
 	}
-	if len(held) > 0 {
-		return nil, nil, "", &folderOnlyContent{paths: held}
+	if len(unpatched) > 0 {
+		return nil, nil, "", &inTheWayUnheld{paths: unpatched}
 	}
 	names, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"--no-replace-objects", "diff", "--cached", "--name-only", "-z", "--no-renames", head, "--")
@@ -332,55 +331,60 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 	return only, nil
 }
 
-// folderOnly is what only a folder holds, where that folder stands at a path
-// the last commit has as a file or link: each git repository at or below it,
-// which the staging records by its commit alone, and each file or folder git
-// ignores there, listed against the scratch index at index under the person's
-// ignore settings, as the staging read them. The reset removes such a folder
-// whole. raw is the staged entries against the last commit, as `diff-index
-// --raw -z` writes them. A name is matched in another case only where both
-// names are one folder on the disk. git is asked only when such a folder
-// stands.
-func folderOnly(worktree, index, raw string) ([]string, error) {
+// inTheWay is what no patch holds of what stands in the reset's way: a folder
+// at a path the last commit has as a file or link, which the reset removes
+// whole, and a file or link standing where that commit has a folder, a
+// submodule's included, which the reset overwrites. In such a folder those are
+// each git repository at or below it, which the staging records by its commit
+// alone, and each file git ignores there, a repository it ignores among them;
+// a file or link standing for a folder is unheld where git ignores it. git
+// lists the ignored ones against the scratch index at index under the person's
+// ignore settings, as the staging read them, and is asked once, only when
+// something stands in the way. The list is of files, not of the folders git
+// ignores whole, since one of those can lie above what was asked about. A list
+// git cannot give whole is an error naming what was asked about. raw is the staged entries against the last commit, as `diff-index --raw
+// -z` writes them. A name is matched in another case only where both names are
+// one thing on the disk.
+func inTheWay(worktree, index, raw string) ([]string, error) {
 	at := func(p string) string { return filepath.Join(worktree, filepath.FromSlash(p)) }
-	folders := map[string][]string{}
-	var specs, repos []string
+	asked := map[string][]string{}
+	var standing, specs, repos []string
 	fields := nulFields(raw)
 	for i := 0; i+1 < len(fields); i += 2 {
 		modes, p := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
 		if modes[1] == "160000" {
 			repos = append(repos, p)
 		}
-		if modes[0] != "100644" && modes[0] != "100755" && modes[0] != "120000" {
+		if modes[0] == "000000" {
 			continue
 		}
-		info, err := os.Lstat(at(p))
-		switch {
-		case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG):
-		case err != nil:
-			return nil, unreadPath(p, err)
-		case info.IsDir():
-			folders[strings.ToLower(p)] = append(folders[strings.ToLower(p)], p)
-			specs = append(specs, ":(top,literal,icase)"+p)
+		q, err := otherKind(worktree, p, modes[0] == "160000")
+		if err != nil {
+			return nil, err
+		}
+		if key := strings.ToLower(q); q != "" && !slices.Contains(asked[key], q) {
+			asked[key] = append(asked[key], q)
+			standing = append(standing, q)
+			specs = append(specs, ":(top,literal,icase)"+q)
 		}
 	}
 	if len(specs) == 0 {
 		return nil, nil
 	}
 	out, err := pickGitIndex(worktree, index, append([]string{"--no-literal-pathspecs", "ls-files", "-z",
-		"--others", "--ignored", "--exclude-standard", "--directory", "--no-empty-directory", "--"}, specs...)...)
+		"--others", "--ignored", "--exclude-standard", "--"}, specs...)...)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("listing what git ignores at %s: %w", quotedPaths(standing), err)
 	}
 	inOne := func(p string) bool {
 		parts := strings.Split(strings.TrimSuffix(p, "/"), "/")
 		for n := 1; n <= len(parts); n++ {
 			above := strings.Join(parts[:n], "/")
-			for _, folder := range folders[strings.ToLower(above)] {
-				if folder == above {
+			for _, q := range asked[strings.ToLower(above)] {
+				if q == above {
 					return true
 				}
-				one, err := os.Lstat(at(folder))
+				one, err := os.Lstat(at(q))
 				if err != nil {
 					continue
 				}
@@ -391,14 +395,42 @@ func folderOnly(worktree, index, raw string) ([]string, error) {
 		}
 		return false
 	}
-	var held []string
+	var unheld []string
 	for _, p := range slices.Concat(repos, nulFields(out)) {
 		if inOne(p) {
-			held = append(held, p)
+			unheld = append(unheld, p)
 		}
 	}
-	slices.Sort(held)
-	return held, nil
+	slices.Sort(unheld)
+	return unheld, nil
+}
+
+// otherKind is the path at or above p where the disk holds another kind of
+// thing than the last commit does, p being a path of that commit and folder
+// whether it is a submodule there: the first path on the way to p that is no
+// folder, or p itself where a folder stands for a file or link. It is "" where
+// neither is so, or nothing stands on the way.
+func otherKind(worktree, p string, folder bool) (string, error) {
+	parts := strings.Split(p, "/")
+	for n := 1; n <= len(parts); n++ {
+		q := strings.Join(parts[:n], "/")
+		info, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(q)))
+		switch {
+		case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR), errors.Is(err, syscall.ENAMETOOLONG):
+			return "", nil
+		case err != nil:
+			return "", unreadPath(q, err)
+		case !info.IsDir():
+			if n < len(parts) || folder {
+				return q, nil
+			}
+			return "", nil
+		}
+	}
+	if folder {
+		return "", nil
+	}
+	return p, nil
 }
 
 // unreadPath is a failure to read what stands at p. The path is named once,
@@ -514,12 +546,12 @@ func (e *indexOnlyChanges) Error() string {
 	return fmt.Sprintf("the lane's own index holds a change to %d file(s) (%s) that no file on the disk holds", len(e.paths), quotedPaths(e.paths))
 }
 
-// folderOnlyContent is a snapshot refused because a folder standing where the
-// last commit has a file or link holds what no patch does (folderOnly).
-type folderOnlyContent struct{ paths []string }
+// inTheWayUnheld is a snapshot refused because what stands in the reset's way
+// holds what no patch does (inTheWay).
+type inTheWayUnheld struct{ paths []string }
 
-func (e *folderOnlyContent) Error() string {
-	return fmt.Sprintf("a folder stands where the lane's last commit has a file or link, and no patch holds %d path(s) in it (%s), each a git repository of its own or ignored by git", len(e.paths), quotedPaths(e.paths))
+func (e *inTheWayUnheld) Error() string {
+	return fmt.Sprintf("a folder stands where the lane's last commit has a file or link, or a file where it has a folder, and no patch holds %d path(s) there (%s), each a git repository of its own or ignored by git", len(e.paths), quotedPaths(e.paths))
 }
 
 // quotedPaths names the first few paths, each bounded, with the home folder
@@ -859,7 +891,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	p.patch, p.files, p.staged, err = snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
-	var folder *folderOnlyContent
+	var blocking *inTheWayUnheld
 	again := ", then run `abcd implement step --restart " + laneID + "` again; nothing was changed"
 	switch {
 	case errors.As(err, &unheld) && unheld.sparse:
@@ -869,9 +901,9 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	case errors.As(err, &unheld):
 		return refuse(stageRestart, "", laneID, unheld.Error()+", so nothing is saved or reset",
 			"see what still writes in the lane's worktree"+again)
-	case errors.As(err, &folder):
-		return refuse(stageRestart, "", laneID, folder.Error()+", and a reset would remove the folder, so nothing is saved or reset",
-			"move that folder out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
+	case errors.As(err, &blocking):
+		return refuse(stageRestart, "", laneID, blocking.Error()+", and a reset would remove what stands there, so nothing is saved or reset",
+			"move it out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
 	case errors.As(err, &only):
 		// Widening the set is no remedy: an entry with no sparse mark does not
 		// come back to the disk, and the next snapshot would record a deletion.
@@ -1027,7 +1059,7 @@ var errOtherWork = errors.New("its uncommitted work is not what was saved")
 // names, from git's config or .gitmodules. Neither holds work the reset
 // touches: the reset does not go into a submodule the last commit already has,
 // and a repository that would go with a folder standing where that commit has
-// a file or link refuses the snapshot (folderOnly).
+// a file or link refuses the snapshot (inTheWay).
 //
 // What this gives up is a change on the disk that git would store as the same
 // content, which git calls no change either.
@@ -1053,9 +1085,9 @@ func lookAgain(p provedAside) error {
 	patch, _, staged, err := snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
-	var folder *folderOnlyContent
+	var blocking *inTheWayUnheld
 	switch {
-	case errors.As(err, &unheld), errors.As(err, &only), errors.As(err, &folder):
+	case errors.As(err, &unheld), errors.As(err, &only), errors.As(err, &blocking):
 		return err
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
