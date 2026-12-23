@@ -190,21 +190,23 @@ func realDiskProbe(floor uint64) diskProbe {
 	}
 }
 
-// goCacheAsked keeps the last answer to where the Go build cache is, with the
+// goCacheAsked keeps go's last answer to where the Go build cache is, with the
 // environment it was given under.
 var goCacheAsked struct {
 	sync.Mutex
-	env, dir string
+	env, answer string
 }
 
 // goCacheDir is the Go build cache's directory (machineload.GoCacheDir), asked
 // of the go PATH finds held to the in-checkout rule (tools.LookPath, from the
 // working directory); a go that rule refuses is not asked, and the cache is
-// then where go would put it. A waiter is asked at its first look, before it
-// queues, and keeps the answer while its environment names the same go and
-// cache and the directory is there, so it starts no go of its own at later
-// looks, which every other account's gate would see beneath it
-// (iss-2612042056121798).
+// then where go would put it. A waiter asks at its first look, before it
+// queues, and keeps go's answer, a cache that is off or not there yet among
+// them, while its environment names the same go and cache, so it starts no go
+// of its own at later looks, which every other account's gate would see beneath
+// it (iss-2612042056121798). A question go did not answer, its time limit
+// passed on a loaded machine say, is not kept: the guess made in its place
+// serves that look, and the next look asks again.
 func goCacheDir() string {
 	var env strings.Builder
 	for _, name := range []string{"PATH", "HOME", "XDG_CONFIG_HOME", "GOENV", "GOCACHE"} {
@@ -212,14 +214,15 @@ func goCacheDir() string {
 	}
 	goCacheAsked.Lock()
 	defer goCacheAsked.Unlock()
-	if goCacheAsked.env == env.String() {
-		if fi, err := os.Stat(goCacheAsked.dir); err == nil && fi.IsDir() {
-			return goCacheAsked.dir
+	if goCacheAsked.env != env.String() || goCacheAsked.answer == "" {
+		goBin, _ := tools.LookPath("go", "")
+		answer, err := machineload.GoEnvCache(goBin)
+		if err != nil || answer == "" {
+			return machineload.GoCacheDir("")
 		}
+		goCacheAsked.env, goCacheAsked.answer = env.String(), answer
 	}
-	goBin, _ := tools.LookPath("go", "")
-	goCacheAsked.env, goCacheAsked.dir = env.String(), machineload.GoCacheDir(goBin)
-	return goCacheAsked.dir
+	return machineload.UsableGoCache(goCacheAsked.answer)
 }
 
 // checkDisk reads the volumes holding the Go build cache and the worktree

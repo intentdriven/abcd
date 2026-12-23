@@ -305,8 +305,10 @@ renew its reservations, and `go env GOCACHE` or `go env GOFLAGS` with nothing
 after, told by its arguments, with a zombie and
 macOS's `(git)` form of a child it cannot read counted as errands too, and
 anything that cannot be told apart counted as the command
-(`machineload.IsErrand`). The Go cache's path is asked of go once, before the
-waiter queues. A records-only `make preflight`, `preflight` its only goal, is
+(`machineload.IsErrand`). The Go cache's path is asked of go before the waiter
+queues and kept once go has answered, a cache that is off or not there
+included; a question go did not answer is asked again at the next look. A
+records-only `make preflight`, `preflight` its only goal, is
 told by the make of `preflight-records` directly beneath it
 (`machineload.PreflightRecordsGoal`) and is no running preflight to any gate,
 while its test lines are narrow runs like any other. A waiter whose only command
