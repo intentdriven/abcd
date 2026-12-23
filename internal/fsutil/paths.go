@@ -441,9 +441,19 @@ func indexFold(s, sub string, fold bool) int {
 // machine's shared records sit under the person's home, so that home is
 // redacted too, in the same spellings (abcdhome.MachineHome).
 func RedactHome(s string) string {
+	return HomeRedactor()(s)
+}
+
+// HomeRedactor is RedactHome with the home read and resolved once, now: the
+// function it returns redacts every string it is given with the spellings as
+// they stood when it was made. It is for one pass over many strings, such as a
+// run state's mask (iss-2611070737220024), made for that pass and dropped with
+// it. A caller that kept it longer would keep a home that may since have moved,
+// and leave a path under the new one whole.
+func HomeRedactor() func(string) string {
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return s
+		return func(s string) string { return s }
 	}
 	homes := []string{home}
 	if machine, err := abcdhome.MachineHome(); err == nil && machine != home {
@@ -451,7 +461,7 @@ func RedactHome(s string) string {
 		// written is the raw spelling a concatenated path keeps.
 		homes = append(homes, machine, os.Getenv(abcdhome.PersonHomeEnv))
 	}
-	return RedactHomeAt(s, homes...)
+	return redactorAt(homes)
 }
 
 // dataVolumeFirmlink is whether a home under /Users is also reachable as
@@ -468,6 +478,12 @@ var dataVolumeFirmlink = runtime.GOOS == "darwin"
 // RedactRoot's, save that a spelling ending in a dot segment must be followed by
 // a separator or a byte that cannot continue a path (nextRoot).
 func RedactHomeAt(s string, homes ...string) string {
+	return redactorAt(homes)(s)
+}
+
+// redactorAt is RedactHomeAt with every home's spellings read once, for every
+// string the returned function is given.
+func redactorAt(homes []string) func(string) string {
 	var roots []string
 	for _, home := range homes {
 		for _, sp := range HomeSpellings(home) {
@@ -477,9 +493,10 @@ func RedactHomeAt(s string, homes ...string) string {
 		}
 	}
 	if len(roots) == 0 {
-		return s
+		return func(s string) string { return s }
 	}
-	return replaceRoots(s, roots, "~", caseFoldingFS())
+	fold := caseFoldingFS()
+	return func(s string) string { return replaceRoots(s, roots, "~", fold) }
 }
 
 // HomeSpellings is every spelling a path can carry home in, without
@@ -504,7 +521,8 @@ func HomeSpellings(home string) []string {
 		}
 	}
 	spellings := []string{strings.TrimRight(home, string(os.PathSeparator)), clean}
-	for _, p := range []string{home, clean} {
+	// A home written as it cleans is one path, resolved once.
+	for _, p := range slices.Compact([]string{home, clean}) {
 		if real, err := filepath.EvalSymlinks(p); err == nil {
 			spellings = append(spellings, real)
 		}
