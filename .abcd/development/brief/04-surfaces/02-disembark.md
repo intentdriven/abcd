@@ -59,8 +59,12 @@ exactly as the probe and the plan do.
 
 Packing again over a lifeboat replaces it whole, so what the later steps wrote
 into it goes too. Where that includes delegated output, the pack refuses, writes
-nothing and names each file it would lose; the caller confirms the replacement to
-go ahead. A lifeboat without any is replaced at once.
+nothing and says what it would lose: the graveyard's main lessons file, the
+principles and the press release by name, and the low-confidence lessons and the
+verdict artefacts as a count of files for each directory. The caller confirms the
+replacement to go ahead. A lifeboat without any is replaced at once. The pack
+looks before it plans and again just before the replacement, so output written
+while it ran is kept too.
 
 **Synthesise over an already-packed lifeboat.** The press release, the
 principles and the review each run in one of two modes: deterministic from the
@@ -97,6 +101,7 @@ DESTINATION SAFETY GATE
 DELEGATED OUTPUT CHECK
   refuse a lifeboat holding output a later delegated step wrote, unless the
   caller confirmed the replacement; nothing is written
+  (asked again just before the swap, after the write below to staging)
                            │
                            ▼
 SECRET SCAN (before any write)
@@ -304,7 +309,7 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
   lifeboat's own `_provenance.json`, whose hash pins every other packed file.
 - **Given** a lifeboat holding output a later delegated step wrote, **when** a
   pack targets it without the caller's confirmation, **then** the run
-  **refuses**, writes nothing and names what would be lost.
+  **refuses**, writes nothing into it and says what would be lost.
 - **Given** a destination carrying a parseable `_provenance.json` from a
   previous run, holding no delegated output or with the replacement confirmed,
   **when** a new snapshot lands there, **then** the previous

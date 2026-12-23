@@ -65,8 +65,9 @@ func (r PackResult) Render() string {
 // written last — it is the commit marker and the gate key for a later re-pack.
 //
 // A re-pack over a lifeboat holding delegated output is refused with a
-// *DelegatedOutputError and writes nothing; PackReplacingDelegated is the
-// caller's confirmation that it may be discarded.
+// *DelegatedOutputError and writes nothing, whether the output was there at the
+// start or written while the pack ran; PackReplacingDelegated is the caller's
+// confirmation that it may be discarded.
 func Pack(repoRoot, dest string, scan SecretScan, opts ...ProbeOption) (PackResult, error) {
 	return pack(repoRoot, dest, scan, false, opts)
 }
@@ -94,10 +95,14 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 	if err := destinationGate(destAbs, repoAbs); err != nil {
 		return PackResult{}, err
 	}
-	if !replaceDelegated {
-		if err := refuseDelegatedOutput(destAbs); err != nil {
-			return PackResult{}, err
+	keep := func() error {
+		if replaceDelegated {
+			return nil
 		}
+		return refuseDelegatedOutput(destAbs)
+	}
+	if err := keep(); err != nil {
+		return PackResult{}, err
 	}
 
 	lb, err := Plan(repoAbs, opts...)
@@ -118,7 +123,17 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 		return PackResult{}, fmt.Errorf("pack: %w", err)
 	}
 
-	written, bytesW, err := writeLifeboat(destAbs, lb)
+	// A delegated step may have finished while the pack planned and scanned, so
+	// the check is made again with only the swap left to do. Its refusal is
+	// returned as it stands, in the words the first one uses.
+	var refused error
+	written, bytesW, err := writeLifeboat(destAbs, lb, func() error {
+		refused = keep()
+		return refused
+	})
+	if refused != nil {
+		return PackResult{}, refused
+	}
 	if err != nil {
 		return PackResult{}, fmt.Errorf("pack: %w", err)
 	}
@@ -263,9 +278,10 @@ func validRelPath(p string) bool { return fsutil.ValidRelPath(p) }
 // writeLifeboat writes every planned file into a fresh staging directory beside
 // dest (so the final rename stays on one filesystem), then swaps staging into
 // place. Writes are contained to the staging root via os.Root, so no crafted
-// path or symlink can escape it. _provenance.json is written last. On any error
-// the staging directory is removed, leaving no half-lifeboat.
-func writeLifeboat(dest string, lb Lifeboat) (filesWritten, bytesWritten int, err error) {
+// path or symlink can escape it. _provenance.json is written last. beforeSwap is
+// asked once staging is complete; its error leaves dest as it stands. On any
+// error the staging directory is removed, leaving no half-lifeboat.
+func writeLifeboat(dest string, lb Lifeboat, beforeSwap func() error) (filesWritten, bytesWritten int, err error) {
 	parent := filepath.Dir(dest)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return 0, 0, err
@@ -334,6 +350,9 @@ func writeLifeboat(dest string, lb Lifeboat) (filesWritten, bytesWritten int, er
 		}
 	}
 
+	if err := beforeSwap(); err != nil {
+		return 0, 0, err
+	}
 	if err := swapIntoPlace(staging, dest); err != nil {
 		return 0, 0, err
 	}

@@ -127,11 +127,17 @@ Each positional argument is a probe report emitted with `probe --json`.
 **Packing again replaces the whole lifeboat.** A `<dest>` that is already a
 lifeboat is rewritten from the source, and nothing a later verb wrote into it is
 carried over. Where that would discard delegated output, the pack refuses (exit
-2), writes nothing and names each file: `graveyard/lessons.json`,
+2) and writes nothing. Delegated output is `graveyard/lessons.json`,
 `graveyard/low-confidence/`, and any `principles.json`/`.md`,
 `press-release.json`/`.md` or `review/` artefact (or an older pack's `audit/`)
-that does not record a deterministic run. Relay the list and ask the person
-whether to lose it. Only on their yes, run it again with `--confirm`:
+that does not record a deterministic run, one that cannot be read included. The
+refusal names each of `graveyard/lessons.json`, the principles files and the
+press-release files that would be lost, then gives each directory as a count,
+such as `graveyard/low-confidence/ (25 files)`, `review/ (2 files)` or `audit/
+(2 files)`; a directory it cannot list reads `review (cannot be listed)`. The
+files under a directory are not named, so list them from the lifeboat if the
+person asks. Relay what it says and ask the person whether to lose it. Only on
+their yes, run it again with `--confirm`:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" disembark pack <source-repo> <dest> --confirm --json
@@ -140,8 +146,9 @@ whether to lose it. Only on their yes, run it again with `--confirm`:
 A lifeboat holding none of those is replaced at once, without the flag: what a
 synthesis verb wrote in its deterministic mode is made again by running the verb
 again. A file a person added by hand under `review/`, `audit/` or
-`graveyard/low-confidence/` is named like the rest; one added anywhere else is
-not asked about and goes with the lifeboat. `--confirm` lifts this refusal alone, never the destination gate below.
+`graveyard/low-confidence/` counts with the rest; one added anywhere else, and a
+hand edit to a deterministic run's output, is not asked about and goes with the
+lifeboat. `--confirm` lifts this refusal alone, never the destination gate below.
 
 Summarise the JSON result for the user:
 

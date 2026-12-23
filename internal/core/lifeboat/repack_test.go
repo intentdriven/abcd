@@ -3,6 +3,8 @@ package lifeboat
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -134,9 +136,23 @@ func plant(rel, content string) func(*testing.T, string) {
 	}
 }
 
+// printedAs is how the refusal's text shows one lost path: a file of a
+// directory family is counted under its directory, any other is named.
+func printedAs(rel string) string {
+	for _, dir := range []string{"graveyard/low-confidence", "review", "audit"} {
+		if rel == dir {
+			return dir + " (cannot be listed)"
+		}
+		if strings.HasPrefix(rel, dir+"/") {
+			return dir + "/ ("
+		}
+	}
+	return rel
+}
+
 // assertRepackRefused re-packs repo over dest and holds the refusal: the typed
-// error naming exactly want, and not one byte written beside, inside or for the
-// destination.
+// error listing exactly want, its text naming or counting each, and not one byte
+// written beside, inside or for the destination.
 func assertRepackRefused(t *testing.T, repo, dest string, want []string) {
 	t.Helper()
 	home, parent := os.Getenv("HOME"), filepath.Dir(dest)
@@ -155,8 +171,8 @@ func assertRepackRefused(t *testing.T, repo, dest string, want []string) {
 		t.Errorf("refusal names %v, want %v", got, want)
 	}
 	for _, w := range want {
-		if !strings.Contains(err.Error(), w) {
-			t.Errorf("refusal text does not name %q: %v", w, err)
+		if !strings.Contains(err.Error(), printedAs(w)) {
+			t.Errorf("refusal text does not show %q as %q: %v", w, printedAs(w), err)
 		}
 	}
 	if contentTree(t, parent) != beforeDest {
@@ -291,4 +307,148 @@ func TestPackReplacingDelegatedKeepsTheDestinationGate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// No family can push another out of the text: the fixed files are named first
+// and always, and each directory is one entry with its count.
+func TestRepackRefusalTextShowsEveryFamily(t *testing.T) {
+	var files []string
+	for i := range 25 {
+		files = append(files, fmt.Sprintf("graveyard/low-confidence/les-%02d.json", i))
+	}
+	files = append(files, "press-release.json", "press-release.md", "review/review-abc.json", "audit")
+	const want = "pack: the destination lifeboat holds delegated output that a re-pack would discard, " +
+		"so nothing was written: press-release.json, press-release.md, graveyard/low-confidence/ (25 files), " +
+		"review/ (1 file), audit (cannot be listed)"
+	if got := (&DelegatedOutputError{Files: files}).Error(); got != want {
+		t.Errorf("refusal text\n got: %s\nwant: %s", got, want)
+	}
+}
+
+// A delegated step can finish while a pack is planning and scanning. The pack
+// looks again just before it replaces the lifeboat.
+func TestRepackRefusesOutputWrittenDuringThePack(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	home, parent := os.Getenv("HOME"), filepath.Dir(dest)
+	beforeHome := contentTree(t, home)
+	var beforeDest string
+	midPack := func([]PlannedFile) error {
+		delegatedPressRelease(t, dest)
+		beforeDest = contentTree(t, parent)
+		return nil
+	}
+
+	_, err := Pack(repo, dest, midPack)
+
+	var kept *DelegatedOutputError
+	if !errors.As(err, &kept) {
+		t.Fatalf("re-pack error = %v, want a *DelegatedOutputError", err)
+	}
+	if !strings.HasPrefix(err.Error(), "pack: the destination lifeboat") {
+		t.Errorf("refusal text is wrapped: %v", err)
+	}
+	if want := []string{"press-release.json", "press-release.md"}; !slices.Equal(kept.Files, want) {
+		t.Errorf("refusal lists %v, want %v", kept.Files, want)
+	}
+	// The snapshot covers the parent, so a staging directory left behind shows.
+	if contentTree(t, parent) != beforeDest {
+		t.Error("the refused re-pack changed the destination or left something beside it")
+	}
+	if contentTree(t, home) != beforeHome {
+		t.Error("the refused re-pack wrote under HOME (the voyage log)")
+	}
+
+	if _, err := PackReplacingDelegated(repo, dest, midPack); err != nil {
+		t.Fatalf("a confirmed re-pack is not held by output written during it: %v", err)
+	}
+}
+
+// A lifeboat the gate accepted whose provenance no longer reads is not one with
+// nothing to lose.
+func TestRepackRefusesWhenTheProvenanceStopsReading(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	var before string
+	_, err := Pack(repo, dest, func([]PlannedFile) error {
+		plant("principles.json", `{"mode":"delegated"}`)(t, dest)
+		plant(ProvenanceName, "not json")(t, dest)
+		before = contentTree(t, filepath.Dir(dest))
+		return nil
+	})
+	if err == nil {
+		t.Fatal("re-pack over a lifeboat whose provenance stopped reading succeeded")
+	}
+	if contentTree(t, filepath.Dir(dest)) != before {
+		t.Error("the refused re-pack changed the destination or left something beside it")
+	}
+	if err := refuseDelegatedOutput(dest); err == nil {
+		t.Error("an unreadable provenance in a non-empty destination counted as nothing to lose")
+	}
+}
+
+// The inspection reads no more than its bound: a record past it is listed
+// without being read. A pair's record is read, and charged, once.
+func TestDelegatedOutputInspectionIsBounded(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	if _, err := SynthesizePrinciples(dest, nil, okScan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ComposePressRelease(dest, nil, okScan); err != nil {
+		t.Fatal(err)
+	}
+	reviewed, err := ReviewLifeboat(dest, realSourceDir(t), nil, okScan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records int64
+	for _, rel := range []string{"principles.json", "press-release.json", reviewed.ReviewPath} {
+		fi, err := os.Stat(filepath.Join(dest, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		records += fi.Size()
+	}
+
+	got, err := delegatedOutputWithin(dest, records)
+	if err != nil || len(got) != 0 {
+		t.Errorf("within a bound of exactly the three records: listed %v, err %v; want none", got, err)
+	}
+	got, err = delegatedOutputWithin(dest, 0)
+	if err != nil || len(got) != 6 {
+		t.Errorf("past the bound: listed %v, err %v; want all six files", got, err)
+	}
+}
+
+// The largest deterministic record the principles verb writes from a full set of
+// long decisions is still within the bound.
+func TestRepackOverALargeDeterministicRecordProceeds(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	long := strings.Repeat("x", maxSynthProseBytes)
+	for i := range maxPrinciples {
+		plant(fmt.Sprintf("docs/adrs/%04d-long.md", i+100),
+			fmt.Sprintf("# %d. Long\n\n## Consequences\n\n- %s\n", i+100, long))(t, dest)
+	}
+	res, err := SynthesizePrinciples(dest, nil, okScan)
+	if err != nil || res.Written != maxPrinciples {
+		t.Fatalf("SynthesizePrinciples wrote %d, err %v", res.Written, err)
+	}
+	if _, err := Pack(repo, dest, okScan); err != nil {
+		t.Fatalf("re-pack over a large deterministic record: %v", err)
+	}
+}
+
+// A directory that opens but will not list is not an empty one.
+func TestRepackListsADirectoryItCannotList(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	delegatedReview(t, dest)
+	prior := listLifeboatDir
+	t.Cleanup(func() { listLifeboatDir = prior })
+	listLifeboatDir = func(*os.Root, int) ([]fs.DirEntry, bool, error) {
+		return nil, false, errors.New("input/output error")
+	}
+	assertRepackRefused(t, repo, dest, []string{"review"})
 }

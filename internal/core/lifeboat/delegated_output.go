@@ -15,6 +15,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // The post-pack files with a fixed name. The review's two directories are
@@ -57,20 +59,45 @@ type DelegatedOutputError struct {
 	Files []string
 }
 
-// maxNamedDelegatedFiles bounds how many paths the refusal's text names.
-const maxNamedDelegatedFiles = 20
-
+// Error shows every family the re-pack would lose: the fixed files by name,
+// first, then each directory as one entry with its count, so that no family's
+// size can push another out of the text. Only paths this file declares are
+// printed.
 func (e *DelegatedOutputError) Error() string {
-	var names []string
-	for _, f := range e.Files[:min(len(e.Files), maxNamedDelegatedFiles)] {
-		names = append(names, sanitize(f))
+	lost := map[string]bool{}
+	for _, f := range e.Files {
+		lost[f] = true
 	}
-	text := "pack: the destination lifeboat holds delegated output that a re-pack would discard, so nothing was written: " +
-		strings.Join(names, ", ")
-	if n := len(e.Files) - len(names); n > 0 {
-		text += fmt.Sprintf(" and %d more", n)
+	var parts []string
+	for _, fam := range postPackFamilies {
+		for _, f := range fam.files {
+			if lost[f] {
+				parts = append(parts, f)
+			}
+		}
 	}
-	return text
+	for _, fam := range postPackFamilies {
+		if fam.dir == "" {
+			continue
+		}
+		if lost[fam.dir] {
+			parts = append(parts, fam.dir+" (cannot be listed)")
+		}
+		n := 0
+		for _, f := range e.Files {
+			if strings.HasPrefix(f, fam.dir+"/") {
+				n++
+			}
+		}
+		switch {
+		case n == 1:
+			parts = append(parts, fam.dir+"/ (1 file)")
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%s/ (%d files)", fam.dir, n))
+		}
+	}
+	return "pack: the destination lifeboat holds delegated output that a re-pack would discard, so nothing was written: " +
+		strings.Join(parts, ", ")
 }
 
 // delegatedOutput lists the post-pack files in the lifeboat at dir that a
@@ -78,11 +105,19 @@ func (e *DelegatedOutputError) Error() string {
 // out a file only on a record saying a deterministic run wrote it: what cannot
 // be read, or cannot be shown to be absent, is listed.
 func delegatedOutput(dir string) ([]string, error) {
+	return delegatedOutputWithin(dir, maxEmbarkTotalBytes)
+}
+
+// delegatedOutputWithin is delegatedOutput with the bound on what it reads
+// injected, so a test can exercise it at an affordable scale. A record past the
+// bound is listed without being read.
+func delegatedOutputWithin(dir string, budget int64) ([]string, error) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("pack: cannot inspect destination: %w", err)
 	}
 	defer root.Close()
+	records := recordModes{root: root, left: budget, said: map[string]bool{}}
 
 	var out []string
 	for _, fam := range postPackFamilies {
@@ -94,7 +129,7 @@ func delegatedOutput(dir string) ([]string, error) {
 			if _, err := root.Lstat(rel); err != nil && notPresent(err) {
 				continue
 			}
-			if fam.hasDeterministicMode && deterministicRecord(root, rel) {
+			if fam.hasDeterministicMode && records.deterministic(rel) {
 				continue
 			}
 			out = append(out, rel)
@@ -102,6 +137,11 @@ func delegatedOutput(dir string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// listLifeboatDir is how the check lists a directory: unlike the other walks, a
+// listing that fails is an error here, never an empty directory. A package var
+// so a test can fail it, which no fixture can do to a directory that opens.
+var listLifeboatDir = readDirListing
 
 // postPackDirFiles lists the files under one post-pack directory. Where dir is
 // not a real directory, or cannot be walked, dir itself stands for what it
@@ -119,7 +159,7 @@ func postPackDirFiles(root *os.Root, dir string) []string {
 		return []string{dir}
 	}
 	defer sub.Close()
-	rels, err := walkLifeboatFiles(sub)
+	rels, err := walkLifeboatFilesListing(sub, maxEmbarkFiles, maxDirEntries, maxEmbarkDepth, listLifeboatDir)
 	if err != nil {
 		return []string{dir}
 	}
@@ -132,9 +172,17 @@ func postPackDirFiles(root *os.Root, dir string) []string {
 	return out
 }
 
-// deterministicRecord reports whether the record behind rel, itself or the
-// .json beside a .md rendering, says a deterministic run wrote it.
-func deterministicRecord(root *os.Root, rel string) bool {
+// recordModes answers which records say a deterministic run wrote them, reading
+// each once and no more than left bytes in all.
+type recordModes struct {
+	root *os.Root
+	left int64
+	said map[string]bool
+}
+
+// deterministic reports whether the record behind rel, itself or the .json
+// beside a .md rendering, says a deterministic run wrote it.
+func (m *recordModes) deterministic(rel string) bool {
 	var record string
 	switch path.Ext(rel) {
 	case ".json":
@@ -144,7 +192,21 @@ func deterministicRecord(root *os.Root, rel string) bool {
 	default:
 		return false
 	}
-	data, err := readLifeboatFile(root, record)
+	said, read := m.said[record]
+	if !read {
+		said = m.read(record)
+		m.said[record] = said
+	}
+	return said
+}
+
+func (m *recordModes) read(record string) bool {
+	fi, err := m.root.Lstat(record)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > m.left {
+		return false
+	}
+	m.left -= fi.Size()
+	data, err := readLifeboatFile(m.root, record)
 	if err != nil {
 		return false
 	}
@@ -154,12 +216,30 @@ func deterministicRecord(root *os.Root, rel string) bool {
 	return json.Unmarshal(data, &head) == nil && head.Mode == ModeDeterministic
 }
 
-// refuseDelegatedOutput is the pack's check on a destination the gate passed.
-// Only an existing lifeboat can hold the layer: an absent or empty destination
-// yields nothing.
+// refuseDelegatedOutput is the pack's check on its destination, made once the
+// gate has passed it and again just before it is replaced. An absent or empty
+// destination holds nothing. Anything else is inspected as a lifeboat, and one
+// whose provenance no longer reads is refused: it cannot be shown to hold
+// nothing.
 func refuseDelegatedOutput(dest string) error {
+	fi, err := os.Lstat(dest)
+	if err != nil {
+		if notPresent(err) {
+			return nil
+		}
+		return fmt.Errorf("pack: cannot inspect destination: %w", err)
+	}
+	if fi.IsDir() {
+		hasEntries, err := fsutil.DirHasEntries(dest)
+		if err != nil {
+			return fmt.Errorf("pack: cannot inspect destination: %w", err)
+		}
+		if !hasEntries {
+			return nil
+		}
+	}
 	if !isAbcdLifeboat(dest) {
-		return nil
+		return fmt.Errorf("pack: the destination's %s no longer reads, so what it holds cannot be inspected; refusing to replace it", ProvenanceName)
 	}
 	files, err := delegatedOutput(dest)
 	if err != nil {
