@@ -45,9 +45,10 @@ var (
 		`|\$[({]eval\b`)
 )
 
-// driveLandGate refuses a drive only where the make file at the commit lanes
-// are cut from cannot hold a preflight target: the root of the default branch as
-// this checkout last fetched it, never the working folder. Anything it cannot
+// driveLandGate refuses a drive only where the make file lanes start from cannot
+// hold a preflight target: the root of the default branch as this checkout last
+// fetched it, never the working folder. A lane is cut from the tip origin reports
+// as it opens, which may be ahead of that, so the refusal names git fetch. Anything it cannot
 // read or cannot tell lets the start go on, and unchecked then says why, for the
 // plan; it is "" where a make file holds the word. Make itself is not asked,
 // since make runs shell calls while it reads a file.
@@ -108,13 +109,14 @@ func driveLandGate(repoRoot string) (unchecked string, err error) {
 	if unchecked != "" {
 		return unchecked, nil
 	}
-	found := "has no make file at its root (GNUmakefile, makefile or Makefile)"
+	found, named := "has no make file at its root (GNUmakefile, makefile or Makefile)", ""
 	if makefiles > 0 {
 		found = "has a make file at its root with no preflight target and no include line"
+		named = ". If make already has the target under a name it works out, put the word preflight in a comment in that file"
 	}
 	return "", driveRefusal("%s, read as this checkout last fetched it, %s. A drive lands every lane through `make preflight`, "+
 		"so that target must run the repository's checks and write a preflight receipt for the commit it checked: "+
 		"the file %s/<commit id>, whose first line is `commit <commit id>`. "+
-		"Add the target on %s, or run `git fetch` if it is already there, then start the drive again",
-		branch, found, landing.ReceiptsRelDir, branch)
+		"Add the target on %s, or run `git fetch` if it is already there, then start the drive again%s",
+		branch, found, landing.ReceiptsRelDir, branch, named)
 }

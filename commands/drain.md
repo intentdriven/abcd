@@ -197,7 +197,8 @@ write `.abcd/.work.local/preflight-receipts/<commit id>`, its first line `commit
 The start refuses where the make file at the root of the default branch, as last fetched,
 cannot hold that target: there is none, or it has neither the word `preflight` (a comment
 counts) nor an include line, a catch-all rule or `eval`. Where the start goes on without having
-seen the word, the plan says that the target could not be checked, and why.
+seen the word, the full plan (`?` at the question, and the head of the log) says that the
+target could not be checked, and why; the start's short lines do not.
 
 **Editing `~/.abcd.noindex/config.json` while a drive runs.** Two top-level members are
 taken as the next run starts and stop nothing: `models` (the class map and the effort) and

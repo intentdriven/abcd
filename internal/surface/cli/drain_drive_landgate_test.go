@@ -104,7 +104,7 @@ func TestADriveWhoseMakeFileCannotHoldPreflightIsRefused(t *testing.T) {
 			w := newDriveWorld(t)
 			w.passWalls(t)
 			w.commit(t, map[string]string{"Makefile": body})
-			w.refusedAtTheMakeFile(t, noPreflightTarget)
+			w.refusedAtTheMakeFile(t, noPreflightTarget, "put the word preflight in a comment")
 		})
 	}
 }
@@ -223,7 +223,8 @@ func TestThePlanAskedForSaysTheTargetCouldNotBeChecked(t *testing.T) {
 }
 
 // A refusal at a resume would read as a release that cannot start, so a drive
-// that started itself again is not asked.
+// that started itself again is not asked. It passes with no check at all too:
+// what it guards is the condition on the check.
 func TestAResumingDriveIsNotAskedForAMakeFile(t *testing.T) {
 	for name, args := range map[string][]string{
 		"after an update": resumeArgs(),
