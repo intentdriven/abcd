@@ -1494,7 +1494,9 @@ what it did in `next`:
   The worktree of one of this checkout's own lanes that has ended (done,
   handed back or discarded) is no peer: what its branch holds counts for
   nothing, and where it cannot be read the move goes on and its answer names
-  it once.
+  it once. Two handed-back lanes stay peers: one whose pull request or pushed
+  branch can still merge, and one handed back as stuck or closed, for a person
+  to finish, unless the drain split its bundle.
   The lane's run then renews the reservation, fences its landing on it, before
   its push and again before arming, and tombstones it once it lands
   (`commands/implement.md`). The run also reserves any path the lane's branch

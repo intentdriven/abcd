@@ -282,7 +282,10 @@ pass:
   twice) and an unreadable claim count as holding it: what they hold is unknown,
   and so does a copy that cannot be compared with every merge-base.
   The worktree of one of this checkout's own lanes that has ended (done,
-  handed back or discarded) is no peer, whatever its branch holds.
+  handed back or discarded) is no peer, whatever its branch holds, except a
+  handed-back lane whose pull request or pushed branch can still merge, or one
+  handed back as stuck or closed for a person to finish (unless the drain split
+  its bundle).
   The reservations are read as this checkout last fetched them, from disk
   alone, with no fetch and no push: another person's live reservation (or an
   unreadable one within its hold) is named with its holder, its expiry and the

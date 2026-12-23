@@ -1607,7 +1607,9 @@ on origin's default branch backs off, with a tip or without one
    such a peer holds is unknown, so left to the peers check it would read as
    holding every issue. The worktree of one of this checkout's own lanes that has
    ended (done, handed back or discarded) is no peer, and one that cannot be
-   read is named once in the move's answer. The run records the reservation, which its steps renew, fence
+   read is named once in the move's answer; a handed-back lane stays one while
+   its pull request or pushed branch can still merge, or while it is stuck or
+   closed for a person to finish and the drain has not split its bundle. The run records the reservation, which its steps renew, fence
    and tombstone ([`27-implement.md`](27-implement.md)); every drain move that neither waits on origin nor stops at a given-up outage
    renews, at half its lease, the reservation of each issue lane parked at
    land, so a pull request waiting on a person stays held while the drain

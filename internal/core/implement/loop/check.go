@@ -620,18 +620,20 @@ func readPeers(repoRoot string, now time.Time) (*peerSnapshot, error) {
 	return snap, nil
 }
 
-// scanPeers is peers.Scan without the worktrees of this checkout's own ended
-// lanes: nobody works in the worktree of a lane that is done, handed back or
-// discarded, so what its branch moved holds nothing. passed are those left out
-// that could not be read.
+// scanPeers is peers.Scan without the worktrees of this checkout's own lanes
+// that nobody is left to work in (leftByAll), so what such a lane's branch moved
+// holds nothing. A worktree is left out by its own path, a second one on the
+// same branch staying a peer, and a branch read as a peer of its own by name.
+// passed are those left out that could not be read.
 func scanPeers(repoRoot string) (rep peers.Report, passed []peers.Peer, err error) {
 	if rep, err = peers.Scan(repoRoot); err != nil {
 		return rep, nil, err
 	}
-	ended, out, seen := endedLanes(repoRoot), map[string]bool{}, map[string]bool{}
+	ended, seen := endedLanes(repoRoot), map[string]bool{}
+	at, on := map[string]bool{}, map[string]bool{} // the paths and branches left
 	mark := func(src peers.Source, path, branch string) {
 		if src == peers.SourceWorktree && branch != "" && ended[lanePath(path)] == branch {
-			out[branch] = true
+			at[path], on[branch] = true, true
 		}
 	}
 	// A worktree git will not answer for, or one that is gone, has its branch
@@ -642,18 +644,25 @@ func scanPeers(repoRoot string) (rep peers.Report, passed []peers.Peer, err erro
 	for _, s := range rep.Skipped {
 		mark(s.Source, s.Path, s.Branch)
 	}
+	left := func(p peers.Peer) bool {
+		if p.Source == peers.SourceWorktree {
+			return at[p.Path]
+		}
+		return on[p.Branch]
+	}
 	for _, p := range rep.Unjudged() {
-		if out[p.Branch] && !seen[p.Branch] {
+		if left(p) && !seen[p.Branch] {
 			passed, seen[p.Branch] = append(passed, p), true
 		}
 	}
-	rep.Peers = slices.DeleteFunc(rep.Peers, func(p peers.Peer) bool { return out[p.Branch] })
+	rep.Peers = slices.DeleteFunc(rep.Peers, left)
 	return rep, passed, nil
 }
 
-// endedLanes maps the worktree path of every ended lane of this checkout's runs
-// to its branch, both derived from the run and lane ids. A run whose state
-// cannot be read adds none, so its lanes stay peers.
+// endedLanes maps the worktree path of every lane of this checkout's runs that
+// nobody is left to work in (leftByAll) to its branch, both derived from the run
+// and lane ids. A run whose state cannot be read adds none, so its lanes stay
+// peers.
 func endedLanes(repoRoot string) map[string]string {
 	store, err := worktree.LaneFor(repoRoot)
 	if err != nil {
@@ -675,7 +684,7 @@ func endedLanes(repoRoot string) map[string]string {
 			continue
 		}
 		for _, l := range st.Lanes {
-			if l.Stage != StageDone && l.Stage != StageHandedBack && l.Stage != StageDiscarded {
+			if !leftByAll(st, l) {
 				continue
 			}
 			if name, err := laneName(id, l.ID); err == nil {
@@ -684,6 +693,22 @@ func endedLanes(repoRoot string) map[string]string {
 		}
 	}
 	return ended
+}
+
+// leftByAll reports whether nobody is left to work in the worktree of l, a lane
+// of st: it is done or discarded, or handed back with nothing still to come of
+// it. Something is to come where its pull request or pushed branch can still
+// merge (leftOpenNote), and where it was handed back as stuck or closed, whose
+// ask is that a person finish the work there (laneActs), unless the drain has
+// split the run and taken its issues up again.
+func leftByAll(st State, l Lane) bool {
+	switch l.Stage {
+	case StageDone, StageDiscarded:
+		return true
+	case StageHandedBack:
+		return leftOpenNote(l) == "" && (!stuckLane(l) || st.split())
+	}
+	return false
 }
 
 // readReservations reads the reservations as last fetched into snap, from
