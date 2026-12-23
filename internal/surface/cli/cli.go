@@ -1995,6 +1995,25 @@ func routerRefused(cmd *cobra.Command, asJSON bool, msg string) error {
 	return routerEmit(cmd, routerView{Injected: []string{}, Recalled: []string{}, RecalledLayers: map[string]string{}, Error: msg})
 }
 
+// watchedWriter notes whether a hook's output was written whole: the emitters
+// name a failed write on stderr and carry on, so their caller cannot tell from
+// them.
+type watchedWriter struct {
+	w      io.Writer
+	n      int
+	failed bool
+}
+
+func (w *watchedWriter) Write(p []byte) (int, error) {
+	n, err := w.w.Write(p)
+	w.n += n
+	w.failed = w.failed || err != nil || n < len(p)
+	return n, err
+}
+
+// wrote reports that something was written and no write fell short.
+func (w *watchedWriter) wrote() bool { return w.n > 0 && !w.failed }
+
 // routerEmit writes the envelope and fails open like every other hook verb
 // (emitHookResult): an envelope that cannot be written — a host that closed
 // its end of the pipe — is named on stderr and the process still exits 0, as
@@ -2082,12 +2101,15 @@ and the --json envelope carries the name as session_title.
 While the away record holds (abcd mode autonomous), a session's prompt text
 ends with the "## AWAY" block the first time, outside the dedup ledger. Each
 later prompt's ends with one line in its place: the mode still holds and until
-when, never ask the person, the block sent earlier stands, and abcd mode --list
-shows it again. The block goes whole again when its text or its window has
-changed (another end, the facilitator's mode, the mode set again), after a
-compaction or a new start, on the dedup ledger's refresh backstop, and on
-every prompt that carries no session id or whose session state cannot be kept.
-On every prompt the person is shown
+when, never ask the person, queue what the block reserves to them and decide
+the rest, the block sent earlier stands, and abcd mode --list shows it. The
+block goes whole again when its text or its window has changed (another end,
+the facilitator's mode, the mode set again), after a compaction or a new start,
+on the dedup ledger's refresh backstop (at least every ` + fmt.Sprint(rules.DefaultRefreshBackstop) + `th prompt,
+whatever the repository configures), and on every prompt that carries no
+session id or whose session state cannot be kept. It counts as sent once it is
+written and the transcript step below is over, so a hook the host ends before
+then sends it whole again. On every prompt the person is shown
 one line naming who set it, from which working copy, the steps queued and
 items handed back, and abcd mode back; once its window has lapsed unclosed
 with a queued step or a recorded stop, one line naming abcd mode back
@@ -2170,6 +2192,16 @@ outside the dedup ledger.`,
 			// The root-commit lookup it needs is made here, once, and shared
 			// with the away block, the status and the recall (promptRoot).
 			drained := promptRootLookup(cwd)
+			// Deferred first, so it runs last, once the transcript step
+			// below is over: a host that ends the hook before then discards
+			// what it wrote, so nothing is recorded as having reached the
+			// session until then.
+			var reached func()
+			defer func() {
+				if reached != nil {
+					reached()
+				}
+			}()
 			transcripts := startPromptTranscripts(cwd, drained, start)
 			defer transcripts(cmd.ErrOrStderr())
 			// The badge's reset (itd-2609212130146198): a human message after
@@ -2278,6 +2310,9 @@ outside the dedup ledger.`,
 			state := rules.LoadState(session)
 			awaySent, named := "", false
 			if away.Holds && in.SessionID != "" {
+				// The whole text is signed, so anything the block gains or
+				// loses, a new line of its own included, is meant to send
+				// it whole again at the next prompt.
 				awaySent = rules.BlockSignature(away.Record.Start.UTC().Format(time.RFC3339Nano), whole)
 				if named = state.AwayStands(awaySent, backstop); named {
 					away.Block = withAway(asBlock(away.Record.StandingLine()))
@@ -2303,12 +2338,20 @@ outside the dedup ledger.`,
 				}
 			}
 			res.State.Recalled = mem.Ledger
+			// A block going whole has not reached the session yet, so the
+			// state is saved with the earlier mark and the new one follows
+			// the output (rules.MarkAwaySent).
 			res.State.AwaySent = awaySent
+			owed := awaySent != "" && !named
+			if owed {
+				res.State.AwaySent = state.AwaySent
+			}
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))
 				// A state that cannot be written would hold the block as
 				// sent and the backstop's count still, so it goes whole, and
 				// the rules take what that leaves.
+				owed = false
 				if named {
 					away.Block = withAway(whole)
 					res, mem, reserved = inject()
@@ -2357,6 +2400,18 @@ outside the dedup ledger.`,
 			// (hook_session_name.go).
 			title, notice := promptSessionName(cmd, in, root)
 			text, message := withNotice(text, away.Message, notice)
+			if owed {
+				out := &watchedWriter{w: cmd.OutOrStdout()}
+				cmd.SetOut(out)
+				reached = func() {
+					if !out.wrote() {
+						return
+					}
+					if err := rules.MarkAwaySent(session, awaySent); err != nil {
+						diagnosticLine(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)", fsutil.RedactHome(err.Error()))
+					}
+				}
+			}
 			if *asJSON {
 				injected := res.Injected
 				if injected == nil {

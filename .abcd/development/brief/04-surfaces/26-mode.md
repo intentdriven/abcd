@@ -173,12 +173,17 @@ the session-start hook (every source, a compaction included) gives the session
 the away block. The prompt hook gives it, outside the rules loader's dedup
 ledger, on a session's first prompt, and on each later one a single line of at
 most 300 characters in its place: the mode still holds and until when, never
-ask the person but decide and record, the block sent earlier stands, and bare
-`abcd mode` with its list flag shows it again (iss-2612230853209315). The hook
+ask the person, queue what the block reserves to them and decide and record the
+rest, the block sent earlier stands, and bare `abcd mode` with its list flag
+shows it again (iss-2612230853209315). The hook
 sends the block whole again when its words or its window have changed (another
 end, the facilitator's mode, the mode set again), after a compaction or a new
-start, on the dedup ledger's refresh backstop (every 15th prompt by default),
-and on every prompt with no session id or whose session state cannot be kept.
+start, on the dedup ledger's refresh backstop (at least every 15th prompt: the
+repository's configured interval may bring it back sooner and never thins it
+out), and on every prompt with no session id or whose session state cannot be
+kept. A block counts as sent only once the hook has written it and its
+transcript step is over, so a hook the host ends before then sends it whole on
+the next prompt.
 What the line leaves of the hook's budget goes to the rules. A host counts a
 notification, a wake and another session's message as prompts, so the block
 repeated on each of them was paid on every turn of an unattended session. The

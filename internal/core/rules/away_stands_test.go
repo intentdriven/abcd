@@ -26,6 +26,8 @@ func TestAwayStands(t *testing.T) {
 	}{
 		{1, 0, true}, {13, 0, true}, {14, 0, false}, {15, 0, true}, {29, 0, false},
 		{1, 3, true}, {2, 3, false}, {3, 3, true},
+		// A larger configured interval never thins the block out.
+		{14, 1_000_000, false}, {29, 1_000_000, false}, {14, 16, false}, {15, 16, true},
 	} {
 		st := SessionState{Count: c.count, AwaySent: sig}
 		if got := st.AwayStands(sig, c.backstop); got != c.want {
