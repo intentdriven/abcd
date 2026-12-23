@@ -2202,8 +2202,8 @@ process table, which shows every account's processes, judged from each
 process's arguments with the waiter's own process and ancestors excluded: no
 file another account can write is read; the gate reads only the process table.
 A waiter is running its command when it has a child other than its own errands:
-its reads of the table, the git and gh that renew its reservations, and `go
-env`, told by its arguments, so a waiter that is only asking something for
+its reads of the table, the git and gh that renew its reservations, and `go env
+GOCACHE` or `go env GOFLAGS`, told by its arguments, so a waiter that is only asking something for
 itself reads as queued (iss-2612042056121798). A records-only `make preflight`
 is told by the `make preflight-records` directly beneath it, and is no running
 preflight to any gate. The waiting line says which of the waiters ahead are

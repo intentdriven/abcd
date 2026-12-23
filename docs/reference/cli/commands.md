@@ -4105,7 +4105,8 @@ read from the process table, which shows every account's processes: no file
 another account can write is read; the gate reads only the process table (and,
 for the wait limit, your own load-limits). A waiter is running its command when
 it has a child other than its own errands: its reads of the table, the git and gh
-that renew its reservations, and `go env`, told by its arguments. A records-only
+that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its
+arguments. A records-only
 preflight is told by the `make preflight-records` directly beneath it. The waiting
 line says which of the waiters ahead are queued and which run their command.
 A waiter ahead of yours still delays

@@ -301,7 +301,8 @@ candidate's arguments with the waiter's own ancestry excluded
 (iss-2610140638074587): no file another account can write is read; the gate
 reads only the process table. A waiter is running its command when it has a
 child other than its own errands: its reads of the table, the git and gh that
-renew its reservations, and `go env`, told by its arguments, with a zombie and
+renew its reservations, and `go env GOCACHE` or `go env GOFLAGS` with nothing
+after, told by its arguments, with a zombie and
 macOS's `(git)` form of a child it cannot read counted as errands too, and
 anything that cannot be told apart counted as the command
 (`machineload.IsErrand`). The Go cache's path is asked of go once, before the

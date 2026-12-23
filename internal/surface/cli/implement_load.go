@@ -226,7 +226,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"another account can write is read; the gate reads only the process table (and,\n" +
 			"for the wait limit, your own load-limits). A waiter is running its command when\n" +
 			"it has a child other than its own errands: its reads of the table, the git and gh\n" +
-			"that renew its reservations, and `go env`, told by its arguments. A records-only\n" +
+			"that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its\n" +
+			"arguments. A records-only\n" +
 			"preflight is told by the `make preflight-records` directly beneath it. The waiting\n" +
 			"line says which of the waiters ahead are queued and which run their command.\n" +
 			"A waiter ahead of yours still delays\n" +

@@ -100,9 +100,12 @@ const zombieName = "<defunct>"
 //     ending;
 //   - so is "(abcd)", the waiter's own fork before it runs its program: the
 //     mark it opened with is still its child while its command starts;
-//   - go is an errand only as `go env`, the question a waiter asks go about its
-//     cache and its flags. The gated command is often `go test`, so the name
-//     alone never tells: a go whose arguments were not read is the command.
+//   - go is an errand only as one of the waiter's own two questions, `go env
+//     GOCACHE` and `go env GOFLAGS`, with nothing after. The gated command is
+//     often `go test`, so the name alone never tells, and macOS ps prints no
+//     quotes, so `go -C "/w/my env" test` reads as words that skip `/w/my` and
+//     find env: only the two words that follow tell. A go whose arguments were
+//     not read is the command.
 //
 // Anything else, the open look's `sleep` mark and a make or go in parentheses
 // among it, is the gated command: what cannot be told apart reads as running,
@@ -120,7 +123,7 @@ func IsErrand(p Proc, args map[int][]string) bool {
 	}
 	if name == GoProgram {
 		words := goCommand(args[p.PID])
-		return len(words) > 0 && words[0] == "env"
+		return len(words) == 2 && words[0] == "env" && (words[1] == "GOCACHE" || words[1] == "GOFLAGS")
 	}
 	return slices.Contains(errandPrograms, name)
 }

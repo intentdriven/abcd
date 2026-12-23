@@ -37,18 +37,24 @@ var errandChildren = map[string]waiterChild{
 // commandChildren are children that mark a waiter as running its command,
 // those the gate cannot judge included.
 var commandChildren = map[string]waiterChild{
-	"go test":                {name: "go", args: []string{"test", "./internal/x"}},
-	"go -C dir test":         {name: "go", args: []string{"-C", "/w", "test", "./x"}},
-	"go run":                 {name: "go", args: []string{"run", "./cmd/env"}},
-	"go test of env":         {name: "go", args: []string{"test", "env"}},
-	"go, arguments unread":   {name: "go"},
-	"unread go":              {name: "(go)"},
-	"the mark":               {name: "sleep"},
-	"unread mark":            {name: "(sleep)"},
-	"make":                   {name: "make", args: []string{"preflight-stages"}},
-	"unread make":            {name: "(make)"},
-	"a script":               {name: "bash", args: []string{"./scripts/x.sh"}},
-	"a program unknown here": {name: "sometool"},
+	"go test":        {name: "go", args: []string{"test", "./internal/x"}},
+	"go -C dir test": {name: "go", args: []string{"-C", "/w", "test", "./x"}},
+	"go run":         {name: "go", args: []string{"run", "./cmd/env"}},
+	"go test of env": {name: "go", args: []string{"test", "env"}},
+	// macOS ps prints no quotes, so `go -C "/w/my env" test` is read as words
+	// that skip "/w/my" and find env.
+	"go test in a folder named env":         {name: "go", args: []string{"-C", "/w/my", "env", "test", "./..."}},
+	"go test in a folder named env GOCACHE": {name: "go", args: []string{"-C", "/w/my", "env", "GOCACHE", "test", "./..."}},
+	"go env alone":                          {name: "go", args: []string{"env"}},
+	"go env of something else":              {name: "go", args: []string{"env", "GOPATH"}},
+	"go, arguments unread":                  {name: "go"},
+	"unread go":                             {name: "(go)"},
+	"the mark":                              {name: "sleep"},
+	"unread mark":                           {name: "(sleep)"},
+	"make":                                  {name: "make", args: []string{"preflight-stages"}},
+	"unread make":                           {name: "(make)"},
+	"a script":                              {name: "bash", args: []string{"./scripts/x.sh"}},
+	"a program unknown here":                {name: "sometool"},
 }
 
 // laterPeerWith is this waiter (two minutes old) and another account's waiter
