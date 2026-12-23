@@ -144,7 +144,7 @@ func TestAStateMasksTheTextItStoresWhenWritten(t *testing.T) {
 func TestAScanGapKeepsItsLinesWhenMasked(t *testing.T) {
 	gap := "gitleaks is not installed\u009b\nsee the tools registry"
 	want := "gitleaks is not installed?\nsee the tools registry"
-	if got := (Transcript{ScanGap: gap}).masked().ScanGap; got != want {
+	if got := (Transcript{ScanGap: gap}).masked(&homeRedaction{}).ScanGap; got != want {
 		t.Errorf("stored: the scan gap masks to %q, want %q", got, want)
 	}
 	repo, runID, _, _ := issueAwaiting(t)
