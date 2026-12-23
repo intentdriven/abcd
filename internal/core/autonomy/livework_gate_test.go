@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +38,7 @@ func (f *fx) readGate(tb *table, slots int, err error) Owed {
 	o := f.opts()
 	o.Record = f.awayRecord(false)
 	o.ProcTable = tb.read
+	o.ProcArgs = tb.readArgs
 	o.PreflightSlots = func(string) (int, error) { return slots, err }
 	return f.readWith(o)
 }
@@ -157,13 +159,22 @@ func TestFullGateNamesTheFirstRunAndCountsTheRest(t *testing.T) {
 	long := strings.Repeat("x", 90)
 	var runs []liveRun
 	var wts []gitutil.Worktree
-	for _, n := range []string{"a", "b", "c", "d"} {
+	tb := &table{procs: map[int]tableProc{}, ppid: map[int]int{}, args: map[int][]string{}}
+	for i, n := range []string{"a", "b", "c", "d"} {
 		dir := t.TempDir()
-		runs = append(runs, liveRun{pid: 100, dir: dir, since: time.Now()})
+		// Each run is a waiter running its command: one unit of work.
+		pid := 100 + 2*i
+		tb.procs[pid] = tableProc{me(), "abcd", time.Now()}
+		tb.args[pid] = []string{"implement", "load", "--wait", "--", "make", "--no-print-directory", "preflight-stages"}
+		tb.procs[pid+1] = tableProc{me(), "make", time.Now()}
+		tb.ppid[pid+1] = pid
+		tb.args[pid+1] = []string{"--no-print-directory", "preflight-stages"}
+		runs = append(runs, liveRun{pid: pid, dir: dir, since: time.Now().Add(time.Duration(i) * time.Second)})
 		wts = append(wts, gitutil.Worktree{Path: dir, Branch: "refs/heads/" + n + long})
 	}
 	r := &owedReader{
 		ctx: context.Background(), root: f.root, receiptsMinted: true,
+		procTable: tb.read, procArgs: tb.readArgs,
 		slotsRead: func(string) (int, error) { return 4, nil },
 		items:     []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
 	}
@@ -236,5 +247,107 @@ func TestDefaultSlotsReadIgnoresTheRunsLoweredCeiling(t *testing.T) {
 	r.waitOnFullGate([]int{0}, runs, wts)
 	if r.items[0].Live != nil {
 		t.Fatalf("one run marked a branch waiting under the person's allowance of two: %+v", r.items[0].Live)
+	}
+}
+
+// TestFullGateTellsAQueuedRunFromARunningOne: at one slot, where no arguments
+// are read, a waiter with no command of its own beneath it is queued, one
+// running git alone included, and the mark does not call the gate full.
+func TestFullGateTellsAQueuedRunFromARunningOne(t *testing.T) {
+	f := gateFx(t)
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}, ppid: map[int]int{}}
+	queued := "the load gate, shut while feat/live's preflight is queued"
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != queued {
+		t.Errorf("a queued run: %+v, want %q", it.Live, queued)
+	}
+	tb.procs[livePID+1] = tableProc{me(), "git", start}
+	tb.ppid[livePID+1] = livePID
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != queued {
+		t.Errorf("a queued run renewing its reservation: %+v, want %q", it.Live, queued)
+	}
+	tb.procs[livePID+1] = tableProc{me(), "(git)", start}
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != queued {
+		t.Errorf("a queued run whose git cannot be read: %+v, want %q", it.Live, queued)
+	}
+	tb.procs[livePID+1] = tableProc{me(), "make", start}
+	running := "the load gate, full while feat/live's preflight runs"
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live == nil || it.Live.What != running {
+		t.Errorf("a running run: %+v, want %q", it.Live, running)
+	}
+}
+
+// trackReceipt writes a receipt for head and adds it to the index, which the
+// receipt reader refuses: a read that fails for a reason other than the
+// check's deadline.
+func (f *fx) trackReceipt(head string) {
+	f.t.Helper()
+	f.receipt(head)
+	f.git("add", "-f", ".abcd/.work.local/preflight-receipts/"+head)
+}
+
+// TestLiveUnreadReceiptMarksNothing: a receipt read that fails is not "no
+// receipt names it": the branch is marked neither as waiting on the gate nor
+// by its own run, and a note says why.
+func TestLiveUnreadReceiptMarksNothing(t *testing.T) {
+	for name, branch := range map[string]string{"waiting on the gate": "feat/other", "its own run": "feat/live"} {
+		t.Run(name, func(t *testing.T) {
+			f := gateFx(t)
+			start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+			f.plantMarker(livePID, start, f.root)
+			tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+			f.trackReceipt(f.head(branch))
+			owed := f.readGate(tb, 1, nil)
+			it, ok := find(owed, OwedUnpushed, branch)
+			if !ok {
+				t.Fatalf("%s is not owed: %s", branch, describe(owed))
+			}
+			if it.Live != nil {
+				t.Errorf("an unread receipt marked %s: %+v", branch, it.Live)
+			}
+			if !strings.Contains(strings.Join(owed.Notes, "\n"), "receipt of branch "+branch) {
+				t.Errorf("no note names the unread receipt: %v", owed.Notes)
+			}
+			if owed.Incomplete {
+				t.Errorf("a refused receipt read as a spent deadline: %v", owed.Notes)
+			}
+		})
+	}
+}
+
+// TestLiveUnsearchableReceiptFolderMarksNothing: a receipt held where the
+// folder cannot be searched is not "no receipt names it": the branch, which may
+// owe only its push, is not marked waiting on the gate, and a note says why.
+func TestLiveUnsearchableReceiptFolderMarksNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root searches any folder")
+	}
+	f := gateFx(t)
+	other := filepath.Join(t.TempDir(), "other")
+	f.git("worktree", "add", "-q", "--detach", other, "main")
+	dir := filepath.Join(other, ".abcd", ".work.local", "preflight-receipts")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, f.head("feat/other")), []byte("ok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 1, nil)
+	if it := otherItem(t, owed); it.Live != nil {
+		t.Errorf("an unsearchable receipts folder marked feat/other: %+v", it.Live)
+	}
+	if !strings.Contains(strings.Join(owed.Notes, "\n"), "receipt of branch feat/other") {
+		t.Errorf("no note names the unread receipt: %v", owed.Notes)
+	}
+	if owed.Incomplete {
+		t.Errorf("an unsearchable folder read as a spent deadline: %v", owed.Notes)
 	}
 }

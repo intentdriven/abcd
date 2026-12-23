@@ -167,7 +167,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 			return v
 		}
 		v.Row, v.Reason = 5, owedReason(rec, owed,
-			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)))
+			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)), false)
 		return holdStop(v, next, in, owed, false, false, time.Time{})
 	}
 	owed, handBacks := settleHandBacks(rec, owed, away)
@@ -225,7 +225,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		// The owed set is not taken as seen: the next check names it.
 		next.Fingerprint = st.Fingerprint
 	case !owed.Empty() && changed:
-		v.Row, v.Reason = 2, owedReason(rec, owed, past("", nextMovable(owed)))
+		v.Row, v.Reason = 2, owedReason(rec, owed, past("", nextMovable(owed)), false)
 	case !owed.Empty() && wake && (!owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
 		v.Row = 3
 		if owed.HasCapped() && !live {
@@ -238,16 +238,16 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 			tail = past(fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
 				BranchWord(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)), named)
 		}
-		v.Row, v.Reason = 4, owedReason(rec, owed, tail)
+		v.Row, v.Reason = 4, owedReason(rec, owed, tail, pastBound)
 	case !owed.Empty() && live:
 		it := owed.liveNamed()
 		v.Row, v.Reason = 5, owedReason(rec, owed,
 			fmt.Sprintf("%s is waiting on %s, live since %s: schedule a look before %s (a cron that fires by then, the host's lateness included), or take another meanwhile.",
-				BranchWord(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)))
+				BranchWord(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)), true)
 	case !owed.Empty():
 		v.Row, v.Reason = 5, owedReason(rec, owed, past(
 			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)),
-			nextMovable(owed)))
+			nextMovable(owed)), false)
 	case wake:
 		v.Row = 6
 	default:
@@ -407,22 +407,40 @@ func DeclinedCallLine() string {
 }
 
 // owedReason is the reason a stop held for owed work gives: the next item,
-// one that can move, what to do about it, the caller's tail, the reading's
-// notes, the dropped branches, and last the other owed items by name
-// (alsoOwed): the person's line on a stop the cap let go is this reason cut at
-// maxStopLine, so the cut takes the list before anything else.
-func owedReason(rec *Record, owed Owed, tail string) string {
+// one that can move, that it waits where none can, what to do about it, the
+// caller's tail, the reading's notes, the dropped branches, and last the other
+// owed items by name (alsoOwed): the person's line on a stop the cap let go is
+// this reason cut at maxStopLine, so the cut takes the list before anything
+// else. waitSaid is set where the caller's tail already speaks of the named
+// item's wait.
+func owedReason(rec *Record, owed Owed, tail string, waitSaid bool) string {
 	item := nextMovable(owed)
 	var b strings.Builder
 	fmt.Fprintf(&b, "abcd: the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
+	var follow string
 	switch {
 	case mayBeAnothers(owed, item):
-		b.WriteString(" " + unclaimedWords(rec, item))
+		follow = unclaimedWords(rec, item)
 	case needsPush(item.Kind) && item.Live != nil && item.Live.Carrier != "":
 		// A push now would need a preflight of its own, and the carrier's
 		// run covers the branch: it is given no push words.
 	case needsPush(item.Kind):
-		b.WriteString(" " + pushWords(rec, item))
+		follow = pushWords(rec, item)
+	}
+	// The named item is waiting on live work: said here, naming the branch,
+	// unless the row's own tail already speaks of that wait (waitSaid, set by
+	// the row, never read from the text). The advice to take another item is
+	// not repeated when the sentence after already gives it. A riding item's
+	// own reason says what it waits for, so it is not said again.
+	if item.Live != nil && item.Live.Carrier == "" && !waitSaid {
+		w := fmt.Sprintf("%s is waiting on %s.", BranchWord(item.Branch, 256), termsafe.CleanProseLine(item.Live.What, 256))
+		if !strings.Contains(follow, "take another item meanwhile") {
+			w = strings.TrimSuffix(w, ".") + ": take another item meanwhile."
+		}
+		b.WriteString(" " + w)
+	}
+	if follow != "" {
+		b.WriteString(" " + follow)
 	}
 	if tail != "" {
 		b.WriteString(" " + tail)

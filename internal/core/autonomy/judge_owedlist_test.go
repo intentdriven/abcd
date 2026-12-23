@@ -46,7 +46,7 @@ func listed(reason string) string {
 
 func refusal(t *testing.T, items ...OwedItem) string {
 	t.Helper()
-	return owedReason(awayRec(at(t, "2026-10-18 21:00"), false), owedOf(items...), "")
+	return owedReason(awayRec(at(t, "2026-10-18 21:00"), false), owedOf(items...), "", false)
 }
 
 func wantList(t *testing.T, reason, want string) {
@@ -192,13 +192,27 @@ func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 	}
 }
 
+// 9b: an item handed on that waits is said to, once: a riding one by its own
+// reason, any other by a sentence of its own.
+func TestRefusalSaysOnceThatTheNextItemWaits(t *testing.T) {
+	now := at(t, "2026-10-18 21:01")
+	ride := onRide(unpushedBr, "feat/bundle")
+	ride.Reason = "feat/unpushed is inside feat/bundle, whose preflight is running: start none of its own"
+	if reason := refusal(t, ride); strings.Contains(reason, " is waiting on ") || strings.Count(reason, "whose preflight is running") != 1 {
+		t.Errorf("a riding item is not said to wait once, by its own reason: %q", reason)
+	}
+	if reason := refusal(t, running(unpushedBr, now)); strings.Count(reason, "feat/unpushed is waiting on ") != 1 {
+		t.Errorf("an item with a run of its own is not said to wait once: %q", reason)
+	}
+}
+
 // 10: a riding branch another session may have made is still to be left alone,
 // and the session that made it is not told to push it.
 func TestRefusalStillLeavesAPeersBranch(t *testing.T) {
 	item := onRide(unpushedBr, "feat/bundle")
 	item.Unclaimed = true
 	for _, hold := range []bool{false, true} {
-		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), hold), owedOf(item), "")
+		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), hold), owedOf(item), "", false)
 		for _, want := range []string{
 			"If this session made it, wait for that run: start and push nothing of its own.",
 			"If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it.",
@@ -299,8 +313,8 @@ func TestABranchNameIsPrintedAsOneWord(t *testing.T) {
 	hold := awayRec(at(t, "2026-10-18 21:00"), true)
 	for where, line := range map[string]string{
 		"the built words":    refusal(t, pushItem(name)),
-		"a held push":        owedReason(hold, owedOf(pushItem(name)), ""),
-		"a peer's held push": owedReason(hold, owedOf(peers), ""),
+		"a held push":        owedReason(hold, owedOf(pushItem(name)), "", false),
+		"a peer's held push": owedReason(hold, owedOf(peers), "", false),
 		"the list":           refusal(t, behindPR, pushItem(name)),
 		"a carrier":          refusal(t, behindPR, onRide(pushItem("feat/w"), name)),
 		"a dropped branch":   presentLine(dropped),
@@ -434,7 +448,7 @@ func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {
 		{false, "Push only if your standing instruction allows."},
 		{true, "Pushes wait for the person: queue each as `abcd mode queue 'push <branch>' --act held-push`."},
 	} {
-		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), c.hold), items, "")
+		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), c.hold), items, "", false)
 		wantList(t, reason, "Also owed: 1 that can move: commits not pushed on feat/y. "+c.condition)
 		if strings.Contains(reason, "Do the local work") || strings.Contains(reason, "With --hold-pushes") {
 			t.Errorf("hold %v: the stacked item was given push words: %q", c.hold, reason)
@@ -504,7 +518,7 @@ func TestARecordedBranchIsThisSessionsWithTheLiveSessionsUnread(t *testing.T) {
 	if !owed.LiveUnread {
 		t.Fatalf("the fixture must leave the live sessions unread: %s", describe(owed))
 	}
-	reason := owedReason(o.Record, owed, "")
+	reason := owedReason(o.Record, owed, "", false)
 	if want := "Next: branch feat/mine has commits not pushed. Do the local work"; !strings.Contains(reason, want) {
 		t.Errorf("the recorded branch is not given as this session's own (%q): %q", want, reason)
 	}
@@ -520,7 +534,7 @@ func TestRefusalHandsOnNoBranchAsOwnWithTheLiveSessionsUnread(t *testing.T) {
 		rec := awayRec(now, hold)
 		owed := owedOf(unpushedBr)
 		owed.LiveUnread = true
-		reason := owedReason(rec, owed, "")
+		reason := owedReason(rec, owed, "", false)
 		for _, want := range []string{
 			"This branch is owed only if this session made it: the live sessions were not read, so it may be another session's.",
 			"If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it.",
@@ -539,9 +553,9 @@ func TestRefusalHandsOnNoBranchAsOwnWithTheLiveSessionsUnread(t *testing.T) {
 		}
 
 		reservation := owedOf(uncarried)
-		read := owedReason(rec, reservation, "")
+		read := owedReason(rec, reservation, "", false)
 		reservation.LiveUnread = true
-		if got := owedReason(rec, reservation, ""); got != read {
+		if got := owedReason(rec, reservation, "", false); got != read {
 			t.Errorf("hold %v: a reservation reads\n %q\nwith the live sessions unread, not\n %q", hold, got, read)
 		}
 	}
@@ -553,7 +567,7 @@ func TestRefusalHandsOnNoBranchAsOwnWithTheLiveSessionsUnread(t *testing.T) {
 func TestRefusalListWithTheLiveSessionsUnread(t *testing.T) {
 	owed := owedOf(behindPR, pushItem("feat/a"), uncarried)
 	owed.LiveUnread = true
-	wantList(t, owedReason(awayRec(at(t, "2026-10-18 21:00"), false), owed, ""),
+	wantList(t, owedReason(awayRec(at(t, "2026-10-18 21:00"), false), owed, "", false),
 		"Also owed: only if this session made the branch, else leave it untouched: #12 (feat/behind), feat/a."+pushIfAllowed)
 
 	f := newFx(t)
@@ -653,7 +667,7 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 }
 
 // 13: what the reader marks is named in a few words: the carrier's preflight,
-// a branch's own, or the full gate. Only a ride names a carrier.
+// a branch's own, or the load gate. Only a ride names a carrier.
 func TestRefusalNamesWhatTheReaderWaitsFor(t *testing.T) {
 	t.Run("a ride and a run of its own", func(t *testing.T) {
 		f := stackedRideFx(t, "feat/base", "feat/inner", "feat/zbundle")
@@ -683,7 +697,7 @@ func TestRefusalNamesWhatTheReaderWaitsFor(t *testing.T) {
 		tb, _ := f.preflightLive(f.root)
 		owed := f.readGate(tb, 1, nil)
 		v := Judge(awayRec(f.now, false), owed, StopInput{}, SessionState{}, f.now)
-		if want := "Also owed: waiting, nothing to do now: feat/other (a full load gate)."; !strings.Contains(v.Reason, want) {
+		if want := "Also owed: waiting, nothing to do now: feat/other (the load gate)."; !strings.Contains(v.Reason, want) {
 			t.Errorf("the reason lacks %q: %q", want, v.Reason)
 		}
 	})

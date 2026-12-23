@@ -227,13 +227,27 @@ func (o Owed) liveNamed() OwedItem {
 }
 
 // Next is the first item by owedKinds' order, the items of one kind in the
-// order they were given, whether or not it can move. A line that names one
-// item to work on takes the first by that order that can (nextMovable).
+// order they were given. An item with live work standing for it is already
+// waiting, so an item without is preferred; when every item is live, the first
+// by the same order is it. A line that names one item to work on takes the
+// first by that order that can move (nextMovable).
 func (o Owed) Next() (OwedItem, bool) {
 	if len(o.Items) == 0 {
 		return OwedItem{}, false
 	}
-	best := 0
+	best := -1
+	for i, it := range o.Items {
+		if it.Live != nil {
+			continue
+		}
+		if best < 0 || kindRank(it.Kind) < kindRank(o.Items[best].Kind) {
+			best = i
+		}
+	}
+	if best >= 0 {
+		return o.Items[best], true
+	}
+	best = 0
 	for i := 1; i < len(o.Items); i++ {
 		if kindRank(o.Items[i].Kind) < kindRank(o.Items[best].Kind) {
 			best = i

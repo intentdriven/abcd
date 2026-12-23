@@ -160,8 +160,9 @@
 // enforces. A build run's lane agent and a host's background agent abcd did
 // not start are not live work, and must not be counted as such until
 // something proves them; nothing enforces that beyond the reader reading
-// neither. The kinds, in the order the
-// next item is chosen (owedKinds): a renewal due, a failing pull request, a
+// neither. Owed.Next names an item with no live work standing for it first,
+// and one that has it only when every item does; within each, the first by
+// kind, in this order (owedKinds): a renewal due, a failing pull request, a
 // behind one, a stacked branch, an unpushed branch, and a reservation whose
 // work no pull request carries. Owed.Fingerprint and Owed.CappedFingerprint
 // compare two owed sets item by item, ignoring order and reasons.
@@ -182,30 +183,31 @@
 // has live work is waiting, not stuck: a qualifying wake releases it however
 // many wakes have passed, and the wake count does not advance, for
 // LiveWorkBound (one preflight's bound, 18 hours) from the first check that
-// found it (SessionState.WaitingSince, reset with the capped set, so the
-// bound does not hold against a set that keeps changing, as the wake count
-// does not); past it the two-wake rule holds again, and its block says the
-// wait on the named branch is past the bound. Without a wake, the block names
-// the branch, the live work and since when. A block for owed work hands on
-// the first item that can move, one this session is known to own before one it
-// may not, the first of all when none can, and ends by naming the others by
-// the state each is in, never an act to take, at most twelve within
-// maxReasonNote bytes with the rest counted, the person's condition on pushes
-// after the names where one is to come; a riding item handed on is given no
-// push words, and past the bound may run its own preflight; where the live
-// sessions were not read, a branch no record names this session as the maker of
-// is handed on, as it is listed, only on the condition that this session made
-// it (mayBeAnothers). The person's lines
-// and a recorded stop's detail name that same item (nextMovable), so the same
-// owed set can be recorded as two stops, one while an item waited and one
-// after. No verdict or fingerprint reads any of this. A wake qualifies
-// (qualifyingWake) when a session cron's latest fire time (latestFire: its
-// next match, by abcd's own five-field cron parser, parseCron, plus the host's
-// lateness) is no later than wakeDeadline, which is never sooner than now plus
-// MinWakeLead. The session's state lives in the copy's local tier
-// (SessionsDir, LoadSession, SaveSession), keyed by a session id
-// ValidSessionID accepts. The session-start hook notes each session's start
-// copy in the store (Store.NoteSessionCopy); ResolveCopy reads it back.
+// found it (SessionState.WaitingSince, reset with the capped set, so the bound
+// does not hold against a set that keeps changing, as the wake count does
+// not); past it the two-wake rule holds again, and its block says the wait on
+// the named branch is past the bound. Without a wake, the block names the
+// branch, the live work and since when. A block for owed work hands on the
+// first item that can move, one this session is known to own before one it may
+// not, the first of all when none can, and ends by naming the others by the
+// state each is in, never an act to take, at most twelve within maxReasonNote
+// bytes with the rest counted, the person's condition on pushes after the
+// names where one is to come; an item handed on that waits is said to, and for
+// what, once; a riding item handed on is given no push words, and past the
+// bound may run its own preflight; where the live sessions were not read, a
+// branch no record names this session as the maker of is handed on, as it is
+// listed, only on the condition that this session made it (mayBeAnothers). The
+// person's lines and a recorded stop's detail name that same item
+// (nextMovable), so the same owed set can be recorded as two stops, one while
+// an item waited and one after. No verdict or fingerprint reads any of this. A
+// wake qualifies (qualifyingWake) when a session cron's latest fire time
+// (latestFire: its next match, by abcd's own five-field cron parser,
+// parseCron, plus the host's lateness) is no later than wakeDeadline, which is
+// never sooner than now plus MinWakeLead. The session's state lives in the
+// copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
+// session id ValidSessionID accepts. The session-start hook notes each
+// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy reads
+// it back.
 //
 // # The created-branch list
 //

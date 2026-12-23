@@ -79,6 +79,7 @@ func (f *fx) rideRead(tb *table) (Owed, *Record) {
 	o := f.opts()
 	o.Record = f.awayRecord(false)
 	o.ProcTable = tb.read
+	o.ProcArgs = tb.readArgs
 	o.PreflightSlots = func(string) (int, error) { return implement.MaxPreflightSlots, nil }
 	return f.readWith(o), o.Record
 }
@@ -482,7 +483,7 @@ func TestNoRideWhenTheReceiptIsNotRead(t *testing.T) {
 	tb, _ := f.preflightLive(f.root)
 	owed := f.readLive(tb)
 	wantNoRide(t, owed, OwedUnpushed, "feat/inner")
-	if n := strings.Count(strings.Join(owed.Notes, "\n"), "the preflight receipts were not read"); n != 1 {
+	if n := strings.Count(strings.Join(owed.Notes, "\n"), "the preflight receipt of branch feat/inner was not read"); n != 1 {
 		t.Errorf("the unread receipt is noted %d times, want once: %v", n, owed.Notes)
 	}
 	// The one live run fills an allowance of one.
