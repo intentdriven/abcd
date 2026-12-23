@@ -324,7 +324,8 @@ func HostFree(line string) string {
 
 // splitUnquoted is s split at sep, but for a sep inside a text %q quoted: cut
 // there, a note could lose the opening quote and say the rest as abcd's own
-// words. Where the quotes of s do not pair, every sep splits it.
+// words. A quote that never closes, as in a line the log view has cut, runs to
+// the end of s.
 func splitUnquoted(s, sep string) []string {
 	var parts []string
 	from, quoted := 0, false
@@ -339,9 +340,6 @@ func splitUnquoted(s, sep string) []string {
 			from = i + len(sep)
 			i = from - 1
 		}
-	}
-	if quoted {
-		return strings.Split(s, sep)
 	}
 	return append(parts, s[from:])
 }

@@ -131,7 +131,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		// sentence quotes two texts at most.
 		const most = maxResolutionText / 3
 		q := strconv.Quote(s)
-		for n := most; len(q) > most; n /= 2 {
+		for n := most - len(`"..."`); len(q) > most; n /= 2 {
 			q = strconv.Quote(clipBytes(s, n))
 		}
 		return q

@@ -16,6 +16,9 @@ func TestALongRefusalKeepsItsClosingQuote(t *testing.T) {
 		if kept := maskNoteText(why); kept != why || !strings.HasSuffix(kept, "...\"; its run keeps the lane's worktree and branch") {
 			t.Errorf("%q: a note keeps %d of %d bytes, ending %q", spoke, len(kept), len(why), kept[max(0, len(kept)-80):])
 		}
+		if spoke == "a hook spoke. " && len(why) < maxResolutionText/2 {
+			t.Errorf("plain text is cut to %d bytes, less than half of what a note keeps", len(why))
+		}
 	}
 }
 

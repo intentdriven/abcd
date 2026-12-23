@@ -249,7 +249,7 @@ func TestAHostFreeNoteReadsWhole(t *testing.T) {
 			"the run is left as it stands; nothing else moves", step + ", naming the driver it replaces"},
 		{"a quoted text naming one", "run-1 is stuck, so it goes back: \"in implement step; \\\"go on\\\", it says\"; the lane keeps its branch",
 			"run-1 is stuck; the lane keeps its branch", "so it goes back: \"in implement step; \\\"go on\\\", it says\""},
-		{"a quote that never closes", "the run \"stands; " + step + "; nothing else moves", "the run \"stands; nothing else moves", step},
+		{"a quote that never closes", "run-1 is stuck; it said \"in implement step; go on, it says", "run-1 is stuck", "it said \"in implement step; go on, it says"},
 	} {
 		said, detail, host := hostFreeNote(c.note)
 		if !host || said != c.said || detail != c.detail {
