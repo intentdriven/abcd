@@ -609,7 +609,11 @@ person's `config.json`, and every gate's admission takes the safer of the two,
 so the gate reads min(the person's ceiling, the run's) and the floor that shuts
 sooner. The disk floor and a stage's `-p` follow the person's own count, never
 the run's, since either derived from a lower count would loosen. A value written past the person's by any means is never read past it,
-and a run state that cannot be read leaves the person's value in force. Each
+and a run state that cannot be read leaves the person's value in force. A reset
+over a run state that does not parse replaces the whole file and says so, every
+run value in it gone; the listing and a move refuse such a file, naming that
+reset, and a file refused for what it is (not a regular file the account alone
+writes, past its cap, unreadable) is left as it stands by all three. Each
 value carries when it was set and lapses a day later, and the waiting line
 names a value lowered for the run with the command that resets it
 (dcn-2612112016475223). The sub-verb is open in every facilitator mode, since

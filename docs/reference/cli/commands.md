@@ -4416,7 +4416,12 @@ value, never past it: a value past yours, or not one the limit takes, is refused
 with exit 2 (implement/limit-past-person), writing nothing. A choice is never
 moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted
 roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).
---reset takes the key out of the run state, so your value applies.
+--reset takes the key out of the run state, so your value applies. A run state
+that does not parse is replaced whole by --reset, which says so: every run value
+in it is gone, and your own values apply. The listing and a move refuse one,
+naming that reset. A run state that is not a regular file you own, that another
+account can write, that is past its size cap or that cannot be read is never
+replaced.
 
 A run value lapses a day after it was set, and the gate then reads yours again,
 so one a session left behind does not hold the gate low for good; the waiting
