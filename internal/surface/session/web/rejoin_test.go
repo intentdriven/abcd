@@ -46,7 +46,7 @@ var syncFunctions = []string{
 // syncState are the names of session.js's top-level declarations a page of the
 // harness keeps as its own.
 var syncState = []string{
-	"held", "rosterSeen", "unattributed", "refusedFrom", "ws", "retries", "retryTimer", "outbox",
+	"held", "rosterSeen", "unattributed", "refusedFrom", "ws", "retries", "retryTimer",
 	"unheld", "replayed", "replayDone", "recentUpdates", "resendTimer", "RESEND_WINDOW", "quietClose",
 }
 
@@ -57,7 +57,11 @@ func relayHarness(t *testing.T) string {
 	js := pageScript(t)
 	var page strings.Builder
 	for _, name := range syncState {
-		page.WriteString(regexp.MustCompile(`(?m)^(?:let|const) `+name+` = .*$`).FindString(js) + "\n")
+		decl := regexp.MustCompile(`(?m)^(?:let|const) ` + name + ` = .*$`).FindString(js)
+		if decl == "" {
+			t.Fatalf("session.js declares no %s", name)
+		}
+		page.WriteString(decl + "\n")
 	}
 	for _, fn := range syncFunctions {
 		// A function the page does not have is left out, so a test fails on
@@ -79,7 +83,12 @@ func relayHarness(t *testing.T) string {
 const LIMIT = ` + strconv.Itoa(session.New(session.Options{}).Limits().MaxMessageBytes) + `;
 const queue = [];
 function pump() { while (queue.length) queue.shift()(); }
-const relay = { log: [], seats: new Map(), conns: new Set(), authors: {}, credits: {}, num: 0, oversize: 0 };
+const relay = { log: [], seats: new Map(), conns: new Set(), authors: {}, credits: {}, num: 0, oversize: 0,
+  // unnamed replays the log as an older relay does, naming no sender.
+  unnamed: false,
+  // duringReplay runs once, on the page that next joins, between "joined" and
+  // the replay.
+  duringReplay: null };
 function toPage(sock, data) { queue.push(() => { if (sock.readyState === 1) sock.onmessage({ data }); }); }
 function say(sock, msg) { toPage(sock, JSON.stringify(msg)); }
 function roster() {
@@ -89,7 +98,8 @@ function roster() {
 function admitted(sock) {
   relay.conns.add(sock);
   say(sock, { type: "joined", id: "p" + sock.seat.num, role: "member", rejoin: sock.seat.token });
-  for (const entry of relay.log) toPage(sock, entry.slice().buffer);
+  if (relay.duringReplay) { queue.push(relay.duringReplay); relay.duringReplay = null; }
+  for (const entry of relay.log) toPage(sock, relay.unnamed ? new Uint8Array([TAG_UPDATE, ...entry.subarray(5)]).buffer : entry.slice().buffer);
   say(sock, { type: "synced" });
   roster();
 }
@@ -297,5 +307,81 @@ console.log(JSON.stringify(out));
 	}
 	if !strings.Contains(functionBody(t, js, "openFile"), "EditorState.transactionFilter.of(refuseBigEdit)") {
 		t.Error("the editor does not take the filter")
+	}
+}
+
+// otherWrites has another member send one update written under a's Yjs client
+// id, with clocks a has not reached: a run of text, and the deletion of it.
+// The relay logs it unread and every page refuses it.
+const otherWrites = `
+function otherWrites(a, deletes) {
+  const other = makePage("mallory"); pump();
+  const d = new Y.Doc({ gc: false });
+  d.clientID = a.clientID;
+  d.getText("u").insert(0, "x".repeat(2000));
+  if (deletes) d.getText("u").delete(0, 2000);
+  const update = Y.encodeStateAsUpdate(d);
+  const frame = new Uint8Array(update.length + 1);
+  frame[0] = TAG_UPDATE;
+  frame.set(update, 1);
+  other.socket().send(frame); pump();
+}
+`
+
+// What the relay holds of a page's edits shows only in the updates it names
+// this page's participant for: another member's update under the page's client
+// id covers nothing, neither the text nor the deletions the page made while
+// disconnected, and an edit typed during the replay goes after them.
+func TestOnlyAPagesOwnReplayedUpdatesStandForItsEdits(t *testing.T) {
+	for _, tc := range []struct{ name, deletes, offline, during, want string }{
+		{"text", "false", `a.type("offline. ");`, "", "kept. offline. again."},
+		{"a deletion", "true", `a.erase(0, 1);`, "", "ept. again."},
+		{"typed during the replay", "false", `a.type("offline. ");`, `relay.duringReplay = () => a.type("during. ");`, "kept. offline. during. again."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := relayHarness(t) + otherWrites + `
+const a = makePage("alice"); pump();
+const b = makePage("bob"); pump();
+a.type("kept. ");
+otherWrites(a, ` + tc.deletes + `);
+a.socket().drop(); pump();
+` + tc.offline + `
+` + tc.during + `
+a.back();
+a.type("again.");
+const late = makePage("carol"); pump();
+console.log(JSON.stringify({ a: a.text(), b: b.text(), late: late.text(), warned: b.warnings.join(" ") }));
+`
+			var out struct{ A, B, Late, Warned string }
+			runPage(t, script, &out)
+			if !strings.Contains(out.Warned, "forgedUpdate") {
+				t.Fatalf("premise: the other member's update was not refused: %q", out.Warned)
+			}
+			if out.A != tc.want || out.B != tc.want || out.Late != tc.want {
+				t.Errorf("the page's own %q, the other member's %q, a newcomer's %q; want %q", out.A, out.B, out.Late, tc.want)
+			}
+		})
+	}
+}
+
+// A replayed update that names no sender shows nothing of what the relay holds
+// of this page's edits, so they are sent again.
+func TestAnUpdateThatNamesNoSenderStandsForNoEdit(t *testing.T) {
+	script := relayHarness(t) + `
+const a = makePage("alice"); pump();
+a.type("kept. ");
+const entries = relay.log.length;
+relay.unnamed = true;
+a.socket().drop(); pump();
+a.back();
+console.log(JSON.stringify({ sent: relay.log.length - entries, a: a.text() }));
+`
+	var out struct {
+		Sent int
+		A    string
+	}
+	runPage(t, script, &out)
+	if out.Sent != 1 || out.A != "kept. " {
+		t.Errorf("back on a relay that names no sender: %d updates sent again, the page reads %q; want 1 and %q", out.Sent, out.A, "kept. ")
 	}
 }

@@ -605,7 +605,7 @@ let retryTimer = 0;
 // lose what was sent on it without a word, and only a replay shows what the
 // relay has.
 let unheld = [];
-let replayed = [];            // the updates this connection's replay carried
+let replayed = [];            // this page's own updates, as the replay carried them
 let replayDone = false;       // the replay on this connection has ended
 // A member's updates sent in the last few seconds: the relay drops an update
 // that comes too fast and says only "rate-limited", so they are all sent
@@ -745,13 +745,15 @@ function receive(data) {
         if (bytes.length < 5) return;
         const num = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1);
         const update = bytes.slice(5);
-        if (!replayDone) replayed.push(update);
+        // Only what the relay names this page's participant for shows what
+        // it holds of this page's edits: another member's update may carry
+        // this page's Yjs client id.
+        if (!replayDone && "p" + num === session.myId) replayed.push(update);
         if (!rosterSeen) held.push({ num, update });
         else admitUpdate(num, update);
       } else if (bytes[0] === TAG_UPDATE) {
         // An older relay's update, which names no sender: applied, credited
         // to nobody.
-        if (!replayDone) replayed.push(body.slice());
         noteUnattributed(body);
         Y.applyUpdate(doc, body, FROM_RELAY);
         settlePending();
@@ -1079,14 +1081,16 @@ doc.on("update", (update, origin) => {
   if (update.length >= MAX_MESSAGE) { warn(WORDS.editTooBig); return; }
   const own = { update, sentOn: null };
   unheld.push(own);
-  if (sendBinary(TAG_UPDATE, update)) {
+  // While a replay is still coming, an edit waits and goes after the earlier
+  // ones, so no page gets it ahead of what it builds on.
+  if (replayDone && sendBinary(TAG_UPDATE, update)) {
     own.sentOn = ws;
     keepRecent(update);
   }
 });
 // sendUnheld sends again this page's updates that the replay did not carry:
-// those made while disconnected, and those on their way when a connection
-// dropped. What the replay carried is dropped from the list and not sent, as
+// those made while disconnected or during the replay, and those on their way
+// when a connection dropped. What the replay carried is dropped from the list and not sent, as
 // the relay's log is bounded.
 function sendUnheld() {
   if (!replayDone || !session.inRoom) return;
