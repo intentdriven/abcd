@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -94,7 +95,11 @@ func TestAPlanRefusesATestCommandFoundOnlyInAVirtualEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, program := range []string{"abcd-venv-check", filepath.Join(bin, "abcd-venv-check")} {
-		_, _, err := PlanForLab(r.Root(), m.ID, hiddenDeclaration("/work/hidden", []string{program}), 16)
+		// The lab's own plan of one code task with hidden tests.
+		hidden := strings.Replace(experimentDecl, `,"experiment":{"limit_minutes":60,"metrics":[]}`, "", 1)
+		hidden = strings.Replace(hidden, `"intent":"itd-2610161733316518"}`,
+			`"intent":"itd-2610161733316518","hidden_tests":"/work/hidden","test_command":[`+strconv.Quote(program)+`]}`, 1)
+		_, _, err := PlanForLab(r.Root(), m.ID, []byte(hidden), 16)
 		if err == nil || !strings.Contains(err.Error(), "virtual environment") {
 			t.Errorf("a plan whose test_command is %s = %v; want it refused", program, err)
 		}

@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // linkTo marks a file a fixture commits as a symlink to what follows it.
@@ -30,6 +33,19 @@ func installedRepo() map[string]string {
 	files[".gitignore"] = "node_modules/\n"
 	files["docs/README.md"] = linkTo + "../README.md"
 	return files
+}
+
+// drawn records the task's review as drawn: a code copy is packed only then.
+func drawn(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord) {
+	t.Helper()
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Close()
+	if err := proc.WriteState(reviewAskRel(rec.RunID, "feature-a", "asked.json"), []byte("{}\n")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // localBuilder makes the run's cheap builder a local one: a committed link fails
@@ -62,10 +78,7 @@ func TestATryWithInstalledPackagesIsScored(t *testing.T) {
 	if !tr.Passed() {
 		t.Fatalf("a try with installed packages is %s (%s); want it scored and passed", tr.Status, tr.Reason)
 	}
-	// A code copy is packed once its task's review is drawn.
-	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
-		t.Fatalf("ReviewRequests = %v", err)
-	}
+	drawn(t, r, m, rec)
 	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatal(err)
@@ -93,9 +106,7 @@ func TestATryWithIgnoredFilesIsPackedWithThem(t *testing.T) {
 	if !tr.Passed() {
 		t.Fatalf("a try with installed packages is %s (%s); want it passed", tr.Status, tr.Reason)
 	}
-	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
-		t.Fatalf("ReviewRequests = %v", err)
-	}
+	drawn(t, r, m, rec)
 	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatal(err)
