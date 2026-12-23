@@ -34,8 +34,9 @@ func handBackLane(st *State, lane *Lane, hb HandBack, note string, now time.Time
 	lane.Stage = StageHandedBack
 	lane.Awaits = nil
 	if note == "" {
-		note = handBackSummary(keyOf(*st), hb) + leftOpenNote(*lane)
+		note = handBackSummary(keyOf(*st), hb)
 	}
+	note += leftOpenNote(*lane)
 	st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageHandedBack), Note: note})
 	if st.Pick != nil && hb.Kind == "" && hb.Verdict != VerdictCellFailed {
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: "pick",
@@ -154,10 +155,11 @@ func handBackSummary(key string, hb HandBack) string {
 // leftOpenNote says that a handed-back lane's pull request is left on the
 // forge: a lane that entered its sync again keeps the one it opened, and what
 // it pushed there can still merge while the summary calls the lane's work
-// discarded. A stuck or closed landing's own reason names its pull request.
+// discarded or its run stopped. A closed one's own reason names it, and a
+// trial's copy never opens one.
 func leftOpenNote(lane Lane) string {
 	hb := lane.HandBack
-	if lane.PR <= 0 || hb == nil || hb.Kind == HandBackStuck || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
+	if lane.PR <= 0 || hb == nil || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
 		return ""
 	}
 	return fmt.Sprintf("; its pull request #%d is left on the forge, and while it is open the commits pushed there can still be merged (close it with `gh pr close %d`)",

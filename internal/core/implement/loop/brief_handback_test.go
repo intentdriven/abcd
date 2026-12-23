@@ -94,19 +94,25 @@ func TestAHandBacksWordsAreMarkedAsTheImplementers(t *testing.T) {
 // line and a later step's refusal name it. A landing's own hand-back, whose
 // reason names the pull request, says it once.
 func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
-	told := func(pr int, hb HandBack) []string {
+	told := func(pr int, hb HandBack, note string) []string {
 		st := State{Key: "iss-7", Lanes: []Lane{{ID: "lane-1", PR: pr}}}
-		handBackLane(&st, &st.Lanes[0], hb, "", time.Now())
+		handBackLane(&st, &st.Lanes[0], hb, note, time.Now())
 		return []string{st.Record[0].Note, handBackMove(st, st.Lanes[0]), handedBackRefusal(st).Error()}
 	}
 	finding := HandBack{Kind: HandBackDesignFinding, Reason: "the two halves cannot both hold", Home: "the brief", Discarded: strings.Repeat("a", 40)}
-	for i, said := range told(7, finding) {
-		if !strings.Contains(said, "pull request #7 is left on the forge") || !strings.Contains(said, "`gh pr close 7`") {
-			t.Errorf("line %d names the open pull request and how to close it: %s", i, said)
+	stuck := HandBack{Kind: HandBackStuck, Reason: "its step has been refused the same way 3 times in a row", Home: "a person"}
+	spent := HandBack{Verdict: VerdictUnachievable, Round: 3, FixRounds: 2, Verdicts: "ruthless FIX FIRST"}
+	for name, lines := range map[string][]string{
+		"its own": told(7, finding, ""), "stuck": told(7, stuck, ""), "its fix rounds spent, with the caller's note": told(7, spent, "handed back at its cap"),
+	} {
+		for i, said := range lines {
+			if !strings.Contains(said, "pull request #7 is left on the forge") || !strings.Contains(said, "`gh pr close 7`") {
+				t.Errorf("%s, line %d names the open pull request and how to close it: %s", name, i, said)
+			}
 		}
 	}
 	closed := HandBack{Kind: HandBackClosed, Reason: "pull request #7 was closed without merging", Home: "a person"}
-	for name, lines := range map[string][]string{"no pull request": told(0, finding), "a closed one": told(7, closed)} {
+	for name, lines := range map[string][]string{"no pull request": told(0, finding, ""), "a closed one": told(7, closed, "")} {
 		for i, said := range lines {
 			if strings.Contains(said, "left on the forge") {
 				t.Errorf("%s, line %d: nothing is left open: %s", name, i, said)

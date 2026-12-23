@@ -95,10 +95,16 @@ func TestAPreflightFixRoundTakesAHandBack(t *testing.T) {
 // TestAHandBackIsTakenAgainAfterItsDiscard: the hand-in discards the lane's
 // work before it saves the run's state, so one cut off between the two leaves a
 // lane that still awaits its receipt, with no branch. The same receipt was then
-// refused for good past the landing's records commit, over the branch the first
-// hand-in had discarded.
+// refused for good past the landing's records commit, or with a pick's commit to
+// keep, over the branch the first hand-in had discarded.
 func TestAHandBackIsTakenAgainAfterItsDiscard(t *testing.T) {
 	f, l := preflightFixAwaited(t)
+	if err := mutate(f.repo.Root(), f.runID, func(_ *os.Root, st *State) (bool, error) {
+		st.Lanes[0].PickSHA = l.BaseSHA
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	f.repo.Git("worktree", "remove", "--force", l.Worktree)
 	f.repo.Git("branch", "-D", l.Branch)
 	handBackAtRound(t, f.repo.Root(), f.runID, l, l.pendingSync().Receipt, "", f.stages, Options{})

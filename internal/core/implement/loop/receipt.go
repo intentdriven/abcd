@@ -445,7 +445,13 @@ func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, syn
 			gaps = append(gaps, id+", an issue of the run, in resolves or in handbacks (every receipt names each issue the run holds once)")
 		}
 	}
+	// A lane handed back whole is discarded with its branch, so nothing has to
+	// leave the branch first.
+	whole := everyIssueHandedBack(st, rc)
 	for _, hb := range rc.HandBacks {
+		if whole {
+			break
+		}
 		i := slices.IndexFunc(lane.Resolves, func(r Resolution) bool { return r.Issue == hb.Issue })
 		if i < 0 || !gitutil.IsFullSHA(lane.Resolves[i].Commit) {
 			continue
