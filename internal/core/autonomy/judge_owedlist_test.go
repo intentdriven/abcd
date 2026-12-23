@@ -636,8 +636,9 @@ func TestRefusalCountsTheRestApart(t *testing.T) {
 }
 
 // 21: past the bound on one preflight, a riding item may run its own, and is
-// named, though the block hands on another item that cannot move either; at the
-// bound it may not yet, and no other item is told so.
+// named, though the block hands on another item that cannot move either, and is
+// then not listed as having nothing to do; at the bound it may not yet, and no
+// other item is told so.
 func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	rec := awayRec(now, false)
@@ -664,7 +665,8 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 		{"past it, no wake", rider, StopInput{}, time.Second, 5, "."},
 		{"past it, no wake, another handed on", behind, StopInput{}, time.Second, 5, "."},
 		{"past it, the set changed, another handed on", behind, wake, time.Second, 2, "."},
-		{"past it, perhaps another session's", owedOf(peers), wake, time.Second, 4, ", if this session made it."},
+		{"past it, a run of its own handed on", owedOf(running(stackedBr, now), onRide(unpushedBr, "feat/bundle")), wake, time.Second, 4, "."},
+		{"past it, perhaps another session's", owedOf(peers), wake, time.Second, 4, ", if this session made the branch."},
 		{"past it, its own run", own, wake, time.Second, 4, ""},
 	} {
 		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
@@ -676,6 +678,9 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 		said := strings.Contains(v.Reason, may)
 		if v.Row != c.row || said != (c.want != "") || said && !strings.Contains(v.Reason, may+c.want) {
 			t.Errorf("%s: row %d reason %q, want row %d and the permission ending %q", c.name, v.Row, v.Reason, c.row, c.want)
+		}
+		if said && strings.Contains(listed(v.Reason), "feat/unpushed") {
+			t.Errorf("%s: a branch that may run its own is listed as waiting: %q", c.name, v.Reason)
 		}
 	}
 }

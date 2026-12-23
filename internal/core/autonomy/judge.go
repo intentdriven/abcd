@@ -213,7 +213,10 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		if !pastBound {
 			return tail
 		}
-		return strings.TrimSpace(tail + " " + pastRiderTail(owed, owed.liveNamed()))
+		return strings.TrimSpace(tail + " " + pastRiderTail(owed, pastRider(owed)))
+	}
+	if pastBound {
+		owed.mayRun = pastRider(owed).Branch
 	}
 	qhash := ""
 	if endsOnQuestion(in.LastAssistantMessage) {
@@ -382,6 +385,21 @@ func questionReason(auto bool) string {
 	return "abcd: your last message ends on a question, and the person is away, so no one will answer it. Do not ask it.\n" + QuestionRoute(auto)
 }
 
+// pastRider is the item a block past LiveWorkBound tells it may run a preflight
+// of its own: of those that ride another branch's run, the first in Next's
+// order, which is the one handed on where that one rides. The zero item with
+// none.
+func pastRider(owed Owed) OwedItem {
+	var riders []OwedItem
+	for _, i := range owed.Items {
+		if i.Live != nil && i.Live.Carrier != "" {
+			riders = append(riders, i)
+		}
+	}
+	item, _ := Owed{Items: riders}.Next()
+	return item
+}
+
 // pastRiderTail is what a block says of item once the wait is past
 // LiveWorkBound and item rides another branch's run: its reason says to start
 // no preflight of its own, which no longer holds. It names the branch, since
@@ -391,7 +409,7 @@ func pastRiderTail(owed Owed, item OwedItem) string {
 	case item.Live == nil || item.Live.Carrier == "":
 		return ""
 	case mayBeAnothers(owed, item):
-		return "This wait has gone on too long: " + BranchWord(item.Branch, 256) + " may now run a preflight of its own, if this session made it."
+		return "This wait has gone on too long: " + BranchWord(item.Branch, 256) + " may now run a preflight of its own, if this session made the branch."
 	}
 	return "This wait has gone on too long: " + BranchWord(item.Branch, 256) + " may now run a preflight of its own."
 }
@@ -526,7 +544,8 @@ type owedGroup struct {
 // alsoOwed is the sentence naming the owed items beside next, by the state
 // each is in, never an act to take; "" with none. A branch is named once, under
 // the first of its kinds in owedKinds' order that can move, or that waits where
-// none can, and next's own not at all. Where the live sessions were not read,
+// none can, and next's own, or one the tail tells it may run its own preflight
+// (Owed.mayRun), not at all. Where the live sessions were not read,
 // every branch that can move, but one the record says this session made, is
 // named as owed only if this session made it.
 // Where one that can move has a push to come (a stacked branch counted as
@@ -535,6 +554,9 @@ type owedGroup struct {
 // out.
 func alsoOwed(rec *Record, owed Owed, next OwedItem) string {
 	seen := map[string]bool{owedSubject(next): true}
+	if owed.mayRun != "" {
+		seen[owedSubject(OwedItem{Branch: owed.mayRun})] = true
+	}
 	var groups []owedGroup
 	total, moving := 0, 0
 	// Of every item, not only the one that names its branch: a branch listed

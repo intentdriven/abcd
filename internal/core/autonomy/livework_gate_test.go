@@ -347,7 +347,7 @@ func TestLiveUnsearchableReceiptFolderMarksNothing(t *testing.T) {
 		t.Errorf("an unsearchable receipts folder marked feat/other: %+v", it.Live)
 	}
 	notes := strings.Join(owed.Notes, "\n")
-	if !strings.Contains(notes, "the preflight receipts of branches feat/live, feat/other were not read") || strings.Count(notes, "the preflight receipt") != 1 {
+	if !strings.Contains(notes, "the preflight receipts of branches feat/live, feat/other were not read") || strings.Count(notes, "counted as waiting on a run or on the gate") != 1 {
 		t.Errorf("no one note names both unread receipts: %v", owed.Notes)
 	}
 	if owed.Incomplete {

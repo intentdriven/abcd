@@ -143,6 +143,10 @@ type Owed struct {
 	// of (OwedItem.SessionMade) cannot be called its own to act on. Only the
 	// stop's words, and which item they hand on, read it.
 	LiveUnread bool `json:"-"`
+	// mayRun is the riding branch a block past LiveWorkBound tells it may run a
+	// preflight of its own, so the list of what waits leaves it out. Judge alone
+	// sets it (pastRider).
+	mayRun string
 	// Incomplete is a reading the check's time budget cut short: Notes say
 	// what was not read, and the verdict allows the stop, naming it, rather
 	// than judge from part of the work.
