@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
@@ -45,7 +46,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
-			"sha> naming the head; otherwise exit 1 and nothing is written. The default path is\n" +
+			"sha> naming the head; otherwise exit 1, no return is written and the answer is kept\n" +
+			"beside the target as <name>.unusable.md. The default path is\n" +
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +
@@ -106,5 +108,18 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
 	}
 	fmt.Fprintf(w, "  return:   %s\n", path)
-	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", shellquote.Single(path))
+	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", pasteablePath(wholeField(wf, res.Path)))
+}
+
+// pasteablePath is path as a printed command names it. Under HOME the ~/ stands
+// bare, since a shell does not expand a quoted one, and the rest is
+// single-quoted; any other path is quoted whole.
+func pasteablePath(path string) string {
+	home, _ := os.UserHomeDir()
+	for _, h := range fsutil.HomeSpellings(home) {
+		if rest, ok := strings.CutPrefix(path, h+"/"); ok {
+			return "~/" + shellquote.Single(rest)
+		}
+	}
+	return shellquote.Single(path)
 }

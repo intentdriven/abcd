@@ -595,7 +595,7 @@ var nextSteps = map[string]Next{
 	),
 
 	"abcd land review": steps(
-		step("abcd land --record-review <return>", "to record the review return it wrote for the head"),
+		step("abcd land --record-review <return> --record-review <return>", "to record its return and the other reviewer's, as the pair for the head"),
 	),
 
 	"abcd landings": none("the listing answers how each change landed; nothing usually follows"),

@@ -513,7 +513,8 @@ used (a repository's is refused). The model is the block's first listed one, or
 The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
 from the model; a header names the provider, the model asked and the one reported,
 and the tokens. An answer without the verdict section, or one whose verdict names
-another commit, exits 1 and writes nothing. The default path is the main
+another commit, exits 1 and writes no return; the answer is kept beside the target
+as `<name>.unusable.md`, which is never counted as a return. The default path is the main
 checkout's `.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md`, or
 `--out`; a return already there is never replaced (a second review of the same head
 is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Record it with the other reviewer's return:
@@ -877,7 +878,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd land review <provider> [flags]`
   - An example call is `abcd land review work-gemini`.
   - What usually follows:
-    - `abcd land --record-review <return>`, to record the review return it wrote for the head.
+    - `abcd land --record-review <return> --record-review <return>`, to record its return and the other reviewer's, as the pair for the head.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS
