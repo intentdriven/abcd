@@ -616,3 +616,45 @@ func TestDiskTrimOnlyForACache(t *testing.T) {
 		}
 	}
 }
+
+// TestShortageNamesEachLowVolume: a wait's act carries each low volume's free
+// space and the floor, and its reason the volume and the floor alone, so the
+// reason stays the same while the free figure moves. A volume with room, or
+// one that could not be read, is not named, and a disk that could not be read
+// is room.
+func TestShortageNamesEachLowVolume(t *testing.T) {
+	data := DiskVolume{Holds: []string{DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: 11 * gib, Low: true}
+	cache := DiskVolume{Holds: []string{DiskHoldsGoCache}, FreeBytes: 3 * gib, Low: true}
+	roomy := DiskVolume{Holds: []string{DiskHoldsGoCache}, Mount: "/roomy", FreeBytes: 100 * gib}
+	for _, c := range []struct {
+		name      string
+		check     DiskCheck
+		act, need string
+	}{
+		{"one of two is low", DiskCheck{Status: DiskLow, FloorBytes: 12 * gib, Volumes: []DiskVolume{data, roomy}},
+			"free space on /data: 11.0 GiB free, 12.0 GiB needed", "free space on /data: 12.0 GiB needed"},
+		{"both are low, one unnamed", DiskCheck{Status: DiskLow, FloorBytes: 12 * gib, Volumes: []DiskVolume{cache, data}},
+			"free space on the volume holding the Go build cache: 3.0 GiB free, 12.0 GiB needed and free space on /data: 11.0 GiB free, 12.0 GiB needed",
+			"free space on the volume holding the Go build cache: 12.0 GiB needed and free space on /data: 12.0 GiB needed"},
+		{"one low, one unread", DiskCheck{Status: DiskLow, FloorBytes: 12 * gib, Volumes: []DiskVolume{data}, Reason: "the other volume could not be read"},
+			"free space on /data: 11.0 GiB free, 12.0 GiB needed", "free space on /data: 12.0 GiB needed"},
+		{"room", DiskCheck{Status: DiskOK, FloorBytes: 12 * gib, Volumes: []DiskVolume{roomy}}, "", ""},
+		{"not read", DiskCheck{Status: DiskUnknown, FloorBytes: 12 * gib, Reason: "no volume could be read"}, "", ""},
+	} {
+		if act, need := c.check.Shortage(); act != c.act || need != c.need {
+			t.Errorf("%s: act %q, need %q", c.name, act, need)
+		}
+	}
+}
+
+// TestDiskFloorFromConfigIgnoresTheEnvironment: a lane's preflight is not
+// handed the environment's count, so the floor it is judged by comes from the
+// person's config.json alone.
+func TestDiskFloorFromConfigIgnoresTheEnvironment(t *testing.T) {
+	home := t.TempDir()
+	writeMachineConfig(t, home, `{"load": {"preflights": 3}}`)
+	t.Setenv(PreflightSlotsEnv, "1")
+	if got := DiskFloorFromConfig(home); got != 3*DiskPerPreflight {
+		t.Fatalf("floor %d, want three runs' worth", got)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -95,9 +96,12 @@ func diskFloorAt(getenv func(string) string, home string) uint64 {
 // space against it (iss-2611220942554289), so both read one floor.
 func DiskFloor(home string) uint64 { return diskFloorAt(os.Getenv, home) }
 
-// DiskFloorFromConfig is the floor as a run whose environment does not name a
-// count of its own judges it: from the person's config.json alone.
-func DiskFloorFromConfig(home string) uint64 { return DiskFloor(home) }
+// DiskFloorFromConfig is the floor as a run judges it that is handed no count
+// in its environment, a lane's preflight a drive starts among them: from the
+// person's config.json alone, never PreflightSlotsEnv.
+func DiskFloorFromConfig(home string) uint64 {
+	return diskFloorAt(func(string) string { return "" }, home)
+}
 
 // The disk statuses.
 const (
@@ -367,7 +371,27 @@ func (d DiskCheck) Line() string {
 // one's free space and the floor, and need the volume and the floor alone,
 // which stay the same from one look to the next. Both are "" unless a volume
 // is low.
-func (d DiskCheck) Shortage() (act, need string) { return "", "" }
+func (d DiskCheck) Shortage() (act, need string) {
+	if d.Status != DiskLow {
+		return "", ""
+	}
+	var acts, needs []string
+	for _, v := range d.Volumes {
+		if !v.Low {
+			continue
+		}
+		where := v.Mount
+		if where == "" {
+			where = "the volume holding the worktree store"
+			if slices.Contains(v.Holds, DiskHoldsGoCache) {
+				where = "the volume holding the Go build cache"
+			}
+		}
+		acts = append(acts, fmt.Sprintf("free space on %s: %s free, %s needed", where, bytesText(v.FreeBytes), bytesText(d.FloorBytes)))
+		needs = append(needs, fmt.Sprintf("free space on %s: %s needed", where, bytesText(d.FloorBytes)))
+	}
+	return strings.Join(acts, " and "), strings.Join(needs, " and ")
+}
 
 // orUnread is reason, or a stand-in when there is none.
 func orUnread(reason string) string {
