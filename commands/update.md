@@ -175,7 +175,8 @@ could not be read, or that names the release with another digest, changes
 nothing, and neither does a run that reads no catalogue or one with a tag. While
 the record names the newest release installed and is under 24 hours old, and no
 plugin copy from abcd's marketplace stands at that release, each of
-those four says that the release waits for its plugin catalogue and that
+those four says that the release waits for its plugin catalogue, how long ago
+the catalogue was read, that `abcd update --check` looks again and that
 `abcd update` levels the copies once it is out, in place of `abcd update` as the
 step, for the binary on the command path and each plugin copy from abcd's
 marketplace: the run holds both alike. After 24 hours the plain step comes back,

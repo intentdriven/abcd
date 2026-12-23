@@ -253,8 +253,9 @@ up to date, and its plugin copies wait the same way: no plugin update runs until
 the catalogue has moved. Run `abcd update` again once it has. For a day after
 `abcd update` or `abcd update --check` finds a release held, the line at a
 session's start, the board, `abcd ahoy` and `abcd --version` say that the copies
-behind wait for the catalogue, instead of telling you to run a command that
-cannot help yet. Once a plugin copy from abcd's marketplace stands at that
+behind wait for the catalogue and how long ago abcd read it, instead of telling
+you to run a command that cannot help yet; `abcd update --check` looks
+again. Once a plugin copy from abcd's marketplace stands at that
 release, the catalogue has plainly named it, and they give the usual step for any
 copy still behind. abcd keeps that reading in `~/.abcd.noindex/release-held`, and
 the next run that finds the catalogue moved removes it. A release you

@@ -26,7 +26,8 @@ type Notice struct {
 	Notes []string `json:"notes,omitempty"`
 	// Held is the release the copies behind wait for, set while abcd update
 	// holds it for its plugin catalogue. Step is then empty, since abcd update
-	// levels none of them until the catalogue names it, and Notes say so.
+	// levels none of them until the catalogue names it, and Notes say so, when
+	// the catalogue was read and how to look again.
 	Held *Held `json:"held,omitempty"`
 
 	behind []Copy
@@ -43,6 +44,7 @@ const (
 	noteThenStart  = "then start a new session"
 	noteStartToUse = "start a new session to load "
 	noteWaits      = " waits for its plugin catalogue"
+	noteLooksAgain = "; " + LevelCommand + " --check looks again"
 	noteLevelsOne  = "abcd update levels the copy once it is out"
 	noteLevelsAll  = "abcd update levels them once it is out"
 )
@@ -98,7 +100,7 @@ func NoticeOf(inv Inventory, held Held, now time.Time) (Notice, bool) {
 	}
 	if len(n.waiting) > 0 && held.holds(inv.Newest, now) && !inv.catalogueNamedNewest() {
 		n.Held = &held
-		n.Notes = append(n.Notes, held.Release+noteWaits)
+		n.Notes = append(n.Notes, held.Release+noteWaits, readAgo(now.Sub(held.ReadAt))+noteLooksAgain)
 		switch {
 		case len(n.waiting) < len(n.behind):
 			n.Notes = append(n.Notes, "abcd update levels "+strconv.Itoa(len(n.waiting))+" of them once it is out")
@@ -178,8 +180,9 @@ func article(name string) string {
 // what the notice says, as one sentence each: the copy behind, abcd update
 // when it levels a copy behind, and the new session when the session's own
 // plugin is behind; or, while held keeps the newest release from being offered
-// (NoticeOf), what the copies wait for and that abcd update levels them then.
-// It names only what was read.
+// (NoticeOf), what the copies wait for, that abcd update levels them then,
+// when the catalogue was read and how to look again. It names only what was
+// read.
 func StartLine(inv Inventory, held Held, now time.Time) string {
 	n, ok := NoticeOf(inv, held, now)
 	if !ok || len(n.behind) == 0 {
@@ -211,6 +214,7 @@ func StartLine(inv Inventory, held Held, now time.Time) string {
 		if n.restart {
 			b.WriteString(" Then start a new session.")
 		}
+		b.WriteString(" The catalogue was " + readAgo(now.Sub(n.Held.ReadAt)) + "; `" + LevelCommand + " --check` looks again.")
 		return b.String()
 	}
 	if n.Step != "" {

@@ -2860,7 +2860,8 @@ session. While `~/.abcd.noindex/release-held` names the newest release installed
 is under a day old and no plugin copy from abcd's marketplace stands at that
 release, the line says instead that the release is waiting for
 its plugin catalogue and that `abcd update` will level the copies once that is
-out (iss-2612230109231012). Its stdout is then one
+out, then how long ago the catalogue was read and that the update check looks
+again (iss-2612230109231012). Its stdout is then one
 JSON object, `{"systemMessage":<the line>,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":<the text it would otherwise print>}}`,
 so the host shows the line to the person and the model's context carries no
 version and no command; with nothing to say the stdout is the plain text, as

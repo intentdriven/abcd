@@ -1891,9 +1891,11 @@ plugin behind copies that already agree is told only `start a new session to
 load v0.18.2`. While the newest release installed is on record as held for its
 plugin catalogue, the record is under a day old (`release-held`,
 iss-2612230109231012) and no plugin copy from abcd's marketplace stands at that
-release, which would show the catalogue has named it, the step gives way to two grey notes, `v0.18.2 waits for
-its plugin catalogue` and `abcd update levels the copy once it is out` (`levels
-them` for several, `levels 1 of them` when a copy it never levels, such as a
+release, which would show the catalogue has named it, the step gives way to
+three grey notes: `v0.18.2 waits for its plugin catalogue`, how long ago the
+catalogue was read with the verb's check as the way to look again, and
+`abcd update levels the copy once it is out` (`levels them` for several,
+`levels 1 of them` when a copy it never levels, such as a
 plugin loaded from its folder, is behind too): the verb holds the binary on the
 command path and the plugin copies from abcd's marketplace alike until then,
 and none of those carries a step in the JSON form either.

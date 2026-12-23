@@ -58,24 +58,24 @@ func TestAHeldReleaseIsWaitedForNotUpdatedTo(t *testing.T) {
 	}{
 		"the session's plugin": {compared(sessionPlugin, pathNewest), heldAt(),
 			"This session's plugin behind: v0.19.0",
-			"v0.19.1 waits for its plugin catalogue|abcd update levels the copy once it is out",
-			"abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out."},
+			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels the copy once it is out",
+			"abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
 		"a catalogue that names no release": {compared(sessionPlugin, pathNewest), nameless,
 			"This session's plugin behind: v0.19.0",
-			"v0.19.1 waits for its plugin catalogue|abcd update levels the copy once it is out",
-			"abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out."},
+			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels the copy once it is out",
+			"abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
 		"the binary on the command path alone": {compared(pathBehind, newestRunning), heldAt(),
 			"Binary on the command path behind: v0.18.3",
-			"v0.19.1 waits for its plugin catalogue|abcd update levels the copy once it is out",
-			"abcd: the binary on the command path is v0.18.3, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out."},
+			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels the copy once it is out",
+			"abcd: the binary on the command path is v0.18.3, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
 		"the plugin and the binary": {compared(sessionPlugin, pathBehind, newestRunning), heldAt(),
 			"2 copies behind v0.19.1",
-			"v0.19.1 waits for its plugin catalogue|abcd update levels them once it is out",
-			"abcd: 2 copies are behind v0.19.1: this session's plugin (v0.19.0) and the binary on the command path (v0.18.3). v0.19.1 is waiting for its plugin catalogue. `abcd update` will level them once that is out."},
+			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels them once it is out",
+			"abcd: 2 copies are behind v0.19.1: this session's plugin (v0.19.0) and the binary on the command path (v0.18.3). v0.19.1 is waiting for its plugin catalogue. `abcd update` will level them once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."},
 		"a plugin from its folder beside them": {compared(fromFolder, projectPlugin, pathBehind, newestRunning), heldAt(),
 			"3 copies behind v0.19.1",
-			"v0.19.1 waits for its plugin catalogue|abcd update levels 2 of them once it is out|then start a new session",
-			"abcd: 3 copies are behind v0.19.1: this session's plugin (v0.19.0), the project-scope plugin (v0.18.3) and the binary on the command path (v0.18.3). v0.19.1 is waiting for its plugin catalogue. `abcd update` will level the project-scope plugin and the binary on the command path once that is out. Then start a new session."},
+			"v0.19.1 waits for its plugin catalogue|read 1 h ago; abcd update --check looks again|abcd update levels 2 of them once it is out|then start a new session",
+			"abcd: 3 copies are behind v0.19.1: this session's plugin (v0.19.0), the project-scope plugin (v0.18.3) and the binary on the command path (v0.18.3). v0.19.1 is waiting for its plugin catalogue. `abcd update` will level the project-scope plugin and the binary on the command path once that is out. Then start a new session. The catalogue was read 1 h ago; `abcd update --check` looks again."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			n, ok := NoticeOf(tc.inv, tc.held, heldNow)
@@ -179,5 +179,36 @@ func TestOnlyAbcdsMarketplaceShowsTheCatalogueNamedIt(t *testing.T) {
 				t.Errorf("notice = %+v, want the copy held", n)
 			}
 		})
+	}
+}
+
+// TestTheNoticeSaysWhenTheCatalogueWasRead: the age of the reading, in whole
+// minutes under an hour and whole hours after, on the notice and the start
+// line alike, each note line within the measure.
+func TestTheNoticeSaysWhenTheCatalogueWasRead(t *testing.T) {
+	for age, want := range map[time.Duration]string{
+		0:                            "read just now",
+		time.Minute - time.Second:    "read just now",
+		time.Minute:                  "read 1 min ago",
+		time.Hour - time.Second:      "read 59 min ago",
+		time.Hour:                    "read 1 h ago",
+		3*time.Hour + 59*time.Minute: "read 3 h ago",
+		HeldFor - time.Second:        "read 23 h ago",
+	} {
+		h := heldAt()
+		h.ReadAt = heldNow.Add(-age)
+		inv := compared(sessionPlugin, pathNewest)
+		n, _ := NoticeOf(inv, h, heldNow)
+		note := want + "; abcd update --check looks again"
+		if len(n.Notes) != 3 || n.Notes[1] != note {
+			t.Errorf("%s old: notes = %q, want %q second", age, n.Notes, note)
+		}
+		if len(note) > 52-4 {
+			t.Errorf("line %q is over the measure under a four-column indent", note)
+		}
+		sentence := "The catalogue was " + want + "; `abcd update --check` looks again."
+		if line := StartLine(inv, h, heldNow); !strings.HasSuffix(line, sentence) {
+			t.Errorf("%s old: start line = %q, want it to end %q", age, line, sentence)
+		}
 	}
 }

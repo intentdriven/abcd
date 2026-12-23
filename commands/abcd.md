@@ -117,10 +117,13 @@ a new session when the session's own plugin is behind. Relay them as printed,
 and offer to run `abcd update`, which levels every copy on the person's yes.
 When the newest copy's release was found held for its plugin catalogue within
 the last day, and no plugin copy from abcd's marketplace stands at it (one that
-does shows the catalogue has since named it), the notes say that it waits for the catalogue and that `abcd
-update` levels the copies once it is out, there is no `step`, and `in_use.held`
-carries the `release`, the release its catalogue names instead
-(`catalogue_names`) and `read_at`: relay it, and do not offer the update yet.
+does shows the catalogue has since named it), the notes say that it waits for
+the catalogue, how long ago the catalogue was read, that `abcd update --check`
+looks again and that `abcd update` levels the copies once
+it is out; there is no `step`, and `in_use.held` carries the `release`, the
+release its catalogue names instead (`catalogue_names`) and `read_at`. Relay it,
+and do not offer the update yet; you may offer `abcd update --check`, which
+reads the catalogue again and keeps or drops the record.
 When the session's plugin is behind copies that already agree, the warning
 says only to start a new session. A `! A second plugin copy` line names the
 host command that removes a plugin copy at project scope; give it to the

@@ -2,6 +2,7 @@ package copies
 
 import (
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -21,6 +22,18 @@ type Held struct {
 // HeldFor is how long a reading of the catalogue speaks for it: an older one
 // changes no notice, so nobody is left waiting on it.
 const HeldFor = 24 * time.Hour
+
+// readAgo says how long ago a reading made d ago was, d under HeldFor: in
+// whole minutes under an hour, in whole hours after.
+func readAgo(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "read just now"
+	case d < time.Hour:
+		return "read " + strconv.Itoa(int(d/time.Minute)) + " min ago"
+	}
+	return "read " + strconv.Itoa(int(d/time.Hour)) + " h ago"
+}
 
 // holds reports whether h says anything of a copy behind newest at now: it
 // names newest, the newest release installed, and its reading is under

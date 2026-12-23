@@ -300,17 +300,21 @@ var heldSurfaces = []struct {
 }{
 	{nil, "\n  ! This session's plugin behind: v0.19.0\n" +
 		"    v0.19.1 waits for its plugin catalogue\n" +
+		"    read 1 h ago; abcd update --check looks again\n" +
 		"    abcd update levels the copy once it is out\n"},
 	{[]string{"--view", "facilitator", "--format", "text"}, "\n  ! This session's plugin behind: v0.19.0\n" +
 		"    v0.19.1 waits for its plugin catalogue\n" +
+		"    read 1 h ago; abcd update --check looks again\n" +
 		"    abcd update levels the copy once it is out\n"},
 	{[]string{"--format", "markdown"}, "- ! This session's plugin behind: v0.19.0\n" +
 		"  - v0.19.1 waits for its plugin catalogue\n" +
+		"  - read 1 h ago; abcd update --check looks again\n" +
 		"  - abcd update levels the copy once it is out\n"},
 	{[]string{"ahoy"}, "\n! This session's plugin behind: v0.19.0\n" +
 		"  v0.19.1 waits for its plugin catalogue\n" +
+		"  read 1 h ago; abcd update --check looks again\n" +
 		"  abcd update levels the copy once it is out\n"},
-	{[]string{"--version"}, "\n  next:      v0.19.1 waits for its plugin catalogue; abcd update levels the copy once it is out\n"},
+	{[]string{"--version"}, "\n  next:      v0.19.1 waits for its plugin catalogue; read 1 h ago; abcd update --check looks again; abcd update levels the copy once it is out\n"},
 	{[]string{"--json"}, `"held": {`},
 	{[]string{"ahoy", "--json"}, `"held": {`},
 	{[]string{"--version", "--json"}, `"held": {`},
@@ -387,7 +391,7 @@ func TestEverySurfaceSaysWhatTheCopiesWaitFor(t *testing.T) {
 // catalogue, and leaves the record as it was.
 func TestSessionStartSaysWhatTheCopiesWaitFor(t *testing.T) {
 	const plain = "abcd: this session's plugin is v0.19.0, behind v0.19.1. Run `abcd update`, which levels every copy. Then start a new session."
-	const held = "abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out."
+	const held = "abcd: this session's plugin is v0.19.0, behind v0.19.1, which is waiting for its plugin catalogue. `abcd update` will level it once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."
 	repo, _ := sessionEndRepo(t)
 	noAmbientPluginRoot(t)
 	user := layCopies(t, repo, "0.19.0", "", "0.19.1")
