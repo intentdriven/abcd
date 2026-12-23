@@ -156,6 +156,14 @@ func (s *SessionState) MarkAway(repo, mark string) {
 	s.AwaySent = marks
 }
 
+// UnsignAway leaves AwayUnsigned in the place of every away mark, in a map of
+// its own as MarkAway does.
+func (s *SessionState) UnsignAway() {
+	for repo := range s.AwaySent {
+		s.MarkAway(repo, AwayUnsigned)
+	}
+}
+
 // AwayUnsigned is the away mark that signs no block, and yet is not no block
 // sent: the session was given one by its start or before a reset, or its record
 // was not read at a prompt. The next prompt sends the block whole while the
@@ -665,11 +673,9 @@ func LoadBackstop(repoRoot string) int {
 // start runs before this one. So each mark is kept as AwayUnsigned, and nothing
 // else; marks that cannot be written go with the file.
 func ResetState(session string) error {
-	if marks := LoadState(session).AwaySent; len(marks) > 0 {
-		for repo := range marks {
-			marks[repo] = AwayUnsigned
-		}
-		if SaveState(session, SessionState{AwaySent: marks}) == nil {
+	if st := LoadState(session); len(st.AwaySent) > 0 {
+		st.UnsignAway()
+		if SaveState(session, SessionState{AwaySent: st.AwaySent}) == nil {
 			return nil
 		}
 	}

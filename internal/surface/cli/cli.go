@@ -2377,7 +2377,13 @@ outside the dedup ledger.`,
 					mark = rules.AwayUnsigned
 				}
 			}
-			res.State.MarkAway(away.Repo, mark)
+			if away.Repo == "" {
+				// No repository named, so no word of its away mode went out:
+				// the next prompt that names one gets the block whole.
+				res.State.UnsignAway()
+			} else {
+				res.State.MarkAway(away.Repo, mark)
+			}
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))
 				// A state that cannot be written would hold the block as

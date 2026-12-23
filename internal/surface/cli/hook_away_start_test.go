@@ -198,6 +198,28 @@ func TestTheEndIsToldOnlyInTheRepositoryOfTheBlock(t *testing.T) {
 	}
 }
 
+// TestAPromptThatNamesNoRepositoryKeepsTheMarkUnsigned: after a prompt outside
+// every repository the next one at home carries the block whole, and the end is
+// still told once.
+func TestAPromptThatNamesNoRepositoryKeepsTheMarkUnsigned(t *testing.T) {
+	root := awayCheckout(t)
+	ownHookBudgets(t, 10*time.Second)
+	outside := t.TempDir()
+	setAway(t)
+	wantWholeBlock(t, "the first prompt", promptText(t, "g9", root, "one"))
+	for _, when := range []string{"while the mode holds", "after its end"} {
+		if got := promptText(t, "g9", outside, "elsewhere"); strings.Contains(got, awayEnded) || strings.Contains(got, "## AWAY") {
+			t.Errorf("%s, outside every repository, the session is told:\n%s", when, got)
+		}
+		if when == "after its end" {
+			break
+		}
+		wantWholeBlock(t, "back at home", promptText(t, "g9", root, "two"))
+		personEndsTheMode(t)
+	}
+	wantEndedOnce(t, "g9", root)
+}
+
 // TestABlockNotDeliveredKeepsAnEarlierOnesMark: where a prompt's block could
 // not be written, a session given one before is still told of the end, and one
 // that never had one is not, whether a prompt or its start failed to give it.
