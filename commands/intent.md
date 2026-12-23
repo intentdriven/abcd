@@ -1246,24 +1246,31 @@ anything is written. With no table accepted and no `--route`, the step asks for
 `host-decides` on the harness and no stderr fallback line is printed; the
 `routing:` line still reports `host-decides`, decided by `none`, via `harness`.
 
-**A step routed to a provider has already run.** When the person has pointed
-`oracle.roles.intent-auditor` at a provider in `~/.abcd.noindex/config.json`, `intent
-audit <itd-N>`, `intent consistency` and `intent audit --owed` (its head) send
-the request they emitted there themselves, ingest the answer, and print the
-ingest's result with a `route` receipt whose `connection_used` names the
-provider and whose `provider_call` names the provider, the model asked for and
-the model it reported. **When `route.connection_used` is not `harness`, the
-step already ran: do not dispatch the intent-auditor and do not ingest
-anything; relay the result.** A provider that holds a key takes only
-self-contained agents (ruling DR5 of 2026-09-29), and the intent-auditor reads
-files, so pointed at one it is refused at exit 2 before anything is written or
-sent, naming the rule and `oracle.bundled_context_providers`; relay the
-refusal. A provider that could not be reached leaves the request to you with one
-stderr line, and the `routing` block then names the harness. An ingest handed a
-verdict or findings you produced while the agent is routed to a provider is
-refused at exit 2; `--route intent-auditor=host-decides` keeps one run on the
-harness. `spec close` sends the review it emits the same way and says so on
-stderr; the close stands whatever the review does.
+**No provider is sent the audit of one intent.** Its request carries the
+auditor's instructions and the intent's criteria, not the delivered code, and a
+provider call has no tools to read it. So when `oracle.roles.intent-auditor` in
+`~/.abcd.noindex/config.json` points at a provider, keyed or not, `intent audit
+<itd-N>` and `intent audit --owed` exit 2 before anything is written or sent,
+and an ingest of a verdict exits 2 too. Relay the refusal, then run the step on
+the harness with `--route intent-auditor=host-decides`, on the request and on
+the ingest. `spec close` warns on stderr with that command and sends nothing:
+the close stands and the review stays owed.
+
+**A consistency pass routed to a provider has already run.** `intent
+consistency` sends the request and the corpus it emitted, which carry the texts
+it judges, ingests the answer, and prints the ingest's result with a `route`
+receipt whose `connection_used` names the provider and whose `provider_call`
+names the provider, the model asked for and the model it reported. **When
+`route.connection_used` is not `harness`, the step already ran: do not dispatch
+the intent-auditor and do not ingest anything; relay the result.** A provider
+that holds a key takes only self-contained agents (ruling DR5 of 2026-09-29),
+and the intent-auditor reads files, so on one the pass is refused at exit 2
+before anything is written or sent, naming the rule and
+`oracle.bundled_context_providers`; relay the refusal. A provider that could not
+be reached leaves the request to you with one stderr line, and the `routing`
+block then names the harness. An ingest handed findings you produced while the
+agent is routed to a provider is refused at exit 2; `--route
+intent-auditor=host-decides` keeps one run on the harness.
 
 **Hand the auditor the whole request file.** `intent audit` writes it to the
 reported `request_path`. It states the criteria count, lists every scope
@@ -1355,9 +1362,8 @@ the first entry after it that emits, so one bad record never blocks the drain;
 no `next` while `owed` is above zero means no listed entry could be emitted.
 It writes: the emit parks the OWED stub in a markerless intent, a committed
 record, so even a look leaves a diff; bare `intent audit` is the read-only
-listing. It runs no reviewer on the host's behalf, except that a head routed to
-a provider is sent there and its verdict ingested, and `next` then carries the
-ingest's result with the `route` receipt. Nothing owed is `owed: 0` and no `next`; report it and stop.
+listing. It runs no reviewer, and an auditor routed to a provider is refused as
+for one audit. Nothing owed is `owed: 0` and no `next`; report it and stop.
 `--max` without `--owed` is refused, as are `--owed` with an intent id or with
 `--issue-drift`.
 

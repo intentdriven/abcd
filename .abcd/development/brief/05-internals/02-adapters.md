@@ -154,13 +154,17 @@ list is the four cold-reading positions, each handed one assembled bundle; every
 other agent pointed at a keyed provider is refused before any call, naming the
 rule and the person's override, `oracle.bundled_context_providers`
 (configuration chapter). A provider whose block names no key (a local server)
-spends nothing of the person's and is outside the rule. The delegating verbs
-read the machine's provider configuration when they resolve a route, and a verb
-whose route is on a provider sends the step there itself: `intent audit`,
-`intent consistency`, `intent audit --owed` (its head), `launch ship` and `spec
-close`'s review re-emit send the request they emitted with the agent's own
-prompt, and `reading ingest --dispatch <rdg-N>` sends a parked run's bundle with
-the position's definition. The verb runs the answer through its own ingest, and
+spends nothing of the person's and is outside the rule. That rule weighs cost
+alone. The audit of one intent is sent to no provider, keyed or not, because its
+request does not carry the delivered code: `intent audit` and `intent audit
+--owed` refuse a provider route before anything is written, and `spec close`
+warns and leaves the audit owed
+([`../04-surfaces/05-intent.md`](../04-surfaces/05-intent.md)). The delegating
+verbs read the machine's provider configuration when they resolve a route, and
+otherwise a verb whose route is on a provider sends the step there itself:
+`intent consistency` and `launch ship` send the request they emitted with the
+agent's own prompt, and `reading ingest --dispatch <rdg-N>` sends a parked
+run's bundle with the position's definition. The verb runs the answer through its own ingest, and
 the receipt names the provider as `connection_used` with its call record
 (`provider_call`: provider, model asked, model reported, credential name), so a
 host reading such a receipt knows the step already ran. The call record carries

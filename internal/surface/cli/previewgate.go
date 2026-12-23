@@ -326,12 +326,12 @@ func renderTransitionPreview(cmd *cobra.Command, asJSON bool, repoRoot string, g
 
 // withCloseRouting adds to a close's plan what the front door does after the
 // core close: a review request still owed is rewritten with its routing
-// section, and sent when the route names a provider (routeCloseRequest).
+// section (routeCloseRequest). No provider is sent it.
 func withCloseRouting(p dryrun.Plan, res intent.ReconcileResult) dryrun.Plan {
 	for _, r := range closeReviewResults(res) {
 		if r.AuditEmitError == "" && (r.ReceiptStatus == "owed" || r.ReceiptStatus == "already_owed") {
 			p.Effects = append(p.Effects, dryrun.Effect{
-				Effect: "route the fidelity review of " + r.Intent.ID + " (its request gains the routing section; a provider the route names reviews it, and ingesting that verdict may file, resolve or mark wontfix issues, which this dry run does not plan)",
+				Effect: "route the fidelity review of " + r.Intent.ID + " (its request gains the routing section; no provider is sent it)",
 				Target: r.ReceiptID})
 		}
 	}
