@@ -224,9 +224,12 @@ func releaseRenderRequest(repoRoot, dest string, cut release.Cut, at time.Time) 
 	if err != nil {
 		return launch.PayloadRenderRequest{}, err
 	}
-	prev, err := launch.ParseSemver(strings.TrimPrefix(cut.BaseTag, "v"))
-	if err != nil {
-		return launch.PayloadRenderRequest{}, err
+	// A first release has no tag behind it: it moves from 0.0.0.
+	var prev launch.Semver
+	if cut.BaseTag != "" {
+		if prev, err = launch.ParseSemver(strings.TrimPrefix(cut.BaseTag, "v")); err != nil {
+			return launch.PayloadRenderRequest{}, err
+		}
 	}
 	sha, err := gitutil.Run(repoRoot, "rev-parse", "HEAD")
 	if err != nil {
@@ -1232,6 +1235,9 @@ func guardLine(g changelog.SurfaceGuard) string {
 	line := string(g.Status)
 	if line == "" {
 		line = "(not run)"
+	}
+	if g.Status == changelog.SurfaceGuardNotArmed {
+		return "not armed: " + g.Reason
 	}
 	if len(g.Breaks) > 0 {
 		line += fmt.Sprintf(" (%d surface change(s))", len(g.Breaks))

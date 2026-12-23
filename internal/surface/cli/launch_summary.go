@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -116,6 +117,8 @@ func launchSummary(p launchPreview) summary.Model {
 	}
 	if p.Cut == nil {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "Release cut not read", Sub: launchShowCmd("cut")})
+	} else if p.Cut.Guard.Status == changelog.SurfaceGuardNotArmed {
+		m.Warnings = append(m.Warnings, summary.Warning{Text: "Command changes not checked", Sub: launchShowCmd("cut")})
 	}
 
 	hits := len(launchScanHits(rep.Scan))
@@ -137,7 +140,7 @@ func launchSummary(p launchPreview) summary.Model {
 		if blockers > 0 {
 			m.Facts = append(m.Facts, summary.Fact{Mark: summary.MarkDanger, Count: blockers, Noun: launchNoun(blockers, "cut blocker", "cut blockers"), Sub: launchShowCmd("blockers")})
 		} else {
-			m.Facts = append(m.Facts, summary.Fact{Mark: summary.MarkPositive, Count: 0, Noun: "cut blockers", Sub: "since " + b.Tag})
+			m.Facts = append(m.Facts, summary.Fact{Mark: summary.MarkPositive, Count: 0, Noun: "cut blockers", Sub: "since " + b.since()})
 		}
 	}
 	passed := 0

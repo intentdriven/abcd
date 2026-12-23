@@ -289,7 +289,7 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 	if len(stale) > 0 {
 		cut.Refusals = append(cut.Refusals, staleRefusal(stale))
 	}
-	if guard.Status != changelog.SurfaceGuardPassed {
+	if !guard.Status.Allows() {
 		cut.Refusals = append(cut.Refusals, Refusal{
 			Kind:   RefusalSurfaceGuard,
 			Reason: guard.Reason,
@@ -378,10 +378,14 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 		})
 	}
 	if !derivation.Bumped {
+		since := "since " + cut.BaseTag
+		if cut.BaseTag == "" {
+			since = "yet, before the first release"
+		}
 		cut.Refusals = append(cut.Refusals, Refusal{
 			Kind: RefusalEmptyCut,
-			Reason: fmt.Sprintf("nothing user-facing shipped since %s — every record in the cut is internal "+
-				"(or the cut is empty), so there is no version to derive and no release to make", cut.BaseTag),
+			Reason: fmt.Sprintf("nothing user-facing shipped %s — every record in the cut is internal "+
+				"(or the cut is empty), so there is no version to derive and no release to make", since),
 		})
 	}
 	return sealed(cut), nil

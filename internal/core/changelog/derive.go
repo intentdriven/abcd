@@ -2,9 +2,13 @@ package changelog
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // Derivation is the deterministic outcome of a release cut: what the next
@@ -24,7 +28,8 @@ import (
 type Derivation struct {
 	// Base is the version of the anchor tag the cut is measured from.
 	Base launch.Semver
-	// BaseTag is Base as a git tag ("v0.3.0"), empty when no anchor resolved.
+	// BaseTag is Base as a git tag ("v0.3.0"), empty when no anchor resolved and
+	// in a repository's first release, which is measured from nothing.
 	BaseTag string
 	// Records is the cut: what entered and left the terminal record folders.
 	Records RecordSet
@@ -74,11 +79,15 @@ const (
 // resolve the anchor tag, refuse a release already in flight, diff the record
 // end-states, then apply the version policy to the strongest impact in the cut.
 //
+// A repository that has never released (FirstRelease) is measured from 0.0.0
+// and no tag: every record in the terminal folders is the release's contents.
+//
 // It refuses (rather than deriving a number that would be wrong) in four cases,
 // each fail-closed:
 //
-//   - No release tag. There is no immutable base; inventing one would report
-//     every record ever written as this release's contents.
+//   - No release tag where a release may exist. There is no immutable base;
+//     inventing one would report every record ever written as this release's
+//     contents.
 //   - The newest CHANGELOG heading is ahead of the newest tag. auto-release.yml
 //     tags AFTER the ship PR merges, so this is the post-merge/pre-tag window:
 //     the heading and the tag describe different releases and the base is
@@ -104,16 +113,23 @@ func Derive(root string) (Derivation, error) {
 		return Derivation{}, err
 	}
 	if !hasTag {
-		return refuse(d, RefusalNoReleaseTag, "no release tag found — a cut needs an immutable base (tag the current release first)"), nil
-	}
-	d.Base, d.BaseTag = base, base.Tag()
-
-	inFlight, reason, err := releaseInFlight(root, base)
-	if err != nil {
-		return Derivation{}, err
-	}
-	if inFlight {
-		return refuse(d, RefusalReleaseInFlight, reason), nil
+		first, err := FirstRelease(root)
+		if err != nil {
+			return Derivation{}, err
+		}
+		if !first {
+			return refuse(d, RefusalNoReleaseTag, "no release tag found — a cut needs an immutable base (tag the current release first; a repository "+
+				"that has never released has a CHANGELOG.md whose one heading is `## [Unreleased]`)"), nil
+		}
+	} else {
+		d.Base, d.BaseTag = base, base.Tag()
+		inFlight, reason, err := releaseInFlight(root, base)
+		if err != nil {
+			return Derivation{}, err
+		}
+		if inFlight {
+			return refuse(d, RefusalReleaseInFlight, reason), nil
+		}
 	}
 
 	records, err := ShippedSince(root, d.BaseTag)
@@ -147,6 +163,62 @@ func Derive(root string) (Derivation, error) {
 		d.Next, d.NextTag, d.Bumped = next, next.Tag(), true
 	}
 	return d, nil
+}
+
+// FirstRelease reports whether the repository has never released, asked where
+// it holds no release tag. It takes positive evidence and answers false on any
+// doubt: the clone is complete (a shallow one holds neither all its tags nor
+// its history), it has no tag of any name (a release spelt another way), and
+// CHANGELOG.md, committed and in the working tree alike, opens an
+// `## [Unreleased]` section and holds no other `## ` heading, so it names no
+// release in any spelling.
+func FirstRelease(root string) (bool, error) {
+	tags, err := gitutil.Run(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/tags")
+	if err != nil {
+		return false, fmt.Errorf("listing tags: %w", err)
+	}
+	shallow, err := gitutil.Run(root, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return false, fmt.Errorf("asking whether the clone is shallow: %w", err)
+	}
+	if strings.TrimSpace(tags) != "" || strings.TrimSpace(shallow) != "false" {
+		return false, nil
+	}
+	working, err := fsutil.ReadGuarded(filepath.Join(root, "CHANGELOG.md"), MaxChangelogBytes)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", "HEAD", "--", "CHANGELOG.md")
+	if err != nil {
+		return false, fmt.Errorf("looking for CHANGELOG.md at HEAD: %w", err)
+	}
+	if strings.Trim(listed, "\x00") == "" {
+		return false, nil
+	}
+	committed, err := gitutil.RunCappedAsStored(root, MaxChangelogBytes, "cat-file", "blob", "HEAD:CHANGELOG.md")
+	if err != nil {
+		return false, fmt.Errorf("reading CHANGELOG.md at HEAD: %w", err)
+	}
+	return namesNoRelease(string(working)) && namesNoRelease(committed), nil
+}
+
+// namesNoRelease reports whether a CHANGELOG opens an [Unreleased] section and
+// holds no other second-level heading.
+func namesNoRelease(content string) bool {
+	lines := strings.Split(content, "\n")
+	if _, _, found := UnreleasedSection(lines); !found {
+		return false
+	}
+	for _, line := range lines {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, "## ") && !strings.HasPrefix(line, unreleasedHeading) {
+			return false
+		}
+	}
+	return true
 }
 
 // uncommittedReason names every uncommitted record path and the way out.
