@@ -39,8 +39,8 @@ func (r *Record) StandingLine() string {
 }
 
 // LapsedLine is the one line the prompt hook shows the person on every prompt
-// while the record has lapsed unclosed holding a queued step or a recorded
-// stop, or with a watched home-folder directory to tell of (homeDirs,
+// while the record has lapsed unclosed holding a queued or settled step, a
+// recorded stop or a note, or with a watched home-folder directory to tell of (homeDirs,
 // iss-2612201912320408), and "" otherwise (dcn-2610181003474765). It says what is unread and
 // what the end means: the checks the away mode adds are gone, so sessions ask
 // and stop again (iss-2611211733085834).
@@ -79,6 +79,28 @@ func (r *Record) LapsedSessionLine(homeDirs bool) string {
 	}
 	return fmt.Sprintf("The away window ended at %s and its record is not yet closed: the checks the away mode adds (a question refused, a turn's end checked) no longer hold, and the mode is set again only on the person's word in this session.",
 		showTime(r.Ends()))
+}
+
+// EndedLine is the one line the prompt hook shows the person while a record an
+// agent's session closed, or may have closed, waits for their
+// acknowledgement (Record.Unacknowledged), and "" otherwise.
+func (r *Record) EndedLine() string {
+	if !r.Unacknowledged() {
+		return ""
+	}
+	return fmt.Sprintf("abcd: %s, with %s queued, and you have not acknowledged it. `abcd mode` shows what it held.",
+		r.Closed.endedWords(), count(r.OpenCount(), "step", "steps"))
+}
+
+// EndedSessionLine is what the same prompt tells the session: a session sent
+// the away block, or its one line, would otherwise never learn that it no
+// longer stands.
+func (r *Record) EndedSessionLine() string {
+	if !r.Unacknowledged() {
+		return ""
+	}
+	return fmt.Sprintf("The away mode has ended: %s. The checks the away mode adds (a question refused, a turn's end held for owed work) no longer hold, and the mode is set again only on the person's word in this session.",
+		r.Closed.endedWords())
 }
 
 // lapsedUnread reports whether the record holds something the person has not

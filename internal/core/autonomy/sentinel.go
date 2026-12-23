@@ -56,6 +56,18 @@ func (s Store) sentinelGone(rec *Record) bool {
 	return errors.Is(err, fs.ErrNotExist)
 }
 
+// sentinelGoneNote is what the person is told when the mode is ended,
+// acknowledged or set again (did) over a sentinel that has gone, "" when
+// sentinelGone is false. It is called before the write that ends the
+// record's unread state.
+func (s Store) sentinelGoneNote(rec *Record, did string, now time.Time) string {
+	if !s.sentinelGone(rec) {
+		return ""
+	}
+	return fmt.Sprintf("the away sentinel %s had gone when %s at %s: part of the home folder may have been deleted",
+		abcdhome.Display(SentinelDir, s.rootSHA), did, showTime(now))
+}
+
 // SentinelAlarm is the stop check's read of the sentinel: "" unless rec is
 // watched at now (Record.Watched), laid a sentinel, and the file is absent.
 // Any other failure to read it (a folder this account cannot search) is no

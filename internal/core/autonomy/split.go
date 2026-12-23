@@ -538,6 +538,11 @@ func (r *Record) leftBehind(extras *extrasDoc) {
 	if len(classes) > 0 {
 		line += ", which held steps queued under " + strings.Join(classes, ", ")
 	}
+	// A record replaced once closed carries none of its open steps over. One
+	// still open does (the older set carries it), so nothing is said then.
+	if n := len(extras.Steps); n > 0 && extras.Closed != nil {
+		line += fmt.Sprintf("; the words of %s it held are gone", count(n, "open step", "open steps"))
+	}
 	r.notice(line)
 	if words := closedHomeDirsWords(c); words != "" {
 		r.notice(words)
@@ -646,6 +651,11 @@ func (r *Record) merge(settled *settledDoc, extras *extrasDoc) {
 	}
 	if mine != nil && !mine.Record.is(r.stamp()) {
 		r.leftBehind(mine)
+		// Another record than the one extras.json names, closed with steps
+		// open: an older abcd set it and closed it, and kept no closer.
+		if r.Closed != nil && !r.Closed.Agent && r.OpenCount() > 0 {
+			r.Closed.MarkLost = true
+		}
 	}
 	if mine != nil && len(mine.Order) > 0 {
 		pos := make(map[string]int, len(mine.Order))

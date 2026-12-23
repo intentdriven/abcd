@@ -95,29 +95,29 @@ only because an agent's session closed the mode, each alarm says so and names
 the person's acknowledgement as what ends it. A record that ends by its time
 without being closed, with no agent's close still unread, is no longer
 checked, since nobody ended the mode early and the person may be back and
-moving folders; bare `abcd mode`, the queue listing and the prompt hook's
-lapsed line tell them what is missing instead. A read that fails for any other
-reason raises nothing, and a lost or unreadable record, or one an older abcd
-wrote with no list, ends the check as it ends the sentinel's. The check does
-not see a directory emptied but still standing, so a delete stopped partway
-inside one raises nothing, nor a directory made again on a file system that
-hands it its old inode number. Setting the mode again before the person ended
-or read it, held, lapsed or closed by an agent's session and not acknowledged,
-carries the whole watch and only adds to it, saying which directories are
-already missing, and ending the mode names them; the closed record keeps them,
-eight by name and the rest counted. Where the record carries a close by an
-agent's session the person has not read, ending the mode, and bare `abcd mode`
-while it holds, name what that close found too, and a further close by an
-agent's session keeps both lists as one, each name once. Bare `abcd mode`
-names those missing while the mode holds, and while an agent's close waits for
-the person, bare `abcd mode`, the queue listing, ending the mode and the
-acknowledgement name those the close kept beside those missing now. The check
-deletes and writes nothing in the home folder, so a false alarm needs a
-program or the person to remove, rename or make again one of those directories
-while the check runs, the person at their desk included after an agent's close
-they have not acknowledged; the device number is never compared, so a mount
-point, watched by its name alone, and a restart that numbers the volume anew
-raise nothing (iss-2612201912320408).
+moving folders; bare `abcd mode` and the queue listing tell them what is
+missing instead, and the prompt hook's lapsed line that something is. A read
+that fails for any other reason raises nothing, and a lost or unreadable
+record, or one an older abcd wrote with no list, ends the check as it ends the
+sentinel's. The check does not see a directory emptied but still standing, so
+a delete stopped partway inside one raises nothing, nor a directory made again
+on a file system that hands it its old inode number. Setting the mode again
+before the person ended or read it, held, lapsed or closed by an agent's
+session and not acknowledged, carries the whole watch and only adds to it,
+saying which directories are already missing, and ending the mode names them;
+the closed record keeps them, eight by name and the rest counted. Where the
+record carries a close by an agent's session the person has not read, ending
+the mode, and bare `abcd mode` while it holds, name what that close found too,
+and a further close by an agent's session keeps both lists as one, each name
+once. Bare `abcd mode` names those missing while the mode holds, and while an
+agent's close waits for the person, bare `abcd mode`, the queue listing,
+ending the mode and the acknowledgement name those the close kept beside those
+missing now. The check deletes and writes nothing in the home folder, so a
+false alarm needs a program or the person to remove, rename or make again one
+of those directories while the check runs, the person at their desk included
+after an agent's close they have not acknowledged; the device number is never
+compared, so a mount point, watched by its name alone, and a restart that
+numbers the volume anew raise nothing (iss-2612201912320408).
 
 **Set on the person's word.** The person runs it, or tells a session they
 are leaving and the session runs it on that word, in that session. The bundled
@@ -247,27 +247,33 @@ keeps the earlier record's fields inside the new `extras.json` until
 `record.json` carries that stamp, so a set cut short leaves the earlier record
 reading whole. A printed marker that cannot be written refuses nothing: the
 steps are shown again. With `record.json` absent the two files are read by
-themselves, and what the person has not seen is shown and carried. A side file
-gone though its traces say it existed (the other file, the sentinel, or the
-count of settled steps) is named on the record; without `extras.json` a closed
-record's closer is not known, so it waits for the person's acknowledgement, as
-does a record an older abcd closed with steps still open. An agent's
-unacknowledged close that an older abcd's set replaced is named on the new
-record, and the unread record's notes go with it. A set over an agent's close
-is said by bare `abcd mode` and by the person's ending of the mode; a set that
-asks for an earlier end or drops the hold on pushes is noted on the record. A
-note on a record the person closed is printed once, as they end the mode. A
-step whose class cannot be known (no handle and no class: an older abcd queued
-it, or `extras.json` was lost) is never settled by an agent. A `settled.json`
-or `extras.json` that fails the record's checks or does not parse is refused
-as the record is; ending the mode names it and still ends the mode, keeping an
-unreadable `extras.json` aside before it writes over it and leaving
-`settled.json` as it stands, and setting the mode again is refused while an
-unreadable side file is in the folder.
+themselves, and the settled steps and closings the person has not seen are
+shown and carried. A side file gone though its traces say it existed (the
+other file, the sentinel, or the count of settled steps) is named on the
+record; without `extras.json` a closed record's closer is not known, so it
+waits for the person's acknowledgement, as does a record with steps still open
+that an older abcd closed where this one had written an away record before. An
+agent's unacknowledged close that an older abcd's set replaced is named on the
+new record, with how many open steps' words are gone, and the unread record's
+notes go with it. A set over an agent's close is said by bare `abcd mode` and
+by the person's ending of the mode; a set that asks for an earlier end or
+drops the hold on pushes is noted on the record. A note on a record the person
+closed is printed once, as they end the mode. A step whose class cannot be
+known (no handle and no class: an older abcd queued it, or `extras.json` was
+lost) is never settled by an agent. A `settled.json` or `extras.json` that
+fails the record's checks or does not parse is refused as the record is;
+ending the mode names it and still ends the mode, keeping an unreadable
+`extras.json` aside before it writes over it and leaving `settled.json` as it
+stands, and setting the mode again is refused while an unreadable side file is
+in the folder. Over a record an agent's session closed, the person's ending of
+the mode then prints its open steps and names the file to move out before they
+acknowledge it.
 
 **A sentinel gone at a set is told.** Setting the mode again over a record
 the person has not ended or read lays the sentinel file anew; one that had
-gone is said at the set and kept as a note on the new record.
+gone is said at the set and kept as a note on the new record. So is one found
+gone as the mode is ended or the record acknowledged, and a record an agent's
+session closes keeps that.
 
 **What an agent's close would replace is kept first.** Where an agent's
 session ends the mode and a file it would write over cannot be read, or the
@@ -328,13 +334,16 @@ notification, a wake and another session's message as prompts, so the block
 repeated on each of them was paid on every turn of an unattended session. The
 prompt hook also shows the person one line on every prompt naming the verb that
 ends the mode. Once its time has passed while the record is not yet closed
-and holds a queued step or a recorded stop, or a watched home-folder
-directory is missing, the person's line says what is
+and holds a queued step, a settled step, a recorded stop or a note, or a
+watched home-folder directory is missing, the person's line says what is
 unread and that sessions ask and stop again, and every prompt gives the
 session one line as well: the window ended, the checks the away mode adds (a
 question refused, a turn's end checked) no longer hold, and the mode is set
 again only on the person's word (iss-2611211733085834). A record that ended
-with nothing unread says nothing to anyone.
+with nothing unread says nothing to anyone. Once an agent's session has ended
+the mode, each prompt tells the session so and that the checks no longer hold,
+and shows the person who ended it, when and how many steps are queued, until
+they acknowledge the record.
 
 **Reading it without ending it.** While the record holds, bare `abcd mode`
 prints a second line under the badge's state saying when the away mode ends

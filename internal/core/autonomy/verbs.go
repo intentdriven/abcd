@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/mode"
@@ -200,9 +199,7 @@ func SetAway(cwd, until string, holdPushes bool, o Options) (*Record, error) {
 		}
 		// Laying the sentinel anew would end what its absence says, so that
 		// is kept on the new record for the person, and told now.
-		if st.sentinelGone(cur) {
-			line := fmt.Sprintf("the away sentinel %s had gone when the mode was set again at %s: part of the home folder may have been deleted",
-				abcdhome.Display(SentinelDir, st.rootSHA), showTime(now))
+		if line := st.sentinelGoneNote(cur, "the mode was set again", now); line != "" {
 			r.notice(line)
 			if o.SentinelGone != nil {
 				o.SentinelGone(line)
@@ -267,6 +264,12 @@ type BackResult struct {
 	// held or lapsed, read before it was closed; "" when none is missing
 	// (homewatch.go).
 	HomeDirsAlarm string
+	// Unreadable are the side files that do not read, by name, found by the
+	// person's back over a record an agent's session closed: the
+	// acknowledgement is refused until each is out of the folder, which is
+	// Dir as shown.
+	Unreadable []string
+	Dir        string
 }
 
 // Back is `abcd mode back` from cwd: under the lock it reads the record's
@@ -373,6 +376,9 @@ func Acknowledge(cwd string, c Caller, o Options) (AckResult, error) {
 		}
 		res.Lines = cur.Lines()
 		res.HomeDirsAlarm = st.closingHomeDirsAlarm(cur, closing)
+		if line := st.sentinelGoneNote(cur, "the record was acknowledged", now); line != "" {
+			res.Notes = append(res.Notes, line)
+		}
 		closing.Acknowledged = &Acknowledging{By: who.Name, From: who.Copy, At: now.Truncate(time.Second)}
 		res.Shown = cur.markShown()
 		cur.settledPrinted = true

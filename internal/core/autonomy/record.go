@@ -192,7 +192,8 @@ type Closing struct {
 	// closed, as a Settling records them (iss-2612222328489228).
 	Session string `json:"session,omitempty"`
 	Agent   bool   `json:"agent,omitempty"`
-	// MarkLost says extras.json, which holds Agent, is gone or unreadable,
+	// MarkLost says extras.json, which holds Agent, is gone, unreadable or
+	// names another record,
 	// so who closed the record is not known: it stays in front of the person
 	// as an agent's close does.
 	MarkLost bool `json:"mark_lost,omitempty"`
@@ -377,14 +378,20 @@ func begin(prev *Record, who Who, now, until time.Time, holdPushes bool) (*Recor
 	if prev.unreadByPerson() {
 		if r.Until.Before(prev.Until) {
 			// A window shortened before, and not lengthened since, keeps the
-			// end it first ran to.
+			// end it first ran to. Only the note this cut continues is
+			// replaced: after the window was lengthened, the earlier cut's
+			// note says what this one does not.
 			first := showTime(prev.Until)
-			for _, n := range r.Notices {
+			continued := -1
+			for i, n := range r.Notices {
 				if _, was, ok := strings.Cut(n, windowNote+" "+first+earlierThan); ok && strings.HasPrefix(n, setOpening) {
-					first = strings.TrimSuffix(was, ranTo)
+					first, continued = strings.TrimSuffix(was, ranTo), i
 				}
 			}
-			r.noticeLatest(windowNote, fmt.Sprintf("%s %s %s %s%s%s%s", setOpening, showTime(now), windowNote, showTime(r.Until), earlierThan, first, ranTo))
+			if continued >= 0 {
+				r.Notices = slices.Delete(slices.Clone(r.Notices), continued, continued+1)
+			}
+			r.notice(fmt.Sprintf("%s %s %s %s%s%s%s", setOpening, showTime(now), windowNote, showTime(r.Until), earlierThan, first, ranTo))
 		}
 		if prev.HoldPushes && !holdPushes {
 			r.noticeLatest(holdNote, fmt.Sprintf("%s %s %s the record before had", setOpening, showTime(now), holdNote))

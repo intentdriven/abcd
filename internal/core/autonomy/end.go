@@ -332,6 +332,18 @@ func (s Store) endRecord(res *BackResult, who Who, c Caller, now time.Time, hand
 				res.Notes = append(res.Notes, noticeWords(n))
 			}
 			s.showSettled(res, cur)
+			// The open steps are printed here while bare mode, the queue
+			// listing and the acknowledgement refuse the files.
+			if cur.Unacknowledged() {
+				for _, f := range []string{SettledFile, ExtrasFile} {
+					if cur.side.unreadable[f] {
+						res.Unreadable = append(res.Unreadable, f)
+					}
+				}
+				if len(res.Unreadable) > 0 {
+					res.Lines, res.Dir = cur.Lines(), s.Display("")
+				}
+			}
 			// The closing and its notes are stored as printed, so no later
 			// call says them again; a write that fails refuses nothing.
 			if len(cur.side.fresh) > 0 && !cur.side.unreadable[ExtrasFile] {
@@ -368,6 +380,14 @@ func (s Store) endRecord(res *BackResult, who Who, c Caller, now time.Time, hand
 		delete(cur.side.raw, ExtrasFile)
 	}
 	res.Lines = cur.Lines()
+	// A sentinel gone is told to whoever closes, and kept on a record an
+	// agent's session closes, for the person.
+	if line := s.sentinelGoneNote(cur, "the mode was ended", now); line != "" {
+		res.Notes = append(res.Notes, line)
+		if c.Agent != "" {
+			cur.notice(line)
+		}
+	}
 	var missing []missingHomeDir
 	if len(cur.HomeDirs) > 0 {
 		missing = s.missingHomeDirs(cur)

@@ -7573,8 +7573,9 @@ judges its caller. Where that mark, or a copy of a file it would replace, cannot
 be kept, or the closing cannot be read back, an agent's close is refused (exit 2)
 and the mode is not ended. An unreadable extras.json is kept aside before the
 record is closed, a later back that finds no record it can read names the
-copies kept before, and a record an older build closed with steps still open
-waits for --ack, its closer not known.
+copies kept before. A record with steps still open that an older build closed,
+where this build had written an away record before, waits for --ack, its
+closer not known.
 A record an agent's session closed stays in front of the person: bare `abcd
 mode` and `abcd mode queue` show what it held (its open, classed and settled
 steps, items handed back and stops) and who closed it, its steps may still be

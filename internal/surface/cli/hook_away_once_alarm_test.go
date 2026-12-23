@@ -15,7 +15,7 @@ import (
 // home-folder directory gone (iss-2612201912320408). While the window holds,
 // the stop check raises it at the end of the turn it is found in; once the
 // window has ended, the next prompt carries the lapsed lines, though the
-// block was sent only two prompts before.
+// block was sent only three prompts before.
 func TestAwayAlarmAfterTheBlockWasSentOnce(t *testing.T) {
 	root := awayCheckout(t)
 	ownHookBudgets(t, 10*time.Second)

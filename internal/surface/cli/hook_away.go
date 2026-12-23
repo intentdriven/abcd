@@ -29,7 +29,9 @@ import (
 // block (iss-2612230853209315). The prompt hook also shows the person one
 // line (a systemMessage) saying so, or, once the window has lapsed unclosed
 // with anything unread, one line naming `abcd mode back`, and the agent one
-// line saying the away checks no longer hold (iss-2611211733085834).
+// line saying the away checks no longer hold (iss-2611211733085834). While a
+// record an agent's session closed waits for the person, it shows them who
+// ended the mode and tells the agent the same (iss-2612222328489228).
 //
 // The block's words come from the away record, which lives in the away store
 // under the home folder (owner-only, checked as rules.json is), never from a
@@ -96,6 +98,8 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 		// gone is told here (iss-2612201912320408).
 		dirs := st.ShownHomeDirsAlarm(rec, now) != ""
 		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs)}
+	case rec.Unacknowledged():
+		return awayView{Block: asBlock(rec.EndedSessionLine()), Message: rec.EndedLine()}
 	}
 	return awayView{}
 }

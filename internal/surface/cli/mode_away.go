@@ -397,8 +397,9 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 			"be kept, or the closing cannot be read back, an agent's close is refused (exit 2)\n" +
 			"and the mode is not ended. An unreadable extras.json is kept aside before the\n" +
 			"record is closed, a later back that finds no record it can read names the\n" +
-			"copies kept before, and a record an older build closed with steps still open\n" +
-			"waits for --ack, its closer not known.\n" +
+			"copies kept before. A record with steps still open that an older build closed,\n" +
+			"where this build had written an away record before, waits for --ack, its\n" +
+			"closer not known.\n" +
 			"A record an agent's session closed stays in front of the person: bare `abcd\n" +
 			"mode` and `abcd mode queue` show what it held (its open, classed and settled\n" +
 			"steps, items handed back and stops) and who closed it, its steps may still be\n" +
@@ -435,6 +436,9 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 			if out.Lines == nil {
 				out.Lines = []string{}
 			}
+			if len(res.Unreadable) > 0 {
+				out.Notes = append(out.Notes, "move "+strings.Join(res.Unreadable, " and ")+" out of "+res.Dir+", then run `abcd mode back --ack` at your own terminal")
+			}
 			if res.State != "none" && res.Record != nil && res.Record.Closed != nil {
 				out.EndedBy = res.Record.Closed.By
 				out.EndedFrom = fsutil.DisplayPath(res.Record.Closed.From)
@@ -460,10 +464,16 @@ func newModeBackCommand(asJSON *bool) *cobra.Command {
 					if out.Unacknowledged {
 						whose := "a record an agent's session closed"
 						if res.Record.Closed.MarkLost {
-							whose = "a record whose closer is not known (" + autonomy.ExtrasFile + " is gone or unreadable), closed"
+							whose = "a record whose closer is not known, closed"
 						}
-						fmt.Fprintf(w, "abcd: %s at %s is not yet acknowledged: %s\n",
-							whose, res.Record.Closed.At.Local().Format("2006-01-02 15:04 MST"), modeAckNote)
+						// With a side file unreadable nothing the note
+						// promises holds until it is moved out, said above.
+						waits := ": " + modeAckNote
+						if len(res.Unreadable) > 0 {
+							waits = ""
+						}
+						fmt.Fprintf(w, "abcd: %s at %s is not yet acknowledged%s\n",
+							whose, res.Record.Closed.At.Local().Format("2006-01-02 15:04 MST"), waits)
 					}
 				case "lapsed":
 					fmt.Fprintf(w, "abcd: the away window ended at %s; closed by %s from %s\n",

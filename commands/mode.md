@@ -194,23 +194,27 @@ the record is; the person's own `back` names it and still ends the mode. An
 unreadable `extras.json` it would write over is first kept aside, with
 `record.json`; an unreadable `settled.json` is left as it stands, and
 `autonomous` is refused until an unreadable side file is out of the folder.
+Over a record your session closed, their `back` then prints its open steps and
+names the file to move out before `back --ack`.
 
-Nothing the person has not seen is lost to a write cut short or a missing
-file. A set cut short before `record.json` leaves the earlier record reading
-whole, since the new `extras.json` keeps the earlier record's fields until
-`record.json` follows. With `record.json` gone, the two files are read by
-themselves: unprinted settled steps and an unacknowledged close are still
-shown and carried, and a note says `record.json` was missing. A side file
-removed though abcd had written it is named in a note. Without `extras.json`
-nobody can say who closed a closed record, so it waits for `back --ack` as
-your session's close does; so does a record an older abcd closed with steps
-still open. An agent's close that an older abcd set a new record over is named
-in a note, with the classes it held and the directories it found missing, and
-the unread record's notes go with it. A set over your session's close is said
-by bare `abcd mode` and the person's `back`, and a set that asks for an
-earlier end or drops the hold on pushes is noted. These notes appear in bare
-`abcd mode` and `abcd mode queue` (`notes` in `--json`) or among the record's
-lines; on a record the person closed, their `back` prints them once.
+A write cut short loses nothing the person has not seen, and a missing
+`record.json` loses no settled step and no closing. A set cut short before
+`record.json` leaves the earlier record reading whole, since the new
+`extras.json` keeps the earlier record's fields until `record.json` follows.
+With `record.json` gone, the two files are read by themselves: unprinted
+settled steps and an unacknowledged close are still shown and carried, and a
+note says `record.json` was missing. A side file removed though abcd had
+written it is named in a note. Without `extras.json` nobody can say who closed
+a closed record, so it waits for `back --ack` as your session's close does; so
+does a record with steps still open that an older abcd closed where this one
+had written an away record before. An agent's close that an older abcd set a
+new record over is named in a note, with the classes it held, how many open
+steps' words are gone and the directories it found missing, and the unread
+record's notes go with it. A set over your session's close is said by bare
+`abcd mode` and the person's `back`, and a set that asks for an earlier end or
+drops the hold on pushes is noted. These notes appear in bare `abcd mode` and
+`abcd mode queue` (`notes` in `--json`) or among the record's lines; on a
+record the person closed, their `back` prints them once.
 
 Setting it also lays a small sentinel file,
 `~/.abcd.noindex/away-sentinels/<root-sha>`, and the record says so. It also
@@ -231,13 +235,15 @@ held, as the person's line when it is allowed, and on stderr either way. Where
 the check goes on only because an agent's session closed the mode, the alarm
 says so, with when, and that it goes on until the person runs `abcd mode back
 --ack` at their own terminal, which is also what to do if they made the change
-themselves.
+themselves. A sentinel file found gone as the mode is ended or the record
+acknowledged is said then, and kept on a record your session closes.
 
 The stop check does not go on after the window: a record that ends by its time
 without being closed, with no agent's close still unread, is no longer checked,
 since nobody ended the mode early and the person may be back and moving
-folders, so bare `abcd mode`, `abcd mode queue` (`home_dirs_alarm` in
-`--json`) and the prompt hook's lapsed line tell them what is missing instead.
+folders, so bare `abcd mode` and `abcd mode queue` (`home_dirs_alarm` in
+`--json`) tell them what is missing instead, and the prompt hook's lapsed line
+that something is.
 
 What it does not see: a directory it cannot read for any other reason (a home
 folder it cannot search) raises nothing, and neither does a directory emptied
@@ -595,14 +601,18 @@ no acknowledgement. A known limit remains: a process at a terminal with no
 marker set passes as the person's, for the close and the acknowledgement
 alike.
 
-Once the away time has passed with a step or stop unread, or a watched
-home-folder directory missing, and the record not yet closed, every prompt
+Once the away time has passed with a step, a settled step, a stop or a note
+unread, or a watched home-folder directory missing, and the record not yet closed, every prompt
 gives you one line saying the window ended and that
 its checks no longer hold: questions and turn ends are judged as when the
 person is present. Do not set the mode again on that line; set it only when
 the product thinker or the technical facilitator says in this session that
-they are away again. The person's own line says the same and points at
-`back`.
+they are away again. The person's own line says the same and points at `back`.
+
+Once your session has ended the mode, every prompt gives you one line saying
+it has ended and its checks no longer hold, and the person one saying who
+ended it, when and how many steps are queued, pointing at bare `abcd mode`.
+Both go once they acknowledge the record.
 
 ## Where the host has no status surface
 
