@@ -544,7 +544,7 @@ func modeBackAck(cmd *cobra.Command, asJSON bool, cwd string, caller autonomy.Ca
 			fmt.Fprintln(w, l)
 		}
 		for _, n := range notes {
-			fmt.Fprintln(w, "abcd: "+wholeField(f, n))
+			fmt.Fprintln(w, noteLine(wholeField(f, n)))
 		}
 		fmt.Fprintf(w, "abcd: acknowledged the record closed by %s from %s at %s (%s)\n", whoWords(wholeField(f, out.ClosedBy)),
 			wholeField(f, out.ClosedFrom), out.ClosedAt.Local().Format("2006-01-02 15:04 MST"), res.Closing.Provenance())
