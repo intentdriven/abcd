@@ -213,6 +213,17 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		}
 	}
 	base = append(base, "HOME="+home)
+	// go run compiles before it starts the program. Where GOFLAGS carries no
+	// -trimpath (the macOS suite, a reusable workflow, does not inherit ci.yml's),
+	// builtAbcd's build above shares none of go run's cache, and the compile
+	// outlasts the deadline below. The same build, untimed, leaves the link. It
+	// stamps no version control, as go run does not: the stamp runs git under
+	// the fixture's HOME, which refuses a checkout another account owns.
+	warm := exec.Command("go", "build", "-C", module, "-trimpath", "-buildvcs=false", "-o", filepath.Join(dir, "warm"), "./cmd/abcd")
+	warm.Env = base
+	if out, err := warm.CombinedOutput(); err != nil {
+		t.Fatalf("building ./cmd/abcd for go run: %v\n%s", err, out)
+	}
 	start := func(t *testing.T, argv []string, asked string, env ...string) (int, string) {
 		t.Helper()
 		p := ptytest.Open(t, 80, 24)
