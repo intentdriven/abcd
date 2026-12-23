@@ -362,3 +362,21 @@ func TestQuestionAdmittedInsideConversationWindow(t *testing.T) {
 		}
 	}
 }
+
+// TestPromptHookSaysWhenItsTimeIsSpent: a hook that has spent its time before
+// judging a prompt opens no window and says so in one line on its error output.
+func TestPromptHookSaysWhenItsTimeIsSpent(t *testing.T) {
+	root := awayCheckout(t)
+	setAway(t)
+	ownHookBudgets(t, 0)
+	so, se, err := runSplit(t, awayPromptPayload("s1", root, "hello"), "hook", "prompt-router")
+	if err != nil {
+		t.Fatalf("prompt hook: %v\n%s", err, se)
+	}
+	if ctx := decodePromptHook(t, so).Context; strings.Contains(ctx, conversationMark) {
+		t.Errorf("a hook with no time left opened the window:\n%s", ctx)
+	}
+	if n := strings.Count(se, "before the prompt was judged"); n != 1 {
+		t.Errorf("lines saying the time was spent: %d, want 1:\n%s", n, se)
+	}
+}

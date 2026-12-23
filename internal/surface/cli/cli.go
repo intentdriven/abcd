@@ -2339,12 +2339,14 @@ outside the dedup ledger.`,
 			}
 			res.State.Recalled = mem.Ledger
 			// A block going whole has not reached the session yet, so the
-			// state is saved with the earlier mark and the new one follows
-			// the output (rules.MarkAwaySent).
+			// state is saved with no mark and the new one follows the
+			// output (rules.MarkAwaySent). The earlier mark is not kept:
+			// on the backstop's prompt it has the same signature, and
+			// would have the next prompt send the line.
 			res.State.AwaySent = awaySent
 			owed := awaySent != "" && !named
 			if owed {
-				res.State.AwaySent = state.AwaySent
+				res.State.AwaySent = ""
 			}
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))

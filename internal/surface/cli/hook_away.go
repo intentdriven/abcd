@@ -101,22 +101,26 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 // record holds and the prompt is one the person typed
 // (iss-2611260602137306), and returns the agent's line saying so, or "". It
 // reads and writes only the session's state in its start copy, under ctx, the
-// hook's deadline: a deadline spent opens nothing and names nothing, and any
-// other failure is named on stderr and opens nothing, so the session stays
-// away, as it was.
+// hook's deadline: a deadline spent before the prompt is judged, like any
+// other failure, is named in one line on stderr and opens nothing, so the
+// session stays away, as it was.
 func promptConversation(ctx context.Context, stderr io.Writer, cwd, sessionID, prompt, source string, rec *autonomy.Record) string {
-	if stageActive() || !autonomy.ValidSessionID(sessionID) || ctx.Err() != nil {
+	if stageActive() || !autonomy.ValidSessionID(sessionID) {
 		return ""
 	}
-	copyRoot, _, err := autonomy.ResolveCopyContext(ctx, cwd, sessionID, autonomy.Options{})
-	if err != nil {
-		return ""
-	}
-	opened, err := autonomy.NotePrompt(ctx, copyRoot, sessionID, prompt, source, rec, time.Now())
-	if err != nil {
-		if ctx.Err() == nil {
-			diagnosticLine(stderr, "abcd mode: the prompt did not open the conversation window (%s)", fsutil.RedactHome(err.Error()))
+	opened, err := false, ctx.Err()
+	if err == nil {
+		var copyRoot string
+		if copyRoot, _, err = autonomy.ResolveCopyContext(ctx, cwd, sessionID, autonomy.Options{}); err == nil {
+			opened, err = autonomy.NotePrompt(ctx, copyRoot, sessionID, prompt, source, rec, time.Now())
 		}
+	}
+	if err != nil {
+		why := err.Error()
+		if ctx.Err() != nil {
+			why = "the hook's time was spent before the prompt was judged"
+		}
+		diagnosticLine(stderr, "abcd mode: the prompt did not open the conversation window (%s)", fsutil.RedactHome(why))
 		return ""
 	}
 	if !opened {

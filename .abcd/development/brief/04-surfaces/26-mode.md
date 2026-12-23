@@ -135,7 +135,12 @@ capitals and no small letter, one beginning `Artifact comment`, `Cross-session`,
 `Sent to Claude from` or `Verified human message relayed`, or one a host tag
 follows), or with one of the host's sentences, such as another
 session's message or a usage-limit resumption. So a prompt the person begins
-with a tag of their own opens nothing, and their next one does. In a session
+with a tag of their own opens nothing, and their next one does. No such list is
+complete: a prompt of the host's that opens with no tag, no heading of these
+kinds and none of the host's sentences reads as the person's. A prompt the
+person types with exactly the words of a remembered wake, blank ends aside,
+reads as that wake. A hook whose one second is spent before it has judged a
+prompt opens nothing and says so in one line on its error output. In a session
 holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
@@ -183,7 +188,9 @@ repository's configured interval may bring it back sooner and never thins it
 out), and on every prompt with no session id or whose session state cannot be
 kept. A block counts as sent only once the hook has written it and its
 transcript step is over, so a hook the host ends before then sends it whole on
-the next prompt.
+the next prompt. A prompt for which git does not name the repository within 2
+seconds gets neither the block nor the line and opens no window, and the next
+prompt that names it gets the block whole.
 What the line leaves of the hook's budget goes to the rules. A host counts a
 notification, a wake and another session's message as prompts, so the block
 repeated on each of them was paid on every turn of an unattended session. The

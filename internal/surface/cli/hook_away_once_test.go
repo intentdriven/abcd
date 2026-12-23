@@ -368,3 +368,24 @@ func TestPromptRouterAwayBlockStandsOnlyOnceTheHookIsThrough(t *testing.T) {
 	<-done
 	wantStandingLine(t, "once a hook is through", promptText(t, "sess-budget", root, "three"))
 }
+
+// TestPromptRouterAwayBlockRefusedAtTheBackstop: the block the backstop brings
+// round carries the same signature as the one before it, so a refused write of
+// it leaves no mark, and the next prompt carries it whole.
+func TestPromptRouterAwayBlockRefusedAtTheBackstop(t *testing.T) {
+	root := awayCheckout(t)
+	setAway(t)
+	for n := 1; n <= 14; n++ {
+		promptText(t, "w15", root, "hello")
+	}
+	var se bytes.Buffer
+	cmd := NewRootCommand()
+	cmd.SetOut(closedWriter{})
+	cmd.SetErr(&se)
+	cmd.SetIn(strings.NewReader(awayPromptPayload("w15", root, "fifteen")))
+	cmd.SetArgs([]string{"hook", "prompt-router"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("prompt-router: %v\n%s", err, se.String())
+	}
+	wantWholeBlock(t, "after the backstop's block was not written", promptText(t, "w15", root, "sixteen"))
+}

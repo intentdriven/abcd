@@ -32,6 +32,9 @@ Then tell the user the `state`. An absent store reads as `managed`; outside any 
 
 While an away record holds (below), the prompt hook gives a session the
 `## AWAY` block once and on its later prompts one line saying that it stands.
+A prompt for which git does not name the repository within 2 seconds gets
+neither the block nor the line and opens no window (below), and the next prompt
+that names it gets the block whole.
 `abcd mode --list` ends with that block, under `away.block` with `--json`.
 
 While an away record holds (below), the JSON also carries `away`: `until`,
@@ -234,7 +237,11 @@ beginning `Artifact comment`, `Cross-session`, `Sent to Claude from` or
 `Verified human message relayed`, or one a host tag follows), or with one of the
 host's sentences, such as another session's message or a usage-limit resumption.
 So a prompt the person begins with a tag of their own, such as HTML to look at,
-opens nothing either; their next one does.
+opens nothing either; their next one does. No such list is complete: a prompt of
+the host's that opens with no tag, no heading of these kinds and none of the
+host's sentences reads as the person's, and opens a window. When the hook's one
+second is spent before it has judged a prompt, the prompt opens nothing, and one
+line on the hook's error output says so.
 Every stop the check reads, present or away, keeps the session's wakes so their prompts are known; a stop it allows
 before reading them (its time spent before the checkout is named, a session
 state it cannot read, a payload it cannot read, or a turn the host ends on an
@@ -242,7 +249,8 @@ error) keeps nothing, so a wake made in that turn reads as the person's at its
 first firing and opens one window, whose own turn's end then keeps it. A wake
 the host lists cut short, past 1000 characters, is known by the part listed, so
 a typed prompt that opens with that whole part reads as that wake and opens
-nothing. A session holding more wakes than its state keeps (32), a wake listed
+nothing, as does a typed prompt with exactly the words of any remembered wake,
+blank ends aside. A session holding more wakes than its state keeps (32), a wake listed
 cut with under 500 characters left once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
