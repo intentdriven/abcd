@@ -3329,3 +3329,20 @@ The proposal: the reframed verdict of the fix-rounds ideate (dcn-261218131724286
 Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610301850454860, itd-2610240922461281 and itd-2610161733316518; keeps both with itd-2611011325403127 and itd-2612161516007424; D5 keeps itd-81's binary verdicts. The first routing carried two advisory reversal flags (D2, D3); the second plan review found neither confirmed by a person, so D2 was shown to reverse nothing and D3 was rewritten to add flags to `abcd land` and leave its refusal of a failing return as it is.
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
+
+## 2026-12-23: a suggested model and effort for each class and each review (the person's rulings, routed by the technical facilitator on auto)
+
+The proposal: the person's ruling on the review and builder models, an effort in the suggested table, and the class rename already ruled, filed as itd-2612230820598786.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| new class words, a model and an effort per class, an effort per review role, plan reviews that name what they ask for | capability | itd-2612230820598786 |
+| a repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both existing |
+| the table's shape, the key for a role's effort, the record's words for none | plumbing | the brief's configuration chapter, at planning |
+| a class and effort for the builder and other roles | later capability | itd-2612100728152309 |
+| the setup questions and the reach check | later capability | itd-2612161516090811 |
+| rows for other vendors | later capability | iss-2612092138550090 |
+
+Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
+
+Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.

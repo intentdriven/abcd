@@ -155,6 +155,7 @@ Verdict: SPLIT: the trust rule and the later vendors go to their homes, and the 
 
 - builds_on: itd-2611101419006280 (the class map and its four classes).
 - revises (by the person's ruling dcn-2612092117521242; a partial reversal flagged for the person to confirm): decision 9 of itd-2611101419006280, whose reason (bundled names go stale unseen) the aliases and the lookup now answer; it still holds for vendors with no tested row.
+- refined by itd-2612230820598786: it renames the four classes, which the criteria here then read with, and records an effort beside each model of the table.
 
 ## Audit Notes
 
