@@ -4341,7 +4341,7 @@ child as its command: gate make or go, never git or gh itself.
 A narrow run waits at a gate of its own. It is `--wait --narrow -- go test`: the mark asks for
 the gate, and every waiter reads it and the command from the waiter's own words, so
 without it the same command is a whole run. The command is go by that exact name, with no
-shell between, `test` after `-C <dir>` at most, at most 3 packages named outright
+shell between, one `-C <dir>` at most, before `test` or first after it, at most 3 packages named outright
 (no `...` and no bare word such as `all`), and no flag but -v, -short, -failfast, -json,
 -trimpath, -run, -skip, -timeout, -tags and -count=1. Anything else is a whole run, -race, a `make` and a
 shell included, so race runs stay apart as above. The effective GOFLAGS must be empty, as

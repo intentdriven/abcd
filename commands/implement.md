@@ -2538,7 +2538,7 @@ itself included, so the same command without the mark is a whole run, as it alwa
 was. An abcd built before the mark reads a marked waiter as a waiter like any other.
 
 The command is `go` by that exact name, with no shell in between: `go test` (or `go
--C <dir> test`), at most three packages named outright (`./internal/foo`, `.`, or a
+-C <dir> test`, or `go test -C <dir>` with `-C` first after `test`), at most three packages named outright (`./internal/foo`, `.`, or a
 path that still holds a slash once cleaned, never a `...` wildcard or a bare word
 such as `all`), and no flag but `-v`, `-short`, `-failfast`, `-json`, `-trimpath`,
 `-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. Three is a change's usual reach: its package,

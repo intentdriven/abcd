@@ -441,7 +441,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"A narrow run waits at a gate of its own. It is `--wait " + machineload.NarrowMark + " -- go test`: the mark asks for\n" +
 			"the gate, and every waiter reads it and the command from the waiter's own words, so\n" +
 			"without it the same command is a whole run. The command is go by that exact name, with no\n" +
-			"shell between, `test` after `-C <dir>` at most, at most " + strconv.Itoa(machineload.MaxNarrowPackages) + " packages named outright\n" +
+			"shell between, one `-C <dir>` at most, before `test` or first after it, at most " + strconv.Itoa(machineload.MaxNarrowPackages) + " packages named outright\n" +
 			"(no `...` and no bare word such as `all`), and no flag but -v, -short, -failfast, -json,\n" +
 			"-trimpath, -run, -skip, -timeout, -tags and -count=1. Anything else is a whole run, -race, a `make` and a\n" +
 			"shell included, so race runs stay apart as above. The effective GOFLAGS must be empty, as\n" +
