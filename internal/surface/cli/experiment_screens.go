@@ -1019,8 +1019,10 @@ func (x *experimentScreens) checkFirst(p *experiment.Prepared) error {
 		return nil
 	}
 	out := x.cmd.OutOrStdout()
-	running := []string{"  running the check once on the frozen commit, before anything is paid",
-		"  (it can take up to 30 minutes)"}
+	// Each line one row at 40 columns, since they are erased by the row.
+	running := []string{"  running the check once on the",
+		"  frozen commit, before anything is",
+		"  paid (it can take up to 30 min)"}
 	if err := ask.WriteLines(out, running...); err != nil {
 		return experimentNotStarted(err)
 	}
