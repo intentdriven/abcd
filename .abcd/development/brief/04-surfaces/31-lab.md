@@ -198,7 +198,8 @@ cell's declared cost, once a copy, and where none is declared leave the spending
 unknown, as below; a step that cannot be read ends its copy; a copy cut off
 counts at its declared cost at least; and an end with no cost, on a harness that
 reports there, counts at all the copy held. So a claude copy stopped at its time
-limit counts as all it was handed (dcn-2612231237584852). The step or the response that
+limit counts as all it was handed (dcn-2612231237584852), unless its provider was
+down before its model did anything, when it counts as nothing. The step or the response that
 crosses the cap is paid for before it is reported, so a run can pass its cap by
 that much. Each copy's hold,
 and then what it is counted at, is written to the run's records, so the next

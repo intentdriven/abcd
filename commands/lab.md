@@ -390,7 +390,9 @@ from starting. A copy or a judge on claude, which
 reports its cost only at its end, is handed five times its `cost_per_copy` as its
 own limit, never more than what is left of the cap, and all that is left where it
 declares none; it holds that until it ends. One that ends without saying what it
-cost (its time limit, a stop, or killed) counts as all it was handed. One that
+cost (its time limit, a stop, or killed) counts as all it was handed, except one
+ended at its time limit while its provider was down, before its model did
+anything, which counts as nothing. One that
 stops at its own limit did not reach the run's cap. A copy's builder works on the
 search path its check runs on. Steps that report tokens at a
 cost of zero count at the cell's `cost_per_copy`. In a run started by hand, a
