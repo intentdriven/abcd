@@ -224,13 +224,17 @@ away, keeps the session's wakes so their prompts are known; a stop it allows
 before reading them (its time spent before the checkout is named, a session
 state it cannot read, a payload it cannot read, or a turn the host ends on an
 error) keeps nothing, so a wake made in that turn reads as the person's at its
-first firing and opens one window, whose own turn's end then keeps it. A
-session holding more wakes than its state keeps (32), or a wake whose prompt
-the host turns into other text when it fires (a slash command, expanded, or a
-loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
-instructions), has no prompt open its window; a stop listing an empty set of
-wakes clears that, and one whose payload carries no wakes leaves it. A prompt
-typed under
+first firing and opens one window, whose own turn's end then keeps it. A wake
+the host lists cut short, past 1000 characters, is known by the part listed, so
+a typed prompt that opens with that whole part reads as that wake and opens
+nothing. A session holding more wakes than its state keeps (32), a wake listed
+cut with under 500 characters left once its blank ends are off, or a wake whose
+prompt the host turns into other text when it fires (a slash command, expanded,
+or a loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
+instructions), has no prompt open its window. Two stops in a row listing the
+session's wakes without one clear that, since a one-shot wake already queued
+may be off the first list and still fire; a stop whose payload carries no wakes
+leaves it as it was. A prompt typed under
 one away record opens nothing under the next. Every other session stays away,
 and once the 15 minutes pass the checks hold again in that session at its next
 turn's end: answer the person, then carry on with the owed work. Anything

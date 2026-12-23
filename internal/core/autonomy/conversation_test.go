@@ -146,8 +146,11 @@ func TestJudgeRemembersCronPrompts(t *testing.T) {
 	if personPrompt(v.State, "status?") {
 		t.Error("a session listing more wakes than the state keeps took a prompt for the person's")
 	}
-	// Once the session lists no more than the bound, prompts read as before.
-	v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: many[:3]}, v.State, now)
+	// Once the session lists no more than the bound, prompts read as before,
+	// from the second stop that does.
+	for range 2 {
+		v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: many[:3]}, v.State, now)
+	}
 	if !personPrompt(v.State, "status?") {
 		t.Error("a session back within the bound still opens no window")
 	}
@@ -189,9 +192,12 @@ func TestSlashWakeOpensNoWindow(t *testing.T) {
 			t.Errorf("a session holding a long wake opening %q took a prompt for the person's", open)
 		}
 	}
-	// Once the session holds no such wake, prompts read as before.
+	// Once the session holds no such wake, prompts read as before, from the
+	// second stop that lists none.
 	v := judgeAt(t, away, Owed{}, slash, SessionState{}, now)
-	v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: slash.SessionCrons[:1]}, v.State, now)
+	for range 2 {
+		v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: slash.SessionCrons[:1]}, v.State, now)
+	}
 	if !personPrompt(v.State, "status?") {
 		t.Error("a session that no longer holds a slash-command wake still opens no window")
 	}
@@ -321,7 +327,9 @@ func TestMostlyBlankLongWakeMarksSession(t *testing.T) {
 			if want := []string{promptHash(plain.Prompt)}; !slices.Equal(st.CronPrompts, want) {
 				t.Errorf("kept %v, want only the plain wake %v", st.CronPrompts, want)
 			}
-			st, _ = KeepWakes(st, []SessionCron{plain}, now)
+			for range 2 {
+				st, _ = KeepWakes(st, []SessionCron{plain}, now)
+			}
 			for _, typed := range []string{"status?", "s", "look at the build"} {
 				if !personPrompt(st, typed) {
 					t.Errorf("with the wake deleted, %q still reads as no prompt of the person's", typed)
@@ -539,7 +547,7 @@ func TestConversationLineIsAReading(t *testing.T) {
 // the session's prompts readable; one more marks it, so no prompt reads as the
 // person's. A stop whose payload carries no wakes field (the host's task list
 // not reached) leaves the mark as it was, since the wakes it let go may still
-// fire; one listing an empty set clears it.
+// fire; the second listing an empty set clears it.
 func TestWakesBound(t *testing.T) {
 	now := at(t, "2026-11-26 06:00")
 	listed := func(n int) []SessionCron {
@@ -566,9 +574,56 @@ func TestWakesBound(t *testing.T) {
 		t.Error("a stop whose payload carries no wakes field cleared the mark")
 	}
 	// An empty list is the host's task list read and holding no wake: the
-	// wakes that could not be matched are gone, and so is the mark.
-	if after, _ := KeepWakes(at33, []SessionCron{}, now); after.CronPromptsUnmatched || !personPrompt(after, "status?") {
-		t.Error("a stop listing an empty set of wakes left the mark")
+	// wakes that could not be matched are gone, and at the second such stop so
+	// is the mark.
+	once, _ := KeepWakes(at33, []SessionCron{}, now)
+	if after, _ := KeepWakes(once, []SessionCron{}, now); after.CronPromptsUnmatched || !personPrompt(after, "status?") {
+		t.Error("two stops listing an empty set of wakes left the mark")
+	}
+}
+
+// TestMarkOutlastsOneListingWithoutItsWake: a one-shot wake the host has
+// queued may be gone from the next stop's list and still be submitted, so the
+// mark stands through that stop and clears at the second in a row listing no
+// such wake. A payload with no wakes field counts for neither.
+func TestMarkOutlastsOneListingWithoutItsWake(t *testing.T) {
+	ctx := context.Background()
+	now := at(t, "2026-12-23 05:30")
+	listed := []SessionCron{{ID: "s", Schedule: "0 6 23 12 *", Prompt: "/abcd:status"}}
+	none := []SessionCron{}
+	var noField []SessionCron
+	const fired = "<command-message>abcd:status</command-message>\n<command-name>/abcd:status</command-name>"
+	for _, c := range []struct {
+		name   string
+		stops  [][]SessionCron
+		prompt string
+		opens  bool
+	}{
+		{"listed, absent, fired", [][]SessionCron{listed, none}, fired, false},
+		{"listed, absent, absent, typed", [][]SessionCron{listed, none, none}, "status?", true},
+		{"a stop with no wakes field is not the second", [][]SessionCron{listed, none, noField}, fired, false},
+		{"nor does it end the row", [][]SessionCron{listed, none, noField, none}, "status?", true},
+		{"listed again starts the count again", [][]SessionCron{listed, none, listed, none}, fired, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// As the stop hook does: the state is saved only when it changed.
+			copyRoot := t.TempDir()
+			var st SessionState
+			for _, stop := range c.stops {
+				if next, changed := KeepWakes(st, stop, now); changed {
+					if err := SaveSession(copyRoot, "sess-1", next); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var err error
+				if st, err = LoadSession(ctx, copyRoot, "sess-1"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := personPrompt(st, c.prompt); got != c.opens {
+				t.Errorf("personPrompt = %v, want %v", got, c.opens)
+			}
+		})
 	}
 }
 

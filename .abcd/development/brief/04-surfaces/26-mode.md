@@ -130,8 +130,9 @@ summary); in a session holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel opening `<<`, resolved to the loop's instructions;
-dcn-2611262236204687), no prompt is, until a stop lists the session's wakes
-without one. A stop the check allows before
+dcn-2611262236204687), no prompt is, until two stops in a row list the
+session's wakes without one (a one-shot wake already queued may be off the
+first list and still fire). A stop the check allows before
 reading its wakes keeps none, so a wake made in that turn reads as the
 person's once, at its first firing. The window is read only under the record it was opened under, so a
 prompt typed under one record opens nothing under the next. Every other

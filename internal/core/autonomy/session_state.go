@@ -75,10 +75,13 @@ type SessionState struct {
 	// most maxCronPrompts, so the prompt hook can tell a wake firing from the
 	// person typing.
 	CronPrompts []string `json:"cron_prompts,omitempty"`
-	// CronPromptsUnmatched marks a session whose last stop listed wakes
-	// that cannot all be told from the person typing (unmatchableWakes): no
-	// prompt opens its window while it holds.
+	// CronPromptsUnmatched marks a session whose stop listed wakes that
+	// cannot all be told from the person typing (unmatchableWakes): no prompt
+	// opens its window while it holds.
 	CronPromptsUnmatched bool `json:"cron_prompts_unmatched,omitempty"`
+	// CronPromptsUnmatchedGone says the last listing of wakes held none such
+	// and the mark stands anyway: the next such listing clears it (KeepWakes).
+	CronPromptsUnmatchedGone bool `json:"cron_prompts_unmatched_gone,omitempty"`
 }
 
 // sessionStatePath is the session's state file below the working copy at
