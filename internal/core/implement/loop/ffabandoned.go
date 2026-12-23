@@ -80,9 +80,9 @@ func judgeFFRuns(repoRoot string, runs []State, now time.Time) []ffRun {
 // judgeFFRun judges run: held while its control record cannot be read, while
 // the driver it names, or the process that recorded an agent's launch, is
 // alive or cannot be judged because the process table cannot be read (why
-// then ends with what the read failed with), and while it last moved within
-// ffRunLease of now (a movement dated ahead of now included); let go
-// otherwise.
+// then says what the read failed with, ahead of the act that frees the run),
+// and while it last moved within ffRunLease of now (a movement dated ahead of
+// now included); let go otherwise.
 func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (sessionname.Table, error)) ffRun {
 	id := termsafe.Sanitize(run.RunID)
 	held := func(format string, a ...any) ffRun {
@@ -95,7 +95,7 @@ func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (session
 	if c.Driver != nil || len(c.Launches) > 0 {
 		tab, err := procs()
 		if err != nil {
-			return held("run %s: the process table cannot be read, so whether its driver or an agent of it lives cannot be told; start the drive again once it can be read%s", id, tableSaid(err))
+			return held("run %s: the process table cannot be read, so whether its driver or an agent of it lives cannot be told%s; start the drive again once the table can be read", id, tableSaid(err))
 		}
 		if d := c.Driver; d != nil && tab.Alive(d.host()) {
 			return held("run %s is driven by %s, alive since it took the run at %s: the fast-forward waits until that driver ends, and once that driver ends a drive lets the run go if it has not moved within a day",

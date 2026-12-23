@@ -274,8 +274,9 @@ func unjudged(why, whether string, tableErr error) *Refusal {
 	return r
 }
 
-// tableSaid ends a refusal's reason with what the failed read of the process table said,
-// which is what tells a table that did not read this once from one that cannot.
+// tableSaid is the clause that gives, in a refusal's reason, what the failed read of the
+// process table said, which is what tells a table that did not read this once from one
+// that cannot.
 func tableSaid(err error) string {
 	return "; the read of the process table failed with: " + safeCause(err.Error())
 }

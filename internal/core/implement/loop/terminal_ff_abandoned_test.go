@@ -217,8 +217,9 @@ func TestAnUnreadableControlRecordHoldsTheFastForward(t *testing.T) {
 
 // TestAProcessTableThatCannotBeReadHoldsTheFastForward: a run whose recorded
 // driver cannot be judged, the process table unread, is held however long ago
-// it moved, and what holds it ends with what the read failed with; the start's
-// refusal carries both to the person, and lets no run go.
+// it moved, and what holds it says what the read failed with before the act
+// that frees it; the start's refusal carries both to the person, the read's own
+// words outside the remedy's steps, and lets no run go.
 func TestAProcessTableThatCannotBeReadHoldsTheFastForward(t *testing.T) {
 	repo, _ := behindCheckout(t)
 	first := repo.Git("rev-parse", "HEAD")
@@ -229,17 +230,21 @@ func TestAProcessTableThatCannotBeReadHoldsTheFastForward(t *testing.T) {
 		t.Fatal(err)
 	}
 	held := judgeFFRuns(repo.Root(), []State{run}, time.Now())
-	if len(held) != 1 || held[0].gone || !strings.Contains(held[0].why, "run "+runID+": the process table cannot be read") {
+	if len(held) != 1 || held[0].gone {
 		t.Fatalf("a run whose driver cannot be judged is held: %+v", held)
 	}
-	if want := "; the read of the process table failed with: /proc/7/stat: permission denied"; !strings.HasSuffix(held[0].why, want) {
-		t.Fatalf("what holds the run does not end with what the read failed with, %q: %s", want, held[0].why)
+	why := "run " + runID + ": the process table cannot be read, so whether its driver or an agent of it lives cannot be told; " +
+		"the read of the process table failed with: /proc/7/stat: permission denied; start the drive again once the table can be read"
+	if held[0].why != why {
+		t.Errorf("what holds the run is said as:\n%s\nwant:\n%s", held[0].why, why)
 	}
 	tm, err, said := startSaying(t, repo)
 	r := startRefused(t, tm, err, "the checkout is behind origin's tip")
 	headIs(t, repo, first, "no fast-forward is made under a run that cannot be judged")
-	if !strings.Contains(r.Remedy, held[0].why) {
-		t.Fatalf("the refusal does not say what holds the run, %q: %+v", held[0].why, r)
+	remedy := "the drive did not fast-forward the checkout, since a lane of run " + runID + " is in progress: " + why +
+		"; once each is free, or instead, bring the checkout up to origin's tip (`git pull --ff-only`), then start the drive again; nothing was made"
+	if r.Remedy != remedy {
+		t.Errorf("the refusal's remedy is:\n%s\nwant:\n%s", r.Remedy, remedy)
 	}
 	if strings.Contains(strings.Join(*said, "\n"), "lets it go") {
 		t.Fatalf("a run that cannot be judged is not let go: %q", *said)

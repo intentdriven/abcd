@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/ffabandoned.go"
 remedy: "End each of the four reasons with tableSaid(err)."
-resolution: "Each of the four refusals ends its reason with what the read of the process table failed with, as the other refusals over that read already did. What is refused is unchanged."
+resolution: "Each of the four refusals says in its reason what the read of the process table failed with, as the other refusals over that read already did. The fast-forward's says it ahead of the act that frees the run, and a drain's stop, which quotes the save's reason, gives that reason last. What is refused is unchanged."
 impact: fix
 ---
 
