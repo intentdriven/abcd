@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/ahoy/outbound_hook.go"
 remedy: "Have hookCode cut trailing comments too (a # that starts a word outside quotes and outside a braced expansion) before either reading, with table cases for the separator form and the chained-copy form"
-resolution: "A trailing comment in a commit-msg hook is cut before the hook's text is read, so naming the check or its saved copy there no longer counts as running it; a comment on a line that ends with a quote or brace open, a lone apostrophe included, is still read."
+resolution: "A trailing comment in a commit-msg hook is cut before the hook's text is read, so naming the check or its saved copy there no longer counts as running it. It is still read on a line left with a quote or brace open (a lone apostrophe included), or with $( or a backtick inside double quotes."
 impact: fix
 resolved_by:
   commit: "8fa041addb5f65bc62ac7dcc13b97e7bc4b2b8ac"
@@ -20,4 +20,4 @@ A trailing comment in a commit-msg hook counts as the hook running the check. On
 
 ## Grounds
 
-- pursued: a commit-msg hook that only names the check in a trailing comment draws the foreign-hook note; such a hook drawing none on a line with balanced quotes, or a hook that runs the check drawing one, would show it wrong
+- pursued: a commit-msg hook that only names the check in a trailing comment draws the foreign-hook note; such a hook drawing none on a line with balanced quotes and no substitution inside double quotes, or a hook that runs the check drawing one, would show it wrong
