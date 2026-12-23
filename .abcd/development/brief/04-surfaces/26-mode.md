@@ -128,10 +128,11 @@ one the hook's `source` names as a
 scheduled firing (`loop_wakeup` or `schedule_wakeup`), or opens as one of the
 host's own prompts does: with a tag other than those around what the person
 typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
-`<pasted_content>`, `<bash-input>` and the `<ide_…>` ones), with a bracketed
-heading of the host's on its first line (one saying NOT USER INPUT, one of two
-words or more with no lower-case letter, one beginning `Artifact comment`, or
-one a host tag follows), or with one of the host's sentences, such as another
+`<pasted_content>`, `<bash-input>`, `<terminal>`, `<browser>`,
+`<browser_instruction>` and the `<ide_…>` ones), with a bracketed heading of the
+host's on its first line (one saying NOT USER INPUT, one of two words or more in
+capitals, one beginning `Artifact comment` or `Cross-session`, or one a host tag
+follows), or with one of the host's sentences, such as another
 session's message or a usage-limit resumption. So a prompt the person begins
 with a tag of their own opens nothing, and their next one does. In a session
 holding more wakes than its state keeps, a wake listed

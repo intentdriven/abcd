@@ -82,8 +82,12 @@ var (
 // personTags are the tags a person's prompt opens with, as does every name
 // beginning ide_: the host puts them around what the person typed or attached.
 // The hooks page says a typed skill or custom command reaches the hook as the
-// person typed it; the older form was <command-message>. Both are theirs.
-var personTags = []string{"command-message", "command-name", "command-args", "pasted_content", "bash-input"}
+// person typed it; the older form was <command-message>. Both are theirs. An
+// editor attaches a terminal or a browser tab under a name without ide_.
+var personTags = []string{
+	"command-message", "command-name", "command-args", "pasted_content", "bash-input",
+	"terminal", "browser", "browser_instruction",
+}
 
 // hostTags are the host's tags that make a heading before them the host's.
 var hostTags = []string{
@@ -93,8 +97,10 @@ var hostTags = []string{
 
 // hostSentences open the host's prompts that carry neither a tag nor a heading:
 // another session's, a peer session's or a coordinator's message, a usage-limit
-// resumption, a continued session's summary, a restart of the host, activity in
-// a bound conversation and a background agent's report.
+// resumption, a continued session's summary, a restart or a move of the host, a
+// scheduled task missed, a loop's own text, activity in a bound conversation or
+// thread, and a background agent's or observer's report. The two that begin as a
+// person might type are listed with the words that follow.
 var hostSentences = []string{
 	"Another Claude session sent a message",
 	"A peer session sent a message",
@@ -104,9 +110,18 @@ var hostSentences = []string{
 	"This session is being continued from another machine",
 	"Claude Code restarted in the middle of your last turn.",
 	"Claude Code restarted while this work was running",
+	"Continue from where you left off. Note: this session was automatically restarted",
+	"Continue from where you left off. This session moved to a new runner",
+	"The following one-shot scheduled task",
+	"# Autonomous loop tick",
+	"# Autonomous loop check",
 	"Activity in the bound conversation",
 	"Activity was observed in the bound conversation",
+	"A message arrived in the bound thread",
+	"Messages arrived in the bound thread",
 	`Background agent "`,
+	"Your background observer (",
+	"A background observer that follows your work (",
 }
 
 // hostPrompt reports whether a prompt, its leading white space gone, opens as
@@ -123,13 +138,15 @@ func hostPrompt(p string) bool {
 }
 
 // hostHeading reports whether a bracketed heading is the host's, by what it
-// holds or by one of the host's tags following it after spaces only. A person's
-// [Image #1] or [TODO] is neither.
+// holds or by one of the host's tags following it on its line after blanks only.
+// A person's [Image #1] or [TODO] is neither, nor is a heading in a script that
+// has no capitals.
 func hostHeading(heading, rest string) bool {
-	if strings.Contains(heading, "NOT USER INPUT") || strings.HasPrefix(heading, "Artifact comment") {
+	if strings.Contains(heading, "NOT USER INPUT") ||
+		strings.HasPrefix(heading, "Artifact comment") || strings.HasPrefix(heading, "Cross-session ") {
 		return true
 	}
-	if m := openingTag.FindStringSubmatch(strings.TrimLeft(rest, " ")); m != nil && slices.Contains(hostTags, m[1]) {
+	if m := openingTag.FindStringSubmatch(strings.TrimLeft(rest, " \t")); m != nil && slices.Contains(hostTags, m[1]) {
 		return true
 	}
 	words := 0
@@ -138,7 +155,7 @@ func hostHeading(heading, rest string) bool {
 			words++
 		}
 	}
-	return words >= 2 && !strings.ContainsFunc(heading, unicode.IsLower)
+	return words >= 2 && strings.ContainsFunc(heading, unicode.IsUpper) && !strings.ContainsFunc(heading, unicode.IsLower)
 }
 
 // Conversing reports whether the person typed a prompt in this session within
