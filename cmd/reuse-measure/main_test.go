@@ -33,7 +33,7 @@ preflight: checked in 47m05s (waited 1m08s: load gate 47s, race gate 21s)
 exit 0
 `
 
-const recordsTail = `preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; CI's unit lane still runs every test
+const recordsTail = `preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; the merge queue runs every test before it lands
 preflight: push receipt minted for %s, records-only (the unit and race stages were skipped)
            — a push of that commit passes the pre-push gate.
 preflight: checked in 4m09s (waited 7m54s: load gate 7m54s)
