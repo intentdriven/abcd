@@ -53,6 +53,10 @@ func newExperimentCommand(asJSON *bool) *cobra.Command {
 			"before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C\n" +
 			"leaves at any, exit 130. The lab made for the last screen is cleared away on\n" +
 			"every way out of it.\n\n" +
+			"After the y, the check is run once on the frozen commit, in a fresh copy with no\n" +
+			"installed packages and no .git, before anything is paid; it can take up to 30\n" +
+			"minutes. Where it fails, its last lines are shown and it asks whether to go on;\n" +
+			"Enter means no, and nothing is spent.\n\n" +
 			"The tries then run with nothing more to type, until the last one ends and its\n" +
 			"review is in. Ctrl-C stops them, exit 130, and keeps the tries that had\n" +
 			"finished; Ctrl-Z does nothing while they run. A run that ended is exit 0,\n" +

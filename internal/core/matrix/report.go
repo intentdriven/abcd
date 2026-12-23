@@ -929,8 +929,8 @@ func (b *reportBuilder) code(task Task, rr *reviewRecord) (CodeReport, error) {
 // cellLimits notes what a cell's row could not stand on.
 func (b *reportBuilder) cellLimits(task string, row CodeCell) {
 	if row.Unexamined > 0 {
-		b.limit("the compliance check could not examine %d copies of %s on %s; they are reported apart, never ranked as compliant", row.Unexamined, task, row.Cell)
-		b.improve("keep each copy's transcript where the compliance check reads it, so no copy of %s on %s is left unexamined", task, row.Cell)
+		b.limit("%d copies of %s on %s could not be examined, by the compliance check or by the run of their check; they are reported apart, never ranked as compliant", row.Unexamined, task, row.Cell)
+		b.improve("remove what each unexamined copy of %s on %s was left unexamined for, which its trial record names", task, row.Cell)
 	}
 	if row.Excluded > 0 {
 		b.limit("%d copies of %s on %s broke a rule of the run and are excluded, named in their trial records", row.Excluded, task, row.Cell)

@@ -186,16 +186,19 @@ The spending is added up while the copies run (spc-2612160118357936 step 5), and
 every metered copy in flight is ended once it reaches the cap; nothing metered
 starts after that, and the local lane goes on. Such a copy did not run, its
 spend kept. A harness that reports each step's cost (opencode) is followed step
-by step. One that reports its cost only at its end (claude) is handed what is
-left of the cap as its own limit, and holds all of it until it ends: no other
-metered copy starts meanwhile, and one already at work is ended once it spends
-past its own declared cost into what is held. A cost that is not known is never
+by step. One that reports its cost only at its end (claude) is handed five times its
+declared cost as its own limit, never more than what is left of the cap and all
+that is left where none is declared, and holds that until it ends; one already at
+work is ended once it spends past its own declared cost into what is held. A call
+that stops at its own limit has not reached the run's cap: such a copy was tried
+and did not pass, as one that reached its time limit, and it stays in its cell's
+rate. A cost that is not known is never
 counted as nothing: steps that report tokens at a cost of zero count at the
 cell's declared cost, once a copy, and where none is declared leave the spending
 unknown, as below; a step that cannot be read ends its copy; a copy cut off
 counts at its declared cost at least; and an end with no cost, on a harness that
 reports there, counts at all the copy held. So a claude copy stopped at its time
-limit counts as all that was left of the cap. The step or the response that
+limit counts as all it was handed (dcn-2612231237584852). The step or the response that
 crosses the cap is paid for before it is reported, so a run can pass its cap by
 that much. Each copy's hold,
 and then what it is counted at, is written to the run's records, so the next
@@ -322,7 +325,7 @@ An experiment's own launch draws and asks its reviews itself
 (spc-2612160118357936 step 14). Once a task's last try is in, its review is
 drawn and its reviewer asked for each copy, while another task's tries may still
 run, and the launch ends only when the last review is in. No reading starts while
-a metered try is still to be made, since a reading holds all that is left of the
+a metered try is still to be made, since a reading may hold all that is left of the
 cap. Nobody is there to act on a refusal, so a copy no request can be made for,
 or whose request the secret screen refuses, is kept apart with its reason and
 the rest are asked; no copy is seeded, the plan having priced one reading of each
@@ -497,7 +500,10 @@ its task's copies before they start. When a copy is handed back or its launch
 ends, abcd reads its tree before the compliance check and records that tree's
 digest in the trial; the tests then run in an export of that tree with the
 tests added, never in the clone, as one owned process group with an
-environment that carries no credential, ended whole at its deadline or at a
+environment that carries no credential, its search path without any folder of
+the run's checkout or a virtual environment's `bin` (the builder's harness is
+given the same path, and a `test_command` whose program only such a folder holds
+is refused when the run is planned), ended whole at its deadline or at a
 stop abcd receives, and by its own leader once abcd is gone or the deadline
 is well past, so it never outlives abcd's stop (dcn-2611280309537858). The
 command's exit status gives passed or failed, a run abcd did not see end
@@ -515,7 +521,16 @@ The command is read at the frozen commit and carried in the declaration, so the
 digest covers it and a copy that edits the setting changes nothing of what
 runs; a declaration carrying another is refused. The plan shows it with the
 line the person consents to. It runs as hidden tests do, in an export of the
-copy whose tree is the one recorded, under the same bounds. It shows that
+copy whose tree is the one recorded, under the same bounds, except that this
+export alone leaves out what the frozen commit's ignore rules name and the commit
+does not hold, such as installed packages, read from that commit and never from
+the copy. It carries a link only where it is relative and every step of it stays
+inside the tree; any other link the commit does not hold is left out and named on
+the trial, and one put where the commit holds a file leaves the copy unexamined.
+Its review reads the same. Its bundle holds all of the clone but `.git`, the
+ignored files among it, since the clone is deleted once bundled; a clone holding a
+link a bundle cannot carry is kept whole. A hidden-test copy is exported whole or left
+unexamined. It shows that
 nothing broke, not that the item was delivered. A copy that changed nothing, as
 git reads its tree against the frozen commit, is not a pass, and the command
 does not run on it. A copy that edited a test the frozen commit holds, a file

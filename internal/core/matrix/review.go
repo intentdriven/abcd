@@ -204,6 +204,9 @@ type reviewInputs struct {
 	// withheld as Dir is: a seeded copy's own clone, read from a tree cut
 	// back from it (seed.go).
 	Also []string
+	// Declared says the repository's own check scored the copy, so it is read
+	// as its export was (exportrules.go).
+	Declared bool
 }
 
 // mintLabels mints n distinct opaque labels.
@@ -247,7 +250,14 @@ func assembleReview(ctx context.Context, in reviewInputs) (ReviewRequest, Review
 		return ReviewRequest{}, ReviewManifest{}, err
 	}
 	frozen := tree.files
-	copied, err := readCopyTree(ctx, in.Dir, frozen)
+	var rules *exportRules
+	if in.Declared {
+		if rules, err = readExportRules(ctx, in.RepoRoot, in.Frozen); err != nil {
+			return ReviewRequest{}, ReviewManifest{}, err
+		}
+		defer rules.close()
+	}
+	copied, err := readCopyTree(ctx, in.Dir, frozen, rules)
 	if err != nil {
 		return ReviewRequest{}, ReviewManifest{}, err
 	}
@@ -411,8 +421,8 @@ func readBlob(ctx context.Context, repoRoot, oid string, size int64) ([]byte, er
 // marked withheld with the reason, unread. A directory named .git, at any
 // depth and in any letter case, is never entered, and a file of that name
 // never read.
-func readCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry) (map[string]treeEntry, error) {
-	tree, _, err := walkCopyTree(ctx, dir, frozen, maxReviewEntries, reviewDirBatch)
+func readCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry, rules ...*exportRules) (map[string]treeEntry, error) {
+	tree, _, err := walkCopyTree(ctx, dir, frozen, maxReviewEntries, reviewDirBatch, rules...)
 	return tree, err
 }
 
@@ -430,11 +440,15 @@ type copyWalk struct {
 	listed  int
 	read    int64
 	tree    map[string]treeEntry
+	// rules, where given, leave out what an export does (exportrules.go).
+	rules *exportRules
 }
 
 // walkCopyTree is readCopyTree within bound entries, listing batch at a
-// time, and how many entries it listed.
-func walkCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry, bound, batch int) (map[string]treeEntry, int, error) {
+// time, and how many entries it listed. With rules, what the frozen commit's
+// ignore rules name and the commit does not hold is not read, as the export of
+// a declared check does not carry it.
+func walkCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry, bound, batch int, rules ...*exportRules) (map[string]treeEntry, int, error) {
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		return nil, 0, errors.New("the copy's tree is not a directory that can be read")
 	}
@@ -444,6 +458,9 @@ func walkCopyTree(ctx context.Context, dir string, frozen map[string]treeEntry, 
 	}
 	defer root.Close()
 	w := &copyWalk{ctx: ctx, root: root, newHash: sha1.New, bound: bound, batch: max(batch, 1), tree: map[string]treeEntry{}}
+	if len(rules) > 0 {
+		w.rules = rules[0]
+	}
 	for _, e := range frozen {
 		if len(e.oid) == 64 {
 			w.newHash = sha256.New
@@ -491,11 +508,18 @@ func (w *copyWalk) listDir(d string) ([]string, error) {
 			return nil, errors.New("the copy's tree was not read before the review's deadline")
 		}
 		ents, err := f.ReadDir(w.batch)
+		ignored, ierr := w.ignored(d, ents)
+		if ierr != nil {
+			return nil, ierr
+		}
 		for _, de := range ents {
 			if w.listed++; w.listed > w.bound {
 				return nil, fmt.Errorf("the copy's tree holds more than %d entries, more than a review reads", w.bound)
 			}
 			p := path.Join(d, de.Name())
+			if ignored[p] {
+				continue
+			}
 			isDir, err := w.entry(p, de)
 			if err != nil {
 				return nil, err
@@ -518,6 +542,22 @@ func (w *copyWalk) listDir(d string) ([]string, error) {
 			return sub, nil
 		}
 	}
+}
+
+// ignored is which of the entries of d the walk's rules leave out.
+func (w *copyWalk) ignored(d string, ents []fs.DirEntry) (map[string]bool, error) {
+	if w.rules == nil {
+		return nil, nil
+	}
+	var ask []string
+	dirs := map[string]bool{}
+	for _, de := range ents {
+		if p := path.Join(d, de.Name()); !w.rules.held[p] && !strings.EqualFold(de.Name(), ".git") {
+			ask = append(ask, p)
+			dirs[p] = de.IsDir()
+		}
+	}
+	return w.rules.ignored(w.ctx, ask, dirs)
 }
 
 // entry reads one listed entry at p, and reports whether it is a directory to

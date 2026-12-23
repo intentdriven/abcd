@@ -97,8 +97,11 @@ The command refuses, with exit 2 and nothing started:
   `.abcd/config.json` committed at HEAD, and no earlier run that had hidden
   tests;
 - an `experiment.check` that is set and cannot run, whatever an earlier run had:
-  it is not a list of words, is empty, or names a program this machine or the
-  commit does not hold. The message gives the reason.
+  it is not a list of words, is empty, names a program this machine or the
+  commit does not hold, or names one found only in a virtual environment's `bin`
+  folder or inside the checkout, where it would test the project installed there
+  and not the try (name `uv run pytest`, or a committed script that builds its
+  own environment). The message gives the reason.
 
 Past those it asks the person, one screen at a time: what to build, which intents
 (by hand, drawn at random from the sizes ticked, or repeating an earlier experiment of
@@ -122,19 +125,50 @@ every way out of it.
 A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed.
 
-The run then needs nothing more typed, and waits for the last review as it does for
+After the `y`, the repository's own check is run once on that commit, before any
+model is asked and anything is paid. It can take up to 30 minutes. It runs as a
+try's check does, in a fresh copy with no installed packages, no `.git`, only a
+short list of environment variables, and a search path without the checkout's own
+folders or any virtual environment's `bin`. Where it fails, its last lines are shown and abcd asks
+`Go on anyway? (y/N)`: Enter means no, and nothing is spent. Where the question
+cannot be answered, nothing is started. A pass there does not show that a try can
+pass: a try may add what needs a package its copy lacks. An editable install
+reached another way, such as in the system's Python, still tests the checkout.
+
+A try's check and its review leave out what the frozen commit's ignore rules name
+and the commit does not hold, such as the packages a model installed, so a check
+installs what it needs itself. A link is carried only where it is relative and
+stays inside the copy. Any other link the commit does not hold is left out and
+named on the try; one put where the commit holds a file leaves the try unscored.
+The pack holds the installed files too.
+
+A try or a review on a harness that reports its cost only at its end is handed
+five times its declared price as its own limit, never more than what is left of
+the spending cap, and holds that until it ends. The last screen shows the amount
+each such paid try stops at, in its `Try limit` row. One that ends without saying
+what it cost (its time limit, Ctrl-C, or killed) is counted at all it was handed,
+which the end and stop screens say with the amount. A try stopped at its own limit
+was tried and did not pass; one stopped because less than that was left of the cap
+did not run.
+
+Once the check has passed, or the person has said to go on, the run needs nothing
+more typed, and waits for the last review as it does for
 the last try. It ends with the run's id, the time taken, a row for each model that
 built, and the line that reads the run back. `Failed` there means that at least one
 try never ran, or that the run broke off; a try that ran and did not pass is a
 result, not a failure. Ctrl-C while it runs stops every runner and keeps the
 finished tries, says how many are kept and the command that comes back to the run, and
-draws no rows; Ctrl-Z does nothing while it runs.
+draws no rows. Where a resume would be refused, over the spending cap or with
+nothing left to do, it says why and names `abcd experiment report` instead.
+Ctrl-Z does nothing while it runs.
 
 A row says
 how many tries passed of those that counted, the median minutes a try took, in how
 many of those the reviewer read it found no defect, and how many edited an existing
 test, did not run, were set aside or were not reviewed, with the reason for each
-under it. Below the rows it says where there were too few tries to rank the models
+under it and for each try that failed. Where the check printed something on a
+failed try, the screen names the folder that keeps it.
+Below the rows it says where there were too few tries to rank the models
 and where the spending cap was reached. A local model's row also gives the peak of
 the memory it filled and the least that was left beside it.
 
@@ -146,8 +180,9 @@ into one file and deleted:
 Which file is which try is in the run's records, under the lab's
 `state/matrix/<run-id>/bundles/<task>/<builder>/<n>.json`. A try whose review did not
 come is packed too, and its files are in the pack. A try that did not run or
-was set aside keeps its copy whole beside `bundles/`, and so does every try of a run
-that was stopped; so does one that could not be packed, which a line names. Ctrl-C
+was set aside keeps its copy whole beside `bundles/`, and so does every try of a
+run that was stopped; so does one that could not be packed, which a line names, such as one holding a
+link a pack cannot carry, as a virtual environment's do. Ctrl-C
 while the copies are packed stops there too: what was packed stays packed, the copy
 being packed and the rest stay whole, and the run ends stopped.
 

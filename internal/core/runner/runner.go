@@ -135,6 +135,9 @@ type Request struct {
 	Timeout time.Duration
 	// Work is the piece of work the launch is for, as the ledger lists it.
 	Work LaunchWork
+	// SearchPath, when set, is the search path the harness and the shell it
+	// works in are started with, over abcd's own (SearchPathOutside).
+	SearchPath string
 	// Spend, when set, follows what the launch costs while it runs (spend.go).
 	Spend *SpendMeter
 	// Key is the configured name of the key abcd hands this launch, never its
@@ -160,6 +163,15 @@ type Request struct {
 	// with what the callback was not handed whole: calls that panicked and
 	// activities dropped. A late call's panic after Run returns is not in it.
 	ActivityLost *ActivityLoss
+}
+
+// searchPathSealed is seal with req's search path set over the parent's, where
+// req names one.
+func searchPathSealed(seal []string, req Request) []string {
+	if req.SearchPath == "" {
+		return seal
+	}
+	return append(slices.Clone(seal), "PATH="+req.SearchPath)
 }
 
 // Answer is the one answer shape every adapter parses its harness's events

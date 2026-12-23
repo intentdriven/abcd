@@ -17,7 +17,7 @@ import (
 func TestAnExperimentStartedOnceEndsWithEveryTryRead(t *testing.T) {
 	r, h := machine(t)
 	standInRunner(t)
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test -f made.txt"]}}`)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test ! -f broken.txt"]}}`)
 	r.Commit("declare the check")
 	a := chosen()
 	a.Tries = 1
@@ -64,7 +64,7 @@ func TestAReviewerThatFailsOnceStillReadsTheRest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bin, "fail-one"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test -f made.txt"]}}`)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test ! -f broken.txt"]}}`)
 	r.Commit("declare the check")
 	a := chosen()
 	a.Tries = 1
@@ -98,7 +98,7 @@ func TestAReviewerThatFailsOnceStillReadsTheRest(t *testing.T) {
 func TestAnExperimentRunsWithoutReviewsOnlyWhereNoModelCanReview(t *testing.T) {
 	r, h := machine(t)
 	standInRunner(t)
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test -f made.txt"]}}`)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test ! -f broken.txt"]}}`)
 	r.Commit("declare the check")
 	cfg := abcdhome.Path(h.Home, "config.json")
 	raw, err := os.ReadFile(cfg)

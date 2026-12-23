@@ -201,6 +201,10 @@ func checkLabWith(t *testing.T, files map[string]string, edits ...func(*runInput
 	r.Write("README.md", "root\n")
 	r.Write(guardChapter, guardText)
 	for p, text := range files {
+		if target, ok := strings.CutPrefix(text, linkTo); ok {
+			symlink(t, target, filepath.Join(r.Root(), filepath.FromSlash(p)))
+			continue
+		}
 		r.Write(p, text)
 	}
 	r.Commit("root")

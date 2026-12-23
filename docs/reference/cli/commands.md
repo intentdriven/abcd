@@ -2766,6 +2766,11 @@ before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C
 leaves at any, exit 130. The lab made for the last screen is cleared away on
 every way out of it.
 
+After the y, the check is run once on the frozen commit, in a fresh copy with no
+installed packages and no .git, before anything is paid; it can take up to 30
+minutes. Where it fails, its last lines are shown and it asks whether to go on;
+Enter means no, and nothing is spent.
+
 The tries then run with nothing more to type, until the last one ends and its
 review is in. Ctrl-C stops them, exit 130, and keeps the tries that had
 finished; Ctrl-Z does nothing while they run. A run that ended is exit 0,
@@ -2840,7 +2845,8 @@ It is refused, exit 2, wherever starting one is: where an agent host's session
 marker or a run's ABCD_STAGE_ variable is set, where standard input or output is
 not a terminal, and outside a git checkout; and for a run that is finished, one
 this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and
-keeps the ones that finished, exit 130, and names this command again.
+keeps the ones that finished, exit 130, and names this command again, or says
+why it cannot be resumed.
 
 **Example:**
 
