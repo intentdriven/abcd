@@ -6,9 +6,9 @@ import (
 	"testing"
 )
 
-// TestCheckFindsAnIDWrittenBesideALetterOfAnotherScript: only an ASCII letter
-// or digit goes on with an id, so a letter of another script written straight
-// before or after one is text around it. A title keeps the rule for any letter.
+// TestCheckFindsAnIDWrittenBesideALetterOfAnotherScript: a letter of another
+// script written straight before or after an id is text around it. A title
+// keeps the rule for any letter.
 func TestCheckFindsAnIDWrittenBesideALetterOfAnotherScript(t *testing.T) {
 	cf := newCheckFixture(t)
 	for _, letter := range []string{"\u00e9", "\u0434", "\u4fee"} {
@@ -23,8 +23,44 @@ func TestCheckFindsAnIDWrittenBesideALetterOfAnotherScript(t *testing.T) {
 		wantKinds(t, cf.text(t, "see "+letter+titleOpen+"\n"))
 		wantKinds(t, cf.text(t, "see "+titleOpen+letter+"\n"))
 	}
-	wantKinds(t, cf.text(t, "see a"+ghsaOpen+"\n"))
-	wantKinds(t, cf.text(t, "see "+cveOpen+"1\n"))
+}
+
+// TestCheckEndsAnIDOnlyAtAnASCIILetterOrDigitAsWritten: nothing written before
+// an id hides it, and only an ASCII letter or digit of the text itself goes on
+// with it after, not a character the fold reads as one.
+func TestCheckEndsAnIDOnlyAtAnASCIILetterOrDigitAsWritten(t *testing.T) {
+	cf := newCheckFixture(t)
+	for _, tc := range []struct{ name, before, after string }{
+		{"an ASCII letter before", "a", ""},
+		{"a sign that folds to letters before", "\u2116", ""},
+		{"a superscript digit after", "", "\u00b9"},
+		{"full-width characters around", "\uff49\uff44", "\uff11"},
+		{"a letter and its accent after", "", "e\u0301"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantKinds(t, cf.text(t, "see "+tc.before+ghsaOpen+tc.after), KindAdvisoryID)
+			wantKinds(t, cf.text(t, "see "+tc.before+cveOpen+tc.after), KindReservedCVE)
+			wantKinds(t, cf.text(t, "see "+tc.before+ghsaRealShaped+tc.after), KindUnlistedAdvisoryID)
+		})
+	}
+	t.Run("an escape before, in an added line", func(t *testing.T) {
+		r := cf.f.repo
+		r.Write("notes.go", "package notes\n")
+		r.Commit("add notes")
+		base := r.Git("rev-parse", "HEAD")
+		r.Write("notes.go", "package notes\n\nconst note = \"see\\n"+ghsaOpen+"\"\n")
+		r.Commit("add a note")
+		res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantKinds(t, res, KindAdvisoryID)
+	})
+	for _, id := range []string{ghsaOpen, cveOpen, ghsaRealShaped} {
+		for _, after := range []string{"a", "Z", "1"} {
+			wantKinds(t, cf.text(t, "see "+id+after+"\n"))
+		}
+	}
 }
 
 // TestCheckNamesNoFileWhoseNameIsNotUTF8: such a name may show what was not

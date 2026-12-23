@@ -962,10 +962,6 @@ func (ds denySet) matches(text string) []span {
 		return span{start: at[s], end: end}
 	}
 	for _, n := range ds.needles {
-		goesOn := isASCIIWord
-		if n.kind == KindAdvisoryTitle {
-			goesOn = isWord
-		}
 		for off := 0; ; {
 			i := strings.Index(norm[off:], n.text)
 			if i < 0 {
@@ -973,7 +969,12 @@ func (ds denySet) matches(text string) []span {
 			}
 			s, e := off+i, off+i+len(n.text)
 			off = s + 1
-			if n.boundary && !wordEdge(norm, s, e, goesOn) {
+			// A title stands on its own; an id only has to end.
+			stands := idEnds(text, norm, at, e)
+			if n.kind == KindAdvisoryTitle {
+				stands = wordEdge(norm, s, e)
+			}
+			if n.boundary && !stands {
 				continue
 			}
 			if n.pathEnd && continuesName(norm, e) {
@@ -989,7 +990,7 @@ func (ds denySet) matches(text string) []span {
 			break
 		}
 		id := canonGHSA(norm[loc[0]:loc[1]])
-		if ds.held[id] || ds.allowed[id] || ds.ownPub[id] || placeholderGHSA(id) || !wordEdge(norm, loc[0], loc[1], isASCIIWord) {
+		if ds.held[id] || ds.allowed[id] || ds.ownPub[id] || placeholderGHSA(id) || !idEnds(text, norm, at, loc[1]) {
 			continue
 		}
 		sp := toOrig(loc[0], loc[1])
@@ -1133,18 +1134,17 @@ func normalise(text string) (string, []int) {
 }
 
 // wordEdge reports whether norm[s:e] stands on its own: where the match
-// begins or ends with a letter or digit, goesOn does not report the rune
-// beside it as continuing it.
-func wordEdge(norm string, s, e int, goesOn func(rune) bool) bool {
+// begins or ends with a letter or digit, the text does not continue it.
+func wordEdge(norm string, s, e int) bool {
 	first, _ := utf8.DecodeRuneInString(norm[s:])
 	last, _ := utf8.DecodeLastRuneInString(norm[:e])
 	if isWord(first) && s > 0 {
-		if prev, _ := utf8.DecodeLastRuneInString(norm[:s]); goesOn(prev) {
+		if prev, _ := utf8.DecodeLastRuneInString(norm[:s]); isWord(prev) {
 			return false
 		}
 	}
 	if isWord(last) && e < len(norm) {
-		if next, _ := utf8.DecodeRuneInString(norm[e:]); goesOn(next) {
+		if next, _ := utf8.DecodeRuneInString(norm[e:]); isWord(next) {
 			return false
 		}
 	}
@@ -1153,9 +1153,16 @@ func wordEdge(norm string, s, e int, goesOn func(rune) bool) bool {
 
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
-// isASCIIWord is isWord for ASCII alone, what goes on with an id: a letter of
-// another script written beside an id is the text around it.
-func isASCIIWord(r rune) bool { return r < utf8.RuneSelf && isWord(r) }
+// idEnds reports whether the id whose match ends at norm[e] ends there. Only
+// an ASCII letter or digit goes on with it, and only one that text itself
+// holds, not one the fold made of another character. Nothing written before an
+// id hides it.
+func idEnds(text, norm string, at []int, e int) bool {
+	return e == len(norm) || !isASCIIWord(norm[e]) || !isASCIIWord(text[at[e]])
+}
+
+// isASCIIWord reports whether b is an ASCII letter or digit.
+func isASCIIWord(b byte) bool { return b < utf8.RuneSelf && isWord(rune(b)) }
 
 // continuesName reports whether the path segment ending at norm[e] goes on
 // past it: a store path followed by more of a name (embargo-old, embargo.bak)
