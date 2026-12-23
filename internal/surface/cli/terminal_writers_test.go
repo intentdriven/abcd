@@ -154,6 +154,7 @@ var terminalWriterArgsAllowed = map[string]string{
 	"update.go runUpdateCheck: st.amber(\"↑\")":                                                                                        "a mark abcd paints",
 	"update.go runUpdateCheck: st.bold(res.Latest)":                                                                                    "a release tag runReleaseCheck holds to the release-tag shape, painted bold",
 	"update.go runUpdateCheck: st.bold(termsafe.Sanitize(v.Version))":                                                                  "this binary's own version stamp, painted bold",
+	"update.go runUpdateCheck: cmd.OutOrStdout()":                                                                                      "the stream itself, which summaryFrame reads for its width",
 	"update.go runUpdateCheck: updateIndent":                                                                                           "the constant blanks of update's indent",
 	"update.go runUpdateCheck: st.grey(wholeField(summaryFrame(w, false), res.looked))":                                                "a field painted grey, drawn whole on its line: that the release still waits, or the hold's summary",
 	"update_level.go applyLevel: updateMargin":                                                                                         "the constant blanks of update's margin",
