@@ -134,6 +134,20 @@ at, five times its price, read from the value the run enforces
 (dcn-2612231237584852); the resume plan has it too. No builder of that kind, no
 row.
 
+## The check's first run
+
+After the yes, the repository's own check is run once on the frozen commit,
+before anything is recorded, launched or paid (dcn-2612231231276096). It runs as
+a try's check does, in a fresh copy with no installed packages, no `.git`, the
+short list of environment variables and the same search path and time limit, so
+it can take up to 30 minutes: the Start plan's `Check` row says so, and a line
+says it while it runs. A pass
+goes on with nothing said. A failure shows the status and the last screened
+lines, says what the copy lacks, and asks `Go on anyway? (y/N)`: Enter means no,
+and no run is recorded. Where the question cannot be answered, or the check
+cannot be run to an end, nothing is started. A pass does not show that a try can
+pass. A resume does not run it again.
+
 ## The run
 
 The run is recorded, then said to have started, with its id. Every try is then
@@ -163,7 +177,8 @@ median time of a try; how many of the tries the reviewer read it found no defect
 in; how many edited an existing test or a file the check rests on; and how many did
 not run, were set aside by a rule of the run, or were not reviewed. The reasons
 stand under the row, those alike together, each masked as any text abcd did not
-write is. Calls that ended
+write is, and so do the reasons of the tries that failed. Where the check printed
+something on a failed try, the folder that keeps it is named. Calls that ended
 without saying what they cost are counted in one line with what they are counted
 at. The spending cap is said once for the whole run and on no builder's row.
 A line says so where the tries were too few to rank any two builders, where nothing

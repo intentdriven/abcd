@@ -125,6 +125,16 @@ every way out of it.
 A model or an item that cannot be chosen is grey, with the reason beside it. The
 tries start from the commit that was checked out when the command was typed.
 
+After the `y`, the repository's own check is run once on that commit, before any
+model is asked and anything is paid. It can take up to 30 minutes. It runs as a
+try's check does, in a fresh copy with no installed packages, no `.git`, only a
+short list of environment variables, and a search path without the checkout's own
+folders or any virtual environment's `bin`. Where it fails, its last lines are shown and abcd asks
+`Go on anyway? (y/N)`: Enter means no, and nothing is spent. Where the question
+cannot be answered, nothing is started. A pass there does not show that a try can
+pass: a try may add what needs a package its copy lacks. An editable install
+reached another way, such as in the system's Python, still tests the checkout.
+
 A try's check and its review leave out what the frozen commit's ignore rules name
 and the commit does not hold, such as the packages a model installed, so a check
 installs what it needs itself. A link is carried only where it is relative and
@@ -141,7 +151,8 @@ which the end and stop screens say with the amount. A try stopped at its own lim
 was tried and did not pass; one stopped because less than that was left of the cap
 did not run.
 
-The run then needs nothing more typed, and waits for the last review as it does for
+Once the check has passed, or the person has said to go on, the run needs nothing
+more typed, and waits for the last review as it does for
 the last try. It ends with the run's id, the time taken, a row for each model that
 built, and the line that reads the run back. `Failed` there means that at least one
 try never ran, or that the run broke off; a try that ran and did not pass is a
@@ -155,7 +166,9 @@ A row says
 how many tries passed of those that counted, the median minutes a try took, in how
 many of those the reviewer read it found no defect, and how many edited an existing
 test, did not run, were set aside or were not reviewed, with the reason for each
-under it. Below the rows it says where there were too few tries to rank the models
+under it and for each try that failed. Where the check printed something on a
+failed try, the screen names the folder that keeps it.
+Below the rows it says where there were too few tries to rank the models
 and where the spending cap was reached. A local model's row also gives the peak of
 the memory it filled and the least that was left beside it.
 

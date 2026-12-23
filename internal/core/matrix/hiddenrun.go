@@ -120,6 +120,9 @@ type hiddenRunInputs struct {
 	Declared bool
 	// Deadline bounds the export and the run together.
 	Deadline time.Duration
+	// KeepTail keeps the end of what the command printed where it printed more
+	// than is kept, the start otherwise.
+	KeepTail bool
 }
 
 // by is the kind of check the run is.
@@ -1002,7 +1005,16 @@ func screenTestOutput(in hiddenRunInputs, work string, output []byte) string {
 		}
 	}
 	text = scanner.SweepCallerHome(text, scanner.CallerHome())
-	return clipTo(termsafe.SanitizeBlock(text), maxHiddenOutputKept)
+	text = termsafe.SanitizeBlock(text)
+	if in.KeepTail && len(text) > maxHiddenOutputKept {
+		// From a line's start, so no rune and no line is cut in two.
+		text = text[len(text)-maxHiddenOutputKept:]
+		if _, rest, ok := strings.Cut(text, "\n"); ok {
+			text = rest
+		}
+		return strings.ToValidUTF8(text, "?")
+	}
+	return clipTo(text, maxHiddenOutputKept)
 }
 
 // clearFlags clears the file flags of everything under dir, never following

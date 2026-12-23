@@ -45,6 +45,10 @@ type Findings struct {
 	// comes to.
 	HeldCalls int     `json:"held_calls"`
 	HeldUSD   float64 `json:"held_usd"`
+	// CheckOutput is the run's state folder, written from the home folder,
+	// whose check-output folder holds what the declared check printed on each
+	// try; "" where no try that failed it has any kept.
+	CheckOutput string `json:"check_output,omitempty"`
 	// LoadLost is why some of the readings of the machine are not in the peaks,
 	// "" where all are.
 	LoadLost string `json:"load_lost,omitempty"`
@@ -74,6 +78,8 @@ type BuilderFindings struct {
 	// run has no reviewer.
 	Unread        []TryNote `json:"unread"`
 	NothingToRead []TryNote `json:"nothing_to_read"`
+	// Failed is the tries in Tried that did not pass, each with its reason.
+	Failed []TryNote `json:"failed"`
 	// NotRun is the tries that did not run, SetAside those a rule of the run
 	// keeps out of the count, Edited those in Tried that edited an existing
 	// test or a file the check rests on, and Refused those in Tried, failed,
@@ -155,7 +161,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	for _, b := range d.Builders {
 		pin, _ := pinFor(rec, b.ID)
 		row := BuilderFindings{Cell: b.ID, Runner: pin.Runner, Model: pin.Model, Local: pin.Source == SourceLocal, Unread: []TryNote{}, NothingToRead: []TryNote{},
-			NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}, Refused: []TryNote{}}
+			Failed: []TryNote{}, NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}, Refused: []TryNote{}}
 		if p := peaks.Builders[b.ID]; len(p) > 0 {
 			row.Peaks = p
 		}
@@ -181,6 +187,18 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 				continue
 			}
 			took = append(took, t.ModelTimeMS)
+			if t.Failed() {
+				row.Failed = append(row.Failed, because(t.Key, t.Reason))
+				if f.CheckOutput == "" && t.CheckUsed() == ScoredByDeclaredCheck {
+					kept, err := stateExists(proc, checkOutputRel(ScoredByDeclaredCheck, run, t.Key))
+					if err != nil {
+						return Findings{}, err
+					}
+					if kept {
+						f.CheckOutput = lab.StoreDisplay + "/" + rec.RootSHA + "/" + labID + "/state/matrix/" + run
+					}
+				}
+			}
 			if files := editedFiles(t); len(files) > 0 {
 				row.Edited = append(row.Edited, TryNote{Key: t.Key, Files: files, EditedTest: slices.ContainsFunc(files, isTestPath)})
 			}

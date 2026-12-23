@@ -65,7 +65,7 @@ func readPid(t *testing.T, path string) int {
 func stoppedRun(t *testing.T) (Host, matrix.RunRecord, Answers) {
 	t.Helper()
 	r, h := machine(t)
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test -f made.txt"]}}`)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test ! -f broken.txt"]}}`)
 	r.Commit("declare the check")
 	held := holdingRunner(t, 3)
 	a := chosen()
@@ -331,7 +331,7 @@ func TestAPlanChangedSinceTheApprovalIsRefusedNamingWhatChanged(t *testing.T) {
 			})
 		}},
 		"a check": {names: "declaration's check", change: func(t *testing.T, h Host, run string) {
-			rewriteDeclaration(t, h, run, func(d string) string { return strings.Replace(d, `"test -f made.txt"`, `"test -d made.txt"`, 1) })
+			rewriteDeclaration(t, h, run, func(d string) string { return strings.Replace(d, `"test ! -f broken.txt"`, `"test -d broken.txt"`, 1) })
 		}},
 		"a cap": {names: "the spending cap", change: func(t *testing.T, h Host, _ string) {
 			p := abcdhome.Path(h.Home, "config.json")
@@ -491,7 +491,7 @@ func stoppedInTheCheckHeld(t *testing.T) (Host, matrix.RunRecord, string, string
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := "if [ -e '" + hold + "' ]; then echo $$ >> '" + pids + "'; exec /bin/sleep 600; fi; test -f made.txt"
+	script := "if [ -e '" + hold + "' ] && [ -e made.txt ]; then echo $$ >> '" + pids + "'; exec /bin/sleep 600; fi; test ! -f broken.txt"
 	raw, err := json.Marshal(map[string]any{"experiment": map[string]any{"check": []string{"sh", "-c", script}}})
 	if err != nil {
 		t.Fatal(err)

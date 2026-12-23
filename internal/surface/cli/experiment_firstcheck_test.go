@@ -9,6 +9,55 @@ import (
 	"github.com/intentdriven/abcd/internal/core/experiment"
 )
 
+// The declared check is run once on the frozen commit after the yes and before
+// the first paid launch. A check that fails there is shown, with what its copy
+// lacks, and asked about: Enter means no and nothing is started; y goes on, and
+// the end screen then says why each try failed and where its output is kept.
+func TestACheckThatFailsOnTheFrozenCommitAsksBeforeAnythingIsPaid(t *testing.T) {
+	for name, key := range map[string]string{"Enter": typeEnter, "y": "y"} {
+		t.Run(name, func(t *testing.T) {
+			w := newExperimentWorld(t)
+			writeRel(t, w.repo, "Makefile", "test:\n\t@echo the frozen commit does not pass; false\n")
+			w.commit(t, "a check that fails")
+			s := w.start(t, 80, 40)
+			s.toStart()
+			s.presses("y")
+			s.asks("Go on anyway?")
+			asked := s.pty.Output()
+			for _, want := range []string{"the frozen commit does not pass", "no installed packages", "no .git", "(y/N)"} {
+				if !strings.Contains(asked, want) {
+					t.Errorf("the question does not say %q: %q", want, asked)
+				}
+			}
+			if _, runs := w.labs(t); len(runs) != 0 || w.reviews(t) != 0 {
+				t.Fatalf("a run is recorded (%v) before the answer", runs)
+			}
+			if _, err := os.Stat(filepath.Join(w.bin, "tries")); err == nil {
+				t.Fatal("a try was started before the answer")
+			}
+			s.presses(key)
+			s.exitsWith(0)
+			out := s.pty.Output()
+			_, runs := w.labs(t)
+			if key == typeEnter {
+				if _, err := os.Stat(filepath.Join(w.bin, "tries")); err == nil || len(runs) != 0 || !strings.Contains(out, "nothing was started") {
+					t.Errorf("Enter started something (runs %v): %q", runs, out)
+				}
+				return
+			}
+			if len(runs) != 1 || builderStarts(t, w) != 2 {
+				t.Fatalf("y did not go on: runs %v, %d tries", runs, builderStarts(t, w))
+			}
+			shown := strings.Join(s.screen().Rows(), " ")
+			for _, want := range []string{"1 failed: ", "exited", "check-output"} {
+				if !strings.Contains(shown, want) {
+					t.Errorf("the end screen does not say %q:\n%s", want, strings.Join(s.screen().Rows(), "\n"))
+				}
+			}
+		})
+	}
+}
+
 // A stop says what a call that never said its price was counted at, and names no
 // resume that the cap would refuse.
 func TestAStopNamesNoResumeTheCapWouldRefuse(t *testing.T) {

@@ -86,7 +86,7 @@ type experimentWorld struct {
 }
 
 // newExperimentWorld commits four planned intents that are ready and a check
-// that a try passes by leaving made.txt.
+// that the frozen commit passes.
 func newExperimentWorld(t *testing.T) experimentWorld {
 	t.Helper()
 	w := experimentWorld{home: filepath.Join(t.TempDir(), "xq9zhome"), bin: t.TempDir()}
@@ -101,7 +101,7 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 		}
 	}
 	gitInitAt(t, w.repo)
-	writeRel(t, w.repo, "Makefile", "test:\n\t@test -f made.txt\n")
+	writeRel(t, w.repo, "Makefile", "test:\n\t@test ! -f broken.txt\n")
 	writeRel(t, w.repo, ".abcd/config.json", `{"experiment":{"check":["make","test"]}}`)
 	for _, i := range []struct{ id, title, packages string }{
 		{"2612130913387452", "The handover store", "internal/core/one"},

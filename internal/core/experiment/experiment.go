@@ -57,6 +57,22 @@ type Prepared struct {
 	host        Host
 	lab         string
 	declaration []byte
+	// first is the check's run on the frozen commit, nil until CheckFirst.
+	first *matrix.FirstCheck
+}
+
+// CheckFirst runs the repository's own check once on the frozen commit, after
+// the person's yes and before anything is paid, and is nil where the plan has
+// none. A run that failed starts nothing until it is accepted
+// (matrix.FirstCheck.Accept).
+func (p *Prepared) CheckFirst(ctx context.Context) (*matrix.FirstCheck, error) {
+	f, err := p.runFirstCheck(ctx, p.Plan.Digest)
+	p.first = f
+	return f, err
+}
+
+func (p Prepared) runFirstCheck(ctx context.Context, approve string) (*matrix.FirstCheck, error) {
+	return matrix.RunFirstCheck(ctx, p.host.RepoRoot, p.host.Home, p.lab, p.declaration, approve, p.host.Cores)
 }
 
 // Prepare turns the answers into a plan in a lab of the experiment's own. The
@@ -132,8 +148,15 @@ var minted = func() {}
 // when every copy is in and the reviewer still has some to read.
 func (p Prepared) Start(ctx context.Context, approve string, recorded func(matrix.RunRecord), reading func()) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
+	first := p.first
+	if first == nil && p.Plan.DeclaredCheck != nil {
+		var err error
+		if first, err = p.runFirstCheck(ctx, approve); err != nil {
+			return matrix.RunRecord{}, matrix.LaunchResult{}, err
+		}
+	}
 	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
-		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
+		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home}, first)
 	if err != nil {
 		return rec, matrix.LaunchResult{}, err
 	}

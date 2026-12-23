@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/signal"
@@ -914,7 +915,8 @@ func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
 		ask.PlanRow{Label: "Cost", Value: fmt.Sprintf("~$%.2f", p.Estimate.Cost.Amount), Note: "(estimated)"})
 	rows = append(rows, tryLimitRows(p.Estimate.TryLimits)...)
 	if c := p.Plan.DeclaredCheck; c != nil {
-		rows = append(rows, ask.PlanRow{Label: "Check", Value: c.CommandLine(), Note: "(runs each try's code as you, not in a sandbox)"})
+		rows = append(rows, ask.PlanRow{Label: "Check", Value: c.CommandLine(),
+			Note: "(first on the frozen commit, up to 30 min, then on each try's code; as you, not in a sandbox)"})
 	}
 	rows = append(rows, x.recordsRow())
 	account := os.Getenv("USER")
@@ -989,17 +991,89 @@ func tookWords(d time.Duration) string {
 	return fmt.Sprintf("took %d h %d min", m/60, m%60)
 }
 
-// start records the run and waits for its last try and the last review, with
-// nothing more to type.
+// start runs the check once on the frozen commit, records the run, and waits for
+// its last try and the last review, with nothing more to type.
 func (x *experimentScreens) start() error {
 	p := x.held()
 	if x.ctx.Err() != nil || p == nil {
 		return ask.ErrInterrupted
 	}
+	if err := x.checkFirst(p); err != nil {
+		return err
+	}
 	return x.drive(drivenRun{job: p, digest: p.Plan.Digest, tries: p.Estimate.Tries, kept: experiment.Kept,
 		announce: func(rec matrix.RunRecord) []string {
 			return x.ending("Started", true, rec.RunID, fmt.Sprintf("%d tries (%s)", p.Estimate.Tries, hoursAtMost(p.Estimate)))
 		}})
+}
+
+// firstCheckShown is how many of the failed check's last lines are shown.
+const firstCheckShown = 20
+
+// checkFirst runs the check once on the frozen commit, before anything is paid.
+// Where it fails, its output is shown and the person is asked whether to go on;
+// anything but y starts nothing.
+func (x *experimentScreens) checkFirst(p *experiment.Prepared) error {
+	c := p.Plan.DeclaredCheck
+	if c == nil {
+		return nil
+	}
+	out := x.cmd.OutOrStdout()
+	running := []string{"  running the check once on the frozen commit, before anything is paid",
+		"  (it can take up to 30 minutes)"}
+	if err := ask.WriteLines(out, running...); err != nil {
+		return experimentNotStarted(err)
+	}
+	var first *matrix.FirstCheck
+	err := ask.Quiet(x.in, out, func() (err error) {
+		first, err = p.CheckFirst(x.ctx)
+		return err
+	}, term.NoSuspend)
+	if x.ctx.Err() != nil {
+		return ask.ErrInterrupted
+	}
+	_ = ask.EraseLines(out, len(running))
+	switch {
+	case err != nil:
+		return experimentNotStarted(err)
+	case first == nil || first.Passed:
+		return nil
+	}
+	lines := []string{fmt.Sprintf("  The check failed on the frozen commit %.12s: %s", first.Commit, c.CommandLine()),
+		"  " + inertReason(first.Reason)}
+	printed := strings.Split(strings.TrimRight(first.Output, "\n"), "\n")
+	if n := len(printed) - firstCheckShown; n > 0 {
+		printed = printed[n:]
+	}
+	for _, ln := range printed {
+		if ln != "" {
+			lines = append(lines, "    "+termsafe.SanitizeLine(ln))
+		}
+	}
+	lines = append(lines,
+		"  It ran in a fresh copy of the commit: no installed packages, no .git,",
+		"  and only a short list of variables. Every try's copy is made the same",
+		"  way, so a try may fail for the same reason.")
+	if err := ask.WriteLines(out, lines...); err != nil {
+		return experimentNotStarted(err)
+	}
+	yes, err := goOnAnyway(x.in, out)
+	switch {
+	case errors.Is(err, ask.ErrInterrupted):
+		return ask.ErrInterrupted
+	case err != nil:
+		return experimentNotStarted(err)
+	case !yes:
+		return errExperimentLeft
+	}
+	first.Accept()
+	return nil
+}
+
+// goOnAnyway asks, after a failed first run of the check, whether to pay for
+// tries all the same; Enter means no.
+func goOnAnyway(in *os.File, out io.Writer) (bool, error) {
+	return ask.ConfirmKey(in, out, "  Go on anyway? (y/N) ")
 }
 
 // ending is one result of the run: its mark and word, the run's id, and a grey

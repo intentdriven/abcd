@@ -46,6 +46,10 @@ func findingsLines(f summary.Frame, cols int, found matrix.Findings) []string {
 	if found.HeldCalls > 0 {
 		e.grey(2, countedWords(found.HeldCalls, found.HeldUSD))
 	}
+	if found.CheckOutput != "" {
+		e.grey(2, "what the check printed on each try is kept in check-output/ under")
+		e.grey(4, found.CheckOutput)
+	}
 	switch {
 	case !found.Reviewed:
 		e.grey(2, "no reviews: no reviewer can run here")
@@ -115,6 +119,7 @@ func (e *endScreen) builder(name string, nameW, countW int, b matrix.BuilderFind
 		e.out = append(e.out, row)
 		e.grey(4, rest)
 	}
+	e.reasons("failed", b.Failed, false)
 	e.reasons("not run", b.NotRun, found.CapReached)
 	e.reasons("set aside", b.SetAside, found.CapReached)
 	if files := editedNames(b.Edited); len(files) > 0 {
