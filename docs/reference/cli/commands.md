@@ -6349,6 +6349,13 @@ refused naming it, exit 2, and nothing is written. It takes no --no-push or
 the merge gate or as a delta's base: its returns are not kept, so it cannot be read
 again, and the head records its pair again.
 
+--record-review also writes the round to the review fact sheet, kept under your
+abcd home and never committed; a sheet that cannot be written does not stop the
+receipt. --record-round writes a round of any verdict to that sheet alone: no
+receipt is written and the merge gate reads none of it. It exits 0 on a write, 1
+when the sheet cannot be written, and 2 for a return that names no head the
+branch holds or states no verdict it can read.
+
 --rests-on <base> makes that a delta review, of a wording fix after a full pair: the
 head's receipt rests on the full pair recorded for <base>, a
 full object name, and each return's first line reads exactly Reviewed delta:
@@ -6381,8 +6388,8 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
 brief filled in with a passing verdict is recorded. It writes and lands nothing, and
-takes no --no-push, --no-enqueue, --approve or --record-review; --json carries the
-commit, rests_on and the brief.
+takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or
+recording flag; --json carries the commit, rests_on and the brief.
 
 --approve records the technical facilitator's approval of the branch's head and
 lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge
@@ -6414,7 +6421,7 @@ is neither a branch name nor a number, or a detached HEAD with none named.
       --no-push[=true|false]           do not push the branch this run; print the push command instead
       --record-review stringArray      record the review pair's verdicts for the branch's head from this reviewer's return (give it once per return, at least two); lands nothing
       --record-round stringArray       write the round this reviewer's return judges (give it once per return) to the review fact sheet alone, whatever its verdict: no receipt is written and the merge gate reads none of it; lands nothing
-      --rests-on string                make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
+      --rests-on string                make --record-review or --record-round a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
       --review-brief string[="HEAD"]   print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing
       --reviewer stringArray           declare a recorded return's reviewer as <role>:<model>, role being ruthless, security, auditor or other (give it once per return, paired with the returns by position); takes --record-review or --record-round
       --state[=true|false]             report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing
