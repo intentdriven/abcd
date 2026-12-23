@@ -2496,8 +2496,9 @@ func (t *terminal) boundaryTip() (startTip, error) {
 // hold (setHold). No agent runs between the comparison before the merge and
 // this reading: the loop's own goroutine makes both, with nothing in hand. A
 // reading that waits (a contention refusal) waits as the start's does, within
-// the drive's bounds and its idle wait, and is made again; one that refuses
-// ends the drive, saying the checkout was fast-forwarded.
+// the drive's bounds, its idle wait and the stop after the lane, and is made
+// again; one that refuses ends the drive, saying the checkout was
+// fast-forwarded.
 func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (string, error) {
 	for {
 		now, err := boundaryHold(t.repoRoot, t.o.Options.remote, st, from)
@@ -2511,6 +2512,11 @@ func (t *terminal) holdAgain(ctx context.Context, st startTip, from string) (str
 		r, _ := AsRefusal(err)
 		if ended := t.boundEnded(ctx); ended != "" {
 			return ended, nil
+		}
+		// Under the ask the wait below ends at once, and no lane needs the
+		// reading.
+		if !t.laneHeld && t.endsAfterLane() {
+			return TerminalAfterLane, nil
 		}
 		t.waitFor(driveOnHeld, time.Time{}, driveAct{})
 		if t.idle(ctx, TerminalWaitFloor, r.Reason) {
@@ -3745,6 +3751,10 @@ func (t *terminal) poisoned(ctx context.Context, runID string) bool {
 // none leaves the wait as it was. Probes with no answer say nothing of the limit: a
 // named wait goes on, and with none named a few in a row leave it to the lane's own
 // launch, which also serves a harness whose probe can never answer.
+//
+// With the stop after the lane asked and no lane in progress (waitCut), no agent
+// follows the wait: it ends at once, no probe is made, and the loop's next move
+// ends the drive.
 func (t *terminal) limited(ctx context.Context, runID, role string, at time.Time) string {
 	misses, firstLook := 0, true
 	model := t.limitModel
@@ -3800,7 +3810,9 @@ func (t *terminal) limited(ctx context.Context, runID, role string, at time.Time
 				return ""
 			}
 		}
-		if ctx.Err() != nil || t.stopped() || t.stopHolds() || !t.now().Before(t.o.Until) {
+		// The sleep ends at once under the ask where no lane is in progress, so
+		// going round again would probe with no wait between the probes.
+		if ctx.Err() != nil || t.stopped() || t.stopHolds() || !t.now().Before(t.o.Until) || (t.waitCut() && t.asking()) {
 			return ""
 		}
 		if !t.wallHeld() {
