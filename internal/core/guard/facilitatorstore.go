@@ -2,6 +2,7 @@ package guard
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -127,16 +128,42 @@ func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig pa
 	folded := expandAssigned(fsutil.FoldPath(command, true))
 	homeNamed := namesHomeFolder(folded)
 	named := homeNamed && namesHomeFile(folded, leaf)
+	atHome := namesHomeItself(folded, "")
 	for _, p := range placedLine(rc.line, v.segs) {
 		for _, st := range p.states {
+			home, _ := st.home(rc)
 			for _, u := range pathUses(rc, p.seg, st) {
-				if homeFileUse(u, leaf, named, homeNamed) {
+				if homeFileUse(u, leaf, named, homeNamed, home) || atHome && linksUnplacedFolder(u) {
 					return sig, true
 				}
 			}
 		}
 	}
 	return payloadSignal{}, false
+}
+
+// linksUnplacedFolder reports whether u links the directory the command runs
+// in where the reading does not place it: what a relative link of "." and a
+// cpio -l fed unread names link.
+func linksUnplacedFolder(u pathUse) bool {
+	// Only a source written as the current folder counts: a value in the word
+	// may name any other.
+	return u.linked && !u.ok && u.glob == "" && u.written != "" && filepath.Clean(u.written) == "." &&
+		!isUnknown(u.word) && !strings.ContainsRune(u.word, varMark)
+}
+
+// namesHomeItself reports whether a word of the folded line is abcd's home
+// folder, or its folder below (where below is not empty), and not merely a
+// path further down.
+func namesHomeItself(folded, below string) bool {
+	for _, w := range lineWords(lineText(folded)) {
+		c := strings.Split(strings.TrimRight(w, "/"), "/")
+		n := len(c)
+		if spellsHomeComponent(c[n-1]) || below != "" && n > 1 && spellsHomeComponent(c[n-2]) && c[n-1] == below {
+			return true
+		}
+	}
+	return false
 }
 
 // homeFileUse reports whether one write or removal reaches the file named
@@ -146,19 +173,80 @@ func homeFileSignal(command string, rc *readCtx, v verdicts, leaf string, sig pa
 // file's name and the directory it is in is not fixed either (`"$d/config.json"`
 // with d read from the home folder): `> "$OUT"` and a worktree's own
 // `"$WT/.abcd/config.json"` are not.
-func homeFileUse(u pathUse, leaf string, named, homeNamed bool) bool {
+func homeFileUse(u pathUse, leaf string, named, homeNamed bool, home string) bool {
 	switch {
 	case u.glob != "" && (u.rel || u.ok):
 		glob := fsutil.FoldPath(u.glob, true)
 		return ((u.rel && homeNamed) || (u.ok && isHomeFolder(u.path))) &&
 			shellGlobMatch(glob, leaf) || namesHomeFile(glob, leaf)
 	case u.ok:
-		return ((u.remove || u.bound) && isHomeFolder(u.path)) || homeFilePath(u.path, leaf) ||
+		return ((u.remove || u.bound || u.linked) && isHomeFolder(u.path)) || treeInHome(u, leaf, home) || homeFilePath(u.path, leaf) ||
 			isHomeFolder(filepath.Dir(u.path)) && globCanBe(fsutil.FoldPath(filepath.Base(u.path), true), leaf)
 	case u.rel:
 		return homeNamed && fsutil.FoldPath(filepath.Clean(u.written), true) == leaf
 	}
 	return named || (homeNamed && u.dirLoose && fsutil.FoldPath(u.written, true) == leaf)
+}
+
+// treeInHome reports whether u places a whole tree that can hold a name leaf
+// in abcd's home folder: a directory's contents copied or an archive unpacked
+// into the folder, into the folder that holds it (the person's own, known as
+// home) or into the root, or the folder itself replaced by one. A tree whose
+// names no line fixes can, one whose top names are a glob can where the glob
+// matches the name that leads to leaf, and a source copied by name where the
+// line's text of that name can be it (homeNames).
+func treeInHome(u pathUse, leaf, home string) bool {
+	if !u.ok || !u.tree {
+		return false
+	}
+	dir, names := treeLanding(u.path, u.in, u.top, true)
+	if u.in && u.homeNames != nil {
+		names = func(n string) bool {
+			return slices.ContainsFunc(u.homeNames, func(h homeName) bool { return landsAs(h, n) })
+		}
+	}
+	if home != "" && treeReaches(dir, names, fsutil.FoldPath(filepath.Join(home, abcdhome.Rel(), leaf), true), true) {
+		return true
+	}
+	if !isHomeFolder(u.path) {
+		return false
+	}
+	return !u.in || names(fsutil.FoldPath(leaf, true))
+}
+
+// homeName is one name a source can land under: the line's text of its last
+// name, a `*` where a value goes; glob where the shell expands it and no value
+// is in it.
+type homeName struct {
+	pattern string
+	glob    bool
+}
+
+// landsAs reports whether a source spelled h can land under name: it is the
+// name; or a glob of its own the shell expands to it; or a spelling with
+// values that matches it and spells a letter of it around them.
+func landsAs(h homeName, name string) bool {
+	pattern, name := fsutil.FoldPath(h.pattern, true), fsutil.FoldPath(name, true)
+	if h.glob {
+		return shellGlobMatch(pattern, name)
+	}
+	return pattern == name || globCanBe(pattern, name) && spellsLetterOf(pattern, name)
+}
+
+// spellsLetterOf reports whether the pattern c holds, outside a bracket, a
+// letter of name, both folded.
+func spellsLetterOf(c, name string) bool {
+	for i := 0; i < len(c); i++ {
+		switch b := c[i]; {
+		case b == '[':
+			if j := strings.IndexByte(c[i+1:], ']'); j >= 0 {
+				i += j + 1
+			}
+		case (b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z') && strings.IndexByte(name, b) >= 0:
+			return true
+		}
+	}
+	return false
 }
 
 // The setting's refusals, under abcd's name and any other, say one thing.

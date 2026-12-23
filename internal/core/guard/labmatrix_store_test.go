@@ -1322,8 +1322,16 @@ func TestATarDirectoryGluedToItsOptionIsReadAsC(t *testing.T) {
 			t.Errorf("Check(%q) = %q via %q, %v; want a block via %q", cmd, d.Verdict, d.EntryID, err, labMatrixStoreEntryID)
 		}
 	}
-	if d, err := reg.Check(`tar -xf /tmp/p.tar --directory="$OUT"`); err != nil || d.EntryID == labMatrixStoreEntryID {
-		t.Errorf("an archive unpacked into a directory of its own = %q via %q, %v (%s); want it not refused as a write into the matrix records", d.Verdict, d.EntryID, err, d.Why)
+	// An archive unpacked into a directory of its own is allowed, though a long
+	// option's value is not fixed.
+	for _, cmd := range []string{
+		`tar -xf /tmp/p.tar --directory="$OUT"`,
+		`tar --extract --file="$ARCHIVE" -C build`,
+		`tar -xzf a.tgz --exclude="$pat" -C out`,
+	} {
+		if d, err := reg.Check(cmd); err != nil || d.Verdict == VerdictBlock {
+			t.Errorf("Check(%q) = %q via %q, %v (%s); want it allowed", cmd, d.Verdict, d.EntryID, err, d.Why)
+		}
 	}
 }
 
