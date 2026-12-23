@@ -477,6 +477,17 @@ var sourceExts = []string{".go", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", "
 // compiledExts are the compiled-source and documentation extensions.
 var compiledExts = []string{".go", ".ts", ".tsx", ".java", ".kt", ".swift", ".c", ".h", ".cc", ".cpp", ".cs", ".rs", ".md"}
 
+// secretDataExts are the data extensions under which a file named secret or
+// secrets holds what its name says; a source file of that name does not.
+var secretDataExts = []string{".yml", ".yaml", ".json", ".toml", ".ini", ".env", ".txt", ".properties", ".xml"}
+
+// secretDataName reports whether base, in lower case, is secrets.* or secret.*
+// with a data extension.
+func secretDataName(base string) bool {
+	return (strings.HasPrefix(base, "secrets.") || strings.HasPrefix(base, "secret.")) &&
+		slices.Contains(secretDataExts, pathpkg.Ext(base))
+}
+
 // publicHalf reports whether a base name ending in .pub is the public half of
 // a key pair: an id_* name, or a .key.pub or .pem.pub name.
 func publicHalf(base string) bool {
@@ -528,6 +539,9 @@ func secretName(path string, declared []string) bool {
 		if ok, _ := filepath.Match(pat, base); ok {
 			return true
 		}
+	}
+	if secretDataName(base) {
+		return true
 	}
 	if !slices.ContainsFunc(compiledExts, func(e string) bool { return strings.HasSuffix(base, e) }) {
 		for _, pat := range strictSoftNames {

@@ -61,7 +61,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
 			"(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,\n" +
 			"*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,\n" +
-			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +
+			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +
 			"credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json\n" +
 			"(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not\n" +
 			"refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder\n" +

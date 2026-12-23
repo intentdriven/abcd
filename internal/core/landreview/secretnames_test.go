@@ -162,3 +162,23 @@ func TestAssembleSendsADeclaredFixtureAndRefusesTheRest(t *testing.T) {
 		t.Errorf("a list added by the change cleared its own file: %v", err)
 	}
 }
+
+// A file named secret or secrets with a data extension is refused by name; a
+// source or prose file of that name is sent.
+func TestSecretsDataFilesAreRefusedAndSourceFilesAreNot(t *testing.T) {
+	for _, p := range []string{
+		"config/secrets.yml", "secrets.yaml", "secrets.json", "deploy/secret.toml", "secret.ini", "secrets.env",
+		"Secrets.TXT", "secret.properties", "secrets.prod.xml",
+	} {
+		if !secretName(p, nil) {
+			t.Errorf("%s is not refused", p)
+		}
+	}
+	for _, p := range []string{
+		"secrets.go", "secret_test.py", "secret.ts", "docs/secrets.md", "mysecrets.yml", "secretsmanager.json",
+	} {
+		if secretName(p, nil) {
+			t.Errorf("%s is refused", p)
+		}
+	}
+}

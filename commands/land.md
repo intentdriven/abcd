@@ -539,7 +539,8 @@ reason: its base name is that of a file that holds a secret, namely `.env`, `.en
 `.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.env-*`, `.env_*`, `.envrc`, `*.pem`,
 `*.key`, `*.ppk`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (a
 `*.pub` is sent only as `id_*`, `*.key.pub` or `*.pem.pub`), `ssh_host_*_key`, `*_key`, `.netrc`, `_netrc`, `.npmrc`, `.pgpass`, `.pypirc`, `.dockercfg`, `.htpasswd`, `.git-credentials`,
-`.vault-token`, `.yarnrc.yml`, `kubeconfig*`, `credentials`, `credentials.*`, `accessKeys.csv`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
+`.vault-token`, `.yarnrc.yml`, `kubeconfig*`, `credentials`, `credentials.*`, `secrets.*` and `secret.*` ending in `.yml`, `.yaml`, `.json`,
+`.toml`, `.ini`, `.env`, `.txt`, `.properties` or `.xml`, `accessKeys.csv`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
 `client_secret*.json`, `application_default_credentials.json`, `service-account*.json`, `service_account*.json` or
 `serviceaccount*.json` (any case, so `serviceAccountKey*.json` too; a name ending in `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`,
 `.cjs`, `.py`, `.rb`, `.rs`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`, `.cpp`, `.cs`, `.php` or `.md` is not refused by
