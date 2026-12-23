@@ -27,7 +27,12 @@ import (
 // process group and its child, which the child says by writing ready: a loaded
 // machine can spend the whole deadline before the hook's first line, and then
 // the commit is made again under a longer one (iss-2612071843561017). The child
-// writes only on the test's word, so a stop slow to land changes nothing.
+// writes only on the test's word, so a stop slow to land changes nothing. It
+// gives up after 1200 waits of a tenth of a second, writing nothing, so a test
+// binary that dies mid-commit leaves none looping. A child cannot give up while
+// the test still waits on it: assertStopped fails a commit that took more than
+// its deadline and 19 seconds, under a minute at the longest, and the child
+// waits two minutes or more.
 func TestAStalledHooksChildrenAreStoppedWithIt(t *testing.T) {
 	const longest = 32 * time.Second // well short of the hook's sleep
 	r := stalledCommitRepo(t)
@@ -40,9 +45,9 @@ func TestAStalledHooksChildrenAreStoppedWithIt(t *testing.T) {
 		pidFile, late = filepath.Join(out, "child.pid"), filepath.Join(out, "late.txt")
 		pgidFile, returned = filepath.Join(out, "hook.pgid"), filepath.Join(out, "returned")
 		ready := filepath.Join(out, "ready")
-		// The child ends by itself once the test's directory is gone.
 		child := "echo $$ > \"" + pidFile + "\"; : > \"" + ready + "\"; " +
-			"while [ -d \"" + out + "\" ] && [ ! -e \"" + returned + "\" ]; do sleep 0.1; done; echo late > \"" + late + "\""
+			"i=0; while [ $i -lt 1200 ] && [ ! -e \"" + returned + "\" ]; do i=$((i+1)); sleep 0.1; done; " +
+			"[ ! -e \"" + returned + "\" ] || echo late > \"" + late + "\""
 		hook := "#!/bin/sh\n" +
 			"ps -o pgid= -p $$ > \"" + pgidFile + "\"\n" +
 			"sh -c '" + child + "' &\n" +
