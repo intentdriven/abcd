@@ -1683,10 +1683,17 @@
     {
       "path": "abcd disembark pack",
       "hidden": false,
-      "sentence": "Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses when the secret scanner is unavailable.",
+      "sentence": "Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses to remove later work unasked, or with no secret scanner.",
       "flags": [
         {
           "name": "include-ignored",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "replace",
           "shorthand": "",
           "type": "bool",
           "required": false,

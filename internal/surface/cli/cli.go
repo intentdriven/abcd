@@ -1147,7 +1147,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	// they say otherwise (iss-2608241828356533). It is offered on all three verbs
 	// because the salvage case — a dead or archived repository whose uncommitted
 	// residue is the only thing left — is a PACK, not just a report.
-	var probeIgnored, planIgnored, packIgnored, probeList bool
+	var probeIgnored, planIgnored, packIgnored, packReplace, probeList bool
 
 	probeCmd := &cobra.Command{
 		Use: "probe [repo] [--list]",
@@ -1264,7 +1264,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	}
 
 	packCmd := &cobra.Command{
-		Use:  "pack <repo> <dest>",
+		Use:  "pack <repo> <dest> [--replace]",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repoAbs, err := filepath.Abs(args[0])
@@ -1278,9 +1278,19 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return &exitError{Code: 2, Msg: "disembark pack: " + scrubPaths(err)}
 			}
-			res, err := lifeboat.Pack(repoAbs, args[1], scan, ignoredScope(packIgnored)...)
+			pack := lifeboat.Pack
+			if packReplace {
+				pack = lifeboat.PackReplacing
+			}
+			res, err := pack(repoAbs, args[1], scan, ignoredScope(packIgnored)...)
 			if err != nil {
-				return &exitError{Code: 2, Msg: fmt.Sprintf("disembark pack: %s", scrubPaths(err))}
+				msg := fmt.Sprintf("disembark pack: %s", scrubPaths(err))
+				var later *lifeboat.LaterWorkError
+				if errors.As(err, &later) {
+					return refused(2, refusal.DisembarkLaterWork, msg+
+						"; nothing was packed. To keep them, pack to another folder; to remove them, pass --replace")
+				}
+				return &exitError{Code: 2, Msg: msg}
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) {
 				fmt.Fprint(w, res.Render())
@@ -1505,6 +1515,7 @@ func newDisembarkCommand(asJSON *bool) *cobra.Command {
 	probeCmd.Flags().BoolVar(&probeList, "list", false, "print every section with its status, tier, confidence and evidence")
 	planCmd.Flags().BoolVar(&planIgnored, "include-ignored", false, includeIgnoredUsage)
 	packCmd.Flags().BoolVar(&packIgnored, "include-ignored", false, includeIgnoredUsage)
+	packCmd.Flags().BoolVar(&packReplace, "replace", false, "pack over a lifeboat holding later work or files of your own, removing them; the report names each")
 
 	disembarkCmd.AddCommand(planCmd)
 	disembarkCmd.AddCommand(packCmd)

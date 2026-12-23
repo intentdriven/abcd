@@ -1,7 +1,7 @@
 ---
 name: disembark
 description: "Pack a repository into a lifeboat, probing and planning first: Writes nothing in the source, only inside the lifeboat; refuses an unknown sub-verb."
-argument-hint: "pack <source-repo> <dest> | plan [<source-repo>] | probe [<source-repo>] [--list] | coverage <report.json>... | review <lifeboat-dir> <source-repo> [--review-json <file|->] [--dry-run] | principles <lifeboat-dir> [--principles-json <file|->] [--dry-run] | press-release <lifeboat-dir> [--press-release-json <file|->] [--dry-run] | graveyard <lifeboat-dir> --lessons-json <file|-> [--dry-run]"
+argument-hint: "pack <source-repo> <dest> [--replace] | plan [<source-repo>] | probe [<source-repo>] [--list] | coverage <report.json>... | review <lifeboat-dir> <source-repo> [--review-json <file|->] [--dry-run] | principles <lifeboat-dir> [--principles-json <file|->] [--dry-run] | press-release <lifeboat-dir> [--press-release-json <file|->] [--dry-run] | graveyard <lifeboat-dir> --lessons-json <file|-> [--dry-run]"
 block: people
 ---
 
@@ -133,6 +133,35 @@ Summarise the JSON result for the user:
   (`~/.abcd.noindex/voyage/<source-root-sha>/disembark/history.jsonl`); `voyage_note`
   explains a skip (e.g. a source with no root-commit SHA).
 - `omissions` — any records deliberately left out, declared rather than dropped.
+- `removed` — what a `--replace` pack removed that packing does not write, a
+  folder ending in a slash. Name each to the user.
+- `kept_aside` — present only when something in the old lifeboat arrived,
+  changed or could not be removed while it was being replaced: the old folder is
+  still there, at that path, holding it. Tell the user.
+
+## Packing over an earlier lifeboat
+
+Packing replaces the whole folder. Over a lifeboat that holds only what a pack
+writes, it goes on with no question, whether or not the source has changed since.
+
+The steps that run after a pack write into the lifeboat what packing cannot make
+again: the press release, the principles, the review and the graveyard lessons. A
+pack over a lifeboat holding any of those, or any file or folder abcd did not
+write there, is refused before anything is written (exit 2). The refusal names
+each file or folder it would lose. Where the lifeboat's files no longer match its
+manifest, abcd cannot tell an edited copy from an old one, so it names every file
+the new pack would not write back unchanged. The `.DS_Store` file a macOS file
+manager leaves behind never makes it ask.
+
+There are two ways on, and the choice is the user's: pack to another folder, or
+remove what was named with `--replace`:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" disembark pack <source-repo> <dest> --replace --json
+```
+
+**Never add `--replace` on your own.** Relay the list, and pass the flag only
+when the user says those files may go. It overrides this refusal alone.
 
 ## What the pack refuses
 
@@ -371,7 +400,7 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
   - An example call is `abcd disembark graveyard ../lifeboat --lessons-json lessons.json`.
   - What usually follows:
     - `abcd disembark principles <lifeboat-dir>`, to distil the lifeboat's principles.
-- `abcd disembark pack <repo> <dest> [flags]`
+- `abcd disembark pack <repo> <dest> [--replace] [flags]`
   - An example call is `abcd disembark pack . ../lifeboat`.
   - What usually follows:
     - `abcd disembark review <lifeboat-dir> <source-repo>`, to review the packed lifeboat against its source.
