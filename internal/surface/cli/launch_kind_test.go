@@ -203,7 +203,7 @@ func TestLaunchDryRunSaysWhenTheCutDoesNotCheck(t *testing.T) {
 		t.Errorf("--json does not carry gates_run_in_cut false:\n%s", out)
 	}
 
-	p := shipFixture(t)
+	p := previewFixture(t)
 	p.Write(".abcd/config/version-location.json", `{"outcome":"accept","blocked":false,"manifest_path":".claude-plugin/plugin.json","json_pointer":"/version","publishes_plugin_archive":true}`+"\n")
 	p.Commit("publish the plugin archive")
 	out := preview(t, p, "--list")
