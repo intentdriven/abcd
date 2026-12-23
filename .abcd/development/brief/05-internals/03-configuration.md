@@ -386,8 +386,8 @@ block. This repository's own config carries twelve of these blocks — `docs`,
 and `status`. All but `facilitator`, `github`, `release`, `review` and `status`, which this repository
 sets by hand for its own merging, the App its reservation sweep runs as, release cuts, review set and scheduled workflow, are what an
 unremarkable managed repo carries; `review` holds `review.reviewers` naming the `top` class,
-so each of the two review roles runs one reviewer, at the class above the builder's, where
-the bundled set runs one at `research` (iss-2612021707229946).
+so each of the two review roles runs one reviewer, at the class above the builder's while the
+builder is on `default`, where the bundled set runs one at `research` (iss-2612021707229946).
 
 ### The provider adapter's keys
 

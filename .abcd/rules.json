@@ -234,7 +234,7 @@
         "sub-agent"
       ],
       "rules": [
-        "Name the model in every agent call. A builder runs on the `default` class (Sonnet 5.6 today) at high effort. A code reviewer runs on the `top` class (Opus 5.6 today) at high effort. A security reviewer or a plan reviewer runs on the `top` class at xhigh effort. A reviewer is never the model that wrote the change where another choice exists. Never use the `small` class for any of them. Decision: dcn-2612230812482298."
+        "Name the model in every agent call. Builder: `default` class, high effort. Code reviewer: `top`, high. Security or plan reviewer: `top`, xhigh. Never `small`. The person ruled Sonnet 5.6 high, Opus 5.6 high or xhigh; the class map decides what a run really uses. A reviewer is never the model that wrote the change; with no other model available, hold the change and tell the person. Decision: dcn-2612230812482298."
       ]
     }
   },
