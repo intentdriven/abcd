@@ -239,19 +239,28 @@ var errCommitStalled = errors.New("a signing prompt or hook did not finish")
 // errCheckoutStalled names a worktreeAddGit command stopped at its bound.
 var errCheckoutStalled = gitutil.ErrCheckoutStalled
 
+// noSubmoduleRecursion keeps the loop's reset, and a restart's clean, out of
+// the lane's submodules. With submodule.recurse on, the reset would also
+// overwrite uncommitted work inside one, which no snapshot holds.
+const noSubmoduleRecursion = "submodule.recurse=false"
+
 // errResetStalled names a resetLaneTree stopped at its bound.
 var errResetStalled = errors.New("the reset (its content filters, such as a Git LFS download, and the repository's hooks) did not finish")
 
 // resetLaneTree resets the lane's worktree at dir to head, index and files,
 // as the person's own `git reset --hard` does (commitGit's command): the
 // repository's reference-transaction and post-index-change hooks run, and the
-// files its filters smudge are written through them. It is the one reset
-// --hard the loop makes: a restart's, once the uncommitted work is saved
-// aside, and the undo of a sync's merge stopped at its deadline. It is bounded
-// by resetTimeout rather than commitTimeout, and a stop there is refused as a
-// reset that did not finish (errResetStalled), never as a signing prompt.
+// files its filters smudge are written through them. It goes into no
+// submodule, whatever submodule.recurse says (noSubmoduleRecursion): a restart
+// saves none of a submodule's own files, and the merge a sync undoes changes
+// none. It is the one reset --hard the loop makes: a restart's, once the
+// uncommitted work is saved aside, and the undo of a sync's merge stopped at
+// its deadline. It is bounded by resetTimeout rather than commitTimeout, and a
+// stop there is refused as a reset that did not finish (errResetStalled), never
+// as a signing prompt.
 func resetLaneTree(dir, head string) error {
-	_, err := gitutil.RunCommitCommandBounded(dir, resetTimeout, errResetStalled, "reset", "--hard", "--quiet", head)
+	_, err := gitutil.RunCommitCommandBounded(dir, resetTimeout, errResetStalled,
+		"-c", noSubmoduleRecursion, "reset", "--hard", "--quiet", head)
 	return err
 }
 

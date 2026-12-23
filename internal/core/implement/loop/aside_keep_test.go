@@ -8,7 +8,9 @@ package loop
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -1410,4 +1412,87 @@ func TestASparseLanesStagedFileMovedOrDeletedIsNoIndexOnlyChange(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestAReplacedBlobDoesNotTakeAFileOutOfThePatch: with a replace ref that reads
+// the last commit's blob of a file as the one now on the disk, git finds no
+// difference between the two, and the patch holds the change all the same.
+func TestAReplacedBlobDoesNotTakeAFileOutOfThePatch(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	laneCommitAt(t, repo, l, "a.txt", "one\n")
+	writeIn(t, l.Worktree, "a.txt", "two\n")
+	writeIn(t, l.Worktree, "b.txt", "new\n")
+	repo.Git("replace",
+		repo.Git("-C", l.Worktree, "rev-parse", "HEAD:a.txt"),
+		repo.Git("-C", l.Worktree, "hash-object", "-w", "a.txt"))
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatalf("the patch made without replace refs applies: %v", err)
+	}
+	if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, "-one\n+two\n") {
+		t.Fatalf("the change to a.txt is in the patch:\n%s", patch)
+	}
+}
+
+// TestALargeSparseSetStillNamesTheEditOutsideIt: a sparse checkout's absent
+// files all read as deleted in the comparison, and with more of their names
+// than pickGitIndex reads, the refusal still names the edit the save cannot
+// hold and gives its remedy.
+func TestALargeSparseSetStillNamesTheEditOutsideIt(t *testing.T) {
+	repo, runID, l, dir := sparseLane(t)
+	blob := repo.Git("-C", l.Worktree, "rev-parse", "HEAD:outside/b.txt")
+	// 4500 names of 240 characters, over 1 MiB, as index entries alone.
+	var entries strings.Builder
+	for i := range 4500 {
+		fmt.Fprintf(&entries, "100644 %s\toutside/%04d%s\n", blob, i, strings.Repeat("n", 236))
+	}
+	feed := exec.Command("git", "-C", l.Worktree, "update-index", "--index-info")
+	feed.Env, feed.Stdin = repo.Env(), strings.NewReader(entries.String())
+	if out, err := feed.CombinedOutput(); err != nil {
+		t.Fatalf("adding the entries: %v\n%s", err, out)
+	}
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "many names outside the set")
+	repo.Git("-C", l.Worktree, "sparse-checkout", "reapply")
+	writeIn(t, l.Worktree, "outside/b.txt", "b\nedited outside\n")
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, dropping the edit outside the sparse set")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"outside/b.txt"`) || !strings.Contains(r.Remedy, "sparse checkout") {
+		t.Fatalf("the refusal names the file and its remedy: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "outside/b.txt", "b\nedited outside\n")
+}
+
+// TestARestartLeavesASubmodulesOwnFiles: no snapshot holds what is uncommitted
+// inside a submodule, so the restart's reset leaves it there, with
+// submodule.recurse on in the repository's config too.
+func TestARestartLeavesASubmodulesOwnFiles(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	sub := filepath.Join(l.Worktree, "sub")
+	repo.Git("init", "-q", sub)
+	writeIn(t, sub, "s.txt", "s\n")
+	repo.Git("-C", sub, "add", "s.txt")
+	repo.Git("-C", sub, "commit", "-q", "-m", "sub seed")
+	writeIn(t, l.Worktree, ".gitmodules", "[submodule \"sub\"]\n\tpath = sub\n\turl = ./sub\n")
+	repo.Git("-C", l.Worktree, "add", ".gitmodules", "sub")
+	repo.Git("-C", l.Worktree, "commit", "-q", "-m", "with a submodule")
+	repo.Git("config", "submodule.sub.url", sub)
+	repo.Git("config", "submodule.sub.active", "true")
+	repo.Git("config", "submodule.recurse", "true")
+	// The settings are ones the run's first check did not see.
+	if _, err := AcceptConfigChange(repo.Root(), runID, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	writeIn(t, sub, "s.txt", "s\nunsaved work\n")
+	writeIn(t, l.Worktree, "a.txt", "new\n")
+
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, sub, "s.txt", "s\nunsaved work\n")
 }

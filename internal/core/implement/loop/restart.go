@@ -129,10 +129,12 @@ func applyCheck(worktree, patch string) error {
 	}
 	defer os.RemoveAll(tmp)
 	index := filepath.Join(tmp, "index")
-	if _, err := gitutil.RunWithIndex(worktree, index, 4096, "read-tree", "HEAD"); err != nil {
+	// The patch was made without git's replace refs, so it is checked without
+	// them: under one it would meet other content.
+	if _, err := gitutil.RunWithIndex(worktree, index, 4096, "--no-replace-objects", "read-tree", "HEAD"); err != nil {
 		return err
 	}
-	_, err = gitutil.RunWithIndex(worktree, index, 4096, "apply", "--check", "--cached", "--", patch)
+	_, err = gitutil.RunWithIndex(worktree, index, 4096, "--no-replace-objects", "apply", "--check", "--cached", "--", patch)
 	return err
 }
 
@@ -221,7 +223,7 @@ func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged 
 		return nil, nil, "", &unheldChanges{paths: unheld, sparse: sparse}
 	}
 	diffed, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
-		"diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
+		"--no-replace-objects", "diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -335,26 +337,28 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 // person's "false", a file the staging skipped and nothing changed would be
 // listed.
 func unstagedTracked(worktree, index string) ([]string, error) {
-	differing := func(filter string) ([]string, error) {
-		out, err := pickGitIndex(worktree, index, "-c", "diff.autoRefreshIndex=true",
-			"diff", "--name-only", "-z", "--diff-filter="+filter, "--no-renames", "--ignore-submodules=dirty",
-			"--no-ext-diff", "--no-textconv", "--")
-		return nulFields(out), err
+	differing := func(filter string) []string {
+		return []string{"-c", "diff.autoRefreshIndex=true",
+			"diff", "--name-only", "-z", "--diff-filter=" + filter, "--no-renames", "--ignore-submodules=dirty",
+			"--no-ext-diff", "--no-textconv", "--"}
 	}
-	paths, err := differing("d")
+	out, err := pickGitIndex(worktree, index, differing("d")...)
 	if err != nil {
 		return nil, err
 	}
+	paths := nulFields(out)
 	if len(paths) == 0 {
 		return paths, nil
 	}
 	// A name git reads as deleted does not stand on the disk, though a link in
 	// place of a directory on its way lets Lstat find a file there.
-	gone, err := differing("D")
+	// In a sparse checkout that is every file outside its set, more than
+	// pickGitIndex reads, and no filter of the person's bears on a deletion.
+	gone, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes, differing("D")...)
 	if err != nil {
 		return nil, err
 	}
-	return withoutSharedNames(worktree, index, paths, gone)
+	return withoutSharedNames(worktree, index, paths, nulFields(string(gone)))
 }
 
 // withoutSharedNames is listed without each name whose file the scratch index
@@ -883,14 +887,15 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 	}
 
 	// Saved and proved: only now is the lane's own worktree reset and
-	// cleaned, as the person's own git resets and cleans it. The reset
-	// (resetLaneTree) runs the repository's reference-transaction and
-	// post-index-change hooks, bounded, and writes the files their global
-	// filters smudge; the clean (pickGit) runs no hook, and keeps what their
-	// global ignore names, which the snapshot did not save.
+	// cleaned, as the person's own git resets and cleans it, but without
+	// going into submodules. The reset (resetLaneTree) runs the repository's
+	// reference-transaction and post-index-change hooks, bounded, and writes
+	// the files their global filters smudge; the clean (pickGit) runs no hook,
+	// and keeps what their global ignore names, which the snapshot did not
+	// save.
 	err = resetLaneTree(p.lw.Path, head)
 	if err == nil {
-		_, err = pickGit(p.lw.Path, "clean", "-f", "-d", "--quiet", "--")
+		_, err = pickGit(p.lw.Path, "-c", noSubmoduleRecursion, "clean", "-f", "-d", "--quiet", "--")
 	}
 	if err != nil {
 		refused := refuse(stageRestart, "", laneID,
@@ -920,8 +925,9 @@ var errOtherWork = errors.New("its uncommitted work is not what was saved")
 // saved; neither alone tells, since either can differ for work nobody changed.
 // A change to what git would store does not pass: the
 // patch names the staged blob id of each file it holds, and what it leaves out
-// is a file that has not changed, or a submodule the person's settings
-// ignore, neither of which holds work the reset would drop.
+// is a file that has not changed, or a submodule an ignore setting
+// names, from git's config or .gitmodules. Neither holds work the reset
+// touches, because the reset does not go into submodules.
 //
 // What this gives up is a change on the disk that git would store as the same
 // content, which git calls no change either.
