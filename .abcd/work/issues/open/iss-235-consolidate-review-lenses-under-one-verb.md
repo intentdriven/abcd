@@ -17,3 +17,7 @@ The review lenses are scattered as separate agent TYPES (abcd:ruthless-reviewer,
 
 - The remedy keeps the lens definitions where they already live (agents/ruthless-reviewer.md, agents/security-reviewer.md) so a verb, if ruled, is a front door onto them rather than a second copy.
 - Rejected: minting a verb name here, which is the open half of the ruling.
+
+## A question that waits for this verb (2026-12-23)
+
+itd-2612231258056955 counts a review the host reports on auto. Once this verb runs reviewers through abcd's own runner, the product thinker is asked whether reports from the host should still count, or only reviewers abcd started (its decision D9).
