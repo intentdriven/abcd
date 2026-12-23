@@ -420,6 +420,8 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"runs it after a hash behind an escaped blank", "#!/bin/sh\necho a\\ #b; abcd lint outbound \"$1\"\n", false},
 		{"runs it after a hash in a test pattern", "#!/bin/bash\n[[ $first =~ ^(#|$) ]] || abcd lint outbound \"$1\"\n", false},
 		{"runs it after a hash joined to a substitution", "#!/bin/sh\necho $(date)#b; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a comment inside backticks", "#!/bin/sh\nx=`foo # bar`; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in an ANSI-C string", "#!/bin/bash\necho $'a\\' # b' \\'; abcd lint outbound $1\n", false},
 		// Text that is not a command can read as running it: known limits.
 		{"only echoes two braced expansions", "#!/bin/sh\necho ${a} ${b} lint outbound\nexit 0\n", false},
 		{"only echoes a braced expansion after a keyword", "#!/bin/sh\necho \"hint: if ${ABCD} lint outbound fails\"\nexit 0\n", false},
