@@ -119,10 +119,10 @@ func TestTheHoldAsksGitWhetherItReadsAWorktreesOwnSettings(t *testing.T) {
 			repo.Git("config", "include.path", inc)
 		}, false},
 		"true, then false in the global settings": {"true", func(t *testing.T, repo *gittest.Repo) {
-			writeMode(t, filepath.Join(os.Getenv("HOME"), ".gitconfig"), "[extensions]\n\tworktreeConfig = false\n", 0o644)
+			writeMode(t, filepath.Join(testHome(t), ".gitconfig"), "[extensions]\n\tworktreeConfig = false\n", 0o644)
 		}, true},
 		"false, then true in the global settings": {"false", func(t *testing.T, repo *gittest.Repo) {
-			writeMode(t, filepath.Join(os.Getenv("HOME"), ".gitconfig"), "[extensions]\n\tworktreeConfig = true\n", 0o644)
+			writeMode(t, filepath.Join(testHome(t), ".gitconfig"), "[extensions]\n\tworktreeConfig = true\n", 0o644)
 		}, false},
 		"true, then false on the command line": {"true", func(t *testing.T, repo *gittest.Repo) {
 			t.Setenv("GIT_CONFIG_PARAMETERS", "'extensions.worktreeconfig'='false'")

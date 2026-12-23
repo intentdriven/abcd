@@ -705,7 +705,7 @@ func TestAChangeWhileItIsReadIsNotLaidOnASparseSet(t *testing.T) {
 	laneCommitAt(t, repo, l, "z.late", "z\n")
 	once := filepath.Join(t.TempDir(), "once")
 	writeIn(t, filepath.Dir(once), "once", "")
-	cfg := filepath.Join(os.Getenv("HOME"), ".gitconfig")
+	cfg := filepath.Join(testHome(t), ".gitconfig")
 	body := "[filter \"late\"]\n\tclean = \"if test -n \\\"$GIT_INDEX_FILE\\\" && test -f " + once +
 		"; then rm " + once + "; echo written >> one.txt; fi; cat\"\n"
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
@@ -1152,7 +1152,7 @@ func changingFilterLane(t *testing.T) (repo *gittest.Repo, runID string, l Lane,
 	repo, runID, l, _ = awaitingLane(t)
 	laneCommitAt(t, repo, l, ".gitattributes", "*.rnd filter=rnd\n")
 	laneCommitAt(t, repo, l, "kept.rnd", "kept\n")
-	cfg := filepath.Join(os.Getenv("HOME"), ".gitconfig")
+	cfg := filepath.Join(testHome(t), ".gitconfig")
 	writeIn(t, filepath.Dir(cfg), filepath.Base(cfg), "[filter \"rnd\"]\n\tclean = \"cat; head -c 8 /dev/urandom | od -An -tx1\"\n")
 	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
 	write = func(body string) {
@@ -1719,7 +1719,17 @@ func TestAnIgnoredListTooLongToReadStillNamesWhereToLook(t *testing.T) {
 	if !strings.Contains(r.Reason, `listing what git ignores at "tool"`) || !strings.Contains(r.Reason, "more than") {
 		t.Fatalf("the refusal names where to look: %v", err)
 	}
+	if !strings.HasPrefix(r.Remedy, "move those paths out of the lane's worktree ") {
+		t.Fatalf("the remedy says to move them out: %v", err)
+	}
 	noAside(t, dir)
+	if err := os.Rename(filepath.Join(l.Worktree, "tool"), filepath.Join(t.TempDir(), "tool")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with them moved out: %v", err)
+	}
+	holds(t, l.Worktree, "tool", "tool\n")
 }
 
 // TestAnIgnoredFileWrittenBeforeTheResetIsNotDropped: the second look refuses
@@ -1849,5 +1859,155 @@ func TestAReplacedCommitDoesNotStandForTheLanesOwn(t *testing.T) {
 	}
 	if !slices.Equal(res.Aside.Files, []string{"b.txt"}) {
 		t.Fatalf("the uncommitted work is b.txt alone: %v", res.Aside.Files)
+	}
+}
+
+// ignoringLogs commits, on the lane's branch, a .gitignore that ignores *.log
+// beside the local tier.
+func ignoringLogs(t *testing.T, repo *gittest.Repo, l Lane) {
+	t.Helper()
+	laneCommitAt(t, repo, l, ".gitignore", ".abcd/.work.local/\n*.log\n")
+}
+
+// TestAFileStagedThoughGitIgnoresItIsSaved: a file git ignores that the agent
+// staged by hand is in the lane's index, so the reset deletes it; the patch
+// holds what the disk has of it, and nothing else below an ignored folder. The
+// lane's own index is not written by the save.
+func TestAFileStagedThoughGitIgnoresItIsSaved(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	ignoringLogs(t, repo, l)
+	writeIn(t, l.Worktree, "f.log", "forced\n")
+	writeIn(t, l.Worktree, "d.log/inner/h.txt", "inner\n")
+	writeIn(t, l.Worktree, "d.log/inner/i.txt", "left\n")
+	repo.Git("-C", l.Worktree, "add", "-f", "--", "f.log", "d.log/inner/h.txt")
+	writeIn(t, l.Worktree, "f.log", "forced, then edited\n")
+	before := repo.Git("-C", l.Worktree, "ls-files", "--stage")
+	var during string
+	ran := atTheSecondLook(t, func() { during = repo.Git("-C", l.Worktree, "ls-files", "--stage") })
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil || !*ran {
+		t.Fatalf("the restart: %v", err)
+	}
+	if during != before {
+		t.Fatalf("the save wrote the lane's own index:\n%s\nwas\n%s", during, before)
+	}
+	if want := []string{"d.log/inner/h.txt", "f.log"}; !slices.Equal(res.Aside.Files, want) {
+		t.Fatalf("the aside holds %q, want %q", res.Aside.Files, want)
+	}
+	patch := patchOf(t, repo, res.Aside)
+	if !strings.Contains(patch, "+forced, then edited\n") || !strings.Contains(patch, "+inner\n") || strings.Contains(patch, "+left\n") {
+		t.Fatalf("the patch holds the two staged files as the disk has them, and no other:\n%s", patch)
+	}
+	holds(t, l.Worktree, "d.log/inner/i.txt", "left\n")
+}
+
+// TestAStagedIgnoredFileIsReadAsThePersonsSettingsReadIt: the file is one the
+// person's global ignore names, and what is staged of it is the blob their git
+// would store.
+func TestAStagedIgnoredFileIsReadAsThePersonsSettingsReadIt(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	personGlobalConfig(t)
+	laneCommitAt(t, repo, l, ".gitattributes", "*.scratch filter=fake\n")
+	writeIn(t, l.Worktree, "x.scratch", "REAL\n")
+	repo.Git("-C", l.Worktree, "add", "-f", "--", "x.scratch")
+	stored := filepath.Join(t.TempDir(), "stored")
+	writeIn(t, filepath.Dir(stored), "stored", "PTR\n")
+	want := repo.Git("hash-object", "--no-filters", stored)
+
+	_, _, staged, err := snapshot(l.Worktree, repo.Git("-C", l.Worktree, "rev-parse", "HEAD"), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(staged, want) || !strings.Contains(staged, "x.scratch") {
+		t.Fatalf("the staged entries %q do not hold x.scratch as the blob %s", staged, want)
+	}
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAStagedIgnoredFileInTheResetsWayIsSaved: a folder stands where the last
+// commit has a file, and what git ignores in it was staged by hand, so the
+// patch holds it and nothing stands in the reset's way.
+func TestAStagedIgnoredFileInTheResetsWayIsSaved(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	ignoringLogs(t, repo, l)
+	laneCommitAt(t, repo, l, "tool", "tool\n")
+	clearedFor(t, l, "tool")
+	writeIn(t, l.Worktree, "tool/run.log", "a log\n")
+	repo.Git("-C", l.Worktree, "add", "-f", "--", "tool/run.log")
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, "+a log\n") {
+		t.Fatalf("the patch holds the staged file:\n%s", patch)
+	}
+	holds(t, l.Worktree, "tool", "tool\n")
+}
+
+// TestAStagedIgnoredEntryWithNothingToReadPassesTheRestart: a file staged by
+// hand and then deleted, one replaced by a folder, and one whose folder is now
+// a link have no file to stage at that name.
+func TestAStagedIgnoredEntryWithNothingToReadPassesTheRestart(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	ignoringLogs(t, repo, l)
+	writeIn(t, l.Worktree, "gone.log", "gone\n")
+	writeIn(t, l.Worktree, "turned.log", "turned\n")
+	writeIn(t, l.Worktree, "pkg/in.log", "in\n")
+	repo.Git("-C", l.Worktree, "add", "-f", "--", "gone.log", "turned.log", "pkg/in.log")
+	clearedFor(t, l, "gone.log")
+	clearedFor(t, l, "turned.log")
+	writeIn(t, l.Worktree, "turned.log/kept.log", "kept\n")
+	clearedFor(t, l, "pkg")
+	writeIn(t, l.Worktree, "else.log/in.log", "elsewhere\n")
+	if err := os.Symlink("else.log", filepath.Join(l.Worktree, "pkg")); err != nil {
+		t.Skip("no links here:", err)
+	}
+
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, l.Worktree, "else.log/in.log", "elsewhere\n")
+}
+
+// TestACaseOnlyRenameIsNotStagedTwice: on a disk that ignores case, a file the
+// agent renamed in case alone is one file, which the staging holds under the
+// old name, so the lane index's new name adds no second one.
+func TestACaseOnlyRenameIsNotStagedTwice(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	if !foldsCase(t, l.Worktree) {
+		t.Skip("the disk keeps case apart")
+	}
+	laneCommitAt(t, repo, l, "name.txt", "one\n")
+	repo.Git("-C", l.Worktree, "mv", "name.txt", "Name.txt")
+	writeIn(t, l.Worktree, "Name.txt", "one\ntwo\n")
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"name.txt"}; !slices.Equal(res.Aside.Files, want) {
+		t.Fatalf("the aside holds %q, want %q", res.Aside.Files, want)
+	}
+}
+
+// TestAListingThatFailedIsNotTakenForOneTooLong: git failing in words that
+// sound like the bound is that failure, which keeps the general remedy.
+func TestAListingThatFailedIsNotTakenForOneTooLong(t *testing.T) {
+	_, _, l, _ := awaitingLane(t)
+	writeIn(t, l.Worktree, "tool/x", "")
+	// git names the index it cannot read, so its words are the bound's.
+	index := filepath.Join(t.TempDir(), "wrote more than 1048576 bytes")
+	if err := os.Mkdir(index, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := inTheWay(l.Worktree, index, ":100644 000000 a b D\x00tool\x00")
+	var unlisted *inTheWayUnlisted
+	if err == nil || !strings.Contains(err.Error(), "wrote more than") || errors.As(err, &unlisted) {
+		t.Fatalf("git's own failure: %v", err)
 	}
 }
