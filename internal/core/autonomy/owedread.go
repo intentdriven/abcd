@@ -1497,7 +1497,7 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 	if !r.list.read && b != nil && b.upstream != "" && !b.upstreamGone && r.defTip != "" && r.notAncestor(r.defTip, b.head) {
 		r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, Head: head,
 			Reason: fmt.Sprintf("%s is behind %s as last fetched (fetched %s), compared on disk because the pull requests were not read: merge it in",
-				unspaced(name), gitutil.ShortRef(r.def), r.fetchedAt())})
+				unspaced(name), r.shownDefaultRef(), r.fetchedAt())})
 	}
 }
 
@@ -1566,9 +1566,9 @@ func (r *owedReader) queueKeepsCurrent(p pullRequest, head string) queueStanding
 		switch {
 		case r.cutShort(r.queue.unread != ""):
 			r.queueCut = true
-			r.note("whether a merge queue guards %s was not read from the forge: the check's deadline ended; the read's last answer: %s; so a pull request behind it is owed nothing on that account", r.defName, r.queue.unread)
+			r.note("whether a merge queue guards %s was not read from the forge: the check's deadline ended; the read's last answer: %s; so a pull request behind it is owed nothing on that account", r.shownDefault(), r.queue.unread)
 		case r.queue.unread != "":
-			r.note("whether a merge queue guards %s was not read from the forge (%s), so a pull request behind it is owed a merge as before", r.defName, r.queue.unread)
+			r.note("whether a merge queue guards %s was not read from the forge (%s), so a pull request behind it is owed a merge as before", r.shownDefault(), r.queue.unread)
 		}
 	}
 	if r.queueCut {
@@ -1586,11 +1586,11 @@ func (r *owedReader) queueKeepsCurrent(p pullRequest, head string) queueStanding
 		switch {
 		case r.cutShort(r.armedInto.unread != ""):
 			r.queueCut = true
-			r.note("which pull requests into %s are already in its merge queue was not read from the forge: the check's deadline ended; the read's last answer: %s; so a behind one not armed is owed nothing on that account", r.defName, r.armedInto.unread)
+			r.note("which pull requests into %s are already in its merge queue was not read from the forge: the check's deadline ended; the read's last answer: %s; so a behind one not armed is owed nothing on that account", r.shownDefault(), r.armedInto.unread)
 		case r.armedInto.unread != "":
-			r.note("which pull requests into %s are already in its merge queue was not read from the forge (%s), so each behind one not armed is owed its arming", r.defName, r.armedInto.unread)
+			r.note("which pull requests into %s are already in its merge queue was not read from the forge (%s), so each behind one not armed is owed its arming", r.shownDefault(), r.armedInto.unread)
 		case !r.armedInto.complete:
-			r.note("the forge listed a page of the pull requests into %s and more follow, so a behind one not on it and not armed is owed its arming", r.defName)
+			r.note("the forge listed a page of the pull requests into %s and more follow, so a behind one not on it and not armed is owed its arming", r.shownDefault())
 		}
 	}
 	if r.queueCut {
@@ -1672,7 +1672,7 @@ func (r *owedReader) stackedOnArmed(p pullRequest, head string) queueStanding {
 		named = append(named, r.armedNamed(n))
 	}
 	r.note("pull request #%d (%s) is waiting on its base: its branch carries commits of %s not on %s, so land arms it only once that base merges, or once it is rebased onto %s without them",
-		p.Number, name, strings.Join(named, ", "), r.defName, r.defName)
+		p.Number, name, strings.Join(named, ", "), r.shownDefault(), r.shownDefault())
 	return queueStacked
 }
 
@@ -1721,9 +1721,9 @@ func (r *owedReader) defaultHeadNow() (string, string) {
 		r.defHeadCut = r.cutShort(why != "")
 		switch {
 		case why != "":
-			r.defHeadWhy = "the forge's head of " + r.defName + " was not read: " + why
+			r.defHeadWhy = "the forge's head of " + r.shownDefault() + " was not read: " + why
 		case head != r.defTip && !r.holds(head):
-			r.defHeadWhy = fmt.Sprintf("the forge's %s is at %s, which this checkout does not hold, so what %s holds now was not read", r.defName, head[:12], r.defName)
+			r.defHeadWhy = fmt.Sprintf("the forge's %s is at %s, which this checkout does not hold, so what %s holds now was not read", r.shownDefault(), head[:12], r.shownDefault())
 		}
 		r.defHead = head
 	}
@@ -2043,8 +2043,15 @@ func (r *owedReader) defLabel() string {
 	if r.def == "" {
 		return "the default branch"
 	}
-	return gitutil.ShortRef(r.def) + " as last fetched"
+	return r.shownDefaultRef() + " as last fetched"
 }
+
+// shownDefault and shownDefaultRef are the default branch's name and its ref as
+// last fetched, each as one word (unspaced), for a note or a reason. Git and
+// the forge are given the raw name.
+func (r *owedReader) shownDefault() string { return unspaced(r.defName) }
+
+func (r *owedReader) shownDefaultRef() string { return unspaced(gitutil.ShortRef(r.def)) }
 
 // reservationItems judges this copy's live reservations: a renewal due
 // halfway between the latest claim or renewal and the expiry, and, while away
@@ -2124,7 +2131,7 @@ func (r *owedReader) handBack() {
 			// The merge was judged against the default branch as last
 			// fetched, which may be stale: the hand-back says so.
 			it.Reason = fmt.Sprintf("branch %s has commits not pushed; the forge reported pull request #%d conflicting with its base, and the merge is checked only against %s at %s as last fetched, which may differ from the base the forge judged (that ref last moved %s)",
-				branchWord(it.Branch, 128), it.ReplacedConflictPR, gitutil.ShortRef(r.def), shortObject(r.defTip), r.fetchedAt())
+				BranchWord(it.Branch, 128), it.ReplacedConflictPR, r.shownDefaultRef(), shortObject(r.defTip), r.fetchedAt())
 		}
 		r.handed = append(r.handed, it)
 	}

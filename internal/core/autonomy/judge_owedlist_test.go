@@ -1,6 +1,7 @@
 package autonomy
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -402,6 +403,24 @@ func TestTheReaderPrintsABranchNameAsOneWord(t *testing.T) {
 		}
 		plain(t, owed)
 	})
+}
+
+// 22b: the default branch's own name is printed as one word too.
+func TestTheReaderPrintsTheDefaultBranchAsOneWord(t *testing.T) {
+	const name = "ma\u00a0in"
+	// Such a name cannot stand in a forge request, so the queue rule reads as
+	// unread with the forge never asked.
+	r := &owedReader{ctx: context.Background(), def: "refs/remotes/origin/" + name, defName: name,
+		forge: func(context.Context, string, ...string) (string, error) {
+			return "", errors.New("the forge was asked")
+		}}
+	r.queueKeepsCurrent(pullRequest{BaseRefName: name}, "")
+	if want := "whether a merge queue guards ma?in was not read from the forge"; len(r.notes) != 1 || !strings.HasPrefix(r.notes[0], want) {
+		t.Errorf("the note does not start %q: %q", want, r.notes)
+	}
+	if got, want := r.defLabel(), "origin/ma?in as last fetched"; got != want {
+		t.Errorf("defLabel() = %q, want %q", got, want)
+	}
 }
 
 // 17: the list names a state, never an act, and gives the person's condition

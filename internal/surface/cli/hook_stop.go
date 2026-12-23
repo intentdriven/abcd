@@ -369,7 +369,7 @@ nothing.`,
 			}
 			for _, h := range v.HandBacks {
 				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
-					return allow("the hand-back of %s was not recorded (%s)", termsafe.CleanProseLine(h.Branch, 128), stopStoreWords(err))
+					return allow("the hand-back of %s was not recorded (%s)", autonomy.BranchWord(h.Branch, 128), stopStoreWords(err))
 				}
 			}
 			if v.Stop != nil {

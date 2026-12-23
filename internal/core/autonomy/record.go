@@ -668,7 +668,7 @@ func (r *Record) SettledLines() []string {
 func (r *Record) RecordedLines() []string {
 	var lines []string
 	for _, h := range r.HandedBack {
-		lines = append(lines, fmt.Sprintf("handed back: %s at %s", branchWord(h.Branch, echoCap*2), shortHead(h.Head)))
+		lines = append(lines, fmt.Sprintf("handed back: %s at %s", BranchWord(h.Branch, echoCap*2), shortHead(h.Head)))
 		if h.Note != "" {
 			lines = append(lines, "  "+termsafe.CleanProseLine(h.Note, noteCap))
 		}
