@@ -956,7 +956,7 @@ func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
 		t.Fatalf("the remedy names two steps and no widening: %q", remedy)
 	}
 	write, unstage = parts[1], parts[3]
-	if !strings.HasPrefix(write, "git diff --cached --binary ") || !strings.HasSuffix(write, " -- <path> > <file>") || unstage != "git reset -- <path>" {
+	if write != "git diff-index --cached -p --binary --no-ext-diff HEAD -- <path> > <file>" || unstage != "git reset -- <path>" {
 		t.Fatalf("the two steps: %q, %q", write, unstage)
 	}
 	return write, unstage
@@ -965,9 +965,8 @@ func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
 // TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped: an edit staged
 // outside the set by a git that leaves its entry unmarked reads as deleted on
 // the disk, and is held by the index alone: the restart is refused with the
-// path named. Carrying the remedy out, under a person's colour, external diff
-// and textconv settings, keeps the edit in a file and lets the restart run to
-// its end.
+// path named. Carrying the remedy out, under a person's settings for how a
+// diff is shown, keeps the edit in a file and lets the restart run to its end.
 func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -1028,7 +1027,8 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 			// such settings runs it.
 			run := func(command string) string {
 				args := []string{"-c", "color.diff=always", "-c", "diff.external=echo external-tool",
-					"-c", "core.attributesFile=" + attributes, "-c", "diff.up.textconv=tr a-z A-Z <", "-C", l.Worktree}
+					"-c", "core.attributesFile=" + attributes, "-c", "diff.up.textconv=tr a-z A-Z <",
+					"-c", "diff.noprefix=true", "-c", "diff.submodule=log", "-C", l.Worktree}
 				for _, a := range strings.Fields(strings.TrimPrefix(command, "git ")) {
 					args = append(args, strings.ReplaceAll(a, "<path>", "outside/b.txt"))
 				}
