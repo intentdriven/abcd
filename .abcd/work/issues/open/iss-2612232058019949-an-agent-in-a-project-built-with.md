@@ -8,8 +8,8 @@ source: "impl-review"
 found_during: "code review of the commits of 7 to 20 December 2026"
 origin: researcher-authored
 production_mode: hand-written
-found_at: "internal/core/guard/match.go"
-remedy: "Repair it on whole scripts, since no single cause frees one. Leave the pattern of a `case` arm, one that opens with `(` included, out of the registry's match; a hazard in an arm's body stays refused. The programs held in variables belong to the repair of iss-2612232037339598. Then trace what still refuses such a script, and repair each misreading or settle it in a decision. The refusal should never advise to edit a generated script. Test: a short script for each cause, refused today, allowed after, a hazard in an arm refused before and after, and whole generated scripts judged by hand."
+found_at: "internal/core/guard/unknown.go"
+remedy: "Repair it on whole scripts, since no single cause frees one. First the advice: say that the person can run the script, instead of telling the agent to edit a generated file. In `commandNamed` (unknown.go) do not read the word of a `case` arm as a file pattern, and change nothing else there: a hazard spelled in an arm's pattern or body stays refused. The programs held in variables belong to the repair of iss-2612232037339598. Then trace what still refuses such a script, and repair each misreading or settle it in a decision. Test: a short script for each cause, refused today, allowed after; a hazard in an arm's pattern and one in its body, refused before and after; and whole generated scripts judged by hand."
 deferred_after: v0.19.1
 deferral_reason: "Can wait one release: the releases since at least v0.18.2 refuse the same scripts, so this cut makes nothing worse, and a refusal stops a command and lets none through. Several causes stand in each script, so the repair follows that of the build wrappers (iss-2612232037339598) and needs every table of refused lines and a review of its own. The person can run the script themselves meanwhile."
 ---
