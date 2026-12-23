@@ -216,6 +216,22 @@ func TestCheckPassesStoreRelativeConstants(t *testing.T) {
 	wantKinds(t, res)
 }
 
+// TestARangeReadCutByItsContextRefuses: a range whose read the context ended
+// is refused, never answered as a range with nothing in it.
+func TestARangeReadCutByItsContextRefuses(t *testing.T) {
+	cf := newCheckFixture(t)
+	r := cf.f.repo
+	base := r.Git("rev-parse", "HEAD")
+	r.Write("notes.txt", "a note\n")
+	r.Commit("docs: add a note")
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	res, err := CheckContext(ended, CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	if err == nil || !strings.Contains(err.Error(), "could not list the range's commits") {
+		t.Fatalf("result = %+v, err = %v; want the range read refused", res, err)
+	}
+}
+
 // TestCheckShortTitleNotMatchedAlone: a title shorter than the minimum is
 // not matched on its own, so a very short title cannot match everywhere; the
 // advisory's id still is.
