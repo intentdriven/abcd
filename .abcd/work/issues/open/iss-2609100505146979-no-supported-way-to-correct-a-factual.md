@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: "internal (intent, decide, capture) / conventions"
 related_intents: [itd-2609150819439571]
 remedy: "Waits on the itd-2609150819439571 planning interview (M25, convention first): take into it one candidate, an appended dated Errata section on any record family that quotes the wrong sentence, states the correction and says why the original stands, never editing the original; if the interview places it per family instead, the same three fields go into each family's existing append-only section (Audit Notes for a shipped intent) and a new dated section elsewhere; either way a record-lint check that an erratum carries all three fields proves it, and a verb follows only if the interview asks for one."
+deferred_after: v0.19.1
+deferral_reason: "Still true: no verb corrects a factual error in a durable record, and no written convention says how to do it. It can wait one release: a wrong fact is corrected by hand, in a reviewed change, and no release depends on a verb for it. It waits on itd-2609150819439571 being planned and shipped."
 ---
 
 abcd has no supported operation for correcting a factual error inside a durable record, and no documented convention saying what to do instead. The record is deliberately not rewritten, which is right, but "not rewritten" and "wrong" are different states and only the first has a mechanism.
@@ -41,3 +43,7 @@ Why: ruling M25 (2026-09-23) orders a convention before any verb, and the three 
 ## Deferral lapsed 2026-10-23
 
 The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors triage of 2026-10-23. It stays open until itd-2609150819439571 ships. The reason it carried stays in the body above.
+
+## Deferral 2026-12-23
+
+Deferred past v0.19.1: Still true: no verb corrects a factual error in a durable record, and no written convention says how to do it. It can wait one release: a wrong fact is corrected by hand, in a reviewed change, and no release depends on a verb for it. It waits on itd-2609150819439571 being planned and shipped.
