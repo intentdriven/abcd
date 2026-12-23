@@ -1072,7 +1072,8 @@ A lane's stages run in order:
    where the implementer's report, the definition of done's output and its
    receipt go, and the outbound policy: no session URL or tool attribution
    footer in public text, and a re-read-and-strip of every pull request, issue
-   and comment the implementer creates. An intent the default branch does not carry as planned is
+   and comment the implementer creates, and where a commit-message file and a test copy go, with a read-back of
+   each commit's message. An intent the default branch does not carry as planned is
    refused here: land its planning first. So is a spec whose steps the base no
    longer lists as the run started from them: a run does not follow steps
    reordered mid-run.

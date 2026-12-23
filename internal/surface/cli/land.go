@@ -157,7 +157,8 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"naming who set it and when, or a read cannot tell whether one does, saying why.\n\n" +
 			"--record-review records the review pair's verdicts for the branch's head and\n" +
 			"lands nothing: given once per reviewer's return (at least two, no two the\n" +
-			"same), each with a first line reading Reviewed head: <name>, naming the head by at\n" +
+			"same, and none a kept unusable answer, a .unusable.md file or one whose first\n" +
+			"lines open with Unusable answer:), each with a first line reading Reviewed head: <name>, naming the head by at\n" +
 			"least its first nine characters, and one ### Verdict heading and no other line opening a verdict, qualified or not, fenced or not,\n" +
 			"where the first line under the heading opens with the verdict (SHIP, APPROVE, FIX\n" +
 			"FIRST, BLOCK or NEEDS-INPUT) and names the head by\n" +

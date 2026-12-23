@@ -118,3 +118,38 @@ func matchPrivateWith(repoRoot string, names []string, grep string) ([]bool, err
 	}
 	return out, nil
 }
+
+// ScanPrivate reports every place the private layer's entries match text, read
+// as the pre-commit guard reads them: this checkout's store and, in a linked
+// worktree, the primary checkout's as well, through the same engine
+// (ScanText). An absent store matches nothing and is no error. A store that
+// cannot be read for what it is, a line that does not parse, a pattern the
+// engine refuses or no engine is an error. No pattern and no matched byte is
+// returned.
+func ScanPrivate(repoRoot string, text []byte) ([]Hit, error) {
+	roots := []string{repoRoot}
+	if primary, ok := PrimaryWorktreeRoot(repoRoot); ok {
+		roots = append(roots, primary)
+	}
+	var patterns []KeyedPattern
+	for _, root := range roots {
+		data, err := readPrivate(root)
+		if errors.Is(err, ErrNoStore) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		entries, _, err := parse(data)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range entries {
+			if e.unparsed {
+				return nil, fmt.Errorf("%w: line %d of %s does not parse", ErrMalformedStore, e.line, PrivateRelPath)
+			}
+			patterns = append(patterns, KeyedPattern{Key: e.key, Pattern: e.pattern})
+		}
+	}
+	return ScanText(patterns, text)
+}

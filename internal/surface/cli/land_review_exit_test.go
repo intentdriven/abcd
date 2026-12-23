@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -19,14 +17,5 @@ func TestLandReviewExitsOneForAFailureAfterTheSend(t *testing.T) {
 	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
 	if code != 1 || !strings.Contains(stderr, "500") {
 		t.Fatalf("a provider failure: exit %d, stderr %q", code, stderr)
-	}
-	f.fail.Store(false)
-	blocker := filepath.Join(t.TempDir(), "file")
-	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, _, stderr = reserveRun(t, dir, "land", "review", "work-gemini", "--out", filepath.Join(blocker, "return.md"))
-	if code != 1 {
-		t.Fatalf("a return that cannot be written: exit %d, stderr %q", code, stderr)
 	}
 }

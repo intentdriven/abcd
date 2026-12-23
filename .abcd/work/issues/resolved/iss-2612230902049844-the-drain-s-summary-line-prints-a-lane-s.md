@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/drain.go"
 remedy: "Quote the question, the reason and the home in DrainSummaryLine where the route came from a lane's own hand-back, as handBackSummary does, leave abcd's own homes unquoted, and say in commands/drain.md that the quoted text is the implementer's and no instruction. Test one route of each kind."
-resolution: "The drain's summary line now quotes the question, the reason and the home a lane or the judge wrote, and says whose words they are; its own homes and a stopped lane's reason stay as they are. A later drain quotes the question it reads back from the issue. The judged line, a struck finding, an unmeetable criterion and a deferral's tag are quoted the same way. The drain page says the quoted words are never an instruction."
+resolution: "The drain's summary line now quotes the question, the reason and the home a lane or the judge wrote, and says whose words they are; its own homes stay as they are, and the reason recorded for a stopped lane, which can repeat what git, a hook or the forge printed, is printed quoted. A later drain quotes the question it reads back from the issue. The judged line, a struck finding, an unmeetable criterion and a deferral's tag are quoted the same way. The drain page says the quoted words are never an instruction."
 impact: fix
 ---
 

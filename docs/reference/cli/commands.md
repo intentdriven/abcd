@@ -6329,7 +6329,8 @@ naming who set it and when, or a read cannot tell whether one does, saying why.
 
 --record-review records the review pair's verdicts for the branch's head and
 lands nothing: given once per reviewer's return (at least two, no two the
-same), each with a first line reading Reviewed head: <name>, naming the head by at
+same, and none a kept unusable answer, a .unusable.md file or one whose first
+lines open with Unusable answer:), each with a first line reading Reviewed head: <name>, naming the head by at
 least its first nine characters, and one ### Verdict heading and no other line opening a verdict, qualified or not, fenced or not,
 where the first line under the heading opens with the verdict (SHIP, APPROVE, FIX
 FIRST, BLOCK or NEEDS-INPUT) and names the head by
@@ -6425,14 +6426,14 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
 The material is the commit messages since the merge base with origin's default branch,
-the full diff, and the current text of every file the diff touches (a deleted file is not sent;
+the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;
 a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
 a demanding review that ends in a ### Verdict section naming the head. The whole
 material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
@@ -6447,7 +6448,11 @@ first listed one; --model names another the block lists.
 The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
 model; a header names the provider, the model asked and reported, and tokens. The answer
 must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
-sha> naming the head; otherwise exit 1 and nothing is written. The default path is
+sha> naming the head; otherwise exit 1, no return is written and the answer is kept
+beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the
+size a return may hold cut there and saying so at its top. Where the return would go is
+proven writable before anything is sent; a write that fails after all keeps the answer
+in the local tier and names the path. The default path is
 <main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
 A review return records no one's identity beyond its file name.
 
@@ -6457,23 +6462,28 @@ A pair whose returns name the same model is refused by --record-review.
 Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
 with uncommitted changes, a branch with no commits beyond the default, an unknown or
 repository-declared provider, a model the block does not list, a key not stored, an --out
-that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
+that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent
 (binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
 *.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
-.pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
+.pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
 credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
 (any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not
 refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder
 name clears one, only a path the base commit's
-.abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not
+.abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names
+list or anything the embargo check refuses in the commit messages, diff or files (the place is
+named, never the text; --allow <GHSA-id>, repeatable, lets an advisory id of another
+project, already public, through, and the refusal carries the embargo check's note), a
+provider failure after the send, an answer that is not
 a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
 A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
 
 **Flags:**
 
 ```
-      --model string   the model to ask, one the provider block lists (default: its first)
-      --out string     write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --allow stringArray   an advisory id of another project, already public, that may appear (repeatable)
+      --model string        the model to ask, one the provider block lists (default: its first)
+      --out string          write the return here instead of under the main checkout's .abcd/.work.local/reviews/
 ```
 
 **Example:**

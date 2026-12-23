@@ -604,6 +604,10 @@ the pre-push hook admits it by a row of its own
   (`scheme://user:token@`, `https://token@`) is dropped from every note and
   refusal.
 - Nothing is written to the repository's or the queue's settings.
+- What a provider review would send is held to the private names list and the
+  outbound embargo check before the call. A public advisory id of another
+  project passes only when it is named on the command line, and the refusal
+  prints the check's own note.
 
 ## Configuration
 
@@ -730,6 +734,7 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--allow` | stringArray |
 | `--model` | string |
 | `--out` | string |
 
