@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/conversation.go"
 remedy: "Read the marker on a listed prompt, keep the length and the hash of the part before it, and take a submitted prompt that opens with that part as the wake; test both sides of the cap, a cut inside a character, and prompts the person types that share a shorter opening."
-resolution: "A wake whose prompt the host lists cut short at its 1000-character cap is now kept by the length and hash of the listed part, and a prompt that opens with that part is read as the wake firing, so an unattended session no longer reads as attended each time a long wake fires. A prompt the person types that shares a listed opening reads as the wake too, which costs them one conversation window and nothing else."
+resolution: "A wake whose prompt the host lists cut short at its 1000-character cap is now kept by the length and hash of the listed part, blank ends off, and a prompt that opens with that part is read as the wake firing, so an unattended session no longer reads as attended each time a long wake fires. A listed prompt is read as cut only where at least 500 UTF-16 units come before the marker; one with under 500 left once its blank ends are off has no safe key, so the session opens no window while it is listed. A prompt the person types that shares a listed opening reads as the wake too, which costs them a conversation window and nothing else."
 impact: fix
 ---
 
