@@ -10,6 +10,10 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/embargo/check.go"
 remedy: "Search the message as git stores it as well as %B, not in place of it: read it with git cat-file commit through RunCappedBytesAsStoredContext and take what follows the first blank line. The stored bytes alone would miss a title that an ordinary commit keeps in an older encoding. Once a release holds the fix, set the advisory's patched version to it. Test: a commit object with an encoding header that does not match its body and an id the store holds makes the check exit 2; an ordinary message is still searched."
+resolution: "Each commit message of a range is now searched as the commit stores it and as git converts it to UTF-8, UTF-16 text included. Decision dcn-2612230939391068."
+impact: fix
+resolved_by:
+  commit: "9b5f74bb4d"
 ---
 
 abcd embargo check --range can miss a private advisory id in a commit message whose encoding header does not match its text. readRange in internal/core/embargo/check.go reads each message with git log and %B, which converts it from the encoding the header names, so an id in the stored bytes may not be in what is searched. commands/embargo.md says each commit is read as git stores it, which this makes untrue. An ordinary git commit does not write such a message; the commit object has to be built by hand, by somebody who already knows the id. Found by reading the code. The published advisory GHSA-8j32-m7wm-432f holds a reproduction, and no release holds a fix.

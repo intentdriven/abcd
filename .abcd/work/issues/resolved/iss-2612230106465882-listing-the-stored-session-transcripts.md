@@ -10,6 +10,10 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/history/store.go"
 remedy: "In history/store.go, copy the header fields out of the text in parseRecord (strings.Clone), which alone frees almost all of the memory. Then have listRecords read each file only up to the end of its header, with the same guards and a small limit such as 64 KiB. The save of a waiting transcript lists twice on purpose, the second time under the lock; keep both once each is cheap. Test with records of several megabytes, and count the bytes one listing reads and keeps."
+resolution: "The listing now reads each record's header alone and copies the values it keeps, and a transcript whose record cannot be read is stored again. The last section, on a save needing only its own session's records, is not done here and is filed as iss-2612231102345964."
+impact: fix
+resolved_by:
+  commit: "916f1b0021"
 ---
 
 Listing the stored session transcripts reads every transcript whole and keeps all of them in memory, though it needs only the few lines at the top of each. On 23 December 2026 one abcd history list over 6,416 transcripts took 2.8 seconds and 8.9 GB of memory. The memory goes because the header fields are cut out of the file's text, so each entry holds on to its whole file. The hook that runs at every prompt lists the store twice for each finished transcript that is waiting to be saved, while the person waits, so the first prompt after a sub-agent ends can take about five seconds longer. Nothing stops two sessions from doing so at once. With none waiting it reads no transcript. The code is older than the review's range, and the cost grows with every session.
