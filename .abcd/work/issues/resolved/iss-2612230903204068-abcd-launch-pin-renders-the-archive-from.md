@@ -9,9 +9,9 @@ found_during: "review of the owed catalogue pin line"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/pin.go"
-remedy: "Refuse, before anything is rendered, fetched or written, a tag whose commit HEAD of the checkout does not reach, telling apart a commit not reached from a git failure and from a shallow checkout."
-resolution: "abcd launch pin now refuses, before anything is rendered, fetched or written, a release tag whose commit is not on the first-parent line of the checkout's HEAD, or that is stored only under another name, and says what to do; a shallow checkout and a git failure are refused apart. Which branch is checked out is not judged, and a pull request's inner commits are off that line only where pull requests land as merge commits: landed by rebase or fast-forward, each of them is on it and passes."
+remedy: "Refuse, before anything is rendered, fetched or written, a release tag that is not on the line the command is run from."
+resolution: "abcd launch pin now checks that the release's tag is on the line it is run from, and refuses otherwise before anything is rendered, fetched or written."
 impact: fix
 ---
 
-abcd launch pin renders the archive from the tree a release's tag names and never asks whether that tag is part of the reviewed history, so a tag put on a commit no review passed, with a published release serving the archive that tree renders, is pinned in the plugin catalogue.
+abcd launch pin did not check that the release's tag is on the line it is run from. Now it does.

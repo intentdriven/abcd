@@ -13,3 +13,5 @@ remedy: "Keep the floor on statfs free space (conservative: a preflight writes g
 ---
 
 On macOS the load gate's disk floor reads free space through statfs, which does not count purgeable space (local Time Machine snapshots, caches, iCloud files). On 5 December the gate refused every gated test run at 11.5 GiB free against its 12 GiB floor while the volume held about 600 GB the system would purge on request, so preflights and builders stalled with the disk effectively free. Go builds never ask the system to purge, and the floor stops runs long before macOS purges on its own.
+
+Added 23 December 2026: the drive's side (a lane handed back, or a fix round opened, because the gate refused for the disk) is now a record of its own, iss-2612231831480238, which holds the drive's wait. This record keeps how free space is read and the thinning of snapshots.
