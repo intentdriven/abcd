@@ -6608,9 +6608,10 @@ serves it. The archive is first rendered from the tree the release's tag
 names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
-and the render's digest. The tag must be in this checkout. Run it
-after the release is published, then land the change: until then the entry
-keeps naming the previous release's archive, which exists.
+and the render's digest. The tag must be in this checkout, and HEAD must reach
+the commit it names. Run it after the release is published, from the branch the
+release was cut from, then land the change: until then the entry keeps naming
+the previous release's archive, which exists.
 
 Without --tag the release is the one CHANGELOG.md dates newest.
 

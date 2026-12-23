@@ -24,7 +24,8 @@ func init() {
 				"release serves it. It refuses when the declared artefact is not a plugin, the\n" +
 				"version-location contract does not declare publishes_plugin_archive, no release\n" +
 				"can be named (no dated CHANGELOG release, or a --tag that is not vX.Y.Z), the\n" +
-				"catalog already pins a later release, the served archive fails the release's own\n" +
+				"checkout holds no tag for the release or HEAD does not reach it, the catalog\n" +
+				"already pins a later release, the served archive fails the release's own\n" +
 				"checksums.txt, or a fetch failed. The refusal names which. Nothing was written;\n" +
 				"fix what it names and run it again.",
 			Next:     "abcd launch pin --tag <tag>",
