@@ -1120,7 +1120,7 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 		fmt.Fprintf(w, "%s: %s is complete\n", verb, res.RunID)
 	}
 	if res.Kept != "" {
-		fmt.Fprintf(w, "  kept:    the lane's worktree and branch: %s\n", termsafe.Sanitize(res.Kept))
+		fmt.Fprintf(w, "  kept:    the lane's worktree and branch: %s\n", wholeField(summaryFrame(w, false), res.Kept))
 	}
 	if res.Bundle != "" {
 		saved := "saved before its branch was deleted"
