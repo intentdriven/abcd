@@ -110,6 +110,8 @@ var terminalWriterArgsAllowed = map[string]string{
 	"peers.go renderWorktreePeers: countOf(out.Live, \"live peer\")":                                    "a count and abcd's own noun",
 	"peers.go renderWorktreePeers: skippedNote(out.Skipped)":                                            "counts and abcd's own skip reasons",
 	"peers_summary.go renderPeersShow: l":                                                               "a line summary.Render drew",
+	"pin.go renderPin: launch.CatalogFile":                                                              "a constant path",
+	"pin.go renderPin: res.Bytes":                                                                       "a count",
 	"report.go newInboxCommand: p.Redacted":                                                             "a count",
 	"rules_prompt.go renderRulesPrompt: n.Rank":                                                         "a rank",
 	"rules_prompt.go renderRulesPrompt: n.Score":                                                        "a score",
