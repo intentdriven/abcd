@@ -1256,7 +1256,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"last commit: everything left uncommitted is saved aside under the lane's directory\n" +
 			"(aside/<UTC stamp>/: changes.patch, aside.json, any partial receipt) once the patch is\n" +
 			"proved to apply to that commit, the lane's worktree is reset and cleaned as your own git\n" +
-			"resets and cleans it (the repository's hooks run on the reset), the run record\n" +
+			"resets and cleans it, except that neither goes into a submodule (the repository's hooks\n" +
+			"run on the reset), the run record\n" +
 			"names the aside for review, and the implementer await is re-told; the brief never names\n" +
 			"the aside. When a route is in force for the re-told role (roles.<role>.runner, or a\n" +
 			"--route given with --restart), the fresh agent is started on that runner at once instead,\n" +

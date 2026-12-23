@@ -4977,7 +4977,8 @@ failure (--yielded passes its `NETWORK: <cmd>` line), as a fresh agent from the 
 last commit: everything left uncommitted is saved aside under the lane's directory
 (aside/<UTC stamp>/: changes.patch, aside.json, any partial receipt) once the patch is
 proved to apply to that commit, the lane's worktree is reset and cleaned as your own git
-resets and cleans it (the repository's hooks run on the reset), the run record
+resets and cleans it, except that neither goes into a submodule (the repository's hooks
+run on the reset), the run record
 names the aside for review, and the implementer await is re-told; the brief never names
 the aside. When a route is in force for the re-told role (roles.<role>.runner, or a
 --route given with --restart), the fresh agent is started on that runner at once instead,
