@@ -246,9 +246,6 @@ func TestUpdateCheckKeepsTheHoldItMeets(t *testing.T) {
 	for _, version := range []string{"v0.18.3", "v0.19.0", "dev"} {
 		for _, args := range [][]string{{"update", "--check"}, {"update", "--check", "--json"}} {
 			t.Run(version+" "+strings.Join(args[1:], " "), func(t *testing.T) {
-				if version == "dev" && len(args) == 2 {
-					t.Skip("the plain check of a build from source levels nothing and reads no catalogue")
-				}
 				eachHold(t, "v0.19.0", func(t *testing.T) { checkMachine(t, version) }, func(t *testing.T, h *update.Hold) {
 					out := runCLI(t, args...)
 					if len(args) == 2 {
@@ -269,6 +266,50 @@ func TestUpdateCheckKeepsTheHoldItMeets(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestTheHoldASourceBuildMeetsIsDrawnAsItsJSONCarriesIt: the plain check of a
+// build from source draws the plugin copies --json levels, gives no command
+// under a hold, and offers no removal of a second copy, which --json does not
+// carry.
+func TestTheHoldASourceBuildMeetsIsDrawnAsItsJSONCarriesIt(t *testing.T) {
+	const removal = "plugin uninstall"
+	flat := func(b []byte) string { return strings.Join(strings.Fields(string(b)), " ") }
+	t.Run("a release build of this machine is offered the removal", func(t *testing.T) {
+		checkMachine(t, "v0.19.0")
+		standCatalogue(t, nil)
+		if got := flat(runCLI(t, "update", "--check")); !strings.Contains(got, removal) {
+			t.Fatalf("the machine has no second copy to remove:\n%s", got)
+		}
+	})
+	t.Run("nothing held", func(t *testing.T) {
+		checkMachine(t, "dev")
+		standCatalogue(t, nil)
+		var doc struct {
+			Level []copies.Step `json:"level"`
+		}
+		if err := json.Unmarshal(runCLI(t, "update", "--check", "--json"), &doc); err != nil {
+			t.Fatal(err)
+		}
+		got := flat(runCLI(t, "update", "--check"))
+		if len(doc.Level) == 0 || strings.Count(got, "Plugin, ") != len(doc.Level) {
+			t.Errorf("--json levels %d copies, the plain check draws:\n%s", len(doc.Level), got)
+		}
+		if strings.Contains(got, removal) {
+			t.Errorf("a command --json does not carry:\n%s", got)
+		}
+	})
+	t.Run("held", func(t *testing.T) {
+		checkMachine(t, "dev")
+		standCatalogue(t, heldBehind())
+		got := flat(runCLI(t, "update", "--check"))
+		if !strings.Contains(got, "waits for its plugin catalogue to name v0.19.0") {
+			t.Errorf("the hold is not drawn:\n%s", got)
+		}
+		if strings.Contains(got, "to take v0.19.0") || strings.Contains(got, removal) {
+			t.Errorf("a step under the hold:\n%s", got)
+		}
+	})
 }
 
 // TestAHoldThatCannotBeKeptIsOneNote: a home that refuses the record gets one
@@ -617,7 +658,8 @@ func folderMachine(t *testing.T) {
 // person to update --check, so a check that plans no plugin step still reads
 // the catalogue, once, where the command-path binary is behind and a hold is
 // on record; with none on record it reads nothing. A check that does plan a
-// step reads once for both.
+// step reads once for both. The plain form of the extra read says the release
+// still waits where it finds the catalogue behind, and nothing otherwise.
 func TestUpdateCheckLooksAgainForAHeldCommandPathBinary(t *testing.T) {
 	withStep := func(t *testing.T) {
 		repo := hermeticRepo(t)
@@ -630,9 +672,11 @@ func TestUpdateCheckLooksAgainForAHeldCommandPathBinary(t *testing.T) {
 		seeded      bool
 		reads       int
 		want, names string
+		says        bool
 	}{
 		"the catalogue has moved":      {setup: folderMachine, seeded: true, reads: 1, want: "none"},
-		"the catalogue is behind":      {setup: folderMachine, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3"},
+		"the catalogue is behind":      {setup: folderMachine, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3", says: true},
+		"the catalogue is ahead":       {setup: folderMachine, hold: catalogueAt("v0.20.0"), seeded: true, reads: 1, want: "none"},
 		"nothing held":                 {setup: folderMachine, want: "none"},
 		"a plugin step reads for both": {setup: withStep, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3"},
 	} {
@@ -646,7 +690,10 @@ func TestUpdateCheckLooksAgainForAHeldCommandPathBinary(t *testing.T) {
 				}
 				calls := standCatalogue(t, tc.hold)
 				started := time.Now()
-				runCLI(t, args...)
+				out := string(runCLI(t, args...))
+				if says := strings.Contains(out, "v0.19.0 waits for its plugin catalogue"); len(args) == 2 && says != tc.says {
+					t.Errorf("says the release waits = %v, want %v:\n%s", says, tc.says, out)
+				}
 				if len(*calls) != tc.reads {
 					t.Errorf("catalogue reads = %v, want %d", *calls, tc.reads)
 				}

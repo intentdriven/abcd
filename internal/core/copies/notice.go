@@ -51,6 +51,9 @@ const (
 	startWaits = " is waiting for its plugin catalogue."
 )
 
+// Waits says of h's release what the notice says of it.
+func (h Held) Waits() string { return h.Release + noteWaits }
+
 // NoticeOf is the notice for inv at now, false when the copies do not differ.
 // held is the release this account last found held for its plugin catalogue,
 // the zero Held when none is on record. While it is the newest release
@@ -102,7 +105,7 @@ func NoticeOf(inv Inventory, held Held, now time.Time) (Notice, bool) {
 	}
 	if len(n.waiting) > 0 && held.holds(inv.Newest, now) && !inv.catalogueNamed(held.Release) {
 		n.Held = &held
-		n.Notes = append(n.Notes, held.Release+noteWaits, readAgo(now.Sub(held.ReadAt))+noteLooksAgain)
+		n.Notes = append(n.Notes, held.Waits(), readAgo(now.Sub(held.ReadAt))+noteLooksAgain)
 		switch {
 		case len(n.waiting) < len(n.behind):
 			n.Notes = append(n.Notes, "abcd update levels "+strconv.Itoa(len(n.waiting))+" of them once it is out")

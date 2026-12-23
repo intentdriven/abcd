@@ -117,6 +117,9 @@ type checkResult struct {
 	// state is the outcome as update --check's plain output draws it: one of
 	// the checkState values. Never serialised; Verdict is the JSON's.
 	state checkState
+	// stillWaits: a check with no plugin step to level read the catalogue for
+	// the command-path binary and found it behind. Never serialised.
+	stillWaits bool
 }
 
 // checkState is the outcome of the release check.
@@ -215,8 +218,8 @@ func renderVersion(w io.Writer, out versionOutput) {
 // abcd update draws it, each copy from abcd's marketplace stays where it is
 // (dcn-2612131417099703). With no step to read the catalogue for, a current or
 // dev build reads it where the binary on the command path is behind and a hold
-// is on record, only to keep or drop that record: the notice sends the person
-// to this check.
+// is on record, to keep or drop that record, since the notice sends the person
+// to this check; a catalogue found still behind marks res.stillWaits.
 func checkLevel(errw io.Writer, cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
 	inv, steps := planLevel(cwd, res.Latest)
 	if res.state == checkCurrent || res.state == checkDevBuild {
@@ -234,7 +237,8 @@ func checkLevel(errw io.Writer, cwd string, res *checkResult) (copies.Inventory,
 		res.Hold = h
 		if !read && pathBinaryBehind(inv, res.Latest) {
 			if _, held := readReleaseHeld(); held {
-				look()
+				h := look()
+				res.stillWaits = h != nil && h.Shape == update.HoldCatalogueBehind && !catalogueAhead(h, res.Latest)
 			}
 		}
 	}

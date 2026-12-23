@@ -643,13 +643,23 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	updateSub(w, st, "from "+res.Source)
 	// The plugin copies behind the latest release, each with the host's
 	// command that levels it; --check runs none of them.
-	if res.state == checkCurrent || res.state == checkBehind {
+	if res.state == checkCurrent || res.state == checkBehind || res.state == checkDevBuild {
 		if cwd, err := os.Getwd(); err == nil {
-			if inv, steps := checkLevel(cmd.ErrOrStderr(), cwd, res); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
-				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv), Hold: res.Hold})
+			inv, steps := checkLevel(cmd.ErrOrStderr(), cwd, res)
+			// --json carries no command that removes a second copy, so a build
+			// from source is offered none here.
+			var gaps []copies.Gap
+			if res.state != checkDevBuild {
+				gaps = copies.Gaps(inv)
+			}
+			if len(steps) > 0 || len(gaps) > 0 {
+				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: gaps, Hold: res.Hold})
 			} else {
 				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
 			}
+		}
+		if res.stillWaits {
+			updateSub(w, st, copies.Held{Release: res.Latest}.Waits())
 		}
 	}
 	if verbose {
