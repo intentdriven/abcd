@@ -42,12 +42,12 @@ const (
 // recognised as abcd's and can be healed).
 var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(outboundHookMarkerPrefix) + `[ \t]*v[0-9]+[ \t\r]*$`)
 
-// outboundHookRunsCheckRe matches `lint outbound` invoked as a command, outside
-// a comment: after the start of a line or a shell separator, the word in front
-// of it is the program run (group 1), and outboundHookRunsCheck holds that word
-// to an abcd binary. A commit-msg hook abcd did not write but that runs the
-// check itself (abcd's own repository carries one) leaves nothing for the
-// foreign-hook advisory to say. It is a reading of the text, not a proof the
+// outboundHookRunsCheckRe matches `lint outbound` invoked as a command in a
+// hook's text without its comments (hookCode): after the start of a line or a
+// shell separator, the word in front of it is the program run (group 1), and
+// outboundHookRunsCheck holds that word to an abcd binary. A commit-msg hook
+// abcd did not write but that runs the check itself (abcd's own repository
+// carries one) leaves nothing for the foreign-hook advisory to say. It is a reading of the text, not a proof the
 // hook works. It never decides a write to a hook git runs, or what runs: a
 // match silences the advisory and withholds the copy of the check abcd would
 // otherwise save beside the hook (outboundShimChainLine). A separator inside a
@@ -56,8 +56,9 @@ var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(o
 // ${name:-abcd}); one that nests another braced expansion is not.
 var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[^}\n]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
 
-// outboundHookChainsCopyRe matches, outside a comment, the chain line's
-// reference to abcd's own copy of the check (outboundShimChainLine).
+// outboundHookChainsCopyRe matches, in a hook's text without its comments
+// (hookCode), the chain line's reference to abcd's own copy of the check
+// (outboundShimChainLine).
 var outboundHookChainsCopyRe = regexp.MustCompile(`(?m)^[ \t]*[^#\s].*` + regexp.QuoteMeta(shimChainRel))
 
 // outboundHookRunsCheck reports whether a hook's text runs `abcd lint
@@ -85,16 +86,56 @@ func outboundHookChainsCopy(data []byte) bool {
 	return outboundHookChainsCopyRe.Match(hookCode(data))
 }
 
-// hookCode is a hook's text without its comment lines.
+// hookCode is a hook's text without its comments: the lines that start with #,
+// and on any other line the tail that trailingComment finds.
 func hookCode(data []byte) []byte {
 	var code []byte
 	for _, line := range bytes.SplitAfter(data, []byte("\n")) {
 		if t := bytes.TrimLeft(line, " \t"); len(t) > 0 && t[0] == '#' {
 			continue
 		}
+		if at := trailingComment(line); at >= 0 {
+			line = append(line[:at:at], '\n')
+		}
 		code = append(code, line...)
 	}
 	return code
+}
+
+// trailingComment is where a line's trailing comment starts, or -1: the first #
+// that follows a blank or one of ;&|() outside quotes and ${...}. A line that
+// ends with either still open has none, so a string spanning lines is left
+// whole, and so is a comment holding a lone quote, an apostrophe included. Each
+// line is read alone: here-documents, backticks and command substitutions are
+// not followed, so a quoted # nested in "$(...)" can read as a comment.
+func trailingComment(line []byte) int {
+	at, braces := -1, 0
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\' && quote != '\'':
+			i++
+		case c == '$' && quote != '\'' && i+1 < len(line) && line[i+1] == '{':
+			braces++
+			i++
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else if c == '}' && quote == '"' && braces > 0 {
+				braces--
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '}' && braces > 0:
+			braces--
+		case c == '#' && at < 0 && braces == 0 && i > 0 && strings.IndexByte(" \t;&|()", line[i-1]) >= 0:
+			at = i
+		}
+	}
+	if quote != 0 || braces > 0 {
+		return -1
+	}
+	return at
 }
 
 // classifyOutboundHook is classifyHook against the outbound marker, with

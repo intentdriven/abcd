@@ -399,6 +399,24 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"runs a braced expansion with an operator", "#!/bin/sh\n${bin:-abcd} lint outbound \"$1\"\n", false},
 		{"runs a braced expansion with an operator as an if condition", "#!/bin/sh\nif ! ${ABCD_BIN:-abcd} lint outbound \"$1\"; then exit 1; fi\n", false},
 		{"only echoes a braced expansion with an operator", "#!/bin/sh\necho ${bin:-abcd} lint outbound\nexit 0\n", true},
+		// A trailing comment runs nothing.
+		{"only names it in a trailing comment after a separator", "#!/bin/sh\nexit 0 # later; abcd lint outbound\n", true},
+		{"only names abcd's copy in a trailing comment", "#!/bin/sh\nexit 0 # was: hooks/abcd-commit-msg\n", true},
+		{"only names it in a comment against a separator", "#!/bin/sh\nexit 0;# then; abcd lint outbound\n", true},
+		{"only names it in a comment after a quoted hash", "#!/bin/sh\necho \"a # b\" # or; abcd lint outbound\n", true},
+		// A # that starts no comment hides nothing after it.
+		{"runs it after a hash in double quotes", "#!/bin/sh\necho \"a # b\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in single quotes", "#!/bin/sh\necho 'a # b'; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash behind an escaped quote", "#!/bin/sh\necho \"a \\\" # b\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a prefix-stripping expansion", "#!/bin/sh\nx=${1#prefix}; abcd lint outbound \"$x\"\n", false},
+		{"runs it after a length expansion", "#!/bin/sh\nn=${#1}; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in an expansion's default", "#!/bin/sh\nx=${1:-a # b}; abcd lint outbound \"$x\"\n", false},
+		{"runs it after the argument count", "#!/bin/sh\n[ $# -gt 0 ] && abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in the middle of a word", "#!/bin/sh\necho a#b; abcd lint outbound \"$1\"\n", false},
+		{"runs it after an escaped hash", "#!/bin/sh\necho \\# ; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a string of two lines", "#!/bin/sh\necho \"one\ntwo # three\"; abcd lint outbound \"$1\"\n", false},
+		// A line that ends with a quote open is left as it is: the known limit.
+		{"names it in a trailing comment holding a lone apostrophe", "#!/bin/sh\nexit 0 # don't; abcd lint outbound\n", false},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
