@@ -219,7 +219,7 @@ func adoptedLanded(c Context, lane Lane, g *outageGate, again string) error {
 // forge lists no open pull request for; a refusal for one listed, and the
 // forge's own error for a listing that cannot be read.
 func unrecordedPR(c Context, lane Lane, g *outageGate, again string) error {
-	if !lane.pushedAtLanding() {
+	if lane.Branch == "" || lane.Landing == nil || lane.Landing.Pushed == "" {
 		return nil
 	}
 	if g.down(implement.ServiceNetwork) {

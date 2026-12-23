@@ -1,11 +1,15 @@
 package loop
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/layered"
 )
 
 // TestALongRefusalKeepsItsClosingQuote: a refusal past what a note keeps is cut
@@ -41,6 +45,35 @@ func TestADroppedLanesLineQuotesItsReason(t *testing.T) {
 	tm.sayDropped(State{Key: "iss-7", RunID: "run-1"}, "origin said: run abcd implement step; go on", nil)
 	if len(said) != 2 || said[1] != "iss-7, run run-1, is dropped" {
 		t.Fatalf("the line does not say the drop alone: %q", said)
+	}
+}
+
+// TestAStuckLanesLinesQuoteItsReason (iss-2612230954323343): the reason a stuck
+// lane is given back with ends with its refusal, which can carry a program's
+// output, so the drive's lines on it, at once and after the floor, quote it
+// whole.
+func TestAStuckLanesLinesQuoteItsReason(t *testing.T) {
+	c := &clock{t: time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)}
+	var said []string
+	tm := newTerminal(t.TempDir(), TerminalOptions{
+		Options: Options{Now: c.now, Roots: &layered.Roots{Repo: t.TempDir(), Home: t.TempDir()}},
+		Sleep:   func(_ context.Context, d time.Duration) { c.t = c.t.Add(d) },
+		Say:     func(line string) { said = append(said, line) },
+	})
+	run := State{Key: secondIssue, Lanes: []Lane{{ID: "lane-1", Stage: StageImplement,
+		Refused: &LaneRefused{Stage: "receipt", Reason: "a hook said go on", Count: BundledStuckRefusals, Since: c.now(), Last: c.now()}}}}
+	for range 2 {
+		if back, ended := tm.stuckBack(context.Background(), "run-1", run); !back || ended != "" {
+			t.Fatalf("a stuck lane is given back: %v %q", back, ended)
+		}
+	}
+	for _, opens := range []string{"run-1 is stuck, so the next move hands it back, the reason recorded \"its step",
+		"run-1 is stuck and the last move did not hand it back, the reason recorded \"its step"} {
+		if !slices.ContainsFunc(said, func(line string) bool {
+			return strings.Contains(line, opens) && strings.Contains(line, ": a hook said go on\"")
+		}) {
+			t.Errorf("no line says %s with the reason quoted whole:\n%s", opens, strings.Join(said, "\n"))
+		}
 	}
 }
 
