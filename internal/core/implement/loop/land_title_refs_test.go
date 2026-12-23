@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/issuemention"
 )
 
@@ -34,7 +35,7 @@ func TestALanesPullRequestTitleTakesAPrefixAndNoRecordID(t *testing.T) {
 		lane  Lane
 		title string
 	}{
-		{"issue", issueSt, issueLane, "fix: The renderer panics on an empty list, as found"},
+		{"issue", issueSt, issueLane, "fix: The renderer panics on an empty list, as an issue found"},
 		{"intent", intentSt, intentLane, "feat: emits no Cloudflare files"},
 		{"bundle", bundleSt, bundleLane, "fix: 2 issues in docs"},
 	} {
@@ -54,5 +55,55 @@ func TestALanesPullRequestTitleTakesAPrefixAndNoRecordID(t *testing.T) {
 	body := prBody(issueSt, issueLane, nil)
 	if strings.Count(body, "\nRefs: "+other+"\n") != 1 || strings.Contains(body, "Refs: "+eligibleIssue) {
 		t.Errorf("the body refs the other issue once and the resolved one not at all:\n%s", body)
+	}
+
+	// A title of ids alone falls back to words of the landing's own.
+	issueLane.StepTitle = "iss-1 and iss-2"
+	if got := prTitle(issueSt, issueLane); got != "fix: the lane's change" {
+		t.Errorf("a title of ids alone falls back: %q", got)
+	}
+}
+
+// TestATitleKeepsItsSentenceWhenItsRecordIDsGo: an id the sentence leans on
+// becomes its family's noun, a bracket or parenthesis that only points at
+// records goes whole, and one that says more keeps what it says.
+func TestATitleKeepsItsSentenceWhenItsRecordIDsGo(t *testing.T) {
+	for in, want := range map[string]string{
+		"Regression from iss-12: the walk loops":     "Regression from an issue: the walk loops",
+		"Follow-up to iss-12":                        "Follow-up to an issue",
+		"Crash on empty list [iss-12]":               "Crash on empty list",
+		"Crash on empty list (see iss-12, iss-13)":   "Crash on empty list",
+		"panics (on an empty list, see iss-12)":      "panics (on an empty list, see an issue)",
+		"The remedy of itd-5 also asked for a check": "The remedy of an intent also asked for a check",
+		"cites adr-15 as binding":                    "cites a decision as binding",
+		"the runner of spc-3 drives the agent":       "the runner of a spec drives the agent",
+		"iss-12's parser breaks on a tab":            "an issue's parser breaks on a tab",
+		"iss-1 and iss-2":                            "",
+		"iss-12.":                                    "",
+		"A plain title names nothing":                "A plain title names nothing",
+	} {
+		if got := withoutRecordIDs(in); got != want {
+			t.Errorf("withoutRecordIDs(%q):\n got %q\nwant %q", in, got, want)
+		}
+	}
+}
+
+// TestAnIssueTitleIsNotCutInsideARecordID: the lane's step title, cut at its
+// cap, never ends in part of a record id, which the landing would otherwise
+// quote and declare as an issue that does not exist.
+func TestAnIssueTitleIsNotCutInsideARecordID(t *testing.T) {
+	const full = "iss-2611290852012305"
+	title := strings.Repeat("word ", 19) + "the same failure " + full + " fixed on main, and more words after it"
+	if i := strings.Index(title, full); i >= maxIssueTitle || i+len(full) <= maxIssueTitle {
+		t.Fatalf("premise: the cap falls inside the id (at %d, cap %d)", i, maxIssueTitle)
+	}
+	got := issueStepTitle(capture.DrainVerdict{ID: "iss-2611301120141268", Title: title})
+	for _, id := range issuemention.Mentioned(got) {
+		if id != full {
+			t.Errorf("the step title ends in part of an id (%s):\n%s", id, got)
+		}
+	}
+	if !strings.HasSuffix(got, "…") || len([]rune(got)) > maxIssueTitle+1 {
+		t.Errorf("the step title is still cut within its cap: %q", got)
 	}
 }

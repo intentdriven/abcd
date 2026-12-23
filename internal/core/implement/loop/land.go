@@ -72,6 +72,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/assistedby"
@@ -2845,8 +2846,9 @@ func findPR(c Context, lane Lane) (*openPR, error) {
 //
 // The title is a conventional prefix with no scope and names no record
 // (iss-2610080546203039): `fix:` for an issue's run, `feat:` for an intent's,
-// then the step's or the issue's title with every record id taken out. The
-// body names the records, and declares each issue it names (titleRefs).
+// then the step's or the issue's title with no record id left in it
+// (withoutRecordIDs). The body names the records, and declares each issue it
+// names (titleRefs).
 func prTitle(st State, lane Lane) string {
 	if st.hasMembers() {
 		return bundleTitle(st, lane)
@@ -2883,23 +2885,69 @@ func bundleTitle(st State, lane Lane) string {
 
 // titleRecordIDRe finds a record id written in a title: a family the record
 // mints a numbered id in (recordid's handle families) or a build run's, as a
-// whole token.
-var titleRecordIDRe = regexp.MustCompile(`(?i)\b(?:adr|itd|spc|iss|dcn|rdi|rdg|dsp|adm|srp|rfm|cond|mem|run)-[0-9]+(?:'s)?\b`)
+// whole token, with a possessive after it.
+var titleRecordIDRe = regexp.MustCompile(`(?i)\b(adr|itd|spc|iss|dcn|rdi|rdg|dsp|adm|srp|rfm|cond|mem|run)-[0-9]+('s)?\b`)
 
-// titleIDParenRe is a parenthesis that names a record id, taken out whole, so
-// `(resolves iss-N)` leaves nothing behind.
-var titleIDParenRe = regexp.MustCompile(`(?i)\s*\([^()]*\b(?:adr|itd|spc|iss|dcn|rdi|rdg|dsp|adm|srp|rfm|cond|mem|run)-[0-9]+[^()]*\)`)
+// titleBracketRe is a parenthesis or a square bracket holding no other.
+var titleBracketRe = regexp.MustCompile(`\s*(?:\([^()\[\]]*\)|\[[^()\[\]]*\])`)
 
-// withoutRecordIDs is s with every record id taken out: a parenthesis naming
-// one goes whole, any other id goes with the space before it, and the
-// punctuation an id leaves dangling at either end goes with it.
+// titleFamilyNoun is the noun a record id becomes in a title, by family; a
+// family not named is "a record".
+var titleFamilyNoun = map[string]string{"iss": "an issue", "itd": "an intent", "spc": "a spec", "adr": "a decision", "dcn": "a decision", "run": "a run"}
+
+// titlePointers are the words that only point at a record: a bracket or a
+// title holding nothing but these and record ids says nothing of its own.
+var titlePointers = map[string]bool{"after": true, "also": true, "and": true, "as": true, "by": true, "cf": true, "fixed": true, "fixes": true,
+	"for": true, "from": true, "in": true, "of": true, "or": true, "per": true, "refs": true, "resolved": true, "resolves": true, "see": true, "to": true, "via": true}
+
+// titleDeterminers are the words before an id that take its noun bare: "the
+// iss-N fix" is "the issue fix".
+var titleDeterminers = map[string]bool{"a": true, "an": true, "the": true, "this": true, "that": true}
+
+// pointsOnly reports whether s, its record ids aside, holds only words that
+// point at a record.
+func pointsOnly(s string) bool {
+	words := strings.FieldsFunc(titleRecordIDRe.ReplaceAllString(s, " "), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	return !slices.ContainsFunc(words, func(w string) bool { return !titlePointers[strings.ToLower(w)] })
+}
+
+// withoutRecordIDs is s with no record id left in it (iss-2610080546203039):
+// a parenthesis or square bracket holding only ids and the words that point
+// at them goes whole, any other id becomes its family's noun ("from iss-N:"
+// reads "from an issue:"), and a title that says nothing but ids is "".
 func withoutRecordIDs(s string) string {
-	s = titleIDParenRe.ReplaceAllString(s, "")
-	s = titleRecordIDRe.ReplaceAllString(s, "")
-	s = strings.Join(strings.Fields(s), " ")
-	s = strings.ReplaceAll(s, " ,", ",")
-	s = strings.ReplaceAll(s, " .", ".")
-	return strings.Trim(s, " ,;:-")
+	s = titleBracketRe.ReplaceAllStringFunc(s, func(b string) string {
+		if titleRecordIDRe.MatchString(b) && pointsOnly(b) {
+			return ""
+		}
+		return b
+	})
+	if pointsOnly(s) {
+		return ""
+	}
+	var out strings.Builder
+	last := 0
+	for _, m := range titleRecordIDRe.FindAllStringSubmatchIndex(s, -1) {
+		out.WriteString(s[last:m[0]])
+		noun, ok := titleFamilyNoun[strings.ToLower(s[m[2]:m[3]])]
+		if !ok {
+			noun = "a record"
+		}
+		before := strings.Fields(out.String())
+		if len(before) > 0 && titleDeterminers[strings.ToLower(before[len(before)-1])] {
+			_, noun, _ = strings.Cut(noun, " ")
+		}
+		if m[4] >= 0 {
+			noun += "'s"
+		}
+		out.WriteString(noun)
+		last = m[1]
+	}
+	out.WriteString(s[last:])
+	t := strings.Join(strings.Fields(out.String()), " ")
+	t = strings.ReplaceAll(t, " ,", ",")
+	t = strings.ReplaceAll(t, " .", ".")
+	return strings.Trim(t, " ,;:-")
 }
 
 // titleRefs is a `Refs:` line for each issue the pull request's title or

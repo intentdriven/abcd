@@ -501,11 +501,20 @@ func readIssueLedger(ctx context.Context, repoRoot string, snap *peerSnapshot) e
 const maxIssueTitle = 120
 
 // issueStepTitle is the lane's title for an issue: the record's one-line
-// summary, sanitised and capped, or its id when it has none.
+// summary, sanitised and capped, or its id when it has none. The cap falls
+// between words where it can, so it never leaves part of a record id, which
+// the landing would quote and declare as an issue that does not exist.
 func issueStepTitle(v capture.DrainVerdict) string {
 	t := strings.Join(strings.Fields(termsafe.Sanitize(v.Title)), " ")
 	if r := []rune(t); len(r) > maxIssueTitle {
-		t = string(r[:maxIssueTitle]) + "…"
+		cut := maxIssueTitle
+		for i := cut; r[cut] != ' ' && i > 0; i-- {
+			if r[i-1] == ' ' {
+				cut = i - 1
+				break
+			}
+		}
+		t = strings.TrimRight(string(r[:cut]), " ") + "…"
 	}
 	if t == "" {
 		return v.ID
