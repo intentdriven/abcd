@@ -1138,7 +1138,8 @@ A lane's stages run in order:
    capture the receipts named in `resolves`, with that commit (one a fix
    round's rebase or amend left off the branch is first repointed at the
    lane's commit with the same change, by stable patch id, and with none the
-   landing is refused naming the stale commit, before anything is written),
+   landing is refused naming the stale commit and the state field to set,
+   before anything is written; `/abcd:implement` says more),
    committing them
    on the lane's branch with `Delivers:` and `Resolves:` trailers, the
    `Admitted-by:` the run was admitted under (and a `Refs:` for an admitted
@@ -1190,8 +1191,8 @@ A lane's stages run in order:
    (`/abcd:implement` says how) and pushes only once that is on `origin`; a
    push typed by hand would post no announcement. It opens the pull request through `gh`, titled with a
    conventional prefix and no scope or record id (`fix:` for an issue's run,
-   `feat:` for an intent's, then the step's or issue's title with its ids
-   taken out, or a bundle's count and area), with a body built from the
+   `feat:` for an intent's, then the step's or issue's title with each id
+   taken out or put as its family's noun, or a bundle's count and area), with a body built from the
    run's records and passed through the outbound scrub, declaring on a
    `Refs:` line each issue the title or body names that no other line does, ending with
    `Assisted-by: abcd:<version>` and then one `Assisted-by:` per model the
