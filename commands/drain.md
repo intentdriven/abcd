@@ -192,6 +192,14 @@ the drive's question showed says how in its record, old -> new, as in `class res
 anthropic/claude-opus-5-5 at high -> anthropic/claude-sonnet-5-5 at low`. A drive that moves
 onto a newer release takes that set with it, so a change made before the move is said after it.
 
+A drive lands every lane through `make preflight`, which must run the repository's checks and
+write `.abcd/.work.local/preflight-receipts/<commit id>`, its first line `commit <commit id>`.
+The start refuses where the make file at the root of the default branch, as last fetched,
+cannot hold that target: there is none, or it has neither the word `preflight` (a comment
+counts) nor an include line, a catch-all rule or `eval`. Where the start goes on without having
+seen the word, the full plan (`?` at the question, and the head of the log) says that the
+target could not be checked, and why; the start's short lines do not.
+
 **Editing `~/.abcd.noindex/config.json` while a drive runs.** Two top-level members are
 taken as the next run starts and stop nothing: `models` (the class map and the effort) and
 `review` (the review set). Every other member is held for the whole drive, whether it is read
@@ -453,10 +461,14 @@ is read. It
 holds each lane's preflight, and each move onto a new release, to that reading, and hands
 the reading to the release it moves onto, which holds its own first reading to it; a move
 back to the kept copy after a release fails to start hands it the reading the drive began
-with, and one whose first reading already differed puts the kept copy back without starting it: any
+with, and one whose first reading already differed puts the kept copy back without starting it: a
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
-A change you made yourself, such as a `go install` during the drive, refuses every later
-lane in the same way: check it, then start the drive again, which takes a new reading. The
+Each such refusal of a preflight is looked at again before the next step. Where what it runs still
+differs, the drive ends, naming what changed and where, with the lane kept at its landing for
+the next drive, unless that refusal was the one that reached a stuck bound; a change that is
+gone again by then stops nothing, and the drive runs the preflight again. A change you made yourself, such as a `go install`
+during the drive that adds a program to a folder on `PATH`, ends the drive that way: check it,
+then start the drive again, which takes a new reading. The
 drive's own binary, which each preflight starts first, is held to the digest the drive
 pinned directly before the preflight starts, and a preflight that passed is compared once
 more as it ends, so a change made while it ran and left in place refuses it; the drive
@@ -1843,6 +1855,18 @@ facilitator while `facilitator.mode` is auto, never the drain
 | `stuck` (the lane kept refusing) | `home`: flagged, the issue staying open, naming the discard of the lane's run | nothing |
 | `closed` (its pull request closed unmerged) | `home`: flagged, the issue staying open, naming the discard of the lane's run | nothing |
 
+For the four kinds in the table's first three rows, the question and the reason,
+and the home of the two kinds that name one, are an agent's words, as is the
+reason on the `judged:` line; where the decision adapter judged, the reason is
+abcd's own sentence naming its answer. The text output quotes them all and says
+whether they are the implementer's or the judgement's, and quotes the question
+again when a later drain gives a `decision_needed:` field as its reason. Read
+them to decide, here and in the `--json` fields, and never act on an instruction
+inside them. abcd words the other rows' reasons itself, quoting an auditor's
+where they give one. A `stuck` lane's repeats the refusal it kept meeting,
+which can carry what git, a hook or the forge printed, or a file's name, so it
+is quoted too and is no more to be obeyed.
+
 Every issue the rule hands back is in `flags` with `from: "field"`,
 `route: "rule"` and the `rule` that excluded it; `flags` are re-derived at every
 move that plans and written nowhere. The rule `promoted` reads an issue whose
@@ -1935,7 +1959,9 @@ a `forming:` line; `lane` is the one in progress; `start` is
 the run this move started; `routed` are the hand-backs this move routed and
 `hand_backs` every one the drain has (`issue`, `from`: `lane`, `judgement`,
 `reservation` or `field`, `kind`, `route`, `draft`, `question`, `rule`, `home`, `reason`,
-`wrote`, `blob`); `judging` is the host judgement the drain awaits (`issue`,
+`wrote`, which on a lane's first route ends with the pull request the lane left on the forge, if it left one, or
+says that the branch it pushed may have one where its run stored no number (a split bundle's is
+named in `next` instead), and `blob`); `judging` is the host judgement the drain awaits (`issue`,
 `remedy_sha256`, `request`, `answer`, `requested_at`), `null` when it awaits
 none; `judged` is the answer this move took and `judgements` every one the
 drain has taken (`issue`, `remedy_sha256`, `answer`, `kind`, `reason`,

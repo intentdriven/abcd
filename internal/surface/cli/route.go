@@ -284,9 +284,9 @@ func renderReceiptLine(w io.Writer, r *oracle.Route, payload []byte) {
 		return
 	}
 	rc := r.Receipt(oracle.ModelReported(payload))
-	model := rc.ModelReported
-	if model == "" {
-		model = "not reported"
+	model := "not reported"
+	if rc.ModelReported != "" {
+		model = modelSaid(rc.ModelReported)
 	}
 	line := fmt.Sprintf("route: %s asked tier %s, used %s", rc.Agent, rc.TierAsked, rc.ConnectionUsed)
 	if rc.ConnectionTried != "" {
@@ -340,7 +340,7 @@ func routeCloseRequest(cmd *cobra.Command, repoRoot string, res intent.Reconcile
 		if ing, err = intent.IngestVerdictBytes(repoRoot, d.payload); err == nil {
 			model := ""
 			if d.receipt.ProviderCall != nil {
-				model = ", model reported " + d.receipt.ProviderCall.ModelReported
+				model = ", model reported " + modelSaid(d.receipt.ProviderCall.ModelReported)
 			}
 			fmt.Fprintf(stderr, "abcd spec close — the fidelity review for %s ran on %s%s: %s (receipt %s)\n",
 				id, termsafe.Sanitize(d.receipt.ConnectionUsed), termsafe.Sanitize(model), termsafe.Sanitize(ing.Status), termsafe.Sanitize(ing.ReceiptID))

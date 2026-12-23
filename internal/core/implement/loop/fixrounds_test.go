@@ -556,7 +556,7 @@ func TestAnUnmeetableCriterionHandsTheLaneBackAtOnce(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir), id, lane.ID, "validate", "round-1", FixDirName)); !os.IsNotExist(err) {
 		t.Fatalf("no fix brief is written for an unmeetable criterion: %v", err)
 	}
-	for _, want := range []string{"itd-10", "handed back", "unachievable", "unmeetable as written", "ac-1: it asks for a write the record forbids"} {
+	for _, want := range []string{"itd-10", "handed back", "unachievable", "unmeetable as written", "in the auditor's words: ac-1: \"it asks for a write the record forbids"} {
 		if !strings.Contains(res.Next, want) {
 			t.Fatalf("the hand-back is loud, naming %q: %s", want, res.Next)
 		}

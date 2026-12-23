@@ -108,14 +108,15 @@ func withDispatchReceipt(v any, d *dispatched) any {
 	return withMember{v: v, key: "route", val: d.receipt}
 }
 
-// renderDispatchLine is a dispatched step's receipt line.
+// renderDispatchLine is a dispatched step's receipt line, what the provider
+// reported of itself quoted.
 func renderDispatchLine(w interface{ Write([]byte) (int, error) }, d *dispatched) {
 	rc := d.receipt
 	line := fmt.Sprintf("route: %s ran on %s", rc.Agent, rc.ConnectionUsed)
 	if pc := rc.ProviderCall; pc != nil {
-		line += fmt.Sprintf(", model asked %s, model reported %s", pc.ModelAsked, pc.ModelReported)
+		line += fmt.Sprintf(", model asked %s, model reported %s", modelSaid(pc.ModelAsked), modelSaid(pc.ModelReported))
 		if pc.ServedProvider != "" {
-			line += ", served by " + pc.ServedProvider
+			line += fmt.Sprintf(", served by %q", termsafe.Sanitize(pc.ServedProvider))
 		}
 		if pc.Cost != nil {
 			line += ", cost " + costText(*pc.Cost)

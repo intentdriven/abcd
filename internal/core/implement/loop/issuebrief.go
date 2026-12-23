@@ -57,7 +57,7 @@ func readIssueBriefSources(repoRoot string, st State, lane *Lane) (issueBriefSou
 		b, err := at.blob(e, limit)
 		if err != nil {
 			return nil, refuse(string(StageBrief), "", lane.ID, fmt.Sprintf("%s cannot be read at %s: %v", e.path, base, err),
-				"the brief reads regular files within their caps; restore "+e.path+" on the default branch")
+				baseReadRemedy(e))
 		}
 		return b, nil
 	}
@@ -329,7 +329,7 @@ func renderBundleBrief(st State, lane Lane, laneDir string, src issueBriefSource
 	p("the loop hands that issue alone back to a person by its kind, while the lane goes on and lands the\n")
 	p("others. Take the commits you made for it out of the branch: a receipt that hands back an issue whose\n")
 	p("commit an earlier receipt named is refused while that commit is still on the branch. If you hand\n")
-	p("back every issue, the loop discards the lane's work. The kinds:\n\n")
+	p("back every issue, leave the branch as it is: the loop discards the lane's work. The kinds:\n\n")
 	for _, k := range laneHandBackKinds {
 		p("- `%s`: %s\n", k.kind, k.means)
 	}

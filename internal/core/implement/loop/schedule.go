@@ -250,7 +250,7 @@ func openLaneRecorded(st *State, k int, now time.Time) int {
 	i := len(st.Lanes) - 1
 	l := st.Lanes[i]
 	st.Record = append(st.Record, Entry{At: now, Lane: l.ID, Stage: "open",
-		Note: fmt.Sprintf("%s opened for step %d of %s (%s)", l.ID, l.SpecStep, st.Spec, l.StepTitle)})
+		Note: fmt.Sprintf("%s opened for step %d of %s (%q)", l.ID, l.SpecStep, st.Spec, l.StepTitle)})
 	return i
 }
 

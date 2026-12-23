@@ -36,6 +36,7 @@ func handBackLane(st *State, lane *Lane, hb HandBack, note string, now time.Time
 	if note == "" {
 		note = handBackSummary(keyOf(*st), hb)
 	}
+	note += leftOpenNote(*lane)
 	st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageHandedBack), Note: note})
 	if st.Pick != nil && hb.Kind == "" && hb.Verdict != VerdictCellFailed {
 		st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: "pick",
@@ -74,12 +75,13 @@ func handBackAlone(st *State, laneID string, handed []issueHandedBack, now time.
 }
 
 // aloneSummary is the sentence an issue handed back alone is recorded and
-// reported with: the issue, its kind, its reason and its home, and that the
-// lane goes on with the others.
+// reported with: the issue, its kind, its reason and its home, quoted as the
+// implementer's words (handBackSummary), and that the lane goes on with the
+// others.
 func aloneSummary(id string, hb HandBack) string {
-	s := fmt.Sprintf("%s is handed back alone by its lane as %s: %s", id, hb.Kind, hb.Reason)
+	s := fmt.Sprintf("%s is handed back alone by its lane as %s: %s", id, hb.Kind, inWords("its implementer's", hb.Reason))
 	if hb.Home != "" {
-		s += "; its home: " + hb.Home
+		s += fmt.Sprintf("; its home: %q", hb.Home)
 	}
 	return s + "; the lane goes on with the run's other issues"
 }
@@ -93,21 +95,31 @@ func keyOf(st State) string {
 }
 
 // handBackSummary is the one sentence a hand-back is recorded and reported
-// with: the intent, the verdict, the cap, and what the last round found.
+// with: the intent, the verdict, the cap, and what the last round found. The
+// reason and home of a lane's own hand-back are an agent's text in a line the
+// session acts on, so they are quoted and named as the implementer's words. A
+// stuck lane's reason repeats a refusal, which can carry what git, a hook or
+// the forge printed, so it is quoted too.
 func handBackSummary(key string, hb HandBack) string {
 	var b strings.Builder
 	if hb.Verdict == VerdictCellFailed {
 		fmt.Fprintf(&b, "%s's trial copy is handed back as %s: %s; nothing else ran the role, so the copy counts as the cell's failure", key, hb.Verdict, hb.Reason)
 		return b.String()
 	}
-	if hb.Kind == HandBackStuck || hb.Kind == HandBackClosed {
+	if hb.Kind == HandBackStuck {
+		// Quoted where it is printed, never where it is kept: laneBackWords
+		// knows a stuck reason by the refusal it ends with.
+		fmt.Fprintf(&b, "%s is handed back as %s, the reason recorded %q; its home: %s", key, hb.Kind, hb.Reason, hb.Home)
+		return b.String()
+	}
+	if hb.Kind == HandBackClosed {
 		fmt.Fprintf(&b, "%s is handed back as %s: %s; its home: %s", key, hb.Kind, hb.Reason, hb.Home)
 		return b.String()
 	}
 	if hb.Kind != "" {
-		fmt.Fprintf(&b, "%s is handed back by its lane as %s: %s", key, hb.Kind, hb.Reason)
+		fmt.Fprintf(&b, "%s is handed back by its lane as %s: %s", key, hb.Kind, inWords("its implementer's", hb.Reason))
 		if hb.Home != "" {
-			fmt.Fprintf(&b, "; its home: %s", hb.Home)
+			fmt.Fprintf(&b, "; its home: %q", hb.Home)
 		}
 		if hb.Discarded != "" {
 			fmt.Fprintf(&b, "; the lane's work at %s is discarded with its worktree and branch", shortSHA(hb.Discarded))
@@ -130,8 +142,8 @@ func handBackSummary(key string, hb HandBack) string {
 		return b.String()
 	}
 	if len(hb.Unmeetable) > 0 {
-		fmt.Fprintf(&b, "%s is handed back as %s: round %d's audit judged a criterion unmeetable as written, so no fix round starts (%s, after %s); unmeetable as written: %s",
-			key, hb.Verdict, hb.Round, hb.Verdicts, fixRoundsPhrase(hb.FixRounds), strings.Join(hb.Unmeetable, "; "))
+		fmt.Fprintf(&b, "%s is handed back as %s: round %d's audit judged a criterion unmeetable as written, so no fix round starts (%s, after %s); unmeetable as written, in the auditor's words: %s",
+			key, hb.Verdict, hb.Round, hb.Verdicts, fixRoundsPhrase(hb.FixRounds), unmeetableSaid(hb.Unmeetable))
 	} else {
 		fmt.Fprintf(&b, "%s is handed back as %s: round %d did not pass after %s, the run's cap (%s)",
 			key, hb.Verdict, hb.Round, fixRoundsPhrase(hb.FixRounds), hb.Verdicts)
@@ -148,13 +160,77 @@ func handBackSummary(key string, hb HandBack) string {
 	return b.String()
 }
 
+// unmeetableSaid is the criteria an audit judged unmeetable, each kept as
+// "ac-N: <reason>" (unmeetableLines), as a line says them: the auditor's reason
+// quoted.
+func unmeetableSaid(kept []string) string {
+	said := make([]string, len(kept))
+	for i, k := range kept {
+		id, reason, ok := strings.Cut(k, ": ")
+		if !ok {
+			said[i] = fmt.Sprintf("%q", k)
+			continue
+		}
+		said[i] = fmt.Sprintf("%s: %q", id, reason)
+	}
+	return strings.Join(said, "; ")
+}
+
+// leftOpenNote says that a handed-back lane's pull request is left on the
+// forge: a lane that entered its sync again keeps the one it opened, and what
+// it pushed there can still merge while the summary calls the lane's work
+// discarded or its run stopped. A closed one's own reason names it, and a
+// trial's copy never opens one. One adopted from outside the loop is not the
+// loop's to have closed, so it is left to the person with no command, as
+// discardHeld leaves it. A lane pushed at its landing whose state took no
+// number may have opened one all the same, so its branch is named instead,
+// with the command to look by, only where the name has the shape the loop
+// gives one (LaneBranch): a hand-written state file can hold any text there.
+func leftOpenNote(lane Lane) string {
+	hb := lane.HandBack
+	if hb == nil || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
+		return ""
+	}
+	if lane.PR <= 0 {
+		if !lane.pushedAtLanding() {
+			return ""
+		}
+		if !LaneBranch(lane.Branch) {
+			return "; its branch was pushed to " + claim.Remote + " and may have a pull request the run never recorded, whose commits could still be merged"
+		}
+		return fmt.Sprintf("; its branch %s was pushed to %s and may have a pull request the run never recorded, whose commits could still be merged (look for one with `gh pr list --head %s`)",
+			lane.Branch, claim.Remote, lane.Branch)
+	}
+	if lane.Landing.adopted() {
+		return fmt.Sprintf("; pull request #%d, adopted from outside the loop, is left to the person", lane.PR)
+	}
+	return fmt.Sprintf("; its pull request #%d is left on the forge, and while it is open the commits pushed there can still be merged (close it with `gh pr close %d`)",
+		lane.PR, lane.PR)
+}
+
+// pushedAtLanding reports whether the lane's landing pushed its branch, after
+// which the forge may hold a pull request the state never took: opened, then
+// not read back.
+func (l Lane) pushedAtLanding() bool {
+	return l.Branch != "" && l.Landing != nil && l.Landing.Pushed != ""
+}
+
+// leftOpen is leftOpenNote of the run's current lane, "" where it has none.
+func (s State) leftOpen() string {
+	i := s.current()
+	if i < 0 {
+		return ""
+	}
+	return leftOpenNote(s.Lanes[i])
+}
+
 // handBackMove is what the caller is told once a lane is handed back.
 func handBackMove(st State, lane Lane) string {
 	if lane.HandBack.Verdict == VerdictCellFailed {
 		return "stop: " + handBackSummary(keyOf(st), *lane.HandBack) + ". The loop starts nothing further for " + lane.ID +
 			": a trial's failed copy is never retried, on its runner or on the host"
 	}
-	return "stop: " + handBackSummary(keyOf(st), *lane.HandBack) + ". The loop starts nothing further for " + lane.ID +
+	return "stop: " + handBackSummary(keyOf(st), *lane.HandBack) + leftOpenNote(lane) + ". The loop starts nothing further for " + lane.ID +
 		"; " + keyOf(st) + " is the person's to replan from those findings"
 }
 
@@ -171,7 +247,7 @@ func handedBackRefusal(st State) error {
 	}
 	reason := lane.ID + " was handed back"
 	if lane.HandBack != nil {
-		reason = handBackSummary(keyOf(st), *lane.HandBack)
+		reason = handBackSummary(keyOf(st), *lane.HandBack) + leftOpenNote(lane)
 	}
 	var held []string
 	for _, l := range st.Lanes {

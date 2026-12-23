@@ -61,7 +61,7 @@ func TestRenderRunRecordNamesEachStrikeBesideItsJudge(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"    round 1 judge, top (m-1, effort high), on ruthless-reviewer: ruled, struck 1 located finding(s)\n",
-		"      a.go:3  struck: the caller checks it",
+		"      a.go:3  struck, in the judge's words: \"the caller checks it\"",
 		"    round 2 judge, top (m-1), on ruthless-reviewer: ruled, struck 2 located finding(s)\n",
 		"      the locations and reasons of its strikes were not kept: ",
 		"    round 3 judge, top (m-1), on security-reviewer: not launched: the gate no longer passes\n",

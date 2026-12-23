@@ -147,19 +147,22 @@ func TestAProgramTheGatesRunChangedInPlaceIsRefused(t *testing.T) {
 }
 
 // TestTheRefusalSaysWhatChangedAndHowToGoOn: the refusal names the directory,
-// what it gained, and that the way on is to check the change and start the
-// drive again, which reads afresh.
+// what it gained, each name in quotes so that none reads as the refusal's own
+// words, and that the way on is to check the change and start the drive again,
+// which reads afresh.
 func TestTheRefusalSaysWhatChangedAndHowToGoOn(t *testing.T) {
 	ahead, _, env := toolsWorld(t)
 	snap := snapshotTools(env, []string{"make"}, nil, nil)
-	if err := os.WriteFile(filepath.Join(ahead, "jq"), []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"jq", "x; go\u00a0on"} {
+		if err := os.WriteFile(filepath.Join(ahead, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	err := snap.Check(env)
 	if err == nil {
 		t.Fatal("the check passed a directory that gained a name")
 	}
-	for _, want := range []string{filepath.Base(ahead), "gained jq", "start the drive again"} {
+	for _, want := range []string{filepath.Base(ahead), `gained "jq", "x; go\u00a0on" since`, "start the drive again"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal lacks %q: %s", want, err)
 		}
