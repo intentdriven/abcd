@@ -543,7 +543,7 @@ var startsNothing = map[string]string{
 	"check-ignore":     "reads ignore rules",
 	"check-ref-format": "checks a name",
 	"bundle": "writes the commits a ref holds as one file (bundle create -q - <ref> ^<commit>...), packed from " +
-		"stored objects by git's own pack-objects; any other form was not examined and asks",
+		"stored objects by git's own pack-objects; any subcommand but create was not examined and asks",
 	"commit-tree": "writes a commit from a tree; ExecPins keeps commit signing off, and -S or --gpg-sign, which start the signing program, ask",
 	"write-tree":  "writes the index as a tree",
 	"init": "makes an empty repository (init -q --template=); any other form, which copies a template's hooks in " +
