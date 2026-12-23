@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/conversation.go"
 remedy: "Let no stop end the mark. Once a stop lists the wakes without such a wake, end it with the first submitted prompt that nothing else accounts for, and open no window on that prompt."
-resolution: "No stop ends the mark. Once a stop lists the wakes of the session without such a wake, the first prompt that is not empty, not one of the host's own and not a known wake ends it and opens no window, since it may be the queued wake (dcn-2612231018377961). A stop whose payload carries no wakes field changes nothing, and a new wake of that kind sets the mark again. The accepted cost is one prompt of the person, the first after such a wake is gone, that opens no window."
+resolution: "No stop ends the mark. Once a stop lists the wakes of the session without such a wake, the first prompt that is not empty, not one of the host's own and not a known wake ends it and opens no window, since it may be the queued wake (dcn-2612231018377961). A stop whose payload carries no wakes field changes nothing, and a new wake of that kind sets the mark again. The accepted cost is that the first prompt of the person after a stop has listed the wakes without it opens no window, and so does any before that stop."
 impact: fix
 ---
 

@@ -137,11 +137,13 @@ prompts. Once a stop lists the session's wakes without one, the first prompt
 submitted that is not empty, not one of the host's own and not a known wake ends
 it; that prompt opens no window, since it may be the queued wake, so the
 person's next one does. A wake gone while the person was present costs their
-first prompt under a later away record the same way (dcn-2612231018377961). A
-stop the check allows before reading its wakes keeps none, so a wake made in
-that turn reads as the person's once, at its first firing. The window is read
-only under the record it was opened under, so a prompt typed under one record
-opens nothing under the next. Every other
+first prompt under a later away record the same way (dcn-2612231018377961). Two
+cases are not covered, a second such wake queued behind the first and a wake
+still queued when the person types a prompt, which ends the mark, so that the
+queued wake then reads as the person's. A stop the check allows before reading
+its wakes keeps none, so a wake made in that turn reads as the person's once, at
+its first firing. The window is read only under the record it was opened under,
+so a prompt typed under one record opens nothing under the next. Every other
 session stays away, and the window closes on its own, so the person can add to
 a conversation without ending the mode and setting it again. Anything running
 as the same account can write the session's state or run the prompt hook by

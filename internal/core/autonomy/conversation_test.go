@@ -146,13 +146,28 @@ func TestJudgeRemembersCronPrompts(t *testing.T) {
 	if personPrompt(v.State, "status?") {
 		t.Error("a session listing more wakes than the state keeps took a prompt for the person's")
 	}
-	// Once the session lists no more than the bound, prompts read as before,
-	// from the second stop that does.
-	for range 2 {
-		v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: many[:3]}, v.State, now)
+	// Once a stop lists no more than the bound, a prompt ends the mark.
+	v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: many[:3]}, v.State, now)
+	endsTheMarkThenReads(t, away, v.State, now)
+}
+
+// endsTheMarkThenReads holds that in st, left by a stop listing no wake the mark
+// covers, the first prompt opens nothing, since it may be that wake queued, and
+// ends the mark, so the next one reads as the person's.
+func endsTheMarkThenReads(t *testing.T, rec *Record, st SessionState, now time.Time) {
+	t.Helper()
+	copyRoot := t.TempDir()
+	if err := SaveSession(copyRoot, "sess-1", st); err != nil {
+		t.Fatal(err)
 	}
-	if !personPrompt(v.State, "status?") {
-		t.Error("a session back within the bound still opens no window")
+	for i, want := range []bool{false, true} {
+		opened, err := NotePrompt(context.Background(), copyRoot, "sess-1", "status?", rec, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if opened != want {
+			t.Errorf("prompt %d after the stop without the wake: opened %v, want %v", i+1, opened, want)
+		}
 	}
 }
 
@@ -192,15 +207,10 @@ func TestSlashWakeOpensNoWindow(t *testing.T) {
 			t.Errorf("a session holding a long wake opening %q took a prompt for the person's", open)
 		}
 	}
-	// Once the session holds no such wake, prompts read as before, from the
-	// second stop that lists none.
+	// Once a stop lists no such wake, a prompt ends the mark.
 	v := judgeAt(t, away, Owed{}, slash, SessionState{}, now)
-	for range 2 {
-		v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: slash.SessionCrons[:1]}, v.State, now)
-	}
-	if !personPrompt(v.State, "status?") {
-		t.Error("a session that no longer holds a slash-command wake still opens no window")
-	}
+	v = judgeAt(t, away, Owed{}, StopInput{SessionCrons: slash.SessionCrons[:1]}, v.State, now)
+	endsTheMarkThenReads(t, away, v.State, now)
 }
 
 // listedWake is a wake as the host's stop payload lists it: its prompt capped
@@ -309,7 +319,8 @@ func TestShortListedPartIsNotCut(t *testing.T) {
 
 // TestMostlyBlankLongWakeMarksSession: a wake listed cut short with under 500
 // characters left once its blank ends are off has no key that is safe to keep,
-// so the session is marked while it is listed, and nothing of it stays after.
+// so the session is marked, until a prompt after a stop without the wake ends
+// the mark, and nothing of the wake is kept.
 func TestMostlyBlankLongWakeMarksSession(t *testing.T) {
 	now := at(t, "2026-12-23 05:30")
 	plain := SessionCron{ID: "p", Prompt: "plain look"}
