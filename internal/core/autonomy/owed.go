@@ -134,6 +134,10 @@ type Owed struct {
 	// only an unpushed branch's item, with its head, under --hold-pushes,
 	// and puts any other back among the owed items.
 	HandedBack []OwedItem `json:"handed_back,omitempty"`
+	// LiveUnread is a check with a session id whose read of the live
+	// sessions failed, so no listed branch can be called this session's own
+	// to act on. Only the stop's words read it.
+	LiveUnread bool `json:"-"`
 	// Incomplete is a reading the check's time budget cut short: Notes say
 	// what was not read, and the verdict allows the stop, naming it, rather
 	// than judge from part of the work.

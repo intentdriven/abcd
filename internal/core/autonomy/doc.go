@@ -187,20 +187,22 @@
 // does not); past it the two-wake rule holds again, and its block says the
 // wait on the named branch is past the bound. Without a wake, the block names
 // the branch, the live work and since when. A block for owed work hands on
-// the first item that can move, the first of all when none can, and ends by
-// naming the others by what can be done about them, at most twelve within
-// maxReasonNote bytes with the rest counted; a riding item handed on is given
-// no push words. The person's lines and a recorded stop's detail name that
-// same item (nextMovable). That is text alone: no verdict or fingerprint reads
-// it. A wake qualifies (qualifyingWake)
-// when a session cron's latest fire time (latestFire: its next match, by
-// abcd's own five-field cron parser, parseCron, plus the host's lateness) is
-// no later than wakeDeadline, which is never sooner than now plus
+// the first item that can move, one this session is known to own before one it
+// may not, the first of all when none can, and ends by naming the others by
+// the state each is in, never an act to take, at most twelve within
+// maxReasonNote bytes with the rest counted, the person's condition on pushes
+// after the names where one is to come; a riding item handed on is given no
+// push words, and past the bound may run its own preflight. The person's lines
+// and a recorded stop's detail name that same item (nextMovable), so the same
+// owed set can be recorded as two stops, one while an item waited and one
+// after. No verdict or fingerprint reads any of this. A wake qualifies
+// (qualifyingWake) when a session cron's latest fire time (latestFire: its
+// next match, by abcd's own five-field cron parser, parseCron, plus the host's
+// lateness) is no later than wakeDeadline, which is never sooner than now plus
 // MinWakeLead. The session's state lives in the copy's local tier
 // (SessionsDir, LoadSession, SaveSession), keyed by a session id
-// ValidSessionID accepts. The session-start hook notes each
-// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy
-// reads it back.
+// ValidSessionID accepts. The session-start hook notes each session's start
+// copy in the store (Store.NoteSessionCopy); ResolveCopy reads it back.
 //
 // # The created-branch list
 //

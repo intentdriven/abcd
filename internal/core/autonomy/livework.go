@@ -63,8 +63,9 @@ import (
 //
 // A riding item's reason is one sentence: that it is inside the carrier, whose
 // preflight is running, and to start none of its own. It stays owed, and a run
-// that ends with no receipt for it asks for it again. Four limits, each
-// bounded by the run's end: ancestry still calls a branch contained when the
+// that ends with no receipt for it asks for it again; past LiveWorkBound the
+// stop lets it run its own (pastRiderTail). Four limits, each bounded by the
+// run's end: ancestry still calls a branch contained when the
 // carrier merged it and then reverted the merge; a carrier that another
 // session's checklist dropped is not seen here; a carrier cut from the branch,
 // not yet with a pull request, carries it all the same; and a carrier whose

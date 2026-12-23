@@ -248,7 +248,8 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 		return a.Record < b.Record
 	})
-	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped}, nil
+	liveUnread := r.liveTried && !r.liveOK && ValidSessionID(r.me)
+	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped, LiveUnread: liveUnread}, nil
 }
 
 // dropChecklisted takes out of the own branches each one this copy's

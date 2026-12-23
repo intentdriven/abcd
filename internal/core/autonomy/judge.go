@@ -206,6 +206,13 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	_, look, wake := qualifyingWake(in.SessionCrons, now, deadline, in.Location)
 
 	v := Verdict{Save: true, HandBacks: handBacks}
+	// past is a block's tail, with what the bound now lets the named item do.
+	past := func(tail string, named OwedItem) string {
+		if !pastBound {
+			return tail
+		}
+		return strings.TrimSpace(tail + " " + pastRiderTail(named))
+	}
 	qhash := ""
 	if endsOnQuestion(in.LastAssistantMessage) {
 		qhash = hashText(in.LastAssistantMessage)
@@ -217,7 +224,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		// The owed set is not taken as seen: the next check names it.
 		next.Fingerprint = st.Fingerprint
 	case !owed.Empty() && changed:
-		v.Row, v.Reason = 2, owedReason(rec, owed, "")
+		v.Row, v.Reason = 2, owedReason(rec, owed, past("", nextMovable(owed)))
 	case !owed.Empty() && wake && (!owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
 		v.Row = 3
 		if owed.HasCapped() && !live {
@@ -226,8 +233,9 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	case !owed.Empty() && wake:
 		tail := "The set has not moved over two wakes, so a wake no longer releases this stop: move the item, or take another."
 		if pastBound {
-			tail = fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
-				termsafe.CleanProseLine(owed.liveNamed().Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound))
+			named := owed.liveNamed()
+			tail = past(fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
+				termsafe.CleanProseLine(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)), named)
 		}
 		v.Row, v.Reason = 4, owedReason(rec, owed, tail)
 	case !owed.Empty() && live:
@@ -236,8 +244,9 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 			fmt.Sprintf("%s is waiting on %s, live since %s: schedule a look before %s (a cron that fires by then, the host's lateness included), or take another meanwhile.",
 				termsafe.CleanProseLine(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)))
 	case !owed.Empty():
-		v.Row, v.Reason = 5, owedReason(rec, owed,
-			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)))
+		v.Row, v.Reason = 5, owedReason(rec, owed, past(
+			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location)),
+			nextMovable(owed)))
 	case wake:
 		v.Row = 6
 	default:
@@ -372,6 +381,19 @@ func questionReason(auto bool) string {
 	return "abcd: your last message ends on a question, and the person is away, so no one will answer it. Do not ask it.\n" + QuestionRoute(auto)
 }
 
+// pastRiderTail is what a block says of item once the wait is past
+// LiveWorkBound and item rides another branch's run: its reason says to start
+// no preflight of its own, which no longer holds. "" for any other item.
+func pastRiderTail(item OwedItem) string {
+	switch {
+	case item.Live == nil || item.Live.Carrier == "":
+		return ""
+	case item.Unclaimed:
+		return "That run has gone on too long to wait for: if this session made the branch, it may now run a preflight of its own."
+	}
+	return "That run has gone on too long to wait for: this branch may now run a preflight of its own."
+}
+
 // DeclinedCallLine is the one line the stop's owed-work note and the away
 // block both carry (iss-2612022221066637): a tool call the person or a hook
 // declined stays declined until the person says otherwise, and is not to be
@@ -411,7 +433,7 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 	if n := droppedNote(owed); n != "" {
 		b.WriteString(" " + n)
 	}
-	if s := alsoOwed(owed, item); s != "" {
+	if s := alsoOwed(rec, owed, item); s != "" {
 		b.WriteString(" " + s)
 	}
 	return b.String()
@@ -426,17 +448,24 @@ func canMove(i OwedItem) bool {
 }
 
 // nextMovable is the item every line of the stop's that names one item to work
-// on names: the first, in Next's order, that can move, and Next's own when
-// none can.
+// on names: in Next's order, the first that can move and is not owed only if
+// this session made it (Unclaimed), else the first that can move, else Next's
+// own.
 func nextMovable(owed Owed) OwedItem {
-	var movable []OwedItem
+	var mine, movable []OwedItem
 	for _, i := range owed.Items {
-		if canMove(i) {
-			movable = append(movable, i)
+		if !canMove(i) {
+			continue
+		}
+		movable = append(movable, i)
+		if !i.Unclaimed {
+			mine = append(mine, i)
 		}
 	}
-	if item, ok := (Owed{Items: movable}).Next(); ok {
-		return item
+	for _, set := range [][]OwedItem{mine, movable} {
+		if item, ok := (Owed{Items: set}).Next(); ok {
+			return item
+		}
 	}
 	item, _ := owed.Next()
 	return item
@@ -452,7 +481,7 @@ const (
 // The parts of alsoOwed's sentence, in the order it gives them.
 const (
 	owedMoves = iota // can move
-	owedMaybe        // owed only if this session made the branch
+	owedMaybe        // only if this session made the branch
 	owedWaits        // waiting, nothing to do now
 	owedParts
 )
@@ -465,15 +494,23 @@ type owedGroup struct {
 	names      []string
 }
 
-// alsoOwed is the sentence naming the owed items beside next, by what can be
-// done about them; "" with none. A branch is named once, under the first of
-// its kinds in owedKinds' order that can move, or that waits where none can,
-// and next's own not at all. It ends at a name, and counts the names its
-// bounds leave out.
-func alsoOwed(owed Owed, next OwedItem) string {
+// alsoOwed is the sentence naming the owed items beside next, by the state
+// each is in, never an act to take; "" with none. A branch is named once, under
+// the first of its kinds in owedKinds' order that can move, or that waits where
+// none can, and next's own not at all. Where the live sessions were not read,
+// every branch that can move is named as owed only if this session made it.
+// Where one that can move has a push to come, the person's condition on pushes
+// follows the names (pushCondition). It ends at a name or that condition, and
+// counts apart the names its bounds leave out.
+func alsoOwed(rec *Record, owed Owed, next OwedItem) string {
 	seen := map[string]bool{owedSubject(next): true}
 	var groups []owedGroup
 	total, moving := 0, 0
+	// Of every item, not only the one that names its branch: a branch listed
+	// as stacked may hold commits not pushed too.
+	pushes := slices.ContainsFunc(owed.Items, func(i OwedItem) bool {
+		return canMove(i) && needsPush(i.Kind) && owedSubject(i) != owedSubject(next)
+	})
 	// The items that can move first, so a branch with one of each is named with
 	// them.
 	for _, moves := range []bool{true, false} {
@@ -487,7 +524,7 @@ func alsoOwed(owed Owed, next OwedItem) string {
 				switch {
 				case !moves:
 					g = owedGroup{part: owedWaits, tail: " (" + waitLabel(i) + ")"}
-				case i.Unclaimed:
+				case i.Unclaimed || owed.LiveUnread && i.Branch != "":
 					g = owedGroup{part: owedMaybe}
 				default:
 					moving++
@@ -530,11 +567,16 @@ func alsoOwed(owed Owed, next OwedItem) string {
 			}
 			said = append(said, head+strings.Join(names, "; "))
 		}
-		s := "Also owed: " + strings.Join(said, ". ")
-		if more := total - shown; more > 0 {
-			s += fmt.Sprintf(" and %d more", more)
+		// The first part said is one that can move whenever a push is to
+		// come, so the condition ends it, and the bound never leaves it out.
+		if pushes && len(said) > 0 {
+			said[0] += ". " + pushCondition(rec)
 		}
-		return s + "."
+		s := "Also owed: " + strings.Join(said, ". ") + "."
+		if more := total - shown; more > 0 {
+			s += fmt.Sprintf(" %d more not named here.", more)
+		}
+		return s
 	}
 	for shown := min(total, maxOwedNames); shown > 0; shown-- {
 		if s := sentence(shown); len(s) <= maxReasonNote {
@@ -542,6 +584,15 @@ func alsoOwed(owed Owed, next OwedItem) string {
 		}
 	}
 	return ""
+}
+
+// pushCondition is the person's condition on the pushes the listed items have
+// to come, with no full stop.
+func pushCondition(rec *Record) string {
+	if rec != nil && rec.HoldPushes {
+		return "Pushes wait for the person: queue each with `abcd mode queue`"
+	}
+	return "Push only if your standing instruction allows"
 }
 
 // owedSubject is what an item is about: its branch, or its record.
@@ -564,7 +615,7 @@ func owedHead(kind OwedKind) string {
 	case OwedStacked:
 		return "work needed on "
 	case OwedUnpushed:
-		return "to push "
+		return "commits not pushed on "
 	case OwedUncarried:
 		return "reservation with no pull request "
 	}

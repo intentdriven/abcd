@@ -1,11 +1,14 @@
 package autonomy
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/occupancy"
 )
 
 // judge_owedlist_test.go: the refusal names everything it holds owed
@@ -28,8 +31,11 @@ func stackedItem(branch string) OwedItem {
 	return OwedItem{Kind: OwedStacked, Capped: true, Branch: branch, Head: "dddd"}
 }
 
-// listed is the refusal's sentence naming the other items, which stands last
-// where the reading has no notes; "" when there is none.
+// pushIfAllowed is what the list adds where a listed item has a push to come.
+const pushIfAllowed = " Push only if your standing instruction allows."
+
+// listed is the refusal's list of the other items, which stands last; "" when
+// there is none.
 func listed(reason string) string {
 	if i := strings.Index(reason, "Also owed: "); i >= 0 {
 		return reason[i:]
@@ -52,23 +58,23 @@ func wantList(t *testing.T, reason, want string) {
 // 1: the other items are named by kind.
 func TestRefusalNamesTheOtherItemsByKind(t *testing.T) {
 	reason := refusal(t, renewalDue, failingPR, unpushedBr, uncarried)
-	wantList(t, reason, "Also owed: 3 that can move: failing pull request #13 (feat/failing); to push feat/unpushed; reservation with no pull request iss-5.")
+	wantList(t, reason, "Also owed: 3 that can move: failing pull request #13 (feat/failing); commits not pushed on feat/unpushed; reservation with no pull request iss-5."+pushIfAllowed)
 }
 
 // 2: a branch with two items is named once, under the first of its kinds, and
 // the next item's own branch is not named again.
 func TestRefusalNamesABranchOnce(t *testing.T) {
 	wantList(t, refusal(t, behindPR, stackedItem("feat/x"), pushItem("feat/x")),
-		"Also owed: 1 that can move: work needed on feat/x.")
+		"Also owed: 1 that can move: work needed on feat/x."+pushIfAllowed)
 	wantList(t, refusal(t, stackedItem("feat/y"), pushItem("feat/y"), pushItem("feat/z")),
-		"Also owed: 1 that can move: to push feat/z.")
+		"Also owed: 1 that can move: commits not pushed on feat/z."+pushIfAllowed)
 }
 
 // 14: a branch with one item that waits and one that can move is named with
 // those that can move.
 func TestRefusalNamesABranchThatCanMoveWithThoseThatDo(t *testing.T) {
 	wantList(t, refusal(t, behindPR, stackedWait, pushItem("feat/waiting")),
-		"Also owed: 1 that can move: to push feat/waiting.")
+		"Also owed: 1 that can move: commits not pushed on feat/waiting."+pushIfAllowed)
 }
 
 // 3: what waits is named apart, each run once, a carrier's own branch with
@@ -93,7 +99,7 @@ func TestRefusalBoundsItsList(t *testing.T) {
 		shown int
 	}{
 		"short names": {"", 12},
-		"long names":  {"-" + strings.Repeat("x", 100), 5},
+		"long names":  {"-" + strings.Repeat("x", 100), 4},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var items []OwedItem
@@ -107,7 +113,7 @@ func TestRefusalBoundsItsList(t *testing.T) {
 				names = append(names, branch)
 			}
 			got := listed(refusal(t, items...))
-			want := fmt.Sprintf("Also owed: 13 that can move: to push %s and %d more.", strings.Join(names[1:1+c.shown], ", "), 13-c.shown)
+			want := fmt.Sprintf("Also owed: 13 that can move: commits not pushed on %s.%s %d more not named here.", strings.Join(names[1:1+c.shown], ", "), pushIfAllowed, 13-c.shown)
 			if got != want {
 				t.Errorf("the list:\n got %q\nwant %q", got, want)
 			}
@@ -121,7 +127,7 @@ func TestRefusalBoundsItsList(t *testing.T) {
 // 5: a listed name is cleaned.
 func TestRefusalCleansANameItLists(t *testing.T) {
 	got := listed(refusal(t, behindPR, pushItem("feat/a\x1bb")))
-	if !strings.Contains(got, "to push feat/a") || strings.ContainsRune(got, 0x1b) {
+	if !strings.Contains(got, "commits not pushed on feat/a") || strings.ContainsRune(got, 0x1b) {
 		t.Errorf("the list = %q, want the branch named with its control character gone", got)
 	}
 }
@@ -274,7 +280,127 @@ func TestRefusalListsAPeersBranchApart(t *testing.T) {
 	peers := pushItem("feat/peer")
 	peers.Unclaimed = true
 	wantList(t, refusal(t, behindPR, peers, pushItem("feat/z")),
-		"Also owed: 1 that can move: to push feat/z. Only if this session made the branch, else leave it untouched: feat/peer.")
+		"Also owed: 1 that can move: commits not pushed on feat/z."+pushIfAllowed+" Only if this session made the branch, else leave it untouched: feat/peer.")
+	// With no other part that can move, the condition on pushes follows the
+	// branch that may be a peer's.
+	wantList(t, refusal(t, behindPR, peers),
+		"Also owed: only if this session made the branch, else leave it untouched: feat/peer."+pushIfAllowed)
+}
+
+// 17: the list names a state, never an act, and gives the person's condition
+// on pushes, whether or not the item handed on was given push words.
+func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {
+	items := owedOf(stackedItem("feat/x"), pushItem("feat/y"))
+	for _, c := range []struct {
+		hold      bool
+		condition string
+	}{
+		{false, "Push only if your standing instruction allows."},
+		{true, "Pushes wait for the person: queue each with `abcd mode queue`."},
+	} {
+		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), c.hold), items, "")
+		wantList(t, reason, "Also owed: 1 that can move: commits not pushed on feat/y. "+c.condition)
+		if strings.Contains(reason, "Do the local work") || strings.Contains(reason, "With --hold-pushes") {
+			t.Errorf("hold %v: the stacked item was given push words: %q", c.hold, reason)
+		}
+	}
+}
+
+// 18: where the live sessions were not read, no listed branch is called this
+// session's own to act on. A check with no session id, or with no other live
+// session, is not that case.
+func TestRefusalListWithTheLiveSessionsUnread(t *testing.T) {
+	owed := owedOf(behindPR, pushItem("feat/a"), uncarried)
+	owed.LiveUnread = true
+	wantList(t, owedReason(awayRec(at(t, "2026-10-18 21:00"), false), owed, ""),
+		"Also owed: 1 that can move: reservation with no pull request iss-5."+pushIfAllowed+" Only if this session made the branch, else leave it untouched: feat/a.")
+
+	f := newFx(t)
+	f.git("branch", "feat/keyless")
+	f.commitOn("feat/keyless", "work", "")
+	f.recordCreated("feat/keyless", "")
+	unread := func() ([]occupancy.Session, error) { return nil, errors.New("no process table") }
+	reads := 0
+	alone := liveAs(&reads, occupancy.Session{ID: sessMe, Checkout: f.root})
+	for name, c := range map[string]struct {
+		session string
+		live    func() ([]occupancy.Session, error)
+		want    bool
+	}{
+		"unread":                {sessMe, unread, true},
+		"no session id":         {"", unread, false},
+		"no other live session": {sessMe, alone, false},
+	} {
+		o := f.opts()
+		o.Record = f.awayRecord(false)
+		o.SessionID = c.session
+		o.LiveSessions = c.live
+		if got := f.readWith(o); got.LiveUnread != c.want {
+			t.Errorf("%s: LiveUnread = %v, want %v: %s", name, got.LiveUnread, c.want, describe(got))
+		}
+	}
+}
+
+// 19: an item this session is known to own is handed on before one it may not,
+// and one it may not before one that waits.
+func TestRefusalHandsOnItsOwnBeforeAPeers(t *testing.T) {
+	peers := stackedItem("feat/peer")
+	peers.Unclaimed = true
+	for want, items := range map[string][]OwedItem{
+		"Next: branch feat/unpushed ": {peers, unpushedBr},
+		"Next: branch feat/peer ":     {onRide(unpushedBr, "feat/bundle"), peers},
+	} {
+		if reason := refusal(t, items...); !strings.Contains(reason, want) {
+			t.Errorf("the reason lacks %q: %q", want, reason)
+		}
+	}
+}
+
+// 20: what the bounds leave out is counted apart, so it cannot read as more of
+// the last group.
+func TestRefusalCountsTheRestApart(t *testing.T) {
+	items := []OwedItem{behindPR}
+	var names []string
+	for i := 1; i <= 12; i++ {
+		names = append(names, fmt.Sprintf("feat/%02d", i))
+		items = append(items, pushItem(names[i-1]))
+	}
+	for i := 1; i <= 3; i++ {
+		items = append(items, onRide(pushItem(fmt.Sprintf("feat/w%d", i)), "feat/bundle"))
+	}
+	wantList(t, refusal(t, items...),
+		"Also owed: 12 that can move: commits not pushed on "+strings.Join(names, ", ")+"."+pushIfAllowed+" 3 more not named here.")
+}
+
+// 21: past the bound on one preflight, a riding item the block names may run
+// its own; at the bound it may not yet, and no other item is told so.
+func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
+	now := at(t, "2026-10-18 21:01")
+	rec := awayRec(now, false)
+	const may = "That run has gone on too long to wait for: this branch may now run a preflight of its own."
+	rider := owedOf(onRide(unpushedBr, "feat/bundle"))
+	own := owedOf(running(unpushedBr, now))
+	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
+	for _, c := range []struct {
+		name string
+		owed Owed
+		in   StopInput
+		past time.Duration
+		row  int
+		want bool
+	}{
+		{"at the bound, a wake", rider, wake, 0, 3, false},
+		{"past it, a wake", rider, wake, time.Second, 4, true},
+		{"past it, no wake", rider, StopInput{}, time.Second, 5, true},
+		{"past it, its own run", own, wake, time.Second, 4, false},
+	} {
+		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
+			Wakes: MaxWakesUnchanged, WaitingSince: now.Add(-LiveWorkBound - c.past)}
+		v := judgeAt(t, rec, c.owed, c.in, st, now)
+		if v.Row != c.row || strings.Contains(v.Reason, may) != c.want {
+			t.Errorf("%s: row %d reason %q, want row %d and the permission %v", c.name, v.Row, v.Reason, c.row, c.want)
+		}
+	}
 }
 
 // 13: what the reader marks is named in a few words: the carrier's preflight,
