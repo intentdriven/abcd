@@ -296,6 +296,13 @@ refuses nothing unless the repository configures the suite strict. There is no
 version flag at all: the version is derived, never authored
 ([adr-31](../../decisions/adrs/0031-derived-versioning-from-intents.md)).
 
+**A scaffolded `auto-release.yml` releases no version that was already dated
+when it arrived.** It reads `CHANGELOG.md` as the commit that last added it on
+the default branch's first-parent line holds it: a version dated there is never
+released, one squashed or merged in with the workflow included, and a history
+that cannot answer releases nothing. The report names that version when it writes
+the workflow for the first time.
+
 **The scaffold writes the release machinery into a managed repo that lacks
 it**, shaped by the declared artefact kind and refused without one. A plugin
 receives the two release workflows, the adr-37 release runbook and a
