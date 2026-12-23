@@ -39,6 +39,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -63,6 +64,47 @@ var (
 // oversize file returns ErrNotRegular / ErrTooBig.
 func ReadGuarded(path string, limit int64) ([]byte, error) {
 	return readGuarded(path, limit, nil)
+}
+
+// FirstPieceBytes is the size of the first piece ReadGuardedPrefix reads; each
+// later piece is twice the one before it.
+const FirstPieceBytes = 4 << 10
+
+// ReadGuardedPrefix is ReadGuarded for a caller that needs only the start of a
+// file, a header. It opens and judges the file as ReadGuarded does, on the one
+// descriptor, so a file over limit is refused even when its start would have
+// been enough. It then reads in pieces, calling enough after each with all it
+// has read, and returns at the first true without reading the rest. A file
+// enough never accepts is returned whole, and one that grows past limit while
+// being read is refused with ErrTooBig.
+func ReadGuardedPrefix(path string, limit int64, enough func(read []byte) bool) ([]byte, error) {
+	f, fi, err := OpenRegular(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi.Size() > limit {
+		return nil, ErrTooBig
+	}
+	var data []byte
+	for piece := int64(FirstPieceBytes); ; piece *= 2 {
+		// Never ask for more than the one byte past the cap that proves growth.
+		n := int(min(piece, limit-int64(len(data))+1))
+		data = slices.Grow(data, n)
+		got, err := io.ReadFull(f, data[len(data):len(data)+n])
+		data = data[:len(data)+got]
+		if int64(len(data)) > limit {
+			return nil, ErrTooBig
+		}
+		switch {
+		case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+			return data, nil
+		case err != nil:
+			return nil, err
+		case enough(data):
+			return data, nil
+		}
+	}
 }
 
 // OpenRegular is the open half of ReadGuarded, for a caller that reads through
