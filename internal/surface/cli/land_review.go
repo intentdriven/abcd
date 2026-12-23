@@ -66,7 +66,9 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not\n" +
 			"refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder\n" +
 			"name clears one, only a path the base commit's\n" +
-			".abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not\n" +
+			".abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names\n" +
+			"list or anything the embargo check refuses in the commit messages, diff or files (the place is\n" +
+			"named, never the text), a provider failure after the send, an answer that is not\n" +
 			"a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.\n" +
 			"A branch named review is the subcommand's name: check it out and run abcd land with no branch given.",
 		Args: cobra.ExactArgs(1),

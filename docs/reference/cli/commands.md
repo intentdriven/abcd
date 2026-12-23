@@ -6462,7 +6462,9 @@ credentials*.json, client_secret*.json, application_default_credentials.json, se
 (any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not
 refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder
 name clears one, only a path the base commit's
-.abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not
+.abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names
+list or anything the embargo check refuses in the commit messages, diff or files (the place is
+named, never the text), a provider failure after the send, an answer that is not
 a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
 A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
 

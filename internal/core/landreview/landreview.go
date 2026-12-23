@@ -29,8 +29,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/intentdriven/abcd/internal/adapter/modelapi"
+	"github.com/intentdriven/abcd/internal/core/banlist"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/embargo"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
@@ -166,6 +168,9 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		return res, refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	res.Redacted = n
+	if err := withheld(root, tok, clean); err != nil {
+		return res, err
+	}
 
 	creds := o.Creds
 	if creds == nil {
@@ -242,6 +247,87 @@ func cutAt(s string, n int) string {
 		n--
 	}
 	return s[:n]
+}
+
+// withheld refuses material that holds a name on this machine's private list,
+// or anything the embargo check refuses, before any call. It names where each
+// match is and never what matched. With neither list on this machine it refuses
+// nothing.
+func withheld(root, tok, material string) error {
+	hits, err := banlist.ScanPrivate(root, []byte(material))
+	if err != nil {
+		return refuse(2, "the private names list cannot be read (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return refuse(2, "the embargo check cannot run: no home directory; nothing was sent")
+	}
+	held, err := embargo.Check(embargo.CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"}, Stdin: strings.NewReader(material)})
+	if err != nil {
+		return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	if len(hits) == 0 && held.Clean() {
+		return nil
+	}
+	matched := map[int]bool{}
+	for _, h := range hits {
+		matched[h.Line] = true
+	}
+	for _, f := range held.Findings {
+		matched[f.Line] = true
+	}
+	lines := strings.Split(material, "\n")
+	var found []string
+	add := func(what string, line int) {
+		s := what + " at " + placeOf(lines, tok, line, matched)
+		if !slices.Contains(found, s) {
+			found = append(found, s)
+		}
+	}
+	for _, h := range hits {
+		add("private names list entry "+h.Key, h.Line)
+	}
+	for _, f := range held.Findings {
+		add("what the embargo check refuses ("+strings.ReplaceAll(f.Kind, "_", " ")+")", f.Line)
+	}
+	if len(found) > maxPlaces {
+		found = append(found[:maxPlaces], fmt.Sprintf("%d more", len(found)-maxPlaces))
+	}
+	return refuse(1, "the change holds %s; nothing was sent; the matched text is not shown", termsafe.Sanitize(strings.Join(found, "; ")))
+}
+
+// maxPlaces bounds how many matches a refusal names.
+const maxPlaces = 10
+
+// placeOf names where line n (1-based) of the material stands, by its section
+// and the line within it. A file is named only where its name matched nothing.
+func placeOf(lines []string, tok string, n int, matched map[int]bool) string {
+	marker := "=== " + tok + " "
+	section, start := "the material", 0
+	for i := 0; i < n && i < len(lines); i++ {
+		rest, ok := strings.CutPrefix(lines[i], marker)
+		if !ok {
+			continue
+		}
+		start = i + 1
+		switch {
+		case strings.HasPrefix(rest, "COMMIT MESSAGES"):
+			section = "the commit messages"
+		case strings.HasPrefix(rest, "DIFF"):
+			section = "the diff"
+		case strings.HasPrefix(rest, "FILE "):
+			section = strings.TrimSuffix(strings.TrimPrefix(rest, "FILE "), " ===")
+			if matched[i+1] {
+				section = "a touched file whose name matches too"
+			}
+		default:
+			section = "the material"
+		}
+	}
+	if n == start {
+		return "the name of a touched file"
+	}
+	return fmt.Sprintf("line %d of %s", n-start, section)
 }
 
 // pickTarget reads the provider configuration and picks the block and model. A

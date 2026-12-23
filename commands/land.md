@@ -547,7 +547,10 @@ reason: its base name is that of a file that holds a secret, namely `.env`, `.en
 `id_*`, `*_key` or `kubeconfig*`; only a name ending in `.go`, `.ts`, `.tsx`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`,
 `.cpp`, `.cs`, `.rs` or `.md` is not refused by `*.env.*` or `credentials.*`, so `credentials.py`, `credentials.sh` and
 `prod.env.sh` are refused while `credentials.go` is sent), and the scanner catches
-only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. A test
+only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. The same
+holds where the commit messages, diff or files hold a name on this machine's private names list (this
+checkout's and the primary checkout's) or anything the embargo check refuses: the refusal names the place,
+never the text, and on a machine with neither list the verb goes on. A test
 key has one way past, and no folder name is it: a path the
 repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
 `land_review.fixture_paths` (exact paths, or a folder written with a trailing slash) is sent; a list the branch itself adds
