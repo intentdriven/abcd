@@ -54,6 +54,20 @@ func TestLandReviewKeepsASecondUnusableAnswerBesideTheFirst(t *testing.T) {
 	}
 }
 
+// A refusal names the kept answer by its own file name, which holds the
+// provider's name the person typed: a part replaced is a path nobody can open.
+func TestLandReviewNamesTheKeptAnswerByItsOwnName(t *testing.T) {
+	dir, _ := landWorld(t)
+	f := newReviewFake(t, func() string { return "Looks fine to me.\n" })
+	reviewHome(t, f, false)
+
+	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
+	kept, _ := filepath.Glob(filepath.Join(dir, ".abcd", ".work.local", "reviews", "feat-x", "*.unusable.md"))
+	if code != 1 || len(kept) != 1 || !strings.Contains(stderr, filepath.Base(kept[0])) {
+		t.Fatalf("exit %d, kept %v, stderr %q", code, kept, stderr)
+	}
+}
+
 // An answer over the size limit is kept, cut at the limit, and says so at its
 // top.
 func TestLandReviewKeepsAnOverLongAnswerCutAtTheLimit(t *testing.T) {

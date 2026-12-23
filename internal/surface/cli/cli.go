@@ -89,6 +89,9 @@ type exitError struct {
 	ref refusal.Code
 	// wall says a comparison ended a drive, which another attempt must not write over.
 	wall bool
+	// own is text in Msg that abcd made itself, a path it wrote, which the
+	// argument pass at the error boundary leaves as it is (withholdAroundOwn).
+	own []string
 }
 
 func (e *exitError) Error() string { return e.Msg }
@@ -8094,7 +8097,11 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// arguments is withheld here, for stderr and the --json object alike
 		// (usage_errors.go). The note is added after it: it names a verb only
 		// when the plugin surface on disk documents that verb.
-		msg = withholdArguments(root, args, msg)
+		var own []string
+		if ee := (*exitError)(nil); errors.As(err, &ee) {
+			own = ee.own
+		}
+		msg = withholdAroundOwn(root, args, msg, own)
 		if note != "" {
 			msg += "\nabcd: " + note
 		}

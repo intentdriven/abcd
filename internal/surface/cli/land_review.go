@@ -97,7 +97,11 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				if code == 2 {
 					ref = refusal.LandReviewRefused
 				}
-				return exitWith(code, ref, "abcd land review: "+msg)
+				e := exitWith(code, ref, "abcd land review: "+msg)
+				if r != nil {
+					e.own = r.Own
+				}
+				return e
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLandReview(w, res) })
 		},

@@ -63,6 +63,10 @@ const (
 type Refusal struct {
 	Code int
 	Msg  string
+	// Own is text in Msg that abcd made itself, a path it wrote, which the
+	// front door shows as it stands, even where it holds a word the caller
+	// typed.
+	Own []string
 }
 
 func (r *Refusal) Error() string { return r.Msg }
@@ -201,8 +205,11 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written, and the answer could not be kept (%s)",
 				termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kerr.Error())))
 		}
-		return res, refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return: to use it, fix it, take .unusable out of its name and remove its Unusable answer line",
-			termsafe.Sanitize(target.String()), why, termsafe.Sanitize(fsutil.RedactHome(kept)))
+		at := termsafe.Sanitize(fsutil.RedactHome(kept))
+		r := refuse(1, "the answer from %s is not a usable return: %s; no return was written; the answer is kept at %s, and is no return: to use it, fix it, take .unusable out of its name and remove its Unusable answer line",
+			termsafe.Sanitize(target.String()), why, at)
+		r.Own = []string{at}
+		return res, r
 	}
 	res.Verdict = verdict
 	text := returnText(res, "", answer)
@@ -211,7 +218,10 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
 		if o.Out != "" {
 			if kept, kerr := write(root, branch, res, text, "", false); kerr == nil {
-				return res, refuse(1, "%s; the return is kept at %s", why, termsafe.Sanitize(fsutil.RedactHome(kept)))
+				at := termsafe.Sanitize(fsutil.RedactHome(kept))
+				r := refuse(1, "%s; the return is kept at %s", why, at)
+				r.Own = []string{at}
+				return res, r
 			}
 		}
 		return res, refuse(1, "%s; the answer could not be kept", why)

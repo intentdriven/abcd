@@ -218,6 +218,24 @@ func withholdArguments(root *cobra.Command, args []string, msg string) string {
 	return msg
 }
 
+// withholdAroundOwn runs withholdArguments on msg with each string of own held
+// out of the pass: a path abcd wrote and has to name may hold an argument the
+// caller typed, as a provider's name in a return's file name, and is of no use
+// with that part replaced. A mark holds a NUL, which no argument can.
+func withholdAroundOwn(root *cobra.Command, args []string, msg string, own []string) string {
+	mark := func(i int) string { return "\x00" + strconv.Itoa(i) + "\x00" }
+	for i, s := range own {
+		if s != "" {
+			msg = strings.ReplaceAll(msg, s, mark(i))
+		}
+	}
+	msg = withholdArguments(root, args, msg)
+	for i, s := range own {
+		msg = strings.ReplaceAll(msg, mark(i), s)
+	}
+	return msg
+}
+
 // typedArguments collects the arguments withholdArguments withholds. A flag's
 // name is never collected; whether the argument after a flag is its value is
 // read from the flag itself, so a value that begins with a dash is still
