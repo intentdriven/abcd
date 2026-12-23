@@ -212,7 +212,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		if !pastBound {
 			return tail
 		}
-		return strings.TrimSpace(tail + " " + pastRiderTail(named))
+		return strings.TrimSpace(tail + " " + pastRiderTail(owed, named))
 	}
 	qhash := ""
 	if endsOnQuestion(in.LastAssistantMessage) {
@@ -385,11 +385,11 @@ func questionReason(auto bool) string {
 // pastRiderTail is what a block says of item once the wait is past
 // LiveWorkBound and item rides another branch's run: its reason says to start
 // no preflight of its own, which no longer holds. "" for any other item.
-func pastRiderTail(item OwedItem) string {
+func pastRiderTail(owed Owed, item OwedItem) string {
 	switch {
 	case item.Live == nil || item.Live.Carrier == "":
 		return ""
-	case item.Unclaimed:
+	case mayBeAnothers(owed, item):
 		return "That run has gone on too long to wait for: if this session made the branch, it may now run a preflight of its own."
 	}
 	return "That run has gone on too long to wait for: this branch may now run a preflight of its own."
@@ -416,7 +416,7 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "abcd: the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
 	switch {
-	case item.Unclaimed:
+	case mayBeAnothers(owed, item):
 		b.WriteString(" " + unclaimedWords(rec, item))
 	case needsPush(item.Kind) && item.Live != nil && item.Live.Carrier != "":
 		// A push now would need a preflight of its own, and the carrier's
@@ -472,6 +472,14 @@ func nextMovable(owed Owed) OwedItem {
 	return item
 }
 
+// mayBeAnothers reports whether item's branch may be another session's: it is
+// owed only if this session made it (Unclaimed), or the live sessions were not
+// read (Owed.LiveUnread). The stop gives it no act to take without that
+// condition, handed on or listed.
+func mayBeAnothers(owed Owed, item OwedItem) bool {
+	return item.Unclaimed || owed.LiveUnread && item.Branch != ""
+}
+
 // The bounds on alsoOwed's sentence, which maxReasonNote bounds in bytes too:
 // how many names it gives, the rest counted, and each name's own cap.
 const (
@@ -525,7 +533,7 @@ func alsoOwed(rec *Record, owed Owed, next OwedItem) string {
 				switch {
 				case !moves:
 					g = owedGroup{part: owedWaits, tail: " (" + waitLabel(i) + ")"}
-				case i.Unclaimed || owed.LiveUnread && i.Branch != "":
+				case mayBeAnothers(owed, i):
 					g = owedGroup{part: owedMaybe}
 				default:
 					moving++
@@ -591,7 +599,7 @@ func alsoOwed(rec *Record, owed Owed, next OwedItem) string {
 // to come, with no full stop.
 func pushCondition(rec *Record) string {
 	if rec != nil && rec.HoldPushes {
-		return "Pushes wait for the person: queue each with `abcd mode queue`"
+		return "Pushes wait for the person: queue each as `abcd mode queue \"push <branch>\" --act held-push`"
 	}
 	return "Push only if your standing instruction allows"
 }
@@ -738,7 +746,8 @@ const maxReasonNote = 512
 // the branch, the queued step the hand-back releases), and tells any other
 // session that the branch is a peer's, to be left untouched. A riding branch
 // is given no push words here either: the session that made it is told to
-// wait for the run it rides.
+// wait for the run it rides. An item not marked Unclaimed is here because the
+// live sessions were not read (mayBeAnothers), so the words give that ground.
 func unclaimedWords(rec *Record, item OwedItem) string {
 	made := "If this session made it, do the local work, then push it if your standing instruction allows."
 	switch {
@@ -751,7 +760,11 @@ func unclaimedWords(rec *Record, item OwedItem) string {
 		}
 		made = fmt.Sprintf("If this session made it, the person has said pushes wait: finish the local work, then queue the push as usual, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
 	}
-	return "This branch is owed only if this session made it: no record names the session that did, and another live session works in this copy. " +
+	ground := "no record names the session that did, and another live session works in this copy"
+	if !item.Unclaimed {
+		ground = "the live sessions were not read, so it may be another session's"
+	}
+	return "This branch is owed only if this session made it: " + ground + ". " +
 		made + " If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it."
 }
 

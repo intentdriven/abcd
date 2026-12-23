@@ -338,12 +338,48 @@ func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {
 		condition string
 	}{
 		{false, "Push only if your standing instruction allows."},
-		{true, "Pushes wait for the person: queue each with `abcd mode queue`."},
+		{true, "Pushes wait for the person: queue each as `abcd mode queue \"push <branch>\" --act held-push`."},
 	} {
 		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), c.hold), items, "")
 		wantList(t, reason, "Also owed: 1 that can move: commits not pushed on feat/y. "+c.condition)
 		if strings.Contains(reason, "Do the local work") || strings.Contains(reason, "With --hold-pushes") {
 			t.Errorf("hold %v: the stacked item was given push words: %q", c.hold, reason)
+		}
+	}
+}
+
+// 17a: where the live sessions were not read, a branch handed on is given no
+// act without the condition that this session made it, as a listed one is; an
+// item that names no branch reads as it always does.
+func TestRefusalHandsOnNoBranchAsOwnWithTheLiveSessionsUnread(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	for _, hold := range []bool{false, true} {
+		rec := awayRec(now, hold)
+		owed := owedOf(unpushedBr)
+		owed.LiveUnread = true
+		reason := owedReason(rec, owed, "")
+		for _, want := range []string{
+			"This branch is owed only if this session made it: the live sessions were not read, so it may be another session's.",
+			"If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it.",
+		} {
+			if !strings.Contains(reason, want) {
+				t.Errorf("hold %v: the reason lacks %q: %q", hold, want, reason)
+			}
+		}
+		for _, bare := range []string{"Do the local work", "With --hold-pushes", "no record names the session"} {
+			if strings.Contains(reason, bare) {
+				t.Errorf("hold %v: the reason holds %q: %q", hold, bare, reason)
+			}
+		}
+		if tail := pastRiderTail(owed, onRide(unpushedBr, "feat/bundle")); !strings.Contains(tail, "if this session made the branch") {
+			t.Errorf("hold %v: past the bound a rider is called this session's own: %q", hold, tail)
+		}
+
+		reservation := owedOf(uncarried)
+		read := owedReason(rec, reservation, "")
+		reservation.LiveUnread = true
+		if got := owedReason(rec, reservation, ""); got != read {
+			t.Errorf("hold %v: a reservation reads\n %q\nwith the live sessions unread, not\n %q", hold, got, read)
 		}
 	}
 }

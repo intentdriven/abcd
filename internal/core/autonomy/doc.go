@@ -192,7 +192,9 @@
 // the state each is in, never an act to take, at most twelve within
 // maxReasonNote bytes with the rest counted, the person's condition on pushes
 // after the names where one is to come; a riding item handed on is given no
-// push words, and past the bound may run its own preflight. The person's lines
+// push words, and past the bound may run its own preflight; where the live
+// sessions were not read, a branch is handed on, as it is listed, only on the
+// condition that this session made it (mayBeAnothers). The person's lines
 // and a recorded stop's detail name that same item (nextMovable), so the same
 // owed set can be recorded as two stops, one while an item waited and one
 // after. No verdict or fingerprint reads any of this. A wake qualifies
