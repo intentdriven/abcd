@@ -415,7 +415,11 @@ set is read again as each run starts, as the class map is; the full plan says
 so (iss-2611110527425474). The start refuses, before anything is reserved, a
 review set with a reviewer no route on the machine can launch, naming the role,
 the model and the configuration to set (`runner.Config.CanLaunch`, the admission the
-dispatch makes, asked of the configuration the drive's lanes launch on).
+dispatch makes, asked of the configuration the drive's lanes launch on). It
+refuses too where the make file at the root of the default branch cannot hold the
+`preflight` target every lane lands through, and where it goes on without having
+seen the word, the full plan says why the target could not be checked
+(iss-2612231233281485).
 Each iteration is one move under the drain's lock for that move alone; a
 lane is driven in-process through `loop.Drive` and `DriveReview`, every role on the
 launch on that login; a landing that waits for its receipt has its preflight run behind the

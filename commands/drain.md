@@ -192,6 +192,13 @@ the drive's question showed says how in its record, old -> new, as in `class res
 anthropic/claude-opus-5-5 at high -> anthropic/claude-sonnet-5-5 at low`. A drive that moves
 onto a newer release takes that set with it, so a change made before the move is said after it.
 
+A drive lands every lane through `make preflight`, which must run the repository's checks and
+write `.abcd/.work.local/preflight-receipts/<commit id>`, its first line `commit <commit id>`.
+The start refuses where the make file at the root of the default branch, as last fetched,
+cannot hold that target: there is none, or it has neither the word `preflight` (a comment
+counts) nor an include line, a catch-all rule or `eval`. Where the start goes on without having
+seen the word, the plan says that the target could not be checked, and why.
+
 **Editing `~/.abcd.noindex/config.json` while a drive runs.** Two top-level members are
 taken as the next run starts and stop nothing: `models` (the class map and the effort) and
 `review` (the review set). Every other member is held for the whole drive, whether it is read
