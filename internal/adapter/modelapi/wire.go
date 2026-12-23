@@ -337,18 +337,29 @@ func NeverConnected(err error) bool {
 // error, "" when it was cut off, so the caller can read what the refusal
 // names without quoting more.
 func (w Wire) FailedStatus(l *Limits, resp *http.Response) (string, error) {
+	body, _, err := w.FailedStatusRead(l, resp, nil)
+	return body, err
+}
+
+// FailedStatusRead is FailedStatus that also hands a read of the body as it
+// came to read, before any scrub, and returns only its boolean: a scrub can
+// leave a JSON body invalid, so a caller that classifies the refusal does it
+// on the raw bytes. The raw text is never surfaced. A nil read, or a body cut
+// off, reads false.
+func (w Wire) FailedStatusRead(l *Limits, resp *http.Response, read func(raw []byte) bool) (string, bool, error) {
 	wait := time.AfterFunc(w.ErrorWait, func() { l.cancel(errErrorBody) })
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxErrorBodyBytes+1))
 	wait.Stop()
 	msg := fmt.Sprintf("%s answered HTTP %d", w.Host, resp.StatusCode)
 	if err != nil || len(raw) > MaxErrorBodyBytes {
-		return "", w.Fail(msg + " (its body was cut off, so it is not quoted)")
+		return "", false, w.Fail(msg + " (its body was cut off, so it is not quoted)")
 	}
+	flag := read != nil && read(raw)
 	said := w.Scrubber.ProviderSaid(raw)
 	if said != "" {
 		msg += ": " + said
 	}
-	return w.Scrubber.Scrub(string(raw)), &StatusError{Code: resp.StatusCode, Said: said, err: w.Fail(msg)}
+	return w.Scrubber.Scrub(string(raw)), flag, &StatusError{Code: resp.StatusCode, Said: said, err: w.Fail(msg)}
 }
 
 // StatusError is a call the service answered with a status other than 200:
