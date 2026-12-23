@@ -7,6 +7,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/surface/cli/summary"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
@@ -69,6 +70,14 @@ func launchRefusedGate(refusals []string, name string) bool {
 	return false
 }
 
+// launchUnchecked is what the preview says of its refusals where the cut runs
+// none of the checks that made them.
+const launchUnchecked = "the cut does not check these; settle them before you cut"
+
+func launchLeavesUnchecked(rep launch.DryRunReport) bool {
+	return !rep.GatesRunInCut && len(rep.WouldRefuseOn) > 0
+}
+
 // launchWarningOf reports whether a warning line is gate name's.
 func launchWarningOf(w, name string) bool { return strings.HasPrefix(w, name+":") }
 
@@ -119,6 +128,10 @@ func launchSummary(p launchPreview) summary.Model {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "Release cut not read", Sub: launchShowCmd("cut")})
 	} else if p.Cut.Guard.Status == changelog.SurfaceGuardNotArmed {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "Command changes not checked", Sub: launchShowCmd("cut")})
+	}
+
+	if launchLeavesUnchecked(rep) {
+		m.Warnings = append(m.Warnings, summary.Warning{Text: "T" + launchUnchecked[1:], Sub: launchShowCmd("refusals")})
 	}
 
 	hits := len(launchScanHits(rep.Scan))
@@ -225,6 +238,9 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 			}
 			rows = append(rows, termsafe.SanitizeLine(r))
 		}
+		if launchLeavesUnchecked(p.DryRunReport) {
+			rows = append(rows, launchUnchecked)
+		}
 	case "markers":
 		if p.Cut != nil {
 			for _, mk := range p.Cut.References.StaleMarkers {
@@ -302,6 +318,9 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 		// output and passes through the canonical sanitiser, matching the
 		// citation line above.
 		fmt.Fprintf(w, "  would refuse on: %s\n", wholeField(f, reason))
+	}
+	if launchLeavesUnchecked(rep) {
+		fmt.Fprintf(w, "  note:           %s\n", launchUnchecked)
 	}
 	// Warn-tier concerns refuse nothing, so they are printed apart
 	// from the refusals — but printed: a warning only --json shows is

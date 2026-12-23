@@ -734,10 +734,15 @@ Then summarise the JSON for the user:
   the result says so. A source tree that commits a version is read at the
   `public` polarity, and `lockstep.tree` says so. Both feed `would_refuse_on`, so a lockstep drift or a
   retention refusal is invisible to anyone who reads only the gate list.
-- `would_refuse_on` — if non-empty, every finding a cut would refuse on, from
-  every gate at once, so the user can fix them in one pass. A dirty working tree
-  is among them: the preview has no override, and the cut refuses one unless it
-  is passed `--allow-dirty`.
+- `would_refuse_on` — if non-empty, every finding the pre-flight checks would
+  refuse on, from every gate at once, so the user can fix them in one pass. A
+  dirty working tree is among them: the preview has no override.
+- `gates_run_in_cut` — whether `launch ship` runs those checks by itself. It does
+  only where the repository publishes its plugin archive (a plugin can also ask
+  with `--payload-dir`, and then a dirty tree is refused unless it is passed
+  `--allow-dirty`). Where it is `false` the cut does not check these, the preview
+  prints `the cut does not check these; settle them before you cut`, and you
+  relay that with the list.
 - `warnings` — the warn-tier concerns. They refuse nothing, unless the
   repository's `.abcd/config/launch-payload.json` sets `"strict_warnings": true`,
   in which case each also appears in `would_refuse_on`.

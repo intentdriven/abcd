@@ -166,3 +166,30 @@ func TestDryRunHoldsACommittedVersionToAgreement(t *testing.T) {
 		t.Errorf("lockstep lines = %q, want one naming app/meta.json at 1.3.0 and package.json", lines)
 	}
 }
+
+// The preview says whether the cut runs the checks behind would_refuse_on: it
+// does where the repository publishes its plugin archive, and not for a binary
+// (iss-2612231314423363).
+func TestDryRunSaysWhetherTheCutRunsItsChecks(t *testing.T) {
+	r := binaryRepo(t)
+	report, err := DryRun(DryRunRequest{RepoRoot: r.Root(), Version: "1.0.0", ExistingTags: []Semver{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.GatesRunInCut {
+		t.Error("a binary's cut renders nothing, yet the preview says it runs the checks")
+	}
+
+	root := t.TempDir()
+	writeFile(t, root, ArtefactRelPath, `{"kind": "plugin"}`)
+	writeFile(t, root, ".abcd/config/launch-payload.json", `{"includes": ["commands"]}`)
+	writeFile(t, root, "commands/x.md", "doc\n")
+	writeFile(t, root, versionLocationRelPath, `{"outcome":"accept","blocked":false,"manifest_path":".claude-plugin/plugin.json","json_pointer":"/version","publishes_plugin_archive":true}`)
+	report, err = DryRun(DryRunRequest{RepoRoot: root, Version: "1.0.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.GatesRunInCut {
+		t.Error("a published archive's cut runs the checks, yet the preview says it does not")
+	}
+}
