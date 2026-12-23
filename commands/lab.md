@@ -629,7 +629,7 @@ results says so in its `note`, with `host_reported` set, and a limitation names
 those copies. `writing` gives each model's
 `ratings` (a regularised Bradley–Terry rating, its `interval` and whether it is
 `separable`), `agreement` (alpha with an interval, or `not_estimable` saying
-why), `good_enough` and each copy's length; with fewer than three judges,
+why; on the order of copies, nought is what judges ranking at random reach), `good_enough` and each copy's length; with fewer than three judges,
 `floor` says so and `rankings` holds each judge's ranking instead. `check` gives
 the table the person's locked verdicts unlocked, null until then. `drift`, on a
 re-run, lists every field that drifted from the first run with both values.

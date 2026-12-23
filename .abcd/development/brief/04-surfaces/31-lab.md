@@ -454,7 +454,8 @@ it could have detected and is not ranked. A written doc gives each model's
 rating from a regularised Bradley–Terry fit of every judge's ranking, with an
 interval bootstrapped over judges and copies and whether it is separable from
 the others, how often its copies were good enough, the judges' agreement as
-Krippendorff's alpha with an interval (or not estimable, saying why) and each
+Krippendorff's alpha with an interval (or not estimable, saying why), chance
+disagreement on the order of copies taken as one half within each pair, and each
 copy's length; below three judges it gives each judge's ranking and the
 good-enough counts only. Guests and the host's own self-blinded rankings are
 reported apart. Every report lists the run's limitations and the improvements
