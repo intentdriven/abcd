@@ -192,12 +192,13 @@ or another dropped item naming it keeps nothing. Setting an item to
 `dropped` records the tip of each branch it names in the item's
 `dropped_heads`, and leaving that state clears it, so a commit made on the
 branch after the drop makes it owed again, and a dropped item with no tip
-recorded retires nothing. The stop names each retired branch that still holds
-commits not pushed once, with how many (`vertex4-1210 (3 commits not on any
-remote)`), on every stop whether it blocks or allows and whether or not
-anything else is owed: in the reason it gives the agent, in the person's line
-on a stop it allows, and in the recorded stop when the cap lets one go; never
-as the next item. The list is read through its own reader, within the stop check's
+recorded retires nothing. The stop names the retired branches that still hold
+commits not pushed, once, at most three by name with how many (`vertex4-1210 (3
+commits not on any remote)`, or `not on its upstream` for a branch that has
+one) and the rest as a count, whether or not anything else is owed: in the
+reason it gives the agent, except where it holds the stop for a question; in
+the person's line on a stop it allows; and, where nothing is owed, in the
+recorded stop when the cap lets one go; never as the next item. The list is read through its own reader, within the stop check's
 deadline and only while an own branch remains; a read the deadline ends
 retires nothing, and the behind check uses the same read rather than reading
 the list again.

@@ -427,8 +427,8 @@ harness still reads the person's home, so a sign-in kept in a file there is in
 its reach.
 
 A launch serves its local cells from one local inference server at a time
-(spc-2610161949559050 step 12). A local cell's copies are made together, after
-every other cell's, beside its one server; another local cell's copies wait
+(spc-2610161949559050 step 12). A local cell's copies are made together, in
+the one local lane beside the remote ones, by its one server; another local cell's copies wait
 until those have ended and the server has stopped, and only then is the next
 cell's started. The command that serves a model is named by the person alone,
 in their own machine's configuration, by the model's route; a run's

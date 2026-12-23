@@ -57,7 +57,7 @@ The exemptions carrying a rationale of their own:
 
 The remaining surfaces are exempt for the plain reason that no maritime cognate
 adds meaning: `agents`, `announce`, `banlist`, `build`, `checklist`, `completion`, `dashboard`,
-`decide`, `docs`, `drain`, `embargo`, `explain`, `guard`, `history`, `hook`, `ideate`,
+`decide`, `docs`, `drain`, `embargo`, `experiment`, `explain`, `guard`, `history`, `hook`, `ideate`,
 `identity`, `implement`, `inbox`, `lab`, `land`, `landings`, `library`, `lint`,
 `memory`, `mode`, `needs`, `peers`, `reading`, `report`, `reserve`, `rules`,
 `scribe`, `session`, `site`, `spec`, `start`, `status`, `statusline`, `sweep`, and `update`. They are registered here so the

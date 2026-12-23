@@ -540,7 +540,7 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 (`agent-launch-opencode-xdg-env`), since opencode keeps its configuration, its
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
-five merge ids, the fourteen any-program ids, `implement-stop-store-write`,
+five merge ids, the fifteen any-program ids, `implement-stop-store-write`,
 `facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 

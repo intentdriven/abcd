@@ -465,8 +465,10 @@ review is skipped.
   organisation's) decide over it, and a folder that does not come to allow
   refuses the run. Rules that cannot be read refuse the run too, as does a
   folder that needs a grant and whose name holds a pattern character or a
-  brace. The rules are the `build` agent's: opencode names a person's
-  `default_agent` in no command that does not print the configuration's keys. The flag that approves everything is never passed. A run with no pin
+  brace. The rules are the `build` agent's, save in a model-matrix cell, where
+  they are those of the agent its run names: outside a cell abcd does not ask
+  for a person's `default_agent`, which opencode names in no command that does
+  not print the configuration's keys. The flag that approves everything is never passed. A run with no pin
   records neither the file's SHA-256 nor opencode's version.
   A role routed
   through opencode to a model the machine pins to one OpenRouter provider
