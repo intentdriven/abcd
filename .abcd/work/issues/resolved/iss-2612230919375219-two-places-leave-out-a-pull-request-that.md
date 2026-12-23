@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/drain.go"
 remedy: "Carry the lane's open pull request into the drain's route and name it in the line, as leftOpenNote does. Where the lane's branch was pushed and no number is stored, say that the branch is on origin and may have a pull request. Test both."
-resolution: "The drain's summary line, and the line of a failed bundle's split, now name the pull request a handed-back lane left open. Where the lane pushed its branch and its run stored no number, every line that names a hand-back says the branch may have a pull request and gives the command to look for it."
+resolution: "The drain's summary line, the line of a failed bundle's split, and a drive's own line and note on a stuck lane now name the pull request the lane left open. Where the lane pushed its branch and its run stored no number, those lines, the run's record, its next line and a later step's refusal say that the branch may have a pull request and give the command to look for it."
 impact: fix
 ---
 

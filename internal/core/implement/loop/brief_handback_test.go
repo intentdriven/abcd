@@ -156,6 +156,41 @@ func TestAHandBackSaysAPushedBranchMayHaveAPullRequest(t *testing.T) {
 	}
 }
 
+// TestADrivesWordsNameWhatAStuckLaneLeftOpen: a drive says a stuck lane in
+// its own words, not the route's, and keeps them in the note a later drain
+// writes onto the issue, so both name the pull request the lane left open, or
+// the branch it pushed, and a closed lane's name none.
+func TestADrivesWordsNameWhatAStuckLaneLeftOpen(t *testing.T) {
+	const run = "run-2612230000000001"
+	for name, tc := range map[string]struct {
+		kind string
+		lane Lane
+		want string
+	}{
+		"a stored pull request": {HandBackStuck, Lane{PR: 7}, "its pull request #7 is left on the forge"},
+		"a pushed branch":       {HandBackStuck, Lane{Branch: "abcd/iss-7", Landing: &Landing{Pushed: strings.Repeat("b", 40)}}, "its branch abcd/iss-7 was pushed to origin and may have a pull request"},
+		"nothing pushed":        {HandBackStuck, Lane{}, ""},
+		"a closed one":          {HandBackClosed, Lane{PR: 7}, ""},
+	} {
+		hb := HandBack{Kind: tc.kind, Reason: "a peer took the issue's reservation", Home: "a person: the issue is theirs"}
+		tc.lane.ID, tc.lane.HandBack = "lane-1", &hb
+		_, why := laneBackWords(DrainRoute{From: "lane", Kind: tc.kind, Reason: hb.Reason, Home: hb.Home}, &tc.lane)
+		_, kept := laneStopWords(hb, State{Key: "iss-7", RunID: run, Lanes: []Lane{tc.lane}})
+		need := handedBackNeed(handBackNote{Issue: "iss-7", Kind: tc.kind, Reason: maskNoteText(kept), Run: run})
+		for what, said := range map[string]string{"the drive's line": why, "the issue's handed_back:": need} {
+			if tc.want == "" {
+				if strings.Contains(said, "left on the forge") || strings.Contains(said, "may have a pull request") {
+					t.Errorf("%s, %s: nothing is left open: %s", name, what, said)
+				}
+				continue
+			}
+			if !strings.Contains(said, tc.want) {
+				t.Errorf("%s, %s names it (%s): %s", name, what, tc.want, said)
+			}
+		}
+	}
+}
+
 // TestAnIntentLanesHandBackKindsAreOnesTheLoopTakes: a kind the brief offered
 // and the receipt reader refused would cost the lane a round, and a kind whose
 // home the brief does not ask for would be refused the same way.

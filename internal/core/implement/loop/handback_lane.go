@@ -113,7 +113,8 @@ func handedBackLane(st State, kind string) *Lane {
 // hand-back's) is said only where it names no host session's command
 // (hostWords), and a refusal's or a stuck lane's reason is quoted, with why the
 // refusal cannot change, since each can carry what git, a hook or the forge
-// printed, or a file's name.
+// printed, or a file's name. What the lane left open on the forge ends the
+// reason, since the commits there can still be merged (leftOpenNote).
 func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	read := func(text string) string {
 		if said, _, host := hostWords(text); !host {
@@ -218,7 +219,11 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	if ask == askStuckPreflight {
 		why += "; each failure's output is in the drive's log"
 	}
-	return ask, why + "; its run keeps the lane's worktree and branch"
+	why += "; its run keeps the lane's worktree and branch"
+	if lane != nil {
+		why += leftOpenNote(*lane)
+	}
+	return ask, why
 }
 
 // refusedMinutes is how long r's refusals ran, from the first to the last, in

@@ -296,7 +296,9 @@ type DrainRoute struct {
 	Wrote string `json:"wrote"`
 	// LeftOpen names what a handed-back lane left on the forge, whose commits
 	// can still be merged: its pull request, or the branch it pushed where the
-	// run stored no number. "" where it left nothing.
+	// run stored no number. "" where it left nothing, on every route of a lane
+	// after its first, and on one taken in from a drive's note, whose reason
+	// says it.
 	LeftOpen string     `json:"left_open,omitempty"`
 	At       *time.Time `json:"at,omitempty"`
 	// Blob is the blob id of the issue's record on origin's default branch

@@ -493,9 +493,8 @@ func (s State) aloneHandBacks() []aloneHandBack {
 // receipt handed every issue back, which leaves none carried. The reservation is released
 // as a lane's is (releaseHandedBack), its clause on the first route the lane's
 // hand-back makes. What the lane left open on the forge is named on the first
-// route made here, an issue's handed back alone where none is carried. A run
-// with no members routes its lane's issue alone, as before bundles; an issue
-// the lane names as none is never routed.
+// route made here. A run with no members routes its lane's issue alone, as
+// before bundles; an issue the lane names as none is never routed.
 func routeLaneHandBack(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, run State, hb HandBack, origin *DrainOrigin, blobs *originBlobs, now time.Time) ([]DrainRoute, error) {
 	out, err := routeAlone(repoRoot, hr, st, l, run, origin, blobs, now)
 	if err != nil {
@@ -505,7 +504,7 @@ func routeLaneHandBack(repoRoot string, hr handBackRouter, st DrainState, l Drai
 	if run.hasMembers() {
 		ids = run.Issues()
 	}
-	first, alone := true, len(out)
+	first := true
 	for _, id := range ids {
 		if id == "" {
 			continue
@@ -523,11 +522,8 @@ func routeLaneHandBack(repoRoot string, hr handBackRouter, st DrainState, l Drai
 		r.Blob = blobs.of(id)
 		out = append(out, r)
 	}
-	if len(out) == alone {
-		alone = 0
-	}
 	if len(out) > 0 {
-		out[alone].LeftOpen = run.leftOpen()
+		out[0].LeftOpen = run.leftOpen()
 	}
 	return out, nil
 }
