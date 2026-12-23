@@ -200,21 +200,33 @@ func TestTheEndIsToldOnlyInTheRepositoryOfTheBlock(t *testing.T) {
 
 // TestTheBackstopInAnotherRepositoryIsNotLost: where the backstop's prompt comes
 // while the session stands in a second repository, the next one at home carries
-// the block whole.
+// the block whole, whatever interval the second one sets.
 func TestTheBackstopInAnotherRepositoryIsNotLost(t *testing.T) {
-	root := awayCheckout(t)
-	other := anotherCheckout(t)
-	ownHookBudgets(t, 10*time.Second)
-	setAway(t)
-	wantWholeBlock(t, "prompt 1", promptText(t, "g10", root, "hello"))
-	for n := 2; n <= 14; n++ {
-		wantStandingLine(t, "prompt "+itoa(n), promptText(t, "g10", root, "hello"))
+	for name, config := range map[string]string{
+		"the default interval":   "",
+		"an interval of its own": `{"rules": {"force_refresh_every_n": 7}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := awayCheckout(t)
+			other := anotherCheckout(t)
+			if config != "" {
+				if err := os.WriteFile(filepath.Join(other, ".abcd", "config.json"), []byte(config), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ownHookBudgets(t, 10*time.Second)
+			setAway(t)
+			wantWholeBlock(t, "prompt 1", promptText(t, "g10", root, "hello"))
+			for n := 2; n <= 14; n++ {
+				wantStandingLine(t, "prompt "+itoa(n), promptText(t, "g10", root, "hello"))
+			}
+			if got := promptText(t, "g10", other, "hello"); strings.Contains(got, "## AWAY") || strings.Contains(got, awayEnded) {
+				t.Errorf("prompt 15, in the other repository, gives the session:\n%s", got)
+			}
+			wantWholeBlock(t, "prompt 16, back at home", promptText(t, "g10", root, "hello"))
+			wantStandingLine(t, "prompt 17", promptText(t, "g10", root, "hello"))
+		})
 	}
-	if got := promptText(t, "g10", other, "hello"); strings.Contains(got, "## AWAY") || strings.Contains(got, awayEnded) {
-		t.Errorf("prompt 15, in the other repository, gives the session:\n%s", got)
-	}
-	wantWholeBlock(t, "prompt 16, back at home", promptText(t, "g10", root, "hello"))
-	wantStandingLine(t, "prompt 17", promptText(t, "g10", root, "hello"))
 }
 
 // TestAPromptThatNamesNoRepositoryKeepsTheMarkUnsigned: after a prompt outside
