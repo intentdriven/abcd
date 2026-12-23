@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -786,7 +787,7 @@ func TestASparseLanesStagedWorkOnNoDiskIsNotDropped(t *testing.T) {
 				earlierCopy(t, r.Reason, runID)
 			} else {
 				noAside(t, dir)
-				theTwoSteps(t, r.Remedy)
+				theTwoSteps(t, r.Remedy, l)
 			}
 			if strings.Contains(r.Remedy, "widen") {
 				t.Fatalf("the remedy does not say to widen: %q", r.Remedy)
@@ -987,8 +988,8 @@ func TestARefusalAfterAnAsideSaysItWroteIt(t *testing.T) {
 			if !strings.Contains(r.Reason, c.says) {
 				t.Fatalf("the refusal (%q): %v", c.says, err)
 			}
-			stamp, _ := asideOf(t, dir)
-			at := RunRelDir + "/" + runID + "/lane-1/" + AsideDirName + "/" + stamp
+			full, _ := asideOf(t, dir)
+			at := RunRelDir + "/" + runID + "/lane-1/" + AsideDirName + "/" + filepath.Base(full)
 			if r.Wrote != "wrote the aside at "+at {
 				t.Fatalf("the refusal says it wrote the aside at %s: %q", at, r.Wrote)
 			}
@@ -1094,7 +1095,11 @@ func TestAStagedPathTheDiskCannotAnswerForIsNamed(t *testing.T) {
 	}
 	t.Run("a name too long", func(t *testing.T) {
 		repo, runID, l, dir := sparseLane(t)
-		stage(t, repo, l, "outside/"+strings.Repeat("x", 300))
+		long := "outside/" + strings.Repeat("x", 300)
+		stage(t, repo, l, long)
+		// Without the sparse mark a new name off the disk reads as added and
+		// then deleted, which is not asked for on the disk.
+		repo.Git("-C", l.Worktree, "update-index", "--skip-worktree", "--", long)
 
 		_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
 		if err == nil {
@@ -1105,7 +1110,7 @@ func TestAStagedPathTheDiskCannotAnswerForIsNamed(t *testing.T) {
 			t.Fatalf("the refusal names the path: %v", err)
 		}
 		noAside(t, dir)
-		theTwoSteps(t, r.Remedy)
+		theTwoSteps(t, r.Remedy, l)
 		repo.Git("-C", l.Worktree, "reset", "-q")
 		if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
 			t.Fatalf("with everything unstaged: %v", err)
@@ -1140,9 +1145,9 @@ func TestAStagedPathTheDiskCannotAnswerForIsNamed(t *testing.T) {
 
 // theTwoSteps are the commands an index-only refusal's remedy names, the
 // write-out and the unstaging of everything staged; it fails the test where the
-// remedy names them not, does not say it takes all of the staged changes, or
-// says to widen the sparse set.
-func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
+// remedy names them not, does not name the lane's worktree to run them in, does
+// not say it takes all of the staged changes, or says to widen the sparse set.
+func theTwoSteps(t *testing.T, remedy string, l Lane) (write, unstage string) {
 	t.Helper()
 	parts := strings.Split(remedy, "`")
 	if len(parts) < 5 || strings.Contains(remedy, "widen") {
@@ -1154,6 +1159,9 @@ func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
 	}
 	if !strings.Contains(remedy, "all of the lane's staged changes") {
 		t.Fatalf("the remedy says the steps take everything staged: %q", remedy)
+	}
+	if where := "in the lane's worktree " + fsutil.RedactHome(l.Worktree) + ", "; !strings.Contains(remedy, where) {
+		t.Fatalf("the remedy names where to run them (%q): %q", where, remedy)
 	}
 	return write, unstage
 }
@@ -1219,7 +1227,7 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 				t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
 			}
 
-			write, unstage := theTwoSteps(t, r.Remedy)
+			write, unstage := theTwoSteps(t, r.Remedy, l)
 			attributes := filepath.Join(t.TempDir(), "attributes")
 			writeIn(t, filepath.Dir(attributes), "attributes", "*.txt diff=up\n")
 			// run is a command of the remedy, as a person with such settings runs

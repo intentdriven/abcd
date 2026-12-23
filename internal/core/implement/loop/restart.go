@@ -756,7 +756,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 		// unmerged file as one line only, with both sides still in their
 		// commits.
 		return refuse(stageRestart, "", laneID, only.Error()+", and a reset would drop it, so nothing is saved or reset",
-			"in the lane's worktree, write all of the lane's staged changes out by hand to a file outside that worktree (`git diff-index --cached -p --binary --no-ext-diff HEAD > <file>`) and unstage them all (`git reset`)"+again)
+			"in the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+", write all of the lane's staged changes out by hand to a file outside that worktree (`git diff-index --cached -p --binary --no-ext-diff HEAD > <file>`) and unstage them all (`git reset`)"+again)
 	}
 	if err != nil {
 		return refuse(stageRestart, "", laneID, "git could not capture the lane's uncommitted work: "+fsutil.RedactHome(err.Error()),
