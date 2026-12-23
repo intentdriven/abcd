@@ -6609,12 +6609,14 @@ names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
 and the render's digest. The tag must be in this checkout, and the commit it
-names on HEAD's first-parent line: one that arrived inside a merged branch is
-refused. Run it after the release is published, from the default branch or the
-maintenance branch the release was cut from, then land the change: until then
-the entry keeps naming the previous release's archive, which exists. A tag on
-neither branch's first-parent line must not be pinned, since anyone who can push
-tags may have placed it.
+names on HEAD's first-parent line. Where pull requests land as merge commits,
+that refuses a commit that arrived inside one; where they land by rebase or
+fast-forward, every commit of a pull request is on the line and passes. Run it
+after the release is published, from the default branch or the maintenance
+branch the release was cut from, then land the change: until then the entry
+keeps naming the previous release's archive, which exists. A tag on neither
+branch's first-parent line must not be pinned, since anyone who can push tags
+may have placed it.
 
 Without --tag the release is the one CHANGELOG.md dates newest.
 

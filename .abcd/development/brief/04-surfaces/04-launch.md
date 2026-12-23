@@ -947,11 +947,13 @@ fingerprinted — not the unversioned working tree.
   the Release is published, the move refuses a tag whose commit is not on the
   first-parent line of the checkout's HEAD, or cannot be shown to be (a
   shallow checkout), before anything is rendered, fetched or written: whoever
-  may push tags can put one on any commit, and a commit that arrived inside a
-  merged pull request was never the branch's own tree. HEAD, not the default
-  branch, so a maintenance branch pins its own releases; which branch is
-  checked out is not judged, so a tag on the first-parent line of neither the
-  default branch nor a maintenance branch is one nobody pins. The move then
+  may push tags can put one on any commit. Where pull requests land as merge
+  commits, a commit that arrived inside one is not on that line; where they
+  land by rebase or fast-forward, every commit of a pull request is on it and
+  passes. HEAD, not the default branch, so a maintenance branch pins its own
+  releases; which branch is checked out is not judged, so a tag on the
+  first-parent line of neither the default branch nor a maintenance branch is
+  one nobody pins. The move then
   renders the archive from the tag's tree in a private clone, fetches the
   release's `checksums.txt` and archive, refuses unless the served archive, its
   checksum and the render all agree, and pins the address and the render's

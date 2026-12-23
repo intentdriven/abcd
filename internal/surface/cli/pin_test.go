@@ -142,9 +142,9 @@ func assertPinRefused(t *testing.T, root string, origins *[]string, want ...stri
 // commit of a side branch and the release serves exactly the archive that tree
 // renders, so only the tag's place tells it was never this branch's own. The
 // verb refuses (exit 2) before anything is fetched or written, the branch still
-// apart or merged: a merged branch's inner commit is reached from HEAD and was
-// never a tree of its own here. So does a checkout whose HEAD git cannot read,
-// and a shallow one, which cannot tell.
+// apart or merged by a merge commit: its inner commit is then reached from HEAD
+// and was never a tree of its own here. So does a checkout whose HEAD git cannot
+// read, and a shallow one, which cannot tell.
 func TestLaunchPinRefusesATagOffHEADsFirstParentLine(t *testing.T) {
 	r, _, _ := cutAndTagRelease(t)
 	r.Git("checkout", "-q", "-b", "side")

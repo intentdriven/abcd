@@ -50,12 +50,14 @@ names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
 and the render's digest. The tag must be in this checkout, and the commit it
-names on HEAD's first-parent line: one that arrived inside a merged branch is
-refused. Run it after the release is published, from the default branch or the
-maintenance branch the release was cut from, then land the change: until then
-the entry keeps naming the previous release's archive, which exists. A tag on
-neither branch's first-parent line must not be pinned, since anyone who can push
-tags may have placed it.
+names on HEAD's first-parent line. Where pull requests land as merge commits,
+that refuses a commit that arrived inside one; where they land by rebase or
+fast-forward, every commit of a pull request is on the line and passes. Run it
+after the release is published, from the default branch or the maintenance
+branch the release was cut from, then land the change: until then the entry
+keeps naming the previous release's archive, which exists. A tag on neither
+branch's first-parent line must not be pinned, since anyone who can push tags
+may have placed it.
 
 Without --tag the release is the one CHANGELOG.md dates newest.`,
 		Args: cobra.NoArgs,
@@ -165,11 +167,12 @@ func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) 
 }
 
 // releaseCommit is the commit tag names, when it is on HEAD's first-parent
-// line: the commits the checked-out branch itself held, not those a merge
-// brought in, which were never its tree. Whoever may push tags can put one on
-// any commit, so only such a commit is rendered. HEAD, so a maintenance branch
-// pins its own releases; which branch is checked out is not judged. A shallow
-// checkout does not hold the history that answers, and says so.
+// line: not a commit a merge commit brought in from its other side. A pull
+// request landed by rebase or fast-forward puts each of its commits on the
+// line, so those pass. Whoever may push tags can put one on any commit, so only
+// a commit on the line is rendered. HEAD, so a maintenance branch pins its own
+// releases; which branch is checked out is not judged. A shallow checkout does
+// not hold the history that answers, and says so.
 func releaseCommit(repoRoot, tag string) (string, error) {
 	// git looks a missing refs/tags/<tag> up again below refs/tags, so the tag
 	// is held to the name git stores it under, which a listing gives.
