@@ -921,3 +921,66 @@ func TestTheWayPastAHandedBackRunSaysWhatToTakeFirst(t *testing.T) {
 		t.Fatalf("a lane with no worktree left names none: %q", said)
 	}
 }
+
+// TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone: a worktree the loop
+// removed at the hand-back, or one kept and then removed by hand, is no change
+// to the repository's configuration, for the lane's discard or for any other
+// check of the run. Anything left standing at its path is.
+func TestTheWayPastAHandedBackRunIsOpenOnceItsWorktreeIsGone(t *testing.T) {
+	// handedBack hands a lane back with the run's fingerprint already taken,
+	// keeping its worktree when kept.
+	handedBack := func(t *testing.T, kept bool) (*gittest.Repo, string, Lane) {
+		t.Helper()
+		repo, runID, l, dir := awaitingLane(t)
+		laneCommit(t, repo, l, "one.txt")
+		if err := configTripwire(repo.Root(), runID); err != nil {
+			t.Fatalf("premise: the run has its fingerprint: %v", err)
+		}
+		if kept {
+			repo.Git("worktree", "lock", l.Worktree)
+		}
+		if _, err := Receipt(repo.Root(), runID, handingLaneBack(t, runID, l, dir), DefaultStages(), Options{}); err != nil {
+			t.Fatalf("the hand-back is taken: %v", err)
+		}
+		if kept {
+			repo.Git("worktree", "remove", "--force", "--force", l.Worktree)
+		}
+		return repo, runID, l
+	}
+	for name, kept := range map[string]bool{"removed by the loop": false, "removed by hand": true} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, _ := handedBack(t, kept)
+			if err := configTripwire(repo.Root(), runID); err != nil {
+				t.Fatalf("the run's own check: %v", err)
+			}
+			if err := ConfigTripwire(repo.Root()); err != nil {
+				t.Fatalf("every run's check: %v", err)
+			}
+		})
+	}
+	t.Run("discarded", func(t *testing.T) {
+		repo, runID, l := handedBack(t, true)
+		if _, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID)); err != nil {
+			t.Fatalf("the lane is discarded: %v", err)
+		}
+		wantLaneGone(t, repo, l)
+	})
+	for name, stand := range map[string]func(path string) error{
+		"a link": func(path string) error { return os.Symlink(filepath.Dir(path), path) },
+		"a file": func(path string) error { return os.WriteFile(path, []byte("x\n"), 0o600) },
+	} {
+		t.Run(name+" at its path", func(t *testing.T) {
+			repo, runID, l := handedBack(t, true)
+			if err := stand(l.Worktree); err != nil {
+				t.Fatal(err)
+			}
+			if r := mustRefusal(t, configTripwire(repo.Root(), runID)); !strings.Contains(r.Reason, "git configuration changed") {
+				t.Fatalf("the run's own check: %+v", r)
+			}
+			_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+			if r := mustRefusal(t, err); !strings.Contains(r.Reason, "git configuration changed") {
+				t.Fatalf("the discard: %+v", r)
+			}
+		})
+	}
+}

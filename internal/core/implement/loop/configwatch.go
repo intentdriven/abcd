@@ -329,7 +329,12 @@ func hiddenKey(salt, key string) string {
 // directory on disk. A live lane is skipped as the checkout only when its
 // recorded path is the checkout's own: a symlink at the lane's path that
 // resolves to the checkout is still the lane's path, and is watched.
-func laneWorktrees(repoRoot string, st State) []laneDir {
+//
+// A handed-back lane, and the lane ending, which a discard is ending, are not
+// listed once nothing at all stands at the path: the loop or the person has
+// removed the worktree, and no git is run in it again, so its absence is no
+// change. Anything standing there, a link or a file among them, is watched.
+func laneWorktrees(repoRoot string, st State, ending ...string) []laneDir {
 	var out []laneDir
 	for _, l := range st.Lanes {
 		if l.Worktree == "" {
@@ -338,6 +343,11 @@ func laneWorktrees(repoRoot string, st State) []laneDir {
 		live := l.Stage != StageDone && l.Stage != StageDiscarded
 		if filepath.Clean(l.Worktree) == filepath.Clean(repoRoot) || (!live && samePath(repoRoot, l.Worktree, repoRoot)) {
 			continue
+		}
+		if l.Stage == StageHandedBack || slices.Contains(ending, l.ID) {
+			if _, err := os.Lstat(l.Worktree); errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
 		}
 		if live || fsutil.IsRealDir(l.Worktree) {
 			out = append(out, laneDir{Path: filepath.Clean(l.Worktree), Live: live})
@@ -885,13 +895,14 @@ func writeFingerprint(root *os.Root, runID string, fp configFingerprint) error {
 // configTripwire is the check made at the start of a step: it takes the run
 // tier's lock and runs configTripwireIn. A call this frame cannot place (a
 // run id of the wrong shape, no tier, no run directory) passes, and the
-// caller's own frame refuses it.
-func configTripwire(repoRoot, runID string) error {
+// caller's own frame refuses it. ending is the lane a discard is ending, if
+// the step is one (laneWorktrees).
+func configTripwire(repoRoot, runID string, ending ...string) error {
 	if !ValidRunID(runID) || tierPresent(repoRoot) != nil ||
 		!fsutil.IsRealDir(filepath.Join(repoRoot, filepath.FromSlash(runRel(runID)))) {
 		return nil
 	}
-	return withLock(repoRoot, func(root *os.Root) error { return configTripwireIn(repoRoot, root, runID) })
+	return withLock(repoRoot, func(root *os.Root) error { return configTripwireIn(repoRoot, root, runID, ending...) })
 }
 
 // configTripwireIn checks the repository's configuration against the run's
@@ -911,7 +922,7 @@ func configTripwire(repoRoot, runID string) error {
 // cap) is refused too, since part of it went unseen. The one answer of none
 // it takes is a lane's path where git says there is no repository
 // (takeFingerprint).
-func configTripwireIn(repoRoot string, root *os.Root, runID string) error {
+func configTripwireIn(repoRoot string, root *os.Root, runID string, ending ...string) error {
 	st, err := readStateIn(root, runID)
 	if err != nil || st.Complete() {
 		return nil // the caller's frame reads the state and answers for it
@@ -921,7 +932,7 @@ func configTripwireIn(repoRoot string, root *os.Root, runID string) error {
 		return err
 	}
 	now := time.Now().UTC().Truncate(time.Second)
-	lanes := laneWorktrees(repoRoot, st)
+	lanes := laneWorktrees(repoRoot, st, ending...)
 	if !ok {
 		salt, err := newSalt()
 		if err != nil {

@@ -286,7 +286,7 @@ func Discard(repoRoot, runID, laneID string, o Options) (StepResult, error) {
 // discardHeld is Discard's move on the lane.
 func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) {
 	if !o.AcceptConfig {
-		if err := configTripwire(repoRoot, runID); err != nil {
+		if err := configTripwire(repoRoot, runID, laneID); err != nil {
 			return StepResult{}, err
 		}
 	}
