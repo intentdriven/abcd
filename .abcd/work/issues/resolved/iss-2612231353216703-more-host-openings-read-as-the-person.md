@@ -10,6 +10,8 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/conversation.go"
 remedy: "In internal/core/autonomy/conversation.go, add the observer's, the digest's and the page data block's openings to hostSentences and Subagent hand-back to hostHeadings, and list the page's heading with its bracket as a sentence, since it holds 154 characters and openingHeading reads at most 80; one row each in TestNotePrompt. The rule is dcn-2612231306250979, and the texts were read in the host's own binary."
+resolution: "Five more openings are read as the host's own prompts: an observer's report that starts a new turn, an activity digest, a sub-agent's hand-back, an artifact page's quoted content and a page data block. They stand in the list of sentences, brackets included, because the page's heading is longer than the heading rule reads. Each has a row in TestNotePrompt."
+impact: fix
 ---
 
 Five more openings of the host's own prompts are read as the person's while the away mode is on, so such a prompt would open the 15-minute conversation window. They are in the text of the installed host (2.1.357); none has been seen to reach the prompt hook, and none opens a prompt in this computer's 333 session records. They are: a report from an observer that starts a new turn (Your previous turn had ended. An observer's report), an activity digest (A new activity digest is in the result of the), a sub-agent's hand-back ([Subagent hand-back]), a page's quoted content ([Sent by the page in artifact), and a page data block (=== BEGIN PAGE DATA). The window grants no authority; it only decides where questions go and how a stop is judged.
