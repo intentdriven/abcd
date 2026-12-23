@@ -347,14 +347,30 @@ func sourceDigest(raw []byte) string {
 // of ONE session can produce byte-identical transcripts (two reviewers handed
 // the same file, both answering "no findings"), and without it the second
 // collapses into the first's record and is lost.
+//
+// A match counts only while its record still reads whole. A listing reads
+// headers alone, and a no-op answered on a header's word removes the staged copy
+// of a transcript whose stored record nothing can show.
 func alreadyStored(existing []Record, sourceSHA string, meta CaptureMeta) (Record, bool) {
 	for _, r := range existing {
 		if r.SourceSHA256 == sourceSHA && r.SessionID == meta.SessionID &&
-			r.AgentID == meta.AgentID && r.SourceKind == meta.Kind && r.SourceTool == meta.Tool {
+			r.AgentID == meta.AgentID && r.SourceKind == meta.Kind && r.SourceTool == meta.Tool &&
+			readsWhole(r.Path) {
 			return r, true
 		}
 	}
 	return Record{}, false
+}
+
+// readsWhole reports whether the record at path can be read to its end and
+// parsed. It reads the one file and keeps nothing of it.
+func readsWhole(path string) bool {
+	data, err := fsutil.ReadGuarded(path, maxTranscriptBytes)
+	if err != nil {
+		return false
+	}
+	_, _, err = parseHeader(data)
+	return err == nil
 }
 
 // captureLocked is Capture's work under the records lock: the idempotency

@@ -122,6 +122,52 @@ func TestListReadsOnlyRecordHeaders(t *testing.T) {
 	}
 }
 
+// A record counts as the stored copy only while it reads whole: a drain removes
+// the staged copy of a transcript it takes to be stored.
+func TestARecordThatNoLongerReadsIsNotAStoredCopy(t *testing.T) {
+	repoRoot, home := setupStore(t)
+	drain := func() DrainResult {
+		t.Helper()
+		if _, err := Stage(repoRoot, testRootSHA, mainStage("sess-again"), []byte("assistant: done\n")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := Drain(repoRoot, testRootSHA, DrainBudget{})
+		if err != nil || len(res.Failed) != 0 {
+			t.Fatalf("Drain: %+v, %v", res.Failed, err)
+		}
+		return res
+	}
+	first := drain().Captured
+	if len(first) != 1 {
+		t.Fatalf("captured %d records, want 1", len(first))
+	}
+	// The listing gets the header, and the file passes the size cap once it has.
+	read := readRecordPrefix
+	t.Cleanup(func() { readRecordPrefix = read })
+	readRecordPrefix = func(path string, limit int64, enough func([]byte) bool) ([]byte, error) {
+		data, err := read(path, limit, enough)
+		if err == nil && filepath.Base(path) == filepath.Base(first[0].Path) {
+			if err := os.Truncate(path, limit+1); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return data, err
+	}
+
+	again := drain().Captured
+	if len(again) != 1 || filepath.Base(again[0].Path) == filepath.Base(first[0].Path) {
+		t.Fatalf("the transcript staged again was stored as %+v, want one new record", again)
+	}
+	if data, err := fsutil.ReadGuarded(again[0].Path, maxTranscriptBytes); err != nil {
+		t.Errorf("the new record does not read: %v", err)
+	} else if _, body, err := parseRecord(data); err != nil || body != "assistant: done\n" {
+		t.Errorf("the new record holds %q, %v", body, err)
+	}
+	if names := stagedNames(t, home); len(names) != 0 {
+		t.Errorf("staged copy survived: %v", names)
+	}
+}
+
 // A header of the writer's own shape, every field and a run of context stamps
 // with it, is settled by the first piece.
 func TestAWrittenHeaderIsReadInOnePiece(t *testing.T) {
