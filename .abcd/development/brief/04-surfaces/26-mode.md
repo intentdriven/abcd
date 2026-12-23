@@ -123,12 +123,18 @@ to is still read again once the window ends (dcn-2611262057069959). The prompt
 hook tells the session so in one line. A prompt is the person's unless it is
 one of the session's wakes, as every stop the check reads, present or away,
 has kept them (one the host lists cut short at 1000 characters is known by the
-opening listed, where at least 500 characters come before the cut marker), or
-opens as one of the host's own prompts does (a background task's report, a
-message from an agent the session started or from a teammate, another session's
-message, a usage-limit resumption, a continued session's summary, a host
-channel's event, a wake an external event fires, a relayed message, comments on
-an artifact); in a session holding more wakes than its state keeps, a wake listed
+opening listed, where at least 500 characters come before the cut marker), is
+one the hook's `source` names as a
+scheduled firing (`loop_wakeup` or `schedule_wakeup`), or opens as one of the
+host's own prompts does: with a tag other than those around what the person
+typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
+`<pasted_content>`, `<bash-input>` and the `<ide_…>` ones), with a bracketed
+heading of the host's on its first line (one saying NOT USER INPUT, one of two
+words or more with no lower-case letter, one beginning `Artifact comment`, or
+one a host tag follows), or with one of the host's sentences, such as another
+session's message or a usage-limit resumption. So a prompt the person begins
+with a tag of their own opens nothing, and their next one does. In a session
+holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel opening `<<`, resolved to the loop's instructions;

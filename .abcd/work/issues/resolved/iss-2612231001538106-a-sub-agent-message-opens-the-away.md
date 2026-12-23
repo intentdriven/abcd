@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/conversation.go"
 remedy: "Add the agent-message envelope to the prefixes of the prompts the host submits on its own, so such a prompt opens no conversation window."
-resolution: "A prompt opening with the agent-message envelope is read as one the host submitted, so a report from an agent the session started opens no conversation window. Listed with it, without having been seen at the prompt hook, are the envelopes of a host channel event, a wake an external event fires, a relayed message, a teammate's message and artifact comments, each of which can carry text the person did not write; and another session's message is now matched in its mid-turn form too, as are a peer session's and a coordinator's."
+resolution: "A submitted prompt is read as the host's own, and so opens no conversation window, when after leading white space it opens with a tag other than those a person's prompt opens with (command-message, command-name, command-args, pasted_content, bash-input, ide_ names); with a bracketed heading on the first line that says NOT USER INPUT, has two words or more and no lower-case letter, begins Artifact comment, or is followed by one of the host's tags; or with one of a few listed sentences, a plugin's message among them. An agent's message opens with a tag, so a report from an agent the session started opens nothing. A hook source of loop_wakeup or schedule_wakeup marks a scheduled firing whatever its text."
 impact: fix
 ---
 

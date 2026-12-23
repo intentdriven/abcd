@@ -90,6 +90,34 @@ func TestPromptOpensConversationWindow(t *testing.T) {
 	}
 }
 
+// TestPromptHookReadsTheOriginAndTheHostsForms: through the prompt hook, a
+// prompt whose payload names a scheduled firing opens nothing whatever its
+// text, and so does one under a heading of the host's; the same session's
+// typed prompt opens the window.
+func TestPromptHookReadsTheOriginAndTheHostsForms(t *testing.T) {
+	ownHookBudgets(t, 10*time.Second)
+	root := awayCheckout(t)
+	setAwayAt(t, root, time.Now().Add(-time.Minute), false)
+
+	for _, source := range []string{"loop_wakeup", "schedule_wakeup"} {
+		payload := strings.Replace(awayPromptPayload("origin", root, "status?"), "{", `{"source":"`+source+`",`, 1)
+		so, se, err := runSplit(t, payload, "hook", "prompt-router")
+		if err != nil {
+			t.Fatalf("prompt hook: %v\n%s", err, se)
+		}
+		if ctx := decodePromptHook(t, so).Context; strings.Contains(ctx, conversationMark) {
+			t.Errorf("a %s prompt opened the window:\n%s", source, ctx)
+		}
+	}
+	const scheduled = "[SCHEDULED TASK - AUTOMATED FIRING OF A CONFIGURED PROMPT]\nbuild"
+	if ctx := promptAt(t, "origin", root, scheduled); strings.Contains(ctx, conversationMark) {
+		t.Errorf("a scheduled task's heading opened the window:\n%s", ctx)
+	}
+	if ctx := promptAt(t, "origin", root, "status?"); !strings.Contains(ctx, conversationMark) {
+		t.Errorf("the person's prompt did not open the window:\n%s", ctx)
+	}
+}
+
 // TestWakeSetWhilePresentOpensNoWindow: a wake the session held at a stop
 // while the person was present, or at a stop the check allowed without
 // judging it, is known once the mode is set, so its prompt opens nothing.
