@@ -536,10 +536,10 @@ func QueuedAt(snap Snapshot, self Self, args map[int][]string, race bool) []int 
 	return waiting
 }
 
-// AbcdUnder returns, in pid order, the processes descended from root that
+// abcdUnder returns, in pid order, the processes descended from root that
 // execute abcd: the ones whose arguments QueuedUnder asks for. A runner reads
 // it for the harness it started (iss-2611021751406429).
-func AbcdUnder(snap Snapshot, root int) []int {
+func abcdUnder(snap Snapshot, root int) []int {
 	if !snap.HasProcs || root <= 0 {
 		return nil
 	}
@@ -554,11 +554,11 @@ func AbcdUnder(snap Snapshot, root int) []int {
 }
 
 // QueuedCandidates returns, in pid order, the processes QueuedUnder asks the
-// arguments of: the abcd processes descended from root (AbcdUnder), and the go
+// arguments of: the abcd processes descended from root (abcdUnder), and the go
 // processes directly beneath them, which only their arguments tell an errand
 // from a command (IsErrand).
 func QueuedCandidates(snap Snapshot, root int) []int {
-	out := AbcdUnder(snap, root)
+	out := abcdUnder(snap, root)
 	abcd := make(map[int]bool, len(out))
 	for _, pid := range out {
 		abcd[pid] = true
@@ -589,7 +589,7 @@ func QueuedUnder(snap Snapshot, root int, args map[int][]string) []int {
 		}
 	}
 	var out []int
-	for _, pid := range AbcdUnder(snap, root) {
+	for _, pid := range abcdUnder(snap, root) {
 		if isLoadWaiter(args[pid]) && !running[pid] {
 			out = append(out, pid)
 		}
