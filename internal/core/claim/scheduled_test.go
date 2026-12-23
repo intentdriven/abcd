@@ -1049,10 +1049,13 @@ func TestAnOversizedConfigIsRefusedWithoutReadingIt(t *testing.T) {
 	w := newWorld(t)
 	p := w.clone("9+pat@users.noreply.github.com", "")
 	writeConfigAt(t, p, `{"status":{"scheduled_workflow":"`+exampleWorkflow+`"},"pad":"`+strings.Repeat("a", maxScheduledConfig)+`"}`)
+	// The config's content is named by its object or by its path on a ref; the view
+	// reads other, capped files of the default branch, so a read of one is no fault.
+	config := strings.TrimSpace(runGit(t, p.dir, "rev-parse", "refs/remotes/origin/HEAD:"+scheduledConfigPath))
 	calls := traced(t)
 	v := p.read()
-	if calls.anyArgContains("blob") {
-		t.Fatalf("git was asked for the blob: %v", calls.subcommands())
+	if calls.anyArgContains(config) || calls.anyArgContains(":"+scheduledConfigPath) {
+		t.Fatalf("git was asked for the config's content: %v", calls.subcommands())
 	}
 	if v.ScheduledFailure != nil || v.ScheduledRefreshDue {
 		t.Fatalf("an oversized config: failure %+v, due %v", v.ScheduledFailure, v.ScheduledRefreshDue)
