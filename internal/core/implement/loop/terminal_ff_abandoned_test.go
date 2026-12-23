@@ -11,6 +11,7 @@ package loop
 // and the refusal said only to settle it.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -211,6 +212,37 @@ func TestAnUnreadableControlRecordHoldsTheFastForward(t *testing.T) {
 	got := judgeFFRun(filepath.Join(t.TempDir(), "gone"), run, time.Now(), readProcs)
 	if got.gone || !strings.Contains(got.why, "control record cannot be read") {
 		t.Fatalf("an unreadable control record holds: %+v", got)
+	}
+}
+
+// TestAProcessTableThatCannotBeReadHoldsTheFastForward: a run whose recorded
+// driver cannot be judged, the process table unread, is held however long ago
+// it moved, and what holds it ends with what the read failed with; the start's
+// refusal carries both to the person, and lets no run go.
+func TestAProcessTableThatCannotBeReadHoldsTheFastForward(t *testing.T) {
+	repo, _ := behindCheckout(t)
+	first := repo.Git("rev-parse", "HEAD")
+	runID := staleLane(t, repo, &LiveDriver{PID: 4242, StartUnix: time.Now().Add(-100 * time.Hour).Unix()})
+	readerProcs(t, sessionname.Table{}, fmt.Errorf("/proc/7/stat: %w", os.ErrPermission))
+	run, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := judgeFFRuns(repo.Root(), []State{run}, time.Now())
+	if len(held) != 1 || held[0].gone || !strings.Contains(held[0].why, "run "+runID+": the process table cannot be read") {
+		t.Fatalf("a run whose driver cannot be judged is held: %+v", held)
+	}
+	if want := "; the read of the process table failed with: /proc/7/stat: permission denied"; !strings.HasSuffix(held[0].why, want) {
+		t.Fatalf("what holds the run does not end with what the read failed with, %q: %s", want, held[0].why)
+	}
+	tm, err, said := startSaying(t, repo)
+	r := startRefused(t, tm, err, "the checkout is behind origin's tip")
+	headIs(t, repo, first, "no fast-forward is made under a run that cannot be judged")
+	if !strings.Contains(r.Remedy, held[0].why) {
+		t.Fatalf("the refusal does not say what holds the run, %q: %+v", held[0].why, r)
+	}
+	if strings.Contains(strings.Join(*said, "\n"), "lets it go") {
+		t.Fatalf("a run that cannot be judged is not let go: %q", *said)
 	}
 }
 

@@ -11,6 +11,7 @@ package loop
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/lease"
+	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -178,6 +180,31 @@ func TestDiscardRefusesALaneWhoseRunAnotherLiveProcessDrives(t *testing.T) {
 	r := mustRefusal(t, err)
 	if !r.Contention || !strings.Contains(r.Reason, "session-two") {
 		t.Fatalf("the discard backs off from the run's live driver, naming it: %+v", r)
+	}
+	if !bytes.Equal(before, stateBytes(t, repo.Root(), runID)) {
+		t.Fatal("a refused discard changed the run's state")
+	}
+	if _, err := os.Stat(l.Worktree); err != nil {
+		t.Fatalf("a refused discard removes nothing: %v", err)
+	}
+}
+
+// TestDiscardRefusesOverAProcessTableItCannotRead: the same lane, past its
+// lease, with a process table that cannot be read: nothing then says the run is
+// not live, so the discard is refused as contention, its reason ending with
+// what the read failed with, and nothing is removed or written.
+func TestDiscardRefusesOverAProcessTableItCannotRead(t *testing.T) {
+	repo, runID, l, _ := issueAwaiting(t)
+	o := pastTheLease(t, repo, runID)
+	before := stateBytes(t, repo.Root(), runID)
+	readerProcs(t, sessionname.Table{}, fmt.Errorf("/proc/7/stat: %w", os.ErrPermission))
+	_, err := Discard(repo.Root(), runID, l.ID, o)
+	r := mustRefusal(t, err)
+	if !r.Contention || !strings.Contains(r.Reason, "the process table cannot be read, so whether anything still drives "+runID) {
+		t.Fatalf("the discard backs off from a run it cannot judge: %+v", r)
+	}
+	if want := "; the read of the process table failed with: /proc/7/stat: permission denied"; !strings.HasSuffix(r.Reason, want) {
+		t.Fatalf("the reason does not end with what the read failed with, %q: %s", want, r.Reason)
 	}
 	if !bytes.Equal(before, stateBytes(t, repo.Root(), runID)) {
 		t.Fatal("a refused discard changed the run's state")

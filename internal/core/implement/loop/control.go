@@ -414,7 +414,7 @@ func claimDriverMade(repoRoot, runID string, o Options, overHalted bool) (made c
 				// looked for.
 				if fresh, err := readProcs(); err != nil {
 					kept = terminalKept{
-						why:    "the process table could not be read again under the run's lock, so what runs beneath that process cannot be told",
+						why:    "the process table could not be read again under the run's lock, so what runs beneath that process cannot be told" + tableSaid(err),
 						remedy: "nothing to do: this drive reads the process table again at its next look",
 					}
 				} else if alive = fresh.Alive(d.host()); alive {
@@ -669,7 +669,8 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 			when + "a stop's mark stands on it, `abcd implement resume --take " + id + "` takes it over and names the driver it replaces in the run's record"
 	}
 	takeUp := takeUpWhen("where ")
-	var why, remedy string
+	// said ends the reason with what a failed read of the process table said (tableSaid).
+	var why, remedy, said string
 	switch c, err := readControl(root, runID); {
 	case o.afar:
 		why = "a renewal may run a lane's own abcd, which never drives the run"
@@ -684,7 +685,7 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 		tab, err := readProcs()
 		if err != nil {
 			why = "the process table cannot be read, so whether this session drives it cannot be told"
-			remedy = "run it again once the process table can be read"
+			remedy, said = "run it again once the process table can be read", tableSaid(err)
 			break
 		}
 		alive := tab.Alive(c.Driver.host())
@@ -704,7 +705,9 @@ func mayWholeSave(root *os.Root, runID string, stated int, o Options) (wholeSave
 			remedy = takeUp
 		}
 	}
-	return wholeSave{}, leftAt(id, stated, why, remedy)
+	left := leftAt(id, stated, why, remedy)
+	left.Reason += said
+	return wholeSave{}, left
 }
 
 // leftAt is the refusal of a whole save over a file that states another version: the
