@@ -991,10 +991,13 @@ else
 	dl_limit=$((left - reserve))
 	[ "$dl_limit" -ge 1 ] || out_of_time
 	# curl ends with 28 when a limit ran out, a connection never made included.
-	# Only bytes having arrived (-w) makes it a line too slow for the limit.
+	# Only bytes having arrived (-w) makes it a line too slow for the limit. The
+	# count goes to a file, so curl stays this script's own child and a signal
+	# sent to the script's process is met here, not in a subshell.
 	dl_status=0
-	dl_got=$(curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time "$dl_limit" -w '%{size_download}' -o "$tmp/$asset" "$download_url/$asset" 2>/dev/null) || dl_status=$?
+	curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time "$dl_limit" -w '%{size_download}' -o "$tmp/$asset" "$download_url/$asset" >"$tmp/dl.size" 2>/dev/null || dl_status=$?
 	if [ "$dl_status" -ne 0 ]; then
+		dl_got=$(cat "$tmp/dl.size" 2>/dev/null)
 		dl_bytes=${dl_got%%[.,]*}
 		case "$dl_bytes" in
 		'' | 0 | *[!0-9]*) ;;
