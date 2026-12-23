@@ -92,18 +92,23 @@ func (s SessionState) Conversing(rec *Record, now time.Time) bool {
 // changed reports whether that differs from st, so a check with nothing new
 // writes nothing. Every stop the check reads keeps them, the person present or
 // away, so a wake set before the mode was is known at its first prompt.
-func KeepWakes(st SessionState, crons []SessionCron, now time.Time) (next SessionState, changed bool) {
+// continued is the payload's stop_hook_active: this stop's turn was already
+// continued by the hook.
+func KeepWakes(st SessionState, crons []SessionCron, continued bool, now time.Time) (next SessionState, changed bool) {
 	next = st
 	next.CronPrompts = rememberCrons(st.CronPrompts, crons)
 	// A payload with no wakes field is one whose host did not reach its task
 	// list, so it leaves the mark as it was. A list without a wake the mark
-	// covers lets the mark stand once more and clears it the next time: a
-	// one-shot wake the host has queued may be off the list and still to be
-	// submitted. The accepted cost is a prompt of the person's, just after such
-	// a wake is deleted, that opens no window.
+	// covers leaves the mark standing, since a one-shot wake the host has queued
+	// may be off the list and still to be submitted. The mark clears at a later
+	// such list, and only at a turn's first stop: a queued wake cannot have been
+	// submitted between a blocked stop and the next one of the same turn. The
+	// accepted cost is a prompt of the person's, just after such a wake is
+	// deleted, that opens no window.
 	if crons != nil {
 		unmatched := unmatchableWakes(crons)
-		next.CronPromptsUnmatched = unmatched || (st.CronPromptsUnmatched && !st.CronPromptsUnmatchedGone)
+		clears := st.CronPromptsUnmatchedGone && !continued
+		next.CronPromptsUnmatched = unmatched || (st.CronPromptsUnmatched && !clears)
 		next.CronPromptsUnmatchedGone = !unmatched && next.CronPromptsUnmatched
 	}
 	if next.PersonPromptAt.After(now) {

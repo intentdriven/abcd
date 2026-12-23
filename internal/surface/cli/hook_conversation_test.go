@@ -143,6 +143,41 @@ func sessionStateFile(root, session string) string {
 	return filepath.Join(root, filepath.FromSlash(autonomy.SessionsDir), session+".json")
 }
 
+// TestAllowedStopInAContinuedTurnKeepsTheMark: a stop allowed before the check
+// could judge it tells the keeping whether its turn was already continued, so a
+// queued wake's mark is not cleared there, only at a turn's first stop.
+func TestAllowedStopInAContinuedTurnKeepsTheMark(t *testing.T) {
+	ownHookBudgets(t, 10*time.Second)
+	root := awayCheckout(t)
+	setAwayAt(t, root, time.Now().Add(-time.Minute), false)
+	pinStopClock(t, time.Now().UTC().Add(time.Minute), time.UTC)
+	prev := stopOwedReader
+	stopOwedReader = func(context.Context, autonomy.ReadOptions) (autonomy.Owed, error) {
+		return autonomy.Owed{}, errors.New("unreadable")
+	}
+	t.Cleanup(func() { stopOwedReader = prev })
+
+	allowed := func(payload string) {
+		t.Helper()
+		if out, so, _ := runStop(t, payload); out.Decision != "" {
+			t.Fatalf("a stop whose owed work could not be read: %s; want it allowed", so)
+		}
+	}
+	none := func(continued bool) string {
+		return strings.Replace(stopHookPayload(t, "queued", root, continued, "Done."), `"session_crons":null`, `"session_crons":[]`, 1)
+	}
+	allowed(strings.Replace(stopHookPayload(t, "queued", root, false, "Done.", "*/10 * * * *"), `"prompt":"look"`, `"prompt":"/abcd:status"`, 1))
+	allowed(none(false))
+	allowed(none(true))
+	if ctx := promptAt(t, "queued", root, "status?"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("a continued turn's stop cleared the mark:\n%s", ctx)
+	}
+	allowed(none(false))
+	if ctx := promptAt(t, "queued", root, "status?"); !strings.Contains(ctx, conversationMark) {
+		t.Errorf("a turn's first stop left the mark:\n%s", ctx)
+	}
+}
+
 // TestPresentStopLeavesAnUnreadableStateAsItIs: a present stop listing a wake
 // the session's state does not hold, whose state cannot be read, writes
 // nothing over it, and names it.

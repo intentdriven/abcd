@@ -262,7 +262,7 @@ func TestLongWakeOpensNoWindow(t *testing.T) {
 					t.Errorf("a prompt the person typed (%d characters) reads as the wake", len([]rune(typed)))
 				}
 			}
-			if again, changed := KeepWakes(v.State, in.SessionCrons, now); changed || !slices.Equal(again.CronPrompts, v.State.CronPrompts) {
+			if again, changed := KeepWakes(v.State, in.SessionCrons, false, now); changed || !slices.Equal(again.CronPrompts, v.State.CronPrompts) {
 				t.Error("a stop listing the same wake again changed the state")
 			}
 		})
@@ -283,14 +283,14 @@ func TestShortListedPartIsNotCut(t *testing.T) {
 		{"one under the floor", strings.Repeat("a", 499) + "… [+5 chars]", []string{"status?", strings.Repeat("a", 499) + " and then stop"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			st, _ := KeepWakes(SessionState{}, []SessionCron{{ID: "a", Prompt: c.prompt}}, now)
+			st, _ := KeepWakes(SessionState{}, []SessionCron{{ID: "a", Prompt: c.prompt}}, false, now)
 			if st.CronPromptsUnmatched {
 				t.Error("a short wake ending in the marker marked the session")
 			}
 			if personPrompt(st, c.prompt) {
 				t.Error("the wake firing as listed reads as the person's prompt")
 			}
-			deleted, _ := KeepWakes(st, []SessionCron{}, now)
+			deleted, _ := KeepWakes(st, []SessionCron{}, false, now)
 			for _, after := range []SessionState{st, deleted} {
 				for _, typed := range c.typed {
 					if !personPrompt(after, typed) {
@@ -301,7 +301,7 @@ func TestShortListedPartIsNotCut(t *testing.T) {
 		})
 	}
 	at500 := strings.Repeat("a", 500)
-	st, _ := KeepWakes(SessionState{}, []SessionCron{{ID: "a", Prompt: at500 + "… [+5 chars]"}}, now)
+	st, _ := KeepWakes(SessionState{}, []SessionCron{{ID: "a", Prompt: at500 + "… [+5 chars]"}}, false, now)
 	if personPrompt(st, at500+"bbbbb") {
 		t.Error("a listed part of 500 characters was not read as cut")
 	}
@@ -320,7 +320,7 @@ func TestMostlyBlankLongWakeMarksSession(t *testing.T) {
 		{"499 characters left before trailing blanks", strings.Repeat("a", 499) + strings.Repeat("\n", 600)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			st, _ := KeepWakes(SessionState{}, []SessionCron{plain, listedWake(t, c.prompt)}, now)
+			st, _ := KeepWakes(SessionState{}, []SessionCron{plain, listedWake(t, c.prompt)}, false, now)
 			if !st.CronPromptsUnmatched || personPrompt(st, "status?") {
 				t.Error("a wake no key can match left the session's prompts readable")
 			}
@@ -328,7 +328,7 @@ func TestMostlyBlankLongWakeMarksSession(t *testing.T) {
 				t.Errorf("kept %v, want only the plain wake %v", st.CronPrompts, want)
 			}
 			for range 2 {
-				st, _ = KeepWakes(st, []SessionCron{plain}, now)
+				st, _ = KeepWakes(st, []SessionCron{plain}, false, now)
 			}
 			for _, typed := range []string{"status?", "s", "look at the build"} {
 				if !personPrompt(st, typed) {
@@ -337,7 +337,7 @@ func TestMostlyBlankLongWakeMarksSession(t *testing.T) {
 			}
 		})
 	}
-	st, _ := KeepWakes(SessionState{}, []SessionCron{listedWake(t, strings.Repeat(" ", 500)+strings.Repeat("a", 600))}, now)
+	st, _ := KeepWakes(SessionState{}, []SessionCron{listedWake(t, strings.Repeat(" ", 500)+strings.Repeat("a", 600))}, false, now)
 	if st.CronPromptsUnmatched || personPrompt(st, strings.Repeat("a", 600)) {
 		t.Error("a wake with 500 characters left in its listed part is not known by them")
 	}
@@ -353,7 +353,7 @@ func TestLongWakesSharingAnOpening(t *testing.T) {
 	for i := 0; i < maxCronPrompts-1; i++ {
 		listed = append(listed, SessionCron{ID: "x", Prompt: strings.Repeat("p", i+1)})
 	}
-	st, _ := KeepWakes(SessionState{}, listed, now)
+	st, _ := KeepWakes(SessionState{}, listed, false, now)
 	if st.CronPromptsUnmatched || !personPrompt(st, "status?") {
 		t.Error("two wakes sharing their opening counted as two")
 	}
@@ -377,7 +377,7 @@ func TestLongWakesBound(t *testing.T) {
 		prompts = append(prompts, fmt.Sprintf("wake %02d %s", i, strings.Repeat("a", 1100)))
 		listed = append(listed, listedWake(t, prompts[i]))
 	}
-	st, _ := KeepWakes(SessionState{}, listed[:maxCronPrompts], now)
+	st, _ := KeepWakes(SessionState{}, listed[:maxCronPrompts], false, now)
 	if st.CronPromptsUnmatched || !personPrompt(st, "status?") {
 		t.Errorf("%d long wakes marked the session", maxCronPrompts)
 	}
@@ -386,7 +386,7 @@ func TestLongWakesBound(t *testing.T) {
 			t.Fatalf("at the bound the wake %.7q was let go", fired)
 		}
 	}
-	st, _ = KeepWakes(SessionState{}, listed, now)
+	st, _ = KeepWakes(SessionState{}, listed, false, now)
 	if !st.CronPromptsUnmatched || personPrompt(st, "status?") {
 		t.Errorf("%d long wakes left the session's prompts readable", maxCronPrompts+1)
 	}
@@ -399,11 +399,11 @@ func TestKeptHashOfACutListing(t *testing.T) {
 	now := at(t, "2026-12-23 05:30")
 	prompt := strings.Repeat("a", 1100)
 	listed := []SessionCron{listedWake(t, prompt)}
-	st, changed := KeepWakes(SessionState{CronPrompts: []string{promptHash(listed[0].Prompt)}}, listed, now)
+	st, changed := KeepWakes(SessionState{CronPrompts: []string{promptHash(listed[0].Prompt)}}, listed, false, now)
 	if !changed || personPrompt(st, prompt) || !personPrompt(st, "status?") {
 		t.Errorf("changed %v, kept %v", changed, st.CronPrompts)
 	}
-	if _, again := KeepWakes(st, listed, now); again {
+	if _, again := KeepWakes(st, listed, false, now); again {
 		t.Error("a second stop listing the same wake changed the state")
 	}
 }
@@ -557,7 +557,7 @@ func TestWakesBound(t *testing.T) {
 		}
 		return out
 	}
-	at32, _ := KeepWakes(SessionState{}, listed(maxCronPrompts), now)
+	at32, _ := KeepWakes(SessionState{}, listed(maxCronPrompts), false, now)
 	if at32.CronPromptsUnmatched || !personPrompt(at32, "status?") {
 		t.Errorf("%d wakes marked the session", maxCronPrompts)
 	}
@@ -566,52 +566,64 @@ func TestWakesBound(t *testing.T) {
 			t.Fatalf("at the bound the wake %q was let go", c.Prompt)
 		}
 	}
-	at33, _ := KeepWakes(SessionState{}, listed(maxCronPrompts+1), now)
+	at33, _ := KeepWakes(SessionState{}, listed(maxCronPrompts+1), false, now)
 	if !at33.CronPromptsUnmatched || personPrompt(at33, "status?") {
 		t.Errorf("%d wakes left the session's prompts readable", maxCronPrompts+1)
 	}
-	if after, _ := KeepWakes(at33, nil, now); !after.CronPromptsUnmatched {
+	if after, _ := KeepWakes(at33, nil, false, now); !after.CronPromptsUnmatched {
 		t.Error("a stop whose payload carries no wakes field cleared the mark")
 	}
 	// An empty list is the host's task list read and holding no wake: the
 	// wakes that could not be matched are gone, and at the second such stop so
 	// is the mark.
-	once, _ := KeepWakes(at33, []SessionCron{}, now)
-	if after, _ := KeepWakes(once, []SessionCron{}, now); after.CronPromptsUnmatched || !personPrompt(after, "status?") {
+	once, _ := KeepWakes(at33, []SessionCron{}, false, now)
+	if after, _ := KeepWakes(once, []SessionCron{}, false, now); after.CronPromptsUnmatched || !personPrompt(after, "status?") {
 		t.Error("two stops listing an empty set of wakes left the mark")
 	}
 }
 
 // TestMarkOutlastsOneListingWithoutItsWake: a one-shot wake the host has
 // queued may be gone from the next stop's list and still be submitted, so the
-// mark stands through that stop and clears at the second in a row listing no
-// such wake. A payload with no wakes field counts for neither.
+// mark stands through that listing and clears at a later one with no such wake
+// either, at a turn's first stop: a stop in a turn the hook already continued
+// (stop_hook_active) never clears it. A payload with no wakes field counts for
+// nothing.
 func TestMarkOutlastsOneListingWithoutItsWake(t *testing.T) {
 	ctx := context.Background()
 	now := at(t, "2026-12-23 05:30")
-	listed := []SessionCron{{ID: "s", Schedule: "0 6 23 12 *", Prompt: "/abcd:status"}}
-	none := []SessionCron{}
-	var noField []SessionCron
+	away := awayRec(now, false)
+	type stop struct {
+		crons     []SessionCron
+		continued bool
+	}
+	slash := []SessionCron{{ID: "s", Schedule: "0 6 23 12 *", Prompt: "/abcd:status"}}
+	listed, none, noField := stop{crons: slash}, stop{crons: []SessionCron{}}, stop{}
+	noneContinued := stop{crons: []SessionCron{}, continued: true}
 	const fired = "<command-message>abcd:status</command-message>\n<command-name>/abcd:status</command-name>"
 	for _, c := range []struct {
 		name   string
-		stops  [][]SessionCron
+		stops  []stop
 		prompt string
 		opens  bool
 	}{
-		{"listed, absent, fired", [][]SessionCron{listed, none}, fired, false},
-		{"listed, absent, absent, typed", [][]SessionCron{listed, none, none}, "status?", true},
-		{"a stop with no wakes field is not the second", [][]SessionCron{listed, none, noField}, fired, false},
-		{"nor does it end the row", [][]SessionCron{listed, none, noField, none}, "status?", true},
-		{"listed again starts the count again", [][]SessionCron{listed, none, listed, none}, fired, false},
+		{"listed, absent, fired", []stop{listed, none}, fired, false},
+		{"listed, absent, absent, typed", []stop{listed, none, none}, "status?", true},
+		{"a stop with no wakes field is not the second", []stop{listed, none, noField}, fired, false},
+		{"nor does it end the row", []stop{listed, none, noField, none}, "status?", true},
+		{"listed again starts the count again", []stop{listed, none, listed, none}, fired, false},
+		{"absent in the continued turn too, fired", []stop{listed, none, noneContinued}, fired, false},
+		{"then absent at a turn's first stop, typed", []stop{listed, none, noneContinued, none}, "status?", true},
+		{"first absent in a continued stop, then at a first stop", []stop{listed, noneContinued, none}, "status?", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			// As the stop hook does: the state is saved only when it changed.
+			// As the stop hook does: the state is saved only when the check
+			// says so.
 			copyRoot := t.TempDir()
 			var st SessionState
-			for _, stop := range c.stops {
-				if next, changed := KeepWakes(st, stop, now); changed {
-					if err := SaveSession(copyRoot, "sess-1", next); err != nil {
+			for _, s := range c.stops {
+				in := StopInput{SessionCrons: s.crons, StopHookActive: s.continued}
+				if v := judgeAt(t, away, Owed{}, in, st, now); v.Save {
+					if err := SaveSession(copyRoot, "sess-1", v.State); err != nil {
 						t.Fatal(err)
 					}
 				}

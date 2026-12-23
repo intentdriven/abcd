@@ -231,10 +231,12 @@ nothing. A session holding more wakes than its state keeps (32), a wake listed
 cut with under 500 characters left once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
-instructions), has no prompt open its window. Two stops in a row listing the
-session's wakes without one clear that, since a one-shot wake already queued
-may be off the first list and still fire; a stop whose payload carries no wakes
-leaves it as it was. A prompt typed under
+instructions), has no prompt open its window. The first stop that lists the
+session's wakes without one does not clear that, since a one-shot wake already
+queued may be off the list and still fire. A later such stop clears it, but only
+a turn's first stop: one in a turn the hook already continued never does, as a
+queued wake cannot fire between a blocked stop and the next of the same turn. A
+stop whose payload carries no wakes leaves it as it was. A prompt typed under
 one away record opens nothing under the next. Every other session stays away,
 and once the 15 minutes pass the checks hold again in that session at its next
 turn's end: answer the person, then carry on with the owed work. Anything
