@@ -214,7 +214,9 @@ passed as on one that holds.
 
 A queued step may name its class of act, one of a closed list that the queue
 verb's help prints; while `facilitator.mode` is auto a step with no class is
-refused, exit 2. An open step is marked settled by its handle and the words
+refused, exit 2. A step of the class for any other reserved act is refused the
+same way unless its words name the command page or the brief invariant that
+reserves it. An open step is marked settled by its handle and the words
 that settle it: anyone may settle a step queued with no class, and only the
 person one with a class, or one whose class cannot be known.
 
@@ -227,8 +229,10 @@ the listing of settled steps, the ending of the mode and the JSON of each read
 every settled step's words from there, so the person can check each settling on their return. A
 settling that would take `settled.json` past 63 KiB (the last KiB of the
 file's bound is left for the printed marker and a longer stamp) is refused,
-exit 2, naming the file; the step stays open and nothing is written. Ending
-the mode and setting it again starts the file afresh. Settled steps a build
+exit 2, naming the file; the step stays open and nothing is written. Once
+the person's own ending of the mode, or their acknowledgement, has printed the
+settled steps, setting the mode again starts the file afresh; until then they
+are carried into the new record. Settled steps a build
 before this let go are still counted in one line where settled steps are
 listed, and nothing adds to that count. The fields added to the record since
 v0.19.1 (a step's class, handle and shown mark, a hand-back's note, the

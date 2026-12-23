@@ -97,8 +97,10 @@ answers are scored before they are recorded. A copy that changed a file outside
 the `.abcd` folder at the tree's root that a request does not carry is handed to
 no reviewer, and one that changed nothing a request carries is too; each is
 named with why, since a verdict on part of a change is none on the change. A
-file left as the frozen commit holds it is no change, whatever its size and
-however a checkout rewrote its line endings. What the frozen commit's ignore
+file left as the frozen commit holds it is no change, whatever its size, and
+neither are line endings a checkout rewrote because the commit's attributes ask
+for it; line endings changed by the copy's own git settings are a change.
+What the frozen commit's ignore
 rules name and the commit does not hold is no part of the change a reviewer is
 shown; for a copy hidden tests score, the report counts those paths. A writing
 task's judging packet is

@@ -139,7 +139,8 @@ row.
 
 ## The check's first run
 
-After the yes, the repository's own check is run once on the frozen commit,
+After the yes, where the repository's own check scores the tries, it is run once
+on the frozen commit,
 before anything is recorded, launched or paid (dcn-2612231231276096). It runs as
 a try's check does, in a fresh copy with no installed packages, no `.git`, the
 short list of environment variables and the same search path and time limit, so
