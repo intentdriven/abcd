@@ -2768,6 +2768,17 @@ and the spending cap is not movable yet; each exits 2
 the person's figure allows for, such as during another account's run, and
 reset it when that has passed.
 
+A run state that does not parse (cut off, empty, or not the shape abcd writes)
+stops the listing and a move with exit 1, naming the `--reset` that clears it.
+That reset replaces the whole file, so every run value in it is gone, the other
+limits' included, and the person's own values apply: the text says so, and
+`--json` carries `"replaced_unparsed": true`, a field left out of any other
+move. Tell the person when you see it, and lower again any limit the run still
+needs lower. A run state that is not a regular file the account owns, that
+another account can write, that is past its size cap or that cannot be read is
+never replaced: the reset refuses it with exit 1 and leaves it as it is, for the
+person to look at.
+
 ## Take the run's heartbeat
 
 ```bash

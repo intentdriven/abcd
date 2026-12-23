@@ -33,7 +33,12 @@ func newImplementLoadLimitCommand(asJSON *bool) *cobra.Command {
 			"with exit 2 (implement/limit-past-person), writing nothing. A choice is never\n" +
 			"moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted\n" +
 			"roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).\n" +
-			"--reset takes the key out of the run state, so your value applies.\n\n" +
+			"--reset takes the key out of the run state, so your value applies. A run state\n" +
+			"that does not parse is replaced whole by --reset, which says so: every run value\n" +
+			"in it is gone, and your own values apply. The listing and a move refuse one,\n" +
+			"naming that reset. A run state that is not a regular file you own, that another\n" +
+			"account can write, that is past its size cap or that cannot be read is never\n" +
+			"replaced.\n\n" +
 			"A run value lapses a day after it was set, and the gate then reads yours again,\n" +
 			"so one a session left behind does not hold the gate low for good; the waiting\n" +
 			"line names a value lowered for the run. The verb is open in every\n" +
@@ -90,6 +95,9 @@ func newImplementLoadLimitCommand(asJSON *bool) *cobra.Command {
 				}
 				fmt.Fprintf(w, "abcd implement load limit — %s %s: the gate reads %s (yours: %s), kept in %s\n",
 					verb, res.Key, res.Applies, res.Person, res.File)
+				if res.ReplacedUnparsed {
+					fmt.Fprintf(w, "  %s did not parse, so the whole file was replaced: every run value in it is gone, and your own values apply\n", res.File)
+				}
 			})
 		},
 	}
