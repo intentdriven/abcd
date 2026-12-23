@@ -1,0 +1,37 @@
+package copies
+
+import "time"
+
+// Held is a release `abcd update` found out but not offered: the plugin
+// catalogue did not name it yet when it was read (iss-2612230109231012). The
+// front door reads it from this account's record and hands it to NoticeOf; the
+// zero Held is no record.
+type Held struct {
+	// Release is the release held.
+	Release string `json:"release"`
+	// Names is the release the catalogue named instead, "" when it named none.
+	Names string `json:"catalogue_names,omitempty"`
+	// ReadAt is when the catalogue was read.
+	ReadAt time.Time `json:"read_at"`
+}
+
+// HeldFor is how long a reading of the catalogue speaks for it: an older one
+// changes no notice, so nobody is left waiting on it.
+const HeldFor = 24 * time.Hour
+
+// holds reports whether h says anything of a copy behind newest at now: it
+// names newest, the newest release installed, and its reading is under
+// HeldFor old and not from the future.
+func (h Held) holds(newest string, now time.Time) bool {
+	age := now.Sub(h.ReadAt)
+	return h.Release != "" && h.Release == newest && age >= 0 && age < HeldFor
+}
+
+// waits reports whether c, a copy behind a held release, is one abcd update
+// levels and so one the hold keeps where it is: the binary on the command
+// path, whose swap abcd update holds, and a plugin copy from abcd's own
+// marketplace, whose host update it holds. A plugin loaded from its folder, a
+// copy from another marketplace and a binary off the command path are not.
+func (c Copy) waits() bool {
+	return c.Kind == KindPathBinary || (c.Kind.Plugin() && c.PluginID == MarketplaceID)
+}
