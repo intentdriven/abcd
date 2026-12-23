@@ -794,7 +794,8 @@ const maxConfigBytes = 64 << 10
 // regular file within maxConfigBytes (a FIFO, a link, an endless device).
 var errConfigUnread = errors.New("the copy's git configuration is not a regular file within its bound")
 
-// lineEndings is the clone's own line-ending settings as git options, each
+// lineEndings is the clone's own line-ending settings as git options, none
+// for a nil root, each
 // passed only when it is a value git knows. The copy controls the clone's git
 // directory, so git never reads its configuration where it sits: the file is
 // read once, through root, as a regular file within maxConfigBytes
@@ -803,6 +804,9 @@ var errConfigUnread = errors.New("the copy's git configuration is not a regular 
 // configuration has no settings; one whose configuration the check would not
 // read is errConfigUnread.
 func lineEndings(ctx context.Context, root *os.Root, tmp string) ([]string, error) {
+	if root == nil {
+		return nil, nil
+	}
 	fi, err := root.Lstat(".git")
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
