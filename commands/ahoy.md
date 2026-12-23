@@ -2039,7 +2039,9 @@ screen says the limit kept (not enforced), and the JSON carries `weekly_limit` (
 week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
 run at a terminal on a block already connected, asks the same question again,
 offering the figure it has, and changes only the limit: no key is asked and no
-call is made. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
+call is made. With `--json`, a run that changes only the limit gives `provider`,
+`weekly_limit_usd`, `default`, `wrote` and, for an account with no limit and no
+default, `refused_until_set` instead. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
 account on the shipped default and any other account with none) answers it
 without asking, on a new block or one already configured; like `--use` it is the
 person's own choice, refused off a terminal with exit 2 and nothing written.
