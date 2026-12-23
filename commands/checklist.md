@@ -142,9 +142,12 @@ as owed or as owned work; a dropped item with no tip, or an older tip,
 recorded retires nothing and keeps nothing. A commit made on the branch after
 the drop makes it owed again; setting the state to
 `dropped` again records the tips afresh. Every stop, blocked or allowed and
-whether or not anything else is owed, names each retired branch that still
-holds commits not pushed once, with how many (for example `vertex4-1210 (3
-commits not on any remote)`), never as the next item.
+whether or not anything else is owed, names once the retired branches that still
+hold commits not pushed, never as the next item: the first three each with how
+many (for example `vertex4-1210 (3 commits not on any remote)`, or `not on its
+upstream` where the branch has one), and the rest as a count. Two stops name
+none: one blocked because the last message ends on a question, and one whose
+reading of owned work runs out of time.
 
 The hooks read the list within their own deadlines: finding the checkout, the
 read's check that git does not track the list, and the secret scanner's
