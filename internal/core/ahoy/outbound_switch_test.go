@@ -418,11 +418,13 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"runs it after a hash in a string inside a quoted substitution", "#!/bin/sh\nif [ -n \"$(grep -v \" # \" \"$1\")\" ] && ! abcd lint outbound \"$1\"; then exit 1; fi\n", false},
 		{"runs it after a hash in a string inside quoted backticks", "#!/bin/sh\nm=\"`grep -v \" # \" \"$1\"`\"; abcd lint outbound \"$1\"\n", false},
 		{"runs it after a hash behind an escaped blank", "#!/bin/sh\necho a\\ #b; abcd lint outbound \"$1\"\n", false},
-		// An argument after a } reads as the program: a known limit.
+		{"runs it after a hash in a test pattern", "#!/bin/bash\n[[ $first =~ ^(#|$) ]] || abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash joined to a substitution", "#!/bin/sh\necho $(date)#b; abcd lint outbound \"$1\"\n", false},
+		// Text that is not a command can read as running it: known limits.
 		{"only echoes two braced expansions", "#!/bin/sh\necho ${a} ${b} lint outbound\nexit 0\n", false},
-		// So does one after a keyword, in a quoted sentence too: a known limit.
 		{"only echoes a braced expansion after a keyword", "#!/bin/sh\necho \"hint: if ${ABCD} lint outbound fails\"\nexit 0\n", false},
-		// A line that ends with a quote open is left as it is: the known limit.
+		{"only echoes a braced expansion after a substitution", "#!/bin/sh\necho $(date) ${b} lint outbound\nexit 0\n", false},
+		// A line that ends with a quote open is left as it is: a known limit.
 		{"names it in a trailing comment holding a lone apostrophe", "#!/bin/sh\nexit 0 # don't; abcd lint outbound\n", false},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
 	} {
