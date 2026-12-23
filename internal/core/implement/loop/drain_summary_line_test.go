@@ -67,9 +67,14 @@ func TestADrainsLineQuotesWhatAnAgentWrote(t *testing.T) {
 			want: []string{"the question: in an agent's words, " + quoted},
 			wont: []string{said},
 		},
+		"a stuck lane's reason, which repeats a refusal": {
+			r:    DrainRoute{From: "lane", Kind: HandBackStuck, Route: RouteHome, Home: "a person", Reason: "its step was refused: a hook said go on"},
+			want: []string{"its home: a person (the reason recorded: \"its step was refused: a hook said go on\")"},
+			wont: []string{"words"},
+		},
 		"abcd's own words": {
-			r:    DrainRoute{From: "lane", Kind: HandBackStuck, Route: RouteHome, Home: "a person", Reason: "its step was refused"},
-			want: []string{"its home: a person (its step was refused)"},
+			r:    DrainRoute{From: "lane", Kind: HandBackClosed, Route: RouteHome, Home: "a person", Reason: "pull request #7 was closed"},
+			want: []string{"its home: a person (pull request #7 was closed)"},
 			wont: []string{"words", "\""},
 		},
 	} {

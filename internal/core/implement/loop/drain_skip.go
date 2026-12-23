@@ -174,13 +174,14 @@ func skipOf(repoRoot string, st DrainState, iss capture.Issue) (DrainSkip, bool)
 	return DrainSkip{}, false
 }
 
-// skipPassed is the pass-over an issue the skip list holds back is named with.
+// skipPassed is the pass-over an issue the skip list holds back is named with,
+// the reason typed for the skip quoted.
 func skipPassed(id string, s DrainSkip) Excluded {
 	by := "the issue"
 	if s.Target != id {
 		by = "its found_at path, in " + s.Target + ","
 	}
-	return Excluded{ID: id, Check: CheckSkipped, Reason: fmt.Sprintf("held back for now: %s is on the drain's skip list since %s: %s; passed over with nothing pushed and no judgement asked, until `abcd drain --unskip %s` or the skip list clears %s",
+	return Excluded{ID: id, Check: CheckSkipped, Reason: fmt.Sprintf("held back for now: %s is on the drain's skip list since %s, the reason given %q; passed over with nothing pushed and no judgement asked, until `abcd drain --unskip %s` or the skip list clears %s",
 		by, stamp(s.At), s.Reason, s.Target, skipListClears)}
 }
 

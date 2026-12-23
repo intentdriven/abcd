@@ -97,14 +97,22 @@ func keyOf(st State) string {
 // handBackSummary is the one sentence a hand-back is recorded and reported
 // with: the intent, the verdict, the cap, and what the last round found. The
 // reason and home of a lane's own hand-back are an agent's text in a line the
-// session acts on, so they are quoted and named as the implementer's words.
+// session acts on, so they are quoted and named as the implementer's words. A
+// stuck lane's reason repeats a refusal, which can carry what git, a hook or
+// the forge printed, so it is quoted too.
 func handBackSummary(key string, hb HandBack) string {
 	var b strings.Builder
 	if hb.Verdict == VerdictCellFailed {
 		fmt.Fprintf(&b, "%s's trial copy is handed back as %s: %s; nothing else ran the role, so the copy counts as the cell's failure", key, hb.Verdict, hb.Reason)
 		return b.String()
 	}
-	if hb.Kind == HandBackStuck || hb.Kind == HandBackClosed {
+	if hb.Kind == HandBackStuck {
+		// Quoted where it is printed, never where it is kept: laneBackWords
+		// knows a stuck reason by the refusal it ends with.
+		fmt.Fprintf(&b, "%s is handed back as %s, the reason recorded %q; its home: %s", key, hb.Kind, hb.Reason, hb.Home)
+		return b.String()
+	}
+	if hb.Kind == HandBackClosed {
 		fmt.Fprintf(&b, "%s is handed back as %s: %s; its home: %s", key, hb.Kind, hb.Reason, hb.Home)
 		return b.String()
 	}

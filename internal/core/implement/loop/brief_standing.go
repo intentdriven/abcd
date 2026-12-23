@@ -237,12 +237,12 @@ func (b baseTree) markADRs(base string, adrs []citedADR) ([]decisions.Skipped, e
 	return unread, nil
 }
 
-// line is the cited ADR as a brief lists it.
+// line is the cited ADR as a brief lists it, its title quoted.
 func (a citedADR) line() string {
 	if !a.Found {
 		return fmt.Sprintf("- %s — not found at the lane's base\n", a.ID)
 	}
-	s := fmt.Sprintf("- %s — %s (%s): %s", a.ID, clipBytes(termsafe.SanitizeLine(a.Title), maxBriefPath), briefPath(a.Path), a.standing)
+	s := fmt.Sprintf("- %s — %q (%s): %s", a.ID, clipBytes(termsafe.SanitizeLine(a.Title), maxBriefPath), briefPath(a.Path), a.standing)
 	for _, c := range a.changed {
 		s += "; " + c.String() + " it"
 	}

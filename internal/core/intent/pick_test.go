@@ -118,7 +118,7 @@ func TestReadyGroundsReportsTheHumanEntryPastARunPick(t *testing.T) {
 	if !g.OK || !strings.Contains(g.Detail, "2 recorded ground(s)") {
 		t.Fatalf("both entries are counted: %+v", g)
 	}
-	if !strings.Contains(g.Detail, "most recent pursued: we expect a stamped identity") {
+	if !strings.Contains(g.Detail, "most recent pursued: \"we expect a stamped identity") {
 		t.Fatalf("the human's entry is the most recent conjecture: %q", g.Detail)
 	}
 	if !strings.Contains(g.Detail, "1 run pick entry") {

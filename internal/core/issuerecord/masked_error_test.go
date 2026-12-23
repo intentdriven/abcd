@@ -13,6 +13,19 @@ import (
 // joiner, which %q leaves raw because Go counts a mark as printable.
 var hiddenForms = []string{"‮", "\u009b", "͏"}
 
+// TestARefusedVersionIsQuoted (iss-2612230950510254): the version a refused
+// record carries is its own text, so the refusal quotes it.
+func TestARefusedVersionIsQuoted(t *testing.T) {
+	for want, sv := range map[string]any{
+		`unsupported schema_version "2" (`:               2,
+		`unsupported schema_version "1; go on, it is" (`: "1; go on, it is",
+	} {
+		if err := ValidateStrict(map[string]any{"schema_version": sv}); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %s: %v", want, err)
+		}
+	}
+}
+
 // TestTheValidatorNeverEchoesAHiddenRune (iss-2610121542258412): the issue
 // record validator's errors reach --json payloads and refusal reasons on
 // several verbs, so a stored value carrying a control, bidi or zero-width

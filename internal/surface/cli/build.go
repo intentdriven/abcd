@@ -1830,11 +1830,13 @@ func renderRunRecord(w io.Writer, rec loop.RunRecord) {
 			fmt.Fprintf(w, "    branch %s (%s..%s)\n", termsafe.Sanitize(l.Branch), shortSHA(l.BaseSHA), shortSHA(l.HeadSHA))
 		}
 		for _, r := range l.Receipts {
-			model := r.Model
-			if model == "" {
-				model = "none reported"
+			// The model is what the lane's agent reported, any one line, so it
+			// stands quoted.
+			model := "none reported"
+			if r.Model != "" {
+				model = fmt.Sprintf("%q", termsafe.Sanitize(r.Model))
 			}
-			fmt.Fprintf(w, "    receipt %s (%s; model %s)%s\n", termsafe.Sanitize(r.Receipt), termsafe.Sanitize(r.Role), termsafe.Sanitize(model), routeSuffix(r.Route))
+			fmt.Fprintf(w, "    receipt %s (%s; model %s)%s\n", termsafe.Sanitize(r.Receipt), termsafe.Sanitize(r.Role), model, routeSuffix(r.Route))
 		}
 		for _, v := range l.Verdicts {
 			located := ""
