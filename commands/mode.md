@@ -227,8 +227,8 @@ typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
 host's (one saying NOT USER INPUT, one of two words or more in capitals, one
 beginning `Artifact comment`, `Cross-session`, `Sent to Claude from` or
 `Verified human message relayed`, or one a host tag follows), or with one of the
-host's sentences, a few of which begin with a bracket, such as another session's
-message, a sub-agent's hand-back or a usage-limit resumption.
+host's sentences, such as another session's message, a usage-limit resumption or,
+in brackets, a sub-agent's hand-back.
 So a prompt the person begins with a tag of their own, such as HTML to look at,
 opens nothing either; their next one does.
 Every stop the check reads, present or away, keeps the session's wakes so their prompts are known; a stop it allows

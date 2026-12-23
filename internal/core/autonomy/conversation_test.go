@@ -522,6 +522,7 @@ func TestNotePrompt(t *testing.T) {
 		{"a sub-agent's hand-back after white space", "\n  [Subagent hand-back] hi", false},
 		{"a hand-back that names its sub-agent", "[Subagent hand-back from reviewer] hi", false},
 		{"a page's short heading", "[Sent by the page in artifact 1]\nhi", false},
+		{"a page's heading with no number", "[Sent by the page in artifact]\nhi", false},
 		{"a page's heading past 80 characters", "[Sent by the page in artifact 1 " + strings.Repeat("- quoted ", 12) + "]\nhi", false},
 		{"page data", "=== BEGIN PAGE DATA 0123456789abcdef ===\nhi", false},
 		{"background agent", "Background agent \"reviewer\" completed", false},
