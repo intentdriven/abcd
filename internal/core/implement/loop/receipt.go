@@ -586,6 +586,9 @@ func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt
 // record line says of it and of a passed head the discard did not keep.
 type handBackSaved struct {
 	bundle, said string
+	// kept is why the lane's worktree and branch were kept, "" when they were
+	// removed.
+	kept string
 }
 
 // discardLane discards a handed-back lane's work. The lane's commits are saved
@@ -593,12 +596,14 @@ type handBackSaved struct {
 // checkout's handle), as a person's discard saves them (discardHeld); then the
 // worktree the loop made at the lane's path on the lane's branch is removed
 // (removeLaneTree), and the branch is deleted at the tip that was saved, which
-// is returned so the record names what was discarded. What can be refused with
-// nothing removed is refused first: a branch outside the loop's prefix or
-// checked out elsewhere, a worktree git lists on another branch, since the
-// loop discards only what it made, and a worktree with anything uncommitted,
-// which may be a person's own (dcn-2612231532416359); then a save that
-// fails. Files git ignores go with the worktree, as with any discard. Already
+// is returned so the record names what was discarded. A worktree git will not
+// remove although nothing in it is uncommitted is kept with its branch
+// (cleanRefusal): the hand-back is taken, "" is returned and no bundle is
+// left. What can be refused with nothing removed is refused first: a branch
+// outside the loop's prefix or checked out elsewhere, a worktree git lists on
+// another branch, since the loop discards only what it made, and a worktree
+// with anything uncommitted, which may be a person's own
+// (dcn-2612231532416359); then a save that fails. Files git ignores go with the worktree, as with any discard. Already
 // discarded, it returns "" and names the bundle an earlier hand-in saved. What
 // the hand-in is to report goes to c.saved.
 func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string, error) {
@@ -656,21 +661,37 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+gitSaid(err),
 			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
+	kept := ""
 	for _, path := range worktrees {
 		if gone && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
 			unsaveBundle(c, root, lane, bundle, tip)
 			return "", refuse("receipt", "", lane.ID, "the lane's worktree was not there when the run's configuration was to be checked and stands there now, so it was not read and is not removed",
 				"hand the receipt in again: "+again+"; this hand-in removed nothing")
 		}
-		if err := removeLaneTree(c.RepoRoot, path); err != nil {
+		err := removeLaneTree(c.RepoRoot, path)
+		var clean *cleanRefusal
+		if errors.As(err, &clean) {
+			kept = clean.Error()
+			continue
+		}
+		if err != nil {
 			unsaveBundle(c, root, lane, bundle, tip)
-			var held *submoduleHeld
-			if errors.As(err, &held) {
-				return "", refuse("receipt", "", lane.ID, held.Error(), held.wayOut()+", then "+again)
-			}
 			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err),
 				"settle what git reports, then "+again)
 		}
+	}
+	// A kept worktree has the branch checked out, so the branch stays with it
+	// and holds what it held: nothing is discarded, and this call's bundle goes.
+	if kept != "" {
+		saved := handBackSaved{kept: kept}
+		if saved.bundle = unsaveBundle(c, root, lane, bundle, tip); saved.bundle != "" {
+			saved.said = bundleNote(saved.bundle, n, lane.Branch)
+		}
+		saved.said = joinNext(saved.said, "kept its worktree and branch "+lane.Branch+": "+kept)
+		if c.saved != nil {
+			*c.saved = saved
+		}
+		return "", nil
 	}
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {

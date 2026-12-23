@@ -1849,11 +1849,9 @@ lane stays in that bundle until the person deletes it. A worktree with anything
 uncommitted refuses the hand-back too, as a person's discard is refused, naming
 what is there: commit what is worth keeping on the lane's branch, remove the
 rest and hand the receipt back again. Files git ignores go with the worktree.
-So do the unpushed commits of a submodule that was taken out of it. A
-checked-out submodule in the worktree refuses as well, naming it: move its
-directory out and leave an empty one in its place, having first pushed its
-commits where its `.git` is not a directory, since those are stored with the
-lane's worktree and go with it. Once the landing's
+A worktree git will not remove although nothing in it is uncommitted, such as
+one a submodule was checked out in, is kept with its branch, and the result and
+the record say so. Once the landing's
 records commit is made, an issue whose fix an earlier receipt named is not
 handed back alone: the receipt is refused, and passes with the issue fixed on
 top of the branch and named in `resolves`, or with every issue the run still

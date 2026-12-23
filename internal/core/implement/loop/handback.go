@@ -91,13 +91,15 @@ func laneBundleTip(dir *os.Root, file, laneID, ref string) string {
 }
 
 // unsaveBundle takes back the bundle a discard or a hand-back saved, when it
-// then refuses: only while the lane's branch still stands at the saved tip,
-// which then holds all the bundle holds and is saved again by the next try. A
-// branch that moved keeps the bundle of the tip it was saved at.
-func unsaveBundle(c Context, root *os.Root, lane Lane, bundle, tip string) {
-	if at, err := branchTip(c, lane); bundle != "" && err == nil && at == tip {
-		_ = root.Remove(bundle)
+// then deletes nothing: only while the lane's branch still stands at the saved
+// tip, which then holds all the bundle holds. A branch that moved keeps the
+// bundle of the tip it was saved at. It returns the bundle that still stands,
+// "" when none does.
+func unsaveBundle(c Context, root *os.Root, lane Lane, bundle, tip string) string {
+	if at, err := branchTip(c, lane); bundle != "" && err == nil && at == tip && root.Remove(bundle) == nil {
+		return ""
 	}
+	return bundle
 }
 
 // gitSaid is git's own words as a refusal carries them: bounded and quoted,
@@ -202,8 +204,6 @@ func handBackSummary(key string, hb HandBack) string {
 		}
 		if hb.Discarded != "" {
 			fmt.Fprintf(&b, "; the lane's work at %s is discarded with its worktree and branch", shortSHA(hb.Discarded))
-		} else {
-			b.WriteString("; the lane's work is discarded")
 		}
 		return b.String()
 	}

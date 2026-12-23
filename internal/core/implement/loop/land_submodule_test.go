@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // The removal of a lane's worktree in a repository with a submodule, by a
@@ -25,76 +27,95 @@ func TestADiscardOfALaneWithASubmoduleNotCheckedOutIsTaken(t *testing.T) {
 	wantLaneGone(t, repo, l)
 }
 
-func TestADiscardOfALaneThatOnceHeldASubmoduleIsTaken(t *testing.T) {
-	repo, runID, l, _ := issueAwaiting(t)
-	tip := onceHeldASubmodule(t, repo, l)
-	res, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
-	if err != nil {
-		t.Fatalf("the lane is discarded: %v", err)
+// TestADiscardOfAWorktreeGitWillNotRemoveIsRefusedUntilRemovedByHand: a
+// person's discard keeps nothing for them unsaid: it is refused with what to do,
+// and passes once they have removed the worktree.
+func TestADiscardOfAWorktreeGitWillNotRemoveIsRefusedUntilRemovedByHand(t *testing.T) {
+	for name, fixture := range map[string]func(t *testing.T, repo *gittest.Repo, l Lane){
+		"a submodule checked out": func(t *testing.T, repo *gittest.Repo, l Lane) { withSubmodule(t, repo, l) },
+		"a submodule once held":   func(t *testing.T, repo *gittest.Repo, l Lane) { onceHeldASubmodule(t, repo, l) },
+		"a lock":                  func(t *testing.T, repo *gittest.Repo, l Lane) { repo.Git("worktree", "lock", l.Worktree) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, _ := issueAwaiting(t)
+			fixture(t, repo, l)
+			tip := repo.Git("-C", l.Worktree, "rev-parse", "HEAD")
+			state := stateBytes(t, repo.Root(), runID)
+			_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+			if err == nil {
+				t.Fatal("a worktree git will not remove is not discarded")
+			}
+			r := mustRefusal(t, err)
+			way := "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself, then run `abcd implement step --discard " + l.ID + "` again"
+			if !strings.Contains(r.Reason, "git will not remove the lane's worktree") || r.Remedy != way {
+				t.Fatalf("the refusal says why and what to do: %+v", r)
+			}
+			wantNothingRemoved(t, repo, runID, l, state)
+			repo.Git("worktree", "remove", "--force", "--force", l.Worktree)
+			res, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
+			if err != nil {
+				t.Fatalf("discarded once the worktree is removed: %v", err)
+			}
+			wantBundled(t, repo, runID, res, l.Branch, tip)
+			wantLaneGone(t, repo, l)
+		})
 	}
-	wantBundled(t, repo, runID, res, l.Branch, tip)
-	wantLaneGone(t, repo, l)
 }
 
-func TestADiscardOfALaneWithACheckedOutSubmoduleIsRefusedUntilItIsMovedOut(t *testing.T) {
-	repo, runID, l, _ := issueAwaiting(t)
-	_, settings := declaredSubmodule(t, repo, runID, l)
-	state := stateBytes(t, repo.Root(), runID)
-	_, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID))
-	if err == nil {
-		t.Fatal("a checked-out submodule is not removed unseen")
+// TestALandingRemovesAWorktreeWhoseSubmoduleIsNotCheckedOut: the last step of
+// a merged lane removes its worktree where the index records a submodule that
+// was never checked out.
+func TestALandingRemovesAWorktreeWhoseSubmoduleIsNotCheckedOut(t *testing.T) {
+	f := newLandFixture(t, queueRuleset("MERGE"))
+	base := f.repo.Git("rev-parse", "HEAD")
+	f.repo.Git("update-index", "--add", "--cacheinfo", "160000,"+base+",vendored")
+	if err := os.Mkdir(filepath.Join(f.repo.Root(), "vendored"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	r := mustRefusal(t, err)
-	wantSubmoduleRefusal(t, r, wayOfADeclaredSubmodule)
-	if !strings.Contains(r.Remedy, "abcd implement step --discard "+l.ID) {
-		t.Fatalf("the refusal names the command again: %+v", r)
+	f.repo.Git("commit", "-q", "-m", "a submodule entry")
+	f.repo.Git("push", "-q", "origin", "main")
+	f.repo.Git("fetch", "-q", "origin")
+	l := f.landedToArmed(t)
+	if got := f.repo.Git("-C", l.Worktree, "ls-files", "--stage", "--", "vendored"); !strings.HasPrefix(got, "160000 ") {
+		t.Fatalf("premise: the lane's index records the submodule: %q", got)
 	}
-	wantNothingRemoved(t, repo, runID, l, state)
-	moveOut(t, l)
-	if _, err := Discard(repo.Root(), runID, l.ID, pastTheLease(t, repo, runID)); err != nil {
-		t.Fatalf("discarded once it is moved out: %v", err)
+	f.merged(t, l.HeadSHA)
+	if res := f.step(t); res.PerformedStage != StageLand || !res.Complete {
+		t.Fatalf("once merged, the landing completes: %+v", res)
 	}
-	wantLaneGone(t, repo, l)
-	if got := mainSubmoduleConfig(repo); got != settings {
-		t.Fatalf("the main checkout's submodule settings are as they were:\n%s\nwant:\n%s", got, settings)
+	if _, err := os.Stat(l.Worktree); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the lane's worktree is removed: %v", err)
 	}
 }
 
-// TestALandingRemovesASubmoduleWorktreeAsADiscardDoes: the last step of a
-// merged lane removes its worktree in a repository with a submodule, one whose
-// entry is not checked out and one that leaves git's modules directory in the
-// worktree behind.
-func TestALandingRemovesASubmoduleWorktreeAsADiscardDoes(t *testing.T) {
-	for name, held := range map[string]bool{"an entry not checked out": false, "a modules directory left behind": true} {
+// TestALandingKeepsAWorktreeGitWillNotRemove: a landing forces no removal, so a
+// worktree git refuses with nothing uncommitted in it is kept, with its branch,
+// the record says why, and the lane completes.
+func TestALandingKeepsAWorktreeGitWillNotRemove(t *testing.T) {
+	for name, fixture := range map[string]func(t *testing.T, f *landFixture, l Lane){
+		"a submodule once held": func(t *testing.T, f *landFixture, l Lane) {
+			gitDir := f.repo.Git("-C", l.Worktree, "rev-parse", "--absolute-git-dir")
+			if err := os.MkdirAll(filepath.Join(gitDir, "modules", "gone"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a lock": func(t *testing.T, f *landFixture, l Lane) { f.repo.Git("worktree", "lock", l.Worktree) },
+	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLandFixture(t, queueRuleset("MERGE"))
-			if !held {
-				base := strings.TrimSpace(f.repo.Git("rev-parse", "HEAD"))
-				f.repo.Git("update-index", "--add", "--cacheinfo", "160000,"+base+",vendored")
-				if err := os.Mkdir(filepath.Join(f.repo.Root(), "vendored"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-				f.repo.Git("commit", "-q", "-m", "a submodule entry")
-				f.repo.Git("push", "-q", "origin", "main")
-				f.repo.Git("fetch", "-q", "origin")
-			}
 			l := f.landedToArmed(t)
-			if !held {
-				if got := f.repo.Git("-C", l.Worktree, "ls-files", "--stage", "--", "vendored"); !strings.HasPrefix(got, "160000 ") {
-					t.Fatalf("premise: the lane's index records the submodule: %q", got)
-				}
-			} else {
-				gitDir := strings.TrimSpace(f.repo.Git("-C", l.Worktree, "rev-parse", "--absolute-git-dir"))
-				if err := os.MkdirAll(filepath.Join(gitDir, "modules", "gone"), 0o755); err != nil {
-					t.Fatal(err)
-				}
-			}
+			fixture(t, f, l)
 			f.merged(t, l.HeadSHA)
 			if res := f.step(t); res.PerformedStage != StageLand || !res.Complete {
 				t.Fatalf("once merged, the landing completes: %+v", res)
 			}
-			if _, err := os.Stat(l.Worktree); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("the lane's worktree is removed: %v", err)
+			wantWorktreeStands(t, f.repo, l, l.HeadSHA)
+			st, err := ReadState(f.repo.Root(), f.runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if said := recordText(st); !strings.Contains(said, "kept its worktree and branch") || !strings.Contains(said, "git will not remove") {
+				t.Fatalf("the run records why they were kept:\n%s", said)
 			}
 		})
 	}

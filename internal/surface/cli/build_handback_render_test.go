@@ -34,6 +34,16 @@ func TestStepHandBackLineNamesTheKindWhenNoVerdict(t *testing.T) {
 	}
 }
 
+// TestStepResultSaysAWorktreeWasKept: a hand-back that kept the lane's
+// worktree and branch says so, and why, in the text answer.
+func TestStepResultSaysAWorktreeWasKept(t *testing.T) {
+	var b bytes.Buffer
+	renderStepResult(&b, "receipt", loop.StepResult{RunID: "run-1", Lane: "lane-1", Kept: "git will not remove it", Next: "hand back"})
+	if out := b.String(); !strings.Contains(out, "kept:    the lane's worktree and branch: git will not remove it") {
+		t.Fatalf("the answer says what was kept:\n%s", out)
+	}
+}
+
 // TestStepHandBackLineKeepsTheVerdict: a hand-back the fix-round cap made is
 // still named by its verdict and the cap it ran to.
 func TestStepHandBackLineKeepsTheVerdict(t *testing.T) {

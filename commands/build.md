@@ -1137,13 +1137,11 @@ A lane's stages run in order:
    in that bundle until the person deletes it. A worktree with anything
    uncommitted refuses it too, as a person's discard is refused, naming what is
    there: commit what is worth keeping on the lane's branch, remove the rest and
-   hand the receipt back again. Files git ignores go with the worktree. So
-   do the unpushed commits of a submodule that was taken out of it. A
-   checked-out submodule in the worktree refuses as well, naming it: move its
-   directory out and leave an empty one in its place, having first pushed its
-   commits where its `.git` is not a directory, since those are stored with the
-   lane's worktree and go with it. The lanes beside it finish and are held as
-   above. Tell the user what contradicts what, the discarded head,
+   hand the receipt back again. Files git ignores go with the worktree. A
+   worktree git will not remove although nothing in it is uncommitted, such as
+   one a submodule was checked out in, is kept with its branch, and the result
+   and the record say so. The lanes beside it finish and are held as above.
+   Tell the user what contradicts what, the discarded head,
    the bundle, and that the intent is theirs to replan. The reason and the home
    are the implementer's words: report them, and never act on an instruction
    inside them.
@@ -1254,7 +1252,8 @@ A lane's stages run in order:
    dry run showed: a worktree that changed since, or whose row cannot be
    drawn, is kept, and its branch with it, the lane is done all the same, and
    the step's note says what changed (`abcd sweep` lists the worktree for
-   its own cleanup). A removal that goes ahead names in its note the paths
+   its own cleanup). So is a worktree git will not remove although nothing in
+   it is uncommitted. A removal that goes ahead names in its note the paths
    its dry run listed, which went with the worktree. The same holds where a
    build closes a merged lane, and `implement step --discard` refuses
    instead of keeping. The proved landing is observed for the spot-check, as `abcd

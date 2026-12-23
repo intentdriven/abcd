@@ -324,8 +324,9 @@ type Context struct {
 	// with members handed back alone (receipt.go's `handbacks`), which the
 	// hand-in records on the run and releases (handBackAlone).
 	handedBack *[]issueHandedBack
-	// saved, when set, receives what a lane's hand-back kept of its commits
-	// (discardLane), which the hand-in names in its result and record line.
+	// saved, when set, receives what a lane's hand-back kept of its commits and
+	// its worktree (discardLane), which the hand-in names in its result and
+	// record line.
 	saved *handBackSaved
 	// inconclusive, when set, receives the run record's line naming an
 	// intent-auditor's return the verifier could not read as a verdict its
@@ -603,6 +604,9 @@ type StepResult struct {
 	// lane's branch, relative to the checkout root; "" when the branch held none
 	// of its own.
 	Bundle string `json:"bundle,omitempty"`
+	// Kept says that the lane's own hand-back kept its worktree and branch,
+	// and why; "" when it removed them.
+	Kept string `json:"kept,omitempty"`
 	// Released is what became of the run's reservation once a discard left no
 	// lane of the run at work or held; "" when it held none to release.
 	Released string `json:"released,omitempty"`
@@ -2017,7 +2021,7 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			st.Lanes[i] = lane
 			st.UpdatedAt = now
 			res = laneResult(*st, lane, "", nil)
-			res.HandBack, res.Bundle = lane.HandBack, saved.bundle
+			res.HandBack, res.Bundle, res.Kept = lane.HandBack, saved.bundle, saved.kept
 			return true, nil
 		}
 		if len(handed) > 0 {

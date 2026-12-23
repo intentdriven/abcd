@@ -3459,7 +3459,8 @@ var observeLanding = spotcheck.AfterLanding
 // (showRemoval), and the worktree is removed only as it showed it: one that
 // changed since, or whose row cannot be drawn, is kept, and the branch with
 // it, and the answer says why (laneRetired.Kept) rather than refusing, since
-// the lane did land (iss-2611281623098395).
+// the lane did land (iss-2611281623098395). So is one git will not remove
+// although nothing in it is uncommitted (cleanRefusal).
 func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, again string) (laneRetired, error) {
 	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -3501,6 +3502,10 @@ func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, agai
 		}
 	}
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, stage, again)
+	var clean *cleanRefusal
+	if errors.As(err, &clean) {
+		kept, err = clean.Error(), nil
+	}
 	if err != nil {
 		return laneRetired{}, err
 	}
@@ -3621,6 +3626,10 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
 	afterRemovalShown(ctx, lane.Worktree)
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
+	var clean *cleanRefusal
+	if errors.As(err, &clean) {
+		return refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy+", then "+again)
+	}
 	if err == nil && kept != "" {
 		settle := again
 		if shown.TooLarge {
@@ -3631,13 +3640,12 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 	return err
 }
 
-// removeLaneTree removes the lane's worktree at path, as the person's own git
-// removes it. git removes no worktree that holds a submodule, or once held
-// one, without --force, so where it refuses the plain removal the worktree is
-// forced only when its status, read as the rest of the loop reads it, lists
-// nothing and no submodule's directory in it holds anything. Otherwise git's
-// own refusal stands, or, for a submodule, a *submoduleHeld: what is inside
-// one is not seen from here.
+// removeLaneTree removes the lane's worktree at path by git's plain removal, as
+// the person's own git makes it, and forces none. Where git refuses although
+// the worktree's status, read again, lists nothing, the error is a
+// *cleanRefusal: git keeps there what a status does not show, such as commits
+// made in a submodule checked out in it. Where the status lists something, or
+// cannot be read, git's own refusal is the error.
 func removeLaneTree(repoRoot, path string) error {
 	_, refused := pickGit(repoRoot, "worktree", "remove", "--", path)
 	if refused == nil {
@@ -3646,58 +3654,21 @@ func removeLaneTree(repoRoot, path string) error {
 	if left, err := statusPaths(path); err != nil || len(left) > 0 {
 		return refused
 	}
-	links, err := gitutil.Gitlinks(path)
-	if err != nil {
-		return refused
-	}
-	for _, l := range links {
-		at := filepath.Join(path, filepath.FromSlash(l))
-		if git, err := os.Lstat(filepath.Join(at, ".git")); err == nil {
-			return &submoduleHeld{path: l, checkedOut: true, ownGitDir: git.IsDir()}
-		}
-		entries, err := os.ReadDir(at)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil || len(entries) > 0 {
-			return &submoduleHeld{path: l}
-		}
-	}
-	_, err = pickGit(repoRoot, "worktree", "remove", "--force", "--", path)
-	return err
+	return &cleanRefusal{said: refused}
 }
 
-// submoduleHeld is a worktree removal not made: the directory of the submodule
-// at path holds what the worktree's status does not list.
-type submoduleHeld struct {
-	path string
-	// checkedOut is a .git standing at path. ownGitDir is that .git being a
-	// directory, so the commits are in it and move with it; one that is a file
-	// may point into the lane worktree's own git directory, whose commits go
-	// with the worktree.
-	checkedOut, ownGitDir bool
+// cleanRefusal is git refusing to remove a worktree in which nothing is
+// uncommitted. A landing and a hand-back then keep the worktree and its branch;
+// a person's discard is refused (cleanRemedy).
+type cleanRefusal struct{ said error }
+
+func (e *cleanRefusal) Error() string {
+	return "git will not remove the lane's worktree, though nothing in it is uncommitted: " + gitSaid(e.said)
 }
 
-// Error names the path quoted and masked, since the lane's index holds it.
-func (e *submoduleHeld) Error() string {
-	holds := "holds files"
-	if e.checkedOut {
-		holds = "has a submodule checked out"
-	}
-	return fmt.Sprintf("the lane's worktree %s at %q, and what is inside it is not seen from here, so the worktree is not removed", holds, bounded(e.path, maxNamedShown))
-}
-
-// wayOut is what the person does about it before the same command again.
-func (e *submoduleHeld) wayOut() string {
-	path := bounded(e.path, maxNamedShown)
-	switch {
-	case e.ownGitDir:
-		return fmt.Sprintf("move the repository at %q out of the lane's worktree, its commits with it, and leave an empty directory in its place", path)
-	case e.checkedOut:
-		return fmt.Sprintf("push the commits the submodule at %q holds, since they are stored with the lane's worktree and go with it, then move its directory out and leave an empty one in its place", path)
-	}
-	return fmt.Sprintf("move what %q holds out of the lane's worktree", path)
-}
+// cleanRemedy is what the person does about a cleanRefusal before the same
+// discard again.
+const cleanRemedy = "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself"
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and
 // before it deletes the branch; a test acts there.
@@ -3744,9 +3715,9 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown remov
 			return keptRemoval(changed), nil
 		}
 		if err := removeLaneTree(c.RepoRoot, wt.Path); err != nil {
-			var held *submoduleHeld
-			if errors.As(err, &held) {
-				return "", refuse(stage, "", lane.ID, held.Error(), held.wayOut()+", then "+again)
+			var clean *cleanRefusal
+			if errors.As(err, &clean) {
+				return "", clean
 			}
 			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err),
 				"settle what git reports (it refuses a worktree with changes), then "+again)
