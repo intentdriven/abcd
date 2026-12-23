@@ -198,71 +198,49 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // isolated. A change to a tracked file that the staging left out is in no
 // patch, so it refuses the snapshot (*unheldChanges); so does, in a sparse
 // checkout, a change that only the worktree's own index holds
-// (*indexOnlyChanges), which is read and never written. It also returns what
-// stood at each path the patch names, taken after the staging and before that
-// comparison, so that no change between the two reads goes unseen: one made
-// after the record differs from it at the second look (untouched), and one made
-// before it is listed by the comparison, or, for a path gone or back, which the
-// comparison leaves out, by goneOrBack.
-func snapshot(worktree, head, tmp string) ([]byte, []string, map[string]fileRecord, error) {
-	fail := func(err error) ([]byte, []string, map[string]fileRecord, error) { return nil, nil, nil, err }
+// (*indexOnlyChanges), which is read and never written.
+func snapshot(worktree, head, tmp string) ([]byte, []string, error) {
 	index := filepath.Join(tmp, "index")
 	if _, err := gitutil.RunWithIndex(worktree, index, 4096, "read-tree", head); err != nil {
-		return fail(err)
+		return nil, nil, err
 	}
 	if _, err := addAllGitIndex(worktree, index); err != nil {
-		return fail(err)
-	}
-	afterStaging()
-	names, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
-		"diff", "--cached", "--name-only", "-z", "--no-renames", head, "--")
-	if err != nil {
-		return fail(err)
-	}
-	files := nulFields(string(names))
-	slices.Sort(files)
-	records, err := recordFiles(worktree, files)
-	if err != nil {
-		return fail(err)
-	}
-	moved, err := goneOrBack(worktree, index, head, files, records)
-	if err != nil {
-		return fail(err)
-	}
-	if len(moved) > 0 {
-		return fail(&unheldChanges{paths: moved})
-	}
-	sparse, err := sparseCheckout(worktree)
-	if err != nil {
-		return fail(err)
+		return nil, nil, err
 	}
 	unheld, err := unstagedTracked(worktree, index)
 	if err != nil {
-		return fail(err)
+		return nil, nil, err
+	}
+	sparse, err := sparseCheckout(worktree)
+	if err != nil {
+		return nil, nil, err
 	}
 	if len(unheld) > 0 {
-		return fail(&unheldChanges{paths: unheld, sparse: sparse})
-	}
-	if sparse {
-		only, err := indexOnly(worktree, head, files)
-		if err != nil {
-			return fail(err)
-		}
-		if len(only) > 0 {
-			return fail(&indexOnlyChanges{paths: only})
-		}
+		return nil, nil, &unheldChanges{paths: unheld, sparse: sparse}
 	}
 	patch, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
 	if err != nil {
-		return fail(err)
+		return nil, nil, err
 	}
-	return patch, files, records, nil
+	names, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
+		"diff", "--cached", "--name-only", "-z", "--no-renames", head, "--")
+	if err != nil {
+		return nil, nil, err
+	}
+	files := nulFields(string(names))
+	slices.Sort(files)
+	if sparse {
+		only, err := indexOnly(worktree, head, files)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(only) > 0 {
+			return nil, nil, &indexOnlyChanges{paths: only}
+		}
+	}
+	return patch, files, nil
 }
-
-// afterStaging runs between a snapshot's staging and its reads of the working
-// tree; a test stands in here for a process writing while they are made.
-var afterStaging = func() {}
 
 // nulFields are the fields of git's NUL-terminated output, never nil.
 func nulFields(out string) []string {
@@ -299,112 +277,15 @@ func indexOnly(worktree, head string, files []string) ([]string, error) {
 		if _, held := slices.BinarySearch(files, f); held {
 			continue
 		}
-		fi, err := standsAt(worktree, f)
-		if err != nil {
-			return nil, err
-		}
-		if fi == nil {
+		_, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(f)))
+		switch {
+		case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 			only = append(only, f)
+		case err != nil:
+			return nil, err
 		}
 	}
 	return only, nil
-}
-
-// goneOrBack is each path of the patch that no longer stands as the staging
-// read it: one the scratch index holds with nothing on the disk, and one it
-// stages as deleted with a file there again. unstagedTracked leaves both out,
-// and two records taken afterwards would agree, so no second look would see
-// either.
-func goneOrBack(worktree, index, head string, files []string, records map[string]fileRecord) ([]string, error) {
-	out, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
-		"diff", "--cached", "--name-only", "-z", "--no-renames", "--diff-filter=D", head, "--")
-	if err != nil {
-		return nil, err
-	}
-	deleted := nulFields(string(out))
-	slices.Sort(deleted)
-	var moved []string
-	for _, f := range files {
-		r := records[f]
-		_, stagedGone := slices.BinarySearch(deleted, f)
-		// A deleted file whose path is now a directory is a deletion still.
-		if stagedGone != r.absent && !(stagedGone && r.mode.IsDir()) {
-			moved = append(moved, f)
-		}
-	}
-	return moved, nil
-}
-
-// standsAt is what stands at f under worktree as git sees it: nil where nothing
-// does, and where a parent of f is not a directory, a link to one included.
-func standsAt(worktree, f string) (os.FileInfo, error) {
-	at := worktree
-	parts := strings.Split(f, "/")
-	for i, part := range parts {
-		at = filepath.Join(at, part)
-		fi, err := os.Lstat(at)
-		switch {
-		case errors.Is(err, os.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
-			return nil, nil
-		case err != nil:
-			return nil, err
-		case i == len(parts)-1:
-			return fi, nil
-		case !fi.IsDir():
-			return nil, nil
-		}
-	}
-	return nil, nil
-}
-
-// fileRecord is what stood at one path: nothing, or its mode, size,
-// modification time, inode and status-change time.
-type fileRecord struct {
-	absent      bool
-	mode        os.FileMode
-	size, mtime int64
-	inode       uint64
-	ctime       int64
-}
-
-// recordFiles records what stands at each of files under worktree.
-func recordFiles(worktree string, files []string) (map[string]fileRecord, error) {
-	records := make(map[string]fileRecord, len(files))
-	for _, f := range files {
-		fi, err := standsAt(worktree, f)
-		if err != nil {
-			return nil, err
-		}
-		if fi == nil {
-			records[f] = fileRecord{absent: true}
-			continue
-		}
-		r := fileRecord{mode: fi.Mode(), size: fi.Size(), mtime: fi.ModTime().UnixNano()}
-		if st, ok := fi.Sys().(*syscall.Stat_t); ok {
-			r.inode, r.ctime = st.Ino, ctimeOf(st)
-		}
-		records[f] = r
-	}
-	return records, nil
-}
-
-// untouched reports that nobody touched any of files between two reads: each is
-// a regular file or a link with the same record both times, or absent both
-// times. A directory (a submodule) is neither, so it never counts. It answers
-// where the two patches differ and the files may not: a clean filter that gives
-// another answer each time does that to a file nobody wrote.
-func untouched(files []string, first, second map[string]fileRecord) bool {
-	for _, f := range files {
-		a, ok := first[f]
-		b, also := second[f]
-		switch {
-		case !ok || !also || a != b:
-			return false
-		case !a.absent && !a.mode.IsRegular() && a.mode&os.ModeSymlink == 0:
-			return false
-		}
-	}
-	return true
 }
 
 // unstagedTracked is each tracked file whose content or mode in worktree is not
@@ -690,15 +571,9 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 	return res, retold, err
 }
 
-// What a refusal that changed nothing ends its reason and its remedy with.
-const (
-	unchangedReason = " and nothing was changed"
-	unchangedRemedy = "; nothing was changed"
-)
-
 // afterEarlierAsides is err, a save aside's refusal at a later await, naming
 // each aside already saved for the earlier ones (earlier, a clause each). Those
-// stay saved, so the refusal no longer says that nothing was changed.
+// stay saved, so no remedy goes on saying that nothing was changed.
 func afterEarlierAsides(err error, earlier []string) error {
 	if len(earlier) == 0 {
 		return err
@@ -709,8 +584,8 @@ func afterEarlierAsides(err error, earlier []string) error {
 		return fmt.Errorf("%w; %s", err, said)
 	}
 	out := *r
-	out.Reason = strings.TrimSuffix(r.Reason, unchangedReason) + "; " + said
-	out.Remedy = strings.TrimSuffix(r.Remedy, unchangedRemedy)
+	out.Reason = r.Reason + "; " + said
+	out.Remedy = strings.TrimSuffix(r.Remedy, "; nothing was changed")
 	return &out
 }
 
@@ -724,7 +599,6 @@ type provedAside struct {
 	head        string
 	patch       []byte
 	files       []string
-	records     map[string]fileRecord
 	partial     []byte
 	receiptName string
 }
@@ -779,10 +653,10 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	p.patch, p.files, p.records, err = snapshot(p.lw.Path, p.head, tmp)
+	p.patch, p.files, err = snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
-	again := ", then run `abcd implement step --restart " + laneID + "` again" + unchangedRemedy
+	again := ", then run `abcd implement step --restart " + laneID + "` again; nothing was changed"
 	switch {
 	case errors.As(err, &unheld) && unheld.sparse:
 		return refuse(stageRestart, "", laneID,
@@ -824,10 +698,9 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 // (receiptLookAgain); an await with no path has nothing to read there. Where
 // either no longer stands as it was saved, or cannot be read, the save is
 // refused with the worktree, the branch and the receipt's path left as they
-// are. The aside it wrote is removed (discardAside) only where everything in it
-// still stands as it was first read (stillStands); otherwise, or where it cannot
-// be removed, the refusal names it as an earlier copy. A refusal where git
-// cannot reset the worktree always names it, since work may be gone from there.
+// are. That refusal, and one where git cannot reset the worktree, name the
+// aside. A refused second look leaves its aside, so several copies can build up
+// while something keeps writing, which is accepted.
 func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p provedAside, why string, now time.Time) (RestartAside, error) {
 	head, patch, partial, receiptName := p.head, p.patch, p.partial, p.receiptName
 	laneDir, err := laneRel(runID, laneID, stageRestart)
@@ -843,17 +716,13 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 		return RestartAside{}, err
 	}
 	aside := RestartAside{RunID: runID, Lane: laneID, At: now, Path: dir, Head: head, Files: p.files, Why: why, Receipt: receiptName}
-	// wrote names each file this call writes into dir, which is its own.
-	var wrote []string
 	if len(patch) > 0 {
 		aside.Patch = AsidePatchName
-		wrote = append(wrote, AsidePatchName)
 		if err := fsutil.WriteFileAtomicInRoot(root, dir+"/"+AsidePatchName, patch, filePerm); err != nil {
 			return RestartAside{}, err
 		}
 	}
 	if partial != nil {
-		wrote = append(wrote, receiptName)
 		if err := fsutil.WriteFileAtomicInRoot(root, dir+"/"+receiptName, partial, filePerm); err != nil {
 			return RestartAside{}, err
 		}
@@ -862,7 +731,6 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 	if err != nil {
 		return RestartAside{}, err
 	}
-	wrote = append(wrote, AsideFileName)
 	if err := fsutil.WriteFileAtomicInRoot(root, dir+"/"+AsideFileName, append(meta, '\n'), filePerm); err != nil {
 		return RestartAside{}, err
 	}
@@ -871,12 +739,14 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 	// does not close it: what is written after this second look is still lost.
 	beforeSecondLook()
 	changed := func(looked, writes string, err error) error {
-		said := looked + ", and " + fsutil.RedactHome(err.Error()) + ", so the worktree, the branch and the partial receipt are left as they are"
-		remedy := "see what still writes " + writes + ", then run `abcd implement step --restart " + laneID + "` again"
-		if stillStands(repoRoot, root, runID, laneID, aw.Receipt, p) && discardAside(root, dir, wrote) {
-			return refuse(stageRestart, "", laneID, said+unchangedReason, remedy+unchangedRemedy)
+		filtered := ""
+		if errors.Is(err, errOtherWork) {
+			filtered = " (a clean filter that answers differently each time reads as such a change too)"
 		}
-		return refuse(stageRestart, "", laneID, said+"; the aside at "+dir+" is an earlier copy", remedy)
+		return refuse(stageRestart, "", laneID,
+			looked+", and "+fsutil.RedactHome(err.Error())+
+				", so the worktree, the branch and the partial receipt are left as they are; the aside at "+dir+" is an earlier copy",
+			"see what still writes "+writes+filtered+", then run `abcd implement step --restart "+laneID+"` again")
 	}
 	if p.reset {
 		if err := lookAgain(p); err != nil {
@@ -919,14 +789,17 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 // test stands in here for a process still writing what was just saved.
 var beforeSecondLook = func() {}
 
+// errOtherWork is a second look finding other uncommitted work than was saved.
+var errOtherWork = errors.New("its uncommitted work is not what was saved")
+
 // lookAgain holds the lane's worktree to what p saved of it: still on the
-// lane's branch, at the last commit the patch applies to, with the same files
-// uncommitted and the same patch, or, where only the patches differ, with
-// none of those files touched (untouched), the patch saved first then
-// standing. A commit made since is in no patch and the
+// lane's branch, at the last commit the patch applies to, with the same patch
+// and the same files uncommitted. A commit made since is in no patch and the
 // reset would drop it from the branch, and on another branch the reset would
 // move that one. The error says, as a clause, what differs; a read that fails
-// is an error too.
+// is an error too. A clean filter that answers differently each time gives
+// another patch for a file nobody wrote: a known limit, since such a lane
+// cannot be restarted while the filter is on.
 func lookAgain(p provedAside) error {
 	ref, err := gitutil.Run(p.lw.Path, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil || ref != "refs/heads/"+p.lw.Branch {
@@ -944,7 +817,7 @@ func lookAgain(p provedAside) error {
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
 	}
 	defer os.RemoveAll(tmp)
-	patch, files, records, err := snapshot(p.lw.Path, p.head, tmp)
+	patch, files, err := snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
 	switch {
@@ -953,8 +826,8 @@ func lookAgain(p provedAside) error {
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
 	}
-	if !slices.Equal(files, p.files) || (!bytes.Equal(patch, p.patch) && !untouched(files, p.records, records)) {
-		return errors.New("its uncommitted work is not what was saved")
+	if !bytes.Equal(patch, p.patch) || !slices.Equal(files, p.files) {
+		return errOtherWork
 	}
 	return nil
 }
@@ -989,43 +862,6 @@ func receiptLookAgain(repoRoot string, root *os.Root, runID, laneID, receipt str
 		return errors.New("the partial receipt is not what was saved")
 	}
 	return nil
-}
-
-// stillStands reports that everything the aside saved stands as it was first
-// read: each path of the patch with the same record, compared whole, so that a
-// change in place counts (untouched), and the partial receipt, where one was
-// saved, with the same bytes. Only then is the aside a spare copy. Anything
-// else, a read that fails and a directory (a submodule) included, keeps it, so
-// a process that keeps writing a saved file can leave several copies, which is
-// accepted rather than remove an only one.
-func stillStands(repoRoot string, root *os.Root, runID, laneID, receipt string, p provedAside) bool {
-	records, err := recordFiles(p.lw.Path, p.files)
-	if err != nil || !untouched(p.files, p.records, records) {
-		return false
-	}
-	return p.partial == nil || receiptLookAgain(repoRoot, root, runID, laneID, receipt, p.partial) == nil
-}
-
-// discardAside removes the aside at dir that this call made: the files it wrote
-// there (wrote), by name, then the empty directory, never recursively. It
-// reports false, leaving the aside, where the directory holds anything else or
-// cannot be read, and false where a removal fails.
-func discardAside(root *os.Root, dir string, wrote []string) bool {
-	f, err := root.Open(dir)
-	if err != nil {
-		return false
-	}
-	names, err := f.Readdirnames(-1)
-	f.Close()
-	if err != nil || slices.ContainsFunc(names, func(n string) bool { return !slices.Contains(wrote, n) }) {
-		return false
-	}
-	for _, n := range wrote {
-		if err := root.Remove(dir + "/" + n); err != nil {
-			return false
-		}
-	}
-	return root.Remove(dir) == nil
 }
 
 // asideDir makes the aside's directory under parent, named by the UTC second,
