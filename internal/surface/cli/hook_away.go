@@ -31,7 +31,9 @@ import (
 // with anything unread, one line naming `abcd mode back`, and the agent one
 // line saying the away checks no longer hold (iss-2611211733085834). While a
 // record an agent's session closed waits for the person, it shows them who
-// ended the mode and tells the agent the same (iss-2612222328489228).
+// ended the mode and tells the agent the same (iss-2612222328489228). A session
+// sent the block is told once when the mode has ended, and a record that cannot
+// be read is said to both.
 //
 // The block's words come from the away record, which lives in the away store
 // under the home folder (owner-only, checked as rules.json is), never from a
@@ -64,6 +66,9 @@ type awayView struct {
 	// that record when it does.
 	Holds  bool
 	Record *autonomy.Record
+	// Read is whether the record was read, so that one which does not hold
+	// is known not to.
+	Read bool
 }
 
 // readPromptAway reads the away record for the repository whose root commit
@@ -88,20 +93,21 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 	rec, holds, err := st.Away(now)
 	if err != nil {
 		diagnosticLine(stderr, "abcd mode: %s; read as not away", fsutil.RedactHome(err.Error()))
-		return awayView{}
+		person, session := autonomy.UnreadLines()
+		return awayView{Block: asBlock(session), Message: person}
 	}
 	switch {
 	case holds:
-		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec}
+		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec, Read: true}
 	case rec.Lapsed(now):
 		// The stop check no longer looks, so a watched home-folder directory
 		// gone is told here (iss-2612201912320408).
 		dirs := st.ShownHomeDirsAlarm(rec, now) != ""
-		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs)}
+		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs), Read: true}
 	case rec.Unacknowledged():
-		return awayView{Block: asBlock(rec.EndedSessionLine()), Message: rec.EndedLine()}
+		return awayView{Block: asBlock(rec.EndedSessionLine()), Message: rec.EndedLine(), Read: true}
 	}
-	return awayView{}
+	return awayView{Read: true}
 }
 
 // promptConversation opens the session's conversation window when the away
@@ -326,3 +332,7 @@ func emitPrompt(cmd *cobra.Command, text, title, message string) {
 		diagnosticLine(cmd.ErrOrStderr(), "abcd mode: the prompt hook's output was not written (%s)", err.Error())
 	}
 }
+
+// modeEndedBlock is the line a session sent the away block is given once the
+// mode has ended.
+func modeEndedBlock() string { return asBlock(autonomy.ModeEndedLine()) }

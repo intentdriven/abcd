@@ -391,6 +391,18 @@ func begin(prev *Record, who Who, now, until time.Time, holdPushes bool) (*Recor
 			if continued >= 0 {
 				r.Notices = slices.Delete(slices.Clone(r.Notices), continued, continued+1)
 			}
+			// Of the earlier window notes the first alone stays beside this
+			// one, so however often the window moves they push no other
+			// note out.
+			kept := false
+			r.Notices = slices.DeleteFunc(slices.Clone(r.Notices), func(n string) bool {
+				if !strings.HasPrefix(n, setOpening) || !strings.Contains(n, windowNote) {
+					return false
+				}
+				drop := kept
+				kept = true
+				return drop
+			})
 			r.notice(fmt.Sprintf("%s %s %s %s%s%s%s", setOpening, showTime(now), windowNote, showTime(r.Until), earlierThan, first, ranTo))
 		}
 		if prev.HoldPushes && !holdPushes {

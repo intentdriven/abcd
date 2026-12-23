@@ -2026,6 +2026,10 @@ func routerEmit(cmd *cobra.Command, v routerView) error {
 	return nil
 }
 
+// awayUnread is the away mark of a session whose record was not read at a
+// prompt: no block's signature, and not no block sent.
+const awayUnread = "unread"
+
 // newHookCommand builds the operator-internal `hook` sub-tree: the Claude Code
 // prompt-router entrypoints (itd-3). These are NOT a user surface — they are the
 // injection transport, one front door onto internal/core/rules alongside the
@@ -2112,8 +2116,15 @@ written and the transcript step below is over, so a hook the host ends before
 then sends it whole again. On every prompt the person is shown
 one line naming who set it, from which working copy, the steps queued and
 items handed back, and abcd mode back; once its window has lapsed unclosed
-with a queued step or a recorded stop, one line naming abcd mode back
-instead. Plain stdout is then one object carrying that line as systemMessage
+with a step, a settled step, a stop or a note unread, or a watched home-folder
+directory missing, one line naming abcd mode back instead, and the session is
+given one line saying that the window ended and its checks no longer hold.
+Once an agent's session has ended the mode, every prompt gives the session one
+line saying it has ended and its checks no longer hold, and the person one
+saying who ended it, when and how many steps are queued, pointing at bare abcd
+mode. Both go once the person acknowledges the record or the mode is set
+again. A session sent the block is told once that the mode has ended, and while
+the away record cannot be read each prompt says so. Plain stdout is then one object carrying that line as systemMessage
 beside the additional context (and sessionTitle when owed), and the --json
 envelope carries it as system_message.
 
@@ -2318,6 +2329,18 @@ outside the dedup ledger.`,
 					away.Block = withAway(asBlock(away.Record.StandingLine()))
 				}
 			}
+			// A session sent the block is told once that the mode has ended,
+			// and this save drops the mark. A record not read says nothing of
+			// an end: the mark stays, as one that signs no block, so the block
+			// goes whole once the record reads and the end is told later.
+			if !away.Holds && state.AwaySent != "" {
+				switch {
+				case !away.Read:
+					awaySent = awayUnread
+				case whole == "":
+					away.Block = withAway(modeEndedBlock())
+				}
+			}
 			// The rules, then the memory recall within what they left of the one
 			// per-turn budget (spc-2610111627213138), in the same bracket. The
 			// recall shares the session's state file through its own ledger.
@@ -2344,7 +2367,7 @@ outside the dedup ledger.`,
 			// on the backstop's prompt it has the same signature, and
 			// would have the next prompt send the line.
 			res.State.AwaySent = awaySent
-			owed := awaySent != "" && !named
+			owed := away.Holds && awaySent != "" && !named
 			if owed {
 				res.State.AwaySent = ""
 			}

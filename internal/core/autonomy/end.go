@@ -516,6 +516,7 @@ func (s Store) endUnlocked(res *BackResult, who Who, c Caller, now time.Time, ha
 			res.State = r.State
 			res.Notes = append(res.Notes, r.Notes...)
 			res.HomeDirsAlarm = r.HomeDirsAlarm
+			res.Unreadable, res.Dir = r.Unreadable, r.Dir
 		}
 		res.Lines = mergeLines(res.Lines, r.Lines)
 		time.Sleep(50 * time.Millisecond)

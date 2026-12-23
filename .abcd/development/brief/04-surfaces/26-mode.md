@@ -343,7 +343,10 @@ again only on the person's word (iss-2611211733085834). A record that ended
 with nothing unread says nothing to anyone. Once an agent's session has ended
 the mode, each prompt tells the session so and that the checks no longer hold,
 and shows the person who ended it, when and how many steps are queued, until
-they acknowledge the record.
+they acknowledge the record or the mode is set again. A session that was sent
+the block is told once that the mode has ended when the person ends it. While
+the away record cannot be read, each prompt tells the session and the person
+so.
 
 **Reading it without ending it.** While the record holds, bare `abcd mode`
 prints a second line under the badge's state saying when the away mode ends
