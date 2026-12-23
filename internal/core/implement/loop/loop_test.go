@@ -917,9 +917,9 @@ func TestTheRecordNamesEachLaneAsItOpens(t *testing.T) {
 		}
 	}
 	want := []string{
-		"lane-1: checks passed; lane-1 opened for step 1 of spc-1 (The parser)",
-		"lane-2: lane-2 opened for step 2 of spc-1 (The loop)",
-		"lane-3: lane-3 opened for step 3 of spc-1 (The page)",
+		"lane-1: checks passed; lane-1 opened for step 1 of spc-1 (\"The parser\")",
+		"lane-2: lane-2 opened for step 2 of spc-1 (\"The loop\")",
+		"lane-3: lane-3 opened for step 3 of spc-1 (\"The page\")",
 	}
 	if strings.Join(opened, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("the record names each lane's step as it opens:\n got %q\nwant %q", opened, want)

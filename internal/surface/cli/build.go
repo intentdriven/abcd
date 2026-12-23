@@ -1830,11 +1830,7 @@ func renderRunRecord(w io.Writer, rec loop.RunRecord) {
 			fmt.Fprintf(w, "    branch %s (%s..%s)\n", termsafe.Sanitize(l.Branch), shortSHA(l.BaseSHA), shortSHA(l.HeadSHA))
 		}
 		for _, r := range l.Receipts {
-			model := r.Model
-			if model == "" {
-				model = "none reported"
-			}
-			fmt.Fprintf(w, "    receipt %s (%s; model %s)%s\n", termsafe.Sanitize(r.Receipt), termsafe.Sanitize(r.Role), termsafe.Sanitize(model), routeSuffix(r.Route))
+			fmt.Fprintf(w, "    receipt %s (%s; model %s)%s\n", termsafe.Sanitize(r.Receipt), termsafe.Sanitize(r.Role), modelSaid(r.Model), routeSuffix(r.Route))
 		}
 		for _, v := range l.Verdicts {
 			located := ""
@@ -1989,6 +1985,15 @@ func routeSuffix(r *runner.RouteRecord) string {
 	return fmt.Sprintf(" — ran on the %s runner (%s)", termsafe.Sanitize(r.Ran), routeDetail(r))
 }
 
+// modelSaid is a model's name as a line says it: quoted, since it is any one
+// line an agent or a runner reported, or that none was.
+func modelSaid(model string) string {
+	if model == "" {
+		return modelOrNone(model)
+	}
+	return fmt.Sprintf("%q", termsafe.Sanitize(model))
+}
+
 // routeDetail is a runner route's parenthesis: the route asked for and the
 // model that served, then the model the runner asked for and the cost when
 // the record carries them (itd-166), and the --route the person's flag routed
@@ -1996,9 +2001,9 @@ func routeSuffix(r *runner.RouteRecord) string {
 // fields the run could not pin stay in the record, for a reader tracing a run
 // back.
 func routeDetail(r *runner.RouteRecord) string {
-	d := fmt.Sprintf("asked %s; model %s", termsafe.Sanitize(r.Asked), termsafe.Sanitize(modelOrNone(r.Model)))
+	d := fmt.Sprintf("asked %s; model %s", termsafe.Sanitize(r.Asked), modelSaid(r.Model))
 	if r.ModelAsked != "" {
-		d += "; model asked " + termsafe.Sanitize(r.ModelAsked)
+		d += "; model asked " + modelSaid(r.ModelAsked)
 	}
 	if r.Cost != nil {
 		d += "; cost " + costText(*r.Cost)

@@ -80,7 +80,8 @@ func TestADriveSaysAPullRequestArmedAgainOnceAndItsHandBackOnce(t *testing.T) {
 		at = at.Add(15 * time.Minute)
 	}
 
-	f.queueAnswer(t, stubQueue{head: pushed, status: "BLOCKED", removal: removal(at, "failed_checks", mergeQueueBot)})
+	// A quote mark the forge's reason leaves open takes no command with it.
+	f.queueAnswer(t, stubQueue{head: pushed, status: "BLOCKED", removal: removal(at, "failed \"checks", mergeQueueBot)})
 	res := f.drainAt(t, at.Add(5*time.Minute))
 	if p := parkedOf(t, res, f.runID); p.State != ParkedDropped {
 		t.Fatalf("a fourth removal is read as dropped: %+v", p)

@@ -22,16 +22,17 @@ import (
 // TestTheRouteLineNamesTheAskedModelAndCost: a runner's route line names the
 // model the runner asked for and the cost when present, and a route without
 // either reads as it always has; a dispatched step's line names the served
-// provider and the cost when the call reported them.
+// provider and the cost when the call reported them. Each quotes the names it
+// was given, as an ingest's line does (iss-2612230950510254).
 func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 	plain := runner.RouteRecord{Asked: runner.Claude, Ran: runner.Claude, Model: "fake-model"}
-	if got := routeSuffix(&plain); got != " — ran on the claude runner (asked claude; model fake-model)" {
+	if got := routeSuffix(&plain); got != " — ran on the claude runner (asked claude; model \"fake-model\")" {
 		t.Fatalf("a route without sides renders %q", got)
 	}
 	sided := runner.RouteRecord{Asked: runner.OpenCode, Ran: runner.OpenCode,
 		Sides: runner.Sides{ModelAsked: "local/qwen3-coder", Cost: &oracle.Cost{Amount: 0.002, Unit: oracle.CostUSD}}}
 	got := routeSuffix(&sided)
-	for _, want := range []string{"model none reported", "model asked local/qwen3-coder", "cost 0.002 usd"} {
+	for _, want := range []string{"model none reported", "model asked \"local/qwen3-coder\"", "cost 0.002 usd"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("route line %q lacks %q", got, want)
 		}
@@ -40,7 +41,7 @@ func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 	renderDispatchLine(&b, &dispatched{receipt: oracle.ReceiptRoute{Agent: "scribe", ConnectionUsed: "openrouter",
 		ProviderCall: &oracle.CallRecord{ModelAsked: "typesafe/jev-1.13", ModelReported: "typesafe/jev-1.13-20260915",
 			ServedProvider: "Fireworks", Cost: &oracle.Cost{Amount: 0.00042, Unit: oracle.CostCredits}}}})
-	for _, want := range []string{"model reported typesafe/jev-1.13-20260915", "served by Fireworks", "cost 0.00042 credits"} {
+	for _, want := range []string{"model asked \"typesafe/jev-1.13\"", "model reported \"typesafe/jev-1.13-20260915\"", "served by \"Fireworks\"", "cost 0.00042 credits"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("dispatch line %q lacks %q", b.String(), want)
 		}
@@ -50,6 +51,11 @@ func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 		ProviderCall: &oracle.CallRecord{ModelAsked: "m", ModelReported: "m"}}})
 	if strings.Contains(b.String(), "cost") || strings.Contains(b.String(), "served by") {
 		t.Errorf("a call that reported neither names them: %q", b.String())
+	}
+	b.Reset()
+	renderReceiptLine(&b, &oracle.Route{Agent: "scribe", ConnectionUsed: oracle.Harness}, []byte(`{"model":"m-1, override none"}`))
+	if !strings.Contains(b.String(), "model reported \"m-1, override none\"\n") {
+		t.Errorf("an ingest's line does not quote the model a payload names: %q", b.String())
 	}
 }
 

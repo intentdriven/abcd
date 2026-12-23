@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/record/findingkey"
 	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // The reader's refusal sentinels. core/capture re-exports each under its own
@@ -80,7 +81,7 @@ func validateStrict(fm map[string]any) error {
 		return fmt.Errorf("%w: missing required property 'schema_version'", ErrMissingRequiredField)
 	}
 	if n, isInt := sv.(int); !isInt || n != 1 {
-		return fmt.Errorf("%w: unsupported schema_version %v (this reader only handles 1)", ErrMissingRequiredField, sv)
+		return fmt.Errorf("%w: unsupported schema_version %q (this reader only handles 1)", ErrMissingRequiredField, termsafe.Sanitize(fmt.Sprint(sv)))
 	}
 
 	for k := range fm {

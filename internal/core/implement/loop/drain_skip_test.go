@@ -40,7 +40,7 @@ func TestAHoldSaysAListADriveCarriesLastsTheDrive(t *testing.T) {
 	if !strings.Contains(p.Reason, "until `abcd drain --unskip "+secondIssue+"` or "+lasts) {
 		t.Errorf("the pass-over says the hold ends with the drain alone: %q", p.Reason)
 	}
-	if !strings.Contains(res.Next, "held back for now: "+secondIssue+" (a peer's fix is in flight); "+lasts) {
+	if !strings.Contains(res.Next, "held back for now: "+secondIssue+" (the reason given \"a peer's fix is in flight\"); "+lasts) {
 		t.Errorf("the move that holds it back says the list clears with the drain alone: %q", res.Next)
 	}
 }

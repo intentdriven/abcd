@@ -3044,7 +3044,13 @@ func DrainSummaryLine(r DrainRoute) string {
 	case RouteHome:
 		b.WriteString(words("a person's, its home: ", r.Home, named))
 	}
-	if r.Route != RouteRule && r.Reason != "" && r.Route != RouteDecisionRecord {
+	switch {
+	case r.Route == RouteRule || r.Reason == "" || r.Route == RouteDecisionRecord:
+	case r.Kind == HandBackStuck:
+		// It repeats a refusal, which can carry what git, a hook or the
+		// forge printed.
+		fmt.Fprintf(&b, " (the reason recorded: %q)", r.Reason)
+	default:
 		b.WriteString(words(" (", r.Reason, true) + ")")
 	}
 	fmt.Fprintf(&b, "; wrote %s", r.Wrote)

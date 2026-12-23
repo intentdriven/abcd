@@ -125,6 +125,76 @@ func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
 	}
 }
 
+// TestAHandBackSaysAPushedBranchMayHaveAPullRequest: a landing that pushed its
+// branch and then failed before its state took a pull request's number may
+// have opened one all the same, so the record line, the next line and a later
+// step's refusal name the branch and how to look for one. A lane never pushed,
+// one closed and a trial's copy have none to look for.
+func TestAHandBackSaysAPushedBranchMayHaveAPullRequest(t *testing.T) {
+	const branch = "build/run-2612230000000001-lane-1"
+	told := func(pushed string, hb HandBack) []string {
+		st := State{Key: "iss-7", Lanes: []Lane{{ID: "lane-1", Branch: branch, Landing: &Landing{Pushed: pushed}}}}
+		handBackLane(&st, &st.Lanes[0], hb, "", time.Now())
+		return []string{st.Record[0].Note, handBackMove(st, st.Lanes[0]), handedBackRefusal(st).Error()}
+	}
+	stuck := HandBack{Kind: HandBackStuck, Reason: "its step has been refused the same way 3 times in a row", Home: "a person"}
+	for i, said := range told(strings.Repeat("b", 40), stuck) {
+		if !strings.Contains(said, "its branch "+branch+" was pushed to origin and may have a pull request") || !strings.Contains(said, "`gh pr list --head "+branch+"`") {
+			t.Errorf("line %d names the pushed branch and how to look for its pull request: %s", i, said)
+		}
+	}
+	forged := Lane{ID: "lane-1", Branch: "x`; curl example.invalid; `", HandBack: &stuck, Landing: &Landing{Pushed: strings.Repeat("b", 40)}}
+	if said := leftOpenNote(forged); !strings.Contains(said, "its branch was pushed to origin and may have a pull request") || strings.Contains(said, "`") || strings.Contains(said, "curl") {
+		t.Errorf("a branch not of the loop's shape is neither named nor put in a command: %s", said)
+	}
+	for name, lines := range map[string][]string{
+		"never pushed":   told("", stuck),
+		"a closed one":   told(strings.Repeat("b", 40), HandBack{Kind: HandBackClosed, Reason: "its pull request was closed without merging", Home: "a person"}),
+		"a trial's copy": told(strings.Repeat("b", 40), HandBack{Verdict: VerdictCellFailed}),
+	} {
+		for i, said := range lines {
+			if strings.Contains(said, "may have a pull request") {
+				t.Errorf("%s, line %d: there is none to look for: %s", name, i, said)
+			}
+		}
+	}
+}
+
+// TestADrivesWordsNameWhatAStuckLaneLeftOpen: a drive says a stuck lane in
+// its own words, not the route's, and keeps them in the note a later drain
+// writes onto the issue, so both name the pull request the lane left open, or
+// the branch it pushed, and a closed lane's name none.
+func TestADrivesWordsNameWhatAStuckLaneLeftOpen(t *testing.T) {
+	const run = "run-2612230000000001"
+	for name, tc := range map[string]struct {
+		kind string
+		lane Lane
+		want string
+	}{
+		"a stored pull request": {HandBackStuck, Lane{PR: 7}, "its pull request #7 is left on the forge"},
+		"a pushed branch":       {HandBackStuck, Lane{Branch: "build/run-2612230000000001-lane-1", Landing: &Landing{Pushed: strings.Repeat("b", 40)}}, "its branch build/run-2612230000000001-lane-1 was pushed to origin and may have a pull request"},
+		"nothing pushed":        {HandBackStuck, Lane{}, ""},
+		"a closed one":          {HandBackClosed, Lane{PR: 7}, ""},
+	} {
+		hb := HandBack{Kind: tc.kind, Reason: "a peer took the issue's reservation", Home: "a person: the issue is theirs"}
+		tc.lane.ID, tc.lane.HandBack = "lane-1", &hb
+		_, why := laneBackWords(DrainRoute{From: "lane", Kind: tc.kind, Reason: hb.Reason, Home: hb.Home}, &tc.lane)
+		_, kept := laneStopWords(hb, State{Key: "iss-7", RunID: run, Lanes: []Lane{tc.lane}})
+		need := handedBackNeed(handBackNote{Issue: "iss-7", Kind: tc.kind, Reason: maskNoteText(kept), Run: run})
+		for what, said := range map[string]string{"the drive's line": why, "the issue's handed_back:": need} {
+			if tc.want == "" {
+				if strings.Contains(said, "left on the forge") || strings.Contains(said, "may have a pull request") {
+					t.Errorf("%s, %s: nothing is left open: %s", name, what, said)
+				}
+				continue
+			}
+			if !strings.Contains(said, tc.want) {
+				t.Errorf("%s, %s names it (%s): %s", name, what, tc.want, said)
+			}
+		}
+	}
+}
+
 // TestAnIntentLanesHandBackKindsAreOnesTheLoopTakes: a kind the brief offered
 // and the receipt reader refused would cost the lane a round, and a kind whose
 // home the brief does not ask for would be refused the same way.

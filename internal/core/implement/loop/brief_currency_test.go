@@ -119,7 +119,7 @@ func TestABriefSaysAQuotedDecisionWasWithdrawn(t *testing.T) {
 // names one, the record that replaced it; a status or a replacement that is not
 // one plain value is not repeated into the brief.
 func TestABriefGivesACitedADRsStatus(t *testing.T) {
-	line := "- adr-27 — The autonomous run is a seam (`" + adrRel + "`): "
+	line := "- adr-27 — \"The autonomous run is a seam\" (`" + adrRel + "`): "
 	for name, tc := range map[string]struct{ fields, want string }{
 		"accepted":   {"status: accepted\nsuperseded_by: null\n", "accepted\n"},
 		"superseded": {"status: superseded\nsuperseded_by: adr-31\n", "superseded; its superseded_by names adr-31\n"},
