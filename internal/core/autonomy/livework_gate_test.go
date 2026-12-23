@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -308,5 +309,41 @@ func TestLiveUnreadReceiptMarksNothing(t *testing.T) {
 				t.Errorf("a refused receipt read as a spent deadline: %v", owed.Notes)
 			}
 		})
+	}
+}
+
+// TestLiveUnsearchableReceiptFolderMarksNothing: a receipt held where the
+// folder cannot be searched is not "no receipt names it": the branch, which may
+// owe only its push, is not marked waiting on the gate, and a note says why.
+func TestLiveUnsearchableReceiptFolderMarksNothing(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root searches any folder")
+	}
+	f := gateFx(t)
+	other := filepath.Join(t.TempDir(), "other")
+	f.git("worktree", "add", "-q", "--detach", other, "main")
+	dir := filepath.Join(other, ".abcd", ".work.local", "preflight-receipts")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, f.head("feat/other")), []byte("ok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 1, nil)
+	if it := otherItem(t, owed); it.Live != nil {
+		t.Errorf("an unsearchable receipts folder marked feat/other: %+v", it.Live)
+	}
+	if !strings.Contains(strings.Join(owed.Notes, "\n"), "receipt of branch feat/other") {
+		t.Errorf("no note names the unread receipt: %v", owed.Notes)
+	}
+	if owed.Incomplete {
+		t.Errorf("an unsearchable folder read as a spent deadline: %v", owed.Notes)
 	}
 }
