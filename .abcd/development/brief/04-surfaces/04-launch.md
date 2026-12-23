@@ -779,7 +779,7 @@ of records derives `1.0.0` from a `0.y.z` base.
 A cut that cannot proceed is **refused under a named kind**, and the kind is the
 wire format both front doors emit (`internal/core/release/emit.go`). Every one
 is fail-closed: the cut stops rather than deriving a number or a changelog that
-would be wrong. There are twelve, and an operator sees them as
+would be wrong. There are thirteen, and an operator sees them as
 `refused (<kind>)`.
 
 | Kind | Raised when |

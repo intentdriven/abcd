@@ -9,7 +9,6 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/surface"
 	"github.com/intentdriven/abcd/internal/gittest"
-	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // smallRepo is a repository that is not abcd's own: a changelog, two resolved
@@ -111,21 +110,18 @@ func TestEmitRefusesWithNoChangelogToWrite(t *testing.T) {
 	}
 }
 
-// The changelog's notice says when abcd's composer will claim more only in
-// abcd's own repository; another project's section carries what is true there.
-func TestSectionNoticeNamesTheComposerOnlyInAbcdsOwnRepository(t *testing.T) {
+// Another project's section says what was listed, and nothing of abcd's
+// composer, which its readers have never heard of.
+func TestAnotherProjectsSectionDoesNotNameTheComposer(t *testing.T) {
 	r := smallRepo(t, "v0.4.0")
-	if got := noticeFor(r.Root()); strings.Contains(got, "composer") || !strings.Contains(got, "what was added and what was fixed") {
-		t.Errorf("another project's notice = %q", got)
+	payload := `{"schema_version":2,"prompt_version":"1.0.0","next_tag":"v0.4.1",` +
+		`"entries":[{"section":"Fixed","records":["iss-1","iss-2"],"text":"Two things work now."}],"press_release":null}`
+	res, err := Ingest(r.Root(), liveSurface(), []byte(payload), time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC))
+	if err != nil || !res.Written {
+		t.Fatalf("Ingest: %v (%+v)", err, res.Cut.Refusals)
 	}
-	sha, err := gitutil.RootCommit(r.Root())
-	if err != nil {
-		t.Fatal(err)
-	}
-	was := abcdRootCommit
-	abcdRootCommit = sha
-	t.Cleanup(func() { abcdRootCommit = was })
-	if got := noticeFor(r.Root()); !strings.HasSuffix(got, "until the composer can see the previous release.") {
-		t.Errorf("abcd's own notice = %q", got)
+	log := readChangelog(t, r.Root())
+	if !strings.Contains(log, "what was added and what was fixed") || strings.Contains(log, "composer") {
+		t.Errorf("the section's notice:\n%s", log)
 	}
 }

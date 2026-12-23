@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -176,8 +177,8 @@ func TestDryRunSaysWhetherTheCutRunsItsChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.GatesRunInCut {
-		t.Error("a binary's cut renders nothing, yet the preview says it runs the checks")
+	if got := gatesRunInCut(t, report); got != "false" {
+		t.Errorf("a binary's cut renders nothing, yet gates_run_in_cut is %q", got)
 	}
 
 	root := t.TempDir()
@@ -189,7 +190,22 @@ func TestDryRunSaysWhetherTheCutRunsItsChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !report.GatesRunInCut {
-		t.Error("a published archive's cut runs the checks, yet the preview says it does not")
+	if got := gatesRunInCut(t, report); got != "true" {
+		t.Errorf("a published archive's cut runs the checks, yet gates_run_in_cut is %q", got)
 	}
+}
+
+// gatesRunInCut is the report's gates_run_in_cut as a reader of its JSON gets
+// it, "" where the report does not carry the key.
+func gatesRunInCut(t *testing.T, report DryRunReport) string {
+	t.Helper()
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(data, &keys); err != nil {
+		t.Fatal(err)
+	}
+	return string(keys["gates_run_in_cut"])
 }
