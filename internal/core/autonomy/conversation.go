@@ -57,12 +57,14 @@ func unmatchableWakes(crons []SessionCron) bool {
 }
 
 // hostPromptPrefixes open the prompts the host submits on its own: a
-// background task's report, another session's message, a usage-limit
-// resumption and a continued session's summary. The host runs the prompt hook
-// on each (code.claude.com/docs/en/hooks, UserPromptSubmit) with no field
-// naming the prompt's origin, so their envelopes are what tells them apart.
+// background task's report, a message from an agent this session started,
+// another session's message, a usage-limit resumption and a continued session's
+// summary. The host runs the prompt hook on each (code.claude.com/docs/en/hooks,
+// UserPromptSubmit) with no field naming the prompt's origin, so their
+// envelopes are what tells them apart.
 var hostPromptPrefixes = []string{
 	"<task-notification>",
+	"<agent-message",
 	"<cross-session-message",
 	"Another Claude session sent a message:",
 	"Your claude.ai usage limit has reset.",

@@ -78,6 +78,10 @@ func TestPromptOpensConversationWindow(t *testing.T) {
 	if ctx := promptAt(t, "wake", root, "<task-notification>\n<task-id>a1</task-id>\n</task-notification>"); strings.Contains(ctx, conversationMark) {
 		t.Errorf("a background report opened the window:\n%s", ctx)
 	}
+	// Nor does a message from an agent the session started.
+	if ctx := promptAt(t, "wake", root, "<agent-message from=\"a1\">\ndone\n</agent-message>"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("an agent's message opened the window:\n%s", ctx)
+	}
 	// With no wake pending, an unchanged set blocks, as it would with no
 	// prompt at all: neither prompt made the session present.
 	pinStopClock(t, time.Now().UTC().Add(time.Minute), time.UTC)

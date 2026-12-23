@@ -218,8 +218,9 @@ soon enough. While work is owed and no wake is held, the turn's end is held,
 naming the window: the session may wait for the person's reply only holding a
 wake, so the checks read it again once the window ends. The prompt hook says
 so in one line beside the away block. A prompt that one of the session's own
-wakes fires, a background task's report, another session's message and the
-host's own resumptions open nothing. Every stop the check reads, present or
+wakes fires, a background task's report, a message from an agent the session
+started, another session's message and the host's own resumptions open
+nothing. Every stop the check reads, present or
 away, keeps the session's wakes so their prompts are known; a stop it allows
 before reading them (its time spent before the checkout is named, a session
 state it cannot read, a payload it cannot read, or a turn the host ends on an
