@@ -304,7 +304,7 @@ func renderReviewRequests(w io.Writer, verb string, out labMatrixReview) {
 		}
 	}
 	for _, a := range out.Apart {
-		fmt.Fprintf(w, "  left out %s: %s\n", termsafe.Sanitize(a.Key.String()), termsafe.SanitizeLine(a.Reason))
+		fmt.Fprintf(w, "  left out %s: %s\n", wholeField(summaryFrame(w, false), a.Key.String()), wholeField(summaryFrame(w, false), a.Reason))
 	}
 }
 
