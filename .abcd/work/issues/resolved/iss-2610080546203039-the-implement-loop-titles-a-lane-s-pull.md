@@ -10,6 +10,10 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/land.go"
 remedy: "Compose a lane's pull-request title as a conventional prefix with no scope and no record id (feat: or fix: from the record's kind, then the step or issue title with any ids taken out), and declare every record id the title or body names on its own Refs:, Resolves: or Delivers: line, so RS004 and the title rule pass with no edit by hand."
+resolution: "A lane's pull request is titled with a conventional prefix, no scope and no record id (fix: or feat: from the record's kind, then the step or issue title with its ids taken out, or a bundle's count and area), and its body declares on a Refs: line each issue the title or body names that no other line declares."
+impact: fix
+resolved_by:
+  commit: "6a0027e5ad7c1b2fbb4f437fd1ba05a0f0f43eab"
 ---
 
 The implement loop titles a lane's pull request from its issue's title; when that title names another record id, RS004 refuses the PR because no Refs line declares it (PR #865 named iss-2609261536147903 from its issue's title; fixed by hand by editing the body).
