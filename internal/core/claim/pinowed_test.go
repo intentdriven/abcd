@@ -255,6 +255,60 @@ func TestATagOnlyTheStatusFetchBroughtIsRead(t *testing.T) {
 	}
 }
 
+// sideRelease pushes files to origin's branch name, off its default branch,
+// with tags on that commit.
+func (w *world) sideRelease(name string, files map[string]string, tags ...string) {
+	w.t.Helper()
+	w.seed.Git("checkout", "-q", "-b", "side")
+	w.treeOnMain(files) // commits to the branch checked out, so main is as it was
+	w.seed.Git("push", "-q", "origin", "side:refs/heads/"+name)
+	sha := w.seed.Git("rev-parse", "side")
+	for _, tag := range tags {
+		runGit(w.t, w.bare, "tag", tag, sha)
+	}
+	w.seed.Git("checkout", "-q", "-f", "main")
+}
+
+// TestOnlyOriginsDefaultBranchRaisesTheLine: with no origin/HEAD, or one whose
+// branch is gone, git looks the name up again among the tags, and a fetch
+// writes origin's branch HEAD to it. Neither is the default branch, whatever it
+// holds, so nothing is said.
+func TestOnlyOriginsDefaultBranchRaisesTheLine(t *testing.T) {
+	const head = "refs/remotes/origin/HEAD"
+	raising := func() map[string]string { return pluginTree(declaresPin, archiveSource("v0.0.1"), "9.9.9") }
+	unset := func(p *participant) { p.git("remote", "set-head", "origin", "--delete") }
+	for name, draw := range map[string]func(w *world, p *participant){
+		"a tag named as origin/HEAD, which is not set": func(w *world, p *participant) {
+			w.sideRelease("side", raising(), head, "v9.9.9")
+			p.git("fetch", "-q", "--tags", "origin")
+			unset(p)
+		},
+		"a tag named as origin/HEAD, whose branch is gone": func(w *world, p *participant) {
+			w.sideRelease("side", raising(), head, "v9.9.9")
+			p.git("fetch", "-q", "--tags", "origin")
+			p.git("symbolic-ref", head, "refs/remotes/origin/gone")
+		},
+		"origin's branch HEAD, with origin/HEAD not set": func(w *world, p *participant) {
+			unset(p)
+			w.sideRelease("HEAD", raising(), "v9.9.9")
+			p.git("fetch", "-q", "--tags", "origin")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			w.treeOnMain(pluginTree(declaresPin, archiveSource("v1.9.0"), "1.9.0"))
+			p := w.clone("9+pat@users.noreply.github.com", "")
+			draw(w, p)
+			if log := p.git("cat-file", "blob", head+":"+pinChangelog); !strings.Contains(log, "9.9.9") {
+				t.Fatalf("%s does not answer with the side branch's files; the case is not drawn:\n%s", head, log)
+			}
+			if owed := p.read().PinOwed; owed != nil {
+				t.Fatalf("a pin is owed by what is not the default branch: %+v", *owed)
+			}
+		})
+	}
+}
+
 // TestNoPinIsOwed: a repository that publishes no plugin archive, a catalogue
 // at or past the newest release, one that names no release's archive, a release
 // with no tag, a tag the changelog dates no release for, and files that do not

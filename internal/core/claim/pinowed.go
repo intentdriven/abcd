@@ -62,8 +62,8 @@ func (p PinOwed) key() string {
 // fetched it, never in the working tree, where another branch's catalogue would
 // answer. It is nil when nothing is owed and when there is nothing to compare: a
 // repository that publishes no plugin archive (which costs one git call), no
-// origin/HEAD, a catalogue that names no release's archive, or a file that does
-// not read. The changelog says which versions are releases and a tag that one
+// origin/HEAD pointing at a branch of origin's, a catalogue that names no
+// release's archive, or a file that does not read. The changelog says which versions are releases and a tag that one
 // was cut, so a stray tag is never read as a release, and one dated and not yet
 // tagged is still being cut.
 //
@@ -76,16 +76,45 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
-	atDefault := func(rel string, maxBytes int) []byte {
-		data, err := storedGitCtx(ctx, root, maxBytes, "cat-file", "blob", "refs/remotes/"+Remote+"/HEAD:"+rel)
+	read := func(at, rel string, maxBytes int) []byte {
+		data, err := storedGitCtx(ctx, root, maxBytes, "cat-file", "blob", at+":"+rel)
 		if err != nil {
 			return nil
 		}
 		return []byte(data)
 	}
-	if !launch.DeclaresPluginArchiveIn(atDefault(launch.VersionLocationFile, maxPinFile)) {
+	declares := func(at string) bool {
+		return launch.DeclaresPluginArchiveIn(read(at, launch.VersionLocationFile, maxPinFile))
+	}
+	// stored is what a listing gives for the ref of exactly this name, the one git
+	// stores it under, ahead of any below it: the object it holds and, for a
+	// symbolic ref, the ref it points at. Both are "" where there is no such ref,
+	// a symbolic one whose branch is gone among them.
+	stored := func(ref string) (object, target string) {
+		row, err := storedGitCtx(ctx, root, 64<<10, "for-each-ref", "--count=1", "--format=%(refname) %(objectname) %(symref)", ref)
+		name, rest, _ := strings.Cut(row, " ")
+		if err != nil || name != ref {
+			return "", ""
+		}
+		object, target, _ = strings.Cut(rest, " ")
+		return object, target
+	}
+	// The first read only says whether to go on, so a repository that publishes
+	// nothing pays that one call. cat-file looks a name it does not find up again
+	// below refs/tags, so with origin/HEAD unset or its branch gone a tag of that
+	// name answers it, and a fetch writes origin's branch HEAD to an unset one.
+	// So nothing said rests on it: origin/HEAD has to point at a branch of
+	// origin's, and all four files, the declaration again, are read at the commit
+	// it holds.
+	head := "refs/remotes/" + Remote + "/HEAD"
+	if !declares(head) {
 		return nil
 	}
+	tip, branch := stored(head)
+	if !strings.HasPrefix(branch, "refs/remotes/"+Remote+"/") || !declares(tip) {
+		return nil
+	}
+	atDefault := func(rel string, maxBytes int) []byte { return read(tip, rel, maxBytes) }
 	names, ok := launch.CataloguedRelease(atDefault(launch.PluginManifestFile, maxPinFile), atDefault(launch.CatalogFile, maxPinFile))
 	if !ok {
 		return nil
@@ -111,14 +140,12 @@ func readPinOwed(ctx context.Context, root string, o Options) *PinOwed {
 	// cat-file looks a name it does not find up again below refs/tags, so a tag
 	// stored as refs/tags/refs/tags/<tag> answers for a release not tagged yet,
 	// and where the file system ignores case a tag V1.2.0 answers for v1.2.0. The
-	// ref about to be named is therefore held to the name git stores it under,
-	// which a listing gives, the exact name ahead of any below it.
-	exact := func(ref string) bool {
-		stored, err := storedGitCtx(ctx, root, 64<<10, "for-each-ref", "--count=1", "--format=%(refname)", ref)
-		return err == nil && stored == ref
-	}
+	// ref about to be named is therefore held to the name git stores it under.
 	for i, ref := range refs {
-		if (kinds[i] == "commit" || kinds[i] == "tag") && exact(ref) {
+		if kinds[i] != "commit" && kinds[i] != "tag" {
+			continue
+		}
+		if object, _ := stored(ref); object != "" {
 			return &PinOwed{Release: later[i/2].Tag(), Names: names.Tag(), session: o.Session}
 		}
 	}

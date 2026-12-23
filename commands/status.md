@@ -123,9 +123,10 @@ release for is not read as one, and a release dated and not yet tagged is still
 being cut. It is read from what this checkout last fetched, so it costs no
 network call, and it clears once a fetch brings the moved catalogue. Nothing is
 said where no plugin archive is published, where the catalogue names no
-release's archive, where `origin/HEAD` is not set, or where one of the files at
-that branch does not read; and a prompt with too little time left to read it says
-nothing of it, and the next one does.
+release's archive, where `origin/HEAD` points at no branch of `origin` (unset, or
+left pointing at one that is gone), or where one of the files at that branch does
+not read; and a prompt with too little time left to read it says nothing of it,
+and the next one does.
 
 ## Read the status
 

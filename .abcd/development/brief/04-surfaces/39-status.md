@@ -228,9 +228,11 @@ the previous release with nothing in the repository saying so
 so the view compares them at `origin/HEAD` and touches no network: the newest
 release `CHANGELOG.md` dates there whose tag this checkout holds (among its own tags and those `abcd status` last
 fetched), and the release whose archive the catalogue there names for the plugin
-`.claude-plugin/plugin.json` names. While the first is later, one line names both
-releases and says how to move the catalogue. The changelog says what a release is
-and the tag that it
+`.claude-plugin/plugin.json` names. The files are read only where `origin/HEAD`
+points at a branch of `origin`: unset, or left pointing at a branch that is gone,
+it says nothing, though a tag of that name, or a branch `HEAD` on `origin`, would
+answer for it. While the first is later, one line names both releases and says how
+to move the catalogue. The changelog says what a release is and the tag that it
 was cut, so a stray tag raises no line that no command could clear, and no history
 is walked to place one. The line is built from the parsed version numbers alone,
 never a file's or a ref's text. It is quiet where the version-location contract
