@@ -3,7 +3,6 @@ package autonomy
 import (
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
@@ -57,8 +56,8 @@ import (
 //     the run's marker recorded;
 //   - its head is that commit or an ancestor of it;
 //   - the carrier is not the default branch, the checklist has not dropped
-//     it, and its open pull request, if it has one, goes into the default
-//     branch.
+//     it at its present head, whoever made it, and every open pull request
+//     from it goes into the default branch.
 //
 // A riding item's reason opens by saying so, and to start none of its own.
 // It stays owed, and a run that ends with no receipt for it asks for it
@@ -197,10 +196,7 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 	inside := map[string]map[string]string{}
 	for _, run := range runs {
 		carrier, ok := carrierOf(run, wts)
-		if !ok || carrier == r.defName || slices.Contains(r.droppedNames, carrier) {
-			continue
-		}
-		if p, open := r.list.byHead(carrier, r.person); open && p.BaseRefName != r.defName {
+		if !ok || carrier == r.defName || r.checklistDropped[carrier] || r.landsElsewhere(carrier) {
 			continue
 		}
 		held, listed := inside[run.head]
@@ -225,6 +221,18 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 				termsafe.CleanProseLine(it.Branch, rideNameBytes), termsafe.CleanProseLine(carrier, rideNameBytes), it.Reason)
 		}
 	}
+}
+
+// landsElsewhere reports whether any open pull request from branch in this
+// repository (a fork's branch of the same name is not it, as byHead judges)
+// goes into a branch other than the default one.
+func (r *owedReader) landsElsewhere(branch string) bool {
+	for _, p := range r.list.prs {
+		if !p.IsCrossRepository && p.HeadRefName == branch && p.BaseRefName != r.defName {
+			return true
+		}
+	}
+	return false
 }
 
 // carrierOf is the branch checked out in the worktree run is in, while that

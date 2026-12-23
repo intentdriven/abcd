@@ -193,6 +193,20 @@ func TestRiderAtTheSameCommit(t *testing.T) {
 // 4: the carrier may be another live session's: its run covers this session's
 // branch all the same, though the carrier is not owed here.
 func TestRideInAPeersWorktree(t *testing.T) {
+	f, wt := peerRideFx(t)
+	tb, start := f.preflightLive(wt)
+	owed := f.peerRead(tb, wt)
+	if has(owed, OwedUnpushed, "feat/bundle") || !strings.Contains(strings.Join(owed.Notes, "\n"), "feat/bundle") {
+		t.Fatalf("the fixture must leave feat/bundle to the peer: %s", describe(owed))
+	}
+	wantRide(t, owed, OwedUnpushed, "feat/inner", "feat/bundle", start)
+}
+
+// peerRideFx is a checkout whose own branch feat/inner is inside feat/bundle,
+// which another live session made and has checked out in a worktree of its
+// own, returned.
+func peerRideFx(t *testing.T) (*fx, string) {
+	t.Helper()
 	f := newFx(t)
 	f.mintReceipts()
 	f.git("branch", "feat/inner", "main")
@@ -203,8 +217,13 @@ func TestRideInAPeersWorktree(t *testing.T) {
 	f.commitOn("feat/bundle", "bundle work", "")
 	f.recordCreated("feat/inner", sessMe)
 	f.recordCreated("feat/bundle", sessPeer)
-	tb, start := f.preflightLive(wt)
+	return f, wt
+}
 
+// peerRead is ReadOwed while away as sessMe, with the peer of peerRideFx live
+// in wt.
+func (f *fx) peerRead(tb *table, wt string) Owed {
+	f.t.Helper()
 	reads := 0
 	o := f.opts()
 	o.Record = f.awayRecord(false)
@@ -213,11 +232,7 @@ func TestRideInAPeersWorktree(t *testing.T) {
 	o.LiveSessions = liveAs(&reads,
 		occupancy.Session{ID: sessMe, Checkout: f.root},
 		occupancy.Session{ID: sessPeer, Checkout: wt})
-	owed := f.readWith(o)
-	if has(owed, OwedUnpushed, "feat/bundle") || !strings.Contains(strings.Join(owed.Notes, "\n"), "feat/bundle") {
-		t.Fatalf("the fixture must leave feat/bundle to the peer: %s", describe(owed))
-	}
-	wantRide(t, owed, OwedUnpushed, "feat/inner", "feat/bundle", start)
+	return f.readWith(o)
 }
 
 // 5: when the load gate is full too, the mark names the run that carries the
@@ -306,6 +321,33 @@ func TestNoRideOnADroppedBranch(t *testing.T) {
 		t.Fatalf("the fixture's checklist must drop feat/bundle: %s", describe(owed))
 	}
 	wantNoRide(t, owed, OwedUnpushed, "feat/inner")
+}
+
+// 12, again: a carrier another session made, which this checklist dropped,
+// carries nothing either.
+func TestNoRideOnAPeersDroppedBranch(t *testing.T) {
+	f, wt := peerRideFx(t)
+	f.writeDroppedAt(map[string]string{"feat/bundle": f.head("feat/bundle")})
+	tb, _ := f.preflightLive(wt)
+	wantNoRide(t, f.peerRead(tb, wt), OwedUnpushed, "feat/inner")
+}
+
+// 13, again: of two open pull requests from the carrier, one into another
+// branch is enough, whichever the forge lists first.
+func TestNoRideWhenAnyPullRequestLandsElsewhere(t *testing.T) {
+	into := pr(7, "feat/bundle", "main", "alice")
+	elsewhere := pr(8, "feat/bundle", "feat/inner", "alice")
+	for name, prs := range map[string][]fakePR{
+		"the default branch's first":  {into, elsewhere},
+		"the default branch's second": {elsewhere, into},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := rideFx(t)
+			f.forge.prs = prs
+			tb, _ := f.preflightLive(f.root)
+			wantNoRide(t, f.readLive(tb), OwedUnpushed, "feat/inner")
+		})
+	}
 }
 
 // 13: a carrier whose pull request goes into the branch does not take the

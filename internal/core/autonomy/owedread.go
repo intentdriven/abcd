@@ -259,8 +259,10 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 // unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
 // itself, since deleting it is the person's act, so a branch it dropped is not
 // owed, nor counted as owned work; droppedBranches then counts what each
-// still holds unpushed, for the stop to name. A dropped item that recorded no
-// tip, or a branch committed to since, retires nothing by itself. The checklist is read
+// still holds unpushed, for the stop to name. Each branch so judged, another's
+// too, is kept in r.checklistDropped, for no run of it to carry a branch
+// (livework.go). A dropped item that recorded no tip, or a branch committed to
+// since, retires nothing by itself. The checklist is read
 // through its package (checklist.ReadContext), under the check's ctx, and
 // only when an own branch remains; a read the deadline ended takes nothing out
 // and marks the reading cut short. What was read is kept in Owed.Checklist,
@@ -290,8 +292,14 @@ func (r *owedReader) dropChecklisted() {
 			}
 		}
 	}
+	r.checklistDropped = map[string]bool{}
+	for name := range dropped {
+		if !kept[name] {
+			r.checklistDropped[name] = true
+		}
+	}
 	for _, name := range r.ownNames() {
-		if dropped[name] && !kept[name] {
+		if r.checklistDropped[name] {
 			delete(r.own, name)
 			r.droppedNames = append(r.droppedNames, name)
 		}
@@ -430,6 +438,10 @@ type owedReader struct {
 	// those of them droppedBranches found holding commits not pushed.
 	droppedNames []string
 	dropped      []DroppedBranch
+	// checklistDropped are every local branch dropChecklisted judged dropped
+	// at its present head, own or not: none of them carries another
+	// (livework.go).
+	checklistDropped map[string]bool
 	// reflogShared is the HEAD reflog set aside as proof of ownership, this
 	// copy being the main checkout another live session started in too
 	// (sharedMain), for the breach note to say.
