@@ -1,6 +1,7 @@
 package history
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -390,26 +391,42 @@ func marshalBody(body string) string {
 	return body + "\n"
 }
 
+// The two fences a record's header stands between.
+const (
+	headerOpen  = "---\n"
+	headerClose = "\n---\n"
+)
+
 // parseRecord splits a record file into its metadata and redacted body. The
-// Path field is set by the caller. Returns an error when the frontmatter fence
-// is missing or a required field is malformed.
+// Path field is set by the caller. Returns an error when parseHeader does.
+func parseRecord(data []byte) (Record, string, error) {
+	r, bodyAt, err := parseHeader(data)
+	if err != nil {
+		return Record{}, "", err
+	}
+	return r, string(data[bodyAt:]), nil
+}
+
+// parseHeader reads a record's metadata from the start of its file, which need
+// not reach past the closing fence; bodyAt is where the body begins. Returns an
+// error when a fence is missing or a required field is malformed. No field of
+// the Record shares memory with data or with a string as long as it, so a
+// caller may keep the Record of every record in the store.
 //
 // The delimiters are matched byte-exact, deliberately NOT by
 // frontmatter.IsDelimiter: this is the store's own format, written only by this
 // file, so a record whose fence is not the one the writer emits was not written
 // here and is refused rather than read leniently (iss-2608270908348042).
-func parseRecord(data []byte) (Record, string, error) {
-	text := string(data)
-	if !strings.HasPrefix(text, "---\n") {
-		return Record{}, "", fmt.Errorf("history: record missing frontmatter fence")
+func parseHeader(data []byte) (rec Record, bodyAt int, err error) {
+	if !bytes.HasPrefix(data, []byte(headerOpen)) {
+		return Record{}, 0, fmt.Errorf("history: record missing frontmatter fence")
 	}
-	rest := text[len("---\n"):]
-	end := strings.Index(rest, "\n---\n")
+	end := bytes.Index(data[len(headerOpen):], []byte(headerClose))
 	if end < 0 {
-		return Record{}, "", fmt.Errorf("history: record frontmatter not terminated")
+		return Record{}, 0, fmt.Errorf("history: record frontmatter not terminated")
 	}
-	head := rest[:end]
-	body := rest[end+len("\n---\n"):]
+	head := string(data[len(headerOpen) : len(headerOpen)+end])
+	bodyAt = len(headerOpen) + end + len(headerClose)
 
 	fields := map[string]string{}
 	for _, line := range strings.Split(head, "\n") {
@@ -420,7 +437,7 @@ func parseRecord(data []byte) (Record, string, error) {
 		if i < 0 {
 			continue
 		}
-		fields[line[:i]] = line[i+2:]
+		fields[line[:i]] = strings.Clone(line[i+2:])
 	}
 
 	var r Record
@@ -430,19 +447,18 @@ func parseRecord(data []byte) (Record, string, error) {
 	// split carries source_kind alone, and its labels are derived here. No
 	// writer pairs a fused kind with a different tool, so a record that does is
 	// malformed and is not read under either answer.
-	var err error
 	r.SourceKind, r.SourceTool, err = sourceLabels(fields[fmSourceKind], fields[fmSourceTool])
 	if err != nil {
-		return Record{}, "", err
+		return Record{}, 0, err
 	}
 	r.SourceSHA256 = fields[fmSourceSHA]
 	if r.SessionID == "" || r.RootCommit == "" || r.SourceSHA256 == "" {
-		return Record{}, "", fmt.Errorf("history: record frontmatter missing a required field")
+		return Record{}, 0, fmt.Errorf("history: record frontmatter missing a required field")
 	}
 	if ts := fields[fmCapturedAt]; ts != "" {
 		t, err := time.Parse(time.RFC3339Nano, ts)
 		if err != nil {
-			return Record{}, "", fmt.Errorf("history: record captured_at unparseable: %w", err)
+			return Record{}, 0, fmt.Errorf("history: record captured_at unparseable: %w", err)
 		}
 		r.CapturedAt = t.UTC()
 	}
@@ -462,7 +478,26 @@ func parseRecord(data []byte) (Record, string, error) {
 	if raw := fields[fmContextStamps]; raw != "" {
 		r.ContextStamps = wellFormedStamps(strings.Split(raw, ","))
 	}
-	return r, body, nil
+	return r, bodyAt, nil
+}
+
+// headerSettled returns the listing reader's stop test for one record: true
+// once the bytes read hold the closing fence, or already lack the opening one.
+// Each call searches only what the call before had not, and a fence's length
+// back, so a closing fence across two pieces is found.
+func headerSettled() func(read []byte) bool {
+	searched := len(headerOpen)
+	return func(read []byte) bool {
+		if len(read) < len(headerOpen) {
+			return false
+		}
+		if !bytes.HasPrefix(read, []byte(headerOpen)) {
+			return true
+		}
+		from := max(len(headerOpen), searched-len(headerClose)+1)
+		searched = len(read)
+		return bytes.Contains(read[from:], []byte(headerClose))
+	}
 }
 
 // wellFormedStamps keeps the entries that are stamps, distinct and in order.
@@ -483,9 +518,14 @@ func wellFormedStamps(in []string) []string {
 	return out
 }
 
-// listRecords reads every *.md record under tdir, newest first. A record file
-// that fails to parse is skipped (an individual corrupt transcript is not
-// fatal to the rest), mirroring ScanBundle's per-file tolerance.
+// readRecordPrefix is the reader the listing uses. A test replaces it to count
+// what the listing reads.
+var readRecordPrefix = fsutil.ReadGuardedPrefix
+
+// listRecords reads the header of every *.md record under tdir, never a body,
+// and returns their metadata newest first. A record file that fails to parse is
+// skipped (an individual corrupt transcript is not fatal to the rest),
+// mirroring ScanBundle's per-file tolerance.
 func listRecords(tdir string) ([]Record, error) {
 	entries, err := os.ReadDir(tdir)
 	if err != nil {
@@ -504,11 +544,14 @@ func listRecords(tdir string) ([]Record, error) {
 		// so a *.md symlink or FIFO planted by anything running as the caller
 		// must not be followed or block the listing (iss-383). A refused leaf
 		// is skipped like an unparseable one.
-		data, err := fsutil.ReadGuarded(p, maxTranscriptBytes)
+		//
+		// The header alone: a store holds gigabytes of bodies, and a listing
+		// that read them, or kept a slice of one, held every one of them.
+		data, err := readRecordPrefix(p, maxTranscriptBytes, headerSettled())
 		if err != nil {
 			continue
 		}
-		r, _, err := parseRecord(data)
+		r, _, err := parseHeader(data)
 		if err != nil {
 			continue
 		}
