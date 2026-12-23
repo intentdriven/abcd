@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"slices"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -114,7 +113,7 @@ func (s Store) endRecord(res *BackResult, who Who, now time.Time) (*Record, erro
 		res.State = "away"
 	}
 	res.Lines = cur.Lines()
-	res.Queued = slices.Clone(cur.Queue)
+	res.Queued = cur.OpenSteps()
 	cur.Close(who, now)
 	cur.Fit()
 	if err := s.writeRecord(cur); err != nil {

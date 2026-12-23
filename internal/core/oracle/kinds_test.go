@@ -184,7 +184,7 @@ func TestTheVertexKindIsItsAdaptersOwn(t *testing.T) {
 	if !reflect.DeepEqual(k.Accepts, vertexai.AcceptedSettings()) {
 		t.Errorf("Accepts = %v, want %v", k.Accepts, vertexai.AcceptedSettings())
 	}
-	if want := []string{"api", "base_url", "key", "models"}; !reflect.DeepEqual(k.Members, want) {
+	if want := []string{"api", "base_url", "key", "models", WeeklyLimitKey}; !reflect.DeepEqual(k.Members, want) {
 		t.Errorf("Members = %v, want %v", k.Members, want)
 	}
 	if got := k.AdapterAdded(Provider{API: KindVertex}); len(got) != 0 {

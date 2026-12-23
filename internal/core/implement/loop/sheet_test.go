@@ -3,6 +3,7 @@ package loop
 import (
 	"encoding/json"
 	"errors"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
@@ -589,16 +590,60 @@ func TestTheLoopsReceiptWritesNoRoundAndAHandRoundTakesTheHSeries(t *testing.T) 
 }
 
 // TestTheReceiptTheLoopWritesIsTheOneThatWritesNoRound: the loop's landing
-// writes its review receipt through landing.WriteReviewReceipt and never
-// through landing.RecordReview, which a hand recording also writes its round
-// through.
+// writes its review receipt through landing.WriteReviewReceipt and refers to
+// none of the landing package's round-recording entry points
+// (RecordReviewDeclared, RecordDeltaReviewDeclared, RecordRound), which a hand
+// recording writes its round through. Every non-test file of the package is
+// parsed, the landing import's local name is read from each file's imports, and
+// any selector on it fails whether called or taken as a value.
 func TestTheReceiptTheLoopWritesIsTheOneThatWritesNoRound(t *testing.T) {
-	raw, err := os.ReadFile("land.go")
+	banned := []string{"RecordReviewDeclared", "RecordDeltaReviewDeclared", "RecordRound"}
+	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := string(raw)
-	if strings.Contains(src, "landing.RecordReview(") || !strings.Contains(src, "landing.WriteReviewReceipt(") {
+	fset := token.NewFileSet()
+	receipt := false
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		local := ""
+		for _, imp := range file.Imports {
+			if strings.Trim(imp.Path.Value, `"`) != "github.com/intentdriven/abcd/internal/core/landing" {
+				continue
+			}
+			local = "landing"
+			if imp.Name != nil {
+				local = imp.Name.Name
+			}
+		}
+		if local == "" || local == "_" || local == "." {
+			continue
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			id, ok := sel.X.(*ast.Ident)
+			if !ok || id.Name != local {
+				return true
+			}
+			if slices.Contains(banned, sel.Sel.Name) {
+				t.Errorf("%s refers to landing.%s: the loop's receipt path writes no round", fset.Position(sel.Pos()), sel.Sel.Name)
+			}
+			if name == "land.go" && sel.Sel.Name == "WriteReviewReceipt" {
+				receipt = true
+			}
+			return true
+		})
+	}
+	if !receipt {
 		t.Fatal("the loop writes its own review receipt through landing.WriteReviewReceipt alone")
 	}
 }

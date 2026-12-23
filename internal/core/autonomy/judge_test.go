@@ -702,10 +702,10 @@ func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 func TestSuggestedQueueCommandQuotesBranch(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	for branch, want := range map[string]string{
-		"feat/x":                   "`abcd mode queue 'push feat/x'`",
-		"feat/$(touch${IFS}pwned)": "`abcd mode queue 'push feat/$(touch${IFS}pwned)'`",
-		"feat/`id`":                "`abcd mode queue 'push feat/`id`'`",
-		"feat/it's":                `abcd mode queue 'push feat/it'\''s'`,
+		"feat/x":                   "`abcd mode queue 'push feat/x' --act held-push`",
+		"feat/$(touch${IFS}pwned)": "`abcd mode queue 'push feat/$(touch${IFS}pwned)' --act held-push`",
+		"feat/`id`":                "`abcd mode queue 'push feat/`id`' --act held-push`",
+		"feat/it's":                `abcd mode queue 'push feat/it'\''s' --act held-push`,
 	} {
 		item := OwedItem{Kind: OwedUnpushed, Capped: true, Branch: branch, Head: "cccc"}
 		v := judgeAt(t, awayRec(now, true), owedOf(item), StopInput{}, SessionState{}, now)

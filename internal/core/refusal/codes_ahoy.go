@@ -13,9 +13,9 @@ func init() {
 	register(
 		Entry{
 			Code:    AhoyUseOutsideATerminal,
-			Summary: "--use chooses which work goes to a provider, and only a person at a terminal makes that choice",
-			Explanation: "Which work a provider takes is the person's own choice, so ahoy connect refuses\n" +
-				"--use when standard input, output or error is not a terminal. That is all it reads:\n" +
+			Summary: "--use and --weekly-limit choose what a provider does and spends, and only a person at a terminal makes that choice",
+			Explanation: "Which work a provider takes, and what it may spend in a week, are the person's own choice, so ahoy connect refuses\n" +
+				"--use and --weekly-limit when standard input, output or error is not a terminal. That is all it reads:\n" +
 				"it catches a choice made by mistake and proves nothing about who typed it. A person\n" +
 				"runs the command in their own terminal. Nothing was written.",
 			Next:     NoNext,

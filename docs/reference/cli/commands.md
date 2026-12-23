@@ -195,6 +195,7 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
       --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value (default true)
       --use string                  what the provider is used for, comma-separated: readings, audits, notes, drain (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in ~/.abcd.noindex/config.json; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal
+      --weekly-limit string         the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); asked and kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json beside the provider's block, never in a repository; on a provider already configured, changes only its limit, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
 ```
 
 **Example:**
@@ -7364,7 +7365,7 @@ and nothing is written on any of them.
 
 The away mode sits beside the badge, not as a fourth word: `abcd mode
 autonomous [--until <time>] [--hold-pushes]` records that the person is away,
-`abcd mode queue "<step>"` keeps a step for their return, bare `abcd mode
+`abcd mode queue "<step>" --act <class>` keeps a step for their return, bare `abcd mode
 queue` lists what is queued and writes nothing, and `abcd mode back` ends it
 and prints what was queued and recorded. While it holds, setting
 `product-thinker` or `facilitator` is refused (exit 2), naming `abcd decide`:
@@ -7463,9 +7464,9 @@ abcd mode back
 
 #### `abcd mode queue`
 
-Queue one step for the person's return while away, or list the queue bare: Writes nothing bare, only the away record; refuses a step when no away record holds.
+Queue a step for the person's return, or list the queue bare: Writes nothing bare, only the away record; refuses with no away record, or on auto no --act.
 
-**Usage:** `abcd mode queue [<step>]`
+**Usage:** `abcd mode queue [<step>] [flags]`
 
 Queue one step for the person's return, while the away mode holds: an act only
 the person may approve, which a session queues instead of asking, then carries on
@@ -7477,14 +7478,46 @@ before. With no record, or one already ended, it counts none. With --json it
 carries the count and the steps.
 
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
-empty step or one over 500 characters, and when the queue is full (it is never
-cut); either form exits 2 when the record or its lock is not safely this account's.
-Nothing is written on any refusal. No network request.
+empty step or one over 500 characters, and when the queue is full (no open or
+classed step is ever cut); either form exits 2 when the record or its lock is not safely this account's.
+While facilitator.mode is auto (as the default branch holds it), a step needs
+--act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
+Without one it exits 2: a technical or product question is settled with
+`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto
+--act is optional. The class is kept with the step and shown in the listing.
+Nothing is written on any refusal. No network request beyond the mode's read.
+
+An open step is never deleted, but one the session or the person has since settled stops
+being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`
+marks the open step with that handle (the listing shows each step's handle,
+which stays the same) settled, keeping what settled it, the session's working copy
+and when. The listing, --json, the away line and the stop check count open steps
+only; `--settled` lists the settled ones, and bare `abcd mode` and `abcd mode
+back` list them under a heading of their own, with the session id where the
+environment set one and whether an agent marker was set. A settled step under a
+class is never let go; one with none may be, oldest first, only when the queue
+reaches its budget, and every one is counted in a line those listings print. A new
+step that would need more room is refused, naming the budget.
+A step queued under an --act class is the person's to settle: from an agent's
+session (a host's session marker or a run stage's variable set) --settle on it
+exits 3, naming the act, and writes nothing; a process with no marker looks like a
+person's terminal and passes, a known limit. --settle exits 2, writing nothing,
+on a handle naming no open step (a settled step is not open, so it is refused
+too) and on a blank --by.
+
+**Flags:**
+
+```
+      --act string             the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved); required while facilitator.mode is auto
+      --by string              what settled the step: a decision or issue id, or a short reason
+      --settle string          mark the open step with this handle (the listing shows each) settled, keeping it; needs --by
+      --settled[=true|false]   list the settled steps with their settler instead of the open ones
+```
 
 **Example:**
 
 ```
-abcd mode queue "approve the embargo close for the example advisory"
+abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve
 ```
 
 ### `abcd needs`

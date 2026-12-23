@@ -1064,6 +1064,11 @@ and `abcd-needs-waive-any-program`. A shell line or a file tool that writes, mov
 file `~/.abcd.noindex/needs.json` is refused as `needs-store-write`; reading it is not. The bare `abcd needs` is
 not refused (`commands/needs.md`).
 
+**Nor the spend ledger.** The weekly spend of each provider account is kept in `~/.abcd.noindex/spend/`, ready for the
+day a launch is refused once an account's week reaches the limit the person set; no launch is refused on it yet, so the
+limit is kept and the ledger protected, not enforced. A shell line or a file tool that writes, moves or removes the
+folder or a file in it is refused as `spend-store-write`; reading it is not. Tell the person which account looks wrong.
+
 **Nor `abcd experiment`.** Starting a model comparison, or going back to one, is the person's act: a run spends their
 money and their machine's time and runs code the models wrote. The bare command, and any word after it but `report`, is
 refused as `abcd-experiment-start`, and under other names that carry abcd's as `abcd-experiment-start-any-program`, as

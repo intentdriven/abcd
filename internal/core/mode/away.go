@@ -21,5 +21,5 @@ func RefuseParkWhileAway(s State, away bool) error {
 		return nil
 	}
 	return fmt.Errorf("%w, so no stop parks on the %s: decide it and record it with `abcd decide`, "+
-		"or queue an act only the person may approve with `abcd mode queue \"<step>\"`, and carry on", ErrAway, s.Addressee())
+		"or queue an act only the person may approve with `abcd mode queue \"<step>\" --act <class>`, and carry on", ErrAway, s.Addressee())
 }

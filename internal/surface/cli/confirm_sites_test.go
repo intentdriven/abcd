@@ -138,11 +138,12 @@ var handedInputs = map[string]string{
 // plainChoices is every function that says its question is a plain choice
 // (question.Question.Choice), and why no answer to it changes anything alone.
 var plainChoices = map[string]string{
-	"internal/core/ahoy/setup_question.go: valueQuestion":        "a value of the setup; one that decides later by itself is an approval",
-	"internal/core/question/safe.go: Safe":                       "copies what the question says",
-	"internal/core/source/add.go: ClassQuestion":                 "which shelf an item is filed on",
-	"internal/surface/cli/ahoy_connect_wizard.go: chooseDefault": "a value of the setup; the key step is an approval",
-	"internal/surface/cli/written_interview.go: drawnAnswerer":   "an interview's answer, which is recorded and changes nothing",
+	"internal/core/ahoy/setup_question.go: valueQuestion":          "a value of the setup; one that decides later by itself is an approval",
+	"internal/core/question/safe.go: Safe":                         "copies what the question says",
+	"internal/core/source/add.go: ClassQuestion":                   "which shelf an item is filed on",
+	"internal/surface/cli/ahoy_connect_limit.go: terminalAskLimit": "an amount the person types, or keeps, or leaves at the default; no answer switches anything on",
+	"internal/surface/cli/ahoy_connect_wizard.go: chooseDefault":   "a value of the setup; the key step is an approval",
+	"internal/surface/cli/written_interview.go: drawnAnswerer":     "an interview's answer, which is recorded and changes nothing",
 }
 
 // readsTerminal are the calls that read a typed answer, or put a terminal in a

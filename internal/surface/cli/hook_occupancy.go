@@ -219,6 +219,11 @@ func storeWriteRefusal(tool string, readings ...string) error {
 		}
 	}
 	for _, p := range readings {
+		if guard.SpendStorePath(p) {
+			return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into the spend ledger): " + guard.SpendStoreRefusal())
+		}
+	}
+	for _, p := range readings {
 		if guard.LabMatrixStorePath(p) {
 			return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a lab's matrix records): " + guard.LabMatrixStoreRefusal())
 		}

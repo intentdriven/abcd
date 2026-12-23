@@ -129,6 +129,10 @@
         {
           "name": "use",
           "type": "string"
+        },
+        {
+          "name": "weekly-limit",
+          "type": "string"
         }
       ],
       "inputs": [],
