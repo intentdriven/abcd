@@ -200,8 +200,9 @@ func TestEmitRefuses(t *testing.T) {
 			name: "no anchor tag at all",
 			build: func(t *testing.T) *gittest.Repo {
 				r := gittest.NewRepo(t)
+				r.Write("CHANGELOG.md", "# Changelog\n\n## [0.3.0] - 2026-07-01\n")
 				r.Record(shippedDir+"itd-73-x.md", "itd-73", "additive")
-				r.Commit("nothing has ever been released")
+				r.Commit("released once, by no tag")
 				return r
 			},
 			wantKind:  RefusalNoReleaseTag,

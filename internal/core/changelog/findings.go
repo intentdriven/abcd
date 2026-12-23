@@ -529,6 +529,8 @@ func readWaiver(fields map[string]frontmatter.Field, baseTag string) (reason, wa
 		return "", "", false
 	}
 	switch {
+	case baseTag == "":
+		return "", "a first release takes no deferral: there is no tag to defer past", true
 	case after == "":
 		return "", fmt.Sprintf("%s is set but %s is not, so the deferral names no release cycle "+
 			"(set %s: %s)", deferralReasonField, deferredAfterField, deferredAfterField, baseTag), true
@@ -561,7 +563,8 @@ func unfixedReason(baseTag string, unfixed []Finding) string {
 	// release there is none to offer.
 	if baseTag == "" {
 		return fmt.Sprintf("findings are still open and this is the first release:\n%s\n"+
-			"fix each and resolve its record in this cut, or record the decision not to fix it (`abcd capture wontfix`)",
+			"fix each and resolve its record in this cut, or record the decision not to fix it (`abcd capture wontfix`); "+
+			"a first release takes no deferral",
 			strings.Join(lines, "\n"))
 	}
 	return fmt.Sprintf("this cycle captured findings it has not answered — each was recorded since %s "+

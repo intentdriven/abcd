@@ -97,16 +97,20 @@ func TestEmitRefusesASnapshotOnOneSideOnly(t *testing.T) {
 // A cut with no CHANGELOG.md is refused where it is emitted, naming the file to
 // write, rather than at the ingest after the prose is composed.
 func TestEmitRefusesWithNoChangelogToWrite(t *testing.T) {
-	r := smallRepo(t, "v0.4.0")
-	r.Remove("CHANGELOG.md")
-	r.Commit("drop the changelog")
-	cut := emit(t, r)
-	if cut.Ready {
-		t.Fatal("the cut reads ready with no CHANGELOG.md to write into")
-	}
-	if len(cut.Refusals) != 1 || string(cut.Refusals[0].Kind) != "no-changelog" ||
-		!strings.Contains(cut.Refusals[0].Reason, "## [Unreleased]") {
-		t.Errorf("refusals %+v, want one no-changelog naming the line to write", cut.Refusals)
+	for _, tc := range []struct{ name, tag string }{{"released before", "v0.4.0"}, {"never released", ""}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := smallRepo(t, tc.tag)
+			r.Remove("CHANGELOG.md")
+			r.Commit("drop the changelog")
+			cut := emit(t, r)
+			if cut.Ready {
+				t.Fatal("the cut reads ready with no CHANGELOG.md to write into")
+			}
+			if len(cut.Refusals) != 1 || string(cut.Refusals[0].Kind) != "no-changelog" ||
+				!strings.Contains(cut.Refusals[0].Reason, "## [Unreleased]") {
+				t.Errorf("refusals %+v, want one no-changelog naming the line to write", cut.Refusals)
+			}
+		})
 	}
 }
 

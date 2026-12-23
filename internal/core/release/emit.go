@@ -285,9 +285,8 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 	// must not read ready.
 	if _, err := os.Stat(filepath.Join(root, changelogFile)); errors.Is(err, fs.ErrNotExist) {
 		cut.Refusals = append(cut.Refusals, Refusal{
-			Kind: RefusalNoChangelog,
-			Reason: "there is no " + changelogFile + ", which the cut writes the dated section into: create it at " +
-				"the repository root holding the one line `## [Unreleased]`, commit it and cut again",
+			Kind:   RefusalNoChangelog,
+			Reason: changelog.NoChangelogReason,
 		})
 	}
 
@@ -437,6 +436,8 @@ func derivationRefusal(d changelog.Derivation) Refusal {
 	switch d.RefusalKind {
 	case changelog.RefusalNoReleaseTag:
 		ref.Kind = RefusalNoReleaseTag
+	case changelog.RefusalNoChangelog:
+		ref.Kind = RefusalNoChangelog
 	case changelog.RefusalReleaseInFlight:
 		ref.Kind = RefusalReleaseInFlight
 	case changelog.RefusalUnlabelledRecord:

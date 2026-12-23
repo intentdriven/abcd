@@ -17,9 +17,11 @@ func TestNoTagRefusalSaysWhichCommitToTag(t *testing.T) {
 		"v0.0.0",
 		"not the commit you are on",
 		"never listed",
+		"pushing the tag starts a release where the tagged commit carries the release workflow",
 	}
 	untagged := func(t *testing.T) *fixtureRepo {
 		r := newFixtureRepo(t)
+		r.write("CHANGELOG.md", "# Changelog\n\n## [0.3.0] - 2026-07-01\n")
 		r.record(".abcd/development/intents/shipped/itd-1-first.md", "itd-1", "additive")
 		r.commit("ship an intent")
 		return r
@@ -52,6 +54,11 @@ func TestNoTagRefusalSaysWhichCommitToTag(t *testing.T) {
 					t.Errorf("reason = %q, want it to say %q", got, want)
 				}
 			}
+			// The guard reads its baseline from the tag, so the tagged commit
+			// has to hold one.
+			if name == "surface guard" && !strings.Contains(got, "must hold "+surface.SnapshotPath) {
+				t.Errorf("reason = %q, want it to say the tagged commit must hold the snapshot", got)
+			}
 			if strings.Contains(got, "start with v") {
 				t.Errorf("reason = %q, want no word on tag spelling where no such tag exists", got)
 			}
@@ -68,5 +75,19 @@ func TestNoTagRefusalSaysWhichCommitToTag(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A shallow clone may not hold the tag that exists, so it is told to fetch, not
+// to make one.
+func TestNoTagRefusalInAShallowCloneSaysToFetch(t *testing.T) {
+	r := unreleasedRepo(t)
+	r.write(".git/shallow", strings.TrimSpace(r.git("rev-parse", "HEAD"))+"\n")
+	d, err := Derive(r.root)
+	if err != nil {
+		t.Fatalf("Derive: %v", err)
+	}
+	if !strings.Contains(d.RefusalReason, "git fetch --unshallow --tags") || strings.Contains(d.RefusalReason, "tag the commit") {
+		t.Errorf("reason = %q, want it to say to fetch and nothing of tagging", d.RefusalReason)
 	}
 }

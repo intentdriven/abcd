@@ -141,9 +141,17 @@ func TestDeriveStillNeedsATagWhereAReleaseMayExist(t *testing.T) {
 			r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## 1.2.0\n")
 			r.commit("releases recorded without brackets")
 		},
-		"no CHANGELOG": func(r *fixtureRepo) {
-			r.remove("CHANGELOG.md")
-			r.commit("no changelog is kept")
+		"a release heading a level down": func(r *fixtureRepo) {
+			r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### [1.2.0] - 2026-05-01\n")
+			r.commit("releases recorded a level down")
+		},
+		"a release heading a level up": func(r *fixtureRepo) {
+			r.write("CHANGELOG.md", "# 1.2.0\n\n## [Unreleased]\n")
+			r.commit("releases recorded a level up")
+		},
+		"an underlined release heading": func(r *fixtureRepo) {
+			r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n1.2.0 (May)\n-----------\n")
+			r.commit("releases recorded under a line")
 		},
 		"a shallow clone": func(r *fixtureRepo) {
 			r.write(".git/shallow", strings.TrimSpace(r.git("rev-parse", "HEAD"))+"\n")
@@ -180,5 +188,53 @@ func TestGuardFindingsBeforeTheFirstRelease(t *testing.T) {
 	}
 	if !strings.Contains(g.UnfixedReason(), "iss-2") || strings.Contains(g.UnfixedReason(), "deferred_after") {
 		t.Errorf("reason = %q, want it to name iss-2 and offer no deferral", g.UnfixedReason())
+	}
+	if !strings.Contains(g.UnfixedReason(), "a first release takes no deferral") {
+		t.Errorf("reason = %q, want it to say a first release takes no deferral", g.UnfixedReason())
+	}
+
+	// A deferral written anyway names no tag and is answered as such.
+	r.write(".abcd/work/issues/open/iss-2-worse.md", "---\nid: iss-2\nseverity: major\n"+
+		"deferred_after: v0.0.0\ndeferral_reason: \"later\"\n---\n\nbroken.\n")
+	r.commit("try to defer it")
+	g, err = GuardFindings(r.root, "")
+	if err != nil {
+		t.Fatalf("GuardFindings: %v", err)
+	}
+	reason := g.UnfixedReason()
+	if !strings.Contains(reason, "! a first release takes no deferral") || strings.Contains(reason, "anchor") {
+		t.Errorf("reason = %q, want the deferral answered as one a first release cannot take", reason)
+	}
+}
+
+// With no tag of any name and no changelog, the one step that is enough is to
+// write one: no commit need be tagged.
+func TestDeriveWithNoTagAndNoChangelogAsksForOne(t *testing.T) {
+	cases := map[string]func(*fixtureRepo){
+		"none": func(r *fixtureRepo) {
+			r.remove("CHANGELOG.md")
+			r.commit("no changelog is kept")
+		},
+		"written and not committed": func(r *fixtureRepo) {
+			r.remove("CHANGELOG.md")
+			r.commit("no changelog is kept")
+			r.write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n")
+		},
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := unreleasedRepo(t)
+			edit(r)
+			d, err := Derive(r.root)
+			if err != nil {
+				t.Fatalf("Derive: %v", err)
+			}
+			if !d.Refused || d.RefusalKind != RefusalKind("no-changelog") {
+				t.Fatalf("Refused = %v kind %q, want no-changelog", d.Refused, d.RefusalKind)
+			}
+			if !strings.Contains(d.RefusalReason, "## [Unreleased]") || strings.Contains(d.RefusalReason, "tag the commit") {
+				t.Errorf("reason = %q, want the changelog line and no word of tagging", d.RefusalReason)
+			}
+		})
 	}
 }

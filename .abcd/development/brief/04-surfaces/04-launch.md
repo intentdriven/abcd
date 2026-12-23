@@ -784,7 +784,7 @@ would be wrong. There are thirteen, and an operator sees them as
 
 | Kind | Raised when |
 |---|---|
-| `no-release-tag` | there is no immutable base to measure the cut from: no release tag, in a repository that may have released. One that never released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one heading is `## [Unreleased]`) is cut from `0.0.0` over every record in the terminal folders |
+| `no-release-tag` | there is no immutable base to measure the cut from: no release tag, in a repository that may have released. One that never released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one `## ` heading is `## [Unreleased]`, with no version number in any heading) is cut from `0.0.0` over every record in the terminal folders |
 | `release-in-flight` | the newest changelog heading is ahead of the newest tag, so a release sits between its merge and its tag |
 | `unlabelled-record` | a record the cut adds carries no valid impact |
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
@@ -795,7 +795,7 @@ would be wrong. There are thirteen, and an operator sees them as
 | `unlanded-reference` | a record's prose cites a record the tree being cut does not hold: a pending reference record-lint accepted while its record was in review, or a forward-looking marker's, whose record never landed; every citing line is named, and the remedy is to land that record or correct the reference (iss-2611031731385043) |
 | `doc-fidelity` | a surface the binary ships that no brief chapter names, whatever the cut ships; or, where the cut ships an intent, the brief lags the surface it delivered or no saved docs review names the commit being cut ([`10-docs.md`](10-docs.md), itd-60) |
 | `refusal-codes` | a refusal code the last release's ledger lists is missing from the ledger at HEAD, or a code it lists as retired is live again; every code is named, and the remedy is to restore the code in the registry, marked retired where its refusal is gone, or to give a changed refusal a new code ([`41-explain.md`](41-explain.md), adr-2610301638558260) |
-| `no-changelog` | there is no `CHANGELOG.md` for the ingest to write the dated section into; one holding the line `## [Unreleased]` is enough |
+| `no-changelog` | there is no `CHANGELOG.md` for the ingest to write the dated section into; one holding the line `## [Unreleased]` is enough, and in a full clone with no tag of any name it makes the cut a first release |
 | `empty-cut` | nothing user-facing shipped, so there is no release |
 
 `release-in-flight` is the one an operator meets most often outside a release

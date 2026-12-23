@@ -142,7 +142,7 @@ func GuardSurface(root string, current surface.Snapshot) (SurfaceGuard, error) {
 			return SurfaceGuard{}, err
 		}
 		return refuseGuard(g, "no release tag found — the surface baseline is read from the last release tag, "+
-			"and without one no break can be detected: "+advice), nil
+			"and without one no break can be detected; the tagged commit must hold "+surface.SnapshotPath+": "+advice), nil
 	}
 	g.BaseTag = base.Tag()
 

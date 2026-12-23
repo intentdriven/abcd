@@ -865,14 +865,18 @@ A project that keeps no command snapshot gets no surface check: `guard` reads
 `not_armed`, its line says a change to a command surface was not checked, and the
 impact each record declares decides the version. A repository that has never
 released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one
-heading is `## [Unreleased]`) is cut from `0.0.0`, over every record in the
-terminal folders.
+`## ` heading is `## [Unreleased]`, with no version number in any heading) is
+cut from `0.0.0`, over every record in the terminal folders.
 
-Where a cut asks for a release tag, tag the commit your last release was made
+With no tag of any name and no `CHANGELOG.md`, the cut is refused as
+`no-changelog`: commit one holding `## [Unreleased]` and it is a first release.
+A shallow clone is told to run `git fetch --unshallow --tags`. Where a cut
+otherwise asks for a release tag, tag the commit your last release was made
 from; if nothing has been released yet, tag the commit before your first
 finished record, for example `v0.0.0`, not the commit you are on, because what
-is finished before the tag is never listed. Only tags that start with `v` are
-read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
+is finished before the tag is never listed. Pushing the tag starts a release
+where the tagged commit carries the release workflow. Only tags that start with
+`v` are read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
 
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
@@ -1033,7 +1037,9 @@ at HEAD has been removed from the ledger rather than answered — and the ledger
 status signal *is* folder membership, so a record in no folder has no status left
 to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
-come back before it can be resolved, wontfixed or deferred.
+come back before it can be resolved, wontfixed or deferred. A first cut has no
+earlier tag to compare with, so it cannot see a finding that was deleted before
+it.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,

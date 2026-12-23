@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
@@ -64,6 +65,9 @@ const (
 	RefusalNone RefusalKind = ""
 	// RefusalNoReleaseTag: no immutable base to measure the cut from.
 	RefusalNoReleaseTag RefusalKind = "no-release-tag"
+	// RefusalNoChangelog: there is no file to write the dated section into,
+	// and, with no tag, nothing to show that nothing was ever released.
+	RefusalNoChangelog RefusalKind = "no-changelog"
 	// RefusalReleaseInFlight: the newest CHANGELOG heading is ahead of the
 	// newest tag, so a release is between its merge and its tag.
 	RefusalReleaseInFlight RefusalKind = "release-in-flight"
@@ -118,6 +122,13 @@ func Derive(root string) (Derivation, error) {
 			return Derivation{}, err
 		}
 		if !first {
+			without, err := lacksChangelog(root)
+			if err != nil {
+				return Derivation{}, err
+			}
+			if without {
+				return refuse(d, RefusalNoChangelog, NoChangelogReason), nil
+			}
 			advice, err := noTagAdvice(root)
 			if err != nil {
 				return Derivation{}, err
@@ -173,18 +184,18 @@ func Derive(root string) (Derivation, error) {
 // doubt: the clone is complete (a shallow one holds neither all its tags nor
 // its history), it has no tag of any name (a release spelt another way), and
 // CHANGELOG.md, committed and in the working tree alike, opens an
-// `## [Unreleased]` section and holds no other `## ` heading, so it names no
-// release in any spelling.
+// `## [Unreleased]` section, holds no other `## ` heading and names no version
+// number in a heading of any level.
 func FirstRelease(root string) (bool, error) {
 	tags, err := gitutil.Run(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/tags")
 	if err != nil {
 		return false, fmt.Errorf("listing tags: %w", err)
 	}
-	shallow, err := gitutil.Run(root, "rev-parse", "--is-shallow-repository")
+	shallow, err := isShallow(root)
 	if err != nil {
-		return false, fmt.Errorf("asking whether the clone is shallow: %w", err)
+		return false, err
 	}
-	if strings.TrimSpace(tags) != "" || strings.TrimSpace(shallow) != "false" {
+	if strings.TrimSpace(tags) != "" || shallow {
 		return false, nil
 	}
 	working, err := fsutil.ReadGuarded(filepath.Join(root, "CHANGELOG.md"), MaxChangelogBytes)
@@ -208,20 +219,68 @@ func FirstRelease(root string) (bool, error) {
 	return namesNoRelease(string(working)) && namesNoRelease(committed), nil
 }
 
-// namesNoRelease reports whether a CHANGELOG opens an [Unreleased] section and
-// holds no other second-level heading.
+var (
+	versionNumberRe = regexp.MustCompile(`[0-9]+\.[0-9]+`)
+	// underlineRe is the line that makes the line above it a heading.
+	underlineRe = regexp.MustCompile(`^ {0,3}(=+|-+)[ \t\r]*$`)
+)
+
+// namesNoRelease reports whether a CHANGELOG opens an [Unreleased] section,
+// holds no other second-level heading and has no heading, at any level, that
+// holds a version number.
 func namesNoRelease(content string) bool {
 	lines := strings.Split(content, "\n")
 	if _, _, found := UnreleasedSection(lines); !found {
 		return false
 	}
-	for _, line := range lines {
+	for i, line := range lines {
 		line = strings.TrimRight(line, "\r")
 		if strings.HasPrefix(line, "## ") && !strings.HasPrefix(line, unreleasedHeading) {
 			return false
 		}
+		heading := strings.HasPrefix(strings.TrimLeft(line, " "), "#") ||
+			i+1 < len(lines) && underlineRe.MatchString(lines[i+1])
+		if heading && versionNumberRe.MatchString(line) {
+			return false
+		}
 	}
 	return true
+}
+
+// NoChangelogReason is what a cut with no CHANGELOG.md to write into is told.
+const NoChangelogReason = "there is no CHANGELOG.md, which the cut writes the dated section into: create it at " +
+	"the repository root holding the one line `## [Unreleased]`, commit it and cut again"
+
+// lacksChangelog reports whether a complete clone with no tag of any name has
+// no CHANGELOG.md, in the working tree or at HEAD. Writing one is then the
+// whole remedy: the repository is cut as a first release, with no tag.
+func lacksChangelog(root string) (bool, error) {
+	tags, err := gitutil.Run(root, "for-each-ref", "--count=1", "--format=%(refname)", "refs/tags")
+	if err != nil {
+		return false, fmt.Errorf("listing tags: %w", err)
+	}
+	shallow, err := isShallow(root)
+	if err != nil || shallow || strings.TrimSpace(tags) != "" {
+		return false, err
+	}
+	if _, err := os.Lstat(filepath.Join(root, "CHANGELOG.md")); os.IsNotExist(err) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", "HEAD", "--", "CHANGELOG.md")
+	if err != nil {
+		return false, fmt.Errorf("looking for CHANGELOG.md at HEAD: %w", err)
+	}
+	return strings.Trim(listed, "\x00") == "", nil
+}
+
+func isShallow(root string) (bool, error) {
+	out, err := gitutil.Run(root, "rev-parse", "--is-shallow-repository")
+	if err != nil {
+		return false, fmt.Errorf("asking whether the clone is shallow: %w", err)
+	}
+	return strings.TrimSpace(out) != "false", nil
 }
 
 // noTagAdvice says which commit to tag where a release tag is missing, for the
@@ -231,9 +290,18 @@ func namesNoRelease(content string) bool {
 // releases without the v, the newest of those is named, since no release tag is
 // read from it.
 func noTagAdvice(root string) (string, error) {
+	shallow, err := isShallow(root)
+	if err != nil {
+		return "", err
+	}
+	if shallow {
+		return "this is a shallow clone, which may not hold the tag there is: fetch the history and the tags " +
+			"with `git fetch --unshallow --tags` and cut again", nil
+	}
 	advice := "tag the commit your last release was made from; if nothing has been released yet, " +
 		"tag the commit before your first finished record, for example v0.0.0, not the commit you are on, " +
-		"because what is finished before the tag is never listed"
+		"because what is finished before the tag is never listed; pushing the tag starts a release where the " +
+		"tagged commit carries the release workflow"
 	tags, err := gitutil.Run(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/tags")
 	if err != nil {
 		return "", fmt.Errorf("listing tags: %w", err)
