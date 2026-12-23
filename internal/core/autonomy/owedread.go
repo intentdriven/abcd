@@ -254,12 +254,13 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 // dropChecklisted takes out of the own branches each one this copy's
 // checklist has dropped (iss-2612162309243963): an item in state dropped names
 // it as `branch:<name>` among its owner refs, with the tip it had when it was
-// dropped (Item.DroppedHeads) still its tip, and no item in another state
-// names it. A session that recorded a branch as superseded cannot clear it by
+// dropped (Item.DroppedHeads) still its tip, and no working or waiting item
+// names it (iss-2612210144375158: a dropped item at an older or
+// unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
 // itself, since deleting it is the person's act, so a branch it dropped is not
 // owed, nor counted as owned work; droppedBranches then counts what each
 // still holds unpushed, for the stop to name. A dropped item that recorded no
-// tip, or a branch committed to since, retires nothing. The checklist is read
+// tip, or a branch committed to since, retires nothing by itself. The checklist is read
 // through its package (checklist.ReadContext), under the check's ctx, and
 // only when an own branch remains; a read the deadline ended takes nothing out
 // and marks the reading cut short. What was read is kept in Owed.Checklist,
@@ -281,10 +282,11 @@ func (r *owedReader) dropChecklisted() {
 				continue
 			}
 			b := r.branches[name]
-			if it.State == checklist.Dropped && b != nil && b.head != "" && it.DroppedHeads[name] == b.head {
-				dropped[name] = true
-			} else {
+			switch {
+			case it.State == checklist.Working || it.State == checklist.Waiting:
 				kept[name] = true
+			case b != nil && b.head != "" && it.DroppedHeads[name] == b.head:
+				dropped[name] = true
 			}
 		}
 	}
