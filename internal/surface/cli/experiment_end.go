@@ -43,6 +43,9 @@ func findingsLines(f summary.Frame, cols int, found matrix.Findings) []string {
 	if found.CapReached {
 		e.grey(2, "the spending cap was reached"+cappedTries(found.Builders))
 	}
+	if found.HeldCalls > 0 {
+		e.grey(2, countedWords(found.HeldCalls, found.HeldUSD))
+	}
 	switch {
 	case !found.Reviewed:
 		e.grey(2, "no reviews: no reviewer can run here")
@@ -63,6 +66,15 @@ func findingsLines(f summary.Frame, cols int, found matrix.Findings) []string {
 		e.grey(2, "some readings of the machine are missing: "+inertReason(found.LoadLost))
 	}
 	return e.out
+}
+
+// countedWords says what the calls that ended without saying their cost are
+// counted at.
+func countedWords(calls int, usd float64) string {
+	if calls == 1 {
+		return fmt.Sprintf("1 try or review ended without saying what it cost and is counted at $%.2f of the cap", usd)
+	}
+	return fmt.Sprintf("%d tries and reviews ended without saying what they cost and are counted at $%.2f of the cap", calls, usd)
 }
 
 // between is the columns between a row's parts.

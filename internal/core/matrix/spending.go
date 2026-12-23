@@ -7,8 +7,10 @@ package matrix
 //   - It holds part of the cap. One on a harness that reports each step's cost
 //     (runner.CostByStep) holds its cell's declared cost per copy, and what it
 //     has reported once that is more. One on a harness that reports its cost
-//     only at its end (runner.CostAtEnd) is handed all that is left of the cap
-//     as that harness's own limit, and holds it whole until it ends.
+//     only at its end (runner.CostAtEnd) is handed five times its declared
+//     price, never more than what is left of the cap, as that harness's own
+//     limit, and holds it whole until it ends; where no price is declared it is
+//     handed all that is left (dcn-2612231237584852).
 //   - A copy that what is left does not cover waits while another in flight may
 //     give some back, and is not made where none can.
 //   - Every metered copy in flight is ended once what was spent reaches the cap.
@@ -67,6 +69,23 @@ type spending struct {
 	Spent *float64 `json:"spent_usd,omitempty"`
 	// Unknown says it ran, reported nothing, and its cell declares no cost.
 	Unknown bool `json:"unknown,omitempty"`
+	// Unsaid says it ended without saying what it cost, so it is counted at all
+	// it held.
+	Unsaid bool `json:"unsaid,omitempty"`
+}
+
+// countedAtHeld is how many of kept are counted at what they held, having ended,
+// or been cut off, before they said what they cost, and what that comes to.
+func countedAtHeld(kept []spending) (calls int, usd float64) {
+	for _, s := range kept {
+		switch {
+		case s.Spent == nil && s.Held > 0:
+			calls, usd = calls+1, usd+s.Held
+		case s.Spent != nil && s.Unsaid:
+			calls, usd = calls+1, usd+*s.Spent
+		}
+	}
+	return calls, usd
 }
 
 // copySpend and judgeSpend name whose spending a record is.
@@ -219,8 +238,12 @@ type spender struct {
 	price *float64
 	// held is what it holds of the cap whatever it has reported.
 	held float64
-	// atEnd says its harness reports its cost only at its end.
-	atEnd bool
+	// atEnd says its harness reports its cost only at its end, own that what it
+	// is handed is its own limit, its price's, and less than what was left of
+	// the cap, and unsaid that it ended without saying what it cost.
+	atEnd, own, unsaid bool
+	// told says the try at work has reported its cost.
+	told bool
 	// live is what it has reported, seen that it reported a cost at all, and
 	// charged that its price was counted for work reported at a cost of zero.
 	live          float64
@@ -315,7 +338,7 @@ func (b *spendBudget) take(what string, pin CellPin) (*spender, <-chan struct{},
 			max(0, left), b.cap.Unit, b.spent, b.committed(true)-b.spent, pin.Cell, s.held)
 	}
 	if s.atEnd {
-		s.held = left
+		s.held, s.own = handedOf(s.price, left)
 	}
 	var id [8]byte
 	if _, err := rand.Read(id[:]); err != nil {
@@ -329,6 +352,32 @@ func (b *spendBudget) take(what string, pin CellPin) (*spender, <-chan struct{},
 	return s, nil, nil
 }
 
+// handedPerPrice is how many times its cell's declared price a launch whose
+// harness reports its cost only at its end is handed, room for a price that was
+// a guess (dcn-2612231237584852).
+const handedPerPrice = 5
+
+// TryLimit is the limit of its own such a launch is handed where its cell
+// declares price: the amount it stops at while the cap leaves that much.
+func TryLimit(price float64) float64 {
+	// A limit is handed over in hundredths of a cent, and one of nothing is none.
+	return max(math.Round(handedPerPrice*price*10_000)/10_000, 0.0001)
+}
+
+// handedOf is what such a launch holds of left, what is left of the cap:
+// handedPerPrice times price and never more than left, all of left where no
+// price is declared. own says the limit is its price's.
+func handedOf(price *float64, left float64) (held float64, own bool) {
+	if price == nil {
+		return left, false
+	}
+	limit := TryLimit(*price)
+	if limit >= left {
+		return left, false
+	}
+	return limit, true
+}
+
 // errSpendingUnkept is a spending record that could not be written: the run's
 // error, since the next launch would count what it held as never spent.
 var errSpendingUnkept = errors.New("what the copy may spend could not be written to the run's records")
@@ -337,7 +386,7 @@ func (b *spendBudget) write(s *spender, stage string, spent *float64, unknown bo
 	if b.keep == nil {
 		return nil
 	}
-	return b.keep(s.id, stage, spending{SchemaVersion: spendingSchema, What: s.what, Cell: s.cell, Held: s.held, Spent: spent, Unknown: unknown})
+	return b.keep(s.id, stage, spending{SchemaVersion: spendingSchema, What: s.what, Cell: s.cell, Held: s.held, Spent: spent, Unknown: unknown, Unsaid: s.unsaid})
 }
 
 // meter is the context one try of s's launch runs under, ended with it, and what
@@ -351,18 +400,23 @@ func (s *spender) meter(ctx context.Context) (context.Context, *runner.SpendMete
 	ctx, end := context.WithCancelCause(ctx)
 	s.b.mu.Lock()
 	defer s.b.mu.Unlock()
-	s.end, s.before = end, s.live
+	s.end, s.before, s.told = end, s.live, false
 	m := &runner.SpendMeter{Started: func() {
 		s.b.mu.Lock()
 		defer s.b.mu.Unlock()
 		s.began = s.began || s.over == ""
 	}, Report: s.report}
 	if s.atEnd {
-		m.Budget = s.held - s.live
+		m.Budget, m.BudgetIs, m.Own = s.held-s.live, "the rest of the run's spending cap", s.own
+		if s.own {
+			m.BudgetIs = "its own limit, five times its declared price"
+		}
 	}
 	switch {
 	case s.over != "":
 		s.stop(s.over)
+	case s.atEnd && m.Budget <= 0 && s.own:
+		s.stop(ownHanded)
 	case s.atEnd && m.Budget <= 0:
 		s.b.reached = true
 		s.stop(capHanded)
@@ -377,6 +431,10 @@ func (s *spender) stop(why string) {
 		s.end(&runner.SpendStop{Why: why})
 	}
 }
+
+// ownHanded is why a launch is not tried again once its earlier tries spent its
+// own limit, which is no word on the run's cap.
+const ownHanded = "its earlier tries spent all it was handed, its own limit of five times its declared price"
 
 // capReached is why a copy is ended once the cap is, and the three beside it why
 // the cap keeps one from starting, or ends it, before that.
@@ -418,7 +476,7 @@ func (s *spender) report(r runner.SpendReport) {
 			s.live += *s.price
 		}
 	case s.atEnd:
-		s.seen, s.live = true, s.before+r.Cost
+		s.seen, s.told, s.live = true, true, s.before+r.Cost
 	default:
 		s.seen = true
 		s.live += r.Cost
@@ -461,6 +519,8 @@ func (s *spender) tried(f *runner.Failure) {
 	s.b.mu.Lock()
 	defer s.b.mu.Unlock()
 	s.cut = true
+	// One that ended without saying what it cost is counted at what it held.
+	s.unsaid = s.unsaid || s.atEnd && !s.told
 }
 
 // settle ends s: what it spent is counted, and written down, and what it held
@@ -485,8 +545,8 @@ func (s *spender) settle(cost *oracle.Cost, ran bool) error {
 	}
 	switch {
 	case !ran && !seen:
-	case s.atEnd && !seen:
-		spent = s.held
+	case s.atEnd && (!seen || s.unsaid):
+		spent, s.unsaid = max(spent, s.held), true
 	case !seen:
 		spent, unknown = price, s.price == nil
 	case s.cut:

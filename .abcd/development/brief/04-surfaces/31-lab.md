@@ -186,16 +186,19 @@ The spending is added up while the copies run (spc-2612160118357936 step 5), and
 every metered copy in flight is ended once it reaches the cap; nothing metered
 starts after that, and the local lane goes on. Such a copy did not run, its
 spend kept. A harness that reports each step's cost (opencode) is followed step
-by step. One that reports its cost only at its end (claude) is handed what is
-left of the cap as its own limit, and holds all of it until it ends: no other
-metered copy starts meanwhile, and one already at work is ended once it spends
-past its own declared cost into what is held. A cost that is not known is never
+by step. One that reports its cost only at its end (claude) is handed five times its
+declared cost as its own limit, never more than what is left of the cap and all
+that is left where none is declared, and holds that until it ends; one already at
+work is ended once it spends past its own declared cost into what is held. A call
+that stops at its own limit has not reached the run's cap: such a copy was tried
+and did not pass, as one that reached its time limit, and it stays in its cell's
+rate. A cost that is not known is never
 counted as nothing: steps that report tokens at a cost of zero count at the
 cell's declared cost, once a copy, and where none is declared leave the spending
 unknown, as below; a step that cannot be read ends its copy; a copy cut off
 counts at its declared cost at least; and an end with no cost, on a harness that
 reports there, counts at all the copy held. So a claude copy stopped at its time
-limit counts as all that was left of the cap. The step or the response that
+limit counts as all it was handed (dcn-2612231237584852). The step or the response that
 crosses the cap is paid for before it is reported, so a run can pass its cap by
 that much. Each copy's hold,
 and then what it is counted at, is written to the run's records, so the next
@@ -322,7 +325,7 @@ An experiment's own launch draws and asks its reviews itself
 (spc-2612160118357936 step 14). Once a task's last try is in, its review is
 drawn and its reviewer asked for each copy, while another task's tries may still
 run, and the launch ends only when the last review is in. No reading starts while
-a metered try is still to be made, since a reading holds all that is left of the
+a metered try is still to be made, since a reading may hold all that is left of the
 cap. Nobody is there to act on a refusal, so a copy no request can be made for,
 or whose request the secret screen refuses, is kept apart with its reason and
 the rest are asked; no copy is seeded, the plan having priced one reading of each

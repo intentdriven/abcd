@@ -126,6 +126,14 @@ starts it. Every other way out before the run is recorded clears the lab away: E
 to the question before, an interrupt (exit 130), a termination, a closed terminal,
 or a start refused after the yes (exit 2).
 
+## The try limit
+
+Where a metered builder's harness reports its cost only at a try's end, the Start
+plan gains a `Try limit` row under `Cost` with the amount each of its tries stops
+at, five times its price, read from the value the run enforces
+(dcn-2612231237584852); the resume plan has it too. No builder of that kind, no
+row.
+
 ## The run
 
 The run is recorded, then said to have started, with its id. Every try is then
@@ -155,7 +163,9 @@ median time of a try; how many of the tries the reviewer read it found no defect
 in; how many edited an existing test or a file the check rests on; and how many did
 not run, were set aside by a rule of the run, or were not reviewed. The reasons
 stand under the row, those alike together, each masked as any text abcd did not
-write is. The spending cap is said once for the whole run and on no builder's row.
+write is. Calls that ended
+without saying what they cost are counted in one line with what they are counted
+at. The spending cap is said once for the whole run and on no builder's row.
 A line says so where the tries were too few to rank any two builders, where nothing
 could be reviewed, where there was no reviewer, and where readings of the machine's
 load were lost. The counts and the ranking are the report's, so the two agree. A
@@ -211,7 +221,9 @@ resumes, or a resume beside a running launch, never both run: the second is refu
 exit 3. The
 run then goes on with its recorder and ends on the end screen the start ends on,
 saying `Resumed` where the start says `Started`. The stopped line of a start that is
-cut short names this command, with the run's id.
+cut short names this command, with the run's id, and says what a call cut short
+is counted at. Where a resume would be refused, over the spending cap or with
+nothing left to do, it says why and names the report instead.
 
 ## Who may not start one
 

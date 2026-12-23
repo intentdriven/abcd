@@ -901,3 +901,20 @@ func TestTheTimeCountsTriesThatTakeTurnsOverTheCap(t *testing.T) {
 		t.Errorf("two routes side by side take %d minutes at most; want 6 hours", got)
 	}
 }
+
+// A builder whose harness reports its cost only at a try's end has that try
+// stopped at a limit of its own, which the plan is given from the value the run
+// enforces; a builder that reports by step, and a local one, have none.
+func TestTheStartScreensTryLimits(t *testing.T) {
+	p := matrix.Plan{Cells: []matrix.PlannedCell{
+		{Cell: "at-end", Role: matrix.RoleBuilder, Source: matrix.SourceProvider, Runner: "claude", Model: "a"},
+		{Cell: "by-step", Role: matrix.RoleBuilder, Source: matrix.SourceOpenRouter, Runner: "opencode", Model: "b"},
+		{Cell: "local", Role: matrix.RoleBuilder, Source: matrix.SourceLocal, Runner: "opencode", Model: "c"},
+	}}
+	a := chosen()
+	a.Builders = []ModelAnswer{{Runner: "claude", Model: "a", CostPerCopy: usd(0.15)}, {Runner: "opencode", Model: "b", CostPerCopy: usd(0.05)}, {Runner: "opencode", Model: "c"}}
+	want := []TryLimit{{Model: "a", USD: matrix.TryLimit(0.15)}}
+	if got := estimateOf(a, p).TryLimits; !slices.Equal(got, want) || matrix.TryLimit(0.15) != 0.75 {
+		t.Errorf("the try limits are %v; want %v, 0.75", got, want)
+	}
+}

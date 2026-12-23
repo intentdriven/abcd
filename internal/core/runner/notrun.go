@@ -25,7 +25,8 @@ const (
 	// NotRunLogin: the login or the key the launch ran on was refused.
 	NotRunLogin NotRun = "login"
 	// NotRunCap: the route refused it for want of credit under its cap, or it
-	// was ended over the run's own spending cap (ErrSpendCap).
+	// was ended over what it spends, the run's cap or its own limit
+	// (ErrSpendCap).
 	NotRunCap NotRun = "spending_cap"
 	// NotRunProvider: the provider was down, or throttling, when it ended.
 	NotRunProvider NotRun = "provider"
@@ -41,6 +42,8 @@ const (
 // anything (ProviderDown).
 func (f *Failure) NotRun() NotRun {
 	switch {
+	case errors.Is(f, ErrOwnLimit):
+		return ""
 	case errors.Is(f, ErrSpendCap):
 		return NotRunCap
 	case f.EndedOn != "":

@@ -399,10 +399,20 @@ func (c *ClaudeCLI) Run(ctx context.Context, req Request) (_ Answer, _ []byte, e
 		}
 	}
 	if req.Spend != nil && claudeBudgetSpent(res.stdout) {
-		// Its limit is what abcd handed it, so it is the run's and no failure
-		// of the model's.
-		fl := failAt(ErrSpendCap, Claude, ReasonFailed, "it stopped at the spending limit it was handed, %s USD, the rest of the run's spending cap",
-			strconv.FormatFloat(req.Spend.Budget, 'f', -1, 64))
+		// Its limit is what abcd handed it. Where that was all that was left
+		// of the run's cap, it is the run's and no failure of the model's;
+		// where it was the launch's own, the model was tried and did not
+		// finish within it.
+		cause := ErrSpendCap
+		if req.Spend.Own {
+			cause = ErrOwnLimit
+		}
+		is := req.Spend.BudgetIs
+		if is != "" {
+			is = ", " + is
+		}
+		fl := failAt(cause, Claude, ReasonFailed, "it stopped at the spending limit it was handed, %s USD%s",
+			strconv.FormatFloat(req.Spend.Budget, 'f', -1, 64), is)
 		keepSeen(fl, res, req.modelOr(c.model))
 		return Answer{}, transcript, fl
 	}

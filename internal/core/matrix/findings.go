@@ -40,6 +40,11 @@ type Findings struct {
 	// CapReached says the spending cap ended a try or a reading, or kept one
 	// from starting.
 	CapReached bool `json:"cap_reached"`
+	// HeldCalls is how many tries and readings ended without saying what they
+	// cost and are counted at what they held of the cap, and HeldUSD what that
+	// comes to.
+	HeldCalls int     `json:"held_calls"`
+	HeldUSD   float64 `json:"held_usd"`
 	// LoadLost is why some of the readings of the machine are not in the peaks,
 	// "" where all are.
 	LoadLost string `json:"load_lost,omitempty"`
@@ -135,6 +140,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	if i := slices.IndexFunc(rec.Cells, func(p CellPin) bool { return p.Role == RoleReviewer }); i >= 0 {
 		f.Reviewer = rec.Cells[i].Model
 	}
+	f.HeldCalls, f.HeldUSD = countedAtHeld(kept)
 	// A reading the launch could not keep is on no record, so only it says so.
 	if f.LoadLost = last.LoadLost; f.LoadLost == "" && perr != nil {
 		f.LoadLost = clipTo(termsafe.SanitizeLine(perr.Error()), maxReasonBytes)

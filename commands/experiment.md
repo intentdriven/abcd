@@ -132,13 +132,24 @@ stays inside the copy. Any other link the commit does not hold is left out and
 named on the try; one put where the commit holds a file leaves the try unscored.
 The pack holds the installed files too.
 
+A try or a review on a harness that reports its cost only at its end is handed
+five times its declared price as its own limit, never more than what is left of
+the spending cap, and holds that until it ends. The last screen shows the amount
+each such paid try stops at, in its `Try limit` row. One that ends without saying
+what it cost (its time limit, Ctrl-C, or killed) is counted at all it was handed,
+which the end and stop screens say with the amount. A try stopped at its own limit
+was tried and did not pass; one stopped because less than that was left of the cap
+did not run.
+
 The run then needs nothing more typed, and waits for the last review as it does for
 the last try. It ends with the run's id, the time taken, a row for each model that
 built, and the line that reads the run back. `Failed` there means that at least one
 try never ran, or that the run broke off; a try that ran and did not pass is a
 result, not a failure. Ctrl-C while it runs stops every runner and keeps the
 finished tries, says how many are kept and the command that comes back to the run, and
-draws no rows; Ctrl-Z does nothing while it runs.
+draws no rows. Where a resume would be refused, over the spending cap or with
+nothing left to do, it says why and names `abcd experiment report` instead.
+Ctrl-Z does nothing while it runs.
 
 A row says
 how many tries passed of those that counted, the median minutes a try took, in how

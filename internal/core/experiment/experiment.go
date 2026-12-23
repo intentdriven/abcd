@@ -34,6 +34,15 @@ type Estimate struct {
 	// Cost is the person's prices over every try and its review: a plan with a
 	// model that spends and has none is refused.
 	Cost matrix.Money
+	// TryLimits is the money limit each metered builder that reports its cost
+	// only at a try's end is handed for one try (takesTurns).
+	TryLimits []TryLimit
+}
+
+// TryLimit is one builder's money limit for one try, in USD.
+type TryLimit struct {
+	Model string
+	USD   float64
 }
 
 // Prepared is an experiment ready to start: its lab minted and checked, and
@@ -331,7 +340,11 @@ func estimateOf(a Answers, p matrix.Plan) Estimate {
 				metered, turns = metered+copies, turns || takesTurns(c)
 			}
 		}
-		if m := price[chosen{c.Role, c.Runner, c.Model}]; c.Source.Metered() && m != nil {
+		m := price[chosen{c.Role, c.Runner, c.Model}]
+		if m != nil && c.Role == matrix.RoleBuilder && takesTurns(c) {
+			e.TryLimits = append(e.TryLimits, TryLimit{Model: c.Model, USD: matrix.TryLimit(m.Amount)})
+		}
+		if c.Source.Metered() && m != nil {
 			total += m.Amount * float64(copies)
 		}
 	}
@@ -342,10 +355,10 @@ func estimateOf(a Answers, p matrix.Plan) Estimate {
 	return e
 }
 
-// takesTurns reports whether a metered try on c keeps every other metered one
-// from starting: its harness reports its cost only at its end, so it holds all
-// that is left of the spending cap until then, whichever provider the others
-// are on.
+// takesTurns reports whether a metered try on c may keep every other metered
+// one from starting: its harness reports its cost only at its end, so it holds
+// up to five times its price until then, all that is left of the spending cap
+// where that is less, whichever provider the others are on.
 func takesTurns(c matrix.PlannedCell) bool {
 	return c.Source.Metered() && runner.CostReportOf(c.Runner) == runner.CostAtEnd
 }

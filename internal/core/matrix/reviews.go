@@ -7,9 +7,10 @@ package matrix
 // with no second command. Two rules keep a reading from costing a try:
 //
 //   - No reading starts while a metered try is still to be made. A reviewer
-//     whose harness reports its cost only at its end holds all that is left of
-//     the spending cap while it reads, and a builder beside it that passed its
-//     own declared cost would be ended for it (spending.go).
+//     whose harness reports its cost only at its end holds up to five times its
+//     declared price while it reads, all that is left of the spending cap where
+//     that is less, and a builder beside it that passed its own declared cost
+//     could be ended for it (spending.go).
 //   - A reading that fails as the run's error stops the readings, not the
 //     builders: it is the launch's error once every try is in.
 //

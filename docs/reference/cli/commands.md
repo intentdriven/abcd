@@ -2840,7 +2840,8 @@ It is refused, exit 2, wherever starting one is: where an agent host's session
 marker or a run's ABCD_STAGE_ variable is set, where standard input or output is
 not a terminal, and outside a git checkout; and for a run that is finished, one
 this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and
-keeps the ones that finished, exit 130, and names this command again.
+keeps the ones that finished, exit 130, and names this command again, or says
+why it cannot be resumed.
 
 **Example:**
 

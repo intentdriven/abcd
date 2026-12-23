@@ -66,6 +66,13 @@ type SpendMeter struct {
 	// Budget is the most the launch may spend, in USD, handed to a harness that
 	// reports its cost at its end (CostAtEnd) as its own limit; 0 hands none.
 	Budget float64
+	// BudgetIs says in abcd's words what Budget is, for the reason a launch that
+	// stopped at it is shown with; "" says nothing of it.
+	BudgetIs string
+	// Own says Budget is the launch's own limit, less than what was left of the
+	// run's cap: a launch whose harness stops at it was tried and did not
+	// finish, as one that met its time limit (ErrOwnLimit).
+	Own bool
 	// Started is called once the harness is about to be started on its role, so
 	// a launch that failed before it is known to have spent nothing.
 	Started func()
@@ -83,6 +90,10 @@ func (m *SpendMeter) started() {
 // ErrSpendCap is a launch ended over what it spends and not over its work:
 // abcd ended it (SpendStop), or its harness stopped at the limit it was handed.
 var ErrSpendCap = errors.New("ended by its spending cap")
+
+// ErrOwnLimit is a launch whose harness stopped at its own spending limit: it
+// is its model's failure, and says nothing of the run's cap.
+var ErrOwnLimit = errors.New("stopped at its own spending limit")
 
 // SpendStop is the cause a launch's context is cancelled with to end it over
 // what it spends; Why finishes the sentence that says so, in abcd's words.

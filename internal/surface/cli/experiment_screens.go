@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/signal"
 	"os/user"
@@ -911,6 +912,7 @@ func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
 	rows = append(rows,
 		ask.PlanRow{Label: "Time", Value: hoursAtMost(p.Estimate), Note: within},
 		ask.PlanRow{Label: "Cost", Value: fmt.Sprintf("~$%.2f", p.Estimate.Cost.Amount), Note: "(estimated)"})
+	rows = append(rows, tryLimitRows(p.Estimate.TryLimits)...)
 	if c := p.Plan.DeclaredCheck; c != nil {
 		rows = append(rows, ask.PlanRow{Label: "Check", Value: c.CommandLine(), Note: "(runs each try's code as you, not in a sandbox)"})
 	}
@@ -920,6 +922,37 @@ func (x *experimentScreens) planRows(p *experiment.Prepared) []ask.PlanRow {
 		account = u.Username
 	}
 	return append(rows, ask.PlanRow{Label: "Account", Value: account})
+}
+
+// tryLimitRows says the money each paid try stops at, where its harness reports
+// its cost only when the try ends: one amount where every such builder's is the
+// same, else each builder's beside its model. No row where no builder is one.
+func tryLimitRows(limits []experiment.TryLimit) []ask.PlanRow {
+	if len(limits) == 0 {
+		return nil
+	}
+	same := !slices.ContainsFunc(limits, func(l experiment.TryLimit) bool { return l.USD != limits[0].USD })
+	words := make([]string, len(limits))
+	for i, l := range limits {
+		words[i] = l.Model
+		if !same {
+			words[i] += " " + limitUSD(l.USD)
+		}
+	}
+	row := ask.PlanRow{Label: "Try limit", Value: limitUSD(limits[0].USD),
+		Note: fmt.Sprintf("(each paid try on %s stops there, five times its price, or at what is left of the cap)", strings.Join(words, ", "))}
+	if !same {
+		row.Value, row.Note = strings.Join(words, ", "), "(each such paid try stops there, five times its price, or at what is left of the cap)"
+	}
+	return []ask.PlanRow{row}
+}
+
+// limitUSD is a limit in USD, in cents unless it is finer than one.
+func limitUSD(v float64) string {
+	if math.Abs(v*100-math.Round(v*100)) > 1e-9 {
+		return fmt.Sprintf("$%.4f", v)
+	}
+	return fmt.Sprintf("$%.2f", v)
 }
 
 // recordsRow is what the run records of the machine: what was ticked, or with

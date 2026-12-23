@@ -386,10 +386,13 @@ their scores are handed back.
 The run's spending is added up while its copies run. Once it reaches the
 spending cap every metered copy at work is ended, no other is started, and the
 local models' copies go on. `cap_reached` says the cap ended a copy or kept one
-from starting. A copy on claude, which reports its cost only at its end, is
-handed what is left of the cap as its own limit and holds it until it ends, so
-no other metered copy starts beside it until then. A claude copy stopped at its
-time limit counts as all that was left of the cap. Steps that report tokens at a
+from starting. A copy or a judge on claude, which
+reports its cost only at its end, is handed five times its `cost_per_copy` as its
+own limit, never more than what is left of the cap, and all that is left where it
+declares none; it holds that until it ends. One that ends without saying what it
+cost (its time limit, a stop, or killed) counts as all it was handed. One that
+stops at its own limit did not reach the run's cap. A copy's builder works on the
+search path its check runs on. Steps that report tokens at a
 cost of zero count at the cell's `cost_per_copy`. In a run started by hand, a
 model with no `cost_per_copy` whose harness reports no cost stops every later
 metered copy. The step that crosses the cap is paid for before it is reported,
