@@ -360,9 +360,22 @@ func heldMove(lane Lane) string {
 // the run resumes and the pick excludes its intent) until terminal liveness
 // lands with itd-50's move of the intent to drafts/; making it terminal before
 // then would let the pick choose the falsified intent again. No verb clears
-// it, so the run's own directory is named (iss-2609301303434847).
+// it, so the run's own directory is named (iss-2609301303434847). That
+// directory holds the commits its lanes saved, and nothing of the run is left
+// once it is gone to remove a worktree a lane still has, so both come first.
 func handedBackWayOut(st State) string {
-	return "to build it afresh once it is replanned, remove the run's directory, " + RunRelDir + "/" + st.RunID
+	way := "to build it afresh once it is replanned, take what you want from any bundle in it, "
+	var stands []string
+	for _, l := range st.Lanes {
+		if l.Worktree != "" && fsutil.IsRealDir(l.Worktree) {
+			stands = append(stands, l.ID)
+		}
+	}
+	if len(stands) > 0 {
+		way += "remove the worktree " + strings.Join(stands, " and ") + " still " + plural(len(stands), "has", "have") +
+			", since nothing of the run is left to do it afterwards, "
+	}
+	return way + "then remove the run's directory, " + RunRelDir + "/" + st.RunID
 }
 
 // handedBack reports whether any lane of the run was handed back.

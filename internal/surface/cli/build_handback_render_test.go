@@ -108,3 +108,13 @@ func TestHandBackNamesNoCapForAVerdictTheCapDidNotSet(t *testing.T) {
 		}
 	}
 }
+
+// A bundle beside a kept lane may stay for more than one reason, so its line
+// claims only that it was saved and is there.
+func TestStepResultSaysAKeptLanesBundleIsThere(t *testing.T) {
+	var b bytes.Buffer
+	renderStepResult(&b, "receipt", loop.StepResult{RunID: "run-1", Lane: "lane-1", Kept: "git will not remove it", Bundle: "lane-1.bundle", Next: "hand back"})
+	if out := b.String(); !strings.Contains(out, "bundle:  lane-1.bundle (the lane's own commits, saved, and still there)") {
+		t.Fatalf("the bundle line:\n%s", out)
+	}
+}

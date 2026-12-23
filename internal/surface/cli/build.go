@@ -1125,7 +1125,7 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	if res.Bundle != "" {
 		saved := "saved before its branch was deleted"
 		if res.Kept != "" {
-			saved = "saved from a branch that has moved since"
+			saved = "saved, and still there"
 		}
 		fmt.Fprintf(w, "  bundle:  %s (the lane's own commits, %s)\n", termsafe.Sanitize(res.Bundle), saved)
 	}
