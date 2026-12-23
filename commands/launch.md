@@ -1810,7 +1810,7 @@ For **`kind: plugin`**, four files:
   releases are made by `auto-release.yml` from the default branch.
 - `.github/workflows/auto-release.yml` — newest dated CHANGELOG heading → tag that
   commit → call `release.yml`. `GITHUB_TOKEN`-only, no personal access token. It
-  releases no version that was already dated when it arrived (below).
+  holds back the versions already dated when it arrived, within the limits below.
 - `.abcd/development/release-gate/README.md` — the adr-37 runbook, including the
   merge gate: the repo's own pull-request check names, to require on the default
   branch.
@@ -1837,7 +1837,7 @@ For **`kind: binary`** or **`kind: application`**:
   repository has no release workflow of its own.
 - `CHANGELOG.md` holding only the empty `## [Unreleased]` anchor, when the
   repository has none. History before adoption is not represented; an existing
-  changelog is the release record and is reported `kept`, never opened.
+  changelog is the release record and is reported `kept`, never changed.
 - The runbook and the reviews charter, as above.
 
 A repository with its own `.github/workflows/release.yml` (or `.yaml`) keeps it
@@ -1856,16 +1856,23 @@ behind that link supply no check name.
 
 The push that brings `auto-release.yml` in is its first run. The workflow finds
 the commit that last added it on the default branch (the merge, for a pull
-request) and never releases a version dated in the changelog as that commit holds
-it, however the heading is spelt: not on that push, not on a later one, and not
-after its tag and Release are deleted. A version heading that arrives in the same
-pull request as the workflow is not released, merged or squashed; the next dated
-heading is. A rebase merge lands each commit on its own, so there only a heading
-in or before the workflow's commit is held. A `CHANGELOG.md` that is a link is
-read only where it leads to a file inside the repository. A shallow checkout, or a
-history that cannot answer, stops the run and releases nothing. When the run
-writes the workflow for the first time, the report names that version
-(`will_not_release` in `--json`): relay it.
+request) and releases no version it finds dated in the changelog as that commit
+holds it: not on that push, not on a later one, and not after its tag and Release
+are deleted. A version heading that arrives in the same pull request as the
+workflow is not released, merged or squashed; the next dated heading is. A rebase
+merge lands each commit on its own, so there only a heading in or before the
+workflow's commit is held.
+
+Three limits to tell the operator. The date must stand on the heading's own line:
+one on a line below is not seen. Bring the workflow to the default branch by a
+pull request, since a local commit joined by `git pull` can hide a version dated
+before it. A changelog renamed into place after the workflow arrived counts as
+new, and so does each version in it.
+
+A `CHANGELOG.md` that is a link is read only where it leads to a file inside the
+repository. A shallow checkout, or a history that cannot answer, stops the run and
+releases nothing. When the run writes the workflow for the first time, the report
+names that version (`will_not_release` in `--json`): relay it.
 
 A repository that ran an older scaffold keeps its old file, and no other command
 reports that it is out of date, `abcd ahoy` included. A re-run of

@@ -29,10 +29,14 @@ free. Nothing else declares a release; an ordinary push with no new dated
 heading is a no-op.
 <%- if not .Abcd %>
 
-A version `CHANGELOG.md` already dated when `auto-release.yml` arrived on
-`<% .DefaultBranch %>` is never released, one squashed or merged in with the
+A version found dated in `CHANGELOG.md` when `auto-release.yml` arrived on
+`<% .DefaultBranch %>` is not released, one squashed or merged in with the
 workflow included, so the workflow's first run does not release the history: add
-the next dated version heading to release.
+the next dated version heading to release. With a rebase merge only a heading in
+or before the workflow's commit is held. The date must stand on the heading's own
+line. Bring the workflow to `<% .DefaultBranch %>` by a pull request, since a
+local commit joined by `git pull` can hide a version dated before it. A changelog
+renamed into place afterwards counts as new.
 <%- end %>
 
 The whole path runs on the built-in `GITHUB_TOKEN` — no personal access token,
