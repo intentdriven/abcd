@@ -50,11 +50,13 @@ its worktree with the verb rather than by hand. The read side exists too: the
 loader refuses a configuration root the caller does not own, and only
 `~/.abcd.noindex/trusted-roots` re-admits it. Two parts of the rule are still
 applied by hand: a verifier's copy goes outside every working tree, in a
-directory of its own under `~/.abcd.noindex/` keyed on the root-commit SHA (the
-session's scratchpad only for a copy the same turn makes and discards), never
+directory of its own under `~/.abcd.noindex/` keyed on the root-commit SHA,
+never in the host's shared scratchpad, not even for one turn, and never in
 `.abcd/.work.local/scratch/`; the agent makes that directory for itself, with
 `mktemp -d` or a plain mkdir that fails if the name exists, never a shared
-conventional name, and removes it by its exact path. And a reviewer who sees a
+conventional name, and removes it by its exact path. Anything else an agent
+writes to read back goes in such a directory too; only a file for one lane's own
+work, such as a commit message, stays in that lane's worktree tier. And a reviewer who sees a
 directory appear beside a checkout names it.
 
 **Promotion.** The intent's verbs promote the store half; a check that counts

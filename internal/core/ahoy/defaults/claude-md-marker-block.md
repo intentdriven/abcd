@@ -98,12 +98,12 @@ silences it with `{"GRILL": {"state": "dormant"}}` in `.abcd/rules.json`.
 `SCRATCH` says where a session's working files go: what is rerun or read later
 goes in the main checkout's `.abcd/.work.local/scratch/` (or `logs/`) or under
 `~/.abcd.noindex/`, never in a linked worktree's local tier, which `git
-worktree remove` deletes; a commit message stays in its worktree's tier. An agent
-tests on a copy in a directory it makes there, keyed on the root-commit SHA
-(`mktemp -d`, or a mkdir that fails if the name exists), never a shared
-conventional name, and removes it by its exact path. A session's agents share the
-host's scratchpad: only a turn's throwaway files go there. Its second rule
-sends an agent to abcd's commands before it writes a helper script.
+worktree remove` deletes; a commit message stays in its worktree's tier. A test
+copy, or other file an agent reads back, goes in a directory it makes under
+`~/.abcd.noindex/`, keyed on the root-commit SHA (`mktemp -d`, or a mkdir that
+fails if the name exists), never a shared conventional name, removed by its exact
+path, and never in the host's shared scratchpad, not even for one turn. Its
+second rule sends an agent to abcd's commands before it writes a helper script.
 
 ### Reset triggers
 

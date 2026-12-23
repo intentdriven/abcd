@@ -31,15 +31,18 @@ git -C <worktree> archive HEAD | tar -x -C <copy>
 ```
 
 The copy goes outside every working tree, in a directory of its own under
-`~/.abcd.noindex/` keyed on the root-commit SHA (the session's scratchpad only
-for a copy the same turn makes and discards), never
-`.abcd/.work.local/scratch/` (amended 2026-10-16 per iss-2610161501104088: a
-copy handed to a verifier agent is read by a later agent, and the scratchpad
-does not survive a reboot or a new session). The agent makes that directory for
+`~/.abcd.noindex/` keyed on the root-commit SHA, never in the host's shared
+scratchpad, not even for one turn, and never in `.abcd/.work.local/scratch/`
+(amended 2026-10-16 per iss-2610161501104088: a copy handed to a verifier agent
+is read by a later agent, and the scratchpad does not survive a reboot or a new
+session; amended 2026-12-23 per dcn-2612231137007899: every agent of a session shares
+the scratchpad). The agent makes that directory for
 itself, with `mktemp -d` or a plain mkdir that fails if the name exists, never a
 shared conventional name, and removes it afterwards by its exact path (amended
 2026-12-23 per iss-2609091829549814: every agent a session starts shares one
-scratchpad, and two that choose one name overwrite each other). Before
+scratchpad, and two that choose one name overwrite each other). The same holds
+for anything else an agent writes to read back; only a file for one lane's own
+work, such as a commit message, stays in that lane's worktree tier. Before
 reporting, the verifier proves the original is untouched, and says so:
 
 ```text

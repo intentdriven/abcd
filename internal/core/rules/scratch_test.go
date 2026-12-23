@@ -91,8 +91,9 @@ func TestScratchDomainRecallKeywords(t *testing.T) {
 // turn reruns or reads goes in the main checkout's local tier or under abcd's
 // home folder, never in a linked worktree's local tier, which git worktree
 // remove deletes; a verifier's copy goes in a directory of its own under abcd's
-// home, keyed on the root commit; the host scratchpad keeps only the turn's
-// throwaway files because it is wiped. The rule stays host-agnostic (no /tmp).
+// home, keyed on the root commit, and so does anything else an agent writes to
+// read back; the host scratchpad, shared by a session's agents and wiped, keeps
+// only the turn's throwaway files. The rule stays host-agnostic (no /tmp).
 func TestScratchRuleSaysWhereEachFileGoes(t *testing.T) {
 	body := strings.Join(Defaults().Domains[scratchDomain].Rules, "\n")
 	home := abcdhome.Display() + "/"
@@ -102,16 +103,14 @@ func TestScratchRuleSaysWhereEachFileGoes(t *testing.T) {
 		"the main checkout's .abcd/.work.local/scratch/ (logs/ for run output) or a directory under " + home,
 		"never in a linked worktree's .abcd/.work.local/",
 		"git worktree remove",
-		"a file for that worktree's own work alone may stay in its own tier",
-		// Where a file an agent reads back goes, and whose directory a test
-		// copy goes in (iss-2612230539037074, iss-2609091829549814).
-		"and one you write and read back, such as a commit message, goes there",
-		"Make any test copy's directory yourself (mktemp -d, or a plain mkdir that fails if the name exists)",
-		"never a shared conventional name, and remove it by its exact path",
-		"Every agent a session starts shares the host's scratchpad",
-		"verifier's copy goes outside every working tree, in a directory of its own under " + home + " keyed on the root-commit SHA",
-		"the session's scratchpad only for a copy the same turn makes and discards",
-		"host's scratchpad", "throwaway", "turn at hand",
+		// The one rule for where an agent keeps its files (dcn-2612231137007899).
+		"a lane's own file, such as a commit message, stays in that lane's worktree tier",
+		"A verifier's copy, and anything else you write to read back, goes outside every working tree, in a directory of its own under " + home + " keyed on the root-commit SHA",
+		"make it yourself (mktemp -d, or a mkdir that fails if the name exists)",
+		"never a shared conventional name",
+		"remove it by its exact path",
+		"None goes in the host's shared scratchpad, not even for one turn",
+		"throwaway", "turn at hand",
 		"does not survive a reboot or a new session",
 	} {
 		if !strings.Contains(body, want) {
