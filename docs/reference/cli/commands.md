@@ -6608,9 +6608,10 @@ serves it. The archive is first rendered from the tree the release's tag
 names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
-and the render's digest. The tag must be in this checkout. Run it
-after the release is published, then land the change: until then the entry
-keeps naming the previous release's archive, which exists.
+and the render's digest. The tag must be in this checkout, and HEAD must reach
+the commit it names. Run it after the release is published, from the branch the
+release was cut from, then land the change: until then the entry keeps naming
+the previous release's archive, which exists.
 
 Without --tag the release is the one CHANGELOG.md dates newest.
 
@@ -8905,6 +8906,14 @@ ask; an answer that only aged through an idle night says nothing, and the next
 prompt carries what the refresh found. None of this changes an exit. With no
 such key nothing is asked, kept or shown; a key that could not name a workflow's
 file, and a config that could not be read here, each say so.
+
+In a repository whose release publishes a plugin archive
+(publishes_plugin_archive in .abcd/config/version-location.json), one line
+says so while the newest release CHANGELOG.md dates on the default branch and a
+tag names is later than the release the plugin catalogue there names, naming
+both and `abcd launch pin`, here and once to each session at a prompt, until
+the catalogue moves. It is read from what was last fetched, and changes no
+exit.
 
 An announcement stands for its life from when this checkout first fetched it,
 not by the sender's clock. One whose sender is not its branch's owner, one

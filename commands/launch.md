@@ -341,8 +341,14 @@ published (iss-2612040956085416).
 
 ### Step 7 — afterwards, move the catalog and check what you actually got
 
+The cut is not done at the tag: until this step lands, every install and update
+gets the previous release. While it is owed, `abcd status` and the prompt's
+STATUS block say so in every session (`pin_owed`, `/abcd:status`).
+
 Once the Release is published, move the plugin marketplace entry to its archive
-from a checkout of `main`, on a branch, and land the change:
+from a checkout of `main`, brought up to date, on a branch, and land the change.
+A release cut from a maintenance branch is pinned from that branch: `launch pin`
+refuses a tag whose commit HEAD does not reach.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" launch pin            # or --tag vX.Y.Z
@@ -350,7 +356,10 @@ from a checkout of `main`, on a branch, and land the change:
 
 It first renders the plugin archive from the tree the release's tag names, in
 a private clone, exactly as the release gate renders it, so fetch the tags
-before you run it. It then fetches the release's `checksums.txt` and plugin
+before you run it. The tag's commit has to be part of the history HEAD holds:
+whoever may push tags can put one on a commit no review passed, so such a tag is
+refused before anything is rendered or fetched, and so is a shallow checkout
+that cannot tell (`git fetch --unshallow`). It then fetches the release's `checksums.txt` and plugin
 archive from the repository `plugin.json` names, refuses unless the served
 archive, its checksum and the render all agree, and pins
 `.claude-plugin/marketplace.json` to the archive's address and the render's
@@ -1745,8 +1754,8 @@ fetch is announced on stderr.
 Exit codes: **0** the catalog names the release's published archive; **1** the
 release does not serve its archive or `checksums.txt` yet, and nothing was
 written; **2** a structural fault (no dated release, a `--tag` that is not a
-release tag, a tag the checkout does not hold, a render refusal, a repository
-that does not declare `publishes_plugin_archive`, a catalog pinned to a later
+release tag, a tag the checkout does not hold, one HEAD does not reach or cannot
+be shown to reach, a render refusal, a repository that does not declare `publishes_plugin_archive`, a catalog pinned to a later
 release, a served archive that fails its checksum or is not the archive the
 tagged tree renders, a failed fetch), with nothing written.
 

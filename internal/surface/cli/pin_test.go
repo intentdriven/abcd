@@ -109,6 +109,85 @@ func TestLaunchPinMovesTheEntryOnlyOncePublished(t *testing.T) {
 	}
 }
 
+// TestLaunchPinRefusesATagHEADDoesNotReach: the release's tag is on a side
+// branch and the release serves exactly the archive that tree renders, so only
+// the tag's place tells it was never part of this history. The verb refuses
+// (exit 2) before anything is fetched or written; so does a checkout whose HEAD
+// git cannot read, and a shallow one, which cannot tell.
+func TestLaunchPinRefusesATagHEADDoesNotReach(t *testing.T) {
+	r, _, _ := cutAndTagRelease(t)
+	r.Git("checkout", "-q", "-b", "side")
+	r.Git("commit", "-q", "--allow-empty", "-m", "never merged")
+	r.Git("tag", "-f", "v0.4.1")
+	outDir := t.TempDir()
+	if out, err := shipIn(t, r, "launch", "archive", "--out", outDir, "--tag", "v0.4.1", "--verify"); exitCodeOf(err) != 0 {
+		t.Fatalf("launch archive: %v\n%s", err, out)
+	}
+	archive := launch.PluginArchiveName("abcd", "0.4.1")
+	served, err := os.ReadFile(filepath.Join(outDir, archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Git("checkout", "-q", "-")
+	origins := serveRelease(t, map[string][]byte{
+		"checksums.txt": []byte(digestOf(served) + "  " + archive + "\n"),
+		archive:         served,
+	})
+
+	refused := func(t *testing.T, root, want string) {
+		t.Helper()
+		catalog := filepath.Join(root, ".claude-plugin/marketplace.json")
+		before := readFileString(t, catalog)
+		snapshot := readFileString(t, filepath.Join(root, SurfaceSnapshotPath))
+		t.Chdir(root)
+		out, err := runCLIErr(t, "launch", "pin", "--tag", "v0.4.1")
+		if code := exitCodeOf(err); code != 2 {
+			t.Fatalf("exit = %d, want 2\n%s\n%v", code, out, err)
+		}
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal %q lacks %q", err, want)
+		}
+		if got := readFileString(t, catalog); got != before {
+			t.Errorf("a refused move rewrote the catalog:\n%s", got)
+		}
+		if got := readFileString(t, filepath.Join(root, SurfaceSnapshotPath)); got != snapshot {
+			t.Error("a refused move rewrote the surface snapshot")
+		}
+		if len(*origins) != 0 {
+			t.Errorf("a refused move asked the release for its assets: %v", *origins)
+		}
+	}
+	t.Run("a side branch", func(t *testing.T) {
+		refused(t, r.Root(), "HEAD does not reach")
+	})
+	t.Run("a shallow checkout", func(t *testing.T) {
+		shallow := filepath.Join(t.TempDir(), "shallow")
+		r.Git("clone", "-q", "--depth", "1", "file://"+r.Root(), shallow)
+		r.Git("-C", shallow, "fetch", "-q", "--depth", "1", "origin", "refs/tags/v0.4.1:refs/tags/v0.4.1")
+		refused(t, shallow, "git fetch --unshallow")
+	})
+	t.Run("git cannot say", func(t *testing.T) {
+		r.Git("checkout", "-q", "--orphan", "unborn")
+		refused(t, r.Root(), "git could not say whether HEAD reaches")
+	})
+}
+
+// TestLaunchPinPinsAReleaseBehindHEAD: the branch the release was cut from has
+// moved on past the tag, and the release is still pinned.
+func TestLaunchPinPinsAReleaseBehindHEAD(t *testing.T) {
+	r, _, rendered := cutAndTagRelease(t)
+	r.Git("commit", "-q", "--allow-empty", "-m", "work after the release")
+	archive := launch.PluginArchiveName("abcd", "0.4.1")
+	serveRelease(t, map[string][]byte{
+		"checksums.txt": []byte(digestOf(rendered) + "  " + archive + "\n"),
+		archive:         rendered,
+	})
+	out, err := shipIn(t, r, "launch", "pin")
+	if code := exitCodeOf(err); code != 0 {
+		t.Fatalf("a release behind HEAD: exit = %d, want 0\n%s\n%v", code, out, err)
+	}
+}
+
 // TestLaunchPinRefusesAServedArchiveTheTagDoesNotRender: the release serves an
 // archive, and a checksums.txt that agrees with it, whose bytes are not what
 // the tagged tree renders. The verb refuses (exit 2) and writes nothing.
