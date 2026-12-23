@@ -624,7 +624,8 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 		// refused on any one of them leaves every aside unwritten and every
 		// partial receipt where its agent wrote it. A second look refused at a
 		// later await (saveAside) leaves the earlier ones' asides saved and
-		// their receipts moved there, with the run's state unwritten.
+		// their receipts moved there, with the run's state unwritten, so that
+		// refusal names them (afterEarlierAsides).
 		proved := make([]provedAside, len(gone))
 		for n, k := range gone {
 			aw := lane.Awaits[k]
@@ -635,11 +636,17 @@ func restart(repoRoot, runID, laneID, yielded string, o Options) (RestartResult,
 			proved[n] = p
 		}
 		var told []Await
+		var earlier []string
 		for n, k := range gone {
 			aw := lane.Awaits[k]
 			aside, err := saveAside(repoRoot, root, st.RunID, laneID, aw, proved[n], why, now)
 			if err != nil {
-				return false, err
+				return false, afterEarlierAsides(err, earlier)
+			}
+			if aside.Receipt != "" {
+				earlier = append(earlier, fmt.Sprintf("the aside at %s, saved before this, holds the %s's partial return, which has left its path", aside.Path, aw.Role))
+			} else {
+				earlier = append(earlier, fmt.Sprintf("the aside at %s was saved before this for the %s, which left no partial return", aside.Path, aw.Role))
 			}
 			if told == nil {
 				res.Aside = aside
@@ -688,6 +695,24 @@ const (
 	unchangedReason = " and nothing was changed"
 	unchangedRemedy = "; nothing was changed"
 )
+
+// afterEarlierAsides is err, a save aside's refusal at a later await, naming
+// each aside already saved for the earlier ones (earlier, a clause each). Those
+// stay saved, so the refusal no longer says that nothing was changed.
+func afterEarlierAsides(err error, earlier []string) error {
+	if len(earlier) == 0 {
+		return err
+	}
+	said := strings.Join(earlier, "; ")
+	r, ok := AsRefusal(err)
+	if !ok {
+		return fmt.Errorf("%w; %s", err, said)
+	}
+	out := *r
+	out.Reason = strings.TrimSuffix(r.Reason, unchangedReason) + "; " + said
+	out.Remedy = strings.TrimSuffix(r.Remedy, unchangedRemedy)
+	return &out
+}
 
 // provedAside is what proveAside read of a gone agent's leavings, for
 // saveAside to write: the lane's worktree and the commit it is reset to (reset

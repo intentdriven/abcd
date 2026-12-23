@@ -828,6 +828,102 @@ func TestARefusedSecondLookNamesAnAsideItCannotRemove(t *testing.T) {
 	}
 }
 
+// TestAnEarlierAwaitsAsideIsNamed: with two awaits kept, a second look refused
+// at the second names the first's aside, which holds the return that has left
+// its path, and the restart run again goes through. The second's own aside stays
+// where its return changed, and is removed where one only appeared.
+func TestAnEarlierAwaitsAsideIsNamed(t *testing.T) {
+	for _, appears := range []bool{false, true} {
+		name := "the second's return changes"
+		if appears {
+			name = "a return appears for the second"
+		}
+		t.Run(name, func(t *testing.T) {
+			f, _, _, until := keptValidator(t)
+			f.now = until
+			f.rewrite(t, func(st *State) {
+				for k := range st.Lanes[0].Awaits {
+					st.Lanes[0].Awaits[k].Kept = "its partial return could not be saved aside"
+				}
+			})
+			awaits := f.lane(t, "lane-1").Awaits
+			if len(awaits) != 2 {
+				t.Fatalf("the round has its two reviewers out: %+v", awaits)
+			}
+			first, second := awaits[0], awaits[1]
+			half := func(a Await) string { return "the " + a.Role + "'s half" }
+			for _, a := range awaits {
+				if err := os.Remove(f.abs(a.Receipt)); err != nil {
+					t.Fatal(err)
+				}
+				if appears && a.Role == second.Role {
+					continue
+				}
+				if err := os.WriteFile(f.abs(a.Receipt), []byte(half(a)), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			old := beforeSecondLook
+			t.Cleanup(func() { beforeSecondLook = old })
+			beforeSecondLook = func() {
+				if calls++; calls == 2 {
+					if err := os.WriteFile(f.abs(second.Receipt), []byte("written late"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			_, err := restartLane(f.repo.Root(), f.runID, "lane-1", "", f.opts())
+			if calls != 2 || err == nil {
+				t.Fatalf("the restart is refused at the second await: %d %v", calls, err)
+			}
+			r := mustRefusal(t, err)
+			lane := f.abs(RunRelDir + "/" + f.runID + "/lane-1")
+			// asideHolding is the run-relative path of the aside holding a's half.
+			asideHolding := func(a Await) string {
+				for _, n := range asidesIn(t, lane) {
+					got, err := os.ReadFile(filepath.Join(lane, AsideDirName, n, filepath.Base(a.Receipt)))
+					if err == nil && string(got) == half(a) {
+						return RunRelDir + "/" + f.runID + "/lane-1/" + AsideDirName + "/" + n
+					}
+				}
+				return ""
+			}
+			held := asideHolding(first)
+			if held == "" || !strings.Contains(r.Reason, held) || !strings.Contains(r.Reason, first.Role+"'s partial return") {
+				t.Fatalf("the refusal names the first's aside (%s): %v", held, err)
+			}
+			if strings.Contains(err.Error(), "nothing was changed") {
+				t.Fatalf("the first await's save stands, so the refusal does not say nothing was changed: %v", err)
+			}
+			want := 1
+			if !appears {
+				want = 2
+				if own := asideHolding(second); own == "" || !strings.Contains(r.Reason, own+" is an earlier copy") {
+					t.Fatalf("the second's own aside stays and is named (%s): %v", own, err)
+				}
+			}
+			if left := asidesIn(t, lane); len(left) != want {
+				t.Fatalf("%d aside(s) stand, want %d: %q", len(left), want, left)
+			}
+			if _, err := os.Lstat(f.abs(first.Receipt)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the first's return has left its path (%v)", err)
+			}
+
+			beforeSecondLook = old
+			if _, err := restartLane(f.repo.Root(), f.runID, "lane-1", "", f.opts()); err != nil {
+				t.Fatalf("the restart run again: %v", err)
+			}
+			for _, a := range f.lane(t, "lane-1").Awaits {
+				if a.Kept != "" || !a.Since.Equal(until) {
+					t.Fatalf("both awaits are re-told: %+v", a)
+				}
+			}
+		})
+	}
+}
+
 // personNonceFilter writes the person's global git config with a filter whose
 // clean appends random bytes, so that, as an encrypting filter does, it gives
 // another answer each time for a file nobody wrote.
