@@ -34,7 +34,10 @@ func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
 		t.Run(map[bool]string{true: "a child that left the group", false: "a child that stayed in the group"}[left], func(t *testing.T) {
 			dir := t.TempDir()
 			l := defaultLauncher()
-			l.gateWaiting, l.grace = nil, 300*time.Millisecond
+			l.gateWaiting = nil
+			if left {
+				l.grace = shortGrace
+			}
 			// The harness is this test binary run again as the helper below, which
 			// starts the child by a system call: no shell, so no job control.
 			var err error
