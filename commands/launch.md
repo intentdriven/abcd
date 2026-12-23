@@ -1782,7 +1782,9 @@ Exit codes: **0** consistent; **1** drift, with one `drifts` line per field;
 
 `scaffold` writes the changelog-driven release machinery into a **managed repo that
 lacks it** — a different job from `ship` (which cuts a release in a repo that
-already has the machinery). It **never publishes**.
+already has the machinery). The command itself publishes nothing: it writes
+files. The `auto-release.yml` it writes does publish, on a push to the default
+branch, within the bound below.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" launch scaffold --json
@@ -1807,7 +1809,8 @@ For **`kind: plugin`**, four files:
   tag is then refused by its first job, `pushed-tag`, before anything is built:
   releases are made by `auto-release.yml` from the default branch.
 - `.github/workflows/auto-release.yml` — newest dated CHANGELOG heading → tag that
-  commit → call `release.yml`. `GITHUB_TOKEN`-only, no personal access token.
+  commit → call `release.yml`. `GITHUB_TOKEN`-only, no personal access token. It
+  releases no version that was already dated when it arrived (below).
 - `.abcd/development/release-gate/README.md` — the adr-37 runbook, including the
   merge gate: the repo's own pull-request check names, to require on the default
   branch.
@@ -1848,6 +1851,30 @@ directory on the way to a planned file is a symlink leading out of the
 repository (a committed `.github` that links elsewhere), the run stops with an
 error and writes nothing there, with or without `--confirm`, and the workflows
 behind that link supply no check name.
+
+### What the first push releases
+
+The push that brings `auto-release.yml` in is its first run. The workflow finds
+the commit that last added it on the default branch (the merge, for a pull
+request) and never releases a version dated in the changelog as that commit holds
+it, however the heading is spelt: not on that push, not on a later one, and not
+after its tag and Release are deleted. A version heading that arrives in the same
+pull request as the workflow is not released, merged or squashed; the next dated
+heading is. A rebase merge lands each commit on its own, so there only a heading
+in or before the workflow's commit is held. A `CHANGELOG.md` that is a link is
+read only where it leads to a file inside the repository. A shallow checkout, or a
+history that cannot answer, stops the run and releases nothing. When the run
+writes the workflow for the first time, the report names that version
+(`will_not_release` in `--json`): relay it.
+
+A repository that ran an older scaffold keeps its old file, and no other command
+reports that it is out of date, `abcd ahoy` included. A re-run of
+`launch scaffold` does: it refuses, naming every file that differs. `--confirm`
+rewrites all of them, a filled `build` job included, so have the operator commit
+first, then restore from git whatever they had changed on purpose and keep the
+new `auto-release.yml`. Where the repository's own release workflow calls the
+gate, the scaffold writes no `auto-release.yml` and leaves an old one as it is:
+it is the operator's to delete.
 
 ### Dependency-bump re-authoring (opt-in)
 

@@ -176,3 +176,19 @@ func TestLaunchScaffoldNamesAWorkflowItCouldNotRead(t *testing.T) {
 		t.Errorf("with nothing unread the summary should say no CI was found:\n%s", got)
 	}
 }
+
+// TestLaunchScaffoldSaysWhichVersionItWillNotRelease: a changelog that already
+// dates a version is told that the workflow just written will not release it.
+func TestLaunchScaffoldSaysWhichVersionItWillNotRelease(t *testing.T) {
+	r := binaryShipFixture(t)
+	r.Write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.4.0] - 2024-01-01\n")
+	out, err := shipIn(t, r, "launch", "scaffold")
+	if err != nil {
+		t.Fatalf("scaffold: %v\n%s", err, out)
+	}
+	for _, want := range []string{"will not release 0.4.0", "the next dated version heading"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the scaffold report does not say %q:\n%s", want, out)
+		}
+	}
+}
