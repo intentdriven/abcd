@@ -46,16 +46,17 @@ func sleeper(t *testing.T, path string) {
 }
 
 // assertStopped checks that a commitGit-run command came back within the
-// deadline's reach, refused with the reason, and left HEAD where it was.
+// reach of its deadline (commitTimeout), refused with the reason, and left HEAD
+// where it was.
 func assertStopped(t *testing.T, r *gittest.Repo, head string, began time.Time, err error) {
 	t.Helper()
-	if took := time.Since(began); took > 20*time.Second {
+	if took := time.Since(began); took > commitTimeout+19*time.Second {
 		t.Fatalf("the command took %s; the deadline did not stop it", took)
 	}
 	if err == nil {
 		t.Fatal("a commit whose signing program or hook never finished was not refused")
 	}
-	if !strings.Contains(err.Error(), "did not finish within 1s") {
+	if !strings.Contains(err.Error(), "did not finish within "+commitTimeout.String()) {
 		t.Fatalf("the refusal does not name the deadline: %v", err)
 	}
 	if got := r.Git("rev-parse", "HEAD"); got != head {

@@ -2,6 +2,7 @@ package loop
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -413,10 +414,13 @@ func TestAHaltedRunWhoseLiveDriverIsInAnotherTerminalIsLeftAndNamed(t *testing.T
 func TestAnUnreadableProcessTableLeavesTheRun(t *testing.T) {
 	w, run, home := claimInterrupted(t)
 	old := readProcs
-	readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, os.ErrPermission }
+	readProcs = func() (sessionname.Table, error) {
+		return sessionname.Table{}, fmt.Errorf("/proc/7/stat: %w", os.ErrPermission)
+	}
 	t.Cleanup(func() { readProcs = old })
 	res := claimStart(t, w, home)
 	leftNamed(t, w, res, run.Key, run.RunID, "process table")
+	leftNamed(t, w, res, run.Key, run.RunID, "the read of the process table failed with: /proc/7/stat: permission denied")
 	if done := lanesDone(t, w.repo); len(done) != 2 || slices.Contains(done, run.Key) {
 		t.Fatalf("the start goes on with the other two lanes: %v\n%s", done, w.said())
 	}
@@ -536,9 +540,12 @@ func TestAnUnreadableDrainStateTakesNothing(t *testing.T) {
 
 // claimSaveFails is a world whose first drive took a signal while an implementer was in
 // its call, in a worktree git cannot read: the mark does not settle, and the reservation
-// stays held with the work.
+// stays held with the work. The process table is a stand-in, the same for this drive and
+// the next: a runner that cannot read the real one would have the next drive pass the run
+// over before it looks at the mark (iss-2612140550345757).
 func claimSaveFails(t *testing.T) (*terminalWorld, TerminalResult) {
 	t.Helper()
+	claimProcs(t, claimShell, claimFirst, claimLogin, claimShell, claimFirst)
 	w := newTerminalWorld(t, "shape", "slow")
 	w.stopOnLaunch(t, 2)
 	res, err := RunTerminal(context.Background(), w.repo.Root(), w.options(t))
