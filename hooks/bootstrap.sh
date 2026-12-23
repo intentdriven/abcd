@@ -15,18 +15,44 @@
 
 set -u
 
-# --unseen is passed by the salvage runs in the per-prompt, per-command and
-# pre-compaction hooks (hooks/hooks.json), which discard everything this script
-# prints. A release swap made there reports "abcd updated from X to Y" to no one,
-# so it says so in the record instead (transition_unseen=yes), and the next
-# session start shows the line once (the ruling CJ1b's single exception).
+# --unseen is passed by the salvage runs in the per-command, question-answered,
+# approval-prompt and pre-compaction hooks (hooks/hooks.json), which discard
+# everything this script prints. A release swap made there reports "abcd updated
+# from X to Y" to no one, so it says so in the record instead
+# (transition_unseen=yes), and the next session start shows the line once (the
+# ruling CJ1b's single exception).
+#
+# --deadline=N is how long the whole try may take, in seconds: every fetch below
+# and the gh check share it. The calling hook says it, because only the caller
+# knows when the host ends the hook, and a hook ended mid-try loses the line that
+# says what did not happen: before a command, the command then runs with nothing
+# said. It is an argument, never the environment.
 output_unseen=''
-[ "${1:-}" = '--unseen' ] && output_unseen=yes
+asked=''
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+	--unseen) output_unseen=yes ;;
+	--deadline=*) asked=${1#--deadline=} ;;
+	esac
+	shift
+done
+# A whole number from 1 to 540, under the host's ten minutes for a hook and the
+# ten after which a lock is broken (section 4); anything else is the shortest
+# deadline a hook gives.
+deadline=200
+case "$asked" in
+'' | *[!0-9]* | 0* | ????*) ;;
+*) [ "$asked" -gt 540 ] || deadline="$asked" ;;
+esac
+started=$(date +%s 2>/dev/null)
 
 plugin_root="${CLAUDE_PLUGIN_ROOT:-}"
 [ -n "$plugin_root" ] || exit 0
 
 binary="$plugin_root/abcd"
+# Where a try that ran out of time on a slow line says so to the hooks
+# (mark_slow below).
+slow_mark="$plugin_root/.bootstrap.slow"
 
 # Every instruction printed below names the binary by this ABSOLUTE path, in
 # SINGLE quotes — the same form internal/core/ahoy's shSingleQuote produces —
@@ -215,6 +241,7 @@ root_tmp=''
 path_tmp=''
 auth_tmp=''
 attest_tmp=''
+watch_pid=''
 
 # staged records that provisioning BEGAN, and terminal that the run has already
 # had its last word (a notice or a refusal). Together they are the contract this
@@ -234,6 +261,7 @@ cleanup() {
 	[ -n "$path_tmp" ] && rm -f "$path_tmp"
 	[ -n "$auth_tmp" ] && rm -rf "$auth_tmp"
 	[ -n "$attest_tmp" ] && rm -f "$attest_tmp"
+	[ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
 	[ -n "$lock" ] && rm -rf "$lock"
 	return 0
 }
@@ -268,6 +296,57 @@ say_refusal() {
 
 refuse() {
 	say_refusal "$1"
+	exit 1
+}
+
+# time_left sets left to the seconds of the deadline still unspent.
+left=0
+time_left() {
+	now=$(date +%s 2>/dev/null)
+	left=$deadline
+	[ -z "$started" ] || [ -z "$now" ] || left=$((deadline - (now - started)))
+}
+
+# within sets allow to $1, or to what is left of the deadline when that is less:
+# one fetch's total limit. It is never below 1, because curl reads 0 as no limit;
+# the check after the download is what refuses a run past its deadline.
+within() {
+	time_left
+	allow=$1
+	[ "$left" -ge "$allow" ] || allow=$left
+	[ "$allow" -ge 1 ] || allow=1
+}
+
+# mark_slow records for the hooks that a try ran out of time with the binary's
+# bytes arriving: the command hooks then make no other until the next session
+# start, which clears it. $1 is the seconds the download had, and empty when the
+# download finished and the checks did not. rm first, so a planted link is
+# removed and never written through. A run no hook gave a deadline leaves no
+# mark, so what its refusal says about the next command is true.
+mark_slow() {
+	[ -n "$asked" ] || return 0
+	rm -f "$slow_mark" 2>/dev/null
+	printf '%s\n' "$1" >"$slow_mark" 2>/dev/null
+}
+
+# out_of_time refuses a try whose deadline passed before its checks finished:
+# nothing unchecked is installed.
+out_of_time() {
+	refuse "the time this try had for downloading and checking $asset ran out before its checks finished, so nothing was installed"
+}
+
+# refuse_cut is the refusal for a download its limit ended with bytes arriving.
+# It names the time and not a missing network, because the line was there and too
+# slow for the limit.
+refuse_cut() {
+	terminal=yes
+	mark_slow "$dl_limit"
+	# A deadline under 540 is the session start's, whose hook removes the marks
+	# after it, so the next command makes the one long try.
+	cut_next='no command tries again before the next session start'
+	[ "$deadline" -ge 540 ] || cut_next='the next command tries again with more time'
+	printf 'abcd bootstrap: downloading %s from release %s failed: the download did not finish in %s seconds, as the connection is too slow for that limit; %s, and the terminal installer (%s#install) has no time limit: copy the abcd it installs to %s.\n\nThe abcd binary is not installed in the plugin root, so the abcd hooks cannot run and the shell-hazard guard is inactive — shell commands run UNGUARDED until it is. No partial file was kept. You can also build from source: go build ./cmd/abcd, then copy the binary to %s.\n' \
+		"$(safe "$asset")" "$(safe "$release_tag")" "$dl_limit" "$cut_next" "$repo_url" "$(safe "$binary")" "$(safe "$binary")" >&2
 	exit 1
 }
 
@@ -747,7 +826,8 @@ fi
 
 resolved_tag=''
 if command -v curl >/dev/null 2>&1; then
-	redirect=$(curl -q -fsS --proto '=https' --proto-redir '=https' --max-time 15 -o /dev/null -w '%{redirect_url}' "$releases_url/latest" 2>/dev/null) || redirect=''
+	within 15
+	redirect=$(curl -q -fsS --proto '=https' --proto-redir '=https' --max-time "$allow" -o /dev/null -w '%{redirect_url}' "$releases_url/latest" 2>/dev/null) || redirect=''
 	resolved_tag=$(printf '%s\n' "$redirect" | sed -n 's|.*/releases/tag/\([^/?#]*\).*|\1|p')
 fi
 
@@ -794,10 +874,11 @@ if [ -n "$cached_sha" ]; then
 		use_cache=yes
 		cache_trust=offline
 	elif [ "$resolved_tag" = "$cached_tag" ]; then
+		within 30
 		auth_tmp="$data_dir/.bootstrap.auth.$$"
 		rm -rf "$auth_tmp"
 		if command -v curl >/dev/null 2>&1 && mkdir "$auth_tmp" 2>/dev/null &&
-			curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 30 -o "$auth_tmp/checksums.txt" "$releases_url/download/$resolved_tag/checksums.txt" 2>/dev/null; then
+			curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time "$allow" -o "$auth_tmp/checksums.txt" "$releases_url/download/$resolved_tag/checksums.txt" 2>/dev/null; then
 			published=$(grep " $asset\$" "$auth_tmp/checksums.txt" 2>/dev/null | head -n 1 | sed -n 's/^\([0-9a-fA-F]\{64\}\).*/\1/p' | tr 'ABCDEF' 'abcdef')
 			rm -rf "$auth_tmp"
 			auth_tmp=''
@@ -898,9 +979,34 @@ else
 	mkdir "$tmp" 2>/dev/null ||
 		refuse "a temporary directory cannot be created at $tmp"
 
-	curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 120 -o "$tmp/$asset" "$download_url/$asset" 2>/dev/null ||
+	# The download gets what is left of the deadline less a reserve for what
+	# must follow it, or a download that only just finished is thrown away. The
+	# reserve is 90 s: 30 for checksums.txt and 15 for the release commit, the
+	# most their fetches below may take, and 45 for gh attestation verify, which
+	# has no limit of its own and is ended at the deadline, refusing the install.
+	# A deadline under 270 s keeps back a third of itself for the same three.
+	reserve=$((deadline / 3))
+	[ "$reserve" -le 90 ] || reserve=90
+	time_left
+	dl_limit=$((left - reserve))
+	[ "$dl_limit" -ge 1 ] || out_of_time
+	# curl ends with 28 when a limit ran out, a connection never made included.
+	# Only bytes having arrived (-w) makes it a line too slow for the limit. The
+	# count goes to a file, so curl stays this script's own child and a signal
+	# sent to the script's process is met here, not in a subshell.
+	dl_status=0
+	curl -q -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 --max-time "$dl_limit" -w '%{size_download}' -o "$tmp/$asset" "$download_url/$asset" >"$tmp/dl.size" 2>/dev/null || dl_status=$?
+	if [ "$dl_status" -ne 0 ]; then
+		dl_got=$(cat "$tmp/dl.size" 2>/dev/null)
+		dl_bytes=${dl_got%%[.,]*}
+		case "$dl_bytes" in
+		'' | 0 | *[!0-9]*) ;;
+		*) [ "$dl_status" -ne 28 ] || refuse_cut ;;
+		esac
 		refuse "downloading $asset from release $release_tag failed — there may be no network, or that release may carry no asset for this platform; $ignored_env"
-	curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 30 -o "$tmp/checksums.txt" "$download_url/checksums.txt" 2>/dev/null ||
+	fi
+	within 30
+	curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time "$allow" -o "$tmp/checksums.txt" "$download_url/checksums.txt" 2>/dev/null ||
 		refuse "downloading checksums.txt from release $release_tag failed, so the download cannot be verified and is not installed"
 
 	# 7. Verification against the same-origin manifest.
@@ -932,7 +1038,8 @@ else
 	# records a value it did not resolve. It is read before the provenance
 	# check below, which is bound to it.
 	release_sha=unknown
-	body=$(curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time 15 -H 'Accept: application/vnd.github+json' "$api_url/commits/$release_tag" 2>/dev/null) || body=''
+	within 15
+	body=$(curl -q -fsSL --proto '=https' --proto-redir '=https' --max-time "$allow" -H 'Accept: application/vnd.github+json' "$api_url/commits/$release_tag" 2>/dev/null) || body=''
 	candidate=$(printf '%s\n' "$body" | tr ',' '\n' |
 		sed -n 's/.*"sha"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{40\}\)".*/\1/p' | head -n 1)
 	[ -n "$candidate" ] && release_sha="$candidate"
@@ -986,8 +1093,34 @@ else
 	elif [ "$release_sha" = unknown ]; then
 		refuse "the commit release $release_tag names could not be resolved through GitHub's API, so the build provenance of the downloaded $asset cannot be bound to that release, and a provenance check not bound to it would pass any release's build; nothing was installed. Retry once the API answers"
 	else
+		# gh has no limit of its own, so it runs beside a watchdog that ends
+		# it at the deadline. The watchdog's own streams go nowhere: a sleep it
+		# leaves behind must not hold open the pipe the session start reads
+		# this script through.
+		within "$deadline"
+		GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 gh attestation verify "$tmp/$asset" $gh_policy --source-digest "$release_sha" >"$tmp/gh.out" 2>&1 &
+		gh_pid=$!
+		(
+			sleep "$allow" &
+			nap=$!
+			trap 'kill "$nap" 2>/dev/null; exit 0' TERM
+			wait "$nap"
+			kill -9 "$gh_pid"
+		) </dev/null >/dev/null 2>&1 &
+		watch_pid=$!
 		gh_rc=0
-		gh_out=$(GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 gh attestation verify "$tmp/$asset" $gh_policy --source-digest "$release_sha" 2>&1) || gh_rc=$?
+		wait "$gh_pid" 2>/dev/null || gh_rc=$?
+		kill "$watch_pid" 2>/dev/null
+		wait "$watch_pid" 2>/dev/null
+		watch_pid=''
+		gh_out=$(cat "$tmp/gh.out" 2>/dev/null)
+		# A check the deadline ended judged nothing: it is not a failed
+		# verification, and it is never a pass.
+		time_left
+		[ "$gh_rc" -eq 0 ] || [ "$left" -gt 0 ] || {
+			mark_slow ''
+			out_of_time
+		}
 		case "$gh_rc" in
 		0)
 			prov_note=" Its build provenance was verified with gh attestation verify: the release workflow of intentdriven/abcd built it from $release_tag's commit."
@@ -1015,6 +1148,14 @@ else
 		named=$(printf '%s' "$claims" | tr '\n' ' ' | sed 's/ $//')
 		refuse "the downloaded $asset matches the release checksums.txt, but its build metadata names release $named, not $release_tag, so it is not this release's build; nothing was installed, and any abcd this machine already has is left as it was. Nothing on this machine needs changing until the release is corrected"
 	fi
+
+	# The deadline is for the whole try: a run past it installs nothing, so the
+	# host never ends the hook between an install and the lines that report it.
+	time_left
+	[ "$left" -ge 0 ] || {
+		mark_slow ''
+		out_of_time
+	}
 
 	# 8. Publish into the cache (cache mode): artefact then meta, each by rename
 	#    on the cache's own filesystem. A hash that failed to parse cannot be

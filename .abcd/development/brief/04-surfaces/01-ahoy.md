@@ -1121,32 +1121,53 @@ installed release from before that hook carries, is a gap of its own,
 not resolvable, with the step `Update the plugin.` (spc-2611251757228271).
 
 The shipped manifest wires twelve event types, and every event command is a
-resolving shim rather than a plain binary call. Six of them self-provision.
-`UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest` and
-`PreCompact` each attempt
+resolving shim rather than a plain binary call. Five of them self-provision.
+`PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact` each attempt
 `hooks/bootstrap.sh` only when the plugin-root binary is missing, recording the
 try in a `.bootstrap.attempt` marker that throttles the next one to a ten-minute
-window. `UserPromptSubmit`, the hook that runs on every message, declares a
-120-second `timeout`, the time a salvage on a slow link has before the host
-cancels it; `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`
-declare none and take the host's ten-minute default, so a slow first download finishes there. `SessionStart`
-declares 240 seconds, the script's worst case with room to spare,
-`SessionEnd`, `SubagentStop` and `StopFailure` declare none, `SubagentStart`
-declares 10 seconds, above the bound of 5 seconds its hook holds itself to,
-`Notification` declares 10 seconds, room for its one write under the away
-store's lock, and `Stop` declares 30 seconds, room for the away mode's stop check to make its one forge listing
-under its own ten-second deadline and its git reads. Every event that runs the script,
-`SessionStart` included, names a `statusMessage` the host shows as its spinner
-text while the hook runs, so the wait is never a silent stall: the salvage
-itself sends the script's output nowhere. The message states no duration,
-because the limits of the events that show it differ. `SessionStart` runs the
-script once at the top of every session instead,
-whether or not the binary is already there, and relays whatever it says: with
-the binary in place the script's own fast path costs a file test and does the
-provisioning housekeeping that keeps the next plugin update served from the
-local cache rather than the network, and it is the one place a binary that no
-longer matches its provenance file is called out. It stamps the same marker,
-so the five throttled events see a recent try, and reads no throttle of its
+window. The binary is tens of megabytes, and the host cancels a hook at its
+limit and drops its lines, so before a command the command then runs with
+nothing said. The hook that calls the script therefore says how long the whole
+try may take, with `--deadline=<seconds>`: `SessionStart` gives 200 of its 240
+seconds, and `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`,
+which declare no `timeout` and take the host's ten-minute default, give 540.
+Every fetch and the provenance check share that one deadline, the script ends
+`gh attestation verify` when it passes, and a try whose checks have not finished
+by then installs nothing. The download gets what is left after a reserve for the
+checks that follow it (a third of the deadline, at most 90 seconds: the
+manifest, the release commit and the provenance check), with a 15-second connect
+limit. The value is a whole number from 1 to 540, and anything
+else is the shortest a hook gives, 200. `UserPromptSubmit`, the hook that runs on
+every message, declares a 120-second `timeout` and makes no try, so it never
+uses up the pause that holds back a hook with longer to give; its one line says
+the next command tries. A slow line is told apart from every other failure:
+curl ends a download at its limit with bytes of it arrived, and the script then
+says the download did not finish in so many seconds, that the connection is too
+slow for that limit, and that the terminal installer has no time limit and its
+`abcd` can be copied into the plugin root. A timeout that brought no bytes, a
+connection never made included, reads as a missing network does. A hook's try
+that runs out of time on a slow line, or in its checks, leaves a
+`.bootstrap.slow` marker in the plugin root: the command hooks make no try while
+it stands, and since they throw the script's output away they say in their own
+line what it stands for. `SessionStart` clears it before its try; when its own
+try runs out of time it removes it again, and `.bootstrap.attempt` with it, so
+the next command makes the one long try. No partial file is kept or resumed.
+`SessionEnd`, `SubagentStop` and `StopFailure` declare no `timeout`,
+`SubagentStart` declares 10 seconds, above the bound of 5 seconds its hook holds
+itself to, `Notification` declares 10 seconds, room for its one write under the
+away store's lock, and `Stop` declares 30 seconds, room for the away mode's stop
+check to make its one forge listing under its own ten-second deadline and its
+git reads. Every event that runs the script, `SessionStart` included, names a
+`statusMessage` the host shows as its spinner text while the hook runs, so the
+wait is never a silent stall: the salvage itself sends the script's output
+nowhere. The message states no duration, because the limits of the events that
+show it differ. `SessionStart` runs the script once at the top of every session
+instead, whether or not the binary is already there, and relays whatever it
+says: with the binary in place the script's own fast path costs a file test and
+does the provisioning housekeeping that keeps the next plugin update served from
+the local cache rather than the network, and it is the one place a binary that
+no longer matches its provenance file is called out. It stamps the same marker,
+so the throttled events see a recent try, and reads no throttle of its
 own. `SessionEnd` and `SubagentStop` are the deliberate exceptions and download
 nothing: both fire where the host cancels a slow hook rather than wait — one as
 the session is going away, the other inside a live session as a sub-agent

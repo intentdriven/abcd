@@ -343,7 +343,7 @@ abcd's own artefacts, is refused at the `resume` stage, naming the lane, its wor
 and the files, and nothing is removed. abcd's artefacts are matched by exact path
 from the worktree's root: `.abcd/work/issues/.iss-alloc.lock` (the issue
 ledger's allocator lock a landing that resolves an issue leaves), and the plugin
-bootstrap's `abcd`, `.binary-meta`, `.bootstrap.lock/`, `.bootstrap.attempt` and
+bootstrap's `abcd`, `.binary-meta`, `.bootstrap.lock/`, `.bootstrap.attempt`, `.bootstrap.slow` and
 `.bootstrap.tmp.<pid>/`; they and the local tier go with the worktree, as with the
 land step. A resumed run whose state file states another version than this abcd's
 is claimed before anything of it is saved, as a step claims a run: one whose driver

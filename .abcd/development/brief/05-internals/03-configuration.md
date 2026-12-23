@@ -2861,9 +2861,11 @@ release, writes nothing, and is shown at each start while a copy is behind;
 a plugin root that differs only from itself gives no line, and none is shown
 on a stage of a walled launch.
 
-`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+`SessionStart`, `PreToolUse`, `PostToolUse`,
 `PermissionRequest` and `PreCompact` are the events that reach `bootstrap.sh` at
-all. The last five self-provision
+all. `UserPromptSubmit`, which runs on every message and declares a 120-second
+`timeout`, does not: it makes no try, so it never uses up the pause between
+tries, and its one line says what a command does next. The last four self-provision
 only when the
 plugin-root binary is missing, throttled by a `.bootstrap.attempt` marker within a
 ten-minute window, and then fall back to a PATH-resolved abcd that must be
@@ -2872,16 +2874,21 @@ neither its group nor others can write, reached only through directories, every
 one up to the filesystem root, read one part at a time so a folder link brings
 in the directory holding it and those above its target, that the user or root
 owns and neither their group nor others can write, and recorded as this
-machine's own, before failing loudly. `UserPromptSubmit`, which runs on every
-message, declares a 120-second `timeout`; `PreToolUse`, `PostToolUse`,
-`PermissionRequest` and `PreCompact` declare none and take the host's ten-minute default; `SessionStart` declares 240 seconds,
-`SubagentStart`
+machine's own, before failing loudly. `PreToolUse`, `PostToolUse`,
+`PermissionRequest` and `PreCompact` declare no `timeout`, take the host's ten-minute
+default and give the whole try 540 seconds of it; `SessionStart` declares 240 seconds
+and gives it 200. A download cut at its limit with bytes arrived says so, naming
+the seconds, a connection too slow for them, and the terminal installer, which has no
+time limit. A command hook's try that runs out of time leaves `.bootstrap.slow`, and no
+command tries again before the next session start, which clears it; a session start's
+own try that runs out of time removes it with `.bootstrap.attempt`, so the next command
+tries. `SubagentStart`
 declares a 10-second timeout, and the transcript hooks declare none. Every event that runs `bootstrap.sh`
 names a `statusMessage`, the host's spinner text while the hook runs, because the
 salvage sends the script's output nowhere; the text states no duration, since
 those limits differ. A test pins every event's timeout and the message
 (`internal/surface/cli/hooks_timeout_test.go`). `SessionEnd` and
-`SubagentStop` are among the six
+`SubagentStop` are among the seven
 exceptions and download nothing at all: each fires where the harness cancels a slow
 hook rather than wait — one as the session exits, the other inside a live session as
 a sub-agent finishes — so a fetch there races that cancellation and loses the
