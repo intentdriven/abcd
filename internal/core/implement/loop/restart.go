@@ -687,8 +687,12 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 		return refuse(stageRestart, "", laneID, unheld.Error()+", so nothing is saved or reset",
 			"see what still writes in the lane's worktree"+again)
 	case errors.As(err, &only):
+		// Widening the set is no remedy: an entry with no sparse mark does not
+		// come back to the disk, and the next snapshot would record a deletion.
+		// The flags keep the person's colour, external diff and textconv
+		// settings out of the file, which else may not hold the change.
 		return refuse(stageRestart, "", laneID, only.Error()+", and a reset would drop it, so nothing is saved or reset",
-			"widen the sparse checkout of the lane's worktree so that those files are on the disk, or save them by hand and unstage them"+again)
+			"in the lane's worktree, write each staged change out by hand to a file outside that worktree (`git diff --cached --binary --no-color --no-ext-diff --no-textconv -- <path> > <file>`) and unstage it (`git reset -- <path>`)"+again)
 	}
 	if err != nil {
 		return refuse(stageRestart, "", laneID, "git could not capture the lane's uncommitted work: "+fsutil.RedactHome(err.Error()),

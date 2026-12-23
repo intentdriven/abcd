@@ -745,8 +745,9 @@ func stageOutsideAndTakeItOff(t *testing.T, repo *gittest.Repo, l Lane) {
 
 // TestASparseLanesStagedWorkOnNoDiskIsNotDropped: in a sparse lane a change
 // only the lane's index holds refuses the restart with nothing changed and the
-// file named, at the first read and at the second; widening the set, as the
-// remedy says, lets the restart save it.
+// file named, at the first read and at the second, and no remedy says to widen
+// the set. For these, whose entries widening does take in, the restart over a
+// widened set saves the change.
 func TestASparseLanesStagedWorkOnNoDiskIsNotDropped(t *testing.T) {
 	removeOutside := func(_ *testing.T, repo *gittest.Repo, l Lane) {
 		repo.Git("-C", l.Worktree, "rm", "-q", "--sparse", "--", "outside/b.txt")
@@ -785,9 +786,10 @@ func TestASparseLanesStagedWorkOnNoDiskIsNotDropped(t *testing.T) {
 				earlierCopy(t, r.Reason, runID)
 			} else {
 				noAside(t, dir)
-				if !strings.Contains(r.Remedy, "sparse checkout") || !strings.Contains(r.Remedy, "unstage") {
-					t.Fatalf("the remedy: %q", r.Remedy)
-				}
+				theTwoSteps(t, r.Remedy)
+			}
+			if strings.Contains(r.Remedy, "widen") {
+				t.Fatalf("the remedy does not say to widen: %q", r.Remedy)
 			}
 			holds(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
 			if got := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-status"); got != c.staged {
@@ -944,31 +946,51 @@ func TestAfterEarlierAsidesNamesThemAndDropsNothingChanged(t *testing.T) {
 	}
 }
 
+// theTwoSteps are the commands an index-only refusal's remedy names, the
+// write-out and the unstaging; it fails the test where the remedy names them
+// not, or says to widen the sparse set.
+func theTwoSteps(t *testing.T, remedy string) (write, unstage string) {
+	t.Helper()
+	parts := strings.Split(remedy, "`")
+	if len(parts) < 5 || strings.Contains(remedy, "widen") {
+		t.Fatalf("the remedy names two steps and no widening: %q", remedy)
+	}
+	write, unstage = parts[1], parts[3]
+	if !strings.HasPrefix(write, "git diff --cached --binary ") || !strings.HasSuffix(write, " -- <path> > <file>") || unstage != "git reset -- <path>" {
+		t.Fatalf("the two steps: %q, %q", write, unstage)
+	}
+	return write, unstage
+}
+
 // TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped: an edit staged
 // outside the set by a git that leaves its entry unmarked reads as deleted on
 // the disk, and is held by the index alone: the restart is refused with the
-// path named. Unstaging it, as the remedy says, lets the restart run.
+// path named. Carrying the remedy out, under a person's colour, external diff
+// and textconv settings, keeps the edit in a file and lets the restart run to
+// its end.
 func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 	cases := []struct {
 		name  string
 		stage func(t *testing.T, repo *gittest.Repo, l Lane)
+		// line is what the written patch holds of the edit.
+		line string
 	}{
 		{"applied to the index", func(t *testing.T, repo *gittest.Repo, l Lane) {
 			patch := filepath.Join(t.TempDir(), "outside.patch")
 			writeIn(t, filepath.Dir(patch), filepath.Base(patch),
 				"diff --git a/outside/b.txt b/outside/b.txt\n--- a/outside/b.txt\n+++ b/outside/b.txt\n@@ -1 +1,2 @@\n b\n+applied\n")
 			repo.Git("-C", l.Worktree, "apply", "--cached", patch)
-		}},
+		}, "+applied"},
 		{"restored into the index", func(_ *testing.T, repo *gittest.Repo, l Lane) {
 			repo.Git("-C", l.Worktree, "restore", "--staged", "--source=HEAD~1", "--", "outside")
-		}},
+		}, "+earlier"},
 		{"added, then deleted", func(t *testing.T, repo *gittest.Repo, l Lane) {
 			writeIn(t, l.Worktree, "outside/b.txt", "b\nstaged outside\n")
 			repo.Git("-C", l.Worktree, "add", "--sparse", "--", "outside/b.txt")
 			if err := os.Remove(filepath.Join(l.Worktree, "outside", "b.txt")); err != nil {
 				t.Fatal(err)
 			}
-		}},
+		}, "+staged outside"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -999,7 +1021,32 @@ func TestASparseLanesStagedEditWithNoSparseMarkIsNotDropped(t *testing.T) {
 				t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
 			}
 
-			repo.Git("-C", l.Worktree, "reset", "-q", "HEAD", "--", "outside/b.txt")
+			write, unstage := theTwoSteps(t, r.Remedy)
+			attributes := filepath.Join(t.TempDir(), "attributes")
+			writeIn(t, filepath.Dir(attributes), "attributes", "*.txt diff=up\n")
+			// run is a command of the remedy, for this path, as a person with
+			// such settings runs it.
+			run := func(command string) string {
+				args := []string{"-c", "color.diff=always", "-c", "diff.external=echo external-tool",
+					"-c", "core.attributesFile=" + attributes, "-c", "diff.up.textconv=tr a-z A-Z <", "-C", l.Worktree}
+				for _, a := range strings.Fields(strings.TrimPrefix(command, "git ")) {
+					args = append(args, strings.ReplaceAll(a, "<path>", "outside/b.txt"))
+				}
+				return repo.Git(args...)
+			}
+			saved := filepath.Join(t.TempDir(), "saved.patch")
+			toFile, _ := strings.CutSuffix(write, " > <file>")
+			writeIn(t, filepath.Dir(saved), "saved.patch", run(toFile)+"\n")
+			run(unstage)
+			if left := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-only"); left != "" {
+				t.Fatalf("the index equals the last commit: %q", left)
+			}
+			patch, err := os.ReadFile(saved)
+			if err != nil || !strings.Contains(string(patch), c.line) {
+				t.Fatalf("the written patch holds the edit (%q): %v\n%s", c.line, err, patch)
+			}
+			repo.Git("-C", l.Worktree, "apply", "--check", "--cached", saved)
+
 			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
 			if err != nil {
 				t.Fatalf("with the edit unstaged: %v", err)
