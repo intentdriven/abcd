@@ -34,10 +34,20 @@ func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
 		l.gateWaiting, l.grace = nil, 300*time.Millisecond
 		// The harness is this test binary run again as the helper below, which
 		// starts the child by a system call: no shell, so no job control.
-		_, err := l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, 5*time.Second)
+		var err error
+		launchUntilSpoken(t, dir, "left.pid", 5*time.Second, func(bound time.Duration) error {
+			_, err = l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, bound)
+			// A child that left the group outlives the kill, so each launch's
+			// own is ended by its pid once the test is done.
+			if raw, rerr := os.ReadFile(filepath.Join(dir, "left.pid")); left && rerr == nil {
+				if pid, perr := strconv.Atoi(string(raw)); perr == nil && pid > 1 {
+					t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+				}
+			}
+			return err
+		})
 		pid := leftChild(t, dir)
 		if left {
-			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
 			// The escape must have happened, or the assertions prove nothing.
 			if pgid, err := syscall.Getpgid(pid); err != nil || pgid != pid {
 				t.Fatalf("the child is in group %d (%v), want a group of its own, %d: it did not leave", pgid, err, pid)
@@ -59,8 +69,9 @@ const escapeHelperArg = "escaping-harness"
 // TestEscapingHarnessHelperProcess is the harness the test above runs, not a
 // test of its own. Its arguments after "--" are the marker, the folder to write
 // in and whether the child it starts leaves the group. It starts a sleeping
-// child (in a group of its own with Setpgid when asked), writes the child's
-// process id to $dir/left.pid, and waits to be killed.
+// child (in a group of its own with Setpgid when asked), renames a file holding
+// the child's process id into place at $dir/left.pid, so that its presence means
+// the id is whole, and waits to be killed.
 func TestEscapingHarnessHelperProcess(t *testing.T) {
 	args := flag.Args()
 	if len(args) != 3 || args[0] != escapeHelperArg {
@@ -74,7 +85,10 @@ func TestEscapingHarnessHelperProcess(t *testing.T) {
 	if err := child.Start(); err != nil {
 		os.Exit(3)
 	}
-	_ = os.WriteFile(filepath.Join(args[1], "left.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+	pid := filepath.Join(args[1], "left.pid")
+	if os.WriteFile(pid+".new", []byte(strconv.Itoa(child.Process.Pid)), 0o600) == nil {
+		_ = os.Rename(pid+".new", pid)
+	}
 	_ = child.Wait()
 	os.Exit(4)
 }

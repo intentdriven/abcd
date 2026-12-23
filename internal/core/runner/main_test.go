@@ -46,8 +46,9 @@ const (
 	// fakeSpoke is the file a mode that waits to be killed leaves in the log
 	// directory once it has written everything its test reads.
 	fakeSpoke = "spoke"
-	// fakeLateBy is how long the spend-hang-late mode says nothing.
-	fakeLateBy = time.Second
+	// fakeQuiet is the file the spend-hang-late mode leaves on the launch it
+	// says nothing in.
+	fakeQuiet = "quiet"
 )
 
 func TestMain(m *testing.M) {
@@ -182,9 +183,15 @@ func fakeHarness(mode string) int {
 		// A run that works, spends, and is killed before its closing event
 		// (iss-2611021751406429): claude's assistant messages carry their
 		// usage, repeated on each content block; opencode's finished steps
-		// carry their own cost. The -late one is slow to say any of it.
+		// carry their own cost. The -late one says nothing on its first launch,
+		// however long that lasts, and speaks on every later one.
 		if mode == "spend-hang-late" {
-			time.Sleep(fakeLateBy)
+			quiet := filepath.Join(logDir, fakeQuiet)
+			if _, err := os.Stat(quiet); err != nil {
+				_ = os.WriteFile(quiet, nil, 0o600)
+				time.Sleep(60 * time.Second)
+				return 0
+			}
 		}
 		if name == "opencode" {
 			fmt.Println(`{"type":"step_finish","sessionID":"ses_fake1","part":{"reason":"tool-calls","cost":0.25,"tokens":{"input":100,"output":20,"reasoning":0,"cache":{"read":5,"write":1}}}}`)
@@ -836,29 +843,39 @@ func (f fakeEnv) request(role string) Request {
 // the minute a fake sleeps, so it is still the limit that ends it.
 const longestKillBound = 32 * time.Second
 
-// launchUntilSpoken is for a test that has a fake killed at its limit and reads
-// what the fake wrote first. The fake is the test binary starting again, which
-// on a loaded machine can outlast a short limit: a kill before the fake left
-// marker proves nothing, so launch runs again under a longer one, building its
-// own config, ledger and harness each time. A launch that left marker, or ended
-// inside its limit, is the test's to judge and is never run again.
-func (f fakeEnv) launchUntilSpoken(t *testing.T, marker string, bound time.Duration, launch func(time.Duration)) {
+// launchUntilSpoken is for a test that has a process killed at its limit and
+// reads what that process first wrote under dir. The process is the test binary
+// starting again, which on a loaded machine can outlast a short limit, and a
+// kill that came before it had written marker proves nothing. So launch, which
+// returns its run's failure, is run again under a longer limit when that failure
+// is a kill (ErrKilled) and marker is missing, and only then: every other launch
+// is the test's to judge, at once. A launch builds anew whatever its test
+// counts, a ledger or a harness's receipts.
+func launchUntilSpoken(t *testing.T, dir, marker string, bound time.Duration, launch func(time.Duration) error) {
 	t.Helper()
-	path := filepath.Join(f.log, marker)
+	path := filepath.Join(dir, marker)
 	for {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatal(err)
 		}
-		start := time.Now()
-		launch(bound)
-		if _, err := os.Stat(path); err == nil || time.Since(start) < bound {
+		failure := launch(bound)
+		if _, err := os.Stat(path); err == nil || !errors.Is(failure, ErrKilled) {
 			return
 		}
 		if bound == longestKillBound {
-			t.Fatalf("the fake never wrote %s: every launch reached its limit first, the last one %s", marker, bound)
+			t.Fatalf("the launch never wrote %s: each was killed first, the last under a limit of %s", marker, bound)
 		}
 		bound = min(4*bound, longestKillBound)
 	}
+}
+
+// failureOf is a dispatch's failure as an error, nil when it had none: a nil
+// *Failure handed over as an error is not nil, and errors.Is would panic on it.
+func failureOf(out Outcome) error {
+	if out.Failure == nil {
+		return nil
+	}
+	return out.Failure
 }
 
 // argv returns what the named fake harness was launched with.

@@ -398,10 +398,11 @@ func TestNoCredentialInArgumentOrError(t *testing.T) {
 func TestTimeoutKillsTheProcessGroup(t *testing.T) {
 	f := newFake(t, "hang", Claude)
 	var err error
-	f.launchUntilSpoken(t, "child.pid", 2*time.Second, func(bound time.Duration) {
+	launchUntilSpoken(t, f.log, "child.pid", 2*time.Second, func(bound time.Duration) error {
 		req := f.request("scribe")
 		req.Timeout = bound
 		_, _, err = newClaude("").Run(context.Background(), req)
+		return err
 	})
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonFailed || !strings.Contains(fl.Detail, "time") {
