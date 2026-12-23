@@ -1948,7 +1948,8 @@ the run this move started; `routed` are the hand-backs this move routed and
 `hand_backs` every one the drain has (`issue`, `from`: `lane`, `judgement`,
 `reservation` or `field`, `kind`, `route`, `draft`, `question`, `rule`, `home`, `reason`,
 `wrote`, which on a lane's first route ends with the pull request the lane left on the forge, if it left one, or
-says that the branch it pushed may have one where its run stored no number, and `blob`); `judging` is the host judgement the drain awaits (`issue`,
+says that the branch it pushed may have one where its run stored no number (a split bundle's is
+named in `next` instead), and `blob`); `judging` is the host judgement the drain awaits (`issue`,
 `remedy_sha256`, `request`, `answer`, `requested_at`), `null` when it awaits
 none; `judged` is the answer this move took and `judgements` every one the
 drain has taken (`issue`, `remedy_sha256`, `answer`, `kind`, `reason`,

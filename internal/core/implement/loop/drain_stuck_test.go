@@ -145,9 +145,8 @@ func TestThreeIdenticalRefusalsHandTheLaneBackAsStuck(t *testing.T) {
 // TestTheDrainsLineNamesWhatAHandedBackLaneLeftOpen: the drain's line on a
 // lane handed back with its pull request open names the request, and one whose
 // branch was pushed with no number stored names the branch; the route in the
-// drain's state carries the same words in its wrote, with no field an
-// installed release would refuse the state over. A lane that pushed nothing
-// says nothing of either.
+// drain's state carries the same words in its wrote. A lane that pushed
+// nothing says nothing of either.
 func TestTheDrainsLineNamesWhatAHandedBackLaneLeftOpen(t *testing.T) {
 	for name, tc := range map[string]struct {
 		left func(l *Lane)
