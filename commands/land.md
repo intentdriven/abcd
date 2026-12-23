@@ -878,7 +878,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd land review <provider> [flags]`
   - An example call is `abcd land review work-gemini`.
   - What usually follows:
-    - `abcd land --record-review <return>`, to record the review return it wrote for the head.
+    - `abcd land --record-review <return> --record-review <return>`, to record its return and the other reviewer's, as the pair for the head.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

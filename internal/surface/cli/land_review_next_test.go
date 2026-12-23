@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
+	"github.com/intentdriven/abcd/internal/core/surface"
 )
 
 // The next command the verb prints is one a shell reads back as the same path:
@@ -42,6 +43,15 @@ func TestLandReviewNextCommandPathPastes(t *testing.T) {
 		if got := shellWordValue(t, word, home); got != path {
 			t.Errorf("%s: a shell reads %s as %q, want %q", name, word, got, path)
 		}
+	}
+}
+
+// A receipt needs the pair, so the verb's next step names both returns: one
+// return alone is refused.
+func TestLandReviewNextStepNamesBothReturns(t *testing.T) {
+	n, _ := surface.NextFor("abcd land review")
+	if len(n.Steps) != 1 || n.Steps[0].Command != "abcd land --record-review <return> --record-review <return>" {
+		t.Fatalf("the next step does not name both returns: %+v", n.Steps)
 	}
 }
 
