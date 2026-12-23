@@ -57,7 +57,7 @@ func readIssueBriefSources(repoRoot string, st State, lane *Lane) (issueBriefSou
 		b, err := at.blob(e, limit)
 		if err != nil {
 			return nil, refuse(string(StageBrief), "", lane.ID, fmt.Sprintf("%s cannot be read at %s: %v", e.path, base, err),
-				"the brief reads regular files within their caps; restore "+e.path+" on the default branch")
+				baseReadRemedy(e))
 		}
 		return b, nil
 	}

@@ -35,8 +35,9 @@ const withdrawnLine = "Withdrawn on review: the earlier rule it would have chang
 // value out of the file it refused.
 const maxBriefReason = 300
 
-// How much of one file's own text a brief repeats: the bytes of a path, the
-// record ids of one frontmatter value, and the files it could not read.
+// How much of one file's own text a brief repeats: the bytes of a path or of an
+// ADR's title, the record ids of one frontmatter value, and the files it could
+// not read.
 const (
 	maxBriefPath    = 300
 	maxBriefHandles = 5
@@ -155,9 +156,11 @@ func handlesIn(value string) []string {
 		if c := recordid.CanonADRID(h); c != "" {
 			key = c
 		}
-		again := seen[key]
+		if seen[key] || !recordHandleRe.MatchString(h) {
+			return true
+		}
 		seen[key] = true
-		return again || !recordHandleRe.MatchString(h)
+		return false
 	})
 }
 
@@ -239,7 +242,7 @@ func (a citedADR) line() string {
 	if !a.Found {
 		return fmt.Sprintf("- %s — not found at the lane's base\n", a.ID)
 	}
-	s := fmt.Sprintf("- %s — %s (%s): %s", a.ID, termsafe.SanitizeLine(a.Title), briefPath(a.Path), a.standing)
+	s := fmt.Sprintf("- %s — %s (%s): %s", a.ID, clipBytes(termsafe.SanitizeLine(a.Title), maxBriefPath), briefPath(a.Path), a.standing)
 	for _, c := range a.changed {
 		s += "; " + c.String() + " it"
 	}
@@ -364,15 +367,19 @@ func renderUnread(b *bytes.Buffer, unread []decisions.Skipped) {
 	}
 }
 
-// briefPath is a path as a brief prints it, on one line whatever the file is
-// called: a code span, or quoted and escaped where the name holds a control or
-// hidden character. A long one is cut.
+// briefPath is a path as a brief prints it, in a code span on one line whatever
+// the file is called: quoted and escaped where the name holds a control or
+// hidden character. A long one is cut, and said to be, so that it is not read
+// as a whole path.
 func briefPath(p string) string {
-	c := clipBytes(p, maxBriefPath)
-	if termsafe.SanitizeLine(c) != c {
-		return strconv.QuoteToASCII(c)
+	cut := ""
+	if len(p) > maxBriefPath {
+		p, cut = strings.TrimSuffix(clipBytes(p, maxBriefPath), "..."), " (the path is longer)"
 	}
-	return termsafe.CodeSpan(c)
+	if termsafe.SanitizeLine(p) != p {
+		p = strconv.QuoteToASCII(p)
+	}
+	return termsafe.CodeSpan(p) + cut
 }
 
 // briefReason is a reader's reason on one line, cleaned and capped.

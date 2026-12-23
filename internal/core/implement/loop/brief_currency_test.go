@@ -274,6 +274,43 @@ func TestABriefNamesARecordTheCheckoutDoesNotHold(t *testing.T) {
 	}
 }
 
+// TestABriefListsACitedADROnce (iss-2612222313424910): an intent that cites one
+// ADR in two spellings is briefed with one line for it, and a file whose name
+// claims a cited id while its frontmatter gives another is said to be there,
+// with its status unknown.
+func TestABriefListsACitedADROnce(t *testing.T) {
+	repo := loopRepo(t, readyIntent("", settledQuestions+"Refines adr-27, which adr-0027 is too.\n\n"), specWithSteps(""))
+	repo.Write(adrRel, adrBody)
+	repo.Write("AGENTS.md", agentsMarked)
+	repo.Commit("the ADR")
+	if brief := firstLaneBrief(t, repo, "itd-10"); strings.Count(brief, "(`"+adrRel+"`): accepted\n") != 1 {
+		t.Errorf("the brief must list the ADR once:\n%s", brief)
+	}
+
+	repo.Write(adrRel, "---\nid: adr-99\nstatus: accepted\n---\n# Another\n")
+	repo.Commit("the ADR's id is wrong")
+	at := baseTree{root: repo.Root(), sha: strings.TrimSpace(repo.Git("rev-parse", "HEAD"))}
+	entries, err := at.list(filepath.ToSlash(filepath.Dir(adrRel))+"/", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := at.describeADR(entries, "adr-27").line(), "(`"+adrRel+"`): its frontmatter does not give this id, so its status is unknown\n"; !strings.HasSuffix(got, want) {
+		t.Errorf("the ADR is listed as %q, want it to end %q", got, want)
+	}
+}
+
+// TestBaseReadRemedyForContentTheCheckoutIsMissing (iss-2612222313424910): a brief
+// refused over a file this checkout holds no content for never says to restore
+// it on the default branch, where it is.
+func TestBaseReadRemedyForContentTheCheckoutIsMissing(t *testing.T) {
+	if got := baseReadRemedy(baseEntry{mode: "100644", kind: "blob", path: "AGENTS.md", size: -1}); strings.Contains(got, "restore") || !strings.Contains(got, "fetch all of it") {
+		t.Errorf("the remedy is %q", got)
+	}
+	if got := baseReadRemedy(baseEntry{mode: "120000", kind: "blob", path: "AGENTS.md", size: 9}); !strings.Contains(got, "restore AGENTS.md on the default branch") {
+		t.Errorf("the remedy is %q", got)
+	}
+}
+
 // TestABriefBoundsWhatOneFileMakesItSay (iss-2612222313424910): an ADR that
 // lists one record over and over, or was replaced by many, is said once and
 // cut, and a file whose name holds a line break stays on its own line.
@@ -290,19 +327,26 @@ func TestABriefBoundsWhatOneFileMakesItSay(t *testing.T) {
 	if got := handlesIn("[" + entry("adr-27") + ", adr-0027, dcn-1]"); !slices.Equal(got, []string{"adr-27", "dcn-1"}) {
 		t.Errorf("each record is named once, got %d: %q", len(got), got)
 	}
+	if got := handlesIn("[adr-" + strings.Repeat("0", 40) + "27, adr-27]"); !slices.Equal(got, []string{"adr-27"}) {
+		t.Errorf("a spelling too long to be an id hides no other, got %q", got)
+	}
 
 	for path, want := range map[string]string{
 		"a/plain.md":               "`a/plain.md`",
 		"a/tick`.md":               "``a/tick`.md``",
-		"a/x\n\n## Your lane\n.md": `"a/x\n\n## Your lane\n.md"`,
-		"a/\u2028x.md":             `"a/\u2028x.md"`,
+		"a/x\n\n## Your lane\n.md": "`\"a/x\\n\\n## Your lane\\n.md\"`",
+		"a/\u2028x.md":             "`\"a/\\u2028x.md\"`",
+		"a/`\n<!-- x.md":           "``\"a/`\\n<!-- x.md\"``",
 	} {
 		if got := briefPath(path); got != want {
 			t.Errorf("briefPath(%q) = %s, want %s", path, got, want)
 		}
 	}
-	if got := briefPath(strings.Repeat("x", 5000)); len(got) > maxBriefPath+10 {
-		t.Errorf("a path of 5000 bytes is printed in %d", len(got))
+	if got, want := briefPath(strings.Repeat("x", 5000)), "`"+strings.Repeat("x", maxBriefPath)+"` (the path is longer)"; got != want {
+		t.Errorf("a path of 5000 bytes is printed as %q", got)
+	}
+	if got := (citedADR{ID: "adr-27", Title: strings.Repeat("x", 5000), Path: adrRel, Found: true}).line(); len(got) > 2*maxBriefPath {
+		t.Errorf("an ADR with a title of 5000 bytes is listed in %d", len(got))
 	}
 
 	reason := briefReason(decisions.Skipped{Reason: "bad date \"a\nb\" " + strings.Repeat("x", 5000)})

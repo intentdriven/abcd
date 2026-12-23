@@ -200,7 +200,7 @@ func readBriefSources(repoRoot string, st State, lane *Lane) (briefSources, erro
 		b, err := at.blob(e, limit)
 		if err != nil {
 			return nil, refuse(string(StageBrief), "", lane.ID, fmt.Sprintf("%s cannot be read at %s: %v", e.path, base, err),
-				"the brief reads regular files within their caps; restore "+e.path+" on the default branch")
+				baseReadRemedy(e))
 		}
 		return b, nil
 	}
@@ -381,6 +381,16 @@ func (b baseTree) blob(e baseEntry, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	return []byte(out), nil
+}
+
+// baseReadRemedy is what to do about a file blob refuses. One whose content this
+// checkout is missing is whole on the default branch, so nothing there needs
+// restoring.
+func baseReadRemedy(e baseEntry) string {
+	if e.kind == "blob" && e.size < 0 {
+		return "this checkout is missing part of the repository, as a partial clone is; fetch all of it, then run the stage again"
+	}
+	return "the brief reads regular files within their caps; restore " + e.path + " on the default branch"
 }
 
 // readable is why blob refuses e, nil when it reads it: anything but a regular
