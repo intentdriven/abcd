@@ -444,19 +444,23 @@ func TestRefusalListGivesThePersonsConditionOnPushes(t *testing.T) {
 
 // 17b: the queue command the stop suggests for a held push names the push.
 func TestTheStopsQueueCommandNamesThePush(t *testing.T) {
-	const cmd = "`abcd mode queue 'push <branch>' --act held-push`"
-	for name, got := range map[string]string{
-		"a push":    refusal(t, pushItem("feat/y")),
-		"the terms": strings.Join(awayRec(at(t, "2026-10-18 21:00"), true).Terms(), "\n"),
+	const cmd = "`abcd mode queue 'push %s' --act held-push`"
+	for _, c := range []struct{ name, got, branch string }{
+		{"a push", refusal(t, pushItem("feat/y")), "feat/y"},
+		{"a reservation", refusal(t, uncarried), "<branch>"},
+		{"the terms", strings.Join(awayRec(at(t, "2026-10-18 21:00"), true).Terms(), "\n"), "<branch>"},
 	} {
-		if !strings.Contains(got, cmd) {
-			t.Errorf("%s does not give %s: %q", name, cmd, got)
+		if want := fmt.Sprintf(cmd, c.branch); !strings.Contains(c.got, want) {
+			t.Errorf("%s does not give %s: %q", c.name, want, c.got)
 		}
 	}
 }
 
-// 17c: a listed name is shown with ? in place of each '.
-func TestRefusalListShowsAnApostropheAsAMark(t *testing.T) {
+// 17c: prose shows a name with ? in place of each ', handed on or listed.
+func TestRefusalShowsAnApostropheAsAMark(t *testing.T) {
+	if reason, want := refusal(t, pushItem("feat/it's")), "Next: branch feat/it?s has commits not pushed."; !strings.Contains(reason, want) {
+		t.Errorf("the reason lacks %q: %q", want, reason)
+	}
 	wantList(t, refusal(t, behindPR, pushItem("feat/it's")),
 		"Also owed: 1 that can move: commits not pushed on feat/it?s."+pushIfAllowed)
 }
@@ -550,7 +554,7 @@ func TestRefusalListWithTheLiveSessionsUnread(t *testing.T) {
 	owed := owedOf(behindPR, pushItem("feat/a"), uncarried)
 	owed.LiveUnread = true
 	wantList(t, owedReason(awayRec(at(t, "2026-10-18 21:00"), false), owed, ""),
-		"Also owed: 1 that can move: reservation with no pull request iss-5."+pushIfAllowed+" Only if this session made the branch, else leave it untouched: feat/a.")
+		"Also owed: only if this session made the branch, else leave it untouched: #12 (feat/behind), feat/a."+pushIfAllowed)
 
 	f := newFx(t)
 	f.git("branch", "feat/keyless")
@@ -579,7 +583,8 @@ func TestRefusalListWithTheLiveSessionsUnread(t *testing.T) {
 }
 
 // 19: an item this session is known to own is handed on before one it may not,
-// and one it may not before one that waits.
+// and one it may not before one that waits. Where the live sessions were not
+// read, a branch recorded as this session's is known to be its own.
 func TestRefusalHandsOnItsOwnBeforeAPeers(t *testing.T) {
 	peers := stackedItem("feat/peer")
 	peers.Unclaimed = true
@@ -590,6 +595,13 @@ func TestRefusalHandsOnItsOwnBeforeAPeers(t *testing.T) {
 		if reason := refusal(t, items...); !strings.Contains(reason, want) {
 			t.Errorf("the reason lacks %q: %q", want, reason)
 		}
+	}
+	made := pushItem("feat/b")
+	made.SessionMade = true
+	unread := owedOf(pushItem("feat/a"), made)
+	unread.LiveUnread = true
+	if got := nextMovable(unread).Branch; got != "feat/b" {
+		t.Errorf("with the live sessions unread, %s is handed on, want the recorded feat/b", got)
 	}
 }
 

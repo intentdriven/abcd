@@ -449,8 +449,8 @@ func canMove(i OwedItem) bool {
 }
 
 // nextMovable is the item every line of the stop's that names one item to work
-// on names: in Next's order, the first that can move and is not owed only if
-// this session made it (Unclaimed), else the first that can move, else Next's
+// on names: in Next's order, the first that can move and is not perhaps
+// another session's (mayBeAnothers), else the first that can move, else Next's
 // own.
 func nextMovable(owed Owed) OwedItem {
 	var mine, movable []OwedItem
@@ -459,7 +459,7 @@ func nextMovable(owed Owed) OwedItem {
 			continue
 		}
 		movable = append(movable, i)
-		if !i.Unclaimed {
+		if !mayBeAnothers(owed, i) {
 			mine = append(mine, i)
 		}
 	}
@@ -640,7 +640,7 @@ func owedListName(i OwedItem) string {
 	if i.Branch == "" {
 		return termsafe.CleanProseLine(i.Record, owedNameBytes)
 	}
-	name := strings.ReplaceAll(BranchWord(i.Branch, owedNameBytes), "'", "?")
+	name := BranchWord(i.Branch, owedNameBytes)
 	if i.PR > 0 && (i.Kind == OwedFailing || i.Kind == OwedBehind) {
 		return fmt.Sprintf("#%d (%s)", i.PR, name)
 	}
@@ -728,13 +728,19 @@ func needsPush(k OwedKind) bool {
 // person's standing instruction and never names the away mode as leave.
 func pushWords(rec *Record, item OwedItem) string {
 	if rec != nil && rec.HoldPushes {
-		target := "<branch>"
-		if item.Branch != "" {
-			target = BranchWord(item.Branch, echoCap*2)
-		}
-		return fmt.Sprintf("With --hold-pushes the person has said pushes wait: finish the local work (the merge from the base, the preflight), then queue the push naming the branch, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
+		return fmt.Sprintf("With --hold-pushes the person has said pushes wait: finish the local work (the merge from the base, the preflight), then queue the push naming the branch, as %s.", queuedPush(item))
 	}
-	return "Do the local work, then push if your standing instruction allows; queue only if the person has said pushes wait. A push you may not send stays owed: queue it with `abcd mode queue 'push <branch>' --act held-push` for the person and take another item meanwhile."
+	return fmt.Sprintf("Do the local work, then push if your standing instruction allows; queue only if the person has said pushes wait. A push you may not send stays owed: queue it with %s for the person and take another item meanwhile.", queuedPush(item))
+}
+
+// queuedPush is the command that queues item's push for the person, naming its
+// branch, or <branch> where the item names none.
+func queuedPush(item OwedItem) string {
+	target := "<branch>"
+	if item.Branch != "" {
+		target = clean(oneWord(item.Branch))
+	}
+	return "`abcd mode queue " + shellWord("push "+target) + " --act held-push`"
 }
 
 // maxReasonNote bounds each note the stop's reason carries. A note naming up
@@ -758,11 +764,7 @@ func unclaimedWords(rec *Record, item OwedItem) string {
 	case item.Live != nil && item.Live.Carrier != "":
 		made = "If this session made it, wait for that run: start and push nothing of its own."
 	case rec != nil && rec.HoldPushes:
-		target := "<branch>"
-		if item.Branch != "" {
-			target = BranchWord(item.Branch, echoCap*2)
-		}
-		made = fmt.Sprintf("If this session made it, the person has said pushes wait: finish the local work, then queue the push as usual, as `abcd mode queue %s --act held-push`.", shellWord("push "+target))
+		made = fmt.Sprintf("If this session made it, the person has said pushes wait: finish the local work, then queue the push as usual, as %s.", queuedPush(item))
 	}
 	ground := "no record names the session that did, and another live session works in this copy"
 	if !item.Unclaimed {
@@ -787,7 +789,7 @@ func shellWord(s string) string {
 
 // describeItem names an owed item in plain words: the reader's reason when it
 // wrote one, which already names the item, each branch in it as one word
-// (unspaced), else words built from its fields.
+// (shownName), else words built from its fields.
 func describeItem(i OwedItem) string {
 	if i.Reason != "" {
 		return termsafe.CleanProseLine(i.Reason, 256)
@@ -826,10 +828,14 @@ func orBranch(pr, branch string) string {
 	return "branch " + BranchWord(branch, echoCap*2)
 }
 
-// unspaced is a branch or ref name with every Unicode space in it shown as
-// '?'. git allows a name the spaces that cleaning a line turns into plain
-// ones, so a name could read as words of the line's own.
-func unspaced(name string) string {
+// shownName is a branch or ref name as prose shows it: one word (oneWord), with
+// each ' in it shown as '?' too. A command's own word keeps the ' (queuedPush).
+func shownName(name string) string { return strings.ReplaceAll(oneWord(name), "'", "?") }
+
+// oneWord is a branch or ref name with every Unicode space in it shown as '?'.
+// git allows a name the spaces that cleaning a line turns into plain ones, so a
+// name could read as words of the line's own.
+func oneWord(name string) string {
 	return strings.Map(func(c rune) rune {
 		if unicode.IsSpace(c) {
 			return '?'
@@ -841,7 +847,7 @@ func unspaced(name string) string {
 // BranchWord is a branch or ref name as a line prints it: one word, cleaned
 // and cut to capBytes. Keys, comparisons and git arguments keep the raw name.
 func BranchWord(name string, capBytes int) string {
-	return termsafe.CleanProseLine(unspaced(name), capBytes)
+	return termsafe.CleanProseLine(shownName(name), capBytes)
 }
 
 // incompleteDetail is what an incomplete reading's notes say was not read.

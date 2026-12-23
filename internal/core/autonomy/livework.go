@@ -152,6 +152,8 @@ func (r *owedReader) readLiveWork() {
 	}
 	for _, i := range cands {
 		it := &r.items[i]
+		// A lookup that failed does not take this mark away: a run at the
+		// item's own head is going either way.
 		run, ok := runFor(runs, wts, it.Branch, it.Head)
 		if !ok || r.hasReceipt(it.Head) || r.cut {
 			continue
