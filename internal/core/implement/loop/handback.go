@@ -16,6 +16,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -24,8 +26,47 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/spotcheck"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
+
+// clearLeftBundle removes the bundle a discard cut off between its save and
+// its deletion left behind, so that the save that follows writes it afresh.
+// The name is taken from the tip, and saveLaneBundle refuses a name already
+// there, so the file would refuse every later hand-back and discard of the
+// lane. Only a regular file (never a link) under the name the branch's present
+// tip takes, whose header lists exactly that tip and the lane's ref, is
+// removed. Nothing can be lost by it, since the branch still stands at that
+// tip and is saved again before it is deleted. Anything else under the name is
+// left for the save to refuse.
+func clearLeftBundle(root *os.Root, repoRoot, runID string, lane Lane) {
+	if lane.Branch == "" || !ValidLaneID(lane.ID) {
+		return
+	}
+	ref := "refs/heads/" + lane.Branch
+	tip, err := gitutil.RunCappedAsStored(repoRoot, maxGitOutput, "rev-parse", "--verify", "--quiet", ref+"^{commit}", "--")
+	if err != nil || !gitutil.IsFullSHA(tip) {
+		return
+	}
+	dir, err := root.OpenRoot(runRel(runID))
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	file := lane.ID + "-" + tip[:12] + ".bundle"
+	if fi, err := dir.Lstat(file); err != nil || !fi.Mode().IsRegular() {
+		return
+	}
+	f, err := dir.Open(file)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	head := &bundleHeader{}
+	if _, err := io.Copy(head, io.LimitReader(f, maxBundleHeader+1)); err == nil && head.listsOnly(tip+" "+ref) {
+		_ = dir.Remove(file)
+	}
+}
 
 // handBackLane stops lane with hb and records it, loudly, in the run record.
 func handBackLane(st *State, lane *Lane, hb HandBack, note string, now time.Time) {

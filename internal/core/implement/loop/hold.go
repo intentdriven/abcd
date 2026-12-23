@@ -335,6 +335,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		did := []string{}
 		// The lane's own commits are saved before anything is removed, so a
 		// discard never deletes work that exists nowhere else.
+		clearLeftBundle(root, repoRoot, st.RunID, lane)
 		bundle, n, tip, err := saveBundle(root, repoRoot, st.RunID, lane)
 		if err != nil {
 			return false, refuse(string(StageHeld), "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+fsutil.RedactHome(err.Error()),
