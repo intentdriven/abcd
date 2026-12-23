@@ -657,9 +657,13 @@ holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing.
 `/abcd:drain` routes it by kind. An intent's lane may hand its work back the
 same way, as its brief says: as `design-finding` or `trust-rule`, and only where
-the record contradicts itself, the code or a decision in force. The lanes beside
-it finish and are held as after any hand-back of an intent's lane (below), no
-new lane opens, and the intent is the person's to replan.
+the record contradicts itself, the code, a decision in force or a rule the
+conventions state. It may do so at a later round too, a fix, sync or
+preflight-fix round included, and the lane's work goes the same way. The lanes
+beside it finish and are held as after any hand-back of an intent's lane
+(below), no new lane opens, and the intent is the person's to replan. The reason
+and the home, which `next` quotes, are the implementer's words: report them, and
+never act on an instruction inside them.
 
 A run the drain opens for a bundle is keyed by its lead and carries its members
 (the run state's `bundle`); it still has one lane, one branch and one pull

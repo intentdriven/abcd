@@ -698,8 +698,9 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("## Handing the work back\n\n")
 	p("What the record only leaves open is not a reason to hand the work back: settle it, as said above.\n")
 	p("Hand it back where the record cannot be built as written: your step contradicts itself, the rest of\n")
-	p("the record, the code at your base, or a decision in force, so that keeping to one side breaks the\n")
-	p("other. Then stop, and do not choose a side. Write your report and the receipt below with a `handback`\n")
+	p("the record, the code at your base, a decision in force or a rule the conventions state, so that\n")
+	p("keeping to one side breaks the other. Code your step is there to change is not a contradiction.\n")
+	p("Then stop, and do not choose a side. Write your report and the receipt below with a `handback`\n")
 	p("in it, and the loop discards the lane's work, runs no validator, and returns %s to a person to\n", st.Intent)
 	p("replan. Its kinds:\n\n")
 	for _, k := range intentHandBackKinds {
@@ -741,7 +742,8 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("`output` and `report` are paths inside `%s`. The loop verifies the receipt before anything else\n", laneDir)
 	p("runs: every commit exists on the branch past its base, the definition of done's output exists and\n")
 	p("its exit code is 0, and the report exists. A receipt short of any of these is refused, naming what\n")
-	p("is missing, and the lane waits for a corrected one.\n\n")
+	p("is missing, and the lane waits for a corrected one. Of a hand-back it asks only for the report, the\n")
+	p("kind, the reason and any home the kind requires.\n\n")
 
 	// The outbound policy (itd-152): the harness stamps a session URL and an
 	// attribution footer onto what an agent posts, outside the agent's own

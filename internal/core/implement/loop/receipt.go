@@ -180,7 +180,8 @@ func intentHomeKinds() []string {
 }
 
 // handBackGaps names what a lane's hand-back is missing: a kind the loop
-// routes, a reason, a home where the kind needs one, each within its cap. The
+// routes, a reason, a home where the kind needs one, each within its cap, and a
+// home the kind does not need within the same cap. The
 // values are the implementer's, so a refused one is described, never quoted.
 func handBackGaps(hb LaneHandBack, resolves int) []string {
 	var gaps []string
@@ -200,8 +201,11 @@ func handBackGaps(hb LaneHandBack, resolves int) []string {
 	if strings.TrimSpace(hb.Reason) == "" || len(hb.Reason) > maxResolutionText {
 		gaps = append(gaps, fmt.Sprintf("handback.reason, present and within %d bytes", maxResolutionText))
 	}
-	if i >= 0 && laneHandBackKinds[i].home && (strings.TrimSpace(hb.Home) == "" || len(hb.Home) > maxResolutionText) {
+	switch {
+	case i >= 0 && laneHandBackKinds[i].home && (strings.TrimSpace(hb.Home) == "" || len(hb.Home) > maxResolutionText):
 		gaps = append(gaps, fmt.Sprintf("handback.home for kind %s, present and within %d bytes", hb.Kind, maxResolutionText))
+	case len(hb.Home) > maxResolutionText:
+		gaps = append(gaps, fmt.Sprintf("handback.home, within %d bytes where it is given", maxResolutionText))
 	}
 	if resolves > 0 {
 		gaps = append(gaps, "no resolves beside a handback (a lane handed back fixes nothing)")

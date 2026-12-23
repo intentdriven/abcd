@@ -74,12 +74,13 @@ func handBackAlone(st *State, laneID string, handed []issueHandedBack, now time.
 }
 
 // aloneSummary is the sentence an issue handed back alone is recorded and
-// reported with: the issue, its kind, its reason and its home, and that the
-// lane goes on with the others.
+// reported with: the issue, its kind, its reason and its home, quoted as the
+// implementer's words (handBackSummary), and that the lane goes on with the
+// others.
 func aloneSummary(id string, hb HandBack) string {
-	s := fmt.Sprintf("%s is handed back alone by its lane as %s: %s", id, hb.Kind, hb.Reason)
+	s := fmt.Sprintf("%s is handed back alone by its lane as %s: in its implementer's words, %q", id, hb.Kind, hb.Reason)
 	if hb.Home != "" {
-		s += "; its home: " + hb.Home
+		s += fmt.Sprintf("; its home: %q", hb.Home)
 	}
 	return s + "; the lane goes on with the run's other issues"
 }
@@ -93,7 +94,9 @@ func keyOf(st State) string {
 }
 
 // handBackSummary is the one sentence a hand-back is recorded and reported
-// with: the intent, the verdict, the cap, and what the last round found.
+// with: the intent, the verdict, the cap, and what the last round found. The
+// reason and home of a lane's own hand-back are an agent's text in a line the
+// session acts on, so they are quoted and named as the implementer's words.
 func handBackSummary(key string, hb HandBack) string {
 	var b strings.Builder
 	if hb.Verdict == VerdictCellFailed {
@@ -105,9 +108,9 @@ func handBackSummary(key string, hb HandBack) string {
 		return b.String()
 	}
 	if hb.Kind != "" {
-		fmt.Fprintf(&b, "%s is handed back by its lane as %s: %s", key, hb.Kind, hb.Reason)
+		fmt.Fprintf(&b, "%s is handed back by its lane as %s: in its implementer's words, %q", key, hb.Kind, hb.Reason)
 		if hb.Home != "" {
-			fmt.Fprintf(&b, "; its home: %s", hb.Home)
+			fmt.Fprintf(&b, "; its home: %q", hb.Home)
 		}
 		if hb.Discarded != "" {
 			fmt.Fprintf(&b, "; the lane's work at %s is discarded with its worktree and branch", shortSHA(hb.Discarded))

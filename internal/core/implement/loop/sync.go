@@ -540,11 +540,16 @@ func writeSyncBriefFor(c Context, lane Lane, n int, def string, s *Sync, generat
 // verifySync verifies the receipt of the implementer a conflicting sync went
 // to: as a fix receipt is, and with the merged sha an ancestor of the new head
 // as stored, so no replace ref, graft file or commit-graph gives the head a
-// parent it does not store.
+// parent it does not store. A receipt that hands the lane back ends there.
 func verifySync(c Context, lane *Lane, receiptRel string) error {
 	s := lane.pendingSync()
 	if err := verifyLaneReceipt(c, lane, receiptRel, s.Receipt); err != nil {
 		return err
+	}
+	// A hand-back has discarded the lane's branch, so there is no merge and no
+	// fix to ask it for; the hand-in records it, as at every other round.
+	if lane.HandBack != nil {
+		return nil
 	}
 	on, err := gitutil.IsAncestorAsStored(c.RepoRoot, s.Merged, lane.HeadSHA)
 	if s.isPreflightFix() {
