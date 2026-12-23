@@ -346,12 +346,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		}
 		if lane.Worktree != "" {
 			if err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again"); err != nil {
-				// The branch still holds what the bundle saved, and the retry
-				// saves it again under the same name, so the bundle this call
-				// made goes with the refusal.
-				if bundle != "" {
-					_ = root.Remove(bundle)
-				}
+				unsaveBundle(c, root, lane, bundle, tip)
 				return false, err
 			}
 			did = append(did, "removed its worktree")

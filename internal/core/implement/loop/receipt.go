@@ -635,13 +635,14 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	// configuration is checked first, as before every git step of the loop.
 	// Both are asked only of a worktree that is there: the check counts a
 	// missing one as a change, which would refuse the retry after a cut-off.
-	if len(worktrees) > 0 && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
+	gone := laneWorktreeGone(c.RepoRoot, c.State.RunID, lane)
+	if len(worktrees) > 0 && !gone {
 		if err := configTripwireIn(c.RepoRoot, root, c.State.RunID); err != nil {
 			return "", err
 		}
 		left, err := statusPaths(lane.Worktree)
 		if err != nil {
-			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+fsutil.RedactHome(err.Error()),
+			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),
 				"settle what git reports, then "+again+"; this hand-in removed nothing")
 		}
 		if len(left) > 0 {
@@ -652,32 +653,29 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	clearLeftBundle(root, c.RepoRoot, c.State.RunID, lane)
 	bundle, n, tip, err := saveBundle(root, c.RepoRoot, c.State.RunID, lane)
 	if err != nil {
-		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+fsutil.RedactHome(err.Error()),
+		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+gitSaid(err),
 			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
-	// A refusal that leaves the branch at the saved tip takes this call's bundle
-	// with it: the branch holds what it holds, and the next hand-in saves it
-	// again. A branch that moved keeps the bundle of the tip it was saved at.
-	unsave := func() {
-		if at, err := branchTip(c, lane); bundle != "" && err == nil && at == tip {
-			_ = root.Remove(bundle)
-		}
-	}
 	for _, path := range worktrees {
+		if gone && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
+			unsaveBundle(c, root, lane, bundle, tip)
+			return "", refuse("receipt", "", lane.ID, "the lane's worktree was not there when the run's configuration was to be checked and stands there now, so it was not read and is not removed",
+				"hand the receipt in again: "+again+"; this hand-in removed nothing")
+		}
 		if err := removeLaneTree(c.RepoRoot, path); err != nil {
-			unsave()
+			unsaveBundle(c, root, lane, bundle, tip)
 			var held *submoduleHeld
 			if errors.As(err, &held) {
 				return "", refuse("receipt", "", lane.ID, held.Error(), held.wayOut()+", then "+again)
 			}
-			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()),
+			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err),
 				"settle what git reports, then "+again)
 		}
 	}
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
-			unsave()
-			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+fsutil.RedactHome(err.Error()),
+			unsaveBundle(c, root, lane, bundle, tip)
+			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+gitSaid(err),
 				"settle what git reports, then "+again)
 		}
 	}
@@ -686,7 +684,7 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 	case bundle != "":
 		saved.said = bundleNote(bundle, n, lane.Branch)
 	case tip == "":
-		if saved.bundle = earlierBundle(root, c.State.RunID, lane.ID); saved.bundle != "" {
+		if saved.bundle = earlierBundle(root, c.State.RunID, lane); saved.bundle != "" {
 			saved.said = "an earlier hand-in saved commits of this lane to " + saved.bundle
 		}
 	}
@@ -713,7 +711,7 @@ const maxUncommittedNamed = 5
 func uncommittedNamed(paths []string) string {
 	named := make([]string, 0, maxUncommittedNamed)
 	for _, p := range paths[:min(len(paths), maxUncommittedNamed)] {
-		named = append(named, fmt.Sprintf("%q", termsafe.Sanitize(p)))
+		named = append(named, fmt.Sprintf("%q", bounded(p, maxNamedShown)))
 	}
 	said := strings.Join(named, ", ")
 	if more := len(paths) - len(named); more > 0 {
@@ -724,17 +722,28 @@ func uncommittedNamed(paths []string) string {
 
 // earlierBundle is the bundle an earlier hand-in saved before it deleted the
 // lane's branch, where the run's state was not saved after it: the one file in
-// the run's directory named as the lane's bundles are (saveLaneBundle), ""
-// where there is none, or more than one. No head is read from its name.
-func earlierBundle(root *os.Root, runID, laneID string) string {
-	if !ValidLaneID(laneID) {
+// the run's directory that is a bundle of the lane (laneBundleTip), "" where
+// there is none, or more than one. No head is read from its name alone.
+func earlierBundle(root *os.Root, runID string, lane Lane) string {
+	if !ValidLaneID(lane.ID) || lane.Branch == "" {
 		return ""
 	}
-	found, err := fs.Glob(root.FS(), runRel(runID)+"/"+laneID+"-"+strings.Repeat("[0-9a-f]", 12)+".bundle")
-	if err != nil || len(found) != 1 {
+	dir, err := root.OpenRoot(runRel(runID))
+	if err != nil {
 		return ""
 	}
-	return found[0]
+	defer dir.Close()
+	named, err := fs.Glob(dir.FS(), lane.ID+"-"+strings.Repeat("[0-9a-f]", 12)+".bundle")
+	if err != nil {
+		return ""
+	}
+	found := slices.DeleteFunc(named, func(file string) bool {
+		return laneBundleTip(dir, file, lane.ID, "refs/heads/"+lane.Branch) == ""
+	})
+	if len(found) != 1 {
+		return ""
+	}
+	return runRel(runID) + "/" + found[0]
 }
 
 // passedHead is the head the reviewers last passed on the lane, that of the

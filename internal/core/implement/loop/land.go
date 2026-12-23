@@ -3684,12 +3684,12 @@ func (e *submoduleHeld) Error() string {
 	if e.checkedOut {
 		holds = "has a submodule checked out"
 	}
-	return fmt.Sprintf("the lane's worktree %s at %q, and what is inside it is not seen from here, so the worktree is not removed", holds, termsafe.Sanitize(e.path))
+	return fmt.Sprintf("the lane's worktree %s at %q, and what is inside it is not seen from here, so the worktree is not removed", holds, bounded(e.path, maxNamedShown))
 }
 
 // wayOut is what the person does about it before the same command again.
 func (e *submoduleHeld) wayOut() string {
-	path := termsafe.Sanitize(e.path)
+	path := bounded(e.path, maxNamedShown)
 	switch {
 	case e.ownGitDir:
 		return fmt.Sprintf("move the repository at %q out of the lane's worktree, its commits with it, and leave an empty directory in its place", path)
@@ -3748,7 +3748,7 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown remov
 			if errors.As(err, &held) {
 				return "", refuse(stage, "", lane.ID, held.Error(), held.wayOut()+", then "+again)
 			}
-			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+fsutil.RedactHome(err.Error()),
+			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err),
 				"settle what git reports (it refuses a worktree with changes), then "+again)
 		}
 		return "", nil

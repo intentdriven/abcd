@@ -1844,7 +1844,8 @@ it still holds is handed back. Either way of ending a lane first saves its
 commits that the default branch does not hold to a bundle in the run's
 directory, which the result names under `bundle` and the run's record names
 too; a bundle that cannot be written refuses the receipt with nothing removed,
-and the bundle is kept as long as the run's directory. A worktree with anything
+and the bundle is kept as long as the run's directory. A secret committed in a
+lane stays in that bundle until the person deletes it. A worktree with anything
 uncommitted refuses the hand-back too, as a person's discard is refused, naming
 what is there: commit what is worth keeping on the lane's branch, remove the
 rest and hand the receipt back again. Files git ignores go with the worktree.

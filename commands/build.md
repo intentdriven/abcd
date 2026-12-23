@@ -1133,7 +1133,8 @@ A lane's stages run in order:
    branch. The lane's commits that the default branch does not hold are saved
    first, to a bundle in the run's directory that the result names under
    `bundle` and the run's record names too; a bundle that cannot be written
-   refuses the receipt with nothing removed. A worktree with anything
+   refuses the receipt with nothing removed. A secret committed in a lane stays
+   in that bundle until the person deletes it. A worktree with anything
    uncommitted refuses it too, as a person's discard is refused, naming what is
    there: commit what is worth keeping on the lane's branch, remove the rest and
    hand the receipt back again. Files git ignores go with the worktree. So

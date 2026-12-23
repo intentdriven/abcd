@@ -54,18 +54,56 @@ func clearLeftBundle(root *os.Root, repoRoot, runID string, lane Lane) {
 	}
 	defer dir.Close()
 	file := lane.ID + "-" + tip[:12] + ".bundle"
+	if laneBundleTip(dir, file, lane.ID, ref) == tip {
+		_ = dir.Remove(file)
+	}
+}
+
+// laneBundleTip is the commit the file in dir records for ref, where it is a
+// bundle of the lane as saveLaneBundle names one: a regular file (never a
+// link) under the lane's name and twelve characters, whose header lists ref
+// alone, at a commit that begins with those characters. "" otherwise.
+func laneBundleTip(dir *os.Root, file, laneID, ref string) string {
+	named, ok := strings.CutPrefix(file, laneID+"-")
+	named, suffixed := strings.CutSuffix(named, ".bundle")
+	if !ok || !suffixed || len(named) != 12 {
+		return ""
+	}
 	if fi, err := dir.Lstat(file); err != nil || !fi.Mode().IsRegular() {
-		return
+		return ""
 	}
 	f, err := dir.Open(file)
 	if err != nil {
-		return
+		return ""
 	}
 	defer f.Close()
 	head := &bundleHeader{}
-	if _, err := io.Copy(head, io.LimitReader(f, maxBundleHeader+1)); err == nil && head.listsOnly(tip+" "+ref) {
-		_ = dir.Remove(file)
+	if _, err := io.Copy(head, io.LimitReader(f, maxBundleHeader+1)); err != nil {
+		return ""
 	}
+	for _, l := range strings.Split(string(head.buf), "\n") {
+		sha, name, ok := strings.Cut(l, " ")
+		if ok && name == ref && gitutil.IsFullSHA(sha) && strings.HasPrefix(sha, named) && head.listsOnly(l) {
+			return sha
+		}
+	}
+	return ""
+}
+
+// unsaveBundle takes back the bundle a discard or a hand-back saved, when it
+// then refuses: only while the lane's branch still stands at the saved tip,
+// which then holds all the bundle holds and is saved again by the next try. A
+// branch that moved keeps the bundle of the tip it was saved at.
+func unsaveBundle(c Context, root *os.Root, lane Lane, bundle, tip string) {
+	if at, err := branchTip(c, lane); bundle != "" && err == nil && at == tip {
+		_ = root.Remove(bundle)
+	}
+}
+
+// gitSaid is git's own words as a refusal carries them: bounded and quoted,
+// since they can hold text read from the lane's worktree.
+func gitSaid(err error) string {
+	return fmt.Sprintf("%q", bounded(err.Error(), maxConsumedReason))
 }
 
 // handBackLane stops lane with hb and records it, loudly, in the run record.
