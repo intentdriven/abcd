@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -57,11 +58,20 @@ type versionOutput struct {
 	Check          *checkResult `json:"check,omitempty"`
 	// Copies is every copy of abcd on this computer, read from the disk
 	// (itd-2611251834407931); omitted when there is only the one running.
-	Copies *copies.Inventory `json:"copies,omitempty"`
+	Copies *versionCopies `json:"copies,omitempty"`
 	// Level is, under update --check, each plugin copy behind the latest
 	// release with the host's command that levels it: what a yes to abcd
 	// update would run, so it can be put to the person before it is given.
 	Level []copies.Step `json:"level,omitempty"`
+}
+
+// versionCopies is the copies as `abcd --version` carries them: the inventory
+// and, while the copies behind wait for a held release, that release.
+type versionCopies struct {
+	copies.Inventory
+	Held *copies.Held `json:"held,omitempty"`
+	// notice is what the plain form says of a held release.
+	notice copies.Notice
 }
 
 // ahoyOutput is `abcd ahoy`'s bare render: the detection envelope plus the
@@ -140,17 +150,19 @@ func runVersion(cmd *cobra.Command, asJSON, check bool) error {
 	// fetches the latest release once and compares through the same comparator
 	// as every disk path.
 	if check {
-		out.Check = runReleaseCheck(v.Version)
-	}
-	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
-		out.Copies = &inv
+		out.Check = runReleaseCheck(cmd.ErrOrStderr(), v.Version)
 	}
 	if out.Check != nil && out.Check.Latest != "" && out.Check.Hold == nil {
 		// A levelling plan the catalogue holds is no plan: a yes would run
 		// none of it.
-		if _, out.Level = checkLevel(cwd, out.Check); out.Check.Hold != nil {
+		if _, out.Level = checkLevel(cmd.ErrOrStderr(), cwd, out.Check); out.Check.Hold != nil {
 			out.Level = nil
 		}
+	}
+	// After the check, so a hold it recorded or dropped is what is read.
+	if inv := ahoy.Copies(cwd); len(inv.Copies) > 1 || inv.Verdict == copies.Differ {
+		n, _ := copiesNotice(inv)
+		out.Copies = &versionCopies{Inventory: inv, Held: n.Held, notice: n}
 	}
 	return render(cmd.OutOrStdout(), asJSON, out, func(w io.Writer) { renderVersion(w, out) })
 }
@@ -180,11 +192,14 @@ func renderVersion(w io.Writer, out versionOutput) {
 		}
 	}
 	if out.Copies != nil && out.Check == nil {
-		fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), wholeField(wf, copies.Summary(*out.Copies)))
+		fmt.Fprintf(w, "  copies:    %d, %s\n", len(out.Copies.Copies), wholeField(wf, copies.Summary(out.Copies.Inventory)))
 		for _, c := range out.Copies.Copies {
 			fmt.Fprintf(w, "    %s\n", wholeField(wf, copyLine(c)))
 		}
-		if out.Copies.Verdict == copies.Differ {
+		switch {
+		case out.Copies.Held != nil:
+			fmt.Fprintf(w, "  next:      %s\n", wholeField(wf, strings.Join(out.Copies.notice.Notes, "; ")))
+		case out.Copies.Verdict == copies.Differ:
 			fmt.Fprintf(w, "  next:      %s, then start a new session\n", copies.LevelCommand)
 		}
 	}
@@ -198,11 +213,13 @@ func renderVersion(w io.Writer, out versionOutput) {
 // A current binary under a catalogue ahead of its release has no hold: as
 // abcd update draws it, each copy from abcd's marketplace stays where it is
 // (dcn-2612131417099703).
-func checkLevel(cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
+func checkLevel(errw io.Writer, cwd string, res *checkResult) (copies.Inventory, []copies.Step) {
 	inv, steps := planLevel(cwd, res.Latest)
 	if res.state == checkCurrent || res.state == checkDevBuild {
 		h := levelHold(steps, func() *update.Hold {
-			return holdFor(res.Latest, false, resolveUpdateTarget(), "")
+			h := holdFor(res.Latest, false, resolveUpdateTarget(), "")
+			noteLatestHold(errw, res.Latest, h)
+			return h
 		})
 		if res.state == checkCurrent && catalogueAhead(h, res.Latest) {
 			return inv, stranded(steps)
@@ -214,7 +231,8 @@ func checkLevel(cwd string, res *checkResult) (copies.Inventory, []copies.Step) 
 
 // runReleaseCheck fetches the latest release exactly once and compares it
 // against the running version through the shared comparator, naming the source.
-func runReleaseCheck(currentVersion string) *checkResult {
+// errw takes the one note of a hold that could not be recorded.
+func runReleaseCheck(errw io.Writer, currentVersion string) *checkResult {
 	res := &checkResult{Source: checkSource}
 	// The single network touch: Expected() performs the one fetch.
 	exp := vintage.ReleaseProvider(newReleaseFetcher()).Expected()
@@ -243,7 +261,9 @@ func runReleaseCheck(currentVersion string) *checkResult {
 	} else {
 		// A newer release is offered only once its plugin catalogue names
 		// it, as abcd update offers it (iss-2612131157019899).
-		if h := holdFor(exp.Revision, false, resolveUpdateTarget(), ""); h != nil {
+		h := holdFor(exp.Revision, false, resolveUpdateTarget(), "")
+		noteLatestHold(errw, exp.Revision, h)
+		if h != nil {
 			res.state = checkHeld
 			res.Hold = h
 			res.Verdict = "update held: " + h.Summary + "; " + h.Detail

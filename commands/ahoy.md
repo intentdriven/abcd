@@ -101,7 +101,15 @@ Then summarise the JSON for the user:
   warning the list closes its copies with: the copy behind, `abcd update`, the
   one command that levels every copy and asks the person first, and its notes
   (the host's `/plugin` updates one scope; start a new session when the
-  session's own plugin is behind). Each copy's own step stays in `--json`. A
+  session's own plugin is behind). Each copy's own step stays in `--json`. When
+  `copies.held` is present, abcd found that release held for its plugin
+  catalogue within the last day (`release`, `catalogue_names`, `read_at`), and
+  no plugin copy from abcd's marketplace stands at it, which would show the
+  catalogue has since named it: the warning then says what
+  the copies wait for in place of `abcd update` as the
+  step, how long ago the catalogue was read and that `abcd update --check` looks
+  again, and a copy that waits carries no `step`. Relay that and offer no update
+  yet; you may offer `abcd update --check`. A
   `gaps` entry is a plugin copy at project or local scope: abcd keeps one copy
   per computer, at user scope, so give the person the removal command it names
   and never run it. A copy the project's committed settings enable is marked

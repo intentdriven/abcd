@@ -115,7 +115,9 @@ release, when that release is known and the binary is a stamped release, and run
 with one line for each copy beneath it, and `next: abcd update, then start a
 new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under `--check`; its `--json` carries the
-inventory as `copies`.
+inventory as `copies`. While the release is on record as held (below), the
+`next:` line says what the copies behind wait for instead, and `copies.held`
+carries it.
 
 **A release waits for its plugin catalogue** (iss-2612131157019899). The
 host plugin catalogue a release is installed from,
@@ -161,6 +163,30 @@ the hold is drawn beneath, and the way on opens `no plugin copy was levelled`.
 `check.hold` and no `level` plan. A catalogue that has moved past that release
 holds nothing: each copy is drawn in words, staying where it is, under
 `--check` too.
+
+**A hold is kept for the notices** (iss-2612230109231012). The session-start
+line, the board, `abcd ahoy` and `abcd --version` compare the copies on the disk
+and reach no network, so a bare `abcd update` or `update --check` that reads the
+catalogue and finds it behind the latest release records that in
+`~/.abcd.noindex/release-held`: the release held, the release the catalogue
+names (empty when it names none) and when it was read. One that finds the
+release not held, or the catalogue past it, removes the record, and a bare run
+refused because the latest release is older than the newest this machine has had
+removes a record of a release newer than the latest. A catalogue that
+could not be read, or that names the release with another digest, changes
+nothing, and neither does a run that reads no catalogue or one with a tag. While
+the record names the newest release installed and is under 24 hours old, and no
+plugin copy from abcd's marketplace stands at that release, each of
+those four says that the release waits for its plugin catalogue, how long ago
+the catalogue was read, that `abcd update --check` looks again and that
+`abcd update` levels the copies once it is out, in place of `abcd update` as the
+step, for the binary on the command path and each plugin copy from abcd's
+marketplace: the run holds both alike. After 24 hours the plain step comes back,
+so nobody waits on an old reading. A plugin copy from abcd's marketplace at the
+release ends the hold sooner, since the host installs only what the catalogue
+names: one the person's `/plugin` took there leaves the other copies behind with
+`abcd update` as the step again. A record that cannot be written is one
+`note:` line on stderr and never fails the run.
 
 **Only asking.** When the user wants to know whether a newer release exists
 without taking it, run the check, which fetches the latest release's tag once

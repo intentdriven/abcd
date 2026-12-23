@@ -9105,7 +9105,14 @@ to, read from the release repository's default branch, names its plugin
 archive and checksum; until then the run is held: it installs nothing,
 says what it waits on, and exits 0. --check reports the same hold. A
 named release older than the one installed, the way back, reads no
-catalogue for the binary's swap and is never held.
+catalogue for the binary's swap and is never held. A bare run or --check
+that reads the catalogue and finds it behind the latest release notes that
+in ~/.abcd.noindex/release-held, and one that finds it is not removes
+the note. For a day after that reading a session's start, the board, ahoy
+and --version say the copies behind wait for the catalogue, how long ago
+it was read and that --check looks again, in place of giving this command
+as the step, unless a plugin copy from abcd's marketplace already stands
+at that release, which shows the catalogue has named it.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this
