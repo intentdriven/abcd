@@ -287,6 +287,55 @@ func TestVerifierCopyGoesOutsideEveryWorkingTree(t *testing.T) {
 			t.Errorf("%s still offers the session's scratchpad as an equal home for a verifier's copy", name)
 		}
 	}
+
+	// Whose directory the copy goes in (iss-2609091829549814): the agent makes
+	// it, so two agents cannot pick the same one. The bundled OPINIONS rule
+	// points at the principle and says only that; every other home says how.
+	if !strings.Contains(opinions, "that its agent makes for itself") {
+		t.Errorf("the bundled OPINIONS users-directory rule does not say the agent makes the copy's directory itself:\n%s", opinions)
+	}
+	block := func(rel string) string { return paragraph(rel, "`SCRATCH` says where") }
+	for name, text := range map[string]string{
+		"AGENTS.md": short, "the CONCURRENCY domain": long, "itd-193": itd193, "the users-directory principle": principle,
+		"the bundled SCRATCH rule": scratch, "AGENTS.md's SCRATCH paragraph": block("AGENTS.md"),
+		"the managed block ahoy plants": block("internal/core/ahoy/defaults/claude-md-marker-block.md"),
+	} {
+		flat := strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "`", "")
+		for _, want := range []string{
+			"mktemp -d",
+			"mkdir that fails if the name exists",
+			"never a shared conventional name",
+			"by its exact path",
+		} {
+			if !strings.Contains(flat, want) {
+				t.Errorf("%s does not say %q; two agents that pick one directory name overwrite each other's copy", name, want)
+			}
+		}
+	}
+}
+
+// TestReleaseGateStagesEachWorkInADirectoryOfTheirOwn holds the release gate's
+// hand-run procedure to giving each stage its own directory
+// (iss-2611040712338963): the runbook requires it in every stage's brief, and
+// the cross-check's pinned context says it to every checker.
+func TestReleaseGateStagesEachWorkInADirectoryOfTheirOwn(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	var manifest struct {
+		Prompt struct {
+			Context string `json:"context"`
+		} `json:"prompt"`
+	}
+	if err := json.Unmarshal([]byte(readRepoFile(t, root, ".abcd/development/release-gate/manifest.json")), &manifest); err != nil {
+		t.Fatalf("parse the release-gate manifest: %v", err)
+	}
+	for name, tc := range map[string]struct{ text, want string }{
+		"the pinned context": {manifest.Prompt.Context, "only in a directory you make for yourself with mktemp -d"},
+		"the runbook":        {readRepoFile(t, root, ".abcd/development/release-gate/README.md"), "**Give each stage a directory of its own.**"},
+	} {
+		if flat := strings.Join(strings.Fields(tc.text), " "); !strings.Contains(flat, tc.want) {
+			t.Errorf("%s does not say %q: the stages of a run share one session scratchpad", name, tc.want)
+		}
+	}
 }
 
 // worktreeStoreIntent is the intent that carries the worktree store's own verbs

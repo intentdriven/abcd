@@ -52,8 +52,10 @@ loader refuses a configuration root the caller does not own, and only
 applied by hand: a verifier's copy goes outside every working tree, in a
 directory of its own under `~/.abcd.noindex/` keyed on the root-commit SHA (the
 session's scratchpad only for a copy the same turn makes and discards), never
-`.abcd/.work.local/scratch/`, and a reviewer who sees a directory appear beside
-a checkout names it.
+`.abcd/.work.local/scratch/`; the agent makes that directory for itself, with
+`mktemp -d` or a plain mkdir that fails if the name exists, never a shared
+conventional name, and removes it by its exact path. And a reviewer who sees a
+directory appear beside a checkout names it.
 
 **Promotion.** The intent's verbs promote the store half; a check that counts
 a repository's worktrees outside the store, and a hazard-registry entry that

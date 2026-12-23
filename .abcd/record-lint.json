@@ -4,6 +4,17 @@
   ],
   "banned_tokens": [
     {
+      "id": "shared-scratch-copy-path",
+      "pattern": "<scratch>/mut",
+      "message": "a copy an agent tests on goes in a directory that agent makes for itself (mktemp -d, or a mkdir that fails if the name exists), never a shared conventional path",
+      "severity": "blocker",
+      "successor": "<copy>",
+      "skip_code_fences": false,
+      "allow_context": [
+        "historical"
+      ]
+    },
+    {
       "id": "retired-itd-22-slug",
       "pattern": "opencode-portability",
       "message": "itd-22's slug is harness-portability (renamed 2026-08-16; policy in adr-39)",

@@ -1075,7 +1075,10 @@ changed, and the brief spells out the load gate's narrow form for a Go package's
 tests, so a lane's test waits behind other narrow runs and stands aside for a
 whole preflight for five minutes at most; its race tests run in the repository's
 pre-push gate, or, where that gate has none and the conventions ask for them,
-as a gated run of their own.
+as a gated run of their own. The brief has the implementer keep a file it
+writes and reads back, such as a commit message, in the lane worktree's
+`.abcd/.work.local/`, since every agent of a session shares the host's
+scratchpad, and read each commit's message back before anything is pushed.
 Before the record it carries, the brief states the outbound policy
 in its own right, quoted from `scanner.OutboundPolicy`, the value the lint
 rules and the commit gates quote (itd-152): no live session URL and no tool
