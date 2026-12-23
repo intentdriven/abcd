@@ -6419,7 +6419,7 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
@@ -6465,15 +6465,18 @@ refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h 
 name clears one, only a path the base commit's
 .abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names
 list or anything the embargo check refuses in the commit messages, diff or files (the place is
-named, never the text), a provider failure after the send, an answer that is not
+named, never the text; --allow <GHSA-id>, repeatable, lets an advisory id of another
+project, already public, through, and the refusal carries the embargo check's note), a
+provider failure after the send, an answer that is not
 a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
 A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
 
 **Flags:**
 
 ```
-      --model string   the model to ask, one the provider block lists (default: its first)
-      --out string     write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --allow stringArray   an advisory id of another project, already public, that may appear (repeatable)
+      --model string        the model to ask, one the provider block lists (default: its first)
+      --out string          write the return here instead of under the main checkout's .abcd/.work.local/reviews/
 ```
 
 **Example:**

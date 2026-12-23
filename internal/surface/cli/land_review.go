@@ -25,10 +25,11 @@ const landReviewTimeout = 45 * time.Minute
 // written as a return `abcd land --record-review` reads.
 func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var model, out string
+	var allow []string
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
 		Short: "have a configured provider review the branch and write a review return",
-		Long: "abcd land review <provider> [--model <model>] [--out <path>]\n\n" +
+		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
@@ -68,7 +69,9 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"name clears one, only a path the base commit's\n" +
 			".abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names\n" +
 			"list or anything the embargo check refuses in the commit messages, diff or files (the place is\n" +
-			"named, never the text), a provider failure after the send, an answer that is not\n" +
+			"named, never the text; --allow <GHSA-id>, repeatable, lets an advisory id of another\n" +
+			"project, already public, through, and the refusal carries the embargo check's note), a\n" +
+			"provider failure after the send, an answer that is not\n" +
 			"a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.\n" +
 			"A branch named review is the subcommand's name: check it out and run abcd land with no branch given.",
 		Args: cobra.ExactArgs(1),
@@ -83,7 +86,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(parent, landReviewTimeout)
 			defer cancel()
-			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Creds: dispatchCredentials()})
+			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow, Creds: dispatchCredentials()})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -101,6 +104,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
+	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")
 	return cmd
 }
 

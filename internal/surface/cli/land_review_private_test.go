@@ -62,3 +62,37 @@ func TestLandReviewSendsNothingUnderEmbargo(t *testing.T) {
 		t.Fatalf("the provider was called %d times", n)
 	}
 }
+
+// An advisory id of another project is refused until the person names it: the
+// refusal says how, and carries the check's note.
+func TestLandReviewAllowsAPublicAdvisoryIDWhenNamed(t *testing.T) {
+	embargoSurfaceRepo(t)
+	seedEmbargo(t)
+	home := os.Getenv("HOME")
+	dir, _ := landWorld(t)
+	t.Setenv("HOME", home)
+	// Assembled at run time, so this file carries no id the check refuses over
+	// the commit that adds it.
+	other := "GHSA-" + strings.Join([]string{"2c3f", "4g5h", "6j7m"}, "-")
+	writeRel(t, dir, "notes.txt", "upstream "+other+"\n")
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "a note")
+	head := headOf(t, dir)
+	f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) })
+	reviewHome(t, f, false)
+
+	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
+	if code != 1 || f.calls.Load() != 0 {
+		t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
+	}
+	for _, want := range []string{"of notes.txt", "--allow <GHSA-id>", "note: ", "GitHub could not be asked"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("the refusal lacks %q: %q", want, stderr)
+		}
+	}
+
+	code, _, stderr = reserveRun(t, dir, "land", "review", "work-gemini", "--allow", other)
+	if code != 0 || f.calls.Load() != 1 {
+		t.Fatalf("with --allow: exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
+	}
+}

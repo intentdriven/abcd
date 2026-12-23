@@ -77,6 +77,9 @@ type Options struct {
 	// asked ("" is the block's first listed one); Out the return's path ("" is
 	// the default under the main checkout).
 	Cwd, Provider, Model, Out string
+	// Allow names advisory ids of other projects, already public, that may
+	// appear in the material, as the embargo check reads them.
+	Allow []string
 	// Creds resolves the key by name; nil is the person's own store.
 	Creds credential.Source
 }
@@ -168,7 +171,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		return res, refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
 	res.Redacted = n
-	if err := withheld(root, tok, clean); err != nil {
+	if err := withheld(root, tok, clean, o.Allow); err != nil {
 		return res, err
 	}
 
@@ -251,9 +254,10 @@ func cutAt(s string, n int) string {
 
 // withheld refuses material that holds a name on this machine's private list,
 // or anything the embargo check refuses, before any call. It names where each
-// match is and never what matched. With neither list on this machine it refuses
+// match is and never what matched. allow names advisory ids of other projects,
+// already public, that may appear. With neither list on this machine it refuses
 // nothing.
-func withheld(root, tok, material string) error {
+func withheld(root, tok, material string, allow []string) error {
 	hits, err := banlist.ScanPrivate(root, []byte(material))
 	if err != nil {
 		return refuse(2, "the private names list cannot be read (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
@@ -262,7 +266,7 @@ func withheld(root, tok, material string) error {
 	if err != nil {
 		return refuse(2, "the embargo check cannot run: no home directory; nothing was sent")
 	}
-	held, err := embargo.Check(embargo.CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"}, Stdin: strings.NewReader(material)})
+	held, err := embargo.Check(embargo.CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"}, Stdin: strings.NewReader(material), Allow: allow})
 	if err != nil {
 		return refuse(2, "the embargo check cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
@@ -293,7 +297,16 @@ func withheld(root, tok, material string) error {
 	if len(found) > maxPlaces {
 		found = append(found[:maxPlaces], fmt.Sprintf("%d more", len(found)-maxPlaces))
 	}
-	return refuse(1, "the change holds %s; nothing was sent; the matched text is not shown", termsafe.Sanitize(strings.Join(found, "; ")))
+	msg := "the change holds " + strings.Join(found, "; ") + "; nothing was sent; the matched text is not shown"
+	if slices.ContainsFunc(held.Findings, func(f embargo.CheckFinding) bool { return f.Kind == embargo.KindUnlistedAdvisoryID }) {
+		msg += "; --allow <GHSA-id> lets an advisory id of another project, already public, through"
+	}
+	// The check's own note says why an id stays refused, as when this
+	// repository's published advisories could not be asked for.
+	if len(held.Findings) > 0 && held.Note != "" {
+		msg += "; note: " + held.Note
+	}
+	return refuse(1, "%s", termsafe.Sanitize(msg))
 }
 
 // maxPlaces bounds how many matches a refusal names.

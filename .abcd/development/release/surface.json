@@ -4193,6 +4193,13 @@
       "sentence": "Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.",
       "flags": [
         {
+          "name": "allow",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "model",
           "shorthand": "",
           "type": "string",

@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -488,7 +488,7 @@ refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve` or
 ## Have a provider review the branch
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--json]
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--json]
 ```
 
 `land review` has a provider block you connected (`abcd ahoy connect`) review the
@@ -551,7 +551,10 @@ reason: its base name is that of a file that holds a secret, namely `.env`, `.en
 only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. The same
 holds where the commit messages, diff or files hold a name on this machine's private names list (this
 checkout's and the primary checkout's) or anything the embargo check refuses: the refusal names the place,
-never the text, and on a machine with neither list the verb goes on. A test
+never the text, and on a machine with neither list the verb goes on. `--allow <GHSA-id>` (repeatable) is an
+advisory id of another project, already public, that may appear, as on `abcd embargo check`: the refusal of
+such an id names it, and carries the check's note, such as that GitHub could not be asked which ids this
+repository has published. A test
 key has one way past, and no folder name is it: a path the
 repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
 `land_review.fixture_paths` (exact paths, or a folder written with a trailing slash) is sent; a list the branch itself adds
