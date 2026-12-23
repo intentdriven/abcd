@@ -191,7 +191,8 @@ func restartWorktree(repoRoot, runID string, lane Lane) (LaneWorktree, error) {
 // snapshot captures everything uncommitted in worktree, against head, through
 // a scratch index in tmp: the binary patch, the paths it changes, and staged,
 // each changed entry of that index with its status, modes and blob ids, which
-// the second look compares. The worktree's own index is never written. The
+// the second look compares beside the patch. The worktree's own index is never
+// written. The
 // working tree is staged as the person's own git stages it (pickGitIndex):
 // through the clean filters and ignore files their global config names, so a
 // file a filter smudged and the agent never touched is not uncommitted work,
@@ -910,18 +911,23 @@ var beforeSecondLook = func() {}
 var errOtherWork = errors.New("its uncommitted work is not what was saved")
 
 // lookAgain holds the lane's worktree to what p saved of it: still on the
-// lane's branch, at the last commit the patch applies to, with the same entries
-// staged against it (each path, its status, modes and blob ids). A commit made
-// since is in no patch and the reset would drop it from the branch, and on
-// another branch the reset would move that one. The error says, as a clause,
-// what differs; a read that fails is an error too.
+// lane's branch, at the last commit the patch applies to, with no other work
+// uncommitted. A commit made since is in no patch and the reset would drop it
+// from the branch, and on another branch the reset would move that one. The
+// error says, as a clause, what differs; a read that fails is an error too.
 //
-// The staged entries are compared, not the patches.
+// The work is other where the entries staged against that commit (each path,
+// its status, modes and blob ids) and the patch both differ from what was
+// saved; neither alone tells, since either can differ for work nobody changed.
+// A change to what git would store does not pass: the
+// patch names the staged blob id of each file it holds, and what it leaves out
+// is a file that has not changed, or a submodule the person's settings
+// ignore, neither of which holds work the reset would drop.
+//
 // What this gives up is a change on the disk that git would store as the same
 // content, which git calls no change either.
-// A clean filter that answers differently each time gives
-// another blob for a file nobody wrote: a known limit, since such a lane cannot
-// be restarted while the filter is on.
+// A clean filter that answers differently each time can still refuse: a known limit, since
+// such a lane cannot be restarted while the filter is on (iss-2612231936324686).
 func lookAgain(p provedAside) error {
 	ref, err := gitutil.Run(p.lw.Path, "symbolic-ref", "--quiet", "HEAD")
 	if err != nil || ref != "refs/heads/"+p.lw.Branch {
@@ -939,7 +945,7 @@ func lookAgain(p provedAside) error {
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
 	}
 	defer os.RemoveAll(tmp)
-	_, _, staged, err := snapshot(p.lw.Path, p.head, tmp)
+	patch, _, staged, err := snapshot(p.lw.Path, p.head, tmp)
 	var unheld *unheldChanges
 	var only *indexOnlyChanges
 	switch {
@@ -948,7 +954,7 @@ func lookAgain(p provedAside) error {
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
 	}
-	if staged != p.staged {
+	if staged != p.staged && !bytes.Equal(patch, p.patch) {
 		return errOtherWork
 	}
 	return nil

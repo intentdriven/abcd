@@ -1138,6 +1138,64 @@ func TestAFilesTimeAloneDoesNotFailTheSecondLook(t *testing.T) {
 	}
 }
 
+// changingFilterLane is a lane holding kept.rnd, committed as it reads on the
+// disk, under a clean filter in the person's global git config that answers
+// differently at every run. write writes the file and sets its time long past,
+// so that no look takes it for one just written.
+func changingFilterLane(t *testing.T) (repo *gittest.Repo, runID string, l Lane, write func(body string)) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell filter")
+	}
+	repo, runID, l, _ = awaitingLane(t)
+	laneCommitAt(t, repo, l, ".gitattributes", "*.rnd filter=rnd\n")
+	laneCommitAt(t, repo, l, "kept.rnd", "kept\n")
+	cfg := filepath.Join(os.Getenv("HOME"), ".gitconfig")
+	writeIn(t, filepath.Dir(cfg), filepath.Base(cfg), "[filter \"rnd\"]\n\tclean = \"cat; head -c 8 /dev/urandom | od -An -tx1\"\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+	write = func(body string) {
+		t.Helper()
+		writeIn(t, l.Worktree, "kept.rnd", body)
+		past := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+		if err := os.Chtimes(filepath.Join(l.Worktree, "kept.rnd"), past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return repo, runID, l, write
+}
+
+// TestAnUntouchedFileUnderAChangingFilterRestarts: such a filter stages a file
+// nobody wrote under another blob id at each look. The file has not changed, so
+// the restart passes.
+func TestAnUntouchedFileUnderAChangingFilterRestarts(t *testing.T) {
+	repo, runID, _, write := changingFilterLane(t)
+	write("kept\n")
+	ran := atTheSecondLook(t, func() {})
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil || !*ran {
+		t.Fatalf("nobody wrote the file: %v", err)
+	}
+}
+
+// TestAChangedFileUnderAChangingFilterIsRefused: a changed file under such a
+// filter is staged under another blob id at each look, so the restart is
+// refused with the file as it was, the known limit.
+func TestAChangedFileUnderAChangingFilterIsRefused(t *testing.T) {
+	repo, runID, l, write := changingFilterLane(t)
+	write("changed\n")
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, though the second look reads other content")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, "not what was saved") || !strings.Contains(r.Remedy, "a clean filter that answers differently each time") {
+		t.Fatalf("the refusal names the cause: %v", err)
+	}
+	holds(t, l.Worktree, "kept.rnd", "changed\n")
+}
+
 // TestAStagedPathTheDiskCannotAnswerForIsNamed: a staged name too long for the
 // disk has nothing standing at it and is refused as one only the index holds,
 // with its remedy. Any other failure to read what stands at a staged path
