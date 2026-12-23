@@ -542,9 +542,10 @@ var startsNothing = map[string]string{
 	"check-attr":       "reads attributes",
 	"check-ignore":     "reads ignore rules",
 	"check-ref-format": "checks a name",
-	"bundle":           "writes the commits a ref holds as one file (bundle create -q - <ref> --not <refs>), packed from stored objects by git's own pack-objects",
-	"commit-tree":      "writes a commit from a tree; ExecPins keeps commit signing off, and -S or --gpg-sign, which start the signing program, ask",
-	"write-tree":       "writes the index as a tree",
+	"bundle": "writes the commits a ref holds as one file (bundle create -q - <ref> ^<commit>...), packed from " +
+		"stored objects by git's own pack-objects; any other form was not examined and asks",
+	"commit-tree": "writes a commit from a tree; ExecPins keeps commit signing off, and -S or --gpg-sign, which start the signing program, ask",
+	"write-tree":  "writes the index as a tree",
 	"init": "makes an empty repository (init -q --template=); any other form, which copies a template's hooks in " +
 		"(git's own when none is named), asks",
 	"remote": "lists remotes, reads one's URL or removes one (remote, remote get-url, remote remove); " +
@@ -578,6 +579,8 @@ var startsInForm = map[string]func(g gitArgs) bool{
 	"config": func(g gitArgs) bool {
 		return g.hasAbbrev("--edit") || g.hasShort('e') || len(g.revs) > 0 && g.revs[0] == "edit"
 	},
+	// Only create is run, and only it was examined.
+	"bundle": func(g gitArgs) bool { return len(g.revs) == 0 || g.revs[0] != "create" },
 	"commit-tree": func(g gitArgs) bool {
 		return g.hasShort('S') || g.hasAbbrev("--gpg-sign")
 	},
