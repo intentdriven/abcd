@@ -22,10 +22,10 @@ import (
 // reports the context from both results, as check-macos does for the macOS shards.
 
 // checkUbuntuLoopJobPasses evaluates the loop job per event and classifier
-// verdict: it runs wherever the suite job's race step does and stands down where
-// that step does (an inert change, where the suite's plain pass runs the whole
-// module, this package included), and where it runs it makes one race pass over
-// ubuntuLoopPackage and no other test pass.
+// verdict: it stands down on a pull request, where the suite job runs no test
+// either, and on every other event it makes one race pass over ubuntuLoopPackage
+// and no other test pass. It reads no classifier, so it needs no job: a need on
+// one would only add a way for the queue's run to skip it.
 func checkUbuntuLoopJobPasses(t *testing.T, workflow string, events []string) {
 	t.Helper()
 	job, ok := workflowJobBlock(workflow, ubuntuLoopJob)
@@ -38,8 +38,8 @@ func checkUbuntuLoopJobPasses(t *testing.T, workflow string, events []string) {
 	if r, _ := jobKey(job, "runs-on"); r != "ubuntu-latest" {
 		t.Errorf("the %s job runs on %q; want ubuntu-latest", ubuntuLoopJob, r)
 	}
-	if n, _ := jobKey(job, "needs"); n != "changes" {
-		t.Errorf("the %s job needs %q; want changes, the classifier the suite's race step reads", ubuntuLoopJob, n)
+	if n, ok := jobKey(job, "needs"); ok {
+		t.Errorf("the %s job needs %q; want no need: it reads no other job's answer", ubuntuLoopJob, n)
 	}
 	jobIf, _ := jobKey(job, "if")
 	items := jobSteps(job)
@@ -64,9 +64,9 @@ func checkUbuntuLoopJobPasses(t *testing.T, workflow string, events []string) {
 						t.Fatalf("cannot evaluate the %s job's if %q: %v", ubuntuLoopJob, jobIf, err)
 					}
 				}
-				if want := inert != "true"; run != want {
-					t.Fatalf("the %s job's if %q runs it=%v on a %s event with inert=%q; want %v: it races "+
-						"wherever the suite's race step does, and stands down only where that does",
+				if want := event != "pull_request"; run != want {
+					t.Fatalf("the %s job's if %q runs it=%v on a %s event with inert=%q; want %v: it stands "+
+						"down on a pull request alone",
 						ubuntuLoopJob, jobIf, run, event, inert, want)
 				}
 				if !run {
@@ -85,12 +85,14 @@ func checkUbuntuLoopJobPasses(t *testing.T, workflow string, events []string) {
 
 // TestUbuntuCheckFailsUnlessBothJobsSucceeded runs the `check (ubuntu-latest)`
 // job's own script over every result its needs can read, per event and verdict.
-// It passes only when the suite job succeeded and the loop job succeeded, or the
-// loop job was skipped on an inert change, where it stands down by design and the
-// suite's plain pass ran the whole module. A failure, a cancellation, a skip
-// anywhere else, or a result that reads as nothing fails it. The job and its step
-// both read always(), so a run cancelled midway reads as failed rather than as a
-// job whose skipped steps conclude success.
+// On a pull request it passes only when the suite job succeeded, the loop job
+// was skipped, as it stands down there, and the changes job gave its answer; it
+// says in the log and the step summary that the long tests run in the merge
+// queue. On every other event it passes only when both jobs succeeded. A
+// failure, a cancellation, a skip anywhere else, or a result that reads as
+// nothing fails it. The job and its step both read always(), so a run cancelled
+// midway reads as failed rather than as a job whose skipped steps conclude
+// success.
 func TestUbuntuCheckFailsUnlessBothJobsSucceeded(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	workflow := readRepoFile(t, root, ".github/workflows/ci.yml")
@@ -133,6 +135,7 @@ func TestUbuntuCheckFailsUnlessBothJobsSucceeded(t *testing.T) {
 		t.Errorf("the %s job's step interpolates an expression inside run:; pass values through env", ubuntuCheckJob)
 	}
 	for key, want := range map[string]string{
+		"EVENT_NAME":   "${{ github.event_name }}",
 		"INERT":        "${{ needs.changes.outputs.inert }}",
 		"SUITE_RESULT": "${{ needs." + ubuntuSuiteJob + ".result }}",
 		"LOOP_RESULT":  "${{ needs." + ubuntuLoopJob + ".result }}",
@@ -142,36 +145,44 @@ func TestUbuntuCheckFailsUnlessBothJobsSucceeded(t *testing.T) {
 		}
 	}
 
-	// The script reads no event: the classifier is what can stand the loop job
-	// down, and it calls only a pull request inert.
 	results := []string{"success", "failure", "cancelled", "skipped", "", "neutral"}
-	for _, inert := range []string{"true", "false", ""} {
-		for _, suite := range results {
-			for _, loop := range results {
-				t.Run(fmt.Sprintf("inert=%s/suite=%s/loop=%s", inert, suite, loop), func(t *testing.T) {
-					want := suite == "success" && (loop == "success" || (loop == "skipped" && inert == "true"))
-					summary := filepath.Join(t.TempDir(), "summary")
-					// The flags the runner gives bash for a step that names no shell.
-					cmd := exec.Command("bash", "-e", "-c", script)
-					cmd.Env = append(os.Environ(), "INERT="+inert, "SUITE_RESULT="+suite, "LOOP_RESULT="+loop,
-						"GITHUB_STEP_SUMMARY="+summary)
-					out, err := cmd.CombinedOutput()
-					if pass := err == nil; pass != want {
-						t.Errorf("exit %v with inert=%q, suite %q and loop %q; want pass=%v:\n%s", err, inert, suite, loop, want, out)
-					}
-					if !want && !strings.Contains(string(out), "::error") {
-						t.Errorf("a refusal says nothing on the log:\n%s", out)
-					}
-					if want && loop == "skipped" {
-						written, _ := os.ReadFile(summary)
-						for _, says := range []string{"stood down", "whole module"} {
-							if !strings.Contains(string(out), says) || !strings.Contains(string(written), says) {
-								t.Errorf("the inert pass does not say %q in both the log and the summary:\n%s\nsummary:\n%s",
-									says, out, written)
-							}
+	for _, event := range workflowTriggers(workflow) {
+		for _, inert := range []string{"true", "false", ""} {
+			for _, suite := range results {
+				for _, loop := range results {
+					t.Run(fmt.Sprintf("%s/inert=%s/suite=%s/loop=%s", event, inert, suite, loop), func(t *testing.T) {
+						stoodDown := event == "pull_request"
+						want := suite == "success" && loop == "success"
+						if stoodDown {
+							want = suite == "success" && loop == "skipped" && inert != ""
 						}
-					}
-				})
+						summary := filepath.Join(t.TempDir(), "summary")
+						// The flags the runner gives bash for a step that names no shell.
+						cmd := exec.Command("bash", "-e", "-c", script)
+						cmd.Env = append(os.Environ(), "EVENT_NAME="+event, "INERT="+inert,
+							"SUITE_RESULT="+suite, "LOOP_RESULT="+loop, "GITHUB_STEP_SUMMARY="+summary)
+						out, err := cmd.CombinedOutput()
+						if pass := err == nil; pass != want {
+							t.Errorf("exit %v on %s with inert=%q, suite %q and loop %q; want pass=%v:\n%s",
+								err, event, inert, suite, loop, want, out)
+						}
+						if !want && !strings.Contains(string(out), "::error") {
+							t.Errorf("a refusal says nothing on the log:\n%s", out)
+						}
+						written, _ := os.ReadFile(summary)
+						if want && stoodDown {
+							for _, says := range []string{"stood down", "merge queue", "before anything lands"} {
+								if !strings.Contains(string(out), says) || !strings.Contains(string(written), says) {
+									t.Errorf("the pull-request pass does not say %q in both the log and the summary:\n%s\nsummary:\n%s",
+										says, out, written)
+								}
+							}
+						} else if len(written) != 0 {
+							t.Errorf("a %s run with pass=%v wrote a step summary; only a passing pull request "+
+								"stands anything down:\n%s", event, want, written)
+						}
+					})
+				}
 			}
 		}
 	}

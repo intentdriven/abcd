@@ -23,12 +23,9 @@ import (
 // The ubuntu loop job's race pass, which runs internal/core/implement/loop on a
 // runner of its own, carries it too: that package is the one it exists to split.
 // A macOS shard's race pass carries the count like the rest: splitting the suite
-// across runners does not make a package shorter on the runner it lands on. The
-// check job's plain pass on an inert change, its only test pass there, shards the
-// same way: as one process internal/core/implement/loop crossed go
-// test's ten-minute default with no test hung (iss-2610302058222905). Each pass
-// here also skips the flush. release.yml's verify job runs no test pass of its
-// own: it reads the merge gate's check on the released commit
+// across runners does not make a package shorter on the runner it lands on.
+// Each pass here also skips the flush. release.yml's verify job runs no test
+// pass of its own: it reads the merge gate's check on the released commit
 // (iss-2612031238180751).
 func TestCIRacePassesShardLikePreflight(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
@@ -46,7 +43,6 @@ func TestCIRacePassesShardLikePreflight(t *testing.T) {
 		{ci, ubuntuRaceStep},
 		{ci, ubuntuLoopRaceStep},
 		{macOSSuiteWorkflow, macOSRaceStep},
-		{ci, "Test"},
 	} {
 		file, name := pass.file, pass.name
 		step, ok := workflowStepBlock(readRepoFile(t, root, file), name)

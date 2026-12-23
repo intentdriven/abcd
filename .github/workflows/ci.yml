@@ -2,30 +2,34 @@ name: ci
 
 # Checks on every pull request, on every merge-queue entry, nightly on the
 # default branch, and on demand. Branch work is covered by the pull_request
-# trigger alone, so a PR push runs the matrix once, and the merge-queue entry
-# runs the Linux gate on exactly the tree that lands. There is no push trigger:
-# with the queue, every commit on the default branch is a merge result its
-# queue entry already tested, so a push run repeated that run in full
+# trigger alone, so a PR push runs the matrix once. A pull request runs the quick
+# checks only: the unit and race tests stand down on it, whatever the change
+# touches, and the merge-queue entry runs them on exactly the tree that lands,
+# the one check a landing rests on (adr-2611241456284353). There is no push
+# trigger: with the queue, every commit on the default branch is a merge result
+# its queue entry already tested, so a push run repeated that run in full
 # (iss-2610110938294826). The nightly run keeps the default branch itself
 # checked on macOS and against what changes outside the tree (runner images, the
-# advisory databases) and saves its Go build cache (see the ubuntu-suite job). The
-# required context check (ubuntu-latest) reports from two Linux jobs that run on
-# every event: ubuntu-suite builds, vets and tests, with race-enabled internal
-# tests and the `make fmt-check` format gate, record-lint, the issue-drift check,
-# docs-lint and the site-render gate, and ubuntu-loop-race runs the race tests of
-# internal/core/implement/loop on a runner of its own (see check). The macOS suite runs as shard
-# jobs nightly and on demand: on a pull request and on a merge-queue entry its
-# required context reports from an ubuntu runner without taking a macOS one, and
-# says so (see macos-suite and check-macos). release.yml runs the same suite on
-# each release cut, through the same reusable workflow, macos-suite.yml.
+# advisory databases) and saves its Go build cache (see the ubuntu-suite job).
+# The required context check (ubuntu-latest) reports from two Linux jobs:
+# ubuntu-suite builds and vets, with the `make fmt-check` format gate,
+# record-lint, the issue-drift check, docs-lint and the site-render gate, on
+# every event, and runs the tests and the race-enabled internal tests on every
+# event but pull_request; ubuntu-loop-race runs the race tests of
+# internal/core/implement/loop on a runner of its own, on the same events (see
+# check). The macOS suite runs as shard jobs nightly and on demand: on a pull
+# request and on a merge-queue entry its required context reports from an ubuntu
+# runner without taking a macOS one, and says so (see macos-suite and
+# check-macos). release.yml runs the same suite on each release cut, through the
+# same reusable workflow, macos-suite.yml.
 # Separate jobs run full-history
 # secret scanning, a workflow audit, the reviews-charter and issue-resolution
 # gates (RS001-RS003), dependency review, govulncheck, the smoke harness, the
 # cold-reading evals, and the work-in-progress guard.
 #
-# The `changes` job classifies the diff, and the duplicated lanes stand down on a
-# change confined to the record and the user-facing docs. Two properties make
-# that safe to rely on:
+# The `changes` job classifies the diff, and the lanes a change cannot move stand
+# down on a change confined to the record and the user-facing docs. Two
+# properties make that safe to rely on:
 #
 #   - It classifies fail-closed. Only an explicit allowlist counts as inert, and
 #     every other outcome — one unlisted path, a non-PR event, an empty diff, an
@@ -38,28 +42,30 @@ name: ci
 #     one permanently pending and wedge the merge.
 #
 # What an inert change skips is the lanes that only a source change can move:
-# the race lane, the smoke harness, and the workflow audit (anything under
+# the smoke harness, govulncheck and the workflow audit (anything under
 # .github/ is not inert, so the audit still runs on every change it could be
 # auditing). The macOS suite runs on no pull request, inert or not, so the
 # classifier has nothing to stand down there.
 #
-# What it does not skip, besides the ubuntu unit lane, is the cold-reading evals.
-# Their subject is the allowlist itself — the record and the docs are the material
-# the assembler includes — so an inert change is the one most able to break them.
+# What it does not skip is the cold-reading evals. Their subject is the allowlist
+# itself — the record and the docs are the material the assembler includes — so
+# an inert change is the one most able to break them.
 #
-# What it does not skip is the ubuntu unit lane. Tests read the live tree under
-# the allowlist — lifeboat coverage and the glossary index are asserted against
-# the real .abcd/development/**, and grounding thresholds against README.md — so
-# a prose-only record change can genuinely turn `go test ./...` red while
-# record-lint and docs-lint both pass. Skipping it would let that reach the
-# default branch. Alongside it the record gates are `go run` invocations of this
-# module, so a record-only change compiles most of the module either way.
+# The unit and race tests read no verdict: a pull request runs none of them,
+# inert or not, and every other event runs all of them. Tests read the live tree
+# under the allowlist — lifeboat coverage and the glossary index are asserted
+# against the real .abcd/development/**, and grounding thresholds against
+# README.md — so a prose-only record change can genuinely turn `go test ./...`
+# red while record-lint and docs-lint both pass, and the queue's run is what
+# stops it reaching the default branch.
 on:
+  # The quick checks: no unit or race test runs on a pull request.
   pull_request:
   # Merge-queue entries run the Linux gate on the would-be merge result. The
   # changes classifier below treats any non-pull_request event as never inert,
   # so a merge_group run executes every job but the macOS suite's shards, which
-  # stand down there (see macos-suite); the two below run everything.
+  # stand down there (see macos-suite), and dependency-review, which reads a pull
+  # request's diff; the two below run every job but the latter.
   merge_group:
   # Nightly on the default branch, at an off-peak minute (02:41 UTC) that is
   # not the top of an hour, when scheduled runs pile up. A scheduled run carries
@@ -119,12 +125,12 @@ env:
   GOFLAGS: -trimpath
 
 jobs:
-  # Classify the diff so the duplicated lanes can stand down on a change that
-  # cannot move them. This job must never fail: a skipped dependent reports the
-  # same conclusion whether it stood down deliberately or lost its classifier,
-  # and the second reading would let a source change through unbuilt. So it
-  # reports its verdict on stdout and exits zero on every path, an abort resolves
-  # to the full matrix, and the dependents guard against it failing anyway.
+  # Classify the diff so the lanes a change cannot move can stand down. This
+  # job must never fail: a skipped dependent reports the same conclusion whether
+  # it stood down deliberately or lost its classifier, and the second reading
+  # would let a source change through unbuilt. So it reports its verdict on
+  # stdout and exits zero on every path, an abort resolves to the full matrix,
+  # and the dependents guard against it failing anyway.
   changes:
     timeout-minutes: 5
     runs-on: ubuntu-latest
@@ -248,23 +254,21 @@ jobs:
           echo "verdict: inert=${inert}"
           printf '%s\n' "$reason" | sed 's/^/  /'
 
-  # Build + vet + test on Linux, on every event. Race-enabled unit tests catch
-  # data races the plain `go test` would miss. On an inert change the race lane
-  # stands down, while the job builds, vets, tests and runs the record gates as
-  # usual. macOS has jobs of its own below: macos-suite and check-macos.
+  # Build, vet and the record gates on every event, and the tests on every event
+  # but pull_request. Race-enabled unit tests catch data races the plain
+  # `go test` would miss. On a pull request the test steps stand down, whatever
+  # the change touches, so a proposal gets its answer in minutes; the merge
+  # queue runs them on the result that lands, and check below says so on the
+  # pull request. macOS has jobs of its own below: macos-suite and check-macos.
   #
   # This was the check job until internal/core/implement/loop's race run moved to
   # ubuntu-loop-race below: beside every other package it took 3378 to 3592
   # seconds, and three merge-group runs in two days met the watchdog with no test
   # failing. The check job further down reports the required context from both.
   #
-  # `!cancelled()` rather than the implicit `success()`: a classifier that fails
-  # for its own reasons — a flaky checkout, the timeout — must not skip this job.
-  # An unset output is empty, which reads as not inert, so the fallback is the
-  # full matrix.
+  # It reads no classifier: a need on `changes` would only add a way for the
+  # queue's tests to be skipped.
   ubuntu-suite:
-    needs: changes
-    if: ${{ !cancelled() }}
     # Not the required context's name: the check job reports that, from this
     # job's result and ubuntu-loop-race's.
     name: ubuntu suite
@@ -381,7 +385,7 @@ jobs:
       - name: Format (gofmt)
         run: make fmt-check
 
-      # Unconditional, because tests assert against the live record.
+      # Build and vet run on every event; vet compiles the test files too.
       - name: Build
         run: go build ./...
 
@@ -453,42 +457,22 @@ jobs:
       # synced write on macOS that no test asserts anything about. It needs a
       # test binary as well, so nothing built here stops flushing.
       #
-      # This job's plain pass runs what its race lane does not
-      # (iss-2610171803053186). Where the race lane runs, it runs every test
-      # under ./internal/..., so a plain rerun of them repeated it: 7 to 9.3
-      # minutes of a job that had reached 31 against its 30-minute ceiling, on
-      # a runner whose four cores both passes already kept busy. So the plain
-      # pass covers the packages outside internal/, and, by name, the tests
-      # that assert only without the race detector ("Test (plain-only
-      # guards)", below). On an inert change the race lane stands down, and
-      # the plain pass runs the whole module, as the job's only test pass.
+      # The three test steps below stand down on a pull request, by the event
+      # name and nothing else. This job's plain passes run what its race lane does
+      # not (iss-2610171803053186). The race lane runs every test under
+      # ./internal/..., so a plain rerun of them repeated it: 7 to 9.3 minutes of
+      # a job that had reached 31 against its 30-minute ceiling, on a runner
+      # whose four cores both passes already kept busy. So the plain passes cover
+      # the packages outside internal/, and, by name, the tests that assert only
+      # without the race detector ("Test (plain-only guards)", below).
       # TestMacOSLegRunsItsSuiteOnlyNightlyAndOnDemand holds which passes run on
-      # which event, here and in macos-suite.
+      # which event, here and in macos-suite, and
+      # TestOnlyAPullRequestStandsALaneDown that no other event stands one down.
       #
-      # On an inert change, where it runs, the two packages named ahead of the
-      # pattern are the slowest in this pass (126-187s and 110-147s on the
-      # four-core runner, 2026-10-15). In import-path order
-      # internal/surface/cli started about three and a half minutes into the
-      # step and finished it alone; named first, both start with the step. The set is still exactly ./... (go test runs a package
-      # named twice once), which TestPlainTestStepRunsTheWholeModule pins.
-      # It shards the longest packages as preflight does, and its -timeout is this
-      # job's budget, the race step's below: as one process under go test's
-      # ten-minute default, internal/core/implement/loop crossed 600s here on
-      # 2026-10-30 with no test hung (iss-2610302058222905).
-      # TestCIRacePassesShardLikePreflight holds the count, and
-      # TestPlainTestStepRunsTheWholeModule the timeout.
-      - name: Test
-        if: needs.changes.outputs.inert == 'true'
-        shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
-        env:
-          ABCD_TEST_SKIP_FLUSH: "1"
-          ABCD_TEST_SHARDS: "3"
-        run: go test -count=1 -timeout 70m ./internal/core/implement/loop ./internal/surface/cli ./...
-
       # Every package ./... matches that ./internal/... does not;
       # TestTheOutsideInternalStepRunsWhatTheRaceLaneDoesNot holds the set.
       - name: Test (outside internal)
-        if: needs.changes.outputs.inert != 'true'
+        if: github.event_name != 'pull_request'
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
@@ -503,14 +487,13 @@ jobs:
       # under internal/ and fails until this step names exactly those tests and
       # their packages.
       - name: Test (plain-only guards)
-        if: needs.changes.outputs.inert != 'true'
+        if: github.event_name != 'pull_request'
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
         run: go test -count=1 -run '^(TestAHereDocBodyFeedStaysLinear|TestAPatternPastTheStepBudgetIsNotGenerated|TestAVeryDeepPathIsJudgedQuickly|TestAdjacencyProbeStaysLinearOnLongLines|TestAdjacencyProbeWindowIsBounded|TestBacktickPrePassStaysLinear|TestBraceScanStaysLinear|TestCarriedValuesCostWhatTheLineHolds|TestClosedOverDocumentsStayLinear|TestClosingScansAreLinear|TestDoubleQuotedBraceExpansionStaysLinear|TestExpandedHeredocBodyStaysLinear|TestForgeTextWorkIsLinear|TestFunctionCallReadingStaysWithinItsBudget|TestFunctionFormStaysLinear|TestGallopingProbeCostIsLinearInLineLength|TestGallopingProbeStaysBoundedOnLongLines|TestGluedFixedOutputStaysLinear|TestGluedSweepWorkIsLinear|TestHeadingTextStaysLinear|TestHereDocumentPayloadStaysLinear|TestHistoryCaptureAcceptsWhatTheHooksAccept|TestHomeSpellingsStayLinear|TestHookGitCallsMatchBaseline|TestIFSSplitCheckStaysLinear|TestJunctionBacktrackIsBounded|TestKillFeedGroupsAndStringsStayLinear|TestKillFeedReadingStaysLinear|TestMakerNoteWorkIsLinear|TestMetadataViewsWorkIsLinear|TestNestedHereDocumentPayloadStaysLinear|TestParameterExpansionReadingStaysLinear|TestPatternShapesStayLinear|TestQuotedSubstitutionStaysLinear|TestRawHeadingScanStaysLinearInTheOpenerCount|TestRedirectionTargetSubstitutionStaysLinear|TestScanLineWorkIsLinear|TestScriptReadingStaysLinearOnAdversarialLines|TestSpeculationIsBoundedAtTheStdinCap|TestSpellingSetsStayLinear|TestSurfaceChapterProseStatesNoShape|TestSweepCallerHomeWorkIsLinear|TestSynopsisScanIsLinearInThePage|TestTheBudgetBoundsWallTimeOverLongLiterals|TestTheBudgetBoundsWallTimeOverManyLines|TestTheHiddenHTMLReadersStayLinear|TestTheScrubIsLinearOnAdversarialText|TestTheTagWalksStayLinear|TestUTF16ViewWorkIsLinear|TestUnknownWordWalksStayLinear)$' ./internal/adapter/scanner ./internal/core/ahoy ./internal/core/claim ./internal/core/guard ./internal/core/matrix ./internal/core/reading ./internal/surface/cli
 
-      # Only a source change can introduce a data race. On an inert change the
-      # plain pass above runs the whole module in this lane's place.
+      # The race lane, on every event but pull_request.
       #
       # -timeout is a declared budget, not go test's 10m per-package default:
       # internal/surface/cli under -race on the macOS runner measured 418-568s
@@ -522,10 +505,9 @@ jobs:
       # goroutine dump where the enclosing ceiling leaves room for it: in a package
       # that starts within this job's first forty minutes it does, while on a later
       # package the job clock's watchdog, held below the merge queue's response cap,
-      # is the binding one (see the job header). release.yml's verify job carries the
-      # same flag, so a package this lane passed does not then fail a cut; the
-      # Makefile's preflight recipe carries 40m and a macOS shard's race pass its own
-      # budget. TestRaceLaneBudgetIsDeclaredAndFitsItsJob holds all four.
+      # is the binding one (see the job header). The Makefile's preflight recipe
+      # carries 40m and a macOS shard's race pass its own budget.
+      # TestRaceLaneBudgetIsDeclaredAndFitsItsJob holds them.
       #
       # The packages named ahead of the pattern are the slowest under -race
       # (iss-2609281715083637). go test starts packages in the
@@ -552,12 +534,11 @@ jobs:
       # share of the tests under the same -timeout, as the preflight recipe does
       # (iss-2610290720087336). As one process implement/loop took 2244s of the
       # macOS pass's 40 minutes on a passing run, and a queue entry timed out on
-      # it with no test hung. This step, a macOS shard's race pass and both of
-      # release.yml's verify test steps carry the same count as the preflight recipe;
-      # TestCIRacePassesShardLikePreflight holds them, and the plain Test step above,
-      # to it.
+      # it with no test hung. This step and a macOS shard's race pass carry the
+      # same count as the preflight recipe;
+      # TestCIRacePassesShardLikePreflight holds them to it.
       - name: Test (race, internal)
-        if: needs.changes.outputs.inert != 'true'
+        if: github.event_name != 'pull_request'
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
@@ -645,14 +626,13 @@ jobs:
   # (4202s). Only another runner shortens what one runner has to do, as the
   # macOS suite's shards found. The job's cap, watchdog, warning, shard count and
   # -timeout are ubuntu-suite's, for the same reasons, and it stands down where
-  # that job's race step does: on an inert change, where ubuntu-suite's plain pass
-  # runs the whole module, this package included. Its set-up repeats
+  # that job's race step does: on a pull request, where no test runs. It reads no
+  # classifier, as ubuntu-suite reads none. Its set-up repeats
   # ubuntu-suite's, and its Go cache is the same key: on a miss whichever of the
   # two finishes first saves it, as with the macOS shards.
   # TestUbuntuCheckFailsUnlessBothJobsSucceeded holds when it runs and what.
   ubuntu-loop-race:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.inert != 'true' }}
+    if: github.event_name != 'pull_request'
     name: ubuntu loop race
     timeout-minutes: 115
     runs-on: ubuntu-latest
@@ -718,14 +698,18 @@ jobs:
   # The required context `check (ubuntu-latest)`: the ruleset requires that name
   # (.abcd/work/rulesets/main-protection.json), written out so it reads the same
   # as check (macos-latest), the other half of the pair. It runs however the two
-  # Linux test jobs ended and passes only when ubuntu-suite succeeded and
-  # ubuntu-loop-race succeeded, or stood down on an inert change, where
-  # ubuntu-suite's plain pass ran the whole module. A failure, a cancellation, or
-  # a skip anywhere else fails it, and `always()` on the job and the step makes a
-  # run cancelled midway read as failed, as in check-macos. Its own ceiling is
-  # small, so the jobs it needs keep their room under the merge queue's response
-  # timeout. release.yml's verify reads this job's success on the released commit.
-  # TestUbuntuCheckFailsUnlessBothJobsSucceeded runs this script over every result.
+  # Linux test jobs ended. On a pull request it passes only when ubuntu-suite
+  # succeeded, ubuntu-loop-race stood down, as it does there, and the changes job
+  # gave its answer; its notice and step summary say that the unit and race tests
+  # run in the merge queue, which is how someone opening a pull request learns
+  # what ran. On every other event it passes only when both jobs succeeded. A
+  # failure, a cancellation, or a skip anywhere else fails it, and `always()` on
+  # the job and the step makes a run cancelled midway read as failed, as in
+  # check-macos. Its own ceiling is small, so the jobs it needs keep their room
+  # under the merge queue's response timeout. release.yml's verify reads this
+  # job's success on the released commit, from the queue's run alone.
+  # TestUbuntuCheckFailsUnlessBothJobsSucceeded runs this script over every result
+  # per event.
   check:
     name: check (ubuntu-latest)
     needs: [changes, ubuntu-suite, ubuntu-loop-race]
@@ -737,19 +721,28 @@ jobs:
       - name: Require both Linux test jobs' success
         if: always()
         env:
+          EVENT_NAME: ${{ github.event_name }}
           INERT: ${{ needs.changes.outputs.inert }}
           SUITE_RESULT: ${{ needs.ubuntu-suite.result }}
           LOOP_RESULT: ${{ needs.ubuntu-loop-race.result }}
         run: |
-          echo "ubuntu-suite concluded '${SUITE_RESULT}' and ubuntu-loop-race '${LOOP_RESULT}' (inert '${INERT}')"
+          echo "ubuntu-suite concluded '${SUITE_RESULT}' and ubuntu-loop-race '${LOOP_RESULT}' on a ${EVENT_NAME} event (inert '${INERT}')"
           if [ "$SUITE_RESULT" != success ]; then
             echo "::error title=check (ubuntu-latest)::ubuntu-suite's result is '${SUITE_RESULT}', not success; read that job of this run"
             exit 1
           fi
-          if [ "$LOOP_RESULT" = skipped ] && [ "$INERT" = true ]; then
-            msg="The loop package's race job stood down on this inert change, as the race lane does; ubuntu-suite's plain pass ran the whole module, that package included."
-            echo "::notice title=loop race job stood down::${msg}"
-            printf '### Loop race job stood down\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT_NAME" = pull_request ]; then
+            if [ "$INERT" != true ] && [ "$INERT" != false ]; then
+              echo "::error title=check (ubuntu-latest)::the changes job gave no answer (inert '${INERT}'); read that job of this run"
+              exit 1
+            fi
+            if [ "$LOOP_RESULT" != skipped ]; then
+              echo "::error title=check (ubuntu-latest)::ubuntu-loop-race did not stand down on a pull request (result '${LOOP_RESULT}'); read that job of this run"
+              exit 1
+            fi
+            msg="The unit and race tests stood down on this pull request. This check covers the format gate, build, vet, record-lint, issue drift, docs-lint and the site render, and the other checks report on their own. The unit and race tests run in the merge queue, on the merged result, before anything lands; a test that fails there takes this pull request out of the queue. The macOS suite runs nightly and on each release."
+            echo "::notice title=Unit and race tests run in the merge queue::${msg}"
+            printf '### Unit and race tests run in the merge queue\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ "$LOOP_RESULT" != success ]; then
@@ -1080,8 +1073,8 @@ jobs:
         run: make smoke
 
   # The cold-reading evals (evals/coldreading_*_test.go), on EVERY event. This job
-  # carries no `inert` condition, deliberately, and it is the one lane in this
-  # workflow besides the ubuntu unit lane that does not.
+  # carries no `inert` condition, deliberately, and runs on a pull request as on
+  # every other event.
   #
   # The smoke job above stands down on a pull request confined to docs/,
   # .abcd/development/, .abcd/work/ and the root prose files. Those are precisely
@@ -1089,9 +1082,9 @@ jobs:
   # introduce warm content into material the assembler includes, so standing the
   # eval down there is anti-correlated with the risk — and a stood-down job still
   # reports its check context green, which is a green for work that did not
-  # happen. The reasoning is the ubuntu unit lane's, one property further on: that
-  # lane always runs because its tests read the live tree under the allowlist, and
-  # this one always runs because its subject IS the allowlist.
+  # happen. The reasoning is the unit tests', one property further on: no verdict
+  # stands them down because they read the live tree under the allowlist, and
+  # this one runs even where they do not because its subject IS the allowlist.
   #
   # It runs the cold-reading evals ALONE, behind their own make target, so the
   # rest of the smoke harness keeps standing down: the command-tree walk is moved
