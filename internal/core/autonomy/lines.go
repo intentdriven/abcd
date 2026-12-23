@@ -26,15 +26,16 @@ func (r *Record) PersonLine() string {
 // StandingLine is the one line the prompt hook gives the session in place of
 // the away block it was already sent, on the prompts after it
 // (iss-2612230853209315). It stands by itself: the mode still holds and until
-// when, never ask the person, the block sent earlier stands, and the command
-// that shows the block again. It names no act, so it never reads as leave to
-// decide one the block reserves to the person.
+// when, never ask the person, queue what the block reserves to them and decide
+// the rest, the block sent earlier stands, and the command that shows the block
+// again. It names no act of its own, so it holds under either facilitator mode:
+// what is reserved is whatever that mode's block lists.
 func (r *Record) StandingLine() string {
 	until := showTime(r.Ends())
 	if r.OpenEnded {
 		until += " (open-ended)"
 	}
-	return fmt.Sprintf("The away mode still holds, until %s: never ask the person; decide and record with `abcd decide`. The AWAY block sent earlier in this session stands unchanged; `abcd mode --list` shows it again.", until)
+	return fmt.Sprintf("The away mode still holds, until %s. Never ask the person: queue what the AWAY block reserves to them, decide and record the rest with `abcd decide`. The AWAY block sent earlier in this session stands unchanged; `abcd mode --list` shows it.", until)
 }
 
 // LapsedLine is the one line the prompt hook shows the person on every prompt

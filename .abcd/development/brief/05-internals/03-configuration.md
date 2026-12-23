@@ -180,7 +180,9 @@ hand-set: the binary reads them and never writes them.
                                         //   event-driven, on SessionStart and PreCompact, so this large
                                         //   counter is a backstop: on every Nth prompt it clears the dedup
                                         //   ledgers, so any domain or memory note that prompt matches is
-                                        //   sent again; a domain the prompt does not match is not sent
+                                        //   sent again; a domain the prompt does not match is not sent.
+                                        //   The away block comes back whole on it too, at least every
+                                        //   15th prompt: a larger N does not delay the block
   },
   "match": {                            // the filing-time match of capture and the intent create
                                         //   (itd-2609212137116617), a lexical heuristic

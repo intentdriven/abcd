@@ -1,12 +1,18 @@
 package cli
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/history"
 )
 
 // hook_away_once_test.go — iss-2612230853209315: the prompt hook sends the
@@ -15,14 +21,15 @@ import (
 // or changed it, sends it whole again.
 
 // standingWords are the one line's load-bearing phrases: the mode still holds,
-// never ask but decide and record, the block sent earlier stands, and the
-// command that shows it again.
+// never ask, queue what the block reserves and decide the rest, the block sent
+// earlier stands, and the command that shows it again.
 var standingWords = []string{
 	"The away mode still holds, until ",
-	"never ask the person",
-	"decide and record with `abcd decide`",
+	"Never ask the person",
+	"queue what the AWAY block reserves to them",
+	"decide and record the rest with `abcd decide`",
 	"The AWAY block sent earlier in this session stands unchanged",
-	"`abcd mode --list` shows it again",
+	"`abcd mode --list` shows it",
 }
 
 // promptText is one prompt's additional context.
@@ -299,4 +306,65 @@ func TestModeListShowsTheAwayBlock(t *testing.T) {
 	if strings.Contains(so, "## AWAY") {
 		t.Errorf("present, mode --list prints the away block:\n%s", so)
 	}
+}
+
+// closedWriter refuses every write, as a host that has closed the hook's
+// output does.
+type closedWriter struct{}
+
+func (closedWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
+
+// TestPromptRouterAwayBlockStandsOnlyOnceWritten: a block the hook could not
+// write is not recorded as sent, so the next prompt carries it whole.
+func TestPromptRouterAwayBlockStandsOnlyOnceWritten(t *testing.T) {
+	for name, flags := range map[string][]string{"plain": nil, "--json": {"--json"}} {
+		t.Run(name, func(t *testing.T) {
+			root := awayCheckout(t)
+			setAway(t)
+			var se bytes.Buffer
+			cmd := NewRootCommand()
+			cmd.SetOut(closedWriter{})
+			cmd.SetErr(&se)
+			cmd.SetIn(strings.NewReader(awayPromptPayload("w1", root, "one")))
+			cmd.SetArgs(append([]string{"hook", "prompt-router"}, flags...))
+			if err := cmd.Execute(); err != nil {
+				t.Fatalf("prompt-router: %v\n%s", err, se.String())
+			}
+			wantWholeBlock(t, "after a block that was not written", promptText(t, "w1", root, "two"))
+			wantStandingLine(t, "after one that was", promptText(t, "w1", root, "three"))
+		})
+	}
+}
+
+// TestPromptRouterAwayBlockStandsOnlyOnceTheHookIsThrough: a host that ends
+// the hook while its transcript step runs discards what it wrote, so until the
+// step is over the block is not recorded as sent.
+func TestPromptRouterAwayBlockStandsOnlyOnceTheHookIsThrough(t *testing.T) {
+	root, _ := budgetCheckout(t)
+	setBound(t, &promptTranscriptBound, time.Minute)
+	release := make(chan struct{})
+	var held atomic.Bool
+	swapDrain(t, func(ctx context.Context, _, _ string, _ history.DrainBudget) (history.DrainResult, error) {
+		if held.CompareAndSwap(false, true) {
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		}
+		return history.DrainResult{}, nil
+	})
+	so := &firstWrite{wrote: make(chan struct{})}
+	var se bytes.Buffer
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runPrompt(t, root, so, &se)
+	}()
+	<-so.wrote
+	// Time for a mark saved right after the write to reach the state.
+	time.Sleep(500 * time.Millisecond)
+	wantWholeBlock(t, "while the first prompt's hook still runs", promptText(t, "sess-budget", root, "two"))
+	close(release)
+	<-done
+	wantStandingLine(t, "once a hook is through", promptText(t, "sess-budget", root, "three"))
 }
