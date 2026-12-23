@@ -952,16 +952,47 @@ type span struct {
 // matches finds every match of the deny set in text, overlapping matches
 // merged into the one that starts first (the longer on a tie).
 func (ds denySet) matches(text string) []span {
-	norm, at := normalise(text)
+	// An id is found wherever it stands in the text.
+	found := append(ds.search(text, norm.NFKC, false), ds.search(text, norm.NFKD, true)...)
+	slices.SortFunc(found, func(a, b span) int {
+		if a.start != b.start {
+			return a.start - b.start
+		}
+		return b.end - a.end
+	})
+	var merged []span
+	for _, sp := range found {
+		if n := len(merged); n > 0 && sp.start < merged[n-1].end {
+			if sp.end > merged[n-1].end {
+				merged[n-1].end = sp.end
+			}
+			continue
+		}
+		merged = append(merged, sp)
+	}
+	return merged
+}
+
+// search is the matches in text folded in form; idsOnly leaves out titles and
+// store paths.
+func (ds denySet) search(text string, form norm.Form, idsOnly bool) []span {
+	norm, at := fold(text, form)
 	var found []span
 	toOrig := func(s, e int) span {
 		end := len(text)
 		if e < len(at) {
 			end = at[e]
+			if end == at[e-1] { // the whole of the character the match ends in
+				_, size := utf8.DecodeRuneInString(text[end:])
+				end += size
+			}
 		}
 		return span{start: at[s], end: end}
 	}
 	for _, n := range ds.needles {
+		if idsOnly && (!n.boundary || n.kind == KindAdvisoryTitle) {
+			continue
+		}
 		for off := 0; ; {
 			i := strings.Index(norm[off:], n.text)
 			if i < 0 {
@@ -997,23 +1028,7 @@ func (ds denySet) matches(text string) []span {
 		sp.kind = KindUnlistedAdvisoryID
 		found = append(found, sp)
 	}
-	slices.SortFunc(found, func(a, b span) int {
-		if a.start != b.start {
-			return a.start - b.start
-		}
-		return b.end - a.end
-	})
-	var merged []span
-	for _, sp := range found {
-		if n := len(merged); n > 0 && sp.start < merged[n-1].end {
-			if sp.end > merged[n-1].end {
-				merged[n-1].end = sp.end
-			}
-			continue
-		}
-		merged = append(merged, sp)
-	}
-	return merged
+	return found
 }
 
 // scan reports the matches in one text. firstLine is the line the text's
@@ -1078,7 +1093,10 @@ func (ds denySet) nameOr(name, fallback string) string {
 // wrapped at its hyphen ("GHSA-xxxx-xxxx-" at a line's end, "xxxx" on the
 // next) reads whole. Each byte of a normalisation segment the fold changed
 // maps to the segment's start; an unchanged one maps byte for byte.
-func normalise(text string) (string, []int) {
+func normalise(text string) (string, []int) { return fold(text, norm.NFKC) }
+
+// fold is normalise in the given compatibility form.
+func fold(text string, form norm.Form) (string, []int) {
 	var b strings.Builder
 	at := make([]int, 0, len(text))
 	put := func(r rune, off int) {
@@ -1092,7 +1110,7 @@ func normalise(text string) (string, []int) {
 	spaceAt, spaceBreaks := -1, false // a run of white space not yet written
 	var last, beforeLast rune         // the last two runes written
 	var it norm.Iter
-	it.InitString(norm.NFKC, text)
+	it.InitString(form, text)
 	for !it.Done() {
 		pos := it.Pos()
 		seg := string(it.Next())
@@ -1155,10 +1173,14 @@ func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // idEnds reports whether the id whose match ends at norm[e] ends there. Only
 // an ASCII letter or digit goes on with it, and only one that text itself
-// holds, not one the fold made of another character. Nothing written before an
-// id hides it.
+// holds directly after it (a NUL aside, which UTF-16 text holds beside every
+// byte). Nothing written before an id hides it.
 func idEnds(text, norm string, at []int, e int) bool {
-	return e == len(norm) || !isASCIIWord(norm[e]) || !isASCIIWord(text[at[e]])
+	if e == len(norm) || !isASCIIWord(norm[e]) || !isASCIIWord(text[at[e]]) {
+		return true
+	}
+	prev, _ := utf8.DecodeLastRuneInString(strings.TrimRight(text[:at[e]], "\x00"))
+	return unicode.Is(unicode.Cf, prev)
 }
 
 // isASCIIWord reports whether b is an ASCII letter or digit.

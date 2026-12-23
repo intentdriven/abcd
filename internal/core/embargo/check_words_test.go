@@ -3,6 +3,7 @@ package embargo
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -60,6 +61,34 @@ func TestCheckEndsAnIDOnlyAtAnASCIILetterOrDigitAsWritten(t *testing.T) {
 		for _, after := range []string{"a", "Z", "1"} {
 			wantKinds(t, cf.text(t, "see "+id+after+"\n"))
 		}
+	}
+}
+
+// TestCheckFindsAnIDWhereverItStands: an id is found wherever it stands in the
+// text, and a longer id of the same shape is told apart from it.
+func TestCheckFindsAnIDWhereverItStands(t *testing.T) {
+	cf := newCheckFixture(t)
+	found := func(t *testing.T, body, kind string) {
+		t.Helper()
+		wantKinds(t, cf.text(t, body), kind)
+	}
+	t.Run("one", func(t *testing.T) {
+		found(t, "see "+ghsaOpen+"\u200ba", KindAdvisoryID)
+		found(t, "see "+cveOpen+"\u00ad1", KindReservedCVE)
+		found(t, "see "+ghsaRealShaped+"\u200ba", KindUnlistedAdvisoryID)
+	})
+	t.Run("two", func(t *testing.T) {
+		found(t, "see "+ghsaOpen+"\u0308", KindAdvisoryID)
+		found(t, "see "+ghsaRealShaped+"\u0301", KindUnlistedAdvisoryID)
+		res := cf.text(t, "see "+ghsaOpen[:len(ghsaOpen)-1]+"\u1e8d")
+		wantKinds(t, res, KindAdvisoryID)
+		if got := res.Findings[0].Snippet; strings.Contains(got, "\u1e8d") {
+			t.Fatalf("the line shows part of the id: %q", got)
+		}
+	})
+	for _, body := range []string{"see " + ghsaOpen + "x\n", "see " + ghsaRealShaped + "2\n", "see " + cveOpen + "1\n"} {
+		wantKinds(t, cf.text(t, body))
+		wantKinds(t, cf.text(t, utf16LE(body)))
 	}
 }
 
