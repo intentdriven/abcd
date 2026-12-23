@@ -57,21 +57,32 @@ func unmatchableWakes(crons []SessionCron) bool {
 }
 
 // hostPromptPrefixes open the prompts the host submits on its own: a
-// background task's report, a message from an agent this session started,
-// another session's message, a usage-limit resumption, a continued session's
-// summary and a host channel's event. The host runs the prompt hook
+// background task's report, a message from an agent this session started or
+// from a teammate, another session's, a peer session's or a coordinator's
+// message, between turns or during one, a usage-limit resumption, a continued
+// session's summary, a host channel's event
+// (code.claude.com/docs/en/channels-reference), a wake an external event fires,
+// a relayed message and comments on an artifact. The host runs the prompt hook
 // (code.claude.com/docs/en/hooks, UserPromptSubmit) with no field naming the
-// prompt's origin, so their envelopes are what tells them apart. A channel's,
-// which carries an outside party's chat or webhook text
-// (code.claude.com/docs/en/channels-reference), is listed without having been
-// seen at the hook: no page says the hook runs on it, and a person's prompt
-// does not start that way.
+// prompt's origin, so their envelopes are what tells them apart. The peer
+// session, coordinator, channel, wake, relay, teammate and artifact comment
+// openings can carry text the person did not write, and are listed without
+// having been seen at the hook: the installed host (2.1.357) holds each, and a
+// person's prompt does not start that way. A tag alone does not mark a prompt
+// as the host's: a slash command the person types reaches the hook as
+// <command-message>.
 var hostPromptPrefixes = []string{
 	"<task-notification>",
 	"<agent-message",
+	"<teammate-message",
 	"<channel",
+	"<wake",
+	"<relay",
+	"[Artifact comment",
 	"<cross-session-message",
-	"Another Claude session sent a message:",
+	"Another Claude session sent a message",
+	"A peer session sent a message",
+	"The coordinator sent a message",
 	"Your claude.ai usage limit has reset.",
 	"This session is being continued from a previous conversation",
 }

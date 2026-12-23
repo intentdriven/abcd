@@ -125,9 +125,10 @@ one of the session's wakes, as every stop the check reads, present or away,
 has kept them (one the host lists cut short at 1000 characters is known by the
 opening listed, where at least 500 characters come before the cut marker), or
 opens as one of the host's own prompts does (a background task's report, a
-message from an agent the session started, another session's message, a
-usage-limit resumption, a continued session's summary, a host channel's event);
-in a session holding more wakes than its state keeps, a wake listed
+message from an agent the session started or from a teammate, another session's
+message, a usage-limit resumption, a continued session's summary, a host
+channel's event, a wake an external event fires, a relayed message, comments on
+an artifact); in a session holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel opening `<<`, resolved to the loop's instructions;
