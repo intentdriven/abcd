@@ -157,14 +157,7 @@ type heldStore struct {
 	st   State
 }
 
-// CheckContext is Check reading the request's commit range, whose reads end
-// when ctx ends. Check alone reads no range.
-func CheckContext(ctx context.Context, req CheckRequest) (CheckResult, error) {
-	req.commits = func(top string) ([]commitText, error) { return readRange(ctx, top, req.Range) }
-	return Check(req)
-}
-
-// Check is the outbound embargo check. It reads the commit range and the
+// CheckContext is the outbound embargo check. It reads the commit range and the
 // files, and reports every unpublished advisory's id, its reserved CVE id, its
 // title (unless the advisory was moved to the public track, which is fixed in
 // the open) and the store's location, plus any advisory id the store does not
@@ -187,10 +180,19 @@ func CheckContext(ctx context.Context, req CheckRequest) (CheckResult, error) {
 // Only with no store of its own and nothing at any place under this home is
 // nothing under embargo, and the check passes saying so. A store under
 // another home that this repository never registered is not read.
-func Check(req CheckRequest) (CheckResult, error) {
+//
+// The reads of the commit range end when ctx ends.
+func CheckContext(ctx context.Context, req CheckRequest) (CheckResult, error) {
+	req.commits = func(top string) ([]commitText, error) { return readRange(ctx, top, req.Range) }
+	return runCheck(req)
+}
+
+// runCheck is the check once the caller has said how a range is read. A
+// check of texts alone gives no reader, and then a range is refused.
+func runCheck(req CheckRequest) (CheckResult, error) {
 	if req.commits == nil {
 		if strings.TrimSpace(req.Range) != "" {
-			return CheckResult{}, refuse("a commit range was not read", "check it with CheckContext")
+			return CheckResult{}, refuse("a commit range was not read", "check a commit range with CheckContext")
 		}
 		req.commits = func(string) ([]commitText, error) { return nil, nil }
 	}

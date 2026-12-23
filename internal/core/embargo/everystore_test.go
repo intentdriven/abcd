@@ -154,7 +154,7 @@ func TestCheckReadsTwoPopulatedStoresAsOne(t *testing.T) {
 	if len(heldKind) != 1 {
 		t.Fatalf("the held id gave %q; want one finding", heldKind)
 	}
-	_, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
+	_, err := runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
 		Stdin: strings.NewReader("fixes " + ghsaOpen + "\n"), Allow: []string{ghsaOpen}})
 	mustRefuse(t, err, "unpublished")
 
@@ -369,7 +369,7 @@ func TestNoFreePlaceAdviceFitsWhoHoldsThePlace(t *testing.T) {
 func TestCheckRefusesARecordAnotherStoreHoldsUnderEmbargo(t *testing.T) {
 	f := newFixture(t)
 	unrelatedStore(t, f.home, sampleState())
-	res, err := Check(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Records: []string{"iss-5", "iss-2610120000000001"}})
+	res, err := runCheck(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Records: []string{"iss-5", "iss-2610120000000001"}})
 	if err != nil {
 		t.Fatalf("the check refused: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestCheckRefusesARecordAnotherStoreHoldsUnderEmbargo(t *testing.T) {
 	if got := res.Findings[0]; got.Source != "record 2" || strings.Contains(got.Source+got.Where+got.Snippet, "iss-2610120000000001") {
 		t.Fatalf("finding %+v; want it named as the second record, without the id", got)
 	}
-	res, err = Check(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Records: []string{"iss-5"}})
+	res, err = runCheck(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Records: []string{"iss-5"}})
 	if err != nil {
 		t.Fatalf("the check refused: %v", err)
 	}

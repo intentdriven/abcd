@@ -78,9 +78,9 @@ darwin internal/core/embargo.(Store).Verify -> gitutil.RevParseAbsPath x2
 darwin internal/core/embargo.(Store).Verify -> gitutil.RunCappedExitOne x1
 darwin internal/core/embargo.(Store).Verify -> gitutil.Toplevel x1
 darwin internal/core/embargo.(Store).refuseTracked -> gitutil.RunCappedBytes x1
-darwin internal/core/embargo.Check -> gitutil.Toplevel x1
 darwin internal/core/embargo.originRepo -> gitutil.Run x1
 darwin internal/core/embargo.readOtherStore -> gitutil.Toplevel x1
+darwin internal/core/embargo.runCheck -> gitutil.Toplevel x1
 darwin internal/core/embargo.trackedThere -> localtier.Untracked x1
 darwin internal/core/embargo.tracksLocalTier -> gitutil.RunCappedBytes x1
 darwin internal/core/embargo.untracked -> localtier.Untracked x1
@@ -245,9 +245,9 @@ linux internal/core/embargo.(Store).Verify -> gitutil.RevParseAbsPath x2
 linux internal/core/embargo.(Store).Verify -> gitutil.RunCappedExitOne x1
 linux internal/core/embargo.(Store).Verify -> gitutil.Toplevel x1
 linux internal/core/embargo.(Store).refuseTracked -> gitutil.RunCappedBytes x1
-linux internal/core/embargo.Check -> gitutil.Toplevel x1
 linux internal/core/embargo.originRepo -> gitutil.Run x1
 linux internal/core/embargo.readOtherStore -> gitutil.Toplevel x1
+linux internal/core/embargo.runCheck -> gitutil.Toplevel x1
 linux internal/core/embargo.trackedThere -> localtier.Untracked x1
 linux internal/core/embargo.tracksLocalTier -> gitutil.RunCappedBytes x1
 linux internal/core/embargo.untracked -> localtier.Untracked x1

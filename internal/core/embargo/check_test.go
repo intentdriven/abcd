@@ -63,7 +63,7 @@ func newCheckFixture(t *testing.T) checkFixture {
 // text checks one stdin text.
 func (cf checkFixture) text(t *testing.T, body string, allow ...string) CheckResult {
 	t.Helper()
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
+	res, err := runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
 		Stdin: strings.NewReader(body), Allow: allow, Now: func() time.Time { return fixedNow.Add(time.Hour) }})
 	if err != nil {
 		t.Fatalf("Check: %v", err)
@@ -300,10 +300,10 @@ func TestCheckRefusesUnknownGHSAUnlessAllowed(t *testing.T) {
 	if len(res.Allowed) != 1 || res.Allowed[0] != ghsaRealShaped {
 		t.Fatalf("allowed %q", res.Allowed)
 	}
-	_, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
+	_, err := runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
 		Stdin: strings.NewReader(body), Allow: []string{ghsaOpen}})
 	mustRefuse(t, err, "unpublished")
-	_, err = Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
+	_, err = runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
 		Stdin: strings.NewReader(body), Allow: []string{"not-an-id"}})
 	mustRefuse(t, err, "--allow")
 }
@@ -417,7 +417,7 @@ func TestCheckMasksSpan(t *testing.T) {
 // embargo, and the check passes saying so.
 func TestCheckNoStorePasses(t *testing.T) {
 	f := newFixture(t)
-	res, err := Check(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Files: []string{"-"},
+	res, err := runCheck(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Files: []string{"-"},
 		Stdin: strings.NewReader("fixes " + ghsaOpen + "\n")})
 	if err != nil {
 		t.Fatal(err)
@@ -436,7 +436,7 @@ func TestCheckClean(t *testing.T) {
 	if res.UnderEmbargo != 3 || res.IntakeAt == nil || res.IntakeStale {
 		t.Fatalf("result %+v", res)
 	}
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
+	res, err := runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{"-"},
 		Stdin: strings.NewReader("clean\n"), Now: func() time.Time { return fixedNow.Add(25 * time.Hour) }})
 	if err != nil || !res.IntakeStale {
 		t.Fatalf("a day-old intake is not stale: %+v %v", res, err)
@@ -452,7 +452,7 @@ func TestCheckFileInputs(t *testing.T) {
 	if err := os.WriteFile(body, []byte("clean\n\nfixes "+ghsaOpen+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{body}})
+	res, err := runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{body}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,20 +460,20 @@ func TestCheckFileInputs(t *testing.T) {
 	if res.Findings[0].Source != "file "+body || res.Findings[0].Line != 3 {
 		t.Fatalf("finding %+v", res.Findings[0])
 	}
-	_, err = Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{filepath.Join(dir, "absent")}})
+	_, err = runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{filepath.Join(dir, "absent")}})
 	mustRefuse(t, err, "could not be read")
 	named := filepath.Join(dir, ghsaOpen+".md")
 	if err := os.WriteFile(named, []byte("names "+ghsaOpen+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	res, err = Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{named}})
+	res, err = runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Files: []string{named}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Findings) != 1 || strings.Contains(res.Findings[0].Source, "xxxx") {
 		t.Fatalf("findings %+v", res.Findings)
 	}
-	_, err = Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root()})
+	_, err = runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root()})
 	mustRefuse(t, err, "nothing to check")
 }
 
@@ -535,7 +535,7 @@ func TestCheckLineJoinOnlyJoinsWrappedTokens(t *testing.T) {
 func TestCheckRefusesARecordTheStoreHoldsUnderEmbargo(t *testing.T) {
 	cf := newCheckFixture(t)
 	records := func(ids ...string) (CheckResult, error) {
-		return Check(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Records: ids,
+		return runCheck(CheckRequest{Home: cf.f.home, RepoRoot: cf.f.repo.Root(), Records: ids,
 			Now: func() time.Time { return fixedNow.Add(time.Hour) }})
 	}
 	for _, id := range []string{"iss-2610120000000001", "iss-2610120000000002", "iss-2610120000000004"} {
@@ -559,7 +559,7 @@ func TestCheckRefusesARecordTheStoreHoldsUnderEmbargo(t *testing.T) {
 	mustRefuse(t, err, "record id")
 
 	f := newFixture(t)
-	res, err := Check(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Records: []string{"iss-2610120000000001"}})
+	res, err := runCheck(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Records: []string{"iss-2610120000000001"}})
 	if err != nil || !res.NoStore || !res.Clean() {
 		t.Fatalf("with no store: %+v, %v; want a clean check saying there is none", res, err)
 	}
@@ -587,7 +587,7 @@ func TestCheckFindsTheStoreWithHEADOnAnOrphanBranch(t *testing.T) {
 				// through the replace ref the tip itself is the root.
 				r.Git("replace", r.Git("rev-parse", "HEAD"), r.Git("commit-tree", r.Git("rev-parse", "HEAD^{tree}"), "-m", "a stand-in root"))
 			}
-			res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Records: []string{"iss-2610120000000001"},
+			res, err := runCheck(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Records: []string{"iss-2610120000000001"},
 				Now: func() time.Time { return fixedNow.Add(time.Hour) }})
 			if err != nil {
 				t.Fatalf("Check: %v", err)
