@@ -30,5 +30,16 @@ func SwapGitForTest(fn func(string, ...string) (string, error)) (restore func())
 	return func() { gitRun = was }
 }
 
+// KeepUnreadableForTest is keepUnreadable under repoRoot at a fixed now, so a
+// test can make two copies in one second.
+func KeepUnreadableForTest(repoRoot string, now time.Time) (string, error) {
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	return keepUnreadable(root, now)
+}
+
 // Decode is decode, for the schema tests.
 var Decode = decode
