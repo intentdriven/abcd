@@ -1255,12 +1255,12 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"failure (--yielded passes its `NETWORK: <cmd>` line), as a fresh agent from the lane's\n" +
 			"last commit: everything left uncommitted is saved aside under the lane's directory\n" +
 			"(aside/<UTC stamp>/: changes.patch, aside.json, any partial receipt) once the patch is\n" +
-			"proved to apply to that commit, the lane's worktree is reset and cleaned as your own git\n" +
-			"resets and cleans it, except that a submodule the last commit has is left as it is, its\n" +
-			"own uncommitted work neither saved nor removed (the repository's hooks run on the\n" +
-			"reset), the run record\n" +
-			"names the aside for review, and the implementer await is re-told; the brief never names\n" +
-			"the aside. When a route is in force for the re-told role (roles.<role>.runner, or a\n" +
+			"proved to apply to that commit, a file git ignores only if it was staged by hand; the\n" +
+			"lane's worktree is reset as your own git resets it (the repository's hooks run) and the\n" +
+			"new files the patch holds are removed, so what git ignores and a submodule's own\n" +
+			"uncommitted work are not saved and stay on the disk, the run record names the aside for\n" +
+			"review, and the implementer await is re-told; the brief never names the aside. When a\n" +
+			"route is in force for the re-told role (roles.<role>.runner, or a\n" +
 			"--route given with --restart), the fresh agent is started on that runner at once instead,\n" +
 			"and one it fails to start pauses the lane as a step's does; a --route for a role the\n" +
 			"restart does not re-tell is refused before anything is changed. An await a rate limit\n" +
@@ -1271,11 +1271,11 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"alone. It is refused, changing nothing, while the run has an outage (open or given up),\n" +
 			"for a blank --yielded, for a lane with neither an implementer out nor an await a rate\n" +
 			"limit kept, or for a worktree that is not the one the loop derives. It is refused too,\n" +
-			"with nothing reset, when git leaves a changed tracked file out of what it stages, when in\n" +
-			"a sparse checkout only the lane's own index holds a change, when a folder in the place of\n" +
-			"a tracked file holds a git repository or files git ignores, when a file git ignores\n" +
-			"stands in the place of a tracked folder, or when the worktree or the partial receipt is\n" +
-			"no longer what was saved.\n" +
+			"with nothing reset, when the patch would pass 64 MiB, when git leaves a changed tracked\n" +
+			"file out of what it stages, when in a sparse checkout only the lane's own index holds a\n" +
+			"change, when a folder in the place of a tracked file holds a git repository or files git\n" +
+			"ignores, when a file git ignores stands in the place of a tracked folder, or when the\n" +
+			"worktree or the partial receipt is no longer what was saved.\n" +
 			"land follows a passing round, one step per call: it checks the lane's worktree is clean\n" +
 			"at the judged head, an uncommitted edit to the lane's own spec record aside, which its commit carries;\n" +
 			"on an intent lane it marks the lane's step landed on the open spec with a `- landed:`\n" +

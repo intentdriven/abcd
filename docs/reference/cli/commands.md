@@ -4976,12 +4976,12 @@ work or held releases the run's reservation (the result's released).
 failure (--yielded passes its `NETWORK: <cmd>` line), as a fresh agent from the lane's
 last commit: everything left uncommitted is saved aside under the lane's directory
 (aside/<UTC stamp>/: changes.patch, aside.json, any partial receipt) once the patch is
-proved to apply to that commit, the lane's worktree is reset and cleaned as your own git
-resets and cleans it, except that a submodule the last commit has is left as it is, its
-own uncommitted work neither saved nor removed (the repository's hooks run on the
-reset), the run record
-names the aside for review, and the implementer await is re-told; the brief never names
-the aside. When a route is in force for the re-told role (roles.<role>.runner, or a
+proved to apply to that commit, a file git ignores only if it was staged by hand; the
+lane's worktree is reset as your own git resets it (the repository's hooks run) and the
+new files the patch holds are removed, so what git ignores and a submodule's own
+uncommitted work are not saved and stay on the disk, the run record names the aside for
+review, and the implementer await is re-told; the brief never names the aside. When a
+route is in force for the re-told role (roles.<role>.runner, or a
 --route given with --restart), the fresh agent is started on that runner at once instead,
 and one it fails to start pauses the lane as a step's does; a --route for a role the
 restart does not re-tell is refused before anything is changed. An await a rate limit
@@ -4992,11 +4992,11 @@ worktree is not touched, and a validator of the round that is still out unmarked
 alone. It is refused, changing nothing, while the run has an outage (open or given up),
 for a blank --yielded, for a lane with neither an implementer out nor an await a rate
 limit kept, or for a worktree that is not the one the loop derives. It is refused too,
-with nothing reset, when git leaves a changed tracked file out of what it stages, when in
-a sparse checkout only the lane's own index holds a change, when a folder in the place of
-a tracked file holds a git repository or files git ignores, when a file git ignores
-stands in the place of a tracked folder, or when the worktree or the partial receipt is
-no longer what was saved.
+with nothing reset, when the patch would pass 64 MiB, when git leaves a changed tracked
+file out of what it stages, when in a sparse checkout only the lane's own index holds a
+change, when a folder in the place of a tracked file holds a git repository or files git
+ignores, when a file git ignores stands in the place of a tracked folder, or when the
+worktree or the partial receipt is no longer what was saved.
 land follows a passing round, one step per call: it checks the lane's worktree is clean
 at the judged head, an uncommitted edit to the lane's own spec record aside, which its commit carries;
 on an intent lane it marks the lane's step landed on the open spec with a `- landed:`
