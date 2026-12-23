@@ -3337,7 +3337,7 @@ The proposal: the person's ruling on the review and builder models, an effort in
 | Part | Type | Home |
 | --- | --- | --- |
 | new class words, a model and an effort per class, an effort per review role, plan reviews that name what they ask for | capability | itd-2612230820598786 |
-| a repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both existing |
+| a repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both extended to the role key |
 | the table's shape, the key for a role's effort, the record's words for none | plumbing | the brief's configuration chapter, at planning |
 | a class and effort for the builder and other roles | later capability | itd-2612100728152309 |
 | the setup questions and the reach check | later capability | itd-2612161516090811 |

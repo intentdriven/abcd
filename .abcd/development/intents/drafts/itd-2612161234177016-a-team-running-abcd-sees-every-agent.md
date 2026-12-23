@@ -6,7 +6,7 @@ kind: null
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2612100728152309, itd-2611101419006280]
-related_intents: [itd-2612161229129789, itd-2612092118041024, itd-2610301750162657, itd-2609170822093401]
+related_intents: [itd-2612161229129789, itd-2612092118041024, itd-2610301750162657, itd-2609170822093401, itd-2612230820598786]
 related_adrs: [adr-2612161234535631, adr-2612100728170293, adr-2612100728177286]
 severity: minor
 origin: researcher-authored
@@ -238,7 +238,7 @@ Read from public documentation on 2026-12-16 (dcn-2612161303169336). Each harnes
 - dcn-2612161709439590: each role declares a read and a write scope that abcd enforces on every route, with the host route's read gap named.
 - dcn-2612161709544936: the intent-auditor blocks only on the closing lane of an `abcd build` run; the roster line says so.
 - dcn-2612162156442887: the product thinker adopted the class words hardest, strong, everyday and light, with placement and effort as separate settings; superseding dcn-2612161503395015's words; the class it gave the `model: opus` hints is superseded by dcn-2612230825310173.
-- dcn-2612230825310173: the two `model: opus` hints become class strong, not hardest, by the person's ruling, and the rename of the class words is itd-2612230820598786's.
+- dcn-2612230825310173: the two `model: opus` hints become class strong, not hardest, by the technical facilitator's mapping of the model the person ruled (dcn-2612230812482298), and the rename of the class words is itd-2612230820598786's.
 - dcn-2612162156471224: the product thinker adopted five judgement kinds as a second setting: gate, classify, select, rate and rank.
 - dcn-2612162156532991: reversal 1, a runner may reach a provider of any API kind once the pairing is proven; reverses part of invariant 29 and adr-2612081302311943, an amending ADR owed.
 - dcn-2612162156580456: reversal 2, the no-host drive opens to any route passing the same wall checks; reverses part of adr-2610222222326104, an amending ADR owed.

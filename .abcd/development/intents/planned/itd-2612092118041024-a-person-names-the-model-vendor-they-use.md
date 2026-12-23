@@ -6,6 +6,7 @@ kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2611101419006280]
+related_intents: [itd-2612230820598786]
 related_adrs: [adr-2611011332427073, adr-38]
 related_issues: []
 severity: minor
