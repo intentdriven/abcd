@@ -1894,9 +1894,10 @@ the commit that last added it on the default branch (the merge, for a pull
 request) and releases no version it finds dated in the changelog as that commit
 holds it: not on that push, not on a later one, and not after its tag and Release
 are deleted. A version heading that arrives in the same pull request as the
-workflow is not released, merged or squashed; the next dated heading is. A rebase
-merge lands each commit on its own, so there only a heading in or before the
-workflow's commit is held.
+workflow is not released, merged or squashed; the next dated heading is. Before
+the next cut, tag the commit that dated the unreleased version, for example
+`v0.0.1`: without that tag the cut is refused. A rebase merge lands each commit on
+its own, so there only a heading in or before the workflow's commit is held.
 
 Three limits to tell the operator. The date must stand on the heading's own line:
 one on a line below is not seen. Bring the workflow to the default branch by a
