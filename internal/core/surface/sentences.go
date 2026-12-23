@@ -129,7 +129,7 @@ var sentences = map[string]string{
 	"abcd disembark graveyard": "Validate host-produced lesson JSON against a packed lifeboat: " +
 		"Writes the lessons that cite their evidence; refuses without --lessons-json.",
 	"abcd disembark pack": "Pack a lifeboat from a repository into a destination directory: " +
-		"Writes the destination only; refuses when the secret scanner is unavailable.",
+		"Writes the destination only; refuses to remove later work unasked, or with no secret scanner.",
 	"abcd disembark plan": "Show the file set a pack would write: " +
 		"Writes nothing; refuses a repository path that is not a directory.",
 	"abcd disembark press-release": "Compose a lifeboat's press release, or validate the host's: " +

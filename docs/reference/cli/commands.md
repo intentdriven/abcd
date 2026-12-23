@@ -1709,14 +1709,15 @@ abcd disembark graveyard ../lifeboat --lessons-json lessons.json
 
 #### `abcd disembark pack`
 
-Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses when the secret scanner is unavailable.
+Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses to remove later work unasked, or with no secret scanner.
 
-**Usage:** `abcd disembark pack <repo> <dest> [flags]`
+**Usage:** `abcd disembark pack <repo> <dest> [--replace] [flags]`
 
 **Flags:**
 
 ```
       --include-ignored[=true|false]   also read files git ignores (widens the scan; the report says so)
+      --replace[=true|false]           pack over a lifeboat holding later work or files of your own, removing them; the report names each
 ```
 
 **Example:**
