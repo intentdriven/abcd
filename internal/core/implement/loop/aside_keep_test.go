@@ -2011,3 +2011,281 @@ func TestAListingThatFailedIsNotTakenForOneTooLong(t *testing.T) {
 		t.Fatalf("git's own failure: %v", err)
 	}
 }
+
+// appendRules adds rules to the lane's .gitignore and does not commit them.
+func appendRules(t *testing.T, l Lane, rules string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(l.Worktree, ".gitignore"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeIn(t, l.Worktree, ".gitignore", string(data)+rules)
+}
+
+// notThere fails the test unless nothing stands at rel under dir.
+func notThere(t *testing.T, dir, rel string) {
+	t.Helper()
+	if _, err := os.Lstat(filepath.Join(dir, filepath.FromSlash(rel))); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%s is still there (%v)", rel, err)
+	}
+}
+
+// TestARestartLeavesOnDiskWhatAnIgnoreRuleCovers: a file that a rule of the
+// gone agent's, or of the last commit, ignores stays on the disk: one under an
+// uncommitted rule is in no patch, and one an uncommitted change stopped
+// ignoring is in the patch and ignored again after the reset.
+func TestARestartLeavesOnDiskWhatAnIgnoreRuleCovers(t *testing.T) {
+	cases := []struct {
+		name  string
+		agent func(t *testing.T, l Lane)
+		stays []string
+		saved bool
+	}{
+		{"a rule not committed", func(t *testing.T, l Lane) {
+			appendRules(t, l, "out/\n")
+			writeIn(t, l.Worktree, "out/notes.txt", "kept\n")
+		}, []string{"out/notes.txt"}, false},
+		{"a new folder with its own rule", func(t *testing.T, l Lane) {
+			writeIn(t, l.Worktree, "new/.gitignore", "*.tmp\n")
+			writeIn(t, l.Worktree, "new/x.tmp", "kept\n")
+		}, []string{"new/x.tmp"}, false},
+		{"a rule taken out", func(t *testing.T, l Lane) {
+			writeIn(t, l.Worktree, "run.log", "kept\n")
+			writeIn(t, l.Worktree, ".gitignore", ".abcd/.work.local/\n")
+		}, []string{"run.log"}, true},
+		{"the ignore file deleted", func(t *testing.T, l Lane) {
+			writeIn(t, l.Worktree, ".abcd/.work.local/NEXT.md", "kept\n")
+			writeIn(t, l.Worktree, "run.log", "kept\n")
+			clearedFor(t, l, ".gitignore")
+		}, []string{".abcd/.work.local/NEXT.md", "run.log"}, true},
+		{"a negation added", func(t *testing.T, l Lane) {
+			writeIn(t, l.Worktree, "keep.log", "kept\n")
+			appendRules(t, l, "!keep.log\n")
+		}, []string{"keep.log"}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, _ := awaitingLane(t)
+			ignoringLogs(t, repo, l)
+			c.agent(t, l)
+
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range c.stays {
+				holds(t, l.Worktree, rel, "kept\n")
+				if got := slices.Contains(res.Aside.Files, rel); got != c.saved {
+					t.Fatalf("%s in the aside's files %q: %v, want %v", rel, res.Aside.Files, got, c.saved)
+				}
+			}
+			holds(t, l.Worktree, ".gitignore", ".abcd/.work.local/\n*.log\n")
+		})
+	}
+}
+
+// TestASparseRestartLeavesOnDiskWhatAnUncommittedRuleIgnores is the same in a
+// sparse checkout.
+func TestASparseRestartLeavesOnDiskWhatAnUncommittedRuleIgnores(t *testing.T) {
+	repo, runID, l, _ := sparseLane(t)
+	appendRules(t, l, "out/\n")
+	writeIn(t, l.Worktree, "inside/out/notes.txt", "kept\n")
+
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, l.Worktree, "inside/out/notes.txt", "kept\n")
+}
+
+// TestARestartClearsOrdinaryWorkAsBefore: what is saved is gone from the
+// worktree, with the folders that held only new files, and the worktree is as
+// the last commit has it. A folder of the last commit stays.
+func TestARestartClearsOrdinaryWorkAsBefore(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	laneCommitAt(t, repo, l, "kept/a.txt", "a\n")
+	laneCommitAt(t, repo, l, "moved.txt", "moved\n")
+	laneCommitAt(t, repo, l, "removed.txt", "removed\n")
+	writeIn(t, l.Worktree, "staged.txt", "staged\n")
+	repo.Git("-C", l.Worktree, "add", "--", "staged.txt")
+	writeIn(t, l.Worktree, "staged.txt", "staged, then edited\n")
+	writeIn(t, l.Worktree, "kept/b.txt", "b\n")
+	writeIn(t, l.Worktree, "d1/d2/new.txt", "new\n")
+	writeIn(t, l.Worktree, "only/to add.txt", "intent\n")
+	repo.Git("-C", l.Worktree, "add", "-N", "--", "only/to add.txt")
+	writeIn(t, l.Worktree, "odd/:(top)*[a] é.txt", "odd\n")
+	repo.Git("-C", l.Worktree, "mv", "moved.txt", "moved-to.txt")
+	repo.Git("-C", l.Worktree, "rm", "-q", "--", "removed.txt")
+
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if status := repo.Git("-C", l.Worktree, "status", "--porcelain", "--untracked-files=all"); status != "" {
+		t.Fatalf("the worktree is as the last commit has it:\n%s", status)
+	}
+	for _, rel := range []string{"d1", "only", "odd", "kept/b.txt", "moved-to.txt", "staged.txt"} {
+		notThere(t, l.Worktree, rel)
+	}
+	holds(t, l.Worktree, "kept/a.txt", "a\n")
+}
+
+// TestARestartRemovesMoreNewFilesThanOneCommandLineNames: the new files' names
+// together pass the system's limit on a command line's length.
+func TestARestartRemovesMoreNewFilesThanOneCommandLineNames(t *testing.T) {
+	repo, runID, l, _ := awaitingLane(t)
+	deep := strings.Repeat("d", 200) + "/" + strings.Repeat("e", 200) + "/" + strings.Repeat("f", 200)
+	const files = 1600
+	// 1600 names of over 700 characters, over 1 MiB.
+	for i := range files {
+		writeIn(t, l.Worktree, fmt.Sprintf("%s/%04d%s", deep, i, strings.Repeat("n", 100)), "x\n")
+	}
+
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Aside.Files) != files {
+		t.Fatalf("the aside holds %d files, want %d", len(res.Aside.Files), files)
+	}
+	notThere(t, l.Worktree, strings.Repeat("d", 200))
+}
+
+// TestANewFileWrittenDuringTheResetStays: what is written after the second
+// look and is in no patch is not removed by the clean. A post-index-change
+// hook writes it, as the reset runs that hook.
+func TestANewFileWrittenDuringTheResetStays(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX hook script")
+	}
+	repo, runID, l, _ := awaitingLane(t)
+	writeIn(t, l.Worktree, "new/early.txt", "early\n")
+	hook := filepath.Join(repo.Root(), ".git", "hooks", "post-index-change")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nmkdir -p new && echo late > new/late.txt\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The person accepts the hook installed mid-run (configwatch.go).
+	if _, err := AcceptConfigChange(repo.Root(), runID, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	clearedFor(t, l, "new/late.txt")
+
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatal(err)
+	}
+	holds(t, l.Worktree, "new/late.txt", "late\n")
+	notThere(t, l.Worktree, "new/early.txt")
+}
+
+// TestARestartThatCannotRemoveANewFileNamesTheCopy: the clean fails part way.
+// The refusal names the aside that holds all of the work, and the same restart
+// run again, once the cause is gone, saves what is still there.
+func TestARestartThatCannotRemoveANewFileNamesTheCopy(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder this account cannot remove a file from")
+	}
+	repo, runID, l, dir := awaitingLane(t)
+	laneCommitAt(t, repo, l, "one.txt", "one\n")
+	writeIn(t, l.Worktree, "one.txt", "one, edited\n")
+	writeIn(t, l.Worktree, "a.txt", "a\n")
+	writeIn(t, l.Worktree, "locked/new.txt", "new\n")
+	locked := filepath.Join(l.Worktree, "locked")
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed with a new file it could not remove")
+	}
+	r := mustRefusal(t, err)
+	full, _ := asideOf(t, dir)
+	at := RunRelDir + "/" + runID + "/lane-1/" + AsideDirName + "/" + filepath.Base(full)
+	if !strings.Contains(r.Reason, "saved aside at "+at+" and the lane's worktree is reset, but not every new file it holds was removed") ||
+		!strings.Contains(r.Remedy, "the aside at "+at+" holds all of the work") || r.Wrote != "wrote the aside at "+at {
+		t.Fatalf("the refusal: %v (wrote %q)", err, r.Wrote)
+	}
+	holds(t, l.Worktree, "one.txt", "one\n")
+	notThere(t, l.Worktree, "a.txt")
+	first := patchOf(t, repo, RestartAside{Path: at})
+
+	if err := os.Chmod(locked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err != nil {
+		t.Fatalf("with the folder writable again: %v", err)
+	}
+	if want := []string{"locked/new.txt"}; !slices.Equal(res.Aside.Files, want) {
+		t.Fatalf("the second aside holds %q, want %q", res.Aside.Files, want)
+	}
+	notThere(t, l.Worktree, "locked")
+	for _, want := range []string{"+one, edited\n", "+a\n", "+new\n"} {
+		if !strings.Contains(first, want) {
+			t.Fatalf("the first aside holds %q:\n%s", want, first)
+		}
+	}
+}
+
+// TestAPatchTooLargeToSaveSaysHowToGoOn: the refusal says to move the large
+// work out or to ignore it, and either lets the restart through; ignored by a
+// rule not committed, it stays on the disk.
+func TestAPatchTooLargeToSaveSaysHowToGoOn(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	line := strings.Repeat("a", 63) + "\n"
+	large := strings.Repeat(line, maxAsidePatchBytes/len(line)+1)
+	writeIn(t, l.Worktree, "deps/blob.txt", large)
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed with a patch over the limit")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, "makes a patch of more than 64 MiB") ||
+		!strings.HasPrefix(r.Remedy, "move what is large out of the lane's worktree ") || !strings.Contains(r.Remedy, "add an ignore rule") {
+		t.Fatalf("the refusal and its remedy: %v", err)
+	}
+	noAside(t, dir)
+
+	appendRules(t, l, "deps/\n")
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with a rule for it: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(l.Worktree, "deps", "blob.txt"))
+	if err != nil || info.Size() != int64(len(large)) {
+		t.Fatalf("the ignored work stays: %v %v", info, err)
+	}
+}
+
+// TestRemovingEmptiedFoldersTakesNothingElse: a file or a link at a folder's
+// name, and a folder reached through a link, are left, as is the worktree.
+func TestRemovingEmptiedFoldersTakesNothingElse(t *testing.T) {
+	base := t.TempDir()
+	wt := filepath.Join(base, "wt")
+	writeIn(t, wt, "file", "a file\n")
+	writeIn(t, base, "outside/empty/keep", "")
+	clearedFor(t, Lane{Worktree: base}, "outside/empty/keep")
+	if err := os.Symlink(filepath.Join(base, "outside"), filepath.Join(wt, "link")); err != nil {
+		t.Skip("no links here:", err)
+	}
+
+	removeEmptied(wt, "file/new")
+	removeEmptied(wt, "link/empty/new")
+	removeEmptied(wt, "link/new")
+	holds(t, wt, "file", "a file\n")
+	for _, p := range []string{filepath.Join(base, "outside", "empty"), filepath.Join(wt, "link")} {
+		if _, err := os.Lstat(p); err != nil {
+			t.Fatalf("%s is left: %v", p, err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(wt, "a", "b"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	removeEmptied(wt, "a/b/c/new")
+	notThere(t, wt, "a")
+	clearedFor(t, Lane{Worktree: wt}, "file")
+	clearedFor(t, Lane{Worktree: wt}, "link")
+	removeEmptied(wt, "new")
+	if _, err := os.Lstat(wt); err != nil {
+		t.Fatalf("the worktree stays: %v", err)
+	}
+}

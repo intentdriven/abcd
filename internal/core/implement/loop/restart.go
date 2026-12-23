@@ -14,7 +14,8 @@ package loop
 // through a scratch index, so the lane's own index is never written; the patch
 // is proved to apply to the lane's head,
 // again on a scratch index and never the working tree; only then is it saved
-// aside and the lane's worktree reset to its head and cleaned. A patch that
+// aside, the lane's worktree reset to its head, and the new files the patch
+// holds removed (cleanSaved), so what no patch holds stays on the disk. A patch that
 // does not prove out refuses the restart with nothing changed, because a reset
 // after a save that cannot be replayed would lose the work, and so does a
 // change to a tracked file that the staging leaves out, as it does one outside
@@ -23,8 +24,10 @@ package loop
 // away a second look is made: at the worktree, where it is to be reset, for a
 // commit or a change since the first, and at the partial receipt's path, for one
 // that changed, went or appeared. Either refuses with everything left as it is;
-// this shortens the gap and does not close it, since what is written after the
-// second look is still lost. The reset runs in
+// this shortens the gap and does not close it: a change made after the second
+// look to a file of the last commit or to a new file the patch holds is still
+// lost, as are a new file then staged and a commit then made. A new file only
+// written then stays on the disk. The reset runs in
 // the lane's worktree alone, at the path the loop derives for the lane, never
 // at a path the state file merely names. A restart is refused while the run has
 // an outage, open or given up: a fresh agent started into the same outage dies
@@ -86,6 +89,9 @@ const (
 	maxYieldBytes = 512
 	// maxAsidesPerSecond bounds the asides one lane takes in one second.
 	maxAsidesPerSecond = 9
+	// cleanBatchBytes bounds the path names one clean is given on its command
+	// line, well under the system's limit on a command line's length.
+	cleanBatchBytes = 64 << 10
 )
 
 // RestartAside is what a restart saved aside, as aside.json holds it.
@@ -233,6 +239,10 @@ func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged 
 	diffed, err := gitutil.RunWithIndex(worktree, index, maxAsidePatchBytes,
 		"--no-replace-objects", "diff", "--cached", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", head, "--")
 	if err != nil {
+		var capped *gitutil.OutputCapError
+		if errors.As(err, &capped) {
+			return nil, nil, "", &patchTooLarge{}
+		}
 		return nil, nil, "", err
 	}
 	// The raw entries are read from the index and head alone, no file. An
@@ -649,6 +659,14 @@ func (e *inTheWayUnheld) Error() string {
 	return fmt.Sprintf("a folder stands where the lane's last commit has a file or link, or a file where it has a folder, and no patch holds %d path(s) there (%s), each a git repository of its own or ignored by git", len(e.paths), quotedPaths(e.paths))
 }
 
+// patchTooLarge is a snapshot refused because the patch passes
+// maxAsidePatchBytes.
+type patchTooLarge struct{}
+
+func (e *patchTooLarge) Error() string {
+	return fmt.Sprintf("the lane's uncommitted work makes a patch of more than %d MiB, which the save aside does not hold", maxAsidePatchBytes>>20)
+}
+
 // inTheWayUnlisted is a snapshot refused because git ignores more names where
 // the reset changes a path's kind than the listing reads, so what no patch
 // holds there cannot be named (inTheWay).
@@ -674,7 +692,7 @@ func quotedPaths(paths []string) string {
 // restartLane restarts a lane whose implementer died, or yielded on a network
 // failure (yielded is then its `NETWORK: <cmd>` line): what the agent left
 // uncommitted is saved aside under the lane's directory, the lane's worktree
-// is reset to its last commit and cleaned, the run record names the aside, and
+// is reset to its last commit and cleared of the new files saved, the run record names the aside, and
 // the implementer await is re-told so the lead starts a fresh agent from the
 // same brief. An await a rate-limit checkpoint kept and marked (ratelimit.go),
 // a validator's included, is re-told the same way: a validator edits nothing
@@ -996,6 +1014,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	var only *indexOnlyChanges
 	var blocking *inTheWayUnheld
 	var unlisted *inTheWayUnlisted
+	var large *patchTooLarge
 	again := ", then run `abcd implement step --restart " + laneID + "` again; nothing was changed"
 	switch {
 	case errors.As(err, &unheld) && unheld.sparse:
@@ -1011,6 +1030,9 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 	case errors.As(err, &unlisted):
 		return refuse(stageRestart, "", laneID, fsutil.RedactHome(unlisted.Error())+", and a reset would remove what stands there, so nothing is saved or reset",
 			"move those paths out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
+	case errors.As(err, &large):
+		return refuse(stageRestart, "", laneID, large.Error()+", so nothing is saved or reset",
+			"move what is large out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+", or add an ignore rule for what need not be saved (a folder of dependencies, say)"+again)
 	case errors.As(err, &only):
 		// Widening the set is no remedy: an entry with no sparse mark does not
 		// come back to the disk, and the next snapshot would record a deletion.
@@ -1042,7 +1064,8 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 
 // saveAside saves aside what proveAside read of the gone agent of aw: the
 // uncommitted work's patch, after which, with reset, the lane's worktree is
-// reset to its last commit and cleaned; and, either way, the partial receipt,
+// reset to its last commit and the new files the patch holds are removed
+// (cleanSaved); and, either way, the partial receipt,
 // which leaves the await's path. The aside is a directory under the lane's
 // directory of the run, named by the UTC second, its aside.json naming the
 // head, the files and why. Before the partial receipt is removed or the
@@ -1051,7 +1074,7 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 // (receiptLookAgain); an await with no path has nothing to read there. Where
 // either no longer stands as it was saved, or cannot be read, the save is
 // refused with the worktree, the branch and the receipt's path left as they
-// are. That refusal, and one where git cannot reset the worktree, name the
+// are. That refusal, and one where git cannot reset or clear the worktree, name the
 // aside and say it was written (Wrote). A refused second look leaves its aside,
 // so several copies can build up while something keeps writing, which is
 // accepted.
@@ -1090,7 +1113,8 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 	}
 	// Work written or committed since the first read is in no aside, so what
 	// is about to be taken away is looked at again. This shortens that gap and
-	// does not close it: what is written after this second look is still lost.
+	// does not close it: what the reset and the clean after it touch can still
+	// be written after this second look, and that writing is lost.
 	beforeSecondLook()
 	changed := func(looked, writes string, err error) error {
 		filtered := ""
@@ -1123,25 +1147,97 @@ func saveAside(repoRoot string, root *os.Root, runID, laneID string, aw Await, p
 		return aside, nil
 	}
 
-	// Saved and proved: only now is the lane's own worktree reset and
-	// cleaned, as the person's own git resets and cleans it, but without
-	// going into a submodule the last commit already has. The reset (resetLaneTree) runs the repository's
+	// Saved and proved: only now is the lane's own worktree reset, as the
+	// person's own git resets it but without going into a submodule the last
+	// commit already has, and cleared of the new files the patch holds
+	// (cleanSaved). The reset (resetLaneTree) runs the repository's
 	// reference-transaction and post-index-change hooks, bounded, and writes
-	// the files their global filters smudge; the clean (pickGit) runs no hook,
-	// and keeps what their global ignore names, which the snapshot did not
-	// save.
-	err = resetLaneTree(p.lw.Path, head)
-	if err == nil {
-		_, err = pickGit(p.lw.Path, "-c", noSubmoduleRecursion, "clean", "-f", "-d", "--quiet", "--")
-	}
-	if err != nil {
+	// the files their global filters smudge; the clean runs no hook.
+	uncleared := func(what, remedy string, err error) error {
 		refused := refuse(stageRestart, "", laneID,
-			"the uncommitted work is saved aside at "+dir+", but git could not reset the lane's worktree: "+fsutil.RedactHome(err.Error()),
-			"settle what git reports in the lane's worktree, then run `abcd implement step --restart "+laneID+"` again")
+			"the uncommitted work is saved aside at "+dir+what+": "+fsutil.RedactHome(err.Error()),
+			"settle what git reports in the lane's worktree, then run `abcd implement step --restart "+laneID+"` again"+remedy)
 		refused.Wrote = wroteAside(dir)
-		return RestartAside{}, refused
+		return refused
+	}
+	if err := resetLaneTree(p.lw.Path, head); err != nil {
+		return RestartAside{}, uncleared(", but git could not reset the lane's worktree", "", err)
+	}
+	// The staged entries of the look saved: the second look passes only where
+	// these or the patch still read the same, and either way the new files are
+	// those the patch holds.
+	if err := cleanSaved(p.lw.Path, p.staged); err != nil {
+		return RestartAside{}, uncleared(" and the lane's worktree is reset, but not every new file it holds was removed",
+			"; the aside at "+dir+" holds all of the work, and the next one holds only what is still in the worktree", err)
 	}
 	return aside, nil
+}
+
+// cleanSaved removes from worktree, after its reset, the new files the saved
+// patch holds, raw being its staged entries against the last commit, and then
+// each folder that leaves empty. git clean is given them by name, in batches
+// (cleanBatchBytes), and removes one only while it is untracked and not ignored
+// under the rules the reset brought back. So these stay on the disk: a file
+// only an uncommitted ignore rule kept out of the patch; one an uncommitted
+// change had stopped ignoring, which the patch holds and the last commit's
+// rules ignore; a new repository; an empty folder; and a new file the patch
+// does not name, one written since it was made included. A name at which no
+// file or link stands any more is left out, so no folder is cleaned.
+func cleanSaved(worktree, raw string) error {
+	var added []string
+	fields := nulFields(raw)
+	for i := 0; i+1 < len(fields); i += 2 {
+		modes, p := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
+		if modes[0] != "000000" || modes[1] == "160000" {
+			continue
+		}
+		stands, err := fileOrLink(worktree, p)
+		if err != nil {
+			return err
+		}
+		if stands {
+			added = append(added, p)
+		}
+	}
+	for len(added) > 0 {
+		n, size := 1, len(added[0])
+		for n < len(added) && size+len(added[n]) < cleanBatchBytes {
+			size += len(added[n]) + 1
+			n++
+		}
+		if _, err := pickGit(worktree, append([]string{"--literal-pathspecs", "-c", noSubmoduleRecursion, "clean", "-f", "-d", "--quiet", "--"}, added[:n]...)...); err != nil {
+			return err
+		}
+		for _, p := range added[:n] {
+			removeEmptied(worktree, p)
+		}
+		added = added[n:]
+	}
+	return nil
+}
+
+// removeEmptied removes each folder above p in worktree that holds nothing,
+// the deepest first, stopping at one that does. syscall.Rmdir removes only an
+// empty folder, so a file or link put at such a name stays; the worktree's own
+// root is never asked about, and no folder is reached through a link. A folder
+// that cannot be removed is left, and is no error: no patch holds a folder.
+func removeEmptied(worktree, p string) {
+	parts := strings.Split(p, "/")
+	real := 0
+	for ; real < len(parts)-1; real++ {
+		info, err := os.Lstat(filepath.Join(worktree, filepath.FromSlash(strings.Join(parts[:real+1], "/"))))
+		if errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		if err != nil || !info.IsDir() {
+			return
+		}
+	}
+	for n := real; n > 0; n-- {
+		if syscall.Rmdir(filepath.Join(worktree, filepath.FromSlash(strings.Join(parts[:n], "/")))) != nil {
+			return
+		}
+	}
 }
 
 // beforeSecondLook runs between a save aside's writes and its second look; a
@@ -1194,8 +1290,9 @@ func lookAgain(p provedAside) error {
 	var only *indexOnlyChanges
 	var blocking *inTheWayUnheld
 	var unlisted *inTheWayUnlisted
+	var large *patchTooLarge
 	switch {
-	case errors.As(err, &unheld), errors.As(err, &only), errors.As(err, &blocking), errors.As(err, &unlisted):
+	case errors.As(err, &unheld), errors.As(err, &only), errors.As(err, &blocking), errors.As(err, &unlisted), errors.As(err, &large):
 		return err
 	case err != nil:
 		return fmt.Errorf("its uncommitted work could not be read: %w", err)
