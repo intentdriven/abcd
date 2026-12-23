@@ -6199,6 +6199,10 @@ Land a branch whose work is committed: the checkout's current branch, or the one
 named, from the worktree that has it checked out. Each step can be resumed by
 running abcd land again.
 
+A branch named review is the subcommand's name, so:
+  land --state review and land --approve review reach abcd land review, not the branch;
+  check the branch out and run land with no branch given.
+
 land runs the branch's own `make preflight` with your environment and
 credentials, so run it only on a branch whose content you trust.
 
@@ -6406,6 +6410,69 @@ is neither a branch name nor a number, or a detached HEAD with none named.
 
 ```
 abcd land
+```
+
+#### `abcd land review`
+
+Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.
+
+**Usage:** `abcd land review <provider> [flags]`
+
+abcd land review <provider> [--model <model>] [--out <path>]
+
+Send the checkout's branch to a provider block declared in this machine's configuration
+for review, in one call, and write its answer as a review return for
+`abcd land --record-review`.
+
+The material is the commit messages since the merge base with origin's default branch,
+the full diff, and the current text of every file the diff touches (a deleted file is not sent;
+a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
+a demanding review that ends in a ### Verdict section naming the head. The whole
+material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
+machine it passes the secret scanner abcd capture uses, and the count of redacted spans
+is reported.
+
+The call goes through the oracle seam: the key is resolved by name from your credential
+store and sent only to the provider block's own address, and only a block declared in the
+machine's configuration is used (a repository's is refused). The model is the block's
+first listed one; --model names another the block lists.
+
+The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
+model; a header names the provider, the model asked and reported, and tokens. The answer
+must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
+sha> naming the head; otherwise exit 1 and nothing is written. The default path is
+<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
+A review return records no one's identity beyond its file name.
+
+A return already there is never replaced: a second review of the head is written beside it.
+A pair whose returns name the same model is refused by --record-review.
+
+Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
+with uncommitted changes, a branch with no commits beyond the default, an unknown or
+repository-declared provider, a model the block does not list, a key not stored, an --out
+that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent
+(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
+*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
+.pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
+credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
+(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not
+refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder
+name clears one, only a path the base commit's
+.abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not
+a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
+A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
+
+**Flags:**
+
+```
+      --model string   the model to ask, one the provider block lists (default: its first)
+      --out string     write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+```
+
+**Example:**
+
+```
+abcd land review work-gemini
 ```
 
 ### `abcd landings`

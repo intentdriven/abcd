@@ -38,6 +38,16 @@ const (
 // Scrubber, and one made for an empty key, scrubs nothing.
 type Scrubber struct {
 	forms []string // every representation of the key, longest first
+	also  func(string) string
+}
+
+// WithText is the scrubber that also runs f over every text it scrubs, after
+// the key: for an adapter's error text, which names something besides the key
+// (a project) that is not to reach a terminal. f runs wherever Scrub does,
+// before any bound, so a cut cannot leave a fragment f would have caught.
+func (s Scrubber) WithText(f func(string) string) Scrubber {
+	s.also = f
+	return s
 }
 
 // NewScrubber returns the scrubber for key.
@@ -47,7 +57,13 @@ func NewScrubber(key string) Scrubber { return Scrubber{forms: keyForms(key)} }
 func (s Scrubber) Keyed() bool { return len(s.forms) > 0 }
 
 // Scrub replaces every representation of the key wherever it appears.
-func (s Scrubber) Scrub(text string) string { return replaceForms(text, s.forms) }
+func (s Scrubber) Scrub(text string) string {
+	text = replaceForms(text, s.forms)
+	if s.also != nil {
+		text = s.also(text)
+	}
+	return text
+}
 
 // Scrub replaces every representation of key in s with "[credential]": the
 // key itself and the forms an encoder in a provider's stack or in abcd's own
