@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/pin.go"
 remedy: "Refuse, before anything is rendered, fetched or written, a tag whose commit HEAD of the checkout does not reach, telling apart a commit not reached from a git failure and from a shallow checkout."
-resolution: "abcd launch pin now refuses, before anything is rendered, fetched or written, a release tag whose commit HEAD of the checkout does not reach, and says what to do; a shallow checkout and a git failure are refused apart."
+resolution: "abcd launch pin now refuses, before anything is rendered, fetched or written, a release tag whose commit is not on the first-parent line of the checkout's HEAD, or that is stored only under another name, and says what to do; a shallow checkout and a git failure are refused apart. Which branch is checked out is not judged."
 impact: fix
 ---
 

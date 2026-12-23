@@ -944,15 +944,19 @@ fingerprinted — not the unversioned working tree.
   of this repository (or exactly this archive), refuses an older release's,
   and binds the address to the repository it runs in, since `plugin.json`'s
   `repository` names another one after a rename, a transfer or a fork. Once
-  the Release is published, the move refuses a tag whose commit HEAD of the
-  checkout does not reach, or cannot be shown to reach (a shallow checkout),
-  before anything is rendered, fetched or written: whoever may push tags can
-  put one on a commit no review passed. HEAD, not the default branch, so a
-  maintenance branch pins its own releases. The move then renders the archive
-  from the tag's tree in a private clone, fetches the release's `checksums.txt` and archive,
-  refuses unless the served archive, its checksum and the render all agree,
-  and pins the address and the render's digest, so the catalog's digest
-  answers to the reviewed source and never to the release page alone. A
+  the Release is published, the move refuses a tag whose commit is not on the
+  first-parent line of the checkout's HEAD, or cannot be shown to be (a
+  shallow checkout), before anything is rendered, fetched or written: whoever
+  may push tags can put one on any commit, and a commit that arrived inside a
+  merged pull request was never the branch's own tree. HEAD, not the default
+  branch, so a maintenance branch pins its own releases; which branch is
+  checked out is not judged, so a tag on the first-parent line of neither the
+  default branch nor a maintenance branch is one nobody pins. The move then
+  renders the archive from the tag's tree in a private clone, fetches the
+  release's `checksums.txt` and archive, refuses unless the served archive, its
+  checksum and the render all agree, and pins the address and the render's
+  digest, so the catalog's digest answers to the tagged tree and never to the
+  release page alone. A
   repository's first archive release has no previous pin: the gate's refusal
   prints the address and digest to pin by hand. That change lands
   through the merge queue like any other, because the release run pushes to no

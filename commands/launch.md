@@ -348,7 +348,7 @@ STATUS block say so in every session (`pin_owed`, `/abcd:status`).
 Once the Release is published, move the plugin marketplace entry to its archive
 from a checkout of `main`, brought up to date, on a branch, and land the change.
 A release cut from a maintenance branch is pinned from that branch: `launch pin`
-refuses a tag whose commit HEAD does not reach.
+refuses a tag whose commit is not on HEAD's first-parent line.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" launch pin            # or --tag vX.Y.Z
@@ -356,16 +356,21 @@ refuses a tag whose commit HEAD does not reach.
 
 It first renders the plugin archive from the tree the release's tag names, in
 a private clone, exactly as the release gate renders it, so fetch the tags
-before you run it. The tag's commit has to be part of the history HEAD holds:
-whoever may push tags can put one on a commit no review passed, so such a tag is
-refused before anything is rendered or fetched, and so is a shallow checkout
-that cannot tell (`git fetch --unshallow`). It then fetches the release's `checksums.txt` and plugin
+before you run it. The tag's commit has to be on HEAD's first-parent line, the
+commits the checked-out branch itself held: one that arrived inside a merged
+pull request is not on it. A tag off that line is refused before anything is
+rendered or fetched, and so is a shallow checkout that cannot tell
+(`git fetch --unshallow`). The check judges the line, not which branch is
+checked out, so run it on the default branch or the maintenance branch the
+release was cut from. **A tag on neither branch's first-parent line must not be
+pinned**: anyone who can push tags may have placed it, so never check out another
+branch to make it pass. It then fetches the release's `checksums.txt` and plugin
 archive from the repository `plugin.json` names, refuses unless the served
 archive, its checksum and the render all agree, and pins
 `.claude-plugin/marketplace.json` to the archive's address and the render's
 digest, refreshing the surface snapshot beside it. A served archive the tagged
 tree does not render is refused even when `checksums.txt` agrees with it, so
-the catalog's digest always answers to the reviewed source. It exits 1 and
+the catalog's digest always answers to the tagged tree. It exits 1 and
 writes nothing while the release does not serve the archive, so run it again
 once the publish finishes; it never moves the entry back to an older release. The release run cannot make this move itself: it pushes to no
 branch, its commit would carry a bot author the attribution gate refuses, and
@@ -1754,8 +1759,8 @@ fetch is announced on stderr.
 Exit codes: **0** the catalog names the release's published archive; **1** the
 release does not serve its archive or `checksums.txt` yet, and nothing was
 written; **2** a structural fault (no dated release, a `--tag` that is not a
-release tag, a tag the checkout does not hold, one HEAD does not reach or cannot
-be shown to reach, a render refusal, a repository that does not declare `publishes_plugin_archive`, a catalog pinned to a later
+release tag, a tag the checkout does not hold, one not shown to be on HEAD's
+first-parent line, a render refusal, a repository that does not declare `publishes_plugin_archive`, a catalog pinned to a later
 release, a served archive that fails its checksum or is not the archive the
 tagged tree renders, a failed fetch), with nothing written.
 
