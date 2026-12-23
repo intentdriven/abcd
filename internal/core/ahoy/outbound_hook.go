@@ -90,7 +90,9 @@ func outboundHookChainsCopy(data []byte) bool {
 }
 
 // hookCode is a hook's text without its comments: the lines that start with #,
-// and on any other line the tail that trailingComment finds.
+// and on any other line the tail that trailingComment finds. Cutting a tail
+// can also uncover a reading: a match that ran into the tail may have covered
+// an earlier one.
 func hookCode(data []byte) []byte {
 	var code []byte
 	for _, line := range bytes.SplitAfter(data, []byte("\n")) {

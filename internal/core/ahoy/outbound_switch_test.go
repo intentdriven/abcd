@@ -430,6 +430,7 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"only echoes two braced expansions", "#!/bin/sh\necho ${a} ${b} lint outbound\nexit 0\n", false},
 		{"only echoes a braced expansion after a keyword", "#!/bin/sh\necho \"hint: if ${ABCD} lint outbound fails\"\nexit 0\n", false},
 		{"only echoes a braced expansion after a substitution", "#!/bin/sh\necho $(date) ${b} lint outbound\nexit 0\n", false},
+		{"only echoes it where the cut uncovers a reading", "#!/bin/sh\necho \"A ; \"B if $x lint outbound ; # C\" lint outbound \"\n", false},
 		// A line that ends with a quote open is left as it is: a known limit.
 		{"names it in a trailing comment holding a lone apostrophe", "#!/bin/sh\nexit 0 # don't; abcd lint outbound\n", false},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
