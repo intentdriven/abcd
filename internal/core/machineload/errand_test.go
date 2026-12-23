@@ -238,6 +238,8 @@ func TestOnlyARecordsMakeDirectlyBeneathThePreflightFreesItsPlace(t *testing.T) 
 		"arguments not read":   func(_ *Snapshot, args map[int][]string) { delete(args, 501) },
 		"a name not read":      func(s *Snapshot, _ map[int][]string) { s.Procs[1].Name = "(make)" },
 		"not directly beneath": func(s *Snapshot, _ map[int][]string) { s.Procs[1].PPID = 510 },
+		// `make -j2 preflight test` runs `go test ./...` under the same make.
+		"another goal beside preflight": func(_ *Snapshot, args map[int][]string) { args[500] = []string{"-j2", "preflight", "test"} },
 	} {
 		t.Run(label, func(t *testing.T) {
 			snap, args := table(records(500, otherUID, time.Hour))
@@ -248,6 +250,80 @@ func TestOnlyARecordsMakeDirectlyBeneathThePreflightFreesItsPlace(t *testing.T) 
 				t.Errorf("%s: ahead = %+v, want the preflight 500 counted", label, got)
 			}
 		})
+	}
+}
+
+// wrappedRecords is `implement load --wait -- make preflight` over a
+// records-only change, as drain --drive and the cloud collect script start it:
+// the waiter of uid at pid, its make preflight, the records make beneath that,
+// and a test line waiting at the narrow gate.
+func wrappedRecords(pid int, uid uint32, age time.Duration) ([]Proc, map[int][]string) {
+	procs, args := recordsRun(pid+1, uid, age)
+	procs = append(procs, Proc{PID: pid, PPID: 1, PGID: pid, UID: uid, Age: age, Name: "abcd"})
+	procs[0].PPID = pid
+	args[pid] = []string{"implement", "load", "--wait", "--", "make", "preflight"}
+	return procs, args
+}
+
+// TestAWrappedRecordsOnlyRunHoldsNoPlace: a waiter whose only command is a
+// records-only preflight counts at no gate of whole runs, neither as running
+// nor as queued. Anything the gate cannot read as exactly that counts.
+func TestAWrappedRecordsOnlyRunHoldsNoPlace(t *testing.T) {
+	const wrapper, outer, records = 500, 501, 502
+	read := func(change func(*Snapshot, map[int][]string)) (Snapshot, map[int][]string) {
+		snap, args := table(
+			run(100, callerUID, time.Hour, stages),
+			run(200, callerUID, 50*time.Minute, stages),
+			func() ([]Proc, map[int][]string) { return wrappedRecords(wrapper, otherUID, time.Second) },
+			run(300, callerUID, time.Minute),
+		)
+		if change != nil {
+			change(&snap, args)
+		}
+		return snap, args
+	}
+	named := func(s *Snapshot, pid int) *Proc {
+		return &s.Procs[slices.IndexFunc(s.Procs, func(p Proc) bool { return p.PID == pid })]
+	}
+	self := Self{PID: 302, UID: callerUID}
+	for label, change := range map[string]func(*Snapshot, map[int][]string){
+		"as the drive starts it": nil,
+		"with -C, as the cloud collect script starts it": func(_ *Snapshot, args map[int][]string) {
+			args[outer] = []string{"-C", "/w/tree", "preflight"}
+		},
+		"renewing its reservation": func(s *Snapshot, _ map[int][]string) {
+			s.Procs = append(s.Procs, Proc{PID: 590, PPID: wrapper, UID: otherUID, Name: "git"})
+		},
+	} {
+		snap, args := read(change)
+		got := QueueAhead(snap, self, args)
+		if !reflect.DeepEqual(got.Waiters, []int{102, 202}) || !reflect.DeepEqual(got.Busy, []int{100, 200}) || !reflect.DeepEqual(got.Preflights, []int{100, 200}) {
+			t.Errorf("%s: ahead = %+v, want the two full runs alone", label, got)
+		}
+		if preflight, waiter := got.Shut(3); preflight || waiter {
+			t.Errorf("%s: the wrapped records-only run takes the third place: %+v", label, got)
+		}
+		if opened := JustOpened(snap, self, args, time.Hour, false); slices.Contains(opened, wrapper) {
+			t.Errorf("%s: the wrapper reads as just opened beside a full run: %v", label, opened)
+		}
+	}
+	for label, change := range map[string]func(*Snapshot, map[int][]string){
+		"a full run": func(s *Snapshot, _ map[int][]string) {
+			s.Procs = slices.DeleteFunc(s.Procs, func(p Proc) bool { return p.PID == records })
+		},
+		"a second command child": func(s *Snapshot, _ map[int][]string) {
+			s.Procs = append(s.Procs, Proc{PID: 590, PPID: wrapper, UID: otherUID, Name: "sleep"})
+		},
+		"a make not read":     func(_ *Snapshot, args map[int][]string) { delete(args, outer) },
+		"a make name unread":  func(s *Snapshot, _ map[int][]string) { named(s, outer).Name = "(make)" },
+		"the sub-make unread": func(_ *Snapshot, args map[int][]string) { delete(args, records) },
+		"another goal":        func(_ *Snapshot, args map[int][]string) { args[outer] = []string{"-j2", "preflight", "test"} },
+		"not a preflight":     func(_ *Snapshot, args map[int][]string) { args[outer] = []string{"check"} },
+	} {
+		snap, args := read(change)
+		if got := QueueAhead(snap, self, args); !slices.Contains(got.Waiters, wrapper) || !slices.Contains(got.Busy, wrapper) {
+			t.Errorf("%s: ahead = %+v, want the wrapper %d counted as running", label, got, wrapper)
+		}
 	}
 }
 

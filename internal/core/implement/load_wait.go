@@ -1436,7 +1436,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 					free = append(free, gate)
 					continue
 				}
-				if holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
+				if holdInForce(h, snap, args, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
 					if res.Holder == nil {
 						res.Holder = &h
 					}
@@ -1568,10 +1568,11 @@ func raceQueueProgress(shut []string, holders []GateHolder, holder *WaitHolder, 
 // holdInForce judges a hold at time t against the snapshot. Past its Until it
 // has lapsed. A settle hold is otherwise in force. A command hold is in force
 // while its holder is alive as the same process (its pid in the table with the
-// start time the record carries) and has not started its own race run; a table
-// that could not be read cannot disprove the holder, so the hold stands until
-// its Until.
-func holdInForce(h WaitHolder, snap machineload.Snapshot, procsOK bool, runs []int, t time.Time) bool {
+// start time the record carries), its command is not a records-only preflight,
+// which holds no whole run's place (machineload.RecordsOnlyWaiter, read from
+// args), and it has not started its own race run; a table that could not be
+// read cannot disprove the holder, so the hold stands until its Until.
+func holdInForce(h WaitHolder, snap machineload.Snapshot, args map[int][]string, procsOK bool, runs []int, t time.Time) bool {
 	if !t.Before(h.Until) {
 		return false
 	}
@@ -1583,6 +1584,9 @@ func holdInForce(h WaitHolder, snap machineload.Snapshot, procsOK bool, runs []i
 	}
 	start, ok := procStart(snap, h.PID, t)
 	if !ok || h.StartUnix == 0 || start-h.StartUnix > holdStartSlack || h.StartUnix-start > holdStartSlack {
+		return false
+	}
+	if machineload.RecordsOnlyWaiter(snap, args, h.PID) {
 		return false
 	}
 	for _, r := range runs {

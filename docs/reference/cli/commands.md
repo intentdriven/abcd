@@ -4107,9 +4107,11 @@ for the wait limit, your own load-limits). A waiter is running its command when
 it has a child other than its own errands: its reads of the table, the git and gh
 that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its
 arguments. A records-only
-preflight is told by the `make preflight-records` directly beneath it. The waiting
-line says which of the waiters ahead are queued and which run their command.
-A waiter ahead of yours still delays
+preflight, `preflight` its make's only goal, is told by the
+`make preflight-records` directly beneath it, and a waiter whose only command it
+is counts at no gate of whole runs either. The waiting line says which of the
+waiters ahead are queued and which run their command. A waiter ahead of yours
+still delays
 yours until it opens or reaches its own --timeout, whatever account it runs
 under and whatever its own account's wait limit is, with one exception: a
 waiter ahead with a higher pid, as after the process ids wrap, may run an abcd

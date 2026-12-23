@@ -306,10 +306,14 @@ after, told by its arguments, with a zombie and
 macOS's `(git)` form of a child it cannot read counted as errands too, and
 anything that cannot be told apart counted as the command
 (`machineload.IsErrand`). The Go cache's path is asked of go once, before the
-waiter queues. A records-only `make preflight` is told by the make of
-`preflight-records` directly beneath it (`machineload.PreflightRecordsGoal`) and
-is no running preflight to any gate, while its test lines are narrow runs like
-any other (iss-2612042056121798). The waiting line says which of the waiters
+waiter queues. A records-only `make preflight`, `preflight` its only goal, is
+told by the make of `preflight-records` directly beneath it
+(`machineload.PreflightRecordsGoal`) and is no running preflight to any gate,
+while its test lines are narrow runs like any other. A waiter whose only command
+it is (`--wait -- make preflight`, as `drain --drive` and the cloud collect
+script start it) counts at no gate of whole runs, and its command hold shuts
+nothing (`machineload.RecordsOnlyWaiter`); a second command beside it, or a make
+that cannot be read, counts the waiter as any other (iss-2612042056121798). The waiting line says which of the waiters
 ahead are queued and which run their command. An abcd that knows neither
 reading counts a queued waiter at its errand, and a records-only run, as
 running: beside a newer one it waits longer and never opens more runs at once. A waiter queued ahead still delays the

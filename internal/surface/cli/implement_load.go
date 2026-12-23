@@ -228,9 +228,11 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"it has a child other than its own errands: its reads of the table, the git and gh\n" +
 			"that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its\n" +
 			"arguments. A records-only\n" +
-			"preflight is told by the `make preflight-records` directly beneath it. The waiting\n" +
-			"line says which of the waiters ahead are queued and which run their command.\n" +
-			"A waiter ahead of yours still delays\n" +
+			"preflight, `preflight` its make's only goal, is told by the\n" +
+			"`make preflight-records` directly beneath it, and a waiter whose only command it\n" +
+			"is counts at no gate of whole runs either. The waiting line says which of the\n" +
+			"waiters ahead are queued and which run their command. A waiter ahead of yours\n" +
+			"still delays\n" +
 			"yours until it opens or reaches its own --timeout, whatever account it runs\n" +
 			"under and whatever its own account's wait limit is, with one exception: a\n" +
 			"waiter ahead with a higher pid, as after the process ids wrap, may run an abcd\n" +

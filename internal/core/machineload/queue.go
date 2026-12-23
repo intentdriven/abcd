@@ -28,11 +28,12 @@ import (
 // A waiter is running its command when it has a child that is not an errand of
 // its own (IsErrand). A `make preflight` with the make of its records goal
 // directly beneath it (PreflightRecordsGoal) is a records-only run: it runs no
-// unit or race stage, its test lines are narrow runs, and it holds no place
-// (iss-2612042056121798). Both are read from the table and the arguments, so
-// every account reads them alike. An abcd that knows neither counts a queued
-// waiter at its errand as running, and a records-only run as a whole one: it
-// waits longer, and never opens more runs at once.
+// unit or race stage, its test lines are narrow runs, and it holds no place,
+// nor does a waiter whose only command it is (RecordsOnlyWaiter)
+// (iss-2612042056121798). All of it is read from the table and the arguments,
+// so every account reads it alike. An abcd that knows none of it counts a
+// queued waiter at its errand as running, and a records-only run as a whole
+// one: it waits longer, and never opens more runs at once.
 //
 // That is with one slot, the default (Ahead.Shut): above one, the running
 // preflights and the waiters running their commands shut it only once they
@@ -157,18 +158,77 @@ func isPreflightMake(args []string) bool { return makeNamesGoal(args, "preflight
 // makeNamesGoal reports whether args, a make's arguments after the program
 // name, name goal: a word that is neither a flag, the value of a flag that
 // takes the next word, nor a variable assignment.
-func makeNamesGoal(args []string, goal string) bool {
+func makeNamesGoal(args []string, goal string) bool { return slices.Contains(makeGoals(args), goal) }
+
+// makeGoals are the goals args, a make's arguments after the program name,
+// name: the words that are neither a flag, the value of a flag that takes the
+// next word, nor a variable assignment.
+func makeGoals(args []string) []string {
+	var goals []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
 		case slices.Contains(makeValueFlags, a):
 			i++
 		case strings.HasPrefix(a, "-"), strings.Contains(a, "="):
-		case a == goal:
-			return true
+		default:
+			goals = append(goals, a)
 		}
 	}
-	return false
+	return goals
+}
+
+// recordsOnlyPreflights are the records-only preflights in snap, by pid: a make
+// whose one goal is preflight, with the make of its records goal directly
+// beneath it. With another goal beside preflight (`make -j2 preflight test`)
+// the same make runs work no gate would count, so it is not one.
+func recordsOnlyPreflights(snap Snapshot, args map[int][]string) map[int]bool {
+	makes := map[int]bool{}
+	for _, p := range snap.Procs {
+		if isMakeName(p.Name) {
+			makes[p.PID] = true
+		}
+	}
+	out := map[int]bool{}
+	for _, p := range snap.Procs {
+		if makes[p.PID] && makes[p.PPID] && onlyGoal(args[p.PID], PreflightRecordsGoal) &&
+			slices.Equal(makeGoals(args[p.PPID]), []string{"preflight"}) {
+			out[p.PPID] = true
+		}
+	}
+	return out
+}
+
+// recordsOnlyWaiters are the processes in snap whose only child that is not an
+// errand (IsErrand) is a records-only preflight, by pid.
+func recordsOnlyWaiters(snap Snapshot, args map[int][]string) map[int]bool {
+	records := recordsOnlyPreflights(snap, args)
+	wraps, other := map[int]int{}, map[int]bool{}
+	for _, p := range snap.Procs {
+		switch {
+		case records[p.PID]:
+			wraps[p.PPID]++
+		case !IsErrand(p, args):
+			other[p.PPID] = true
+		}
+	}
+	out := map[int]bool{}
+	for pid, n := range wraps {
+		if n == 1 && !other[pid] {
+			out[pid] = true
+		}
+	}
+	return out
+}
+
+// RecordsOnlyWaiter reports whether the only command the waiter at pid runs is
+// a records-only preflight (`implement load --wait -- make preflight`, as
+// drain --drive and the cloud collect script start it). Such a waiter counts
+// at no gate of whole runs, and its hold shuts nothing
+// (iss-2612042056121798). Anything else beside that command, or a make the
+// gate cannot read, counts it as any other waiter.
+func RecordsOnlyWaiter(snap Snapshot, args map[int][]string, pid int) bool {
+	return recordsOnlyWaiters(snap, args)[pid]
 }
 
 // PreflightRecordsGoal is the goal `make preflight` runs a records-only
@@ -377,8 +437,9 @@ func (a Ahead) Shut(slots int) (preflight, waiter bool) {
 // QueueAhead reads what is ahead of self at the first gate from one snapshot
 // and the candidates' arguments (args, keyed by pid, the program name
 // dropped). A waiter with a child that is not its own errand (IsErrand) is
-// running its command. A records-only preflight (PreflightRecordsGoal) is in
-// no list: it holds no place. A preflight with a first gate's waiter beneath it
+// running its command. A records-only preflight (PreflightRecordsGoal), and a
+// waiter whose only command it is (RecordsOnlyWaiter), are in no list: they
+// hold no place. A preflight with a first gate's waiter beneath it
 // that is not running a command is queued at its gate, and that waiter is its
 // place in the queue. A
 // waiter beneath a waiter running its command takes that ancestor's place,
@@ -410,12 +471,7 @@ func QueueAhead(snap Snapshot, self Self, args map[int][]string) Ahead {
 	}
 	out.Waiters = append(append([]int(nil), runningW...), out.Queued...)
 	sort.Ints(out.Waiters)
-	recordsOnly := map[int]bool{}
-	for _, p := range snap.Procs {
-		if isMakeName(p.Name) && onlyGoal(args[p.PID], PreflightRecordsGoal) {
-			recordsOnly[p.PPID] = true
-		}
-	}
+	recordsOnly := recordsOnlyPreflights(snap, args)
 	for _, pid := range t.candidates {
 		if t.chain[pid] || !isMakeName(t.byPID[pid].Name) || !isPreflightMake(args[pid]) || recordsOnly[pid] {
 			continue
@@ -601,11 +657,13 @@ func QueuedUnder(snap Snapshot, root int, args map[int][]string) []int {
 }
 
 // gateTable is one snapshot read for a gate: the processes by pid, the waiters
-// running a command, self's process and ancestors, and the gate candidates.
+// running a command, those of them whose command is a records-only preflight,
+// self's process and ancestors, and the gate candidates.
 type gateTable struct {
 	self       Self
 	byPID      map[int]Proc
 	running    map[int]bool
+	records    map[int]bool
 	chain      map[int]bool
 	candidates []int
 }
@@ -622,6 +680,7 @@ func readGate(snap Snapshot, self Self, args map[int][]string) gateTable {
 			}
 		}
 	}
+	t.records = recordsOnlyWaiters(snap, args)
 	t.chain = lineage(snap.Procs, self.PID)
 	t.candidates = GateCandidates(snap, self)
 	return t
@@ -630,10 +689,11 @@ func readGate(snap Snapshot, self Self, args map[int][]string) gateTable {
 // waiters splits the waiters outside self's chain at one gate, the race gate's
 // when race is set and the first gate's otherwise, into those running their
 // command and those queued, each in pid order. A narrow run's waiter is at
-// neither (isNarrowWaiter).
+// neither (isNarrowWaiter), nor is one whose only command is a records-only
+// preflight.
 func (t gateTable) waiters(args map[int][]string, race bool) (running, waiting []int) {
 	for _, pid := range t.candidates {
-		if t.chain[pid] || !isAbcdName(t.byPID[pid].Name) || !isLoadWaiter(args[pid]) || isRaceWaiter(args[pid]) != race || isNarrowWaiter(args[pid]) {
+		if t.chain[pid] || t.records[pid] || !isAbcdName(t.byPID[pid].Name) || !isLoadWaiter(args[pid]) || isRaceWaiter(args[pid]) != race || isNarrowWaiter(args[pid]) {
 			continue
 		}
 		if t.running[pid] {
@@ -803,10 +863,10 @@ func JustOpened(snap Snapshot, self Self, args map[int][]string, window time.Dur
 			}
 		}
 	}
-	chain := lineage(snap.Procs, self.PID)
+	chain, records := lineage(snap.Procs, self.PID), recordsOnlyWaiters(snap, args)
 	var out []int
 	for pid, age := range since {
-		if chain[pid] || age > window || !isLoadWaiter(args[pid]) || isRaceWaiter(args[pid]) != race || isNarrowWaiter(args[pid]) {
+		if chain[pid] || records[pid] || age > window || !isLoadWaiter(args[pid]) || isRaceWaiter(args[pid]) != race || isNarrowWaiter(args[pid]) {
 			continue
 		}
 		out = append(out, pid)

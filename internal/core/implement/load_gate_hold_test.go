@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -143,6 +144,42 @@ func TestWaitFirstGateIgnoresARaceGatesHold(t *testing.T) {
 	}
 	if h := readGateHold(t, home, GateRace); h == nil || h.PID != 30101 {
 		t.Fatalf("race gate's hold = %+v, want it left in place (pid 30101)", h)
+	}
+}
+
+// TestWaitARecordsOnlyRunsHoldShutsNothing: at one slot a wrapper's command
+// hold (`--wait -- make preflight`) shuts its account's next waiter while its
+// preflight is a full run, and not once that preflight is a records-only one.
+func TestWaitARecordsOnlyRunsHoldShutsNothing(t *testing.T) {
+	opened := waitT0.Add(-30 * time.Minute)
+	age := 30 * time.Minute
+	for name, records := range map[string]bool{"a full run": false, "a records-only run": true} {
+		procs := []machineload.Proc{
+			{PID: 40000, PPID: 1, PGID: 40000, UID: 501, Age: age, Name: "abcd"},
+			{PID: 40001, PPID: 40000, PGID: 40000, UID: 501, Age: age, Name: "make"},
+		}
+		args := map[int][]string{
+			40000: {"implement", "load", "--wait", "--", "make", "preflight"},
+			40001: {"preflight"},
+		}
+		if records {
+			procs = append(procs, machineload.Proc{PID: 40002, PPID: 40001, PGID: 40000, UID: 501, Age: age, Name: "make"})
+			args[40002] = []string{"--no-print-directory", "preflight-records"}
+		}
+		home := t.TempDir()
+		writeHold(t, home, WaitHolder{PID: 40000, Opened: opened, Until: opened.Add(WaitCommandCap), Form: HoldCommand, StartUnix: opened.Unix()})
+		req := waitReq(home, 60000, &fakeClock{now: waitT0}, poll{load: 3, procs: procs, args: args})
+		req.Timeout = time.Minute
+		res, err := WaitLoad(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if records && (res.Status != WaitOpen || len(res.WaitedOn) != 0) {
+			t.Errorf("%s: result = %+v, want the gate open at once", name, res)
+		}
+		if !records && (res.Status != WaitTimedOut || !slices.Contains(res.Still, WaitOnLock)) {
+			t.Errorf("%s: result = %+v, want it shut on the hold", name, res)
+		}
 	}
 }
 

@@ -2204,9 +2204,12 @@ file another account can write is read; the gate reads only the process table.
 A waiter is running its command when it has a child other than its own errands:
 its reads of the table, the git and gh that renew its reservations, and `go env
 GOCACHE` or `go env GOFLAGS`, told by its arguments, so a waiter that is only asking something for
-itself reads as queued (iss-2612042056121798). A records-only `make preflight`
-is told by the `make preflight-records` directly beneath it, and is no running
-preflight to any gate. The waiting line says which of the waiters ahead are
+itself reads as queued (iss-2612042056121798). A records-only `make preflight`,
+`preflight` its only goal, is told by the `make preflight-records` directly
+beneath it, and is no running preflight to any gate; a waiter whose only command
+it is (`--wait -- make preflight`) counts at no gate of whole runs either,
+running or queued, though before that command starts it waits its turn like any
+other. The waiting line says which of the waiters ahead are
 queued and which run their command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
