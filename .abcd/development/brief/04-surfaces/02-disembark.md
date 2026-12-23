@@ -62,7 +62,7 @@ holds only what a pack writes, it goes on with no question. Over one that holds
 later output (the press release, the principles, the review, the graveyard
 lessons), or any file or folder abcd did not write there, it is refused before
 anything is written (exit 2), naming each one it would lose and the two ways on:
-pack to another folder, or pass `--replace`, after which the report names what
+pack to another folder, or ask for the replacement, after which the report names what
 was removed. Later output is the set the manifest leaves out, less the
 provenance file ([§ 5](#5-output-shape)). A lifeboat whose files still match its
 manifest holds nothing else; one whose files do not is judged file by file
@@ -102,7 +102,7 @@ DESTINATION SAFETY GATE
   refuse unless <dest> is absent, empty, or carries a parseable _provenance.json
   → never overwrite a directory abcd did not produce (adr-35)
   refuse a <dest> reached through a symlink at any level inside a checkout
-  refuse a lifeboat holding what packing does not write, unless --replace
+  refuse a lifeboat holding what packing does not write, unless asked to replace it
                            │
                            ▼
 SECRET SCAN (before any write)
@@ -306,8 +306,8 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
   remains in the voyage log. There is never a versioned pair of snapshot
   directories: history is preserved in the manifest log, not in stale copies.
 - **Given** such a destination also holding later output, or a file or folder
-  abcd did not write, **when** a pack targets it without `--replace`, **then**
-  the run refuses, names each one and changes nothing; **with** `--replace` it
+  abcd did not write, **when** a pack targets it and no replacement is asked for, **then**
+  the run refuses, names each one and changes nothing; **when** the replacement is asked for, it
   goes on and its report names what it removed.
 
 **Model-tier routing.** Each delegated ingest (a synthesis step given its
