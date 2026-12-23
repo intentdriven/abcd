@@ -315,7 +315,7 @@ func TestEverySurfaceSaysWhatTheCopiesWaitFor(t *testing.T) {
 			if !strings.Contains(held, s.says) {
 				t.Errorf("held, the surface does not say\n%s\nin\n%s", s.says, held)
 			}
-			for _, not := range []string{"`abcd update`", "abcd update, then start", "start a new session", `"step": "abcd update"`} {
+			for _, not := range []string{"`abcd update`", "abcd update, then start", "start a new session", `"step":`} {
 				if strings.Contains(held, not) {
 					t.Errorf("held, the surface still says %q:\n%s", not, held)
 				}

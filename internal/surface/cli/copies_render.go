@@ -23,7 +23,8 @@ const copiesMeasure = 52
 
 // copiesView is the copies as `ahoy --json` carries them: the inventory, each
 // copy with its step, the copies abcd does not keep and, while the copies
-// behind wait for a held release, that release.
+// behind wait for a held release, that release, with no step on a copy that
+// waits for it.
 type copiesView struct {
 	copies.Inventory
 	Gaps []copies.Gap `json:"gaps,omitempty"`
@@ -43,6 +44,9 @@ func readCopiesView(cwd string) *copiesView {
 	v := &copiesView{Inventory: copies.WithSteps(inv, help), Gaps: copies.Gaps(inv)}
 	if n, ok := copiesNotice(inv); ok {
 		v.notice, v.Held = &n, n.Held
+		if n.Held != nil {
+			v.Inventory = copies.WithoutHeldSteps(v.Inventory)
+		}
 	}
 	return v
 }

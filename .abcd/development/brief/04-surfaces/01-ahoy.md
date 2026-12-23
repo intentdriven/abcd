@@ -1892,8 +1892,9 @@ iss-2612230109231012), the step gives way to two grey notes, `v0.18.2 waits for
 its plugin catalogue` and `abcd update levels the copy once it is out` (`levels
 them` for several, `levels 1 of them` when a copy it never levels, such as a
 plugin loaded from its folder, is behind too): the verb holds the binary on the
-command path and the plugin copies from abcd's marketplace alike until then.
-Each copy's own step stays in the JSON form: the host's own
+command path and the plugin copies from abcd's marketplace alike until then,
+and none of those carries a step in the JSON form either.
+Otherwise each copy's own step stays in the JSON form: the host's own
 `claude plugin update <id> --scope <scope>` for a plugin copy of abcd's own
 marketplace, as the installed host's help gives it (said in words where the
 help shows no scoped update command, and always in words for a copy from

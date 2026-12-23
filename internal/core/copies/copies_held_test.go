@@ -92,6 +92,28 @@ func TestAHeldReleaseIsWaitedForNotUpdatedTo(t *testing.T) {
 	}
 }
 
+// TestAWaitingCopyIsGivenNoStep: while a release is held, a copy abcd update
+// levels loses its step, one it never levels keeps its own, and the inventory
+// handed in is left as it was.
+func TestAWaitingCopyIsGivenNoStep(t *testing.T) {
+	inv := WithSteps(compared(projectPlugin, pathBehind, otherMarket, newestRunning), HostHelp{})
+	before := append([]Copy(nil), inv.Copies...)
+	for i, wantStep := range []bool{true, true, true, false} {
+		if got := inv.Copies[i].Step != ""; got != wantStep {
+			t.Fatalf("%s with no hold: step %q", inv.Copies[i].Kind, inv.Copies[i].Step)
+		}
+	}
+	out := WithoutHeldSteps(inv)
+	for i, want := range []string{"", "", inv.Copies[2].Step, ""} {
+		if got := out.Copies[i].Step; got != want {
+			t.Errorf("%s while held: step %q, want %q", out.Copies[i].Kind, got, want)
+		}
+	}
+	if !reflect.DeepEqual(inv.Copies, before) {
+		t.Errorf("the inventory handed in changed: %+v", inv.Copies)
+	}
+}
+
 // TestAHoldThatDoesNotApplyChangesNothing: a record that is stale, dated in
 // the future, or of another release, copies abcd update never levels, and
 // copies that agree each read as they do with no record.

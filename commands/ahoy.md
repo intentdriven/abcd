@@ -104,8 +104,8 @@ Then summarise the JSON for the user:
   session's own plugin is behind). Each copy's own step stays in `--json`. When
   `copies.held` is present, abcd found that release held for its plugin
   catalogue within the last day (`release`, `catalogue_names`, `read_at`): the
-  warning then says what the copies wait for in place of `abcd update`, so relay
-  that, and offer neither the update nor a copy's own step yet. A
+  warning then says what the copies wait for in place of `abcd update`, and a
+  copy that waits carries no `step`, so relay that and offer no update yet. A
   `gaps` entry is a plugin copy at project or local scope: abcd keeps one copy
   per computer, at user scope, so give the person the removal command it names
   and never run it. A copy the project's committed settings enable is marked

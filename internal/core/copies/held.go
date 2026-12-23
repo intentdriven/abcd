@@ -35,3 +35,17 @@ func (h Held) holds(newest string, now time.Time) bool {
 func (c Copy) waits() bool {
 	return c.Kind == KindPathBinary || (c.Kind.Plugin() && c.PluginID == MarketplaceID)
 }
+
+// WithoutHeldSteps is inv, as WithSteps set it, while a release is held: a copy
+// that waits for it is given no step, since neither abcd update nor the host's
+// own update levels it until the catalogue names the release.
+func WithoutHeldSteps(inv Inventory) Inventory {
+	out := inv
+	out.Copies = append([]Copy(nil), inv.Copies...)
+	for i := range out.Copies {
+		if out.Copies[i].waits() {
+			out.Copies[i].Step = ""
+		}
+	}
+	return out
+}
