@@ -184,8 +184,8 @@ against the exact commit to be tagged. **Give each stage a directory of its
 own.** Every agent a session starts shares one scratchpad, and a checker that
 reuses another's names commits and installs into that checker's test repository
 (iss-2611040712338963). So the brief of each stage, the docs-currency review and
-every cross-check checker, has its agent make its own directory with `mktemp -d`,
-write what it needs only there, and remove it by its exact path. The
+every cross-check checker, has its agent make its own directory with `mktemp -d`
+under `~/.abcd.noindex/<root-sha>/`, write what it needs only there, and remove it by its exact path. The
 cross-check's pinned context says so to every checker; whoever runs the review
 puts it in that brief.
 
