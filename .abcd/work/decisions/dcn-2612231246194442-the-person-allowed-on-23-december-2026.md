@@ -8,4 +8,4 @@ reverse: "Before the release is published, record a decision that withdraws the 
 on_auto: true
 held_for: facilitator
 ---
-2026-12-23 — The person allowed, on 23 December 2026, the release after v0.19.1 to be published while they are away, once every check has passed. The permission covers that one release only. Publishing or changing a public security notice is not covered.
+2026-12-23 — The person allowed, on 23 December 2026, on their direct yes, the release after v0.19.1 to be published once every check has passed. The permission covers that one release only. Publishing or changing a public security notice is not covered.
