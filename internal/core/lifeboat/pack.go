@@ -66,8 +66,9 @@ func (r PackResult) Render() string {
 //
 // A re-pack over a lifeboat holding delegated output is refused with a
 // *DelegatedOutputError and writes nothing, whether the output was there at the
-// start or written while the pack ran; PackReplacingDelegated is the caller's
-// confirmation that it may be discarded.
+// start or written while the pack planned, scanned and staged; a step that writes
+// during the last check or the swap itself can still be lost.
+// PackReplacingDelegated is the caller's confirmation that it may be discarded.
 func Pack(repoRoot, dest string, scan SecretScan, opts ...ProbeOption) (PackResult, error) {
 	return pack(repoRoot, dest, scan, false, opts)
 }

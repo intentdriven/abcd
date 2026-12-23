@@ -103,5 +103,4 @@ func TestDisembarkPackRefusalShowsEveryFamily(t *testing.T) {
 	if got := stderr.String(); got != want {
 		t.Errorf("refusal\n got: %q\nwant: %q", got, want)
 	}
-	t.Logf("printed refusal: %s", stderr.String())
 }

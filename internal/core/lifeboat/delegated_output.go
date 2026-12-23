@@ -219,7 +219,7 @@ func (m *recordModes) read(record string) bool {
 // refuseDelegatedOutput is the pack's check on its destination, made once the
 // gate has passed it and again just before it is replaced. An absent or empty
 // destination holds nothing. Anything else is inspected as a lifeboat, and one
-// whose provenance no longer reads is refused: it cannot be shown to hold
+// whose provenance does not read is refused: it cannot be shown to hold
 // nothing.
 func refuseDelegatedOutput(dest string) error {
 	fi, err := os.Lstat(dest)
@@ -239,7 +239,7 @@ func refuseDelegatedOutput(dest string) error {
 		}
 	}
 	if !isAbcdLifeboat(dest) {
-		return fmt.Errorf("pack: the destination's %s no longer reads, so what it holds cannot be inspected; refusing to replace it", ProvenanceName)
+		return fmt.Errorf("pack: the destination is not empty and carries no parseable %s, so what it holds cannot be inspected; refusing to replace it", ProvenanceName)
 	}
 	files, err := delegatedOutput(dest)
 	if err != nil {

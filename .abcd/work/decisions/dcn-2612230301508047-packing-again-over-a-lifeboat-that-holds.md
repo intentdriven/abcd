@@ -4,7 +4,7 @@ slug: packing-again-over-a-lifeboat-that-holds
 date: 2026-12-23
 door: two-way
 risk: low
-reverse: "revert the commit that resolves iss-2611040555097951, which removes the check and the flag"
+reverse: "revert the whole change that resolves iss-2611040555097951, all of its commits (or its merge), which removes the check and the flag"
 files: ["internal/core/lifeboat/delegated_output.go", "internal/core/lifeboat/pack.go", "internal/surface/cli/cli.go", "commands/disembark.md"]
 on_auto: true
 ---

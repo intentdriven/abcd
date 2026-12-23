@@ -421,8 +421,8 @@ func TestDelegatedOutputInspectionIsBounded(t *testing.T) {
 	}
 }
 
-// The largest deterministic record the principles verb writes from a full set of
-// long decisions is still within the bound.
+// A full set of long decisions yields a deterministic record that is still within
+// the bound.
 func TestRepackOverALargeDeterministicRecordProceeds(t *testing.T) {
 	repo := packFixture(t)
 	dest, _ := packInto(t, repo, okScan)

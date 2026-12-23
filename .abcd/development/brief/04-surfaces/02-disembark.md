@@ -64,7 +64,7 @@ principles and the press release by name, and the low-confidence lessons and the
 verdict artefacts as a count of files for each directory. The caller confirms the
 replacement to go ahead. A lifeboat without any is replaced at once. The pack
 looks before it plans and again just before the replacement, so output written
-while it ran is kept too.
+while the pack planned, scanned and staged is kept too.
 
 **Synthesise over an already-packed lifeboat.** The press release, the
 principles and the review each run in one of two modes: deterministic from the
