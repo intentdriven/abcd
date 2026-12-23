@@ -61,7 +61,7 @@ func TestImplementRecordRendersTheRunAndCapturesItsTranscripts(t *testing.T) {
 	id := completedRun(t, repo.Root())
 
 	text := mustImplement(t, "implement", "record")
-	for _, want := range []string{"run " + id, "complete", "lane-1", "model grok-test-1", "ruthless-reviewer SHIP",
+	for _, want := range []string{"run " + id, "complete", "lane-1", "model \"grok-test-1\"", "ruthless-reviewer SHIP",
 		"security-reviewer APPROVE", "resolves iss-5", "pull request #7", "transcripts: 0"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("the record names %q:\n%s", want, text)
