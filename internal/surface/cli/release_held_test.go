@@ -195,9 +195,16 @@ func layCopies(t *testing.T, root, user, project, binary string) string {
 			t.Fatal(err)
 		}
 	}
-	if binary == "" {
-		return userRoot
+	if binary != "" {
+		layPathBinary(t, userRoot, binary)
 	}
+	return userRoot
+}
+
+// layPathBinary puts an abcd at binary first on PATH, dated by the download
+// record in the plugin root at root.
+func layPathBinary(t *testing.T, root, binary string) {
+	t.Helper()
 	binDir := t.TempDir()
 	body := []byte("\x7fELFfake " + binary)
 	if err := os.WriteFile(filepath.Join(binDir, "abcd"), body, 0o755); err != nil {
@@ -205,11 +212,21 @@ func layCopies(t *testing.T, root, user, project, binary string) string {
 	}
 	sum := sha256.Sum256(body)
 	meta := "release_tag=v" + binary + "\nbinary_sha256=" + hex.EncodeToString(sum[:]) + "\n"
-	if err := os.WriteFile(filepath.Join(userRoot, ".binary-meta"), []byte(meta), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".binary-meta"), []byte(meta), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", binDir+string(os.PathListSeparator)+pathWithoutAbcd(os.Getenv("PATH")))
-	return userRoot
+}
+
+// latestRelease stands latest in as the latest release and version as the
+// running abcd's own.
+func latestRelease(t *testing.T, latest, version string) {
+	t.Helper()
+	var fetches int32
+	origFetcher, origVersion := newReleaseFetcher, core.Version
+	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, latest} }
+	core.Version = version
+	t.Cleanup(func() { newReleaseFetcher, core.Version = origFetcher, origVersion })
 }
 
 // checkMachine is a machine whose latest release is v0.19.0 and whose running
@@ -219,11 +236,7 @@ func checkMachine(t *testing.T, version string) {
 	t.Helper()
 	repo := hermeticRepo(t)
 	t.Setenv("ABCD_PLUGIN_ROOT", layCopies(t, repo, "0.18.3", "0.18.3", "0.19.0"))
-	var fetches int32
-	origFetcher, origVersion := newReleaseFetcher, core.Version
-	newReleaseFetcher = func() vintage.ReleaseFetcher { return tagFetcher{&fetches, "v0.19.0"} }
-	core.Version = version
-	t.Cleanup(func() { newReleaseFetcher, core.Version = origFetcher, origVersion })
+	latestRelease(t, "v0.19.0", version)
 }
 
 // TestUpdateCheckKeepsTheHoldItMeets: --check keeps the record as the update
@@ -525,5 +538,120 @@ func TestARefusedWithdrawalDropsItsHold(t *testing.T) {
 				t.Errorf("record = %+v (ok=%v), want kept = %v", got, ok, tc.kept)
 			}
 		})
+	}
+}
+
+// TestAReleaseLaterThanEveryCopyIsWaitedFor: the binary is at v0.19.1, the
+// plugin at v0.19.0, and abcd update is held on v0.19.2, so it would level
+// nothing: each surface says what the copies wait for, not to run it.
+func TestAReleaseLaterThanEveryCopyIsWaitedFor(t *testing.T) {
+	record := func(t *testing.T) {
+		t.Helper()
+		if err := ahoy.RecordReleaseHeld(copies.Held{Release: "v0.19.2", Names: "v0.19.1", ReadAt: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, s := range heldSurfaces {
+		t.Run(strings.Join(append([]string{"abcd"}, s.args...), " "), func(t *testing.T) {
+			surfaceMachine(t, "0.19.0", "", "0.19.1")
+			record(t)
+			says := strings.ReplaceAll(s.says, "v0.19.1 waits", "v0.19.2 waits")
+			got := string(runCLI(t, s.args...))
+			if !strings.Contains(got, says) || strings.Contains(got, `"step":`) {
+				t.Errorf("the surface does not say\n%s\nin\n%s", says, got)
+			}
+		})
+	}
+	t.Run("session start", func(t *testing.T) {
+		repo, _ := sessionEndRepo(t)
+		noAmbientPluginRoot(t)
+		t.Setenv("CLAUDE_PLUGIN_ROOT", layCopies(t, repo, "0.19.0", "", "0.19.1"))
+		t.Setenv("ABCD_PLUGIN_ROOT", "")
+		record(t)
+		stdout, stderr, code := runSessionStart(startPayload("s1", repo), "hook", "session-start")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, stderr)
+		}
+		var obj sessionStartObject
+		if err := json.Unmarshal([]byte(stdout), &obj); err != nil {
+			t.Fatalf("%v:\n%s", err, stdout)
+		}
+		const want = "abcd: this session's plugin is v0.19.0, behind v0.19.1. v0.19.2 is waiting for its plugin catalogue. `abcd update` will level it once that is out. The catalogue was read 1 h ago; `abcd update --check` looks again."
+		if obj.SystemMessage != want {
+			t.Errorf("the line = %q\nwant %q", obj.SystemMessage, want)
+		}
+	})
+}
+
+// folderMachine is a machine whose session runs a plugin loaded from its
+// folder at the latest release, v0.19.0, with no plugin copy the host
+// recorded and the binary on the command path behind.
+func folderMachine(t *testing.T) {
+	t.Helper()
+	hermeticRepo(t)
+	root := t.TempDir()
+	for _, d := range []string{".claude-plugin", "hooks"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := filepath.Join(os.Getenv("HOME"), ".claude", "plugins", "installed_plugins.json")
+	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, body := range map[string]string{
+		filepath.Join(root, ".claude-plugin", "plugin.json"): `{"name":"abcd","version":"0.19.0"}`,
+		record: `{"version": 2, "plugins": {}}`,
+	} {
+		if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	layPathBinary(t, root, "0.18.3")
+	t.Setenv("ABCD_PLUGIN_ROOT", root)
+	latestRelease(t, "v0.19.0", "v0.19.0")
+}
+
+// TestUpdateCheckLooksAgainForAHeldCommandPathBinary: the notice sends the
+// person to update --check, so a check that plans no plugin step still reads
+// the catalogue, once, where the command-path binary is behind and a hold is
+// on record; with none on record it reads nothing. A check that does plan a
+// step reads once for both.
+func TestUpdateCheckLooksAgainForAHeldCommandPathBinary(t *testing.T) {
+	withStep := func(t *testing.T) {
+		repo := hermeticRepo(t)
+		t.Setenv("ABCD_PLUGIN_ROOT", layCopies(t, repo, "0.18.3", "", "0.18.3"))
+		latestRelease(t, "v0.19.0", "v0.19.0")
+	}
+	for name, tc := range map[string]struct {
+		setup       func(t *testing.T)
+		hold        *update.Hold
+		seeded      bool
+		reads       int
+		want, names string
+	}{
+		"the catalogue has moved":      {setup: folderMachine, seeded: true, reads: 1, want: "none"},
+		"the catalogue is behind":      {setup: folderMachine, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3"},
+		"nothing held":                 {setup: folderMachine, want: "none"},
+		"a plugin step reads for both": {setup: withStep, hold: catalogueAt("v0.18.3"), seeded: true, reads: 1, want: "written", names: "v0.18.3"},
+	} {
+		for _, args := range [][]string{{"update", "--check"}, {"update", "--check", "--json"}} {
+			t.Run(name+" "+strings.Join(args[1:], " "), func(t *testing.T) {
+				tc.setup(t)
+				if tc.seeded {
+					if err := ahoy.RecordReleaseHeld(copies.Held{Release: "v0.19.0", Names: "v0.18.1", ReadAt: time.Now().Add(-time.Hour)}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				calls := standCatalogue(t, tc.hold)
+				started := time.Now()
+				runCLI(t, args...)
+				if len(*calls) != tc.reads {
+					t.Errorf("catalogue reads = %v, want %d", *calls, tc.reads)
+				}
+				wantRecord(t, tc.want, "v0.19.0", tc.names, started)
+			})
+		}
 	}
 }

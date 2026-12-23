@@ -216,9 +216,11 @@ refused as older than the newest-release mark removes a record of a release
 newer than the latest. A catalogue that
 could not be read or that names another digest, a release named on the command
 line, and a run that reads no catalogue change nothing. A record that could not
-be kept is one note on stderr, never a failed run. The session-start line, the
+be kept is one note on stderr, never a failed run. A check that plans no plugin
+step still reads the catalogue where the binary on the command path is behind and
+a hold is on record. The session-start line, the
 board, ahoy and the version flag read it for a day, while it names the newest
-release installed and no plugin copy from abcd's marketplace stands at that
+release installed or a later one and no plugin copy from abcd's marketplace stands at that
 release, which would show the catalogue has named it: each then says what the
 copies behind wait for, since this verb would hold the binary and the plugin
 copies alike, how long ago the catalogue was read, and that the check looks

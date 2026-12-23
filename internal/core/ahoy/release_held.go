@@ -25,6 +25,10 @@ import (
 // releaseHeldRel is the record's home-relative path.
 var releaseHeldRel = abcdhome.Rel("release-held")
 
+// removeInRoot removes name from dir. A variable so a test can stand in the
+// refusal a read-only mount gives.
+var removeInRoot = (*os.Root).Remove
+
 // ReadReleaseHeld returns the recorded hold, read through the same
 // home-scoped declaration read as the newest-release mark. Absent, unreadable
 // or malformed reads as no record; its age is the caller's to judge.
@@ -113,7 +117,13 @@ func RemoveReleaseHeld() error {
 		return err
 	}
 	defer dir.Close()
-	if err := dir.Remove(path.Base(releaseHeldRel)); err != nil && !errors.Is(err, os.ErrNotExist) {
+	name := path.Base(releaseHeldRel)
+	if err := removeInRoot(dir, name); err != nil {
+		// A read-only mount refuses before it looks the name up, so a refusal
+		// over no record is none.
+		if _, lerr := dir.Lstat(name); errors.Is(lerr, os.ErrNotExist) {
+			return nil
+		}
 		return err
 	}
 	return nil

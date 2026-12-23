@@ -696,8 +696,9 @@ first), then in grey `abcd update` when it levels a copy behind, `levels every
 copy; /plugin updates one scope` when a plugin copy is behind and plugin copies sit at more than one scope,
 and `then start a new session` when the copy answering is a plugin the host
 loaded and it is behind; a session's plugin behind copies that already agree is
-told only to start a new session. While the newest release installed is on
-record as held for its plugin catalogue, a day at most and only while no plugin
+told only to start a new session. While the newest release installed, or a
+later one, is on record as held for its plugin catalogue, a day at most and
+only while no plugin
 copy from abcd's marketplace stands at it, the grey lines say that it waits for
 the catalogue, when that was read and how to look again, and that `abcd update`
 levels the copies once it is out, and there is no step (iss-2612230109231012). A plugin copy at

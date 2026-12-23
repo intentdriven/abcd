@@ -1,9 +1,11 @@
 package ahoy
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -176,5 +178,30 @@ func TestReleaseHeldRemovalReturnsARefusalThatLeavesTheRecord(t *testing.T) {
 		if err := RemoveReleaseHeld(); err != nil {
 			t.Errorf("with a file for the folder, from %s: %v", cwd, err)
 		}
+	}
+}
+
+// TestReleaseHeldRemovalRefusedByAReadOnlyMount: a read-only mount refuses a
+// removal before it looks the name up, so with no record there is nothing to
+// say; with a record there the refusal is returned.
+func TestReleaseHeldRemovalRefusedByAReadOnlyMount(t *testing.T) {
+	home, _ := setupUserScope(t)
+	file := abcdhome.Path(home, "release-held")
+	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	orig := removeInRoot
+	removeInRoot = func(_ *os.Root, name string) error {
+		return &os.PathError{Op: "removeat", Path: name, Err: syscall.EROFS}
+	}
+	t.Cleanup(func() { removeInRoot = orig })
+	if err := RemoveReleaseHeld(); err != nil {
+		t.Errorf("with no record: %v", err)
+	}
+	if err := os.WriteFile(file, []byte(heldBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RemoveReleaseHeld(); !errors.Is(err, syscall.EROFS) {
+		t.Errorf("with a record: %v, want the refusal", err)
 	}
 }
