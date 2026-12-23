@@ -289,7 +289,7 @@ func TestOneIssueIsNotHandedBackAfterASecondFixRound(t *testing.T) {
 		Resolves: []Resolution{resolving(bundleLead, lead), resolving(bundleTwo, fix)}}); err != nil {
 		t.Fatalf("the fix on top is taken: %v", err)
 	}
-	handBack(t, repo, runID, DefaultStages(), RoleRuthless, reviewerReturn("NEEDS_WORK"))
+	handBack(t, repo, runID, DefaultStages(), RoleRuthless, reviewerReturn("FIX FIRST"))
 	handBack(t, repo, runID, DefaultStages(), RoleSecurity, reviewerReturn("APPROVE"))
 	l, receiptRel = toImplementer(t, repo, runID)
 	brief, err := os.ReadFile(abs(repo.Root(), l.awaiting().Brief))
