@@ -384,10 +384,12 @@ func resolvesIssue(lane Lane, rc LaneReceipt, issue string) bool {
 // earlier round is still reachable from the lane's branch is refused naming
 // that commit, so its change is off the branch before the lane goes on, unless
 // the receipt hands back every issue the run still holds, which ends the lane
-// and discards its branch. Past the landing's records commit that change stays:
-// the records commit stands on it and has filed the issue as resolved, so the
-// refusal names the two receipts that pass instead, the fix on top of the
-// branch or every issue handed back (dcn-2612231146398095). A sync's receipt
+// and discards its branch. Past the landing's records commit no issue an
+// earlier receipt named a fix for is handed back alone, whether or not that
+// commit is still on the branch: the records commit stands on a fix of it and
+// has filed it as resolved, so the refusal names the two receipts that pass
+// instead, the fix on top of the branch or every issue handed back
+// (dcn-2612231146398095). A sync's receipt
 // (sync) names no resolution, so an issue it leaves out stands on the
 // resolution an earlier receipt declared. The values named are the
 // implementer's, so a refused one is described, never quoted.
@@ -458,17 +460,22 @@ func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, syn
 			break
 		}
 		i := slices.IndexFunc(lane.Resolves, func(r Resolution) bool { return r.Issue == hb.Issue })
-		if i < 0 || !gitutil.IsFullSHA(lane.Resolves[i].Commit) {
+		if i < 0 {
+			continue
+		}
+		// Asked before the branch is read: after a fix on top, the commit a
+		// receipt last named can be taken off the branch while the fix the
+		// records commit filed stays on it.
+		if lane.pastRecords() {
+			gaps = append(gaps, fmt.Sprintf("%[1]s's fix: the landing has already recorded %[1]s as resolved, so it is not handed back alone; either fix it on top of %[2]s and name it in resolves, or hand back every issue the run still holds (%[3]s)",
+				hb.Issue, lane.Branch, andList(st.Issues())))
 			continue
 		}
 		c := lane.Resolves[i].Commit
-		on, err := gitutil.IsAncestorAsStored(repoRoot, c, "refs/heads/"+lane.Branch)
-		switch {
-		case err != nil || !on:
-		case lane.pastRecords():
-			gaps = append(gaps, fmt.Sprintf("%[1]s's fix: the landing has already recorded %[1]s as resolved, so it is not handed back alone; either fix it on top of %[2]s and name it in resolves, or hand back every issue the run still holds (%[3]s)",
-				hb.Issue, lane.Branch, andList(st.Issues())))
-		default:
+		if !gitutil.IsFullSHA(c) {
+			continue
+		}
+		if on, err := gitutil.IsAncestorAsStored(repoRoot, c, "refs/heads/"+lane.Branch); err == nil && on {
 			gaps = append(gaps, fmt.Sprintf("%s's change off the lane's branch: it is handed back, and %s, the commit an earlier receipt named as its fix, is still reachable from %s (take it out of the branch, then name the commits that remain)",
 				hb.Issue, shortSHA(c), lane.Branch))
 		}
@@ -574,24 +581,33 @@ func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt
 	return nil
 }
 
-// handBackSaved is what a hand-back's discard kept of the lane's commits, for
-// the hand-in to report (Context.saved): the bundle, and what the record line
-// says of it and of a passed head the discard did not keep.
+// handBackSaved is what a hand-back's discard kept of the lane's work, for the
+// hand-in to report (Context.saved): the bundle of its commits, the aside of
+// what was uncommitted, and what the record line says of them and of a passed
+// head the discard did not keep.
 type handBackSaved struct {
-	bundle, said string
+	bundle, aside, said string
 }
 
-// discardLane discards a handed-back lane's work. The lane's commits are saved
-// to a bundle in the run's directory first (saveBundle, through root, the
-// checkout's handle), as a person's discard saves them (discardHeld); then the
-// worktree the loop made at the lane's path on the lane's branch is removed,
-// uncommitted changes and all, and the branch is deleted at the tip that was
-// saved, which is returned so the record names what was discarded. What can be
-// refused with nothing removed is refused first: a branch outside the loop's
-// prefix or checked out elsewhere, and a worktree git lists on another branch,
-// since the loop discards only what it made; then a save that fails. Already
-// discarded, it returns "" and names the bundle an earlier hand-in saved. What
-// the hand-in is to report goes to c.saved.
+// whyHandedBack is what aside.json says of a hand-back's aside.
+const whyHandedBack = "handed back by its agent"
+
+// discardLane discards a handed-back lane's work, keeping what it holds. The
+// lane's commits are saved to a bundle in the run's directory first
+// (saveBundle, through root, the checkout's handle), as a person's discard
+// saves them (discardHeld). What is uncommitted in its worktree is then saved
+// aside as a take-over saves it (saveAside): the agent has stopped, and the
+// changes may be a person's own, so they are kept rather than refused; files
+// git ignores go with the worktree, as with any discard. Only then is the
+// worktree the loop made at the lane's path on the lane's branch removed,
+// without --force, so that whatever appeared since is refused rather than
+// lost, and the branch deleted at the tip that was saved, which is returned so
+// the record names what was discarded. What can be refused with nothing
+// written is refused first: a branch outside the loop's prefix or checked out
+// elsewhere, a worktree git lists on another branch, since the loop discards
+// only what it made, and uncommitted work that cannot be saved; then a save
+// that fails. Already discarded, it returns "" and names the bundle an earlier
+// hand-in saved. What the hand-in is to report goes to c.saved.
 func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string, error) {
 	if !strings.HasPrefix(lane.Branch, BranchPrefix) {
 		return "", refuse("receipt", "", lane.ID, "the lane's branch is not one the loop made, so its work is not the loop's to discard",
@@ -621,49 +637,81 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 			worktrees = append(worktrees, wt.Path)
 		}
 	}
+	again := "run `abcd implement receipt " + receiptRel + "` again"
+	// What is uncommitted is read, and proved to apply to the lane's last
+	// commit, before anything is written. A worktree no longer there holds
+	// nothing.
+	work := provedAside{reset: true, files: []string{}}
+	if len(worktrees) > 0 && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
+		if err := proveLaneWork(c.RepoRoot, c.State.RunID, lane, &work); err != nil {
+			return "", refuse("receipt", "", lane.ID, "the lane's uncommitted work could not be saved aside, so its worktree is not removed: "+reasonOf(err),
+				"settle or save that work by hand, then "+again+"; this hand-in removed nothing")
+		}
+	}
+	clearLeftBundle(root, c.RepoRoot, c.State.RunID, lane)
 	bundle, n, tip, err := saveBundle(root, c.RepoRoot, c.State.RunID, lane)
 	if err != nil {
 		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+fsutil.RedactHome(err.Error()),
-			"settle what git reports, then run `abcd implement receipt "+receiptRel+"` again; nothing was removed")
+			"settle what git reports, then "+again+"; this hand-in removed nothing")
 	}
 	// A refusal that leaves the branch at the saved tip takes this call's bundle
 	// with it: the branch holds what it holds, and the next hand-in saves it
-	// again under the same name, which a file left there would refuse.
+	// again. A branch that moved keeps the bundle of the tip it was saved at.
 	unsave := func() {
-		if bundle != "" {
+		if at, err := branchTip(c, lane); bundle != "" && err == nil && at == tip {
 			_ = root.Remove(bundle)
 		}
 	}
-	for _, path := range worktrees {
-		if _, err := gitutil.Run(c.RepoRoot, "worktree", "remove", "--force", "--", path); err != nil {
+	var aside RestartAside
+	asideSaid := ""
+	if len(work.patch) > 0 {
+		// saveAside resets the worktree to the commit the patch applies to, so
+		// a branch that moved since is refused before the reset could drop a
+		// commit.
+		if at, err := branchTip(c, lane); err != nil || at != tip || work.head != tip {
 			unsave()
-			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then hand the receipt back again")
+			return "", refuse("receipt", "", lane.ID, "the lane's branch moved while its work was being saved, so its worktree is not reset",
+				"once nothing else is at work in the lane's worktree, "+again+"; this hand-in removed nothing")
+		}
+		if aside, err = saveAside(c.RepoRoot, root, c.State.RunID, lane.ID, Await{}, work, whyHandedBack, c.Now); err != nil {
+			unsave()
+			return "", refuse("receipt", "", lane.ID, "the lane's uncommitted work could not be saved aside, so its worktree is not removed: "+reasonOf(err),
+				"settle what git reports, then "+again)
+		}
+		asideSaid = fmt.Sprintf("%d uncommitted file(s) saved aside at %s", len(aside.Files), aside.Path)
+	}
+	// A refusal from here names the aside: the next hand-in finds nothing left
+	// to save, so it names none.
+	for _, path := range worktrees {
+		if _, err := pickGit(c.RepoRoot, "worktree", "remove", "--", path); err != nil {
+			unsave()
+			return "", refuse("receipt", "", lane.ID, joinNext("git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()), asideSaid),
+				"settle what git reports, then "+again)
 		}
 	}
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
-			// A branch that moved keeps the bundle of the tip it was saved at.
-			if at, moved := branchTip(c, lane); moved == nil && at == tip {
-				unsave()
-			}
-			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then hand the receipt back again")
+			unsave()
+			return "", refuse("receipt", "", lane.ID, joinNext("git could not delete the lane's branch at "+shortSHA(tip)+": "+fsutil.RedactHome(err.Error()), asideSaid),
+				"settle what git reports, then "+again)
 		}
 	}
-	saved := handBackSaved{bundle: bundle}
+	saved := handBackSaved{bundle: bundle, aside: aside.Path}
 	switch {
 	case bundle != "":
 		saved.said = bundleNote(bundle, n, lane.Branch)
 	case tip == "":
 		if saved.bundle = earlierBundle(root, c.State.RunID, lane.ID); saved.bundle != "" {
-			saved.said = "an earlier hand-in saved the lane's commits to " + saved.bundle
+			saved.said = "an earlier hand-in saved commits of this lane to " + saved.bundle
 		}
 	}
+	saved.said = joinNext(saved.said, asideSaid)
 	// The bundle holds the discarded tip's history alone, so a branch moved off
 	// the head the reviewers passed takes that head with no copy.
-	if head := passedHead(lane); tip != "" && gitutil.IsFullSHA(head) {
-		if on, err := gitutil.IsAncestorAsStored(c.RepoRoot, head, tip); err == nil && !on {
+	if head := passedHead(lane); gitutil.IsFullSHA(head) {
+		if tip == "" {
+			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", and with no branch left it is not known whether it was saved")
+		} else if on, err := gitutil.IsAncestorAsStored(c.RepoRoot, head, tip); err == nil && !on {
 			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", which is not on the branch discarded at "+shortSHA(tip)+", so this discard saved no copy of it")
 		}
 	}
@@ -671,6 +719,15 @@ func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string
 		*c.saved = saved
 	}
 	return tip, nil
+}
+
+// reasonOf is what err says for a refusal of the caller's own to carry: a
+// refusal's reason without its remedy, which names another verb's way on.
+func reasonOf(err error) string {
+	if r, ok := AsRefusal(err); ok {
+		return r.Reason
+	}
+	return fsutil.RedactHome(err.Error())
 }
 
 // earlierBundle is the bundle an earlier hand-in saved before it deleted the

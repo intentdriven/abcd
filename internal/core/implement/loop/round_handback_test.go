@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -273,5 +274,77 @@ func TestOneIssueIsHandedBackBeforeTheRecordsCommitOnceItsFixIsOff(t *testing.T)
 	repo.Git("-C", l.Worktree, "reset", "-q", "--hard", lead)
 	if _, err := handInRound(t, repo.Root(), runID, l, receiptRel, rc); err != nil {
 		t.Fatalf("taken once the commit is off the branch: %v", err)
+	}
+}
+
+// TestOneIssueIsNotHandedBackAfterASecondFixRound: a fix on top of the records
+// commit can be taken off again in the round after it, while the fix that
+// commit filed stays on the branch, so the issue is still not handed back
+// alone.
+func TestOneIssueIsNotHandedBackAfterASecondFixRound(t *testing.T) {
+	repo, runID, lead, l, receiptRel := bundlePreflightFixAwaited(t)
+	records := l.HeadSHA
+	fix := laneCommit(t, repo, l, "fixed-test.txt")
+	if _, err := handInRound(t, repo.Root(), runID, l, receiptRel, LaneReceipt{Commits: []string{lead, fix},
+		Resolves: []Resolution{resolving(bundleLead, lead), resolving(bundleTwo, fix)}}); err != nil {
+		t.Fatalf("the fix on top is taken: %v", err)
+	}
+	handBack(t, repo, runID, DefaultStages(), RoleRuthless, reviewerReturn("NEEDS_WORK"))
+	handBack(t, repo, runID, DefaultStages(), RoleSecurity, reviewerReturn("APPROVE"))
+	l, receiptRel = toImplementer(t, repo, runID)
+	brief, err := os.ReadFile(abs(repo.Root(), l.awaiting().Brief))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(brief), "so none of them is handed back alone") {
+		t.Errorf("the round's brief does not offer handing one back alone:\n%s", brief)
+	}
+	repo.Git("-C", l.Worktree, "reset", "-q", "--hard", records)
+	other := laneCommit(t, repo, l, "other.txt")
+	_, err = handInRound(t, repo.Root(), runID, l, receiptRel, LaneReceipt{Commits: []string{lead, other},
+		Resolves: []Resolution{resolving(bundleLead, lead)}, HandBacks: []IssueHandBack{handingBack(bundleTwo)}})
+	if err == nil {
+		t.Fatal("an issue the records commit filed is not handed back alone")
+	}
+	if r := mustRefusal(t, err); !strings.Contains(r.Reason, "the landing has already recorded "+bundleTwo+" as resolved") {
+		t.Fatalf("refused with the two ways out: %+v", r)
+	}
+}
+
+// TestTheFixBriefPastTheRecordsCommitOffersNoHandBackOfOne: the brief says
+// what a receipt is refused for, before and after the records commit.
+func TestTheFixBriefPastTheRecordsCommitOffersNoHandBackOfOne(t *testing.T) {
+	repo, _, runID, l, _ := bundleAwaiting(t)
+	c := bundleFix(t, repo, l, bundleLead)
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := Context{RepoRoot: repo.Root(), RunDir: runRel(runID), State: st, Now: time.Now()}
+	render := func(l Lane, round int) string {
+		brief, _, err := writeFixBrief(ctx, l, ValidationRound{Round: round, HeadSHA: c}, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(abs(repo.Root(), brief))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(strings.Fields(string(data)), " ")
+	}
+	alone, either := "once its changes are off the branch", "or hand back every issue the run still holds"
+	if text := render(l, 1); !strings.Contains(text, alone) || strings.Contains(text, either) {
+		t.Fatalf("before the records commit an issue is handed back alone:\n%s", text)
+	}
+	l.Landing = &Landing{RecordsDone: true, Records: c}
+	text := render(l, 2)
+	for _, want := range []string{"so none of them is handed back alone", "fix what is wrong on top of `" + l.Branch + "`",
+		"name the commit in `resolves`", either, "`handbacks`", "exactly once in this receipt"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("past the records commit the brief says %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, alone) {
+		t.Fatalf("past the records commit no issue is offered alone:\n%s", text)
 	}
 }

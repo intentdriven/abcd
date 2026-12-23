@@ -598,10 +598,15 @@ type StepResult struct {
 	// accepted (`implement step --accept-config-change`) before its step:
 	// names alone, a URL subsection hidden, never a value (configwatch.go).
 	AcceptedConfigChange []string `json:"accepted_config_change,omitempty"`
-	// Bundle is where a discard saved the lane's commits not on origin's
-	// default branch before it removed the lane's branch, relative to the
-	// checkout root; "" when the branch held none of its own.
+	// Bundle is where a discard, a lane's own hand-back included, saved the
+	// lane's commits not on origin's default branch before it removed the
+	// lane's branch, relative to the checkout root; "" when the branch held none
+	// of its own.
 	Bundle string `json:"bundle,omitempty"`
+	// SavedAside is the directory a hand-back saved what was uncommitted in the
+	// lane's worktree to before it removed it, relative to the checkout root;
+	// "" when nothing was uncommitted.
+	SavedAside string `json:"aside,omitempty"`
 	// Released is what became of the run's reservation once a discard left no
 	// lane of the run at work or held; "" when it held none to release.
 	Released string `json:"released,omitempty"`
@@ -2016,7 +2021,7 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 			st.Lanes[i] = lane
 			st.UpdatedAt = now
 			res = laneResult(*st, lane, "", nil)
-			res.HandBack, res.Bundle = lane.HandBack, saved.bundle
+			res.HandBack, res.Bundle, res.SavedAside = lane.HandBack, saved.bundle, saved.aside
 			return true, nil
 		}
 		if len(handed) > 0 {
