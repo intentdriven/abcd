@@ -58,13 +58,18 @@ func unmatchableWakes(crons []SessionCron) bool {
 
 // hostPromptPrefixes open the prompts the host submits on its own: a
 // background task's report, a message from an agent this session started,
-// another session's message, a usage-limit resumption and a continued session's
-// summary. The host runs the prompt hook on each (code.claude.com/docs/en/hooks,
-// UserPromptSubmit) with no field naming the prompt's origin, so their
-// envelopes are what tells them apart.
+// another session's message, a usage-limit resumption, a continued session's
+// summary and a host channel's event. The host runs the prompt hook
+// (code.claude.com/docs/en/hooks, UserPromptSubmit) with no field naming the
+// prompt's origin, so their envelopes are what tells them apart. A channel's,
+// which carries an outside party's chat or webhook text
+// (code.claude.com/docs/en/channels-reference), is listed without having been
+// seen at the hook: no page says the hook runs on it, and a person's prompt
+// does not start that way.
 var hostPromptPrefixes = []string{
 	"<task-notification>",
 	"<agent-message",
+	"<channel",
 	"<cross-session-message",
 	"Another Claude session sent a message:",
 	"Your claude.ai usage limit has reset.",
@@ -107,6 +112,12 @@ func KeepWakes(st SessionState, crons []SessionCron, continued bool, now time.Ti
 	// submitted between a blocked stop and the next one of the same turn. The
 	// accepted cost is a prompt of the person's, just after such a wake is
 	// deleted, that opens no window.
+	//
+	// A whole turn in between is not covered. The host queues a due task at low
+	// priority (code.claude.com/docs/en/scheduled-tasks), so another queued
+	// prompt can run first, and its turn's first stop clears the mark before the
+	// wake fires, which then reads as the person's once. That is accepted
+	// (dcn-2612231018377961).
 	if crons != nil {
 		unmatched := unmatchableWakes(crons)
 		clears := st.CronPromptsUnmatchedGone && !continued

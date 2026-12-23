@@ -126,16 +126,19 @@ has kept them (one the host lists cut short at 1000 characters is known by the
 opening listed, where at least 500 characters come before the cut marker), or
 opens as one of the host's own prompts does (a background task's report, a
 message from an agent the session started, another session's message, a
-usage-limit resumption, a continued session's summary); in a session holding more wakes than its state keeps, a wake listed
+usage-limit resumption, a continued session's summary, a host channel's event);
+in a session holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose
 prompt the host turns into other text when it fires (a slash command, expanded,
 or a loop's sentinel opening `<<`, resolved to the loop's instructions;
 dcn-2611262236204687), no prompt is. The first stop that lists the session's
 wakes without one keeps it so, since a one-shot wake already queued may be off
 that list and still fire; a later such stop ends it, but only a turn's first
-stop, never one in a turn the hook already continued. A stop the check allows before
-reading its wakes keeps none, so a wake made in that turn reads as the
-person's once, at its first firing. The window is read only under the record it was opened under, so a
+stop, never one in a turn the hook already continued. A whole turn that runs
+ahead of the queued wake is not covered: its first stop ends it, and the wake
+then reads as the person's once. A stop the check allows before reading its
+wakes keeps none, so a wake made in that turn reads as the person's once, at its
+first firing. The window is read only under the record it was opened under, so a
 prompt typed under one record opens nothing under the next. Every other
 session stays away, and the window closes on its own, so the person can add to
 a conversation without ending the mode and setting it again. Anything running
