@@ -255,9 +255,10 @@ func unaccountedPrompt(st SessionState, prompt string) bool {
 // without one, the first prompt nothing else accounts for (unaccountedPrompt)
 // ends the mark and opens no window, since it may be that wake; a host prompt,
 // submitted mid-turn as well as between turns, a known wake and an empty prompt
-// leave it. The accepted cost is one prompt of the person's that opens nothing:
-// their first after such a wake is gone, which for a wake gone while they were
-// present is their first under a later away record.
+// leave it. The accepted cost is prompts of the person's that open nothing:
+// their first after a stop has listed the wakes without it, and any before that
+// stop. For a wake gone while they were present, that first one is their first
+// under a later away record.
 func NotePrompt(ctx context.Context, copyRoot, sessionID, prompt string, rec *Record, now time.Time) (bool, error) {
 	st, err := LoadSession(ctx, copyRoot, sessionID)
 	if err != nil {
