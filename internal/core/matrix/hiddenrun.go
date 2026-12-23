@@ -75,9 +75,9 @@ const (
 	maxTestArgBytes = 4 << 10
 	// hiddenGrace bounds the wait for a killed group's output to close.
 	hiddenGrace = 5 * time.Second
-	// maxHiddenOutputRead is how much of the command's output is read; past
-	// it the rest is drained unread. maxHiddenOutputKept is how much of the
-	// screened output is kept.
+	// maxHiddenOutputRead is how much of the command's output is held, the
+	// first of it or the newest (KeepTail); the rest is drained and dropped.
+	// maxHiddenOutputKept is how much of the screened output is kept.
 	maxHiddenOutputRead = 256 << 10
 	maxHiddenOutputKept = 16 << 10
 	// The export's bounds: entries listed, bytes copied, and one file's size.
@@ -155,6 +155,8 @@ type hiddenOutcome struct {
 	// place and credential withheld, made inert for a terminal; empty when
 	// the screen could not run clean.
 	Output string
+	// Withheld says the command printed something and Output holds none of it.
+	Withheld bool
 }
 
 func (in hiddenRunInputs) validate() error {
@@ -281,7 +283,7 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 	}
 	beforeTestStart()
 	env := testEnv(os.Environ(), tmp, in.RepoRoot)
-	run, startErr := runTestCommand(runCtx, in.Command, tree, env, in.Deadline+hiddenBackstopMargin)
+	run, startErr := runTestCommand(runCtx, in.Command, tree, env, in.Deadline+hiddenBackstopMargin, in.KeepTail)
 	// Whether the run was cut, and by what, is read before the output is
 	// screened, so a screen that takes long never makes a run that ended in
 	// time read as killed.
@@ -302,7 +304,10 @@ func runHiddenTests(ctx context.Context, in hiddenRunInputs) (out hiddenOutcome,
 		return hiddenOutcome{}, fmt.Errorf("the run was stopped while the copy's %s ran; the copy is not scored", called)
 	}
 	screenedOut := screenTestOutput(in, work, run.output)
-	defer func() { out.Reason = withLeftOut(out.Reason, left) }()
+	defer func() {
+		out.Reason = withLeftOut(out.Reason, left)
+		out.Withheld = run.printed && screenedOut == ""
+	}()
 	if run.cut {
 		o := unexamined(fmt.Sprintf("the %s did not end within the run's deadline of %s, and its process group was killed", called, in.Deadline))
 		o.Output = screenedOut
@@ -769,8 +774,10 @@ func addHiddenTests(tree string, tests []hiddenTest) (string, error) {
 // testRun is how one run of the test command ended.
 type testRun struct {
 	// output is at most maxHiddenOutputRead bytes of what it printed on
-	// either stream.
-	output []byte
+	// either stream: the first of them, or, with keepTail, the newest, from
+	// the first whole line. printed says it printed anything at all.
+	output  []byte
+	printed bool
 	// err is the leader's own end, as Wait reports it.
 	err error
 	// cut is whether ctx had ended when the leader's end was read: the group
@@ -792,7 +799,7 @@ type testRun struct {
 // itself ending on a signal means the group was ended before abcd saw the
 // command end. It returns an error only when the command could not be started or
 // held, or its program not found.
-func runTestCommand(ctx context.Context, argv []string, dir string, env []string, backstop time.Duration) (testRun, error) {
+func runTestCommand(ctx context.Context, argv []string, dir string, env []string, backstop time.Duration, keepTail bool) (testRun, error) {
 	// A bare name is found on the PATH the command is given (env); a name
 	// holding a slash is read against the export, the command's working
 	// directory, as exec reads it against Dir. Either is checked here, so a
@@ -852,7 +859,11 @@ func runTestCommand(ctx context.Context, argv []string, dir string, env []string
 	if unrecorded != nil {
 		_ = procgroup.Kill(cmd)
 	}
-	out := &boundedBuffer{limit: maxHiddenOutputRead}
+	head, tail := &boundedBuffer{limit: maxHiddenOutputRead}, &tailBuffer{limit: maxHiddenOutputRead}
+	var out io.Writer = head
+	if keepTail {
+		out = tail
+	}
 	drained := make(chan struct{})
 	go func() {
 		defer close(drained)
@@ -873,7 +884,11 @@ func runTestCommand(ctx context.Context, argv []string, dir string, env []string
 	if unrecorded != nil {
 		return testRun{}, fmt.Errorf("%w: %w", errNoBackstop, unrecorded)
 	}
-	return testRun{output: out.buf.Bytes(), err: werr, cut: cut}, nil
+	output := head.buf.Bytes()
+	if keepTail {
+		output = tail.lines()
+	}
+	return testRun{output: output, printed: head.buf.Len() > 0 || len(tail.buf) > 0, err: werr, cut: cut}, nil
 }
 
 // hiddenBackstopMargin is how long past a run's deadline its backstop waits

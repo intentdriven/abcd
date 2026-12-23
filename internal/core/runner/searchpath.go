@@ -26,7 +26,9 @@ func SearchPathOutside(list, checkout string) string {
 }
 
 // OutsideSearchPath reports whether SearchPathOutside leaves the folder d out,
-// read both as it is written and through its links.
+// read both as it is written and through its links. A folder is inside checkout
+// by its name or by which folder it is, since a disk that folds case spells one
+// folder many ways.
 func OutsideSearchPath(d, checkout string) bool {
 	if !filepath.IsAbs(d) {
 		return false
@@ -36,7 +38,9 @@ func OutsideSearchPath(d, checkout string) bool {
 		forms = append(forms, r)
 	}
 	var roots []string
+	var own os.FileInfo
 	if checkout != "" {
+		own, _ = os.Stat(checkout)
 		roots = append(roots, filepath.Clean(checkout))
 		if r, err := filepath.EvalSymlinks(checkout); err == nil {
 			roots = append(roots, r)
@@ -48,6 +52,9 @@ func OutsideSearchPath(d, checkout string) bool {
 				return true
 			}
 		}
+		if own != nil && under(f, own) {
+			return true
+		}
 		if filepath.Base(f) != "bin" {
 			continue
 		}
@@ -56,4 +63,18 @@ func OutsideSearchPath(d, checkout string) bool {
 		}
 	}
 	return false
+}
+
+// under reports whether the folder d, or a folder above it, is dir.
+func under(d string, dir os.FileInfo) bool {
+	for {
+		if fi, err := os.Stat(d); err == nil && os.SameFile(fi, dir) {
+			return true
+		}
+		up := filepath.Dir(d)
+		if up == d {
+			return false
+		}
+		d = up
+	}
 }

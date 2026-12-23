@@ -35,6 +35,11 @@ type FirstCheck struct {
 	// the check printed, screened as a try's is.
 	Reason string
 	Output string
+	// Withheld says the check printed something and Output holds none of it.
+	Withheld bool
+	// Unexported says the check did not run, as a copy of the frozen commit
+	// cannot be exported; Reason says what stops it.
+	Unexported bool
 
 	// accepted says the person was shown the failure and said to go on.
 	accepted bool
@@ -98,7 +103,7 @@ func RunFirstCheck(ctx context.Context, repoRoot, home, labID string, declaratio
 	}
 	out := &FirstCheck{Commit: plan.FrozenCommit, Command: slices.Clone(check.Command)}
 	if why != "" {
-		out.Reason = "a copy of the frozen commit cannot be exported: " + why
+		out.Reason, out.Unexported = "a copy of the frozen commit cannot be exported: "+why, true
 		return out, nil
 	}
 	ran, err := runHiddenTests(ctx, hiddenRunInputs{RepoRoot: repoRoot, Store: store, Run: run, Task: firstCheckTask,
@@ -107,7 +112,7 @@ func RunFirstCheck(ctx context.Context, repoRoot, home, labID string, declaratio
 	if err != nil {
 		return nil, fmt.Errorf("the check did not run to an end on the frozen commit: %w", err)
 	}
-	out.Passed, out.Reason, out.Output = ran.Status == StatusPassed, ran.Reason, ran.Output
+	out.Passed, out.Reason, out.Output, out.Withheld = ran.Status == StatusPassed, ran.Reason, ran.Output, ran.Withheld
 	return out, nil
 }
 

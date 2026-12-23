@@ -143,8 +143,11 @@ short list of environment variables and the same search path and time limit, so
 it can take up to 30 minutes: the Start plan's `Check` row says so, and a line
 says it while it runs. A pass
 goes on with nothing said. A failure shows the status and the last screened
-lines, says what the copy lacks, and asks `Go on anyway? (y/N)`: Enter means no,
-and no run is recorded. Where the question cannot be answered, or the check
+lines, or a line saying that all the check printed is withheld, says what the
+copy lacks, and asks `Go on anyway? (y/N)`: Enter means no, and no run is
+recorded. Where the frozen commit cannot be exported, the screen says that the
+check could not run and that a try whose copy still holds what stops it will not
+be scored, and asks the same. Where the question cannot be answered, or the check
 cannot be run to an end, nothing is started. A pass does not show that a try can
 pass. A resume does not run it again.
 

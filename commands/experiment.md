@@ -129,8 +129,10 @@ After the `y`, the repository's own check is run once on that commit, before any
 model is asked and anything is paid. It can take up to 30 minutes. It runs as a
 try's check does, in a fresh copy with no installed packages, no `.git`, only a
 short list of environment variables, and a search path without the checkout's own
-folders or any virtual environment's `bin`. Where it fails, its last lines are shown and abcd asks
-`Go on anyway? (y/N)`: Enter means no, and nothing is spent. Where the question
+folders or any virtual environment's `bin`. Where it fails, its last lines are shown, or a line saying
+that all it printed is withheld, and abcd asks `Go on anyway? (y/N)`: Enter means no, and nothing is
+spent. Where the commit cannot be copied for it, as with a committed absolute link, abcd says that the
+check could not run and that a try whose copy still holds that will not be scored, and asks the same. Where the question
 cannot be answered, nothing is started. A pass there does not show that a try can
 pass: a try may add what needs a package its copy lacks. An editable install
 reached another way, such as in the system's Python, still tests the checkout.

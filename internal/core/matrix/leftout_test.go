@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/core/lab"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // linkTo marks a file a fixture commits as a symlink to what follows it.
@@ -30,6 +33,19 @@ func installedRepo() map[string]string {
 	files[".gitignore"] = "node_modules/\n"
 	files["docs/README.md"] = linkTo + "../README.md"
 	return files
+}
+
+// drawn records the task's review as drawn: a code copy is packed only then.
+func drawn(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord) {
+	t.Helper()
+	proc, err := lab.OpenProcedure(r.Root(), m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Close()
+	if err := proc.WriteState(reviewAskRel(rec.RunID, "feature-a", "asked.json"), []byte("{}\n")); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // localBuilder makes the run's cheap builder a local one: a committed link fails
@@ -62,10 +78,7 @@ func TestATryWithInstalledPackagesIsScored(t *testing.T) {
 	if !tr.Passed() {
 		t.Fatalf("a try with installed packages is %s (%s); want it scored and passed", tr.Status, tr.Reason)
 	}
-	// A code copy is packed once its task's review is drawn.
-	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
-		t.Fatalf("ReviewRequests = %v", err)
-	}
+	drawn(t, r, m, rec)
 	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatal(err)
@@ -76,6 +89,33 @@ func TestATryWithInstalledPackagesIsScored(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(clone, "node_modules", "pkg", "cli.js")); err != nil {
 		t.Errorf("what the export left out is deleted: %v", err)
+	}
+}
+
+// Each copy is read by the frozen commit's rules alone: a folder one try made
+// under an ignored name says nothing of another try's file of that name.
+func TestEachCopyIsPackedByTheRulesReadForItAlone(t *testing.T) {
+	files := installedRepo()
+	files[".gitignore"] = "node_modules/\nbuild/\n"
+	r, home, m, rec, _ := checkedLabWith(t, files, localBuilder, "/bin/sh", "scripts/check.sh")
+	for i, made := range []string{"build/out", "build"} {
+		tr := launchEdited(t, r, home, m, rec, orCheap(i+1), func(c string) {
+			putFile(t, c, "made.txt", "made\n")
+			putFile(t, c, made, "x\n")
+		})
+		if !tr.Passed() {
+			t.Fatalf("try %d is %s (%s); want it passed", i+1, tr.Status, tr.Reason)
+		}
+	}
+	drawn(t, r, m, rec)
+	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if c := bundled(copies, orCheap(i+1)); c == nil || c.State != BundleBundled {
+			t.Errorf("try %d's copy is %+v; want it packed", i+1, c)
+		}
 	}
 }
 
@@ -93,9 +133,7 @@ func TestATryWithIgnoredFilesIsPackedWithThem(t *testing.T) {
 	if !tr.Passed() {
 		t.Fatalf("a try with installed packages is %s (%s); want it passed", tr.Status, tr.Reason)
 	}
-	if _, err := ReviewRequests(r.Root(), home, m.ID, rec.RunID, "feature-a"); err != nil {
-		t.Fatalf("ReviewRequests = %v", err)
-	}
+	drawn(t, r, m, rec)
 	copies, err := BundleScored(context.Background(), r.Root(), home, m.ID, rec.RunID)
 	if err != nil {
 		t.Fatal(err)
