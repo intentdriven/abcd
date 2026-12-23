@@ -27,8 +27,19 @@ func TestLandReviewRefusesAMovedGitlinkEvenWhereGitmodulesIgnoresIt(t *testing.T
 	gitCmd(t, upstream, "add", "-A")
 	gitCommit(t, upstream, "commit", "-q", "-m", "lib again")
 	gitCmd(t, filepath.Join(dir, "sub"), "-c", "protocol.file.allow=always", "pull", "-q")
-	gitCmd(t, dir, "add", "sub")
-	gitCommit(t, dir, "commit", "-q", "-m", "move the gitlink")
+	// Stage the moved gitlink by hand: newer git (2.56 on CI) no longer stages
+	// a gitlink through `git add sub` when .gitmodules sets ignore=all, so the
+	// commit would be empty there. update-index stages it on every git. The
+	// commit overrides the ignore too, in case git's own "anything staged?"
+	// check honours it, and --allow-empty is the fallback; the diff below
+	// then refuses an empty commit, so the fallback can never pass silently.
+	moved := gitCmd(t, filepath.Join(dir, "sub"), "rev-parse", "HEAD")
+	gitCmd(t, dir, "update-index", "--cacheinfo", "160000,"+moved+",sub")
+	gitCommit(t, dir, "-c", "submodule.sub.ignore=none", "commit", "-q", "--allow-empty", "-m", "move the gitlink")
+	// The diff must override the same ignore setting, or it hides the move.
+	if names := gitCmd(t, dir, "diff", "--ignore-submodules=none", "--name-only", "HEAD~1", "HEAD"); names != "sub" {
+		t.Fatalf("the gitlink commit changed %q, want only sub", names)
+	}
 
 	head := headOf(t, dir)
 	f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) })
