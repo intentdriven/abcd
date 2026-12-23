@@ -3334,6 +3334,6 @@ Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. B
 
 The proposals: the reframed public verdicts on agents that cannot be spoofed (dcn-2612231256562822) and on records beside code comments (dcn-2612231256582262). Their tables are in the Decomposition sections of itd-2612231258056955 and itd-2612231258074417.
 
-Verdict: SPLIT for both. The first gave one intent and one proposed ADR (adr-2612231300046742); the second gave one intent, with three parts left to records that already hold them (itd-78, iss-2609120441199164, iss-2608210934566220).
+Verdict: SPLIT for both. The first gave one intent and one proposed ADR (adr-2612231300046742); the second gave one intent, with two parts left to records that already hold them (iss-2609120441199164, iss-2608210934566220) and one filed as iss-2612231526064515, since itd-78 covers links between intents only.
 
 Grade: not yet graded. The first routing left out the type column and four overlapping intents, which the record review of the first draft found. The routing was made by the technical facilitator on auto and waits for the person's confirmation.

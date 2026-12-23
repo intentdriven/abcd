@@ -19,7 +19,7 @@ refines: [iss-2612170911461216]
 
 ## Press Release
 
-> When abcd merges a change on its own, it now knows who reviewed it. Each review on record says which of abcd's reviewers gave it, which model ran, and how abcd knows: abcd started that reviewer itself, the coding host reported that it ran, or nothing shows that it ran at all. With the facilitator on auto, abcd arms a merge only when at least two reviews are traced and none of those reviewers had been altered. A review that cannot be traced is still kept, but abcd does not merge the change by itself: it says which review has no reviewer behind it, and the change lands once that review is run, or when a person merges it. If a reviewer's instructions differ from the ones abcd shipped, abcd names the file.
+> When abcd merges a change on its own, it now knows who reviewed it. Each review on record says which of abcd's reviewers gave it, which model ran, and how abcd knows: abcd started that reviewer itself, the coding host reported that it ran, or nothing shows that it ran at all. With the facilitator on auto, abcd arms a merge only when at least two reviews are traced and none of those reviewers was found altered. A review that cannot be traced is still kept, but abcd does not merge the change by itself: it says which review has no reviewer behind it, and the change lands once that review is run, or when a person merges it. If a reviewer's instructions differ from the ones abcd shipped, abcd names the file.
 
 > "I let abcd merge overnight, and what I need to know in the morning is that a reviewer really looked," said Dave, security engineer. "Now the ones it could not trace are sitting there waiting, with the reason."
 
@@ -67,7 +67,7 @@ We expect a traced review to show that a reviewer really ran, because the host t
 - A coding host that tells abcd when a sub-agent finishes and where its transcript is, as Claude Code does. On a host that does not, only reviewers abcd starts itself are traced. <!-- cond: cond-2612231439183171 -->
 - Changes landed through abcd's own merge gate. On auto a session may still type the forge's own merge command, which abcd's guard allows; that way past is outside the claim and is worked as iss-2612231347466028 (dcn-2612231354318404). <!-- cond: cond-2612231439181065 -->
 - Mistakes, shortcuts and altered files, not an attacker on the same account: a program running as the person can write whatever abcd can, and nothing holds that today. For agents abcd launches the planned sandbox will (itd-2610161621364075); for a session's own sub-agents no record does. <!-- cond: cond-2612231439185302 -->
-- A trace shows that a reviewer gave that verdict on that commit. It does not show how well, or how much of the change, the reviewer read. <!-- cond: cond-2612231439187514 -->
+- A trace shows that a reviewer gave that verdict on that commit. It does not show how well, or how much of the change, the reviewer read, what the session that started it told it, or how many reviewers were asked before one passed. <!-- cond: cond-2612231439187514 -->
 - Whether a reviewer was altered is judged from its file as abcd finds it when the reviewer finishes, not from the text the host loaded, and only where the installed plugin is the binary's own version. Otherwise the review reads as not compared, and counts. <!-- cond: cond-2612231440411427 -->
 - The rule starts once the installed plugin's hooks keep reviewers' runs. Until then the gate judges as it did before and says so. <!-- cond: cond-2612231440416860 -->
 
@@ -156,5 +156,4 @@ _Empty. Populated by intent-auditor when intent moves to shipped/._
 
 ## Grounds
 
-- pursued: a merge with nobody present should rest on a review abcd can trace, and for reviews the loop recorded the lab shows the evidence is already there
 - pursued: a merge with nobody present should rest on a review abcd can trace, and for reviews the loop recorded the lab traced 112 of 114
