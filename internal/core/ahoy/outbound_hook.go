@@ -52,9 +52,11 @@ var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(o
 // a hook git runs, or what runs: a match silences the advisory and withholds
 // the copy of the check abcd would otherwise save beside the hook
 // (outboundShimChainLine). A separator inside a quoted string can still read
-// as one. An unquoted braced expansion standing alone as the word is read,
-// with or without an operator (${name}, ${name:-abcd}); one that nests another
-// braced expansion is not.
+// as one. The } and ! that count as separators also let an argument read as
+// the program: echo ${a} ${b} lint outbound reads as running the check. An
+// unquoted braced expansion standing alone as the word is read, with or
+// without an operator (${name}, ${name:-abcd}); one that nests another braced
+// expansion is not.
 var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[^}\n]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
 
 // outboundHookChainsCopyRe matches, in a hook's text without its comments
@@ -104,21 +106,26 @@ func hookCode(data []byte) []byte {
 }
 
 // trailingComment is where a line's trailing comment starts, or -1: the first #
-// that follows a blank or one of ;&|() outside quotes and ${...}. A line that
-// ends with either still open has none, so a string spanning lines is left
-// whole, and so is a comment holding a lone quote, an apostrophe included. Each
-// line is read alone: here-documents, backticks and command substitutions are
-// not followed, so a quoted # nested in "$(...)" can read as a comment.
+// that follows a blank or one of ;&|(), itself not escaped, outside quotes and
+// ${...}. The whole line is left, comment and all, when it ends with a quote or
+// brace open (a lone apostrophe in a comment does that) or has $( or a backtick
+// inside double quotes, whose nested quoting is not followed. Each line is read
+// alone: the line that opens or closes a longer string is normally left whole,
+// but an inner line has no quote on it and is read as code. Here-documents, and
+// backticks and substitutions outside double quotes, are not followed either.
 func trailingComment(line []byte) int {
-	at, braces := -1, 0
+	at, braces, escaped := -1, 0, -1
 	var quote byte
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; {
 		case c == '\\' && quote != '\'':
 			i++
+			escaped = i
 		case c == '$' && quote != '\'' && i+1 < len(line) && line[i+1] == '{':
 			braces++
 			i++
+		case quote == '"' && (c == '`' || c == '$' && i+1 < len(line) && line[i+1] == '('):
+			return -1
 		case quote != 0:
 			if c == quote {
 				quote = 0
@@ -129,7 +136,7 @@ func trailingComment(line []byte) int {
 			quote = c
 		case c == '}' && braces > 0:
 			braces--
-		case c == '#' && at < 0 && braces == 0 && i > 0 && strings.IndexByte(" \t;&|()", line[i-1]) >= 0:
+		case c == '#' && at < 0 && braces == 0 && i > 0 && i-1 != escaped && strings.IndexByte(" \t;&|()", line[i-1]) >= 0:
 			at = i
 		}
 	}

@@ -415,6 +415,11 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"runs it after a hash in the middle of a word", "#!/bin/sh\necho a#b; abcd lint outbound \"$1\"\n", false},
 		{"runs it after an escaped hash", "#!/bin/sh\necho \\# ; abcd lint outbound \"$1\"\n", false},
 		{"runs it after a hash in a string of two lines", "#!/bin/sh\necho \"one\ntwo # three\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a string inside a quoted substitution", "#!/bin/sh\nif [ -n \"$(grep -v \" # \" \"$1\")\" ] && ! abcd lint outbound \"$1\"; then exit 1; fi\n", false},
+		{"runs it after a hash in a string inside quoted backticks", "#!/bin/sh\nm=\"`grep -v \" # \" \"$1\"`\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash behind an escaped blank", "#!/bin/sh\necho a\\ #b; abcd lint outbound \"$1\"\n", false},
+		// An argument after a } reads as the program: a known limit.
+		{"only echoes two braced expansions", "#!/bin/sh\necho ${a} ${b} lint outbound\nexit 0\n", false},
 		// A line that ends with a quote open is left as it is: the known limit.
 		{"names it in a trailing comment holding a lone apostrophe", "#!/bin/sh\nexit 0 # don't; abcd lint outbound\n", false},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
