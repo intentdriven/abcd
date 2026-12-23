@@ -93,8 +93,8 @@ var hostTags = []string{
 
 // hostSentences open the host's prompts that carry neither a tag nor a heading:
 // another session's, a peer session's or a coordinator's message, a usage-limit
-// resumption, a continued session's summary, activity in a bound conversation
-// and a background agent's report.
+// resumption, a continued session's summary, a restart of the host, activity in
+// a bound conversation and a background agent's report.
 var hostSentences = []string{
 	"Another Claude session sent a message",
 	"A peer session sent a message",
@@ -102,6 +102,8 @@ var hostSentences = []string{
 	"Your claude.ai usage limit has reset.",
 	"This session is being continued from a previous conversation",
 	"This session is being continued from another machine",
+	"Claude Code restarted in the middle of your last turn.",
+	"Claude Code restarted while this work was running",
 	"Activity in the bound conversation",
 	"Activity was observed in the bound conversation",
 	`Background agent "`,
