@@ -396,9 +396,8 @@ func owedReason(rec *Record, owed Owed, tail string) string {
 	case item.Unclaimed:
 		b.WriteString(" " + unclaimedWords(rec, item))
 	case needsPush(item.Kind) && item.Live != nil && item.Live.Carrier != "":
-		// A push now would need a preflight of its own: the carrier's run
-		// covers the branch, so it is given no push words.
-		b.WriteString(" It lands with " + termsafe.CleanProseLine(item.Live.Carrier, owedNameBytes) + ".")
+		// A push now would need a preflight of its own, and the carrier's
+		// run covers the branch: it is given no push words.
 	case needsPush(item.Kind):
 		b.WriteString(" " + pushWords(rec, item))
 	}
@@ -686,13 +685,13 @@ const maxReasonNote = 512
 // standing instruction allows, or, with --hold-pushes, queue the push naming
 // the branch, the queued step the hand-back releases), and tells any other
 // session that the branch is a peer's, to be left untouched. A riding branch
-// is given no push words here either: the session that made it is told it
-// lands with its carrier.
+// is given no push words here either: the session that made it is told to
+// wait for the run it rides.
 func unclaimedWords(rec *Record, item OwedItem) string {
 	made := "If this session made it, do the local work, then push it if your standing instruction allows."
 	switch {
 	case item.Live != nil && item.Live.Carrier != "":
-		made = "If this session made it, it lands with " + termsafe.CleanProseLine(item.Live.Carrier, owedNameBytes) + ", so start and push nothing of its own."
+		made = "If this session made it, wait for that run: start and push nothing of its own."
 	case rec != nil && rec.HoldPushes:
 		target := "<branch>"
 		if item.Branch != "" {

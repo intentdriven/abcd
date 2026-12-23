@@ -442,6 +442,9 @@ type owedReader struct {
 	// at its present head, own or not: none of them carries another
 	// (livework.go).
 	checklistDropped map[string]bool
+	// receiptUnread is set once a ride's receipt lookup has failed and been
+	// noted (livework.go).
+	receiptUnread bool
 	// reflogShared is the HEAD reflog set aside as proof of ownership, this
 	// copy being the main checkout another live session started in too
 	// (sharedMain), for the breach note to say.

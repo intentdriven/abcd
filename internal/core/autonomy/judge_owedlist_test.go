@@ -167,8 +167,7 @@ func TestRefusalHandsOnAnItemThatCanMove(t *testing.T) {
 	wantList(t, reason, "Also owed: waiting, nothing to do now: feat/stacked (feat/bundle's preflight).")
 }
 
-// 9: a riding item handed on, every item waiting, is told where it lands and
-// not to push.
+// 9: a riding item handed on, every item waiting, is given no push words.
 func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	owed := owedOf(onRide(unpushedBr, "feat/bundle"))
@@ -178,10 +177,7 @@ func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 		if v.Row != 5 || !v.Block {
 			t.Fatalf("hold %v: row %d block %v, want row 5", hold, v.Row, v.Block)
 		}
-		if !strings.Contains(v.Reason, "It lands with feat/bundle.") {
-			t.Errorf("hold %v: the reason does not say where the branch lands: %q", hold, v.Reason)
-		}
-		for _, push := range []string{"push if your standing instruction allows", "With --hold-pushes the person has said pushes wait", "abcd mode queue"} {
+		for _, push := range []string{"It lands with", "push if your standing instruction allows", "With --hold-pushes the person has said pushes wait", "abcd mode queue"} {
 			if strings.Contains(v.Reason, push) {
 				t.Errorf("hold %v: a riding item is given push words (%q): %q", hold, push, v.Reason)
 			}
@@ -197,7 +193,7 @@ func TestRefusalStillLeavesAPeersBranch(t *testing.T) {
 	for _, hold := range []bool{false, true} {
 		reason := owedReason(awayRec(at(t, "2026-10-18 21:00"), hold), owedOf(item), "")
 		for _, want := range []string{
-			"If this session made it, it lands with feat/bundle, so start and push nothing of its own.",
+			"If this session made it, wait for that run: start and push nothing of its own.",
 			"If this session did not make it, it is a peer's: leave it untouched, and never commit to it, merge it or push it.",
 		} {
 			if !strings.Contains(reason, want) {

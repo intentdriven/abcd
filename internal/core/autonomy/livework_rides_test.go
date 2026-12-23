@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // livework_rides_test.go: a branch inside the commit of a running preflight
@@ -97,8 +99,8 @@ func wantRide(t *testing.T, o Owed, kind OwedKind, branch, carrier string, since
 	if d := it.Live.Since.Sub(since); d > time.Second || d < -time.Minute {
 		t.Errorf("%s %s: Live.Since = %s, want the run's start %s", kind, branch, it.Live.Since, since)
 	}
-	if want := branch + " rides " + carrier + ", whose preflight is running: start none of its own; "; !strings.HasPrefix(it.Reason, want) {
-		t.Errorf("%s %s: Reason = %q, want it to open %q", kind, branch, it.Reason, want)
+	if want := branch + " is inside " + carrier + ", whose preflight is running: start none of its own"; it.Reason != want {
+		t.Errorf("%s %s: Reason = %q, want %q", kind, branch, it.Reason, want)
 	}
 }
 
@@ -232,6 +234,8 @@ func (f *fx) peerRead(tb *table, wt string) Owed {
 	o.LiveSessions = liveAs(&reads,
 		occupancy.Session{ID: sessMe, Checkout: f.root},
 		occupancy.Session{ID: sessPeer, Checkout: wt})
+	// Pinned as readLive pins it, so no full gate marks the branch.
+	o.PreflightSlots = func(string) (int, error) { return implement.MaxPreflightSlots, nil }
 	return f.readWith(o)
 }
 
@@ -431,6 +435,52 @@ func TestRideUnreadBranchListingMarksNothing(t *testing.T) {
 	}
 }
 
+// 20: with no default branch known nothing carries, since the default branch
+// itself could.
+func TestNoRideWithNoDefaultBranch(t *testing.T) {
+	f := rideFx(t)
+	f.git("branch", "-m", "main", "base")
+	f.git("remote", "set-head", "origin", "-d")
+	f.git("update-ref", "-d", "refs/remotes/origin/main")
+	if d := gitutil.DefaultRefContext(context.Background(), f.root); d != "" {
+		t.Fatalf("the fixture's default branch is still known: %s", d)
+	}
+	tb, _ := f.preflightLive(f.root)
+	wantNoRide(t, f.readLive(tb), OwedUnpushed, "feat/inner")
+}
+
+// 21: a listing of the person's own pull requests alone, made where their
+// forge name is not known, grants no ride: another's could say the carrier
+// lands elsewhere.
+func TestNoRideOnAListingOfThePersonsAlone(t *testing.T) {
+	f := rideFx(t)
+	if who := claim.ReaderHolderContext(context.Background(), f.root, claim.Options{Home: f.home}); who != "" {
+		t.Fatalf("the fixture's person is known as %q, so the listing would be everyone's", who)
+	}
+	tb, _ := f.preflightLive(f.root)
+	o := f.opts()
+	o.Person = ""
+	o.Record = f.awayRecord(false)
+	o.ProcTable = tb.read
+	o.PreflightSlots = func(string) (int, error) { return implement.MaxPreflightSlots, nil }
+	wantNoRide(t, f.readWith(o), OwedUnpushed, "feat/inner")
+}
+
+// 22: a receipt lookup that fails grants no ride, and says so: a receipt git
+// tracks is refused.
+func TestNoRideWhenTheReceiptIsNotRead(t *testing.T) {
+	f := rideFx(t)
+	inner := f.head("feat/inner")
+	f.receipt(inner)
+	f.git("add", "-f", ".abcd/.work.local/preflight-receipts/"+inner)
+	tb, _ := f.preflightLive(f.root)
+	owed := f.readLive(tb)
+	wantNoRide(t, owed, OwedUnpushed, "feat/inner")
+	if n := strings.Count(strings.Join(owed.Notes, "\n"), "the preflight receipts were not read"); n != 1 {
+		t.Errorf("the unread receipt is noted %d times, want once: %v", n, owed.Notes)
+	}
+}
+
 // 19: with long branch names the line a refused stop prints, cut where it is,
 // still says to start no preflight.
 func TestRideNoteSurvivesLongNames(t *testing.T) {
@@ -443,7 +493,7 @@ func TestRideNoteSurvivesLongNames(t *testing.T) {
 	if !v.Block {
 		t.Fatalf("the first stop with no wake is allowed (row %d)", v.Row)
 	}
-	if !strings.Contains(v.Reason, "Next: "+inner[:80]+" rides ") || !strings.Contains(v.Reason, "start none of its own") {
+	if !strings.Contains(v.Reason, "Next: "+inner[:80]+" is inside ") || !strings.Contains(v.Reason, "start none of its own.") {
 		t.Errorf("the refused stop's line lost the note:\n%s", v.Reason)
 	}
 }

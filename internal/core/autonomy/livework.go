@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/core/sessionname"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -48,25 +49,29 @@ import (
 //
 //   - its next step is its preflight: it is an unpushed branch, or a stacked
 //     one whose only need is the preflight (OwedItem.PreflightOnly), receipts
-//     are minted here and none names its head;
-//   - it has no open pull request, in a listing that was read and not cut at
-//     its limit;
+//     are minted here, and the lookup for one naming its head answered that
+//     there is none;
+//   - it has no open pull request, in a listing that was read, not cut at its
+//     limit, and of everyone's open pull requests, not the person's alone;
 //   - the run is in a worktree of this repository that has another branch
 //     checked out, the carrier, and that worktree's HEAD is still the commit
 //     the run's marker recorded;
 //   - its head is that commit or an ancestor of it;
-//   - the carrier is not the default branch, the checklist has not dropped
-//     it at its present head, whoever made it, and every open pull request
-//     from it goes into the default branch.
+//   - the default branch is known, the carrier is not it, the checklist has
+//     not dropped the carrier at its present head, whoever made it, and every
+//     open pull request from the carrier goes into the default branch.
 //
-// A riding item's reason opens by saying so, and to start none of its own.
-// It stays owed, and a run that ends with no receipt for it asks for it
-// again. Two limits, each bounded by the run's end: ancestry still calls a
-// branch contained when the carrier merged it and then reverted the merge,
-// and a carrier that another session's checklist dropped is not seen here.
-// Only a running preflight carries a branch. A receipt on the containing
-// branch does not: it never expires, so it would excuse work inside a branch
-// nobody lands any more.
+// A riding item's reason is one sentence: that it is inside the carrier, whose
+// preflight is running, and to start none of its own. It stays owed, and a run
+// that ends with no receipt for it asks for it again. Four limits, each
+// bounded by the run's end: ancestry still calls a branch contained when the
+// carrier merged it and then reverted the merge; a carrier that another
+// session's checklist dropped is not seen here; a carrier cut from the branch,
+// not yet with a pull request, carries it all the same; and a carrier whose
+// pull request was closed looks like one that never had any. Only a running
+// preflight carries a branch. A receipt on the containing branch does not: it
+// never expires, so it would excuse work inside a branch nobody lands any
+// more.
 //
 // The second is a full gate: an owed branch whose next step is its preflight
 // (no receipt names its head) while the counted whole runs fill the allowance
@@ -161,10 +166,9 @@ func (r *owedReader) readLiveWork() {
 	r.waitOnFullGate(cands, runs, wts)
 }
 
-// rideNameBytes caps each branch name in the note a riding item's reason
-// opens with. The two names and the words with them then come to at most 220
-// bytes, under the 256 the reason is cut at (describeItem), so "start none of
-// its own" is always read.
+// rideNameBytes caps each branch name in a riding item's reason. The two names
+// and the words with them then come to at most 223 bytes, under the 256 the
+// reason is cut at (describeItem), so "start none of its own" is always read.
 const rideNameBytes = 80
 
 // markRiding marks each candidate that rides a counted run: its branch's head
@@ -172,9 +176,11 @@ const rideNameBytes = 80
 // another branch's worktree. The head comment of this file has every
 // condition. A read that fails or is cut short marks nothing.
 func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Worktree) {
-	// Where no receipts are minted no preflight is owed, and a listing not
-	// read, or cut at its limit, cannot say a branch has no pull request.
-	if !r.receiptsMinted || !r.list.read || r.list.truncated {
+	// Where no receipts are minted no preflight is owed. A listing not read,
+	// cut at its limit or of the person's pull requests alone cannot say a
+	// branch has none, or a carrier's go into the default branch; and with no
+	// default branch known, it could itself carry.
+	if !r.receiptsMinted || !r.list.read || r.list.truncated || r.list.mine || r.defName == "" {
 		return
 	}
 	var riders []int
@@ -210,7 +216,7 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 			if it.Live != nil || it.Branch == carrier || held[it.Branch] != it.Head {
 				continue
 			}
-			if r.hasReceipt(it.Head) || r.cut {
+			if !r.noReceiptNames(it.Head) {
 				continue
 			}
 			it.Live = &LiveWork{
@@ -218,11 +224,30 @@ func (r *owedReader) markRiding(cands []int, runs []liveRun, wts []gitutil.Workt
 				Since:   run.since,
 				Carrier: carrier,
 			}
-			// First, since the reason is cut from its end.
-			it.Reason = fmt.Sprintf("%s rides %s, whose preflight is running: start none of its own; %s",
-				termsafe.CleanProseLine(it.Branch, rideNameBytes), termsafe.CleanProseLine(carrier, rideNameBytes), it.Reason)
+			// The reader's reason asked for the preflight, its one need, so it
+			// is replaced whole.
+			it.Reason = fmt.Sprintf("%s is inside %s, whose preflight is running: start none of its own",
+				termsafe.CleanProseLine(it.Branch, rideNameBytes), termsafe.CleanProseLine(carrier, rideNameBytes))
 		}
 	}
+}
+
+// noReceiptNames reports whether the lookup answered that no preflight receipt
+// names head. A lookup that failed cannot say, so it grants no ride, and is
+// noted once a check.
+func (r *owedReader) noReceiptNames(head string) bool {
+	p, err := landing.ReceiptOutsideLanesContext(r.ctx, r.root, head)
+	if r.cutShort(err != nil) {
+		return false
+	}
+	if err != nil {
+		if !r.receiptUnread {
+			r.receiptUnread = true
+			r.note("the preflight receipts were not read for a branch inside a running preflight's commit, so it is not counted as riding it")
+		}
+		return false
+	}
+	return p == ""
 }
 
 // landsElsewhere reports whether any open pull request from branch in this
