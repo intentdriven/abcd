@@ -2,13 +2,14 @@ package loop
 
 // aside_keep_test.go holds the tests of what a save aside must not lose: work
 // written or committed while it runs, the partial receipt's included
-// (iss-2612231540338673), and a change to a tracked file the snapshot's staging
+// (iss-2612231540338673), a change to a tracked file the snapshot's staging
 // leaves out (iss-2612231540314723).
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -69,6 +70,54 @@ func earlierCopy(t *testing.T, text, runID string) {
 	}
 }
 
+// asidesIn are the asides standing under the lane's directory.
+func asidesIn(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(dir, AsideDirName))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// leftNoAside fails the test unless a refused second look removed the aside it
+// wrote, names none, and says that nothing was changed.
+func leftNoAside(t *testing.T, dir, text string) {
+	t.Helper()
+	if strings.Contains(text, "/"+AsideDirName+"/") || strings.Contains(text, "earlier copy") || !strings.Contains(text, "nothing was changed") {
+		t.Fatalf("no aside is named, and nothing is said to have changed:\n%s", text)
+	}
+	if left := asidesIn(t, dir); len(left) != 0 {
+		t.Fatalf("the refused save leaves no aside behind: %q", left)
+	}
+}
+
+// keptFirst fails the test unless the refused save left its one aside, named it
+// as an earlier copy, and that one holds what was first read of deadLane.
+func keptFirst(t *testing.T, dir, text, runID string) {
+	t.Helper()
+	earlierCopy(t, text, runID)
+	if strings.Contains(text, "nothing was changed") {
+		t.Fatalf("an aside was left, so nothing is not said to have changed:\n%s", text)
+	}
+	left := asidesIn(t, dir)
+	if len(left) != 1 {
+		t.Fatalf("the aside holding the first version stays: %q", left)
+	}
+	at := filepath.Join(dir, AsideDirName, left[0])
+	patch, err := os.ReadFile(filepath.Join(at, AsidePatchName))
+	if err != nil || !strings.Contains(string(patch), "+unstaged edit") || !strings.Contains(string(patch), "+untracked") || strings.Contains(string(patch), "late") {
+		t.Fatalf("its patch is what was first read: %v\n%s", err, patch)
+	}
+	if _, err := os.Lstat(filepath.Join(at, AsideFileName)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // patchOf is the patch a restart saved.
 func patchOf(t *testing.T, repo *gittest.Repo, a RestartAside) string {
 	t.Helper()
@@ -81,8 +130,10 @@ func patchOf(t *testing.T, repo *gittest.Repo, a RestartAside) string {
 
 // TestASaveAsideLooksAgainBeforeItResets: what changes in a lane's worktree
 // between the save and the reset refuses the restart with the worktree, the
-// branch and the partial receipt as they are, and the same restart run again
-// saves all of it.
+// branch and the partial receipt as they are. The aside is removed where every
+// file it saved still stands, and kept, holding what was first read, where one
+// was changed, deleted or cannot be read; the same restart run again saves all
+// that stands there.
 func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 	cases := []struct {
 		name string
@@ -95,6 +146,9 @@ func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 		says   string
 		// saved is what the second restart's patch must hold.
 		saved string
+		// stays marks a case where a saved file no longer stands as it was read,
+		// so the aside is kept; deleted, one where untracked.txt is then gone.
+		stays, deleted bool
 	}{
 		{
 			name: "a file written",
@@ -115,6 +169,7 @@ func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 			},
 			says:  "not what was saved",
 			saved: "changed late",
+			stays: true,
 		},
 		{
 			// The working tree is what it was, so only the branch tells.
@@ -145,6 +200,23 @@ func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 			saved: "unstaged edit",
 		},
 		{
+			name: "a saved file deleted",
+			late: func(t *testing.T, _ *gittest.Repo, l Lane) {
+				if err := os.Remove(filepath.Join(l.Worktree, "new", "untracked.txt")); err != nil {
+					t.Fatal(err)
+				}
+			},
+			kept: func(t *testing.T, _ *gittest.Repo, l Lane, _ string) {
+				if _, err := os.Lstat(filepath.Join(l.Worktree, "new", "untracked.txt")); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("nothing is put back in the worktree: %v", err)
+				}
+			},
+			says:    "not what was saved",
+			saved:   "unstaged edit",
+			stays:   true,
+			deleted: true,
+		},
+		{
 			// A second read that cannot be made is a refusal, never a pass.
 			name: "the worktree cannot be read again",
 			late: func(t *testing.T, _ *gittest.Repo, l Lane) {
@@ -163,6 +235,7 @@ func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 			},
 			says:  "could not be read",
 			saved: "unstaged edit",
+			stays: true,
 		},
 	}
 	for _, c := range cases {
@@ -185,7 +258,11 @@ func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 			if r.Stage != stageRestart || !strings.Contains(r.Reason, c.says) {
 				t.Fatalf("the refusal says what differs (%q): %v", c.says, err)
 			}
-			earlierCopy(t, r.Reason, runID)
+			if c.stays {
+				keptFirst(t, dir, r.Reason, runID)
+			} else {
+				leftNoAside(t, dir, err.Error())
+			}
 			if !strings.Contains(r.Remedy, "still writes") || !strings.Contains(r.Remedy, "--restart lane-1") {
 				t.Fatalf("the remedy: %q", r.Remedy)
 			}
@@ -211,8 +288,15 @@ func TestASaveAsideLooksAgainBeforeItResets(t *testing.T) {
 			if res.Aside.Head != now || headOf(repo, l) != now {
 				t.Fatalf("it restarts from the lane's last commit %s: %+v", now, res.Aside)
 			}
-			if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, c.saved) || !strings.Contains(patch, "untracked") {
+			if patch := patchOf(t, repo, res.Aside); !strings.Contains(patch, c.saved) || (!c.deleted && !strings.Contains(patch, "untracked")) {
 				t.Fatalf("the second save holds everything:\n%s", patch)
+			}
+			want := 1
+			if c.stays {
+				want = 2
+			}
+			if left := asidesIn(t, dir); len(left) != want {
+				t.Fatalf("%d aside(s) stand after the restart: %q", want, left)
 			}
 			if status := repo.Git("-C", l.Worktree, "status", "--porcelain", "--untracked-files=all"); strings.TrimSpace(status) != "" {
 				t.Fatalf("the worktree is clean at its last commit:\n%s", status)
@@ -238,7 +322,7 @@ func TestATakeOverLooksAgainBeforeItResets(t *testing.T) {
 	if r.Stage != StageResume || !strings.Contains(r.Reason, "lane-1 was not restarted") || !strings.Contains(r.Reason, "not what was saved") {
 		t.Fatalf("the take-over says what it did not do: %v", err)
 	}
-	earlierCopy(t, r.Reason, runID)
+	leftNoAside(t, dir, r.Reason)
 	if res.Next != "" || len(res.Restarted) != 0 {
 		t.Fatalf("it names no move and no restart: %+v", res)
 	}
@@ -277,7 +361,7 @@ func TestAStopLooksAgainBeforeItResets(t *testing.T) {
 	if !strings.Contains(note, "stay where they are") || !strings.Contains(note, "not what was saved") {
 		t.Fatalf("the stop's account: %q", note)
 	}
-	earlierCopy(t, note, runID)
+	leftNoAside(t, dir, note)
 	holds(t, l.Worktree, "late.txt", "written late\n")
 	editsIntact(t, repo, l)
 	holds(t, dir, ReceiptFileName, `{"schema_version": 1, "run_id": "`)
@@ -317,7 +401,7 @@ func TestARateLimitLooksAgainBeforeItResets(t *testing.T) {
 	if cp.Aside != "" || !strings.Contains(cp.Kept, "not what was saved") {
 		t.Fatalf("the checkpoint keeps the lane and says why: %+v", cp)
 	}
-	earlierCopy(t, cp.Kept, f.runID)
+	leftNoAside(t, f.abs(RunRelDir+"/"+f.runID+"/lane-1"), cp.Kept)
 	holds(t, l.Worktree, "wip.txt", "at work\n")
 	holds(t, l.Worktree, "late.txt", "written late\n")
 	if got, err := os.ReadFile(f.abs(a.Receipt)); err != nil || string(got) != "half" {
@@ -345,12 +429,16 @@ func TestASaveAsideReadsThePartialReceiptAgain(t *testing.T) {
 		says string
 		// saved is the receipt the second restart saves, "" for none.
 		saved string
+		// stays marks a case where the saved receipt no longer stands as it was
+		// read, so the aside is kept.
+		stays bool
 	}{
 		{
 			name: "changed during the save",
 			late: func(t *testing.T, path string) { writeIn(t, filepath.Dir(path), ReceiptFileName, "finished late") },
 			kept: func(t *testing.T, path string) { holds(t, filepath.Dir(path), ReceiptFileName, "finished late") },
 			says: "not what was saved", saved: "finished late",
+			stays: true,
 		},
 		{
 			// Left at the path it would be taken for the fresh agent's.
@@ -372,7 +460,8 @@ func TestASaveAsideReadsThePartialReceiptAgain(t *testing.T) {
 					t.Fatalf("nothing is put at the path: %v", err)
 				}
 			},
-			says: "gone from there",
+			says:  "gone from there",
+			stays: true,
 		},
 		{
 			name: "cannot be read again",
@@ -391,6 +480,7 @@ func TestASaveAsideReadsThePartialReceiptAgain(t *testing.T) {
 				holds(t, filepath.Dir(path), ReceiptFileName, first)
 			},
 			says: "cannot be read", saved: first,
+			stays: true,
 		},
 	}
 	for _, c := range cases {
@@ -415,7 +505,11 @@ func TestASaveAsideReadsThePartialReceiptAgain(t *testing.T) {
 			if r.Stage != stageRestart || !strings.Contains(r.Reason, c.says) {
 				t.Fatalf("the refusal says what differs (%q): %v", c.says, err)
 			}
-			earlierCopy(t, r.Reason, runID)
+			if c.stays {
+				keptFirst(t, dir, r.Reason, runID)
+			} else {
+				leftNoAside(t, dir, err.Error())
+			}
 			c.kept(t, path)
 			editsIntact(t, repo, l)
 			if got := headOf(repo, l); got != head {
@@ -469,7 +563,12 @@ func TestAKeptValidatorsReturnIsReadAgain(t *testing.T) {
 	if !strings.Contains(r.Reason, "not what was saved") {
 		t.Fatalf("the refusal says what differs: %v", err)
 	}
+	lane := f.abs(RunRelDir + "/" + f.runID + "/lane-1")
 	earlierCopy(t, r.Reason, f.runID)
+	if left := asidesIn(t, lane); len(left) != 1 {
+		t.Fatalf("the aside holding the first return stays: %q", left)
+	}
+	holds(t, filepath.Join(lane, AsideDirName, asidesIn(t, lane)[0]), filepath.Base(limited.Receipt), "# Review\n\nhalf")
 	if got, err := os.ReadFile(path); err != nil || string(got) != "# Review\n\nwhole" {
 		t.Fatalf("the return is left at its path: %q %v", got, err)
 	}
@@ -552,6 +651,9 @@ func TestASparseLanesEditsInsideTheSetAreSaved(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			repo, runID, l, _ := sparseLane(t)
+			if staged := repo.Git("-C", l.Worktree, "diff", "--cached", "--name-only"); staged != "" {
+				t.Fatalf("the lane's index equals its last commit: %q", staged)
+			}
 			writeIn(t, l.Worktree, "inside/a.txt", "a\nedited inside\n")
 			if present {
 				writeIn(t, l.Worktree, "outside/b.txt", "b\n")
@@ -676,4 +778,324 @@ func TestUnheldChangesAreNamedBounded(t *testing.T) {
 		strings.Contains(said, "\n") || strings.Contains(said, strings.Repeat("x", maxNamedShown+1)) || strings.Contains(said, `"f"`) {
 		t.Fatalf("the names are quoted and bounded: %s", said)
 	}
+}
+
+// TestARefusedSecondLookNamesAnAsideItCannotRemove is a guard: an aside that
+// cannot be removed whole is left as it is and named as an earlier copy.
+func TestARefusedSecondLookNamesAnAsideItCannotRemove(t *testing.T) {
+	cases := []struct {
+		name string
+		hold func(t *testing.T, aside string)
+	}{
+		{"its directory cannot be written", func(t *testing.T, aside string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root writes any directory")
+			}
+			if err := os.Chmod(aside, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(aside, 0o700) })
+		}},
+		{"it holds a file the save did not write", func(t *testing.T, aside string) {
+			writeIn(t, aside, "another.txt", "not the save's\n")
+		}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			repo, runID, l, dir, _ := deadLane(t)
+			var aside string
+			ran := atTheSecondLook(t, func() {
+				aside = filepath.Join(dir, AsideDirName, asidesIn(t, dir)[0])
+				c.hold(t, aside)
+				writeIn(t, l.Worktree, "late.txt", "written late\n")
+			})
+			_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if !*ran || err == nil {
+				t.Fatalf("the restart is refused: %v", err)
+			}
+			r := mustRefusal(t, err)
+			earlierCopy(t, r.Reason, runID)
+			if strings.Contains(err.Error(), "nothing was changed") {
+				t.Fatalf("an aside was left, so the refusal does not say nothing was changed: %v", err)
+			}
+			for _, name := range []string{AsideFileName, AsidePatchName, ReceiptFileName} {
+				if _, err := os.Lstat(filepath.Join(aside, name)); err != nil {
+					t.Fatalf("the aside is left whole: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// personNonceFilter writes the person's global git config with a filter whose
+// clean appends random bytes, so that, as an encrypting filter does, it gives
+// another answer each time for a file nobody wrote.
+func personNonceFilter(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell filter")
+	}
+	cfg := filepath.Join(os.Getenv("HOME"), ".gitconfig")
+	body := "[filter \"nonce\"]\n\tclean = \"cat; od -An -N16 -tx1 /dev/urandom\"\n\tsmudge = \"sed '$d'\"\n"
+	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+}
+
+// TestACleanFilterThatDiffersEachTimeHoldsNoLane: a second patch that differs
+// only because a filter answers anew passes on the files nobody touched, and a
+// filtered file written during the save is still refused.
+func TestACleanFilterThatDiffersEachTimeHoldsNoLane(t *testing.T) {
+	for _, written := range []bool{false, true} {
+		name := "untouched"
+		if written {
+			name = "written during the save"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, dir := awaitingLane(t)
+			laneCommitAt(t, repo, l, ".gitattributes", "*.sec filter=nonce\n")
+			// Committed as such a filter leaves it: the disk then holds other
+			// bytes, so each read's patch carries the file, under another
+			// object name.
+			laneCommitAt(t, repo, l, "k.sec", "secret\nsealed\n")
+			laneCommitAt(t, repo, l, "plain.txt", "plain\n")
+			personNonceFilter(t)
+			// Older than any scratch index, so that git trusts its stat.
+			aged := func(body string, age time.Duration) {
+				writeIn(t, l.Worktree, "k.sec", body)
+				at := time.Now().Add(-age)
+				if err := os.Chtimes(filepath.Join(l.Worktree, "k.sec"), at, at); err != nil {
+					t.Fatal(err)
+				}
+			}
+			aged("secret\n", 2*time.Hour)
+			writeIn(t, l.Worktree, "plain.txt", "plain\nedited\n")
+			ran := atTheSecondLook(t, func() {
+				if written {
+					aged("secret, written during the save\n", time.Hour)
+				}
+			})
+
+			res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if !*ran {
+				t.Fatalf("the save never reached its second look: %v", err)
+			}
+			if written {
+				if err == nil {
+					t.Fatal("the restart passed over a filtered file written during the save")
+				}
+				r := mustRefusal(t, err)
+				if !strings.Contains(r.Reason, "not what was saved") {
+					t.Fatalf("the refusal says what differs: %v", err)
+				}
+				earlierCopy(t, r.Reason, runID)
+				left := asidesIn(t, dir)
+				if len(left) != 1 {
+					t.Fatalf("the aside holding the first version stays: %q", left)
+				}
+				patch, err := os.ReadFile(filepath.Join(dir, AsideDirName, left[0], AsidePatchName))
+				if err != nil || !strings.Contains(string(patch), "+edited") || strings.Contains(string(patch), "written during the save") {
+					t.Fatalf("its patch is what was first read: %v\n%s", err, patch)
+				}
+				holds(t, l.Worktree, "k.sec", "secret, written during the save\n")
+				return
+			}
+			if err != nil {
+				t.Fatalf("nobody touched the filtered file: %v", err)
+			}
+			patch := patchOf(t, repo, res.Aside)
+			if !strings.Contains(patch, "diff --git a/k.sec b/k.sec") {
+				t.Fatalf("the filtered file is in the patch, so the two reads differed:\n%s", patch)
+			}
+			if !strings.Contains(patch, "+edited") {
+				t.Fatalf("the ordinary edit is in the aside:\n%s", patch)
+			}
+		})
+	}
+}
+
+// TestOnlyUntouchedFilesExplainAnotherPatch: a file with the same record, or
+// absent both times, is untouched; one changed, a directory (a submodule's
+// path) and one with no record are not.
+func TestOnlyUntouchedFilesExplainAnotherPatch(t *testing.T) {
+	dir := t.TempDir()
+	writeIn(t, dir, "a", "a\n")
+	writeIn(t, dir, "sub/b", "b\n")
+	if err := os.Symlink("a", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	read := func(files ...string) map[string]fileRecord {
+		t.Helper()
+		records, err := recordFiles(dir, files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return records
+	}
+	if err := os.Symlink("sub", filepath.Join(dir, "subl")); err != nil {
+		t.Fatal(err)
+	}
+	if r := read("subl/b", "sub/b", "a/under"); !r["subl/b"].absent || r["sub/b"].absent || !r["a/under"].absent {
+		t.Fatalf("nothing stands under a link or a file: %+v", r)
+	}
+	files := []string{"a", "gone", "link"}
+	first := read(files...)
+	if !untouched(files, first, read(files...)) {
+		t.Fatal("a file, a link and an absent path read twice are untouched")
+	}
+	if untouched([]string{"sub"}, read("sub"), read("sub")) {
+		t.Fatal("a directory never counts as untouched")
+	}
+	if untouched(files, first, read("a", "link")) {
+		t.Fatal("a path with no record is not untouched")
+	}
+	writeIn(t, dir, "a", "a, longer\n")
+	if untouched(files, first, read(files...)) {
+		t.Fatal("a file written since is not untouched")
+	}
+}
+
+// atTheStaging runs act once, between a snapshot's staging and its reads of the
+// working tree.
+func atTheStaging(t *testing.T, act func()) {
+	t.Helper()
+	old := afterStaging
+	t.Cleanup(func() { afterStaging = old })
+	afterStaging = func() {
+		afterStaging = old
+		act()
+	}
+}
+
+// TestAChangeWhileItIsReadIsNotLaidOnASparseSet: in an ordinary checkout a
+// file that changes between the staging and the comparison is named as changed
+// while it was read, never as one a sparse checkout leaves out.
+func TestAChangeWhileItIsReadIsNotLaidOnASparseSet(t *testing.T) {
+	repo, runID, l, dir, _ := deadLane(t)
+	atTheStaging(t, func() { writeIn(t, l.Worktree, "one.txt", "one\nwritten while it was read\n") })
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed over a file that changed while it was read")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"one.txt"`) || !strings.Contains(r.Reason, "changed while they were read") || strings.Contains(err.Error(), "sparse") {
+		t.Fatalf("the refusal names the cause: %v", err)
+	}
+	if !strings.Contains(r.Remedy, "still writes") {
+		t.Fatalf("the remedy: %q", r.Remedy)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "one.txt", "one\nwritten while it was read\n")
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with nothing writing, the same restart: %v", err)
+	}
+}
+
+// TestAPathGoneOrBackWhileItIsReadRefuses: a saved file deleted after the
+// staging, and a deleted one written again, refuse the restart before anything
+// is saved; a reset would otherwise take away what is there now.
+func TestAPathGoneOrBackWhileItIsReadRefuses(t *testing.T) {
+	for _, back := range []bool{false, true} {
+		name := "a saved file deleted"
+		if back {
+			name = "a deleted file written again"
+		}
+		t.Run(name, func(t *testing.T) {
+			repo, runID, l, dir, head := deadLane(t)
+			one := filepath.Join(l.Worktree, "one.txt")
+			remove := func() {
+				if err := os.Remove(one); err != nil {
+					t.Fatal(err)
+				}
+			}
+			act := remove
+			if back {
+				remove()
+				act = func() { writeIn(t, l.Worktree, "one.txt", "one\nwritten again\n") }
+			}
+			atTheStaging(t, act)
+
+			_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+			if err == nil {
+				t.Fatal("the restart passed over a path that moved while it was read")
+			}
+			r := mustRefusal(t, err)
+			if !strings.Contains(r.Reason, `"one.txt"`) || !strings.Contains(r.Reason, "changed while they were read") {
+				t.Fatalf("the refusal names the path: %v", err)
+			}
+			noAside(t, dir)
+			if got := headOf(repo, l); got != head {
+				t.Fatalf("the lane is at its last commit: %s, want %s", got, head)
+			}
+			if back {
+				holds(t, l.Worktree, "one.txt", "one\nwritten again\n")
+			} else if _, err := os.Lstat(one); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("nothing is put back: %v", err)
+			}
+			if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+				t.Fatalf("with nothing writing, the same restart: %v", err)
+			}
+		})
+	}
+}
+
+// TestAStagedFileGoneFromTheDiskIsStillHarmless is a guard: in an ordinary
+// checkout a file added and deleted again is nothing to keep, and in a sparse
+// one a staged change whose file was then deleted inside the set is saved as
+// that deletion.
+func TestAStagedFileGoneFromTheDiskIsStillHarmless(t *testing.T) {
+	t.Run("ordinary checkout", func(t *testing.T) {
+		repo, runID, l, _, _ := deadLane(t)
+		writeIn(t, l.Worktree, "brief.txt", "added\n")
+		repo.Git("-C", l.Worktree, "add", "--", "brief.txt")
+		if err := os.Remove(filepath.Join(l.Worktree, "brief.txt")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(res.Aside.Files, "brief.txt") {
+			t.Fatalf("there is nothing of it to save: %v", res.Aside.Files)
+		}
+	})
+	t.Run("a directory replaced by a link, a file by a directory", func(t *testing.T) {
+		repo, runID, l, _ := awaitingLane(t)
+		laneCommitAt(t, repo, l, "d/x", "x\n")
+		laneCommitAt(t, repo, l, "f", "f\n")
+		if err := os.Rename(filepath.Join(l.Worktree, "d"), filepath.Join(l.Worktree, "e")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("e", filepath.Join(l.Worktree, "d")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(l.Worktree, "f")); err != nil {
+			t.Fatal(err)
+		}
+		writeIn(t, l.Worktree, "f/y", "y\n")
+		res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(res.Aside.Files, []string{"d", "d/x", "e/x", "f", "f/y"}) {
+			t.Fatalf("both swaps are saved: %v", res.Aside.Files)
+		}
+	})
+	t.Run("sparse, deleted inside the set", func(t *testing.T) {
+		repo, runID, l, _ := sparseLane(t)
+		writeIn(t, l.Worktree, "inside/a.txt", "a\nstaged\n")
+		repo.Git("-C", l.Worktree, "add", "--", "inside/a.txt")
+		if err := os.Remove(filepath.Join(l.Worktree, "inside", "a.txt")); err != nil {
+			t.Fatal(err)
+		}
+		res, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(res.Aside.Files, []string{"inside/a.txt"}) {
+			t.Fatalf("the deletion is saved: %v", res.Aside.Files)
+		}
+	})
 }
