@@ -105,8 +105,8 @@ file, and says when it still holds a secret the reader found; a file that
 cannot be set aside refuses the write with nothing written. A write starts a
 new list only where no checklist file exists, and an existence check that
 fails for any cause but absence counts as a file there: when a file exists
-and the reader can use neither, `add` and `set` refuse with exit 2
-(`checklist/unreadable`), change nothing, and carry the reader's reason. A
+and the reader can use neither, a write refuses with exit 2
+(`checklist/unreadable`), changes nothing, and carries the reader's reason. A
 field a newer abcd wrote is one possible cause among several (a scanner that
 cannot run, a matched secret, a hard link, a git that did not answer); the
 refusal says to read the reason first, to update abcd if a newer one wrote
