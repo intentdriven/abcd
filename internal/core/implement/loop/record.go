@@ -372,7 +372,7 @@ func CaptureTranscripts(repoRoot, runID string, paths []string, capture Transcri
 				break
 			}
 			t.At = now
-			t = t.masked()
+			t = t.masked(&homeRedaction{})
 			if i := slices.IndexFunc(st.Transcripts, func(o Transcript) bool { return o.Path == t.Path }); i >= 0 {
 				st.Transcripts[i] = t
 			} else {
