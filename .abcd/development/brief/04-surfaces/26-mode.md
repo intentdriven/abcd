@@ -133,8 +133,9 @@ typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
 host's on its first line (one saying NOT USER INPUT, one of two words or more in
 capitals, one beginning `Artifact comment`, `Cross-session`,
 `Sent to Claude from` or `Verified human message relayed`, or one a host tag
-follows), or with one of the host's sentences, such as another
-session's message or a usage-limit resumption. So a prompt the person begins
+follows), or with one of the host's sentences, a few of which begin with a
+bracket, such as another session's message, a sub-agent's hand-back or a
+usage-limit resumption. So a prompt the person begins
 with a tag of their own opens nothing, and their next one does. In a session
 holding more wakes than its state keeps, a wake listed
 cut with under 500 characters once its blank ends are off, or a wake whose

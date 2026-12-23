@@ -102,14 +102,14 @@ var hostHeadings = []string{
 	"Artifact comment", "Cross-session ", "Sent to Claude from ", "Verified human message relayed ",
 }
 
-// hostSentences open the host's prompts that hostTags and hostHeadings do not tell:
+// hostSentences open the host's prompts that the tag and heading rules do not tell:
 // another session's, a peer session's or a coordinator's message, a usage-limit
 // resumption, a continued session's summary, a restart or a move of the host, a
 // scheduled task missed, a loop's own text, activity in a bound conversation or
 // thread, a background agent's, sub-agent's or observer's report, and what an
-// artifact's page sent. The two that begin as a person might type are listed with
-// the words that follow. The page's heading is here with its bracket because it is
-// longer than openingHeading reads.
+// artifact's page sent. Those that begin as a person might type are listed with
+// the words that follow. Two are headings, here with their opening bracket: the
+// page's is longer than openingHeading reads, and the hand-back stands beside it.
 var hostSentences = []string{
 	"Another Claude session sent a message",
 	"A peer session sent a message",
@@ -134,8 +134,8 @@ var hostSentences = []string{
 	"A background observer of your work sent a report",
 	"Your previous turn had ended. An observer",
 	"A new activity digest is in the result of the",
-	"[Subagent hand-back]",
-	"[Sent by the page in artifact ",
+	"[Subagent hand-back",
+	"[Sent by the page in artifact",
 	"=== BEGIN PAGE DATA",
 }
 
