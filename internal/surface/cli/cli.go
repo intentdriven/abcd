@@ -2079,8 +2079,15 @@ alone, or empty, when the rules could not be loaded):
 
 and the --json envelope carries the name as session_title.
 
-While the away record holds (abcd mode autonomous), every prompt's text ends
-with the "## AWAY" block, outside the dedup ledger, and the person is shown
+While the away record holds (abcd mode autonomous), a session's prompt text
+ends with the "## AWAY" block the first time, outside the dedup ledger. Each
+later prompt's ends with one line in its place: the mode still holds and until
+when, never ask the person, the block sent earlier stands, and abcd mode --list
+shows it again. The block goes whole again when its text or its window has
+changed (another end, the facilitator's mode, the mode set again), after a
+compaction or a new start, on the dedup ledger's refresh backstop, and on
+every prompt that carries no session id or whose session state cannot be kept.
+On every prompt the person is shown
 one line naming who set it, from which working copy, the steps queued and
 items handed back, and abcd mode back; once its window has lapsed unclosed
 with a queued step or a recorded stop, one line naming abcd mode back
@@ -2170,9 +2177,10 @@ outside the dedup ledger.`,
 			// the drain's reason: a rules.json that will not load must not
 			// also leave the badge parked.
 			resetModeOnAnswer(cmd.ErrOrStderr(), cwd)
-			// The away record (spc-2610180914469489 step 2): its block rides
-			// every prompt, outside the loader's dedup ledger, and its line
-			// is shown to the person. Read before the rules, for the drain's
+			// The away record (spc-2610180914469489 step 2): its block goes to
+			// the session once and is then named in one line
+			// (iss-2612230853209315), and its line is shown to the person on
+			// every prompt. Read before the rules, for the drain's
 			// reason, from the drain's root-commit lookup, and inside the
 			// hook's one deadline: the status read below takes what it leaves.
 			root := rulesRoot(cwd, cmd.ErrOrStderr())
@@ -2180,26 +2188,31 @@ outside the dedup ledger.`,
 			// deadline: under auto the away block's route grants the
 			// agent's own landing (iss-2612080902589719), and the
 			// facilitator line (iss-2611211700231699), while it is auto,
-			// rides beside the away block on every prompt.
+			// rides every prompt, beside the away block or its line.
 			facCtx, facCancel := context.WithDeadline(context.Background(), deadline)
 			fac := promptFacilitator(facCtx, cmd.ErrOrStderr(), root)
 			facCancel()
 			away := readPromptAway(cmd.ErrOrStderr(), drained, root, fac.Mode == landing.ModeAuto)
-			away.Block = joinBlocks(away.Block, promptFacilitatorLine(fac))
+			beside := promptFacilitatorLine(fac)
 			// The conversation window (iss-2611260602137306): a prompt the
 			// person typed while away has this session read them as present
 			// for a while, and the agent is told so.
 			if away.Holds {
 				convCtx, convCancel := context.WithDeadline(context.Background(), deadline)
-				away.Block = joinBlocks(away.Block, promptConversation(convCtx, cmd.ErrOrStderr(), cwd, in.SessionID, in.Prompt, away.Record))
+				beside = joinBlocks(beside, promptConversation(convCtx, cmd.ErrOrStderr(), cwd, in.SessionID, in.Prompt, away.Record))
 				convCancel()
 			}
 			// The checklist's behind note a present session's last stop left
 			// (spc-2610230805429429 step 4), carried once, beside the away
 			// block and outside the dedup ledger.
 			noteCtx, noteCancel := context.WithDeadline(context.Background(), deadline)
-			away.Block = joinBlocks(checklistPromptNote(noteCtx, cmd.ErrOrStderr(), cwd, in.SessionID), away.Block)
+			note := checklistPromptNote(noteCtx, cmd.ErrOrStderr(), cwd, in.SessionID)
 			noteCancel()
+			// What the away mode and its neighbours add to this prompt, with
+			// block, whole or in one line, as the away record's part.
+			withAway := func(block string) string { return joinBlocks(note, joinBlocks(block, beside)) }
+			whole := away.Block
+			away.Block = withAway(whole)
 			rs, err := rulesForHook(root, cmd.ErrOrStderr())
 			if err != nil {
 				// rules load errors already carry their own "rules:" prefix, so
@@ -2257,13 +2270,30 @@ outside the dedup ledger.`,
 			// the host's cap on the hook's whole output.
 			status := routerStatus(cmd, root, session, promptRoot(drained, root), deadline)
 			defer status.MarkShown()
-			reserved := len(status.Text) + len(away.Block)
+			// The away block goes whole once, and is then named in one line
+			// until it changes, a reset takes the session's state or the
+			// backstop comes round (iss-2612230853209315). With no session
+			// id there is nothing to remember it by, so it goes whole.
+			backstop := rules.LoadBackstop(root)
+			state := rules.LoadState(session)
+			awaySent, named := "", false
+			if away.Holds && in.SessionID != "" {
+				awaySent = rules.BlockSignature(away.Record.Start.UTC().Format(time.RFC3339Nano), whole)
+				if named = state.AwayStands(awaySent, backstop); named {
+					away.Block = withAway(asBlock(away.Record.StandingLine()))
+				}
+			}
 			// The rules, then the memory recall within what they left of the one
 			// per-turn budget (spc-2610111627213138), in the same bracket. The
 			// recall shares the session's state file through its own ledger.
-			res, mem := injectWithRecall(rs, in.Prompt, rules.LoadState(session), rules.LoadBackstop(root), bracket, reserved, func(ledger map[string]string, budget int) recall.Result {
-				return recallMemory(cmd.ErrOrStderr(), rs, root, in.Prompt, ledger, budget, promptRoot(drained, root), bracket)
-			})
+			inject := func() (rules.InjectResult, recall.Result, int) {
+				reserved := len(status.Text) + len(away.Block)
+				res, mem := injectWithRecall(rs, in.Prompt, state, backstop, bracket, reserved, func(ledger map[string]string, budget int) recall.Result {
+					return recallMemory(cmd.ErrOrStderr(), rs, root, in.Prompt, ledger, budget, promptRoot(drained, root), bracket)
+				})
+				return res, mem, reserved
+			}
+			res, mem, reserved := inject()
 			// An unknown fill is said once a session, on stderr; the state
 			// saved below records that it was. Under the kill switch nothing
 			// comes back, so there is nothing to say about its form.
@@ -2273,8 +2303,16 @@ outside the dedup ledger.`,
 				}
 			}
 			res.State.Recalled = mem.Ledger
+			res.State.AwaySent = awaySent
 			if err := rules.SaveState(session, res.State); err != nil {
 				fmt.Fprintf(cmd.ErrOrStderr(), "abcd rules: state save failed (%s)\n", termsafe.Sanitize(err.Error()))
+				// A state that cannot be written would hold the block as
+				// sent and the backstop's count still, so it goes whole, and
+				// the rules take what that leaves.
+				if named {
+					away.Block = withAway(whole)
+					res, mem, reserved = inject()
+				}
 			}
 			// The names carry their layer ("PII (repo override)"), the same
 			// label the injected heading bears, so the out-of-band log says
@@ -3240,9 +3278,12 @@ a note or page in full or as one line — or as not fitting the per-turn
 budget, or as too long for any turn even as one line. The budget sits just under
 what the host keeps of one hook's output, so a domain that does not fit is sent
 short and never cut, and the away block the hook reads first takes its share
-of it here too. The status block it also reads first is not counted, since
-reading it would write this checkout's status state. Notes and pages share one ranked order, a BM25F relevance
-score that decides which of them fit the budget: each shows its rank and
+of it here too, whole, as a session's first prompt gets it; on the later
+prompts the hook sends one line in its place, which leaves the rules more.
+The status block it also reads first is not counted, since reading it would
+write this checkout's status state. Notes and pages share one ranked order, a
+BM25F relevance score that decides which of them fit the budget: each shows
+its rank and
 score and, under it, every matched term with the fields it was found in
 (recall words, title, body) and what it added to the score. It reads
 against an empty ledger and writes nothing. On a drive's stage it reads the

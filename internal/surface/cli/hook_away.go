@@ -20,11 +20,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// hook_away.go — the away record repeated to the agent and shown to the
+// hook_away.go — the away record told to the agent and shown to the
 // person (spc-2610180914469489 step 2). The session-start hook, on every
-// source (`compact` included), and the prompt hook, on every prompt and
-// outside the rules loader's dedup ledger, add the away block to the agent's
-// context while the record holds; the prompt hook also shows the person one
+// source (`compact` included), adds the away block to the agent's context
+// while the record holds. So does the prompt hook, outside the rules loader's
+// dedup ledger, on a session's first prompt and whenever the block it last
+// sent may no longer stand; on the other prompts it adds one line naming that
+// block (iss-2612230853209315). The prompt hook also shows the person one
 // line (a systemMessage) saying so, or, once the window has lapsed unclosed
 // with anything unread, one line naming `abcd mode back`, and the agent one
 // line saying the away checks no longer hold (iss-2611211733085834).
