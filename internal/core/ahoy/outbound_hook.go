@@ -55,8 +55,9 @@ var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(o
 // that is not a command can read as running the check: an argument, a quoted
 // sentence or a here-document line, for example echo ${a} ${b} lint outbound.
 // An unquoted braced expansion standing alone as the word is read, with or
-// without an operator (${name}, ${name:-abcd}); one that nests another braced
-// expansion is not.
+// without an operator (${name}, ${name:-abcd}): what stands between the braces
+// is taken as an expansion and not judged. One that nests another braced
+// expansion is not read.
 var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[^}\n]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
 
 // outboundHookChainsCopyRe matches, in a hook's text without its comments
@@ -113,8 +114,10 @@ func hookCode(data []byte) []byte {
 // or brace open (a string may span lines; a lone apostrophe in a comment does
 // the same), and when ahead of any such # it has a backtick outside single
 // quotes, $( inside double quotes or the start of a $'...' string, none of
-// which is followed. Each line is read alone and nested or multi-line quoting
-// or substitution is not followed, so a check can be missed or a comment kept.
+// which is followed. Each line is read alone, so nested or multi-line quoting
+// or substitution, or a # the shell keeps inside a word for another reason (in
+// a bash test pattern, say), can be misread: a check is missed or a comment
+// kept.
 func trailingComment(line []byte) int {
 	at, braces, escaped := -1, 0, -1
 	var quote byte
