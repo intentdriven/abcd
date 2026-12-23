@@ -136,8 +136,8 @@ func PlanPrinciples(lifeboatDir string, raw []byte, scan SecretScan) (Principles
 		return PrinciplesPlan{}, err
 	}
 	planned := []PlannedFile{
-		plannedFile("principles.json", data),
-		plannedFile("principles.md", []byte(renderPrinciplesMarkdown(file))),
+		plannedFile(principlesRel, data),
+		plannedFile(principlesRenderRel, []byte(renderPrinciplesMarkdown(file))),
 	}
 	if err := scan(planned); err != nil {
 		return PrinciplesPlan{}, err
@@ -147,8 +147,8 @@ func PlanPrinciples(lifeboatDir string, raw []byte, scan SecretScan) (Principles
 	// makes IS the replacement — no accretion across runs, no stale twin.
 	res.Mode = mode
 	res.Written = len(principles)
-	res.PrinciplesPath = "principles.json"
-	res.RenderPath = "principles.md"
+	res.PrinciplesPath = principlesRel
+	res.RenderPath = principlesRenderRel
 	return PrinciplesPlan{Result: res, SynthPlan: newSynthPlan(abs, planned)}, nil
 }
 
@@ -486,12 +486,12 @@ func buildLifeboatPathSet(root *os.Root, ownOutput func(string) bool) (map[strin
 
 // principlesOwnOutput matches the principle verb's own post-pack artifacts.
 func principlesOwnOutput(rel string) bool {
-	return rel == "principles.json" || rel == "principles.md"
+	return rel == principlesRel || rel == principlesRenderRel
 }
 
 // pressReleaseOwnOutput matches the press-release verb's own post-pack artifacts.
 func pressReleaseOwnOutput(rel string) bool {
-	return rel == "press-release.json" || rel == "press-release.md"
+	return rel == pressReleaseRel || rel == pressReleaseRenderRel
 }
 
 // reviewOwnOutput matches the review verb's own post-pack artefacts, including

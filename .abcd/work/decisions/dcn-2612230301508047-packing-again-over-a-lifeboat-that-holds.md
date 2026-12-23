@@ -1,0 +1,11 @@
+---
+id: dcn-2612230301508047
+slug: packing-again-over-a-lifeboat-that-holds
+date: 2026-12-23
+door: two-way
+risk: low
+reverse: "revert the commit that resolves iss-2611040555097951, which removes the check and the flag"
+files: ["internal/core/lifeboat/delegated_output.go", "internal/core/lifeboat/pack.go", "internal/surface/cli/cli.go", "commands/disembark.md"]
+on_auto: true
+---
+2026-12-23 — Packing again over a lifeboat that holds delegated output refuses, writes nothing, exits 2, names the files that would be lost and names the confirm flag that replaces them; a lifeboat without any is replaced at once, as before. Delegated output is the graveyard lessons, and any principles, press release or review record (the older audit folder included) that does not say a deterministic run wrote it. Grounds: the brief already promises that nothing is replaced unconfirmed, the output is costly to make again, and a prompt would hang a session with no terminal. The flag takes the name abcd already uses to overwrite something changed since it was written (launch scaffold, site setup). Decided by the technical facilitator (auto) on iss-2611040555097951.

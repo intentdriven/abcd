@@ -1,0 +1,294 @@
+package lifeboat
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// A re-pack replaces the whole destination, so what the later disembark verbs
+// wrote into a lifeboat goes with it (iss-2611040555097951). These tests hold
+// that such a re-pack is refused with nothing written unless the caller asks
+// for the replacement, and that every other re-pack goes on as before.
+
+// contentTree is every entry under root with its mode and, for a file, its
+// bytes, so two snapshots are equal only when nothing at all was written.
+func contentTree(t *testing.T, root string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		b.WriteString(filepath.ToSlash(rel) + "\x00" + info.Mode().String())
+		if info.Mode().IsRegular() {
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return err
+			}
+			b.WriteString("\x00" + string(data))
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			to, err := os.Readlink(p)
+			if err != nil {
+				return err
+			}
+			b.WriteString("\x00" + to)
+		}
+		b.WriteString("\n")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func lifeboatFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	rels, err := walkLifeboatFiles(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rels
+}
+
+// packedFindingID is one finding id the packed graveyard holds, for a lesson to
+// cite.
+func packedFindingID(t *testing.T, dest string) string {
+	t.Helper()
+	var a Abandoned
+	data, err := os.ReadFile(filepath.Join(dest, "graveyard", "abandoned.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &a); err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Findings) == 0 {
+		t.Fatal("the packed fixture carries no abandoned finding to cite")
+	}
+	return a.Findings[0].ID
+}
+
+func ingestLesson(confidence Confidence) func(*testing.T, string) {
+	return func(t *testing.T, dest string) {
+		t.Helper()
+		raw := payload(t, Lesson{ID: "les-one", Lesson: "Do not do that again.", Confidence: confidence,
+			Evidence: []string{packedFindingID(t, dest)}})
+		if _, err := IngestLessons(dest, raw, okScan); err != nil {
+			t.Fatalf("IngestLessons: %v", err)
+		}
+	}
+}
+
+func delegatedPrinciples(t *testing.T, dest string) {
+	t.Helper()
+	raw := principlesPayload(t, "1.0.0", Principle{ID: "prn-one", Principle: "Decide once.",
+		Confidence: ConfidenceHigh, Evidence: []string{"docs/adrs/0001-example.md"}})
+	if _, err := SynthesizePrinciples(dest, raw, okScan); err != nil {
+		t.Fatalf("SynthesizePrinciples: %v", err)
+	}
+}
+
+func delegatedPressRelease(t *testing.T, dest string) {
+	t.Helper()
+	raw := pressReleasePayload(t, PressReleaseFile{SchemaVersion: PressReleaseSchemaVersion,
+		Mode: ModeDelegated, PromptVersion: "1.0.0", Headline: "Demo", Body: "A demo.",
+		Evidence: []string{spineRelPath}})
+	if _, err := ComposePressRelease(dest, raw, okScan); err != nil {
+		t.Fatalf("ComposePressRelease: %v", err)
+	}
+}
+
+func delegatedReview(t *testing.T, dest string) {
+	t.Helper()
+	if _, err := ReviewLifeboat(dest, realSourceDir(t), reviewPayloadJSON("SHIP"), okScan); err != nil {
+		t.Fatalf("ReviewLifeboat: %v", err)
+	}
+}
+
+func plant(rel, content string) func(*testing.T, string) {
+	return func(t *testing.T, dest string) {
+		t.Helper()
+		full := filepath.Join(dest, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, full, []byte(content))
+	}
+}
+
+// assertRepackRefused re-packs repo over dest and holds the refusal: the typed
+// error naming exactly want, and not one byte written beside, inside or for the
+// destination.
+func assertRepackRefused(t *testing.T, repo, dest string, want []string) {
+	t.Helper()
+	home, parent := os.Getenv("HOME"), filepath.Dir(dest)
+	beforeDest, beforeHome := contentTree(t, parent), contentTree(t, home)
+
+	_, err := Pack(repo, dest, okScan)
+
+	var kept *DelegatedOutputError
+	if !errors.As(err, &kept) {
+		t.Fatalf("re-pack error = %v, want a *DelegatedOutputError", err)
+	}
+	got := slices.Clone(kept.Files)
+	sort.Strings(got)
+	sort.Strings(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("refusal names %v, want %v", got, want)
+	}
+	for _, w := range want {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("refusal text does not name %q: %v", w, err)
+		}
+	}
+	if contentTree(t, parent) != beforeDest {
+		t.Error("a refused re-pack changed the destination or its parent")
+	}
+	if contentTree(t, home) != beforeHome {
+		t.Error("a refused re-pack wrote under HOME")
+	}
+}
+
+func TestRepackRefusesOverDelegatedOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write func(*testing.T, string)
+	}{
+		{"graveyard lessons", ingestLesson(ConfidenceHigh)},
+		{"low-confidence lessons", ingestLesson(ConfidenceLow)},
+		{"principles", delegatedPrinciples},
+		{"press release", delegatedPressRelease},
+		{"review", delegatedReview},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := packFixture(t)
+			dest, _ := packInto(t, repo, okScan)
+			packed := lifeboatFiles(t, dest)
+			tc.write(t, dest)
+
+			// Everything the writer added is what the re-pack would lose, so the
+			// check knows every path the writer used.
+			var added []string
+			for _, rel := range lifeboatFiles(t, dest) {
+				if !slices.Contains(packed, rel) {
+					added = append(added, rel)
+				}
+			}
+			if len(added) == 0 {
+				t.Fatal("the writer added nothing")
+			}
+			assertRepackRefused(t, repo, dest, added)
+
+			if _, err := PackReplacingDelegated(repo, dest, okScan); err != nil {
+				t.Fatalf("PackReplacingDelegated: %v", err)
+			}
+			if got := lifeboatFiles(t, dest); !slices.Equal(got, packed) {
+				t.Errorf("after the replacement the lifeboat holds %v, want %v", got, packed)
+			}
+			if err := verifyManifest(dest); err != nil {
+				t.Errorf("the replaced lifeboat does not verify: %v", err)
+			}
+		})
+	}
+}
+
+// What cannot be shown to be a deterministic run's output is kept: the older
+// review home, a record of no known mode, a rendering with no record beside it,
+// and a link standing where a directory of output would.
+func TestRepackRefusesWhatItCannotCallDeterministic(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		write func(*testing.T, string)
+		want  []string
+	}{
+		{"legacy audit pair", plant("audit/oracle-aaaaaaaaaaaa.json", `{"mode":"delegated"}`),
+			[]string{"audit/oracle-aaaaaaaaaaaa.json"}},
+		{"malformed record", plant("press-release.json", "not json"), []string{"press-release.json"}},
+		{"record with no mode", plant("principles.json", "{}"), []string{"principles.json"}},
+		{"rendering alone", plant("press-release.md", "# Kept\n"), []string{"press-release.md"}},
+		{"stray review file", plant("review/notes.txt", "mine"), []string{"review/notes.txt"}},
+		{"linked review directory", func(t *testing.T, dest string) {
+			if err := os.Symlink(t.TempDir(), filepath.Join(dest, "review")); err != nil {
+				t.Skip("symlinks unavailable:", err)
+			}
+		}, []string{"review"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := packFixture(t)
+			dest, _ := packInto(t, repo, okScan)
+			tc.write(t, dest)
+			assertRepackRefused(t, repo, dest, tc.want)
+		})
+	}
+}
+
+// A deterministic run's output is made again by running the verb again, so it
+// does not hold a re-pack.
+func TestRepackOverDeterministicOutputProceeds(t *testing.T) {
+	repo := packFixture(t)
+	dest, _ := packInto(t, repo, okScan)
+	packed := lifeboatFiles(t, dest)
+	if _, err := SynthesizePrinciples(dest, nil, okScan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ComposePressRelease(dest, nil, okScan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReviewLifeboat(dest, realSourceDir(t), nil, okScan); err != nil {
+		t.Fatal(err)
+	}
+	// A file browser's droppings in an output directory are not output.
+	plant("review/.DS_Store", "x")(t, dest)
+
+	if _, err := Pack(repo, dest, okScan); err != nil {
+		t.Fatalf("re-pack over deterministic output: %v", err)
+	}
+	if got := lifeboatFiles(t, dest); !slices.Equal(got, packed) {
+		t.Errorf("after the re-pack the lifeboat holds %v, want %v", got, packed)
+	}
+}
+
+// Asking for the replacement lifts this one refusal and no other: a directory
+// abcd did not produce, or one whose provenance file does not parse, is still
+// refused and untouched.
+func TestPackReplacingDelegatedKeepsTheDestinationGate(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"foreign directory":    {"press-release.json": "mine"},
+		"malformed provenance": {ProvenanceName: "not json", "press-release.json": "mine"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := packFixture(t)
+			t.Setenv("HOME", t.TempDir())
+			dest := t.TempDir()
+			for rel, content := range files {
+				writeFile(t, filepath.Join(dest, rel), []byte(content))
+			}
+			before := contentTree(t, dest)
+			if _, err := PackReplacingDelegated(repo, dest, okScan); err == nil ||
+				!strings.Contains(err.Error(), "did not produce") {
+				t.Fatalf("error = %v, want the destination gate's refusal", err)
+			}
+			if contentTree(t, dest) != before {
+				t.Error("a refused pack changed the directory")
+			}
+		})
+	}
+}

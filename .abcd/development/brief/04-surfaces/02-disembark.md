@@ -57,6 +57,11 @@ either: the lifeboat lands out-of-tree at a destination the operator chose, and
 the source is never written to. It can widen its scan to ignored files as well,
 exactly as the probe and the plan do.
 
+Packing again over a lifeboat replaces it whole, so what the later steps wrote
+into it goes too. Where that includes delegated output, the pack refuses, writes
+nothing and names each file it would lose; the caller confirms the replacement to
+go ahead. A lifeboat without any is replaced at once.
+
 **Synthesise over an already-packed lifeboat.** The press release, the
 principles and the review each run in one of two modes: deterministic from the
 packed evidence, or validating a host-produced JSON payload passed on a flag.
@@ -87,6 +92,11 @@ DESTINATION SAFETY GATE
   refuse unless <dest> is absent, empty, or carries a parseable _provenance.json
   → never overwrite a directory abcd did not produce (adr-35)
   refuse a <dest> reached through a symlink at any level inside a checkout
+                           │
+                           ▼
+DELEGATED OUTPUT CHECK
+  refuse a lifeboat holding output a later delegated step wrote, unless the
+  caller confirmed the replacement; nothing is written
                            │
                            ▼
 SECRET SCAN (before any write)
@@ -167,7 +177,15 @@ version 2: each principle carries `claim_type`, `reference` and `comparison`
 beside its evidence, a declined claim as `null`, per
 [adr-2609021016270132](../../decisions/adrs/2609021016270132-the-principles-family-is-a-declared.md)), the review
 writes the verdict artefact, and the graveyard validates and writes the lesson
-JSON. None of these exist at pack time.
+JSON. None of these exist at pack time, so a pack over a lifeboat that holds
+them would discard them. Each of the principles, the press release and the
+verdict artefact records whether it was made deterministically or from a
+delegated payload. The pack counts as delegated output the graveyard lessons,
+which only a delegated step writes, and each of the other three that does not
+record a deterministic run: one that cannot be read, or cannot be told either
+way, is counted. A deterministic run's output is replaced without asking, since
+running the step again makes it again. A file a person added elsewhere in the
+lifeboat, outside the places those steps write, is replaced with it, unasked.
 
 ### The agents the synthesis sub-verbs delegate to
 
@@ -284,8 +302,12 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
   The line carries no oracle backend and no verdict, because nothing produces
   them yet and an empty field would be a lie. Its `manifest_sha256` matches the
   lifeboat's own `_provenance.json`, whose hash pins every other packed file.
+- **Given** a lifeboat holding output a later delegated step wrote, **when** a
+  pack targets it without the caller's confirmation, **then** the run
+  **refuses**, writes nothing and names what would be lost.
 - **Given** a destination carrying a parseable `_provenance.json` from a
-  previous run, **when** a new snapshot lands there, **then** the previous
+  previous run, holding no delegated output or with the replacement confirmed,
+  **when** a new snapshot lands there, **then** the previous
   snapshot is replaced and its manifest remains in the voyage log. There is
   never a versioned pair of snapshot directories: history is preserved in the
   manifest log, not in stale copies.
@@ -354,6 +376,7 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
+| `--confirm` | bool |
 | `--include-ignored` | bool |
 
 ### `abcd disembark plan`
