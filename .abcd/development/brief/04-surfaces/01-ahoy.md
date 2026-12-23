@@ -1125,7 +1125,8 @@ resolving shim rather than a plain binary call. Five of them self-provision.
 `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact` each attempt
 `hooks/bootstrap.sh` only when the plugin-root binary is missing, recording the
 try in a `.bootstrap.attempt` marker that throttles the next one to a ten-minute
-window. The binary is tens of megabytes, and the host cancels a hook at its
+window, and stamping it again when the try fails, `SessionStart` too, so the
+window counts from the try's end. The binary is tens of megabytes, and the host cancels a hook at its
 limit and drops its lines, so before a command the command then runs with
 nothing said. The hook that calls the script therefore says how long the whole
 try may take, with `--deadline=<seconds>`: `SessionStart` gives 200 of its 240

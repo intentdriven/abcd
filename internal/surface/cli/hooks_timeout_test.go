@@ -11,7 +11,7 @@ import (
 // The per-event timeouts in hooks/hooks.json are a ruling, not a default to
 // drift from (iss-323; the product thinker's rulings of 2026-09-29, J25 as
 // corrected by CH1 and CH2). The every-message hook, UserPromptSubmit,
-// declares 120 seconds and runs no download (dcn-2612231255428297): a try
+// declares 120 seconds and runs no download (dcn-2612231312202971): a try
 // that short is cut on a slow line and uses up the pause between tries. The
 // salvage hooks declare no timeout and take the host's default of ten
 // minutes, of which each gives its whole try 540 seconds. SessionStart, the

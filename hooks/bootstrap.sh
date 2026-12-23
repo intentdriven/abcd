@@ -242,6 +242,7 @@ path_tmp=''
 auth_tmp=''
 attest_tmp=''
 watch_pid=''
+gh_pid=''
 
 # staged records that provisioning BEGAN, and terminal that the run has already
 # had its last word (a notice or a refusal). Together they are the contract this
@@ -262,6 +263,8 @@ cleanup() {
 	[ -n "$auth_tmp" ] && rm -rf "$auth_tmp"
 	[ -n "$attest_tmp" ] && rm -f "$attest_tmp"
 	[ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
+	# With the watchdog gone nothing else would hold gh to a limit.
+	[ -n "$gh_pid" ] && kill -9 "$gh_pid" 2>/dev/null
 	[ -n "$lock" ] && rm -rf "$lock"
 	return 0
 }
@@ -326,7 +329,7 @@ within() {
 mark_slow() {
 	[ -n "$asked" ] || return 0
 	rm -f "$slow_mark" 2>/dev/null
-	printf '%s\n' "$1" >"$slow_mark" 2>/dev/null
+	printf '%s\n' "$1" 2>/dev/null >"$slow_mark"
 }
 
 # out_of_time refuses a try whose deadline passed before its checks finished:
@@ -1105,11 +1108,14 @@ else
 			nap=$!
 			trap 'kill "$nap" 2>/dev/null; exit 0' TERM
 			wait "$nap"
-			kill -9 "$gh_pid"
+			# Only this script's own child: where the script was ended with no
+			# trap run, the number may be another process's by now.
+			[ "$(ps -o ppid= -p "$gh_pid" 2>/dev/null | tr -d ' ')" = "$$" ] && kill -9 "$gh_pid"
 		) </dev/null >/dev/null 2>&1 &
 		watch_pid=$!
 		gh_rc=0
 		wait "$gh_pid" 2>/dev/null || gh_rc=$?
+		gh_pid=''
 		kill "$watch_pid" 2>/dev/null
 		wait "$watch_pid" 2>/dev/null
 		watch_pid=''

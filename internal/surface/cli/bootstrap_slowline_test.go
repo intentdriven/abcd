@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -568,5 +569,113 @@ func TestMessageHookMakesNoDownloadTry(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestFailedTryRestartsThePause: a try can outlast the ten-minute pause it
+// began under, so a hook whose try fails stamps the marker again and the pause
+// counts from the try's end.
+func TestFailedTryRestartsThePause(t *testing.T) {
+	// A try that took longer than the pause, and failed.
+	const longFailure = "#!/bin/sh\ntouch -t 200001010000 \"$CLAUDE_PLUGIN_ROOT/.bootstrap.attempt\"\nexit 1\n"
+	events := []string{"SessionStart"}
+	for _, h := range commandSalvageHooks {
+		events = append(events, h.event)
+	}
+	for _, event := range events {
+		t.Run(event, func(t *testing.T) {
+			root := hookRoot(t, longFailure, false)
+			hookRun(t, event, root, "")
+			info, err := os.Stat(filepath.Join(root, ".bootstrap.attempt"))
+			if err != nil {
+				t.Fatalf("a failed try must keep its marker: %v", err)
+			}
+			if age := time.Since(info.ModTime()); age > time.Minute {
+				t.Errorf("%s left the marker %s old, so the next try starts at once", event, age)
+			}
+		})
+	}
+}
+
+// ghThatSignalsItsParent is a gh whose provenance check records its process
+// number, waits until the script waits on it, sends the script signal, and
+// stays. The number it recorded is returned by the second result.
+func ghThatSignalsItsParent(t *testing.T, signal string) (string, func() int) {
+	t.Helper()
+	dir := t.TempDir()
+	pidFile := filepath.Join(t.TempDir(), "gh.pid")
+	stub := "#!/bin/sh\ncase \"$*\" in\n*--help*) printf '%s\\n' --cert-identity --deny-self-hosted-runners --source-digest --source-ref; exit 0 ;;\nesac\n" +
+		"echo $$ > " + bootstrapShSingleQuote(pidFile) + "\nsleep 1\nkill -" + signal + " \"$PPID\"\nexec sleep 30\n"
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir, func() int {
+		pid, err := strconv.Atoi(strings.TrimSpace(mustReadFile(t, pidFile)))
+		if err != nil || pid <= 1 {
+			t.Fatalf("gh recorded no process number (%v)", err)
+		}
+		t.Cleanup(func() {
+			if processRuns(pid) {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		})
+		return pid
+	}
+}
+
+func processRuns(pid int) bool { return syscall.Kill(pid, 0) == nil }
+
+// TestBootstrapEndedInItsProvenanceCheckEndsGh: a run told to end while gh
+// runs takes gh with it, since nothing else would hold gh to a limit.
+func TestBootstrapEndedInItsProvenanceCheckEndsGh(t *testing.T) {
+	fx := slowLineServer(t, 0)
+	root := bootstrapRoot(t)
+	gh, ghPID := ghThatSignalsItsParent(t, "TERM")
+	script := bootstrapWithArgs(t, bootstrapFixtureScript(t, fx.base), "--deadline=30")
+	out, code := runScriptGh(t, script, root, fx.env(), "", gh)
+	if code == 0 {
+		t.Fatalf("a run told to end must not report success: %q", out)
+	}
+	pid := ghPID()
+	for i := 0; i < 40 && processRuns(pid); i++ {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if processRuns(pid) {
+		t.Error("gh is still running after the run ended")
+	}
+}
+
+// TestBootstrapWatchdogLeavesAProcessThatIsNotItsChild: a run killed outright
+// leaves its watchdog behind, and by the time that fires the number may be
+// another process's. gh stands in for that process here: once the run is gone
+// it is no longer the run's child.
+func TestBootstrapWatchdogLeavesAProcessThatIsNotItsChild(t *testing.T) {
+	fx := slowLineServer(t, 0)
+	root := bootstrapRoot(t)
+	gh, ghPID := ghThatSignalsItsParent(t, "KILL")
+	script := bootstrapWithArgs(t, bootstrapFixtureScript(t, fx.base), "--deadline=6")
+	began := time.Now()
+	runScriptGh(t, script, root, fx.env(), "", gh)
+	pid := ghPID()
+	// Past the deadline, when the watchdog has fired.
+	time.Sleep(time.Until(began.Add(9 * time.Second)))
+	if !processRuns(pid) {
+		t.Error("the watchdog ended a process that is not the run's child")
+	}
+}
+
+// TestBootstrapUnwritableMarkKeepsTheRefusalFirst: where the slow mark cannot
+// be written, the refusal is still the first line, the one a transcript keeps.
+func TestBootstrapUnwritableMarkKeepsTheRefusalFirst(t *testing.T) {
+	fx := slowLineServer(t, 0)
+	root := bootstrapRoot(t)
+	if err := os.Mkdir(filepath.Join(root, slowMarker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	shim := curlShim(t, "case \"$*\" in\n*size_download*) printf '5'; exit 28 ;;\nesac\nexec REAL \"$@\"\n")
+	script := bootstrapWithArgs(t, bootstrapFixtureScript(t, fx.base), "--deadline=200")
+	out, code := runScript(t, script, root, fx.env(), shim)
+	if code != 1 || !strings.HasPrefix(firstLine(out), "abcd bootstrap: downloading ") {
+		t.Errorf("the refusal must come first; exit %d, output %q", code, out)
 	}
 }
