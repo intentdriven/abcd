@@ -222,12 +222,13 @@ wakes fires opens nothing. Neither does one the hook's `source` names as a
 scheduled firing (`loop_wakeup` or `schedule_wakeup`), nor one read as the
 host's own by how it opens: with a tag other than those around what the person
 typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
-`<pasted_content>`, `<bash-input>` and the `<ide_…>` ones), with a bracketed
-heading of the host's (one saying NOT USER INPUT, one of two words or more with
-no lower-case letter, one beginning `Artifact comment`, or one a host tag
-follows), or with one of the host's sentences, such as another session's
-message or a usage-limit resumption. So a prompt the person begins with a tag of
-their own, such as HTML to look at, opens nothing either; their next one does.
+`<pasted_content>`, `<bash-input>`, `<terminal>`, `<browser>`,
+`<browser_instruction>` and the `<ide_…>` ones), with a bracketed heading of the
+host's (one saying NOT USER INPUT, one of two words or more in capitals, one
+beginning `Artifact comment` or `Cross-session`, or one a host tag follows), or
+with one of the host's sentences, such as another session's message or a
+usage-limit resumption. So a prompt the person begins with a tag of their own,
+such as HTML to look at, opens nothing either; their next one does.
 Every stop the check reads, present or away, keeps the session's wakes so their prompts are known; a stop it allows
 before reading them (its time spent before the checkout is named, a session
 state it cannot read, a payload it cannot read, or a turn the host ends on an
