@@ -465,9 +465,9 @@ with, and one whose first reading already differed puts the kept copy back witho
 difference refuses the preflight, or keeps or ends the drive, naming what changed and where.
 Each such refusal of a preflight is looked at again before the next step. Where what it runs still
 differs, the drive ends, naming what changed and where, with the lane kept at its landing for
-the next drive, unless that refusal was the one that reached the stuck bound of identical
-refusals; a change that is gone again by then stops nothing, and the drive runs the preflight
-again. A change you made yourself, such as a `go install` during the drive, ends the drive that way: check it,
+the next drive, unless that refusal was the one that reached a stuck bound; a change that is
+gone again by then stops nothing, and the drive runs the preflight again. A change you made yourself, such as a `go install`
+during the drive that adds a program to a folder on `PATH`, ends the drive that way: check it,
 then start the drive again, which takes a new reading. The
 drive's own binary, which each preflight starts first, is held to the digest the drive
 pinned directly before the preflight starts, and a preflight that passed is compared once
