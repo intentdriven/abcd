@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612230014532475"
+slug: "the-hooks-that-run-at-every-prompt-and"
+severity: "minor"
+category: "tech-debt"
+source: "impl-review"
+found_during: "code review of the commits of 7 to 20 December 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "internal/surface/cli/cli.go"
+remedy: "Work out the root and the root commit once in each hook and pass them to the packages that need them, and list the worktrees once in owedReader. Do not keep them for the whole process, because the drive and the dashboard live for hours while worktrees come and go. Go on reading facilitator.mode from origin's committed settings, never from a kept copy an agent can write, and go on looking for unpushed branches when nothing is recorded as owed. The guard's list of hazards could be read with one git call instead of two, still from HEAD."
+---
+
+The hooks that run at every prompt and at the end of every turn start 16 and 18 git processes each, and take about 0.17 and 0.15 seconds with nothing to report. Much of that asks the same question again: the prompt hook asks git for the checkout's root six times and for the root commit twice, and the stop hook asks for the root four times and lists the worktrees twice. It is not noticed on a quiet machine. On a loaded one it uses up the time the prompt's status block has (iss-2611060835502818). The cost is older than December 2026. The guard makes its second git call at every tool call it judges, which is the most frequent hook of all, and leaving that call out changes no outcome. The status line, drawn every few seconds, asks for the root commit twice each time.

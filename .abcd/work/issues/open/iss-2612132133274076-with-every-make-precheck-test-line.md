@@ -19,3 +19,7 @@ With every make precheck test line routed through the load gate (iss-26121317232
 ## Deferral 2026-12-14
 
 Deferred past v0.19.0: dcn-2612141117587547: the fix is the weighted slot pool the auto-pacing ideate reframing names, and graduating that reframing to an intent is the person's act; meanwhile a precheck that empties the test cache took about 28 minutes on 14 Dec (29 gated runs at load 6 to 15) and a mostly cached rerun about 14, against 51 at a mean load near 16 on 13 Dec, and no gate is skipped.
+
+## Note, 23 December 2026: each small run joins the queue at the back
+
+The preflight of a change that touches only records makes the same gated runs as a precheck: two eval runs and then 27 test runs, one after another. On one branch the first four waits, the two eval runs and the first two test runs, were 12, 9, 37 and 34 minutes. When they began, 9, 14, 16 and 22 other runs were running or queued ahead. For about half of the third wait the queue ahead was gone and the computer's load kept the gate shut. The gate orders waiting runs by when each one's process started. Every run of the sequence is a new process, so when it joins it is the youngest and stands behind all the others. The token that the runs share does not change that. It only removes the pause between them and gives them one shared limit on how long they stand aside for whole runs. Letting a sequence keep its first place would hold back everyone else's runs on a busy computer, so it would need a bound. The weighted pool in the remedy remains the better answer.

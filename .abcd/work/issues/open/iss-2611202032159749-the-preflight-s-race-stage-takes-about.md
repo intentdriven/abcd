@@ -29,3 +29,9 @@ Each comparison is `git diff --stat` between the two heads over `internal/core/i
 So the misses are Go's test cache doing its job, not a defect in the cache key: every miss follows a change to loop's own files or to a package it imports. The cost is structural. Loop's cacheable run takes 1715s to 1962s under `-race`, and in six of the seven landings above loop's test binary changed, five of them through loop's own files. The always-rerun run took about 250s in all seven, the cached one included, so it does not hold the difference.
 
 A related finding: check-tests' reason line for `implement/loop` gives the same always-rerun reason whether or not the cacheable part reran ("42 always-rerun tests, as TestACommandPathIsOneAShellTakes undeclared" in both #1707 and #1709), so the line hides a full rerun of the package.
+
+## Added 2026-12-23
+
+The stage has grown since this was written, and not only in the loop package. By the preflight logs of 20 December 2026, on the same machine, it took about 85 minutes when the loop package had to be rerun and 36 when nearly everything was reused. In the table above those were about 40 and 11. The loop package's rerun now takes 43 to 54 minutes instead of 29 to 33.
+
+The larger change is one this record does not cover. The cli package's tests that must run every time take 23 to 25 minutes in one process, and the stage ends by waiting for them. So it is no longer true of the stage as a whole that such tests do not hold the difference; loop's own take about 7 minutes. iss-2612230009226782 records that part, and iss-2612230009214376 the order in which the stage runs its two parts. What this record asks for, shorter tests in the loop package, still stands. Found by the review of the commits of 7 to 20 December 2026.
