@@ -34,7 +34,7 @@ func handBackLane(st *State, lane *Lane, hb HandBack, note string, now time.Time
 	lane.Stage = StageHandedBack
 	lane.Awaits = nil
 	if note == "" {
-		note = handBackSummary(keyOf(*st), hb)
+		note = handBackSummary(keyOf(*st), hb) + leftOpenNote(*lane)
 	}
 	st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageHandedBack), Note: note})
 	if st.Pick != nil && hb.Kind == "" && hb.Verdict != VerdictCellFailed {
@@ -151,13 +151,26 @@ func handBackSummary(key string, hb HandBack) string {
 	return b.String()
 }
 
+// leftOpenNote says that a handed-back lane's pull request is left on the
+// forge: a lane that entered its sync again keeps the one it opened, and what
+// it pushed there can still merge while the summary calls the lane's work
+// discarded. A stuck or closed landing's own reason names its pull request.
+func leftOpenNote(lane Lane) string {
+	hb := lane.HandBack
+	if lane.PR <= 0 || hb == nil || hb.Kind == HandBackStuck || hb.Kind == HandBackClosed || hb.Verdict == VerdictCellFailed {
+		return ""
+	}
+	return fmt.Sprintf("; its pull request #%d is left on the forge, and while it is open the commits pushed there can still be merged (close it with `gh pr close %d`)",
+		lane.PR, lane.PR)
+}
+
 // handBackMove is what the caller is told once a lane is handed back.
 func handBackMove(st State, lane Lane) string {
 	if lane.HandBack.Verdict == VerdictCellFailed {
 		return "stop: " + handBackSummary(keyOf(st), *lane.HandBack) + ". The loop starts nothing further for " + lane.ID +
 			": a trial's failed copy is never retried, on its runner or on the host"
 	}
-	return "stop: " + handBackSummary(keyOf(st), *lane.HandBack) + ". The loop starts nothing further for " + lane.ID +
+	return "stop: " + handBackSummary(keyOf(st), *lane.HandBack) + leftOpenNote(lane) + ". The loop starts nothing further for " + lane.ID +
 		"; " + keyOf(st) + " is the person's to replan from those findings"
 }
 
@@ -174,7 +187,7 @@ func handedBackRefusal(st State) error {
 	}
 	reason := lane.ID + " was handed back"
 	if lane.HandBack != nil {
-		reason = handBackSummary(keyOf(st), *lane.HandBack)
+		reason = handBackSummary(keyOf(st), *lane.HandBack) + leftOpenNote(lane)
 	}
 	var held []string
 	for _, l := range st.Lanes {

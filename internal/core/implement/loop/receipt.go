@@ -152,7 +152,7 @@ var laneHandBackKinds = []struct {
 // The other two are about an issue's remedy: a change a user sees, or a second
 // package, is what an intent's step may ask for, and no reason to hand it back.
 var intentHandBackKinds = []struct{ kind, means string }{
-	{HandBackDesignFinding, "the record contradicts itself, the code or a decision in force; `home` names the record that has to change"},
+	{HandBackDesignFinding, "the record contradicts itself, the code, a decision in force or a rule the conventions state; `home` names the record that has to change"},
 	{HandBackTrustRule, "the step as written breaks a rule about trust or safety that the conventions or a decision state"},
 }
 
@@ -474,6 +474,15 @@ func everyIssueHandedBack(st State, rc LaneReceipt) bool {
 	return true
 }
 
+// handsLaneBack reports whether a receipt hands the whole lane back: with
+// handback, or, in a run with members, by handing back every issue it holds.
+func handsLaneBack(st State, rc LaneReceipt) bool {
+	if rc.HandBack != nil {
+		return !st.hasMembers()
+	}
+	return everyIssueHandedBack(st, rc)
+}
+
 // handedBackIssues hands each issue rc hands back alone to the step that
 // records it (Context.handedBack), at now.
 func handedBackIssues(c Context, rc LaneReceipt) {
@@ -690,11 +699,17 @@ func verifyLaneReceipt(c Context, lane *Lane, receiptRel, want string) error {
 	if !plainWritten(rc.Model) {
 		missing = append(missing, "a model without a control, bidi or zero-width character (it names "+termsafe.DescribeRefused(rc.Model)+")")
 	}
-	if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
-		return err
-	}
-	if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
-		return err
+	// Both keep what a landing files, and a receipt that hands the whole lane
+	// back lands nothing. Asked of one, they would refuse for good the second
+	// hand-in of a hand-back whose save failed after the discard, over the
+	// branch it discarded.
+	if !handsLaneBack(c.State, rc) {
+		if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
+			return err
+		}
+		if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
+			return err
+		}
 	}
 	dir, err := root.OpenRoot(dirRel)
 	if err != nil {

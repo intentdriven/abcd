@@ -12,7 +12,7 @@ import (
 // lane's brief describes, and checks that it ends the lane: handed back with
 // its reason, its home and the head it discarded recorded, and the run standing
 // as handed back, which is what holds the lanes beside it.
-func handBackAtRound(t *testing.T, root, runID string, l Lane, receiptRel string, stages Stages, o Options) {
+func handBackAtRound(t *testing.T, root, runID string, l Lane, receiptRel, discarded string, stages Stages, o Options) {
 	t.Helper()
 	receipt := filepath.Join(root, filepath.FromSlash(receiptRel))
 	rel, err := filepath.Rel(filepath.Join(root, filepath.FromSlash(RunRelDir), runID, l.ID), filepath.Dir(receipt))
@@ -35,8 +35,8 @@ func handBackAtRound(t *testing.T, root, runID string, l Lane, receiptRel string
 	if err != nil {
 		t.Fatalf("the round takes the hand-back the lane's brief describes: %v", err)
 	}
-	if res.HandBack == nil || res.HandBack.Kind != HandBackDesignFinding || res.HandBack.Discarded != l.HeadSHA {
-		t.Fatalf("the result names the kind and the discarded head %s: %+v", l.HeadSHA, res.HandBack)
+	if res.HandBack == nil || res.HandBack.Kind != HandBackDesignFinding || res.HandBack.Discarded != discarded {
+		t.Fatalf("the result names the kind and the discarded head %q: %+v", discarded, res.HandBack)
 	}
 	st, err := ReadState(root, runID)
 	if err != nil {
@@ -81,13 +81,33 @@ func TestASyncRoundTakesAHandBack(t *testing.T) {
 	if res.Awaiting == nil || res.Awaiting.Role != RoleImplementer || len(l2.Syncs) != 1 || res.Awaiting.Receipt != l2.Syncs[0].Receipt {
 		t.Fatalf("a fresh implementer is handed the sync brief: %+v", res)
 	}
-	handBackAtRound(t, f.repo.Root(), f.runID, l2, res.Awaiting.Receipt, f.stages, f.opts())
+	handBackAtRound(t, f.repo.Root(), f.runID, l2, res.Awaiting.Receipt, l2.HeadSHA, f.stages, f.opts())
 }
 
 // TestAPreflightFixRoundTakesAHandBack: the same for the implementer a landing
 // head's failed preflight goes to, whose receipt was refused as carrying no fix
 // once the lane's work was discarded.
 func TestAPreflightFixRoundTakesAHandBack(t *testing.T) {
+	f, l := preflightFixAwaited(t)
+	handBackAtRound(t, f.repo.Root(), f.runID, l, l.pendingSync().Receipt, l.HeadSHA, f.stages, Options{})
+}
+
+// TestAHandBackIsTakenAgainAfterItsDiscard: the hand-in discards the lane's
+// work before it saves the run's state, so one cut off between the two leaves a
+// lane that still awaits its receipt, with no branch. The same receipt was then
+// refused for good past the landing's records commit, over the branch the first
+// hand-in had discarded.
+func TestAHandBackIsTakenAgainAfterItsDiscard(t *testing.T) {
+	f, l := preflightFixAwaited(t)
+	f.repo.Git("worktree", "remove", "--force", l.Worktree)
+	f.repo.Git("branch", "-D", l.Branch)
+	handBackAtRound(t, f.repo.Root(), f.runID, l, l.pendingSync().Receipt, "", f.stages, Options{})
+}
+
+// preflightFixAwaited drives a lane past its landing's records commit to the
+// fresh implementer a failed preflight is handed to.
+func preflightFixAwaited(t *testing.T) (*landFixture, Lane) {
+	t.Helper()
 	f := newLandFixture(t, queueRuleset("MERGE"))
 	f.recordsCut(t)
 	if _, err := NotePreflightFailed(f.repo.Root(), f.runID, []byte("--- FAIL: TestX\n"), Options{}); err != nil {
@@ -95,6 +115,5 @@ func TestAPreflightFixRoundTakesAHandBack(t *testing.T) {
 	}
 	f.step(t)
 	f.step(t)
-	l := currentLane(t, f.repo, f.runID)
-	handBackAtRound(t, f.repo.Root(), f.runID, l, l.pendingSync().Receipt, f.stages, Options{})
+	return f, currentLane(t, f.repo, f.runID)
 }

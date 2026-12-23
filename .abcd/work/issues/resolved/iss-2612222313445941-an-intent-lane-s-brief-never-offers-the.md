@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/brief.go"
 remedy: "Print the hand-back in the intent lane's brief as the issue lane's brief does, bounded to a spec that contradicts itself, the code or a decision in force; anything merely unsettled stays the implementer's to settle. A test finds the hand-back and its kinds in a rendered intent brief."
-resolution: "An intent lane's brief now says when to hand the work back: only where the record contradicts itself, the code at the lane's base or a decision in force. It lists the two kinds that fit an intent's step and shows the receipt's field; what the record only leaves open stays the implementer's to settle."
+resolution: "An intent lane's brief now says when to hand the work back: only where the record contradicts itself, the code at the lane's base, a decision in force or a rule the conventions state. It lists the two kinds that fit an intent's step and shows the receipt's field; what the record only leaves open stays the implementer's to settle."
 impact: fix
 ---
 

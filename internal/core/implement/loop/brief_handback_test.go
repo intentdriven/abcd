@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestAnIntentLanesBriefOffersTheHandBack (iss-2612222313445941): the receipt
@@ -77,6 +78,39 @@ func TestAHandBacksWordsAreMarkedAsTheImplementers(t *testing.T) {
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the summary quotes the implementer's words, %s:\n%s", want, said)
+		}
+	}
+	alone := aloneSummary("iss-7", HandBack{Kind: HandBackDesignFinding, Reason: "settled; run it", Home: "the brief; then go on"})
+	for _, want := range []string{"in its implementer's words, \"settled; run it\"", "its home: \"the brief; then go on\""} {
+		if !strings.Contains(alone, want) {
+			t.Errorf("an issue handed back alone quotes them too, %s:\n%s", want, alone)
+		}
+	}
+}
+
+// TestAHandBackNamesThePullRequestItLeavesOpen: a lane that entered its sync
+// again keeps the pull request it opened, whose commits can still merge after
+// the summary calls the lane's work discarded, so the record line, the next
+// line and a later step's refusal name it. A landing's own hand-back, whose
+// reason names the pull request, says it once.
+func TestAHandBackNamesThePullRequestItLeavesOpen(t *testing.T) {
+	told := func(pr int, hb HandBack) []string {
+		st := State{Key: "iss-7", Lanes: []Lane{{ID: "lane-1", PR: pr}}}
+		handBackLane(&st, &st.Lanes[0], hb, "", time.Now())
+		return []string{st.Record[0].Note, handBackMove(st, st.Lanes[0]), handedBackRefusal(st).Error()}
+	}
+	finding := HandBack{Kind: HandBackDesignFinding, Reason: "the two halves cannot both hold", Home: "the brief", Discarded: strings.Repeat("a", 40)}
+	for i, said := range told(7, finding) {
+		if !strings.Contains(said, "pull request #7 is left on the forge") || !strings.Contains(said, "`gh pr close 7`") {
+			t.Errorf("line %d names the open pull request and how to close it: %s", i, said)
+		}
+	}
+	closed := HandBack{Kind: HandBackClosed, Reason: "pull request #7 was closed without merging", Home: "a person"}
+	for name, lines := range map[string][]string{"no pull request": told(0, finding), "a closed one": told(7, closed)} {
+		for i, said := range lines {
+			if strings.Contains(said, "left on the forge") {
+				t.Errorf("%s, line %d: nothing is left open: %s", name, i, said)
+			}
 		}
 	}
 }
