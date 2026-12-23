@@ -148,7 +148,7 @@ func applySkips(st *DrainState, d DrainOptions, now time.Time) (string, error) {
 			"hold back a path that covers several issues, or --unskip entries no longer needed")
 	}
 	if len(added) > 0 {
-		clauses = append(clauses, "held back for now: "+strings.Join(added, ", ")+" ("+reason+"); the skip list clears "+skipListClears)
+		clauses = append(clauses, "held back for now: "+strings.Join(added, ", ")+fmt.Sprintf(" (the reason given %q); the skip list clears %s", reason, skipListClears))
 	}
 	return strings.Join(clauses, "; "), nil
 }

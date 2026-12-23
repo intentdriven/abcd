@@ -179,7 +179,7 @@ drive iss-2609300000000103's lane, run <RUN>: run `abcd implement step` to take 
     {
       "at": "<TIME>",
       "lane": "lane-1",
-      "note": "checks passed; lane-1 opened for iss-2609300000000103 (The renderer panics on an empty list (iss-2609300000000103))",
+      "note": "checks passed; lane-1 opened for iss-2609300000000103 (\"The renderer panics on an empty list (iss-2609300000000103)\")",
       "stage": "start"
     },
     {

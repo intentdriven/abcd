@@ -117,7 +117,7 @@ func TestAStuckHandBackSaysWhyItStuckAndAsksThePersonsActs(t *testing.T) {
 	hb := stuckBy(t, refused)
 	e, line := handedBackSaid(t, func(root string) DrainResult { return stuckLaneMove(t, root, hb, &refused) })
 	for _, said := range []string{e.Sentence, line} {
-		for _, want := range []string{"its preflight failed 3 times in a row at land", shortSHA(stuckHead), "exit status 2", "the drive's log"} {
+		for _, want := range []string{"its preflight failed 3 times in a row at land", shortSHA(stuckHead), "the last with \"exit status 2\"", "the drive's log"} {
 			if !strings.Contains(said, want) {
 				t.Errorf("the hand-back's line does not name %q: %q", want, said)
 			}
@@ -185,20 +185,20 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 			[]string{"in a row", "the drive's log"}, "its preflight failed in a way that cannot change"),
 		stuck("cannot change", LaneRefused{Stage: string(StageLand), Check: "fence", Reason: "the issue is not open at the lane's base", Count: 1,
 			Final: "the issue is finished", Since: driveAt(10), Last: driveAt(10)},
-			[]string{"cannot change", "the issue is finished", "the issue is not open at the lane's base", "land (fence)"}, nil,
+			[]string{"cannot change", "the issue is finished", ": \"the issue is not open at the lane's base\"", "land (fence)"}, nil,
 			"its step was refused in a way that cannot change"),
 		stuck("a hold waited on", LaneRefused{Stage: string(StageValidate), Reason: "held by quinn until 2026-12-10T01:00:00Z", Count: 0,
 			Since: driveAt(10), Last: driveAt(10 + 75)},
-			[]string{"it waited at validate for 75 minutes on another holder's hold", "held by quinn"}, nil, "it waited too long on another holder's hold"),
+			[]string{"it waited at validate for 75 minutes on another holder's hold", ": \"held by quinn until 2026-12-10T01:00:00Z\""}, nil, "it waited too long on another holder's hold"),
 		stuck("refusals past the minutes bound", LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 1,
 			Since: driveAt(10), Last: driveAt(10 + 65)},
-			[]string{"its step was refused at land for 65 minutes", "the last refusal: its preflight failed: exit status 2"},
+			[]string{"its step was refused at land for 65 minutes", "the last refusal: \"its preflight failed: exit status 2\""},
 			[]string{"1 time", "kept failing", "in a row"}, "its step kept being refused past the time bound"),
 		stuck("a host session's reason", LaneRefused{Stage: string(StageImplement), Reason: "hand the receipt back with `abcd implement receipt r.json`",
 			Count: 3, Since: driveAt(10), Last: driveAt(30)},
 			[]string{"refused the same way 3 times in a row at implement"}, nil, "its step kept being refused the same way"),
 		{name: "no refusal", hb: HandBack{Kind: HandBackStuck, Home: stuckHome(), Reason: "no reviewer of another model could be started"},
-			says: []string{"no reviewer of another model could be started"}, asks: "it could not go on"},
+			says: []string{"it could not go on: \"no reviewer of another model could be started\""}, asks: "it could not go on"},
 		{name: "a stale refusal, the issue with a peer", hb: HandBack{Kind: HandBackStuck, Home: droppedHome("the peer who holds it"), Reason: peer},
 			refused: stale, says: []string{peer}, never: []string{"preflight", "in a row", "the drive's log"},
 			asks: "its issue is no longer this lane's to work on", discardOnly: true},

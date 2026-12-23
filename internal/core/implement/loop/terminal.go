@@ -3422,13 +3422,13 @@ func (t *terminal) stuckBack(ctx context.Context, runID string, run State) (bool
 	}
 	if t.stuckGiven == runID {
 		t.waitFor(run.Key+", stuck and not yet handed back", time.Time{}, driveAct{})
-		if t.idle(ctx, TerminalWaitFloor, runID+" is stuck and the last move did not hand it back: "+why) {
+		if t.idle(ctx, TerminalWaitFloor, fmt.Sprintf("%s is stuck and the last move did not hand it back: %q", runID, why)) {
 			return true, TerminalWaited
 		}
 		return true, ""
 	}
 	t.stuckGiven = runID
-	t.say("%s is stuck, so the next move hands it back: %s", runID, why)
+	t.say("%s is stuck, so the next move hands it back: %q", runID, why)
 	return true, ""
 }
 
@@ -5687,7 +5687,7 @@ func dropRun(repoRoot, runID, why, whose, issue string, left []takeUpHold, now t
 				st.LeadHandBack = &alone
 			}
 			st.Record = append(st.Record, Entry{At: now, Lane: lane.ID, Stage: string(StageHandedBack), Issue: issue,
-				Note: fmt.Sprintf("%s is dropped alone as %s: %s; its home: %s; the drain takes the run's other issues up again on their own", issue, hb.Kind, hb.Reason, hb.Home)})
+				Note: fmt.Sprintf("%s is dropped alone as %s, the reason recorded %q; its home: %s; the drain takes the run's other issues up again on their own", issue, hb.Kind, hb.Reason, hb.Home)})
 		}
 		handBackLane(st, &lane, hb, "", now)
 		st.Lanes[i] = lane

@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/handback.go"
 remedy: "Quote the reason of a stuck lane in both lines where they print it, and say in commands/drain.md that it can carry a program's output. Leave the stored reason as it is: laneBackWords recognises a stuck lane by the refusal its reason ends with. Test both lines."
-resolution: "The drain's summary line and the step's own summary quote a stuck lane's reason, and the drain page says it can carry what git, a hook or the forge printed. The stored reason is unchanged."
+resolution: "The drain's summary line, the step's own summary and the drive's lines quote a stuck lane's reason, and the drain page says it can carry what git, a hook or the forge printed. The stored reason is unchanged."
 impact: fix
 ---
 

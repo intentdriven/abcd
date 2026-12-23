@@ -110,11 +110,18 @@ func handedBackLane(st State, kind string) *Lane {
 // keeps a refusal that is not why it stopped, and is said by its hand-back's
 // reason. Text the loop read rather than wrote (a refusal's reason, the
 // hand-back's) is said only where it names no host session's command
-// (hostWords).
+// (hostWords), and a refusal's or a stuck lane's reason is quoted, since it
+// can carry what git, a hook or the forge printed.
 func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	read := func(text string) string {
 		if said, _, host := hostWords(text); !host {
 			return said
+		}
+		return ""
+	}
+	quoted := func(text string) string {
+		if s := read(text); s != "" {
+			return fmt.Sprintf("%q", s)
 		}
 		return ""
 	}
@@ -131,7 +138,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		if ref == nil {
 			return ""
 		}
-		return read(ref.Reason)
+		return quoted(ref.Reason)
 	}
 	switch {
 	case r.Kind == HandBackClosed:
@@ -141,8 +148,8 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		}
 	case ref == nil:
 		ask, why = askStuckOther, "it could not go on"
-		if s := read(reason); s != "" {
-			why = s
+		if s := quoted(reason); s != "" {
+			why += ": " + s
 		}
 	case strings.HasPrefix(ref.Final, PreflightFinalPrefix):
 		ask, why = askStuckPreflightFinal, "its preflight failed in a way that cannot change"
@@ -179,7 +186,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	case preflight:
 		ask = askStuckPreflight
 		why = fmt.Sprintf("its preflight failed %s in a row at %s", times(ref.Count), refusedAt(*ref))
-		if s := read(strings.TrimPrefix(strings.TrimPrefix(ref.Reason, preflightFailed), ": ")); s != "" {
+		if s := quoted(strings.TrimPrefix(strings.TrimPrefix(ref.Reason, preflightFailed), ": ")); s != "" {
 			why += ", the last with " + s
 		}
 	default:

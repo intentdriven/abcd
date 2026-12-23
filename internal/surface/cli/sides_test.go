@@ -25,13 +25,13 @@ import (
 // provider and the cost when the call reported them.
 func TestTheRouteLineNamesTheAskedModelAndCost(t *testing.T) {
 	plain := runner.RouteRecord{Asked: runner.Claude, Ran: runner.Claude, Model: "fake-model"}
-	if got := routeSuffix(&plain); got != " — ran on the claude runner (asked claude; model fake-model)" {
+	if got := routeSuffix(&plain); got != " — ran on the claude runner (asked claude; model \"fake-model\")" {
 		t.Fatalf("a route without sides renders %q", got)
 	}
 	sided := runner.RouteRecord{Asked: runner.OpenCode, Ran: runner.OpenCode,
 		Sides: runner.Sides{ModelAsked: "local/qwen3-coder", Cost: &oracle.Cost{Amount: 0.002, Unit: oracle.CostUSD}}}
 	got := routeSuffix(&sided)
-	for _, want := range []string{"model none reported", "model asked local/qwen3-coder", "cost 0.002 usd"} {
+	for _, want := range []string{"model none reported", "model asked \"local/qwen3-coder\"", "cost 0.002 usd"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("route line %q lacks %q", got, want)
 		}
