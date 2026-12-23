@@ -1859,11 +1859,13 @@ the commit that last added it on the default branch (the merge, for a pull
 request) and never releases a version dated in the changelog as that commit holds
 it, however the heading is spelt: not on that push, not on a later one, and not
 after its tag and Release are deleted. A version heading that arrives in the same
-pull request as the workflow is not released; the next dated heading is. A
-`CHANGELOG.md` that is a link is read only where it leads to a file inside the
-repository. A shallow checkout, or a history that cannot answer, stops the run and
-releases nothing. When the run writes the workflow for the first time, the report
-names that version (`will_not_release` in `--json`): relay it.
+pull request as the workflow is not released, merged or squashed; the next dated
+heading is. A rebase merge lands each commit on its own, so there only a heading
+in or before the workflow's commit is held. A `CHANGELOG.md` that is a link is
+read only where it leads to a file inside the repository. A shallow checkout, or a
+history that cannot answer, stops the run and releases nothing. When the run
+writes the workflow for the first time, the report names that version
+(`will_not_release` in `--json`): relay it.
 
 A repository that ran an older scaffold keeps its old file, and no other command
 reports that it is out of date, `abcd ahoy` included. A re-run of
