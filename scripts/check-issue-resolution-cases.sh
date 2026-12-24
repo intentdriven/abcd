@@ -2642,7 +2642,7 @@ unusual_reopening() {
 	commit_all "$d" "chore: reopen a record"
 	expect_refusal_naming "$d" "RS007 $1: names the record by its id" \
 		"RS007 iss-999 stands in $ISS_DIR/open/.*$UNUSUAL" -- commits main HEAD
-	expect_refusal_not_naming "$d" "RS007 $1: names the record by its id" \
+	expect_refusal_not_naming "$d" "RS007 $1: leaves the file name out" \
 		"$3|git checkout|git rm" -- commits main HEAD
 }
 
@@ -2703,9 +2703,17 @@ commit_all "$d" "feat: build the thing
 
 Delivers: itd-8"
 expect_refusal_naming "$d" "RS005 a spec id it cannot read: names the rule and the commit" \
-	"RS005 commit [0-9a-f]{12} declares 'Delivers: itd-8'.*its spec is closed" -- commits main HEAD
+	"RS005 commit [0-9a-f]{12} declares 'Delivers: itd-8'.*a spec_id that is no spec id" -- commits main HEAD
 expect_refusal_not_naming "$d" "RS005 a spec id it cannot read: quotes none of it" \
 	"odd words" -- commits main HEAD
+
+d="$(newrepo_intents closed-spec-id)"
+intent_fixture "$d" planned 8 "spc-9999"
+commit_all "$d" "feat: build the thing
+
+Delivers: itd-8"
+expect_refusal_naming "$d" "RS005 a spec id it can read: names the spec" \
+	"RS005 commit [0-9a-f]{12} declares 'Delivers: itd-8'.*its spec spc-9999 is closed" -- commits main HEAD
 
 d="$(newrepo_intents unread-delivery-line)"
 echo "touched" >>"$d/README.md"

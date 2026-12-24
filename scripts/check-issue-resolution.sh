@@ -791,13 +791,15 @@ check_delivery() {
 				fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ with no spec to close (spec_id: null, and no open spec names it), so no close can ship it. Give it a spec first, or drop the trailer."
 				;;
 			*)
-				# The field is printed only where it reads as a spec id.
-				local spec_named=""
+				# The field is printed, and its spec called closed, only where it
+				# reads as a spec id.
 				case "${spec_id#spc-}" in
-				"$spec_id" | "" | *[!0-9]*) ;;
-				*) spec_named=" $spec_id" ;;
+				"$spec_id" | "" | *[!0-9]*)
+					fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ with a spec_id that is no spec id, and no open spec names it. Repair the field so that it names the spec, or drop the trailer."
+					return 0
+					;;
 				esac
-				fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ although no open spec names it (its spec$spec_named is closed) — the shape the release cut refuses as a stale intent. Move it to $INTENTS_DIR/shipped/ in this change, with its impact declared, or drop the trailer."
+				fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ although no open spec names it (its spec $spec_id is closed) — the shape the release cut refuses as a stale intent. Move it to $INTENTS_DIR/shipped/ in this change, with its impact declared, or drop the trailer."
 				;;
 			esac
 		fi
