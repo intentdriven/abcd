@@ -367,8 +367,25 @@ func (d DiskCheck) Line() string {
 	return "not checked: " + orUnread(d.Reason)
 }
 
-// AtHome is the check judged on the volume holding abcd's home alone.
-func (d DiskCheck) AtHome() DiskCheck { return d }
+// AtHome is the check judged on the volume holding abcd's home alone, which is
+// where a preflight builds: unknown where that volume was not read.
+func (d DiskCheck) AtHome() DiskCheck {
+	var home []DiskVolume
+	status := DiskUnknown
+	for _, v := range d.Volumes {
+		if !slices.Contains(v.Holds, DiskHoldsWorktreeStore) {
+			continue
+		}
+		home = append(home, v)
+		if v.Low {
+			status = DiskLow
+		} else if status != DiskLow {
+			status = DiskOK
+		}
+	}
+	d.Volumes, d.Status = home, status
+	return d
+}
 
 // Shortage is the check's short volumes as a wait names them: act carries each
 // one's free space and the floor, and need the volume and the floor alone,

@@ -1850,8 +1850,19 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 // cannot be read. A preflight is not handed the environment's count of runs,
 // so the floor is the config's (implement.DiskFloorFromConfig).
 func driveDisk(look loop.DiskLook) loop.DiskShort {
-	act, need := implement.ReadDisk("", implement.DiskFloorFromConfig("")+look.Above).Shortage()
+	act, need := driveDiskCheck(look).Shortage()
 	return loop.DiskShort{Act: act, Need: need}
+}
+
+// driveDiskCheck is the reading behind driveDisk. A preflight builds into a
+// cache made under abcd's home, so every look but the one before an agent
+// judges that volume alone.
+func driveDiskCheck(look loop.DiskLook) implement.DiskCheck {
+	d := implement.ReadDisk("", implement.DiskFloorFromConfig("")+look.Above)
+	if !look.Agent {
+		d = d.AtHome()
+	}
+	return d
 }
 
 // driveDiskLimit is the longest one reading of the disk is waited for.

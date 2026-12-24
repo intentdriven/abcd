@@ -184,3 +184,32 @@ func TestTheDriveHandsItsTerminalTheDiskReading(t *testing.T) {
 		t.Fatalf("a disk that cannot be read is room: %+v", short)
 	}
 }
+
+// TestADriveJudgesAbcdsHomeVolumeAboutAPreflight: a preflight builds into a
+// cache under abcd's home, so the volume of the person's own cache holds up an
+// agent alone.
+func TestADriveJudgesAbcdsHomeVolumeAboutAPreflight(t *testing.T) {
+	newDriveWorld(t)
+	homeLow := false
+	readDiskAs(t, func(floor uint64) implement.DiskCheck {
+		free := uint64(100) << 30
+		if homeLow {
+			free = 1 << 30
+		}
+		return implement.DiskCheck{Status: implement.DiskLow, FloorBytes: floor, Volumes: []implement.DiskVolume{
+			{Holds: []string{implement.DiskHoldsGoCache}, Mount: "/cache", FreeBytes: 1 << 30, Low: true},
+			{Holds: []string{implement.DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: free, Low: homeLow},
+		}}
+	})
+
+	if short := driveDisk(loop.DiskLook{}); short != (loop.DiskShort{}) {
+		t.Fatalf("a preflight does not wait for the person's cache: %+v", short)
+	}
+	if short := driveDisk(loop.DiskLook{Agent: true}); !strings.Contains(short.Act, "/cache") {
+		t.Fatalf("an agent waits for the person's cache: %+v", short)
+	}
+	homeLow = true
+	if short := driveDisk(loop.DiskLook{}); !strings.Contains(short.Act, "/data") || strings.Contains(short.Act, "/cache") {
+		t.Fatalf("a preflight waits for abcd's home alone: %+v", short)
+	}
+}

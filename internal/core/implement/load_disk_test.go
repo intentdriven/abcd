@@ -668,3 +668,26 @@ func TestAShortVolumesFreeSpaceIsRoundedDown(t *testing.T) {
 		t.Fatalf("act %q", act)
 	}
 }
+
+// TestAtHomeJudgesTheVolumeOfAbcdsHomeAlone: the volume holding the worktree
+// store, whatever else was read, and unknown where that one was not.
+func TestAtHomeJudgesTheVolumeOfAbcdsHomeAlone(t *testing.T) {
+	cache := DiskVolume{Holds: []string{DiskHoldsGoCache}, Mount: "/cache", FreeBytes: 1 << 30, Low: true}
+	home := DiskVolume{Holds: []string{DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: 100 << 30}
+	low := home
+	low.FreeBytes, low.Low = 1<<30, true
+	for name, c := range map[string]struct {
+		volumes []DiskVolume
+		status  string
+		read    int
+	}{
+		"home with room": {[]DiskVolume{cache, home}, DiskOK, 1},
+		"home low":       {[]DiskVolume{cache, low}, DiskLow, 1},
+		"home not read":  {[]DiskVolume{cache}, DiskUnknown, 0},
+	} {
+		d := DiskCheck{Status: DiskLow, FloorBytes: 8 << 30, Volumes: c.volumes}.AtHome()
+		if d.Status != c.status || len(d.Volumes) != c.read {
+			t.Errorf("%s: %s over %d volumes, want %s over %d", name, d.Status, len(d.Volumes), c.status, c.read)
+		}
+	}
+}
