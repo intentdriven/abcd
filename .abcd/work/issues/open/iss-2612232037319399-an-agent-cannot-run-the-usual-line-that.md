@@ -24,4 +24,4 @@ Added 24 December 2026, from a comparison of all the open records with each othe
 
 ## Note, 24 December 2026, thirteenth round
 
-Two more cases from a plan reading of 24 December, not reproduced here. The everyday line `source ~/.nvm/nvm.sh && nvm use 20 && npm test > test.log`, and the same with `| tee ci.log`, is refused as `lab-matrix-store-write`. The start script of nvm is over the 256 KiB the guard reads (288 KB measured), so it warns on every such line; reading 150 KB of it takes about 0.9 seconds.
+Two more cases from a plan reading of 24 December, not reproduced here. The everyday line `source ~/.nvm/nvm.sh && nvm use 20 && npm test > test.log`, and the same with `| tee ci.log`, is refused as `lab-matrix-store-write`. The start script on nvm's main branch is over the 256 KiB the guard reads (288 KB measured), so the guard warns that it has not read it; the released v0.40.3 is 150 KB and is read, which takes about 0.9 seconds.

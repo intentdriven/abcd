@@ -56,4 +56,4 @@ On 24 December two full runs stopped on tests of 1.4 and 2 seconds that hold a l
 
 ## Note, 24 December 2026, fourteenth round
 
-On 24 December a change of two comment lines cost 6 minutes of package tests. Asked for: a change of comments alone runs no package test.
+On 24 December a change of two comment lines cost 6 minutes of package tests. Asked for: a change of comments alone, build directives and example outputs not counted, runs only the tests that read the source.
