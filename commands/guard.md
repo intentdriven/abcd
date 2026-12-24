@@ -64,7 +64,8 @@ Then report the JSON to the user:
 - `verdict` — `allow`, `warn`, or `block`.
 - `entry_id`, `tier` — which hazard matched, and how severe it is.
 - `why` — the plain-language reason, written for a non-expert.
-- `successor` — the safe form to run instead.
+- `successor` — the safer way on: a command to run instead, a change to the line or
+  the script, or leaving the act to the person.
 - `matches` — every entry the command tripped, blockers first.
 
 Exit codes: `0` for allow and warn, `1` for a block, `2` when the guard could
@@ -100,9 +101,12 @@ anywhere on the line, inside an expansion or a quote too, one running
 (`f x() { … }`), or one running a command through zsh's `-` modifier. A
 function in a script the line runs is read as the script stands.
 
-On a `block`, do not run the command. Tell the user the `why`, then run the
-`successor` instead — the refusal is the lesson, so pass it on in full. On a
-`warn`, the command may run; surface the warning first so the user can stop it.
+On a `block`, do not run the command. Tell the user the `why`, then follow the
+`successor` — the refusal is the lesson, so pass it on in full. Where it leaves
+the act to the person, do not run it yourself. For some generated scripts and the
+start scripts of installed tools the advice cannot be followed: say so, and leave
+the line to the person. On a `warn`, the command may run; surface the warning
+first so the user can stop it.
 
 The check reads the registry of the directory it runs in, and only that one.
 Run it from the directory the command will run in: a command headed for another

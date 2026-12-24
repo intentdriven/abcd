@@ -1,0 +1,275 @@
+{
+  "subject": {
+    "digest": {
+      "gitCommit": "9de9397f8f773b1e2b4ab05fc6ac174c80f28f27"
+    }
+  },
+  "verifier": {
+    "id": "docs-currency-reviewer@release"
+  },
+  "timeVerified": "2026-12-23T22:55:38Z",
+  "verificationResult": "PROMOTE",
+  "judgeModel": "claude-opus-5-6",
+  "tier": "full",
+  "manifestHash": "sha256:592ad1d1fe877089acba0f7a751ce69ccfd323ee51d54e216fdcfd9018a2707b",
+  "policy": {
+    "detector": "docs-currency-reviewer",
+    "version": "1",
+    "promptHash": "sha256:host-run-agent-harness-review-no-pinned-prompt",
+    "briefVersion": "0.19.2"
+  },
+  "carriedFrom": "56604d826df4d14e201262b9ff84d20ec85397cf",
+  "fixCommits": [
+    "56bf6f034c77e0a17589b9145d6cedf4ac3eb211",
+    "062bf7db960afc4be24eed98e9770b50c14545fc",
+    "af0331d882ec34613f7bb6e105fe54b939dc6628",
+    "f24c52a360feec536718054fe0ce7d049db2f3ba",
+    "a480c29b279605895b1e89df75a6b7546632d2b8",
+    "300df39e9633b4b18bf6074522615adaddf51574",
+    "909ccd6d4fc921884e54a2e6be260dad002a913c",
+    "649cf929909e51dc2e3f578d52f07462f49dfda4",
+    "b9897033db2030da78853f4405862fa1668bd84e",
+    "23607d60e763df349bebdbd15f1fe8d60d80e200",
+    "7282dd86018fa9b5b3d69e2cc4cdf20dbb011890",
+    "11335813ce455d922876c537e444b8b1741d95f7",
+    "787f46df42a623459559596840105e2241b08d1b",
+    "d4532b696bde519abf16d71e7e5145b7823f9d98",
+    "ff89c8445a701fdc523f88063eee2e2d90914e78",
+    "b0e972f5557b902036c02e465e2e0c21afccfd52",
+    "4f0c12bdbbb7270290cdd8a8b51f86beb0dd0181",
+    "cd857f8461b4f5755ef2b25c756e4ca2894d3ac8",
+    "f83485a479933c7c27710dd0424da7f5fca6c698",
+    "da8736f5466acdec451e4cf103b52d595c96f15e",
+    "72aaff6c6ad1004ebc5cd397c3ce0208d030fd06",
+    "d931b84c21dfc18192042f02271584c905aaa5e7",
+    "4a844e7e4870ec39f30ee1edf73e0d40c7cf4f6d",
+    "498b9abbe39d443920343e2a183e0fbf0ed5a640",
+    "28cd075740559ebb7a6115b901c311e82c4ec162",
+    "c8368452c9b70febd6acd916d2e3e8aad6027154",
+    "3905298994d815fa8deb1920e7af3f6f8ce1282a",
+    "cd8bd88d804b419360dafbf117b16388cd65c6df",
+    "4935a001945cb48c2f19228e7e2149b2691a7e75",
+    "ee370a8e92ced1bfce0a7c7dfb7cfde7b940dc9e",
+    "abf6317a388cf0b23ebd39c6f34c01f822fd0d44",
+    "8af1d6e1846de1edd7f19fdb4416e02a65dd1944",
+    "d1e287aba180b3b8a0097bbcafabb12bf522767a",
+    "9de9397f8f773b1e2b4ab05fc6ac174c80f28f27"
+  ],
+  "categories": {
+    "false-claim": 11,
+    "missing-flag": 2,
+    "undocumented-surface": 8,
+    "wording": 2
+  },
+  "failing": [
+    {
+      "id": "D1-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/mode.md:511",
+      "summary": "The page said bare abcd mode lists the settled steps; while a record holds, its plain form only counts them.",
+      "disposition": "fixed",
+      "note": "fixed in 6360c38be7"
+    },
+    {
+      "id": "D1-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/mode.md:506",
+      "summary": "The page said ending the away mode and setting it again starts the settled file afresh; steps not yet printed for the person are carried over.",
+      "disposition": "fixed",
+      "note": "fixed in 6360c38be7"
+    },
+    {
+      "id": "D1-003",
+      "category": "wording",
+      "severity": "minor",
+      "where": "commands/mode.md:33",
+      "summary": "The page said the AWAY block is sent once; it is sent whole again when it changes, after a compaction and every 15th prompt by default.",
+      "disposition": "fixed",
+      "note": "fixed in 6360c38be7"
+    },
+    {
+      "id": "D1-004",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/mode.md:40",
+      "summary": "The list of away fields left out handle, act, settled, shed_settled and home_dirs_alarm, and what an earlier record left unread.",
+      "disposition": "fixed",
+      "note": "fixed in 6360c38be7"
+    },
+    {
+      "id": "D1-005",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/experiment.md:125",
+      "summary": "The page gave one start commit and one first check for every run; a repeat starts from the earlier commit, and hidden tests replace the check.",
+      "disposition": "fixed",
+      "note": "fixed in 18e6d919af and 7282dd8601"
+    },
+    {
+      "id": "D1-006",
+      "category": "false-claim",
+      "severity": "major",
+      "where": "commands/experiment.md:3",
+      "summary": "The description said the verb writes nothing; after a typed y it writes a lab and starts model runs.",
+      "disposition": "fixed",
+      "note": "fixed in 18e6d919af"
+    },
+    {
+      "id": "D1-007",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/experiment.md:175",
+      "summary": "The results row also counts tries that edited a file the check rests on, and the files edited are named under it.",
+      "disposition": "fixed",
+      "note": "fixed in 18e6d919af"
+    },
+    {
+      "id": "D1-008",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/land.md:568",
+      "summary": "The land review JSON fields left out model_reported.",
+      "disposition": "fixed",
+      "note": "fixed in ac55bee6ee"
+    },
+    {
+      "id": "D1-009",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/land.md:530",
+      "summary": "The suffixes dropped when two models are compared left out rc and alpha endings and tags that are not a size.",
+      "disposition": "fixed",
+      "note": "fixed in ac55bee6ee and 7282dd8601"
+    },
+    {
+      "id": "D1-010",
+      "category": "missing-flag",
+      "severity": "minor",
+      "where": "commands/land.md:4",
+      "summary": "The argument hint left out the five recording flags the page documents.",
+      "disposition": "fixed",
+      "note": "fixed in ac55bee6ee"
+    },
+    {
+      "id": "D1-011",
+      "category": "missing-flag",
+      "severity": "minor",
+      "where": "commands/launch.md:4",
+      "summary": "The argument hint left out launch pin.",
+      "disposition": "fixed",
+      "note": "fixed in b80c89404c"
+    },
+    {
+      "id": "D1-012",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/launch.md:1925",
+      "summary": "The page did not say that an unreadable CHANGELOG.md sets changelog_unread and names no version.",
+      "disposition": "fixed",
+      "note": "fixed in b80c89404c"
+    },
+    {
+      "id": "D1-013",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "CHANGELOG.md:27",
+      "summary": "The line said the next step abcd land review prints runs as pasted; it holds a placeholder for the other reviewer's return.",
+      "disposition": "fixed",
+      "note": "fixed in 9de9397f8f"
+    },
+    {
+      "id": "D2-001",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/checklist.md:144",
+      "summary": "The page said every stop names each retired branch; a stop names three at most, and one blocked on a question names none.",
+      "disposition": "fixed",
+      "note": "fixed in d94b7227fc and 7282dd8601"
+    },
+    {
+      "id": "D2-002",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/guard.md:107",
+      "summary": "The page did not say that guard check judges as if a person attends, so the hook can refuse what it allows.",
+      "disposition": "fixed",
+      "note": "fixed in d5f40ef45f"
+    },
+    {
+      "id": "D2-003",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "commands/ahoy.md:2036",
+      "summary": "The page did not give the JSON of a connect run that only changes the weekly limit.",
+      "disposition": "fixed",
+      "note": "fixed in 8d836d3e7f"
+    },
+    {
+      "id": "D2-004",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "commands/guard.md:67",
+      "summary": "The page called every successor a safe form to run instead; some leave the act to the person, and for some generated scripts the advice cannot be followed.",
+      "disposition": "fixed",
+      "note": "fixed in cd8bd88d80"
+    },
+    {
+      "id": "D3-001",
+      "category": "false-claim",
+      "severity": "major",
+      "where": "docs/reference/cli/commands.md:2739",
+      "summary": "The reference said abcd experiment writes nothing; it writes a lab and its results.",
+      "disposition": "fixed",
+      "note": "fixed in 18e6d919af"
+    },
+    {
+      "id": "D3-002",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:7641",
+      "summary": "The mode queue help said bare abcd mode lists the settled steps; while a record holds, its plain form only counts them.",
+      "disposition": "fixed",
+      "note": "fixed in 6360c38be7"
+    },
+    {
+      "id": "D3-003",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:7629",
+      "summary": "The mode queue help left out two refusals: an other-reserved step naming no page or invariant, and a --by over 200 characters.",
+      "disposition": "fixed",
+      "note": "fixed in 6360c38be7"
+    },
+    {
+      "id": "D3-004",
+      "category": "undocumented-surface",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:6335",
+      "summary": "The land help did not describe the review fact sheet or the exit codes of --record-round.",
+      "disposition": "fixed",
+      "note": "fixed in ac55bee6ee"
+    },
+    {
+      "id": "D3-005",
+      "category": "wording",
+      "severity": "minor",
+      "where": "docs/reference/cli/commands.md:6383",
+      "summary": "The land help left --record-round out of what --review-brief refuses and what --rests-on goes with.",
+      "disposition": "fixed",
+      "note": "fixed in ac55bee6ee and 7282dd8601"
+    },
+    {
+      "id": "B-004",
+      "category": "false-claim",
+      "severity": "minor",
+      "where": "hooks/hooks.json:9",
+      "summary": "The prompt hook's status message promised a download that hook never makes.",
+      "disposition": "fixed",
+      "note": "fixed in c14c8f3251"
+    }
+  ],
+  "_reviewProvenance": "Seven Opus 5.6 reviewers in groups over an exact export of 56604d826d with the binary built from it, scoped to what changed since v0.19.1; one of them confirmed the corrections up to 7282dd8601 by reading the code, running no test, with no wording points left in the pages, and also read the program, page and help changes of the commits after 56604d826d up to ff89c8445a, then b0e972f5557b902036c02e465e2e0c21afccfd52, 4f0c12bdbbb7270290cdd8a8b51f86beb0dd0181, cd857f8461b4f5755ef2b25c756e4ca2894d3ac8, f83485a479933c7c27710dd0424da7f5fca6c698, da8736f5466acdec451e4cf103b52d595c96f15e, 72aaff6c6ad1004ebc5cd397c3ce0208d030fd06, d931b84c21dfc18192042f02271584c905aaa5e7, 4a844e7e4870ec39f30ee1edf73e0d40c7cf4f6d, 498b9abbe39d443920343e2a183e0fbf0ed5a640, 28cd075740559ebb7a6115b901c311e82c4ec162, c8368452c9b70febd6acd916d2e3e8aad6027154, 3905298994d815fa8deb1920e7af3f6f8ce1282a, cd8bd88d804b419360dafbf117b16388cd65c6df, 4935a001945cb48c2f19228e7e2149b2691a7e75, ee370a8e92ced1bfce0a7c7dfb7cfde7b940dc9e, abf6317a388cf0b23ebd39c6f34c01f822fd0d44, 8af1d6e1846de1edd7f19fdb4416e02a65dd1944 and d1e287aba180b3b8a0097bbcafabb12bf522767a, which leave every page true (the scaffolded runbook's procedure by hand is filed as iss-2612232243341544), the changelog of the cut as rehearsed, with its seven corrected lines, and the roll at 9de9397f8f773b1e2b4ab05fc6ac174c80f28f27, its changelog section line by line, with one more line corrected in it and one shortened.",
+  "writtenBy": "abcd launch receipts write"
+}
