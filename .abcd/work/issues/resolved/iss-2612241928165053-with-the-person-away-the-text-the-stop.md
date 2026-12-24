@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/holders.go"
 remedy: "Say other sessions' and live drives' holdings as one sentence with a count and no ids or branch names; give a repeat over an unchanged owed set only the count, the next item with its act and the row's tail; bound the first text in bytes, cutting whole notes and saying how many were left out."
-resolution: "What other sessions and drives hold is one counted sentence with no id and no branch name. A repeat over an unchanged owed set gives only the count, the next item with its act and one closing sentence. The first text is held to 2000 bytes, and the notes left out for length are counted."
+resolution: "What other sessions and drives hold is counted, with no session id and no branch name. A hold over a set already given whole gives only the count, the next item with its act and at most one closing sentence. The first text is held to 2000 bytes, and what is left out for length is counted in parts."
 impact: fix
 resolved_by:
   commit: "ec7ffcea17800e237cae7fa6fe9084bd6d3bacd0"

@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/autonomy/judge.go"
 remedy: "Say nothing when a scheduled look falls inside the limit and the owed set and its next step are the same as when the check last spoke, and speak again when either changes; this changes dcn-2610181035361997, so it needs a decision first."
-resolution: "A hold for owed work now gives its text once in a chain of held stops while a scheduled look qualifies, and the next stops of that chain are let go without counting as looks. A fresh set is first let go for two looks and then held once after each look that fires, and while live work stands for every item looks release it for up to 18 hours; this is kept as decided in dcn-2612241928313691, so the remedy of silence until the set changes was not taken. The lateness allowance on a recurring timer stays with iss-2611101316145184."
+resolution: "A hold for owed work now gives its text once in a chain of held stops while a scheduled look qualifies, and the next stops of that chain are let go without counting as looks. After the first hold for a set, two looks let it go, and from then it is held once after each look that fires, and while live work stands for every item the session can do itself looks release it for up to 18 hours; this is kept as decided in dcn-2612241928313691, so the remedy of silence until the set changes was not taken. The lateness allowance on a recurring timer stays with iss-2611101316145184."
 impact: fix
 resolved_by:
   commit: "ec7ffcea17800e237cae7fa6fe9084bd6d3bacd0"

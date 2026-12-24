@@ -209,10 +209,11 @@ person, not a boundary against the agent.
 owed item that can move, where there is one, then the others by the state each
 is in: what can move, what is owed only if this session made the branch, and
 what waits and for what. That text is kept within 2000 bytes. A later hold over
-the unchanged set names only the count, the next item and what to do about it.
-While a scheduled wake fires soon enough, a fresh set is first let go for two
-wakes and then held once after each wake that fires; while live work stands for
-every item, wakes release it for up to 18 hours (iss-2612231207304103). A branch
+that set names only the count, the next item and what to do about it. While a
+scheduled wake fires soon enough, two wakes let the set go after that first
+hold, and from then it is held once after each wake that fires; while live work
+stands for every item the session can do itself, wakes release it for up to 18
+hours (iss-2612231207304103). A branch
 inside the commit of another branch's queued or running preflight waits for that
 run and is asked for none of its own; once the wait has lasted 18 hours, the
 first such branch is named and may run its own (iss-2612200214065900,

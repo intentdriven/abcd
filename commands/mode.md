@@ -391,14 +391,15 @@ for their return.
 owed work with the whole text the first time for an owed set: the next item and
 what to do about it, the reading's notes and the other owed items. That text is
 kept within 2000 bytes, saying how many parts were left out. Work other live
-sessions or drives hold is counted, not listed. While the set is unchanged, a
-hold gives only the count, the next item with its act and one closing sentence.
-With a scheduled wake that fires soon enough, a fresh set is first let go for
-two wakes, and then held once after each wake that fires: the next stops of
-that chain are let go. While live work stands for every item, wakes release the
-set for up to 18 hours, and a set holding nothing the session can act on itself
-is released by every wake. With no such wake, every turn's end is held, up to the
-host's cap.
+sessions or drives hold is counted, not listed. Once a set's whole text has
+been given, a hold for that set gives only the count, the next item with its
+act and at most one closing sentence, until another set is given whole. With a
+scheduled wake that fires soon enough, two wakes let the set go after that
+first hold, and from then it is held once after each wake that fires: the next
+stops of that chain are let go. While live work stands for every item the
+session can do itself, wakes release the set for up to 18 hours, and a set
+holding nothing of that kind is released by every wake after its first hold.
+With no such wake, every turn's end is held, up to the host's cap.
 
 **A declined tool call stays declined.** While work is owed, a call the
 person or a hook declined stays declined until the person says otherwise: never
