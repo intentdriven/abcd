@@ -1152,3 +1152,14 @@ func TestEveryAskAHandBackGivesIsADriveAsk(t *testing.T) {
 		}
 	}
 }
+
+// TestAnAskAnEarlierDriveWroteIsStillADriveAsk: a drive keeps what it asked a
+// person, and a later one reads it, so a stuck preflight's ask is held to in
+// the words up to v0.19.2 and in the words written now.
+func TestAnAskAnEarlierDriveWroteIsStillADriveAsk(t *testing.T) {
+	for _, ask := range []string{"its preflight kept failing: " + laneActs, "it kept being stopped at its preflight: " + laneActs} {
+		if !DriveAsk(ask) {
+			t.Errorf("%q does not read as a drive ask", ask)
+		}
+	}
+}

@@ -1030,7 +1030,7 @@ func TestAGoFolderThatCannotBeRemovedIsSaid(t *testing.T) {
 // stays.
 func TestAnEmptyingStaysInsideTheHome(t *testing.T) {
 	for name, linked := range map[string]func(t *testing.T, p Profile, outside string){
-		"the home is a link": func(t *testing.T, p Profile, outside string) {
+		"a home that links outside is refused": func(t *testing.T, p Profile, outside string) {
 			if err := os.RemoveAll(p.ShellHome); err != nil {
 				t.Fatal(err)
 			}
@@ -1061,7 +1061,7 @@ func TestAnEmptyingStaysInsideTheHome(t *testing.T) {
 			if raw, rerr := os.ReadFile(kept); rerr != nil || string(raw) != "kept\n" {
 				t.Fatalf("what the link leads to changed: %q %v", raw, rerr)
 			}
-			if name == "the home is a link" {
+			if name == "a home that links outside is refused" {
 				if err == nil {
 					t.Fatal("a home that is a link is refused")
 				}

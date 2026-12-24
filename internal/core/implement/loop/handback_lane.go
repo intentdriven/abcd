@@ -40,6 +40,10 @@ const (
 	askStuckOther          = "it could not go on: " + laneActs
 	askClosed              = "its pull request was closed unmerged: " + laneActs
 	askStuckElsewhere      = finalNotThisLanes + ": discard the run, or leave its worktree and branch for whoever the issue is with"
+	// askStuckPreflightBefore is askStuckPreflight as releases up to v0.19.2
+	// worded it: a drive keeps what it asked, so a reader holds an entry to
+	// these words too.
+	askStuckPreflightBefore = "its preflight kept failing: " + laneActs
 )
 
 // finalNotThisLanes ends every final of a refusal that says the issue is

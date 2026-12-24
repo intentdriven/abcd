@@ -332,6 +332,39 @@ func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
 	}
 }
 
+// TestWhatAShortLookCannotClearIsSaidOnOneCleanLine: two folders that cannot
+// be removed are said on one line, parted by a semicolon, with no control
+// character of a folder's name in it.
+func TestWhatAShortLookCannotClearIsSaidOnOneCleanLine(t *testing.T) {
+	p := walledDrive(t)
+	left := []string{"preflight-go-a\x1b[31m", "preflight-go-b\nc"}
+	for _, name := range left {
+		if err := os.Mkdir(filepath.Join(p.StageRoot, name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// No entry can leave a folder with no write access.
+	if err := os.Chmod(p.StageRoot, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p.StageRoot, 0o700) })
+	readDiskAs(t, shortDisk)
+	var said bytes.Buffer
+
+	driveDiskLook(&said, p)(loop.DiskLook{})
+
+	if _, err := os.Stat(filepath.Join(p.StageRoot, left[0])); err != nil {
+		t.Skipf("this account removes it anyway: %v", err)
+	}
+	line, ended := strings.CutSuffix(said.String(), "\n")
+	if !ended || !strings.HasPrefix(line, "clearing what the drive left") || !strings.Contains(line, "; ") {
+		t.Fatalf("both are said, parted by a semicolon: %q", said.String())
+	}
+	if strings.ContainsAny(line, "\n\x1b") {
+		t.Fatalf("one line with no control character: %q", line)
+	}
+}
+
 // TestAShortDiskThatStaysShortSaysWhereToLook: what a test left in the
 // person's temporary folder is not the drive's to remove.
 func TestAShortDiskThatStaysShortSaysWhereToLook(t *testing.T) {
