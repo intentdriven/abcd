@@ -1,0 +1,16 @@
+---
+schema_version: 1
+id: "iss-2612241614173264"
+slug: "how-a-switch-reaches-a-drive"
+severity: "minor"
+category: "future-work-seed"
+source: "plan-review"
+found_during: "planning the settings screens"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "commands/drain.md"
+remedy: "Design a way for a switch, a yes to a move and the choice to move begun work along to reach a running or waiting drive that a lane's own code cannot use, and have the design pass a security review before anything is built. Until then no step of itd-2612241549284040 that needs it is built, and a switch applies to the next start."
+related_intents: [itd-2612241549284040]
+---
+
+A switch between subscriptions, or a yes to a move, has no way to reach a drive that is running or waits. The person ruled that a switch needs no restart (dcn-2612241412591208), but a drive holds the person's settings file on purpose, so that code a lane runs cannot change what the drive may spend, and an edit of a held setting ends the drive (commands/drain.md).

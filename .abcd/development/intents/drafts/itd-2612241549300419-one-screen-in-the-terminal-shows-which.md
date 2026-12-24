@@ -15,7 +15,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-held: "Waits for the table of itd-2612100728152309, which it draws, and for the spending ledger and the Codex reviewer on the default branch"
+held: "Waits for the table of itd-2612100728152309, which it draws, and for the spending ledger and the Codex reviewer on the default branch; its writing steps also for a key for one exact model for an agent and one for a class's fallback, which no intent has yet"
 ---
 
 # One terminal screen shows and sets which model each agent runs on
@@ -42,7 +42,7 @@ We expect a person to say which model an agent runs on, and to change it, withou
 - A manual model is one exact model chosen for a category or an agent in place of a class.
 - The agents abcd ships and the roles it starts itself. An agent a repository or a person adds is listed only once abcd starts it.
 - In a session the host starts the agents. There the class is what abcd asks for, and the screen says asked, not confirmed, as itd-2612100728152309 has it.
-- The settings are those of itd-2612100728152309 and itd-2612092118041024. No step of this screen is built before the first can say what every role runs on in every kind of run, since today only the two code reviewers and the judge have a class.
+- The settings are those of itd-2612100728152309 and itd-2612092118041024, but for two that neither has: one exact model for an agent, and a class's fallback. Each gets its key there, by an amendment, before the step that writes it is planned (dcn-2612241550434830). No step of this screen is built before the first can say what every role runs on in every kind of run, since today only the two code reviewers and the judge have a class.
 
 ## Acceptance Criteria
 
@@ -53,7 +53,7 @@ The first step, which only reads:
 - **Given** more agents than the window can hold, **when** the screen is drawn, **then** the categories are folded and say how many agents each holds, and one key opens a category; **given** they fit, **then** every agent is shown and nothing folds.
 - **Given** an agent's page, **when** it is opened, **then** it shows what the agent does, what starts it, where it is used, how many tools it may use and which in that kind of run, the size of its prompt in words, its version, and, from abcd's own record of its launches and for as long as that record goes back, how many runs there were, how long they took, how many tokens they used and how many failed.
 - **Given** runs that a host session started, **when** the page counts them, **then** it says that abcd does not measure them rather than leaving them out.
-- **Given** a reviewer that would run on the same model as the builder it reviews, **when** that kind of run is shown, **then** the screen says so and names the reviewer, by the same test as the reviewer floor of itd-2612092118041024; where the builder's model is the host session's and so unknown, it says that it cannot tell.
+- **Given** one of the two code reviewers that would run on the same model as the builder it reviews, **when** that kind of run is shown, **then** the screen says so and names the reviewer, by the same test as the reviewer floor of itd-2612092118041024; where the builder's model is the host session's and so unknown, it says that it cannot tell.
 - **Given** a host session, **when** `/abcd:ahoy` is asked about agents, **then** the page relays the same facts from the JSON form and names the command to type in a terminal; it changes nothing.
 
 The later steps, which write:
@@ -85,7 +85,7 @@ See the table in itd-2612241549284040, which covers both screens. Verdict: SPLIT
 
 ## What's Out of Scope
 
-- The keys themselves and how a role resolves to a model: itd-2612100728152309 and itd-2612092118041024.
+- The keys themselves, the two that are missing included, and how a role resolves to a model: itd-2612100728152309 and itd-2612092118041024.
 - Connecting a service, limits and subscriptions: itd-2612241549284040.
 - Choosing a model for the person, or ranking models.
 - Editing an agent's prompt or its tools.

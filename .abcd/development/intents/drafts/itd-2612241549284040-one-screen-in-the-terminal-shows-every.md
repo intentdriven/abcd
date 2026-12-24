@@ -9,12 +9,12 @@ builds_on: [itd-2611011230226453, itd-2611040344170206]
 refines: [itd-2610030821294016]
 related_intents: [itd-2612241549300419, itd-2612161516090811, itd-2612141858405723, itd-2612081252093459, itd-2612090324132384, itd-2612161234177016]
 related_adrs: [adr-2612100728170293, adr-38]
-related_issues: [iss-2612241400117198, iss-2612241400216504, iss-2612241452503456, iss-2612241550446637, iss-2612241550456363]
+related_issues: [iss-2612241614173264, iss-2612241400117198, iss-2612241400216504, iss-2612241452503456, iss-2612241550446637, iss-2612241550456363]
 severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-held: "Waits for the spending ledger and the Codex reviewer on the default branch, for the person's review mark on dcn-2612241412591208 and dcn-2612241549285141 before any writing step, and for its open question"
+held: "Waits for the spending ledger and the Codex reviewer on the default branch; its writing steps also for the new plan of the Antigravity route, for the person's review mark on dcn-2612241412591208 and dcn-2612241549285141, and, where a switch has to reach a drive, for iss-2612241614173264"
 ---
 
 # One terminal screen shows and sets up the services and tools abcd can use
@@ -43,7 +43,7 @@ We expect a person to sort out a service that stops their work without opening a
 - Services a person holds on this computer account. The screen reads what this account can see and never another account's.
 - The kinds of service abcd has a runner or an adapter for. One that abcd cannot use yet is listed only when it is set up, and says what it cannot do.
 - Vendors differ in whether their terms allow a person to go on with another subscription at a limit. abcd does not judge that; the switch is the person's act, and so is knowing the terms.
-- Subscriptions whose tool can be given a separate sign-in for each, as the profiles of itd-2611040344170206 need. To abcd a subscription is such a profile: it reads no account identity, so it cannot tell two profiles signed in to one subscription apart, and the person tells profiles apart by a label they type.
+- Subscriptions whose tool can be given a separate sign-in for each, as the profiles of itd-2611040344170206 need. To abcd a subscription is such a profile: it reads no account identity, so it cannot tell two profiles signed in to one subscription apart, and the person tells profiles apart by a label they type, shown on their own screen alone: no JSON form, host session or run record holds it.
 - How much of a subscription is used is known only for one that a run or a session has used, from what its tool last reported. For any other the screen says that it does not know.
 
 ## Acceptance Criteria
@@ -62,17 +62,17 @@ The first step, which only reads:
 
 The later steps, which write:
 
-- **Given** an agent's session, or a process a run of abcd started, **when** it tries to save from the screen, **then** the checks that guard the person's review mark (`abcd decide --reviewed`) refuse it, nothing is written, and the refusal says that the person does this, whatever the technical facilitator's mode; like those checks it stops a mistake and is no wall (adr-42).
+- **Given** an agent's session, or a process a run of abcd started, **when** it tries to save from the screen, **then** the checks that guard the person's review mark (`abcd decide --reviewed`) refuse it, nothing is written, and the refusal says that the person does this, whatever the technical facilitator's mode; like those checks it stops a mistake and is no wall (adr-42). The call with a provider's name and a piped key stays open to a script, as today, and sets none of the choices about when work moves.
 - **Given** `abcd ahoy connect` called with a provider's name or a flag, **when** it runs, **then** it behaves as it does today; called bare at a terminal it opens this screen, and the questions it asks today are the screen's step for connecting a service.
 - **Given** the screen, **when** a person connects a service, **then** the first step asks which kind it is and the next ask only what that kind needs, check it once before it is saved, and when the check fails or they go back, take back what they wrote and name anything that stays.
 - **Given** a change to an existing service, **when** the person makes it, **then** it is marked as changed, the screen says what it was before, and nothing is written until they press the save key, see every change in one list and say yes, except a key, which is stored at a yes of its own and never waits among the changes; saving goes one step up and does not end the program; leaving asks first, and leaving with changes says that they will be lost.
-- **Given** a service that is connected, **when** the person disconnects it, **then** the screen first says which agents use it and what they do afterwards, and on saving removes what abcd keeps for it, its stored key included.
+- **Given** a service that is connected, **when** the person disconnects it, **then** the screen first says which agents use it and what they do afterwards, and names what saving removes for good: for a key, the stored key, unless another service uses the same one; for a subscription, abcd's profile with the sign-in in it, never the person's own sign-in of that tool.
 - **Given** a service with several models, **when** the person opens its models, **then** they can turn each on or off for abcd.
 - **Given** the person's yes, **when** abcd saves, **then** it writes only `~/.abcd.noindex/config.json` and the stores `abcd ahoy credential` and `abcd start` already own, keeps the file as it was beside it, and refuses to write over a file that changed since the screen read it.
-- **Given** more than one subscription, **when** the person switches, **then** new work uses the one they chose and work already begun stays where it is, unless their setting to move all work along is on; abcd itself never moves work between subscriptions.
-- **Given** a subscription that is used up and a key the person named for it, **when** their setting to move by itself is off, which it is unless they turn it on, **then** the run waits and the screen offers the move for their yes; **when** it is on, **then** the run goes on with that key within its limit, the run record names the move, and the run goes back to the subscription once that is back, with no new yes.
-- **Given** an agent whose run broke for a reason other than a limit, **when** something else could take over, **then** with the technical facilitator on auto a configured API key does so by itself only where abcd can tell that the failure is no limit; otherwise the run waits, and the screen offers the key or another subscription for the person's yes.
-- **Given** a drive that is running and changes whose saving ends it before its next stage, as `commands/drain.md` has it for most settings, **when** the list of changes is shown, **then** it names that drive before the yes, and after the save the screen gives the command that starts it again; a switch by hand is never such a change, since work already begun stays where it is.
+- **Given** more than one subscription, **when** the person switches, **then** new work uses the one they chose and work already begun stays where it is, unless their setting to move all work along is on; abcd itself never moves work between subscriptions; an issue let go under a long limit is free for a run on another computer account, which is no move.
+- **Given** a subscription that is used up and a class with a fallback, the key and the model the person named for it in itd-2612241549300419, **when** their setting to move by itself is off, which it is unless they turn it on, **then** the run waits and the screen offers the move for their yes; **when** it is on, **then** the run goes on with that key within its limit, the run record names the move, and the run goes back to the subscription once that is back, with no new yes.
+- **Given** an agent whose run broke for a reason other than a limit, **when** something else could take over, **then** with the technical facilitator on auto a configured API key does so by itself only where abcd can tell that the failure is no limit; otherwise the run waits, and the screen offers the key or another subscription for the person's yes; a host session that may be on the same subscription is the case of iss-2612241452503456.
+- **Given** a drive that is running and changes whose saving ends it before its next stage, as `commands/drain.md` has it for most settings, **when** the list of changes is shown, **then** it names that drive before the yes, and after the save the screen gives the command that starts it again; a switch by hand must not end a drive, and how it reaches one is iss-2612241614173264.
 - **Given** a setting that a repository's file sets as well, **when** the person changes it here, **then** the screen names that file and says that the change does not apply in that repository.
 - **Given** a tool that is missing or too old, **when** the person opens it, **then** the screen shows the command that installs or updates it and runs nothing.
 
@@ -86,7 +86,7 @@ Hand-run table, 2026-12-24, for this intent and itd-2612241549300419 together. T
 | See and set which model each agent runs on, on one terminal screen | capability | itd-2612241549300419 |
 | A class for each role and each kind of run, and the read view of the effective table | capability | itd-2612100728152309, which owns the settings both screens draw |
 | Several sign-ins of one vendor, each a profile | capability | itd-2611040344170206 |
-| What a key may spend, the ledger that holds it, and the key a person names for a move | capability | itd-2611011230226453; until it lands, the weekly limit `abcd ahoy connect` sets today |
+| What a key may spend, the ledger that holds it, and the second key for a key at its cap | capability | itd-2611011230226453; until it lands, the weekly limit `abcd ahoy connect` sets today |
 | Only the person moves work between subscriptions | trust rule | dcn-2612241412591208 and dcn-2612241549285141; the ADR and the invariant are owed (iss-2612241550456363), and so is a home for the two settings that say when work moves (dcn-2612241550434830) |
 | Only the person's own file makes a route spend money | trust rule | brief invariant 33, and adr-2612100728170293, proposed |
 | One look for every abcd screen | stance | itd-2612141858405723, with the conflict of iss-2612241550446637 |
@@ -111,7 +111,7 @@ Verdict: SPLIT. Typed links: refines itd-2610030821294016, whose questions becom
 
 ## Open Questions
 
-- How does a switch, or a yes to a move, reach work that waits, without the person restarting it? A running drive holds the settings file on purpose, so that code a lane runs cannot change what the drive may spend, and an edit ends the drive. The way chosen must be one that a lane's code cannot use, and it needs a design and a security review of its own. Until this is settled the steps that only read, and those whose saving ends a drive and says so, are the only ones that can be planned.
+_All resolved on 2026-12-24, by dcn-2612241549285141 and dcn-2612241550434830. How a switch reaches work that waits is not settled here: it has its own record, iss-2612241614173264, and the steps that need it wait for that._
 
 ## Audit Notes
 
