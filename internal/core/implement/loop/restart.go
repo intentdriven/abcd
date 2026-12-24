@@ -709,6 +709,9 @@ type inTheWayUnheld struct {
 }
 
 func (e *inTheWayUnheld) Error() string {
+	if e.staged {
+		return fmt.Sprintf("the lane staged %d file(s) (%s) where its last commit has a folder, and no patch holds them", len(e.paths), quotedPaths(e.paths))
+	}
 	return fmt.Sprintf("a folder stands where the lane's last commit has a file or link, or a file where it has a folder, and no patch holds %d path(s) there (%s), each a git repository of its own or ignored by git", len(e.paths), quotedPaths(e.paths))
 }
 

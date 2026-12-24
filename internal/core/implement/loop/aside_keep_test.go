@@ -2477,7 +2477,7 @@ func TestAStagedFileWhereTheLastCommitHasAFolderIsNamed(t *testing.T) {
 		t.Fatal("the restart passed, deleting the staged file")
 	}
 	r := mustRefusal(t, err)
-	if !strings.Contains(r.Reason, `"outside/run.log"`) || !strings.Contains(r.Reason, "a file where it has a folder") ||
+	if !strings.Contains(r.Reason, `"outside/run.log"`) || !strings.Contains(r.Reason, "where its last commit has a folder") ||
 		!strings.HasPrefix(r.Remedy, "move it out of the lane's worktree ") || !strings.Contains(r.Remedy, "git reset -- <path>") {
 		t.Fatalf("the refusal names the staged file and the way on: %v", err)
 	}
