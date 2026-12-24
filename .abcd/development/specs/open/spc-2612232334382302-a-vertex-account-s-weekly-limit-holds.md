@@ -40,8 +40,9 @@ makes a live call or is handed a key.
     bytes, is kept under a name that does not end in `.jsonl`, and is never shown. One
     that cannot be read refuses, as a ledger that cannot be read does. One that is gone is
     made again, and the older files are still known by the digest in their entries. While
-    a key's file cannot be read and the random value is newer than that file, the call is
-    refused, since the file could be the caller's own (criterion 3).
+    a key's file cannot be read and the random value is newer than that file, or was made
+    again while there was a key's file already, which its own file then says, the call is
+    refused, since the file could be the caller's own (criterion 3; dcn-2612241523037372).
   - *Files under a block's name* stay for what the ledger is asked for by block alone: a
     block that names no key; a metered block of another api kind; and, until step 2 lands,
     a Vertex block that names a key, where a caller asks for it so. A call that passes the
@@ -84,8 +85,8 @@ makes a live call or is handed a key.
     block, the lines that can be read count and abcd warns. A whole line in any key's file,
     one that is valid JSON, that is no entry and names the caller's block or key refuses
     the call (dcn-2612241351576749). Another key's file that cannot be opened or parsed
-    refuses calls on its own key alone, and abcd warns, but for the case of a newer random
-    value above and for a whole line found there that names the caller. Any other torn line in another
+    refuses calls on its own key alone, and abcd warns, but for the case of a random value
+    newer than it or made again, above, and for a whole line found there that names the caller. Any other torn line in another
     key's file changes nothing for this call. What a line of a block's own file says binds
     that block, and at a gateway's address the blocks found to share its key, and no other.
   - *Periods.* The UTC day, week from Monday, and month. Settled entries fold by the
@@ -97,7 +98,9 @@ makes a live call or is handed a key.
     table cannot be read, the owner counts as alive and its reservation stays.
 - **`internal/core/spendlimit`, the rate table.** A data file built into the binary,
   `rates.json`, read strictly behind one lookup. As data, the same file can be read
-  from a tree being cut. The newest read date any abcd has priced with is kept in
+  from a tree being cut. The table's read date is the latest day on which any page of
+  any entry was read, and an entry's age runs from its oldest page (dcn-2612241523037372).
+  The newest read date any abcd has priced with is kept in
   `spend/`, under a name that does not end in `.jsonl`; one that cannot be read refuses,
   as the random value does. The guard already refuses an agent's writes to that folder.
 - **`internal/core/oracle`, the settings.** A top-level `spending` block, keyed by the
@@ -191,8 +194,8 @@ The criteria are numbered by their place in the intent.
 
 1. The landed spending ledger changes: it counts by key, over three periods, from a dated price table
    - needs: none
-   - packages: internal/core/spendlimit, internal/core/oracle, internal/core/credential/store.go, internal/core/refusal, internal/core/launch/dryrun.go, internal/core/launch/dryrun_test.go, internal/core/launch/ratetable.go, internal/core/launch/ratetable_test.go, internal/surface/cli/cli.go, internal/surface/cli/rate_table.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/ahoy_connect.go, internal/surface/cli/ahoy_connect_flow.go, internal/surface/cli/ahoy_connect_limit.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_wizard.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/ahoy_connect_pty_test.go, internal/surface/cli/ahoy_connect_terminal_test.go, internal/surface/cli/ship.go, internal/surface/cli/launch_summary.go, internal/surface/cli/launch_summary_test.go, internal/surface/cli/terminal_writers_test.go, commands/ahoy.md, commands/launch.md, .abcd/development/brief/04-surfaces/01-ahoy.md, .abcd/development/brief/04-surfaces/04-launch.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/release/surface.json, docs/reference/cli/commands.md, docs/reference/cli/commands/ahoy.json
-   - tests: internal/core/spendlimit/spendlimit_test.go, internal/core/spendlimit/spendlimit_reserve_test.go, internal/core/spendlimit/spendlimit_bound_test.go, internal/core/spendlimit/spendlimit_kind_test.go, internal/core/spendlimit/periods_test.go, internal/core/spendlimit/rates_test.go, internal/core/oracle/config_test.go, internal/core/oracle/weekly_limit_test.go, internal/core/oracle/uses_undo_test.go, internal/core/launch/ratetable_test.go, internal/core/launch/dryrun_test.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/launch_summary_test.go
+   - packages: internal/adapter/vertexai, internal/core/spendlimit, internal/core/oracle, internal/core/credential/store.go, internal/core/refusal, internal/core/launch/dryrun.go, internal/core/launch/dryrun_test.go, internal/core/launch/ratetable.go, internal/core/launch/ratetable_test.go, internal/surface/cli/cli.go, internal/surface/cli/rate_table.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/ahoy_connect.go, internal/surface/cli/ahoy_connect_flow.go, internal/surface/cli/ahoy_connect_limit.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_wizard.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/ahoy_connect_pty_test.go, internal/surface/cli/ahoy_connect_terminal_test.go, internal/surface/cli/ship.go, internal/surface/cli/launch_summary.go, internal/surface/cli/launch_summary_test.go, internal/surface/cli/terminal_writers_test.go, commands/ahoy.md, commands/launch.md, .abcd/development/brief/04-surfaces/01-ahoy.md, .abcd/development/brief/04-surfaces/04-launch.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/release/surface.json, docs/reference/cli/commands.md, docs/reference/cli/commands/ahoy.json
+   - tests: internal/adapter/vertexai/client_test.go, internal/core/spendlimit/spendlimit_test.go, internal/core/spendlimit/spendlimit_reserve_test.go, internal/core/spendlimit/spendlimit_bound_test.go, internal/core/spendlimit/spendlimit_kind_test.go, internal/core/spendlimit/periods_test.go, internal/core/spendlimit/rates_test.go, internal/core/oracle/config_test.go, internal/core/oracle/weekly_limit_test.go, internal/core/oracle/uses_undo_test.go, internal/core/launch/ratetable_test.go, internal/core/launch/dryrun_test.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/launch_summary_test.go
    - The title keeps its first five words: the landing puts it in the pull request, which is how the peer is told of the change (`prTitle` and `prBody` in `internal/core/implement/loop/land.go`; dcn-2612232301511708).
    - The ledger, with a test of each:
      - the clock is read once, under the lock, where `mutate` reads it before;
@@ -204,9 +207,9 @@ The criteria are numbered by their place in the intent.
      - an abandoned reservation is charged whole, or nothing where it was made for a key that was never recorded as released; one made by block alone is always charged whole;
      - two reservations at one moment, from two processes, never pass what is left;
      - no file name, refusal, screen, JSON or receipt holds a key's bare digest or the account's random value, and nothing made from its key is written for a call on a block at a gateway's address, tested with no block of Google's own on that key;
-     - a key's file that cannot be read refuses calls on its own key and only warns on another's, and refuses both where the random value is newer than the file;
+     - a key's file that cannot be read refuses calls on its own key and only warns on another's, and refuses both where the random value is newer than the file or was made again while there was a key's file already (dcn-2612241523037372);
      - a whole line that is no entry refuses the calls of the block or the key it names, in any key's file, and one in a block's own file refuses that block alone (`TestALineThatSaysWhoseItIsRefusesThatAccountInAKeysFile`, `TestALineThatNamesOnlyTheKeyRefusesTheCallsOfThatKey`);
-     - a call recorded by block alone, on a metered block of another api kind, still lands in that block's own file.
+     - a call recorded by block alone, on a metered block of another api kind, still lands in that block's own file, and so does one there that names a key, marked as having passed the gate, with nothing made from its key written (dcn-2612241523037372).
    - Kept as they are: `TestAPerTokenBlockWithALimitIsHeldToIt`, but for its check that the figure is no default, a field that goes with the default, and `TestAKeylessBlockSpendsNothingAndAnUnknownOneIsRefused`.
    - Rewritten, since they pin the old rules: `TestFutureEntriesDoNotCountThisWeek` (renamed `TestAnEntryAheadOfTheClockRefusesAndCountsOnceTheClockPassesIt`, since its old name states the old rule), `TestAnOpenReservationOfACrashedRunStillCountsAtItsCeiling`, `TestAReservationFoldsWithTheWeekOnceSettledAndStaysBounded`, `TestSpendOfAnEarlierWeekDoesNotCount`, `TestEachBlockHasItsOwnLedger` and `TestOldEntriesAreDroppedOnRecord`; and, since a refusal in each names the setting's old place, `TestReserveFitsAgainstWhatIsLeftOfTheWeek` and `TestCheckPassesBelowTheLimitAndRefusesAtIt`. `TestOnlyAVertexBlockHasTheDefault` becomes a test that an account with no weekly limit is refused whatever its kind; `TestLimitDefaultsToOneDollar` and `TestCheckWithTheDefaultNamesTheDefault`, which only pin the default, are removed. `TestTheRefusalForNoWeeklyLimitNamesAStepThatHelps` is new.
    - The rate table:
@@ -224,7 +227,8 @@ The criteria are numbered by their place in the intent.
    - The setting command:
      - `abcd ahoy connect <provider>` gains `--daily-limit`, `--monthly-limit` and `--run-limit`, each a figure or `default` to clear it, refused off a terminal as `--weekly-limit` is (adr-42), and the refusal's explanation in `internal/core/refusal/codes_ahoy.go`, which names the flags held to a terminal, names these too;
      - for an entry that names no block, `--limits-to <provider>` moves it and `--clear-limits` takes it out, given with the entry's own name and held to a terminal in the same way; neither starts a setup, and a move onto a provider that has an entry is refused, naming both, so no figure the person set is replaced;
-     - a `spending` block in a repository's configuration refuses the read, naming the key and the person's own file, as a provider block there does.
+     - a `spending` block in a repository's configuration refuses the read, naming the key and the person's own file, as a provider block there does;
+     - an entry with a member abcd does not know cannot be used, and refuses the calls it would hold, naming the member (dcn-2612241523037372).
    - The weekly figure's move, for a block of any api kind (criterion 23; dcn-2612232319416339):
      - `editMachineOracle` in `internal/core/oracle/connect.go`, which hands its edit the `oracle` object alone, is widened to hand on both blocks, and every write of the figure takes the old one out in the same locked write: a new figure, a removal, connect's first write and the same figure given again;
      - a typed or flagged figure is written whenever one still stands in the provider block, whatever it equals, so the check that skips an unchanged figure looks at both places. Tests: one write that reaches both blocks; and, with 20 in the new place and 5 in the old, none left in the old after a raise, after a removal and after 5 given again;
