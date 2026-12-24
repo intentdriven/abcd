@@ -75,8 +75,8 @@ package landing
 // branch's tip, so the branch cannot change the rule it lands by; the forge
 // client's and git's environments are scrubbed of GIT_DIR and GIT_CONFIG_*; a
 // credential in a URL git or the forge client quotes never reaches land's text.
-// The receipt is a convenience check, not a security boundary: CI re-runs
-// every gate on the pushed commit. The preflight is the branch's own `make
+// The receipt is a convenience check, not a security boundary: CI runs
+// every gate before the change lands. The preflight is the branch's own `make
 // preflight`, run with the person's environment, so land is for branches the
 // person trusts.
 

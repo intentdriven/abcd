@@ -31,7 +31,7 @@
 #
 # The receipt is a file named by the full commit id under the checkout's local
 # tier, .abcd/.work.local/preflight-receipts/. It is a local convenience gate, not
-# a security boundary: CI re-runs every gate on the pushed commit and is the
+# a security boundary: CI runs every gate before the change lands and is the
 # authority, and `git push --no-verify` skips this layer exactly as it always did.
 #
 # Usage:

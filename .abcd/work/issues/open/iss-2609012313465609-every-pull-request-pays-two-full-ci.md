@@ -53,7 +53,7 @@ Only the person can change the rule, with a new decision that replaces adr-26112
 
 ## Note 2026-12-23
 
-A pull request now runs the quick checks only, and the merge queue runs everything (dcn-2612231250260013). This record stays open: only its measurement before and after is outstanding.
+A pull request now runs the quick checks only, and the merge queue runs every Linux test; macOS is tested nightly and at each release (dcn-2612231250260013). This record stays open: only its measurement before and after is outstanding.
 
 ## Note, 24 December 2026, eleventh round
 

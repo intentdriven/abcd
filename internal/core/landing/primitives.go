@@ -38,7 +38,7 @@ const TierRelDir = ".abcd/.work.local"
 // ReceiptsRelDir is where the preflight mints its receipts, one file named by
 // the full commit id, in any worktree of the repository
 // (scripts/preflight-receipt.sh). A receipt is a convenience check, not a
-// security boundary: CI re-runs every gate on the pushed commit and is the
+// security boundary: CI runs every gate before the change lands and is the
 // authority, and the receipt says only that a preflight passed on a tree that
 // matched the commit.
 const ReceiptsRelDir = TierRelDir + "/preflight-receipts"

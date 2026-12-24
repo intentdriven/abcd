@@ -421,7 +421,7 @@ func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 	}
 	// A change of records alone meets its first test run in the merge queue: a
 	// pull request runs no test.
-	if !strings.Contains(body[1], "the merge queue runs every test before it lands") {
+	if !strings.Contains(body[1], "the merge queue runs every Linux test before it lands") {
 		t.Errorf("the records-only line does not say where the tests run: %q", body[1])
 	}
 	if got := body[2 : len(body)-1]; !slices.Equal(got, want) {

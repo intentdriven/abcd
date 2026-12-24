@@ -6,7 +6,7 @@
 # change can fail only a Go test that reads the committed record, so `make
 # preflight` runs precheck's tests, which read it, in place of the full unit and
 # race stages, says so, and the receipt it mints says so too. The merge queue
-# runs every test before the change lands.
+# runs every Linux test before the change lands.
 #
 # It classifies fail-closed, as CI's inert-path classifier does: only a diff
 # proven to lie in the tiers is records-only, and every other outcome (a path
