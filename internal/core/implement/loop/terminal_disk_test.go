@@ -1005,27 +1005,53 @@ func TestTheNotCountedLineSaysNoLogWasKept(t *testing.T) {
 	}
 }
 
-// TestALaneStoppedFromTheScreenEndsItsDiskWait: the drive waits for that run no
-// longer, and its ending does not say it does.
+// TestALaneStoppedFromTheScreenEndsItsDiskWait: the ending names no wait of a
+// lane the person set aside, and the next lane's wait is said as its own,
+// though it asks for the same.
 func TestALaneStoppedFromTheScreenEndsItsDiskWait(t *testing.T) {
-	w := newTerminalWorld(t)
-	dd := newDiskDrive(t, w, 1*gib, time.Hour)
-	dd.o.LaneStop = &LaneStop{}
-	dd.onWait = func(n int) {
-		if n == 2 {
-			run, _, _ := diskLane(t, w)
-			dd.o.LaneStop.Ask(run.RunID, w.clock.t)
+	// stopped is a drive with the disk short throughout, whose first lane the
+	// person stops at its second look, and that lane's run.
+	stopped := func(t *testing.T, skip ...string) (*diskDrive, TerminalResult, string) {
+		t.Helper()
+		w := newTerminalWorld(t)
+		dd := newDiskDrive(t, w, 1*gib, time.Hour)
+		dd.o.LaneStop = &LaneStop{}
+		dd.o.Drain.Skip = skip
+		var first string
+		dd.onWait = func(n int) {
+			if n == 2 {
+				run, _, _ := diskLane(t, w)
+				first = run.RunID
+				dd.o.LaneStop.Ask(first, w.clock.t)
+			}
 		}
+		res := dd.run(t)
+		if !slices.ContainsFunc(dd.events, func(e DriveEvent) bool { return e.Kind == EventSetAside }) {
+			t.Fatalf("premise: the lane was stopped:\n%s", dd.said())
+		}
+		return dd, res, first
 	}
+	t.Run("with no other issue to take", func(t *testing.T) {
+		dd, res, _ := stopped(t, secondIssue, thirdIssue)
 
-	res := dd.run(t)
+		if strings.Contains(res.Why, "free space") {
+			t.Fatalf("the ending names the stopped lane's wait: %q\n%s", res.Why, dd.said())
+		}
+	})
+	t.Run("with a second issue to take", func(t *testing.T) {
+		dd, _, first := stopped(t, thirdIssue)
 
-	if !slices.ContainsFunc(dd.events, func(e DriveEvent) bool { return e.Kind == EventSetAside }) {
-		t.Fatalf("premise: the lane was stopped:\n%s", dd.said())
-	}
-	if strings.Contains(res.Why, "free space") {
-		t.Fatalf("the ending names the stopped lane's wait: %q\n%s", res.Why, dd.said())
-	}
+		st, _, err := readDrain(dd.w.repo.Root())
+		if err != nil || len(st.Lanes) != 2 || st.Lanes[1].RunID == first {
+			t.Fatalf("premise: a second lane was opened: %+v %v\n%s", st.Lanes, err, dd.said())
+		}
+		second := st.Lanes[1].RunID
+		if !slices.ContainsFunc(dd.events, func(e DriveEvent) bool {
+			return e.Kind == EventWait && e.Run == second && strings.Contains(e.Cause, "free space")
+		}) {
+			t.Fatalf("no wait names the second run %s:\n%s", second, dd.said())
+		}
+	})
 }
 
 // TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds: not at each look, however

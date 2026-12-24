@@ -118,6 +118,10 @@ func (t *terminal) diskFoundRoom() {
 
 // waitDisk waits once on short for runID, with nothing counted against the lane.
 func (t *terminal) waitDisk(ctx context.Context, runID string, short DiskShort) (again bool, ended string) {
+	// Another run's wait is said as one that starts, though it asks the same.
+	if runID != t.disk.runID {
+		t.disk.said = ""
+	}
 	t.disk.short, t.disk.runID = short, runID
 	e := DriveEvent{Kind: EventWait, Run: runID, Cause: short.Need}
 	if run, ok := t.typedRun(runID); ok {
