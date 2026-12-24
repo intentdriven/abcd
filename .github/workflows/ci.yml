@@ -24,7 +24,7 @@ name: ci
 # same reusable workflow, macos-suite.yml.
 # Separate jobs run full-history
 # secret scanning, a workflow audit, the reviews-charter and issue-resolution
-# gates (RS001-RS003), dependency review, govulncheck, the smoke harness, the
+# gates (RS001-RS007), dependency review, govulncheck, the smoke harness, the
 # cold-reading evals, and the work-in-progress guard.
 #
 # The `changes` job classifies the diff, and the lanes a change cannot move stand
@@ -1034,7 +1034,7 @@ jobs:
             --persona regular /profiles
 
   # The working-tier ledger gates: the .abcd/work/reviews/ charter (RD001-RD004)
-  # and the issue-resolution gate (RS001-RS006), each after the cases that prove
+  # and the issue-resolution gate (RS001-RS007), each after the cases that prove
   # it can fail. The design-record
   # drift gate, cmd/record-lint, is NOT here: it is a step of the `ubuntu-suite` job.
   # The job keeps the id `record-lint` because that id is the required status
@@ -1072,8 +1072,8 @@ jobs:
       - name: Issue-resolution stamps are reachable (RS003)
         run: bash scripts/check-issue-resolution.sh ledger HEAD
 
-      # RS001/RS002/RS004/RS005 over the pull request's own range. RS005 is
-      # RS001's twin for the intent store: a `Delivers: itd-N` trailer must see
+      # RS001/RS002/RS004/RS005/RS006/RS007 over the pull request's own range.
+      # RS005 is RS001's twin for the intent store: a `Delivers: itd-N` trailer must see
       # that intent enter shipped/ in the same range. RS004 is the
       # commit half of the record-mention rule (iss-2609100507421759): a message
       # that names an iss-N declares `Resolves:` or `Refs:`. Its pull-request
@@ -1087,7 +1087,7 @@ jobs:
       # competitor made terminal while it waited, because the only run that
       # could have seen the collision was the one where the check skipped
       # itself. The chain's order is argued at the record-lint step above.
-      - name: Declared resolutions and deliveries move the record, mentions declare themselves (RS001/RS002/RS004/RS005)
+      - name: Declared resolutions and deliveries move the record, mentions declare themselves (RS001/RS002/RS004/RS005/RS006/RS007)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
@@ -1096,7 +1096,7 @@ jobs:
               pull_request | merge_group) level=warning ;;
               *) level=notice ;;
             esac
-            echo "::${level} title=issue-resolution range checks skipped::the ${GITHUB_EVENT_NAME:-unnamed} event names no usable base ref, so RS001/RS002/RS004/RS005 did not run; RS003 above still ran."
+            echo "::${level} title=issue-resolution range checks skipped::the ${GITHUB_EVENT_NAME:-unnamed} event names no usable base ref, so RS001/RS002/RS004/RS005/RS006/RS007 did not run; RS003 above still ran."
             exit 0
           fi
           bash scripts/check-issue-resolution.sh commits "$BASE_SHA" HEAD

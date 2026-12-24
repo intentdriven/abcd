@@ -240,7 +240,9 @@ issue-drift:
 # allows squash and rebase merges, either of which rewrites a cited branch sha
 # out of existence. RS005: a `Delivers: itd-N` trailer must be accompanied by
 # that intent entering intents/shipped/ in the same change — the intent-store
-# twin of RS001 (itd-2609111003026787). The cases run first: a gate nobody has watched fail is an
+# twin of RS001 (itd-2609111003026787). RS007: a record closed at the merge base
+# must not come back open unless the range reopens it on purpose.
+# The cases run first: a gate nobody has watched fail is an
 # enforcement claim with no evidence behind it. Needs full git history, like
 # lint-reviews: on a shallow checkout the scripts refuse (exit 2) rather than
 # report unfetched commits as ledger violations.
