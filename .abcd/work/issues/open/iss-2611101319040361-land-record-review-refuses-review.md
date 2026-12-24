@@ -17,3 +17,7 @@ land --record-review refuses review returns in forms its own brief allows, count
 ## Figures 2026-12-23, afternoon
 
 Asked for again on 23 December: a refusal of a review return should also say which line of the return it could not read. No time was measured.
+
+## Figures 2026-12-24, sixth round
+
+Twice on 24 December a review was refused, first for its first line and then for the missing verdict section, so each fault cost one more try: about 5 minutes (measured).
