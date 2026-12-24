@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/github"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -26,31 +27,47 @@ var ReleaseWorkflowPaths = []string{".github/workflows/release.yml", ".github/wo
 
 // AfterMerge is what a checkout says about the tag of a version once merged.
 type AfterMerge struct {
-	// AutoRelease reports that the checkout has auto-release.yml.
+	// AutoRelease reports that the checkout has the auto-release.yml abcd
+	// writes.
 	AutoRelease bool
-	// MergeFirst reports that auto-release.yml holds back the versions already
-	// dated when it arrives, and is not seen on the default branch as last
-	// fetched, so a version merged together with it is not released.
+	// MergeFirst reports that this workflow is not on the default branch as
+	// last fetched, or that cannot be read.
 	MergeFirst bool
 	// HeldBack reports that the version asked about was already dated in
 	// CHANGELOG.md when the workflow arrived there, so it never releases it.
 	HeldBack bool
-	// OwnWorkflow is the file name of the release workflow there is where there
-	// is no auto-release.yml: release.yml, release.yaml, or "" for none.
+	// TagPublishes reports that the workflow calls release.yml, a plugin's,
+	// which also starts on a pushed tag. Set where the workflow holds back.
+	TagPublishes bool
+	// OwnWorkflow is the file name of the project's own workflow that may act
+	// on the merge: an auto-release.yml abcd did not write, or, with none,
+	// release.yml or release.yaml. "" for none.
 	OwnWorkflow string
+	// NotGitHub reports that origin names a host that is not GitHub.
+	NotGitHub bool
 }
 
 // ReadAfterMerge reads root's AfterMerge. version is the dated version asked
 // about, bare ("1.2.3"), or "" where none is dated yet. It reads no network.
 func ReadAfterMerge(root, version string) AfterMerge {
 	var a AfterMerge
+	if onAnotherHost(root) {
+		a.NotGitHub = true
+		return a
+	}
 	if fileAt(root, AutoReleaseWorkflowPath) {
+		data := autoReleaseSource(root)
+		if !bytes.Contains(data, []byte(scaffoldedMarker)) {
+			a.OwnWorkflow = path.Base(AutoReleaseWorkflowPath)
+			return a
+		}
 		a.AutoRelease = true
-		// An older scaffold's workflow, or one written by hand, holds nothing
-		// back: it releases a version merged together with it.
-		if holdsBack(root) {
+		// An older scaffold's workflow holds nothing back: it releases a
+		// version merged together with it.
+		if bytes.Contains(data, []byte(holdBackMarker)) {
 			landed, heldBack := autoReleaseArrival(root, version)
 			a.MergeFirst, a.HeldBack = !landed, heldBack
+			a.TagPublishes = bytes.Contains(data, []byte("uses: ./"+ReleaseWorkflowPaths[0]+"\n"))
 		}
 		return a
 	}
@@ -63,6 +80,24 @@ func ReadAfterMerge(root, version string) AfterMerge {
 	return a
 }
 
+// onAnotherHost reports that origin names a host that is plainly not GitHub. A
+// name with no dot is an ssh alias, and one that says github may be a company's
+// own GitHub server: neither is taken for another host.
+func onAnotherHost(root string) bool {
+	url, err := gitutil.RunCapped(root, maxSnapshotListing, "remote", "get-url", "origin")
+	if err != nil {
+		return false
+	}
+	r, ok := github.SplitRemote(url)
+	return ok && !r.OnGitHub() && strings.Contains(r.Host, ".") && !strings.Contains(r.Host, "github")
+}
+
+// IsScaffoldedAutoRelease reports that root's auto-release.yml is one abcd
+// wrote, this version's or an earlier one's.
+func IsScaffoldedAutoRelease(root string) bool {
+	return bytes.Contains(autoReleaseSource(root), []byte(scaffoldedMarker))
+}
+
 // fileAt reports that something stands at rel. Lstat: a link there counts, and
 // is never followed.
 func fileAt(root, rel string) bool {
@@ -70,20 +105,27 @@ func fileAt(root, rel string) bool {
 	return err == nil
 }
 
-// holdBackMarker is what the scaffolded auto-release.yml prints when it holds a
-// version back. A workflow without it has no such step.
-const holdBackMarker = "was already dated in CHANGELOG.md when $workflow arrived"
+// scaffoldedMarker is in every auto-release.yml abcd has written, and
+// holdBackMarker is what one with the hold-back step prints when it holds a
+// version back.
+const (
+	scaffoldedMarker = "steps.detect.outputs.need_tag"
+	holdBackMarker   = "was already dated in CHANGELOG.md when $workflow arrived"
+)
 
-// holdsBack reports that the checkout's auto-release.yml carries the hold-back
-// step. It reads inside an os.Root, so no link leads out of the repository.
-func holdsBack(root string) bool {
+// autoReleaseSource is the checkout's auto-release.yml, nil where it cannot be
+// read. It reads inside an os.Root, so no link leads out of the repository.
+func autoReleaseSource(root string) []byte {
 	r, err := os.OpenRoot(root)
 	if err != nil {
-		return false
+		return nil
 	}
 	defer r.Close()
 	data, err := fsutil.ReadGuardedInRoot(r, AutoReleaseWorkflowPath, maxWorkflowBytes)
-	return err == nil && bytes.Contains(data, []byte(holdBackMarker))
+	if err != nil {
+		return nil
+	}
+	return data
 }
 
 // maxWorkflowBytes bounds the read of a workflow file.
@@ -137,17 +179,27 @@ func autoReleaseArrival(root, version string) (landed, heldBack bool) {
 // tag, the dated version that is not tagged yet. It names the tag to push only
 // where auto-release.yml will not make it, or may not.
 func inFlightStep(a AfterMerge, tag string) string {
+	then := " abcd's workflows publish no release for that tag."
+	if a.TagPublishes {
+		then = " Pushing that tag starts release.yml where the tagged commit has it, which publishes the release."
+	}
 	switch {
+	case a.NotGitHub:
+		return "origin is not on GitHub, so no workflow of GitHub runs there: tag the merged commit " + tag +
+			" and push the tag."
 	case a.AutoRelease && a.HeldBack:
 		return tag + " was already dated in CHANGELOG.md when auto-release.yml arrived on the default branch, so that " +
-			"workflow never releases it: tag the merged commit " + tag + " and push the tag."
+			"workflow never releases it: tag the merged commit " + tag + " and push the tag." + then
 	case a.AutoRelease && !a.MergeFirst:
 		return "Once it is merged, auto-release.yml tags it: wait for that, then fetch the tags. Where no tag appears, " +
 			"read that workflow's run."
 	case a.AutoRelease:
 		return "auto-release.yml is not on the default branch as last fetched, or that cannot be read. A version merged " +
 			"together with the workflow is not released, so merge the workflow first, on its own. Where " + tag +
-			" is merged before the workflow or together with it, tag that merged commit " + tag + " and push the tag."
+			" is merged before the workflow or together with it, tag that merged commit " + tag + " and push the tag." + then
+	case a.OwnWorkflow == path.Base(AutoReleaseWorkflowPath):
+		return "auto-release.yml here is not the one abcd writes, so what it does is this project's own: where it does " +
+			"not tag the merged commit, tag that commit " + tag + " and push the tag."
 	case a.OwnWorkflow != "":
 		return "There is no auto-release.yml, so nothing tags the merge for you: tag the merged commit " + tag +
 			", the way this project does, and push the tag."

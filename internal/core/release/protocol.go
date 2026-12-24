@@ -113,12 +113,19 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 func afterMergeStep(a changelog.AfterMerge) string {
 	const merge = "Open the release pull request and merge it once its checks are green"
 	switch {
+	case a.NotGitHub:
+		return merge + ". `origin` is not on GitHub, so no workflow of GitHub runs there: tag the merged commit with " +
+			"the new version (`v<version>`, the one this cut derives) and push the tag."
 	case a.AutoRelease && !a.MergeFirst:
 		return merge + "; the auto-release workflow tags the merged commit and publishes the release."
 	case a.AutoRelease:
 		return "`auto-release.yml` is not on the default branch as last fetched, or that cannot be read. A version " +
 			"merged together with the workflow is not released, so merge the workflow first, on its own. " + merge +
 			"; the auto-release workflow then tags the merged commit and publishes the release."
+	case a.OwnWorkflow == "auto-release.yml":
+		return merge + ". `auto-release.yml` here is not the one abcd writes, so what it does is this project's own: " +
+			"where it does not tag the merged commit with the new version (`v<version>`, the one this cut derives), " +
+			"tag that commit and push the tag."
 	case a.OwnWorkflow != "":
 		return merge + ". There is no `auto-release.yml`, so nothing tags the merge for you: tag the merged commit " +
 			"with the new version (`v<version>`, the one this cut derives), the way this project does, and push the " +

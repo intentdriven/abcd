@@ -791,6 +791,8 @@ type ciJob struct {
 	name  string
 	named bool
 	uses  bool
+	// calls is the workflow a job with `uses:` runs, as written.
+	calls string
 	// matrix says the job has a matrix, or a strategy too computed to look into.
 	matrix bool
 	// matrixValues are the values of a matrix with one key, listed, with no
@@ -858,7 +860,11 @@ func (r *workflowRead) readJob(id string, n *yaml.Node) (ciJob, error) {
 			}
 			job.named, job.name = true, v.Value
 		case "uses":
-			job.uses = true
+			v, err := r.follow(value)
+			if err != nil {
+				return job, err
+			}
+			job.uses, job.calls = true, v.Value
 		case "if":
 			if job.cond, err = r.readCondition(value); err != nil {
 				return job, err

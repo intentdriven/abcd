@@ -41,7 +41,8 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 		t.Fatalf("scaffold: %v\n%s", err, out)
 	}
 	for _, want := range []string{"branch feature/x", "is a guess", "git remote set-head origin --auto",
-		"do not start publish.yml", "abcd-release-gate.yml: its build job is empty"} {
+		"do not start publish.yml", "`workflow_run` of `auto-release`, `types: [completed]`",
+		"a new release exists", "checks out the new tag", "abcd-release-gate.yml: its build job is empty"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the scaffold report does not say %q:\n%s", want, out)
 		}

@@ -45,7 +45,10 @@ repository's build in it, and write each file the release is to carry into
 `auto-release.yml` makes the tag and the release with the built-in token, and
 such an event starts no other workflow. A workflow of this repository's own that
 runs when a release is published or a version tag is pushed therefore does not
-start: call it from the build job.
+start. Have it run on `workflow_run` of `auto-release`, `types: [completed]`, as
+well, and there: go on only when that run succeeded and a new release exists,
+since `auto-release` also completes on ordinary pushes, and check out the new
+tag, since such a run starts on the default branch.
 <%- end %>
 
 The whole path runs on the built-in `GITHUB_TOKEN` — no personal access token,

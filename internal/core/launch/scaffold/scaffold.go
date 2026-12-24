@@ -5,14 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // maxWorkflowBytes caps a guarded read of an existing scaffolded file. A
@@ -75,13 +78,18 @@ type Report struct {
 	// call the gate; present only when such a workflow was left alone.
 	CallStanza    string `json:"call_stanza,omitempty"`
 	DefaultBranch string `json:"default_branch"`
-	// BranchNote says DefaultBranch is a guess, and how to set it right; empty
-	// where the forge or origin/HEAD named it.
+	// BranchNote says that the forge did not name DefaultBranch, and how to set
+	// it right; empty where the forge named it.
 	BranchNote string `json:"branch_note,omitempty"`
 	// NotStartedWorkflows names the repository's own workflows that run on a
 	// published release or a pushed tag, which a release made by
-	// auto-release.yml does not start. Empty where there is no auto-release.yml.
+	// auto-release.yml does not start. Empty where there is no auto-release.yml,
+	// and where one abcd did not write stands beside the repository's own
+	// release workflow.
 	NotStartedWorkflows []string `json:"not_started_workflows,omitempty"`
+	// LeftoverAutoRelease names the repository's own release workflow where
+	// an auto-release.yml an earlier scaffold wrote still stands beside it.
+	LeftoverAutoRelease string `json:"leftover_auto_release,omitempty"`
 	// EmptyBuildJob is the release workflow or gate this run wrote, or found as
 	// written, whose build job builds nothing until it is filled.
 	EmptyBuildJob string `json:"empty_build_job,omitempty"`
@@ -182,11 +190,17 @@ func Scaffold(req Request) (Report, error) {
 
 	report := Report{Substitutions: subs, Kind: art.Kind, CallStanza: subs.CallStanza,
 		DefaultBranch: branch, GoVersion: goVersion, CIChecks: subs.CIChecks, UnreadWorkflows: subs.UnreadWorkflows}
-	if guessed {
-		report.BranchNote = branchGuessNote(req.RepoRoot, branch, why)
+	if why != "" {
+		report.BranchNote = branchNote(req.RepoRoot, branch, guessed, why)
 	}
-	if own == "" || fileAt(req.RepoRoot, AutoReleaseYMLPath) {
+	ours := changelog.IsScaffoldedAutoRelease(req.RepoRoot)
+	if own == "" || ours {
 		report.NotStartedWorkflows = notStartedByAutoRelease(req.RepoRoot, art.IsPlugin())
+	}
+	if own != "" && ours {
+		report.LeftoverAutoRelease = path.Base(own)
+		report.NotStartedWorkflows = slices.DeleteFunc(report.NotStartedWorkflows,
+			func(name string) bool { return name == report.LeftoverAutoRelease })
 	}
 	var planned []PlannedFile
 	var kept []FileOutcome
@@ -453,86 +467,29 @@ func deriveGoVersion(repoRoot string) string {
 	return string(m[1])
 }
 
-// localBranch resolves the repo's default branch from its committed git config
-// (the symref origin/HEAD points at, or the checked-out HEAD), validated to the
-// injection-safe allowlist. It reads git's plaintext refs directly rather than
-// shelling out, so it stays dependency-free and works on a bare checkout.
-// recorded reports that origin/HEAD named it, which is what tells a default
-// branch from a guess at one.
+// localBranch is what this checkout says the default branch is: the branch
+// origin/HEAD names, else the one checked out, else main, each held to the
+// injection-safe allowlist. git is asked, since a reftable repository keeps
+// neither name in a file. recorded reports that origin/HEAD named it, which is
+// what tells a default branch from a guess at one.
 func localBranch(repoRoot string) (name string, recorded bool) {
-	gitDir, commonDir := resolveGitDir(repoRoot)
-	// origin/HEAD, when set, names the remote default branch: a line
-	// "ref: refs/remotes/origin/<branch>". It lives in the SHARED (common) git
-	// dir, which for a linked worktree is not the worktree's own gitdir.
-	if data, err := os.ReadFile(filepath.Join(commonDir, "refs", "remotes", "origin", "HEAD")); err == nil {
-		if b := branchFromSymref(string(data), "refs/remotes/origin/"); b != "" {
+	// A root that is no checkout takes no answer from a repository above it.
+	if fileAt(repoRoot, ".git") {
+		if b := symbolicBranch(repoRoot, "refs/remotes/origin/HEAD", "refs/remotes/origin/"); b != "" {
 			return b, true
 		}
-	}
-	// Fall back to the checked-out branch (HEAD → "ref: refs/heads/<branch>"). HEAD
-	// is per-worktree, so it is read from the worktree's own gitdir.
-	if data, err := os.ReadFile(filepath.Join(gitDir, "HEAD")); err == nil {
-		if b := branchFromSymref(string(data), "refs/heads/"); b != "" {
+		if b := symbolicBranch(repoRoot, "HEAD", "refs/heads/"); b != "" {
 			return b, false
 		}
 	}
 	return defaultBranch, false
 }
 
-// resolveGitDir returns the repo's git directory and its shared (common) git
-// directory. In an ordinary checkout ".git" is a directory and the two coincide.
-// In a linked worktree or a submodule ".git" is instead a FILE holding
-// "gitdir: <path>": HEAD lives at that path, while refs/remotes lives in the
-// shared dir named by the worktree's "commondir" file. Treating ".git" as always
-// a directory (the pre-fix behaviour) made both ref reads fail in a worktree, so
-// localBranch silently fell back to "main".
-func resolveGitDir(repoRoot string) (gitDir, commonDir string) {
-	dotGit := filepath.Join(repoRoot, ".git")
-	info, err := os.Lstat(dotGit)
-	if err != nil || info.IsDir() {
-		return dotGit, dotGit
-	}
-	data, err := os.ReadFile(dotGit)
-	if err != nil {
-		return dotGit, dotGit
-	}
-	line := strings.TrimSpace(string(data))
-	if !strings.HasPrefix(line, "gitdir:") {
-		return dotGit, dotGit
-	}
-	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
-	if target == "" {
-		return dotGit, dotGit
-	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(repoRoot, target)
-	}
-	gitDir = filepath.Clean(target)
-	commonDir = gitDir
-	// A linked worktree's gitdir carries a "commondir" file pointing at the shared
-	// git dir that holds refs/remotes.
-	if cd, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-		if c := strings.TrimSpace(string(cd)); c != "" {
-			if !filepath.IsAbs(c) {
-				c = filepath.Join(gitDir, c)
-			}
-			commonDir = filepath.Clean(c)
-		}
-	}
-	return gitDir, commonDir
-}
-
-// branchFromSymref extracts and validates a branch name from a "ref: <prefix><branch>"
-// symbolic-ref line. An unvalidated name yields "" so the caller falls back.
-func branchFromSymref(content, prefix string) string {
-	line := strings.TrimSpace(content)
-	line = strings.TrimPrefix(line, "ref:")
-	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, prefix) {
-		return ""
-	}
-	name := strings.TrimPrefix(line, prefix)
-	if name == "" || !branchNameRe.MatchString(name) {
+// symbolicBranch is the branch the symbolic ref points at under prefix, or "".
+func symbolicBranch(repoRoot, ref, prefix string) string {
+	out, err := gitutil.Run(repoRoot, "symbolic-ref", "--quiet", ref)
+	name, ok := strings.CutPrefix(out, prefix)
+	if err != nil || !ok || !safeBranchName(name) {
 		return ""
 	}
 	return name

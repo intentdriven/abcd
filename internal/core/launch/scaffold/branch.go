@@ -40,12 +40,19 @@ func ResolveDefaultBranch(ctx context.Context, repoRoot string, forge BranchForg
 	return local, !recorded, why
 }
 
-// branchGuessNote says that branch is a guess and how to put it right. why is
-// ResolveDefaultBranch's, held to one line with no path of this machine in it.
-func branchGuessNote(repoRoot, branch, why string) string {
+// branchNote says that the forge did not name branch, and how to put it right:
+// guessed, that nothing named it, and otherwise that origin/HEAD did, which a
+// rename on the forge leaves stale. why is ResolveDefaultBranch's, held to one
+// line with no path of this machine in it.
+func branchNote(repoRoot, branch string, guessed bool, why string) string {
 	why, _, _ = strings.Cut(why, "\n")
 	why = fsutil.RedactHome(fsutil.RedactRoot(why, repoRoot, "."))
+	const fix = "run `git remote set-head origin --auto`, then `abcd launch scaffold --confirm`."
+	if !guessed {
+		return fmt.Sprintf("branch %s comes from origin/HEAD as last recorded: the default branch was not read from the "+
+			"forge (%s). If the default branch has changed since, "+fix, branch, why)
+	}
 	return fmt.Sprintf("branch %s is a guess: the default branch was not read from the forge (%s) and origin/HEAD is not "+
 		"set, so it is this checkout's own branch, or %s where none is checked out. If the default branch is another, "+
-		"run `git remote set-head origin --auto`, then `abcd launch scaffold --confirm`.", branch, why, defaultBranch)
+		fix, branch, why, defaultBranch)
 }

@@ -7,12 +7,14 @@ package scaffold
 import (
 	"context"
 	"errors"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/launch"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // projectKind is one of the four kinds of project the scaffold gives different
@@ -98,8 +100,22 @@ func TestScaffoldAsksTheForgeForTheDefaultBranchAndSaysWhenItGuesses(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if rep.DefaultBranch != "main" || rep.BranchNote != "" {
-				t.Errorf("with origin/HEAD naming main: branch %q, note %q", rep.DefaultBranch, rep.BranchNote)
+			// The forge gives no answer, so what origin/HEAD records is
+			// written, and the report says it was not confirmed.
+			if rep.DefaultBranch != "main" {
+				t.Errorf("with origin/HEAD naming main: branch %q", rep.DefaultBranch)
+			}
+			dir = projectOfKind(t, k, "feature/x")
+			mustWrite(t, filepath.Join(dir, ".git", "refs", "remotes", "origin", "HEAD"), "ref: refs/remotes/origin/main\n")
+			rep, err = Scaffold(Request{RepoRoot: dir, Forge: silent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"branch main comes from origin/HEAD as last recorded",
+				"the forge did not answer: gh did not answer within 30s", "git remote set-head origin --auto"} {
+				if !strings.Contains(rep.BranchNote, want) {
+					t.Errorf("with the forge silent and origin/HEAD set, the note does not say %q: %q", want, rep.BranchNote)
+				}
 			}
 		})
 	}
@@ -161,17 +177,76 @@ func TestScaffoldNamesTheWorkflowsAutoReleaseDoesNotStart(t *testing.T) {
 			}
 		})
 	}
-	t.Run("an auto-release.yml beside an own release.yml", func(t *testing.T) {
+	// An older scaffold wrote release.yml and an auto-release.yml that calls
+	// it, so the release does start it; the pair is left over.
+	t.Run("the pair an older scaffold wrote", func(t *testing.T) {
 		dir := projectOfKind(t, projectKinds[2], "main")
-		mustWrite(t, filepath.Join(dir, filepath.FromSlash(AutoReleaseYMLPath)), "name: auto-release\non:\n  push:\n    branches: [main]\njobs: {}\n")
+		for _, name := range []string{"auto-release.yml", "release.yml"} {
+			mustWrite(t, filepath.Join(dir, ".github", "workflows", name),
+				readFile(t, filepath.Join("testdata", "old-pair", name)))
+		}
 		rep, err := Scaffold(Request{RepoRoot: dir})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(rep.NotStartedWorkflows, []string{"release.yml"}) {
-			t.Errorf("named %v, want the repository's own release.yml", rep.NotStartedWorkflows)
+		if len(rep.NotStartedWorkflows) != 0 || rep.LeftoverAutoRelease != "release.yml" {
+			t.Errorf("named %v, left over beside %q; want none, beside release.yml",
+				rep.NotStartedWorkflows, rep.LeftoverAutoRelease)
+		}
+		writeOthers(t, dir)
+		if rep, err = Scaffold(Request{RepoRoot: dir}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(rep.NotStartedWorkflows, want) {
+			t.Errorf("beside the pair, named %v, want %v", rep.NotStartedWorkflows, want)
 		}
 	})
+	// What a hand-written auto-release.yml does is not abcd's to say.
+	t.Run("a hand-written auto-release.yml beside an own release.yml", func(t *testing.T) {
+		dir := projectOfKind(t, projectKinds[2], "main")
+		mustWrite(t, filepath.Join(dir, filepath.FromSlash(AutoReleaseYMLPath)), "name: auto-release\non:\n  push:\n    branches: [main]\njobs: {}\n")
+		writeOthers(t, dir)
+		rep, err := Scaffold(Request{RepoRoot: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.NotStartedWorkflows) != 0 || rep.LeftoverAutoRelease != "" {
+			t.Errorf("named %v, left over beside %q; want neither", rep.NotStartedWorkflows, rep.LeftoverAutoRelease)
+		}
+	})
+}
+
+// git's reftable format keeps HEAD in no file: .git/HEAD reads
+// refs/heads/.invalid, which is no branch of this repository.
+func TestScaffoldReadsTheBranchOfAReftableRepository(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	dir := t.TempDir()
+	git := func(args ...string) error {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = gittest.Env(t)
+		return cmd.Run()
+	}
+	if git("init", "-q", "--ref-format=reftable", "-b", "feature/x") != nil {
+		t.Skip("this git writes no reftable repository")
+	}
+	mustWrite(t, filepath.Join(dir, filepath.FromSlash(launch.ArtefactRelPath)), `{"kind": "plugin"}`+"\n")
+	rep, err := Scaffold(Request{RepoRoot: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.DefaultBranch != "feature/x" {
+		t.Errorf("the checked-out branch read as %q", rep.DefaultBranch)
+	}
+	if err := git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk"); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err = Scaffold(Request{RepoRoot: dir, Confirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	if rep.DefaultBranch != "trunk" {
+		t.Errorf("origin/HEAD read as %q", rep.DefaultBranch)
+	}
 }
 
 // The build job abcd writes is empty, and the report and
@@ -194,7 +269,11 @@ func TestScaffoldSaysTheBuildJobIsEmpty(t *testing.T) {
 			book := readFile(t, filepath.Join(dir, filepath.FromSlash(RunbookPath)))
 			words := []string{"is written empty"}
 			if k.own == "" {
-				words = append(words, "starts no other workflow", "call it from the build job")
+				words = append(words, "starts no other workflow", "`workflow_run` of `auto-release`",
+					"`types: [completed]`", "a new release exists", "check out the new tag")
+			}
+			if strings.Contains(book, "call it from the build job") {
+				t.Error("the runbook says to call a workflow from the build job, which no step can do")
 			}
 			for _, want := range words {
 				if !strings.Contains(strings.Join(strings.Fields(book), " "), want) {

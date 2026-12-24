@@ -173,6 +173,13 @@ func TestPracticeRunSaysWhoTagsInEachKindOfProject(t *testing.T) {
 	}
 }
 
+// afterTag is what follows a tag pushed by hand where auto-release.yml holds a
+// version back, by declared kind.
+var afterTag = map[string]string{
+	"plugin":      "starts release.yml",
+	"application": "abcd's workflows publish no release for that tag",
+}
+
 // rollHeading dates v0.4.1 and commits it, so the release is in flight.
 func rollHeading(r *gittest.Repo) {
 	r.Write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.4.1] - 2026-07-21\n\n### Fixed\n\n- the fix.\n\n"+
@@ -203,7 +210,7 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 			r = scaffoldedProject(t, k, false)
 			rollHeading(r)
 			wantAll(t, "the refusal before the workflow has landed", inFlightReason(t, r),
-				"merge the workflow first", "tag that merged commit v0.4.1")
+				"merge the workflow first", "tag that merged commit v0.4.1", afterTag[k.kind])
 		})
 		t.Run(k.name+", version merged with the workflow", func(t *testing.T) {
 			r := unscaffoldedProject(t, k)
@@ -214,7 +221,8 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 			r.Git("merge", "-q", "--no-ff", "-m", "merge the release", "release")
 			r.Git("update-ref", "refs/remotes/origin/main", "HEAD")
 			reason := inFlightReason(t, r)
-			wantAll(t, "the refusal", reason, "never releases it", "tag the merged commit v0.4.1 and push the tag")
+			wantAll(t, "the refusal", reason, "never releases it", "tag the merged commit v0.4.1 and push the tag",
+				afterTag[k.kind])
 			wantNone(t, "the refusal", reason, "wait for that")
 		})
 	}
@@ -227,11 +235,12 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 			wantNone(t, "the refusal", reason, "wait for that")
 		})
 	}
-	// An older scaffold's auto-release.yml, or one written by hand, holds no
-	// version back, so nothing says it never releases one.
+	// An older scaffold's auto-release.yml holds no version back, so nothing
+	// says it never releases one.
 	t.Run("an auto-release.yml with no hold-back", func(t *testing.T) {
 		r := unscaffoldedProject(t, mergeKind{kind: "plugin"})
-		r.Write(".github/workflows/auto-release.yml", "name: auto-release\non:\n  push:\n    branches: [main]\njobs: {}\n")
+		r.Write(".github/workflows/auto-release.yml", "name: auto-release\non:\n  push:\n    branches: [main]\n"+
+			"jobs:\n  detect:\n    outputs:\n      need_tag: ${{ steps.detect.outputs.need_tag }}\n")
 		if p, err := ReceiptsProtocolFor(r.Root()); err != nil {
 			t.Fatal(err)
 		} else {
@@ -242,6 +251,54 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 		wantAll(t, "the refusal", reason, "auto-release.yml tags it")
 		wantNone(t, "the refusal", reason, "never releases", "not released", "push the tag")
 	})
+	t.Run("an auto-release.yml that is not abcd's", func(t *testing.T) {
+		r := unscaffoldedProject(t, mergeKind{kind: "plugin"})
+		r.Write(".github/workflows/auto-release.yml", "name: auto-release\non:\n  push:\n    branches: [main]\njobs: {}\n")
+		p, err := ReceiptsProtocolFor(r.Root())
+		if err != nil {
+			t.Fatal(err)
+		}
+		checklist := p.Steps[len(p.Steps)-1]
+		rollHeading(r)
+		for what, text := range map[string]string{"the checklist": checklist, "the refusal": inFlightReason(t, r)} {
+			wantAll(t, what, text, "what it does is this project's own", "push the tag")
+			wantNone(t, what, text, "auto-release.yml tags it", "auto-release workflow tags", "wait for that")
+		}
+	})
+	// A project on another host: no workflow of GitHub runs there. An ssh alias
+	// or a GitHub server of a company's own is not taken for one.
+	for url, elsewhere := range map[string]bool{
+		"https://gitlab.com/example-org/example-repo.git": true,
+		"git@github.com:example-org/example-repo.git":     false,
+		"git@work-alias:example-org/example-repo.git":     false,
+		"https://github.example.com/example-org/repo.git": false,
+	} {
+		t.Run("origin "+url, func(t *testing.T) {
+			r := scaffoldedProject(t, mergeKind{kind: "application"}, true)
+			r.Git("remote", "add", "origin", url)
+			checklist := lastStep(t, r)
+			rollHeading(r)
+			texts := map[string]string{"the checklist": checklist, "the refusal": inFlightReason(t, r)}
+			for what, text := range texts {
+				if elsewhere {
+					wantAll(t, what, text, "no workflow of GitHub runs there", "push")
+					wantNone(t, what, text, "auto-release workflow tags", "auto-release.yml tags it", "wait for that")
+				} else {
+					wantNone(t, what, text, "no workflow of GitHub runs there")
+				}
+			}
+			if elsewhere {
+				fixed := scaffoldedProject(t, mergeKind{kind: "application"}, true)
+				fixed.Git("remote", "add", "origin", url)
+				fixedSince(t, fixed)
+				effects := practiceEffects(t, fixed)
+				wantAll(t, "the tag effect", effects["tag"], "by you", "no workflow of GitHub runs there")
+				for name, target := range effects {
+					wantNone(t, "the "+name+" effect", target, "by the release workflow", "by the auto-release workflow")
+				}
+			}
+		})
+	}
 	t.Run("no release workflow", func(t *testing.T) {
 		r := unscaffoldedProject(t, mergeKind{kind: "application"})
 		rollHeading(r)

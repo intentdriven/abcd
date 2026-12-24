@@ -91,21 +91,45 @@ func fileAt(repoRoot, rel string) bool {
 // notStartedByAutoRelease names the repository's own workflows that run on a
 // published release or a pushed tag. auto-release.yml makes both with the
 // built-in token, and such an event starts no workflow, so each of them stays
-// still after a release and no run is red. The files
-// abcd writes are left out; release.yml is one of them for a plugin alone. A
-// file that cannot be read is left to UnreadWorkflows.
+// still after a release and no run is red. A workflow auto-release.yml calls
+// itself does run, and is not named. The files abcd writes are left out;
+// release.yml is one of them for a plugin alone. A file that cannot be read is
+// left to UnreadWorkflows.
 func notStartedByAutoRelease(repoRoot string, plugin bool) []string {
-	var names []string
+	var found []string
+	called := map[string]bool{}
 	judge := func(name, src string) {
 		if startsOnReleaseOrTag(src) {
-			names = append(names, writableWorkflowName(name))
+			found = append(found, name)
 		}
 	}
 	forEachWorkflow(repoRoot, judge, func(string, string) {}, func(name, src string, err error) {
-		if err == nil && !plugin && workflowsDir+"/"+name == ReleaseYMLPath {
-			judge(name, src)
+		if err != nil {
+			return
+		}
+		switch workflowsDir + "/" + name {
+		case AutoReleaseYMLPath:
+			wf, err := readWorkflow(src)
+			if err != nil {
+				return
+			}
+			for _, job := range wf.jobs {
+				if file, ok := strings.CutPrefix(job.calls, "./"+workflowsDir+"/"); ok {
+					called[file] = true
+				}
+			}
+		case ReleaseYMLPath:
+			if !plugin {
+				judge(name, src)
+			}
 		}
 	})
+	var names []string
+	for _, name := range found {
+		if !called[name] {
+			names = append(names, writableWorkflowName(name))
+		}
+	}
 	slices.Sort(names)
 	return names
 }

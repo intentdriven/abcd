@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/launch/scaffold"
 	"github.com/intentdriven/abcd/internal/core/site"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -146,10 +145,6 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 	}
 	// The release workflow or gate as abcd writes it builds nothing. Beside a
 	// release workflow of the repository's own, its build job does not run.
-	gate := scaffold.ReleaseYMLPath
-	if rep.Kind != launch.KindPlugin {
-		gate = scaffold.GateWorkflowPath
-	}
 	switch {
 	case rep.EmptyBuildJob == "":
 	case rep.CallStanza != "":
@@ -159,10 +154,18 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 		fmt.Fprintf(w, "  %s: its build job is empty, so a release carries no files until this project's build is in it\n",
 			rep.EmptyBuildJob)
 	}
+	// A job calls a workflow only as a whole, which the build job cannot do, so
+	// a workflow of the repository's own follows auto-release instead.
 	if len(rep.NotStartedWorkflows) > 0 {
-		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s; call it from the build job of %s\n",
-			wholeField(summaryFrame(w, false), strings.Join(rep.NotStartedWorkflows, ", ")), gate)
-		fmt.Fprintln(w, "    (a workflow called that way needs `on: workflow_call`)")
+		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s\n",
+			wholeField(summaryFrame(w, false), strings.Join(rep.NotStartedWorkflows, ", ")))
+		fmt.Fprintln(w, "    have it also run on `workflow_run` of `auto-release`, `types: [completed]`, where it goes on only")
+		fmt.Fprintln(w, "    when that run succeeded and a new release exists (auto-release also ends on ordinary pushes), and")
+		fmt.Fprintln(w, "    checks out the new tag, since such a run starts on the default branch")
+	}
+	if rep.LeftoverAutoRelease != "" {
+		fmt.Fprintf(w, "  auto-release.yml is left over from an earlier scaffold beside your own %s: keep one of the two and delete the other\n",
+			wholeField(summaryFrame(w, false), rep.LeftoverAutoRelease))
 	}
 	if rep.DependencyReauthor {
 		fmt.Fprintf(w, "  dependency re-authoring: opted in; the owner in %s and the Dependabot secrets\n", scaffold.ReauthorConfPath)

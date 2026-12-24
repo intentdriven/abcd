@@ -99,12 +99,20 @@ func releaseEffects(nextTag string, after changelog.AfterMerge) []dryrun.Effect 
 			{Effect: "release", Target: nextTag + " on the forge, by the release workflow (this command publishes nothing)"},
 		}
 	}
+	why := "there is no auto-release.yml"
 	release := nextTag + " on the forge: no release workflow is here to publish it (this command publishes nothing)"
 	if after.OwnWorkflow != "" {
 		release = nextTag + " on the forge: what " + after.OwnWorkflow + " does with the tag is this project's own (this command publishes nothing)"
 	}
+	switch {
+	case after.NotGitHub:
+		why = "origin is not on GitHub, so no workflow of GitHub runs there"
+		release = nextTag + " on the forge: yours to make (this command publishes nothing)"
+	case after.OwnWorkflow == "auto-release.yml":
+		why = "unless your auto-release.yml does, and what it does is this project's own"
+	}
 	return []dryrun.Effect{
-		{Effect: "tag", Target: nextTag + " on the merged commit, by you: there is no auto-release.yml (this command tags nothing)"},
+		{Effect: "tag", Target: nextTag + " on the merged commit, by you: " + why + " (this command tags nothing)"},
 		{Effect: "push", Target: "refs/tags/" + nextTag + " to origin, by you, the way this project does (this command pushes nothing)"},
 		{Effect: "release", Target: release},
 	}
