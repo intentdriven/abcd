@@ -250,7 +250,7 @@ the provider block (base URL, the key's name, the models) into
 repository or the harness's settings. Every fault the configuration read would
 refuse (a model an `oracle.denylist` entry matches, a malformed model, a base URL that is plain HTTP to
 another machine, a provider already configured, unless the run changes only its
-uses or its weekly limit, a key name already holding a
+uses or its limits, a key name already holding a
 different value) is refused before the call, so a setup that cannot finish is
 never billed.
 
@@ -298,7 +298,8 @@ control keys a terminal sends are dropped; a key step gone back from is asked
 again on the way forward. An answer changed after going back clears what
 rested on it: a new kind of service asks again for where it is, where the key
 lives and the model; a new key home asks again for the key; a new name asks
-again for the key; a new address asks again for the key and the model. Keys typed ahead are dropped as
+again for the key; a new address asks again for the key and the model; and a
+new kind or name asks again for the weekly limit. Keys typed ahead are dropped as
 each question appears, and for its first 300 ms ENTER is ignored, or every key
 but ESC and Ctrl-C at a question of a few answers with none to type, so
 a burst of ENTERs answers one question. A verification refused for its model
@@ -310,12 +311,16 @@ the model and the address asked.
 For an account that spends money (one that holds a key, or a `vertex` block)
 the setup at a terminal also asks, after the verification and before the uses,
 what it may spend in a week, in US dollars, and the end screen says the limit. The answer is kept in
-`~/.abcd.noindex/config.json` beside the block, never in a repository. With no
-answer a `vertex` account has the shipped limit of 1.00 and any other account
-has none. The limit is kept and not yet enforced. Naming a configured provider
-of this sort alone at a terminal asks the same question again and changes
-nothing else, with no key asked and no call made; the weekly-limit flag changes
-only the limit too, and is refused off a terminal.
+`~/.abcd.noindex/config.json` under `spending`, apart from the block, never in
+a repository. No account has a limit abcd chose: with no answer it has none. An
+account can also have a limit for a day, a month and one run, each set by a flag
+of its own. The limits are kept and not yet
+enforced. Naming a configured provider of this sort alone at a terminal asks the
+same question again and changes nothing else, with no key asked and no call made;
+the flags change only the limits too, and are refused off a terminal. Limits that
+stand under a name no provider has are moved to a provider or taken out, and a
+new provider given that name takes them over only once the person, at a terminal,
+has seen them and agreed (itd-2612232132490271).
 
 After the verification the setup asks what the provider should do: cold
 readings, release notes and the drain's checks, any number of
@@ -2138,16 +2143,21 @@ Sub-verbs: none.
 | `--answer` | string |
 | `--api` | string |
 | `--base-url` | string |
+| `--clear-limits` | bool |
+| `--daily-limit` | string |
 | `--env` | string |
 | `--field` | string |
 | `--file` | string |
 | `--guide` | bool |
 | `--home` | string |
 | `--key` | string |
+| `--limits-to` | string |
 | `--location` | string |
 | `--model` | stringArray |
+| `--monthly-limit` | string |
 | `--project` | string |
 | `--resume` | string |
+| `--run-limit` | string |
 | `--stream-usage` | bool |
 | `--use` | string |
 | `--weekly-limit` | string |

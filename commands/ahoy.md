@@ -1718,7 +1718,9 @@ list, a frontier model included, is never asked for, and the record shows what
 answered; abcd bundles no vendor denylist. Everything works without one: with no provider configured, every
 delegated step runs on the host. Relay `explanation`, each of
 `providers` with its `key_state` (`set`, `not set`, `none`, or a refusal; never
-the key) and `key_home` (the home it resolves from), the `denylist` (the `oracle.denylist` entries the configuration writes, empty when none is), the `routes`, every line of `diagnostics`, and the
+the key), `key_home` (the home it resolves from) and, where it has spending
+figures, those figures with the `limits_note`, `key_variable` and `prices` the
+setup's own JSON gives (below), the `denylist` (the `oracle.denylist` entries the configuration writes, empty when none is), the `routes`, every line of `diagnostics`, and the
 `key_homes` prose verbatim: it recommends the platform keychain in prose, and
 the choice stays the person's, so never present one home as the marked option.
 Relay `dispatch` too: a delegating verb whose agent's `oracle.roles` entry
@@ -2025,44 +2027,96 @@ is read or any call made.
 
 For a metered account (one that holds a key, or a Vertex block) the command
 also asks "What may <provider> spend in a week?": a typed amount in US dollars,
-a row for no answer, and, on a block that has a limit, a row that keeps the
-figure it has. The answer is kept only in the person's own
-`~/.abcd.noindex/config.json`, as `oracle.api.<provider>.weekly_limit_usd`
-beside that account's block, and never in a file of any repository; a
-repository's configuration that sets it is refused. The shipped default of 1 US
-dollar a week is the person's ruling for a Vertex account alone: for one, the
-no-answer row is that default and nothing is written for it. Every other metered
-account has no default: its no-answer row is "No limit yet", nothing is written,
-and the end screen says a route will be refused on it until a limit is set. No launch is refused on a limit yet: every screen says the limit is kept and not yet enforced. The end
-screen says the limit kept (not enforced), and the JSON carries `weekly_limit` (`usd`,
-`default`, or `refused_until_set` with no `usd` for an account with none, plus `setting`, `week_starts` and `spent_micro_usd`, what the ledger holds this week). The
-week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
-run at a terminal on a block already connected, asks the same question again,
-offering the figure it has, and changes only the limit: no key is asked and no
-call is made. With `--json`, a run that changes only the limit gives `provider`,
-`weekly_limit_usd`, `default`, `wrote` and, for an account with no limit and no
-default, `refused_until_set` instead. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
-account on the shipped default and any other account with none) answers it
-without asking, on a new block or one already configured; like `--use` it is the
-person's own choice, refused off a terminal with exit 2 and nothing written.
-**Never run `--weekly-limit` yourself**; give the person the command. A server
-that takes no key spends nothing and takes no limit.
+a row for no weekly limit, and, on a block that has one, a row that keeps the
+figure it has. Going back to the provider's name or kind and giving
+another asks the week again. The answer is kept only in the person's own
+`~/.abcd.noindex/config.json`, as `spending.<provider>.weekly_limit_usd`, and
+never in a file of any repository; a repository's configuration that carries a
+`spending` block is refused, naming the person's own file. Beside the week's
+figure stand `daily_limit_usd`, `monthly_limit_usd` and `run_limit_usd`, the
+last being the most one run may spend. The day, the week (from Monday) and the
+month each turn at 00:00 UTC.
 
-What reads the limit is `internal/core/spendlimit`: it sums the block's priced
-spend for the week from an owner-only ledger under `~/.abcd.noindex/spend/` and
-refuses a start once the week's spend has reached the limit, naming the block and
-the `oracle.api.<provider>.weekly_limit_usd` setting. A metered account that is not
-a Vertex account and has no limit set is refused outright, naming the setting and
-`abcd ahoy connect <provider> --weekly-limit <usd>`, since only Vertex has a
-default (adr-2611011231015519). The ledger folds each UTC hour into one line, so
-it stays small however many steps run, and an edit of it by a shell line or a
-file tool is refused by the guard (`spend-store-write`), and a ledger file with another hard link is refused when read, its remedy the person's. A launch reserves its per-run
-ceiling against what is left of the week before it starts (`Reserve`, refused with a
-distinct "does not fit" refusal when the ceiling exceeds what is left) and settles it at
-the priced cost when it ends, or at the whole ceiling when the cost could not be read; an
-open reservation counts at its whole ceiling until settled. Two routes will call it,
-the runner's launches and `abcd land review`; neither does yet, so today the
-limit is asked and kept and nothing refuses on it.
+A weekly figure that stands inside the provider's own block
+(`oracle.api.<provider>.weekly_limit_usd`) is read too. The lower of the two
+applies, and every write of the weekly limit takes that one out in the same
+write; keeping the figure writes nothing. A figure that is no positive amount in
+US dollars, at most 100000, is named with the reason (`unusable_limits` in the
+JSON) and stands for no figure, and the providers still load. Where the week's
+figure is one of these, the question opens on "Leave it as it is", which writes
+nothing, and offers no figure in its place: the person chooses the other row or
+types an amount.
+
+A member of a provider's entry that abcd does not know, and an entry that is no
+object, leave none of its figures usable. No command puts either right, so every
+flag that sets a figure, and the question, is refused with exit 2 and nothing
+written, naming what the person takes out of `~/.abcd.noindex/config.json` by
+hand.
+
+There is no default limit, for a Vertex account or any other: the row for no
+figure is "No weekly limit", nothing is written for it, and the screens say that
+no weekly limit is set and that calls are not held to a limit yet. A server that
+takes no key spends nothing and takes no limit: a figure given with `--home none`
+is refused, and `default`, which is no figure, is not.
+
+**No limit holds a call yet.** Every screen that sets or shows a day, week or
+month figure says beside it that it is kept and not yet enforced, and beside the
+figure for one run that it is read and no call is held by it yet. A Vertex
+account's screens have the line for one run whether or not a figure is set, and
+also give the day abcd's prices were read and, for each of the account's models,
+whether it is a fixed version or a preview and the last day abcd has a price for
+it. Where the key is kept in an environment variable the screens name the
+variable, never its value. A figure is shown with every decimal it has, and two at
+least. The JSON says the same: `weekly_limit` (`usd`, absent where no weekly limit
+is set, and `setting`), `daily_limit_usd`, `monthly_limit_usd` and
+`run_limit_usd` where set, `limits_note`, `key_variable`, and `prices` (`read`, and `models`, each with
+its `model`, `preview` and `last_day`, or `no_price` with the reason). A run that
+only changes limits gives `provider` and `weekly_limit_usd` (null where none is
+set) in place of `weekly_limit`, and `wrote`, the files it changed, empty
+where nothing did.
+
+`abcd ahoy connect <provider>` with nothing else, run at a terminal on a block
+already connected, asks the week's question again, offering the figure it has,
+and changes only the limit: no key is asked and no call is made. `--daily-limit`,
+`--weekly-limit`, `--monthly-limit` and `--run-limit` each set a figure without
+asking, on a new block or one already configured. Each takes an amount in US
+dollars, or `default` to take the figure out, which leaves that limit unset.
+
+Limits can stand under a name no provider has, after a block is renamed or
+removed by hand. `abcd ahoy connect <name> --limits-to <provider>` moves them to
+a configured provider that has none of its own, and is refused onto one that has;
+`abcd ahoy connect <name> --clear-limits` takes them out. Each takes that name
+and no other flag, and starts no setup. The JSON of both has `entry` and `wrote`;
+a move's also has `moved_to` and, for the provider moved to, everything a run that
+only changes limits gives.
+
+A new provider set up under such a name does not take the limits over unseen. At
+a terminal, `--json` included, the figures are shown, with what each limit flag
+given then changes, and the person is asked whether they hold for it, before the
+key is read or any call made; a no ends the setup. Off a terminal the setup is refused. Both are exit 2 with nothing written,
+naming the entry and the two flags above.
+
+What a provider may spend is the person's own choice, so every one of these flags
+is refused off a terminal with exit 2 and nothing written, like `--use`. **Never
+run one yourself**; give the person the command.
+
+What reads the limits is `internal/core/spendlimit`. Its ledger is a folder of
+owner-only files under `~/.abcd.noindex/spend/`, one for each key, named by a
+digest and never by the key, so two providers that hold one key share a file.
+That holds for a Vertex provider at one of Google's own addresses; every other
+provider has a file under its own name, and nothing made from its key is written.
+The ledger is built to hold the most a call can cost against the day, the week and the month
+before the call starts, and to put its priced cost in that place when it ends.
+Nothing calls it yet, so today the limits are asked and kept and nothing refuses
+on them. The guard refuses an edit of the ledger by a shell line or a file tool
+(`spend-store-write`), and a ledger file with another hard link is refused when
+read, its remedy the person's.
+
+The prices come from a rate table built into abcd
+(`internal/core/spendlimit/rates.json`), copied from the provider's own public
+pages with the day each was read. A fixed version's entry prices for 90 days
+after its reading and a preview's for 30. A model with no entry, or one past its
+last day, has no price.
 
 The key is read from stdin, or taken from the keychain when the person picks
 the saved key at their terminal, and nowhere else: piped, or at a terminal on

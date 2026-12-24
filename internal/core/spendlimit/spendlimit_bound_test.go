@@ -62,7 +62,7 @@ func TestALedgerStaysBoundedWhateverTheStepCount(t *testing.T) {
 	var want int64 = 600
 	for h := 0; h < 6*7*24; h += 6 {
 		at := start.Add(time.Duration(h) * time.Hour)
-		if !at.Before(WeekStart(wed)) && !at.After(wed) {
+		if !at.Before(Week.start(wed)) && !at.After(wed) {
 			want += 3
 		}
 	}
@@ -74,7 +74,7 @@ func TestALedgerStaysBoundedWhateverTheStepCount(t *testing.T) {
 func TestALongLineIsRefusedNotUndercounted(t *testing.T) {
 	l := fixture(t, "", wed)
 	pad := strings.Repeat(" ", 70_000)
-	writeLedger(t, l, "gem", `{"at":"2026-12-16T10:00:00Z","micro_usd":900000,"pad":"`+pad+`"}`+"\n")
+	writeLedger(t, l, "gem", `{"at":"2026-12-16T10:00:00Z","micro_usd":900000`+pad+"}\n")
 	if err := l.Check("gem"); err == nil || !strings.Contains(err.Error(), "gem.jsonl") {
 		t.Fatalf("Check = %v, want a refusal naming the ledger", err)
 	}
@@ -83,12 +83,17 @@ func TestALongLineIsRefusedNotUndercounted(t *testing.T) {
 	}
 }
 
-func TestFutureEntriesDoNotCountThisWeek(t *testing.T) {
+func TestAnEntryAheadOfTheClockRefusesAndCountsOnceTheClockPassesIt(t *testing.T) {
 	l := fixture(t, "", wed)
 	writeLedger(t, l, "gem", `{"at":"2027-02-01T10:00:00Z","micro_usd":9000000}`+"\n"+
 		`{"at":"2026-12-16T09:00:00Z","micro_usd":100000}`+"\n")
-	if got, err := l.Spent("gem"); err != nil || got != 100_000 {
-		t.Fatalf("Spent = %d, %v; want only this week's 100000", got, err)
+	// It is not skipped: the clock is wrong, or the line is.
+	if got, err := l.Spent("gem"); err == nil || !strings.Contains(err.Error(), "2027-02-01") {
+		t.Fatalf("Spent = %d, %v; want a refusal naming the record", got, err)
+	}
+	l.Now = func() time.Time { return time.Date(2027, 2, 1, 10, 0, 0, 0, time.UTC) }
+	if got, err := l.Spent("gem"); err != nil || got != 9_000_000 {
+		t.Fatalf("Spent = %d, %v once the clock passed it; want that week's 9000000", got, err)
 	}
 }
 
