@@ -181,7 +181,7 @@ func TestRepeatTextIsShort(t *testing.T) {
 		{"row 4", StopInput{SessionCrons: wakeTen}, 4, "two wakes"},
 		{"row 5", StopInput{}, 5, "schedule a look before"},
 	} {
-		st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+		st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
 		v := judgeAt(t, rec, owed, c.in, st, now)
 		if !v.Block || v.Row != c.row {
 			t.Fatalf("%s: block %v row %d", c.name, v.Block, v.Row)
@@ -205,21 +205,24 @@ func TestRepeatTextIsShort(t *testing.T) {
 		in := c.in
 		in.StopHookActive = true
 		let := judgeAt(t, rec, owed, in, st, now)
-		if c.name == "row 5" {
-			for _, want := range []string{"work is owed (4 items)", "Next: pull request #13", "feat/dropped"} {
-				if let.Block || !strings.Contains(let.SystemMessage, want) {
-					t.Errorf("%s past the cap: block %v, the person's line misses %q: %q", c.name, let.Block, want, let.SystemMessage)
-				}
+		if let.Block || let.Row != c.row {
+			t.Fatalf("%s past the cap: block %v row %d", c.name, let.Block, let.Row)
+		}
+		// The person's line is made from the whole text, so it carries what
+		// the agent's short one leaves out.
+		for _, want := range []string{"work is owed (4 items)", "Next: pull request #13", c.tail, "a note the first", "feat/dropped"} {
+			if !strings.Contains(let.SystemMessage, want) {
+				t.Errorf("%s past the cap: the person's line misses %q: %q", c.name, want, let.SystemMessage)
 			}
 		}
 	}
 }
 
-var leftOutRe = regexp.MustCompile(`(\d+) notes? left out`)
+var leftOutRe = regexp.MustCompile(`(\d+) parts? left out`)
 
 // TestFirstTextIsBounded: a first text with many notes stays within the
 // bound, cut at whole notes, keeping the next item, its act and the declined
-// line, and saying how many notes it left out.
+// line, and saying how many parts it left out.
 func TestFirstTextIsBounded(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	owed := owedOf(behindPR, unpushedBr)
@@ -242,7 +245,7 @@ func TestFirstTextIsBounded(t *testing.T) {
 	}
 	m := leftOutRe.FindStringSubmatch(v.Reason)
 	if m == nil {
-		t.Fatalf("the text does not say how many notes were left out: %q", v.Reason)
+		t.Fatalf("the text does not say how many parts were left out: %q", v.Reason)
 	}
 	if out, _ := strconv.Atoi(m[1]); out+kept != notes {
 		t.Errorf("%d kept and %d said left out, of %d", kept, out, notes)
@@ -306,7 +309,7 @@ func TestManyHoldersGiveOneSentence(t *testing.T) {
 		if about != 1 {
 			t.Errorf("shared %v: %d notes speak of live sessions, want one:\n%s", shared, about, notes)
 		}
-		if got := strings.Contains(notes, "9 share this checkout"); got != shared {
+		if got := strings.Contains(notes, "9 other live sessions share this checkout"); got != shared {
 			t.Errorf("shared %v: the sharers' count said is %v:\n%s", shared, got, notes)
 		}
 	}

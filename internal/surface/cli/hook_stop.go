@@ -120,19 +120,20 @@ func newHookStopCommand() *cobra.Command {
 While the away record holds (abcd mode autonomous), a turn's end is blocked
 while work is owed, naming the next item, one that can move. The first block
 for an owed set also says that a declined tool call stays declined, the session
-taking other work, gives the reading's notes and the other owed items, and is
-kept within 2000 bytes, saying how many notes were left out. A block over an
-unchanged set gives only the count, the next item with what to do about it, and
-one closing sentence. It is allowed with a session cron whose latest fire
-time, the host's lateness included, falls before the deadline: within half an
-hour while work is owed (an hour when none is) and before the session's
-reservations need renewing. While such
-a wake is held, the owed text is given once in a chain of held stops: the
-chain's next stops over the same set are allowed, print nothing about the owed
-work, and count as no wake. A new chain starts when stop_hook_active is false.
-A wake
-releases an unchanged set of work the session can do itself at most twice
-in a row, unless each item of it has the preflight's whole test run of this
+taking other work, and gives the reading's notes and the other owed items. That
+owed text is kept within 2000 bytes, saying how many parts were left out; what
+a block carries besides it (the checklist, the findings list) is not counted in
+them. A block over an unchanged set whose whole text an earlier block gave has
+only the count, the next item with what to do about it, and one closing
+sentence. A stop is allowed with a session cron whose latest fire time, the
+host's lateness included, falls before the deadline: within half an hour while
+work is owed (an hour when none is) and before the session's reservations need
+renewing. While such a wake is held, the owed text is given once in a chain of
+held stops: the chain's next stops over the same set are allowed, print nothing
+about the owed work, and count as no wake. A new chain starts when
+stop_hook_active is false. A wake releases an unchanged set of work the
+session can do itself at most twice in a row, unless each item of it has the
+preflight's whole test run of this
 account (a full preflight, at the load gate or running; a records-only one
 writes no marker) live in the worktree its branch is checked out in, its
 waiter's marker naming the preflight's stages and the item's head as the
@@ -377,6 +378,13 @@ nothing.`,
 			}
 			for _, h := range v.HandBacks {
 				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
+					// The block is not made after all, so its text was
+					// never given.
+					if v.Save {
+						if serr := autonomy.SaveSession(copyRoot, p.SessionID, autonomy.Unmade(v.State, prev, p.StopHookActive)); serr != nil {
+							diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the session's state could not be saved (%s)", fsutil.RedactHome(serr.Error()))
+						}
+					}
 					return allow("the hand-back of %s was not recorded (%s)", autonomy.BranchWord(h.Branch, 128), stopStoreWords(err))
 				}
 			}

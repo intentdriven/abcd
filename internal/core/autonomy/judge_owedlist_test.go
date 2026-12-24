@@ -379,19 +379,18 @@ func TestTheReaderPrintsABranchNameAsOneWord(t *testing.T) {
 		plain(t, owed)
 	})
 
-	t.Run("a holder's note", func(t *testing.T) {
+	t.Run("a note naming a possible peer's branch", func(t *testing.T) {
 		f := newFx(t)
-		const name = "feat/he\u00a0ld"
-		f.git("branch", name)
-		f.commitOn(name, "work", "")
-		f.recordCreated(name, sessPeer)
+		const name = "feat/pe\u00a0er"
+		f.storeWorktreeWith(name, "peer-wt")
+		f.recordCreated(name, "")
 		reads := 0
 		o := f.opts()
 		o.Record = f.awayRecord(false)
 		o.SessionID = sessMe
 		o.LiveSessions = f.bothLive(&reads)
 		owed := f.readWith(o)
-		want := "1 other live session holds work that is not owed here"
+		want := "Possibly another session's, so not owed: feat/pe?er (leave it unless this session made it)."
 		if !strings.Contains(strings.Join(owed.Notes, "\n"), want) {
 			t.Errorf("no note says %q: %q", want, owed.Notes)
 		}

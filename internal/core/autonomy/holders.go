@@ -494,8 +494,10 @@ func (r *owedReader) breachNote() {
 	}
 	if sharing > 0 {
 		who := count(sharing, "other live session shares", "other live sessions share")
+		// A sentence of its own: the sharers are counted over every live
+		// session, so they are not to be read as the holders counted above.
 		if held > 0 {
-			s, who = s+"; ", count(sharing, "shares", "share")
+			s += ". Holding work or not, "
 		}
 		s += who + " this checkout against one session per checkout, so work in a worktree of your own (`abcd ahoy worktree add <name>`)"
 		if r.reflogShared {

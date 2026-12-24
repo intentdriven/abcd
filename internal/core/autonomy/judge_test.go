@@ -651,7 +651,7 @@ func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	wake := crons("*/10 * * * *")
 	// The line never sends the session back to the next item, which may be
 	// the one whose act was declined: the act stays declined, and the work

@@ -38,6 +38,13 @@ type SessionState struct {
 	// (NewChain). A build that does not know the field ignores it and drops it
 	// on its next save, so the text is only given again.
 	OwedSaid string `json:"owed_said,omitempty"`
+	// WholeSaid is the owed set's fingerprint as the last block that was made
+	// with the set's whole text; "" before one. Only for that set does a hold
+	// give the short text, in this chain or a later one: Fingerprint records a
+	// set as seen, which it also is where the cap let its first hold go. A
+	// build that does not know the field ignores it and drops it on its next
+	// save, so the whole text is only given again.
+	WholeSaid string `json:"whole_said,omitempty"`
 	// Blocks is the count of consecutive blocks, which stop_hook_active
 	// drives (dcn-2610181003484631), but for a restart at one once the owed
 	// set moves after a stop the cap let go (iss-2611291415429473).
@@ -100,6 +107,14 @@ func NewChain(st SessionState, stopHookActive bool) (next SessionState, changed 
 	}
 	st.OwedSaid = ""
 	return st, true
+}
+
+// Unmade is next with the marks of a block that was not made after all put
+// back as prev had them in this stop's chain: its text reached no session.
+func Unmade(next, prev SessionState, stopHookActive bool) SessionState {
+	before, _ := NewChain(prev, stopHookActive)
+	next.OwedSaid, next.WholeSaid = before.OwedSaid, before.WholeSaid
+	return next
 }
 
 // sessionStatePath is the session's state file below the working copy at

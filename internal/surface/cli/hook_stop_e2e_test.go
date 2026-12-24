@@ -118,7 +118,7 @@ func hostIn(tab sessionname.Table, pid int) (sessionname.Host, bool) {
 // account started in one copy; one cuts a branch through the guard and leaves
 // a commit on it unpushed. Away, with a wake scheduled, the session that cut
 // it is told, its stop blocked naming the branch; the other is released, the
-// branch named to it as the holder's. Once the holder's session has ended,
+// branch being the holder's. Once the holder's session has ended,
 // the branch is owed to the session left. The real owed reader, the real
 // guard recorder, the real session markers and the machine's process table.
 func TestHookStopEndToEndTwoSessionsOneCopy(t *testing.T) {

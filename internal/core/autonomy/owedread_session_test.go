@@ -156,9 +156,9 @@ func TestOwnWorkStaysOwedBesidePeer(t *testing.T) {
 // share, the lane of the run the peer drives, that run's reservation due for
 // renewal and the branch the peer recorded creating are the peer's, and a
 // branch checked out in the worktree a third live session started in is that
-// session's: none is owed to this session, each holder is named once, and the
-// shared copy is named as a breach of one session per checkout. The holder is
-// told: read as the peer, the same items are owed; read from the third
+// session's: none is owed to this session, the holders are counted once, and
+// the shared copy is named as a breach of one session per checkout. The work
+// stays the holder's: read as the peer, the same items are owed; read from the third
 // session's worktree, its branch is.
 func TestPeerSessionWorkNamedNotOwed(t *testing.T) {
 	f := newFx(t)
