@@ -1,7 +1,7 @@
 ---
 name: launch
 description: "Preview the release cut, the launch bundle, its secret scan and the gates: Writes its pre-flight report and timing to the local tier; refuses without --dry-run."
-argument-hint: "[--dry-run [--list | --show <part>] [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | scaffold [--confirm] [--dependency-reauthor]"
+argument-hint: "[--dry-run [--list | --show <part>] [--deep-smoke] [--baseline <vX.Y.Z>] [--fetch-baseline]] | ship [--changelog-json <path>] [--payload-dir <dir>] [--allow-dirty] [--fetch-baseline] [--refreeze <reason>] [--dry-run] | archive --out <dir> [--tag <vX.Y.Z>] [--verify] [--repository <owner/name>] | manifests --tree public|dev [--root <dir>] | receipts [--carry <sha>] | reland [<pull request>] [--assisted-by <Vendor>:<model-version>] | pin [--tag <vX.Y.Z>] | scaffold [--confirm] [--dependency-reauthor]"
 block: people
 ---
 
@@ -69,7 +69,12 @@ Every verb runs against what the repository says it ships, declared once in
 - `lockstep` — for a kind other than `plugin`, the JSON files held in lockstep
   with the version-location primary: each carries the version at its own
   `json_pointer`, or at the primary's when it names none. A plugin's lockstep is
-  the pinned manifest table, so a list declared for one is refused.
+  the pinned manifest table, so a list declared for one is refused. A cut writes
+  no version into any of these files: the change you release sets it. The
+  primary is named in `.abcd/config/version-location.json`, which a list needs:
+  `{"outcome": "accept", "blocked": false, "manifest_path": "package.json",
+  "json_pointer": "/version"}`. Where the files carry no version they are left
+  so; where any carries one, every one must agree with the primary.
 - `site` — the release-rendered site opt-in, read and validated but not yet
   acted on.
 
@@ -341,8 +346,14 @@ published (iss-2612040956085416).
 
 ### Step 7 — afterwards, move the catalog and check what you actually got
 
+The cut is not done at the tag: until this step lands, every install and update
+gets the previous release. While it is owed, `abcd status` and the prompt's
+STATUS block say so in every session (`pin_owed`, `/abcd:status`).
+
 Once the Release is published, move the plugin marketplace entry to its archive
-from a checkout of `main`, on a branch, and land the change:
+from a checkout of `main`, brought up to date, on a branch, and land the change.
+A release cut from a maintenance branch is pinned from that branch: `launch pin`
+refuses a tag whose commit is not on HEAD's first-parent line.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" launch pin            # or --tag vX.Y.Z
@@ -350,13 +361,22 @@ from a checkout of `main`, on a branch, and land the change:
 
 It first renders the plugin archive from the tree the release's tag names, in
 a private clone, exactly as the release gate renders it, so fetch the tags
-before you run it. It then fetches the release's `checksums.txt` and plugin
+before you run it. The tag's commit has to be on HEAD's first-parent line. Where
+pull requests land as merge commits, a commit that arrived inside one is not on
+that line; where they land by rebase or fast-forward, every commit of a pull
+request is on it and passes. A tag off that line is refused before anything is
+rendered or fetched, and so is a shallow checkout that cannot tell
+(`git fetch --unshallow`). The check judges the line, not which branch is
+checked out, so run it on the default branch or the maintenance branch the
+release was cut from. **A tag on neither branch's first-parent line must not be
+pinned**: anyone who can push tags may have placed it, so never check out another
+branch to make it pass. It then fetches the release's `checksums.txt` and plugin
 archive from the repository `plugin.json` names, refuses unless the served
 archive, its checksum and the render all agree, and pins
 `.claude-plugin/marketplace.json` to the archive's address and the render's
 digest, refreshing the surface snapshot beside it. A served archive the tagged
 tree does not render is refused even when `checksums.txt` agrees with it, so
-the catalog's digest always answers to the reviewed source. It exits 1 and
+the catalog's digest always answers to the tagged tree. It exits 1 and
 writes nothing while the release does not serve the archive, so run it again
 once the publish finishes; it never moves the entry back to an older release. The release run cannot make this move itself: it pushes to no
 branch, its commit would carry a bot author the attribution gate refuses, and
@@ -726,12 +746,18 @@ Then summarise the JSON for the user:
   primary from `.abcd/config/version-location.json` and every declared lockstep
   file, reads no plugin manifest, and refuses a declared file it cannot read by
   name; a kind with neither a contract nor a list holds nothing in lockstep, and
-  the result says so. Both feed `would_refuse_on`, so a lockstep drift or a
+  the result says so. A source tree that commits a version is read at the
+  `public` polarity, and `lockstep.tree` says so. Both feed `would_refuse_on`, so a lockstep drift or a
   retention refusal is invisible to anyone who reads only the gate list.
-- `would_refuse_on` — if non-empty, every finding a cut would refuse on, from
-  every gate at once, so the user can fix them in one pass. A dirty working tree
-  is among them: the preview has no override, and the cut refuses one unless it
-  is passed `--allow-dirty`.
+- `would_refuse_on` — if non-empty, every finding the pre-flight checks would
+  refuse on, from every gate at once, so the user can fix them in one pass. A
+  dirty working tree is among them: the preview has no override.
+- `gates_run_in_cut` — whether `launch ship` runs those checks by itself. It does
+  only where the repository publishes its plugin archive (a plugin can also ask
+  with `--payload-dir`, and then a dirty tree is refused unless it is passed
+  `--allow-dirty`). Where it is `false` the cut does not check these, the preview
+  prints `the cut does not check these; settle them before you cut`, and you
+  relay that with the list.
 - `warnings` — the warn-tier concerns. They refuse nothing, unless the
   repository's `.abcd/config/launch-payload.json` sets `"strict_warnings": true`,
   in which case each also appears in `would_refuse_on`.
@@ -850,6 +876,26 @@ guardrails reads objects as git stores them, with no replace ref, graft file or
 commit-graph in force, so a record, a tree or which tags lie behind the base
 tag reads as the push and the tag send it.
 
+A project that keeps no command snapshot gets no surface check: `guard` reads
+`not_armed`, its line says a change to a command surface was not checked, and the
+impact each record declares decides the version. A repository that has never
+released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one
+`## ` heading is `## [Unreleased]`, with no version number in any heading) is
+cut from `0.0.0`, over every record in the terminal folders.
+
+With no tag of any name and no `CHANGELOG.md`, the cut is refused as
+`no-changelog`: commit one holding `## [Unreleased]` and it is a first release.
+A project that has released before fetches its tags, or tags that release's
+commit, first. A committed file that is only missing from the working tree is
+restored, and one written and not committed is committed.
+A shallow clone is told to run `git fetch --unshallow --tags`. Where a cut
+otherwise asks for a release tag, tag the commit your last release was made
+from; if nothing has been released yet, tag the commit before your first
+finished record, for example `v0.0.0`, not the commit you are on, because what
+is finished before the tag is never listed. Pushing the tag starts a release
+where the tagged commit carries the release workflow. Only tags that start with
+`v` are read, so a release tagged `1.4.0` needs a `v1.4.0` beside it.
+
 **The emit names the freeze it cuts from.** When `abcd reserve rel-<next_tag>`
 noted a freeze in this copy, the render's `freeze:` line (`freeze` in
 `--json`: the note itself under `freeze.freeze`, with `release`, `commit`,
@@ -928,7 +974,8 @@ Exit codes gate the flow:
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
   the tree being cut has dropped or brought back from retirement
-  (`refusal-codes`). A refusal is a result to relay, not a crash, and not
+  (`refusal-codes`), or no `CHANGELOG.md` to write into (`no-changelog`: one
+  holding the line `## [Unreleased]` is enough). A refusal is a result to relay, not a crash, and not
   something to work around.
 - **2** — a structural fault (the repository could not be read). Relay it and stop.
 
@@ -1008,7 +1055,9 @@ at HEAD has been removed from the ledger rather than answered — and the ledger
 status signal *is* folder membership, so a record in no folder has no status left
 to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
-come back before it can be resolved, wontfixed or deferred.
+come back before it can be resolved, wontfixed or deferred. A first cut has no
+earlier tag to compare with, so it cannot see a finding that was deleted before
+it.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,
@@ -1745,8 +1794,8 @@ fetch is announced on stderr.
 Exit codes: **0** the catalog names the release's published archive; **1** the
 release does not serve its archive or `checksums.txt` yet, and nothing was
 written; **2** a structural fault (no dated release, a `--tag` that is not a
-release tag, a tag the checkout does not hold, a render refusal, a repository
-that does not declare `publishes_plugin_archive`, a catalog pinned to a later
+release tag, a tag the checkout does not hold, one not shown to be on HEAD's
+first-parent line, a render refusal, a repository that does not declare `publishes_plugin_archive`, a catalog pinned to a later
 release, a served archive that fails its checksum or is not the archive the
 tagged tree renders, a failed fetch), with nothing written.
 
@@ -1770,7 +1819,8 @@ writes, and it has no flag that waives a finding.
   agree with it (adr-20). Use it on a public tree: a marketplace install or a
   release source archive.
 - `--tree dev` requires every version key absent (adr-19), as a development
-  checkout carries them.
+  checkout carries them. A kind other than `plugin` whose files carry a version
+  is checked for agreement instead, and `tree` reads `public`.
 - `--root` names the tree; the default is the working directory. The tree's own
   `.abcd/config/version-location.json` and artefact declaration are read.
 
@@ -1782,7 +1832,9 @@ Exit codes: **0** consistent; **1** drift, with one `drifts` line per field;
 
 `scaffold` writes the changelog-driven release machinery into a **managed repo that
 lacks it** — a different job from `ship` (which cuts a release in a repo that
-already has the machinery). It **never publishes**.
+already has the machinery). The command itself publishes nothing: it writes
+files. The `auto-release.yml` it writes does publish, on a push to the default
+branch, within the bound below.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" launch scaffold --json
@@ -1807,7 +1859,8 @@ For **`kind: plugin`**, four files:
   tag is then refused by its first job, `pushed-tag`, before anything is built:
   releases are made by `auto-release.yml` from the default branch.
 - `.github/workflows/auto-release.yml` — newest dated CHANGELOG heading → tag that
-  commit → call `release.yml`. `GITHUB_TOKEN`-only, no personal access token.
+  commit → call `release.yml`. `GITHUB_TOKEN`-only, no personal access token. It
+  holds back the versions already dated when it arrived, within the limits below.
 - `.abcd/development/release-gate/README.md` — the adr-37 runbook, including the
   merge gate: the repo's own pull-request check names, to require on the default
   branch.
@@ -1834,7 +1887,7 @@ For **`kind: binary`** or **`kind: application`**:
   repository has no release workflow of its own.
 - `CHANGELOG.md` holding only the empty `## [Unreleased]` anchor, when the
   repository has none. History before adoption is not represented; an existing
-  changelog is the release record and is reported `kept`, never opened.
+  changelog is the release record and is reported `kept`, never changed.
 - The runbook and the reviews charter, as above.
 
 A repository with its own `.github/workflows/release.yml` (or `.yaml`) keeps it
@@ -1848,6 +1901,40 @@ directory on the way to a planned file is a symlink leading out of the
 repository (a committed `.github` that links elsewhere), the run stops with an
 error and writes nothing there, with or without `--confirm`, and the workflows
 behind that link supply no check name.
+
+### What the first push releases
+
+The push that brings `auto-release.yml` in is its first run. The workflow finds
+the commit that last added it on the default branch (the merge, for a pull
+request) and releases no version it finds dated in the changelog as that commit
+holds it: not on that push, not on a later one, and not after its tag and Release
+are deleted. A version heading that arrives in the same pull request as the
+workflow is not released, merged or squashed; the next dated heading is. Before
+the next cut, tag the commit that dated the unreleased version, for example
+`v0.0.1`: without that tag the cut is refused. A rebase merge lands each commit on
+its own, so there only a heading in or before the workflow's commit is held.
+
+Three limits to tell the operator. The date must stand on the heading's own line:
+one on a line below is not seen. Bring the workflow to the default branch by a
+pull request, since a local commit joined by `git pull` can hide a version dated
+before it. A changelog renamed into place after the workflow arrived counts as
+new, and so does each version in it.
+
+A `CHANGELOG.md` that is a link is read only where it leads to a file inside the
+repository. A shallow checkout, or a history that cannot answer, stops the run and
+releases nothing. When the run writes the workflow for the first time, the report
+names that version (`will_not_release` in `--json`): relay it. Where
+`CHANGELOG.md` cannot be read, `changelog_unread` is true and no version is
+named: relay that instead.
+
+A repository that ran an older scaffold keeps its old file, and no other command
+reports that it is out of date, `abcd ahoy` included. A re-run of
+`launch scaffold` does: it refuses, naming every file that differs. `--confirm`
+rewrites all of them, a filled `build` job included, so have the operator commit
+first, then restore from git whatever they had changed on purpose and keep the
+new `auto-release.yml`. Where the repository's own release workflow calls the
+gate, the scaffold writes no `auto-release.yml` and leaves an old one as it is:
+it is the operator's to delete.
 
 ### Dependency-bump re-authoring (opt-in)
 

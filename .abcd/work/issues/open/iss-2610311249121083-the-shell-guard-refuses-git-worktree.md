@@ -13,3 +13,7 @@ remedy: "Have the guard prove a worktree removal safe when HEAD is on the defaul
 ---
 
 The shell guard refuses git worktree remove for a worktree whose HEAD is on origin/main and whose status is clean, whenever the worktree holds ignored files: a local tier with notes in it, an empty .abcd/.work.local, or the issue allocator's lock file. It also refuses a detached HEAD that sits on origin/main. In the 31 Oct cleanup it refused all 85 merged, clean worktrees, about 7.2 GB, even though every local tier had first been archived to the machine backup store. Reclaiming them takes one guard allow per worktree from the person.
+
+## Figures 2026-12-23, second round
+
+One more thing that blocks a removal: scripts/abcd.sh leaves its built binary in the worktree's ignored local tier, so a session cannot remove a clean worktree it made. One session's holds 80 MB. 284 worktrees were registered and 157 in the store held such a folder, about 12 GB if all are that size (estimate). The remedy above does not name the built binary; .abcd/.work.local/bin would count as disposable too.

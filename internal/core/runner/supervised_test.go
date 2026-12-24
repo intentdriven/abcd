@@ -29,26 +29,37 @@ func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, left := range []bool{true, false} {
-		dir := t.TempDir()
-		l := defaultLauncher()
-		l.gateWaiting, l.grace = nil, 300*time.Millisecond
-		// The harness is this test binary run again as the helper below, which
-		// starts the child by a system call: no shell, so no job control.
-		_, err := l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, 5*time.Second)
-		pid := leftChild(t, dir)
-		if left {
-			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
-			// The escape must have happened, or the assertions prove nothing.
-			if pgid, err := syscall.Getpgid(pid); err != nil || pgid != pid {
-				t.Fatalf("the child is in group %d (%v), want a group of its own, %d: it did not leave", pgid, err, pid)
+		// A subtest each, so a pass's clean-up fires as the pass ends, while the
+		// child it names still sleeps.
+		t.Run(map[bool]string{true: "a child that left the group", false: "a child that stayed in the group"}[left], func(t *testing.T) {
+			dir := t.TempDir()
+			l := defaultLauncher()
+			l.gateWaiting, l.grace = nil, 300*time.Millisecond
+			// The harness is this test binary run again as the helper below, which
+			// starts the child by a system call: no shell, so no job control.
+			var err error
+			launchUntilSpoken(t, dir, "left.pid", 5*time.Second, func(bound time.Duration) error {
+				_, err = l.run(context.Background(), Claude, self, []string{"-test.run=^TestEscapingHarnessHelperProcess$", "--", escapeHelperArg, dir, strconv.FormatBool(left)}, nil, dir, bound)
+				return err
+			})
+			pid := leftChild(t, dir)
+			if left {
+				// Only the last launch can have recorded its child. One killed
+				// before it did leaves a child that left the group to its own 60s
+				// sleep.
+				t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+				// The escape must have happened, or the assertions prove nothing.
+				if pgid, err := syscall.Getpgid(pid); err != nil || pgid != pid {
+					t.Fatalf("the child is in group %d (%v), want a group of its own, %d: it did not leave", pgid, err, pid)
+				}
 			}
-		}
-		if err == nil || !strings.Contains(err.Error(), "within the time allowed") {
-			t.Fatalf("a run past its limit = %v", err)
-		}
-		if said := strings.Contains(err.Error(), "left its group and may still be running"); said != left {
-			t.Errorf("with a process out of the group %v, the failure says so %v: %v", left, said, err)
-		}
+			if err == nil || !strings.Contains(err.Error(), "within the time allowed") {
+				t.Fatalf("a run past its limit = %v", err)
+			}
+			if said := strings.Contains(err.Error(), "left its group and may still be running"); said != left {
+				t.Errorf("with a process out of the group %v, the failure says so %v: %v", left, said, err)
+			}
+		})
 	}
 }
 
@@ -59,8 +70,9 @@ const escapeHelperArg = "escaping-harness"
 // TestEscapingHarnessHelperProcess is the harness the test above runs, not a
 // test of its own. Its arguments after "--" are the marker, the folder to write
 // in and whether the child it starts leaves the group. It starts a sleeping
-// child (in a group of its own with Setpgid when asked), writes the child's
-// process id to $dir/left.pid, and waits to be killed.
+// child (in a group of its own with Setpgid when asked), renames a file holding
+// the child's process id into place at $dir/left.pid, so that its presence means
+// the id is whole, and waits to be killed.
 func TestEscapingHarnessHelperProcess(t *testing.T) {
 	args := flag.Args()
 	if len(args) != 3 || args[0] != escapeHelperArg {
@@ -74,7 +86,10 @@ func TestEscapingHarnessHelperProcess(t *testing.T) {
 	if err := child.Start(); err != nil {
 		os.Exit(3)
 	}
-	_ = os.WriteFile(filepath.Join(args[1], "left.pid"), []byte(strconv.Itoa(child.Process.Pid)), 0o600)
+	pid := filepath.Join(args[1], "left.pid")
+	if os.WriteFile(pid+".new", []byte(strconv.Itoa(child.Process.Pid)), 0o600) == nil {
+		_ = os.Rename(pid+".new", pid)
+	}
 	_ = child.Wait()
 	os.Exit(4)
 }

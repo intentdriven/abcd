@@ -170,7 +170,7 @@ func TestAHostCopyHandedBackIsScoredByAbcdsRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectCopy = %v", err)
 	}
-	digest, _, err := copyTreeDigest(context.Background(), clone)
+	digest, _, err := copyTreeDigest(context.Background(), clone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

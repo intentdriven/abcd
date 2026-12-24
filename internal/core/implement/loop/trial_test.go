@@ -136,7 +136,7 @@ func newCellEnv(t *testing.T, mode string) driveEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\n" + loopFakeEnv + "='" + mode + "' " + loopFakeLogEnv + "='" + e.log + "' exec '" + self + "' \"$@\"\n"
+	script := "#!/bin/sh\n" + loopFakeEnv + "='" + mode + "' " + loopFakeLogEnv + "='" + e.log + "' GORACE='" + os.Getenv("GORACE") + "' exec '" + self + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(e.bin, "claude"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

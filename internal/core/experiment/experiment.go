@@ -34,6 +34,15 @@ type Estimate struct {
 	// Cost is the person's prices over every try and its review: a plan with a
 	// model that spends and has none is refused.
 	Cost matrix.Money
+	// TryLimits is the money limit each metered builder that reports its cost
+	// only at a try's end is handed for one try (takesTurns).
+	TryLimits []TryLimit
+}
+
+// TryLimit is one builder's money limit for one try, in USD.
+type TryLimit struct {
+	Model string
+	USD   float64
 }
 
 // Prepared is an experiment ready to start: its lab minted and checked, and
@@ -48,6 +57,22 @@ type Prepared struct {
 	host        Host
 	lab         string
 	declaration []byte
+	// first is the check's run on the frozen commit, nil until CheckFirst.
+	first *matrix.FirstCheck
+}
+
+// CheckFirst runs the repository's own check once on the frozen commit, after
+// the person's yes and before anything is paid, and is nil where the plan has
+// none. A run that failed starts nothing until it is accepted
+// (matrix.FirstCheck.Accept).
+func (p *Prepared) CheckFirst(ctx context.Context) (*matrix.FirstCheck, error) {
+	f, err := p.runFirstCheck(ctx, p.Plan.Digest)
+	p.first = f
+	return f, err
+}
+
+func (p Prepared) runFirstCheck(ctx context.Context, approve string) (*matrix.FirstCheck, error) {
+	return matrix.RunFirstCheck(ctx, p.host.RepoRoot, p.host.Home, p.lab, p.declaration, approve, p.host.Cores)
 }
 
 // Prepare turns the answers into a plan in a lab of the experiment's own. The
@@ -123,8 +148,15 @@ var minted = func() {}
 // when every copy is in and the reviewer still has some to read.
 func (p Prepared) Start(ctx context.Context, approve string, recorded func(matrix.RunRecord), reading func()) (matrix.RunRecord, matrix.LaunchResult, error) {
 	h := p.host
+	first := p.first
+	if first == nil && p.Plan.DeclaredCheck != nil {
+		var err error
+		if first, err = p.runFirstCheck(ctx, approve); err != nil {
+			return matrix.RunRecord{}, matrix.LaunchResult{}, err
+		}
+	}
 	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, p.declaration, approve, h.Cores, h.Executable, h.Version,
-		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
+		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home}, first)
 	if err != nil {
 		return rec, matrix.LaunchResult{}, err
 	}
@@ -331,7 +363,11 @@ func estimateOf(a Answers, p matrix.Plan) Estimate {
 				metered, turns = metered+copies, turns || takesTurns(c)
 			}
 		}
-		if m := price[chosen{c.Role, c.Runner, c.Model}]; c.Source.Metered() && m != nil {
+		m := price[chosen{c.Role, c.Runner, c.Model}]
+		if m != nil && c.Role == matrix.RoleBuilder && takesTurns(c) {
+			e.TryLimits = append(e.TryLimits, TryLimit{Model: c.Model, USD: matrix.TryLimit(m.Amount)})
+		}
+		if c.Source.Metered() && m != nil {
 			total += m.Amount * float64(copies)
 		}
 	}
@@ -342,10 +378,10 @@ func estimateOf(a Answers, p matrix.Plan) Estimate {
 	return e
 }
 
-// takesTurns reports whether a metered try on c keeps every other metered one
-// from starting: its harness reports its cost only at its end, so it holds all
-// that is left of the spending cap until then, whichever provider the others
-// are on.
+// takesTurns reports whether a metered try on c may keep every other metered
+// one from starting: its harness reports its cost only at its end, so it holds
+// up to five times its price until then, all that is left of the spending cap
+// where that is less, whichever provider the others are on.
 func takesTurns(c matrix.PlannedCell) bool {
 	return c.Source.Metered() && runner.CostReportOf(c.Runner) == runner.CostAtEnd
 }

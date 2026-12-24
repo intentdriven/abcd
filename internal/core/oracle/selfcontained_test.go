@@ -118,7 +118,9 @@ func TestASelfContainedAgentIsAdmittedOnAKeyedProvider(t *testing.T) {
 
 // TestAKeylessProviderIsOutsideDR5: DR5 rules on a paid provider, one that
 // holds a key. A local server whose block names no key spends nothing of the
-// person's, so a file-reading agent pointed at it is dispatched.
+// person's, so a file-reading agent pointed at it is dispatched. The auditor
+// is dispatched there for the consistency pass alone: the verbs that audit one
+// intent refuse every provider (dcn-2612231620102695).
 func TestAKeylessProviderIsOutsideDR5(t *testing.T) {
 	p := newProvFake(t, 200, chat("local-model", `{"verdict":"keep"}`))
 	f := newFx(t)

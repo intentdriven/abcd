@@ -808,7 +808,7 @@ func CollectCopy(repoRoot, home, labID, run string, key TrialKey, back CopyBack)
 	clone := cloneDir(store, run, alias)
 	scoring := task.Kind == KindCode && abcdRuns && rc.Outcome == OutcomeMade
 	if scoring {
-		if t, err = digestForChecks(clone, ScoredByHiddenTests, t); err != nil {
+		if t, err = digestForChecks(repoRoot, clone, ScoredByHiddenTests, t); err != nil {
 			return TrialRecord{}, err
 		}
 	}

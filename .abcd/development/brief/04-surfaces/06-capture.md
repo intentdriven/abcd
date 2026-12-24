@@ -461,8 +461,7 @@ dry run under the same gate, its receipt kept in abcd's home since the store is
 no checkout ([`37-embargo.md`](37-embargo.md)). Two callers inside abcd's own
 flow still move records with no dry run, and are left to a later step of the
 issue: the drive's landing, which resolves the lane's issues, and the audit
-ledger, which resolves or marks wontfix the issues a verdict ingest settles,
-whether the intent audit's own ingest or a provider-routed spec close runs it.
+ledger, which resolves or marks wontfix the issues a verdict ingest settles.
 
 ## 2. Which ledger a verb addresses
 

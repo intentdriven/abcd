@@ -618,7 +618,7 @@ func (w *connectWizard) askOnce(step string) (string, error) {
 		return w.choose(step, "Where is it?", []choice{
 			{"https://openrouter.ai/api/v1", "OpenRouter", "openrouter.ai"},
 			{"https://api.openai.com/v1", "OpenAI", "api.openai.com"},
-			{"http://localhost:11434/v1", ollamaLabel(), "localhost:11434"},
+			{"http://127.0.0.1:11434/v1", ollamaLabel(), "127.0.0.1:11434"},
 		}, "Another address…")
 	case stepHome:
 		// The three homes; a server that takes no key is set up with

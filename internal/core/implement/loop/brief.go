@@ -759,6 +759,8 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("they exist. This holds whatever the conventions below say:\n\n")
 	p("> %s\n\n", scanner.OutboundPolicy)
 
+	p("%s", commitMessageRule)
+
 	p("%s", lostConnectionRule)
 
 	p("%s", fenceQuoteNote)

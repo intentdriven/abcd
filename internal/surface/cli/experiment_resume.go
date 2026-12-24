@@ -117,7 +117,7 @@ func (x *experimentScreens) drive(d drivenRun) error {
 	x.holds(nil)
 	kept := d.kept(res)
 	if stopped {
-		return x.stopped(rec.RunID, kept, d.tries)
+		return x.stopped(rec, kept, d.tries)
 	}
 	if began.IsZero() {
 		return experimentFault("abcd experiment", fmt.Errorf("the run %s is recorded and none of it was launched: %w", rec.RunID, err))
@@ -162,12 +162,27 @@ func (x *experimentScreens) drive(d drivenRun) error {
 	return nil
 }
 
-// stopped ends a run that was stopped: how many tries are kept, and the command
-// that comes back to it, drawn as the end screen draws the one that reads it.
-func (x *experimentScreens) stopped(run string, kept, tries int) error {
+// stopped ends a run that was stopped: how many tries are kept, what the calls
+// cut short are counted at, and the command that comes back to it, drawn as the
+// end screen draws the one that reads it. Where a resume would be refused, it
+// says why and names the report instead.
+func (x *experimentScreens) stopped(rec matrix.RunRecord, kept, tries int) error {
 	out := x.cmd.OutOrStdout()
-	lines := append([]string{fmt.Sprintf("abcd experiment: stopped; %d of %d tries are kept", kept, tries)},
-		summary.Render(summary.Model{Run: summary.Run{Command: matrix.ScoreCommand(run)}}, summaryFrame(out, false))[1:]...)
+	lines := []string{fmt.Sprintf("abcd experiment: stopped; %d of %d tries are kept", kept, tries)}
+	next := matrix.ScoreCommand(rec.RunID)
+	// A run that cannot be read back still names the resume, which reads it again
+	// and says what is wrong.
+	if at, err := matrix.SpendAtStop(x.host.RepoRoot, x.host.Home, rec.Lab, rec.RunID); err == nil {
+		if at.HeldCalls > 0 {
+			lines = append(lines, countedWords(at.HeldCalls, at.HeldUSD))
+		}
+		if at.Refusal != nil {
+			why := strings.TrimSuffix(inertReason(at.Refusal.Error()), "; nothing was started")
+			lines = append(lines, "it cannot be resumed: "+why)
+			next = "abcd experiment report " + rec.RunID
+		}
+	}
+	lines = append(lines, summary.Render(summary.Model{Run: summary.Run{Command: next}}, summaryFrame(out, false))[1:]...)
 	if err := ask.WriteLines(out, lines...); err != nil {
 		return exitWith(ask.ExitInterrupted, refusal.None, lines[0])
 	}
@@ -214,7 +229,8 @@ func newExperimentResumeCommand() *cobra.Command {
 			"marker or a run's ABCD_STAGE_ variable is set, where standard input or output is\n" +
 			"not a terminal, and outside a git checkout; and for a run that is finished, one\n" +
 			"this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and\n" +
-			"keeps the ones that finished, exit 130, and names this command again.",
+			"keeps the ones that finished, exit 130, and names this command again, or says\n" +
+			"why it cannot be resumed.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd experiment resume"
@@ -352,6 +368,7 @@ func (x *experimentScreens) resumeRows(r experiment.Resuming) []ask.PlanRow {
 	rows = append(rows,
 		ask.PlanRow{Label: "Time", Value: hoursAtMost(r.Estimate), Note: "(at most)"},
 		ask.PlanRow{Label: "Cost", Value: fmt.Sprintf("~$%.2f", r.Estimate.Cost.Amount), Note: "(estimated; what was spent already counts against the cap)"})
+	rows = append(rows, tryLimitRows(r.Estimate.TryLimits)...)
 	if r.Cap != nil && r.CapLeft != nil {
 		rows = append(rows, ask.PlanRow{Label: "Cap left", Value: fmt.Sprintf("$%.2f of $%.2f", r.CapLeft.Amount, r.Cap.Amount),
 			Note: "(counted from what each try spent, or held where it was cut off)"})

@@ -112,7 +112,9 @@ directory, reads both registries, so for such a command the two can answer
 differently. A script the command runs is resolved the same way: the check
 reads it relative to its own working directory, and the hook relative to the
 per-call working directory when the host names an existing one, else the
-session directory.
+session directory. The check also judges as if a person attends: it never
+reports `host-held-shape`. In a sub-agent, or while the away mode holds, the hook
+can refuse a line the check allows.
 
 ## `question` — check a draft question before it is asked
 

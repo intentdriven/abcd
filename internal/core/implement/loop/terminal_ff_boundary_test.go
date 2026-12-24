@@ -1859,6 +1859,37 @@ func TestAHoldThatCannotBeReadAgain(t *testing.T) {
 	})
 }
 
+// TestAnAskWhileTheHoldWaitsToBeReadAgainEndsTheDrive: with the stop after the
+// lane asked and no lane in hand, a hold read that would wait is not made again
+// with no wait between the readings: the drive ends after its lane.
+func TestAnAskWhileTheHoldWaitsToBeReadAgainEndsTheDrive(t *testing.T) {
+	w, o := newFFWorld(t)
+	ask := NewAfterLane()
+	o.AfterLane = ask
+	reads := countHoldReads(t, func(n int) error {
+		if n == 1 {
+			if _, _, err := ask.Ask(AfterLaneKeys, w.clock.now()); err != nil {
+				t.Error(err)
+			}
+		}
+		if n < 8 { // ends a drive that goes on reading, so the test fails rather than hangs
+			return contend(string(StageConfig), "", "", "a read the hold depends on is busy", "wait")
+		}
+		return nil
+	})
+	w.once(StageBrief, func() { w.land(map[string]string{"landed.txt": "a\n"}) })
+
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.said())
+	}
+	if res.Ended != TerminalAfterLane || *reads != 1 || len(w.lanesSeen()) != 1 {
+		t.Fatalf("the drive ends after its one lane, reading once: ended %q, %d reads, lanes %v\n%s",
+			res.Ended, *reads, w.lanesSeen(), w.said())
+	}
+}
+
 // TestNoAgentStartsBetweenTheComparisonAndTheNewReading: the agents started
 // when the boundary asks origin, after the pass's comparison, are those
 // started when the hold is read again after the fast-forward.

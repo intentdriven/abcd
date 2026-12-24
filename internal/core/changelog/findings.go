@@ -1,6 +1,7 @@
 package changelog
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"sort"
@@ -193,17 +194,24 @@ type FindingGuard struct {
 func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 	g := FindingGuard{BaseTag: baseTag, Status: FindingGuardPassed}
 
-	atBase, err := ledgerIDsAt(root, baseTag)
-	if err != nil {
-		return FindingGuard{}, err
+	// An empty baseTag is a first release's: there is no standing backlog, so
+	// every open finding was captured in the cycle being cut.
+	var atBase map[string]struct{}
+	if baseTag != "" {
+		var err error
+		if atBase, err = ledgerIDsAt(root, baseTag); err != nil {
+			return FindingGuard{}, err
+		}
 	}
 	stillOpen, err := openRecordsAt(root, "HEAD")
 	if err != nil {
 		return FindingGuard{}, err
 	}
-	deleted, err := deletedRecords(root, baseTag)
-	if err != nil {
-		return FindingGuard{}, err
+	var deleted []Finding
+	if baseTag != "" {
+		if deleted, err = deletedRecords(root, baseTag); err != nil {
+			return FindingGuard{}, err
+		}
 	}
 	g.Deleted = deleted
 	uncommitted, err := uncommittedOpenRecords(root)
@@ -212,6 +220,7 @@ func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 	}
 	g.Uncommitted = uncommitted
 
+	cut := CutHold{baseTag: baseTag, atBase: atBase}
 	paths := make([]string, 0, len(stillOpen))
 	for p := range stillOpen {
 		paths = append(paths, p)
@@ -220,11 +229,7 @@ func GuardFindings(root string, baseTag string) (FindingGuard, error) {
 
 	for _, p := range paths {
 		id := stillOpen[p]
-		if _, existed := atBase[id]; existed {
-			// The standing backlog. It is not this cut's to answer, and a gate
-			// that blocked on it would refuse every release until the whole
-			// ledger was drained — which is how a gate gets disabled rather
-			// than satisfied.
+		if cut.backlog(id) {
 			continue
 		}
 		finding, blocks, err := judgeFinding(root, id, p, baseTag)
@@ -424,28 +429,77 @@ func deletedReason(baseTag string, deleted []Finding) string {
 		baseTag, strings.Join(lines, "\n"), deferredAfterField, baseTag, deferralReasonField)
 }
 
-// judgeFinding reads one open record and decides whether it blocks the cut. It
-// returns the finding as it will be reported either way, because a waived
-// finding is reported too.
+// judgeFinding reads one open record and decides whether it blocks the cut.
 func judgeFinding(root, id, relPath, baseTag string) (Finding, bool, error) {
 	fields, err := recordFieldsAt(root, "HEAD", relPath)
 	if err != nil {
 		return Finding{}, false, err
 	}
+	f, blocks := judgeFields(id, relPath, baseTag, fields)
+	return f, blocks, nil
+}
+
+// judgeFields is the gate's grade and deferral rule over one open record's
+// frontmatter. It returns the finding as it will be reported either way,
+// because a waived finding is reported too.
+func judgeFields(id, relPath, baseTag string, fields map[string]frontmatter.Field) (Finding, bool) {
 	f := Finding{ID: id, Path: relPath, Severity: scalar(fields["severity"].Value)}
 	if !gradeBlocks(f.Severity) {
-		return f, false, nil
+		return f, false
 	}
 	reason, waiverErr, attempted := readWaiver(fields, baseTag)
 	if !attempted {
-		return f, true, nil
+		return f, true
 	}
 	if waiverErr != "" {
 		f.WaiverErr = waiverErr
-		return f, true, nil
+		return f, true
 	}
 	f.Reason = reason
-	return f, false, nil
+	return f, false
+}
+
+// CutHold is what GuardFindings holds the next cut for, asked of one open
+// record at a time: for a writer that must leave a finding that cut stops for.
+type CutHold struct {
+	baseTag string
+	atBase  map[string]struct{}
+}
+
+// NewCutHold reads the anchor of the next cut at root, the newest release tag,
+// and the ledger it holds. With no release tag every record is new. A tag or a
+// ledger that cannot be read is an error, never an answer.
+// Its git reads end when ctx ends.
+func NewCutHold(ctx context.Context, root string) (CutHold, error) {
+	base, tagged, err := LatestReleaseTagContext(ctx, root)
+	if err != nil || !tagged {
+		return CutHold{}, err
+	}
+	atBase, err := ledgerIDsAtContext(ctx, root, base.Tag())
+	if err != nil {
+		return CutHold{}, err
+	}
+	return CutHold{baseTag: base.Tag(), atBase: atBase}, nil
+}
+
+// Holds reports whether the gate would stop the next cut for the open record at
+// relPath, judged on content as the cut will read it once committed.
+func (h CutHold) Holds(relPath, content string) bool {
+	id := recordID(relPath)
+	if h.backlog(id) {
+		return false
+	}
+	_, blocks := judgeFields(id, relPath, h.baseTag, frontmatter.Fields(strings.Split(content, "\n")))
+	return blocks
+}
+
+// backlog reports whether id was already in the ledger at the anchor. The
+// standing backlog is not the cut's to answer: a gate that blocked on it would
+// refuse every release until the whole ledger was drained, which is how a gate
+// gets disabled rather than satisfied.
+func (h CutHold) backlog(id string) bool {
+	_, existed := h.atBase[id]
+	return existed
 }
 
 // BlockingSeverity reports whether a named grade is one that holds a release
@@ -522,6 +576,8 @@ func readWaiver(fields map[string]frontmatter.Field, baseTag string) (reason, wa
 		return "", "", false
 	}
 	switch {
+	case baseTag == "":
+		return "", "a first release takes no deferral: there is no tag to defer past", true
 	case after == "":
 		return "", fmt.Sprintf("%s is set but %s is not, so the deferral names no release cycle "+
 			"(set %s: %s)", deferralReasonField, deferredAfterField, deferredAfterField, baseTag), true
@@ -550,6 +606,14 @@ func unfixedReason(baseTag string, unfixed []Finding) string {
 		}
 		lines = append(lines, line)
 	}
+	// A deferral names the tag it is deferred past, so before the first
+	// release there is none to offer.
+	if baseTag == "" {
+		return fmt.Sprintf("findings are still open and this is the first release:\n%s\n"+
+			"fix each and resolve its record in this cut, or record the decision not to fix it (`abcd capture wontfix`); "+
+			"a first release takes no deferral",
+			strings.Join(lines, "\n"))
+	}
 	return fmt.Sprintf("this cycle captured findings it has not answered — each was recorded since %s "+
 		"and is still open:\n%s\nfix it and resolve the record in this cut, record the decision not to fix it "+
 		"(`abcd capture wontfix`), or defer it OUT LOUD by adding `%s: %s` and a `%s:` to the record. "+
@@ -573,8 +637,13 @@ func gradeLabel(severity string) string {
 // ref — all three status directories, because the question is whether the
 // finding EXISTED, not where it sat.
 func ledgerIDsAt(root string, ref string) (map[string]struct{}, error) {
+	return ledgerIDsAtContext(context.Background(), root, ref)
+}
+
+// ledgerIDsAtContext is ledgerIDsAt bound to ctx.
+func ledgerIDsAtContext(ctx context.Context, root string, ref string) (map[string]struct{}, error) {
 	ids := map[string]struct{}{}
-	paths, err := recordPathsIn(root, ref, statusPathspecs()...)
+	paths, err := recordPathsInContext(ctx, root, ref, statusPathspecs()...)
 	if err != nil {
 		return nil, err
 	}
@@ -618,16 +687,22 @@ func statusPathspecs() []string {
 //
 // -z makes git emit raw NUL-separated paths, so a path containing a quote, a
 // backslash or a newline cannot be mangled by git's default path quoting.
-// The tree is read as stored (RunCappedAsStored), so no refs/replace entry or
-// commit-graph stands another tree in for the one ref holds.
+// The tree is read as stored (RunCappedBytesAsStoredContext), so no
+// refs/replace entry or commit-graph stands another tree in for the one ref
+// holds.
 func recordPathsIn(root string, ref string, pathspecs ...string) (map[string]struct{}, error) {
+	return recordPathsInContext(context.Background(), root, ref, pathspecs...)
+}
+
+// recordPathsInContext is recordPathsIn bound to ctx.
+func recordPathsInContext(ctx context.Context, root string, ref string, pathspecs ...string) (map[string]struct{}, error) {
 	args := append([]string{"ls-tree", "-r", "-z", "--name-only", ref, "--"}, pathspecs...)
-	out, err := gitutil.RunCappedAsStored(root, maxLedgerListing, args...)
+	out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", maxLedgerListing, args...)
 	if err != nil {
 		return nil, fmt.Errorf("listing records at %s: %w", ref, err)
 	}
 	paths := map[string]struct{}{}
-	for _, p := range strings.Split(out, "\x00") {
+	for _, p := range strings.Split(string(out), "\x00") {
 		if p == "" {
 			continue
 		}

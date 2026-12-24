@@ -83,6 +83,9 @@
       "code": "capture/unknown-reading-record"
     },
     {
+      "code": "checklist/unreadable"
+    },
+    {
       "code": "decide/already-reviewed"
     },
     {
@@ -112,6 +115,12 @@
     },
     {
       "code": "decide/unknown-decision"
+    },
+    {
+      "code": "disembark/later-work"
+    },
+    {
+      "code": "disembark/moved-aside"
     },
     {
       "code": "drain/drive-paused"
@@ -225,6 +234,9 @@
       "code": "interview/unreachable-role"
     },
     {
+      "code": "land/review-refused"
+    },
+    {
       "code": "launch/invalid-return"
     },
     {
@@ -235,6 +247,9 @@
     },
     {
       "code": "launch/receipts-refused"
+    },
+    {
+      "code": "mode/person-only"
     },
     {
       "code": "needs/already-listed"

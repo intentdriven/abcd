@@ -1161,7 +1161,10 @@ what it would ask the issue ledger to do, or the refusal the real run would give
 in the same words and with the same exit 2. Nothing is written anywhere. A record
 the ledger would file is named with `<id>` where its minted id goes, and an open
 issue it would link instead (the one already carrying an owed audit check) is
-named by its own id, so a re-ingest the real run leaves unchanged plans nothing. With
+named by its own id, so a re-ingest the real run leaves unchanged plans nothing. A
+failed verdict with no open carrier that would hold the next release plans the
+new `major` and each issue it would decline, and a passing verdict's plan shows each issue
+it would move from `open/` to `resolved/`. With
 `--json` the usual result carries `"dry_run": true`, `would_write` and
 `would_do`. A verdict the ingest would quarantine plans the quarantine.
 
@@ -1243,24 +1246,31 @@ anything is written. With no table accepted and no `--route`, the step asks for
 `host-decides` on the harness and no stderr fallback line is printed; the
 `routing:` line still reports `host-decides`, decided by `none`, via `harness`.
 
-**A step routed to a provider has already run.** When the person has pointed
-`oracle.roles.intent-auditor` at a provider in `~/.abcd.noindex/config.json`, `intent
-audit <itd-N>`, `intent consistency` and `intent audit --owed` (its head) send
-the request they emitted there themselves, ingest the answer, and print the
-ingest's result with a `route` receipt whose `connection_used` names the
-provider and whose `provider_call` names the provider, the model asked for and
-the model it reported. **When `route.connection_used` is not `harness`, the
-step already ran: do not dispatch the intent-auditor and do not ingest
-anything; relay the result.** A provider that holds a key takes only
-self-contained agents (ruling DR5 of 2026-09-29), and the intent-auditor reads
-files, so pointed at one it is refused at exit 2 before anything is written or
-sent, naming the rule and `oracle.bundled_context_providers`; relay the
-refusal. A provider that could not be reached leaves the request to you with one
-stderr line, and the `routing` block then names the harness. An ingest handed a
-verdict or findings you produced while the agent is routed to a provider is
-refused at exit 2; `--route intent-auditor=host-decides` keeps one run on the
-harness. `spec close` sends the review it emits the same way and says so on
-stderr; the close stands whatever the review does.
+**No provider is sent the audit of one intent.** Its request carries the
+auditor's instructions and the intent's criteria, not the delivered code, and a
+provider call has no tools to read it. So when `oracle.roles.intent-auditor` in
+`~/.abcd.noindex/config.json` points at a provider, keyed or not, `intent audit
+<itd-N>` and `intent audit --owed` exit 2 before anything is written or sent,
+and an ingest of a verdict exits 2 too. Relay the refusal, then run the step on
+the harness with `--route intent-auditor=host-decides`, on the request and on
+the ingest. `spec close` warns on stderr with that command and sends nothing:
+the close stands and the review stays owed.
+
+**A consistency pass routed to a provider has already run.** `intent
+consistency` sends the request and the corpus it emitted, which carry the texts
+it judges, ingests the answer, and prints the ingest's result with a `route`
+receipt whose `connection_used` names the provider and whose `provider_call`
+names the provider, the model asked for and the model it reported. **When
+`route.connection_used` is not `harness`, the step already ran: do not dispatch
+the intent-auditor and do not ingest anything; relay the result.** A provider
+that holds a key takes only self-contained agents (ruling DR5 of 2026-09-29),
+and the intent-auditor reads files, so on one the pass is refused at exit 2
+before anything is written or sent, naming the rule and
+`oracle.bundled_context_providers`; relay the refusal. A provider that could not
+be reached leaves the request to you with one stderr line, and the `routing`
+block then names the harness. An ingest handed findings you produced while the
+agent is routed to a provider is refused at exit 2; `--route
+intent-auditor=host-decides` keeps one run on the harness.
 
 **Hand the auditor the whole request file.** `intent audit` writes it to the
 reported `request_path`. It states the criteria count, lists every scope
@@ -1295,17 +1305,40 @@ audit-owed flag naming each such criterion, the receipt, the remedy and the
 issue carrying the check. The ingest captures that issue itself — a `major`
 `bug` for a failure, a `minor` `inconsistency` for an undecided verdict, with
 the remedy "fix, then re-run the audit" or "re-run the audit" — and a later
-failed or undecided audit of the same receipt links to it while it is open,
-concurrent ingests included; where several open issues carry one receipt's
-check, the oldest is linked and the others are declined as its duplicates
-(`owed_issue`, `owed_issue_linked`, `audit_owed` in the JSON; `audit owed:` and
-`captured`/`carried by` lines in the text). Commit the captured record with the
-intent. To pay the check, fix what failed, run `intent audit <itd-N>` (status
-`check_owed`: the request is rewritten for the re-run), hand the request to the
-auditor, and ingest its verdict: one that judges no criterion `NOT_MET` or
+undecided audit of the same receipt links to it while it is open, concurrent
+ingests included. A later failed audit links to it only where the release's
+findings gate would stop the next cut for it: `major` or `critical`, not in the
+ledger at the newest release tag, and not deferred for this cut. Otherwise the
+ingest files a new `major` (`critical` where an issue it replaces is), which
+names what it replaces, declines the old one as its duplicate and names the new
+one in the flag, since a failed re-run is new evidence for this cut. Where the
+tag or its ledger cannot be read, or an open carrier is deferred past a release
+tag this clone does not hold (`git fetch --tags` brings it), the ingest is
+refused and nothing moves.
+Where several open issues carry one receipt's check, the most severe that may be
+linked is kept, the oldest among equals, and the others are declined as its
+duplicates (`owed_issue`, `owed_issue_linked`, `audit_owed` in the JSON;
+`audit owed:` and `captured`/`carried by` lines in the text). Commit the
+captured record, and the move of any issue declined, with the intent. To pay
+the check, fix what failed, run `intent audit <itd-N>` (status `check_owed`:
+the request is rewritten for the re-run), hand the request to the auditor,
+and ingest its verdict: one that judges no criterion `NOT_MET` or
 `INCONCLUSIVE` clears the flag with a dated line and resolves every open issue
-carrying that check (`flag_cleared` names the flagged one). A ledger that cannot file refuses the ingest with nothing
-written; ingest the verdict again once it can.
+carrying that check (`flag_cleared` names the flagged one).
+
+**A refused verdict moves nothing.** The whole Audit Notes block is composed
+and checked (its citations, its size, its redaction) before the ledger is
+asked, so a refusal leaves every issue where it was. The record is written
+under the ledger's lock and the intent store's, once an owed check's flag names
+an issue that still carries it, or a passing verdict's check has no open issue;
+where another run moved them meanwhile, the ledger is asked again. A write that
+fails after the ledger has moved puts the issues back, except what another run's
+recorded verdict rests on (an issue its flag names, or whose flag it cleared),
+and a ledger
+that cannot file or resolve refuses the ingest; ingest the verdict again once
+the cause is gone. A
+refusal that could not put the ledger back says so and names no unwritten
+state: read the records under `.abcd/work/issues` before committing.
 
 ## Drain: pay the owed reviews, oldest first
 
@@ -1329,9 +1362,8 @@ the first entry after it that emits, so one bad record never blocks the drain;
 no `next` while `owed` is above zero means no listed entry could be emitted.
 It writes: the emit parks the OWED stub in a markerless intent, a committed
 record, so even a look leaves a diff; bare `intent audit` is the read-only
-listing. It runs no reviewer on the host's behalf, except that a head routed to
-a provider is sent there and its verdict ingested, and `next` then carries the
-ingest's result with the `route` receipt. Nothing owed is `owed: 0` and no `next`; report it and stop.
+listing. It runs no reviewer, and an auditor routed to a provider is refused as
+for one audit. Nothing owed is `owed: 0` and no `next`; report it and stop.
 `--max` without `--owed` is refused, as are `--owed` with an intent id or with
 `--issue-drift`.
 
@@ -1352,7 +1384,8 @@ auditor at a time are what bound the cost:
    request is already written, and the re-emit is idempotent), hand the whole
    request file to the `intent-auditor` agent, write the verdict it returns to
    `.abcd/.work.local/scratch/`, and run
-   `intent audit ingest --verdict-json <file> --json`. The verdict lands exactly
+   `intent audit ingest --verdict-json <file> --json`, with that `--route` too:
+   without it the ingest takes the machine's route. The verdict lands exactly
    as a single audit's does — the Audit Notes block, the receipt, the scope-
    condition dispositions. Report the ingest's status, then take the next
    entry; start the next audit only after this ingest has returned.

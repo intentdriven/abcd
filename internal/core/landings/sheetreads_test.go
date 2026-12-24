@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,22 +18,32 @@ const sha1 = "1111111111111111111111111111111111111111"
 const sha2 = "2222222222222222222222222222222222222222"
 
 // TestTheFactsQueryIsPinnedAndTheRunFieldsAreNamed holds the new reads to the
-// forge's pinned fields: the GraphQL document against the schema, and the REST
-// fields already pinned.
+// forge's pinned fields: the GraphQL document against the schema, and every
+// REST field the runs reader decodes, derived from the decode struct itself.
 func TestTheFactsQueryIsPinnedAndTheRunFieldsAreNamed(t *testing.T) {
 	if err := ghcontract.CheckGraphQL(factsQuery([]int{1, 22})); err != nil {
 		t.Fatalf("factsQuery: %v", err)
 	}
-	// rest-fields.txt (outside this lane's footprint) pins the runs' id, name,
-	// head_sha, head_branch, conclusion and created_at; the event, status,
-	// run_attempt and total_count this reader also reads are named in the
-	// lane's report for the next change to pin.
-	for _, f := range []string{"workflow_runs", "workflow_runs.id", "workflow_runs.name", "workflow_runs.head_sha",
-		"workflow_runs.head_branch", "workflow_runs.conclusion", "workflow_runs.created_at"} {
-		if !ghcontract.RESTField("workflow-runs", f) {
-			t.Errorf("the run field %s is not pinned in rest-fields.txt", f)
+	// Every field the runs reader decodes, walked from ciAnswer's json tags
+	// (a slice or struct field gives parent.child paths), is pinned in
+	// rest-fields.txt.
+	var walk func(prefix string, ty reflect.Type)
+	walk = func(prefix string, ty reflect.Type) {
+		for i := range ty.NumField() {
+			name := prefix + strings.Split(ty.Field(i).Tag.Get("json"), ",")[0]
+			if !ghcontract.RESTField("workflow-runs", name) {
+				t.Errorf("workflow-runs.%s is decoded but not pinned in rest-fields.txt", name)
+			}
+			ft := ty.Field(i).Type
+			for ft.Kind() == reflect.Pointer || ft.Kind() == reflect.Slice {
+				ft = ft.Elem()
+			}
+			if ft.Kind() == reflect.Struct {
+				walk(name+".", ft)
+			}
 		}
 	}
+	walk("", reflect.TypeOf(ciAnswer{}))
 }
 
 func factsAnswer(nodes map[int]string) string {

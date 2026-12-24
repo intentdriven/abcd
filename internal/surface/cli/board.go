@@ -243,8 +243,8 @@ func boardInUse(cwd string) *board.InUse {
 		return nil
 	}
 	u := &board.InUse{What: c.What, Differ: inv.Verdict == copies.Differ}
-	if n, ok := copies.NoticeOf(inv); ok {
-		u.Behind, u.Context, u.Step, u.Notes = n.Lead, n.Context, n.Step, n.Notes
+	if n, ok := copiesNotice(inv); ok {
+		u.Behind, u.Context, u.Step, u.Notes, u.Held = n.Lead, n.Context, n.Step, n.Notes, n.Held
 	}
 	switch {
 	case c.Version != "":

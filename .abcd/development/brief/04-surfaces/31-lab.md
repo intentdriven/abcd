@@ -93,7 +93,17 @@ or a judging is drawn once, so it waits until every copy of its task handed to
 the host is back and every one launched is written. A code task's
 copies are then reviewed through blinded requests, each assembled from the
 frozen tree and the copy's clone read as data under an opaque label, whose
-answers are scored before they are recorded. A writing task's judging packet is
+answers are scored before they are recorded. A copy that changed a file outside
+the `.abcd` folder at the tree's root that a request does not carry is handed to
+no reviewer, and one that changed nothing a request carries is too; each is
+named with why, since a verdict on part of a change is none on the change. A
+file left as the frozen commit holds it is no change, whatever its size, and
+neither are line endings a checkout rewrote because the commit's attributes ask
+for it; line endings changed by the copy's own git settings are a change.
+What the frozen commit's ignore
+rules name and the commit does not hold is no part of the change a reviewer is
+shown; for a copy hidden tests score, the report counts those paths. A writing
+task's judging packet is
 drawn from its made copies with every mention of where a copy ran, its alias,
 every task, cell, route and model and every maker withheld, however it is
 spelt (split by invisible characters or by separators between its letters, in
@@ -114,7 +124,13 @@ that copy alone, as tried and not passed; a run launched by hand keeps its
 runners' limits. Each
 copy's runner is started directly in its clone in the runners' cell mode, on
 the same blind brief a host cell's copy is made from, so within a task the
-cells differ only by model and harness. The harness joins a process group abcd's
+cells differ only by model and harness. An opencode copy is started without the
+task tool, which starts a sub-agent whose spending opencode's run mode prints
+nowhere (iss-2612222330295177), and names the agent it works as, the person's
+`default_agent` or the build agent, so their denials for it hold; one whose
+agent still has that tool under the configuration abcd writes is not started,
+and a stream that shows its call all the same ends a capped copy and says its
+cost is a floor. The harness joins a process group abcd's
 own supervisor leads (spc-2612160118357936 step 4), which ends the group whole
 once abcd is gone, killed outright included, and once the longest the load gate
 lets the copy run has passed, never at its limit, so a copy that waited there is
@@ -141,8 +157,10 @@ is the model's: a folder, the one its brief sits in among them, a sibling of
 the receipt, a link to it, a path in the model's text, and any shell call,
 whatever folder it started in, since what its command reaches is the model's
 choice. So are a time limit reached, which leaves its cell ranked, and a copy
-that changed nothing. What a copy
-that did not run had spent is kept on its record and held against the spending cap,
+that changed nothing. What a harness
+reported of a copy's tokens and cost is kept on its record, whether the copy
+failed or did not run, and one ended or cut off in a step no one reports says its
+cost is a floor. What a copy that did not run had spent is held against the spending cap,
 which counts what the harness reports, so a run's key should carry a limit set
 at the provider too. A copy that ended so once its model had begun might have
 gone either way, so the report draws its cell unranked on that task until the
@@ -186,16 +204,20 @@ The spending is added up while the copies run (spc-2612160118357936 step 5), and
 every metered copy in flight is ended once it reaches the cap; nothing metered
 starts after that, and the local lane goes on. Such a copy did not run, its
 spend kept. A harness that reports each step's cost (opencode) is followed step
-by step. One that reports its cost only at its end (claude) is handed what is
-left of the cap as its own limit, and holds all of it until it ends: no other
-metered copy starts meanwhile, and one already at work is ended once it spends
-past its own declared cost into what is held. A cost that is not known is never
+by step. One that reports its cost only at its end (claude) is handed five times its
+declared cost as its own limit, never more than what is left of the cap and all
+that is left where none is declared, and holds that until it ends; one already at
+work is ended once it spends past its own declared cost into what is held. A call
+that stops at its own limit has not reached the run's cap: such a copy was tried
+and did not pass, as one that reached its time limit, and it stays in its cell's
+rate. A cost that is not known is never
 counted as nothing: steps that report tokens at a cost of zero count at the
 cell's declared cost, once a copy, and where none is declared leave the spending
 unknown, as below; a step that cannot be read ends its copy; a copy cut off
 counts at its declared cost at least; and an end with no cost, on a harness that
 reports there, counts at all the copy held. So a claude copy stopped at its time
-limit counts as all that was left of the cap. The step or the response that
+limit counts as all it was handed (dcn-2612231237584852), unless its provider was
+down before its model did anything, when it counts as nothing. The step or the response that
 crosses the cap is paid for before it is reported, so a run can pass its cap by
 that much. Each copy's hold,
 and then what it is counted at, is written to the run's records, so the next
@@ -276,8 +298,9 @@ fresh export of the copy and never in its clone, and runs the hidden tests on
 that tree: a cut they fail is a defect proved by construction, and the tree
 goes to the reviewers under a label of its own, keeping its source copy's key,
 so the report's `recall_seeded` has a denominator whose truth is known. A copy
-whose score is the host's report, or that changed fewer than two files a
-review reads, is not seeded, and says why; each seed is recorded as it is
+whose score is the host's report, that changed fewer than two files a review
+reads, or whose cut-back tree a reviewer could not be shown whole, is not seeded,
+and says why; each seed is recorded as it is
 proved, so a draw cut short resumes from them, and a report with no seeded
 copy says recall on seeded defects was not measured.
 
@@ -322,7 +345,7 @@ An experiment's own launch draws and asks its reviews itself
 (spc-2612160118357936 step 14). Once a task's last try is in, its review is
 drawn and its reviewer asked for each copy, while another task's tries may still
 run, and the launch ends only when the last review is in. No reading starts while
-a metered try is still to be made, since a reading holds all that is left of the
+a metered try is still to be made, since a reading may hold all that is left of the
 cap. Nobody is there to act on a refusal, so a copy no request can be made for,
 or whose request the secret screen refuses, is kept apart with its reason and
 the rest are asked; no copy is seeded, the plan having priced one reading of each
@@ -406,8 +429,8 @@ harness still reads the person's home, so a sign-in kept in a file there is in
 its reach.
 
 A launch serves its local cells from one local inference server at a time
-(spc-2610161949559050 step 12). A local cell's copies are made together, after
-every other cell's, beside its one server; another local cell's copies wait
+(spc-2610161949559050 step 12). A local cell's copies are made together, in
+the one local lane beside the remote ones, by its one server; another local cell's copies wait
 until those have ended and the server has stopped, and only then is the next
 cell's started. The command that serves a model is named by the person alone,
 in their own machine's configuration, by the model's route; a run's
@@ -427,7 +450,8 @@ A recorded run's report is read from its records in the lab and writes nothing
 (spc-2610161949559050 step 8). A code task gives each builder's pass rate on
 its hidden tests with a 95% interval and its pass^k, what the reviewers caught
 of its copies, its cost per passing build stated by source with what that cost
-is comparable with, and its model time apart from the time spent waiting on
+is comparable with and marked a lower bound where a metered copy did not report
+all it spent or holds no trial yet, and its model time apart from the time spent waiting on
 gates; a copy that did not run, or one the compliance check set apart, is
 counted apart and in no rate, and each that did not run is named with its
 reason. The report also names the copies whose model's last turn
@@ -443,7 +467,8 @@ it could have detected and is not ranked. A written doc gives each model's
 rating from a regularised Bradley–Terry fit of every judge's ranking, with an
 interval bootstrapped over judges and copies and whether it is separable from
 the others, how often its copies were good enough, the judges' agreement as
-Krippendorff's alpha with an interval (or not estimable, saying why) and each
+Krippendorff's alpha with an interval (or not estimable, saying why), chance
+disagreement on the order of copies taken as one half within each pair, and each
 copy's length; below three judges it gives each judge's ranking and the
 good-enough counts only. Guests and the host's own self-blinded rankings are
 reported apart. Every report lists the run's limitations and the improvements
@@ -497,7 +522,10 @@ its task's copies before they start. When a copy is handed back or its launch
 ends, abcd reads its tree before the compliance check and records that tree's
 digest in the trial; the tests then run in an export of that tree with the
 tests added, never in the clone, as one owned process group with an
-environment that carries no credential, ended whole at its deadline or at a
+environment that carries no credential, its search path without any folder of
+the run's checkout or a virtual environment's `bin` (the builder's harness is
+given the same path, and a `test_command` whose program only such a folder holds
+is refused when the run is planned), ended whole at its deadline or at a
 stop abcd receives, and by its own leader once abcd is gone or the deadline
 is well past, so it never outlives abcd's stop (dcn-2611280309537858). The
 command's exit status gives passed or failed, a run abcd did not see end
@@ -515,7 +543,16 @@ The command is read at the frozen commit and carried in the declaration, so the
 digest covers it and a copy that edits the setting changes nothing of what
 runs; a declaration carrying another is refused. The plan shows it with the
 line the person consents to. It runs as hidden tests do, in an export of the
-copy whose tree is the one recorded, under the same bounds. It shows that
+copy whose tree is the one recorded, under the same bounds, except that this
+export alone leaves out what the frozen commit's ignore rules name and the commit
+does not hold, such as installed packages, read from that commit and never from
+the copy. It carries a link only where it is relative and every step of it stays
+inside the tree; any other link the commit does not hold is left out and named on
+the trial, and one put where the commit holds a file leaves the copy unexamined.
+The review of any copy reads it the same way. Its bundle
+holds all of the clone but `.git`, the ignored files among it, since the clone is deleted once bundled; a clone holding a
+link a bundle cannot carry is kept whole. A hidden-test copy is exported whole or left
+unexamined. It shows that
 nothing broke, not that the item was delivered. A copy that changed nothing, as
 git reads its tree against the frozen commit, is not a pass, and the command
 does not run on it. A copy that edited a test the frozen commit holds, a file

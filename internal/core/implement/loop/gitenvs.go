@@ -171,7 +171,6 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.MergeDriverOverrides", isolatedEnv, false},
 	{"gitutil.MergeDriverOverridesContext", isolatedEnv, false},
 	{"gitutil.RepoConfig", isolatedEnv, false},
-	{"gitutil.ResolveCommit", isolatedEnv, false},
 	{"gitutil.RevParseAbsPath", isolatedEnv, false},
 	{"gitutil.RootCommit", isolatedEnv, false},
 	{"gitutil.RootCommitContext", isolatedEnv, false},

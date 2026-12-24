@@ -10,7 +10,8 @@ package cli
 //
 // Which agents a paid provider may take is ruling DR5 of 2026-09-29, applied
 // by oracle.(*APIConfig).Admitted before anything is written and again by
-// Dispatch before any call. A provider the chat call could not connect to,
+// Dispatch before any call. The audit of one intent is sent to no provider,
+// paid or not (auditProviderReason). A provider the chat call could not connect to,
 // so that no answer was received, leaves the step to the harness with one
 // line on stderr (oracle.Route.FellBack); any other failure exits 2 before
 // anything is written.
@@ -19,7 +20,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,7 +28,6 @@ import (
 	"github.com/intentdriven/abcd/internal/adapter/openaiapi"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/credential"
-	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
@@ -173,33 +172,35 @@ func (rf *routeFlag) sendRequest(cmd *cobra.Command, verb string, route *oracle.
 	return rf.dispatch(cmd, verb, route, openaiapi.Brief{Instructions: prompt, Input: input.String()}, jsonContract)
 }
 
-// dispatchAudit sends the review request an audit emit wrote to the provider
-// the auditor is routed to, ingests the verdict it returns, and renders the
-// ingest's result with the dispatch's receipt. A provider that could not be
-// reached leaves the written request to the host, as an emit on the harness
-// does, and the request block names the harness.
-func dispatchAudit(cmd *cobra.Command, rf *routeFlag, route *oracle.Route, repoRoot string, res intent.AuditEmitResult, asJSON bool) error {
-	const verb = "abcd intent audit"
-	d, fell, err := rf.sendRequest(cmd, verb, route, auditAgent, repoRoot, res.RequestPath)
-	if err != nil {
-		return err
+// auditProviderReason is why no provider is sent the audit of one intent,
+// keyed or not (dcn-2612231620102695): the request carries the auditor's
+// instructions and the intent's criteria, not the delivered code or its commit
+// range, and a provider call has no tools, so the model cannot judge the
+// delivery, while the ingest, which checks the answer's form alone, would
+// record its verdict. It is "" when the host runs the step. The consistency
+// pass shares the agent and is sent: its request carries the texts it judges.
+func auditProviderReason(r *oracle.Route) string {
+	if r == nil || !r.OnProvider() {
+		return ""
 	}
-	if d == nil {
-		return render(cmd.OutOrStdout(), asJSON, withRequest(res, fell), func(w io.Writer) {
-			fmt.Fprintf(w, "abcd intent audit — %s %s (receipt %s)\n  request: %s\n", res.IntentID, res.Status, res.ReceiptID, res.RequestPath)
-			renderRequestLine(w, fell)
-		})
+	return fmt.Sprintf("%s is routed to provider %s, and no provider is sent the audit of one intent: "+
+		"its request does not carry the delivered code, and a provider call has no tools to read it",
+		auditAgent, termsafe.Sanitize(r.ConnectionUsed))
+}
+
+// auditHostRoute is the flag that keeps one audit on the harness, for the
+// request and for the ingest.
+var auditHostRoute = "--" + routeFlagName + " " + auditAgent + "=" + string(oracle.HostDecides)
+
+// refuseAuditOnProvider refuses, at exit 2 and before anything is written, a
+// verb that would audit one intent while the auditor is routed to a provider.
+func refuseAuditOnProvider(verb string, r *oracle.Route) error {
+	why := auditProviderReason(r)
+	if why == "" {
+		return nil
 	}
-	ing, err := intent.IngestVerdictBytes(repoRoot, d.payload)
-	if err != nil {
-		return &exitError{Code: 2, Msg: verb + ": the answer from " + termsafe.Sanitize(d.receipt.ConnectionUsed) + ": " +
-			termsafe.Sanitize(fsutil.RedactHome(err.Error()))}
-	}
-	return render(cmd.OutOrStdout(), asJSON, withDispatchReceipt(ing, d), func(w io.Writer) {
-		fmt.Fprintf(w, "abcd intent audit — %s (receipt %s, intent %s)\n", ing.Status, ing.ReceiptID, ing.IntentID)
-		renderAuditOwed(w, ing)
-		renderDispatchLine(w, d)
-	})
+	return &exitError{Code: 2, Msg: verb + ": " + why + "; nothing was written or sent: pass " + auditHostRoute +
+		" to run the audit on the " + oracle.Harness}
 }
 
 // jsonContract admits an answer that is one JSON document; the verb's own

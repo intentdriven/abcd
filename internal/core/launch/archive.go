@@ -273,6 +273,11 @@ func DeclaresPluginArchive(repoRoot string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("version-location.json not readable: %w", err)
 	}
+	return declaresPluginArchive(doc)
+}
+
+// declaresPluginArchive is DeclaresPluginArchive of a decoded contract.
+func declaresPluginArchive(doc any) (bool, error) {
 	obj, ok := doc.(map[string]any)
 	if !ok {
 		return false, errors.New("version-location.json is not a JSON object")
@@ -364,14 +369,70 @@ func ReadArchivePin(repoRoot string) (ArchivePin, bool, error) {
 	if err != nil {
 		return ArchivePin{}, false, err
 	}
+	pin, ok := entryPin(entry)
+	return pin, ok, nil
+}
+
+// entryPin is the archive a catalog listing pins, and false when its source is
+// no pinned archive.
+func entryPin(entry map[string]any) (ArchivePin, bool) {
 	src, ok := entry["source"].(map[string]any)
 	if !ok || src["source"] != archiveSourceKind {
-		return ArchivePin{}, false, nil
+		return ArchivePin{}, false
 	}
 	pin := ArchivePin{}
 	pin.URL, _ = src["url"].(string)
 	pin.SHA256, _ = src["sha256"].(string)
-	return pin, true, nil
+	return pin, true
+}
+
+// The files DeclaresPluginArchiveIn and, with CatalogFile, CataloguedRelease
+// read, by their paths in the repository.
+const (
+	VersionLocationFile = versionLocationRelPath
+	PluginManifestFile  = pluginManifestFile
+)
+
+// DeclaresPluginArchiveIn is DeclaresPluginArchive over the contract's own
+// bytes, so a caller can judge it at a commit and not only in a working tree. A
+// contract that does not read declares nothing.
+func DeclaresPluginArchiveIn(contract []byte) bool {
+	var doc any
+	if json.Unmarshal(contract, &doc) != nil {
+		return false
+	}
+	declared, err := declaresPluginArchive(doc)
+	return err == nil && declared
+}
+
+// CataloguedRelease is the release whose archive the plugin catalog names for
+// the manifest's plugin, read from the two files' own bytes, as
+// DeclaresPluginArchiveIn reads the contract. ok is false when it names no
+// release's archive or a file does not read. It answers which release is named,
+// never that the pin is right: that is VerifyReleasePin's.
+func CataloguedRelease(manifest, catalog []byte) (Semver, bool) {
+	var plugin, doc any
+	if json.Unmarshal(manifest, &plugin) != nil || json.Unmarshal(catalog, &doc) != nil {
+		return Semver{}, false
+	}
+	name, err := manifestPluginName(plugin)
+	if err != nil {
+		return Semver{}, false
+	}
+	entry, err := catalogEntry(doc, name)
+	if err != nil {
+		return Semver{}, false
+	}
+	pin, ok := entryPin(entry)
+	if !ok {
+		return Semver{}, false
+	}
+	m := pinnedReleaseTagRe.FindStringSubmatch(pin.URL)
+	if m == nil {
+		return Semver{}, false
+	}
+	v, err := ParseReleaseTag(m[1])
+	return v, err == nil
 }
 
 // WriteArchivePinForTest is writeArchivePin for a test in another package that
@@ -433,17 +494,26 @@ func loadCatalogEntry(repoRoot string) (any, map[string]any, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s not readable: %w", marketplaceFile, err)
 	}
+	entry, err := catalogEntry(doc, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	return doc, entry, nil
+}
+
+// catalogEntry is the listing named name in a decoded catalog.
+func catalogEntry(doc any, name string) (map[string]any, error) {
 	obj, _ := doc.(map[string]any)
 	plugins, ok := obj["plugins"].([]any)
 	if !ok {
-		return nil, nil, fmt.Errorf("%s declares no plugins array", marketplaceFile)
+		return nil, fmt.Errorf("%s declares no plugins array", marketplaceFile)
 	}
 	for _, item := range plugins {
 		if entry, ok := item.(map[string]any); ok && entry["name"] == name {
-			return doc, entry, nil
+			return entry, nil
 		}
 	}
-	return nil, nil, fmt.Errorf("%s lists no plugin named %q", marketplaceFile, name)
+	return nil, fmt.Errorf("%s lists no plugin named %q", marketplaceFile, name)
 }
 
 // pluginName reads the plugin name from the working tree's plugin manifest.
@@ -452,6 +522,11 @@ func pluginName(repoRoot string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s not readable: %w", pluginManifestFile, err)
 	}
+	return manifestPluginName(doc)
+}
+
+// manifestPluginName is the plugin name a decoded plugin manifest carries.
+func manifestPluginName(doc any) (string, error) {
 	obj, _ := doc.(map[string]any)
 	name, _ := obj["name"].(string)
 	if !validPluginName(name) {
@@ -559,7 +634,7 @@ type PublishedPin struct {
 // that a reproducible render of the release's tagged tree does not produce.
 // The served bytes are never pinned then, whatever the release's own
 // checksums.txt says: the catalog's digest is the trust every install follows,
-// so it is bound to the reviewed source, not to the release page.
+// so it is bound to the tagged tree, not to the release page.
 var ErrServedArchiveNotRendered = errors.New("the served plugin archive is not the archive the tagged tree renders")
 
 // PinRenderedArchive moves the catalog's plugin entry to a release's archive,

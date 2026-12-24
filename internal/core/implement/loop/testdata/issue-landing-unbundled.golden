@@ -6,7 +6,7 @@ Resolves: iss-2609300000000101
 Admitted-by: drain adr-2609300000000001
 
 ----
-fix(iss-2609300000000101): The renderer panics
+fix: The renderer panics
 ----
 This pull request fixes iss-2609300000000101 ("The renderer panics") by its remedy. The implement loop built it in run run-1 as lane-1, and wrote this text from the run's records.
 

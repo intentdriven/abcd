@@ -137,6 +137,7 @@
         }
       ],
       "fallbacks": [],
+      "cost_floor": true,
       "model_time_ms": 61000,
       "gate_wait_ms": 12000,
       "unpinned": [
