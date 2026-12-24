@@ -457,11 +457,11 @@ type siblingAt struct {
 
 // siblingCopies maps each copy key of wanted that another worktree of the
 // repository at root keeps to that worktree, own's excluded, read without
-// minting a key; with no key wanted, every key a worktree keeps. It is the one
-// reading of the worktrees every surface names a sibling from
-// (iss-2610272352153282). A caller passes the keys it looks up: git is asked
-// about a key file only where it holds one of them (wantedCopyKey), and a name
-// is worked out only for those, judged against every worktree
+// minting a key; with no key wanted, none. It is the one reading of the
+// worktrees every surface names a sibling from (iss-2610272352153282). A
+// caller passes the keys it looks up: git is asked about a key file only where
+// it holds one of them (wantedCopyKey), and a name is worked out only for
+// those, judged against every worktree
 // (iss-2612231432434120). unread is why the worktrees could not be listed, ""
 // when they were.
 func siblingCopies(root, own string, wanted ...string) (sibs map[string]siblingAt, unread string) {
@@ -524,15 +524,11 @@ func tailSegments(p string) []string {
 }
 
 // wantedCopyKey is the copy key the worktree at dir keeps when it is one of
-// wanted, and "" otherwise; with nothing wanted it is ownCopyKey. The file is
-// read first (uncheckedCopyKey), and git is asked about it only when it holds a
-// wanted key. That read picks where to ask and nothing else: the key answered
-// is ownCopyKey's, tested against wanted again, since the file can change
-// between the two.
+// wanted, and "" otherwise. The file is read first (uncheckedCopyKey), and
+// git is asked about it only when it holds a wanted key. That read picks where
+// to ask and nothing else: the key answered is ownCopyKey's, tested against
+// wanted again, since the file can change between the two.
 func wantedCopyKey(dir string, wanted []string) string {
-	if len(wanted) == 0 {
-		return ownCopyKey(dir)
-	}
 	if held := uncheckedCopyKey(dir); held == "" || !slices.Contains(wanted, held) {
 		return ""
 	}

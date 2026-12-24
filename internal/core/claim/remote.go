@@ -1045,7 +1045,7 @@ func decideRenew(p *prepared, j judged) (Result, message, string, error) {
 // worktree on p; false, recording nothing, for any other act or tip.
 func (p *prepared) renewsForSibling(j judged) bool {
 	p.heldBy, p.heldFrom = nil, ""
-	if !p.req.AnyWorktree || !j.mine || j.thisCopy {
+	if !p.req.AnyWorktree || !j.mine || j.thisCopy || !validCopyKey(j.Copy) {
 		return false
 	}
 	sibs, _ := siblingCopies(p.root, ownCopyKey(p.root), j.Copy)
