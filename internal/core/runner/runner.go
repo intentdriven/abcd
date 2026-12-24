@@ -135,6 +135,9 @@ type Request struct {
 	Timeout time.Duration
 	// Work is the piece of work the launch is for, as the ledger lists it.
 	Work LaunchWork
+	// SearchPath, when set, is the search path the harness and the shell it
+	// works in are started with, over abcd's own (SearchPathOutside).
+	SearchPath string
 	// Spend, when set, follows what the launch costs while it runs (spend.go).
 	Spend *SpendMeter
 	// Key is the configured name of the key abcd hands this launch, never its
@@ -160,6 +163,15 @@ type Request struct {
 	// with what the callback was not handed whole: calls that panicked and
 	// activities dropped. A late call's panic after Run returns is not in it.
 	ActivityLost *ActivityLoss
+}
+
+// searchPathSealed is seal with req's search path set over the parent's, where
+// req names one.
+func searchPathSealed(seal []string, req Request) []string {
+	if req.SearchPath == "" {
+		return seal
+	}
+	return append(slices.Clone(seal), "PATH="+req.SearchPath)
 }
 
 // Answer is the one answer shape every adapter parses its harness's events
@@ -311,8 +323,8 @@ type Failure struct {
 	// read for opencode alone; the claude harness reports the tokens of each
 	// message.
 	Worked bool
-	// Used is what a model-matrix cell's launch had spent when it ended for a
-	// reason that is not its model's (NotRun); nil for every other failure,
+	// Used is what a model-matrix cell's launch had spent when it failed, its
+	// model's failure or not (NotRun); nil for every failure outside a cell,
 	// and where its stream shows none. It is apart from Spent, which a
 	// fallback receipt carries and a budget is charged by.
 	Used *Spend
@@ -321,6 +333,9 @@ type Failure struct {
 	// short (an answer never written) can name it (Sides.StoppedShort); ""
 	// where it said none or the failure came before any turn.
 	FinishReason string
+	// Cut says the launch's output passed its bound and the rest was
+	// discarded, so what it reported of its spending may be short.
+	Cut bool
 	// cause is the launch stage that failed (ErrNotOnPath, ErrRefused,
 	// ErrNotStarted), nil for every other failure; errors.Is reads it.
 	cause error

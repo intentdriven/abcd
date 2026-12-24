@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -11,14 +12,17 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/drainrule"
+	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // auditowed_test.go covers the ledger half of ruling DQ1c: an after-merge
 // audit that fails or comes back undecided captures ONE issue carrying the
-// owed check, a second one links to it, and a passing re-audit resolves it.
+// owed check, a second one links to it, and a passing re-audit resolves it. A
+// failed one links only to an issue the release gate stops for.
 
 const aoShipped = ".abcd/development/intents/shipped/itd-10-alpha.md"
 
@@ -26,6 +30,14 @@ const aoShipped = ".abcd/development/intents/shipped/itd-10-alpha.md"
 // an OWED receipt and the request the host would read, and returns the root
 // and the receipt.
 func auditOwedRepo(t *testing.T) (string, string) {
+	t.Helper()
+	r, rcp := auditOwedGitRepo(t)
+	return r.Root(), rcp
+}
+
+// auditOwedGitRepo is auditOwedRepo keeping the repository, for a case that
+// commits and tags it.
+func auditOwedGitRepo(t *testing.T) (*gittest.Repo, string) {
 	t.Helper()
 	r := gittest.NewRepo(t)
 	r.Write(".abcd/development/intents/planned/itd-10-alpha.md",
@@ -42,7 +54,7 @@ func auditOwedRepo(t *testing.T) (string, string) {
 	if res.ReceiptID == "" {
 		t.Fatal("the close must park a receipt")
 	}
-	return r.Root(), res.ReceiptID
+	return r, res.ReceiptID
 }
 
 // auditVerdict is a valid one-criterion verdict for rcp, judging ac-1 v and
@@ -86,7 +98,7 @@ func openIssues(t *testing.T, root string) []Issue {
 
 func TestAnUndecidedAuditCapturesOneIssueAndAPassingReAuditResolvesIt(t *testing.T) {
 	root, rcp := auditOwedRepo(t)
-	res, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "INCONCLUSIVE"))
+	res, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "INCONCLUSIVE"))
 	if err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
@@ -112,7 +124,7 @@ func TestAnUndecidedAuditCapturesOneIssueAndAPassingReAuditResolvesIt(t *testing
 	}
 
 	// The same undecided verdict again links to the open issue.
-	res2, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "INCONCLUSIVE"))
+	res2, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "INCONCLUSIVE"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,28 +132,33 @@ func TestAnUndecidedAuditCapturesOneIssueAndAPassingReAuditResolvesIt(t *testing
 		t.Fatalf("a second undecided audit must link, not file a double: %+v", res2)
 	}
 
-	// A failed re-run of the same receipt still links to the one open issue.
-	res3, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "NOT_MET"))
+	// A failed re-run of the same receipt does NOT link to that minor issue.
+	// This case once required the same issue, which let a failed audit pass
+	// the release gate: the gate stops only for a major or critical issue, so
+	// the failure is filed as a major and the minor declined as its duplicate.
+	res3, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "NOT_MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res3.OwedIssueLinked || res3.OwedIssue != iss.ID || len(openIssues(t, root)) != 1 {
-		t.Fatalf("a failed re-audit of the flagged receipt must link to the open issue: %+v", res3)
+	major := onlyMajorCarrier(t, root)
+	if res3.OwedIssueLinked || res3.OwedIssue != major.ID || major.ID == iss.ID {
+		t.Fatalf("a failed re-audit of an undecided receipt must file a major: %+v, open %+v", res3, major)
 	}
+	assertDeclinedAs(t, root, major.ID, iss.ID)
 
 	// A passing re-run clears the flag and resolves the issue, with impact fix.
-	res4, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "MET"))
+	res4, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res4.FlagCleared != iss.ID || len(openIssues(t, root)) != 0 {
-		t.Fatalf("a passing re-audit must resolve %s: %+v", iss.ID, res4)
+	if res4.FlagCleared != major.ID || len(openIssues(t, root)) != 0 {
+		t.Fatalf("a passing re-audit must resolve %s: %+v", major.ID, res4)
 	}
 	resolved, err := List(ListRequest{RepoRoot: root, State: StateResolved})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(resolved.Issues) != 1 || resolved.Issues[0].ID != iss.ID || resolved.Issues[0].ResolvedBy == nil ||
+	if len(resolved.Issues) != 1 || resolved.Issues[0].ID != major.ID || resolved.Issues[0].ResolvedBy == nil ||
 		resolved.Issues[0].ResolvedBy.Intent != "itd-10" {
 		t.Fatalf("the resolution = %+v", resolved.Issues)
 	}
@@ -163,7 +180,7 @@ func TestAnUndecidedAuditCapturesOneIssueAndAPassingReAuditResolvesIt(t *testing
 
 func TestAFailedAuditCapturesAMajorBugWithAFixRemedy(t *testing.T) {
 	root, rcp := auditOwedRepo(t)
-	if _, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "NOT_MET")); err != nil {
+	if _, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "NOT_MET")); err != nil {
 		t.Fatal(err)
 	}
 	open := openIssues(t, root)
@@ -199,7 +216,7 @@ func TestConcurrentFailedIngestsOfOneReceiptFileOneIssue(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			<-start
-			results[i], errs[i] = intent.IngestVerdictBytes(root, verdict)
+			results[i], errs[i] = intent.IngestVerdictBytes(context.Background(), root, verdict)
 		}(i)
 	}
 	close(start)
@@ -227,32 +244,39 @@ func TestConcurrentFailedIngestsOfOneReceiptFileOneIssue(t *testing.T) {
 	}
 }
 
-// orphanCarriers captures extra open carriers of rcp's owed check beside the
-// one the first failed ingest filed, as a lost race or a failed intent write
-// left them. Their ids sort after the filed one, so it stays the oldest.
+// plantCarrier captures an open issue at severity that names itd-10 and rcp,
+// as a lost race, a failed intent write or anyone's hand can leave one.
+func plantCarrier(t *testing.T, root, rcp, id string, severity Severity) {
+	t.Helper()
+	if _, err := Capture(CaptureRequest{
+		RepoRoot: root, ForceID: id,
+		Text:     "The after-merge fidelity audit of itd-10 judged a criterion unmet\n\nThe audit of itd-10 (receipt " + rcp + ") judged ac-1 NOT_MET.\n",
+		Severity: severity, Category: "bug", Source: "agent-finding",
+		FoundDuring: "abcd intent audit ingest", RelatedIntents: []string{"itd-10"},
+		Remedy: "fix, then re-run the audit",
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// orphanCarriers plants extra open major carriers of rcp's owed check beside
+// the one the first failed ingest filed. Their ids sort after the filed one,
+// so it stays the oldest.
 func orphanCarriers(t *testing.T, root, rcp string, ids ...string) {
 	t.Helper()
 	for _, id := range ids {
-		if _, err := Capture(CaptureRequest{
-			RepoRoot: root, ForceID: id,
-			Text:     "The after-merge fidelity audit of itd-10 judged a criterion unmet\n\nThe audit of itd-10 (receipt " + rcp + ") judged ac-1 NOT_MET.\n",
-			Severity: "major", Category: "bug", Source: "agent-finding",
-			FoundDuring: "abcd intent audit ingest", RelatedIntents: []string{"itd-10"},
-			Remedy: "fix, then re-run the audit",
-		}); err != nil {
-			t.Fatal(err)
-		}
+		plantCarrier(t, root, rcp, id, SeverityMajor)
 	}
 }
 
 func TestAFailedIngestLinksTheOldestCarrierAndDeclinesTheOthersAsDuplicates(t *testing.T) {
 	root, rcp := auditOwedRepo(t)
-	first, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "NOT_MET"))
+	first, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "NOT_MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	orphanCarriers(t, root, rcp, "iss-9912312359590001", "iss-9912312359590002")
-	res, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "NOT_MET"))
+	res, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "NOT_MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,14 +300,14 @@ func TestAFailedIngestLinksTheOldestCarrierAndDeclinesTheOthersAsDuplicates(t *t
 
 func TestAPassingReAuditResolvesEveryOpenCarrier(t *testing.T) {
 	root, rcp := auditOwedRepo(t)
-	if _, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "NOT_MET")); err != nil {
+	if _, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "NOT_MET")); err != nil {
 		t.Fatal(err)
 	}
 	orphanCarriers(t, root, rcp, "iss-9912312359590001", "iss-9912312359590002")
 	if n := len(openIssues(t, root)); n != 3 {
 		t.Fatalf("fixture: want 3 open carriers, found %d", n)
 	}
-	res, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "MET"))
+	res, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +323,7 @@ func TestAPassingReAuditResolvesEveryOpenCarrier(t *testing.T) {
 func TestAPassingAuditResolvesAnOrphanCarrierOfAnUnflaggedReceipt(t *testing.T) {
 	root, rcp := auditOwedRepo(t)
 	orphanCarriers(t, root, rcp, "iss-9912312359590001")
-	res, err := intent.IngestVerdictBytes(root, auditVerdict(t, root, rcp, "MET"))
+	res, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, "MET"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -342,13 +366,13 @@ func treeHashes(t *testing.T, root string) map[string]string {
 func TestThePlanOfAFailedReIngestLinksTheOpenCarrier(t *testing.T) {
 	root, rcp := auditOwedRepo(t)
 	raw := auditVerdict(t, root, rcp, "NOT_MET")
-	first, err := intent.IngestVerdictBytes(root, raw)
+	first, err := intent.IngestVerdictBytes(context.Background(), root, raw)
 	if err != nil || first.OwedIssue == "" {
 		t.Fatalf("ingest = %+v (%v)", first, err)
 	}
 
 	before := treeHashes(t, root)
-	plan, err := intent.PlanVerdictIngest(root, raw)
+	plan, err := intent.PlanVerdictIngest(context.Background(), root, raw)
 	if err != nil {
 		t.Fatalf("PlanVerdictIngest: %v", err)
 	}
@@ -362,7 +386,7 @@ func TestThePlanOfAFailedReIngestLinksTheOpenCarrier(t *testing.T) {
 
 	orphanCarriers(t, root, rcp, "iss-9912312359590001", "iss-9912312359590002")
 	before = treeHashes(t, root)
-	plan, err = intent.PlanVerdictIngest(root, raw)
+	plan, err = intent.PlanVerdictIngest(context.Background(), root, raw)
 	if err != nil {
 		t.Fatalf("PlanVerdictIngest: %v", err)
 	}
@@ -379,8 +403,284 @@ func TestThePlanOfAFailedReIngestLinksTheOpenCarrier(t *testing.T) {
 		!slices.Equal(declined, []string{"iss-9912312359590001", "iss-9912312359590002"}) {
 		t.Fatalf("the plan must link the oldest carrier and decline the others: %+v", plan)
 	}
-	res, err := intent.IngestVerdictBytes(root, raw)
+	res, err := intent.IngestVerdictBytes(context.Background(), root, raw)
 	if err != nil || res.Status != "noop" || res.OwedIssue != first.OwedIssue {
 		t.Fatalf("the ingest = %+v (%v), planned %+v", res, err, plan.Result)
 	}
+}
+
+// ingestAs ingests a verdict judging ac-1 v.
+func ingestAs(t *testing.T, root, rcp, v string) intent.IngestVerdictResult {
+	t.Helper()
+	res, err := intent.IngestVerdictBytes(context.Background(), root, auditVerdict(t, root, rcp, v))
+	if err != nil {
+		t.Fatalf("ingest %s: %v", v, err)
+	}
+	return res
+}
+
+// onlyMajorCarrier is the one open issue, which must be a major bug.
+func onlyMajorCarrier(t *testing.T, root string) Issue {
+	t.Helper()
+	open := openIssues(t, root)
+	if len(open) != 1 || open[0].Severity != SeverityMajor || open[0].Category != auditFailedCategory {
+		t.Fatalf("want exactly one open issue, a major bug, found %+v", open)
+	}
+	return open[0]
+}
+
+// assertDeclinedAs checks that wontfix/ holds exactly the ids declined, each
+// linked as a duplicate of keep.
+func assertDeclinedAs(t *testing.T, root, keep string, declined ...string) {
+	t.Helper()
+	wf, err := List(ListRequest{RepoRoot: root, State: StateWontfix})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, iss := range wf.Issues {
+		if !contains(iss.Duplicates, keep) {
+			t.Fatalf("%s must carry duplicates: %s, got %+v", iss.ID, keep, iss.Duplicates)
+		}
+		got = append(got, iss.ID)
+	}
+	slices.Sort(got)
+	slices.Sort(declined)
+	if !slices.Equal(got, declined) {
+		t.Fatalf("declined = %v, want %v", got, declined)
+	}
+}
+
+// assertFlagCarriedBy checks that the intent's audit-owed flag names id.
+func assertFlagCarriedBy(t *testing.T, root, id string) {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(root, aoShipped))
+	if err != nil {
+		t.Fatal(err)
+	}
+	flags := regexp.MustCompile(`(?m)^Audit owed \(receipt .*Carried by (iss-[0-9]+)\.$`).FindAllStringSubmatch(string(body), -1)
+	if len(flags) != 1 || flags[0][1] != id {
+		t.Fatalf("the flag must name %s, flags %q", id, flags)
+	}
+}
+
+// TestTheReleaseGateStopsAFailedReRunOfAnUndecidedAudit: an undecided audit
+// files a minor, which the gate passes; the failed re-run must leave a major
+// that is new since the last tag, whether the minor was filed before that tag
+// or after it. A later undecided or failed audit stays on the major, and a
+// passing one resolves it.
+func TestTheReleaseGateStopsAFailedReRunOfAnUndecidedAudit(t *testing.T) {
+	for name, minorAtTag := range map[string]bool{"the minor is new since the tag": false, "the minor is in the ledger at the tag": true} {
+		t.Run(name, func(t *testing.T) {
+			r, rcp := auditOwedGitRepo(t)
+			root := r.Root()
+			r.Commit("ship itd-10")
+			if !minorAtTag {
+				r.Git("tag", "v0.1.0")
+			}
+			minor := ingestAs(t, root, rcp, "INCONCLUSIVE").OwedIssue
+			r.Commit("an undecided audit")
+			if minorAtTag {
+				r.Git("tag", "v0.1.0")
+			}
+
+			res := ingestAs(t, root, rcp, "NOT_MET")
+			r.Commit("its failed re-run")
+			g, err := changelog.GuardFindings(root, "v0.1.0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if g.Status != changelog.FindingGuardFailed || len(g.Unfixed) != 1 {
+				t.Fatalf("the release gate must stop for the failed audit: %+v", g)
+			}
+			major := onlyMajorCarrier(t, root)
+			if g.Unfixed[0].ID != major.ID || res.OwedIssue != major.ID || res.OwedIssueLinked {
+				t.Fatalf("the failed re-run must file the major the gate stops for: %+v, gate %+v", res, g)
+			}
+			assertDeclinedAs(t, root, major.ID, minor)
+			assertFlagCarriedBy(t, root, major.ID)
+
+			for _, v := range []string{"NOT_MET", "INCONCLUSIVE", "NOT_MET"} {
+				again := ingestAs(t, root, rcp, v)
+				if !again.OwedIssueLinked || again.OwedIssue != major.ID || onlyMajorCarrier(t, root).ID != major.ID {
+					t.Fatalf("a later %s audit must link to %s and file nothing: %+v", v, major.ID, again)
+				}
+				assertDeclinedAs(t, root, major.ID, minor)
+				assertFlagCarriedBy(t, root, major.ID)
+			}
+
+			passed := ingestAs(t, root, rcp, "MET")
+			if passed.FlagCleared != major.ID || len(openIssues(t, root)) != 0 {
+				t.Fatalf("a passing re-audit must resolve %s: %+v", major.ID, passed)
+			}
+			body, err := os.ReadFile(filepath.Join(root, aoShipped))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(body), "Audit owed (receipt") || !strings.Contains(string(body), "and "+major.ID+" is resolved.") {
+				t.Fatalf("the flag must be cleared, naming %s:\n%s", major.ID, body)
+			}
+		})
+	}
+}
+
+// TestAPlantedMinorDoesNotAbsorbAFailedAudit: an open issue anyone wrote,
+// naming the intent and the receipt at minor, is not what carries a failure.
+func TestAPlantedMinorDoesNotAbsorbAFailedAudit(t *testing.T) {
+	root, rcp := auditOwedRepo(t)
+	plantCarrier(t, root, rcp, "iss-7", SeverityMinor)
+	res := ingestAs(t, root, rcp, "NOT_MET")
+	major := onlyMajorCarrier(t, root)
+	if res.OwedIssue != major.ID || res.OwedIssueLinked || major.ID == "iss-7" {
+		t.Fatalf("a planted minor must not absorb a failure: %+v", res)
+	}
+	assertDeclinedAs(t, root, major.ID, "iss-7")
+	assertFlagCarriedBy(t, root, major.ID)
+}
+
+// TestAnUndecidedAuditLinksAnyCarrierAndLowersNone: an undecided verdict asks
+// only that the check is carried, so any open carrier does, at its own grade.
+func TestAnUndecidedAuditLinksAnyCarrierAndLowersNone(t *testing.T) {
+	for _, severity := range []Severity{SeverityNitpick, SeverityMinor, SeverityMajor, SeverityCritical} {
+		t.Run(string(severity), func(t *testing.T) {
+			root, rcp := auditOwedRepo(t)
+			plantCarrier(t, root, rcp, "iss-7", severity)
+			res := ingestAs(t, root, rcp, "INCONCLUSIVE")
+			open := openIssues(t, root)
+			if !res.OwedIssueLinked || res.OwedIssue != "iss-7" || len(open) != 1 || open[0].Severity != severity {
+				t.Fatalf("an undecided audit must link the %s carrier as it stands: %+v, open %+v", severity, res, open)
+			}
+		})
+	}
+}
+
+// TestTheCarrierKeptIsTheMostSevereThenTheOldest: severity is judged before
+// age, so a younger major is kept over an older minor, and a younger critical
+// over an older major.
+func TestTheCarrierKeptIsTheMostSevereThenTheOldest(t *testing.T) {
+	for _, tc := range []struct {
+		verdict        string
+		older, younger Severity
+	}{
+		{"NOT_MET", SeverityMinor, SeverityMajor},
+		{"INCONCLUSIVE", SeverityMinor, SeverityMajor},
+		{"NOT_MET", SeverityMajor, SeverityCritical},
+	} {
+		t.Run(tc.verdict+" "+string(tc.older)+" then "+string(tc.younger), func(t *testing.T) {
+			root, rcp := auditOwedRepo(t)
+			plantCarrier(t, root, rcp, "iss-7", tc.older)
+			plantCarrier(t, root, rcp, "iss-9912312359590001", tc.younger)
+			res := ingestAs(t, root, rcp, tc.verdict)
+			if !res.OwedIssueLinked || res.OwedIssue != "iss-9912312359590001" {
+				t.Fatalf("the %s carrier must be kept: %+v", tc.younger, res)
+			}
+			assertDeclinedAs(t, root, "iss-9912312359590001", "iss-7")
+		})
+	}
+}
+
+// TestAReIngestOfAFailureCarriedBelowMajorRefilesAndRenamesTheFlag: a record
+// whose flag already names an issue the gate does not stop for, as one written
+// before this rule can, gets a major on the same verdict's next ingest, and
+// the flag is rewritten to name it.
+func TestAReIngestOfAFailureCarriedBelowMajorRefilesAndRenamesTheFlag(t *testing.T) {
+	root, rcp := auditOwedRepo(t)
+	first := ingestAs(t, root, rcp, "NOT_MET")
+	path := filepath.Join(root, filepath.FromSlash(onlyMajorCarrier(t, root).Path))
+	rec, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lowered := regexp.MustCompile(`(?m)^severity: .*$`).ReplaceAll(rec, []byte(`severity: "minor"`))
+	if err := os.WriteFile(path, lowered, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := ingestAs(t, root, rcp, "NOT_MET")
+	major := onlyMajorCarrier(t, root)
+	if res.Status != "ingested" || res.OwedIssueLinked || res.OwedIssue != major.ID || major.ID == first.OwedIssue {
+		t.Fatalf("the re-ingest must file a new major: %+v", res)
+	}
+	assertDeclinedAs(t, root, major.ID, first.OwedIssue)
+	assertFlagCarriedBy(t, root, major.ID)
+}
+
+// TestConcurrentFailedReRunsOfAnUndecidedAuditFileOneMajor: with the minor
+// open, racing failed ingests file one major between them.
+func TestConcurrentFailedReRunsOfAnUndecidedAuditFileOneMajor(t *testing.T) {
+	root, rcp := auditOwedRepo(t)
+	minor := ingestAs(t, root, rcp, "INCONCLUSIVE").OwedIssue
+	verdict := auditVerdict(t, root, rcp, "NOT_MET")
+	const n = 4
+	results := make([]intent.IngestVerdictResult, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			results[i], errs[i] = intent.IngestVerdictBytes(context.Background(), root, verdict)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("ingest %d: %v", i, err)
+		}
+	}
+	major := onlyMajorCarrier(t, root)
+	filed := 0
+	for i, r := range results {
+		if r.OwedIssue != major.ID {
+			t.Fatalf("ingest %d names %q, want the one major %s", i, r.OwedIssue, major.ID)
+		}
+		if !r.OwedIssueLinked {
+			filed++
+		}
+	}
+	if filed != 1 {
+		t.Fatalf("exactly one ingest files and every other links, got %d filings: %+v", filed, results)
+	}
+	assertDeclinedAs(t, root, major.ID, minor)
+	assertFlagCarriedBy(t, root, major.ID)
+}
+
+// TestThePlanOfAFailedReRunSaysAMajorIsFiledAndTheMinorDeclined: the practice
+// run's words are what the real run then does.
+func TestThePlanOfAFailedReRunSaysAMajorIsFiledAndTheMinorDeclined(t *testing.T) {
+	root, rcp := auditOwedRepo(t)
+	minor := ingestAs(t, root, rcp, "INCONCLUSIVE").OwedIssue
+	raw := auditVerdict(t, root, rcp, "NOT_MET")
+
+	before := treeHashes(t, root)
+	plan, err := intent.PlanVerdictIngest(context.Background(), root, raw)
+	if err != nil {
+		t.Fatalf("PlanVerdictIngest: %v", err)
+	}
+	if after := treeHashes(t, root); !maps.Equal(before, after) {
+		t.Fatal("the plan wrote")
+	}
+	planned := "iss-" + dryrun.MintedID
+	want := []dryrun.Effect{
+		{Effect: "file a new major issue carrying the owed check, critical where one it replaces is: no open issue carrying it would hold the next release",
+			Target: "itd-10 " + rcp},
+		{Effect: "decline as a duplicate of " + planned + ", the new issue carrying the same owed check", Target: minor},
+	}
+	if plan.Result.Status != "ingested" || plan.Result.OwedIssue != planned || plan.Result.OwedIssueLinked ||
+		!slices.Equal(plan.Plan.Effects, want) {
+		t.Fatalf("the plan = %+v, want effects %+v", plan, want)
+	}
+
+	res, err := intent.IngestVerdictBytes(context.Background(), root, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	major := onlyMajorCarrier(t, root)
+	if res.Status != plan.Result.Status || res.OwedIssueLinked != plan.Result.OwedIssueLinked ||
+		res.OwedIssue != major.ID || major.ID == minor {
+		t.Fatalf("the ingest = %+v, planned %+v", res, plan.Result)
+	}
+	assertDeclinedAs(t, root, major.ID, minor)
 }

@@ -105,6 +105,11 @@ func confirmSites() []confirmSite {
 	})
 	numbered.prompt, numbered.early, numbered.no, numbered.yes = "then Enter.", []string{"1\r"}, "2\r", []string{"1\r"}
 	return []confirmSite{
+		{name: "experiment's failed check", prompt: "Go on anyway? (y/N)", early: early, no: "\r", yes: []string{"y"},
+			ask: func(_ *testing.T, tty *ptytest.Pty) bool {
+				yes, _ := goOnAnyway(tty.Terminal, tty.Terminal)
+				return yes
+			}},
 		drawn("setup, drawn", func(_ *testing.T, tty *ptytest.Pty) bool {
 			return newPrompter(ttyCommand(tty, true)).Confirm("Make the change?")
 		}),

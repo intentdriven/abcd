@@ -30,6 +30,8 @@ func TestIsNarrowCommand(t *testing.T) {
 		{"go test -trimpath=false ./a", true},
 		{"go -C /copy test -count=1 ./a", true},
 		{"go -C=/copy test ./a", true},
+		{"go test -C /copy ./a", true},
+		{"go test -C=/copy -count=1 -run TestX ./a", true},
 
 		{"go test", false},
 		{"go test -count=1", false},
@@ -81,6 +83,15 @@ func TestIsNarrowCommand(t *testing.T) {
 		{"go -C sub", false},
 		{"go -C sub vet ./a", false},
 		{"go -C sub test ./...", false},
+		{"go -C /copy test -C /other ./a", false},
+		{"go -C=/copy test -C=/other ./a", false},
+		{"go test -C /copy -C /other ./a", false},
+		{"go test -v -C /copy ./a", false},
+		{"go test ./a -C /copy", false},
+		{"go test ./a -C", false},
+		{"go test -C -v ./a", false},
+		{"go test -C= ./a", false},
+		{"go test -C /copy", false},
 		{"go run ./a", false},
 		{"go vet ./a", false},
 		{"make preflight", false},
@@ -99,6 +110,15 @@ func TestIsNarrowCommand(t *testing.T) {
 	// of the table on macOS, which splits on whitespace, so it is a whole run.
 	if IsNarrowCommand([]string{"go", "test", "-run", "A B", "./a"}) {
 		t.Error("a word holding a space reads as narrow")
+	}
+	for _, cmd := range [][]string{
+		{"go", "test", "-C", "/a copy", "./a"},
+		{"go", "test", "-C=/a copy", "./a"},
+		{"go", "test", "-C", "", "./a"},
+	} {
+		if IsNarrowCommand(cmd) {
+			t.Errorf("IsNarrowCommand(%q) reads as narrow", cmd)
+		}
 	}
 	if IsNarrowCommand(nil) {
 		t.Error("no command reads as narrow")

@@ -113,11 +113,11 @@ type RunnerPause struct {
 	Tries  int       `json:"tries"`
 }
 
-// Why is the pause's reason as one clause.
+// Why is the pause's reason as one clause, the runner's own output quoted.
 func (p RunnerPause) Why() string {
 	s := string(p.Reason) + ": " + p.Detail
 	if p.Stderr != "" {
-		s += "; its stderr began: " + p.Stderr
+		s += fmt.Sprintf("; its stderr began: %q", p.Stderr)
 	}
 	return s
 }

@@ -48,7 +48,7 @@ func newHiddenRun(t *testing.T, edit func(clone string)) hiddenRun {
 	if edit != nil {
 		edit(clone)
 	}
-	digest, why, err := copyTreeDigest(context.Background(), clone)
+	digest, why, err := copyTreeDigest(context.Background(), clone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func newHiddenRun(t *testing.T, edit func(clone string)) hiddenRun {
 	}
 	return hiddenRun{src: src, store: store, clone: clone, in: hiddenRunInputs{
 		RepoRoot: src.Root(), Store: store, Run: cloneRun, Task: "widget", Tests: refs,
-		Clone: clone, TreeDigest: digest, Deadline: time.Minute,
+		Clone: clone, Frozen: frozen, TreeDigest: digest, Deadline: time.Minute,
 	}}
 }
 
@@ -471,7 +471,7 @@ func TestAnExportWhoseTreeIsNotTheRecordedCopyIsUnexamined(t *testing.T) {
 		})
 	}
 	hr := newHiddenRun(t, nil)
-	again, why, err := copyTreeDigest(context.Background(), hr.clone)
+	again, why, err := copyTreeDigest(context.Background(), hr.clone, nil)
 	if err != nil || why != "" || again != hr.in.TreeDigest {
 		t.Fatalf("an unchanged clone's digest moved: %s vs %s (%q, %v)", again, hr.in.TreeDigest, why, err)
 	}
@@ -539,7 +539,7 @@ func TestTheTestEnvironmentAllowlistNamesNoCredential(t *testing.T) {
 			}
 		}
 	}
-	env := testEnv([]string{"PATH=/bin", "HTTPS_PROXY=http://a:b@[bad", "NOEQUALS", "GH_TOKEN=x"}, "/tmp/t")
+	env := testEnv([]string{"PATH=/bin", "HTTPS_PROXY=http://a:b@[bad", "NOEQUALS", "GH_TOKEN=x"}, "/tmp/t", "")
 	if !slices.Equal(env, []string{"PATH=/bin", "TMPDIR=/tmp/t"}) {
 		t.Errorf("testEnv = %q", env)
 	}
@@ -570,7 +570,7 @@ func TestACopyTreeDigestOnAnEndedContextIsAnError(t *testing.T) {
 	hr := newHiddenRun(t, nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	digest, why, err := copyTreeDigest(ctx, hr.clone)
+	digest, why, err := copyTreeDigest(ctx, hr.clone, nil)
 	if err == nil || digest != "" || why != "" {
 		t.Fatalf("copyTreeDigest on an ended context = %q, %q, %v; want no digest and an error", digest, why, err)
 	}

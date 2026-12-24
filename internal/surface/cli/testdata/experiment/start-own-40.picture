@@ -22,8 +22,11 @@
   «grey»│            the reviews)
   «grey»├─ Cost      «plain»~$0.55 «grey»(estimated)
   «grey»├─ Check     «plain»make test
-  «grey»│            (runs each try's code as
-  «grey»│            you, not in a sandbox)
+  «grey»│            (first on the frozen
+  «grey»│            commit, up to 30
+  «grey»│            min, then on each
+  «grey»│            try's code; as you,
+  «grey»│            not in a sandbox)
   «grey»├─ Records   «plain»load «grey»(every 15 s)
   «grey»└─ Account   «plain»the-account
 

@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,7 +63,7 @@ func TestTheDeliveryAuditIsTheOneTheCloseConsumes(t *testing.T) {
 		t.Fatalf("the close parks receipt %s, the delivery audit issued %s", res.ReceiptID, a.ReceiptID)
 	}
 	vp := writeVerdictRaw(t, root, verdict)
-	ing, err := ingestVerdict(root, vp)
+	ing, err := ingestVerdict(context.Background(), root, vp)
 	if err != nil || ing.Status != "ingested" {
 		t.Fatalf("the close consumes the delivery audit's verdict: %+v %v", ing, err)
 	}
@@ -172,7 +173,7 @@ func TestAnUnmeetableCriterionIsKeptInTheAuditNotes(t *testing.T) {
 	if _, err := Reconcile(root, "spc-1", "", RemainderRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ingestVerdict(root, writeVerdictRaw(t, root, v)); err != nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdictRaw(t, root, v)); err != nil {
 		t.Fatal(err)
 	}
 	body, err := os.ReadFile(filepath.Join(root, shippedDir, "itd-10-alpha.md"))

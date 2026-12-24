@@ -13,7 +13,12 @@
 // Store.Rel). Every working copy of the repository reads the same folder. It
 // holds:
 //
-//   - record.json (RecordFile, Store.RecordPath): the Record;
+//   - record.json (RecordFile, Store.RecordPath): the Record in the shape
+//     v0.19.1 reads, at schema_version 1, with its open steps alone;
+//   - settled.json (SettledFile): the settled steps, whole, under a bound of
+//     their own, and extras.json (ExtrasFile): every field added since
+//     v0.19.1, read back over record.json so an older build's write of it
+//     erases nothing (split.go);
 //   - lock (LockFile, Store.LockPath): the one lock every read-modify-write in
 //     the folder holds, the record's and any sibling file's alike;
 //   - sibling files other parts of the slice add (a working copy's created
@@ -23,7 +28,18 @@
 // Outside the folder, SetAway lays the repository's sentinel,
 // `away-sentinels/<root-sha>` below abcd's home (SentinelDir), and the record
 // says it did (sentinel_laid); the stop check reports its absence while the
-// record holds (Store.SentinelAlarm, sentinel.go).
+// record holds (Store.SentinelAlarm, sentinel.go). It also records the names
+// of the home folder's top-level real directories (home_dirs, at most
+// MaxHomeDirs), and the stop check reports one gone, no longer a directory,
+// or replaced (Store.HomeDirsAlarm, homewatch.go); Store.AwayAlarm reads
+// both, and Back names the missing ones as it ends the mode. Both checks go
+// on while a record an agent's session closed waits for the person's
+// acknowledgement (Record.Watched), the alarm then naming the
+// acknowledgement as what ends them; the close keeps what was missing then
+// (home_dirs_missing), and a view shows it beside a fresh read
+// (Store.ShownHomeDirsAlarm), as it does while a record carries that close
+// unread. A record that lapsed with no such close unread is not checked, and
+// the views and the lapsed line name what is missing.
 //
 // Every file in it is used only when it is a regular file this account owns
 // that no one else can write, within MaxFileBytes (64 KiB), and only through
@@ -48,14 +64,17 @@
 // to change such a record refuses, naming the file, except Back: ending the
 // mode never depends on the record (end.go). A record past its bound is
 // printed whole and kept fitted (Record.Fit); one that does not parse, names
-// another schema or is not safely this account's is replaced by a closed
-// record, printing nothing from it; parts of the wrong shape are left out;
-// and a lock not had within LockTimeout, or not safe to take, is gone
-// around, the atomic write re-checked. BackResult.Notes names each.
+// another schema or is not safely this account's is kept aside, extras.json
+// with it, and replaced by a closed record, printing nothing from it; parts of
+// the wrong shape are left out; and a lock not had within LockTimeout, or not
+// safe to take, is gone around, the atomic write re-checked. BackResult.Notes
+// names each. The one refusal is an agent's close that cannot keep its mark or
+// a copy of what it would replace (ErrMarkNotKept).
 //
 // # Record
 //
-// Record is the away record. Its fields, as written to record.json:
+// Record is the away record. Its fields, as read back from the store's three
+// files (split.go says which file holds which):
 //
 //	schema_version  1
 //	set_by          who set it (Who.Name): the holder name reservations
@@ -77,14 +96,43 @@
 //	                closes, a record past its bound; a queue past its bound
 //	                refuses the next step (ErrQueueFull) instead
 //	closed          *Closing: once ended by word, who ended it and from
-//	                which copy
+//	                which copy, the host's session id and whether an agent's
+//	                marker was set, and, for a record an agent's session
+//	                closed, the person's acknowledgement once given, and
+//	                the watched home-folder directories missing at the
+//	                close (home_dirs_missing, at most eight as the alarm
+//	                showed each, the rest counted in home_dirs_missing_more)
+//	carried_from_agent
+//	                *Closing: the closing of an unacknowledged record an
+//	                agent's session closed, kept when SetAway carried it
 //	sentinel_laid   the sentinel was laid when the mode began, so the stop
 //	                check looks for it
+//	home_dirs       []HomeDir: the home folder's top-level real
+//	                directories when the mode began, each by name and, on
+//	                the home's own device, inode number, at most MaxHomeDirs
+//	                and within their byte budget, the whole watch of a
+//	                record not yet closed carried first; the stop check
+//	                looks for each (homewatch.go), and none, as an older
+//	                abcd wrote, is no check
+//	home_dirs_unwatched
+//	                the real directories left out: past the cap or the
+//	                budget, a name not valid UTF-8 or not one plain path
+//	                element, or an entry that could not be read
+//
+// A queued step's shown_to_person says the person's own `abcd mode back`, or
+// their acknowledgement, has shown it and logged its answer, once: the line
+// is appended before the write that sets the mark.
 //
 // A record holds (Record.Holds) while it is not closed and now is before
 // Record.Ends, which is never more than MaxWindow (seven days) after its
 // start, whatever is stored. Past its end and not yet closed it is lapsed
-// (Record.Lapsed). A human prompt never ends it.
+// (Record.Lapsed). A human prompt never ends it. A record an agent's session
+// closed and the person has not acknowledged (Record.Unacknowledged) is
+// still shown to the person, and SetAway carries it as it carries an
+// unclosed one, until Acknowledge (`abcd mode back --ack`, the person's
+// alone) marks it read (iss-2612222328489228); a carried record that lapses
+// unclosed shows the agent's closing again (Record.AgentClosing), until the
+// person ends it or acknowledges it, which closes it as theirs.
 //
 // # Owed
 //
@@ -98,9 +146,13 @@
 // records-only preflight writes no marker) has a marker that says its command
 // is the preflight's stages and names the item's head as the commit it was
 // queued or started at, runs in the worktree the item's branch is checked out
-// in, and no receipt names that head (livework.go); Owed.CappedAllLive reports
-// that every capped item has it. The commit the stages test is not known: a
-// run queued or started before a commit does not count for it. A checkout whose abcd
+// in, and no receipt names that head (livework.go). It carries Live too when
+// it rides such a run in another branch's worktree: its next step is its
+// preflight, it has no open pull request, and its head is inside the commit
+// that run was queued or started at (livework.go has every condition).
+// Owed.CappedAllLive reports that every capped item has it. The commit the
+// stages test is not known: a run queued or started before a commit does not
+// count for it. A checkout whose abcd
 // predates the marker's present shape writes none that counts. A process of
 // this account can write a marker and run under abcd's name, so the proof
 // holds against other accounts and stale state, not against this account's
@@ -108,8 +160,9 @@
 // enforces. A build run's lane agent and a host's background agent abcd did
 // not start are not live work, and must not be counted as such until
 // something proves them; nothing enforces that beyond the reader reading
-// neither. The kinds, in the order the
-// next item is chosen (owedKinds): a renewal due, a failing pull request, a
+// neither. Owed.Next names an item with no live work standing for it first,
+// and one that has it only when every item does; within each, the first by
+// kind, in this order (owedKinds): a renewal due, a failing pull request, a
 // behind one, a stacked branch, an unpushed branch, and a reservation whose
 // work no pull request carries. Owed.Fingerprint and Owed.CappedFingerprint
 // compare two owed sets item by item, ignoring order and reasons.
@@ -130,19 +183,32 @@
 // has live work is waiting, not stuck: a qualifying wake releases it however
 // many wakes have passed, and the wake count does not advance, for
 // LiveWorkBound (one preflight's bound, 18 hours) from the first check that
-// found it (SessionState.WaitingSince, reset with the capped set, so the
-// bound does not hold against a set that keeps changing, as the wake count
-// does not); past it the two-wake rule holds again, and its block says the
-// wait on the named branch is past the bound. Without a wake, the block names
-// the branch, the live work and since when. A wake qualifies
-// (qualifyingWake) when a session cron's latest fire time (latestFire: its
-// next match, by abcd's own five-field cron parser, parseCron, plus the
-// host's lateness) is no later than wakeDeadline, which is never sooner than
-// now plus MinWakeLead. The session's state lives in
-// the copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
+// found it (SessionState.WaitingSince, reset with the capped set, so the bound
+// does not hold against a set that keeps changing, as the wake count does
+// not); past it the two-wake rule holds again, and its block says the wait on
+// the named branch is past the bound. Without a wake, the block names the
+// branch, the live work and since when. A block for owed work hands on the
+// first item that can move, one this session is known to own before one it may
+// not, the first of all when none can, and ends by naming the others by the
+// state each is in, never an act to take, at most twelve within maxReasonNote
+// bytes with the rest counted, the person's condition on pushes after the
+// names where one is to come; an item handed on that waits is said to, and for
+// what, by its own reason, the tail or one more sentence; a riding item handed
+// on is given no push words, and past the bound the first riding item is told
+// it may run its own preflight and is not listed as waiting; where the live
+// sessions were not read, a branch no record names this session as the maker
+// of is handed on, as it is listed, only on the condition that this session
+// made it (mayBeAnothers). The person's lines and a recorded stop's detail
+// name that same item (nextMovable), so the same owed set can be recorded as
+// two stops, one while an item waited and one after. No verdict or fingerprint
+// reads any of this. A wake qualifies (qualifyingWake) when a session cron's
+// latest fire time (latestFire: its next match, by abcd's own five-field cron
+// parser, parseCron, plus the host's lateness) is no later than wakeDeadline,
+// which is never sooner than now plus MinWakeLead. The session's state lives
+// in the copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
 // session id ValidSessionID accepts. The session-start hook notes each
-// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy
-// reads it back.
+// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy reads
+// it back.
 //
 // # The created-branch list
 //
@@ -284,7 +350,7 @@
 // An own branch this copy's checklist has dropped is then taken out again
 // (dropChecklisted): a dropped item names it as `branch:<name>` with the tip
 // it recorded at the drop still its tip (checklist.Item.DroppedHeads), and no
-// item in another state names it. It is neither owed nor in Owed.Owned, and
+// working or waiting item names it. It is neither owed nor in Owed.Owned, and
 // when it still holds commits not pushed it is in Owed.Dropped with their
 // count, which the stop names once whether or not anything else is owed. The
 // checklist read is kept in Owed.Checklist for the stop hook's behind check.

@@ -275,7 +275,11 @@ func undeclared(ps []string, gen claim.Generated) []string {
 // at once (stuck.go). The merge was aborted and nothing is pushed. unread is
 // why the declaration could not be read, "" when it was.
 func undeclaredConflict(lane Lane, def, merged string, paths []string, unread string) *Refusal {
-	named := namedPaths(termsafe.SanitizeAll(paths))
+	names := termsafe.SanitizeAll(paths)
+	for i, p := range names {
+		names[i] = strconv.Quote(p)
+	}
+	named := namedPaths(names)
 	reason := fmt.Sprintf("merging %s at %s into %s conflicts in %s, which %s's default branch does not declare generated (linguist-generated in .gitattributes), so the lane is a person's: the merge is aborted with the branch unchanged, and nothing is pushed",
 		termsafe.Sanitize(def), shortSHA(merged), termsafe.Sanitize(lane.Branch), named, Remote)
 	if unread != "" {
@@ -540,11 +544,16 @@ func writeSyncBriefFor(c Context, lane Lane, n int, def string, s *Sync, generat
 // verifySync verifies the receipt of the implementer a conflicting sync went
 // to: as a fix receipt is, and with the merged sha an ancestor of the new head
 // as stored, so no replace ref, graft file or commit-graph gives the head a
-// parent it does not store.
+// parent it does not store. A receipt that hands the lane back ends there.
 func verifySync(c Context, lane *Lane, receiptRel string) error {
 	s := lane.pendingSync()
 	if err := verifyLaneReceipt(c, lane, receiptRel, s.Receipt); err != nil {
 		return err
+	}
+	// A hand-back has discarded the lane's branch, so there is no merge and no
+	// fix to ask it for; the hand-in records it, as at every other round.
+	if lane.HandBack != nil {
+		return nil
 	}
 	on, err := gitutil.IsAncestorAsStored(c.RepoRoot, s.Merged, lane.HeadSHA)
 	if s.isPreflightFix() {

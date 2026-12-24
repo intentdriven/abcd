@@ -660,7 +660,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # Annotated tag at the commit verify passed and the release job below
           # checks out and ships.
-          git tag -a "$TAG" -m "abcd $TAG" "$COMMIT"
+          git tag -a "$TAG" -m "<% if .Abcd %>abcd <% end %>$TAG" "$COMMIT"
           git push origin "refs/tags/$TAG"
 <% if not .Abcd %>
   # The build, EMPTY BY DESIGN (iss-2608270559310755): abcd lays the gate

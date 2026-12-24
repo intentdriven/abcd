@@ -109,7 +109,7 @@ func TestABundlesRecordsCommitResolvesEachMemberItFixed(t *testing.T) {
 // the one handed back with its `Refs:`.
 func TestABundlesPullRequestNamesItsAreaAndCount(t *testing.T) {
 	st, lane := bundleLanding()
-	if got, want := prTitle(st, lane), "fix(docs): 2 issues, "+bundleLead+" and 1 more"; got != want {
+	if got, want := prTitle(st, lane), "fix: 2 issues in docs"; got != want {
 		t.Fatalf("the title names the area and the count:\n got %q\nwant %q", got, want)
 	}
 	body := prBody(st, lane, nil)
@@ -127,12 +127,12 @@ func TestABundlesPullRequestNamesItsAreaAndCount(t *testing.T) {
 	if strings.Contains(body, "Resolves: "+bundleThree) {
 		t.Fatalf("no Resolves: for the member handed back:\n%s", body)
 	}
-	// The lead handed back alone: the title names the first issue resolved.
+	// The lead handed back alone: the title counts the issues resolved.
 	st.LeadHandBack = &HandBack{Kind: HandBackUserVisible, Reason: "x"}
 	st.Bundle[1].HandBack = nil
 	lane.Resolves = []Resolution{resolving(bundleTwo, strings.Repeat("d", 40)), resolving(bundleThree, strings.Repeat("e", 40))}
-	if got, want := prTitle(st, lane), "fix(docs): 2 issues, "+bundleTwo+" and 1 more"; got != want {
-		t.Fatalf("with the lead handed back, the title names the first issue resolved:\n got %q\nwant %q", got, want)
+	if got, want := prTitle(st, lane), "fix: 2 issues in docs"; got != want {
+		t.Fatalf("with the lead handed back, the title counts the issues resolved:\n got %q\nwant %q", got, want)
 	}
 }
 

@@ -63,8 +63,8 @@ func TestHookStopSentinelAlarm(t *testing.T) {
 	if fi, err := os.Lstat(sentinel); err != nil || !fi.Mode().IsRegular() {
 		t.Fatalf("the away mode laid no sentinel at %s: %v", sentinel, err)
 	}
-	if raw, err := os.ReadFile(awayStore(t, root).RecordPath()); err != nil || !strings.Contains(string(raw), `"sentinel_laid": true`) {
-		t.Fatalf("the away record does not say a sentinel was laid (%v):\n%s", err, raw)
+	if rec, err := awayStore(t, root).Read(); err != nil || rec == nil || !rec.SentinelLaid {
+		t.Fatalf("the away record does not say a sentinel was laid (%v): %+v", err, rec)
 	}
 
 	// The sentinel in place: an allowed stop says nothing.
@@ -111,7 +111,7 @@ func TestHookStopSentinelAlarm(t *testing.T) {
 	}
 
 	// The person ends the mode: no alarm, whatever is missing.
-	if _, err := autonomy.Back(root, autonomy.Options{Home: os.Getenv("HOME"), Now: func() time.Time { return stopTestNow.Add(time.Minute) }}); err != nil {
+	if _, err := autonomy.Back(root, autonomy.Caller{}, autonomy.Options{Home: os.Getenv("HOME"), Now: func() time.Time { return stopTestNow.Add(time.Minute) }}); err != nil {
 		t.Fatal(err)
 	}
 	owed = autonomy.Owed{}

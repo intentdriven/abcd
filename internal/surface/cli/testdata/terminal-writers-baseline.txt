@@ -203,7 +203,7 @@ report.go newReportCommand 1
 reserve.go noteMachineHome 1
 route.go renderReceiptLine 1
 route.go renderRequestLine 1
-route.go routeCloseRequest 3
+route.go routeCloseRequest 1
 route.go routeFlag.resolve 3
 scaffold.go renderScaffold 4
 scribe.go renderScribeAssemble 1

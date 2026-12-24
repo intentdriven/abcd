@@ -171,7 +171,6 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.MergeDriverOverrides", isolatedEnv, false},
 	{"gitutil.MergeDriverOverridesContext", isolatedEnv, false},
 	{"gitutil.RepoConfig", isolatedEnv, false},
-	{"gitutil.ResolveCommit", isolatedEnv, false},
 	{"gitutil.RevParseAbsPath", isolatedEnv, false},
 	{"gitutil.RootCommit", isolatedEnv, false},
 	{"gitutil.RootCommitContext", isolatedEnv, false},
@@ -189,6 +188,8 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.RunLimitedNetContext", isolatedEnv, false},
 	{"gitutil.RunWithIndex", isolatedEnv, false},
 	{"gitutil.Status", isolatedEnv, false},
+	// The bundle a hand-back saves the lane's commits in (saveLaneBundle).
+	{"gitutil.StreamAsStored", isolatedEnv, false},
 	{"gitutil.StreamWithIndex", isolatedEnv, false},
 	{"gitutil.Toplevel", isolatedEnv, false},
 	{"gitutil.TrackedDefaultBranch", isolatedEnv, false},

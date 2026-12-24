@@ -24,6 +24,14 @@ var Version = "dev"
 // in the leaf package, so both read one constant.
 const ReleaseOrigin = "https://github.com/intentdriven/abcd"
 
+// MaxReleaseBinaryBytes is the largest release program of abcd that is taken:
+// what `abcd update` accepts (internal/core/update), and what install,
+// uninstall and ownership checks read back (internal/core/ahoy). It bounds a
+// planted or endless file, so it sits well above any real release; on
+// 2026-12-23 a build for Intel macOS was 65,278,176 bytes. It lives here, in
+// the leaf package, so both read one constant.
+const MaxReleaseBinaryBytes = 256 << 20
+
 // VersionInfo is the result of NewVersion.
 type VersionInfo struct {
 	Name    string `json:"name"`

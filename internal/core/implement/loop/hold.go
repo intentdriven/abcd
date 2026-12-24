@@ -286,7 +286,7 @@ func Discard(repoRoot, runID, laneID string, o Options) (StepResult, error) {
 // discardHeld is Discard's move on the lane.
 func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) {
 	if !o.AcceptConfig {
-		if err := configTripwire(repoRoot, runID); err != nil {
+		if err := configTripwire(repoRoot, runID, laneID); err != nil {
 			return StepResult{}, err
 		}
 	}
@@ -335,6 +335,7 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 		did := []string{}
 		// The lane's own commits are saved before anything is removed, so a
 		// discard never deletes work that exists nowhere else.
+		clearLeftBundle(root, repoRoot, st.RunID, lane)
 		bundle, n, tip, err := saveBundle(root, repoRoot, st.RunID, lane)
 		if err != nil {
 			return false, refuse(string(StageHeld), "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+fsutil.RedactHome(err.Error()),
@@ -344,13 +345,16 @@ func discardHeld(repoRoot, runID, laneID string, o Options) (StepResult, error) 
 			did = append(did, bundleNote(bundle, n, lane.Branch))
 		}
 		if lane.Worktree != "" {
-			if err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again"); err != nil {
-				// The branch still holds what the bundle saved, and the retry
-				// saves it again under the same name, so the bundle this call
-				// made goes with the refusal.
-				if bundle != "" {
-					_ = root.Remove(bundle)
+			// Looked at again: the check before this move passed over a
+			// worktree that was not there, and one may stand there now.
+			if !o.AcceptConfig {
+				if err := configTripwireIn(repoRoot, root, st.RunID, lane.ID); err != nil {
+					unsaveBundle(c, root, lane, bundle, tip)
+					return false, err
 				}
+			}
+			if err := removeLaneWorktree(c, lane, "run `abcd implement step --discard "+lane.ID+"` again"); err != nil {
+				unsaveBundle(c, root, lane, bundle, tip)
 				return false, err
 			}
 			did = append(did, "removed its worktree")

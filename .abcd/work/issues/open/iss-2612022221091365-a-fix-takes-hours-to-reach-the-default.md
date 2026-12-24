@@ -19,3 +19,9 @@ A fix takes hours to reach the default branch: each merge-queue entry runs 50 to
 ## Deferral 2026-12-03
 
 Deferred past v0.18.0: The release pipeline lab (3 Dec 2026) measured where the time goes: a pull request's own CI (median 42 minutes) and the queue building two entries at a time (slot waits up to two hours on 2 Dec). Building three at once is a change on the forge that is the person's to make, and merge forecasts that count both are next cycle's change.
+
+## Measured 2026-12-22
+
+The two Linux race jobs are far apart, and a landing waits for the longer one. On 20 December the job in ubuntu-suite took 78 minutes and the one in ubuntu-loop-race 35. By daily medians a queue run grew from between 43 and 51 minutes on 7 December to between 66 and 75 on 20 December. Most of the added package time is in the guard, the runner, the experiment and the cli packages. The split is fixed in .github/workflows/ci.yml, and nothing rebalances it as packages grow.
+
+A third runner for the longest packages would save an estimated 13 to 25 minutes a run, and each landing pays for two runs. Do not put them beside the loop package, which the workflow's own note warns against. Dealing the packages out with cmd/ci-shard, as the macOS suite does, would rebalance by itself, but its weights are macOS figures and would need a Linux column first. Either way the check job's needs and TestRaceLaneBudgetIsDeclaredAndFitsItsJob change too. Found by the review of the commits of 7 to 20 December 2026.

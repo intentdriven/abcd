@@ -218,6 +218,25 @@ func withholdArguments(root *cobra.Command, args []string, msg string) string {
 	return msg
 }
 
+// withholdAroundOwn runs withholdArguments on msg with each string of own held
+// out of the pass: a path abcd wrote and has to name may hold an argument the
+// caller typed, as a provider's name in a return's file name, and is of no use
+// with that part replaced. The pass runs on the pieces of msg between those
+// strings, so nothing stands in their place for an argument to match.
+func withholdAroundOwn(root *cobra.Command, args []string, msg string, own []string) string {
+	for i, s := range own {
+		if s == "" || !strings.Contains(msg, s) {
+			continue
+		}
+		pieces := strings.Split(msg, s)
+		for j, p := range pieces {
+			pieces[j] = withholdAroundOwn(root, args, p, own[i+1:])
+		}
+		return strings.Join(pieces, s)
+	}
+	return withholdArguments(root, args, msg)
+}
+
 // typedArguments collects the arguments withholdArguments withholds. A flag's
 // name is never collected; whether the argument after a flag is its value is
 // read from the flag itself, so a value that begins with a dash is still

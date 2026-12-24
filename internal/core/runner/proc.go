@@ -355,8 +355,10 @@ wait:
 		}
 		return res, failAt(why, runner, ReasonFailed, "%s %s; %s", name, killed, what)
 	case res.overflow != "":
-		return res, fail(runner, ReasonFailed, "%s wrote past the %s bound (%d bytes); the rest was discarded",
+		fl := fail(runner, ReasonFailed, "%s wrote past the %s bound (%d bytes); the rest was discarded",
 			name, res.overflow, l.bound(res.overflow))
+		fl.Cut = res.overflow == "stdout"
+		return res, fl
 	case held && werr == nil:
 		return res, fail(runner, ReasonFailed, "%s exited, but a process it started left its group and held its output", name)
 	case werr != nil:

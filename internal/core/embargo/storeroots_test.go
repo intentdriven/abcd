@@ -52,7 +52,7 @@ func holdSample(t *testing.T, s Store) {
 
 // checkStdin checks one stdin text in the repository at repo.
 func checkStdin(home, repo, body string) (CheckResult, error) {
-	return Check(CheckRequest{Home: home, RepoRoot: repo, Files: []string{"-"}, Stdin: strings.NewReader(body), Now: func() time.Time { return fixedNow }})
+	return runCheck(CheckRequest{Home: home, RepoRoot: repo, Files: []string{"-"}, Stdin: strings.NewReader(body), Now: func() time.Time { return fixedNow }})
 }
 
 // wantEmbargoedIDRefused wants the check in repo to read a store and refuse

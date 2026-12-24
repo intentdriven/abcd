@@ -1167,7 +1167,7 @@ func requireSchemaVersion(fm map[string]any) error {
 		return fmt.Errorf("%w: missing required property 'schema_version'", ErrMissingRequiredField)
 	}
 	if n, isInt := sv.(int); !isInt || n != 1 {
-		return fmt.Errorf("%w: unsupported schema_version %s (this reader only handles 1)", ErrMissingRequiredField, termsafe.Sanitize(fmt.Sprint(sv)))
+		return fmt.Errorf("%w: unsupported schema_version %q (this reader only handles 1)", ErrMissingRequiredField, termsafe.Sanitize(fmt.Sprint(sv)))
 	}
 	return nil
 }

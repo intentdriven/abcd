@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // aheadOnPath puts a new empty directory first on PATH and returns it.
@@ -27,6 +29,27 @@ func placeMake(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(dir, "make"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestADriveWorldsReadingHoldsNothingOfTheSessionsPATH: a program rewritten in a
+// folder the session's own PATH searches first, as an agent host rewrites its
+// wrapper there, is no change to a drive world's reading (iss-2612241347196595).
+func TestADriveWorldsReadingHoldsNothingOfTheSessionsPATH(t *testing.T) {
+	session := t.TempDir()
+	rewrite := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(session, "rm"), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rewrite("#!/bin/sh\nexit 0\n")
+	t.Setenv("PATH", session+string(os.PathListSeparator)+os.Getenv("PATH"))
+	p := runner.Profile{Dir: newDriveWorld(t).profile}
+	tools := takenDriveTools(p)
+	rewrite("#!/bin/sh\nexit 1\n")
+	if err := tools.check(runner.PreflightEnv(p, "")); err != nil {
+		t.Fatalf("the reading holds a folder of the session's PATH, %s: %v", session, err)
 	}
 }
 
@@ -424,5 +447,160 @@ func TestAStartWhoseReadingDiffersFromTheHandedOneEndsBeforeItsProof(t *testing.
 	}
 	if !strings.Contains(text, "start the drive again") {
 		t.Fatalf("the exit does not say how to go on: %s", text)
+	}
+}
+
+// atALanding starts a drive whose preflight is script under /bin/sh, with an
+// empty folder first on its PATH, and hands run the options the loop was given,
+// while the drive runs. run calls them in the loop's order: no fixture in this
+// package runs the real loop with lanes.
+func atALanding(t *testing.T, script func(ahead string) string, run func(o loop.TerminalOptions, ahead string)) {
+	t.Helper()
+	was := drivePreflightProgram
+	t.Cleanup(func() { drivePreflightProgram = was })
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	driveWalls.static = func(_ context.Context, p runner.Profile) ([]string, error) {
+		_, err := runner.WriteWallSettings(p, runner.SelfBinary())
+		return nil, err
+	}
+	ahead := aheadOnPath(t)
+	drivePreflightProgram = func() (string, []string, error) {
+		return "/bin/sh", []string{"-c", script(ahead)}, nil
+	}
+	ran := false
+	driveTerminal = func(_ context.Context, _ string, o loop.TerminalOptions) (loop.TerminalResult, error) {
+		ran = true
+		run(o, ahead)
+		return loop.TerminalResult{Ended: loop.DrainStoppedEmpty}, nil
+	}
+	var out, errb strings.Builder
+	if code := Run([]string{"drain", "--drive", "--yes"}, &out, &errb); code != 0 || !ran {
+		t.Fatalf("exit %d, the loop ran %v:\n%s%s", code, ran, out.String(), errb.String())
+	}
+}
+
+const driveStayed = "the drive ends, since what its preflights run changed and was still different when looked at again: "
+
+// passes is a preflight that passes and changes nothing.
+func passes(string) string { return "exit 0" }
+
+// TestAChangeStillThereAtTheNextCheckBeforeAStageEndsTheDrive: every later
+// preflight would meet it, so no further lane is paid for. The lane's own part,
+// kept at its landing, is the loop's
+// (TestACheckThatFailsAfterARefusedPreflightKeepsTheLaneAtItsLanding).
+func TestAChangeStillThereAtTheNextCheckBeforeAStageEndsTheDrive(t *testing.T) {
+	atALanding(t, passes, func(o loop.TerminalOptions, ahead string) {
+		if err := o.BeforeStage(); err != nil {
+			t.Errorf("nothing has changed yet: %v", err)
+			return
+		}
+		placeMake(t, ahead)
+		var changed *runner.ToolChangedError
+		if err := o.Preflight(context.Background(), t.TempDir(), "", io.Discard); !errors.As(err, &changed) {
+			t.Errorf("the preflight was not refused: %v", err)
+			return
+		}
+		stop := o.BeforeStage()
+		if !errors.As(stop, &changed) || changed.Dir != ahead {
+			t.Errorf("the drive goes on to its next stage over a change still there: %v", stop)
+			return
+		}
+		if msg := stop.Error(); !strings.HasPrefix(msg, driveStayed) || !strings.Contains(msg, ahead) {
+			t.Errorf("the end does not say what changed and where: %q", msg)
+		}
+		if err := os.Remove(filepath.Join(ahead, "make")); err != nil {
+			t.Error(err)
+		}
+		if o.BeforeStage() == nil {
+			t.Error("a drive that has ended goes on once the change is gone")
+		}
+	})
+}
+
+// TestAChangeGoneByTheNextCheckBeforeAStageCostsNothing: a file there only for
+// a moment refuses one preflight, and the lane lands on the next.
+func TestAChangeGoneByTheNextCheckBeforeAStageCostsNothing(t *testing.T) {
+	atALanding(t, passes, func(o loop.TerminalOptions, ahead string) {
+		placeMake(t, ahead)
+		var changed *runner.ToolChangedError
+		if err := o.Preflight(context.Background(), t.TempDir(), "", io.Discard); !errors.As(err, &changed) {
+			t.Errorf("the preflight was not refused: %v", err)
+			return
+		}
+		if err := os.Remove(filepath.Join(ahead, "make")); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := o.BeforeStage(); err != nil {
+			t.Errorf("a change that is gone again stops the drive: %v", err)
+		}
+		if err := o.Preflight(context.Background(), t.TempDir(), "", io.Discard); err != nil {
+			t.Errorf("the lane's next preflight does not pass: %v", err)
+		}
+		if err := o.BeforeStage(); err != nil {
+			t.Errorf("the drive does not go on: %v", err)
+		}
+	})
+}
+
+// TestAChangeFoundAfterAPassedPreflightDoesNotEndSayingItWasNotRun: the
+// preflight ran and passed, so the end does not say it was not run.
+func TestAChangeFoundAfterAPassedPreflightDoesNotEndSayingItWasNotRun(t *testing.T) {
+	adds := func(ahead string) string { return ": > '" + filepath.Join(ahead, "added") + "'" }
+	atALanding(t, adds, func(o loop.TerminalOptions, ahead string) {
+		var passed *loop.PreflightPassedCheckFailed
+		if err := o.Preflight(context.Background(), t.TempDir(), "", io.Discard); !errors.As(err, &passed) {
+			t.Errorf("the check after a passed preflight did not stop it: %v", err)
+			return
+		}
+		stop := o.BeforeStage()
+		if stop == nil {
+			t.Error("the drive goes on to its next stage over a change still there")
+			return
+		}
+		if msg := stop.Error(); strings.Contains(msg, "not run") || !strings.HasPrefix(msg, driveStayed) || !strings.Contains(msg, ahead) {
+			t.Errorf("the end does not say what stopped it: %q", msg)
+		}
+	})
+}
+
+// TestACheckBeforeAStageComparesNothingUntilAPreflightCheckFindsADifference:
+// the check before a stage runs often, and reading a whole Go root is not
+// cheap, so a change no preflight check has met is not looked for there.
+func TestACheckBeforeAStageComparesNothingUntilAPreflightCheckFindsADifference(t *testing.T) {
+	closePATH(t)
+	ahead := aheadOnPath(t)
+	tools := takenDriveTools(runner.Profile{Dir: t.TempDir()})
+	placeMake(t, ahead)
+	if err := tools.beforeStage(func() error { return nil })(); err != nil {
+		t.Fatalf("a reading was compared with nothing suspected: %v", err)
+	}
+}
+
+// TestAMoveAfterAChangeThatStayedSaysWhatChanged: a move onto a new release
+// refused on the stop that ends the drive still says what changed, and not that
+// a preflight was not run.
+func TestAMoveAfterAChangeThatStayedSaysWhatChanged(t *testing.T) {
+	closePATH(t)
+	ahead := aheadOnPath(t)
+	p := runner.Profile{Dir: t.TempDir()}
+	tools := takenDriveTools(p)
+	placeMake(t, ahead)
+	if tools.check(runner.PreflightEnv(p, "")) == nil {
+		t.Fatal("the check did not find the change")
+	}
+	if tools.beforeStage(func() error { return nil })() == nil {
+		t.Fatal("the drive goes on over a change still there")
+	}
+	err := tools.holdForMove("v9.9.9")
+	var refused *driveMoveRefused
+	if !errors.As(err, &refused) {
+		t.Fatalf("the move was not refused: %v", err)
+	}
+	// The message shows a folder under the home as ~, which the temporary
+	// folder is on Linux.
+	if msg := err.Error(); !strings.HasPrefix(msg, "the drive did not move onto v9.9.9: ") || strings.Contains(msg, "not run") || !strings.Contains(msg, fsutil.RedactHome(ahead)) {
+		t.Fatalf("the refused move does not say what changed: %q", msg)
 	}
 }

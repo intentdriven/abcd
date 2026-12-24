@@ -836,7 +836,7 @@ func renderDrainMove(w io.Writer, v drainMoveView) {
 			p.At.UTC().Format(time.RFC3339), termsafe.Sanitize(p.Why))
 	}
 	for _, s := range res.Skips {
-		fmt.Fprintf(w, "  held back: %s since %s: %s\n", termsafe.Sanitize(s.Target), s.At.UTC().Format(time.RFC3339), termsafe.Sanitize(s.Reason))
+		fmt.Fprintf(w, "  held back: %s since %s, the reason given %q\n", termsafe.Sanitize(s.Target), s.At.UTC().Format(time.RFC3339), termsafe.Sanitize(s.Reason))
 	}
 	for _, p := range res.Passed {
 		fmt.Fprintf(w, "  passed: %s (%s): %s\n", p.ID, p.Check, termsafe.Sanitize(p.Reason))

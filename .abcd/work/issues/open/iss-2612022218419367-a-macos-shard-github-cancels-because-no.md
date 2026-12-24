@@ -19,3 +19,7 @@ A macOS shard GitHub cancels because no hosted runner took it can be re-run only
 ## Deferral 2026-12-03
 
 Deferred past v0.18.0: A macOS shard GitHub never gave a runner is now dispatched again (#1965). The release pipeline lab (3 Dec 2026) found the cause is GitHub's macOS capacity, not this account's runners (8 lost jobs since 5 Nov, each ended at 15 minutes with GitHub's not-acquired notice); re-dispatching a lost shard at once saves 31 to 41 minutes but waits for an experiment that needs the person's yes.
+
+## Note, 24 December 2026, ninth round
+
+Two of the five Mac parts of a release run were dropped for want of a machine, and their repeat could start only when the whole run had ended, while the slowest part takes 77 to 92 minutes (reported).

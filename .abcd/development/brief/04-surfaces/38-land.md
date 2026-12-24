@@ -21,6 +21,7 @@ person's records group beside `build`, and its page is on a person's `/abcd:` me
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `review` | review | shipped |
 
 ## The steps
 
@@ -305,6 +306,30 @@ bound: the refusal says so and gives the push to run by hand.
    models the commits' `Assisted-by:` lines name (ruling R4). The body is written to the checkout's local tier (land makes none) and
    judged with the shell guard's checks of a posted body, the failing check named in the stop's note, so the body
    the hosted checks read was checked before it was posted.
+
+## A provider's review
+
+The review sub-verb sends the checkout's branch to one provider block declared
+in this machine's configuration, in one call, and writes the answer as a return
+for the review act. It asks the first model the block lists unless another of
+them is named. It sends a fixed instruction, the commit messages since the
+merge base, the full diff and the current text of each touched file that is not
+deleted, 900,000 bytes at most, with what the secret scanner finds redacted
+first. abcd writes the
+return's first line, which names the head, and the answer must end in one
+verdict section naming that head. The return goes under the main checkout's
+local tier unless another path is named, and a return already there is never
+replaced.
+
+It exits 2, with nothing sent, on the default branch, a detached HEAD,
+uncommitted changes, a branch with no commits of its own, a provider, model or
+key this machine lacks, a return that cannot be written, material over the cap,
+and a scanner or embargo check that cannot run. It exits 1 on a touched file
+that is binary, over 200 KB or named like a secret (save a path the base
+commit's `land_review.fixture_paths` lists), a private name or embargoed text,
+a provider failure, an answer with no usable verdict and a return that cannot
+be written after the call. An unusable answer is kept beside the return's path
+and is never counted as one.
 
 ## The merge gate
 
@@ -603,6 +628,10 @@ the pre-push hook admits it by a row of its own
   (`scheme://user:token@`, `https://token@`) is dropped from every note and
   refusal.
 - Nothing is written to the repository's or the queue's settings.
+- What a provider review would send is held to the private names list and the
+  outbound embargo check before the call. A public advisory id of another
+  project passes only when it is named on the command line, and the refusal
+  prints the check's own note.
 
 ## Configuration
 
@@ -705,7 +734,7 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd land`
 
-Sub-verbs: none.
+Sub-verbs: `abcd land review`.
 
 | Flag | Type |
 |---|---|
@@ -722,5 +751,15 @@ Sub-verbs: none.
 | `--review-brief` | string |
 | `--reviewer` | stringArray |
 | `--state` | bool |
+
+### `abcd land review`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--allow` | stringArray |
+| `--model` | string |
+| `--out` | string |
 
 <!-- surface-appendix:end -->

@@ -61,15 +61,28 @@ type reviewAsked struct {
 	Task          string         `json:"task"`
 	Copies        []ReviewedCopy `json:"copies"`
 	Requests      []string       `json:"requests"`
-	// Apart is every copy an experiment's own draw could hand to no reviewer,
-	// and why; a draw made by hand is refused over one instead.
-	Apart []apartCopy `json:"apart,omitempty"`
+	// Apart is every copy handed to no reviewer, and why: one a reviewer cannot
+	// be shown whole, and, in an experiment's own draw, one no request could be
+	// made for, over which a draw made by hand is refused instead.
+	Apart []ApartCopy `json:"apart,omitempty"`
 }
 
-// apartCopy is a copy its checks judged and no reviewer is asked about.
-type apartCopy struct {
+// ApartCopy is a copy its checks judged and no reviewer is asked about.
+type ApartCopy struct {
 	Key    TrialKey `json:"key"`
 	Reason string   `json:"reason"`
+}
+
+// ReviewLeftOut is each copy of task the drawn review hands to no reviewer,
+// and why.
+func ReviewLeftOut(repoRoot, labID, run, task string) ([]ApartCopy, error) {
+	proc, err := lab.OpenProcedure(repoRoot, labID)
+	if err != nil {
+		return nil, err
+	}
+	defer proc.Close()
+	a, _, err := readAsked(proc, run, task)
+	return a.Apart, err
 }
 
 // ReviewRequests assembles, once, a blinded request for each of code task's
@@ -180,7 +193,7 @@ func reviewRequests(ctx context.Context, proc *lab.Procedure, repoRoot, home, ru
 		if err := screen(repoRoot, []screened{{lab.StateFile{Rel: reviewAskRel(run, task, "asked.json")}, []byte(reason)}}); err != nil {
 			reason = "no request could be made for it, for a reason the secret screen refuses"
 		}
-		a.Apart = append(a.Apart, apartCopy{Key: key, Reason: reason})
+		a.Apart = append(a.Apart, ApartCopy{Key: key, Reason: reason})
 	}
 	store := cloneStore(home, rec.RootSHA)
 	var files []lab.StateFile
@@ -198,6 +211,19 @@ func reviewRequests(ctx context.Context, proc *lab.Procedure, repoRoot, home, ru
 		cancel()
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
+		}
+		// A verdict on the part shown would count as a review of the try.
+		if why := man.unshown(); why != "" {
+			apart(t.Key, why)
+			continue
+		}
+		if errors.Is(err, errNothingShown) {
+			apart(t.Key, err.Error())
+			continue
+		}
+		// A declared check runs on an export that leaves the same paths out.
+		if t.CheckUsed() == ScoredByDeclaredCheck {
+			man.IgnoredPaths = 0
 		}
 		if err != nil && unasked {
 			apart(t.Key, err.Error())
@@ -229,7 +255,7 @@ func reviewRequests(ctx context.Context, proc *lab.Procedure, repoRoot, home, ru
 		if t.Status == StatusPassed {
 			truth = TruthPassing
 		}
-		a.Copies = append(a.Copies, ReviewedCopy{Label: labels[i], Key: t.Key, Truth: truth})
+		a.Copies = append(a.Copies, ReviewedCopy{Label: labels[i], Key: t.Key, Truth: truth, IgnoredPaths: man.IgnoredPaths})
 		a.Requests = append(a.Requests, string(body))
 		files = append(files, own[1].StateFile)
 		screens = append(screens, own[0])

@@ -498,7 +498,9 @@ func TestIngestRefusesAnOversizePayload(t *testing.T) {
 // TestIngestRefusesANonEmptyUnreleased is outcome 7's write-time precondition:
 // the derived section never folds hand-written prose. Prose sitting under
 // [Unreleased] means the clean cutover has not happened, so the cut stops rather
-// than silently stranding it.
+// than silently stranding it. The way out it names must spend no version: a
+// dated heading made for the hand-written lines is one the release workflow
+// tags, so the lines join the section the cut itself writes.
 func TestIngestRefusesANonEmptyUnreleased(t *testing.T) {
 	r := shippableRepo(t)
 	r.Write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a hand-written line.\n\n## [0.4.0] - 2026-07-01\n")
@@ -507,6 +509,15 @@ func TestIngestRefusesANonEmptyUnreleased(t *testing.T) {
 	_, err := Ingest(r.Root(), liveSurface(), marshalPayload(t, "v0.4.1", goodEntries()), cutAt)
 	if err == nil || !strings.Contains(err.Error(), "[Unreleased]") {
 		t.Fatalf("err = %v, want a refusal naming [Unreleased]", err)
+	}
+	for _, want := range []string{"Take those lines out", "new dated section", "same commit as the cut",
+		"Do not give them a dated heading"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %v, want the way out to say %q", err, want)
+		}
+	}
+	if strings.Contains(err.Error(), "into a dated heading") {
+		t.Errorf("err = %v, advises a dated heading, which the release workflow would tag", err)
 	}
 	if after := readChangelog(t, r.Root()); after != before {
 		t.Error("a refused ingest modified CHANGELOG.md")

@@ -57,6 +57,10 @@ var heldRunners = map[string]heldRunner{
 		_, err := gitutil.CatFileBatch(d, []string{strings.Repeat("a", 40)}, 1<<10)
 		return err
 	}),
+	"CatFileBatchContext": runs(func(d string) error {
+		_, err := gitutil.CatFileBatchContext(context.Background(), d, []string{strings.Repeat("a", 40)}, 1<<10)
+		return err
+	}),
 	"TreePathTypes": runs(func(d string) error {
 		_, err := gitutil.TreePathTypes(d, strings.Repeat("a", 40), []string{"a"})
 		return err

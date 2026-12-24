@@ -3,13 +3,17 @@ package runner
 // spend.go follows what a launch costs while it runs (spc-2612160118357936 step
 // 5), so whoever holds several launches to one spending cap can end them as it
 // is reached. opencode reports each step's cost in the step_finish event that
-// ends the step. claude reports none until its closing result event, whose
-// total_cost_usd is the whole run's, and takes --max-budget-usd, which stops a
-// print-mode run once its own estimate of its spending reaches that amount
-// (code.claude.com/docs/en/cli-reference and .../agent-sdk/cost-tracking, read
-// 2026-12-16: the per-step output count is a placeholder, so no cost can be
-// worked out from its stream; an error result carries the total too; and spend
-// can pass the limit, by the response that crosses it).
+// ends the step, for the run's own session alone: run mode prints no event of a
+// sub-agent's (opencode 1.18.31, run.ts), so a cell's run is started without
+// the task tool (opencode_grant.go), and a stream that shows its call all the
+// same says the spending is not known. claude reports none until its closing
+// result event, whose total_cost_usd is the whole run's, and takes
+// --max-budget-usd, which stops a print-mode run once its own estimate of its
+// spending reaches that amount (code.claude.com/docs/en/cli-reference and
+// .../agent-sdk/cost-tracking, read 2026-12-16: the per-step output count is a
+// placeholder, so no cost can be worked out from its stream; an error result
+// carries the total too; and spend can pass the limit, by the response that
+// crosses it).
 
 import (
 	"bytes"
@@ -59,6 +63,9 @@ type SpendReport struct {
 	Unpriced bool
 	// Unread says a step ended and what it cost cannot be read.
 	Unread bool
+	// Delegated says the run gave work to a sub-agent, whose cost nothing
+	// reports.
+	Delegated bool
 }
 
 // SpendMeter follows one launch's spending.
@@ -66,6 +73,13 @@ type SpendMeter struct {
 	// Budget is the most the launch may spend, in USD, handed to a harness that
 	// reports its cost at its end (CostAtEnd) as its own limit; 0 hands none.
 	Budget float64
+	// BudgetIs says in abcd's words what Budget is, for the reason a launch that
+	// stopped at it is shown with; "" says nothing of it.
+	BudgetIs string
+	// Own says Budget is the launch's own limit, less than what was left of the
+	// run's cap: a launch whose harness stops at it was tried and did not
+	// finish, as one that met its time limit (ErrOwnLimit).
+	Own bool
 	// Started is called once the harness is about to be started on its role, so
 	// a launch that failed before it is known to have spent nothing.
 	Started func()
@@ -83,6 +97,10 @@ func (m *SpendMeter) started() {
 // ErrSpendCap is a launch ended over what it spends and not over its work:
 // abcd ended it (SpendStop), or its harness stopped at the limit it was handed.
 var ErrSpendCap = errors.New("ended by its spending cap")
+
+// ErrOwnLimit is a launch whose harness stopped at its own spending limit: it
+// is its model's failure, and says nothing of the run's cap.
+var ErrOwnLimit = errors.New("stopped at its own spending limit")
 
 // SpendStop is the cause a launch's context is cancelled with to end it over
 // what it spends; Why finishes the sentence that says so, in abcd's words.
@@ -214,12 +232,73 @@ func tapped(stdout io.Writer, also *spendTap) io.Writer {
 // too broken to read whole is still known by.
 var openCodeStepRe = regexp.MustCompile(`^\{\s*"type"\s*:\s*"step_finish"`)
 
+// openCodeToolUseRe is the start of a tool_use event and openCodeTaskToolRe
+// the task tool's name in one, by which a line too long or too broken to read
+// whole is still known. Such a line of another tool whose input holds a member
+// "tool" naming the task tool matches too, and is taken for a task call, which
+// ends the copy rather than let its spending go unseen.
+var (
+	openCodeToolUseRe  = regexp.MustCompile(`^\{\s*"type"\s*:\s*"tool_use"`)
+	openCodeTaskToolRe = regexp.MustCompile(`"tool"\s*:\s*"` + taskTool + `"`)
+)
+
+// openCodeTaskCall reports whether line of opencode's output is a call of its
+// task tool, which run mode prints once the sub-agent has ended.
+func openCodeTaskCall(line []byte, whole bool) bool {
+	var ev struct {
+		Type string `json:"type"`
+		Part struct {
+			Tool string `json:"tool"`
+		} `json:"part"`
+	}
+	if !whole || json.Unmarshal(line, &ev) != nil {
+		return openCodeToolUseRe.Match(line) && openCodeTaskToolRe.Match(line)
+	}
+	return ev.Type == "tool_use" && ev.Part.Tool == taskTool
+}
+
+// OpenCodeDelegated reports whether an opencode launch's transcript shows a
+// call of the task tool, so its sub-agent spent what no event reports.
+func OpenCodeDelegated(transcript []byte) bool {
+	for _, line := range bytes.Split(transcript, []byte("\n")) {
+		if openCodeTaskCall(bytes.TrimSpace(line), true) {
+			return true
+		}
+	}
+	return false
+}
+
+// OpenCodeStepOpen reports whether an opencode launch's transcript ends inside
+// a step: its last step_start has no step_finish, so what that step cost was
+// never reported.
+func OpenCodeStepOpen(transcript []byte) bool {
+	open := false
+	for _, line := range bytes.Split(transcript, []byte("\n")) {
+		line = bytes.TrimSpace(line)
+		if openCodeStepRe.Match(line) {
+			open = false
+			continue
+		}
+		var ev struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(line, &ev) == nil && ev.Type == "step_start" {
+			open = true
+		}
+	}
+	return open
+}
+
 // openCodeSpend is what one line of opencode's output says of the run's cost: a
 // finished step's, unreadable where the event does not read or names no
-// readable cost. A line that is no event at all says nothing here: its run is
-// unparsable, which is its own failure (parseOpenCode).
+// readable cost, or that a sub-agent spent what is not reported. A line that is
+// no event at all says nothing here: its run is unparsable, which is its own
+// failure (parseOpenCode).
 func openCodeSpend(line []byte, whole bool) (SpendReport, bool) {
 	unread := SpendReport{Unread: true}
+	if openCodeTaskCall(line, whole) {
+		return SpendReport{Delegated: true, Unread: true}, true
+	}
 	var ev struct {
 		Type string `json:"type"`
 	}
