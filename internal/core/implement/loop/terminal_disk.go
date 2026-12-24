@@ -28,8 +28,8 @@ import (
 // returns PreflightDiskLow): the failure is waited on rather than counted, for
 // as long a row as preflightDiskLow allows.
 
-// driveOnDisk is what a wait for the disk is on, as the drive's state names it.
-const driveOnDisk = "free disk space"
+// DriveOnDisk is what a wait for the disk is on, as the drive's state names it.
+const DriveOnDisk = "free disk space"
 
 // terminalDiskLook is the wait between two looks at a disk that is short, which
 // idle lengthens under the person's bound the longer nothing moves.
@@ -45,6 +45,9 @@ type terminalDisk struct {
 	// look finds room or the drive waits on something else.
 	short DiskShort
 	runID string
+	// said is the reason of the wait for the disk a line last gave, "" once a
+	// look has found room since.
+	said string
 	// heads is what became of each run's, lane's and head's preflight that
 	// ended with the disk short. It is this process's alone: a later drive
 	// reads it afresh, which costs it a row of preflights more.
@@ -96,11 +99,21 @@ func (t *terminal) holdForDisk(ctx context.Context, runID string, look DiskLook)
 	}
 	short := t.o.Disk(look)
 	if short == (DiskShort{}) {
-		t.disk.short = DiskShort{}
+		t.diskFoundRoom()
 		return false, false, ""
 	}
 	again, ended = t.waitDisk(ctx, runID, short)
 	return true, again, ended
+}
+
+// diskFoundRoom ends the wait for the disk, and says so where it was said.
+func (t *terminal) diskFoundRoom() {
+	t.disk.short = DiskShort{}
+	if t.disk.said == "" {
+		return
+	}
+	t.disk.said = ""
+	t.emit(DriveEvent{Kind: EventNote, Sentence: "the drive no longer waits for free disk space"})
 }
 
 // waitDisk waits once on short for runID, with nothing counted against the lane.
@@ -114,7 +127,7 @@ func (t *terminal) waitDisk(ctx context.Context, runID string, short DiskShort) 
 		}
 	}
 	t.waitEvent(e)
-	t.waitFor(driveOnDisk, time.Time{}, driveAct{Words: short.Act, Person: true})
+	t.waitFor(DriveOnDisk, time.Time{}, driveAct{Words: short.Act, Person: true})
 	if t.idle(ctx, terminalDiskLook, short.Need) {
 		return false, TerminalWaited
 	}

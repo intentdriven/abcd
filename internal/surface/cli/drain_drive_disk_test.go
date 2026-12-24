@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/surface/cli/drivescreen"
 	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
@@ -348,5 +350,29 @@ func TestTheReadingAsAPreflightFailsRemovesNothing(t *testing.T) {
 	var low *loop.PreflightDiskLow
 	if !errors.As(err, &low) {
 		t.Fatalf("the reading sees what the run left: %v", err)
+	}
+}
+
+// TestTheDriveLogKeepsOneStateLineForAWaitOnTheDisk: the act carries the free
+// figure, which moves at every look, and the loop says what is short itself.
+func TestTheDriveLogKeepsOneStateLineForAWaitOnTheDisk(t *testing.T) {
+	var out, log bytes.Buffer
+	s := &driveScreen{out: &out, log: &log, model: &drivescreen.Model{}, now: time.Now}
+	at := time.Now()
+	state := func(word, on, do string) {
+		s.state(loop.DriveState{Version: loop.DriveStateVersion, State: word, On: on, Do: do, Written: at})
+	}
+
+	for _, free := range []string{"11.0", "10.5", "11.2"} {
+		state(loop.DriveWaiting, "free disk space", "free space on /data: "+free+" GiB free, 12.0 GiB needed")
+	}
+	if n := strings.Count(log.String(), "state: "); n != 1 {
+		t.Fatalf("one line for the wait, %d:\n%s", n, log.String())
+	}
+	state(loop.DriveWorking, "iss-1", "")
+	state(loop.DriveWaiting, "origin", "do this")
+	state(loop.DriveWaiting, "origin", "do that")
+	if n := strings.Count(log.String(), "state: "); n != 4 {
+		t.Fatalf("every other change still has its line, %d:\n%s", n, log.String())
 	}
 }

@@ -28,13 +28,15 @@ const diskFloorStood = 12 * gib
 // standInDisk is a drive's reading of a disk whose free space a test sets.
 type standInDisk struct {
 	free uint64
+	// more raises what is needed, as the floor would.
+	more uint64
 	// above is what each look asked above the floor.
 	above []uint64
 }
 
 func (d *standInDisk) read(look DiskLook) DiskShort {
 	d.above = append(d.above, look.Above)
-	need := diskFloorStood + look.Above
+	need := diskFloorStood + look.Above + d.more
 	if d.free >= need {
 		return DiskShort{}
 	}
@@ -1019,5 +1021,36 @@ func TestALaneStoppedFromTheScreenEndsItsDiskWait(t *testing.T) {
 	}
 	if strings.Contains(res.Why, "free space") {
 		t.Fatalf("the ending names the stopped lane's wait: %q\n%s", res.Why, dd.said())
+	}
+}
+
+// TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds: not at each look, however
+// long it lasts.
+func TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds(t *testing.T) {
+	w := newTerminalWorld(t)
+	dd := newDiskDrive(t, w, 1*gib, 3*time.Hour)
+	dd.onWait = func(n int) {
+		switch n {
+		case 8:
+			dd.d.more = 4 * gib
+		case 12:
+			dd.d.free = 100 * gib
+		}
+	}
+
+	dd.run(t)
+
+	var waiting []string
+	over := 0
+	for _, line := range w.lines {
+		if strings.HasPrefix(line, "waiting ") && strings.Contains(line, "free space on /data") {
+			waiting = append(waiting, line)
+		}
+		if strings.Contains(line, "no longer waits for free disk space") {
+			over++
+		}
+	}
+	if dd.waits != 12 || len(waiting) != 2 || !strings.Contains(waiting[1], "16 GiB needed") || over != 1 {
+		t.Fatalf("said as it starts, changes and ends: %d looks, %q, ended said %d\n%s", dd.waits, waiting, over, dd.said())
 	}
 }

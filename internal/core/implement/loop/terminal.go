@@ -1109,7 +1109,7 @@ func (t *terminal) sleep(ctx context.Context, d time.Duration, why string) {
 	defer func() { t.waited += max(asked-d, t.now().Sub(now)) }()
 	w := t.wait
 	t.wait = driveWait{}
-	if w.On != driveOnDisk {
+	if w.On != DriveOnDisk {
 		// The drive waits on something else now.
 		t.disk.short = DiskShort{}
 	}
@@ -1149,7 +1149,14 @@ func (t *terminal) sayWait(d time.Duration, why string, w driveWait) {
 	if p != nil && p.Cause != "" && !strings.Contains(why, p.Cause) {
 		p = nil
 	}
-	if !t.holdToSay && why == t.lastWhy && now.Sub(t.lastSaid) < terminalSayEvery {
+	// A wait for the disk is said as it starts and as what is short changes,
+	// however long it lasts and whatever is waited on between its looks.
+	if w.On == DriveOnDisk {
+		if !t.holdToSay && why == t.disk.said {
+			return
+		}
+		t.disk.said = why
+	} else if !t.holdToSay && why == t.lastWhy && now.Sub(t.lastSaid) < terminalSayEvery {
 		return
 	}
 	t.lastWhy, t.lastSaid = why, now
