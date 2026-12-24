@@ -1565,7 +1565,8 @@ a child it starts. The verdicts:
   an entry-less block inside it (a stream, a payload past the depth); a command
   the registry only warns on inside a script (`git clean` on its own scratch),
   and a speculative (Tier 2) hit, stay inside it, so running the script does
-  not warn;
+  not warn. A project's own wrapper runs, and a script that spells out a
+  dangerous command is still refused;
 - a script written earlier on the same line — by a redirection, or as the
   target of `tee`, `cp`, `mv`, `install`, `ln`, `dd of=`, `curl -o`/`-O`, `wget -O`,
   `sed -i`, `gsed -i`, `perl -i`, `ruby -i`, `gawk -i inplace`, `yq -i`,
