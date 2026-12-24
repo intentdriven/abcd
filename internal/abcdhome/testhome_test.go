@@ -40,9 +40,9 @@ func plainEnv(home string) []string {
 
 // plainProbe starts the probe with a plain go test under HOME home, in its
 // print mode, which only reads.
-func plainProbe(t *testing.T, home string) (out string, goFolders map[string]string) {
+func plainProbe(t *testing.T, home string, more ...string) (out string, goFolders map[string]string) {
 	t.Helper()
-	env := plainEnv(home)
+	env := append(plainEnv(home), more...)
 	ask := exec.Command("go", "env", "-json", "GOCACHE", "GOMODCACHE", "GOPATH", "GOENV")
 	ask.Env = env
 	raw, err := ask.Output()
@@ -71,13 +71,32 @@ func accountsHome(t *testing.T) string {
 	return u.HomeDir
 }
 
+// noTelemetry keeps the go command from starting a telemetry program of its
+// own under the config folder config, which would write as it is removed.
+func noTelemetry(t *testing.T, config string) {
+	t.Helper()
+	dir := filepath.Join(config, "go", "telemetry")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "mode"), []byte("off"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestAPlainGoTestRunsUnderTheStandInHome: started with the account's own
-// HOME, the test finds the stand-in and Go's folders where the real home had
-// them.
+// HOME, the test finds the stand-in, Go's folders where the real home had them
+// and none of the XDG folders that lead back.
 func TestAPlainGoTestRunsUnderTheStandInHome(t *testing.T) {
 	account := accountsHome(t)
-	out, folders := plainProbe(t, account)
+	config := t.TempDir()
+	noTelemetry(t, config)
+	out, folders := plainProbe(t, account, "XDG_CONFIG_HOME="+config,
+		"XDG_DATA_HOME="+t.TempDir(), "XDG_STATE_HOME="+t.TempDir())
 	for _, want := range []string{
+		"XDG_CONFIG_HOME unset",
+		"XDG_DATA_HOME unset",
+		"XDG_STATE_HOME unset",
 		"HOME=" + standInPath,
 		"MachineHome=" + standInPath + " err=false",
 		"GOCACHE=" + folders["GOCACHE"],
@@ -107,13 +126,7 @@ func TestAPlainGoTestKeepsAHomeThatIsNotTheAccounts(t *testing.T) {
 	// The go command's telemetry starts a program of its own under a fresh home,
 	// which would write into it as the folder is removed.
 	for _, config := range []string{"Library/Application Support", ".config"} {
-		dir := filepath.Join(home, filepath.FromSlash(config), "go", "telemetry")
-		if err := os.MkdirAll(dir, 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "mode"), []byte("off"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		noTelemetry(t, filepath.Join(home, filepath.FromSlash(config)))
 	}
 	run := exec.Command("go", "test", "-trimpath", "-count=1", "-run", "^TestStandInProbe$", "-v", ".")
 	run.Env = append(plainEnv(home), "ABCD_TEST_PROBE=print",

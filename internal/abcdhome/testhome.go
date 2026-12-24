@@ -52,8 +52,9 @@ func standInForTheAccountsHome() {
 			_ = os.Setenv(name, value)
 		}
 	}
-	_ = os.Unsetenv(PersonHomeEnv)
-	_ = os.Unsetenv(StageHomeEnv)
+	for _, name := range leadBackNames {
+		_ = os.Unsetenv(name)
+	}
 }
 
 // isAccountHome reports whether dir is the home the account database names for

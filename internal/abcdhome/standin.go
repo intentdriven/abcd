@@ -1,7 +1,8 @@
 package abcdhome
 
 // The stand-in home of a test run (iss-2612232316506102): a test that has set
-// no home of its own finds none, so it cannot read or write the person's.
+// no home of its own finds none, so what it reads or writes by way of HOME is
+// not the person's. A full path into the person's folders is not covered.
 
 import (
 	"context"
@@ -22,6 +23,12 @@ const LoadCheckHomeEnv = "ABCD_LOAD_CHECK_HOME"
 
 // goFolderNames are Go's own places that follow HOME unless each is named.
 var goFolderNames = []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOENV"}
+
+// leadBackNames are the variables that reach the person's folders whatever HOME
+// says: the two that name a home to MachineHome, and the XDG folders for
+// settings, data and state, where git and others look before HOME.
+var leadBackNames = []string{PersonHomeEnv, StageHomeEnv,
+	"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"}
 
 // goEnvWait bounds the one `go env` that answers them.
 const goEnvWait = 30 * time.Second
@@ -49,8 +56,9 @@ func GoFolders(goBin string, env []string) (map[string]string, error) {
 
 // StandInEnv is env with HOME standIn: Go's folders pinned as folders has them,
 // XDG_CACHE_HOME (which Go's cache folder follows on Linux) pinned where it is
-// unset, LoadCheckHomeEnv naming the home replaced, and PersonHomeEnv and
-// StageHomeEnv taken out so that MachineHome cannot lead back.
+// unset, LoadCheckHomeEnv naming the home replaced, and leadBackNames taken
+// out. Go's folders must have been asked before, since GOENV follows one of
+// them on Linux.
 func StandInEnv(env []string, standIn string, folders map[string]string) []string {
 	was := map[string]string{}
 	for _, kv := range env {
@@ -75,7 +83,7 @@ func StandInEnv(env []string, standIn string, folders map[string]string) []strin
 	out := make([]string, 0, len(env)+len(set))
 	for _, kv := range env {
 		name, _, _ := strings.Cut(kv, "=")
-		if _, replaced := set[name]; !replaced && name != PersonHomeEnv && name != StageHomeEnv {
+		if _, replaced := set[name]; !replaced && !slices.Contains(leadBackNames, name) {
 			out = append(out, kv)
 		}
 	}

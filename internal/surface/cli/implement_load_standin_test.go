@@ -73,19 +73,24 @@ func wantProbeLines(t *testing.T, out string, lines ...string) {
 }
 
 // TestImplementLoadWaitGivesAGoTestTheStandInHome: the go test's HOME is the
-// stand-in, Go's folders are the ones the real home answered, the two names
-// that lead back to the person are gone and git is told to make up no name.
+// stand-in, Go's folders are the ones the real home answered, the names that
+// lead back to the person are gone and git is told to make up no name.
 func TestImplementLoadWaitGivesAGoTestTheStandInHome(t *testing.T) {
 	person, probe := standInFixture(t, standInPath)
 	// As under a walled stage: the person's home is named apart from HOME.
 	other := t.TempDir()
 	t.Setenv("ABCD_PERSON_HOME", other)
 	t.Setenv("ABCD_STAGE_HOME", person)
+	// The fixture's git environment has set XDG_CONFIG_HOME and XDG_DATA_HOME.
+	t.Setenv("XDG_STATE_HOME", filepath.Join(person, "state"))
 	code, out, errOut := gatedProbe(t, probe, "print", "-count=1")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out, errOut)
 	}
 	wantProbeLines(t, out,
+		"XDG_CONFIG_HOME unset",
+		"XDG_DATA_HOME unset",
+		"XDG_STATE_HOME unset",
 		"HOME="+standInPath,
 		"MachineHome="+standInPath+" err=false",
 		"GOCACHE="+os.Getenv("GOCACHE"),
@@ -116,6 +121,8 @@ func TestImplementLoadWaitWithoutTheVariableChangesNothing(t *testing.T) {
 		"HOME="+person,
 		"MachineHome="+other+" err=false",
 		"XDG_CACHE_HOME=",
+		"XDG_CONFIG_HOME="+filepath.Join(person, ".config"),
+		"XDG_DATA_HOME="+filepath.Join(person, ".local", "share"),
 		"ABCD_PERSON_HOME="+other,
 		"ABCD_STAGE_HOME="+person,
 		"ABCD_LOAD_CHECK_HOME=",
