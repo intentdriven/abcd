@@ -42,7 +42,9 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 	}
 	for _, want := range []string{"branch feature/x", "is a guess", "git remote set-head origin --auto",
 		"do not start publish.yml", "`workflow_run` of `auto-release`, `types: [completed]`",
-		"a new release exists", "checks out the new tag", "abcd-release-gate.yml: its build job is empty"} {
+		"a new release exists", "check out the new tag", "github.event.workflow_run.event == 'push'",
+		"never check out that run's own commit", "`if: startsWith(github.ref, 'refs/tags/')` is skipped",
+		"abcd-release-gate.yml: its build job is empty"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the scaffold report does not say %q:\n%s", want, out)
 		}
@@ -67,5 +69,19 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 	}
 	if !slices.Equal(got.NotStarted, []string{"publish.yml"}) || got.EmptyBuildJob != ".github/workflows/abcd-release-gate.yml" {
 		t.Errorf("--json: not_started_workflows %v, empty_build_job %q", got.NotStarted, got.EmptyBuildJob)
+	}
+	// A release workflow of the project's own beside abcd's auto-release.yml:
+	// the report says what each choice needs.
+	r.Write(".github/workflows/release.yml", "on:\n  push:\n    tags: ['v*']\njobs: {}\n")
+	out, err = shipIn(t, r, "launch", "scaffold", "--confirm")
+	if err != nil {
+		t.Fatalf("scaffold beside an own release.yml: %v\n%s", err, out)
+	}
+	for _, want := range []string{"delete auto-release.yml, and from then on tag each merged version yourself",
+		"move your build out of release.yml", "`abcd launch scaffold --confirm`, which writes",
+		"the build job of .github/workflows/abcd-release-gate.yml"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the left-over report does not say %q:\n%s", want, out)
+		}
 	}
 }

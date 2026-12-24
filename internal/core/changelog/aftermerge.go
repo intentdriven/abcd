@@ -43,22 +43,26 @@ type AfterMerge struct {
 	// on the merge: an auto-release.yml abcd did not write, or, with none,
 	// release.yml or release.yaml. "" for none.
 	OwnWorkflow string
-	// NotGitHub reports that origin names a host that is not GitHub.
-	NotGitHub bool
+	// NotAbcds says why an auto-release.yml is not taken for abcd's, where
+	// OwnWorkflow names it.
+	NotAbcds string
+	// OtherHost reports that origin names a host abcd does not know for
+	// GitHub, so whether GitHub's workflows run there is not known.
+	OtherHost bool
 }
 
 // ReadAfterMerge reads root's AfterMerge. version is the dated version asked
 // about, bare ("1.2.3"), or "" where none is dated yet. It reads no network.
 func ReadAfterMerge(root, version string) AfterMerge {
-	var a AfterMerge
-	if onAnotherHost(root) {
-		a.NotGitHub = true
-		return a
-	}
+	a := AfterMerge{OtherHost: onAnotherHost(root)}
 	if fileAt(root, AutoReleaseWorkflowPath) {
 		data := autoReleaseSource(root)
 		if !bytes.Contains(data, []byte(scaffoldedMarker)) {
 			a.OwnWorkflow = path.Base(AutoReleaseWorkflowPath)
+			a.NotAbcds = "is not the one abcd writes, so what it does is this project's own"
+			if data == nil {
+				a.NotAbcds = "cannot be read, so abcd does not know what it does"
+			}
 			return a
 		}
 		a.AutoRelease = true
@@ -80,16 +84,16 @@ func ReadAfterMerge(root, version string) AfterMerge {
 	return a
 }
 
-// onAnotherHost reports that origin names a host that is plainly not GitHub. A
-// name with no dot is an ssh alias, and one that says github may be a company's
-// own GitHub server: neither is taken for another host.
+// onAnotherHost reports that origin names a host abcd does not know for GitHub:
+// one with a dot that is not github.com, ghe.com or under ghe.com. A name with
+// no dot is an ssh alias.
 func onAnotherHost(root string) bool {
 	url, err := gitutil.RunCapped(root, maxSnapshotListing, "remote", "get-url", "origin")
 	if err != nil {
 		return false
 	}
 	r, ok := github.SplitRemote(url)
-	return ok && !r.OnGitHub() && strings.Contains(r.Host, ".") && !strings.Contains(r.Host, "github")
+	return ok && !r.OnGitHub() && strings.Contains(r.Host, ".") && r.Host != "ghe.com" && !strings.HasSuffix(r.Host, ".ghe.com")
 }
 
 // IsScaffoldedAutoRelease reports that root's auto-release.yml is one abcd
@@ -179,14 +183,19 @@ func autoReleaseArrival(root, version string) (landed, heldBack bool) {
 // tag, the dated version that is not tagged yet. It names the tag to push only
 // where auto-release.yml will not make it, or may not.
 func inFlightStep(a AfterMerge, tag string) string {
-	then := " abcd's workflows publish no release for that tag."
+	// Only what rests on auto-release.yml depends on the host.
+	if a.OtherHost && a.AutoRelease {
+		here := a
+		here.OtherHost = false
+		return "origin is not on github.com. Where GitHub's workflows do not run there, tag the merged commit " + tag +
+			" and push the tag. Where they do, this holds. " + inFlightStep(here, tag)
+	}
+	then := " abcd's workflows publish no release for that tag, though a workflow of the project's own that runs " +
+		"on a pushed tag does start."
 	if a.TagPublishes {
 		then = " Pushing that tag starts release.yml where the tagged commit has it, which publishes the release."
 	}
 	switch {
-	case a.NotGitHub:
-		return "origin is not on GitHub, so no workflow of GitHub runs there: tag the merged commit " + tag +
-			" and push the tag."
 	case a.AutoRelease && a.HeldBack:
 		return tag + " was already dated in CHANGELOG.md when auto-release.yml arrived on the default branch, so that " +
 			"workflow never releases it: tag the merged commit " + tag + " and push the tag." + then
@@ -198,8 +207,8 @@ func inFlightStep(a AfterMerge, tag string) string {
 			"together with the workflow is not released, so merge the workflow first, on its own. Where " + tag +
 			" is merged before the workflow or together with it, tag that merged commit " + tag + " and push the tag." + then
 	case a.OwnWorkflow == path.Base(AutoReleaseWorkflowPath):
-		return "auto-release.yml here is not the one abcd writes, so what it does is this project's own: where it does " +
-			"not tag the merged commit, tag that commit " + tag + " and push the tag."
+		return "auto-release.yml here " + a.NotAbcds + ": where it does not tag the merged commit, tag that commit " +
+			tag + " and push the tag."
 	case a.OwnWorkflow != "":
 		return "There is no auto-release.yml, so nothing tags the merge for you: tag the merged commit " + tag +
 			", the way this project does, and push the tag."

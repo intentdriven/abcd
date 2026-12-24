@@ -193,15 +193,6 @@ func Scaffold(req Request) (Report, error) {
 	if why != "" {
 		report.BranchNote = branchNote(req.RepoRoot, branch, guessed, why)
 	}
-	ours := changelog.IsScaffoldedAutoRelease(req.RepoRoot)
-	if own == "" || ours {
-		report.NotStartedWorkflows = notStartedByAutoRelease(req.RepoRoot, art.IsPlugin())
-	}
-	if own != "" && ours {
-		report.LeftoverAutoRelease = path.Base(own)
-		report.NotStartedWorkflows = slices.DeleteFunc(report.NotStartedWorkflows,
-			func(name string) bool { return name == report.LeftoverAutoRelease })
-	}
 	var planned []PlannedFile
 	var kept []FileOutcome
 	if art.IsPlugin() {
@@ -261,6 +252,17 @@ func Scaffold(req Request) (Report, error) {
 	}
 	outcomes, wrote, refused, err := WriteFiles(req.RepoRoot, planned, req.Confirm)
 	report.Files, report.Wrote, report.Refused = append(outcomes, kept...), wrote, refused
+	// Read after the writes: what an auto-release.yml this run overwrote
+	// called, it calls no longer.
+	ours := changelog.IsScaffoldedAutoRelease(req.RepoRoot)
+	if own == "" || ours {
+		report.NotStartedWorkflows = notStartedByAutoRelease(req.RepoRoot, art.IsPlugin())
+	}
+	if own != "" && ours {
+		report.LeftoverAutoRelease = path.Base(own)
+		report.NotStartedWorkflows = slices.DeleteFunc(report.NotStartedWorkflows,
+			func(name string) bool { return name == report.LeftoverAutoRelease })
+	}
 	gate := ReleaseYMLPath
 	if !art.IsPlugin() {
 		gate = GateWorkflowPath

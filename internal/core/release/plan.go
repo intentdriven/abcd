@@ -93,10 +93,15 @@ func releaseEffects(nextTag string, after changelog.AfterMerge) []dryrun.Effect 
 		if after.MergeFirst {
 			tag += "; auto-release.yml is not on the default branch as last fetched, or that cannot be read, and a version merged together with it is not released, so merge the workflow first"
 		}
+		by := "by the release workflow"
+		if after.OtherHost {
+			tag += "; origin is not on github.com: where GitHub's workflows do not run there, tag the merged commit and push the tag"
+			by += " where GitHub's workflows run there, else by you"
+		}
 		return []dryrun.Effect{
 			{Effect: "tag", Target: tag},
-			{Effect: "push", Target: "refs/tags/" + nextTag + " to origin, by the release workflow (this command pushes nothing)"},
-			{Effect: "release", Target: nextTag + " on the forge, by the release workflow (this command publishes nothing)"},
+			{Effect: "push", Target: "refs/tags/" + nextTag + " to origin, " + by + " (this command pushes nothing)"},
+			{Effect: "release", Target: nextTag + " on the forge, " + by + " (this command publishes nothing)"},
 		}
 	}
 	why := "there is no auto-release.yml"
@@ -104,11 +109,7 @@ func releaseEffects(nextTag string, after changelog.AfterMerge) []dryrun.Effect 
 	if after.OwnWorkflow != "" {
 		release = nextTag + " on the forge: what " + after.OwnWorkflow + " does with the tag is this project's own (this command publishes nothing)"
 	}
-	switch {
-	case after.NotGitHub:
-		why = "origin is not on GitHub, so no workflow of GitHub runs there"
-		release = nextTag + " on the forge: yours to make (this command publishes nothing)"
-	case after.OwnWorkflow == "auto-release.yml":
+	if after.OwnWorkflow == "auto-release.yml" {
 		why = "unless your auto-release.yml does, and what it does is this project's own"
 	}
 	return []dryrun.Effect{

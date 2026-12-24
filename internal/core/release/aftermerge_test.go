@@ -176,8 +176,9 @@ func TestPracticeRunSaysWhoTagsInEachKindOfProject(t *testing.T) {
 // afterTag is what follows a tag pushed by hand where auto-release.yml holds a
 // version back, by declared kind.
 var afterTag = map[string]string{
-	"plugin":      "starts release.yml",
-	"application": "abcd's workflows publish no release for that tag",
+	"plugin": "starts release.yml",
+	"application": "abcd's workflows publish no release for that tag, though a workflow of the project's own " +
+		"that runs on a pushed tag does start",
 }
 
 // rollHeading dates v0.4.1 and commits it, so the release is in flight.
@@ -265,13 +266,27 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 			wantNone(t, what, text, "auto-release.yml tags it", "auto-release workflow tags", "wait for that")
 		}
 	})
-	// A project on another host: no workflow of GitHub runs there. An ssh alias
-	// or a GitHub server of a company's own is not taken for one.
-	for url, elsewhere := range map[string]bool{
+	t.Run("an auto-release.yml that cannot be read", func(t *testing.T) {
+		r := unscaffoldedProject(t, mergeKind{kind: "plugin"})
+		r.Write(".github/workflows/auto-release.yml", strings.Repeat("#", 1<<20+1))
+		checklist := lastStep(t, r)
+		rollHeading(r)
+		for what, text := range map[string]string{"the checklist": checklist, "the refusal": inFlightReason(t, r)} {
+			wantAll(t, what, text, "cannot be read", "push the tag")
+			wantNone(t, what, text, "not the one abcd writes")
+		}
+	})
+	// At a host that is not github.com abcd does not know whether GitHub's
+	// workflows run, so it says what to do in each case. ghe.com is GitHub's
+	// own, and a name with no dot is an ssh alias.
+	for url, unknown := range map[string]bool{
 		"https://gitlab.com/example-org/example-repo.git": true,
+		"https://git.example.com/example-org/repo.git":    true,
+		"https://github.example.com/example-org/repo.git": true,
 		"git@github.com:example-org/example-repo.git":     false,
+		"https://acme.ghe.com/example-org/repo.git":       false,
+		"git@ghe.com:example-org/repo.git":                false,
 		"git@work-alias:example-org/example-repo.git":     false,
-		"https://github.example.com/example-org/repo.git": false,
 	} {
 		t.Run("origin "+url, func(t *testing.T) {
 			r := scaffoldedProject(t, mergeKind{kind: "application"}, true)
@@ -280,22 +295,24 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 			rollHeading(r)
 			texts := map[string]string{"the checklist": checklist, "the refusal": inFlightReason(t, r)}
 			for what, text := range texts {
-				if elsewhere {
-					wantAll(t, what, text, "no workflow of GitHub runs there", "push")
-					wantNone(t, what, text, "auto-release workflow tags", "auto-release.yml tags it", "wait for that")
-				} else {
+				if unknown {
+					wantAll(t, what, text, "not on github.com", "do not run there", "push the tag", "Where they do")
 					wantNone(t, what, text, "no workflow of GitHub runs there")
+				} else {
+					wantNone(t, what, text, "not on github.com")
 				}
 			}
-			if elsewhere {
+			if unknown {
+				wantAll(t, "the checklist", texts["the checklist"], "the auto-release workflow tags the merged commit")
+				wantAll(t, "the refusal", texts["the refusal"], "auto-release.yml tags it: wait for that")
 				fixed := scaffoldedProject(t, mergeKind{kind: "application"}, true)
 				fixed.Git("remote", "add", "origin", url)
 				fixedSince(t, fixed)
 				effects := practiceEffects(t, fixed)
-				wantAll(t, "the tag effect", effects["tag"], "by you", "no workflow of GitHub runs there")
-				for name, target := range effects {
-					wantNone(t, "the "+name+" effect", target, "by the release workflow", "by the auto-release workflow")
-				}
+				wantAll(t, "the tag effect", effects["tag"], "by the auto-release workflow",
+					"not on github.com", "do not run there, tag the merged commit")
+				wantAll(t, "the push effect", effects["push"], "else by you")
+				wantAll(t, "the release effect", effects["release"], "else by you")
 			}
 		})
 	}

@@ -53,6 +53,6 @@ func branchNote(repoRoot, branch string, guessed bool, why string) string {
 			"forge (%s). If the default branch has changed since, "+fix, branch, why)
 	}
 	return fmt.Sprintf("branch %s is a guess: the default branch was not read from the forge (%s) and origin/HEAD is not "+
-		"set, so it is this checkout's own branch, or %s where none is checked out. If the default branch is another, "+
+		"set, so it is this checkout's own branch, or %s where git would not name the branch. If the default branch is another, "+
 		fix, branch, why, defaultBranch)
 }

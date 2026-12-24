@@ -7,6 +7,7 @@ package scaffold
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -62,7 +63,8 @@ func TestScaffoldAsksTheForgeForTheDefaultBranchAndSaysWhenItGuesses(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, want := range []string{"feature/x is a guess", "git remote set-head origin --auto", "abcd launch scaffold --confirm"} {
+			for _, want := range []string{"feature/x is a guess", "git remote set-head origin --auto", "abcd launch scaffold --confirm",
+				"or main where git would not name the branch"} {
 				if !strings.Contains(rep.BranchNote, want) {
 					t.Errorf("with nothing to name the default branch the note does not say %q: %q", want, rep.BranchNote)
 				}
@@ -200,6 +202,39 @@ func TestScaffoldNamesTheWorkflowsAutoReleaseDoesNotStart(t *testing.T) {
 		if !slices.Equal(rep.NotStartedWorkflows, want) {
 			t.Errorf("beside the pair, named %v, want %v", rep.NotStartedWorkflows, want)
 		}
+		// The second choice the report offers: with the own release.yml
+		// gone, --confirm writes auto-release.yml anew, calling the gate.
+		if err := os.Remove(filepath.Join(dir, ".github", "workflows", "release.yml")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = Scaffold(Request{RepoRoot: dir, Confirm: true}); err != nil {
+			t.Fatal(err)
+		}
+		auto := readFile(t, filepath.Join(dir, filepath.FromSlash(AutoReleaseYMLPath)))
+		if !strings.Contains(auto, "uses: ./"+GateWorkflowPath+"\n") {
+			t.Error("--confirm did not write auto-release.yml anew")
+		}
+	})
+	// The calls of an auto-release.yml this run overwrites are gone with it.
+	t.Run("a call this run overwrites", func(t *testing.T) {
+		dir := projectOfKind(t, projectKinds[0], "main")
+		if _, err := Scaffold(Request{RepoRoot: dir}); err != nil {
+			t.Fatal(err)
+		}
+		auto := filepath.Join(dir, filepath.FromSlash(AutoReleaseYMLPath))
+		mustWrite(t, auto, readFile(t, auto)+"  publish:\n    uses: ./.github/workflows/publish.yml\n")
+		mustWrite(t, filepath.Join(dir, ".github", "workflows", "publish.yml"), stillWorkflows["publish.yml"])
+		// Refused, the file stays, and so does its call.
+		rep, err := Scaffold(Request{RepoRoot: dir})
+		if !errors.Is(err, ErrScaffoldBlocked) || len(rep.NotStartedWorkflows) != 0 {
+			t.Errorf("refused: %v, named %v", err, rep.NotStartedWorkflows)
+		}
+		if rep, err = Scaffold(Request{RepoRoot: dir, Confirm: true}); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(rep.NotStartedWorkflows, []string{"publish.yml"}) {
+			t.Errorf("overwritten: named %v, want publish.yml", rep.NotStartedWorkflows)
+		}
 	})
 	// What a hand-written auto-release.yml does is not abcd's to say.
 	t.Run("a hand-written auto-release.yml beside an own release.yml", func(t *testing.T) {
@@ -270,7 +305,9 @@ func TestScaffoldSaysTheBuildJobIsEmpty(t *testing.T) {
 			words := []string{"is written empty"}
 			if k.own == "" {
 				words = append(words, "starts no other workflow", "`workflow_run` of `auto-release`",
-					"`types: [completed]`", "a new release exists", "check out the new tag")
+					"`types: [completed]`", "a new release exists", "check out the new tag",
+					"`github.event.workflow_run.event == 'push'`", "never check out that run's own commit",
+					"`if: startsWith(github.ref, 'refs/tags/')` is skipped", "zizmor names `workflow_run`")
 			}
 			if strings.Contains(book, "call it from the build job") {
 				t.Error("the runbook says to call a workflow from the build job, which no step can do")

@@ -54,7 +54,7 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 		}
 	case !gate.Armed:
 		none := "`" + gate.Workflow + "` requires no semantic gate, so no receipt is required"
-		if after.AutoRelease {
+		if after.AutoRelease && !after.OtherHost {
 			none += ": the deterministic gates alone admit the release."
 		} else {
 			none += "."
@@ -100,7 +100,7 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 		}
 		// Where auto-release.yml tags the merge with nothing to do first, the
 		// merge needs no further word.
-		if !after.AutoRelease || after.MergeFirst {
+		if !after.AutoRelease || after.MergeFirst || after.OtherHost {
 			p.Steps = append(p.Steps, afterMergeStep(after))
 		}
 	}
@@ -112,10 +112,15 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 // release workflow the repository keeps as its own.
 func afterMergeStep(a changelog.AfterMerge) string {
 	const merge = "Open the release pull request and merge it once its checks are green"
+	// Only what rests on auto-release.yml depends on the host.
+	if a.OtherHost && a.AutoRelease {
+		here := a
+		here.OtherHost = false
+		return "`origin` is not on github.com. Where GitHub's workflows do not run there, merge the release pull " +
+			"request, tag the merged commit with the new version (`v<version>`, the one this cut derives) and push " +
+			"the tag. Where they do, this holds. " + afterMergeStep(here)
+	}
 	switch {
-	case a.NotGitHub:
-		return merge + ". `origin` is not on GitHub, so no workflow of GitHub runs there: tag the merged commit with " +
-			"the new version (`v<version>`, the one this cut derives) and push the tag."
 	case a.AutoRelease && !a.MergeFirst:
 		return merge + "; the auto-release workflow tags the merged commit and publishes the release."
 	case a.AutoRelease:
@@ -123,9 +128,8 @@ func afterMergeStep(a changelog.AfterMerge) string {
 			"merged together with the workflow is not released, so merge the workflow first, on its own. " + merge +
 			"; the auto-release workflow then tags the merged commit and publishes the release."
 	case a.OwnWorkflow == "auto-release.yml":
-		return merge + ". `auto-release.yml` here is not the one abcd writes, so what it does is this project's own: " +
-			"where it does not tag the merged commit with the new version (`v<version>`, the one this cut derives), " +
-			"tag that commit and push the tag."
+		return merge + ". `auto-release.yml` here " + a.NotAbcds + ": where it does not tag the merged commit with " +
+			"the new version (`v<version>`, the one this cut derives), tag that commit and push the tag."
 	case a.OwnWorkflow != "":
 		return merge + ". There is no `auto-release.yml`, so nothing tags the merge for you: tag the merged commit " +
 			"with the new version (`v<version>`, the one this cut derives), the way this project does, and push the " +

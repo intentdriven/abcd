@@ -439,12 +439,21 @@ func TestDeriveRepoFactsRejectsHostileInputs(t *testing.T) {
 			t.Errorf("go version must be sanitised to major.minor, got %q", gv)
 		}
 	}
-	// A hostile HEAD symref must not become the branch value.
-	gitDir := filepath.Join(dir, ".git")
-	mustMkdir(t, gitDir)
-	mustWrite(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main]\ninjected: [x\n")
+	// A branch name git accepts and a workflow may not carry must not become
+	// the branch value, whether HEAD or origin/HEAD names it.
+	t.Setenv("HOME", t.TempDir())
+	gitInit(t, dir, "main]")
 	if b, _ := localBranch(dir); b != "main" {
 		t.Errorf("a hostile branch name must fall back to %q, got %q", "main", b)
+	}
+	cmd := exec.Command("git", "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main]")
+	cmd.Dir = dir
+	cmd.Env = gittest.Env(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("symbolic-ref: %v\n%s", err, out)
+	}
+	if b, recorded := localBranch(dir); b != "main" || recorded {
+		t.Errorf("a hostile origin/HEAD: branch %q, recorded %v", b, recorded)
 	}
 }
 

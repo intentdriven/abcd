@@ -159,13 +159,19 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 	if len(rep.NotStartedWorkflows) > 0 {
 		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s\n",
 			wholeField(summaryFrame(w, false), strings.Join(rep.NotStartedWorkflows, ", ")))
-		fmt.Fprintln(w, "    have it also run on `workflow_run` of `auto-release`, `types: [completed]`, where it goes on only")
-		fmt.Fprintln(w, "    when that run succeeded and a new release exists (auto-release also ends on ordinary pushes), and")
-		fmt.Fprintln(w, "    checks out the new tag, since such a run starts on the default branch")
+		fmt.Fprintln(w, "    have it also run on `workflow_run` of `auto-release`, `types: [completed]`, and there go on only when that run")
+		fmt.Fprintln(w, "    succeeded, was started by a push (`github.event.workflow_run.event == 'push'`) and a new release exists")
+		fmt.Fprintln(w, "    (auto-release also ends on ordinary pushes); check out the new tag, since such a run starts on the default")
+		fmt.Fprintln(w, "    branch, and never check out that run's own commit")
+		fmt.Fprintln(w, "    a job with `if: startsWith(github.ref, 'refs/tags/')` is skipped on such a start")
 	}
 	if rep.LeftoverAutoRelease != "" {
-		fmt.Fprintf(w, "  auto-release.yml is left over from an earlier scaffold beside your own %s: keep one of the two and delete the other\n",
-			wholeField(summaryFrame(w, false), rep.LeftoverAutoRelease))
+		own := wholeField(summaryFrame(w, false), rep.LeftoverAutoRelease)
+		fmt.Fprintf(w, "  auto-release.yml is left over from an earlier scaffold beside your own %s: one of the two has to go\n", own)
+		fmt.Fprintln(w, "    either delete auto-release.yml, and from then on tag each merged version yourself,")
+		fmt.Fprintf(w, "    or move your build out of %s, delete that file and run `abcd launch scaffold --confirm`, which writes\n", own)
+		fmt.Fprintln(w, "    auto-release.yml anew and overwrites every other file of abcd's edited by hand; then put your build in")
+		fmt.Fprintf(w, "    the build job of %s\n", scaffold.GateWorkflowPath)
 	}
 	if rep.DependencyReauthor {
 		fmt.Fprintf(w, "  dependency re-authoring: opted in; the owner in %s and the Dependabot secrets\n", scaffold.ReauthorConfPath)
