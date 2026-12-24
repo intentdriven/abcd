@@ -3357,7 +3357,8 @@ Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. B
 | shortening the block in every managed repository | product question | iss-2612241039112255 |
 | the other twenty long pages | plumbing | iss-2612241039093785 |
 | the away block once, then one line | capability | already shipped, iss-2612230853209315 |
+| measuring what a session costs | capability | already draft itd-2609292107351737 |
 
-Verdict: FILE-AS-IS. Typed links: builds on itd-3 and itd-2610301346085246; step 3 resolves iss-2612091915563299.
+Verdict: FILE-AS-IS. Typed links: builds on itd-3 and itd-2610301346085246; refines itd-2610030810350727; step 3 resolves iss-2612091915563299.
 
 Grade: the request named five cuts, and the largest had shipped the day before; the measurement behind it had read an old checkout, so it was found only by measuring again at the default branch's tip. The first routing also carried a narrower recall for one rule domain with an advisory reversal flag; counting the prompts showed it would save almost nothing, and it was dropped. Both draft reviews found that the conventions file could not reach its first limit without changing a block abcd writes into every managed repository, so that part left for the product thinker.

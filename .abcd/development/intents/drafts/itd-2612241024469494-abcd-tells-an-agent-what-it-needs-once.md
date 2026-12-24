@@ -7,6 +7,7 @@ suggested_kind: null
 reclassification_history: []
 builds_on: [itd-3, itd-2610301346085246]
 related_issues: [iss-2612091915563299]
+refines: [itd-2610030810350727]
 severity: minor
 impact: additive
 origin: researcher-authored
@@ -36,7 +37,7 @@ By the count's own model of a 200-prompt session, the four together save about 1
 
 - An agent that runs one of the five pages reads at most 20,000 bytes: when to use the command, the calls, every act kept for a person and every ban. Where a part of the work needs more, the page names a topic and the point before which to read it, and `abcd explain <command> --topic <name>` prints it from the binary that is running.
 - An agent kept going by the stop hook reads what is owed, what comes next and what it may not touch, as today. A note it has already been given is not repeated: one line says how many notes given earlier still stand.
-- A first rule states its duty or ban and names the command that prints the rest.
+- A first rule states its duty or ban, and the line after it names the command that prints the rest where there is more.
 - AGENTS.md states every rule it states today, in fewer words, and names the record or page that holds the reason.
 
 ## Prior Art
@@ -56,7 +57,7 @@ The host's guidance, read on 24 Dec 2026, is the outside practice this rests on:
 
 ## Mechanism
 
-We expect the tokens abcd adds for each prompt to fall to about 1,800 because the same texts are now sent again and again to a session that already has them, and because a page under the host's limit comes back once and whole. We expect agents to follow the rules at least as well because no rule, ban or act kept for a person leaves the text that is always sent; only reasons and rare detail do. The claim is wrong if, in the first three sessions of 100 prompts or more on a release that carries all four steps, the bytes of abcd's hook texts, put-back pages and conventions file, divided by four and by the prompts, still come to more than 2,300 a prompt; or if a session is found to have acted past a rule whose wording one of the steps changed.
+We expect the tokens abcd adds for each prompt to fall to about 1,800 because the same texts are now sent again and again to a session that already has them, and because a page under the host's limit comes back once and whole. We expect agents to follow the rules at least as well because no rule, ban or act kept for a person leaves the text that is always sent; only reasons and rare detail do. The claim is wrong if, in the first three sessions of 100 prompts or more on a release that carries all four steps, the bytes of abcd's hook texts, put-back pages, printed topics and conventions file in each session's transcript, divided by four and by the prompts, still come to more than 2,300 a prompt; or if a session is found to have acted past a rule whose wording one of the steps changed.
 
 ## Scope Conditions
 
@@ -71,17 +72,19 @@ The stop note (step 1):
 - Given a stop that keeps the session going, when the hook sends its text, then the owed count, the next item with every word on what may not be done to it, the route for a push, the line on declined calls and the sentence on dropped branches (iss-2612162309243963) are whole every time, and only the check's notes are ever counted instead of sent.
 - Given a note the session has been given since its last compaction or start, when the next stop makes the same note, then it is counted in one line that says how many notes given earlier still stand; and given a note not made at the stop before, or never given, then it goes whole.
 - Given a note saying that an owed item may be another session's or may be held by a release because something could not be read, when any stop makes it, then it goes whole every time.
-- Given two notes of one kind about the same branches, pull requests or sessions whose times or ages differ, when they are compared, then they are the same note; and given a change in what a note is about, then it is a new one.
-- Given a note was given whole, when fifteen stops have passed since, then it goes whole again, as the away block does.
-- Given the record of notes given is missing, unreadable, over its size, written by another version or not trusted, when the hook sends its text, then every note goes whole, and the stop is judged exactly as it would have been: the record is a file of its own and no part of the state the judgement reads.
-- Given the hook could not finish writing its text, or the text was longer than the host's limit, when the next stop comes, then no note in it counts as given.
-- Given the stop hook's reason becomes the line a person reads, when it is drawn, then every note is whole.
+- Given a note that a live session or a drive holds other work, that the working copy is shared, or that a branch could not be told landed and is not counted, when the session has been given it since its last compaction or start, then it is counted.
+- Given two notes of one kind about the same branches, pull requests or sessions whose times or ages differ, when they are compared, then they are the same note; and given any change in what a note covers, an item it only counts included, then it is a new one.
+- Given the record of notes given keeps its own count of stops, when that count reaches a multiple of fifteen, then every note goes whole, as the away block does on its prompts; and given a mark dated ahead of the count, then it counts as not given.
+- Given the record of notes given, when it is written, then it is a file of its own in the store under the person's home that holds the away block's mark, never in the working copy, and no part of the state the stop is judged by.
+- Given that record is missing, unreadable, over its size, written by another version, not a regular file, or writable by another account, when the hook sends its text, then every note goes whole and the stop is judged exactly as it would have been.
+- Given a note went out only in the person's line, or in a text the hook could not finish writing, or in one longer than the host's limit, when the next stop comes, then it does not count as given.
+- Given the stop hook's reason becomes the line a person reads, when it is drawn, then no note in it is replaced by the count, and the line is cut where it is cut today.
 - Given the code that makes a note, when the tests run, then a table lists every kind with whether it goes whole every time, and a kind missing from the table goes whole every time and fails the test.
 
 The command pages (step 2):
 
 - Given the pages for capture, intent, update, ideate and lab, when the tests run, then a page over 20,000 bytes fails them; and given any other page over that, then it fails them when it is longer, without its generated blocks, than the size a committed list gives it.
-- Given each of the five pages before the change, when it is shortened, then a committed table holds one distinctive phrase for each ban, each act kept for a person and each refusal that writes nothing, taken from the page as it was and checked by both reviewers; and the tests fail when a ban or a person's act is not on the page, or a refusal is on neither the page nor its topics.
+- Given each of the five pages before the change, when it is shortened, then a committed table holds one distinctive phrase for each ban (a sentence telling the agent not to do something), each act kept for a person and each refusal that writes nothing, taken from the page as it was and checked by both reviewers; the table names the commit it was taken at and how many sentences there carry a word from a fixed list (never, only, must not, refuse and their like), each with a row or a stated reason for none; and the tests fail when a ban or a person's act is not on the page, or a refusal is on neither the page nor its topics. A match in a code block, a generated block or a pointer to a topic does not count, and the review of the change, not the test, is what catches a rule taken out on purpose.
 - Given one of the five pages, when its first 8,000 bytes are read, then every act kept for a person is already stated.
 - Given a page naming a topic, when `abcd explain <command> --topic <name>` runs, then the topic is printed and the exit is 0; and given a name the command does not have, then the exit is 2 and the names it has are listed; and given `abcd explain <command>`, then its topics are listed within the 40 lines the answer keeps to.
 - Given any topic, when the tests run, then one over 20,000 bytes fails them, and so does a topic no page names or a page naming a topic that does not exist.
@@ -91,32 +94,33 @@ The command pages (step 2):
 
 The rules (step 3):
 
-- Given every bundled domain, when the headings and first rules are added up, then they come to at most 6,300 bytes, and the test names the longest when they do not.
-- Given a domain whose first rule is shortened, when the tests run, then a table holds a distinctive phrase for each duty and ban the first rule had, and they fail when the new first rule lacks one.
-- Given one prompt for each domain, when it is composed before and after the change with the same room, then no domain sends more bytes than before.
+- Given every bundled domain rendered in the short form the hook sends (the header, each heading, each first rule and each line naming the command for the rest), when the bytes are added up, then they come to at most 6,300, against 6,874 at 363706adb7, and the test names the longest when they do not.
+- Given the DOGFOODING, CONCURRENCY and QUOTING domains of this repository, when the tests run, then a first rule over 800 bytes fails them.
+- Given a domain whose first rule is shortened, when the tests run, then a table holds a distinctive phrase for each duty, ban and exception the first rule had, checked by both reviewers, and they fail when the new first rule lacks one.
+- Given one prompt for each domain, when it is composed with the same room as before the change, then no domain sends more bytes than a committed table of the sizes before says.
 
 The conventions file (step 4):
 
 - Given AGENTS.md, when the tests run, then a file over 24,000 bytes fails them.
-- Given AGENTS.md before the change, when it is shortened, then a committed table holds a distinctive phrase for each of its rules, outside the block abcd manages, and the tests fail when the file lacks one; the rules on using `scripts/abcd.sh`, on what only a person starts or signs off, on new dependencies, on where a worktree goes, on reserving, on a peer's work, on a verifier's copy, on a release in progress, on the local tier, on the three trailer forms and the human author, and on re-reading outward text are each among them.
-- Given the block abcd writes into AGENTS.md, when this intent ships, then the block is unchanged.
+- Given AGENTS.md before the change, when it is shortened, then a committed table holds a distinctive phrase for each of its rules, outside the block abcd manages, checked by both reviewers, and the tests fail when the file lacks one; the rules on using `scripts/abcd.sh`, on what only a person starts or signs off, on new dependencies, on where a worktree goes, on reserving, on a peer's work, on a verifier's copy, on a release in progress, on the local tier, on the three trailer forms and the human author, and on re-reading outward text are each among them.
+- Given the block abcd writes into AGENTS.md, when step 4 changes the file, then it changes neither the block nor the file under `internal/core/ahoy/defaults` the block is written from.
 
 ## Decisions
 
-- D1. The away block is out of scope. dcn-2612231717275386 governs it. A throwaway test on the default branch's code found the block goes whole twice at a session's start, from the start hook and again with the first prompt, about 4,800 bytes; that is kept, because the second copy makes good a start whose text was lost, and it is worth about 13,000 tokens in 200 prompts (technical facilitator, 24 Dec 2026). Reversal: have the start hook's send count as given.
+- D1. The away block is out of scope. dcn-2612231717275386 governs it. A throwaway test on the default branch's code found the block goes whole twice at a session's start and after each compaction, from the start hook and again with the next prompt, about 4,800 bytes more each time; that is kept, because the second copy makes good a start whose text was lost, and it is worth about 13,000 tokens in 200 prompts (technical facilitator, 24 Dec 2026). Reversal: have the start hook's send count as given.
 - D2. First rules are shortened and the budget stays (dcn-2612241039073989). A long domain's later rules are left alone: they are not sent beside other domains today, and a shorter domain could start to be sent whole, which adds text.
 - D3. Detail that leaves a page becomes a topic file built into the binary and printed by `abcd explain <command> --topic <name>`; the files live under `internal/`, never under `commands/`, which the host would offer as commands of their own (technical facilitator, 24 Dec 2026). Reversal: ship the same files beside the pages.
 - D4. The limit is 20,000 bytes, the four-bytes-a-token reading of the 5,000 tokens the host documents it keeps. The five pages are the ones the measured sessions had put back; ideate and update need trimming more than splitting. The other pages may not grow, and shortening them is iss-2612241039093785 (technical facilitator, 24 Dec 2026). Reversal: change the constant beside its grounds.
-- D5. Every kind of note goes whole at least once, and what could cost a peer's work or a release goes whole every time. The first draft only counted notes on a failed read; both plan reviews showed that these carry the warning that an owed item may be a peer's (technical facilitator, 24 Dec 2026). Reversal: send every note whole at every stop.
-- D6. The asking rules move with the planning interview into a topic (dcn-2612241039083648).
-- D7. AGENTS.md is held to 24,000 bytes, not less: 8,111 of them are abcd's managed block, whose text goes into every managed repository, so shortening it is the product thinker's to rule on (iss-2612241039112255). No rule moves out of the file, because a host with no hooks reads nothing else (technical facilitator, 24 Dec 2026). Reversal: raise the test's limit, never past the 32,768 bytes its smallest reader takes.
-- D8. When the DOGFOODING rules are recalled is left as it is. Narrowing its list was weighed: 75 to 86 per cent of the measured prompts name abcd itself, so it would save almost nothing and would reopen iss-2609251357387577 (technical facilitator, 24 Dec 2026).
+- D5. Every kind of note goes whole at least once. A note that a failed read may have let a peer's item or a held release into the owed set goes whole every time, because the item it warns of is the one the agent is told to work on. A note that a peer holds other work goes whole once and is then counted: that work is not in the owed set, and this is the note that repeats most. Only counting notes on a failed read was weighed and set aside, since those carry the first kind of warning. A command that asks for the counted notes again was weighed too and left out: each comes back whole after a compaction and at least every fifteenth stop (technical facilitator, 24 Dec 2026). Reversal: send every note whole at every stop.
+- D6. The asking rules move with the planning interview into a topic, and the pages of the other interviews point there (dcn-2612241039083648).
+- D7. AGENTS.md is held to 24,000 bytes, not less: 7,884 of them are abcd's managed block, whose text goes into every managed repository, so shortening it is the product thinker's to rule on (iss-2612241039112255). No rule moves out of the file, because a host with no hooks reads nothing else (technical facilitator, 24 Dec 2026). Reversal: raise the test's limit, never past the 32,768 bytes its smallest reader takes.
+- D8. When the DOGFOODING rules are recalled is left as it is. Narrowing its list was weighed: 75 to 86 per cent of the texts the hook read as prompts in the measured sessions, notices and messages from other sessions among them, name abcd or a path that holds it, so it would save almost nothing and would reopen iss-2609251357387577 (technical facilitator, 24 Dec 2026).
 
 ## Steps
 
 1. **The stop note.** `internal/core/autonomy` (a kind and a subject for each note, `owedReason`, the record of notes given) and `internal/surface/cli` (`hook_stop.go`, the reset the start and compaction hooks run, the stop chapter of the brief). The test measures the bytes of two stops that make the same notes.
    - needs: none
-2. **Shorter command pages.** Topics in `internal/core/surface` and `internal/surface/cli/explain.go`, the topic files, `commands/explain.md`, the page checks in `internal/core/lint`, `cmd/asking-sync`, the size test and its list, then the five pages, one commit each, with the tests that hold their wording (20 test files name one of them).
+2. **Shorter command pages.** Topics in `internal/core/surface` and `internal/surface/cli/explain.go`, the topic files, `commands/explain.md`, the page checks in `internal/core/lint`, `cmd/asking-sync`, the interview pages that point at the asking rules (`commands/reflect.md`, `commands/embark.md`, `commands/ahoy.md`) and `agents/reflection-composer.md`, with the test that binds them,, the size test and its list, then the five pages, one commit each, with the tests that hold their wording (20 test files name one of them).
    - needs: none
 3. **Shorter first rules.** `internal/core/rules` (LEAVING, LOAD, SCRATCH), `.abcd/rules.json` (DOGFOODING, CONCURRENCY, QUOTING) and their tests. Resolves iss-2612091915563299.
    - needs: none
@@ -139,7 +143,7 @@ Hand-run at filing on 24 Dec 2026 and again after the two draft reviews (itd-84)
 | The away block once, then one line | capability | already shipped, iss-2612230853209315 |
 | Measuring what a session costs | capability | already draft itd-2609292107351737 |
 
-Verdict: FILE-AS-IS. The person asked, through the coordinating session, for the measured cuts to be planned and built. Typed links: builds on itd-3 and itd-2610301346085246; step 3 resolves iss-2612091915563299. No reversal flag stands.
+Verdict: FILE-AS-IS. The person asked, through the coordinating session, for the measured cuts to be planned and built. Typed links: builds on itd-3 and itd-2610301346085246; refines itd-2610030810350727, whose criterion A7 is met by the intent page's topic instead of the page itself; step 3 resolves iss-2612091915563299. No reversal flag stands.
 
 ## Open Questions
 
