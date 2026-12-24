@@ -223,9 +223,11 @@ ones are there (iss-2612232243292255).
   release for it.
 - **With an `auto-release.yml` of the project's own**, each text says that what
   it does is the project's own, and to tag the merged commit where it does not.
-- **With `origin` on a host that is not GitHub**, each text says that no workflow
-  of GitHub runs there and that a person tags. A host named without a dot (an ssh
-  alias) or with `github` in it is not taken for another host.
+- **With `origin` on a host that is not github.com**, abcd does not know whether
+  GitHub's workflows run there. Where a text rests on `auto-release.yml`, it says
+  to tag the merged commit where they do not, and what holds where they do.
+  `ghe.com` and the hosts under it are GitHub's, and a host named without a dot
+  is an ssh alias.
 - **With a release workflow of its own and no `auto-release.yml`** (an
   application with `release.yml` or `release.yaml`), nothing tags the merge: the
   person tags the merged commit and pushes the tag, the way the project does.
@@ -358,11 +360,16 @@ built-in token, and such an event starts no other workflow, so where the
 repository has that workflow the report names every workflow of its own that
 runs on a published release or a pushed tag and says to have it also run on
 `workflow_run` of `auto-release`, `types: [completed]`, go on only when that run
-succeeded and a new release exists, and check out the new tag. A job calls a
-workflow only as a whole, so the build job cannot call one. A workflow
-`auto-release.yml` itself calls is not named. Where the one an earlier scaffold
-wrote stands beside the repository's own release workflow, the report says that
-it is left over and that one of the two should go. One that follows
+succeeded, was itself started by a push
+(`github.event.workflow_run.event == 'push'`) and a new release exists, check out
+the new tag, and never check out that run's own commit. A job calls a workflow
+only as a whole, so the build job cannot call one. A workflow that
+`auto-release.yml` itself calls, once the run has written its files, is not
+named. Where the one an earlier scaffold wrote stands beside the repository's own
+release workflow, the report says that it is left over and what each choice
+needs: delete `auto-release.yml` and tag each merged version by hand, or move the
+build out of the own release workflow, delete that file, and run the scaffold
+again, confirming the overwrite, which writes `auto-release.yml` anew. One that follows
 `auto-release` by `workflow_run` is not named, and a push
 with no branch or tag filter is named only where the file speaks of a tag ref.
 The secrets the call to the release workflow hands on are described without
