@@ -85,18 +85,34 @@ func renewHeld(root string, live LiveWork, o Options) ([]HeldRenewal, error) {
 		return nil, err
 	}
 	self := readerSelf(root, o)
+	held := func(res Reservation) bool {
+		return !isRelease(res.Record) && self.Owns(res.Holder) && (res.State == StateLive || res.State == StateExpired)
+	}
+	// The worktrees are read once, for every reservation held from another of
+	// them; a renewal itself reads them afresh (renewsForSibling).
+	var wanted []string
+	for _, res := range snap.Reservations {
+		if held(res) && res.Copy != CopyThis && validCopyKey(res.key) {
+			wanted = append(wanted, res.key)
+		}
+	}
+	var sibs map[string]siblingAt
+	if len(wanted) > 0 {
+		sibs, _ = siblingCopies(root, ownCopyKey(root), wanted...)
+	}
 	var out []HeldRenewal
 	for _, res := range snap.Reservations {
-		if isRelease(res.Record) || !self.Owns(res.Holder) || res.State != StateLive && res.State != StateExpired {
+		if !held(res) {
 			continue
 		}
 		at := []string{root}
 		h := HeldRenewal{Record: res.Record, State: res.State, Until: res.EffectiveExpiry}
 		if res.Copy != CopyThis {
-			if at = siblingRoots(root, res.key); len(at) == 0 {
+			sib := sibs[res.key]
+			if at = sib.roots; len(at) == 0 {
 				continue
 			}
-			h.HeldFrom = yourCopyAt(siblingCopy(root, res.key))
+			h.HeldFrom = yourCopyAt(sib.Path)
 		}
 		if res.State == StateLive {
 			h.Unbacked = unbacked(at, live)

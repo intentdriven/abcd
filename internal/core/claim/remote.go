@@ -1048,11 +1048,12 @@ func (p *prepared) renewsForSibling(j judged) bool {
 	if !p.req.AnyWorktree || !j.mine || j.thisCopy {
 		return false
 	}
-	roots := siblingRoots(p.root, j.Copy)
-	if len(roots) == 0 {
+	sibs, _ := siblingCopies(p.root, ownCopyKey(p.root), j.Copy)
+	sib := sibs[j.Copy]
+	if len(sib.roots) == 0 {
 		return false
 	}
-	p.heldBy, p.heldFrom = roots, yourCopyAt(siblingCopy(p.root, j.Copy))
+	p.heldBy, p.heldFrom = sib.roots, yourCopyAt(sib.Path)
 	return true
 }
 
