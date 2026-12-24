@@ -184,7 +184,7 @@ The criteria are numbered by their place in the intent.
 | 11 the first connect | | whole |
 | 12 two blocks on one key, a renamed block, a replaced key | the entries that count | the caps of sharing blocks |
 | 13 a block that names no key | | whole |
-| 14 what the screens state | the figures, the table's dates, the variable's name | what is set aside, charged and counted; the words "not yet enforced" come out |
+| 14 what the screens state | the figures, each named model's dates, the variable's name | what is set aside, charged and counted; the words "not yet enforced" come out |
 | 15 a reservation whose process is gone | how it is charged | the key recorded as released |
 | 16 the rate table | the table and its refusals | a reply that names another model |
 | 17 pricing a reply | the pricing | the counts it is handed |
