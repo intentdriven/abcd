@@ -30,3 +30,7 @@ Three more shapes on 23 December in which a branch owes nothing that its session
 - a backup branch whose removal waits for the person, named for about four hours.
 
 Asked for: the check accepts waiting for a turn, riding with another branch and waiting for the person as reasons to owe nothing.
+
+## Figures 2026-12-24, morning
+
+From about 11:07 to 11:20 GMT the check held one session about twenty times in a row for the push of a branch whose reviews had both passed and whose full run waited its agreed turn behind four other sessions. The checklist item said waiting on slot:preflight and a wake was set. After the build preparation that could be done was done, most of those turns only repeated that nothing had changed, and each read the whole context again, so the repeated stop costs more than the text it sends.
