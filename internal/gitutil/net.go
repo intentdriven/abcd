@@ -175,10 +175,12 @@ func RunNetEachContext(ctx context.Context, root string, maxLine int, each func(
 	return nil
 }
 
-// OutputCapError is a networked command's answer that ran past NetOutputCap
-// (Net, LocalGit, NetContext and NetInputContext): it was not kept, so a
-// reader that can take the output line by line (NetEach, NetEachContext)
-// may ask again through one.
+// OutputCapError is a git command's answer that ran past what is read of it:
+// it was not kept. The networked commands (Net, LocalGit, NetContext and
+// NetInputContext) return it at NetOutputCap, so a reader that can take the
+// output line by line (NetEach, NetEachContext) may ask again through one;
+// RunTreeCommand, RunWithIndex and RunWithIndexAsCheckedOut return it at the
+// bound each reads. A git that failed is never one, whatever its words.
 type OutputCapError struct {
 	What string
 	Cap  int

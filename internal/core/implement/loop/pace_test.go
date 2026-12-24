@@ -23,7 +23,7 @@ func strp(s string) *string { return &s }
 // modes the machine layer's guard accepts.
 func machineConfig(t *testing.T, body string) {
 	t.Helper()
-	dir := abcdhome.Path(os.Getenv("HOME"))
+	dir := abcdhome.Path(testHome(t))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
