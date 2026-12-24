@@ -590,12 +590,18 @@ and not to commit, but to stop and end its hand-back with one
 was left uncommitted (staged, unstaged or untracked) is saved aside under the
 lane's directory, `aside/<UTC stamp>/` with `changes.patch`, `aside.json` and any
 partial receipt, once the patch is proved to apply to that commit; the lane's
-worktree is reset and cleaned as your own git resets and cleans it (the
-repository's hooks run on the reset, which, since its time scales with the
+worktree is reset as your own git resets it, and the new files the patch
+holds are removed (the repository's hooks run on the reset, which, since its time scales with the
 tree as a checkout's does, is bounded at sixty minutes, a reset stopped there
 refusing the restart naming the reset); the run record
 names the aside for review; and
-the implementer await is re-told. The brief never names the aside, so no agent
+the implementer await is re-told. A file git ignores is saved only where it
+was staged by hand (`git add -f`), and a submodule's own uncommitted work is
+not saved; what is not saved stays on the disk. So a file ignored only by a
+rule the gone agent had not committed is there afterwards, untracked, and the
+fresh agent has to ignore or remove it before its work can land. Every
+implementer's brief says how to treat what already stands in the worktree: none of
+it is to be committed unread. The brief never names the aside, so no agent
 builds on it. When a rate limit stops an agent and what it left cannot be saved
 aside, its await is kept and marked in the run state, and the run record says
 so; once you have settled what refused the save, `--restart` re-tells that await
@@ -606,6 +612,32 @@ changing nothing, while the run has an outage (open, or given up until
 `implement outage clear` closes it once the connection is back), for a blank
 `--yielded`, for a lane with neither an implementer out nor an await a rate
 limit kept, and for a worktree that is not the one the loop derives.
+
+It is refused as well, with nothing saved or reset, where the saved copy would
+miss some of the uncommitted work:
+
+- git leaves a changed tracked file out of what it stages, as it does outside a
+  sparse checkout's set;
+- in a sparse checkout, only the lane's own index holds a change and its file is
+  not on the disk;
+- a folder has taken the place of a tracked file or link and holds a git
+  repository of its own or files git ignores;
+- a file git ignores stands in the place of a tracked folder;
+- files were staged in a folder that git holds as one entry: a submodule, a git
+  repository of its own now, or a folder in a tracked file's place;
+- the lane's own index holds a name that is no path inside its worktree;
+- the patch would pass 64 MiB.
+
+The refusal names the paths and says what to do. One case is not noticed: a new
+file staged outside a sparse checkout's set and on no disk.
+
+Just before the reset abcd looks again. When the worktree's branch, its last
+commit, its uncommitted work or the partial receipt is no longer what was saved,
+everything stays as it is and the refusal names the copy just made. A change made
+after that look to a tracked file or to a new file already saved is still
+removed, and so is a change git would store as the same content. Where
+several awaits are restarted and a later one is refused, the copies made before
+it stay, and the refusal says where.
 
 The lane's stages are `worktree` (the lane's worktree in
 `~/.abcd.noindex/worktrees/<root-sha>/<run-id>-<lane-id>`, on a branch
@@ -1098,7 +1130,8 @@ exception is the lane's own bundle of the same commit, which a discard cut off
 part-way left there: it is written afresh. A discard
 checks the repository's configuration as it starts and again just before it
 removes the worktree, a worktree already gone from the lane's path being no
-change. Where that check or the removal refuses, the bundle goes with the
+change; one given `--accept-config-change` makes neither check. Where that
+check or the removal refuses, the bundle goes with the
 refusal, unless the branch moved in the meantime. The branch is deleted only
 at the tip that was saved, so a branch that moved since is refused rather than
 deleted. A discard that leaves nothing of
@@ -2167,7 +2200,8 @@ two such keys keep different ids. Every name a refusal or an accept reports
 also passes through the secret scanner's redaction.
 
 The fingerprint is checked again at the start of every `step`, `--discard` and
-`--restart`, again before a discard removes the lane's worktree, before a
+`--restart`, again before a discard removes the lane's worktree (unless it is
+given `--accept-config-change`), before a
 hand-back's receipt reads that worktree, before the shared network probe (a step's and
 `implement outage probe`'s), and before a rate-limit checkpoint saves a lane
 aside. A change refuses the call at the stage `config` (exit 2) before the call
