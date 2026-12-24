@@ -1763,7 +1763,7 @@ func fetches(s segment) bool {
 }
 
 // movers are the commands that give a file another name.
-var movers = []string{"mv", "cp", "ln", "install"}
+var movers = []string{"mv", "cp", "ln", "link", "install"}
 
 // movedFetches is the last operand of a command of s that moves or copies a
 // fetched file, which is then that file.
@@ -1773,7 +1773,7 @@ func movedFetches(s segment, isFetched func(string) bool, fetched *fetchedSet) [
 	}
 	for _, a := range commandSites(s) {
 		last := len(s.tokens) - 1
-		if !slices.Contains(movers, path.Base(s.tokens[a.idx])) || last <= a.idx+1 || unfixed(s.tokens[last]) {
+		if !slices.Contains(movers, writerName(s.tokens[a.idx])) || last <= a.idx+1 || unfixed(s.tokens[last]) {
 			continue
 		}
 		// A folder is no file: `cp a.json .` names none.
@@ -1855,7 +1855,7 @@ func writesOfReading(s segment) (names []string, wild bool) {
 					}
 				}
 			}
-		case nameCouldBe(tok, "tee"):
+		case nameCouldBe(tok, "tee") || writerName(tok) == "tee":
 			runs := append([]feed(nil), s.stdinIn...)
 			if s.piped.list != nil {
 				runs = append(runs, s.piped)

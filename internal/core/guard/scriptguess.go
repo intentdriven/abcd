@@ -731,8 +731,8 @@ func writesBesides(s segment, written map[string][]string, held map[string]map[s
 	}
 	for _, a := range commandSites(s) {
 		last := len(s.tokens) - 1
-		switch base := path.Base(s.tokens[a.idx]); {
-		case base == "tee":
+		switch name := writerName(s.tokens[a.idx]); {
+		case name == "tee":
 			texts := handedText(s)
 			feeds := append([]feed(nil), s.stdinIn...)
 			if s.piped.list != nil {
@@ -748,7 +748,7 @@ func writesBesides(s segment, written map[string][]string, held map[string]map[s
 					add(i, texts)
 				}
 			}
-		case slices.Contains(movers, base):
+		case slices.Contains(movers, name):
 			var texts []string
 			for i := a.idx + 1; i < last; i++ {
 				for _, name := range names(i) {
