@@ -13,3 +13,5 @@ remedy: "Where commands plainly run one after another, do not count a `cd` that 
 ---
 
 The guard (`abcd guard hook`) refuses the usual clean build: `rm -rf build && mkdir build && cd build && cmake ..`. It says that the line changes directory, although the delete runs before the `cd`. With the folder in a variable it says the delete stands after a `cd`. It also refuses `cd sub && rm -rf /srv/scratch/a` and advises an absolute path, which the line already has. Each delete is allowed as a command of its own. Of 176 such refusals in the transcripts read, 60 had the delete before the `cd`. Running the delete as its own command works today. Seen with `guard check`, none run.
+
+Added 24 December 2026: both halves change when the one rule `rm-rf-after-cd-chain` applies, so build them in one change, under one recorded decision.

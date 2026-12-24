@@ -13,3 +13,5 @@ remedy: "Bring .abcd/development/brief/04-surfaces/26-mode.md in line with comma
 ---
 
 The brief's chapter on abcd mode describes the queue of steps for the person as it was before 20 December 2026. It says every refusal ends with exit 2, but an agent that tries to settle a step reserved to the person gets exit 3. It says a full queue is never cut, but settled steps without a class are now dropped to make room. It does not say that a step needs its class (--act) while the technical facilitator is on auto, and apart from the list of options it does not mention settling a step. The command page is up to date.
+
+Added 24 December 2026, from a comparison of all the open records with each other: The brief chapter 26-mode.md already states all four points. Do not write that settled steps are dropped: iss-2612230335150347 ended that. Check the four points against the chapter and commands/mode.md, then resolve this record. Leave the dispute on exit codes to iss-2611040555347290. This is a documentation change only, so the documentation lint is the test.
