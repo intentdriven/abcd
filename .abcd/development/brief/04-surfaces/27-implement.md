@@ -703,7 +703,10 @@ the forge refuses the withdrawal, the step refused naming the pull request; the
 person's word on a held lane is given through the step verb, one lane per
 invocation: release lands it as it is, and discard removes its worktree and
 branch, then closes its pull request, and leaves its step unlanded, each refused, changing nothing, unless the lane is
-held and no lane has work left. Discard also takes a lane handed back as stuck or
+held and no lane has work left. A discard removes a worktree by git's plain
+removal alone: one git refuses leaves the lane as it was, and where nothing in
+it is uncommitted the refusal says what the person settles before the same
+discard (dcn-2612231606217632). Discard also takes a lane handed back as stuck or
 closed, whatever else the run is doing, a lane the land fence refuses because its
 run let its reservation go with no stop's mark standing (the fence's other remedy
 is to reserve the record again), and any lane of a run a drive stopped on because
@@ -722,7 +725,11 @@ request for that its state never recorded, or whose listing cannot be read; one
 closed is not closed again. Every discard saves the lane's commits the default
 branch does not hold to a bundle in the run's own directory before it removes
 anything, written as a new file git streams into (a name already taken refuses
-the discard), and deletes the branch only at the tip it saved. One that leaves
+the discard), and deletes the branch only at the tip it saved. It checks the
+repository's configuration as it starts and again just before the removal, a
+worktree gone from the lane's path being no change to it; where that check or
+the removal refuses, the bundle goes with the refusal unless the branch moved.
+One that leaves
 nothing of the run to land or settle (no lane at work or held, no step pending,
 no handed-back lane still armed) releases the run's reservation once it is
 written, and only one provably the run's own: its history reaches a
@@ -822,7 +829,7 @@ pull request's branch, by which a drain reads it, or by its number where the
 listing of the person's own does not show it. The lane then waits at its landing as one whose
 own pull request is open: a drain reads it there and opens its next lane, and
 the landing's next step removes the lane's worktree and branch once the pull
-request has merged. The loop never arms, syncs, holds or pushes to an adopted
+request has merged, keeping both where git will not remove the worktree. The loop never arms, syncs, holds or pushes to an adopted
 pull request, and a discard of the lane leaves it open; its merge is the
 person's, on the forge's own gates. The drain's
 line for a lane in work names the adoption, and the discard that ends a lane
@@ -939,9 +946,13 @@ another holder: the receipt refuses such a capture naming it, and the landing
 refuses one another holder reserved since. Its receipt may
 instead hand the issue back, naming the kind of decision the lane found, the
 reason and, for a design finding or a second package, the home: the receipt
-verb then discards the lane's worktree and branch, records the discarded head,
-and ends the lane before its validators, and the drain routes the hand-back by
-kind ([`35-drain.md`](35-drain.md)).
+verb then saves the lane's commits to a bundle in the run's directory, as a
+discard does (dcn-2612231123375374), removes the lane's worktree and branch,
+records the discarded head, and ends the lane before its validators, and the
+drain routes the hand-back by kind ([`35-drain.md`](35-drain.md)). A worktree
+holding anything uncommitted refuses the hand-back (dcn-2612231532416359), and
+one git will not remove although nothing in it is uncommitted is kept with its
+branch (dcn-2612231606217632).
 
 A run the drain opens for a bundle is keyed by its lead and carries its
 members beside it, in the run state's `bundle`, each with its footprint and the
@@ -950,6 +961,10 @@ one branch and one pull request. Its brief renders each member's record and
 remedy, its receipt must declare each issue fixed or hand it back alone in
 `handbacks`, and the landing resolves each with the commit the receipt names
 for it; a lane handed back whole hands back every issue it still carries.
+Once the landing's records commit is made, an issue whose fix is on record is
+not handed back alone: the receipt is refused, naming the two ways out, the fix
+on top of the branch or a hand-back of every issue the run still carries
+(dcn-2612231146398095).
 Every reservation act of the run, its renewal, fences, stop and release, reads
 each issue it carries. `abcd build <member-id>` in the copy that holds the
 bundle resumes the run that carries the member and names its lead, rather than

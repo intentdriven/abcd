@@ -369,7 +369,8 @@ request from its own branch. Anything else is refused, exit 2, and the run is
 left as it was; a run a stop holds, or that something still drives, is
 refused too. Only the run's current lane adopts; `--lane` defaults to it. The lane then waits at its landing for the merge:
 the drain reads it at its pull request and opens its next lane, and `step`
-removes the lane's worktree and branch once the pull request has merged. The
+removes the lane's worktree and branch once the pull request has merged,
+keeping both where git will not remove the worktree. The
 loop never arms, syncs or pushes to an adopted pull request; its merge is
 the person's, on the forge's own gates, and a drain reads it by its number
 where the listing of your own pull requests does not show it. To give a lane
@@ -648,10 +649,23 @@ Its validators take no fidelity audit, and `land` resolves the issue and opens
 one pull request. In a run without members, a receipt may instead carry
 `handback` (`kind`: `user-visible`, `trust-rule`, `design-finding` or
 `second-package`; `reason`; and `home`, required for the last two) with no
-`resolves` and no definition of done: `receipt` then discards the lane's
-worktree and branch, ends the lane at `handed-back` before the validators, and
-the result's `hand_back` names the kind, the reason, the home and the
-`discarded` head. In a run with members `receipt` refuses a `handback`, and
+`resolves` and no definition of done. `receipt` then saves the lane's commits
+that the default branch does not hold to a bundle in the run's directory, as a
+discard does, removes the lane's worktree and branch, and ends the lane at
+`handed-back` before the validators. The result's `hand_back` names the kind,
+the reason, the home and the `discarded` head, `bundle` names the bundle and
+the run record says how to restore it; a secret committed in a lane stays in
+that bundle until the person deletes it. A bundle that cannot be written
+refuses the hand-back with nothing removed. So does a worktree holding
+anything uncommitted, which the refusal names: commit what is worth keeping,
+remove the rest and hand the receipt in again. Files git ignores go with the
+worktree. A worktree git will not remove although nothing in it is
+uncommitted, such as one a submodule was checked out in, is kept with its
+branch: nothing is discarded, and the result (under `kept`) and the record say
+so. The repository's configuration is checked before the worktree is read, a
+worktree already gone being no change. Where the branch no longer holds the
+head the reviewers last passed, the record names that head, of which no copy
+is saved. In a run with members `receipt` refuses a `handback`, and
 ends the lane that way only when `handbacks` names every issue the run still
 holds. A lane branch another checkout has checked out is
 not deleted: `receipt` refuses, naming that checkout and removing nothing. A
@@ -678,9 +692,13 @@ issue an earlier receipt resolved, names each issue the run still holds once,
 in `resolves` or, handed back alone, in `handbacks` (each with `issue`, `kind`,
 `reason` and `home`, as a lane's `handback` carries them), and `receipt`
 refuses a lane-wide `handback` there. A receipt that hands back every issue the
-run still holds ends the lane as a `handback` does, its work discarded; one
-that hands back some hands each of those to a person and lands the others. A
-run without members takes no `handbacks`.
+run still holds ends the lane as a `handback` does, its commits saved and its
+work discarded; one that hands back some hands each of those to a person and
+lands the others. Once the landing's records commit is made, an issue whose fix
+an earlier receipt named is not handed back alone: `receipt` refuses, and takes
+the issue fixed on top of the branch and named in `resolves`, or every issue
+the run still holds in `handbacks`. A run without members takes no
+`handbacks`.
 
 `validate` hands the lane's head to fresh validators, side by side up to the
 ceiling, and writes a fix brief only once every validator of the round has
@@ -1027,10 +1045,15 @@ has work left:
   its landing resumes at the step it stopped before.
 - `step --discard <lane-id>` does not land it: its worktree and branch are
   removed, then its pull request is closed if it opened one, its stage is
-  `discarded`, and its spec step stays unlanded. A removal git refuses (a
-  worktree with changes) leaves the pull request open and the lane held, so the
-  retry closes it once. A lane branch another checkout has checked out is
-  refused the same way, before anything is removed, naming that checkout.
+  `discarded`, and its spec step stays unlanded. The worktree is removed by
+  git's plain removal alone. One git refuses (a worktree with changes, a locked
+  one, or one a submodule was checked out in) leaves the pull request open and
+  the lane held, so the retry closes it once. Where nothing in the worktree is
+  uncommitted, the refusal says to settle what git reports, fetching any commit
+  made only in a submodule into a repository of your own, then remove the
+  worktree yourself and discard again. A lane branch another checkout has
+  checked out is refused the same way, before anything is removed, naming that
+  checkout.
 
 Either is refused, changing nothing, for a lane that is not held or while a lane
 still has work. `--discard` also takes a lane handed back as `stuck` or `closed`, whatever else
@@ -1070,8 +1093,13 @@ anything; the result names it under `bundle`, the run record names it, and
 its own saves none. The bundle is always a new file, written under a
 part-written name (`<name>.bundle.partial`, which a later discard clears) and
 given its own name only once whole: a file or link already at its name, or a
-bundle git cannot write, refuses the discard with nothing removed. The branch is deleted only at the tip that was saved, so a branch that
-moved since is refused rather than deleted. A discard that leaves nothing of
+bundle git cannot write, refuses the discard with nothing removed. A discard
+checks the repository's configuration as it starts and again just before it
+removes the worktree, a worktree already gone from the lane's path being no
+change. Where that check or the removal refuses, the bundle goes with the
+refusal, unless the branch moved in the meantime. The branch is deleted only
+at the tip that was saved, so a branch that moved since is refused rather than
+deleted. A discard that leaves nothing of
 the run to land or settle (no lane at work or held, no spec step pending, and
 no lane handed back with its pull request still armed) releases every
 reservation the run still holds, an issue run's with the discarded lane's
@@ -1087,7 +1115,9 @@ came of it under `released`, and the record logs it at
 request is armed or left open (`refused` in its state: the stage, the check, the reason and a count), which the drain
 reads; an intent's run refuses as before, writing nothing. The run stays in progress, so `build next` passes over its
 intent; no verb clears it, and the refusal names the way out: once the intent
-is replanned, remove the run's directory, `.abcd/.work.local/run/<run-id>`.
+is replanned, take what you want from any bundle in the run's directory, remove
+any worktree a lane still has, then remove that directory,
+`.abcd/.work.local/run/<run-id>`.
 
 `land` takes one `step` per move, and the lane stays at `land` until the last.
 Landing is one lane at a time: a lane waits at its landing, holding no slot,
@@ -1272,7 +1302,8 @@ over each of the run's lanes' own diff.
    done. The removal is held to its own dry run, which the step draws before
    anything is removed and again immediately before the removal: a worktree
    that changed in between is kept with its branch, the lane still done, and
-   the note says what changed; one removed names the paths its dry run listed
+   the note says what changed. So is one git will not remove although nothing
+   in it is uncommitted, and the note says why. One removed names the paths its dry run listed
    that went with it (`commands/build.md`). The wait names the forge's verdict; `UNKNOWN`, a verdict the forge has
    not computed yet, keeps it waiting. A pull request closed without merging,
    or merged in a way that rewrote the head, is refused and nothing is cleaned
@@ -2134,7 +2165,8 @@ two such keys keep different ids. Every name a refusal or an accept reports
 also passes through the secret scanner's redaction.
 
 The fingerprint is checked again at the start of every `step`, `--discard` and
-`--restart`, before the shared network probe (a step's and
+`--restart`, again before a discard removes the lane's worktree, before a
+hand-back's receipt reads that worktree, before the shared network probe (a step's and
 `implement outage probe`'s), and before a rate-limit checkpoint saves a lane
 aside. A change refuses the call at the stage `config` (exit 2) before the call
 reaches its git. The reason names each changed key or file, marked added,
@@ -2156,10 +2188,12 @@ the acceptance is written in the move's own write: a move that is then refused
 writes nothing, the acceptance included, so the run's state and fingerprint
 stay byte for byte as they were, and only a move that goes through names what
 it accepted. A plain step writes its acceptance first and then takes the step. A lane
-worktree that has gone is not a change once its lane landed or was discarded.
-While its lane is still in progress the loop still runs git at that path, so a
-worktree that is no longer there is named gone, and a path that stops being a
-real directory (a symlink in its place, say) is named changed.
+worktree that has gone is not a change once its lane landed, was discarded or
+was handed back, nor for the discard or the hand-back of that lane itself: the
+loop runs no git at that path again. While a lane is otherwise in progress it
+does, so a worktree that is no longer there is named gone. For any lane still
+watched, a symlink in the worktree's place is named changed, and a file there
+refuses the read.
 
 ## Check the machine's load
 
