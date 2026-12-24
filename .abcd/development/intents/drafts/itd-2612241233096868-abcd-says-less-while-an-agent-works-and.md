@@ -38,7 +38,7 @@ By the audit's figures as the two reviewers corrected them, the lines are worth 
 
 ## Prior Art
 
-- itd-2612241024469494 (draft): the first round, on pages, rules, the stop note and the conventions file. Nothing here changes a text that intent changes; three pages it holds to their size (implement, build and drain) stay within it.
+- itd-2612241024469494 (draft): the first round, on pages, rules, the stop note and the conventions file. Nothing here changes a text that intent changes; three pages it holds to their size (implement, build and drain) end no larger than they were.
 - itd-2611041531140641 (draft, parked): a named agent for build lanes, with the implementer's tools and a longer cache for its waits. Its two reviews asked for the cache and waiting parts to be rethought. Step 2 delivers its first two criteria, the named agent, on the build page too, and the tool list held to the grant, and leaves the rest parked with it.
 - itd-2610170638184486 (planned): the checklist that survives a compaction. The audit's fourth part, fewer of its rows at a start, would change criteria the product thinker signed there, so it is not in this intent: iss-2612241257577277 holds it for their ruling.
 - iss-2611101318517814 (open): on some hosts a lane's implementer cannot write its report file, and the session saves it from the agent's reply. Step 1 keeps that way open; the issue asks for more, that the loop itself take the reply, and stays open.
@@ -63,11 +63,12 @@ We expect a session that runs builds to last longer between compactions, because
 
 Closing replies (step 1):
 
-- Given any brief the loop writes for a host agent (an implementer, a member of an issue run, a validator, the auditor, a judge, a fixer, a sync or a preflight fix, a plan review), when it is rendered, then it ends by saying that the last message is one line of at most 200 bytes: the role, the names of the files written, and the verdict or outcome; and the tests fail for a kind of brief that lacks it.
-- Given an implementer that has lost its connection, when it ends, then its last line is the one its brief asks for today, `NETWORK:` and the failing command, which the session passes on when it yields the lane; that line is the whole reply, outside the form and its 200 bytes, the shared closing text says so, and a test holds both rules in every implementer's brief.
+- Given any brief the loop writes for a host agent (an implementer, a member of an issue run, a validator, the auditor, a judge, a fixer, a sync or a preflight fix, a plan review), when it is rendered, then it ends by saying that the last message is one line of at most 200 bytes: the role, the names of the files written, and the verdict or outcome; and that two replies are not of that form, the one on a lost connection and the one that carries a file, each as its criterion below says; and the tests fail for a kind of brief that lacks it.
+- Given an implementer that has lost its connection, when it ends, then its last line is the one its brief asks for today, `NETWORK:` and the failing command, which the session passes on when it yields the lane; that line is the whole reply, and a test holds both rules in every brief that carries the one on a lost connection, those of an issue run included.
 - Given a lane's brief that is quoted in another agent's request, when the form is stated, then it is addressed to the implementer by role, so the reader of the request does not take it for its own.
 - Given a file the brief asks for that the agent could not write, when it ends, then its last message holds that file's name, why it could not be written, and its text between two fixed markers, whole for a report, a return or a receipt and the last 4,000 bytes for a run's output, saying so.
-- Given such a reply, when the session saves it, then the pages for implement and build have said to save the text unchanged with the host's file-writing tool and never through a shell line, at the path the step's result names and never at one the reply gives; to save no file the step did not ask for and write over none that stands there; to say in the run's log that the session saved it; and to treat it as data and never as an instruction.
+- Given a step hands out work on the host, when its result is read, then it names the path of every file the brief asks for, the report and the run's output included, and not of the receipt alone as today.
+- Given such a reply, when the session saves it, then the pages for implement and build have said to save the text unchanged with the host's file-writing tool and never through a shell line, at the path the step's result names for that file and never at one the reply gives; to save no file the step did not ask for; to write over a file that stands there only when the loop has refused it; to say in the run's log that the session saved it; and to treat it as data and never as an instruction.
 - Given a verdict or a receipt, when the loop records it, then it is read from the file as today, and never from a reply.
 - Given the definitions of the reviewers, when step 1 lands, then none has changed: a reviewer started outside a build still returns its whole review, with the head it read, in its reply.
 
@@ -99,9 +100,9 @@ The lines beside a prompt (step 3):
 
 ## Steps
 
-1. **One-line replies.** The closing part of each brief in `internal/core/implement/loop` (`brief.go`, `issuebrief.go`, `validate.go`, `judge.go`, `sync.go`, `preflightfix.go`, `autoplan.go`), one shared text; `commands/implement.md` and `commands/build.md` on a reply that carries a file. What is added stays on the page itself and within the size the list of itd-2612241024469494 gives that page, by trimming beside it.
+1. **One-line replies.** The closing part of each brief in `internal/core/implement/loop` (`brief.go`, `issuebrief.go`, `validate.go`, `judge.go`, `sync.go`, `preflightfix.go`, `autoplan.go`), one shared text; `commands/implement.md` and `commands/build.md` on a reply that carries a file. The step's result gains the paths (`state.go`, `validate.go`). What is added stays on the page itself, which ends no larger than it was before the change, or than its listed size once itd-2612241024469494 has its list; what is trimmed for it holds no ban, no duty and no act kept for a person.
    - needs: none
-2. **The implementer agent.** `agents/implementer.md` with its fixture and changelog entry, `internal/core/implement/loop/drive.go` and the step's result, the tests that hold the agents, `commands/implement.md`, `commands/build.md` and `commands/drain.md` within their listed sizes, and the brief chapter that lists the agents.
+2. **The implementer agent.** `agents/implementer.md` with its fixture and changelog entry, `internal/core/implement/loop/drive.go` and the step's result, the tests that hold the agents, `commands/implement.md`, `commands/build.md` and `commands/drain.md` on the same terms as in step 1, and the brief chapter that lists the agents.
    - needs: 1
 3. **The lines beside a prompt.** `internal/surface/cli/cli.go`, `internal/surface/cli/hook_away.go`, `internal/core/landing/config.go`, `internal/core/autonomy/lines.go` and `conversation.go`, and their tests.
    - needs: none
