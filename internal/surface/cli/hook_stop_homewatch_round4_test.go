@@ -18,7 +18,7 @@ func TestLapsedRecordViewsNameAMissingHomeDir(t *testing.T) {
 	root := awayCheckout(t)
 	t.Chdir(root)
 	home := os.Getenv("HOME")
-	if err := os.Mkdir(filepath.Join(home, ".config"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(home, watchedDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, err := runSplit(t, "", "mode", "autonomous"); err != nil {
@@ -29,17 +29,17 @@ func TestLapsedRecordViewsNameAMissingHomeDir(t *testing.T) {
 	if msg := decodePromptHook(t, so).Message; msg != "" {
 		t.Fatalf("lapsed, all in place: the person is told %q, want nothing", msg)
 	}
-	if err := os.Remove(filepath.Join(home, ".config")); err != nil {
+	if err := os.Remove(filepath.Join(home, watchedDir)); err != nil {
 		t.Fatal(err)
 	}
 	so, _, _ = runSplit(t, awayPromptPayload("l1", root, "two"), "hook", "prompt-router")
 	msg := decodePromptHook(t, so).Message
 	if !strings.Contains(msg, "home-folder directories reported missing") || !strings.Contains(msg, "`abcd mode back`") {
-		t.Errorf("lapsed with ~/.config gone: the person is told %q; want the lapsed line saying so", msg)
+		t.Errorf("lapsed with the watched folder gone: the person is told %q; want the lapsed line saying so", msg)
 	}
 	for _, args := range [][]string{{"mode"}, {"mode", "--list"}, {"mode", "queue"}, {"mode", "queue", "--settled"}} {
-		if text := string(runCLI(t, args...)); !strings.Contains(text, configGone) {
-			t.Errorf("%v on a lapsed record printed %q; want the alarm naming ~/.config", args, text)
+		if text := string(runCLI(t, args...)); !strings.Contains(text, watchedGone) {
+			t.Errorf("%v on a lapsed record printed %q; want the alarm naming the watched folder", args, text)
 		}
 		if text := string(runCLI(t, append(args, "--json")...)); !strings.Contains(text, `"home_dirs_alarm"`) {
 			t.Errorf("%v --json on a lapsed record printed %q; want home_dirs_alarm", args, text)
@@ -54,7 +54,7 @@ func TestModeSetAndCloseLinesSayHowTheWatchEnds(t *testing.T) {
 	root := awayCheckout(t)
 	t.Chdir(root)
 	home := os.Getenv("HOME")
-	if err := os.Mkdir(filepath.Join(home, ".config"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(home, watchedDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, err := runSplit(t, "", "mode", "autonomous"); err != nil {
@@ -66,7 +66,7 @@ func TestModeSetAndCloseLinesSayHowTheWatchEnds(t *testing.T) {
 		t.Errorf("the agent's mode back: %v stdout %q stderr %q; want it to say the watch goes on", err, stdout, stderr)
 	}
 	o := autonomy.Options{Home: home, Now: time.Now}
-	if err := os.Remove(filepath.Join(home, ".config")); err != nil {
+	if err := os.Remove(filepath.Join(home, watchedDir)); err != nil {
 		t.Fatal(err)
 	}
 	_, stderr, err = runSplit(t, "", "mode", "autonomous")
@@ -80,7 +80,7 @@ func TestModeSetAndCloseLinesSayHowTheWatchEnds(t *testing.T) {
 	if _, err := autonomy.Back(root, autonomy.Caller{}, o); err != nil {
 		t.Fatal(err)
 	}
-	if _, stderr, err = runSplit(t, "", "mode", "autonomous"); err != nil || strings.Contains(stderr, configGone) {
+	if _, stderr, err = runSplit(t, "", "mode", "autonomous"); err != nil || strings.Contains(stderr, watchedGone) {
 		t.Errorf("set after the person's back: %v stderr %q; want nothing carried", err, stderr)
 	}
 }

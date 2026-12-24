@@ -11,6 +11,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/peers"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/shellquote"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // unreadablePeers refuses a drain move, once and where per-issue contention
@@ -25,11 +26,20 @@ import (
 // `git worktree prune` and `remove` away from it and says nothing of whether
 // it reads, so a locked worktree that reads is an ordinary peer. A branch no
 // worktree has checked out holds nothing for the peers check
-// (iss-2611090125008163), so an unreadable one refuses no move either.
-func unreadablePeers(repoRoot string) error {
-	rep, err := peers.Scan(repoRoot)
+// (iss-2611090125008163), so an unreadable one refuses no move either. Nor
+// does the worktree of an ended lane (scanPeers): said names each one passed
+// over that could not be read, for the move's answer.
+func unreadablePeers(repoRoot string) (said string, err error) {
+	rep, passed, err := scanPeers(repoRoot)
 	if err != nil {
-		return err
+		return "", err
+	}
+	var names []string
+	for _, p := range passed {
+		names = append(names, peerName(p.Source, p.Branch, p.Path)+" could not be read ("+notReadSaid(repoRoot, p)+")")
+	}
+	if len(names) > 0 {
+		said = "passed over, since its lane has ended: " + termsafe.Sanitize(strings.Join(names, "; "))
 	}
 	var bad []peers.Peer
 	for _, p := range rep.Unjudged() {
@@ -37,7 +47,13 @@ func unreadablePeers(repoRoot string) error {
 			bad = append(bad, p)
 		}
 	}
-	return unreadableRefusal(repoRoot, bad)
+	return said, unreadableRefusal(repoRoot, bad)
+}
+
+// notReadSaid is why p was not read, as the drain's answer carries it: bounded
+// and quoted, since it can hold text read from the worktree.
+func notReadSaid(repoRoot string, p peers.Peer) string {
+	return fmt.Sprintf("%q", bounded(p.NotReadShown(repoRoot), maxConsumedReason))
 }
 
 // unreadableRefusal is the move's refusal over the peers bad names, or nil
@@ -51,7 +67,7 @@ func unreadableRefusal(repoRoot string, bad []peers.Peer) error {
 	var named, remedies []string
 	for _, p := range bad {
 		who := peerName(p.Source, p.Branch, p.Path)
-		named = append(named, who+" could not be read ("+p.NotReadShown(repoRoot)+")")
+		named = append(named, who+" could not be read ("+notReadSaid(repoRoot, p)+")")
 		remedies = append(remedies, who+": "+peerRemedy(p))
 	}
 	reason := fmt.Sprintf("%d peer(s) could not be read, so what each holds is unknown and every issue would read as held by it: %s",
@@ -81,7 +97,8 @@ func unreadableRefusal(repoRoot string, bad []peers.Peer) error {
 //     names.
 //   - Any other branch: settle what its reason names, or delete it once spent.
 //   - Any other worktree: settle what its reason names, and before anyone
-//     removes it, `git -C "<path>" status --ignored` to list the ignored files
+//     removes it, `git -C "<path>" status --ignored --ignore-submodules=all`
+//     to list the ignored files
 //     a removal would delete, for whoever owns them to keep or move.
 func peerRemedy(p peers.Peer) string {
 	if strings.HasPrefix(p.NotRead, peers.NotReadSplit) {
@@ -103,7 +120,7 @@ func peerRemedy(p peers.Peer) string {
 		return "`git worktree repair`, run in this repository with no argument, points every worktree's git file back at it and touches no work"
 	}
 	return "settle what its reason names; no command to remove it is offered, because removing a worktree deletes its ignored files without asking, `.abcd/.work.local/` among them (a session's NEXT.md, scratch/, logs/ and transcripts/): `git -C " +
-		commandPath(p.Path) + " status --ignored` lists them, and whoever owns that work keeps or moves them before anyone removes the worktree (a worktree another tool has locked is that tool's: ask it first)"
+		commandPath(p.Path) + " status --ignored --ignore-submodules=all` lists them, and whoever owns that work keeps or moves them before anyone removes the worktree (a worktree another tool has locked is that tool's: ask it first)"
 }
 
 // peerOwnerUID is the owner lookup peerRemedy reads, a var because a second

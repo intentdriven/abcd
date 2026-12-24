@@ -918,10 +918,14 @@ func orderedEntries(entries []ChangelogEntry) []ChangelogEntry {
 //
 //   - The `## [Unreleased]` heading must exist. It is the insertion anchor, and
 //     guessing where a release goes in a release record is not a thing this does.
-//   - Its section must be EMPTY. There is no fold: the maintainer does one final
-//     manual roll, and from that cut on every section is derived. Prose sitting
-//     under [Unreleased] means the cutover has not happened, and inserting below
-//     it would strand hand-written lines above a derived release forever.
+//   - Its section must be EMPTY. There is no fold: a cut writes only lines it
+//     derives from records, and inserting below hand-written lines would strand
+//     them above a derived release forever. The refusal names a way out that
+//     spends no version: take the lines out and keep them aside, cut again, and
+//     put them into the new dated section, in the cut's own commit. A dated
+//     heading made by hand for them is one the tagging workflow tags, and the
+//     records finished before that tag then count as released, so no later
+//     changelog lists them.
 //
 // Inserting directly beneath [Unreleased] is INTENDED to keep the new heading
 // above every older one, which is load-bearing: the tagging workflow greps `-m1`
@@ -952,9 +956,11 @@ func insertSection(root string, section []string) (string, []byte, error) {
 		}
 	}
 	if firstEntry >= 0 {
-		return "", nil, fmt.Errorf("the `## [Unreleased]` section of %s is not empty — a derived cut never folds "+
-			"hand-written prose into a generated section; roll the existing entries into a dated heading "+
-			"once, by hand, and every cut after that is fully derived", changelogFile)
+		return "", nil, fmt.Errorf("the `## [Unreleased]` section of %s is not empty, and a cut never mixes "+
+			"hand-written lines into the section it writes. Take those lines out and keep them aside. Run the "+
+			"cut again. Then put them into the new dated section it wrote, in the same commit as the cut, "+
+			"before you merge it. Do not give them a dated heading of their own: the release workflow would "+
+			"release it without the finished records", changelogFile)
 	}
 	// The composer's prose reached a file whose first dated heading a CI workflow
 	// turns into a git tag, so assert the ONE line that matters is the one this
