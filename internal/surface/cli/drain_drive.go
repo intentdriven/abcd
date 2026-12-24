@@ -1899,19 +1899,21 @@ func driveReadDisk(floor uint64) implement.DiskCheck {
 
 // driveDiskLook is the drive's reading as its loop asks it before a preflight
 // or an agent. Where it finds the disk short, what the drive itself left under
-// its stage root is cleared, the stage's home and the Go folders of earlier
-// preflights, and the disk is read once more: the next start clears both before
-// it runs, so a short disk that kept that start back would leave the drive
-// waiting on its own leftovers. Nothing of the drive runs at a look, and a
-// checkout's stage root is one drive's at a time. Where the volume of abcd's home
-// stays short and also holds the person's temporary folder, where the drive
-// removes nothing, the act says to look there.
+// its stage root is cleared, the Go folders of earlier preflights and then
+// everything in the stage's home but its git configuration, and the disk is
+// read once more: the next start clears both before it runs, so a short disk
+// that kept that start back would leave the drive waiting on its own leftovers.
+// The clearing writes nothing, since there may be no space to write into.
+// Nothing of the drive runs at a look, and a checkout's stage root is one
+// drive's at a time. Where the volume of abcd's home stays short and also holds
+// the person's temporary folder, where the drive removes nothing, the act says
+// to look there.
 func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskShort {
 	return func(look loop.DiskLook) loop.DiskShort {
 		if driveDisk(look) == (loop.DiskShort{}) {
 			return loop.DiskShort{}
 		}
-		for _, err := range []error{runner.ResetStageHome(p), runner.RemoveLeftPreflightGo(p)} {
+		for _, err := range []error{runner.RemoveLeftPreflightGo(p), runner.EmptyStageHome(p)} {
 			if err != nil {
 				fmt.Fprintln(w, "clearing what the drive left, the disk being short: "+fsutil.RedactHome(err.Error()))
 			}

@@ -275,10 +275,12 @@ func walledDrive(t *testing.T) runner.Profile {
 
 // TestAShortLookClearsWhatTheDriveLeftAndReadsAgain: the stage's home and an
 // earlier preflight's Go folder are removed by the next start that a short
-// disk would stop, so the look removes them first and reads once more.
+// disk would stop, so the look removes them first and reads once more. The git
+// settings in the stage's home are not written again, since a full disk takes
+// no write.
 func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
 	for name, left := range map[string]func(p runner.Profile) string{
-		"in the stage's home": func(p runner.Profile) string { return filepath.Join(p.ShellHome, "left") },
+		"in the stage's home": func(p runner.Profile) string { return filepath.Join(p.ShellHome, "cache", "left") },
 		"in an earlier preflight's Go folder": func(p runner.Profile) string {
 			return filepath.Join(p.StageRoot, "preflight-go-0123", "left")
 		},
@@ -292,6 +294,16 @@ func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
 			if err := os.WriteFile(file, []byte("left"), 0o600); err != nil {
 				t.Fatal(err)
 			}
+			settings := filepath.Join(p.ShellHome, ".gitconfig")
+			before, err := os.Stat(settings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Go leaves its module directories read-only.
+			if err := os.Chmod(filepath.Dir(file), 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(filepath.Dir(file), 0o700) })
 			floors := readDiskAs(t, func(floor uint64) implement.DiskCheck {
 				if _, err := os.Stat(file); err == nil {
 					return shortDisk(floor)
@@ -307,8 +319,9 @@ func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
 			if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("what was left stands: %v", err)
 			}
-			if _, err := os.Stat(filepath.Join(p.ShellHome, ".gitconfig")); err != nil {
-				t.Fatalf("the stage's home is made again with its git settings: %v", err)
+			after, err := os.Stat(settings)
+			if err != nil || !os.SameFile(before, after) {
+				t.Fatalf("the stage's git settings are kept as they were, not written again: %v", err)
 			}
 		})
 	}
