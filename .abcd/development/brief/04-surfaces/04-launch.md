@@ -211,15 +211,21 @@ scaffold gives the kinds of project different files, so the emit step's
 checklist, the practice run and the `release-in-flight` refusal each read which
 ones are there (iss-2612232243292255).
 
-- **With `auto-release.yml`** (a plugin, or an application with no release
-  workflow of its own), merging tags and publishes. A workflow that carries the
+- **With the `auto-release.yml` abcd writes** (a plugin, or an application with
+  no release workflow of its own), merging tags and publishes. A workflow with the
   hold-back described below has to be on the default branch before the version
   is merged, since a version merged together with it is not released; an older
-  scaffold's file, or a hand-written one, holds nothing back and is told nothing
-  of this. Where the default branch as last fetched does not have it, or that
+  scaffold's file holds nothing back and is told nothing of this. Where the default branch as last fetched does not have it, or that
   cannot be read, each text says so and says to merge the workflow first. The
   refusal says to wait for the workflow; it names a tag to push only for a
-  version the workflow arrived with, or may have.
+  version the workflow arrived with, or may have, and says what follows: in a
+  plugin the tag starts `release.yml`, and otherwise abcd's workflows publish no
+  release for it.
+- **With an `auto-release.yml` of the project's own**, each text says that what
+  it does is the project's own, and to tag the merged commit where it does not.
+- **With `origin` on a host that is not GitHub**, each text says that no workflow
+  of GitHub runs there and that a person tags. A host named without a dot (an ssh
+  alias) or with `github` in it is not taken for another host.
 - **With a release workflow of its own and no `auto-release.yml`** (an
   application with `release.yml` or `release.yaml`), nothing tags the merge: the
   person tags the merged commit and pushes the tag, the way the project does.
@@ -350,8 +356,14 @@ attaches whatever is left there. The report names the file whose build job is
 empty, and the runbook says it is. A release `auto-release.yml` makes uses the
 built-in token, and such an event starts no other workflow, so where the
 repository has that workflow the report names every workflow of its own that
-runs on a published release or a pushed tag and says to call it from the build
-job. One that follows `auto-release` by `workflow_run` is not named, and a push
+runs on a published release or a pushed tag and says to have it also run on
+`workflow_run` of `auto-release`, `types: [completed]`, go on only when that run
+succeeded and a new release exists, and check out the new tag. A job calls a
+workflow only as a whole, so the build job cannot call one. A workflow
+`auto-release.yml` itself calls is not named. Where the one an earlier scaffold
+wrote stands beside the repository's own release workflow, the report says that
+it is left over and that one of the two should go. One that follows
+`auto-release` by `workflow_run` is not named, and a push
 with no branch or tag filter is named only where the file speaks of a tag ref.
 The secrets the call to the release workflow hands on are described without
 saying which the repository has. Every scaffolded file is read and written
@@ -363,7 +375,8 @@ and Go version and to the check names its own pull-request CI reports. The
 default branch is the forge's answer, read the way the website setup reads it,
 and is the one network request the command makes
 ([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)); `gh` is
-ended after thirty seconds. Where the forge gives none, what `origin/HEAD`
+ended after thirty seconds. Where the forge gives none, the report says why, and
+what the branch then comes from: what `origin/HEAD`
 records; and where that is absent too, the checked-out branch, which the report
 calls a guess, naming `git remote set-head origin --auto`. Every file is
 token-scoped and injection-safe. The check
