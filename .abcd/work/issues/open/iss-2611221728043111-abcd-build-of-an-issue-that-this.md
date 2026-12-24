@@ -13,3 +13,5 @@ remedy: "In ledgerNote give the level checkout the same instruction: when origin
 ---
 
 abcd build of an issue that this checkout holds open and origin holds neither open nor finished says to land the record on origin first only when the checkout is also behind origin; a checkout level with origin gets the disagreement with no instruction
+
+Added 23 December 2026: the refusal's remedy sends the person to `abcd drain --dry-run`, which does not list such an issue either, so the two printed steps lead in a circle. The preview's half has a record of its own (iss-2612232223253714). A commit without a push changes neither answer; after a push both work. The repair for the level checkout asked for here stays right, and the remedy it prints should be to land the record on origin first.

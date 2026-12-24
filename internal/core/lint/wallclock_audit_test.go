@@ -59,7 +59,6 @@ var wallClockBaseline = map[string]int{
 	"internal/adapter/openaiapi/models_test.go TestListModelsBoundsTimeAndSize":                                 1,
 	"internal/adapter/openaiapi/routing_test.go TestTheGenerationRecordIsWaitedForWithinItsBound":               1,
 	"internal/core/ahoy/readme_derive_test.go TestHeadingTextStaysLinear":                                       1,
-	"internal/core/autonomy/owedread_test.go TestBehindInMergeQueueRepository":                                  1,
 	"internal/core/autonomy/owedread_test.go TestForgeListingDeadline":                                          1,
 	"internal/core/autonomy/owedread_test.go TestReadOwedHonoursDeadline":                                       1,
 	"internal/core/autonomy/session_tracked_test.go TestACreatedBranchStoreTheDeadlineEndsIsMarkedCutShort":     1,

@@ -9,6 +9,7 @@ found_during: "reports on what slows building, testing and landing, 24 Dec 2026,
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop"
+related_issues: ["iss-2612231150006766"]
 remedy: "When an issue is taken up, list the open issues that name the same file, and later the same function, with their remedies, beside its brief; a test takes up an issue whose file another open one names and finds that one listed."
 ---
 
