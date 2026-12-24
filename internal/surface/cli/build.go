@@ -1119,8 +1119,15 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	case res.Complete:
 		fmt.Fprintf(w, "%s: %s is complete\n", verb, res.RunID)
 	}
+	if res.Kept != "" {
+		fmt.Fprintf(w, "  kept:    the lane's worktree and branch: %s\n", wholeField(summaryFrame(w, false), res.Kept))
+	}
 	if res.Bundle != "" {
-		fmt.Fprintf(w, "  bundle:  %s (the lane's own commits, saved before its branch was deleted)\n", termsafe.Sanitize(res.Bundle))
+		saved := "saved before its branch was deleted"
+		if res.Kept != "" {
+			saved = "saved, and still there"
+		}
+		fmt.Fprintf(w, "  bundle:  %s (the lane's own commits, %s)\n", termsafe.Sanitize(res.Bundle), saved)
 	}
 	if res.Released != "" {
 		fmt.Fprintf(w, "  released: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Released)))

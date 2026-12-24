@@ -188,6 +188,8 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.RunLimitedNetContext", isolatedEnv, false},
 	{"gitutil.RunWithIndex", isolatedEnv, false},
 	{"gitutil.Status", isolatedEnv, false},
+	// The bundle a hand-back saves the lane's commits in (saveLaneBundle).
+	{"gitutil.StreamAsStored", isolatedEnv, false},
 	{"gitutil.StreamWithIndex", isolatedEnv, false},
 	{"gitutil.Toplevel", isolatedEnv, false},
 	{"gitutil.TrackedDefaultBranch", isolatedEnv, false},

@@ -25,3 +25,13 @@ A queued run reads whatever the working tree holds when its turn comes, and its 
 ## Figures 2026-12-23, evening
 
 A second part: no command says which stage and package a full run is on, whether it is working or waiting, and which time limit applies. On 23 December one session followed a full run for about 2 hours 40 minutes by searching its log and listing processes. In another run one race-stage command, running one package as a single process, had gone 26 minutes against 11 for the first pass of the same package; that session read that each `go test` command of the stage has a limit of its own, 1 hour 20 minutes, so the stage can run far past its 40 minute budget with nothing tripping (not checked).
+
+## Figures 2026-12-23, fourth round
+
+A run of several test groups has no one-line result. One queued run's log held `exit=0` for the first group and `exit=1` for the second, 200 lines apart, and only the first was read (the cost is in iss-2612231149501851).
+
+In another session one branch's test list was queued at about 18:47 and first started at about 19:17. Reviews came back in between and the code changed four times, so the waiting run was stopped and queued again each time: about 30 minutes from the first queueing to the first result (measured from the logs' times). The first two runs then each showed something the readings had not, two faulty tests and a real fault that shows only in some runs. Asked for: a run of the same tests from the same worktree takes over the place of the one it replaces.
+
+## Figures 2026-12-23, fifth round
+
+A background run was again reported as passed although 2 of its 23 tests had failed: the command ended with a line that writes the exit code into the log, and that line succeeded. It was seen only by counting the results. Asked for: the load gate writes the log and a one-line result itself (passed, failed, skipped, exit code), so that no command has to be wrapped around it.

@@ -13,3 +13,7 @@ remedy: "Give implement load --wait a light class for any command, with its own 
 ---
 
 A command that is not a Go test has no light class at the load gate, so browser checks have no limit across the computer. implement load --narrow takes only a go test of at most three packages, and a plain --wait queues behind whole runs, which would put a check of 30 seconds hours back (read from the help, not tried). On 23 December 2026 the five builders of one lab each started headless-browser checks whenever they liked; the lab wrote a 40-line lock file that lets two run at once and takes over a dead process's place, and it counts only that lab's checks. How much of the load that morning came from them was not measured (one-minute load 23.5 at 12:06 and 27.9 at 12:15, all accounts together). Cost: about 5 minutes (estimate). Any project with checks other than Go tests has the same.
+
+## Figures 2026-12-23, fifth round
+
+A second kind of command: a builder waited two minutes at the load gate for `go generate`, which the gate counts as a whole run.
