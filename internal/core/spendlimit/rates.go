@@ -298,6 +298,9 @@ func (d rateDoc) rate(pages map[string]string) (r Rate, newest time.Time, err er
 		if r.longOver = d.LongPrompt.OverTokens; r.longOver < minLongPrompt {
 			return r, newest, fmt.Errorf("its long-prompt price starts at %d tokens, below the %d a launch is held to", r.longOver, minLongPrompt)
 		}
+		if r.longOver >= d.InputWindow {
+			return r, newest, fmt.Errorf("its long-prompt price starts over %d tokens, which no prompt in its window of %d is", r.longOver, d.InputWindow)
+		}
 		if r.long, err = d.LongPrompt.Prices.read(); err != nil {
 			return r, newest, fmt.Errorf("long prompt: %w", err)
 		}

@@ -125,6 +125,7 @@ func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 		"an exponent":            {set("prices", obj{"input": "1e2", "cached_input": "1", "output": "1"}), "input"},
 		"an unknown price":       {set("prices", obj{"input": "1", "cached_input": "1", "output": "1", "batch": "1"}), "batch"},
 		"a short long prompt":    {set("long_prompt", obj{"over_tokens": 127999, "prices": good}), "127999"},
+		"a long prompt too long": {set("long_prompt", obj{"over_tokens": 1000000, "prices": good}), "window of 1000000"},
 		"no input window":        {set("input_window", nil), "input window"},
 		"no largest output":      {set("largest_output", 0), "largest output"},
 		"too large a window":     {set("input_window", maxCount+1), "more tokens"},
@@ -163,6 +164,7 @@ func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 		t.Error("a second document after the table was passed over")
 	}
 	parsed(t)
+	parsed(t, set("long_prompt", obj{"over_tokens": 999999, "prices": good}))
 }
 
 func TestAnEntryPricesUntilItsAgeAndNoLonger(t *testing.T) {
