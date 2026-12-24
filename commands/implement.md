@@ -602,7 +602,9 @@ rule the gone agent had not committed is there afterwards, untracked, and the
 fresh agent has to ignore or remove it before its work can land. Every
 implementer's brief says how to treat what already stands in the worktree: none of
 it is to be committed unread. The brief never names the aside, so no agent
-builds on it. When a rate limit stops an agent and what it left cannot be saved
+builds on it. An aside can hold a secret the agent left, and abcd deletes none:
+it stays in the run's directory until the person deletes it. When a rate limit
+stops an agent and what it left cannot be saved
 aside, its await is kept and marked in the run state, and the run record says
 so; once you have settled what refused the save, `--restart` re-tells that await
 the same way, a validator's included. A validator edits nothing, so only its
