@@ -43,6 +43,8 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", dir)
+	// The stand-in home has no cache of the account's.
+	os.Unsetenv("XDG_CACHE_HOME")
 	os.Setenv("PATH", withoutProgram(os.Getenv("PATH"), "opencode"))
 	code := m.Run()
 	os.RemoveAll(dir)
