@@ -19,7 +19,7 @@ import (
 func TestAwayAlarmAfterTheBlockWasSentOnce(t *testing.T) {
 	root := awayCheckout(t)
 	ownHookBudgets(t, 10*time.Second)
-	dir := filepath.Join(os.Getenv("HOME"), ".config")
+	dir := filepath.Join(os.Getenv("HOME"), watchedDir)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestAwayAlarmAfterTheBlockWasSentOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, so, _ := runStop(t, stopHookPayload(t, "a1", root, false, "Done."))
-	if out.Decision != "block" || !strings.Contains(out.Reason, `"~/.config" (gone)`) {
+	if out.Decision != "block" || !strings.Contains(out.Reason, watchedGone) {
 		t.Errorf("the turn's end after the directory went: %s; want the alarm in the held reason", so)
 	}
 	wantStandingLine(t, "the third prompt, the window holding", promptText(t, "a1", root, "three"))

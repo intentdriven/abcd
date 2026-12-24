@@ -493,7 +493,7 @@ func stoppedInTheCheckHeld(t *testing.T) (Host, matrix.RunRecord, string, string
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	script := "if [ -e '" + hold + "' ] && [ -e made.txt ]; then echo $$ >> '" + pids + "'; exec /bin/sleep 600; fi; test ! -f broken.txt"
+	script := "if [ -e '" + hold + "' ] && [ -e made.md ]; then echo $$ >> '" + pids + "'; exec /bin/sleep 600; fi; test ! -f broken.txt"
 	raw, err := json.Marshal(map[string]any{"experiment": map[string]any{"check": []string{"sh", "-c", script}}})
 	if err != nil {
 		t.Fatal(err)
