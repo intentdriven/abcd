@@ -9,7 +9,7 @@ found_during: "planning the settings screens"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "commands/drain.md"
-remedy: "Design a way for a switch, a yes to a move and the choice to move begun work along to reach a running or waiting drive that a lane's own code cannot use, and have the design pass a security review before anything is built. Until then no step of itd-2612241549284040 that needs it is built, and a switch applies to the next start."
+remedy: "Design a way for a switch, a yes to a move and the choice to move begun work along to reach a running or waiting drive that a lane's own code cannot use, and have the design pass a security review before anything is built. Until then no step of itd-2612241549284040 that needs it is built, and a switch applies to the next start; even that needs the setting it writes to be one whose edit does not end a running drive, which the hold in internal/core/runner/wall.go allows only by a recorded decision."
 related_intents: [itd-2612241549284040]
 ---
 

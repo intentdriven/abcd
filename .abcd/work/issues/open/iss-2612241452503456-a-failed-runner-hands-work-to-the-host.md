@@ -9,7 +9,7 @@ found_during: "review of dcn-2612241412591208"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/dispatch.go"
-remedy: "Plan it from answer 11 of dcn-2612241549285141, once the person has marked that decision accepted: with the technical facilitator on auto only a configured API key takes over by itself, and only where abcd can tell that the failure is no limit; another subscription, the host session's included, is used only on the person's yes in the screen of itd-2612241549284040. Every rule in force stands. The plan says how abcd tells which subscription the host session is on, without reading or storing a login or an account identifier; if it cannot know, nothing changes and this issue stays open. Amend itd-2609201916056194 in the same change."
+remedy: "Plan it from answer 11 of dcn-2612241549285141, once the person has marked that decision accepted: with the technical facilitator on auto only a configured API key takes over by itself, and only where abcd can tell that the failure is no limit; another subscription, the host session's included, is used only on the person's yes in the screen of itd-2612241549284040. Every rule in force stands. The plan says how abcd tells which subscription the host session is on, without reading or storing a login or an account identifier; where it cannot tell, whether the role waits or goes to the host session is a question for the person, put to them before anything is built. Amend itd-2609201916056194 in the same change."
 related_intents: [itd-2612241549284040]
 ---
 

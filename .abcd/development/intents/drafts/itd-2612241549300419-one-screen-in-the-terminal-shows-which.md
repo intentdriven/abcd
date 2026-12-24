@@ -42,7 +42,7 @@ We expect a person to say which model an agent runs on, and to change it, withou
 - A manual model is one exact model chosen for a category or an agent in place of a class.
 - The agents abcd ships and the roles it starts itself. An agent a repository or a person adds is listed only once abcd starts it.
 - In a session the host starts the agents. There the class is what abcd asks for, and the screen says asked, not confirmed, as itd-2612100728152309 has it.
-- The settings are those of itd-2612100728152309 and itd-2612092118041024, but for two that neither has: one exact model for an agent, and a class's fallback. Each gets its key there, by an amendment, before the step that writes it is planned (dcn-2612241550434830). No step of this screen is built before the first can say what every role runs on in every kind of run, since today only the two code reviewers and the judge have a class.
+- The settings are those of itd-2612100728152309 and itd-2612092118041024, but for two that neither has: one exact model for an agent, whose key goes into the first, and a class's fallback, whose key goes into the second. Each gets it by an amendment before the step that writes it is planned (dcn-2612241550434830). No step of this screen is built before the first can say what every role runs on in every kind of run, since today only the two code reviewers and the judge have a class.
 
 ## Acceptance Criteria
 
@@ -64,7 +64,7 @@ The later steps, which write:
 - **Given** a manual model, **when** it is picked, **then** the list shows models from connected services only, says what stands in the way of each that cannot be used, and asks for the effort next, unless the server sets its own.
 - **Given** at least one manual model, **when** the first view opens, **then** its first row counts the agents that use one and opens a list of them.
 - **Given** the second view, **when** the person changes a class's model or effort, **then** every agent of that class follows, and an agent with a manual model does not.
-- **Given** a class on a subscription, **when** the person opens it, **then** they can name a connected key and a model as its fallback; there is none until they do, the screen says that it spends money within that key's limit, and whether work moves there without asking is set in `abcd ahoy connect` alone.
+- **Given** a class on a subscription, **when** the person opens it, **then** they can name a connected key and a model as its fallback; there is none until they do, the screen says that it spends money within that key's limit, a running drive holds it as it holds the other settings about money, and whether work moves there without asking is set in `abcd ahoy connect` alone.
 - **Given** a role that a runner can start, the drain's judge apart, whose time abcd bounds itself, **when** the person opens its page, **then** they can set how long one run may take, between five minutes and twelve hours; **given** a code reviewer, **then** they can also have a second review of each change by another class.
 - **Given** a setting that a repository's file sets as well, **when** its row is shown, **then** it names that file, and before a save the screen says that the change does not apply in that repository.
 - **Given** an agent's tools, **when** its page shows them, **then** the page offers no way to change them.
@@ -80,6 +80,7 @@ See the table in itd-2612241549284040, which covers both screens. Verdict: SPLIT
 - A class's fallback here is a model on a key, taken when a subscription is used up. The draft itd-2611150636483483 is about another one, the next smaller class, and is not changed by this.
 - The table of itd-2612100728152309 stays the only answer to what an agent runs on. The screen has to tell a category's choice from an agent's own, so that an agent can follow its category again; how that is stored, and how an agent that a later release adds to a category is read, is the spec's to settle within that intent's keys.
 - Tools are shown and never set here, since what an agent may do is part of abcd's guard and not a matter of which model it runs on.
+- The first real version holds this screen and that of itd-2612241549284040, both able to write (dcn-2612241550434830); the steps that only read land before it.
 - The command's name, `abcd ahoy agents`, is a working name (dcn-2612241550434830). `abcd agents` already lists the agents a session started.
 - The kinds of run are the contexts of itd-2612100728152309, named on the screen by the words a person types.
 
