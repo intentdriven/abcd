@@ -421,7 +421,7 @@ func TestRefusalAbortReportMatchesDisk(t *testing.T) {
 func TestDeriveRepoFactsKeepsPatchVersion(t *testing.T) {
 	dir := t.TempDir()
 	mustWrite(t, filepath.Join(dir, "go.mod"), "module example.com/x\n\ngo 1.25.6\n")
-	if _, gv := DeriveRepoFacts(dir); gv != "1.25.6" {
+	if gv := deriveGoVersion(dir); gv != "1.25.6" {
 		t.Errorf("a patch-pinned go.mod must scaffold the patch, got %q want 1.25.6", gv)
 	}
 }
@@ -433,7 +433,7 @@ func TestDeriveRepoFactsRejectsHostileInputs(t *testing.T) {
 	dir := t.TempDir()
 	// A go.mod whose version carries a YAML-breaking payload.
 	mustWrite(t, filepath.Join(dir, "go.mod"), "module x\n\ngo 1.25'\ninjected: true\n")
-	if _, gv := DeriveRepoFacts(dir); gv != "1.25" {
+	if gv := deriveGoVersion(dir); gv != "1.25" {
 		// go 1.25 is a clean prefix match; ensure only the clean major.minor is taken.
 		if gv != "1.25" {
 			t.Errorf("go version must be sanitised to major.minor, got %q", gv)
@@ -443,7 +443,7 @@ func TestDeriveRepoFactsRejectsHostileInputs(t *testing.T) {
 	gitDir := filepath.Join(dir, ".git")
 	mustMkdir(t, gitDir)
 	mustWrite(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main]\ninjected: [x\n")
-	if b, _ := DeriveRepoFacts(dir); b != "main" {
+	if b, _ := localBranch(dir); b != "main" {
 		t.Errorf("a hostile branch name must fall back to %q, got %q", "main", b)
 	}
 }
@@ -513,7 +513,7 @@ func contains(t *testing.T, path, needle string) bool {
 	return strings.Contains(readFile(t, path), needle)
 }
 
-// gitInit makes dir a git repo checked out on branchName, so deriveBranch reads a
+// gitInit makes dir a git repo checked out on branchName, so localBranch reads a
 // real .git/HEAD symref.
 func gitInit(t *testing.T, dir, branchName string) {
 	t.Helper()
@@ -530,7 +530,7 @@ func gitInit(t *testing.T, dir, branchName string) {
 
 // TestDeriveRepoFactsResolvesWorktreeGitfile is the S7 regression: in a linked
 // worktree (or submodule) ".git" is a FILE holding "gitdir: <path>", not a
-// directory. deriveBranch must follow it — reading HEAD from the worktree gitdir
+// directory. localBranch must follow it — reading HEAD from the worktree gitdir
 // and origin/HEAD from the shared (commondir) git dir — instead of failing both
 // raw reads and silently stamping the "main" fallback into the release workflows.
 func TestDeriveRepoFactsResolvesWorktreeGitfile(t *testing.T) {
@@ -547,7 +547,7 @@ func TestDeriveRepoFactsResolvesWorktreeGitfile(t *testing.T) {
 	mustWrite(t, filepath.Join(wtGitDir, "commondir"), "../..\n")
 	mustWrite(t, filepath.Join(wt, ".git"), "gitdir: "+wtGitDir+"\n")
 
-	if b, _ := DeriveRepoFacts(wt); b != "mainline" {
+	if b, _ := localBranch(wt); b != "mainline" {
 		t.Errorf("worktree default branch = %q, want %q (fell back to main = the bug)", b, "mainline")
 	}
 
@@ -556,7 +556,7 @@ func TestDeriveRepoFactsResolvesWorktreeGitfile(t *testing.T) {
 	if err := os.Remove(filepath.Join(commonGit, "refs", "remotes", "origin", "HEAD")); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := DeriveRepoFacts(wt); b != "feature" {
+	if b, _ := localBranch(wt); b != "feature" {
 		t.Errorf("worktree HEAD branch = %q, want %q", b, "feature")
 	}
 }

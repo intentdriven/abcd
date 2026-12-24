@@ -160,7 +160,7 @@ func Scaffold(req Request) (Report, error) {
 		return Report{}, err
 	}
 	branch, guessed, why := ResolveDefaultBranch(context.Background(), req.RepoRoot, req.Forge)
-	_, goVersion := DeriveRepoFacts(req.RepoRoot)
+	goVersion := deriveGoVersion(req.RepoRoot)
 	own := ""
 	subs := BareSubstitutions(branch)
 	if !art.IsPlugin() {
@@ -433,24 +433,14 @@ const defaultGoVersion = "1.25"
 // defaultBranch is the fallback default branch when the repo does not name one.
 const defaultBranch = "main"
 
-// DeriveRepoFacts reads the target repo's own default branch and Go version, both
-// validated against an injection-safe allowlist. Anything malformed or absent
-// falls back to a safe default, so a hostile ref name can never inject workflow
-// content.
-//
-// Only the branch reaches the rendered YAML. The Go version is reported to the
-// adopter — it is the toolchain their scaffolded workflows will resolve, since
-// those point setup-go at go.mod — and is validated on the same terms anyway,
-// because a report line is a place a hostile go.mod could otherwise write.
-func DeriveRepoFacts(repoRoot string) (branch, goVersion string) {
-	return deriveBranch(repoRoot), deriveGoVersion(repoRoot)
-}
-
-// SafeBranchName reports whether name is a default-branch name the rendered
-// workflows may carry: the allowlist deriveBranch holds a local ref to, for a
+// safeBranchName reports whether name is a default-branch name the rendered
+// workflows may carry: the allowlist localBranch holds a local ref to, for a
 // name read from elsewhere (the forge).
-func SafeBranchName(name string) bool { return branchNameRe.MatchString(name) }
+func safeBranchName(name string) bool { return branchNameRe.MatchString(name) }
 
+// deriveGoVersion is go.mod's go directive, held to an allowlist. It reaches
+// the report alone, never the rendered YAML, which points setup-go at go.mod;
+// a hostile go.mod could still write into a report line.
 func deriveGoVersion(repoRoot string) string {
 	data, err := fsutil.ReadGuarded(filepath.Join(repoRoot, "go.mod"), maxWorkflowBytes)
 	if err != nil {
@@ -463,17 +453,12 @@ func deriveGoVersion(repoRoot string) string {
 	return string(m[1])
 }
 
-// deriveBranch resolves the repo's default branch from its committed git config
+// localBranch resolves the repo's default branch from its committed git config
 // (the symref origin/HEAD points at, or the checked-out HEAD), validated to the
 // injection-safe allowlist. It reads git's plaintext refs directly rather than
 // shelling out, so it stays dependency-free and works on a bare checkout.
-func deriveBranch(repoRoot string) string {
-	name, _ := localBranch(repoRoot)
-	return name
-}
-
-// localBranch is deriveBranch saying whether origin/HEAD recorded the name,
-// which is what tells a default branch from a guess at one.
+// recorded reports that origin/HEAD named it, which is what tells a default
+// branch from a guess at one.
 func localBranch(repoRoot string) (name string, recorded bool) {
 	gitDir, commonDir := resolveGitDir(repoRoot)
 	// origin/HEAD, when set, names the remote default branch: a line
@@ -500,7 +485,7 @@ func localBranch(repoRoot string) (name string, recorded bool) {
 // "gitdir: <path>": HEAD lives at that path, while refs/remotes lives in the
 // shared dir named by the worktree's "commondir" file. Treating ".git" as always
 // a directory (the pre-fix behaviour) made both ref reads fail in a worktree, so
-// deriveBranch silently fell back to "main".
+// localBranch silently fell back to "main".
 func resolveGitDir(repoRoot string) (gitDir, commonDir string) {
 	dotGit := filepath.Join(repoRoot, ".git")
 	info, err := os.Lstat(dotGit)

@@ -20,7 +20,7 @@ type BranchForge interface {
 }
 
 // ResolveDefaultBranch is the repository's default branch: the forge's answer,
-// and where it gives none this checkout's (DeriveRepoFacts). why is "" where
+// and where it gives none this checkout's (localBranch). why is "" where
 // the forge answered, and otherwise says why it did not. guessed reports that
 // neither the forge nor origin/HEAD named the branch.
 func ResolveDefaultBranch(ctx context.Context, repoRoot string, forge BranchForge) (branch string, guessed bool, why string) {
@@ -31,7 +31,7 @@ func ResolveDefaultBranch(ctx context.Context, repoRoot string, forge BranchForg
 		switch {
 		case err != nil:
 			why = "the forge did not answer: " + err.Error()
-		case !SafeBranchName(b):
+		case !safeBranchName(b):
 			why = "the forge's default-branch name has characters a workflow may not carry"
 		default:
 			return b, false, ""

@@ -868,9 +868,8 @@ func renderSiteWorkflowAt(branch string, adapter hosting.Adapter, s hosting.Site
 	}
 	var buf bytes.Buffer
 	err = tmpl.Execute(&buf, map[string]any{
-		// The branch is the forge's, held to scaffold.SafeBranchName, or
-		// scaffold.DeriveRepoFacts's, allowlisted there against every YAML
-		// metacharacter.
+		// The branch is scaffold.ResolveDefaultBranch's, allowlisted there
+		// against every YAML metacharacter.
 		"DefaultBranch": branch,
 		"Provider":      adapter.Name(),
 		"Secrets":       adapter.Secrets(),
