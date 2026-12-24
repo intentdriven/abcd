@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
@@ -31,6 +32,7 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			dir, _ := landWorld(t)
 			head := headOf(t, dir)
 			key := "ok-" + testsecret.Synthetic(2612241000, 24)
+			var mu sync.Mutex
 			var body, auth, rest string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/v1/chat/completions" {
@@ -38,6 +40,8 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 					return
 				}
 				b, _ := io.ReadAll(r.Body)
+				mu.Lock()
+				defer mu.Unlock()
 				body, auth = string(b), r.Header.Get("Authorization")
 				other := r.Header.Clone()
 				other.Del("Authorization")
@@ -75,6 +79,8 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			if code != 0 {
 				t.Fatalf("exit %d, stderr %q", code, stderr)
 			}
+			mu.Lock()
+			defer mu.Unlock()
 			var got struct{ Path, Model, Verdict string }
 			if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 				t.Fatalf("%v in %q", err, stdout)
