@@ -257,6 +257,10 @@ calibration under itd-81 and not required here.
   class's model is exhausted, a draft), which acts on this intent's class map and its order.
 - built on by: itd-2612100728152309 (a person assigns each role to any route and class,
   per context, a draft), which gives every role a class from this intent's class map.
+- built on by: itd-2612230820598786 (a model and an effort per class and review, a
+  draft), which renames the four classes and sets an effort per review role. It displaces
+  in part decision 4 (the class of the bundled reviewers) and, for the review roles, decisions
+  6 and 7 (effort follows the class, `high` by default), per dcn-2612230825310173.
 
 Records that read differently under the new names and are revised with this change:
 itd-2610100704270254 (sub-agent counts by class) and spc-2610301925429250.

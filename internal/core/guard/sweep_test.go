@@ -123,8 +123,16 @@ import (
 // "$(safe "$asset")", and read alone it blocks as program-name-unknown, the same
 // way say_refusal's argument line already did. Measured before and after: 8,459
 // inputs and 78 block, then 8,558 inputs and 79 block, with 17 warn each time.
+//
+// Blocks raised to 80 when a records-only preflight came to run its gates in a
+// make of its own (iss-2612042056121798): the recipe line opens with $(MAKE),
+// which read as shell is a command whose program is a substitution's output,
+// blocked as program-name-unknown the way `$(call pinned_gofmt,check)` already
+// is. Make puts its own path there before anything runs the line. Measured
+// before and after: 8,558 inputs and 79 block, then 8,559 inputs and 80 block,
+// with 17 warn each time.
 const (
-	maxSweepBlocks = 79
+	maxSweepBlocks = 80
 	maxSweepWarns  = 17
 )
 

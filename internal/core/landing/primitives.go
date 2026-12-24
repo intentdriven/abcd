@@ -16,11 +16,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/tools"
@@ -84,9 +86,40 @@ func receiptOutsideLanes(repoRoot, sha string) (string, error) {
 }
 
 // ReceiptOutsideLanesContext is receiptOutsideLanes with its git calls bound
-// to ctx, as receiptContext binds Receipt's.
+// to ctx, as receiptContext binds Receipt's. Where it finds no receipt and a
+// worktree could not be looked in, it answers with that error
+// (unlookedReceipt), so its reader can tell that from no receipt.
 func ReceiptOutsideLanesContext(ctx context.Context, repoRoot, sha string) (string, error) {
-	return firstReceipt(outsideLanes(repoRoot)(findReceiptsContext(ctx, repoRoot, ReceiptsRelDir, sha)))
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	wts, err := gitutil.ListWorktreesContext(ctx, repoRoot, gitutil.MaxWorktreeListing)
+	if err != nil {
+		return "", fmt.Errorf("listing the repository's worktrees: %w", err)
+	}
+	p, err := firstReceipt(outsideLanes(repoRoot)(receiptsIn(ctx, repoRoot, wts, ReceiptsRelDir, sha)))
+	if p != "" || err != nil {
+		return p, err
+	}
+	return "", unlookedReceipt(repoRoot, wts, sha)
+}
+
+// unlookedReceipt is why a worktree of wts could not be looked in for sha's
+// preflight receipt, or nil when every one answered. A drive lane's worktree
+// is not asked, since no receipt there counts (outsideLanes).
+func unlookedReceipt(repoRoot string, wts []gitutil.Worktree, sha string) error {
+	if insideDriveLane(repoRoot) {
+		return nil
+	}
+	for _, wt := range wts {
+		if insideDriveLane(wt.Path) {
+			continue
+		}
+		if _, err := receiptIn(wt, ReceiptsRelDir, sha); err != nil {
+			return fmt.Errorf("looking for the preflight receipt: %w", err)
+		}
+	}
+	return nil
 }
 
 // ownReceipt is the preflight receipt for sha standing in the local tier of
@@ -301,7 +334,7 @@ func findReceipts(repoRoot, rel, sha string) ([]foundReceipt, error) {
 	inLane := laneBlind(rel) && insideDriveLane(repoRoot)
 	var found []foundReceipt
 	for _, wt := range wts {
-		p := receiptIn(wt, rel, sha)
+		p, _ := receiptIn(wt, rel, sha) // one that cannot be looked in counts no receipt
 		switch {
 		case p == "":
 		case inLane || laneBlind(rel) && insideDriveLane(wt.Path):
@@ -335,7 +368,7 @@ func receiptsIn(ctx context.Context, repoRoot string, wts []gitutil.Worktree, re
 	inLane := laneBlind(rel) && insideDriveLane(repoRoot)
 	var found []foundReceipt
 	for _, wt := range wts {
-		p := receiptIn(wt, rel, sha)
+		p, _ := receiptIn(wt, rel, sha) // one that cannot be looked in counts no receipt
 		if p == "" {
 			continue
 		}
@@ -353,16 +386,23 @@ func receiptsIn(ctx context.Context, repoRoot string, wts []gitutil.Worktree, re
 
 // receiptIn is the path of the receipt named sha under rel in wt when one is
 // there as a regular file, never a symlink; "" otherwise, and for a bare
-// repository's entry.
-func receiptIn(wt gitutil.Worktree, rel, sha string) string {
+// repository's entry. The error is a look that could not say whether one is
+// there: any failure but the path not existing.
+func receiptIn(wt gitutil.Worktree, rel, sha string) (string, error) {
 	if wt.Bare {
-		return ""
+		return "", nil
 	}
 	p := filepath.Join(wt.Path, filepath.FromSlash(rel), sha)
-	if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
-		return p
+	fi, err := os.Lstat(p)
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
+		return "", nil
+	case err != nil:
+		return "", err
+	case !fi.Mode().IsRegular():
+		return "", nil
 	}
-	return ""
+	return p, nil
 }
 
 // runCapped runs cmd, returning its stdout within MaxOutput and, on a failure,

@@ -1260,21 +1260,34 @@ func addsOnlyTheMark(repo, was, now, mark string) (bool, error) {
 // (Landing.SpecSettled), for the round to read. dirty is any other change. ownSpec
 // is "" on a lane with no spec, which has no such record.
 func worktreeChanges(worktree, ownSpec string) (dirty, settled bool, err error) {
-	out, err := pickGit(worktree, gitutil.StatusArgs("--porcelain", "-z", "--untracked-files=all", "--no-renames")...)
+	paths, err := statusPaths(worktree)
 	if err != nil {
 		return false, false, err
 	}
-	for _, entry := range strings.Split(out, "\x00") {
-		if len(entry) < 4 {
-			continue
-		}
-		if ownSpec != "" && isSpecRecordOf(entry[3:], ownSpec) {
+	for _, path := range paths {
+		if ownSpec != "" && isSpecRecordOf(path, ownSpec) {
 			settled = true
 			continue
 		}
 		dirty = true
 	}
 	return dirty, settled, nil
+}
+
+// statusPaths is every path the worktree's status lists, staged, unstaged or
+// untracked, each on its own.
+func statusPaths(worktree string) ([]string, error) {
+	out, err := pickGit(worktree, gitutil.StatusArgs("--porcelain", "-z", "--untracked-files=all", "--no-renames")...)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range strings.Split(out, "\x00") {
+		if len(entry) >= 4 {
+			paths = append(paths, entry[3:])
+		}
+	}
+	return paths, nil
 }
 
 // isSpecRecordOf reports whether the repository-relative path is a record of the
@@ -3816,7 +3829,8 @@ var observeLanding = spotcheck.AfterLanding
 // (showRemoval), and the worktree is removed only as it showed it: one that
 // changed since, or whose row cannot be drawn, is kept, and the branch with
 // it, and the answer says why (laneRetired.Kept) rather than refusing, since
-// the lane did land (iss-2611281623098395).
+// the lane did land (iss-2611281623098395). So is one git will not remove
+// although nothing in it is uncommitted (cleanRefusal).
 func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, again string) (laneRetired, error) {
 	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -3858,6 +3872,10 @@ func retireLanded(ctx context.Context, c Context, lane Lane, merged, stage, agai
 		}
 	}
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, stage, again)
+	var clean *cleanRefusal
+	if errors.As(err, &clean) {
+		kept, err = clean.Error(), nil
+	}
 	if err != nil {
 		return laneRetired{}, err
 	}
@@ -3968,8 +3986,8 @@ func branchCheckedOutElsewhereContext(ctx context.Context, c Context, lane Lane,
 }
 
 // removeLaneWorktree removes the lane's worktree when git lists it at the lane's
-// path on the lane's branch; git refuses a worktree with changes, and the loop
-// never forces it. git judges the changes as the person's own git does
+// path on the lane's branch; a worktree with changes is refused, and the loop
+// forces no removal of one (removeLaneTree). git judges the changes as the person's own git does
 // (pickGit), through the filters and ignore files their global config names
 // (iss-2610111729375108). Its dry run is drawn first (showRemoval), and a
 // worktree that is not as it showed it is refused, nothing removed.
@@ -3978,6 +3996,10 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 	shown := showRemoval(ctx, c.RepoRoot, lane.Worktree)
 	afterRemovalShown(ctx, lane.Worktree)
 	kept, err := removeLaneWorktreeAt(ctx, c, lane, shown, string(StageLand), again)
+	var clean *cleanRefusal
+	if errors.As(err, &clean) {
+		return refuse(string(StageLand), "", lane.ID, clean.Error(), cleanRemedy+", then "+again)
+	}
 	if err == nil && kept != "" {
 		settle := again
 		if shown.TooLarge {
@@ -3987,6 +4009,36 @@ func removeLaneWorktree(c Context, lane Lane, again string) error {
 	}
 	return err
 }
+
+// removeLaneTree removes the lane's worktree at path by git's plain removal, as
+// the person's own git makes it, and forces none. Where git refuses although
+// the worktree's status, read again, lists nothing, the error is a
+// *cleanRefusal: git keeps there what a status does not show, such as commits
+// made in a submodule checked out in it. Where the status lists something, or
+// cannot be read, git's own refusal is the error.
+func removeLaneTree(repoRoot, path string) error {
+	_, refused := pickGit(repoRoot, "worktree", "remove", "--", path)
+	if refused == nil {
+		return nil
+	}
+	if left, err := statusPaths(path); err != nil || len(left) > 0 {
+		return refused
+	}
+	return &cleanRefusal{said: refused}
+}
+
+// cleanRefusal is git refusing to remove a worktree in which nothing is
+// uncommitted. A landing and a hand-back then keep the worktree and its branch;
+// a person's discard is refused (cleanRemedy).
+type cleanRefusal struct{ said error }
+
+func (e *cleanRefusal) Error() string {
+	return "git will not remove the lane's worktree, though nothing in it is uncommitted: " + gitSaid(e.said)
+}
+
+// cleanRemedy is what the person does about a cleanRefusal before the same
+// discard again.
+const cleanRemedy = "settle what git reports; where it names submodules, commits made in one may exist nowhere else: fetch what you want to keep into a repository of your own, running no git inside the lane's worktree, then remove the worktree yourself"
 
 // afterLaneRemoved runs once retireLanded has removed a lane's worktree and
 // before it deletes the branch; a test acts there.
@@ -4032,8 +4084,12 @@ func removeLaneWorktreeAt(ctx context.Context, c Context, lane Lane, shown remov
 			}
 			return keptRemoval(changed), nil
 		}
-		if _, err := pickGit(c.RepoRoot, "worktree", "remove", "--", wt.Path); err != nil {
-			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+fsutil.RedactHome(err.Error()),
+		if err := removeLaneTree(c.RepoRoot, wt.Path); err != nil {
+			var clean *cleanRefusal
+			if errors.As(err, &clean) {
+				return "", clean
+			}
+			return "", refuse(stage, "", lane.ID, "git could not remove the lane's worktree: "+gitSaid(err),
 				"settle what git reports (it refuses a worktree with changes), then "+again)
 		}
 		return "", nil

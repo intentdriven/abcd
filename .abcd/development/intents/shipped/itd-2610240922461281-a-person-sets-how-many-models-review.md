@@ -175,6 +175,8 @@ every finding applied here); the two open questions above are the product thinke
 - **keeps both with `itd-2610100704270254`**, **`itd-2610161733316518`** and **`itd-83`**.
 - **built on by `itd-2611101419006280`** (the model set): it renames the four classes,
   changes the bundled pair and names a default judge that waits on the same gate.
+- **built on by `itd-2612230820598786`** (a model and an effort per class and review, a
+  draft): it moves the bundled reviewer to `strong` and sets an effort per review role.
 
 ## Audit Notes
 

@@ -62,8 +62,37 @@ func newDriveWorld(t *testing.T) *driveWorld {
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	closePATH(t, bin)
 	return w
+}
+
+// driveWorldTools are the tools the drive's tests start by name that may lie
+// outside the system's own folders, each where PATH finds it as the test process
+// starts. One this machine does not hold is left out, and a test that needs it
+// says so itself.
+var driveWorldTools = func() map[string]string {
+	found := map[string]string{}
+	for _, name := range []string{"git", "go"} {
+		if path, err := exec.LookPath(name); err == nil {
+			found[name] = path
+		}
+	}
+	return found
+}()
+
+// closePATH sets a PATH of the test's own: first, links to driveWorldTools, then
+// the system's folders, and nothing of the session's PATH. A drive's reading
+// holds every folder on PATH, and an agent host can rewrite a wrapper on the
+// session's while a test runs (iss-2612241347196595).
+func closePATH(t *testing.T, first ...string) {
+	t.Helper()
+	links := t.TempDir()
+	for name, path := range driveWorldTools {
+		if err := os.Symlink(path, filepath.Join(links, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", strings.Join(append(first, links, "/usr/bin", "/bin", "/usr/sbin", "/sbin"), string(os.PathListSeparator)))
 }
 
 // driveHome is a home whose path carries a fixed label and never the test's name:
