@@ -658,3 +658,13 @@ func TestDiskFloorFromConfigIgnoresTheEnvironment(t *testing.T) {
 		t.Fatalf("floor %d, want three runs' worth", got)
 	}
 }
+
+// TestAShortVolumesFreeSpaceIsRoundedDown: a volume just under the floor never
+// reads as holding it.
+func TestAShortVolumesFreeSpaceIsRoundedDown(t *testing.T) {
+	d := DiskCheck{Status: DiskLow, FloorBytes: 12 << 30, Volumes: []DiskVolume{
+		{Holds: []string{DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: 12<<30 - 1, Low: true}}}
+	if act, _ := d.Shortage(); act != "free space on /data: 11.9 GiB free, 12.0 GiB needed" {
+		t.Fatalf("act %q", act)
+	}
+}

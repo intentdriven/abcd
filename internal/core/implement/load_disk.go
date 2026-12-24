@@ -372,8 +372,9 @@ func (d DiskCheck) AtHome() DiskCheck { return d }
 
 // Shortage is the check's short volumes as a wait names them: act carries each
 // one's free space and the floor, and need the volume and the floor alone,
-// which stay the same from one look to the next. Both are "" unless a volume
-// is low.
+// which stay the same from one look to the next. The free space is rounded
+// down, so a volume just short of the floor never reads as holding it. Both are
+// "" unless a volume is low.
 func (d DiskCheck) Shortage() (act, need string) {
 	if d.Status != DiskLow {
 		return "", ""
@@ -390,7 +391,7 @@ func (d DiskCheck) Shortage() (act, need string) {
 				where = "the volume holding the Go build cache"
 			}
 		}
-		acts = append(acts, fmt.Sprintf("free space on %s: %s free, %s needed", where, bytesText(v.FreeBytes), bytesText(d.FloorBytes)))
+		acts = append(acts, fmt.Sprintf("free space on %s: %s free, %s needed", where, bytesTextDown(v.FreeBytes), bytesText(d.FloorBytes)))
 		needs = append(needs, fmt.Sprintf("free space on %s: %s needed", where, bytesText(d.FloorBytes)))
 	}
 	return strings.Join(acts, " and "), strings.Join(needs, " and ")
@@ -503,6 +504,15 @@ func bytesText(n uint64) string {
 		return fmt.Sprintf("%d MiB", n>>20)
 	}
 	return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+}
+
+// bytesTextDown is bytesText rounded down.
+func bytesTextDown(n uint64) string {
+	if n < 1<<30 {
+		return bytesText(n)
+	}
+	tenths := n>>30*10 + (n&(1<<30-1))*10>>30
+	return fmt.Sprintf("%d.%d GiB", tenths/10, tenths%10)
 }
 
 // displayPath is p as a message names it: home-relative under home, and
