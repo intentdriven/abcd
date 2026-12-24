@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -18,6 +19,11 @@ const selfTestEnv = "ABCD_TESTSHARD_SELFTEST"
 
 // failEnv makes the failing probe fail.
 const failEnv = "ABCD_TESTSHARD_FAIL"
+
+// endEnv makes the failing probe end its process before m.Run returns: "fail"
+// with status 1 and a log broken off in the middle of a line, "pass" with status
+// 0 and an empty log, as a test that replaces its process.
+const endEnv = "ABCD_TESTSHARD_END"
 
 func TestMain(m *testing.M) {
 	if os.Getenv(selfTestEnv) != "" {
@@ -58,8 +64,19 @@ func probe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if t.Name() == "TestProbeFail" && os.Getenv(failEnv) != "" {
+	if t.Name() != "TestProbeFail" {
+		return
+	}
+	if os.Getenv(failEnv) != "" {
 		t.Fatal("the probe was asked to fail")
+	}
+	switch os.Getenv(endEnv) {
+	case "fail":
+		// A name longer than the log's buffer leaves its line broken off at the exit.
+		_ = os.Getenv(strings.Repeat("N", 10_000))
+		os.Exit(1)
+	case "pass":
+		t.Fatal(syscall.Exec(os.Args[0], []string{os.Args[0], "-test.list=^$"}, os.Environ()))
 	}
 }
 
@@ -71,18 +88,16 @@ func TestProbeE(t *testing.T)    { probe(t) }
 func TestProbeFail(t *testing.T) { probe(t) }
 
 // selfTest runs this binary as a package that opts in, over three shards,
-// with go test's own flags, and returns its output, its exit code, the pid
-// each test ran in, and the test log go test would read, failing t when a
+// with go test's own flags and env, and returns its output, its exit code, the
+// pid each test ran in, and the test log go test would read, failing t when a
 // shard's own log is left behind.
-func selfTest(t *testing.T, fail bool) (string, int, map[string]string, string) {
+func selfTest(t *testing.T, env ...string) (string, int, map[string]string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	logfile := filepath.Join(t.TempDir(), "testlog.txt")
 	cmd := exec.Command(os.Args[0], "-test.paniconexit0", "-test.timeout=2m0s", "-test.testlogfile="+logfile)
 	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3", PartEnv+"=")
-	if fail {
-		cmd.Env = append(cmd.Env, failEnv+"=1")
-	}
+	cmd.Env = append(cmd.Env, env...)
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if err != nil {
@@ -119,7 +134,7 @@ func TestEveryTestRunsOnceAcrossTheShards(t *testing.T) {
 	if os.Getenv(selfTestEnv) != "" {
 		return
 	}
-	out, code, ran, log := selfTest(t, false)
+	out, code, ran, log := selfTest(t)
 	if code != 0 {
 		t.Fatalf("exit %d; want 0:\n%s", code, out)
 	}
@@ -255,7 +270,7 @@ func TestAFailingShardFailsTheRun(t *testing.T) {
 	if os.Getenv(selfTestEnv) != "" {
 		return
 	}
-	out, code, ran, _ := selfTest(t, true)
+	out, code, ran, _ := selfTest(t, failEnv+"=1")
 	if code == 0 {
 		t.Fatalf("exit 0 with a failing test; want a failure:\n%s", out)
 	}
@@ -264,6 +279,38 @@ func TestAFailingShardFailsTheRun(t *testing.T) {
 	}
 	if len(ran) != len(probes) {
 		t.Errorf("ran %d probes; want every one, the failure stopping only its own: %v", len(ran), ran)
+	}
+}
+
+// TestAFailedRunSaysNothingOfTheLog: go test stores no failure, so a run with a
+// failed shard joins no log and prints no line about one, though the shard's own
+// broke off, as a panic leaves it.
+func TestAFailedRunSaysNothingOfTheLog(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	out, code, _, log := selfTest(t, endEnv+"=fail")
+	if code == 0 {
+		t.Fatalf("exit 0 with a shard that exited 1:\n%s", out)
+	}
+	if strings.Contains(out, "test log") || log != "" {
+		t.Errorf("a failed run joined a log of %d bytes and said:\n%s", len(log), out)
+	}
+}
+
+// TestAShardThatEndsEarlyLeavesNoJoinedLog: a shard that ends with status 0
+// before m.Run returns passes and logs nothing, so no log is joined, and go test
+// cannot store a result that misses what that shard read.
+func TestAShardThatEndsEarlyLeavesNoJoinedLog(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	out, code, _, log := selfTest(t, endEnv+"=pass")
+	if code != 0 {
+		t.Fatalf("exit %d; want 0:\n%s", code, out)
+	}
+	if log != "" || !strings.Contains(out, "the test log was not merged") {
+		t.Errorf("a shard that logged nothing left a joined log of %d bytes:\n%s", len(log), out)
 	}
 }
 
@@ -613,15 +660,12 @@ func TestADealByWeightBalancesTheShares(t *testing.T) {
 // joinedHead opens every joined log, before the first part's chdir.
 const joinedHead = testlogMagic + "getenv " + ShardsEnv + "\ngetenv " + PartEnv + "\n"
 
-// shardLogs writes logs as the test logs of a package's shards, "" for a shard
-// that wrote none, and returns the file the joined log goes to.
+// shardLogs writes logs as the test logs of a package's shards and returns the
+// file the joined log goes to.
 func shardLogs(t *testing.T, logs ...string) string {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "testlog.txt")
 	for i, log := range logs {
-		if log == "" {
-			continue
-		}
 		if err := os.WriteFile(shardLog(file, i), []byte(log), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -631,7 +675,7 @@ func shardLogs(t *testing.T, logs ...string) string {
 
 // join joins the logs of n shards into file and returns the joined log, "" when
 // there is none, with mergeLogs' error. It fails t when anything but the joined
-// log is left beside it.
+// log and the shards' own, which are its caller's to remove, is left.
 func join(t *testing.T, file string, n int) (string, error) {
 	t.Helper()
 	merr := mergeLogs(file, n)
@@ -640,7 +684,7 @@ func join(t *testing.T, file string, n int) (string, error) {
 		t.Fatal(err)
 	}
 	for _, e := range left {
-		if e.Name() != filepath.Base(file) {
+		if e.Name() != filepath.Base(file) && !strings.HasPrefix(e.Name(), filepath.Base(file)+".shard") {
 			t.Errorf("%s is left beside the joined log", e.Name())
 		}
 	}
@@ -655,7 +699,7 @@ func join(t *testing.T, file string, n int) (string, error) {
 // first came, until a chdir, after which a relative name means another file and
 // every line is new again. Every chdir stays, and each part starts with one back
 // to the package's folder, so no part is read from where the one before it
-// ended. A shard that wrote no log adds nothing.
+// ended.
 func TestTheJoinedLogKeepsEachLineOncePerFolder(t *testing.T) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -666,7 +710,7 @@ func TestTheJoinedLogKeepsEachLineOncePerFolder(t *testing.T) {
 		"chdir /elsewhere\nstat a\nopen a\ngetenv HOME\nstat a\n" +
 		"chdir /elsewhere\nstat a\n"
 	second := testlogMagic + "stat a\ngetenv HOME\nstat a\n"
-	got, err := join(t, shardLogs(t, first, "", second), 3)
+	got, err := join(t, shardLogs(t, first, second), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,12 +764,15 @@ func TestALongLineIsJoinedWhole(t *testing.T) {
 	}
 }
 
-// TestALogThatCannotBeReadToItsEndLeavesNoJoinedLog: a shard's log that breaks
-// off in the middle of a line, or cannot be read, leaves no joined log, so go
-// test stores no result that misses an input.
-func TestALogThatCannotBeReadToItsEndLeavesNoJoinedLog(t *testing.T) {
+// TestAPartWithoutAWholeLogLeavesNoJoinedLog: a shard's log that is missing,
+// empty, without its header, broken off in the middle of a line or unreadable
+// leaves no joined log, so go test stores no result that misses an input.
+func TestAPartWithoutAWholeLogLeavesNoJoinedLog(t *testing.T) {
 	whole := testlogMagic + "stat a\n"
 	for name, file := range map[string]func() string{
+		"is missing":    func() string { return shardLogs(t, whole) },
+		"is empty":      func() string { return shardLogs(t, whole, "") },
+		"has no header": func() string { return shardLogs(t, whole, "stat b\n") },
 		"breaks off": func() string {
 			return shardLogs(t, testlogMagic+"stat a\nstat /bro", whole)
 		},

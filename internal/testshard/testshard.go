@@ -57,10 +57,8 @@ import (
 	"bufio"
 	"bytes"
 	"cmp"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -387,8 +385,17 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 	}
 
 	if logfile != "" {
-		if err := mergeLogs(logfile, len(cmds)); err != nil {
-			fmt.Fprintf(stderr, "testshard: %v\n", err)
+		// go test stores no failure, so only a run whose every shard passed
+		// needs the joined log.
+		if !slices.ContainsFunc(codes, func(c int) bool { return c != 0 }) {
+			if err := mergeLogs(logfile, len(cmds)); err != nil {
+				fmt.Fprintf(stderr, "testshard: %v\n", err)
+			}
+		}
+		// The shards' own logs are full size, so they go now, whatever the run
+		// came to, not when go test removes its work folder.
+		for i := range cmds {
+			_ = os.Remove(shardLog(logfile, i))
 		}
 	}
 	code := 0
@@ -431,13 +438,20 @@ const testlogMagic = "# test log\n"
 
 // mergeLogs writes the n shards' test logs into file as one log: ShardsEnv
 // and PartEnv first, which no shard logs since each reads them before its tests
-// start, then
-// each shard's inputs after a chdir back to the package directory every shard
-// started in, so the relative paths in each resolve as they did. Between one
-// chdir and the next each line is written once, where it first came. It removes
-// the shards' own. A shard that wrote no log adds nothing: it failed, and go
-// test caches no failure. A log that cannot be read to its end leaves no joined
-// log, so go test stores no result that misses an input.
+// start, then each shard's inputs after a chdir back to the package directory
+// every shard started in, so the relative paths in each resolve as they did.
+// Between one chdir and the next each line is written once, where it first came.
+// It leaves the shards' own logs for its caller to remove.
+//
+// It is for a run whose every shard passed. Such a shard wrote its log whole,
+// under its header, as m.Run returned. A log that is missing, empty, without its
+// header, broken off in the middle of a line or unreadable says a shard ended
+// some other way: it is an error, and leaves no joined log, so go test stores no
+// result that misses an input. The one exception: a shard that ends with status 0
+// before m.Run returned, its log cut exactly at a line's end, still looks whole,
+// a limit a package run as one process has too. A passing run that prints this
+// error is safe: its result is not stored, and the package only runs again next
+// time.
 //
 // Go test logs every file and variable a test looks at, each time it looks, and
 // goes through the log line by line when it stores a result and before it
@@ -449,9 +463,6 @@ func mergeLogs(file string, n int) (err error) {
 	whole := file + ".joining"
 	defer func() {
 		_ = os.Remove(whole)
-		for i := range n {
-			_ = os.Remove(shardLog(file, i))
-		}
 		if err != nil {
 			err = fmt.Errorf("the test log was not merged: %w", err)
 		}
@@ -503,25 +514,19 @@ func (j *joinedLog) add(line []byte) {
 }
 
 // addShard adds the lines of the shard's log name, of any length, after a chdir
-// to dir, and removes it. A log that is not there adds nothing. One that ends in
-// the middle of a line is an error: joined to the next part, its last line and
-// that part's chdir would read as one.
+// to dir. The log must be there, open with testlogMagic and end in a newline:
+// joined to the next part, a last line cut short and that part's chdir would
+// read as one.
 func (j *joinedLog) addShard(name, dir string) error {
 	f, err := os.Open(name)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
 	if err != nil {
 		return err
 	}
-	defer func() {
-		_ = f.Close()
-		_ = os.Remove(name)
-	}()
+	defer func() { _ = f.Close() }()
 	j.add([]byte("chdir " + dir + "\n"))
 	r := bufio.NewReaderSize(f, 1<<16)
 	var long []byte // the start of a line longer than r's buffer
-	header := true
+	header := false // whether the first line, the log's header, has been read
 	for {
 		line, err := r.ReadSlice('\n')
 		if err == bufio.ErrBufferFull {
@@ -533,18 +538,23 @@ func (j *joinedLog) addShard(name, dir string) error {
 			line, long = long, long[:0]
 		}
 		if err == io.EOF {
-			if len(line) > 0 {
+			switch {
+			case len(line) > 0:
 				return fmt.Errorf("%s breaks off in the middle of a line", name)
+			case !header:
+				return fmt.Errorf("%s is empty", name)
 			}
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if !header || string(line) != testlogMagic {
+		if header {
 			j.add(line)
+		} else if string(line) != testlogMagic {
+			return fmt.Errorf("%s does not open with the test log's header", name)
 		}
-		header = false
+		header = true
 	}
 }
 
