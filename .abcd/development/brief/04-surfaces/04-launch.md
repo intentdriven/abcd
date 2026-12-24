@@ -4,16 +4,17 @@ Cut a release without deciding anything by hand that the record already
 decides. `launch` reads what shipped since the last tag, derives the version
 from those records' declared impact, composes the changelog section and the
 release page from them, and refuses the cut outright when the record and the tree disagree. The version
-is never typed, the changelog is never hand-written, and a release that would
-publish a compatibility lie does not happen.
+is never typed, every change a cut lists in the changelog comes from one of
+those records, and a release that would publish a compatibility lie does not
+happen.
 
 Two things bound what it will do. It publishes nothing: the shipped verb writes
 a dated changelog heading and the release page and stops, and CI and a human take it from there.
 And it never ships the design record: the payload is default-deny with the whole
 `.abcd/` namespace excluded structurally, so no include line can put it back.
 
-The preview never blocks on what it finds: every finding a cut would refuse
-on, and a refused cut, is reported and the preview exits 0. It exits non-zero
+The preview never blocks on what it finds: everything it finds that a cut
+would refuse on, and a refused cut, is reported and the preview exits 0. It exits non-zero
 only when it cannot run at all: an undeclared or unknown artefact kind and a
 plugin with no launch payload are refused, and a named baseline that is not a
 release tag exits 2. Its writes are its pre-flight
