@@ -913,7 +913,8 @@ earlier version wrote wider is narrowed when abcd next writes it
   whole-runs/<pid>.json          one marker per preflight's test stages queued or
                                  running, naming the checkout and its commit, which
                                  the away mode's stop check reads as live work
-                                 for a branch still owed its preflight
+                                 for a branch still owed its preflight, the one
+                                 checked out there or one inside that commit
   load-memory-admit.json         the load gates' memory admission: when a waiter last
                                  saw the pressure at the floor and which it admitted
                                  last, under load-memory-admit.lock

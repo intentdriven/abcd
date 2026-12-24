@@ -644,6 +644,9 @@ func (r Registry) check(command string) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
+	if rc != nil {
+		rc.oneCommand = len(v.segs) == 1
+	}
 	if sig, ok := r.deleteSignal(v); ok {
 		v.signals = append(v.signals, sig)
 	}

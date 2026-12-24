@@ -6,7 +6,7 @@ kind: null
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2611101419006280, itd-2610030821294016, itd-2612092118041024]
-related_intents: [itd-2612100728152309, itd-2612161234177016, itd-2612161516007424, itd-2611040344170206, itd-2610032150577708, itd-2610030810370060, itd-2612141858405723]
+related_intents: [itd-2612100728152309, itd-2612161234177016, itd-2612161516007424, itd-2611040344170206, itd-2610032150577708, itd-2610030810370060, itd-2612141858405723, itd-2612230820598786]
 related_adrs: [adr-2612100728170293, adr-2610241101463288]
 severity: minor
 origin: researcher-authored
@@ -42,7 +42,7 @@ production_mode: hand-written
 - **Given** a person who answers the setup questions on what each class should mean, **when** abcd offers to put the answer in place, **then** it shows the command and every file it would change, for the person to run themselves, and an agent never writes the person's file (adr-2612100728170293 point 6). *(Proposed; unconfirmed.)*
 - **Given** a class mapped to a model on a route the person has not connected, **when** ahoy reports the map, **then** it names the class, the model and the missing connection, and the step that connects it. *(Proposed; unconfirmed.)*
 - **Given** a host session, **when** ahoy asks the setup questions, **then** each question follows the asking rules and the transparent-prompts invariant, one thing at a time, with what each option means and how to change it later. *(Proposed; unconfirmed.)*
-- **Given** any abcd release, **when** ahoy shows abcd's suggestion for a class, **then** the suggestion comes from the table that release bundles, one row per vendor, each class pinned to a fixed model id (never a vendor's floating alias such as a `-latest` name), with the date the row was last reviewed and the source it rests on, and the suggestion changes only when abcd itself is updated, never by a fetch between releases. *(Proposed from the public ideate verdict of 18 Dec; unconfirmed.)*
+- **Given** any abcd release, **when** ahoy shows abcd's suggestion for a class, **then** the suggestion comes from the table that release bundles, one row per vendor, Anthropic's row naming fixed model ids or the vendor's harness aliases (dcn-2612181519325688) and every other row pinning each class to a fixed model id (never a vendor's floating alias such as a `-latest` name), each beside the effort suggested for it, or none where the model has no effort setting (itd-2612230820598786), with the date the row was last reviewed and the source it rests on, and the suggestion changes only when abcd itself is updated, never by a fetch between releases. *(Proposed from the public ideate verdict of 18 Dec; unconfirmed.)*
 - **Given** a person whose own file maps a class, **when** that class resolves anywhere in abcd, **then** the person's model is used and abcd's suggestion is only shown beside it. *(Proposed from the same verdict; unconfirmed.)*
 - **Given** a person who asks ahoy which models their connected key can reach, **when** the check runs, **then** abcd lists the vendor's models through that key, proves each suggested or mapped model answers with a one-token call whose cost it shows before asking for the person's yes, and names any model past or near its retirement date; it never ranks models, never picks a class and never runs without that request. *(Proposed from the same verdict; unconfirmed.)*
 
@@ -63,9 +63,10 @@ production_mode: hand-written
 - builds on itd-2611101419006280: the classes and the person's map this setup fills in.
 - builds on itd-2610030821294016: the connection step whose verified providers setup lists as routes.
 - builds on itd-2612092118041024: naming a vendor once, which becomes one answer setup can offer.
+- related: itd-2612230820598786, which gives each class of the suggested table a model and an effort.
 - dcn-2612181519325688: the reconciliation with the alias table, Anthropic's row on harness aliases and every other row on pinned ids.
 - refines the public ideate verdict model-class-mapping (.abcd/development/research/ideas/488a0aa96ac5de805348635b27036addf15cddc2/2026-12-18-ideate-model-class-mapping.md, reframed): the shape of the suggestion table and the on-request reach check above follow it.
-- The class words are those the product thinker ruled on 16 December (dcn-2612162156442887): hardest, strong, everyday and light, which the bundled table uses once itd-2612161234177016 renames them.
+- The class words are those the product thinker ruled on 16 December (dcn-2612162156442887): hardest, strong, everyday and light, which the bundled table uses once itd-2612230820598786 renames them.
 
 ## Audit Notes
 

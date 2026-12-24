@@ -1605,7 +1605,11 @@ on origin's default branch backs off, with a tip or without one
    judged or reserved, naming each peer with the repair its reason calls for and
    never a removal (spc-2610161044461448 step 9, dcn-2610161040378713): what
    such a peer holds is unknown, so left to the peers check it would read as
-   holding every issue. The run records the reservation, which its steps renew, fence
+   holding every issue. The worktree of one of this checkout's own lanes that has
+   ended (done, handed back or discarded) is no peer, and one that cannot be
+   read is named once in the move's answer; a handed-back lane stays one while
+   its pull request or pushed branch can still merge, or while it is stuck or
+   closed for a person to finish and the drain has not split its bundle. The run records the reservation, which its steps renew, fence
    and tombstone ([`27-implement.md`](27-implement.md)); every drain move that neither waits on origin nor stops at a given-up outage
    renews, at half its lease, the reservation of each issue lane parked at
    land, so a pull request waiting on a person stays held while the drain
@@ -1873,6 +1877,10 @@ the drain order and asks for one commit per member; its receipt names each
 issue in `resolves` or hands it back alone in `handbacks`; and its landing
 resolves each issue with the commit named for it, one `Resolves:` line each,
 and releases each issue's own reservation.
+Once the landing's records commit is made, an issue whose fix is on record is
+not handed back alone: the receipt is refused, naming the two ways out, the fix
+on top of the branch or a hand-back of every issue the run still holds
+(dcn-2612231146398095).
 Its records commit carries `Admitted-by: drain <adr-N>`, the rule record the
 drain loaded for the move that opened the lane, which the lane's state records
 with its path at the start (itd-2610301850454860).
@@ -1881,8 +1889,12 @@ with its path at the start (itd-2610301850454860).
 
 A lane without members that finds a decision in its issue writes `handback` (a
 kind, a reason and, where the kind needs one, a home) in its receipt instead of
-resolving it. The loop reads it before the validators, discards the lane's
-worktree and branch, records the discarded head, and ends the lane. A lane with
+resolving it. The loop reads it before the validators. It refuses while the
+lane's worktree holds anything uncommitted, naming it, and saves the lane's
+commits to a bundle in the run's directory, as a discard does, before it
+removes the worktree and branch, records the discarded head, and ends the lane.
+A worktree git will not remove although nothing in it is uncommitted is kept
+with its branch, and the result and the record say so. A lane with
 members is refused a `handback`: it hands each issue back alone in `handbacks`,
 and the loop ends it so only when every issue it still holds is handed back.
 The drain then routes each hand-back. No route mints an intent or an issue
@@ -2132,7 +2144,7 @@ so that a later drain takes issues a person would have decided. What guards it:
   kind is one of the four the loop routes, its reason, and its home where the kind needs one, are present,
   capped and sanitised, and a hand-back beside a resolution is refused. The
   loop discards only the worktree it made at the lane's path on the lane's own
-  branch, and deletes the branch only at the tip it read.
+  branch, and deletes the branch only at the tip it saved.
 - The three person-owed hand-backs, a decision-record marker, a remedy waiting on a ruling and a live
   deferral, hold whatever the record says, and so does a deferral whose
   liveness the checkout cannot read: no release tag, a tag newer than the

@@ -324,6 +324,10 @@ type Context struct {
 	// with members handed back alone (receipt.go's `handbacks`), which the
 	// hand-in records on the run and releases (handBackAlone).
 	handedBack *[]issueHandedBack
+	// saved, when set, receives what a lane's hand-back kept of its commits and
+	// its worktree (discardLane), which the hand-in names in its result and
+	// record line.
+	saved *handBackSaved
 	// inconclusive, when set, receives the run record's line naming an
 	// intent-auditor's return the verifier could not read as a verdict its
 	// request issued (recordAudit), which the hand-in writes beside its
@@ -595,10 +599,14 @@ type StepResult struct {
 	// accepted (`implement step --accept-config-change`) before its step:
 	// names alone, a URL subsection hidden, never a value (configwatch.go).
 	AcceptedConfigChange []string `json:"accepted_config_change,omitempty"`
-	// Bundle is where a discard saved the lane's commits not on origin's
-	// default branch before it removed the lane's branch, relative to the
-	// checkout root; "" when the branch held none of its own.
+	// Bundle is where a discard, a lane's own hand-back included, saved the
+	// lane's commits not on origin's default branch before it removed the
+	// lane's branch, relative to the checkout root; "" when the branch held none
+	// of its own.
 	Bundle string `json:"bundle,omitempty"`
+	// Kept says that the lane's own hand-back kept its worktree and branch,
+	// and why; "" when it removed them.
+	Kept string `json:"kept,omitempty"`
 	// Released is what became of the run's reservation once a discard left no
 	// lane of the run at work or held; "" when it held none to release.
 	Released string `json:"released,omitempty"`
@@ -1916,8 +1924,9 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 		modelNote, inconclusive, sheetNote := "", "", ""
 		var widened []Entry
 		var handed []issueHandedBack
+		var saved handBackSaved
 		c := Context{RepoRoot: repoRoot, RunDir: runRel(st.RunID), State: *st, Now: now, Await: &await,
-			Route: route, modelNote: &modelNote, sheetNote: &sheetNote, widened: &widened, handedBack: &handed}
+			Route: route, modelNote: &modelNote, sheetNote: &sheetNote, widened: &widened, handedBack: &handed, saved: &saved}
 		if names && !stood {
 			// Only a finished return handed in names an audit inconclusive:
 			// one read where it stands may still be being written.
@@ -2003,12 +2012,16 @@ func handInNaming(repoRoot, runID, receipt string, steps Stages, o Options, rout
 		if lane.HandBack != nil {
 			// The lane's own receipt handed the work back: the verifier has
 			// discarded it, and the lane ends here, before the validators.
-			handBackLane(st, &lane, *lane.HandBack, "", now)
+			line := ""
+			if saved.said != "" {
+				line = joinNext(handBackSummary(keyOf(*st), *lane.HandBack), saved.said)
+			}
+			handBackLane(st, &lane, *lane.HandBack, line, now)
 			release = releaseAfterWrite(repoRoot, st, lane.ID, now)
 			st.Lanes[i] = lane
 			st.UpdatedAt = now
 			res = laneResult(*st, lane, "", nil)
-			res.HandBack = lane.HandBack
+			res.HandBack, res.Bundle, res.Kept = lane.HandBack, saved.bundle, saved.kept
 			return true, nil
 		}
 		if len(handed) > 0 {

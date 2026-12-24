@@ -13,3 +13,7 @@ remedy: "First count a directory named <hex>-d in both places, sized by the file
 ---
 
 abcd's trim of the Go build cache neither counts nor removes cached executables, so the size it reports is short and neither the size limit nor the disk floor can reclaim them. Since Go 1.24 a cached executable is a directory whose name ends in -d. readCacheSubdir in cachetrim.go takes only regular files, and GoCacheSize in internal/core/machineload/disk.go does the same. Go's own five day trim still removes them. Such directories grow where go run or go tool is used often; one machine held 135 of them, 4.67 GiB by the latest measurement, against a limit of 100 GiB. Related: dcn-2611041338454498 rules that unused cache entries are deleted; iss-2610290717018523 says no directory is removed.
+
+## Figures 2026-12-24, seventh round
+
+At 01:50 GMT on 24 December the build cache held 23 GB of finished programs in 497 folders named `<hex>-d`, which the trim does not count (measured).

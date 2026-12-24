@@ -3377,3 +3377,20 @@ Grade: the request named five cuts, and the largest had shipped the day before; 
 Verdict: FILE-AS-IS. Typed links: refines itd-2611041531140641; related to itd-2612241024469494.
 
 Grade: three auditors and two verifiers named an implementer agent as new, and it was already the subject of a parked draft; an issue on refused report files, which none of them named, changed what a one-line reply may leave out. The verifiers also found that the first round had missed the ruling of 18 Dec 2026 on page length (dcn-2612181357376227), so its third step now carries that ruling out for five pages. The first routing took the start's checklist as a technical choice; both reviews found that it narrows criteria the product thinker signed, and it left the intent.
+
+## 2026-12-23: a suggested model and effort for each class and each review (the person's rulings, routed by the technical facilitator on auto)
+
+The proposal: the person's ruling on the review and builder models, an effort in the suggested table, and the class rename already ruled, filed as itd-2612230820598786.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| new class words, a model and an effort per class, an effort per review role, plan reviews that name what they ask for | capability | itd-2612230820598786 |
+| a repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both extended to the role key |
+| the table's shape, the key for a role's effort, the record's words for none | plumbing | the brief's configuration chapter, at planning |
+| a class and effort for the builder and other roles | later capability | itd-2612100728152309 |
+| the setup questions and the reach check | later capability | itd-2612161516090811 |
+| rows for other vendors | later capability | iss-2612092138550090 |
+
+Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
+
+Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.
