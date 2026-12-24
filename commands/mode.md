@@ -389,14 +389,16 @@ for their return.
 
 **The stop check's text.** While the person is away, a turn's end is held for
 owed work with the whole text the first time for an owed set: the next item and
-what to do about it, the reading's notes and the other owed items, within 2000
-bytes, saying how many notes were left out. Work other live sessions or drives
-hold is one sentence with a count. While the set is unchanged, the hold gives
-only the count, the next item with its act and one closing sentence. With a
-scheduled wake that fires soon enough, that text comes once in a chain of held
-stops: the next stops of the chain are let go, and the hold comes back once
-after the next wake that fires. With no such wake, every turn's end is held, up
-to the host's cap.
+what to do about it, the reading's notes and the other owed items. That text is
+kept within 2000 bytes, saying how many parts were left out. Work other live
+sessions or drives hold is counted, not listed. While the set is unchanged, a
+hold gives only the count, the next item with its act and one closing sentence.
+With a scheduled wake that fires soon enough, a fresh set is first let go for
+two wakes, and then held once after each wake that fires: the next stops of
+that chain are let go. While live work stands for every item, wakes release the
+set for up to 18 hours, and a set holding nothing the session can act on itself
+is released by every wake. With no such wake, every turn's end is held, up to the
+host's cap.
 
 **A declined tool call stays declined.** While work is owed, a call the
 person or a hook declined stays declined until the person says otherwise: never

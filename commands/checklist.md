@@ -146,7 +146,8 @@ whether or not anything else is owed, names once the retired branches that still
 hold commits not pushed, never as the next item: the first three each with how
 many (for example `vertex4-1210 (3 commits not on any remote)`, or `not on its
 upstream` where the branch has one), and the rest as a count. Some stops name
-none: one blocked because the last message ends on a question, one let go past
+none: one blocked because the last message ends on a question, a hold that
+repeats the short text over an unchanged set, one let go past
 the limit on blocks after such a question with nothing owed and a look
 scheduled, and one where the check cannot finish its reading.
 

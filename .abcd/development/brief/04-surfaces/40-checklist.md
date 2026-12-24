@@ -196,7 +196,8 @@ recorded retires nothing. The stop names the retired branches that still hold
 commits not pushed, once, at most three by name with how many (`vertex4-1210 (3
 commits not on any remote)`, or `not on its upstream` for a branch that has
 one) and the rest as a count, whether or not anything else is owed: in the
-reason it gives the agent, except where it holds the stop for a question; in
+reason it gives the agent, except where it holds the stop for a question or
+repeats the short text over an unchanged set; in
 the person's line on a stop it allows; and, where nothing is owed, in the
 recorded stop when the cap lets one go; never as the next item. The list is read through its own reader, within the stop check's
 deadline and only while an own branch remains; a read the deadline ends
