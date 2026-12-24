@@ -48,6 +48,7 @@ func TestRefCoveredReadsPatternsAsGitHubDoes(t *testing.T) {
 		{"refs/tags/v1.0.0", "refs/tags/v1x0x0", false},
 		{"refs/tags/v1", v1, false},
 		{"tags/v*", v1, false},
+		{"refs/tags/" + strings.Repeat("*", 1014), v1, true},
 		{"~ALL", v1, true},
 	}
 	for _, c := range includes {
@@ -62,15 +63,16 @@ func TestRefCoveredReadsPatternsAsGitHubDoes(t *testing.T) {
 	for _, pattern := range []string{
 		"refs/tags/[^a]*", "refs/tags/[!a]*", `refs/tags/\v1.0.0`, "refs/tags/{v,w}*",
 		"refs/tags/v[1*", "refs/tags/v[]*", "refs/tags/v[9-0]*", "refs/heads/v[1/2]",
+		`refs/tags/[\-w]1.0.0`, `refs/tags/[\]v]1.0.0`, "refs/tags/" + strings.Repeat("*", 1100),
 	} {
 		if refCovered([]string{pattern}, nil, v1) {
-			t.Errorf("the unsupported include %q counts as covering %q", pattern, v1)
+			t.Errorf("the unsupported include %.40q counts as covering %q", pattern, v1)
 		}
 		if refCovered([]string{"refs/tags/v*"}, []string{pattern}, v1) {
-			t.Errorf("%q counts as covered though the unsupported exclude %q may leave it out", v1, pattern)
+			t.Errorf("%q counts as covered though the unsupported exclude %.40q may leave it out", v1, pattern)
 		}
 		if !refCovered([]string{pattern, "refs/tags/v*"}, nil, v1) {
-			t.Errorf("the unsupported include %q hides the one beside it", pattern)
+			t.Errorf("the unsupported include %.40q hides the one beside it", pattern)
 		}
 	}
 
@@ -93,8 +95,8 @@ func TestRefCoveredEndsOnAHostilePattern(t *testing.T) {
 	for _, c := range []struct{ pattern, ref string }{
 		{"refs/tags/" + strings.Repeat("*a", 100) + "b", "refs/tags/" + strings.Repeat("a", 200)},
 		{strings.Repeat("**/a/", 100) + "b", strings.Repeat("a/", 200) + "c"},
-		{strings.Repeat("**/", 2_000) + "b", strings.Repeat("a/", 200) + "c"},
-		{strings.Repeat("*", 2_000) + "b", strings.Repeat("a", 200)},
+		{strings.Repeat("**/", 300) + "b", strings.Repeat("a/", 200) + "c"},
+		{strings.Repeat("*", 1_000) + "b", strings.Repeat("a", 200)},
 	} {
 		if refCovered([]string{c.pattern}, nil, c.ref) {
 			t.Errorf("%.20q... covers %.20q...", c.pattern, c.ref)

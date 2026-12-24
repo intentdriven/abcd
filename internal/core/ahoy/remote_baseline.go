@@ -1096,16 +1096,24 @@ func refCovered(include, exclude []string, ref string) bool {
 	return match(include, false) && !match(exclude, true)
 }
 
-// errRefPattern is a ruleset ref pattern GitHub does not support, or one that
-// is malformed.
+// errRefPattern is a ruleset ref pattern GitHub does not support, one that is
+// malformed, or one longer than maxRefPatternBytes.
 var errRefPattern = errors.New("unsupported ref pattern")
+
+// maxRefPatternBytes bounds a ruleset ref pattern, because one as long as the
+// forge's answer may be (1 MiB) compiles into a program of millions of steps.
+const maxRefPatternBytes = 1024
 
 // refPattern compiles a ruleset ref pattern as GitHub reads it, by Ruby's
 // File.fnmatch with FNM_PATHNAME: `*`, `?` and a character set never match
 // `/`; a whole level `**` before a `/` is zero or more levels; any other `**`
-// is `*`. A regexp matches in linear time, which a pattern from the forge
-// needs.
+// is `*`. A backslash is refused wherever it stands, in a character set too,
+// because GitHub does not support it as a quoting character. A regexp matches
+// in linear time, which a pattern from the forge needs.
 func refPattern(p string) (*regexp.Regexp, error) {
+	if len(p) > maxRefPatternBytes || strings.Contains(p, `\`) {
+		return nil, errRefPattern
+	}
 	var b strings.Builder
 	b.WriteString("^")
 	levels := strings.Split(p, "/")
@@ -1127,11 +1135,12 @@ func refPattern(p string) (*regexp.Regexp, error) {
 }
 
 // writeRefLevel writes one level of a ruleset ref pattern as a regexp. A brace
-// is refused because GitHub does not support FNM_EXTGLOB.
+// outside a character set is refused because GitHub does not support
+// FNM_EXTGLOB.
 func writeRefLevel(b *strings.Builder, level string) error {
 	for i := 0; i < len(level); i++ {
 		switch level[i] {
-		case '\\', '{':
+		case '{':
 			return errRefPattern
 		case '*':
 			b.WriteString("[^/]*")
