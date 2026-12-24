@@ -1898,9 +1898,48 @@ func driveReadDisk(floor uint64) implement.DiskCheck {
 }
 
 // driveDiskLook is the drive's reading as its loop asks it before a preflight
-// or an agent.
-func driveDiskLook(_ io.Writer, _ runner.Profile) func(loop.DiskLook) loop.DiskShort {
-	return driveDisk
+// or an agent. Where it finds the disk short, what the drive itself left under
+// its stage root is cleared, the stage's home and the Go folders of earlier
+// preflights, and the disk is read once more: the next start clears both before
+// it runs, so a short disk that kept that start back would leave the drive
+// waiting on its own leftovers. Nothing of the drive runs at a look, and a
+// checkout's stage root is one drive's at a time. What stays short and shares a
+// volume with the person's temporary folder, where the drive removes nothing,
+// is said to.
+func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskShort {
+	return func(look loop.DiskLook) loop.DiskShort {
+		if driveDisk(look) == (loop.DiskShort{}) {
+			return loop.DiskShort{}
+		}
+		for _, err := range []error{runner.ResetStageHome(p), runner.RemoveLeftPreflightGo(p)} {
+			if err != nil {
+				fmt.Fprintln(w, "clearing what the drive left, the disk being short: "+fsutil.RedactHome(err.Error()))
+			}
+		}
+		d := driveDiskCheck(look)
+		act, need := d.Shortage()
+		if tmp := filepath.Clean(os.TempDir()); homeVolumeLow(d) && sameVolume(tmp, p.StageRoot) {
+			act += "; look under " + fsutil.RedactHome(tmp) + " too, which the drive does not clear"
+		}
+		return loop.DiskShort{Act: act, Need: need}
+	}
+}
+
+// homeVolumeLow reports whether d finds the volume of abcd's home short.
+func homeVolumeLow(d implement.DiskCheck) bool {
+	return d.Status == implement.DiskLow && d.AtHome().Status == implement.DiskLow
+}
+
+// sameVolume reports whether a and b are both there and on one device.
+func sameVolume(a, b string) bool {
+	ai, aerr := os.Stat(a)
+	bi, berr := os.Stat(b)
+	if aerr != nil || berr != nil {
+		return false
+	}
+	as, aok := ai.Sys().(*syscall.Stat_t)
+	bs, bok := bi.Sys().(*syscall.Stat_t)
+	return aok && bok && as.Dev == bs.Dev
 }
 
 // drivePreflight runs the repository's preflight in checkout, the drive's own

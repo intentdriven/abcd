@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -15,6 +16,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
@@ -173,10 +175,11 @@ func TestTheDriveHandsItsTerminalTheDiskReading(t *testing.T) {
 	t.Setenv(implement.PreflightSlotsEnv, "1")
 	floors := readDiskAs(t, shortDisk)
 	short := read(loop.DiskLook{Above: implement.DiskPerPreflight})
-	if want := 4 * implement.DiskPerPreflight; len(*floors) != 1 || (*floors)[0] != want {
-		t.Fatalf("asked %v, want the three runs' floor and one run more: %d", *floors, want)
+	// A short look reads a second time, once what the drive left is cleared.
+	if want := 4 * implement.DiskPerPreflight; !slices.Equal(*floors, []uint64{want, want}) {
+		t.Fatalf("asked %v, want the three runs' floor and one run more, twice: %d", *floors, want)
 	}
-	if short.Act != "free space on /data: 1.0 GiB free, 16.0 GiB needed" || short.Need != "free space on /data: 16.0 GiB needed" {
+	if !strings.HasPrefix(short.Act, "free space on /data: 1.0 GiB free, 16.0 GiB needed") || short.Need != "free space on /data: 16.0 GiB needed" {
 		t.Fatalf("the reading's words: %+v", short)
 	}
 	readDiskAs(t, func(floor uint64) implement.DiskCheck {
@@ -249,5 +252,101 @@ func TestADiskReadThatHangsReadsAsRoom(t *testing.T) {
 	released()
 	if !testtiming.Await(t, 10*time.Millisecond, func() bool { return driveDisk(loop.DiskLook{}) != (loop.DiskShort{}) }) {
 		t.Fatal("the disk is not read again once it answers")
+	}
+}
+
+// walledDrive is a drive's world with its stage's files laid out, and the
+// profile that names them.
+func walledDrive(t *testing.T) runner.Profile {
+	t.Helper()
+	w := newDriveWorld(t)
+	p, err := runner.DriveProfile(w.home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Repo = w.repo
+	if _, err := runner.WriteWallSettings(p, runner.SelfBinary()); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// TestAShortLookClearsWhatTheDriveLeftAndReadsAgain: the stage's home and an
+// earlier preflight's Go folder are removed by the next start that a short
+// disk would stop, so the look removes them first and reads once more.
+func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
+	for name, left := range map[string]func(p runner.Profile) string{
+		"in the stage's home": func(p runner.Profile) string { return filepath.Join(p.ShellHome, "left") },
+		"in an earlier preflight's Go folder": func(p runner.Profile) string {
+			return filepath.Join(p.StageRoot, "preflight-go-0123", "left")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := walledDrive(t)
+			file := left(p)
+			if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, []byte("left"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			floors := readDiskAs(t, func(floor uint64) implement.DiskCheck {
+				if _, err := os.Stat(file); err == nil {
+					return shortDisk(floor)
+				}
+				return implement.DiskCheck{Status: implement.DiskOK, FloorBytes: floor}
+			})
+
+			short := driveDiskLook(io.Discard, p)(loop.DiskLook{})
+
+			if short != (loop.DiskShort{}) || len(*floors) != 2 {
+				t.Fatalf("cleared and read again: %+v after %d readings", short, len(*floors))
+			}
+			if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("what was left stands: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(p.ShellHome, ".gitconfig")); err != nil {
+				t.Fatalf("the stage's home is made again with its git settings: %v", err)
+			}
+		})
+	}
+}
+
+// TestAShortDiskThatStaysShortSaysWhereToLook: what a test left in the
+// person's temporary folder is not the drive's to remove.
+func TestAShortDiskThatStaysShortSaysWhereToLook(t *testing.T) {
+	p := walledDrive(t)
+	readDiskAs(t, shortDisk)
+
+	short := driveDiskLook(io.Discard, p)(loop.DiskLook{})
+
+	want := fsutil.RedactHome(filepath.Clean(os.TempDir()))
+	if !strings.HasPrefix(short.Act, shortDiskAct) || !strings.Contains(short.Act, "look under "+want) {
+		t.Fatalf("the act says where to look: %q", short.Act)
+	}
+	if strings.Contains(short.Need, "look under") {
+		t.Fatalf("the reason names volume and need alone: %q", short.Need)
+	}
+}
+
+// TestTheReadingAsAPreflightFailsRemovesNothing: what the failed run wrote is
+// what says the disk was short, so it is read before anything is removed.
+func TestTheReadingAsAPreflightFailsRemovesNothing(t *testing.T) {
+	var left string
+	readDiskAs(t, func(floor uint64) implement.DiskCheck {
+		if raw, err := os.ReadFile(left); err == nil {
+			if _, err := os.Stat(strings.TrimSpace(string(raw))); err == nil {
+				return shortDisk(floor)
+			}
+		}
+		return implement.DiskCheck{Status: implement.DiskOK, FloorBytes: floor}
+	})
+	left = filepath.Join(t.TempDir(), "where")
+
+	err := preflightAs(t, context.Background(), `echo big > "$HOME/left" && echo "$HOME/left" > '`+left+`'; exit 2`)
+
+	var low *loop.PreflightDiskLow
+	if !errors.As(err, &low) {
+		t.Fatalf("the reading sees what the run left: %v", err)
 	}
 }

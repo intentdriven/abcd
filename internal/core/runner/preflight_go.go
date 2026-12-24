@@ -39,16 +39,7 @@ func MakePreflightGo(p Profile) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	if f, err := root.Open("."); err == nil {
-		entries, _ := f.ReadDir(-1)
-		_ = f.Close()
-		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), preflightGoPrefix) {
-				restoreOwnerAccess(root, e.Name())
-				_ = root.RemoveAll(e.Name())
-			}
-		}
-	}
+	removeLeftPreflightGo(root)
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", &WallError{WallSettingsFile, "the preflight's Go folder could not be named"}
@@ -66,6 +57,35 @@ func MakePreflightGo(p Profile) (string, error) {
 		}
 	}
 	return filepath.Join(p.StageRoot, name), nil
+}
+
+// RemoveLeftPreflightGo removes the Go folders earlier preflights left under
+// p's stage root, as MakePreflightGo does before it makes one, so only a caller
+// with no preflight of its own running may call it.
+func RemoveLeftPreflightGo(p Profile) error {
+	root, err := stageScope(p)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	removeLeftPreflightGo(root)
+	return nil
+}
+
+// removeLeftPreflightGo removes every preflight's Go folder under root.
+func removeLeftPreflightGo(root *os.Root) {
+	f, err := root.Open(".")
+	if err != nil {
+		return
+	}
+	entries, _ := f.ReadDir(-1)
+	_ = f.Close()
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), preflightGoPrefix) {
+			restoreOwnerAccess(root, e.Name())
+			_ = root.RemoveAll(e.Name())
+		}
+	}
 }
 
 // RemovePreflightGo removes the folder MakePreflightGo made at dir, through the
