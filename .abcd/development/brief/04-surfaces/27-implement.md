@@ -733,7 +733,7 @@ discard cut off part-way left, which is written afresh), and deletes the branch
 only at the tip it saved. It checks the
 repository's configuration as it starts and again just before the removal, a
 worktree gone from the lane's path being no change to it, and makes neither
-check where it is given `--accept-config-change`; where that check or
+check where the caller accepts a changed configuration; where that check or
 the removal refuses, the bundle goes with the refusal unless the branch moved.
 One that leaves
 nothing of the run to land or settle (no lane at work or held, no step pending,
