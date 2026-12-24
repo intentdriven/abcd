@@ -1,22 +1,50 @@
 # The publish surface: paths whose changes ship behaviour to installed users
-# (plugin hooks and commands, agent prompts, workflows, gates and their config)
-# or alter what the release and site builds produce. One path per line, rooted
-# at the repository; a trailing slash names a directory. The external
-# contribution runbook's fence (.abcd/work/intake.md, S2) reads this list.
+# (plugin hooks and commands, agent prompts, workflows, gates and their config),
+# alter what the release and site builds produce, or are read by an agent host
+# or abcd's own checks. One entry per line, read as a .gitignore line: a leading
+# slash roots it at the repository, a trailing slash names a directory, a name
+# alone matches in every folder, `*` stays inside one name, and `!` takes a path
+# back out. An entry without a slash at its end also matches a link or a
+# submodule of that name. The external contribution runbook's fence
+# (.abcd/work/intake.md, scripts/intake.sh) reads this list.
+
+# The fence covers what the cloud collection (scripts/cloud/collect.sh) refuses,
+# the instructions an agent loads, what shapes a copy of the tree, and the
+# fence's own page.
+/.*
+!/.abcd/
+/.abcd/.work.local
+/.abcd/config
+/.abcd/relay
+/.abcd/*.json
+/.abcd/work/*.json
+/.abcd/work/*.txt
+/.abcd/work/intake.md
+/.abcd/work/cloud-reports
+/.abcd/work/reviews
+/.abcd/work/rulesets
+/GNUmakefile
+go.mod
+go.sum
+go.work
+go.work.sum
+/vendor
+AGENTS.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+AGENTS.override.md
+.claude
+.gitattributes
+
+# What ships, and what builds it.
 /hooks/
 /commands/
 /agents/
-/.claude-plugin/
-/.githooks/
-/.github/
-/scripts/
+/scripts
 /Makefile
-/go.mod
-/go.sum
-/.abcd/docs-lint.json
-/.abcd/record-lint.json
-/.abcd/site.json
 /mkdocs.yml
 /wrangler.jsonc
 /site-src/
+/docs/requirements.in
 /docs/requirements.txt

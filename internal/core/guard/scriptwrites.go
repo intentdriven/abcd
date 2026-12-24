@@ -92,15 +92,22 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 		return nil
 	}
 	w := writerArgs{rc: rc, s: s, st: st, from: a.idx + 1}
-	switch versionedName(strings.ToLower(path.Base(tok))) {
+	name := writerName(tok)
+	switch name {
 	case "tee":
 		out = append(out, w.operands(nil, nil)...)
 	case "cp", "mv", "install":
 		w.s = xargsView(s, a.idx)
-		out = append(out, w.copyTarget(strings.ToLower(path.Base(tok)))...)
-	case "ln":
+		out = append(out, w.copyTarget(name)...)
+	case "ln", "link":
 		w.s = xargsView(s, a.idx)
 		out = append(out, w.lnTarget()...)
+	case "cpio":
+		out = append(out, w.cpioTargets()...)
+	case "pax":
+		out = append(out, w.paxTargets()...)
+	case "7z", "7za", "7zr", "7zz":
+		out = append(out, w.sevenZipTargets()...)
 	case "dd":
 		for i := w.from; i < len(s.tokens); i++ {
 			if strings.HasPrefix(s.tokens[i], "of=") {
@@ -132,7 +139,7 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 		out = append(out, w.patchTargets()...)
 	case "git":
 		out = append(out, w.gitTargets()...)
-	case "tar":
+	case "tar", "bsdtar":
 		out = append(out, w.tarTargets()...)
 	case "unzip":
 		out = append(out, w.unzipTargets()...)
@@ -145,8 +152,11 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 	case "sort":
 		out = append(out, w.flagValues([]string{"-o", "--output"})...)
 	case "ditto":
-		for _, d := range w.lastOf(w.operandIdx([]string{"--arch", "--bom", "--zlibCompressionLevel"}), 2) {
-			out = append(out, asTreeIn(d))
+		idx := w.operandIdx([]string{"--arch", "--bom", "--zlibCompressionLevel"})
+		for _, d := range w.lastOf(idx, 2) {
+			t := asTreeIn(d)
+			t.homeNames = w.fileNames(idx[:len(idx)-1])
+			out = append(out, t)
 		}
 	case "split":
 		out = append(out, w.splitTarget()...)
@@ -154,6 +164,22 @@ func siteTargets(rc *readCtx, s segment, st *shellState, a arrival) []writeTarge
 		out = append(out, w.secondOf(w.operandIdx([]string{"-f", "-s", "-w", "--skip-fields", "--skip-chars", "--check-chars"}))...)
 	}
 	return out
+}
+
+// gnuPrefixed are the programs Homebrew and other ports install under a g
+// prefix beside the system's own: gcp is cp, gmv is mv, gtar is tar.
+var gnuPrefixed = []string{"cp", "mv", "ln", "tar", "install", "rm", "rmdir", "touch", "mkdir", "chmod", "chown",
+	"chgrp", "truncate", "shred", "dd", "tee", "sort", "split", "uniq", "unlink", "link", "cpio"}
+
+// writerName is the lowercased name of the program at tok, as the write model
+// lists it: a version number dropped (perl5.38), the g of a GNU port dropped
+// (gcp).
+func writerName(tok string) string {
+	name := versionedName(strings.ToLower(commandBase(tok)))
+	if rest, ok := strings.CutPrefix(name, "g"); ok && containsString(gnuPrefixed, rest) {
+		return rest
+	}
+	return name
 }
 
 // rsyncTarget is the destination rsync writes into: the last of two or more
@@ -167,7 +193,9 @@ func (w writerArgs) rsyncTarget() []writeTarget {
 	if tok, ok := fixedToken(w.s, last); ok && remoteSpec(tok) {
 		return nil
 	}
-	return []writeTarget{asTreeIn(w.at(last))}
+	t := asTreeIn(w.at(last))
+	t.homeNames = w.rsyncNames(idx[:len(idx)-1])
+	return []writeTarget{t}
 }
 
 // asTreeIn is d as the directory a tree of names no line fixes lands in: an
@@ -588,7 +616,9 @@ func (w writerArgs) sourceLandings(r optRead, min int) []writeTarget {
 	for _, i := range r.operands {
 		if tok := w.s.tokens[i]; (isUnknown(tok) || strings.ContainsRune(tok, varMark)) && i+1 < len(w.s.tokens) {
 			if next := w.at(i + 1); next.ok {
-				out = append(out, asTreeIn(next))
+				t := asTreeIn(next)
+				t.homeNames = []homeName{} // the sources' names are matched on their own landings, above
+				out = append(out, t)
 			}
 		}
 	}
@@ -600,6 +630,7 @@ func (w writerArgs) landingIn(d writeTarget, i int) writeTarget {
 	tok := w.s.tokens[i]
 	land := writeTarget{path: d.path, ok: true, wrote: true, tree: true, in: true}
 	if isUnknown(tok) || strings.ContainsRune(tok, varMark) || strings.HasSuffix(tok, "/") {
+		land.homeNames = w.landingNames([]int{i})
 		return land
 	}
 	base := path.Base(tok)
@@ -612,6 +643,101 @@ func (w writerArgs) landingIn(d writeTarget, i int) writeTarget {
 	}
 	land.path, land.in = filepath.Join(d.path, base), false
 	return land
+}
+
+// landingNames is the names the sources at idx can land under in a directory,
+// a `*` where a value goes in one, or nil where the line says a source is a
+// directory's contents (`.`, `..` or a trailing slash, save mv's, which moves
+// the folder itself), which can be any name.
+func (w writerArgs) landingNames(idx []int) []homeName {
+	names := []homeName{}
+	for _, i := range idx {
+		tok := w.s.tokens[i]
+		if writerName(w.s.tokens[w.from-1]) == "mv" {
+			// mv moves the folder itself, slash or no slash.
+			tok = strings.TrimRight(tok, "/")
+		}
+		if strings.HasSuffix(tok, "/") {
+			return nil
+		}
+		name := tok[strings.LastIndexByte(tok, '/')+1:]
+		if name == "." || name == ".." {
+			return nil
+		}
+		glob := w.s.globAt(i) && strings.ContainsAny(name, "*?[") && !isUnknown(name) && !strings.ContainsRune(name, varMark)
+		names = append(names, homeName{pattern: strings.NewReplacer(unknownText, "*", varText, "*").Replace(name), glob: glob})
+	}
+	return names
+}
+
+// rsyncNames is landingNames for rsync's sources; nil also where rsync keeps
+// more of a source's path than its last name (-R, --files-from).
+func (w writerArgs) rsyncNames(idx []int) []homeName {
+	for _, t := range w.s.tokens[w.from:] {
+		if t == "--relative" || strings.HasPrefix(t, "--files-from") || isShortCluster(t) && strings.ContainsRune(t[1:], 'R') {
+			return nil
+		}
+	}
+	names := w.landingNames(idx)
+	for k := range names {
+		if !remoteSpec(w.s.tokens[idx[k]]) {
+			continue
+		}
+		// Another host's file lands under the name after its last / or :,
+		// and a path naming none may be a directory's contents.
+		if bareModule(w.s.tokens[idx[k]]) {
+			return nil
+		}
+		n := names[k].pattern
+		switch n = n[strings.LastIndexByte(n, ':')+1:]; n {
+		case "", ".", "..", "~":
+			return nil
+		}
+		names[k].pattern = n
+	}
+	return names
+}
+
+// fileNames is landingNames for a plain copy of regular files by a ditto that
+// is the line's one command; nil otherwise, for any name.
+func (w writerArgs) fileNames(idx []int) []homeName {
+	if w.rc == nil || !w.rc.oneCommand || w.from != 1 {
+		return nil
+	}
+	for i := w.from; i < len(w.s.tokens); i++ {
+		if t, ok := fixedToken(w.s, i); !ok || strings.HasPrefix(t, "-") && strings.ContainsRune(t, 'x') {
+			return nil
+		}
+	}
+	for _, i := range idx {
+		tok, ok := fixedToken(w.s, i)
+		if !ok || w.s.globAt(i) {
+			return nil
+		}
+		p, ok := w.st.resolve(w.rc, tok, strings.HasPrefix(tok, "~"))
+		if !ok && !w.st.dirOK && w.rc.files.dir != "" && !strings.HasPrefix(tok, "~") {
+			p, ok = filepath.Join(w.rc.files.dir, tok), true
+		}
+		if !ok {
+			return nil
+		}
+		if fi, err := w.rc.files.stat(p, false); err != nil || !fi.Mode().IsRegular() {
+			return nil
+		}
+	}
+	return w.landingNames(idx)
+}
+
+// bareModule reports whether an rsync daemon source (host::module or
+// rsync://host/module) names no path below its module.
+func bareModule(tok string) bool {
+	if _, rest, ok := strings.Cut(tok, "://"); ok {
+		_, below, _ := strings.Cut(rest, "/")
+		return !strings.Contains(below, "/")
+	}
+	rest := tok[strings.LastIndexByte(tok, ']')+1:]
+	i := strings.IndexByte(rest, ':')
+	return i >= 0 && strings.HasPrefix(rest[i:], "::") && !strings.Contains(rest[i+2:], "/")
 }
 
 // isDir reports whether p is a directory now, through any link.
