@@ -3370,10 +3370,10 @@ Grade: the request named five cuts, and the largest had shipped the day before; 
 | lane agents end in one line, and a refused file is not lost | capability | itd-2612241233096868, step 1 |
 | abcd's own implementer agent with only the tools it needs | capability | itd-2612241233096868, step 2; the first two criteria of itd-2611041531140641 |
 | no facilitator line beside the away block, shorter lines otherwise | technical choice | itd-2612241233096868, step 3; dcn-2612241233112720 |
-| the start shows a session its own open work | technical choice | itd-2612241233096868, step 4; dcn-2612241233131161 |
+| the start shows a session its own open work | capability | iss-2612241257577277, for the product thinker's ruling |
 | a copied paragraph on the lab page | plumbing | itd-2612241024469494, step 3 |
 | six smaller parts | plumbing | iss-2612241233335749, iss-2612241233356840, iss-2612241233375655, iss-2612241233381858, iss-2612241233406932, iss-2612241233423916 |
 
-Verdict: FILE-AS-IS. Typed links: refines itd-2611041531140641 and itd-2610170638184486; related to itd-2612241024469494.
+Verdict: FILE-AS-IS. Typed links: refines itd-2611041531140641; related to itd-2612241024469494.
 
-Grade: three auditors and two verifiers named an implementer agent as new, and it was already the subject of a parked draft; an issue on refused report files, which none of them named, changed what a one-line reply may leave out. The verifiers also found that the first round had missed the ruling of 18 Dec 2026 on page length (dcn-2612181357376227), so its third step now carries that ruling out for five pages.
+Grade: three auditors and two verifiers named an implementer agent as new, and it was already the subject of a parked draft; an issue on refused report files, which none of them named, changed what a one-line reply may leave out. The verifiers also found that the first round had missed the ruling of 18 Dec 2026 on page length (dcn-2612181357376227), so its third step now carries that ruling out for five pages. The first routing took the start's checklist as a technical choice; both reviews found that it narrows criteria the product thinker signed, and it left the intent.

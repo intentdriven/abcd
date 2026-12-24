@@ -114,6 +114,8 @@ changes before planning, and it is not ready as written:
   wrong. A background command stops with a foreground sub-agent, so the agent needs
   `background: true`, and its turn end may read as finished.
 
+The first two criteria, the named agent and the tool list held to the grant, were taken into itd-2612241233096868 (step 2) on 2026-12-24, without the tools for a background wait. When this draft is taken up again it keeps the cache and the waiting, and the two fall away here.
+
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
