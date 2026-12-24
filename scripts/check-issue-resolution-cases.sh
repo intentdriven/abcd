@@ -2064,6 +2064,22 @@ git -C "$d" checkout -q -B queue main
 git -C "$d" merge -q --no-ff --no-edit work
 expect pass "$d" "and passes when the queue forms the entry again" -- commits main HEAD
 
+# `git revert` copies the subject, so where that names the issue the revert needs
+# a `Refs:` line of its own, and the form asks for one.
+d="$(collided keep-unmerged-named own)"
+git -C "$d" commit -q --amend -m "fix: iss-999, something
+
+Resolves: iss-999"
+own="$(git -C "$d" rev-parse work)"
+expect_refusal_naming "$d" "RS001 the unmerged form asks for the Refs: line too" \
+	"git revert $own.*add the line 'Refs: iss-999' to that message" -- commits main HEAD
+git -C "$d" revert --no-edit HEAD >/dev/null
+git -C "$d" commit -q --amend -m "$(git -C "$d" show -s --format=%B HEAD)
+
+Refs: iss-999"
+git -C "$d" merge -q --no-ff --no-edit main
+expect pass "$d" "the named way passes where the subject names the id" -- commits main HEAD
+
 # The RS005 twins. The record goes back to planned/.
 SHIPPED_REC="$INT_DIR/shipped/itd-7-fixture-7.md"
 PLANNED_REC="$INT_DIR/planned/itd-7-fixture-7.md"
@@ -2377,7 +2393,7 @@ This reverts commit $(git -C "$d" rev-parse main)."
 expect_refusal_naming "$d" "RS007 the same words over a commit that never moved the record are refused" \
 	"RS007 iss-999" -- commits main HEAD
 expect_refusal_naming "$d" "RS007 the refusal names both ways to reopen on purpose" \
-	"To reopen it on purpose.*git revert.*'Refs: iss-999'" -- commits main HEAD
+	"To reopen it on purpose.*git revert.*either way, put the line 'Refs: iss-999' in that commit's message" -- commits main HEAD
 
 # A whole merge taken back. Changes land as merge commits, so `git revert -m 1`
 # is how a faulty one is undone, and one merge can close many records. The merge

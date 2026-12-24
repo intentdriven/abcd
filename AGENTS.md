@@ -395,9 +395,10 @@ with `*CONCURRENCY` to force it).
   own diff takes back out of `resolved/` or `wontfix/`, a record the reverted
   commit itself moved in; a "This reverts commit" line over a commit that moves
   no record, or naming a commit that never moved that record, withdraws nothing.
-  RS007 refuses a record that is closed at the merge base and open at the head;
-  to reopen one on purpose, move it back in a commit with a `Refs:` line, or
-  plainly `git revert` the closing that is already on the base.
+  RS007 refuses a record that is closed at a merge base and open at the head
+  but not at the base's tip; to reopen one on purpose, `git revert` the closing
+  that is already on the base, or move the record back by hand, and either way
+  name it on a `Refs:` line.
 - **A change that delivers a planned intent closes its spec in the same
   change**: `scripts/abcd.sh spec close <spc-N>` moves the spec to `closed/`
   and, as its close-hook, the intent from `planned/` to `shipped/`. Nothing

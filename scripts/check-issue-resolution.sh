@@ -694,7 +694,7 @@ keeping_commits() {
 	if [ -n "$held" ]; then
 		printf '%s' "$start, and $base's closing is merged here already. Make one commit that moves $held back to $back/ and holds the lines 'This reverts commit $sha.' and 'Refs: $id', then a second commit that takes $base's copy again. This withdraws the line only where ${sha:0:12} itself moved $id into ${held%/*}/; neither commit declares $id again. $end"
 	else
-		printf '%s' "$start. Run 'git revert $sha', keeping that commit's other changes and the line 'This reverts commit $sha.' in the message, so that the record is back in $back/; then merge $base and keep its copy of the record. This withdraws the line only where ${sha:0:12} itself moved $id into a terminal folder; no commit of this way declares $id again. $end"
+		printf '%s' "$start. Run 'git revert $sha', keeping that commit's other changes and the line 'This reverts commit $sha.' in the message, and add the line 'Refs: $id' to that message, so that the record is back in $back/; then merge $base and keep its copy of the record. This withdraws the line only where ${sha:0:12} itself moved $id into a terminal folder; no commit of this way declares $id again. $end"
 	fi
 }
 
@@ -1042,7 +1042,7 @@ check_reopened() {
 		# from the merge base: the closing on the base's side, never a later edit.
 		closer="$(git log -n1 --diff-filter=AR --format='%h %s' "$mb" -- "$mb_path")" || exit 2
 		head_path="$(record_path "$head" "$id")"
-		fail "RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, $the of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then 'git revert' the commit on $base that closed it, or move it to $ISSUES_DIR/open/ in a commit whose message holds 'Refs: $id' and which reverts no closing made in this range."
+		fail "RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, $the of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then either 'git revert' the commit on $base that closed it, or move it to $ISSUES_DIR/open/ in a commit that reverts no closing made in this range; either way, put the line 'Refs: $id' in that commit's message."
 	done <<<"$both"
 	echo "check-issue-resolution: RS007 checked $n record(s) closed at a merge base, open at $head and not at $base"
 }
