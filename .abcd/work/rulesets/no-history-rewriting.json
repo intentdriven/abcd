@@ -3,8 +3,8 @@
   "conditions": {
     "ref_name": {
       "exclude": [
-        "refs/heads/dependabot/**",
-        "refs/heads/gh-readonly-queue/**"
+        "refs/heads/dependabot/**/*",
+        "refs/heads/gh-readonly-queue/**/*"
       ],
       "include": [
         "~ALL"

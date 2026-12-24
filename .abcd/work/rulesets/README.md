@@ -75,13 +75,18 @@ in the tree rather than only a web console.
   on 2026-12-02 (id 28567016), and the mirror matched the live ruleset when
   read that day.
 - `no-history-rewriting.json` — force-push protection on every branch except
-  `dependabot/**` and the merge queue's own `gh-readonly-queue/**`
-  (iss-2611040337038931), so the forge refuses a forced push the hooks never
-  saw. **No bypass actors.** It has no deletion rule, so a merged branch can
+  those under `dependabot/` and the merge queue's own `gh-readonly-queue/`, at
+  any depth (iss-2611040337038931), so the forge refuses a forced push the
+  hooks never saw. The exclusions end in `/**/*` because GitHub's `**` crosses
+  a `/` only as a whole path segment with something after it: a pattern ending
+  in `/**` matches one level, and a dependabot or queue branch is two or more
+  levels deep. Dependabot needs the exception to rebase its own pull requests.
+  **No bypass actors.** It has no deletion rule, so a merged branch can
   still be deleted. It also matches the default branch, where
   `main-protection.json` holds the same rule; it names no merge queue, so it
-  never changes how a lane merges. Applied on 2026-11-04 (id 26544534), and the
-  mirror matched the live ruleset when read that day.
+  never changes how a lane merges. Applied on 2026-11-04 (id 26544534);
+  exclusions widened on 2026-12-24, and the mirror matched the live ruleset
+  when read that day.
 - `release-tags.json` — the `v*` release tags: no update, no deletion, no
   force-move, and **no bypass actors**. A release's build provenance is checked
   against the commit its tag names, so a tag that could be moved would let an
