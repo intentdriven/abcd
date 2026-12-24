@@ -6,6 +6,7 @@ kind: null
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-3, itd-2610301346085246]
+related_intents: [itd-2612181357425636]
 related_issues: [iss-2612091915563299, iss-2612241039112255]
 refines: [itd-2610030810350727]
 severity: minor
@@ -52,11 +53,13 @@ By the count's own model of a 200-prompt session, the five together save about 2
 - iss-2612061204507967 (open): a size limit can hold on each branch and fail on their merge. This intent adds limits, so that issue's check matters more; it is not a condition of this one.
 - itd-2609292107351737 (draft) and iss-2611041527357428 (open) measure what sessions cost and whether long ones should rotate; neither shortens a text.
 - iss-2612170206216925 (open): the stop hook also keeps a session going that can only wait, and each such stop costs a whole turn. Step 2 shortens what the hook says and does not change when it stops; that issue does.
-- Found nothing on the length of a command page or the size of the stop note: searched the intents, issues and decisions.
+- dcn-2612181357376227: the product thinker ruled on 18 Dec 2026 that command pages are split by sub-verb under a byte budget and carry procedure only, with behaviour left to the binary and reasons to the record (prn-a-page-carries-procedure). itd-2612181357425636 (draft) carries that ruling for all 45 pages together with each role's own verbs, and iss-2612181406377027 (open) names the pages. Step 3 is its first part, for the five pages the measured sessions paid for most, in the shape the principle sets; the other pages, the roles and the one verb list stay with that draft (D11).
+- iss-2612181426599758 (open): nothing ties what `abcd explain` says to what the binary does. A topic is written by hand like a page and can drift the same way; the checks in step 3 hold its commands and flags, and that issue holds the rest.
+- Found nothing on the size of the stop note: searched the intents, issues and decisions.
 
 ## SOTA
 
-The host's guidance, read on 24 Dec 2026, is the outside practice this rests on: its skills page asks for a page under 500 lines with detail in supporting files read when needed, and says a page is cut to its first 5,000 tokens after a compaction (code.claude.com/docs/en/skills); its memory page asks for a short conventions file, since a longer one costs context and is followed less well (code.claude.com/docs/en/memory). The alternative weighed was plain reference files beside the pages, as that guidance describes. It is mature and is set aside for one reason: a page ships with the plugin and may be older or newer than the binary that runs, and detail the binary prints cannot disagree with it. The path is a native floor: the same topic files could be shipped beside the pages later.
+The host's guidance, read on 24 Dec 2026, is the outside practice this rests on: its skills page asks for a page under 500 lines with detail in supporting files read when needed, and says a page is cut to its first 5,000 tokens after a compaction (code.claude.com/docs/en/skills); its memory page asks for a short conventions file, since a longer one costs context and is followed less well (code.claude.com/docs/en/memory). The alternative weighed was plain reference files beside the pages, as that guidance describes. It is mature and is set aside for one reason: a page ships with the plugin and may be older or newer than the binary that runs, while a topic is always of the same version as the binary that prints it. The path is a native floor: the same topic files could be shipped beside the pages later.
 
 ## Mechanism
 
@@ -101,6 +104,9 @@ The command pages (step 3):
 - Given the pages for capture, intent, update, ideate and lab, when the tests run, then a page over 20,000 bytes, its generated blocks included, fails them; and given any other page over that, then it fails them when it is longer, without its generated blocks, than the size a committed list gives it.
 - Given each of the five pages before the change, when it is shortened, then a committed table holds one distinctive phrase for each ban (a sentence telling the agent not to do something), each act kept for a person, each duty and each refusal that writes nothing, and one more for each exception a rule has, taken from the page as it was and checked by both reviewers; the table names the commit it was taken at and how many sentences there carry a word from a fixed list (never, only, must not, refuse and their like), each with a row or a stated reason for none; and the tests fail when a ban or a person's act is not on the page, or a duty or a refusal is on neither the page nor its topics. The page is read whole for the table; the word list is a check on it and not its source. The generated asking block moves whole to its topic and needs no row. A match in a code block, a generated block or a pointer to a topic does not count, and the review of the change, not the test, is what catches a rule taken out on purpose.
 - Given one of the five pages, when its first 8,000 bytes are read, then every act kept for a person and every ban is already stated.
+- Given one of the five pages, when it is read to its end, then it ends with its pointers, the `abcd explain` calls for what the binary does and the record ids for why, and each resolves (prn-a-page-carries-procedure).
+- Given a part of a page that serves one sub-verb, when it moves, then it goes to that sub-verb's topic, so an agent reads the page and the topic of the sub-verb it runs and no other's.
+- Given a reason or a behaviour that only the page holds, when it is cut, then it has first been put where it belongs, the topic for behaviour and a decision or an ADR for a reason that still binds.
 - Given a duty that belongs to one step of the work, when it moves to a topic, then the page names that topic before that step.
 - Given any topic, when the tests run, then one over 20,000 bytes fails them, and so does a topic that neither a page nor the managed block names, or a name for a topic that does not exist.
 - Given a page naming a topic to read before an act, when the binary in use cannot print it, then the page has already said to stop before that act and update abcd.
@@ -132,6 +138,8 @@ The conventions file (step 5):
 - D8. When the DOGFOODING rules are recalled is left as it is. Narrowing its list was weighed: 75 to 86 per cent of the texts the hook read as prompts in the measured sessions, notices and messages from other sessions among them, name abcd or a path that holds it, so it would save almost nothing and would reopen iss-2609251357387577 (technical facilitator, 24 Dec 2026).
 - D9. The block is shortened wherever abcd writes it (dcn-2612241126373498, the product thinker's ruling). Its detail goes to topics of `abcd explain rules`. The page of the design record that the block names today was the first place considered, and it cannot serve: only abcd's own repository has it. A page of the published documentation was weighed too and left out, since an agent may have no network and the page may describe another version than the binary (technical facilitator, 24 Dec 2026). Reversal: publish the same topic files as a page and name both.
 - D10. The managed block goes first. The product thinker made it a priority, and it brings in the topics with one small user before five pages rest on them (technical facilitator, 24 Dec 2026).
+- D11. Step 3 carries out the ruling of dcn-2612181357376227 for five pages and does not wait for itd-2612181357425636, which also changes who sees which verb and needs its own interview. A sub-verb's part is a topic the binary prints and not a page file of its own, for the reason in D3; that draft may still choose page files, and the topics' text would move as it is (technical facilitator, 24 Dec 2026). Reversal: hold step 3 until that draft is planned.
+- D12. On the lab page one paragraph of 28,865 bytes repeats how the guard reads a command line, which the guard's own page holds. It is cut to a pointer, and what else the paragraph holds stays: the states of a hand-off, that a runner's copy is never made by hand, the rules on hidden tests, and the two acts kept for the person (technical facilitator, 24 Dec 2026).
 
 ## Steps
 
@@ -158,7 +166,7 @@ Hand-run at filing on 24 Dec 2026, again after the two draft reviews, and again 
 | Shorter conventions file | plumbing | this intent, step 5 |
 | The asking rules leave the page for a topic | technical choice | dcn-2612241039083648 |
 | Shortening the block abcd writes into a conventions file | capability | this intent, step 1; ruled in dcn-2612241126373498 |
-| The other twenty long pages | plumbing | iss-2612241039093785 |
+| The other twenty long pages | plumbing | iss-2612241039093785, under itd-2612181357425636 |
 | The away block once, then one line | capability | already shipped, iss-2612230853209315 |
 | Measuring what a session costs | capability | already draft itd-2609292107351737 |
 
