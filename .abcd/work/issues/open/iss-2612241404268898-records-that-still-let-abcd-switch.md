@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612241404268898"
+slug: "records-that-still-let-abcd-switch"
+severity: "minor"
+category: "future-work-seed"
+source: "review-followup"
+found_during: "review of dcn-2612241412591208"
+origin: researcher-authored
+production_mode: hand-written
+found_at: ".abcd/development/decisions/adrs/2610222222326104-abcd-drives-agents-with-no-host-session.md"
+remedy: "Wait until the person has marked dcn-2612241412591208 accepted and answered iss-2612241434097922; until then change none of these texts, since the ruling comes first over each as it stands. Then amend each text the body lists to what the ruling and the answers say, the ADR and the intents by a dated amendment. The ADR owed for dcn-2612162209013414 is not written under this issue."
+---
+
+Records in force still say that abcd may choose or move to another subscription by itself, or hold the rule against it for the first run only, though the ruling of 24 December 2026 (dcn-2612241412591208) forbids it with no end. For the first run only: the amendment of 4 November to adr-2610222222326104, and decision 20 of itd-2611040344170206. Choosing or moving by itself, in itd-2611040344170206: decision 13, its scope condition, the criterion for a stage with no fresh reading, the one for a tool that cannot carry the guard, and the one that waits for the first reset. Also the criterion of itd-2612161234177016 for a role at its cap, the fallback to the host session in itd-2609201916056194 where the host is on another subscription, the fallback to a second provider in itd-2611150636483483 where that is another subscription, the experiment taking the first of several logins by name in itd-2612160144594427 and spc-2612170936366099, the remedy of iss-2611032326573729, and the drain chapter of the brief (04-surfaces/35-drain.md). A reader of any of these alone would take the old rule as current.
