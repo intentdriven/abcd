@@ -28,8 +28,10 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
 - **`internal/core/runner`.**
   - *Which login.* A new `ChooseProfile(home, name)` returns the profile and the
     names of the others. With a name it is `DriveProfile`; with none and several
-    logins, it takes the first by name instead of refusing. `DriveProfile` is
-    unchanged, so a drive still refuses to choose (dcn-2612170943024487).
+    logins, it returns their names and takes none, and the experiment asks the
+    person which one, each time (answer 8 of dcn-2612241549285141, in place of the
+    first by name of dcn-2612170943024487). `DriveProfile` is unchanged, so a drive
+    still refuses to choose.
   - *Raising the walls.* The drive's static wall sequence (`WriteWallSettings`,
     `SetAsideSyncedSkills`, `StageCachesNote`, `CheckWallSettings`, `CheckLogin`)
     moves out of `driveWalls.static` in `internal/surface/cli/drain_drive.go` into
@@ -113,10 +115,12 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
    keyed runner (iss-2612170927133953's fix), and the catalogue draws that refusal
    as a grey row with its short reason, so the route is never started. As reviewer,
    any runner but claude stays refused by `judgeUnpinned` and `confinedRunners`.
-3. **More than one login** (steps 1, 5, 7). `ChooseProfile` takes the first by name.
-   The check's line names the login it will use, names the others, and gives
-   `abcd experiment --profile <name>` as the one command that chooses another. The
-   Start plan names the same login (dcn-2612170943024487).
+3. **More than one login** (steps 1, 5, 7). `ChooseProfile` takes none, and
+   the experiment asks the person which login it runs on, each time, with none
+   marked beforehand; `--profile <name>` is the same choice, typed with the command.
+   Once chosen, the check's line names the login it will use, names the others, and
+   gives `abcd experiment --profile <name>` as the one command that chooses another.
+   The Start plan names the same login (answer 8 of dcn-2612241549285141).
 4. **A key exported only in the shell** (steps 5, 7). A variable of `credentialVars`
    in the environment greys the subscription rows. The line under the list says to
    keep the key in abcd's credential store (`abcd ahoy credential <name>`, named in
@@ -149,18 +153,21 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
    nor `Subscription.Routes` read the repository's layer. The runner namespace and
    the class map are the machine's alone already. The check reads over roots with
    no repository, and a test holds that a repository's `.abcd/config.json` naming a
-   model changes neither. No setting names the login, which only `--profile`, typed
-   by the person, chooses. A declaration that names a subscription route without
+   model changes neither. No setting names the login, which only the person
+   chooses, in their answer or with `--profile`. A declaration that names a subscription route without
    the value the experiment passes is refused at `resolveCell`.
 
 ### Settled in this spec
 
 - **More than one login.** The drive refuses to choose (`DriveProfile`,
-  `ErrSeveralProfiles`). The experiment takes the first by name, names it before the
-  first question and in the plan the `y` answers, and `--profile <name>` chooses
-  another. The login is written into the declaration, so a run never moves from one
+  `ErrSeveralProfiles`). The experiment asks the person which one, each time,
+  unless they named it with `--profile <name>`; where nobody can answer, it refuses,
+  naming the logins and the flag. It names the chosen login before its other
+  questions and in the plan the `y` answers. The login is written into the declaration, so a run never moves from one
   login to another and a resume on another is refused as a changed plan.
-  Grounds: criterion 3 and dcn-2612170927295470; recorded as dcn-2612170943024487.
+  Grounds: criterion 3 and answer 8 of dcn-2612241549285141, which replaces the
+  first by name of dcn-2612170943024487. Changed on 24 December 2026; the intent is
+  held until the person has marked that decision accepted.
 - **Condition 4 for an experiment.** A try or review that meets a usage limit is
   reported as not run, rather than waited through as a drive waits. So is one
   stopped by a failed wall or a refused login. The rest of that run's subscription
@@ -235,9 +242,9 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
 ## Steps
 
 1. One login chosen, and its walls raised outside the drive
-   - builds: `runner.ChooseProfile(home, name)`, which returns the profile and the other names and takes the first by name where several exist and none is named; `runner.RaiseWalls(ctx, p, bin)`, the drive's static sequence moved out of `driveWalls.static`, which the drive keeps calling
+   - builds: `runner.ChooseProfile(home, name)`, which returns the profile and the other names, and where several exist and none is named returns the names alone and takes none, so that the person chooses each time (answer 8 of dcn-2612241549285141); `runner.RaiseWalls(ctx, p, bin)`, the drive's static sequence moved out of `driveWalls.static`, which the drive keeps calling
    - packages: internal/core/runner, internal/surface/cli
-   - tests: two logins and no name take the first by name and report the other; a name chooses it; an unknown, non-plain, linked, foreign-owned or group-writable login is refused as `DriveProfile` refuses it, with the value never repeated; `DriveProfile` still refuses two logins; `RaiseWalls` on a stand-in profile writes the settings and returns the lines the drive printed; the drive's own wall tests pass unchanged
+   - tests: two logins and no name return both names and no profile; a name chooses it; an unknown, non-plain, linked, foreign-owned or group-writable login is refused as `DriveProfile` refuses it, with the value never repeated; `DriveProfile` still refuses two logins; `RaiseWalls` on a stand-in profile writes the settings and returns the lines the drive printed; the drive's own wall tests pass unchanged
    - needs: none
 2. A walled claude cell launches on the login, with no key
    - builds: `Config.override` admitting, on a walled configuration, a `claudeVendor` route that `byName` admits; `cellKey` handing no key to a walled claude cell; the walled cell's environment, the profile's sealed one over `cellEnv`, with `stageWriteDirs` the clone and its hand-off folder; `NotRun` values `usage_limit` and `wall`, neither read as `NotRunProvider`
@@ -268,9 +275,9 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
    - tests: a plan of two intents, one subscription builder with three tries and a subscription reviewer counts twelve subscription runs; a live proof that fails records no run and discards the lab; a settings file edited after the check is rewritten and said; a plan with no subscription cell raises no wall and starts as before
    - needs: 1, 4, 5
 7. The screens: the check's line, the rows, the Start plan, `--profile` and the lock
-   - builds: the check's line before the first question; the Reviewer and Builders rows with the grey line and the one line under the list; the Start plan's subscription row (route, login, agent runs); the `--profile <name>` flag; the drive lock taken at the `y` and held to the run's end where the plan holds a subscription cell, with exit 3 both ways
+   - builds: the question which login, asked each time several exist and none is named; the check's line before the first question; the Reviewer and Builders rows with the grey line and the one line under the list; the Start plan's subscription row (route, login, agent runs); the `--profile <name>` flag; the drive lock taken at the `y` and held to the run's end where the plan holds a subscription cell, with exit 3 both ways
    - packages: internal/surface/cli, commands
-   - tests: stored pictures at 80 and 40 columns of the line, the rows and the plan, for each failing part and for two logins; a login's name holding an escape sequence is drawn masked; `--profile` naming the second login shows it on the check line and the Start plan; with the lock held by a stand-in drive, the `y` gives exit 3 and leaves no lab; a drive started during an experiment's run is refused with exit 3
+   - tests: stored pictures at 80 and 40 columns of the line, the rows and the plan, for each failing part and for two logins; a login's name holding an escape sequence is drawn masked; with two logins and no `--profile` the person is asked, with none marked beforehand, on every start, and the one they choose is on the check line and the Start plan; where nobody can answer, the start is refused naming the logins and the flag; `--profile` naming the second login asks nothing and shows it on the check line and the Start plan; with the lock held by a stand-in drive, the `y` gives exit 3 and leaves no lab; a drive started during an experiment's run is refused with exit 3
    - needs: 6
    - waits on: spc-2612160118357936 steps 10 (the Manual path) and 14 (the Reviewer step) landed
 8. Resuming proves the walls again
