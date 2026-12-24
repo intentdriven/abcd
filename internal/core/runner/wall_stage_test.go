@@ -1024,3 +1024,55 @@ func TestAGoFolderThatCannotBeRemovedIsSaid(t *testing.T) {
 		t.Fatal("the folder left standing is not said")
 	}
 }
+
+// TestAnEmptyingStaysInsideTheHome: a home that is a link is refused and what
+// it leads to is left, and a link inside the home goes while what it leads to
+// stays.
+func TestAnEmptyingStaysInsideTheHome(t *testing.T) {
+	for name, linked := range map[string]func(t *testing.T, p Profile, outside string){
+		"the home is a link": func(t *testing.T, p Profile, outside string) {
+			if err := os.RemoveAll(p.ShellHome); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(outside, p.ShellHome); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a link inside the home": func(t *testing.T, p Profile, outside string) {
+			if err := os.Symlink(outside, filepath.Join(p.ShellHome, "out")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := wallProfile(t)
+			if _, err := WriteWallSettings(p, wallBin); err != nil {
+				t.Fatal(err)
+			}
+			outside := t.TempDir()
+			kept := filepath.Join(outside, "kept")
+			if err := os.WriteFile(kept, []byte("kept\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			linked(t, p, outside)
+
+			err := EmptyStageHome(p)
+
+			if raw, rerr := os.ReadFile(kept); rerr != nil || string(raw) != "kept\n" {
+				t.Fatalf("what the link leads to changed: %q %v", raw, rerr)
+			}
+			if name == "the home is a link" {
+				if err == nil {
+					t.Fatal("a home that is a link is refused")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("the home is emptied: %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(p.ShellHome, "out")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the link stands: %v", err)
+			}
+		})
+	}
+}
