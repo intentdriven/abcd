@@ -24,3 +24,7 @@ A figure that cannot be used, a string or an amount out of range, stops failing 
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Still true: connect asks and keeps the weekly limit and the ledger that counts a week's spend exists, but no call and no launch is refused on it yet. It can wait one release: connect and its end screen say the limit is kept and not yet enforced. The refusal of a runner launch on a Vertex account waits on itd-2612161413391767 being delivered; the single calls and metered accounts of other kinds stay with this issue.
+
+## Note, 24 December 2026, tenth round
+
+A call abandoned at the wait for the first byte leaves no trace of what it may have cost. On 24 December 2026 a review call on a Vertex account was given up after five minutes and nothing was recorded, although the provider may bill what the model had produced until then. Where calls are counted against the limit, a call that ends without its usage has to be counted at what was held for it, not at nothing.

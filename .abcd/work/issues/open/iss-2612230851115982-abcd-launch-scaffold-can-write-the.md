@@ -13,3 +13,5 @@ remedy: "Ask the forge for the default branch first, as site setup does. Where n
 ---
 
 abcd launch scaffold can write the checked-out feature branch into the release workflows as the default branch. deriveBranch in scaffold.go reads origin/HEAD and, when that is absent, takes the checked-out branch, without asking the forge. The value becomes the push trigger of auto-release.yml and the identity checked in release.yml. After the merge to the real default branch, no release would start and nothing would say why. The report names the branch but does not mark it as a guess. This was found by reading; no test was run. It is uncommon: clone sets origin/HEAD, and newer git sets it on a fetch. Related: iss-2609260927214634 fixed the same derivation for site setup only.
+
+Added 24 December 2026: two more ways in, read, not tried. After a rename on the forge an old clone's `origin/HEAD` keeps the old name, so the forge's answer must win, and without one the report must call the name unconfirmed. With git's reftable format `.git/HEAD` always reads `refs/heads/.invalid`, which becomes the branch: ask `git symbolic-ref`. Test both.

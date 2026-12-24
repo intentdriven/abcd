@@ -13,3 +13,7 @@ remedy: "Have the load gate put the command it starts, and nothing of its own, u
 ---
 
 Nothing keeps a test run away from the person's own settings files. After a test overwrote a person's git configuration on 23 December 2026 (iss-2612232316506102), write protection for test runs was made by hand, and its first form would have stopped every test that starts `ps` (reported). It cost 10 to 15 minutes in each of three sessions (estimate). iss-2612170710530084 asks for a run of that kind for shell probes; this is about test runs, and the load gate already sees every one of them. Any project whose tests write settings files has the same.
+
+## Note, 24 December 2026
+
+Added 24 December 2026: Protect only the listed settings files and folders, not the whole home: Go's caches, abcd's own folder and a test's temporary folder can lie there. Keep `/bin/ps` startable: a protected full run waits at the gate again inside, and the gate reads with it. Also test an ordinary `go test` run and a protected command that waits at the gate.
