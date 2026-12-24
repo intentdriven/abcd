@@ -17,7 +17,7 @@ production_mode: hand-written
 
 ## Press Release
 
-> **A person moving to another computer or account, or passing work to a colleague, packs everything unfinished in one step, and it arrives whole, private and ready to carry on.** abcd packs the person's private labs, their private ideate verdicts and every piece of unfinished work: branches not yet on the shared remote, changes not yet committed, files not yet tracked, and the notes each worktree keeps locally. It writes one package that only the named receiver can open, with a generated note that says, branch by branch, how far each piece got and what comes next. On the receiving side abcd checks who sent it and that it belongs to the same repository, restores the work into that account's own private stores and worktrees, and overwrites nothing. If anything would clash, it writes nothing and lists every clash. Files that look like passwords or keys are left behind, and the package names each one. The work-in-progress holds the sender had on records pass to the receiver directly, so nobody else can take them in between. When the receiver is the same person, the sender's copy is cleared once the receiver confirms the work arrived, so the work lives in one place.
+> **A person moving to another computer or account, or passing work to a colleague, packs everything unfinished in one step, and it arrives whole, private and ready to carry on.** abcd packs the person's private labs, their private ideate verdicts and every piece of unfinished work: branches not yet on the shared remote, changes not yet committed, files not yet tracked, and the notes each worktree keeps locally. It writes one package that only the named receiver can open, with a generated note that says, branch by branch, how far each piece got and what comes next. On the receiving side abcd checks who sent it and that it belongs to the same repository, restores the work into that account's own private stores and worktrees, and overwrites nothing. If anything would clash, it writes nothing and lists every clash. Files that look like passwords or keys are left behind, and the package names each one. The work-in-progress holds the sender had on records pass to the receiver directly, so nobody else can take them in between. When the receiver is the same person, the sender's copy is cleared once the receiver confirms the work arrived, so the work lives in one place. The package can also wait on storage the person controls, on their own network or attached to the computer, once they have registered the project there: the receiver collects it when they are ready, and nobody else who can read that storage can open it.
 >
 > "My laptop was leaving that morning with eleven unfinished branches on it," said Alice, a solo founder. "One step packed them. On the desktop, one step put them back, each in its own worktree, with a note saying where each stood. The one branch with an API key in a settings file came across without that file, and the note told me which file to bring over myself."
 >
@@ -39,6 +39,7 @@ We expect a handover to make moving unfinished work a two-step act with nothing 
 - The receiver is the same person on another computer or account, or a colleague whose public key the sender can name.
 - Work that cannot travel is named, not carried: preflight receipts (listed for information only), running build-loop state, and anything regenerable such as a lab's repository snapshot or built binaries.
 - The package never passes through the repository or the shared remote.
+- Storage the person controls only carries packages. The work goes on when it cannot be reached, and it is no backup: whoever controls it can remove what lies there.
 
 ## Acceptance Criteria
 
@@ -51,6 +52,10 @@ We expect a handover to make moving unfinished work a two-step act with nothing 
 - **Given** a sender holding a record that a colleague receives, **when** the receiver accepts the package, **then** the hold passes to the receiver in one act, with no moment at which a third party could take it.
 - **Given** a handover to the same person, **when** the receiver confirms arrival, **then** the sender's copies of the branches, worktrees and private stores are cleared and the clearing is logged; before confirmation nothing is cleared.
 - **Given** private material arriving, **when** it is restored, **then** it lands only under the receiver's own home store with owner-only permissions, never inside a working tree.
+- **Given** storage the person controls, **when** they register this project with it, **then** abcd records the storage and the project in the person's own settings, and before that it neither writes there nor reads from it.
+- **Given** a registered project, **when** the person sends a named lab, idea verdict or piece of unfinished work to a named receiver, **then** one sealed package for that receiver is laid there, and nothing goes there that the person did not name.
+- **Given** a package on that storage, **when** the receiver collects it by a command of their own, **then** abcd checks the signature and the project before it reads anything else in it, treats what arrives as data, and runs nothing from it.
+- **Given** any other file on that storage, **when** abcd or an agent works in the project, **then** abcd neither reads it nor passes a word of it to an agent.
 
 ## Decisions
 
@@ -61,6 +66,13 @@ The product thinker decided on 2026-10-29:
 - Agent session transcripts travel, redacted.
 - A handover to oneself is a move, not a copy: the sender's copy is cleared once the receiver confirms arrival.
 - The new Go dependency the age format needs (the pure-Go `filippo.io/age` library, BSD licence) is signed off, as AGENTS.md requires before any new dependency is added.
+
+The product thinker decided on 2026-12-24:
+
+- Labs, idea verdicts and unfinished work can be sent to the person's other accounts, or to a colleague, through storage the person controls. They connect to the storage first and then register the project with it.
+- A private idea verdict may leave the account in exactly one way: in a sealed package its owner sends to a receiver they name. That is the one exception to dcn-2612021650326908, which otherwise stands.
+- abcd may read a file another account can write in exactly one case: a signed and sealed package that the receiver chooses to collect, checked before it is read. That is the one exception to dcn-2610140000000004, which otherwise stands: A folder shared between accounts is still no channel between sessions.
+- The storage carries no messages between agents. What agents tell each other goes through the shared remote, in the fixed forms of itd-2609151838312703.
 
 Technical choices with one defensible state-of-the-art answer, recorded rather than asked:
 
@@ -73,6 +85,8 @@ Technical choices with one defensible state-of-the-art answer, recorded rather t
 
 ## Open Questions
 
+- How a receiver's key is accepted, replaced and withdrawn when accounts share storage. Each person accepts keys themselves and keeps the list in their own account; a list on the storage could be changed by anyone who can write there. A package already opened cannot be called back, and the page must say so.
+- What the check before sending does with a lab or a verdict that mentions an unpublished security report: the store of such reports never travels, and a mention in other material has to be found on the sender's side, because the receiver's checks know only their own reports.
 - The shipped one-file session artefact this builds on carries two known defects from its audit: absolute paths inside quoted transcript text, and metadata that can forge the document's structure. Both must be fixed, or the artefact scanned, before transcripts travel.
 - Related drafts: the lifeboat that packs from a worktree (itd-2609090746410233) keeps the abandoned-work case and builds on this handover's worktree packer. The lifeboat that packs from a lab home (itd-2609090746414083) shares its lab packer. Two sessions sharing one run (itd-2609221656373558) stops at another account or computer, which is the question this intent answers.
 
