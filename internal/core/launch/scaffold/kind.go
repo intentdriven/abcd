@@ -13,6 +13,8 @@ package scaffold
 import (
 	"os"
 	"path/filepath"
+
+	"github.com/intentdriven/abcd/internal/core/changelog"
 )
 
 // The non-plugin kind's files.
@@ -32,7 +34,7 @@ const (
 // ownReleaseWorkflows are the paths a repository's own release workflow is
 // found at. A non-plugin kind is never written one of them, so a file there is
 // the repository's, not abcd's.
-var ownReleaseWorkflows = []string{".github/workflows/release.yml", ".github/workflows/release.yaml"}
+var ownReleaseWorkflows = changelog.ReleaseWorkflowPaths
 
 // gateCallStanza is the job a repository's own release workflow adds to call
 // the gate before it builds. The gate's tag and release jobs declare

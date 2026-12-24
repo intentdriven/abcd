@@ -3,6 +3,7 @@ package release
 import (
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/lint"
 )
 
@@ -31,13 +32,15 @@ type ReceiptsProtocol struct {
 // root, reading which semantic gates to run from its committed release
 // workflow — the same list the release job and `abcd launch receipts` read, so
 // the checklist can never ask for a gate the release does not require, or omit
-// one it does.
+// one it does. What it says happens after the merge is read from the workflows
+// the repository has (changelog.ReadAfterMerge).
 func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 	gate, err := lint.ReadReleaseGate(root)
 	if err != nil {
 		return ReceiptsProtocol{}, err
 	}
 	p := ReceiptsProtocol{Workflow: gate.Workflow, Armed: gate.Armed, RequiredGates: gate.Gates}
+	after := changelog.ReadAfterMerge(root, "")
 
 	roll := "Ingest the composed changelog (`abcd launch ship --changelog-json <file>`) and commit the " +
 		"result on a release branch. That commit is the content commit: the commit the reviewers read and " +
@@ -46,17 +49,17 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 	case !gate.Present:
 		p.Steps = []string{
 			roll,
-			"No `" + gate.Workflow + "` exists, so no receipt gate is armed and no receipt is required. " +
-				"`abcd launch scaffold` writes the release workflows; until then nothing tags or publishes the cut.",
+			"No `" + gate.Workflow + "` exists, so no receipt gate is armed and no receipt is required.",
+			afterMergeStep(after),
 		}
 	case !gate.Armed:
-		p.Steps = []string{
-			roll,
-			"`" + gate.Workflow + "` requires no semantic gate, so no receipt is required: the deterministic " +
-				"gates alone admit the release.",
-			"Open the release pull request and merge it once its checks are green; the auto-release workflow " +
-				"tags the merged commit and `" + gate.Workflow + "` publishes it.",
+		none := "`" + gate.Workflow + "` requires no semantic gate, so no receipt is required"
+		if after.AutoRelease {
+			none += ": the deterministic gates alone admit the release."
+		} else {
+			none += "."
 		}
+		p.Steps = []string{roll, none, afterMergeStep(after)}
 	default:
 		p.Steps = []string{
 			"Review before the roll. Run each semantic gate `" + gate.Workflow + "` requires against the commit " +
@@ -95,6 +98,34 @@ func ReceiptsProtocolFor(root string) (ReceiptsProtocol, error) {
 				"and names each missing or non-PROMOTE receipt, and each gate whose reads changed between the " +
 				"commit its receipt names and HEAD; merge only when it exits 0.",
 		}
+		// Where auto-release.yml tags the merge with nothing to do first, the
+		// merge needs no further word.
+		if !after.AutoRelease || after.MergeFirst {
+			p.Steps = append(p.Steps, afterMergeStep(after))
+		}
 	}
 	return p, nil
+}
+
+// afterMergeStep says what tags the merged version in this repository, and what
+// the person does for it (iss-2612232243292255). It promises nothing of a
+// release workflow the repository keeps as its own.
+func afterMergeStep(a changelog.AfterMerge) string {
+	const merge = "Open the release pull request and merge it once its checks are green"
+	switch {
+	case a.AutoRelease && !a.MergeFirst:
+		return merge + "; the auto-release workflow tags the merged commit and publishes the release."
+	case a.AutoRelease:
+		return "`auto-release.yml` is not on the default branch as last fetched, or that cannot be read. A version " +
+			"merged together with the workflow is not released, so merge the workflow first, on its own. " + merge +
+			"; the auto-release workflow then tags the merged commit and publishes the release."
+	case a.OwnWorkflow != "":
+		return merge + ". There is no `auto-release.yml`, so nothing tags the merge for you: tag the merged commit " +
+			"with the new version (`v<version>`, the one this cut derives), the way this project does, and push the " +
+			"tag. What `" + a.OwnWorkflow + "` then does is this project's own."
+	default:
+		return "No release workflow is here (`release.yml`, `release.yaml` or `auto-release.yml`), so nothing abcd " +
+			"wrote tags or publishes the cut. `abcd launch scaffold` writes the workflows. Merge them first, on their " +
+			"own: a version merged together with `auto-release.yml` is not released."
+	}
 }
