@@ -28,7 +28,8 @@ const TokenBasis = "every count the harness reports: prompt, completion, cache r
 
 // CostNote is said wherever a cost is shown (the fourth scope condition).
 const CostNote = "a cost is the harness's own estimate at its price table, and the provider's invoice is the final figure; " +
-	"only a key's cost is counted as spend here; a subscription's may be billed as usage credits past the plan's limit"
+	"only a key's cost is counted as spend here; any other may still be billed: a subscription's as usage credits " +
+	"past the plan's limit, an unplaced launch's to a key abcd did not hand over"
 
 // maxLedgerEntry bounds one entry's read; an entry is well under a kilobyte.
 const maxLedgerEntry = 64 << 10

@@ -169,11 +169,12 @@ link moved to such a file only holds a waiting release back, with one line sayin
 run carries on. A credential variable the harness would bill through, set in the environment,
 refuses the start, naming `itd-2611011230226453`.
 
-Where usage credits are switched on in the provider's account (Settings > Usage), work past
-the subscription plan's limit is billed to them; switch them off, or cap them with the
-monthly spend limit there, before an unattended drive. The start's last row, `Credits`,
-says that they may be billed, and the full plan (`?` at the question, and the head of the log)
-says to switch them off or cap them. abcd does not yet read whether credits are in use.
+Where usage credits are switched on in the provider's account (Settings > Usage), work the
+plan does not cover, such as work past its limit, is billed to them; switch them off or cap
+them there, or ask whoever manages the account, before an unattended drive. The start's last
+row, `Credits`, says that they may be billed, and the full plan (`?` at the question, and the
+head of the log) says what is billed and what to do. abcd does not yet read whether credits
+are in use.
 
 On the drive's separate login the harness takes a model of its own vendor by name when it is
 one the class map resolves (`models.classes` in `~/.abcd.noindex/config.json` over the
@@ -413,7 +414,7 @@ ESC or `n` cancels, and `?` shows the full plan with the key line again under it
 other key does nothing, and so do keys that arrive together, as a paste's do; what the
 terminal held unread when the key line appeared is discarded, and `y`, `n` and `?` are
 ignored for its first 300 ms, so a key typed ahead never answers, and an interrupt at the key line cancels. Where no key is read, the question is
-typed, `Start? y start, anything else cancels`: `y` or `yes` starts, `?` shows the full
+typed, `Start? y start, ? plan, anything else cancels`: `y` or `yes` starts, `?` shows the full
 plan and asks again, and any other answer is a no; at a terminal only a line typed after
 the question answers it. The full plan is wrapped at word breaks
 to the window: its cap and estimate in full (where

@@ -157,6 +157,10 @@ func TestDriveStartQuestionMarkShowsTheFullPlanAndAsksAgain(t *testing.T) {
 					t.Errorf("the full plan has no %q line:\n%s", label, plan)
 				}
 			}
+			// The plan's own line on its keys says what a typed `?` does.
+			if want := "where the answer is typed, y starts, ? shows this plan and anything else cancels"; !strings.Contains(strings.Join(strings.Fields(plan), " "), want) {
+				t.Errorf("the full plan does not say %q:\n%s", want, plan)
+			}
 			for _, l := range strings.Split(plan, "\n") {
 				if driveCols(l) >= cols {
 					t.Errorf("a plan line of %d columns at %d: %q", driveCols(l), cols, l)

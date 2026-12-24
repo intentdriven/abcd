@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -50,8 +52,8 @@ func TestDriveFullPlanSaysUsageCreditsAreBilledPastTheLimit(t *testing.T) {
 // subscription (iss-2612240537541421).
 func TestDrainHelpSaysUsageCreditsAreBilledPastTheLimit(t *testing.T) {
 	const want = "Where usage credits are switched on in the provider's account (Settings > Usage), " +
-		"work past the subscription plan's limit is billed to them; switch them off, or cap them with " +
-		"the monthly spend limit there, before an unattended drive."
+		"work the plan does not cover, such as work past its limit, is billed to them; switch them off " +
+		"or cap them there, or ask whoever manages the account, before an unattended drive."
 	asJSON := false
 	out := strings.Join(strings.Fields(newDrainCommand(&asJSON).Long), " ")
 	if !strings.Contains(out, want) {
@@ -86,7 +88,8 @@ func TestDriveStartSaysUsageCreditsMayBeBilled(t *testing.T) {
 			t.Errorf("the start is %d lines:\n%s", len(lines), strings.Join(lines, "\n"))
 		}
 		for _, l := range lines {
-			if strings.Contains(l, " Credits ") && strings.Contains(l, " may be billed ") {
+			if strings.Contains(l, " Credits ") && strings.Contains(l, " may be billed ") &&
+				strings.HasSuffix(strings.TrimRight(l, " "), " past plan limit") {
 				return
 			}
 		}
@@ -105,6 +108,12 @@ func TestDriveStartSaysUsageCreditsMayBeBilled(t *testing.T) {
 				t.Fatalf("a no is no failure: %v\n%s", err, out)
 			}
 			says(t, startLines(t, string(out), "Start?"))
+			// The answer is typed here, where `?` shows the full plan, and the
+			// question says so.
+			const question = "Start? y start, ? plan, anything else cancels"
+			if !strings.Contains(driveEscape.ReplaceAllString(string(out), ""), question) {
+				t.Errorf("the question does not read %q:\n%s", question, out)
+			}
 		})
 		t.Run(fmt.Sprintf("scripted, %d columns", cols), func(t *testing.T) {
 			w := newDriveWorld(t)
@@ -119,5 +128,34 @@ func TestDriveStartSaysUsageCreditsMayBeBilled(t *testing.T) {
 			}
 			says(t, startLines(t, string(out), " Credits "))
 		})
+	}
+}
+
+// A drive with no plan, a re-executed one, whose log cannot be opened prints the
+// credits line, once through its tries (iss-2612240537541421).
+func TestDriveWithNoPlanAndNoLogPrintsTheCreditsLineOnce(t *testing.T) {
+	w := goBackWorld(t)
+	w.recordTerminal(t)
+	failingStarts(1)
+	logs := filepath.Join(w.repo, ".abcd", ".work.local", "logs")
+	if err := os.MkdirAll(filepath.Dir(logs), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(logs, []byte("not a folder\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb strings.Builder
+	if code := Run(resumeArgs(), &out, &errb); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
+	}
+	said := strings.Join(strings.Fields(out.String()+errb.String()), " ")
+	if !strings.Contains(said, driveLogUnopened) || !strings.Contains(said, "trying again in") {
+		t.Fatalf("the drive did not try again with no log:\n%s%s", out.String(), errb.String())
+	}
+	const want = "credits: where usage credits are switched on in the provider's account (Settings > Usage), " +
+		"work the plan does not cover, such as work past its limit, is billed to them; " +
+		"switch them off or cap them there, or ask whoever manages the account"
+	if n := strings.Count(said, want); n != 1 {
+		t.Errorf("the credits line is said %d times, want once:\n%s%s", n, out.String(), errb.String())
 	}
 }

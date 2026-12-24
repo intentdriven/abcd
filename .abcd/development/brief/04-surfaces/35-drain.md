@@ -406,7 +406,8 @@ Where usage credits are switched on in the provider's account, work past the
 subscription plan's limit is billed to them, and abcd does not yet read whether they
 are in use (iss-2612240537541421). The start's last row says that they may be
 billed (dcn-2612241110225004), and the full plan, the verb's help and its page tell
-the person to switch them off or cap them there before an unattended drive.
+the person to switch them off or cap them there. A re-executed drive, which has no
+plan, writes the credits line to its log.
 On that separate login the harness takes a model of its own vendor by name,
 with no provider block, when it is one the machine's class map resolves
 (iss-2611080057001367) or the one `runner.claude.model` names, which is how the
@@ -457,7 +458,7 @@ that came together (a paste) and any key but ESC read within 300 ms of the key l
 appearing do nothing (`ask.KeyGate`). What the terminal held unread as key mode began is discarded
 (`term.FlushInput`), a terminal that cannot discard it declines with a line saying so, and the first interrupt or termination cancels, with the key line
 gone and the terminal restored. Where key mode cannot be entered the question is typed,
-`Start? y start, anything else cancels` (`drivescreen.Question`): `?` prints the full
+`Start? y start, ? plan, anything else cancels` (`drivescreen.Question`): `?` prints the full
 plan (`drivescreen.PlanLines`), every labelled line the start used to show, the review's
 models and efforts among them, each wrapped at word breaks to the window, and asks again
 from the same reader (`ask.Lines`), which at a terminal drops what was typed before the

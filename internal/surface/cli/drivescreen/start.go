@@ -19,7 +19,7 @@ import (
 // there. y or yes starts, and anything else is a no; `?` is still answered
 // with the full plan and the question again. Where keys can be read the
 // question is LaunchKeys.
-const Question = "Start? y start, anything else cancels"
+const Question = "Start? y start, ? plan, anything else cancels"
 
 // planHeading is the full plan's first line: the start's heading as it read
 // before the start was six lines, with the abcd that runs after the command
@@ -108,7 +108,7 @@ func StartLines(p Plan, f Frame) []Line {
 		{"Ends", end, p.EndSource},
 		{"Runs on", p.Runner, "login " + p.Profile},
 		{"Review", reviewers, reviewersWords(p.Reviewers)},
-		{"Credits", "may be billed", "past the plan's limit"},
+		{"Credits", "may be billed", "past plan limit"},
 	}
 	out := []Line{titleLine("abcd drain --drive", f.Mask(p.Version))}
 	for i, r := range rows {

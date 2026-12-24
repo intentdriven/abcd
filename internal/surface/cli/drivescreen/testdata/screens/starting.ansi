@@ -4,7 +4,7 @@
   [0;90m├─ Ends   [0m  Mon 14 Dec 15:50   [0;90m--until[0m
   [0;90m├─ Runs on[0m  claude             [0;90mlogin drive[0m
   [0;90m├─ Review [0m  2 reviewers        [0;90mruthless and security reviewers[0m
-  [0;90m└─ Credits[0m  may be billed      [0;90mpast the plan's limit[0m
+  [0;90m└─ Credits[0m  may be billed      [0;90mpast plan limit[0m
 
   [0;32m✓ login        [0m [0;90m3s        [0m [0;90mclaude answered on login drive[0m
   [0;32m✓ history      [0m [0;90m1s        [0m [0;90m26 lanes since 7 Dec[0m

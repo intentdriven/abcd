@@ -69,7 +69,8 @@ func TestAgentsBareListsThisSession(t *testing.T) {
 	}
 	_, js, _ := reserveRun(t, dir, "agents", "--json")
 	for _, want := range []string{runner.TokenBasis, runner.CostNote,
-		"only a key's cost is counted as spend here; a subscription's may be billed as usage credits past the plan's limit"} {
+		"only a key's cost is counted as spend here; any other may still be billed: a subscription's as usage credits " +
+			"past the plan's limit, an unplaced launch's to a key abcd did not hand over"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("--json does not carry %q:\n%s", want, js)
 		}

@@ -107,10 +107,10 @@ gone.
   billed; say so when you relay it.
 - **An estimate is not free.** A launch abcd can place in neither route may have
   used a key abcd did not hand over. Where usage credits are switched on in the
-  provider's account (Settings > Usage), a subscription's work past the plan's limit
-  is billed to them; switch them off, or cap them with the monthly spend limit
-  there, before an unattended drive. abcd does not yet read whether a launch used
-  them.
+  provider's account (Settings > Usage), work the plan does not cover, such as work
+  past its limit, is billed to them; switch them off or cap them there, or ask
+  whoever manages the account, before an unattended drive. abcd does not yet read
+  whether a launch used them.
 - **Every cost is the harness's own estimate** at its price table, and the
   provider's invoice is the final figure; `cost_note` says this and goes with any
   figure you relay.

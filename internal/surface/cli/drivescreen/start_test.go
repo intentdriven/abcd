@@ -89,7 +89,7 @@ func TestStartLinesAreThePlanAsATree(t *testing.T) {
 		planRow("├─", "Ends", "Wed 9 Dec 15:30", "default"),
 		planRow("├─", "Runs on", "claude", "login second"),
 		planRow("├─", "Review", "2 reviewers", "ruthless and security reviewers"),
-		planRow("└─", "Credits", "may be billed", "past the plan's limit"),
+		planRow("└─", "Credits", "may be billed", "past plan limit"),
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the start reads:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -383,7 +383,7 @@ func TestTheStartNamesUsageCredits(t *testing.T) {
 				t.Errorf("frame %+v: the start and its question are %d lines", f, len(lines)+1)
 			}
 			text := strings.Join(lines, "\n")
-			for _, want := range []string{" Credits ", " may be billed "} {
+			for _, want := range []string{" Credits ", " may be billed ", " past plan limit"} {
 				if !strings.Contains(text, want) {
 					t.Errorf("frame %+v: the start does not hold %q:\n%s", f, want, text)
 				}
