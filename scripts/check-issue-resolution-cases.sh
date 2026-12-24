@@ -2456,6 +2456,9 @@ commit_all "$d" "chore: main's closing"
 git -C "$d" checkout -q work
 git -C "$d" merge -q --no-ff --no-edit main
 git -C "$d" revert --no-edit -m 1 "$inside" >/dev/null
+git -C "$d" commit -q --amend -m "$(git -C "$d" show -s --format=%B HEAD)
+
+Refs: iss-999"
 expect_refusal_naming "$d" "RS007 a revert of a merge made inside the range is still refused" \
 	"RS007 iss-999" -- commits main HEAD
 

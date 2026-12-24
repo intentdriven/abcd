@@ -922,32 +922,29 @@ moves_back_to_open() {
 # reopened_on_purpose returns 0 when a commit of base..head moves iss-$1 back to
 # open/ and says so: it is a `git revert` of a closing already on the base, or it
 # names the id on a `Refs:` line. A revert of a closing made in the range is
-# neither: taking back what this range closed says nothing about the closing the
-# merge base holds. Only a commit that holds the id or a revert line is read.
+# neither: taking back what this range closed, a merge of the range that brought
+# a closing in included, says nothing about the closing the merge base holds.
+# Only a commit that holds the id or a revert line is read.
 reopened_on_purpose() {
-	local id="$1" base="$2" head="$3" commits c x msg refs taken put own of_base
+	local id="$1" base="$2" head="$3" commits c x msg refs put own of_base
 	commits="$(git log --no-merges --format=%H -F --grep="$id" --grep='This reverts commit ' "$base".."$head")" || exit 2
 	for c in $commits; do
 		moves_back_to_open "$c" "$id" || continue
 		own=""
 		of_base=""
 		for x in $(reverts_named "$c"); do
-			if git merge-base --is-ancestor "$x" "$base" 2>/dev/null; then
-				# A merge has no diff of its own: `git revert -m 1` of it takes
-				# back what it brought to its first parent.
-				if git rev-parse -q --verify "$x^2" >/dev/null 2>&1; then
-					put="$(ids_put_in "$x^1" "$x")" || exit 2
-				else
-					put="$(ids_put_in "$x")" || exit 2
-				fi
-				if grep -qE "^(resolved|wontfix) $id\$" <<<"$put"; then
-					of_base=1
-				fi
+			# A merge has no diff of its own: `git revert -m 1` of it takes back
+			# what it brought to its first parent.
+			if git rev-parse -q --verify "$x^2" >/dev/null 2>&1; then
+				put="$(ids_put_in "$x^1" "$x")" || exit 2
 			else
-				taken="$(ids_withdrawn "$c" "$x")" || exit 2
-				if grep -qx "$id" <<<"$taken"; then
-					own=1
-				fi
+				put="$(ids_put_in "$x")" || exit 2
+			fi
+			grep -qE "^(resolved|wontfix) $id\$" <<<"$put" || continue
+			if git merge-base --is-ancestor "$x" "$base" 2>/dev/null; then
+				of_base=1
+			else
+				own=1
 			fi
 		done
 		[ -z "$own" ] || continue
