@@ -46,7 +46,7 @@ We expect copies to survive an agent's mistake because the refusal to delete is 
 
 - **Given** a person who has named no place, **when** abcd runs, **then** it copies nothing, asks the network nothing for this feature, and the board says in one line that abcd keeps no backup of this work.
 - **Given** a place the person named in their own settings, **when** they confirm it at a terminal, **then** the confirmation lists the place, the projects and the kinds of work that will be copied, abcd records the place's identity, and a place that later answers with another identity gets no copy until the person confirms it again.
-- **Given** a project added later, **when** its first copy would be made, **then** the board names it before that copy, and the person can leave any project out.
+- **Given** a project added later, **when** the next copy is made, **then** that project is not in it until the person confirms it, and the board says so.
 - **Given** a repository file or an environment variable that names or changes the place, the projects, the kinds copied, the key or the timing, or an abcd command run in an agent's session that would, **when** abcd reads it, **then** abcd does not use it and says so.
 - **Given** any confirmed place, **when** the person looks at the board, **then** it shows the place in use, when it was confirmed, and what is copied there.
 
@@ -55,7 +55,7 @@ We expect copies to survive an agent's mistake because the refusal to delete is 
 - **Given** branches not on the shared remote, changes not committed, files not tracked, private labs, and the notes of each worktree, in any project the person confirmed, **when** a copy is made, **then** all of them are in it, and a piece that could not be read is named.
 - **Given** a confirmed place that can be reached, **when** the next copy is due, **then** abcd makes it without a question, and a place that cannot be reached is passed over without an error and shown with the age of the last copy.
 - **Given** a file that changed since the last copy, **when** a new copy is made, **then** the earlier version can still be restored for as long as the keeper keeps copies.
-- **Given** what abcd recognises as credentials, session records, and files that can be made again, **when** a copy is made, **then** they stay out, and the report names each kind left out and says that a secret inside other work may not be recognised. Adding a kind takes the same confirmation at a terminal as the place.
+- **Given** what abcd recognises as credentials, session records, private idea verdicts, and files that can be made again, **when** a copy is made, **then** they stay out, and the report names each kind left out and says that a secret inside other work may not be recognised. Adding a kind takes the same confirmation at a terminal as the place. Session records and private idea verdicts cannot be added until the open questions on them are settled.
 - **Given** the store of unpublished security reports, **when** a copy is made, **then** it is never in it, whatever the settings say, and the report says so.
 - **Given** a copy on its way, **when** anyone without a key to the copies reads it on the network or in the store, **then** they can read neither the names nor the contents of the files.
 
@@ -64,7 +64,7 @@ We expect copies to survive an agent's mistake because the refusal to delete is 
 - **Given** a place where abcd's test copy could still be read back unchanged after abcd tried to overwrite it and to delete it by every route it knows, and a person who confirmed at a terminal that no account their agents run under holds the keeper's login or administrator rights there, **when** the check runs, **then** abcd calls the place protected, and shows what it tried, what rests on the person's word, and the date.
 - **Given** storage with locked snapshots, **when** the check runs, **then** it asks whether the locked version can still be read back and whether the person's account can shorten or lift the lock, and a copy counts as accepted only once a locked snapshot holds it.
 - **Given** a disk kept by another account of the same computer, **when** the person's own account has administrator rights there, **then** abcd never calls it protected.
-- **Given** a place that failed the check, or whose last check is older than the time the person can read beside it, **when** abcd names the place anywhere, **then** it says that this is a copy and not protected.
+- **Given** a place that does not meet every condition above, that was never checked, or whose last check is older than the limit shown beside the verdict, **when** abcd names the place anywhere, **then** it says that this is a copy and not protected.
 
 **Getting work back**
 
@@ -96,7 +96,7 @@ Technical choices, with their grounds:
 ## Open Questions
 
 - **For the product thinker: do private idea verdicts belong in the backup?** dcn-2612021650326908 says a private verdict is never exported, so they stay out until this is ruled on. Copied, they are encrypted and only the keeper's store holds them; left out, they are lost with the home folder.
-- **For the product thinker: may abcd read its own copies back?** The keeper is another account, and dcn-2610140000000004 says that abcd never reads a file another account can write. A restore and a restore test cannot do without it. The narrow form: only copies this account made, only to check or restore them, and only after the backup program has found them unchanged.
+- **For the product thinker: may abcd read its own copies back?** The keeper is another account, and dcn-2610140000000004 says that abcd never reads a file another account can write. A restore and a restore test cannot do without it. The narrow form: only copies made by this account, or by the lost account whose recovery key the person enters, only to check or restore them, and only after the backup program has found them unchanged.
 - The automatic run asks the network without a command. Brief invariant 7 and [adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md) allow that only by a ruling of its own, as [adr-2611251808065076](../../decisions/adrs/2611251808065076-abcd-asks-for-its-newest-release-on-a.md) gave for the release check. That record limits a yes kept on the account to a notice, because anything running as the account can write such a yes. This request sends private work, so its record must say what limits the standing yes instead. Settle it in an ADR before planning.
 - The backup program is new to abcd. The person signs off a dependency, and none is chosen until they have: whether abcd calls a program the person installed, or brings one, belongs to the same question.
 - Session records stay out for now. Copying the redacted ones would make the backup a new reader of the transcript store, which needs a change to brief invariant 15.
