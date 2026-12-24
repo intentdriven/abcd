@@ -16,7 +16,7 @@ abcd land opens no pull request for a branch made outside the build loop: it com
 
 2026-11-09: seen again in the autonomous run of 7 Nov: land --record-review recorded the receipt and exited, a second land pushed, and a third armed only after the pull request had been opened by hand, so one landing took three land calls and a hand-opened pull request.
 
-Added 23 December 2026: past 200 commits land composes no body at all (`maxComposedCommits`, `internal/core/landing/prbody.go`), says so and prints the bare create command, so there is nothing to open the pull request from. The largest branch landed so far held 197 commits; one of about 420 is waiting. A short body written by hand passes the gates. `commands/land.md` does not name the limit. Read in the code.
+Added 23 December 2026: past 200 commits land composes no body at all (`maxComposedCommits`, `internal/core/landing/prbody.go`), says so and prints the bare create command, so there is nothing to open the pull request from. The largest branch landed so far, pull request 2220, held 459 commits, merges included. A short body written by hand passes the gates. `commands/land.md` does not name the limit. Read in the code.
 
 ## Figures 2026-12-23, second round
 
