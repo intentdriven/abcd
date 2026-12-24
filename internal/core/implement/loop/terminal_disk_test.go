@@ -609,6 +609,10 @@ func TestAWaitForTheDiskEndsAsADriveEnds(t *testing.T) {
 			w := newTerminalWorld(t)
 			dd := newDiskDrive(t, w, 1*gib, c.bound)
 			switch c.ended {
+			case TerminalWaited:
+				// Eight hours of five-minute looks are eight hours of the
+				// fixture's git work: fewer, longer looks end the same way.
+				w.waitFloor(30 * time.Minute)
 			case TerminalStopped:
 				dd.onWait = func(n int) {
 					if n == 3 {
@@ -1052,5 +1056,60 @@ func TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds(t *testing.T) {
 	}
 	if dd.waits != 12 || len(waiting) != 2 || !strings.Contains(waiting[1], "16 GiB needed") || over != 1 {
 		t.Fatalf("said as it starts, changes and ends: %d looks, %q, ended said %d\n%s", dd.waits, waiting, over, dd.said())
+	}
+}
+
+// TestARunNoDrainListsWaitsInPlaceAtItsLanding: no move steps such a run, so
+// the wait before its preflight stays where it is.
+func TestARunNoDrainListsWaitsInPlaceAtItsLanding(t *testing.T) {
+	w := newTerminalWorld(t)
+	w.needsPreflight = true
+	first := newDiskDrive(t, w, 20*gib, time.Hour)
+	onStage(w, StageLand, func() {
+		if first.d.free > 11*gib {
+			first.d.free = 11 * gib
+		}
+	})
+	first.run(t)
+	run, lane, _ := diskLane(t, w)
+	if lane.Stage != StageLand {
+		t.Fatalf("premise: the lane stopped at its landing: %s\n%s", lane.Stage, first.said())
+	}
+	if err := os.Remove(filepath.Join(w.repo.Root(), filepath.FromSlash(DrainStateRel))); err != nil {
+		t.Fatal(err)
+	}
+
+	second := newDiskDrive(t, w, 11*gib, 3*time.Hour)
+	second.onWait = func(n int) {
+		if n == 3 {
+			second.d.free = 20 * gib
+		}
+	}
+	second.run(t)
+
+	after, err := ReadState(w.repo.Root(), run.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Complete() || second.waits != 3 || strings.Contains(second.said(), "no drain lists") {
+		t.Fatalf("the run waits in place and lands: complete %v, %d waits\n%s", after.Complete(), second.waits, second.said())
+	}
+}
+
+// TestTheWaitForTheDiskNamesItsLane: the wait's event says which issue, run,
+// lane and stage it holds.
+func TestTheWaitForTheDiskNamesItsLane(t *testing.T) {
+	w := newTerminalWorld(t)
+	dd := newDiskDrive(t, w, 1*gib, time.Hour)
+
+	dd.run(t)
+
+	run, _, _ := diskLane(t, w)
+	i := slices.IndexFunc(dd.events, func(e DriveEvent) bool { return e.Kind == EventWait && strings.Contains(e.Cause, "free space") })
+	if i < 0 {
+		t.Fatalf("no wait for the disk:\n%s", dd.said())
+	}
+	if e := dd.events[i]; e.Issue != eligibleIssue || e.Run != run.RunID || e.Lane != "lane-1" || e.Stage != string(StageImplement) {
+		t.Fatalf("the wait names its lane: %+v", e)
 	}
 }
