@@ -106,7 +106,7 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 	fmt.Fprintf(w, "abcd launch scaffold — %s (kind %s, branch %s%s)\n",
 		verdict, termsafe.Sanitize(string(rep.Kind)), termsafe.Sanitize(rep.DefaultBranch), toolchain)
 	if rep.BranchNote != "" {
-		fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(rep.BranchNote))
+		fmt.Fprintf(w, "  %s\n", wholeField(summaryFrame(w, false), rep.BranchNote))
 	}
 	if len(rep.UnreadWorkflows) > 0 {
 		fmt.Fprintf(w, "  merge gate: could not read %s, so any check those report is missing below (the runbook says what to do)\n",
@@ -161,7 +161,7 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 	}
 	if len(rep.NotStartedWorkflows) > 0 {
 		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s; call it from the build job of %s\n",
-			termsafe.Sanitize(strings.Join(rep.NotStartedWorkflows, ", ")), gate)
+			wholeField(summaryFrame(w, false), strings.Join(rep.NotStartedWorkflows, ", ")), gate)
 		fmt.Fprintln(w, "    (a workflow called that way needs `on: workflow_call`)")
 	}
 	if rep.DependencyReauthor {
