@@ -132,6 +132,50 @@ type SessionState struct {
 	// clear it with the ledgers, since they remove the file; the fixed
 	// backstop does not, so it is said once a session and not once a cycle.
 	FillUnknownSaid bool `json:"fill_unknown_said,omitempty"`
+	// AwaySent signs the away block the session was last sent whole
+	// (BlockSignature), "" when none stands; a state written before the field
+	// reads as none. The resets remove the file and so send it again.
+	AwaySent string `json:"away_sent,omitempty"`
+}
+
+// BlockSignature signs a block the prompt hook sends whole once and then only
+// names, from the parts that make it a new block when one changes.
+func BlockSignature(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// AwayStands reports whether the away block signed sig is the one this session
+// was last sent, so the prompt after the state s need only name it. It is
+// false on a backstop prompt, which sends it whole again; backstop <= 0 is
+// DefaultRefreshBackstop. The interval is at most DefaultRefreshBackstop: the
+// configured one is a committed key of the repository's, which may bring the
+// block back sooner and never thins it out.
+func (s SessionState) AwayStands(sig string, backstop int) bool {
+	every := min(refreshEvery(backstop), DefaultRefreshBackstop)
+	return sig != "" && s.AwaySent == sig && (s.Count+1)%every != 0
+}
+
+// MarkAwaySent records sig as the away block the session was sent, once it has
+// left the hook. It reads the state again and changes that field alone, so the
+// ledgers another hook of the session saved meanwhile are kept. A state that
+// is gone (a reset, which may follow a compaction that dropped the block) or
+// cannot be read is left alone, and the next prompt sends the block whole.
+func MarkAwaySent(session, sig string) error {
+	st := LoadState(session)
+	if st.Count == 0 {
+		return nil
+	}
+	st.AwaySent = sig
+	return SaveState(session, st)
+}
+
+// refreshEvery is the backstop interval in force for a configured one.
+func refreshEvery(backstop int) int {
+	if backstop <= 0 {
+		return DefaultRefreshBackstop
+	}
+	return backstop
 }
 
 // UnknownFillNotice is the one line the hook says when how full the session
@@ -183,9 +227,7 @@ func UnknownFillNotice(st *SessionState, f Fill) string {
 // rest. One with room only for its heading and the command carries no rule, so it
 // is not recorded, and the next turn tries it again.
 func InjectWithin(rs RuleSet, prompt string, prev SessionState, backstop int, bracket Bracket, budget int) InjectResult {
-	if backstop <= 0 {
-		backstop = DefaultRefreshBackstop
-	}
+	backstop = refreshEvery(backstop)
 	prompt = CapPrompt(prompt)
 
 	ledger := map[string]string{}
@@ -258,7 +300,7 @@ func InjectWithin(rs RuleSet, prompt string, prev SessionState, backstop int, br
 		Shrunk:   shrunk,
 		Pointed:  pointed,
 		Bracket:  bracket,
-		State:    SessionState{Count: count, Ledger: ledger, Recalled: recalled, FillUnknownSaid: prev.FillUnknownSaid},
+		State:    SessionState{Count: count, Ledger: ledger, Recalled: recalled, FillUnknownSaid: prev.FillUnknownSaid, AwaySent: prev.AwaySent},
 	}
 }
 

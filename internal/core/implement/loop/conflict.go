@@ -204,9 +204,9 @@ func describeConflict(f conflictFinding, def, head string) string {
 	var driven, plain []string
 	for _, p := range f.paths {
 		if d, ok := f.drivers[p]; ok {
-			driven = append(driven, p+" (merge="+d+")")
+			driven = append(driven, fmt.Sprintf("%q (merge=%q)", p, d))
 		} else {
-			plain = append(plain, p)
+			plain = append(plain, strconv.Quote(p))
 		}
 	}
 	var parts []string
@@ -219,7 +219,8 @@ func describeConflict(f conflictFinding, def, head string) string {
 	return strings.Join(parts, "; ")
 }
 
-// namedPaths lists paths, capped at maxConflictPathsNamed.
+// namedPaths lists paths, each quoted by its caller since a file's name is the
+// repository's text, capped at maxConflictPathsNamed.
 func namedPaths(ps []string) string {
 	if len(ps) <= maxConflictPathsNamed {
 		return strings.Join(ps, ", ")

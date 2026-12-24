@@ -102,9 +102,10 @@ type sessionStartFields struct {
 
 // sessionStartCopiesLine is the person's line about the copies of abcd: the
 // copy answering is older than another installed one, or this project's copy
-// is older than the user-scope copy, with abcd update; "" otherwise, on a
-// walled stage, and wherever the copies could not be read. It reads the disk
-// and writes nothing, and a panic in it is no line rather than a failed start.
+// is older than the user-scope copy, with abcd update, or with what the copies
+// wait for while the release is on record as held (heldRelease); "" otherwise,
+// on a walled stage, and wherever the copies could not be read. It reads the
+// disk and writes nothing, and a panic in it is no line rather than a failed start.
 var sessionStartCopiesLine = func(ctx context.Context, cwd string) (line string) {
 	defer func() {
 		if recover() != nil {
@@ -114,7 +115,8 @@ var sessionStartCopiesLine = func(ctx context.Context, cwd string) (line string)
 	if stageActive() || cwd == "" {
 		return ""
 	}
-	return copies.StartLine(ahoy.CopiesContext(ctx, cwd))
+	inv := ahoy.CopiesContext(ctx, cwd)
+	return copies.StartLine(inv, heldRelease(inv), time.Now())
 }
 
 // sessionStartChecklist is the checklist's render for the managed checkout at

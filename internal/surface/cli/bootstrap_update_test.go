@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -63,7 +64,8 @@ func TestBootstrapNewReleaseRecordsAndReportsTheUpdateOnce(t *testing.T) {
 }
 
 // TestBootstrapUnseenSwapFlagsTheTransition: the salvage runs in the
-// per-prompt, per-command and pre-compaction hooks discard this script's output
+// per-command, question-answered, approval-prompt and pre-compaction hooks
+// discard this script's output
 // (hooks/hooks.json passes --unseen there), so a swap made there says so in the
 // record, which is what lets the next session start show it once.
 func TestBootstrapUnseenSwapFlagsTheTransition(t *testing.T) {
@@ -135,6 +137,10 @@ func TestBootstrapUpdateLineIsTheSharedWording(t *testing.T) {
 	}
 }
 
+// discardedSalvage matches a bootstrap run whose output is thrown away,
+// whatever options it is handed.
+var discardedSalvage = regexp.MustCompile(`/hooks/bootstrap\.sh"[^;|]*>/dev/null 2>&1`)
+
 // TestDiscardedSalvageRunsPassUnseen: every hook entry that runs the bootstrap
 // with its output thrown away tells it so, and the one entry that relays the
 // output (SessionStart) does not, so the update line reaches a reader exactly
@@ -150,8 +156,7 @@ func TestDiscardedSalvageRunsPassUnseen(t *testing.T) {
 					continue
 				}
 				salvaging++
-				discarded := strings.Contains(body, `/hooks/bootstrap.sh" >/dev/null 2>&1`) ||
-					strings.Contains(body, `/hooks/bootstrap.sh" --unseen >/dev/null 2>&1`)
+				discarded := discardedSalvage.MatchString(body)
 				unseen := strings.Contains(body, `bootstrap.sh" --unseen`)
 				switch {
 				case event == "SessionStart" && unseen:

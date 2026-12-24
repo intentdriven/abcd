@@ -387,7 +387,7 @@ func TestThePrintedPlanShowsALookAlikeLetterAsItsEscape(t *testing.T) {
 		t.Fatal(err)
 	}
 	with := strings.Replace(string(body), `"intent":"itd-2610161733316518"}`,
-		`"intent":"itd-2610161733316518","hidden_tests":"/work/t\u0435sts","test_command":["g\u043e","test"]}`, 1)
+		`"intent":"itd-2610161733316518","hidden_tests":"/work/t\u0435sts","test_command":["true","g\u043e"]}`, 1)
 	if err := os.WriteFile(decl, []byte(with), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestThePrintedPlanShowsALookAlikeLetterAsItsEscape(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("the plan (exit %d): %s%s", code, out, errOut)
 	}
-	for _, want := range []string{`"g\u043e" "test"`, `"/work/t\u0435sts"`} {
+	for _, want := range []string{`"true" "g\u043e"`, `"/work/t\u0435sts"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the printed plan lacks %s:\n%s", want, out)
 		}

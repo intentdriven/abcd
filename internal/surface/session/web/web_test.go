@@ -1503,7 +1503,8 @@ func TestPageAnswersTheRelaysRefusals(t *testing.T) {
 		t.Error("a join-timeout close is reported as a failure to connect")
 	}
 	resend := functionBody(t, js, "resendRecent")
-	if !strings.Contains(resend, "Y.mergeUpdates(recent)") || !strings.Contains(resend, "sendBinary(TAG_UPDATE, merged)") {
+	merged := functionBody(t, js, "sendMerged")
+	if !strings.Contains(resend, "sendMerged(recent.map(") || !strings.Contains(merged, "Y.mergeUpdates(") || !strings.Contains(merged, "sendBinary(TAG_UPDATE, merged)") {
 		t.Errorf("resendRecent does not send the recent updates again, merged:\n%s", resend)
 	}
 }

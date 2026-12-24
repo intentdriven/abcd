@@ -275,15 +275,20 @@ func maxImpactOf(records []Record) Impact {
 // Every returned slice is sorted by path — the set feeds a rendered
 // preview and a changelog bijection, both of which must be reproducible.
 //
-// A baseRef git cannot resolve is an error, never an empty set: reporting
+// An empty baseRef is no anchor at all, a first release's: every record at HEAD
+// is added. A baseRef git cannot resolve is an error, never an empty set: reporting
 // "nothing shipped" against a tag that does not exist would let a cut silently
 // claim there is nothing to release.
 func ShippedSince(root string, baseRef string) (RecordSet, error) {
 	set := RecordSet{BaseRef: baseRef}
 
-	baseRecords, err := recordsByIDAt(root, baseRef)
-	if err != nil {
-		return RecordSet{}, err
+	// An empty baseRef is a first release's (FirstRelease): it held nothing.
+	var baseRecords map[recordKey][]string
+	if baseRef != "" {
+		var err error
+		if baseRecords, err = recordsByIDAt(root, baseRef); err != nil {
+			return RecordSet{}, err
+		}
 	}
 	headRecords, err := recordsByIDAt(root, "HEAD")
 	if err != nil {

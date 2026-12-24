@@ -147,10 +147,10 @@ func standInRunnerWith(t *testing.T, prelude string) {
 	script := "#!/bin/sh\n" +
 		"case \"$1\" in --version|-v) echo 1.18.31; exit 0;; esac\n" +
 		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
-		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
+		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"external_director?"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}],"tools":{"task":false}}'; exit 0;; esac` + "\n" +
 		prelude +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
-		"echo changed > made.txt\necho changed > made.md\n" +
+		"echo changed > made.md\n" +
 		`printf '{"schema_version": 1, "outcome": "made"}' > "$r"` + "\n" +
 		"cat '" + stream + "'\n"
 	if err := os.WriteFile(filepath.Join(bin, "opencode"), []byte(script), 0o700); err != nil {
@@ -259,7 +259,8 @@ func TestASetOfAnswersIsRecordedAndLaunchedInOneAct(t *testing.T) {
 // the record naming it, are rewritten once it is recorded launches nothing.
 func TestARunRewrittenAfterTheYesIsNotLaunched(t *testing.T) {
 	r, h := machine(t)
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","false"]}}`)
+	// The check passes on the frozen commit, as the run's first check must.
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","true "]}}`)
 	r.Commit("a check")
 	standInRunner(t)
 	a := chosen()
@@ -279,7 +280,7 @@ func TestARunRewrittenAfterTheYesIsNotLaunched(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Of one length, so the record's count of its bytes still holds.
-		other := []byte(strings.Replace(string(decl), `"false"`, `"true "`, 1))
+		other := []byte(strings.Replace(string(decl), `"true "`, `"false"`, 1))
 		rec, err := os.ReadFile(filepath.Join(dir, "run.json"))
 		if err != nil {
 			t.Fatal(err)
@@ -899,5 +900,22 @@ func TestTheTimeCountsTriesThatTakeTurnsOverTheCap(t *testing.T) {
 		{Cell: "reads", Role: matrix.RoleReviewer, Source: matrix.SourceProvider, Provider: "paid", Runner: "claude", Model: "paid/judge"}}}
 	if got := estimateOf(a, p).CeilingMinutes; got != 6*60 {
 		t.Errorf("two routes side by side take %d minutes at most; want 6 hours", got)
+	}
+}
+
+// A builder whose harness reports its cost only at a try's end has that try
+// stopped at a limit of its own, which the plan is given from the value the run
+// enforces; a builder that reports by step, and a local one, have none.
+func TestTheStartScreensTryLimits(t *testing.T) {
+	p := matrix.Plan{Cells: []matrix.PlannedCell{
+		{Cell: "at-end", Role: matrix.RoleBuilder, Source: matrix.SourceProvider, Runner: "claude", Model: "a"},
+		{Cell: "by-step", Role: matrix.RoleBuilder, Source: matrix.SourceOpenRouter, Runner: "opencode", Model: "b"},
+		{Cell: "local", Role: matrix.RoleBuilder, Source: matrix.SourceLocal, Runner: "opencode", Model: "c"},
+	}}
+	a := chosen()
+	a.Builders = []ModelAnswer{{Runner: "claude", Model: "a", CostPerCopy: usd(0.15)}, {Runner: "opencode", Model: "b", CostPerCopy: usd(0.05)}, {Runner: "opencode", Model: "c"}}
+	want := []TryLimit{{Model: "a", USD: matrix.TryLimit(0.15)}}
+	if got := estimateOf(a, p).TryLimits; !slices.Equal(got, want) || matrix.TryLimit(0.15) != 0.75 {
+		t.Errorf("the try limits are %v; want %v, 0.75", got, want)
 	}
 }

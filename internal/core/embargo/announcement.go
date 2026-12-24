@@ -16,7 +16,7 @@ func AnnouncementCheck(root, home, text string, records []string) (bool, error) 
 	if home == "" {
 		return false, errors.New("the home directory cannot be named, so the embargo store cannot be found")
 	}
-	res, err := Check(CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"},
+	res, err := runCheck(CheckRequest{Home: home, RepoRoot: root, Files: []string{"-"},
 		Stdin: strings.NewReader(text), Records: records})
 	if err != nil {
 		return false, err

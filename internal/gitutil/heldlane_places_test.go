@@ -43,6 +43,7 @@ var placesThatStartGit = map[string]string{
 	"internal/core/landing.makePreflight":       takesTheLook,
 	"internal/core/launch.checkIgnoredStrict":   takesTheLook,
 	"internal/core/launch/reland.runScript":     takesTheLook,
+	"internal/core/matrix.checkIgnore":          takesTheLook,
 	"internal/core/matrix.gitRawEnvCtx":         takesTheLook,
 	"internal/core/matrix.reviewGit":            takesTheLook,
 	"internal/core/runner.readStageGit":         takesTheLook,

@@ -10,25 +10,31 @@
 //	}
 //
 // Shard does nothing unless the environment asks for shards: ShardsEnv set to a
-// count above one, and go test running the whole package with nothing but the
-// flags Run knows to be safe to repeat (-test.timeout, -test.count, -test.v,
-// -test.short, -test.failfast, -test.paniconexit0, and go test's own
-// -test.testlogfile, which each shard writes apart and Shard merges, so go
-// test's cache reads the inputs of every shard). Then it lists the
-// package's tests, deals them into that many shares of about equal weight (by
-// the Weights a package passes ShardBy; Shard passes none, which deals them
-// round-robin), runs that many copies of its own binary at once, each over one
-// share under -test.run
-// and each with its own -test.timeout, and writes each copy's output whole, in
-// order, once all have ended. The result is a failure when any copy failed.
-// Any other flag (a -test.run of the caller's own, a profile, -json's
-// test2json stream, a fuzz or bench run) runs the package as one process, as
-// without the variable. Each shard runs the TestMain again, as a shard, and
-// so makes the set-up its share needs.
+// count above one, and the package's tests run with nothing but the flags Run
+// knows to be safe to repeat (-test.timeout, -test.count, -test.v,
+// -test.short, -test.failfast, -test.skip, -test.paniconexit0, and go test's
+// own -test.testlogfile, which each shard writes apart and Shard merges, so go
+// test's cache reads the inputs of every shard), and a -test.run it can deal
+// by. Then it lists the package's tests, keeps those the -test.run names (all
+// of them with none), deals them into that many shares of about equal weight
+// (by the Weights a package passes ShardBy; Shard passes none, which deals
+// them round-robin), runs that many copies of its own binary at once, each over
+// one share under -test.run and each with its own -test.timeout, and writes
+// each copy's output whole, in order, once all have ended. The result is a
+// failure when any copy failed. Any other flag (a profile, -json's test2json
+// stream, a fuzz or bench run) runs the package as one process, as without the
+// variable. Each shard runs the TestMain again, as a shard, and so makes the
+// set-up its share needs.
+//
+// A -test.run is dealt by only when go test started the binary (it passes
+// -test.paniconexit0) and the pattern names top-level tests alone: no "/" and
+// no space. A test binary that a test of its own package starts again, naming
+// a helper by -test.run, so stays the one process the test talks to, and a
+// pattern naming subtests stays as it was written.
 //
 // PartEnv narrows a run to one part of the package's tests, for a package too
 // long for one runner (iss-2612021244212147): set to i/k, Shard deals the
-// package's test list into k parts, by the same deal it shares out its
+// package's test list (under a -test.run, the tests it names) into k parts, by the same deal it shares out its
 // processes by, and runs only the i-th, as the processes ShardsEnv asks for, or
 // as one. The k runs of a package, one per part, run each of its tests once
 // between them. A part that is not i/k with 1 <= i <= k is refused, exit 2, before
@@ -48,6 +54,7 @@
 package testshard
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"fmt"
@@ -146,6 +153,9 @@ func planFor(getenv func(string) string, args []string) (plan, bool, error) {
 			return plan{}, false, nil
 		}
 	}
+	if _, ok := selection(args); !ok {
+		return plan{}, false, nil
+	}
 	return plan{procs: n, part: part, parts: parts}, true, nil
 }
 
@@ -172,16 +182,57 @@ func readPart(v string) (int, int, error) {
 }
 
 // repeatable reports whether a test binary flag means the same in every
-// shard. -test.v=test2json is left out: -json reads one framed stream.
+// shard, -test.run among them, which selection reads. -test.v=test2json is left
+// out: -json reads one framed stream.
 func repeatable(arg string) bool {
 	name, value, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
 	switch name {
-	case "test.timeout", "test.count", "test.short", "test.failfast", "test.paniconexit0", "test.testlogfile", "test.skip":
+	case "test.timeout", "test.count", "test.short", "test.failfast", "test.paniconexit0", "test.testlogfile", "test.skip", "test.run":
 		return true
 	case "test.v":
 		return value != "test2json"
 	}
 	return false
+}
+
+// selection reads the -test.run of args, the last one given as the flag
+// package reads it: nil when none names anything. ok is false for one Shard
+// does not deal by (see the package comment), a pattern that is none included,
+// which the one process then reports.
+func selection(args []string) (*regexp.Regexp, bool) {
+	pattern, goTest := "", false
+	for _, a := range args {
+		name, value, _ := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		switch name {
+		case "test.run":
+			pattern = value
+		case "test.paniconexit0":
+			goTest = true
+		}
+	}
+	if pattern == "" {
+		return nil, true
+	}
+	if !goTest || strings.ContainsAny(pattern, "/ \t\n") {
+		return nil, false
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, false
+	}
+	return re, true
+}
+
+// selected are the names a -test.run of re runs: the tests, examples and fuzz
+// targets it matches, never a benchmark, which only -test.bench runs.
+func selected(names []string, re *regexp.Regexp) []string {
+	var out []string
+	for _, name := range names {
+		if !strings.HasPrefix(name, "Benchmark") && re.MatchString(name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // split deals names into at most n non-empty shares by w, the partition both a
@@ -234,9 +285,9 @@ func deal(names []string, n int, w Weights) []string {
 	return patterns
 }
 
-// runShards lists bin's tests, keeps p's part of them, runs p.procs copies of
-// it at once over a share each, and writes their output in order once every
-// copy has ended.
+// runShards lists bin's tests, keeps those args' -test.run names and then p's
+// part of them, runs p.procs copies of it at once over a share each, and writes
+// their output in order once every copy has ended.
 func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.Writer) int {
 	env := append(os.Environ(), childEnv+"=1")
 	list := exec.Command(bin, "-test.list", ".")
@@ -255,6 +306,14 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 	if len(names) == 0 {
 		return single(bin, args, env, stdout, stderr)
 	}
+	total := len(names)
+	if re, _ := selection(args); re != nil {
+		// A whole package none of whose tests is named runs as written, so go
+		// test says there was nothing to run.
+		if names = selected(names, re); len(names) == 0 && p.parts == 1 {
+			return single(bin, args, env, stdout, stderr)
+		}
+	}
 	label := ""
 	if p.parts > 1 {
 		label = fmt.Sprintf("part %d of %d, ", p.part, p.parts)
@@ -263,7 +322,7 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 		if shares := split(all, p.parts, w); p.part <= len(shares) {
 			names = shares[p.part-1]
 		}
-		count := fmt.Sprintf("testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), len(all))
+		count := fmt.Sprintf("testshard: part %d of %d: %d of the package's %d tests\n", p.part, p.parts, len(names), total)
 		fmt.Fprint(stdout, count)
 		// go test drops a passing package's output, stderr included, so the
 		// count also goes to the runner's job summary, where a green shard shows it.
@@ -280,6 +339,8 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 	cmds := make([]*exec.Cmd, len(patterns))
 	outs := make([]bytes.Buffer, len(patterns))
 	for i, pattern := range patterns {
+		// After any -test.run of the caller's, so this one stands: it names
+		// only tests the caller's named.
 		a := append(append([]string{}, rest...), "-test.run="+pattern)
 		if logfile != "" {
 			a = append(a, "-test.testlogfile="+shardLog(logfile, i))
@@ -324,8 +385,17 @@ func runShards(bin string, args []string, p plan, w Weights, stdout, stderr io.W
 	}
 
 	if logfile != "" {
-		if err := mergeLogs(logfile, len(cmds)); err != nil {
-			fmt.Fprintf(stderr, "testshard: %v\n", err)
+		// go test stores no failure, so only a run whose every shard passed
+		// needs the joined log.
+		if !slices.ContainsFunc(codes, func(c int) bool { return c != 0 }) {
+			if err := mergeLogs(logfile, len(cmds)); err != nil {
+				fmt.Fprintf(stderr, "testshard: %v\n", err)
+			}
+		}
+		// The shards' own logs are full size, so they go now, whatever the run
+		// came to, not when go test removes its work folder.
+		for i := range cmds {
+			_ = os.Remove(shardLog(logfile, i))
 		}
 	}
 	code := 0
@@ -368,33 +438,124 @@ const testlogMagic = "# test log\n"
 
 // mergeLogs writes the n shards' test logs into file as one log: ShardsEnv
 // and PartEnv first, which no shard logs since each reads them before its tests
-// start, then
-// each shard's inputs after a chdir back to the package directory every shard
-// started in, so the relative paths in each resolve as they did. It removes
-// the shards' own. A shard that wrote no log adds nothing: it failed, and go
-// test caches no failure.
-func mergeLogs(file string, n int) error {
+// start, then each shard's inputs after a chdir back to the package directory
+// every shard started in, so the relative paths in each resolve as they did.
+// Between one chdir and the next each line is written once, where it first came.
+// It leaves the shards' own logs for its caller to remove.
+//
+// It is for a run whose every shard passed. Such a shard wrote its log whole,
+// under its header, as m.Run returned. A log that is missing, empty, without its
+// header, broken off in the middle of a line or unreadable says a shard ended
+// some other way: it is an error, and leaves no joined log, so go test stores no
+// result that misses an input. The one exception: a shard that ends with status 0
+// before m.Run returned, its log cut exactly at a line's end, still looks whole,
+// a limit a package run as one process has too. A passing run that prints this
+// error is safe: its result is not stored, and the package only runs again next
+// time.
+//
+// Go test logs every file and variable a test looks at, each time it looks, and
+// goes through the log line by line when it stores a result and before it
+// reuses one, keeping the whole log in its build cache. A long package's lines
+// are nearly all repeats. A repeat names no input the first did not: go test
+// reads each line by itself but for the folder the last chdir named.
+func mergeLogs(file string, n int) (err error) {
+	// The joined log takes file's name only once it is whole.
+	whole := file + ".joining"
+	defer func() {
+		_ = os.Remove(whole)
+		if err != nil {
+			err = fmt.Errorf("the test log was not merged: %w", err)
+		}
+	}()
 	dir, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("the test log was not merged: %w", err)
+		return err
 	}
-	var b strings.Builder
-	b.WriteString(testlogMagic)
-	b.WriteString("getenv " + ShardsEnv + "\n")
-	b.WriteString("getenv " + PartEnv + "\n")
-	for i := range n {
-		data, err := os.ReadFile(shardLog(file, i))
-		if err != nil {
+	out, err := os.OpenFile(whole, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	if err != nil {
+		return err
+	}
+	// The writer keeps its first error, which Flush returns.
+	j := joinedLog{w: bufio.NewWriter(out), seen: map[string]struct{}{}}
+	j.add([]byte(testlogMagic))
+	j.add([]byte("getenv " + ShardsEnv + "\n"))
+	j.add([]byte("getenv " + PartEnv + "\n"))
+	for i := 0; i < n && err == nil; i++ {
+		err = j.addShard(shardLog(file, i), dir)
+	}
+	if err := cmp.Or(err, j.w.Flush(), out.Close()); err != nil {
+		return err
+	}
+	return os.Rename(whole, file)
+}
+
+// joinedLog writes a test log, each line once between one chdir and the next.
+type joinedLog struct {
+	w *bufio.Writer
+	// seen holds the lines written since the last chdir, whole.
+	seen map[string]struct{}
+}
+
+// add writes line, which ends in a newline, unless it was written since the
+// last chdir. A chdir is always written, and every line after it is new: a
+// relative name then means another file.
+func (j *joinedLog) add(line []byte) {
+	if bytes.HasPrefix(line, []byte("chdir ")) {
+		// A new map: clearing one costs its size, at every chdir.
+		j.seen = map[string]struct{}{}
+	} else {
+		// Looking a line up allocates nothing, so a repeat costs no memory.
+		if _, ok := j.seen[string(line)]; ok {
+			return
+		}
+		j.seen[string(line)] = struct{}{}
+	}
+	_, _ = j.w.Write(line)
+}
+
+// addShard adds the lines of the shard's log name, of any length, after a chdir
+// to dir. The log must be there, open with testlogMagic and end in a newline:
+// joined to the next part, a last line cut short and that part's chdir would
+// read as one.
+func (j *joinedLog) addShard(name, dir string) error {
+	f, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	j.add([]byte("chdir " + dir + "\n"))
+	r := bufio.NewReaderSize(f, 1<<16)
+	var long []byte // the start of a line longer than r's buffer
+	header := false // whether the first line, the log's header, has been read
+	for {
+		line, err := r.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			long = append(long, line...)
 			continue
 		}
-		_ = os.Remove(shardLog(file, i))
-		b.WriteString("chdir " + dir + "\n")
-		b.WriteString(strings.TrimPrefix(string(data), testlogMagic))
+		if len(long) > 0 {
+			long = append(long, line...)
+			line, long = long, long[:0]
+		}
+		if err == io.EOF {
+			switch {
+			case len(line) > 0:
+				return fmt.Errorf("%s breaks off in the middle of a line", name)
+			case !header:
+				return fmt.Errorf("%s is empty", name)
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if header {
+			j.add(line)
+		} else if string(line) != testlogMagic {
+			return fmt.Errorf("%s does not open with the test log's header", name)
+		}
+		header = true
 	}
-	if err := os.WriteFile(file, []byte(b.String()), 0o666); err != nil {
-		return fmt.Errorf("the test log was not merged: %w", err)
-	}
-	return nil
 }
 
 // single runs bin's tests as one process.

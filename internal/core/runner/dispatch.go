@@ -297,6 +297,9 @@ func (d *Dispatcher) runOn(ctx context.Context, name string, req Request) (Answe
 			}
 			fl := fail(name, ReasonInvalid, "%s: %s", reasonValidator, detail)
 			fl.FinishReason = ans.FinishReason
+			if d.Cell && (ans.Usage != nil || ans.Cost != nil) {
+				fl.Used = spendOf(ans)
+			}
 			fl.EndedOn = ans.endedOn
 			if fl.EndedOn == "" {
 				fl.RefusedOn = ans.refusedOn

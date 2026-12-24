@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
@@ -340,6 +341,63 @@ func TestAnAskDuringARateLimitKeepsWaitingAndLandsTheLane(t *testing.T) {
 	}
 	if res.Ended != TerminalAfterLane || w.launches(t) != 3 || len(lanesDone(t, w.repo)) != 1 {
 		t.Fatalf("the lane lands after the reset and the drive ends after it: %q, %d launches, done %v\n%s", res.Ended, w.launches(t), lanesDone(t, w.repo), w.said())
+	}
+}
+
+// An ask during, or just before, the wait of a judge's rate limit, with no lane in
+// hand, ends the drive after its lane: no lane follows the wait, so no probe asks
+// whether the limit still holds and no agent starts.
+func TestAnAskDuringAJudgesRateLimitWaitEndsTheDrive(t *testing.T) {
+	// probeCap ends a drive that goes on probing, so the test fails rather than hangs.
+	const probeCap = 8
+	for _, tc := range []struct {
+		name          string
+		named, before bool
+	}{
+		{name: "asked during the wait for a named reset", named: true},
+		{name: "asked before the wait for a named reset", named: true, before: true},
+		{name: "asked during a wait that names no reset"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newTerminalWorld(t, "limited")
+			d := &afterLaneDrive{terminalWorld: w, ask: NewAfterLane(), starts: map[Stage]int{}}
+			d.wrapStages()
+			if tc.named {
+				w.resetIn(t, 24*time.Hour)
+			}
+			o := w.bounded(t, 30*24*time.Hour)
+			d.attach(&o)
+			probes := 0
+			o.Probe = func(context.Context, string, string) (bool, *runner.Failure) {
+				probes++
+				return probes >= probeCap, limitedNoReset()
+			}
+			asked := false
+			ask := func() {
+				if !asked && w.launches(t) == 1 {
+					asked = true
+					d.mustAsk(t, AfterLaneKeys, w.clock.now())
+				}
+			}
+			if tc.before {
+				o.Moved = ask
+			} else {
+				w.onSleep = func(time.Duration) { ask() }
+			}
+
+			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+
+			if err != nil {
+				t.Fatalf("%v\n%s", err, w.said())
+			}
+			if !asked {
+				t.Fatalf("premise: the stop after the lane was never asked\n%s", w.said())
+			}
+			if res.Ended != TerminalAfterLane || probes > 1 || w.launches(t) != 1 {
+				t.Fatalf("the drive ends at once with nothing more started: ended %q, %d probes, %d launches, waits %v\n%s",
+					res.Ended, probes, w.launches(t), w.sleeps, w.said())
+			}
+		})
 	}
 }
 

@@ -14,6 +14,10 @@
 # was made at. abcd update, ahoy install and the plugin bootstrap refuse a
 # release binary that claims any other release (ahoy.CheckReleaseClaim), so a
 # release whose binaries claimed none would be refused by every client.
+#
+# Each binary must also say CGO_ENABLED=0 in its build data. A native build
+# turns cgo on by default and links the build machine's C library, so the
+# program would not start on a system with an older one, or with none.
 set -euo pipefail
 shopt -s nullglob
 
@@ -34,6 +38,9 @@ for b in "${bins[@]}"; do
     fail=1
   elif [ -n "${TAG:-}" ] && [ "$(printf '%s\n' "$info" | awk '$1 == "mod" && $2 == "github.com/intentdriven/abcd" { print $3 }')" != "$TAG" ]; then
     echo "check-vcs-stamp: FAIL $b does not claim release $TAG in its build metadata — every client would refuse it as not this release's build" >&2
+    fail=1
+  elif [ -z "$(printf '%s\n' "$info" | awk '$1 == "build" && $2 == "CGO_ENABLED=0"')" ]; then
+    echo "check-vcs-stamp: FAIL $b was not built with CGO_ENABLED=0 — it may need the build machine's C library and not start where that is older or missing" >&2
     fail=1
   else
     echo "check-vcs-stamp: OK   $b"

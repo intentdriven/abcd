@@ -120,7 +120,7 @@ func TestRecordPastEndReadsEnded(t *testing.T) {
 	if !r.Lapsed(now.Add(2 * time.Hour)) {
 		t.Error("an unclosed record past its end does not read as lapsed")
 	}
-	r.Close(alice, now.Add(3*time.Hour))
+	r.Close(alice, Caller{}, now.Add(3*time.Hour))
 	if r.Lapsed(now.Add(4*time.Hour)) || r.Holds(now.Add(30*time.Minute)) {
 		t.Error("a closed record still reads as lapsed or holding")
 	}
@@ -168,7 +168,7 @@ func TestQueueAppends(t *testing.T) {
 	if len(again.Queue) != 2 {
 		t.Errorf("setting the mode again dropped the unread queue: %+v", again.Queue)
 	}
-	r.Close(alice, now.Add(2*time.Hour))
+	r.Close(alice, Caller{}, now.Add(2*time.Hour))
 	fresh, err := begin(r, alice, now.Add(3*time.Hour), time.Time{}, false)
 	if err != nil {
 		t.Fatal(err)

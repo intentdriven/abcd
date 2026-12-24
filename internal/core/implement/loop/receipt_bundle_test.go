@@ -206,6 +206,33 @@ func TestAMemberHandedBackAfterAnEarlierResolutionLeavesTheBranchFirst(t *testin
 	}
 }
 
+// TestABundleHandedBackWholeKeepsItsBranchAsItStands: a later round's brief
+// tells the implementer never to rewrite the branch, and the lane's work is
+// discarded whole, so a receipt handing back every issue is taken with the
+// commits an earlier receipt named still on the branch. Each was refused as a
+// change to take off it first.
+func TestABundleHandedBackWholeKeepsItsBranchAsItStands(t *testing.T) {
+	repo, _, runID, l, dir := bundleAwaiting(t)
+	a, b := bundleFix(t, repo, l, bundleLead), bundleFix(t, repo, l, bundleTwo)
+	c := bundleFix(t, repo, l, bundleThree)
+	if err := mutate(repo.Root(), runID, func(_ *os.Root, st *State) (bool, error) {
+		st.Lanes[0].Resolves = []Resolution{resolving(bundleLead, a), resolving(bundleTwo, b), resolving(bundleThree, c)}
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rc := goodReceipt(t, runID, l, dir)
+	rc.Resolves = nil
+	rc.HandBacks = []IssueHandBack{handingBack(bundleLead), handingBack(bundleTwo), handingBack(bundleThree)}
+	res, err := Receipt(repo.Root(), runID, writeReceipt(t, dir, rc), DefaultStages(), Options{})
+	if err != nil {
+		t.Fatalf("a lane handed back whole is taken with its commits on the branch: %v", err)
+	}
+	if res.HandBack == nil || res.HandBack.Discarded != c {
+		t.Fatalf("the result names the discarded head %s: %+v", c, res.HandBack)
+	}
+}
+
 // TestTheLeadHandedBackAloneMovesItsWidenedPathsOntoTheNextMember: the lead
 // handed back alone while its hold carries a path the lane widened to has that
 // path widened onto the next member's hold before the lead's tombstone, and

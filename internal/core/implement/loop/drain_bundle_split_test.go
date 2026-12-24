@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -126,6 +127,7 @@ func TestABundleHandedBackStuckIsSplit(t *testing.T) {
 	now := time.Now().UTC()
 	if err := mutate(repo.Root(), runID, func(_ *os.Root, st *State) (bool, error) {
 		st.Lanes[st.current()].Refused = &LaneRefused{Stage: string(StageImplement), Reason: "the issue finished", Count: 1, Since: now, Last: now, Final: "finished"}
+		st.Lanes[st.current()].PR = 7
 		return true, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -137,6 +139,11 @@ func TestABundleHandedBackStuckIsSplit(t *testing.T) {
 		if kind, _ := tombstoneTrailers(t, bare, id); kind != "" {
 			t.Fatalf("%s is released plainly, not tombstoned: %q", id, kind)
 		}
+	}
+	// The split bundle's open pull request can still merge beside the lanes
+	// its issues are taken up in, so the split's line names it.
+	if said := res.Next; !strings.Contains(said, "its pull request #7 is left on the forge") {
+		t.Fatalf("the split's line names the pull request the bundle left open:\n%s", said)
 	}
 }
 
@@ -167,12 +174,14 @@ func TestAMemberHandedBackAloneIsNotTakenUpAfterTheSplit(t *testing.T) {
 
 // TestAReceiptHandingEveryIssueBackIsRoutedNotSplit: a lane handed back
 // because its receipt handed every issue back routes each, and is no split.
+// The pull request it left open is named once, on the first of them.
 func TestAReceiptHandingEveryIssueBackIsRoutedNotSplit(t *testing.T) {
 	repo, _ := bundleDrainRepo(t)
 	lead, m1, m2, runID := openedBundleLane(t, repo)
 	if err := mutate(repo.Root(), runID, func(_ *os.Root, st *State) (bool, error) {
 		hb := HandBack{Kind: HandBackDesignFinding, Reason: "the guard needs a decision", Home: "the brief"}
 		lane := st.Lanes[st.current()]
+		lane.PR = 7
 		handBackAlone(st, lane.ID, []issueHandedBack{{issue: lead, hb: hb}, {issue: m1, hb: hb}, {issue: m2, hb: hb}}, time.Now())
 		handBackLane(st, &lane, hb, "", time.Now())
 		st.Lanes[st.current()] = lane
@@ -183,6 +192,11 @@ func TestAReceiptHandingEveryIssueBackIsRoutedNotSplit(t *testing.T) {
 	res := mustDrain(t, repo, Options{}, DrainOptions{})
 	if got := laneRoutes(res.Routed); !slices.Equal(got, []string{lead, m1, m2}) {
 		t.Fatalf("each issue its receipt handed back is routed: %v", got)
+	}
+	for id, want := range map[string]bool{lead: true, m1: false, m2: false} {
+		if r := routeOf(t, res.Routed, id); strings.Contains(r.Wrote, "its pull request #7 is left on the forge") != want {
+			t.Errorf("the route of %s names the open pull request: want %v: %q", id, want, r.Wrote)
+		}
 	}
 	if st := formedState(t, repo); st.Lanes[0].Split {
 		t.Fatalf("a lane whose every issue was handed back is not split: %+v", st.Lanes[0])

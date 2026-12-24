@@ -176,3 +176,57 @@ func TestLaunchScaffoldNamesAWorkflowItCouldNotRead(t *testing.T) {
 		t.Errorf("with nothing unread the summary should say no CI was found:\n%s", got)
 	}
 }
+
+// TestLaunchScaffoldSaysWhichVersionItWillNotRelease: a changelog that already
+// dates a version is told that the workflow just written will not release it.
+func TestLaunchScaffoldSaysWhichVersionItWillNotRelease(t *testing.T) {
+	r := binaryShipFixture(t)
+	r.Write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n## [0.4.0] - 2024-01-01\n")
+	out, err := shipIn(t, r, "launch", "scaffold")
+	if err != nil {
+		t.Fatalf("scaffold: %v\n%s", err, out)
+	}
+	for _, want := range []string{"will not release 0.4.0", "the next dated version heading"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("the scaffold report does not say %q:\n%s", want, out)
+		}
+	}
+}
+
+// A binary's preview says that the cut checks none of what it would refuse on;
+// a plugin that publishes its archive is not told so, because its cut does
+// (iss-2612231314423363).
+func TestLaunchDryRunSaysWhenTheCutDoesNotCheck(t *testing.T) {
+	const line = "the cut does not check these; settle them before you cut"
+	preview := func(t *testing.T, r *gittest.Repo, args ...string) string {
+		t.Helper()
+		// An uncommitted file gives the preview something it would refuse on.
+		r.Write("scratch.txt", "uncommitted\n")
+		out, err := shipIn(t, r, append([]string{"launch", "--dry-run"}, args...)...)
+		if err != nil {
+			t.Fatalf("dry-run %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+
+	r := binaryShipFixture(t)
+	for _, args := range [][]string{{"--list"}, {"--show", "refusals"}} {
+		if out := preview(t, r, args...); !strings.Contains(out, line) {
+			t.Errorf("%v does not say the cut checks none of it:\n%s", args, out)
+		}
+	}
+	if out := preview(t, r, "--json"); !strings.Contains(out, `"gates_run_in_cut": false`) {
+		t.Errorf("--json does not carry gates_run_in_cut false:\n%s", out)
+	}
+
+	p := previewFixture(t)
+	p.Write(".abcd/config/version-location.json", `{"outcome":"accept","blocked":false,"manifest_path":".claude-plugin/plugin.json","json_pointer":"/version","publishes_plugin_archive":true}`+"\n")
+	p.Commit("publish the plugin archive")
+	out := preview(t, p, "--list")
+	if !strings.Contains(out, "would refuse on") {
+		t.Fatalf("the plugin's preview refuses nothing, so it proves nothing:\n%s", out)
+	}
+	if strings.Contains(out, line) {
+		t.Errorf("a published archive's preview says the cut does not check:\n%s", out)
+	}
+}

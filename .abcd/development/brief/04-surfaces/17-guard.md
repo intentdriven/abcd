@@ -85,9 +85,12 @@ Three verdicts, and they are the same decision reported two ways:
 | warn | exit 0, warning rendered | exit 1, warning on stderr |
 | block | exit 1, why + successor rendered | exit 0, the host's deny on stdout, why + successor as its reason |
 
-A block names the entry, says in plain language what the command destroys, and
-gives the safe command to run instead. That successor is what makes the guard
-worth having rather than merely obstructive.
+A block names the entry, says in plain language what the command could destroy,
+and gives a safer way on: a command to run instead, a change to the line or the
+script, or leaving the act to the person. That successor is what makes the guard
+worth having rather than merely obstructive. For some generated scripts and the
+start scripts of installed tools the advice cannot be followed
+(iss-2612232037339598, iss-2612232037319399, iss-2612232058019949).
 
 The exit codes and the hook's stdout are the contract, and the asymmetry in them
 is deliberate. On the hook, only the host's deny stops anything: exit 0 and one
@@ -540,7 +543,7 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 (`agent-launch-opencode-xdg-env`), since opencode keeps its configuration, its
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
-five merge ids, the fourteen any-program ids, `implement-stop-store-write`,
+five merge ids, the fifteen any-program ids, `implement-stop-store-write`,
 `facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 

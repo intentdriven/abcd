@@ -16,7 +16,10 @@
 package release
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -124,6 +127,8 @@ const (
 	// and because a front door acting on the refusal cannot open a file that is
 	// no longer there.
 	RefusalDeletedFinding RefusalKind = "deleted-finding"
+	// RefusalNoChangelog: there is no file to write the dated section into.
+	RefusalNoChangelog RefusalKind = "no-changelog"
 	// RefusalEmptyCut: nothing user-facing shipped, so there is no release.
 	RefusalEmptyCut RefusalKind = "empty-cut"
 	// RefusalUnlandedReference: a record's prose cites a record the tree being
@@ -242,9 +247,9 @@ type Cut struct {
 // door owns the walk; this owns the judgement.
 //
 // The order is deliberate. The derivation runs first, and if it refuses this
-// returns THAT refusal alone: its four refusals (no tag, release in flight, an
-// unlabelled record, a record move left uncommitted) all mean the anchor or the
-// record set cannot be trusted, and
+// returns THAT refusal alone: its five refusals (no tag, no changelog, release
+// in flight, an unlabelled record, a record move left uncommitted) all mean the
+// anchor or the record set cannot be trusted, and
 // every later check reads the same inputs — so continuing would restate one fault
 // as three and send the operator hunting for bugs that are not there. Once the
 // derivation holds, the remaining checks all run and accumulate, because they are
@@ -276,6 +281,18 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 		return sealed(cut), nil
 	}
 
+	// The ingest writes the dated section into this file, so a cut without it
+	// must not read ready.
+	if _, err := os.Stat(filepath.Join(root, changelogFile)); errors.Is(err, fs.ErrNotExist) {
+		// A derivation that passed with no file in the working tree has a tag:
+		// a first release requires the file.
+		reason, err := changelog.NoChangelogReason(root, true)
+		if err != nil {
+			return Cut{}, err
+		}
+		cut.Refusals = append(cut.Refusals, Refusal{Kind: RefusalNoChangelog, Reason: reason})
+	}
+
 	guard, err := changelog.GuardSurface(root, current)
 	if err != nil {
 		return Cut{}, err
@@ -289,7 +306,7 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 	if len(stale) > 0 {
 		cut.Refusals = append(cut.Refusals, staleRefusal(stale))
 	}
-	if guard.Status != changelog.SurfaceGuardPassed {
+	if !guard.Status.Allows() {
 		cut.Refusals = append(cut.Refusals, Refusal{
 			Kind:   RefusalSurfaceGuard,
 			Reason: guard.Reason,
@@ -378,10 +395,14 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 		})
 	}
 	if !derivation.Bumped {
+		since := "since " + cut.BaseTag
+		if cut.BaseTag == "" {
+			since = "yet, before the first release"
+		}
 		cut.Refusals = append(cut.Refusals, Refusal{
 			Kind: RefusalEmptyCut,
-			Reason: fmt.Sprintf("nothing user-facing shipped since %s — every record in the cut is internal "+
-				"(or the cut is empty), so there is no version to derive and no release to make", cut.BaseTag),
+			Reason: fmt.Sprintf("nothing user-facing shipped %s — every record in the cut is internal "+
+				"(or the cut is empty), so there is no version to derive and no release to make", since),
 		})
 	}
 	return sealed(cut), nil
@@ -418,6 +439,8 @@ func derivationRefusal(d changelog.Derivation) Refusal {
 	switch d.RefusalKind {
 	case changelog.RefusalNoReleaseTag:
 		ref.Kind = RefusalNoReleaseTag
+	case changelog.RefusalNoChangelog:
+		ref.Kind = RefusalNoChangelog
 	case changelog.RefusalReleaseInFlight:
 		ref.Kind = RefusalReleaseInFlight
 	case changelog.RefusalUnlabelledRecord:

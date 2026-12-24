@@ -37,6 +37,28 @@ The macOS leg's 45-minute cap recurred three more times in the overnight drain, 
 
 **Measured again (2026-10-11, CI-cycles research).** Over the last 300 runs of `ci` (2026-10-05 to 2026-10-11, 71 merged pull requests), a merged pull request took 1.07 `pull_request` runs on average and only 6 of 71 took a second, so the strict policy's BEHIND re-run is now rare; the surplus is in the queue instead (131 `merge_group` runs, 1.27 per merged pull request by its own number, 15 of 71 queued more than once) and in the push to main (68 runs). GitHub documents that the merge queue "provides the same benefits as the Require branches to be up to date before merging" setting, and "Merge limits do not combine `merge_group` builds", so direction 4's longer wait cuts no runs. Turning strict off still needs the product thinker's ruling, which kept it on 2026-09-01; at these numbers it would save about 6 runs a week. The macOS leg, the scarce runner, is out of the pull-request run either way: iss-2610110938282654 is resolved, and the macOS shards stand down on a pull request.
 
+## Figures 2026-12-23
+
+One change is tested three times: in the local full run, on its pull request and in the merge queue. Measured on one computer from the full-run logs of 19 to 23 December, the local full run took a median 124 minutes, waiting included. Over the last 60 runs of the CI workflow in the same days, the pull request's checks took a median 59 minutes and the merge queue's checks a median 68 minutes. A second count, over the saved CI lists of 7 to 20 December, found that 65 of 173 merges changed no code: their merge-queue runs took 50 minutes in the median and their pull-request checks 34, about 15 hours of queue time in two weeks.
+
+## Note, 23 December 2026: what a records-only change costs in the merge queue
+
+A review asked whether a change that touches only documentation or records should skip the race tests in the merge queue, as it does on its pull request. The rule in force says no. adr-2611241456284353 has the check of the merged result run in full for every change, whatever it touched. It considered sizing that run to the change and turned it down until reuse of results in hosted runs has a measured record of its own. Direction 2 above counts on the same full run. Since 3 December the release does too: the verify job of release.yml no longer runs the Linux tests and accepts the queue's run on the released commit instead (iss-2612031238180751). The macOS suite still runs on each cut.
+
+The cost for these changes was not on record. Of 173 merges from 7 to 20 December, 65 changed only paths that ci.yml treats as documentation or records. Their queue runs took a median of 50 minutes and their pull-request runs a median of 34. Compared change by change, the queue run was the longer one in 56 of the 65, and the median difference was 17 minutes. That adds up to about 15 hours of run time in two weeks. The time people would have waited less is smaller, because an entry often waits for the one ahead of it anyway. For the 114 code changes compared, the two runs took about the same time. These figures do not meet the condition the rule sets for looking at it again, since they do not measure reuse. They can serve as the starting point for records-only changes when itd-2610110940216682 is measured. That intent plans direction 2: it takes the long tests off a contributor's pull request and leaves them to the queue.
+
+One line in ci.yml invites this question. For a queue entry the classifier prints that the event "carries no base to diff against". It does carry one, and other steps in the same file read it. The reason for the full run is the rule above. The next change to that job should correct the line and name the rule beside it; step 3 of spc-2611241502223513 already edits the job.
+
+Only the person can change the rule, with a new decision that replaces adr-2611241456284353.
+
 ## Note 2026-12-23
 
 A pull request now runs the quick checks only, and the merge queue runs everything (dcn-2612231250260013). This record stays open: only its measurement before and after is outstanding.
+
+## Note, 24 December 2026, eleventh round
+
+On 24 December a pull request of three files of the plugin catalogue (#2222) was opened at about 10:45, and its Linux suite still ran at 11:37.
+
+## Note, 24 December 2026, twelfth round
+
+On 24 December one pull request opened at 12:45, finished its own checks at 13:47 and was still in the merge queue at 14:38, where the same code is tested again on top of the default branch.

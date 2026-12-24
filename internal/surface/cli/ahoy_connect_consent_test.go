@@ -243,7 +243,8 @@ func TestConnectNeverOffersAKeyAnotherProviderReads(t *testing.T) {
 
 // TestConnectUseIsThePersonsOwn (ruling 2): --use off a terminal is refused
 // with exit 2, writing nothing and calling nothing; at a terminal a use DR5
-// keeps off a keyed provider is refused before the key is read.
+// keeps off a keyed provider is refused before the key is read, and so is the
+// audits use, which no provider is offered (dcn-2612231620102695).
 func TestConnectUseIsThePersonsOwn(t *testing.T) {
 	t.Run("off a terminal", func(t *testing.T) {
 		hermeticEnv(t)
@@ -260,9 +261,19 @@ func TestConnectUseIsThePersonsOwn(t *testing.T) {
 		t.Chdir(t.TempDir())
 		f := atTerminal(t, "sk-use-dr5-test-key-0123456789", nil)
 		base, calls, _ := fakeProvider(t, 200, completionReply("m"))
-		_, _, err, code := runConnect(t, "", "local", "--base-url", base, "--model", "m", "--home", "abcd", "--use", "audits")
+		_, _, err, code := runConnect(t, "", "local", "--base-url", base, "--model", "m", "--home", "abcd", "--use", "notes")
 		if code != 2 || f.reads != 0 || calls.Load() != 0 || !strings.Contains(err.Error(), "DR5") {
-			t.Fatalf("--use audits with a key: %v (exit %d), %d paste(s), %d call(s); want a refusal before the key", err, code, f.reads, calls.Load())
+			t.Fatalf("--use notes with a key: %v (exit %d), %d paste(s), %d call(s); want a refusal before the key", err, code, f.reads, calls.Load())
+		}
+	})
+	t.Run("audits before anything", func(t *testing.T) {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		f := atTerminal(t, "sk-use-audits-test-key-0123456789", nil)
+		base, calls, _ := fakeProvider(t, 200, completionReply("m"))
+		_, _, err, code := runConnect(t, "", "local", "--base-url", base, "--model", "m", "--home", "none", "--use", "audits")
+		if code != 2 || f.reads != 0 || calls.Load() != 0 || machineConfig(t) != "" || !strings.Contains(err.Error(), "delivered code") {
+			t.Fatalf("--use audits: %v (exit %d), %d call(s); want a refusal naming the reason", err, code, calls.Load())
 		}
 	})
 }

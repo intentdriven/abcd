@@ -135,7 +135,7 @@ func TestTheBriefNamesWhatItWasRenderedFrom(t *testing.T) {
 		"Given x, when y, then z.",          // the intent, carried
 		"A written design record.",          // the spec, carried
 		"- Commit on a branch; never push.", // the conventions section, carried
-		"- adr-27 — The autonomous run is a seam (`" + adrRel + "`)",
+		"- adr-27 — \"The autonomous run is a seam\" (`" + adrRel + "`)",
 		"- adr-404 — not found at the lane's base",
 		"- 2026-09-20 — The loop is a state file (itd-10),\n  continued on a second line.",
 		"- 2026-09-22 — The spec spc-1 takes steps.",

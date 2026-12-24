@@ -65,8 +65,10 @@ of them.
 
 **`/abcd:capture "<text>"`** is the fast path: it appends a structured entry
 with an auto-assigned `iss-N` and writes it to `open/`, and says that the record
-is not committed yet whenever git reports it so, which for a new record is always. Provenance and taxonomy
-are caller-supplied flags. Severity, category, source and the found-during
+is not committed yet whenever git reports it so, which for a new record is always,
+except where git ignores the ledger, as in a repository whose visibility is
+public: there it says nothing, and an ordinary commit leaves the record out
+(iss-2612232149566399). Provenance and taxonomy are caller-supplied flags. Severity, category, source and the found-during
 context each carry a default, so the fast path stays fast; the location, slug
 and dependency flags have none. The remedy has no default and is required:
 every new issue names the fix it proposes, one line, because a drain reads that
@@ -461,8 +463,7 @@ dry run under the same gate, its receipt kept in abcd's home since the store is
 no checkout ([`37-embargo.md`](37-embargo.md)). Two callers inside abcd's own
 flow still move records with no dry run, and are left to a later step of the
 issue: the drive's landing, which resolves the lane's issues, and the audit
-ledger, which resolves or marks wontfix the issues a verdict ingest settles,
-whether the intent audit's own ingest or a provider-routed spec close runs it.
+ledger, which resolves or marks wontfix the issues a verdict ingest settles.
 
 ## 2. Which ledger a verb addresses
 

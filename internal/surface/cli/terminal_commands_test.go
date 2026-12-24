@@ -57,6 +57,7 @@ var terminalWriterCommands = map[string]string{
 	"abcd implement step --run":          "summary_frame.go writeSummary",
 	"abcd inbox":                         "report.go newInboxCommand",
 	"abcd launch --dry-run":              "summary_frame.go writeSummary",
+	"abcd launch pin --tag":              "pin.go renderPin",
 	"abcd launch receipts --carry":       "launch_receipts.go renderReceiptCarry",
 	"abcd launch reland":                 "launch_reland.go relandList",
 	"abcd lint docs":                     "cli.go newLintDocsCommand",

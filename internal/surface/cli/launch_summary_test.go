@@ -19,7 +19,7 @@ import (
 // receipts not run, the macOS suite unknown, two docs warnings, 31 stale
 // markers and a fix cut of two records.
 func labLaunchPreview() launchPreview {
-	var rep launch.DryRunReport
+	rep := launch.DryRunReport{GatesRunInCut: true}
 	for i := range 513 {
 		rep.Scan.Findings = append(rep.Scan.Findings, scanner.Finding{File: "commands/abcd.md", Line: i + 1, Kind: "local_username", Severity: scanner.SeverityHardFail})
 	}

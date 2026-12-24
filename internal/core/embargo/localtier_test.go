@@ -57,7 +57,7 @@ func TestStoreLocalTierHoldsOnlyWhatAbcdWrites(t *testing.T) {
 			if out, err := storeGit(t, f, s.Root, "ls-files", "--", ":(icase).abcd/.work.local"); err != nil || out != "" {
 				t.Fatalf("the store's index tracks %q in its local tier (%v); want nothing", out, err)
 			}
-			cr, err := Check(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Files: []string{"-"},
+			cr, err := runCheck(CheckRequest{Home: f.home, RepoRoot: f.repo.Root(), Files: []string{"-"},
 				Stdin: strings.NewReader("a fix for GHSA-xxxx-xxxx-xxxx\n")})
 			if err != nil {
 				t.Fatal(err)

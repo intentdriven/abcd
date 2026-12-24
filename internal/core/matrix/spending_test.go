@@ -206,10 +206,11 @@ func usd(n float64) *oracle.Cost { return &oracle.Cost{Amount: n, Unit: oracle.C
 
 func sameSum(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
-// TestACopyThatReportsAtItsEndHoldsWhatIsLeftOfTheCap: such a copy is handed
-// what is left as its harness's own limit and holds it, so a copy beside it that
-// reports by step cannot spend it and one not yet begun waits for it; an end
-// with a cost gives the rest back, and an end with none settles at all it held.
+// TestACopyThatReportsAtItsEndHoldsWhatIsLeftOfTheCap: where five times its
+// declared price is more than what is left, such a copy is handed what is left as
+// its harness's own limit and holds it, so a copy beside it that reports by step
+// cannot spend it and one not yet begun waits for it; an end with a cost gives
+// the rest back, and an end with none settles at all it held.
 func TestACopyThatReportsAtItsEndHoldsWhatIsLeftOfTheCap(t *testing.T) {
 	b := testBudget(10)
 	step, end := fly(t, b, bySteps), fly(t, b, atItsEnd)
@@ -436,10 +437,10 @@ func TestTheNextLaunchCountsWhatTheRunsRecordsHeld(t *testing.T) {
 }
 
 // TestAJudgesSpendingIsHeldAndFollowedAsACopysIs: a runner judge whose harness
-// reports at its end is handed what is left of the cap, less what the run's
-// copies spent, and counts at all of it where its end reports no cost.
+// reports at its end is handed five times its declared price as its limit, and
+// counts at all of it where its end reports no cost.
 func TestAJudgesSpendingIsHeldAndFollowedAsACopysIs(t *testing.T) {
-	r, home, m, rec, answer := matcherFlow(t, pricedMatcher("5"))
+	r, home, m, rec, answer := matcherFlow(t, pricedMatcher("2"))
 	silent := servedOutcome()
 	silent.Answer.Sides.Cost, silent.Receipt.Route.Sides.Cost = nil, nil
 	f := &fakeCell{outs: []runner.Outcome{silent}, answer: answer, transcript: inFolder}
@@ -447,8 +448,8 @@ func TestAJudgesSpendingIsHeldAndFollowedAsACopysIs(t *testing.T) {
 	if len(res.Judges) != 1 || res.Judges[0].State != JudgeAnswered || len(f.reqs) != 1 {
 		t.Fatalf("the launch's judges = %+v; want the matcher answered", res.Judges)
 	}
-	if sp := f.reqs[0].Spend; sp == nil || sp.Budget <= 5 || sp.Budget > 25 {
-		t.Fatalf("the judge was handed the limit %+v; want what is left of the cap", sp)
+	if sp := f.reqs[0].Spend; sp == nil || sp.Budget != 10 {
+		t.Fatalf("the judge was handed the limit %+v; want five times its price, 10", sp)
 	}
 	kept, err := testLauncher(r, home, m, nil).spendings(rec.RunID)
 	if err != nil || len(kept) != 1 || kept[0].Spent == nil || !sameSum(*kept[0].Spent, f.reqs[0].Spend.Budget) {

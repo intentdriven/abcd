@@ -54,7 +54,7 @@ var delimiterSites = map[string]delimiterSite{
 	// Deliberate, documented differences.
 	"internal/core/memory/yaml.go":     {3, "the memory store's opener tolerates an indented delimiter (documented at frontmatterOpenIndex and textOpensFrontmatter); joinFileFrontmatter WRITES the block's two delimiters; every close is IsDelimiter"},
 	"internal/core/memory/writer.go":   {3, "a WRITER rebuilding a region for parseFrontmatter, and a byte-0 test that leaves a page with a tolerated preamble alone because rebuilding it would drop the preamble"},
-	"internal/core/history/store.go":   {6, "the transcript store's own record format, written by marshalRecord and read back byte-exact: a record this store did not write is refused, which is the point"},
+	"internal/core/history/store.go":   {4, "the transcript store's own record format, written by marshalRecord and read back byte-exact: a record this store did not write is refused, which is the point"},
 	"internal/core/reading/project.go": {3, "the reading exclusion floor: it OPENS a block on any line beginning with three dashes, more broadly than IsDelimiter, and scans its keys and shapes to the LATER of its own prefix close (or `...`) and frontmatter.Close (blockScanEnd), so every line the canonical reader reads as frontmatter is scanned; its body scans start at the earlier close, so every line a renderer shows is scanned too"},
 }
 

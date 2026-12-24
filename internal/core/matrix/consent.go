@@ -198,6 +198,9 @@ func planAt(repoRoot string, at planLab, declaration []byte, cores int) (plan Pl
 	}
 	plan, err = buildPlan(PlanInputs{Lab: at.id, FrozenCommit: at.pin, Declaration: declaration,
 		API: api, CheckRoute: routeCheck(roots), Cap: cap, Cores: cores})
+	if err == nil {
+		err = testCommandsStart(repoRoot, d)
+	}
 	if err == nil && at.experiment {
 		err = experimentSpends(d, plan)
 	}
@@ -231,13 +234,19 @@ func StartRun(repoRoot, labID string, declaration []byte, approve string, cores 
 }
 
 // startRun is StartRun for driver, who must be the lab's own.
-func startRun(repoRoot, labID, driver string, declaration []byte, approve string, cores int, executable, version string, s Starter) (RunRecord, Plan, error) {
+func startRun(repoRoot, labID, driver string, declaration []byte, approve string, cores int, executable, version string, s Starter, holds ...func(Plan) error) (RunRecord, Plan, error) {
 	plan, _, err := planIn(repoRoot, labID, driver, declaration, cores)
 	if err != nil {
 		return RunRecord{}, Plan{}, err
 	}
 	if approve == "" {
 		return RunRecord{}, plan, ErrNotConsented
+	}
+	// What a driver holds a run to beyond the yes, before anything is recorded.
+	for _, hold := range holds {
+		if err := hold(plan); err != nil {
+			return RunRecord{}, plan, err
+		}
 	}
 	p, err := lab.OpenProcedureAs(repoRoot, labID, driver)
 	if err != nil {

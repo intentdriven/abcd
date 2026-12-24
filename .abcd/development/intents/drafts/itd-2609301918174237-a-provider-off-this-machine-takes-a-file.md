@@ -47,7 +47,7 @@ We expect a fixed list per helper kind, blanked and capped, to let the file-read
 
 ## What's Out of Scope
 
-- A provider on this machine: it keeps today's dispatch (the emitted request files; the parked reading bundle), unscanned and uncapped.
+- A provider on this machine: it keeps today's dispatch (the emitted request files; the parked reading bundle), unscanned and uncapped. That dispatch leaves out the audit of one intent (dcn-2612231620102695).
 - The contents of a cold reading's bundle: `reading assemble` and its include preset decide them (itd-2609081951381895 Decision 10 admits the positions as self-contained); this intent scans and caps that bundle at the send and changes nothing it holds.
 - The four disembark agents, which no verb dispatches to a provider (itd-2609081951381895 Decision 13), and the agents no verb dispatches at all.
 - Chunking or summarising an over-cap bundle.
@@ -98,7 +98,7 @@ _None open._
 
 ## Acceptance Criteria
 
-- **Given** a provider block whose `base_url` names a host other than this machine and no key, and a machine route pointing the intent auditor at it, **when** `abcd intent audit` runs with the provider absent from `oracle.bundled_context_providers`, **then** it is refused before any call, naming DR5 and the override; the same block at a loopback address takes the step as today.
+- **Given** a provider block whose `base_url` names a host other than this machine and no key, and a machine route pointing the intent auditor at it, **when** `abcd intent audit` runs with the provider absent from `oracle.bundled_context_providers`, **then** it is refused before any call, naming DR5 and the override; the same block at a loopback address is outside DR5 and takes the step only with a request that carries the delivery, since until then no provider is sent the audit of one intent (dcn-2612231620102695).
 - **Given** a repository `.abcd/config.json` routing the intent auditor to a remote provider that names no key, **when** the configuration is read, **then** the route is skipped with a diagnostic naming the route and `~/.abcd.noindex/config.json`, and the machine's own route applies.
 - **Given** a remote provider named in `oracle.bundled_context_providers` and the auditor routed to it, **when** a fidelity review with a delivered range is sent, **then** the provider receives exactly the `intent_audit` list in its order (the request, the intent, each spec the request names, the range's diff, each changed file at the range's head), and the call record names the kind and every item.
 - **Given** a fidelity review whose caller holds no delivered range, on a branch with no commit beyond the default branch, **when** it would be sent to a remote provider, **then** it is refused before any call, naming the missing range and `--route intent-auditor=host-decides`.

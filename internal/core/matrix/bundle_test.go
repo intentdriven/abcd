@@ -554,7 +554,7 @@ func TestAStopWhileOneBigFileIsBundledEndsTheBundleBeforeTheFileIsDone(t *testin
 	defer stop()
 	sink := &stopOnWrite{stop: stop}
 	tw := tar.NewWriter(sink)
-	_, _, err := exportInto(ctx, clone, "", tw)
+	_, _, err := exportInto(ctx, clone, "", tw, nil, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("exportInto = %v, want the stop", err)
 	}

@@ -40,8 +40,12 @@ func recorded(t *testing.T, h Host, hidden string) (labID, run string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	first, err := matrix.RunFirstCheck(context.Background(), h.RepoRoot, h.Home, p.lab, decl, plan.Digest, h.Cores)
+	if err != nil {
+		t.Fatal(err)
+	}
 	rec, _, err := matrix.StartExperiment(h.RepoRoot, p.lab, decl, plan.Digest, h.Cores, h.Executable, h.Version,
-		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home})
+		&matrix.Launcher{RepoRoot: h.RepoRoot, Home: h.Home}, first)
 	if err != nil {
 		t.Fatal(err)
 	}

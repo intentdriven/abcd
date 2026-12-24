@@ -369,8 +369,9 @@ func costOf(d Declaration, cells []PlannedCell, copies Copies) []SourceCost {
 // after another beside the others. Those take at most their minutes shared over
 // the concurrency and, since a lane makes one copy at a time, the longest lane's
 // on top, and never more than one after another. Where a metered builder's
-// harness reports its cost only at its end, no other metered copy runs beside it
-// under the cap every metered run has, so all of them are one lane. The reviewers
+// harness reports its cost only at its end, no other metered copy may run beside
+// it where what is left of the cap is less than it may hold, so all of them are
+// counted as one lane, the longer of the two. The reviewers
 // read the copies once they are made, one answer at a time. A matcher's or a
 // proposer's answer is given after that, as the person judges, so it is not in it.
 func planTime(d Declaration, cells []PlannedCell, copies Copies) Estimate {

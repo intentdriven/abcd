@@ -608,11 +608,20 @@ func writeConnectEnd(w io.Writer, f summary.Frame, tree []string, provider strin
 		fmt.Fprintf(w, "    %s\n", m.Paint(term.RoleHint, field(a)))
 	}
 	fmt.Fprintln(w)
+	// A use left unchosen loses its routes, one set by hand among them, so
+	// each is named by the key that puts it back.
+	if set != nil && len(set.Cleared) > 0 {
+		fmt.Fprintf(w, "  Routes to %s removed:\n", field(provider))
+		for _, c := range set.Cleared {
+			fmt.Fprintf(w, "    %s\n", m.Paint(term.RoleHint, field(c)))
+		}
+		fmt.Fprintln(w)
+	}
 	if set == nil || len(set.Uses) == 0 {
 		fmt.Fprintln(w, "  Not used for anything yet, to use it, run e.g.")
 		// The example lists two uses the provider can take, to show a list
-		// is comma-separated: readings,audits, or readings,drain for a
-		// provider that holds a key (DR5 keeps audits off it).
+		// is comma-separated: readings,notes, or readings,drain for a
+		// provider that holds a key (DR5 keeps release notes off it).
 		ex := oracle.UsesFor(keyed)
 		fmt.Fprintf(w, "  %s\n", m.Paint(term.RoleHint, "abcd ahoy connect "+field(provider)+" --use "+ex[0].Name+","+ex[1].Name))
 		return
