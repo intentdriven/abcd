@@ -253,6 +253,9 @@ func (l *Ledger) locked(do func(b *book) error) error {
 		return fmt.Errorf("spend limit: %w", err)
 	}
 	defer root.Close()
+	// The first read of this process's identity starts a process, so it is
+	// made before the lock is taken.
+	l.me()
 	return fsutil.WithFileLockIn(root, lockName, lockTimeout, func() error {
 		b := &book{root: root, now: l.now()}
 		if b.files, err = readAll(root); err != nil {
@@ -386,8 +389,6 @@ func (l *Ledger) ReserveCall(c Call) (*Reservation, error) {
 	if _, err := rand.Read(id[:]); err != nil {
 		return nil, fmt.Errorf("spend limit: %w", err)
 	}
-	// Read before the lock is taken: the first read of it starts a process.
-	me := l.me()
 	err = l.locked(func(b *book) error {
 		if err := l.checkClock(b.now); err != nil {
 			return err
@@ -403,6 +404,7 @@ func (l *Ledger) ReserveCall(c Call) (*Reservation, error) {
 		if err := judge(c.Block, caps, entries, b.now, c.Longest, c.CeilingMicro); err != nil {
 			return err
 		}
+		me := l.me()
 		e := entry{At: b.now, MicroUSD: c.CeilingMicro, Open: true, ID: hex.EncodeToString(id[:]),
 			Block: c.Block, LongestMS: c.Longest.Milliseconds(), Owner: &me}
 		if a.byKey {
