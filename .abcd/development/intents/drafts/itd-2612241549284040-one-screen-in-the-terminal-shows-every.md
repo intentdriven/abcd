@@ -5,31 +5,33 @@ spec_id: null
 kind: null
 suggested_kind: null
 reclassification_history: []
-builds_on: [itd-2610030821294016, itd-2611011230226453, itd-2611040344170206]
+builds_on: [itd-2611011230226453, itd-2611040344170206]
+refines: [itd-2610030821294016]
 related_intents: [itd-2612241549300419, itd-2612161516090811, itd-2612141858405723, itd-2612081252093459, itd-2612090324132384, itd-2612161234177016]
 related_adrs: [adr-2612100728170293, adr-38]
-related_issues: [iss-2612241550446637, iss-2612241550456363]
+related_issues: [iss-2612241400117198, iss-2612241400216504, iss-2612241452503456, iss-2612241550446637, iss-2612241550456363]
 severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
+held: "Waits for the spending ledger and the Codex reviewer on the default branch, for the person's review mark on dcn-2612241412591208 and dcn-2612241549285141 before any writing step, and for its open question"
 ---
 
 # One terminal screen shows and sets up the services and tools abcd can use
 
 ## Press Release
 
-> **One screen in the terminal shows every service and tool abcd can use, and sets them up.** A person types `abcd ahoy connect` and sees their servers, their API keys and their subscriptions: which are ready, which need something, and what each has used. A second view lists the command line tools those services rest on, with the version that is installed and the latest one known, and the command that installs or updates each. From there they connect another service, replace a key, set a weekly limit, or switch to another subscription. Changes wait on the screen until the person says yes, and a key is never shown.
+> **One screen in the terminal shows every service and tool abcd can use, and sets them up.** A person types `abcd ahoy connect` and sees their servers, their API keys and their subscriptions: which are ready, which need something, and what abcd has seen each use. A second view lists the command line tools those services rest on, with the version that is installed and the latest one known, and the command that installs or updates each. From there they connect another service, replace a key, set a weekly limit, or switch to another subscription. Changes wait on the screen until the person says yes, and a key is never shown.
 
-> Nia, a technical facilitator (they/them), has two Claude subscriptions, a Vertex key and a server on their own network. One is used up on a Thursday. They open the screen, see which run waits and until when, switch to the other subscription, and go back to work.
+> Nia, a technical facilitator (they/them), has two Claude subscriptions, a Vertex key and a server on their own network. One is used up on a Thursday. They open the screen, see which drive waits and until when, switch to the other subscription, and start the next piece of work there.
 
 ## Why This Matters
 
-A person who runs abcd on more than one service has no place that shows them all. `abcd ahoy connect` sets up one API provider at a time (itd-2610030821294016) and lists nothing. A subscription's sign-in lives in a tool of its own, a weekly limit in a settings file, a profile in a folder, and whether a needed tool is installed is found out when a run fails.
+A person who runs abcd on more than one service has no place that shows them all. `abcd ahoy connect` sets up one API provider at a time (itd-2610030821294016), and `abcd ahoy --providers` lists those providers alone. A subscription's sign-in lives in a tool of its own, a weekly limit in a settings file, a profile in a folder, and whether a needed tool is installed is found out when a run fails.
 
 Only the person may switch subscription, name a key to fall back on, or raise what a key may spend (adr-2612100728170293, dcn-2612241412591208). A rule that leaves an act to the person needs a place where the person can do it in a minute, or work stands still for no good reason.
 
-The person tried a working mock of this screen in the terminal over eleven rounds on 24 December 2026, with sample settings, and corrected it each time (lab `lab-261224113850-f91144f`). What follows is what that mock settled.
+The person tried a working mock of this screen in the terminal over several rounds on 24 December 2026, with sample settings, and corrected it each time (lab `lab-261224113850-f91144f`). What follows is what that mock settled.
 
 ## Mechanism
 
@@ -37,33 +39,41 @@ We expect a person to sort out a service that stops their work without opening a
 
 ## Scope Conditions
 
-- At a terminal, on macOS and Linux. In a host session, or where the output is not a terminal, the same facts come as plain text or JSON and nothing can be changed.
+- At a terminal, on macOS and Linux. In a host session, or where the output is not a terminal, the same facts come as plain text or JSON and the screen changes nothing; what `abcd ahoy connect` does today with a provider's name, its flags and a piped key stays as it is.
 - Services a person holds on this computer account. The screen reads what this account can see and never another account's.
 - The kinds of service abcd has a runner or an adapter for. One that abcd cannot use yet is listed only when it is set up, and says what it cannot do.
-- Subscriptions whose tool can be given a separate sign-in for each, as the profiles of itd-2611040344170206 need.
+- Vendors differ in whether their terms allow a person to go on with another subscription at a limit. abcd does not judge that; the switch is the person's act, and so is knowing the terms.
+- Subscriptions whose tool can be given a separate sign-in for each, as the profiles of itd-2611040344170206 need. To abcd a subscription is such a profile: it reads no account identity, so it cannot tell two profiles signed in to one subscription apart, and the person tells profiles apart by a label they type.
+- How much of a subscription is used is known only for one that a run or a session has used, from what its tool last reported. For any other the screen says that it does not know.
 
 ## Acceptance Criteria
 
 The first step, which only reads:
 
-- **Given** services and tools set up on this computer, **when** a person types `abcd ahoy connect` at a terminal, **then** the screen lists servers, API keys and subscriptions under those three headings, each with its state and at most one fact, and a second view lists the tools with the version installed.
-- **Given** a service whose key is stored, **when** any view, the JSON form or an error shows it, **then** it says that a key is there and where it is kept, and never any part of the key, a project's id, or who a sign-in belongs to.
-- **Given** a service that rests on a tool that is missing, too old or newer than abcd has tested, **when** it is listed, **then** it is not called ready, and the line names the tool and what cannot run until that is sorted.
-- **Given** at least one service or tool that needs the person, **when** the screen opens, **then** its first row counts them, and choosing it lists each with the act that sorts it; **given** none, **then** the row is not there.
-- **Given** a drive that is running, **when** the screen or its JSON form is read, **then** it names the subscription or key each role is on, and what happens at its limit: it waits, it waits for the person's yes, or it moves to the key they named.
-- **Given** a run that waits at a limit, **when** the screen is open, **then** it says which run waits, for what, and until when where the service reports a time.
-- **Given** the screen is opened, **when** nothing else is pressed, **then** no network connection is made; the latest version of a tool and the models of a service show when they were last read, and one key reads them again.
+- **Given** services and tools set up on this computer, **when** a person types `abcd ahoy connect` at a terminal, **then** the screen lists servers, API keys and subscriptions in that order, a heading only where it has an entry, each row with its name, its vendor or place, its status (ready, in use, standby, used up, or what is missing) and one short fact, a subscription with the label the person gave it, and a second view lists the tools with the version installed and the latest known.
+- **Given** a service whose key is stored, **when** any view, the JSON form or an error shows it, **then** it says that a key is there and where it is kept, and never any part of the key or who a sign-in belongs to; the JSON form and a host session leave out a project's id too.
+- **Given** a service that rests on a tool that is missing or too old, **when** it is listed, **then** it is not called ready, and the line names the tool and what cannot run until that is sorted; **given** a tool at a version abcd has not tested, **then** the line says exactly that and does not call it newer.
+- **Given** a subscription's page, **when** it is opened, **then** it names the models it serves and says how to switch to it; **given** a tool's page, **then** it lists the services that use it.
+- **Given** at least one service or tool that cannot be used until the person signs in, replaces a key, or installs or updates a tool, **when** the screen opens, **then** its first row counts them, and choosing it lists each with the act that sorts it; **given** none, **then** the row is not there.
+- **Given** a drive that is running, **when** the screen or its JSON form is read, **then** it names the subscription or key each role is on, and says that the drive waits at its limit.
+- **Given** a drive that waits at a limit, **when** the screen is open, **then** it says which drive waits, for what, and until when where the service reports a time.
+- **Given** the screen is opened, **when** nothing else is pressed, **then** abcd makes no network connection and starts no vendor's tool; sign-ins, versions, models and use are shown as last read, with when that was, and one key in the screen, or a flag without it, reads them again.
 - **Given** a host session, **when** `/abcd:ahoy` is asked about services, **then** the page relays the same facts from the JSON form and names the command to type in a terminal; it changes nothing.
 
 The later steps, which write:
 
-- **Given** the screen, **when** a person connects a service, **then** the steps ask only what that kind of service needs, check it once before it is saved, and leave nothing behind when the check fails or they go back.
-- **Given** a change to an existing service, **when** the person makes it, **then** it is marked as changed, the screen says what it was before, and nothing is written until they press the save key and then yes; leaving with changes says that they will be lost.
-- **Given** the person's yes, **when** abcd saves, **then** it writes only `~/.abcd.noindex/config.json` and the stores the credential and profile commands already own, keeps the file as it was beside it, and refuses to write over a file that changed since the screen read it.
-- **Given** two subscriptions of one vendor, **when** the person switches, **then** new work uses the one they chose and work already begun stays where it is, unless their setting to move all work along is on; no other act of abcd's moves work between subscriptions.
-- **Given** a subscription that is used up and a key the person named for it, **when** their setting to move by itself is off, which it is unless they turn it on, **then** the run waits and the screen offers the move for their yes; **when** it is on, **then** the run goes on with that key within its limit and the run record names the move.
-- **Given** a helper that broke for a reason other than a limit, **when** another subscription could take over, **then** it does so only where the person has approved that subscription on its page, and the page shows and withdraws that approval.
-- **Given** a raised limit or a new key saved while a run is going, **when** the save is done, **then** the screen says that this run keeps the settings it started with and gives the command that restarts it.
+- **Given** an agent's session, or a process a run of abcd started, **when** it tries to save from the screen, **then** the checks that guard the person's review mark (`abcd decide --reviewed`) refuse it, nothing is written, and the refusal says that the person does this, whatever the technical facilitator's mode; like those checks it stops a mistake and is no wall (adr-42).
+- **Given** `abcd ahoy connect` called with a provider's name or a flag, **when** it runs, **then** it behaves as it does today; called bare at a terminal it opens this screen, and the questions it asks today are the screen's step for connecting a service.
+- **Given** the screen, **when** a person connects a service, **then** the first step asks which kind it is and the next ask only what that kind needs, check it once before it is saved, and when the check fails or they go back, take back what they wrote and name anything that stays.
+- **Given** a change to an existing service, **when** the person makes it, **then** it is marked as changed, the screen says what it was before, and nothing is written until they press the save key, see every change in one list and say yes, except a key, which is stored at a yes of its own and never waits among the changes; saving goes one step up and does not end the program; leaving asks first, and leaving with changes says that they will be lost.
+- **Given** a service that is connected, **when** the person disconnects it, **then** the screen first says which agents use it and what they do afterwards, and on saving removes what abcd keeps for it, its stored key included.
+- **Given** a service with several models, **when** the person opens its models, **then** they can turn each on or off for abcd.
+- **Given** the person's yes, **when** abcd saves, **then** it writes only `~/.abcd.noindex/config.json` and the stores `abcd ahoy credential` and `abcd start` already own, keeps the file as it was beside it, and refuses to write over a file that changed since the screen read it.
+- **Given** more than one subscription, **when** the person switches, **then** new work uses the one they chose and work already begun stays where it is, unless their setting to move all work along is on; abcd itself never moves work between subscriptions.
+- **Given** a subscription that is used up and a key the person named for it, **when** their setting to move by itself is off, which it is unless they turn it on, **then** the run waits and the screen offers the move for their yes; **when** it is on, **then** the run goes on with that key within its limit, the run record names the move, and the run goes back to the subscription once that is back, with no new yes.
+- **Given** an agent whose run broke for a reason other than a limit, **when** something else could take over, **then** with the technical facilitator on auto a configured API key does so by itself only where abcd can tell that the failure is no limit; otherwise the run waits, and the screen offers the key or another subscription for the person's yes.
+- **Given** a drive that is running and changes whose saving ends it before its next stage, as `commands/drain.md` has it for most settings, **when** the list of changes is shown, **then** it names that drive before the yes, and after the save the screen gives the command that starts it again; a switch by hand is never such a change, since work already begun stays where it is.
+- **Given** a setting that a repository's file sets as well, **when** the person changes it here, **then** the screen names that file and says that the change does not apply in that repository.
 - **Given** a tool that is missing or too old, **when** the person opens it, **then** the screen shows the command that installs or updates it and runs nothing.
 
 ## Decomposition
@@ -76,20 +86,20 @@ Hand-run table, 2026-12-24, for this intent and itd-2612241549300419 together. T
 | See and set which model each agent runs on, on one terminal screen | capability | itd-2612241549300419 |
 | A class for each role and each kind of run, and the read view of the effective table | capability | itd-2612100728152309, which owns the settings both screens draw |
 | Several sign-ins of one vendor, each a profile | capability | itd-2611040344170206 |
-| What a key may spend, and the ledger that holds it | capability | itd-2611011230226453 |
-| Only the person moves work between subscriptions | trust rule | dcn-2612241412591208 and dcn-2612241549285141; the ADR and the invariant are owed (iss-2612241550456363) |
-| Only the person's own file makes a route spend money | trust rule | adr-2612100728170293, in force |
+| What a key may spend, the ledger that holds it, and the key a person names for a move | capability | itd-2611011230226453; until it lands, the weekly limit `abcd ahoy connect` sets today |
+| Only the person moves work between subscriptions | trust rule | dcn-2612241412591208 and dcn-2612241549285141; the ADR and the invariant are owed (iss-2612241550456363), and so is a home for the two settings that say when work moves (dcn-2612241550434830) |
+| Only the person's own file makes a route spend money | trust rule | brief invariant 33, and adr-2612100728170293, proposed |
 | One look for every abcd screen | stance | itd-2612141858405723, with the conflict of iss-2612241550446637 |
 | Where each setting is kept | plumbing | the brief's configuration chapter, at planning |
 
-Verdict: SPLIT. Typed links: refines itd-2610030821294016, whose wizard becomes one path through this screen; builds on itd-2611011230226453 and itd-2611040344170206. No reversal flagged against an invariant. Advisory: dcn-2612161515497836 ruled that the command line gives basic information for now and the full guidance comes in a later web interface or native app; the person has since asked for this fuller terminal screen themselves.
+Verdict: SPLIT. Typed links: refines itd-2610030821294016, whose questions become one path through this screen; builds on itd-2611011230226453 and itd-2611040344170206. No reversal flagged against an invariant. Advisory: dcn-2612161515497836 ruled that the command line gives basic information for now and that the full guidance most likely belongs in a later web interface or native app; the person has since asked for this fuller terminal screen themselves.
 
 ## Decisions
 
-- Every choice the person made on the mock is carried by the criteria above; the mock's own files stay in the lab.
-- How work recovers after a limit follows dcn-2612241549285141. Its answers bind the writing steps once the person has marked it reviewed.
+- The criteria carry what the person settled on the mock about what the screen does. How it looks (the lit name, the blank lines, the columns) is in the lab's notes and goes into the spec, under the one look of itd-2612141858405723.
+- How work recovers after a limit follows dcn-2612241549285141. Its answers bind the writing steps once the person has marked it accepted. The screen shows and sets what they need; how a run waits, goes on after a new sign-in, takes what is back first, or starts again after a restart of the computer (answers 1, 3, 4 and 7) belongs to the runs, in itd-2611040344170206, which iss-2612241404268898 amends.
 - The order, the split in two and the command's name are the technical facilitator's (dcn-2612241550434830).
-- A page in the browser with the same content is not part of this intent. The person set it aside.
+- A page in the browser with the same content is not part of this intent. The person set it aside for now.
 
 ## What's Out of Scope
 
@@ -97,10 +107,11 @@ Verdict: SPLIT. Typed links: refines itd-2610030821294016, whose wizard becomes 
 - Installing or updating a tool. The screen shows the command.
 - Choosing a model, a class or an agent: itd-2612241549300419.
 - Any switch, fallback or restart that the person did not set or do themselves.
+- The order in which abcd uses several subscriptions of one vendor: until the person says more, it uses the one they switched to.
 
 ## Open Questions
 
-_All resolved on 2026-12-24, by dcn-2612241549285141 and dcn-2612241550434830._
+- How does a switch, or a yes to a move, reach work that waits, without the person restarting it? A running drive holds the settings file on purpose, so that code a lane runs cannot change what the drive may spend, and an edit ends the drive. The way chosen must be one that a lane's code cannot use, and it needs a design and a security review of its own. Until this is settled the steps that only read, and those whose saving ends a drive and says so, are the only ones that can be planned.
 
 ## Audit Notes
 

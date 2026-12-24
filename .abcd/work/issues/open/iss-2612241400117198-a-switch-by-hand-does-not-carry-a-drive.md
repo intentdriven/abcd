@@ -9,7 +9,8 @@ found_during: "review of dcn-2612241412591208"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/implement/loop/drive_profile.go"
-remedy: "Plan it with the switch of itd-2612241549284040, from answer 12 of dcn-2612241549285141, once the person has marked that decision reviewed: after a switch by hand new work uses the chosen subscription and begun work stays, and a setting of the technical facilitator's, off unless they turn it on, moves all work along. The plan says how abcd knows that the switch was the person's."
+remedy: "Settle the open question of itd-2612241549284040 first, how a switch reaches work that waits without a restart. Then plan it with that switch, from answer 12 of dcn-2612241549285141, once the person has marked that decision accepted: after a switch by hand new work uses the chosen subscription and begun work stays, and a setting only the person sets, off unless they turn it on, moves all work along. The plan says how abcd knows that the switch was the person's, without reading or storing a login or an account identifier; if it cannot know, nothing changes and this issue stays open."
+related_intents: [itd-2612241549284040]
 ---
 
-When a person switches to another profile by hand, a drive's work does not go on there by itself. A run keeps the profile it started on, and a drive on another profile refuses to take its lane up (internal/core/implement/loop/drive_profile.go). The ruling of 24 December 2026 (dcn-2612241412591208) is that only the person switches, by hand in a terminal screen, and that they do not have to restart anything. No record plans that screen yet.
+When a person switches to another profile by hand, a drive's work does not go on there by itself. A run keeps the profile it started on, and a drive on another profile refuses to take its lane up (internal/core/implement/loop/drive_profile.go). The ruling of 24 December 2026 (dcn-2612241412591208) is that only the person switches, by hand in a terminal screen, and that they do not have to restart anything. itd-2612241549284040 plans that screen.

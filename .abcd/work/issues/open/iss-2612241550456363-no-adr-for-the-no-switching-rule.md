@@ -9,7 +9,7 @@ found_during: "planning the settings screens"
 origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/brief"
-remedy: "Once the person has marked both decisions reviewed, write one ADR that states who may move work between subscriptions and keys and when, and one brief invariant that points at it, in the same change as the amendments of iss-2612241404268898."
+remedy: "Once the person has marked both decisions accepted, write one ADR that states who may move work between subscriptions and keys and when, and one brief invariant that points at it, in the same change as the amendments of iss-2612241404268898."
 related_intents: [itd-2612241549284040]
 ---
 

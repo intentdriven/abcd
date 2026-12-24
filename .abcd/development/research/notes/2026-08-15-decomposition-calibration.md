@@ -3344,3 +3344,21 @@ The proposal: the reframed verdict of the fix-rounds ideate (dcn-261218131724286
 Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610301850454860, itd-2610240922461281 and itd-2610161733316518; keeps both with itd-2611011325403127 and itd-2612161516007424; D5 keeps itd-81's binary verdicts. The first routing carried two advisory reversal flags (D2, D3); the second plan review found neither confirmed by a person, so D2 was shown to reverse nothing and D3 was rewritten to add flags to `abcd land` and leave its refusal of a failing return as it is.
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
+
+## 2026-12-24: terminal screens for services, tools, agents and models (the person's request, routed by the technical facilitator)
+
+The proposal: the person asked for a terminal way to set up several subscriptions, API keys, local servers and the tools they need, and to choose which model each agent runs on, tried a mock of it, and asked for it to be planned while they were away.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| see and set up services and tools | capability | itd-2612241549284040 |
+| see and set which model each agent runs on | capability | itd-2612241549300419 |
+| a class for each role and kind of run | capability | itd-2612100728152309, already |
+| several sign-ins of one vendor, and how a run waits and goes on | capability | itd-2611040344170206, already, amended under iss-2612241404268898 |
+| what a key may spend, and the key named for a move | capability | itd-2611011230226453, already |
+| only the person moves work between subscriptions | trust rule | dcn-2612241412591208 and dcn-2612241549285141; the ADR and the invariant are owed, iss-2612241550456363 |
+| one look for every screen | stance | itd-2612141858405723, with iss-2612241550446637 |
+
+Verdict: SPLIT. Typed links: itd-2612241549284040 refines itd-2610030821294016 and builds on itd-2611011230226453 and itd-2611040344170206; itd-2612241549300419 refines itd-2612161516090811, builds on itd-2612092118041024 and is blocked by itd-2612100728152309.
+
+Grade: the first routing called the settings that say when work moves plumbing, and took the reading step for agents to stand alone. The two draft reviewers found that the first are part of the trust rule and that the second needs the table of another draft first. The routing waits for the person's confirmation.
