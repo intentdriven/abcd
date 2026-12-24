@@ -1,0 +1,111 @@
+package cli
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/credential"
+	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/testsecret"
+)
+
+// An OpenAI-compatible block reviews the branch as a Vertex one does: with a
+// key it goes in the request's header alone, a server on this machine needs
+// none, and with a second reviewer's return the pair is recorded.
+func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
+	for _, keyed := range []bool{true, false} {
+		name := "keyless"
+		if keyed {
+			name = "keyed"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir, _ := landWorld(t)
+			head := headOf(t, dir)
+			key := "ok-" + testsecret.Synthetic(2612241000, 24)
+			var body, auth string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/chat/completions" {
+					http.NotFound(w, r)
+					return
+				}
+				b, _ := io.ReadAll(r.Body)
+				body, auth = string(b), r.Header.Get("Authorization")
+				w.Header().Set("Content-Type", "text/event-stream")
+				for _, ev := range []map[string]any{
+					{"id": "c1", "model": "local-coder-30b", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": shipAnswer("SHIP", head)}}}},
+					{"id": "c1", "model": "local-coder-30b", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{}, "finish_reason": "stop"}}},
+					{"id": "c1", "model": "local-coder-30b", "choices": []any{}, "usage": map[string]any{"prompt_tokens": 40, "completion_tokens": 6, "total_tokens": 46}},
+				} {
+					j, _ := json.Marshal(ev)
+					_, _ = io.WriteString(w, "data: "+string(j)+"\n\n")
+				}
+				_, _ = io.WriteString(w, "data: [DONE]\n\n")
+			}))
+			t.Cleanup(srv.Close)
+
+			home := os.Getenv("HOME")
+			cfg := abcdhome.Path(home, "config.json")
+			if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			block := `{"base_url":"` + srv.URL + `/v1","models":["local-coder-30b"]`
+			if keyed {
+				block += `,"key":"my-server"`
+				if _, err := credential.SetMachine(home, "my-server", key); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(cfg, []byte(`{"oracle":{"api":{"my-server":`+block+`}}}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			code, stdout, stderr := reserveRun(t, dir, "land", "review", "my-server", "--json")
+			if code != 0 {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+			var got struct{ Path, Model, Verdict string }
+			if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+				t.Fatalf("%v in %q", err, stdout)
+			}
+			if got.Verdict != "SHIP" || got.Model != "local-coder-30b" || !strings.Contains(body, "change.txt") {
+				t.Fatalf("--json = %+v, request %q", got, body)
+			}
+			if want := map[bool]string{true: "Bearer " + key, false: ""}[keyed]; auth != want {
+				t.Fatalf("the Authorization header is not what the block calls for")
+			}
+			data, err := os.ReadFile(got.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"Reviewed head: " + head, "Reviewer: provider my-server", "Model asked: local-coder-30b", "Model reported: local-coder-30b", "Tokens: 40 prompt, 6 completion"} {
+				if !strings.Contains(string(data), want) {
+					t.Errorf("the return has no %q:\n%s", want, data)
+				}
+			}
+			if strings.Contains(string(data)+stdout+stderr, key) {
+				t.Fatal("the key is in the return or the output")
+			}
+
+			other := filepath.Join(t.TempDir(), "return-host.md")
+			if err := os.WriteFile(other, []byte("Reviewed head: "+head+"\n\nA second look, no findings.\n\n### Verdict\n\n**SHIP** "+head+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code, _, stderr = reserveRun(t, dir, "land", "--record-review", got.Path, "--record-review", other)
+			if code != 0 {
+				t.Fatalf("record-review: exit %d, stderr %q", code, stderr)
+			}
+			receipt, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(landing.ReviewReceiptsRelDir), head))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("receipt: %s", receipt)
+		})
+	}
+}
