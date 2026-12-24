@@ -89,22 +89,22 @@ refuses to stage one and the archive render refuses outright.
 
 **The cut makes the release, and that is where it stops.** It derives the
 version and the record set from what shipped since the newest tag, runs the
-surface guardrail, and, handed the host-composed prose, validates it
-against that record set — a completeness bijection, so the notes and the records
-name the same things. It admits only additions and fixes: the composer sees the
+surface guardrail, and, handed the host-composed prose, validates it against
+that record set — a completeness bijection, so the notes and the records name
+the same things. It admits only additions and fixes: the composer sees the
 records that shipped and never the previous release's surface, so the other
 changelog sections are refused by name and each dated section states under its
 heading what the notes list and do not claim (iss-2609011207114761). It then
-writes the dated `CHANGELOG.md` heading that the auto-release workflow turns
-into a tag. In a repository whose version-location contract declares
-`"publishes_plugin_archive": true`, it then renders the release's plugin archive
-and reports its address and digest, leaving the catalog on the previous
-release's archive until the post-publish move shifts it (§ 3, *The
-pinned plugin archive*); without the declaration it leaves the catalog
-untouched and says so. Given a payload directory, it stages the
-versioned release payload, with the
-derived version stamped into the payload's manifests and lockstep-proved before
-return.
+writes the dated `CHANGELOG.md` heading that names the version: the auto-release
+workflow turns it into a tag where the repository has one, and otherwise the
+person tags the merge (below, under the emit step). In a repository whose
+version-location contract declares `"publishes_plugin_archive": true`, it then
+renders the release's plugin archive and reports its address and digest, leaving
+the catalog on the previous release's archive until the post-publish move shifts
+it (§ 3, *The pinned plugin archive*); without the declaration it leaves the
+catalog untouched and says so. Given a payload directory, it stages the
+versioned release payload, with the derived version stamped into the payload's
+manifests and lockstep-proved before return.
 
 **A feature release arrives with a release page.** The same payload carries
 `RELEASE.md`, composed from the press releases of the user-facing intents shipped
@@ -203,6 +203,27 @@ receipts; then prove the gate locally. The gate names come from the committed `r
 release job enforces, so the checklist cannot ask for a gate the release does not
 require. A workflow that arms no semantic gate gets a checklist that says no
 receipt is required.
+
+**What happens after the merge follows the workflows the repository has.** The
+scaffold gives the kinds of project different files, so the emit step's
+checklist, the practice run and the `release-in-flight` refusal each read which
+ones are there (iss-2612232243292255).
+
+- **With `auto-release.yml`** (a plugin, or an application with no release
+  workflow of its own), merging tags and publishes. A workflow that carries the
+  hold-back described below has to be on the default branch before the version
+  is merged, since a version merged together with it is not released; an older
+  scaffold's file, or a hand-written one, holds nothing back and is told nothing
+  of this. Where the default branch as last fetched does not have it, or that
+  cannot be read, each text says so and says to merge the workflow first. The
+  refusal says to wait for the workflow; it names a tag to push only for a
+  version the workflow arrived with, or may have.
+- **With a release workflow of its own and no `auto-release.yml`** (an
+  application with `release.yml` or `release.yaml`), nothing tags the merge: the
+  person tags the merged commit and pushes the tag, the way the project does.
+  abcd says nothing about what that workflow then does.
+- **With neither**, nothing tags or publishes the cut; the checklist names
+  the scaffold, and the refusal names the tag to push.
 
 **The receipts check is the release job's receipt gate, run before the merge.**
 It reads the required gates from the committed `release.yml`, derives the
@@ -310,41 +331,57 @@ the newest dated version when it writes the workflow for the first time.
 **The scaffold writes the release machinery into a managed repo that lacks
 it**, shaped by the declared artefact kind and refused without one. A plugin
 receives the two release workflows, the adr-37 release runbook and a
-reviews-charter check. Any other kind receives the gate as a workflow of its own,
-`abcd-release-gate.yml`, rendered from the same template, which is only ever
-called — never triggered by a tag push, so it cannot race a tag-driven workflow
-the repository already runs — plus the runbook and the charter check, a
+reviews-charter check. Any other kind receives the gate as a workflow of its
+own, `abcd-release-gate.yml`, rendered from the same template, which is only
+ever called — never triggered by a tag push, so it cannot race a tag-driven
+workflow the repository already runs — plus the runbook and the charter check, a
 `CHANGELOG.md` holding only the empty `[Unreleased]` anchor when it has none (an
 existing changelog is never changed), and `auto-release.yml` calling the gate
 unless a release workflow of its own is in charge. That workflow is left
 byte-for-byte; the report names it as left alone and prints the job to add to it
 so it calls the gate before its build step, with `publish: false` so the gate
-verifies only (it tags too when the caller passes `create_tag: true`). Every scaffolded workflow, runbook and script is drift-checked the same way; the changelog anchor and the re-authoring declaration are seeds, laid when absent and never checked again. A
-managed repository's workflow carries gate plumbing and a **named empty build
-job**: abcd does not guess how a repository builds (iss-2608270559310755), so the
-job holds one step to fill and names `dist/` as its output, and the publish job
-attaches whatever is left there. Every scaffolded file is read and written
-inside the repository: where a directory on the way to a planned file is a
-symlink leading out of it, the run stops with an error and writes nothing there,
-whether or not the person confirmed overwriting a hand-edited file. The verify job's Go leg renders only for a
-repository with a `go.mod`. Every file is wired to the repo's own default branch
-and Go version and to the check names its own pull-request CI reports,
-token-scoped and injection-safe. The check
-names are read from the repo's pull-request and merge-queue workflows — a name
-only a run knows (a matrix job, an expression-named job, a reusable-workflow
-call) is omitted rather than guessed, and every name is held to an injection-safe
-allowlist — and written into the runbook as the contexts to require on the default
-branch and into the release workflow's verify header as its merge gate. The
-reviews-charter check holds dated review directories to their shape and exempts
-the sha-keyed receipt directories, and the scaffolded verify job runs it as a
-deterministic gate, so a release's own receipts never fail the charter. The
-workflows ship from embedded templates, one per file, that abcd's own release workflows
-are regenerated from, proved byte-exact by a test, so a scaffolded repo and this
-one cannot drift. The scaffolded workflow carries a **rehearsal** that arms the
-full gate against a simulated changelog roll and publishes nothing, so a green
-rehearsal is the runbook's precondition for a first real release. A bare repo
-with no semantic detector degrades cleanly to the deterministic gates and the
-empty build job.
+verifies only (it tags too when the caller passes `create_tag: true`). Every
+scaffolded workflow, runbook and script is drift-checked the same way; the
+changelog anchor and the re-authoring declaration are seeds, laid when absent
+and never checked again. A managed repository's workflow carries gate plumbing
+and a **named empty build job**: abcd does not guess how a repository builds
+(iss-2608270559310755), so the job holds one step to fill and names `dist/` as
+its output, and the publish job attaches whatever is left there. The report
+names the file whose build job is empty, and the runbook says it is. A release
+`auto-release.yml` makes uses the built-in token, and such an event starts no
+other workflow, so where the repository has that workflow the report names every
+workflow of its own that runs on a published release or a pushed tag and says to
+call it from the build job. One that follows `auto-release` by `workflow_run` is
+not named, and a push with no branch or tag filter is named only where the file
+speaks of a tag ref. The secrets the call to the release workflow hands on are
+described without saying which the repository has. Every scaffolded file is read
+and written inside the repository: where a directory on the way to a planned
+file is a symlink leading out of it, the run stops with an error and writes
+nothing there, whether or not the person confirmed overwriting a hand-edited
+file. The verify job's Go leg renders only for a repository with a `go.mod`.
+Every file is wired to the repo's own default branch and Go version and to the
+check names its own pull-request CI reports. The default branch is the forge's
+answer, read the way the website setup reads it, and is the one network
+request the command makes
+([adr-38](../../decisions/adrs/0038-implicit-checks-are-disk-only.md)); `gh` is
+ended after thirty seconds. Where the forge gives none, what `origin/HEAD`
+records; and where that is absent too, the checked-out branch, which the report
+calls a guess, naming `git remote set-head origin --auto`. Every file is
+token-scoped and injection-safe. The check names are read from the repo's
+pull-request and merge-queue workflows — a name only a run knows (a matrix job,
+an expression-named job, a reusable-workflow call) is omitted rather than
+guessed, and every name is held to an injection-safe allowlist — and written
+into the runbook as the contexts to require on the default branch and into the
+release workflow's verify header as its merge gate. The reviews-charter check
+holds dated review directories to their shape and exempts the sha-keyed receipt
+directories, and the scaffolded verify job runs it as a deterministic gate, so a
+release's own receipts never fail the charter. The workflows ship from embedded
+templates, one per file, that abcd's own release workflows are regenerated from,
+proved byte-exact by a test, so a scaffolded repo and this one cannot drift. The
+scaffolded workflow carries a **rehearsal** that arms the full gate against a
+simulated changelog roll and publishes nothing, so a green rehearsal is the
+runbook's precondition for a first real release. A bare repo with no semantic
+detector degrades cleanly to the deterministic gates and the empty build job.
 
 **Dependency-bump re-authoring is opt-in per repository**
 ([itd-2609221842494980](../../intents/shipped/itd-2609221842494980-a-dependency-bump-lands-without-a-person.md)).
@@ -796,7 +833,7 @@ would be wrong. There are thirteen, and an operator sees them as
 | Kind | Raised when |
 |---|---|
 | `no-release-tag` | there is no immutable base to measure the cut from: no release tag, in a repository that may have released. One that never released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one `## ` heading is `## [Unreleased]`, with no version number in any heading) is cut from `0.0.0` over every record in the terminal folders |
-| `release-in-flight` | the newest changelog heading is ahead of the newest tag, so a release sits between its merge and its tag |
+| `release-in-flight` | the newest changelog heading is ahead of the newest tag, so a release sits between its merge and its tag; the reason says what tags it in this repository |
 | `unlabelled-record` | a record the cut adds carries no valid impact |
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
 | `stale-intent` | an intent in `planned/` whose every realising spec has closed: it has at least one, and none is still open, so the record never moved to `shipped/`. A planned intent with one spec closed and another open is a partial delivery and is not refused |
