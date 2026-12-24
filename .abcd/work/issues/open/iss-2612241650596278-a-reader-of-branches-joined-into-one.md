@@ -13,3 +13,7 @@ remedy: "When a review of a joined head is asked for, write into the review fold
 ---
 
 A reader of branches joined into one works out by hand facts a command could print. On 24 December 2026 the readers of joined branches named: which new tests each joined branch brings; whether each merge equals what git makes by itself; which files and declared names two of the branches both change; which folder each part writes, clears or relies on; what a diff taken from an old base repeats that the default branch already has; and stored copies of old files standing in the middle of the diff. Any project that joins branches before a full run has the same.
+
+## Note, 24 December 2026, fourteenth round
+
+Asked for again in one evening by six more readers of joined branches: each side's own changed lines before and after the join (in one case ten lines instead of 2,164), the hunks resolved by hand, names declared twice, and phrases that one side removed and the other still uses.

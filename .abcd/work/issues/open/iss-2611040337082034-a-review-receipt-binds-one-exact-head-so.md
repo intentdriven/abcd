@@ -10,6 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/land.go"
 remedy: "Let a review receipt name the head it read and the earlier receipted head its delta starts from, so land accepts a chain; hold a preflight until the last review round where a lane expects changes; a test records a chain and refuses a gap in it."
+decision_needed: "May a review receipt carry over, with no new reading, to a merge that git made by itself and whose two sides changed no file in common?"
 ---
 
 A review receipt binds one exact head, so a one-line fix after a review means the whole review pair again, and a preflight already running is thrown away: on 2026-11-03 and 04 the CI split went through four rounds and its preflight was stopped three times. Reviewing a small delta costs little, but the receipt has no way to say that a delta was what was read.
@@ -38,3 +39,7 @@ Three commits that changed test files alone, each on an approved head, cost four
 ## Figures 2026-12-24, seventh round
 
 Seven changes of a few sentences were made in one night (counted), each with two new readings of 1 to 3 minutes and 4.5 to 5 minutes of checks (measured).
+
+## Note, 24 December 2026, fourteenth round
+
+On 24 December the default branch moved and each approved branch needed a join, a new reading and a new receipt before its full run, also where git's own merge gives the tree and no file is changed by both sides: four branches that day, two readers each. Asked for: one narrow rule that carries a receipt over for exactly that case, judged by the binary, never where a file was changed by both sides or a hunk was resolved by hand; the full checks on the new head stay as they are. It touches what a landing rests on, so it needs a decision first. Test, failing first: a receipt carries over a merge whose tree is git's own and whose sides share no file, and is refused where both sides changed one file or the tree differs from git's own.

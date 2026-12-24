@@ -20,3 +20,7 @@ A second part, for the review form: one change was approved after five review ro
 ## Note, 24 December 2026, eleventh round
 
 Seen again on 24 December, in two ways. Two reviewers of one branch found that the copy of the code before the change lacked the workflow templates, and that three issues the branch repairs stood only on another branch; abcd has no command that makes such a copy, so a session's own script made it. And two reviewers of one commit each built it, while a third build of it waited 13 minutes at the load gate and had not started (measured, 11:20 to 11:33); the other reviewer needed the program of the commit before, which was gone. Asked for as well: one built program for each commit under review, beside the review folder, built by the first who needs it, the commit before included, and removed when the branch has landed.
+
+## Note, 24 December 2026, fourteenth round
+
+Also asked for: the review folder lists the files unchanged since the reader's last head, so a second reading does not read them again. Today nothing says which records a reader has read at an earlier head.

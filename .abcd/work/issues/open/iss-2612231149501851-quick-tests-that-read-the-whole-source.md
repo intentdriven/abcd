@@ -53,3 +53,7 @@ On 24 December `make precheck-gates` passed a surface chapter whose words named 
 ## Note, 24 December 2026, thirteenth round
 
 On 24 December two full runs stopped on tests of 1.4 and 2 seconds that hold a list kept by hand; iss-2612241650576641 holds the lists.
+
+## Note, 24 December 2026, fourteenth round
+
+On 24 December a change of two comment lines cost 6 minutes of package tests. Asked for: a change of comments alone runs no package test.
