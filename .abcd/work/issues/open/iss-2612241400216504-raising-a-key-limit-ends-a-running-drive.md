@@ -9,7 +9,7 @@ found_during: "review of dcn-2612241412591208"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/wall.go"
-remedy: "Build nothing until the person has answered question 5 of iss-2612241434097922, in a record they have marked accepted. Then plan the change from that answer, under every rule in force. The plan says how abcd knows that the act it relies on was the person's, without reading or storing a login or an account identifier; if it cannot know, nothing changes and this issue stays open."
+remedy: "Keep the hold: by answer 5 of dcn-2612241549285141 a running drive does not take up a raised limit or a new key. Say it where the person meets it: when the save is done, the screen of itd-2612241549284040 names the drives that keep their old settings and the command that restarts each. Resolve this with that step."
 ---
 
 Raising a key's spending limit, or connecting a key, ends a running drive before its next stage, and the person has to start it again. This is a hold made on purpose: every oracle.* setting and every member added later is held for the whole drive (commands/drain.md, on editing the machine configuration while a drive runs), since anything running as the person can edit the file. The ruling of 24 December 2026 (dcn-2612241412591208) is that the person does not have to restart anything, only to add keys and raise their spend among other things; whether that loosens the hold is question 5 of iss-2612241434097922.
