@@ -1925,7 +1925,7 @@ func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskS
 			if err != nil {
 				// Errors joined into one stand on one line.
 				said := strings.ReplaceAll(fsutil.RedactHome(err.Error()), "\n", "; ")
-				fmt.Fprintln(w, "clearing what the drive left, the disk being short: "+termsafe.Sanitize(said))
+				fmt.Fprintln(w, "clearing what the drive left, the disk being short: "+wholeField(summaryFrame(w, false), said))
 			}
 		}
 		d := driveDiskCheck(look)
