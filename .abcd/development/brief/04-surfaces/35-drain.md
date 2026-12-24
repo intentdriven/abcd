@@ -404,7 +404,8 @@ typed in a plain terminal, on the person's own yes, it makes these moves itself,
 one separate login under `~/.abcd.noindex/profiles/`, one subscription and no other.
 Where usage credits are switched on in the provider's account, work past the
 subscription plan's limit is billed to them, and abcd does not yet read whether they
-are in use (iss-2612240537541421). The full plan, the verb's help and its page tell
+are in use (iss-2612240537541421). The start's last row says that they may be
+billed (dcn-2612241110225004), and the full plan, the verb's help and its page tell
 the person to switch them off or cap them there before an unattended drive.
 On that separate login the harness takes a model of its own vendor by name,
 with no provider block, when it is one the machine's class map resolves
@@ -445,8 +446,9 @@ the command in bold with the abcd that runs beside it in grey
 (iss-2612111525367881), and five rows under it, each a grey label, its value and why in
 grey: the lanes, with the cap and the estimate of agent runs; when the drive ends; what it
 runs on; the review, its count and its reviewers' names (that intent's decision 4); and
-the first check. `drivescreen.StartLines` masks every value and cuts each row to the
-window at a terminal; output that is no terminal, and a window narrower than 50 columns,
+that usage credits may be billed (dcn-2612241110225004), in the place where the mock had
+the first check, which the full plan names. `drivescreen.StartLines` masks every value
+and cuts each row to the window at a terminal; output that is no terminal, and a window narrower than 50 columns,
 gets the rows whole, so no fact the yes covers is cut there. Where key mode can be
 entered, the question is one key line under the plan (`drivescreen.LaunchKeys`,
 `ESC cancel  y start  ? plan`), read a key at a time by `driveAskKeys`: `y` starts, ESC

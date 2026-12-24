@@ -179,7 +179,7 @@ func TestDriveStartDashYesPrintsThePlanAndNoQuestion(t *testing.T) {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
 	lines := strings.Split(driveEscape.ReplaceAllString(out.String(), ""), "\n")
-	for i, want := range []string{"  abcd drain --drive", "  ├─ Lanes  ", "  ├─ Ends   ", "  ├─ Runs on", "  ├─ Review ", "  └─ First  "} {
+	for i, want := range []string{"  abcd drain --drive", "  ├─ Lanes  ", "  ├─ Ends   ", "  ├─ Runs on", "  ├─ Review ", "  └─ Credits"} {
 		if i >= len(lines) || !strings.HasPrefix(lines[i], want) {
 			t.Fatalf("line %d of the start is not %q:\n%s", i+1, want, out.String())
 		}

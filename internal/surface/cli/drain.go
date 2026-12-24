@@ -112,8 +112,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an\n" +
 			"agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the\n" +
 			"window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent\n" +
-			"runs (a lane's, with no cap), when it ends, what it runs on, the review and the first\n" +
-			"check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),\n" +
+			"runs (a lane's, with no cap), when it ends, what it runs on, the review and that usage\n" +
+			"credits may be billed, then the question: a line of keys where keys are read (y starts, ESC or n cancels),\n" +
 			"and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the\n" +
 			"window, with the drain it finds, when that began and last moved, the runner and the\n" +
 			"route, and the models and efforts the review runs, and asks again; --yes is the\n" +

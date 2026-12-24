@@ -77,10 +77,11 @@ const (
 
 // StartLines is the plan as a tree under the command (the 11 Dec round of the
 // live drive screen): `abcd drain --drive` in bold, then one row each for the
-// lanes, the end, what it runs on, the review and the first act, each a grey
-// label, its value, and why in grey. At a terminal each row is cut to the
-// window; in plain output, and in a window narrower than 50, they are whole,
-// and the terminal wraps them, since what they say is what the yes covers.
+// lanes, the end, what it runs on, the review and the usage credits that may
+// be billed (dcn-2612241110225004), each a grey label, its value, and why in
+// grey. At a terminal each row is cut to the window; in plain output, and in a
+// window narrower than 50, they are whole, and the terminal wraps them, since
+// what they say is what the yes covers.
 func StartLines(p Plan, f Frame) []Line {
 	// The end reads on the room's clock wherever the drive writes to a
 	// terminal, a window too narrow to cut the lines to included, as the
@@ -107,7 +108,7 @@ func StartLines(p Plan, f Frame) []Line {
 		{"Ends", end, p.EndSource},
 		{"Runs on", p.Runner, "login " + p.Profile},
 		{"Review", reviewers, reviewersWords(p.Reviewers)},
-		{"First", "login check", "one short live check of the login"},
+		{"Credits", "may be billed", "past plan limit, see ?"},
 	}
 	out := []Line{titleLine("abcd drain --drive", f.Mask(p.Version))}
 	for i, r := range rows {

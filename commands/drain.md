@@ -171,9 +171,9 @@ refuses the start, naming `itd-2611011230226453`.
 
 Where usage credits are switched on in the provider's account (Settings > Usage), work past
 the subscription plan's limit is billed to them; switch them off, or cap them with the
-monthly spend limit there, before an unattended drive. The full plan (`?` at the question,
-and the head of the log) says this; the start's short lines do not. abcd does not yet read
-whether credits are in use.
+monthly spend limit there, before an unattended drive. The start's last row, `Credits`,
+says that they may be billed; the full plan (`?` at the question, and the head of the log)
+says all of this. abcd does not yet read whether credits are in use.
 
 On the drive's separate login the harness takes a model of its own vendor by name when it is
 one the class map resolves (`models.classes` in `~/.abcd.noindex/config.json` over the
@@ -404,7 +404,8 @@ under it, each a label, its value and why: `Lanes`, its cap (`no cap` unless `--
 names one) and an estimate of the agent runs (one lane's, when it has no cap); `Ends`, the
 end and its source in one word, as a local date and time at a terminal and in UTC
 elsewhere; `Runs on`, the runner and the login; `Review`, how many reviewers and their
-names; and `First`, the one short live check of the login. At a terminal each row is cut
+names; and `Credits`, that usage credits may be billed past the subscription plan's limit.
+At a terminal each row is cut
 to the window; in output that is no terminal, and in a window narrower than 50 columns,
 the rows are whole and the window wraps them. Where the drive reads keys at the terminal,
 the question is one key line under the plan, `ESC cancel  y start  ? plan`: `y` starts,

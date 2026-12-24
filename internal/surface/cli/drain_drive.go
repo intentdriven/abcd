@@ -570,8 +570,9 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 		drivescreen.Row{Label: "review", Text: termsafe.Sanitize(review.Pair())},
 		drivescreen.Row{Label: "runner", Text: "claude"},
 		drivescreen.Row{Label: "route", Text: "the subscription logged in there, on the separate login " + abcdhome.Display("profiles", name)},
-		// abcd does not read whether credits are in use, so the person is told
-		// before the yes (iss-2612240537541421).
+		// abcd does not read whether credits are in use. The start's last row says
+		// before the yes that they may be billed, and this row says the rest
+		// (iss-2612240537541421).
 		drivescreen.Row{Label: "credits", Text: "where usage credits are switched on in the provider's account (Settings > Usage), " +
 			"work past the subscription plan's limit is billed to them; switch them off, or cap them with the monthly spend limit there, before an unattended drive"},
 		drivescreen.Row{Label: "profile", Text: name + ", a separate login and settings on this one account; a stage's shell reads what this account can"},

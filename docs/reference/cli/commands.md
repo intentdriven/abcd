@@ -2015,8 +2015,8 @@ to opencode, when a role is pinned to the host, when a reviewer's model in the r
 one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an
 agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the
 window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
-runs (a lane's, with no cap), when it ends, what it runs on, the review and the first
-check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),
+runs (a lane's, with no cap), when it ends, what it runs on, the review and that usage
+credits may be billed, then the question: a line of keys where keys are read (y starts, ESC or n cancels),
 and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the
 window, with the drain it finds, when that began and last moved, the runner and the
 route, and the models and efforts the review runs, and asks again; --yes is the

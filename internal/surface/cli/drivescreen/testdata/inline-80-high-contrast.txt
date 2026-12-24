@@ -4,7 +4,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
   ✓ login         0s         claude answered on login walled
   ✓ history       0s         a new drain begins
@@ -29,7 +29,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
   abcd drain  v0.18.3
@@ -54,7 +54,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
   abcd drain  v0.18.3
@@ -79,7 +79,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
   abcd drain  v0.18.3
   ├─ run 3356
@@ -104,7 +104,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
   abcd drain  v0.18.3
   ├─ run 0417
@@ -129,7 +129,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
   abcd drain  v0.18.3
   ├─ run 8045
@@ -154,7 +154,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
 
@@ -179,7 +179,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
 
@@ -204,7 +204,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
 
@@ -229,7 +229,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
 
@@ -254,7 +254,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 
 
@@ -279,7 +279,7 @@
   ├─ Ends     Tue 1 Jan 00:00    --until
   ├─ Runs on  claude             login walled
   ├─ Review   2 reviewers        ruthless and security reviewers
-  └─ First    login check        one short live check of the login
+  └─ Credits  may be billed      past plan limit, see ?
 
 the drive is stopping: every eligible issue was taken
 
