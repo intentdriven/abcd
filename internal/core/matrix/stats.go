@@ -8,8 +8,11 @@ package matrix
 // judges' rankings, with intervals bootstrapped over judges and copies and a
 // model that cannot be told from another reported as not separable; and the
 // judges' agreement as Krippendorff's alpha with its interval, or not
-// estimable, beside plain percentage agreement. Every draw is seeded, so a
-// report read twice from the same records says the same thing.
+// estimable, beside plain percentage agreement: nominal alpha on the
+// good-enough marks, and on the order of copies the same with chance
+// disagreement taken as one half within each pair, the two orders it has
+// (pairAlpha). Every draw is seeded, so a report read twice from the same
+// records says the same thing.
 
 import (
 	"math"
@@ -320,11 +323,11 @@ func percentiles(xs []float64) (float64, float64) {
 }
 
 // Agreement is how far the judges agree on one kind of judgement: over the
-// units two judges or more judged, Krippendorff's alpha for nominal values
-// with its bootstrapped 95% interval (nil where too few resamples could be
-// estimated), and the share of pairs of their judgements that agree. Where
-// alpha cannot be estimated (no unit judged twice, or every judgement the
-// same), Alpha is nil and NotEstimable says why.
+// units two judges or more judged, Krippendorff's alpha with its bootstrapped
+// 95% interval (nil where too few resamples could be estimated), and the share
+// of pairs of their judgements that agree. Where alpha cannot be estimated (no
+// unit judged twice, or every good-enough mark the same), Alpha is nil and
+// NotEstimable says why.
 type Agreement struct {
 	Units        int       `json:"units"`
 	Alpha        *float64  `json:"alpha"`
@@ -358,12 +361,16 @@ func agreement(rankings []JudgeRanking, seed [32]byte) (goodEnough, order Agreem
 		}
 	}
 	rng := rand.New(rand.NewChaCha8(seed))
-	return nominalAgreement(marks, rng), nominalAgreement(pairs, rng)
+	good, order := unitAgreement(marks, krippendorff, rng), unitAgreement(pairs, pairAlpha, rng)
+	if order.Units == 1 {
+		order.NotEstimable = "only one pair of copies was judged by two judges or more, and one pair cannot tell agreement from chance"
+	}
+	return good, order
 }
 
-// nominalAgreement is the agreement over units, each the values its judges
-// gave it; only a unit two judges or more judged counts.
-func nominalAgreement(byUnit map[string][]string, rng *rand.Rand) Agreement {
+// unitAgreement is the agreement over units, each the values its judges gave
+// it, its alpha read by alphaOf; only a unit two judges or more judged counts.
+func unitAgreement(byUnit map[string][]string, alphaOf func([][]string) (float64, bool), rng *rand.Rand) Agreement {
 	var units [][]string
 	names := make([]string, 0, len(byUnit))
 	for u := range byUnit {
@@ -393,7 +400,7 @@ func nominalAgreement(byUnit map[string][]string, rng *rand.Rand) Agreement {
 	}
 	pct := float64(agree) / float64(all)
 	a.Percent = &pct
-	alpha, ok := krippendorff(units)
+	alpha, ok := alphaOf(units)
 	if !ok {
 		a.NotEstimable = "every judgement was the same, so the agreement expected by chance is nought and alpha is undefined"
 		return a
@@ -405,7 +412,7 @@ func nominalAgreement(byUnit map[string][]string, rng *rand.Rand) Agreement {
 		for i := range sample {
 			sample[i] = units[rng.IntN(len(units))]
 		}
-		if v, ok := krippendorff(sample); ok {
+		if v, ok := alphaOf(sample); ok {
 			draws = append(draws, v)
 		}
 	}
@@ -414,6 +421,33 @@ func nominalAgreement(byUnit map[string][]string, rng *rand.Rand) Agreement {
 		a.Interval = &Interval{Low: math.Min(lo, alpha), High: math.Max(hi, alpha)}
 	}
 	return a
+}
+
+// pairAlpha is alpha for the order of pairs of copies, each unit a pair and
+// each value the copy a judge put higher. A pair has two orders and no other,
+// so chance disagreement is one half within each, not what the ids of every
+// pair's copies pooled would give: alpha is one minus twice the observed
+// disagreement, with no small-sample term, over units each judged twice or
+// more; false with fewer than two, since judges who order one pair at random
+// often agree on it, and every resample of it is the same.
+func pairAlpha(units [][]string) (float64, bool) {
+	var observed, n float64
+	for _, vs := range units {
+		differ := 0
+		for i := range vs {
+			for j := range vs {
+				if vs[i] != vs[j] {
+					differ++
+				}
+			}
+		}
+		observed += float64(differ) / float64(len(vs)-1)
+		n += float64(len(vs))
+	}
+	if len(units) < 2 {
+		return 0, false
+	}
+	return 1 - 2*observed/n, true
 }
 
 // krippendorff is alpha for nominal values over units each judged twice or

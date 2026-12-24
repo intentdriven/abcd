@@ -260,76 +260,11 @@ func TestAHostPayloadOnAProviderRouteIsRefused(t *testing.T) {
 	}
 }
 
-// TestIntentAuditOnAKeyedProviderIsRefusedByDR5: the intent auditor reads
-// files, so pointed at a provider that holds a key it is refused at exit 2
-// before anything is written or sent, naming the rule and the override.
-func TestIntentAuditOnAKeyedProviderIsRefusedByDR5(t *testing.T) {
-	root := intentTestRepo(t)
-	writeRepoFile(t, root, ".abcd/development/intents/shipped/itd-10-alpha.md", conditionedIntent)
-	p := newChatFake(t, "typesafe/jev-1.13", func(string) string { return "{}" })
-	pointMachine(t, os.Getenv("HOME"), p.srv.URL, true, "", "intent-auditor")
-	_, _, err := runCLISplit(t, "intent", "audit", "itd-10", "--json")
-	if exitCodeOf(err) != 2 {
-		t.Fatalf("err = %v, want exit 2", err)
-	}
-	for _, want := range []string{"intent-auditor", "DR5", "oracle.bundled_context_providers"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Fatalf("refusal %q does not name %q", err, want)
-		}
-	}
-	if n := p.calls.Load(); n != 0 {
-		t.Fatalf("provider called %d times", n)
-	}
-	if _, serr := os.Stat(filepath.Join(root, ".abcd", "work", "reviews")); serr == nil {
-		entries, _ := os.ReadDir(filepath.Join(root, ".abcd", "work", "reviews"))
-		if len(entries) != 0 {
-			t.Fatalf("the refused emit wrote %d review entries", len(entries))
-		}
-	}
-}
-
-// TestIntentAuditOnAKeylessProviderDispatches: a provider whose block names
-// no key is outside DR5, so the auditor's request is sent there, the answer
-// is ingested, and the receipt names the provider as used.
-func TestIntentAuditOnAKeylessProviderDispatches(t *testing.T) {
-	srcRoot := repoRootFromTest(t)
-	root := intentTestRepo(t)
-	writeRepoFile(t, root, ".abcd/development/intents/shipped/itd-10-alpha.md", conditionedIntent)
-	t.Setenv("ABCD_PLUGIN_ROOT", srcRoot)
-	p := newChatFake(t, "typesafe/jev-1.13", func(body string) string {
-		return `{"_type":"abcd/intent-fidelity-verdict/v1","receipt_id":"` + regexp.MustCompile(`rcp-[0-9a-f]{12}`).FindString(body) + `"}`
-	})
-	pointMachine(t, os.Getenv("HOME"), p.srv.URL, false, "", "intent-auditor")
-	stdout, stderr, err := runCLISplit(t, "intent", "audit", "itd-10", "--json")
-	if err != nil {
-		t.Fatalf("%v\n%s", err, stderr)
-	}
-	if n := p.calls.Load(); n != 1 {
-		t.Fatalf("provider called %d times, want 1", n)
-	}
-	if a := p.auth.Load(); a != "" {
-		t.Fatalf("Authorization = %v on a keyless provider", a)
-	}
-	body := p.body.Load().(string)
-	if !strings.Contains(body, "itd-10") || !strings.Contains(body, "intent-auditor") {
-		t.Fatal("the request does not carry the emitted review request and the auditor's prompt")
-	}
-	var rc oracle.ReceiptRoute
-	member(t, []byte(stdout), "route", &rc)
-	if rc.ConnectionUsed != "openrouter" || rc.ProviderCall == nil {
-		t.Fatalf("receipt = %+v", rc)
-	}
-	var res struct {
-		Status string `json:"status"`
-	}
-	if err := json.Unmarshal([]byte(stdout), &res); err != nil || res.Status != "dead_letter" {
-		t.Fatalf("ingest status = %q, %v; want the malformed answer quarantined", res.Status, err)
-	}
-}
-
 // TestEveryEmittingVerbRefusesAFileReadingAgentOnAKeyedProvider: DR5 at every
-// verb that emits a file-reading agent's request. Pointed at a provider that
-// holds a key, each exits 2 before any call, naming the rule and the override.
+// verb that emits a file-reading agent's request and sends it. Pointed at a
+// provider that holds a key, each exits 2 before any call, naming the rule and
+// the override. The audit of one intent is refused on any provider, with its
+// own reason (dcn-2612231620102695; audit_provider_test.go).
 func TestEveryEmittingVerbRefusesAFileReadingAgentOnAKeyedProvider(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -338,7 +273,6 @@ func TestEveryEmittingVerbRefusesAFileReadingAgentOnAKeyedProvider(t *testing.T)
 		args  []string
 	}{
 		{"intent consistency", "intent-auditor", func(t *testing.T) { consistencyCLIRepo(t) }, []string{"intent", "consistency", "--json"}},
-		{"intent audit --owed", "intent-auditor", func(t *testing.T) { drainRepo(t) }, []string{"intent", "audit", "--owed", "--json"}},
 		{"launch ship", "release-changelog-composer", func(t *testing.T) {
 			r := shipReadyRepo(t)
 			t.Setenv("HOME", t.TempDir())
@@ -438,42 +372,20 @@ func TestLaunchShipOnAKeylessProviderDispatches(t *testing.T) {
 	}
 }
 
-// TestDrainOnAKeylessProviderRunsTheHead: the drain's head is sent to a
-// keyless provider and its verdict ingested, so that entry ran.
-func TestDrainOnAKeylessProviderRunsTheHead(t *testing.T) {
-	srcRoot := repoRootFromTest(t)
-	drainRepo(t)
-	t.Setenv("ABCD_PLUGIN_ROOT", srcRoot)
-	p := newChatFake(t, "local-model", func(body string) string {
-		return `{"_type":"abcd/intent-fidelity-verdict/v1","receipt_id":"` + regexp.MustCompile(`rcp-[0-9a-f]{12}`).FindString(body) + `"}`
-	})
-	pointMachine(t, os.Getenv("HOME"), p.srv.URL, false, "", "intent-auditor")
-	out, stderr, err := runCLISplit(t, "intent", "audit", "--owed")
-	if err != nil {
-		t.Fatalf("%v\n%s", err, stderr)
-	}
-	if n := p.calls.Load(); n != 1 {
-		t.Fatalf("provider called %d times, want 1", n)
-	}
-	if !strings.Contains(out, "ran: itd-21") || !strings.Contains(out, "route: intent-auditor ran on openrouter") ||
-		strings.Contains(out, "this command runs no reviewer") {
-		t.Fatalf("drain render:\n%s", out)
-	}
-}
-
 // TestAnUnreachableProviderLeavesTheStepToTheHost: a provider that cannot be
 // reached at all (nothing was sent) leaves the written request to the host,
-// with one stderr line and the request block naming the harness as used.
+// with one stderr line and the request block naming the harness as used. The
+// consistency pass carries the case: the audit of one intent is never sent
+// (dcn-2612231620102695).
 func TestAnUnreachableProviderLeavesTheStepToTheHost(t *testing.T) {
 	srcRoot := repoRootFromTest(t)
-	root := intentTestRepo(t)
-	writeRepoFile(t, root, ".abcd/development/intents/shipped/itd-10-alpha.md", conditionedIntent)
+	consistencyCLIRepo(t)
 	t.Setenv("ABCD_PLUGIN_ROOT", srcRoot)
 	gone := httptest.NewServer(http.NotFoundHandler())
 	base := gone.URL
 	gone.Close()
 	pointMachine(t, os.Getenv("HOME"), base, false, "", "intent-auditor")
-	stdout, stderr, err := runCLISplit(t, "intent", "audit", "itd-10", "--json")
+	stdout, stderr, err := runCLISplit(t, "intent", "consistency", "--json")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
@@ -515,34 +427,6 @@ func TestHostPayloadsAreRefusedOnAProviderRoute(t *testing.T) {
 			}
 			if n := p.calls.Load(); n != 0 {
 				t.Fatalf("provider called %d times", n)
-			}
-		})
-	}
-}
-
-// TestSpecCloseSendsTheReviewAndTheCloseStands: the close ships the intent
-// whatever the review does. Pointed at a keyless provider the review runs
-// there and is ingested, said on stderr; pointed at a keyed one DR5 refuses it
-// and the review stays owed, said as a warning.
-func TestSpecCloseSendsTheReviewAndTheCloseStands(t *testing.T) {
-	srcRoot := repoRootFromTest(t)
-	for _, keyed := range []bool{false, true} {
-		t.Run(map[bool]string{false: "keyless", true: "keyed"}[keyed], func(t *testing.T) {
-			repo := specCloseWorld(t)
-			t.Setenv("ABCD_PLUGIN_ROOT", srcRoot)
-			p := newChatFake(t, "local-model", func(body string) string {
-				return `{"_type":"abcd/intent-fidelity-verdict/v1","receipt_id":"` + regexp.MustCompile(`rcp-[0-9a-f]{12}`).FindString(body) + `"}`
-			})
-			pointMachine(t, os.Getenv("HOME"), p.srv.URL, keyed, "", "intent-auditor")
-			_, stderr := closeRequest(t, repo)
-			if keyed {
-				if !strings.Contains(stderr, "WARNING") || !strings.Contains(stderr, "DR5") || p.calls.Load() != 0 {
-					t.Fatalf("stderr %q, calls %d", stderr, p.calls.Load())
-				}
-				return
-			}
-			if !strings.Contains(stderr, "ran on openrouter, model reported \"local-model\": ") || p.calls.Load() != 1 {
-				t.Fatalf("stderr %q, calls %d", stderr, p.calls.Load())
 			}
 		})
 	}

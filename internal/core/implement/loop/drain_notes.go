@@ -188,7 +188,7 @@ func maskNoteText(s string) string {
 
 // maskNoteTextOnce is one pass of maskNoteText.
 func maskNoteTextOnce(s string) string {
-	s = strings.TrimSpace(termsafe.SanitizeLine(termsafe.Sanitize(redactHome(strings.TrimSpace(s)))))
+	s = strings.TrimSpace(termsafe.SanitizeLine(termsafe.Sanitize(fsutil.RedactHome(strings.TrimSpace(s)))))
 	if len(s) <= maxResolutionText {
 		return s
 	}

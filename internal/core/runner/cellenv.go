@@ -47,7 +47,7 @@ func (c *Config) cellAdapter(rc RunnerConfig) (Runner, *handedKey, error) {
 	asked := func(env []string) []string { return cellEnv(env, "") }
 	switch a := c.adapter(rc).(type) {
 	case *OpenCodeCLI:
-		a.launch.carry, a.launch.supervised, a.key = asked, true, key
+		a.launch.carry, a.launch.supervised, a.key, a.cell = asked, true, key, true
 		return a, key, nil
 	case *ClaudeCLI:
 		a.launch.carry, a.launch.supervised = asked, true

@@ -29,46 +29,40 @@ func fillQueue(t *testing.T) *Record {
 	return r
 }
 
-// TestAClassedSettledStepIsNeverShedAndTheRestAreCounted: under the queue
-// budget only a settled step with no class is let go, each counted in
-// ShedSettled; once only classed settled and open steps remain, the new step
-// is refused naming the budget and nothing is lost.
-func TestAClassedSettledStepIsNeverShedAndTheRestAreCounted(t *testing.T) {
+// TestNoSettledStepIsLetGoForANewStep: settled steps, with a class or with
+// none, do not count against the queue's budget and are never let go for a
+// new step; the queue refuses a new step only once its open steps reach the
+// budget, naming it, and nothing is counted as let go.
+func TestNoSettledStepIsLetGoForANewStep(t *testing.T) {
 	r := fillQueue(t)
 	now := time.Now()
-	classed := map[string]bool{}
-	for _, q := range r.Queue {
-		if q.Act != "" && !q.Open() {
-			classed[q.ID()] = true
-		}
-	}
-	if len(classed) == 0 {
-		t.Fatal("no classed settled step to protect; the test needs more")
-	}
+	settled := len(r.SettledSteps())
 	var refused error
+	added := 0
 	for n := 0; n < 400 && refused == nil; n++ {
 		refused = r.AddStepAct("filler "+strings.Repeat("f", n%50)+strings.Repeat("g", n/50)+strings.Repeat("x ", 100), "/copy", "", now)
+		if refused == nil {
+			added++
+		}
 	}
 	if !errors.Is(refused, ErrQueueFull) || !strings.Contains(refused.Error(), "budget") {
 		t.Fatalf("the queue never refused, or not naming the budget: %v", refused)
 	}
-	kept := 0
-	for _, q := range r.Queue {
-		if classed[q.ID()] {
-			kept++
-		}
+	if got := len(r.SettledSteps()); got != settled {
+		t.Errorf("%d of %d settled steps kept; one was let go", got, settled)
 	}
-	if kept != len(classed) {
-		t.Errorf("%d of %d classed settled steps kept; one was shed", kept, len(classed))
+	if r.ShedSettled != 0 {
+		t.Errorf("ShedSettled = %d, want 0", r.ShedSettled)
 	}
-	if r.ShedSettled == 0 {
-		t.Error("ShedSettled = 0, but unclassed settled steps were let go")
+	if jsonLen(r.OpenSteps()) > queueBudget || added == 0 {
+		t.Errorf("%d open steps added, %d bytes; want some, within %d", added, jsonLen(r.OpenSteps()), queueBudget)
 	}
 }
 
-// TestFitCountsTheSettledStepsItLetsGo: Fit lets an unclassed settled step go
-// before an open one and counts it in ShedSettled, not DroppedSteps.
-func TestFitCountsTheSettledStepsItLetsGo(t *testing.T) {
+// TestFitNeverLetsASettledStepGo: past the record's bound Fit lets the oldest
+// open steps go, counted in DroppedSteps, and keeps every settled step,
+// which settled.json bounds on its own.
+func TestFitNeverLetsASettledStepGo(t *testing.T) {
 	r := &Record{}
 	r.Queue = []QueuedStep{{Step: "open one"}, {Step: strings.Repeat("s", 400), Settled: &Settling{By: "x"}}}
 	for i := 0; i < 200; i++ {
@@ -78,16 +72,16 @@ func TestFitCountsTheSettledStepsItLetsGo(t *testing.T) {
 	if r.DroppedSteps == 0 {
 		t.Fatal("record fits; the test needs a larger queue")
 	}
-	if r.ShedSettled != 1 {
-		t.Errorf("ShedSettled = %d, want 1", r.ShedSettled)
+	if r.ShedSettled != 0 || len(r.SettledSteps()) != 1 {
+		t.Errorf("ShedSettled = %d, %d settled kept; want 0 and 1", r.ShedSettled, len(r.SettledSteps()))
 	}
-	if want := 201 - len(r.Queue); r.DroppedSteps != want {
-		t.Errorf("DroppedSteps = %d, want %d: only owed steps are counted there", r.DroppedSteps, want)
+	if want := 201 - len(r.OpenSteps()); r.DroppedSteps != want {
+		t.Errorf("DroppedSteps = %d, want %d", r.DroppedSteps, want)
 	}
 }
 
 // TestLinesNameTheSettledStepsLetGo: back's lines say how many settled steps
-// were let go.
+// a build before settled.json let go.
 func TestLinesNameTheSettledStepsLetGo(t *testing.T) {
 	r := &Record{ShedSettled: 2}
 	if got := strings.Join(r.Lines(), "\n"); !strings.Contains(got, "2 settled steps") {

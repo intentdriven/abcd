@@ -95,3 +95,16 @@ func TestRenderCutSanitisesAnUncommittedPath(t *testing.T) {
 		t.Errorf("an escape byte survived the render: %q", buf.String())
 	}
 }
+
+// TestFindingsLineBeforeTheFirstReleaseSaysWhatItCountsFrom: with no tag the
+// line counts from the first commit rather than from nothing.
+func TestFindingsLineBeforeTheFirstReleaseSaysWhatItCountsFrom(t *testing.T) {
+	line := findingsLineOf(t, release.Cut{Findings: changelog.FindingGuard{
+		Status:  changelog.FindingGuardFailed,
+		Unfixed: []changelog.Finding{{ID: "iss-3"}},
+		Deleted: []changelog.Finding{{ID: "iss-4"}},
+	}})
+	if strings.Count(line, "since the first commit") != 2 {
+		t.Errorf("findings line %q does not say it counts since the first commit", line)
+	}
+}

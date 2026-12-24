@@ -1,11 +1,16 @@
 package gitutil_test
 
 import (
+	"context"
+	"errors"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
+	"github.com/intentdriven/abcd/internal/testtiming"
 )
 
 // TestCatFileBatchAnswersEachObjectInOrderUnderItsCap: one batch answers every
@@ -144,5 +149,36 @@ func TestTreePathTypesClassifiesAGitlinkAsACommit(t *testing.T) {
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("the types = %q; want %q", got, want)
+	}
+}
+
+// TestCatFileBatchEndsWithItsContext: a git that hangs is killed when the
+// context ends, and the batch answers the context's own error; one whose
+// context has already ended runs no git.
+func TestCatFileBatchEndsWithItsContext(t *testing.T) {
+	runs := stubGit(t, "exec sleep 60")
+	object := []string{strings.Repeat("a", 40)}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := gitutil.CatFileBatchContext(ctx, t.TempDir(), object, 1<<10)
+	if err := testtiming.CutShort.Check("the batch of a hanging git against a 300ms deadline", time.Since(start), gitHang); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v; want the deadline", err)
+	}
+	countRuns := func() int {
+		data, _ := os.ReadFile(runs)
+		return strings.Count(string(data), "run\n")
+	}
+	before := countRuns()
+	done, cancelDone := context.WithCancel(context.Background())
+	cancelDone()
+	if _, err := gitutil.CatFileBatchContext(done, t.TempDir(), object, 1<<10); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v; want the ended context", err)
+	}
+	if got := countRuns(); got != before {
+		t.Fatalf("git ran %d times, %d before the ended batch", got, before)
 	}
 }

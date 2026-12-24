@@ -117,6 +117,15 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 		fmt.Fprintln(w)
 	}
 	fmt.Fprintf(w, "  %d written, %d refused\n", rep.Wrote, rep.Refused)
+	// The version is digits and dots: the changelog reader matches nothing else.
+	if rep.WillNotRelease != "" {
+		fmt.Fprintf(w, "  CHANGELOG.md: auto-release will not release %s, dated before auto-release.yml arrives;\n",
+			rep.WillNotRelease)
+		fmt.Fprintln(w, "    add the next dated version heading to release")
+	}
+	if rep.ChangelogUnread {
+		fmt.Fprintln(w, "  CHANGELOG.md: could not be read, so no version is named; auto-release releases none dated before it arrives")
+	}
 	// The repository's own release workflow is left alone, so what to add to it
 	// is printed rather than written: the stanza is abcd's own text.
 	if rep.CallStanza != "" {

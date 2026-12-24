@@ -99,7 +99,9 @@ func TestALevelIsAllThatChangesInWhatARunnerStartsWith(t *testing.T) {
 			want := []string{"--print", "--bare", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
 				"--setting-sources=user", "--permission-mode", "dontAsk", "--allowedTools=Read,Grep", "--add-dir=" + f.lane, "--model=claude-opus-5-5"}
 			if tc.runner == OpenCode {
-				want = []string{"run", "--format=json", "--pure", "--dir=" + f.repo, "--file=" + req.Brief, "--model=openrouter/vendor/model"}
+				// A cell's run names the agent it works as.
+				want = []string{"run", "--format=json", "--pure", "--dir=" + f.repo, "--file=" + req.Brief, "--agent=build",
+					"--model=openrouter/vendor/model"}
 			}
 			switch {
 			case tc.level != "" && tc.runner == Claude:
@@ -178,7 +180,7 @@ func TestEachRoutesLevelIsSpelledAsItsDocumentationSays(t *testing.T) {
 		if m := changedMember(json.RawMessage(tc.want), got); m != "" {
 			t.Errorf("%s at %s passes %s; want %s", tc.model, tc.level, got, tc.want)
 		}
-		if argv := o.args(Request{Dir: "/d", Brief: "/b", Thinking: tc.level}); !slices.Contains(argv, "--variant=abcd-"+tc.level) {
+		if argv := o.args(Request{Dir: "/d", Brief: "/b", Thinking: tc.level}, ""); !slices.Contains(argv, "--variant=abcd-"+tc.level) {
 			t.Errorf("%s at %s is started as %q, which picks no variant", tc.model, tc.level, argv)
 		}
 		// What the run had without a level is there still.

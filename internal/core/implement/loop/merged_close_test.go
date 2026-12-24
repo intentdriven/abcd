@@ -927,6 +927,7 @@ func TestAbcdsOwnArtefactsAreMatchedByExactPath(t *testing.T) {
 		".binary-meta":                          true,
 		".bootstrap.lock/":                      true,
 		".bootstrap.attempt":                    true,
+		".bootstrap.slow":                       true,
 		".bootstrap.tmp.4242/":                  true,
 		".bootstrap.tmp.4242/artefact":          true,
 		".abcd/work/issues/other.lock":          false,

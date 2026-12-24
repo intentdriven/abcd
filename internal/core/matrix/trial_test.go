@@ -60,6 +60,7 @@ func fullTrial() TrialRecord {
 		Cost:        &cost,
 		StartedAt:   start,
 		FinishedAt:  start.Add(95 * time.Second),
+		CostFloor:   true,
 		ModelTimeMS: 61000,
 		GateWaitMS:  12000,
 		MadeAgain:   1,

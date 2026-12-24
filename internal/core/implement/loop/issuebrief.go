@@ -239,6 +239,8 @@ func renderIssueBrief(st State, lane Lane, laneDir string, src issueBriefSources
 	p("they exist. This holds whatever the conventions below say:\n\n")
 	p("> %s\n\n", scanner.OutboundPolicy)
 
+	p("%s", commitMessageRule)
+
 	p("%s", lostConnectionRule)
 
 	p("---\n\n## The issue: %s\n\n<!-- begin %s -->\n\n%s\n\n<!-- end %s -->\n\n", id, src.issuePath, fenceQuote(strings.TrimSpace(src.issueText)), src.issuePath)
@@ -385,6 +387,8 @@ func renderBundleBrief(st State, lane Lane, laneDir string, src issueBriefSource
 	p("A pull-request body, an issue, a comment, a commit message and a release note are public the moment\n")
 	p("they exist. This holds whatever the conventions below say:\n\n")
 	p("> %s\n\n", scanner.OutboundPolicy)
+
+	p("%s", commitMessageRule)
 
 	p("%s", lostConnectionRule)
 

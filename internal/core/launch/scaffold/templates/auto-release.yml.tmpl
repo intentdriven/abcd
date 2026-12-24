@@ -21,7 +21,14 @@ name: auto-release
 #
 # Only the NEWEST dated version is ever tagged: older CHANGELOG versions are left
 # alone, because tagging them at the current HEAD would mis-point an immutable
-# tag at the wrong code. Idempotent: when the newest version is already tagged AND
+# tag at the wrong code.
+<%- if not .Abcd %> A version found dated in CHANGELOG.md when this file arrived
+# on <% .DefaultBranch %> is not released, one squashed or merged in with this
+# file included: add the next dated version heading to release.
+#
+# Idempotent:
+<%- else %> Idempotent:
+<%- end %> when the newest version is already tagged AND
 # its GitHub Release is published, `detect` reports need_tag=need_release=false and
 # nothing runs, so an ordinary (non-release) push to main does nothing. If the tag
 # exists but its Release is MISSING or still an unpublished draft (e.g. a transient
@@ -105,6 +112,20 @@ jobs:
 <%- end %>
         run: |
           set -euo pipefail
+<%- if not .Abcd %>
+          # Whatever cannot be read releases nothing.
+          stop() {
+            echo "::error::$1 Nothing is released."
+            exit 1
+          }
+          # A CHANGELOG.md that is a link is read only where it leads to a file
+          # inside this repository: never outside it, and never to nowhere.
+          if [ -L CHANGELOG.md ]; then
+            linked="$(git cat-file --batch --follow-symlinks <<<"HEAD:CHANGELOG.md")"
+            read -r header <<<"$linked"
+            [[ "$header" == *" blob "* ]] || stop "CHANGELOG.md is a link that does not lead to a file in this repository."
+          fi
+<%- end %>
           # The first heading of the form "## [X.Y.Z] - <date>" (or the historical
           # "## [vX.Y.Z] - <date>" style) is the newest
           # dated release. Requiring the " - " date separator skips the
@@ -118,6 +139,59 @@ jobs:
             exit 0
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+<%- if not .Abcd %>
+          # A version found dated in CHANGELOG.md when this file arrived is not
+          # released: that would publish an old version number on today's code.
+          # It arrived in the last commit that added it on this branch's
+          # first-parent line (the merge, for a pull request), and the changelog
+          # is read as that commit holds it. That is read from history, never from
+          # this push, so a refused release of a later version is still retried.
+          # What cannot be read releases nothing.
+          # A rebase merge lands each commit on its own, so there only a heading
+          # in or before this file's commit is held. Three limits: the date must
+          # stand on the heading's own line; this file is to reach the branch by
+          # a pull request, since a local commit joined by `git pull` can hide a
+          # version dated before it; a changelog renamed into place afterwards
+          # counts as new.
+          workflow=.github/workflows/auto-release.yml
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "The newest dated version in CHANGELOG.md cannot be read."
+          shallow="$(git rev-parse --is-shallow-repository)"
+          [ "$shallow" = false ] || stop "This checkout is shallow, so when $workflow arrived cannot be told."
+          arrived="$(git log --first-parent --diff-merges=first-parent --no-patch --no-renames \
+            --diff-filter=A --format=%H --max-count=1 HEAD -- "$workflow")"
+          [ -n "$arrived" ] || stop "No commit on this branch added $workflow, so which versions are older than it cannot be told."
+          # Read whole before it is searched: a search that ends early must not
+          # break a pipe and pass for "not there".
+          old="$(git cat-file --batch --follow-symlinks <<<"$arrived:CHANGELOG.md")"
+          read -r header <<<"$old"
+          case "$header" in
+            *" missing") ;;
+            *" blob "*)
+              # Any spelling of a dated heading counts here, not only the one
+              # read above, so reformatting an old changelog releases nothing.
+              dated="$(LC_ALL=C VERSION="$version" awk '
+                NR == 1 { next }
+                {
+                  sub(/\r$/, "")
+                  v = ENVIRON["VERSION"]
+                  gsub(/\./, "[.]", v)
+                  if ($0 !~ ("(^|[^0-9.])" v "($|[^0-9A-Za-z.+-])")) next
+                  if ($0 !~ /^[ \t]*#/ && $0 !~ ("^[^0-9A-Za-z]*([Vv]ersion +|[Rr]elease +)?v?" v)) next
+                  rest = $0
+                  gsub(v, "", rest)
+                  if ($0 ~ ("^## [[]v?" v "[]] - ") || rest ~ /(19|20)[0-9][0-9]/) found = 1
+                }
+                END { if (found) print "yes" }' <<<"$old")"
+              if [ "$dated" = yes ]; then
+                echo "$version was already dated in CHANGELOG.md when $workflow arrived, so it is not released. Add the next dated version heading to release."
+                echo "need_tag=false" >> "$GITHUB_OUTPUT"
+                echo "need_release=false" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              ;;
+            *) stop "CHANGELOG.md as it was when $workflow arrived cannot be read." ;;
+          esac
+<%- end %>
           tag="v$version"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             # The tag already exists, so it is NEVER moved (immutable). Re-release

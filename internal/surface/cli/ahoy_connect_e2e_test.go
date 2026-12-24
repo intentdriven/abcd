@@ -139,10 +139,11 @@ func connectedProviderAnswers(t *testing.T, home string) {
 	}
 	// A provider that holds a key is offered readings,drain as its example;
 	// a local server, which may take the uses that read files too, is
-	// offered readings,audits, and readings,drain is run as the issue names it.
+	// offered readings,notes (intent audits are offered to no provider,
+	// dcn-2612231620102695), and readings,drain is run as the issue names it.
 	example := "readings,drain"
 	if home == "none" {
-		example = "readings,audits"
+		example = "readings,notes"
 	}
 	if len(printed) != 6 || printed[5] != example {
 		t.Fatalf("the end screen does not print the command that sets %s:\n%s", example, stdout)

@@ -180,7 +180,14 @@ re-cut it, because a run started by that push releases a different commit:
 ## Semantic gates (host-run, before the tag)
 
 CI cannot run these — they spawn LLM agents. Run them in the agent harness
-against the exact commit to be tagged:
+against the exact commit to be tagged. **Give each stage a directory of its
+own.** Every agent a session starts shares one scratchpad, and a checker that
+reuses another's names commits and installs into that checker's test repository
+(iss-2611040712338963). So the brief of each stage, the docs-currency review and
+every cross-check checker, has its agent make its own directory with `mktemp -d`
+under `~/.abcd.noindex/<root-sha>/`, write what it needs only there, and remove it by its exact path. The
+cross-check's pinned context says so to every checker; whoever runs the review
+puts it in that brief.
 
 1. **`docs-currency-reviewer`** — verifies every user-facing claim still matches
    the code (the semantic complement of `lint docs`; see

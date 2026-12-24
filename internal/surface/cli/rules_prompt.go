@@ -278,7 +278,8 @@ type rulesPromptView struct {
 }
 
 // promptReserved is the bytes the away block, and the facilitator line beside
-// it, take off the turn's budget before the rules, read as the hook reads them. The status block the hook also reads
+// it, take off the turn's budget before the rules on a session's first prompt,
+// which is the one this diagnostic shows, read as the hook reads them. The status block the hook also reads
 // first is left out: reading it takes in the status branches, which writes the
 // local tier, and this diagnostic writes nothing. An unmanaged checkout holds no
 // away record, and a drive's stage reads none, so the root commit is not looked

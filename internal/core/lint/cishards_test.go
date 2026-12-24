@@ -12,12 +12,11 @@ import (
 // (iss-2610290720087336). As one process internal/core/implement/loop took
 // 2244s of the macOS pass's 40-minute -timeout on a passing run, and a queue
 // entry timed out on it with no test hung, dropping the change from the merge
-// queue. internal/testshard splits a package only when the variable asks and go
-// test runs the whole package, so the -timeout stays the same budget, now per
-// shard, and a step that names its tests with -run is left as one process: the
-// plain-only guard steps carry no count, since it would do nothing there. The
-// same holds for -json, -cover, -shuffle and every other flag testshard does
-// not repeat, so the race steps' go test may carry -race, -timeout and the
+// queue. internal/testshard splits a package only when the variable asks, so the
+// -timeout stays the same budget, now per shard. The plain-only guard steps
+// carry no count, so each of their packages runs as one process. So does every
+// package under -json, -cover, -shuffle or another flag testshard does not
+// repeat, so the race steps' go test may carry -race, -timeout and the
 // -count=1 every hosted test step passes, which testshard does repeat: another
 // flag would run each package as one process with the count still set.
 // The ubuntu loop job's race pass, which runs internal/core/implement/loop on a

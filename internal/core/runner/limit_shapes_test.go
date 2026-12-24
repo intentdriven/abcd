@@ -155,9 +155,13 @@ func TestAKilledRunSaysHowLongItWasSilent(t *testing.T) {
 // the limit it reported, reset included.
 func TestARejectedEventThenSilenceReadsAsALimitAtTheDeadline(t *testing.T) {
 	f := newFake(t, "ratelimit-silent", Claude)
-	req := f.request("implementer")
-	req.Timeout = 5 * time.Second
-	_, _, err := newClaude("").Run(context.Background(), req)
+	var err error
+	launchUntilSpoken(t, f.log, fakeSpoke, 5*time.Second, func(bound time.Duration) error {
+		req := f.request("implementer")
+		req.Timeout = bound
+		_, _, err = newClaude("").Run(context.Background(), req)
+		return err
+	})
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonRateLimited || !fl.ResetsAt.Equal(limitReset) {
 		t.Fatalf("err = %v, want the limit it reported, with its reset", err)

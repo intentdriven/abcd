@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -193,6 +194,12 @@ type bootstrapFixture struct {
 	// 500: the release's commit cannot be resolved, so a gh check cannot be
 	// bound to the release.
 	failCommits *int32
+	// assetDelay, in nanoseconds, holds the release binary half sent for that
+	// long before the rest follows: a line too slow for a short time limit.
+	assetDelay *int64
+	// assetStall holds the whole answer for the binary that long: a connection
+	// that is made and brings nothing.
+	assetStall *int64
 }
 
 // bootstrapServer stands in for the release host, shaped like the real one
@@ -220,6 +227,7 @@ func bootstrapServer(t *testing.T, body []byte, manifest string) *bootstrapFixtu
 func bootstrapServerAt(t *testing.T, tag string, body []byte, manifest string) *bootstrapFixture {
 	t.Helper()
 	var count, artefacts, manifests, failLatest, failCommits int32
+	var assetDelay, assetStall int64
 	asset := bootstrapAsset()
 	pinned := "/releases/download/" + tag + "/"
 	mux := http.NewServeMux()
@@ -242,6 +250,25 @@ func bootstrapServerAt(t *testing.T, tag string, body []byte, manifest string) *
 			http.Redirect(w, r, "/cdn-blob/1292161760/10d722b0?sig=x", http.StatusFound)
 		case "/cdn-blob/1292161760/10d722b0":
 			atomic.AddInt32(&artefacts, 1)
+			if stall := time.Duration(atomic.LoadInt64(&assetStall)); stall > 0 {
+				select {
+				case <-time.After(stall):
+				case <-r.Context().Done():
+					return
+				}
+			}
+			if delay := time.Duration(atomic.LoadInt64(&assetDelay)); delay > 0 {
+				w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+				_, _ = w.Write(body[:len(body)/2])
+				w.(http.Flusher).Flush()
+				select {
+				case <-time.After(delay):
+				case <-r.Context().Done():
+					return
+				}
+				_, _ = w.Write(body[len(body)/2:])
+				return
+			}
 			_, _ = w.Write(body)
 		case pinned + "checksums.txt":
 			atomic.AddInt32(&manifests, 1)
@@ -264,7 +291,7 @@ func bootstrapServerAt(t *testing.T, tag string, body []byte, manifest string) *
 	if err := os.WriteFile(ca, pemBytes, 0o600); err != nil {
 		t.Fatalf("writing the fixture CA: %v", err)
 	}
-	fx := &bootstrapFixture{base: srv.URL, ca: ca, hits: &count, artefactHits: &artefacts, manifestHits: &manifests, failLatest: &failLatest, failCommits: &failCommits}
+	fx := &bootstrapFixture{base: srv.URL, ca: ca, hits: &count, artefactHits: &artefacts, manifestHits: &manifests, failLatest: &failLatest, failCommits: &failCommits, assetDelay: &assetDelay, assetStall: &assetStall}
 
 	// Prove the harness itself works before any case blames the script. Without
 	// this, a curl build that ignored CURL_CA_BUNDLE would surface as "the latest
@@ -740,6 +767,78 @@ func TestBootstrapNetworkRefusalNamesTheIgnoredEnvironment(t *testing.T) {
 		}
 	}
 	assertNothingInstalled(t, root, out)
+}
+
+// TestBootstrapSlowDownloadFinishesUnderTheLongLimit: a line too slow for the
+// session start's deadline and fast enough for the command hook's installs at
+// the next command, because a session start that ran out of time leaves no pause
+// behind.
+func TestBootstrapSlowDownloadFinishesUnderTheLongLimit(t *testing.T) {
+	fx := slowLineServer(t, 5*time.Second)
+	root := slowLineRoot(t, fx)
+
+	stderr, code := runScaledHook(t, "SessionStart", root, fx, 4)
+	if code == 0 || !cutWords.MatchString(stderr) || !strings.Contains(stderr, noTimeLimitWords) {
+		t.Fatalf("session start must be cut at its deadline and say so; exit %d, stderr %q", code, stderr)
+	}
+	for _, name := range []string{"abcd", ".bootstrap.attempt", slowMarker} {
+		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatalf("a session start that ran out of time leaves no %s (%v)", name, err)
+		}
+	}
+
+	stderr, code = runScaledHook(t, "PreToolUse", root, fx, 40)
+	if code != 0 {
+		t.Fatalf("the command hook's longer deadline must install; exit %d, stderr %q", code, stderr)
+	}
+	if got := callLog(t, filepath.Join(root, "calls.log")); !strings.Contains(got, "guard hook") {
+		t.Errorf("the installed binary must judge the command; calls %q", got)
+	}
+}
+
+// TestBootstrapCutDownloadNamesTheTimeout: bytes arrived and curl ended the
+// download at its limit, so the refusal names the time and a slow connection,
+// not a missing network or the environment it ignores, says what happens next,
+// and leaves no partial file.
+func TestBootstrapCutDownloadNamesTheTimeout(t *testing.T) {
+	for _, mode := range []string{"cache", "per-root"} {
+		t.Run(mode, func(t *testing.T) {
+			fx := slowLineServer(t, 10*time.Second)
+			root := bootstrapRoot(t)
+			data := t.TempDir()
+			env := fx.env()
+			if mode == "cache" {
+				env = append(env, "CLAUDE_PLUGIN_DATA="+data)
+			}
+			script := bootstrapWithArgs(t, bootstrapFixtureScript(t, fx.base), "--deadline=4")
+			out, code := runScript(t, script, root, env, "")
+			if code != 1 {
+				t.Fatalf("a download cut by its limit is a refusal, exit 1; got %d (output %q)", code, out)
+			}
+			if !cutWords.MatchString(firstLine(out)) {
+				t.Errorf("the first line, the one a transcript keeps, must say the download was cut; got %q", firstLine(out))
+			}
+			for _, want := range []string{
+				"the next command tries again with more time", noTimeLimitWords, "has no time limit",
+				"copy the abcd it installs to " + filepath.Join(root, "abcd"),
+			} {
+				if !strings.Contains(firstLine(out), want) {
+					t.Errorf("the first line must say %q; got %q", want, firstLine(out))
+				}
+			}
+			for _, unwanted := range []string{"network", "HTTPS_PROXY"} {
+				if strings.Contains(out, unwanted) {
+					t.Errorf("a download cut by time must not name %q; output %q", unwanted, out)
+				}
+			}
+			if got := takeSlowMarker(t, root); got == "" || strings.Trim(got, "0123456789") != "" {
+				t.Errorf("the marker holds the seconds the download had; got %q", got)
+			}
+			assertNothingInstalled(t, root, out)
+			assertNoDownloadLeft(t, root)
+			assertNoDownloadLeft(t, data)
+		})
+	}
 }
 
 // assertNothingInstalled is the shared refusal contract: no binary, no meta file,

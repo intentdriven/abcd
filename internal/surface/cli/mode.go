@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -26,10 +27,22 @@ type modeOutput struct {
 	Notice string     `json:"notice,omitempty"`
 	// Away is present on the bare print only while an away record holds.
 	Away *modeAway `json:"away,omitempty"`
+	// ClosedByAgent is present on the bare print only while a record an
+	// agent's session closed waits for the person's acknowledgement
+	// (iss-2612222328489228).
+	ClosedByAgent *modeClosed `json:"closed_by_agent,omitempty"`
 	// Prompts is present on the bare print only when approval prompts that
 	// met nobody at the terminal were recorded in the last 24 hours, newest
 	// first.
 	Prompts []autonomy.Prompt `json:"prompts,omitempty"`
+	// HomeDirsAlarm names the watched home-folder directories now missing
+	// under a record that ended by its time unclosed, which neither view
+	// above shows (iss-2612201912320408).
+	HomeDirsAlarm string `json:"home_dirs_alarm,omitempty"`
+	// Notes say what was lost from the away record or kept aside beside it,
+	// and count the settled steps no `mode back` has printed
+	// (autonomy.Store.ShownNotes), absent when there is nothing to say.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // modeAway is what bare `abcd mode` says of an away record that holds: when
@@ -48,6 +61,26 @@ type modeAway struct {
 	// ShedSettled counts settled steps let go to keep the queue within its
 	// bound, so a settled step missing from the list is accounted for.
 	ShedSettled int `json:"shed_settled,omitempty"`
+	// HomeDirsAlarm names the watched home-folder directories now missing
+	// (iss-2612201912320408).
+	HomeDirsAlarm string `json:"home_dirs_alarm,omitempty"`
+	// Block is the away block as the hooks send it, carried by --list alone:
+	// the command the prompt hook's one line names (iss-2612230853209315).
+	Block string `json:"block,omitempty"`
+	// rec is the record the fields above were read from.
+	rec *autonomy.Record
+}
+
+// modeClosed is what bare `abcd mode` says of a record an agent's session
+// closed and the person has not acknowledged: who closed it, from which copy
+// and when, every line `abcd mode back` printed of it, and its open and
+// settled steps as the away view carries them.
+type modeClosed struct {
+	closedByAgent
+	Queued      int               `json:"queued"`
+	Steps       []modeQueuedStep  `json:"steps"`
+	Settled     []modeSettledStep `json:"settled"`
+	ShedSettled int               `json:"shed_settled,omitempty"`
 }
 
 // modeQueuedStep is one step queued for the person's return: when it was
@@ -92,14 +125,19 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			"on the product thinker, who answers on a surface of their own). An absent\n" +
 			"store reads as `managed`. While an away record holds, it says when the away\n" +
 			"mode ends, with how many steps are queued beneath; --json carries both under\n" +
-			"`away`, absent otherwise. Below that, it counts the host's approval prompts that\n" +
+			"`away`, absent otherwise. A record an agent's session closed with `abcd mode back`\n" +
+			"is shown whole (its open, classed and settled steps, items handed back, stops and\n" +
+			"who closed it; `closed_by_agent` in --json) until the person runs `abcd mode back\n" +
+			"--ack` at their own terminal. Below that, it counts the host's approval prompts that\n" +
 			"met nobody at the terminal in the last 24 hours, by whether abcd refused them\n" +
 			"and the agent went on or they waited for an answer. --list shows the queued\n" +
 			"steps under a heading of their own, oldest first, each with when it was queued,\n" +
 			"then the prompts one line each, newest first: whether it was refused or waited,\n" +
 			"what it wanted, since when and which session. --json carries the steps under\n" +
 			"`away.steps` beside the count, and the prompts under `prompts`, absent when\n" +
-			"there are none.\n\n" +
+			"there are none. While an away record holds, --list ends with the AWAY block the\n" +
+			"hooks give a session, under `away.block` in --json: the prompt hook sends it\n" +
+			"once and then names this command.\n\n" +
 			"`abcd mode <state>` sets it. Two writers share the verb: the agent runs it\n" +
 			"when it stops for a verdict or before it asks a question, naming whom it is\n" +
 			"addressing, and the human runs it by hand to say which hat they wear. The state lives per checkout at\n" +
@@ -143,11 +181,18 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 				if err != nil {
 					return modeRefusal(err)
 				}
-				out := modeOutput{State: st, Away: awayHeld(cmd.ErrOrStderr(), cwd),
+				away, closed, lapsed, notes := awayHeld(cmd.ErrOrStderr(), cwd)
+				out := modeOutput{State: st, Away: away, ClosedByAgent: closed, HomeDirsAlarm: lapsed, Notes: notes,
 					Prompts: recentPrompts(cmd.ErrOrStderr(), cwd, time.Now())}
+				if list && out.Away != nil {
+					out.Away.Block = listedAwayBlock(cmd.ErrOrStderr(), cwd, out.Away.rec)
+				}
 				return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 					if list {
 						writeSummary(w, modePromptsSummary(out), false)
+						if out.Away != nil && out.Away.Block != "" {
+							fmt.Fprintf(w, "\n%s", wholeLines(summaryFrame(w, false), out.Away.Block))
+						}
 						return
 					}
 					writeSummary(w, modeSummary(out), false)
@@ -188,7 +233,7 @@ func newModeCommand(asJSON *bool) *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&list, "list", false, "list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way")
+	cmd.Flags().BoolVar(&list, "list", false, "list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way. While the away mode holds, it ends with the AWAY block the hooks send")
 	cmd.AddCommand(newModeAutonomousCommand(asJSON), newModeBackCommand(asJSON), newModeQueueCommand(asJSON))
 	return cmd
 }
@@ -213,39 +258,70 @@ func refuseParkWhileAway(errw io.Writer, cwd string, st mode.State) error {
 }
 
 // awayHeld reads the away record for cwd's repository for the bare print:
-// nil unless one holds. Like refuseParkWhileAway it fails open, saying in one
-// line on errw when the record is not safely this account's; a directory
-// outside a checkout, or a repository with no root commit, has no record.
-func awayHeld(errw io.Writer, cwd string) *modeAway {
+// the away view while one holds, and the closed view while a record an
+// agent's session closed waits for the person's acknowledgement, each nil
+// otherwise; and, for a record that ended by its time unclosed, the watched
+// directories' alarm, "" when none is missing. Like refuseParkWhileAway it fails open, saying in one line on
+// errw when the record is not safely this account's; a directory outside a
+// checkout, or a repository with no root commit, has no record. The notes
+// are what the views above do not carry (autonomy.ShownNotesAt).
+func awayHeld(errw io.Writer, cwd string) (*modeAway, *modeClosed, string, []string) {
 	root, err := mode.Root(cwd)
 	if err != nil {
-		return nil
+		return nil, nil, "", nil
 	}
 	rec, away, err := autonomy.AwayAt(root, autonomy.Options{})
 	if err != nil {
 		if errors.Is(err, autonomy.ErrUnsafe) {
 			fmt.Fprintf(errw, "abcd mode: %v; read as not away\n", err)
 		}
-		return nil
+		return nil, nil, "", nil
+	}
+	notes := autonomy.ShownNotesAt(root, rec, autonomy.Options{})
+	if c := closedByAgentOf(rec, time.Now()); c != nil {
+		c.HomeDirsAlarm = autonomy.ShownHomeDirsAlarmAt(root, rec, autonomy.Options{})
+		steps, settled := modeSteps(rec)
+		return nil, &modeClosed{closedByAgent: *c, Queued: rec.OpenCount(), Steps: steps, Settled: settled, ShedSettled: rec.ShedSettled}, "", nil
 	}
 	if !away {
-		return nil
+		return nil, nil, autonomy.ShownHomeDirsAlarmAt(root, rec, autonomy.Options{}), notes
 	}
-	a := &modeAway{Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), Steps: []modeQueuedStep{}, Settled: []modeSettledStep{}, ShedSettled: rec.ShedSettled}
+	a := &modeAway{rec: rec, Until: rec.Ends(), OpenEnded: rec.OpenEnded, Queued: rec.OpenCount(), ShedSettled: rec.ShedSettled,
+		HomeDirsAlarm: autonomy.ShownHomeDirsAlarmAt(root, rec, autonomy.Options{})}
+	a.Steps, a.Settled = modeSteps(rec)
+	return a, nil, "", notes
+}
+
+// modeSteps are rec's open and settled steps as the bare print carries
+// them, oldest first, each never nil.
+func modeSteps(rec *autonomy.Record) ([]modeQueuedStep, []modeSettledStep) {
+	steps, settled := []modeQueuedStep{}, []modeSettledStep{}
 	for _, q := range rec.Queue {
 		step := termsafe.CleanProseLine(q.Step, autonomy.MaxStepLen*4)
 		if q.Open() {
-			a.Steps = append(a.Steps, modeQueuedStep{At: q.At, Step: step, Handle: q.ID(), Act: q.Act})
+			steps = append(steps, modeQueuedStep{At: q.At, Step: step, Handle: q.ID(), Act: q.Act})
 			continue
 		}
-		a.Settled = append(a.Settled, modeSettledStep{
+		settled = append(settled, modeSettledStep{
 			Handle: q.ID(), Step: step, Act: q.Act,
 			By:   termsafe.CleanProseLine(q.Settled.By, autonomy.MaxSettledByLen*4),
 			From: termsafe.CleanProseLine(fsutil.DisplayPath(q.Settled.From), 512), At: q.Settled.At,
 			Session: termsafe.CleanProseLine(q.Settled.Session, 160), Agent: q.Settled.Agent,
 		})
 	}
-	return a
+	return steps, settled
+}
+
+// listedAwayBlock is the away block for rec as the hooks word it for the
+// checkout holding cwd, under the facilitator's mode there.
+func listedAwayBlock(stderr io.Writer, cwd string, rec *autonomy.Record) string {
+	root, err := mode.Root(cwd)
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), hookBudget)
+	defer cancel()
+	return awayBlock(rec, facilitatorAuto(ctx, stderr, root))
 }
 
 // stateWords is the closed vocabulary as strings, for shell completion.

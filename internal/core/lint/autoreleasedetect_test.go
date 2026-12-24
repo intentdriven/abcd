@@ -83,6 +83,16 @@ func runDetect(t *testing.T, workflow string, c detectCase) (string, int, string
 		}
 	}
 	git("init", "-q")
+	// The workflow arrives before the version is dated: a managed rendering
+	// releases nothing dated in the commit that added it, or before.
+	if err := os.MkdirAll(filepath.Join(repo, ".github", "workflows"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, ".github", "workflows", "auto-release.yml"), []byte(workflow), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", ".github")
+	git("commit", "-q", "-m", "adopt the workflow")
 	changelog := "# Changelog\n\n## [Unreleased]\n\n## [" + version + "] - 2026-09-25\n\n- A change.\n"
 	if err := os.WriteFile(filepath.Join(repo, "CHANGELOG.md"), []byte(changelog), 0o644); err != nil {
 		t.Fatal(err)
@@ -162,10 +172,12 @@ func runDetect(t *testing.T, workflow string, c detectCase) (string, int, string
 // pushVerifies reports that a run of that workflow started by a pushed
 // version tag runs verify: it has a tag-push trigger and does not refuse such
 // a run (the bare profile; not the gate workflow, which has no such trigger).
+// managed reports a rendering a managed repository receives, not abcd's own.
 type autoReleaseSource struct {
 	wf           string
 	attested     bool
 	pushVerifies bool
+	managed      bool
 }
 
 // autoReleaseSources is the committed workflow and the template profiles'
@@ -190,7 +202,7 @@ func autoReleaseSources(t *testing.T) map[string]autoReleaseSource {
 		}
 		attested := subs.Abcd || len(subs.SemanticGates) > 0
 		sources[name] = autoReleaseSource{wf: string(rendered.AutoReleaseYML), attested: attested,
-			pushVerifies: !attested && !subs.Gate}
+			pushVerifies: !attested && !subs.Gate, managed: !subs.Abcd}
 	}
 	return sources
 }
@@ -410,6 +422,395 @@ func TestAutoReleaseFinishesAnUnpublishedReleaseOnlyFromItsOwnCommit(t *testing.
 					t.Errorf("the tag is the pushed commit, so it re-releases (rc=%d):\n%s\n%s", code, out, got)
 				}
 			})
+		}
+	}
+}
+
+// A version CHANGELOG.md already dated when auto-release.yml arrived is not
+// the workflow's to release: releasing it publishes an old version number on
+// today's code, in a project that asked for nothing. The tests below run a
+// managed rendering's detect step in a repository each case builds.
+
+const (
+	heldLine = "1.2.0 was already dated in CHANGELOG.md when .github/workflows/auto-release.yml arrived, " +
+		"so it is not released. Add the next dated version heading to release."
+	stoppedLine = "Nothing is released."
+	old120      = "## [1.2.0] - 2024-01-01"
+	old110      = "## [1.1.0] - 2023-06-01"
+	new130      = "## [1.3.0] - 2026-12-23"
+)
+
+// floorRepo is a fixture repository and the rendered workflow it adopts.
+type floorRepo struct {
+	*gittest.Repo
+	t        *testing.T
+	workflow string
+}
+
+func (r floorRepo) adopt() { r.Write(".github/workflows/auto-release.yml", r.workflow) }
+
+// changelog writes CHANGELOG.md with the headings given, newest first.
+func (r floorRepo) changelog(headings ...string) {
+	r.Write("CHANGELOG.md", "# Changelog\n\n## [Unreleased]\n\n"+strings.Join(headings, "\n\n- a change\n\n")+"\n\n- a change\n")
+}
+
+// existing is the project before the workflow arrives.
+func (r floorRepo) existing(headings ...string) {
+	r.changelog(headings...)
+	r.Commit("the project as it was")
+}
+
+// merged lands whatever work commits on a side branch as a merge commit.
+func (r floorRepo) merged(work func()) {
+	r.Git("switch", "-q", "-c", "side")
+	work()
+	r.Git("switch", "-q", "main")
+	r.Git("merge", "-q", "--no-ff", "-m", "merge", "side")
+	r.Git("branch", "-q", "-D", "side")
+}
+
+func (r floorRepo) link(target string) {
+	if err := os.Symlink(target, filepath.Join(r.Root(), "CHANGELOG.md")); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// detected is what one run of the detect step answered.
+type detected struct {
+	code         int
+	log, outputs string
+}
+
+// detect runs the workflow's detect script at HEAD of dir, where no version
+// has a GitHub Release and no release.yml run exists.
+func (r floorRepo) detect(dir string) detected {
+	r.t.Helper()
+	fake, bin := r.t.TempDir(), r.t.TempDir()
+	if err := os.WriteFile(filepath.Join(fake, "runs.json"), []byte("[]"), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	fakeTool(r.t, bin, "gh", fakeReleaseGH)
+	output := filepath.Join(r.t.TempDir(), "github_output")
+	if err := os.WriteFile(output, nil, 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	head := exec.Command("git", "-C", dir, "rev-parse", "HEAD")
+	head.Env = r.Env()
+	sha, err := head.Output()
+	if err != nil {
+		r.t.Fatalf("git rev-parse HEAD: %v", err)
+	}
+	script := stepScript(r.t, findStep(r.t, r.workflow, "auto-release.yml", "need_release="))
+	out, code := runScript(r.t, script, dir, bin, map[string]string{
+		"FAKE_DIR": fake, "FAKE_TAG": "v1.2.0", "GH_TOKEN": "fake", "GITHUB_OUTPUT": output,
+		"GITHUB_SHA": strings.TrimSpace(string(sha)), "REPO_PRIVATE": "true",
+	})
+	got, err := os.ReadFile(output)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return detected{code: code, log: out, outputs: string(got)}
+}
+
+func releases(t *testing.T, got detected) {
+	t.Helper()
+	if got.code != 0 || !strings.Contains(got.outputs, "need_tag=true") || !strings.Contains(got.outputs, "need_release=true") {
+		t.Errorf("want a release (rc=%d):\n%s\n%s", got.code, got.log, got.outputs)
+	}
+}
+
+func held(t *testing.T, got detected) {
+	t.Helper()
+	if got.code != 0 || !strings.Contains(got.outputs, "need_tag=false") ||
+		!strings.Contains(got.outputs, "need_release=false") || !strings.Contains(got.log, heldLine) {
+		t.Errorf("want nothing released and %q (rc=%d):\n%s\n%s", heldLine, got.code, got.log, got.outputs)
+	}
+}
+
+func stopped(t *testing.T, got detected) {
+	t.Helper()
+	if got.code == 0 || strings.Contains(got.outputs, "need_tag=true") ||
+		strings.Contains(got.outputs, "need_release=true") || !strings.Contains(got.log, stoppedLine) {
+		t.Errorf("want the step stopped with %q and nothing released (rc=%d):\n%s\n%s",
+			stoppedLine, got.code, got.log, got.outputs)
+	}
+}
+
+var floorCases = []struct {
+	name string
+	// all runs the case under every managed rendering, not the bare one alone.
+	all   bool
+	setup func(floorRepo)
+	want  func(*testing.T, detected)
+}{
+	{name: "an old heading, the workflow arriving alone", all: true, want: held, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+	}},
+	{name: "a heading dated after the workflow arrived", all: true, want: releases, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(new130, old120)
+		r.Commit("roll")
+	}},
+	{name: "a heading squashed into the workflow's commit", want: held, setup: func(r floorRepo) {
+		r.existing(old110)
+		r.adopt()
+		r.changelog(old120, old110)
+		r.Commit("adopt and roll")
+	}},
+	{name: "a heading later in the merge that brings the workflow", want: held, setup: func(r floorRepo) {
+		r.existing(old110)
+		r.merged(func() {
+			r.adopt()
+			r.Commit("adopt")
+			r.changelog(old120, old110)
+			r.Commit("roll")
+		})
+	}},
+	// The commit that added the file is on the side branch, whose changelog
+	// never held what the default branch dated meanwhile.
+	{name: "a heading dated on main after the adopting branch was cut", all: true, want: held, setup: func(r floorRepo) {
+		r.existing(old110)
+		r.Git("switch", "-q", "-c", "side")
+		r.adopt()
+		r.Commit("adopt")
+		r.Git("switch", "-q", "main")
+		r.changelog(old120, old110)
+		r.Commit("roll, before the workflow is on main")
+		r.Git("merge", "-q", "--no-ff", "-m", "merge", "side")
+	}},
+	{name: "a heading in a later merge", want: releases, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.merged(func() {
+			r.adopt()
+			r.Commit("adopt")
+		})
+		r.merged(func() {
+			r.changelog(new130, old120)
+			r.Commit("roll")
+		})
+	}},
+	{name: "the workflow in the first commit, beside a heading", want: held, setup: func(r floorRepo) {
+		r.changelog(old120)
+		r.adopt()
+		r.Commit("start")
+	}},
+	{name: "no CHANGELOG.md when the workflow arrived", want: releases, setup: func(r floorRepo) {
+		r.Write("README.md", "x\n")
+		r.adopt()
+		r.Commit("start")
+		r.changelog(old120)
+		r.Commit("the first changelog")
+	}},
+	{name: "a new heading, retried by a later push", want: releases, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(new130, old120)
+		r.Commit("roll")
+		r.Write("README.md", "fix\n")
+		r.Commit("a later push")
+	}},
+	{name: "removed and added again, the heading dated between", want: held, setup: func(r floorRepo) {
+		r.existing(old110)
+		r.adopt()
+		r.Commit("adopt")
+		r.Remove(".github/workflows/auto-release.yml")
+		r.Commit("remove")
+		r.changelog(old120, old110)
+		r.Commit("dated while the workflow was away")
+		r.adopt()
+		r.Commit("adopt again")
+	}},
+	{name: "removed and added again, the heading dated after", want: releases, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.Remove(".github/workflows/auto-release.yml")
+		r.Commit("remove")
+		r.adopt()
+		r.Commit("adopt again")
+		r.changelog(new130, old120)
+		r.Commit("roll")
+	}},
+	{name: "the workflow updated after adoption keeps its arrival", want: releases, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.Write(".github/workflows/auto-release.yml", "name: an older rendering\n")
+		r.Commit("adopt")
+		r.changelog(new130, old120)
+		r.Commit("roll")
+		r.adopt()
+		r.Commit("update the workflow")
+	}},
+	{name: "an old heading edited in its date only", want: held, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog("## [1.2.0] - 2026-12-23")
+		r.Commit("redate")
+	}},
+	{name: "an old heading that gained its v", want: held, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog("## [v1.2.0] - 2024-01-01")
+		r.Commit("respell")
+	}},
+	{name: "an older heading left newest", want: held, setup: func(r floorRepo) {
+		r.existing("## [2.0.0] - 2024-05-01", old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(old120)
+		r.Commit("drop 2.0.0")
+	}},
+	{name: "a release-please heading reformatted", want: held, setup: func(r floorRepo) {
+		r.existing("## [1.2.0](https://example.invalid/compare/v1.1.0...v1.2.0) (2024-01-01)")
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(old120)
+		r.Commit("reformat")
+	}},
+	{name: "a bare heading reformatted", want: held, setup: func(r floorRepo) {
+		r.existing("## v1.2.0 (January 2024)")
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(old120)
+		r.Commit("reformat")
+	}},
+	{name: "an underlined heading reformatted", want: held, setup: func(r floorRepo) {
+		r.existing("1.2.0 / 2024-01-01\n==================")
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(old120)
+		r.Commit("reformat")
+	}},
+	{name: "a release candidate is not the release", want: releases, setup: func(r floorRepo) {
+		r.existing("## [1.2.0-rc.1] - 2024-01-01", "## [11.2.0] - 2023-01-01")
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(old120, "## [1.2.0-rc.1] - 2024-01-01")
+		r.Commit("roll the release")
+	}},
+	{name: "a heading prepared without a date", want: releases, setup: func(r floorRepo) {
+		r.existing("## [1.2.0]", old110)
+		r.adopt()
+		r.Commit("adopt")
+		r.changelog(old120, old110)
+		r.Commit("date it")
+	}},
+	{name: "tags spelled with v and no forge releases", all: true, want: held, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.Git("tag", "v1.2.0")
+		r.adopt()
+		r.Commit("adopt")
+	}},
+	{name: "a tag and its release deleted by hand", want: held, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.Git("tag", "v1.2.0")
+		r.adopt()
+		r.Commit("adopt")
+		r.Git("tag", "-d", "v1.2.0")
+		r.Write("README.md", "x\n")
+		r.Commit("a later push")
+	}},
+	{name: "a linked CHANGELOG.md", want: held, setup: func(r floorRepo) {
+		r.Write("docs/HISTORY.md", old120+"\n")
+		r.link("docs/HISTORY.md")
+		r.Commit("the project as it was")
+		r.adopt()
+		r.Commit("adopt")
+	}},
+	{name: "a CHANGELOG.md that was a link out of the repository", want: stopped, setup: func(r floorRepo) {
+		r.link("../elsewhere.md")
+		r.adopt()
+		r.Commit("adopt")
+		r.Remove("CHANGELOG.md")
+		r.changelog(old120)
+		r.Commit("a file of its own")
+	}},
+	{name: "a CHANGELOG.md link inside the repository, dated since", want: releases, setup: func(r floorRepo) {
+		r.existing(old120)
+		r.adopt()
+		r.Commit("adopt")
+		r.Write("docs/HISTORY.md", new130+"\n")
+		r.Remove("CHANGELOG.md")
+		r.link("docs/HISTORY.md")
+		r.Commit("roll, through a link")
+	}},
+	{name: "a CHANGELOG.md link that now leads out of the repository", all: true, want: stopped, setup: func(r floorRepo) {
+		r.existing(old110)
+		r.adopt()
+		r.Commit("adopt")
+		outside := filepath.Join(r.t.TempDir(), "outside.md")
+		if err := os.WriteFile(outside, []byte(new130+"\n"), 0o644); err != nil {
+			r.t.Fatal(err)
+		}
+		r.Remove("CHANGELOG.md")
+		r.link(outside)
+		r.Commit("link out")
+	}},
+	{name: "a CHANGELOG.md link that now leads nowhere", want: stopped, setup: func(r floorRepo) {
+		r.existing(old110)
+		r.adopt()
+		r.Commit("adopt")
+		r.Remove("CHANGELOG.md")
+		r.link("docs/gone.md")
+		r.Commit("link to nothing")
+	}},
+	{name: "a workflow no commit added", want: stopped, setup: func(r floorRepo) {
+		r.existing(old120)
+	}},
+}
+
+func TestAutoReleaseNeverReleasesAVersionDatedBeforeItArrived(t *testing.T) {
+	if _, err := exec.LookPath("jq"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal("jq is required to fake gh's --jq and is missing on a CI runner")
+		}
+		t.Skip("jq not on PATH; the fake gh needs it to apply the step's --jq filters")
+	}
+	for where, src := range autoReleaseSources(t) {
+		if !src.managed {
+			continue // abcd's own has released for a long time
+		}
+		bare := where == "auto-release.yml.tmpl (bare)"
+		for _, tc := range floorCases {
+			if !bare && !tc.all {
+				continue
+			}
+			t.Run(where+": "+tc.name, func(t *testing.T) {
+				r := floorRepo{Repo: gittest.NewRepo(t), t: t, workflow: src.wf}
+				tc.setup(r)
+				tc.want(t, r.detect(r.Root()))
+			})
+		}
+		// A shallow checkout shows its oldest commit as adding every file, so
+		// every heading would read as dated on arrival, or none. It stops.
+		t.Run(where+": a shallow checkout", func(t *testing.T) {
+			r := floorRepo{Repo: gittest.NewRepo(t), t: t, workflow: src.wf}
+			r.existing(old120)
+			r.adopt()
+			r.Commit("adopt")
+			r.changelog(new130, old120)
+			r.Commit("roll")
+			shallow := filepath.Join(t.TempDir(), "shallow")
+			clone := exec.Command("git", "clone", "-q", "--depth", "1", "file://"+r.Root(), shallow)
+			clone.Env = r.Env()
+			if out, err := clone.CombinedOutput(); err != nil {
+				t.Fatalf("shallow clone: %v\n%s", err, out)
+			}
+			got := r.detect(shallow)
+			stopped(t, got)
+			if !strings.Contains(got.log, "shallow") {
+				t.Errorf("the stop must say the checkout is shallow:\n%s", got.log)
+			}
+		})
+		// The step needs the whole history, so the checkout asks for it.
+		if !strings.Contains(src.wf, "\n          fetch-depth: 0\n") {
+			t.Errorf("%s: detect's checkout must fetch the whole history", where)
 		}
 	}
 }

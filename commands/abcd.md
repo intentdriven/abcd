@@ -104,7 +104,7 @@ views and both forms (`abcd vX.Y.Z`, a list item in the markdown form), and
 of the rows, under the checkout's heading (under the view label in the
 product view): `abcd v0.17.1 · plugin, user scope` names the copy answering
 and its version, and `--json` carries it as `in_use` (`version`, `what`,
-`differ`, `behind`, `context`, `step`, `notes`, `gaps`). The terminal summary
+`differ`, `behind`, `context`, `step`, `notes`, `held`, `gaps`). The terminal summary
 of either view names it as its last count, the version as the key
 (`v0.17.1  in use`) and what the copy is in grey beneath; a build from source
 is `dev`, its commit left to `--json`.
@@ -115,6 +115,16 @@ with each copy beneath), then `abcd update`, the one step that levels every
 copy, and grey notes: that the host's `/plugin` updates one scope, and to start
 a new session when the session's own plugin is behind. Relay them as printed,
 and offer to run `abcd update`, which levels every copy on the person's yes.
+When the newest installed release, or a later one, was found held for its plugin
+catalogue within the last day, and no plugin copy from abcd's marketplace stands
+at it (one that
+does shows the catalogue has since named it), the notes say that it waits for
+the catalogue, how long ago the catalogue was read, that `abcd update --check`
+looks again and that `abcd update` levels the copies once
+it is out; there is no `step`, and `in_use.held` carries the `release`, the
+release its catalogue names instead (`catalogue_names`) and `read_at`. Relay it,
+and do not offer the update yet; you may offer `abcd update --check`, which
+reads the catalogue again and keeps or drops the record.
 When the session's plugin is behind copies that already agree, the warning
 says only to start a new session. A `! A second plugin copy` line names the
 host command that removes a plugin copy at project scope; give it to the
@@ -474,8 +484,12 @@ order, no toolchain needed:
 
 1. Restart a session with network access. `hooks/bootstrap.sh` re-provisions the
    plugin-root binary at the start of every session that can reach the release
-   origin; an empty `.bootstrap.attempt` marker with no binary beside it means a
-   previous provisioning began and did not finish, so a networked restart lands it.
+   origin and finish within 200 seconds; an empty `.bootstrap.attempt` marker with
+   no binary beside it means a previous provisioning began and did not finish. On
+   a slower connection the next command tries with 540 seconds; a
+   `.bootstrap.slow` marker means that ran out too, so no command tries again
+   before the next session start. The terminal installer of step 3 has no time
+   limit.
 2. Reinstall the plugin from its marketplace when its remote is stale (for example
    one predating an organisation rename). Re-adding the marketplace re-points it at
    the live release origin; the install guide gives the exact steps.

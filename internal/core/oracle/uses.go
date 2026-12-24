@@ -7,7 +7,9 @@ package oracle
 // writer the provider block takes (editMachineOracle). Only a route a verb
 // reads today is a use, and a use whose agents read files is offered only to
 // a provider that holds no key, since ruling DR5 refuses them to one that
-// does (admitAgent): pointing them there would only break the verb.
+// does (admitAgent): pointing them there would only break the verb. A
+// withdrawn use is offered to no provider, and stays listed so the routes it
+// once wrote are still cleared.
 
 import (
 	"encoding/json"
@@ -32,23 +34,26 @@ type Use struct {
 	Judgements []string `json:"judgements,omitempty"`
 	// Keyed is whether a provider that holds a key may take it (DR5).
 	Keyed bool `json:"-"`
+	// Withdrawn is why no provider is offered the use, "" when one may be.
+	Withdrawn string `json:"-"`
 }
 
 // allUses is every use, in the order the setup offers them.
 var allUses = []Use{
 	{Name: "readings", Label: "cold readings", Note: "the design read by a fresh model",
 		Roles: []string{"cold-reading-comparative", "cold-reading-detection", "cold-reading-entailment", "cold-reading-widening"}, Keyed: true},
-	{Name: "audits", Label: "intent audits", Note: "shipped work against its promise", Roles: []string{"intent-auditor"}},
+	{Name: "audits", Label: "intent audits", Note: "shipped work against its promise", Roles: []string{"intent-auditor"},
+		Withdrawn: "an intent audit's request does not carry the delivered code, so no provider is sent one"},
 	{Name: "notes", Label: "release notes", Note: "the changelog for a cut", Roles: []string{"release-changelog-composer"}},
 	{Name: "drain", Label: "the drain's checks", Note: "which issues it may fix alone", Judgements: []string{"eligibility-residual"}, Keyed: true},
 }
 
-// UsesFor returns the uses a provider may take: every one for a provider
-// that holds no key, the self-contained ones for one that does.
+// UsesFor returns the uses a provider may take: every one still offered for a
+// provider that holds no key, the self-contained ones for one that does.
 func UsesFor(keyed bool) []Use {
 	var out []Use
 	for _, u := range allUses {
-		if u.Keyed || !keyed {
+		if u.Withdrawn == "" && (u.Keyed || !keyed) {
 			out = append(out, u)
 		}
 	}
@@ -57,11 +62,21 @@ func UsesFor(keyed bool) []Use {
 
 // UseNames returns the --use words, in order.
 func UseNames() []string {
-	out := make([]string, len(allUses))
-	for i, u := range allUses {
-		out[i] = u.Name
+	var out []string
+	for _, u := range UsesFor(false) {
+		out = append(out, u.Name)
 	}
 	return out
+}
+
+// refuseWithdrawn refuses a --use word naming a withdrawn use, with its reason.
+func refuseWithdrawn(name string) error {
+	for _, u := range allUses {
+		if u.Name == name && u.Withdrawn != "" {
+			return fmt.Errorf("--use %s is not offered: %s; the uses are %s, or none", u.Name, u.Withdrawn, strings.Join(UseNames(), ", "))
+		}
+	}
+	return nil
 }
 
 // ParseUses reads a --use list: comma-separated use names, or none alone.
@@ -74,6 +89,9 @@ func ParseUses(list string) ([]string, error) {
 	want := map[string]bool{}
 	for _, w := range strings.Split(list, ",") {
 		w = strings.TrimSpace(w)
+		if err := refuseWithdrawn(w); err != nil {
+			return nil, err
+		}
 		if !slices.Contains(UseNames(), w) {
 			return nil, fmt.Errorf("--use %s is not one of %s, or none", layered.BoundKey(w), strings.Join(UseNames(), ", "))
 		}
@@ -105,10 +123,10 @@ type UsesResult struct {
 }
 
 // SetUses points the routes of each use named at provider's first model and
-// removes the routes of every other use that point at provider, leaving a
-// route to another provider alone. provider must be configured; a use its
-// key rules out (DR5) is refused before anything is written. It makes no
-// call and touches no key.
+// removes the routes of every other use that point at provider, a withdrawn
+// use's among them, leaving a route to another provider alone. provider must
+// be configured; a withdrawn use, or one its key rules out (DR5), is refused
+// before anything is written. It makes no call and touches no key.
 func SetUses(roots layered.Roots, provider string, names []string) (UsesResult, error) {
 	cfg, err := LoadAPI(roots)
 	if err != nil {
@@ -121,6 +139,9 @@ func SetUses(roots layered.Roots, provider string, names []string) (UsesResult, 
 	}
 	offered := UsesFor(keyed(p))
 	for _, n := range names {
+		if err := refuseWithdrawn(n); err != nil {
+			return UsesResult{}, fmt.Errorf("oracle adapter: %w", err)
+		}
 		if !slices.ContainsFunc(offered, func(u Use) bool { return u.Name == n }) {
 			return UsesResult{}, fmt.Errorf("oracle adapter: provider %s holds a key, and %s reads files, which ruling DR5 keeps off a provider "+
 				"that holds a key; the uses it can take are %s", provider, n, useNames(offered))

@@ -36,18 +36,22 @@ import (
 //
 // masked copies every slice and pointer it rewrites, so the state it was
 // called on is never changed underneath its caller.
+//
+// The home is read once for the whole state (homeRedaction), and every method
+// below that redacts free text is handed that one reading.
 func (st State) masked() State {
+	home := &homeRedaction{}
 	st.RunID, st.Key, st.Intent, st.Spec = line(st.RunID), line(st.Key), line(st.Intent), line(st.Spec)
 	st.Driver = Driver(line(string(st.Driver)))
 	st.Profile, st.Frozen = line(st.Profile), line(st.Frozen)
 	st.Pace = maskPtr(st.Pace, Pace.masked)
 	st.Review = maskPtr(st.Review, ReviewSet.masked)
-	st.Pick = maskPtr(st.Pick, RunPick.masked)
+	st.Pick = maskPtr(st.Pick, redacting(home, RunPick.masked))
 	st.Admitted = maskPtr(st.Admitted, func(a Admitted) Admitted {
 		a.Kind, a.Record, a.Path = line(a.Kind), line(a.Record), line(a.Path)
 		return a
 	})
-	st.Lanes = maskEach(st.Lanes, Lane.masked)
+	st.Lanes = maskEach(st.Lanes, redacting(home, Lane.masked))
 	st.Waiting = maskEach(st.Waiting, func(w Waiting) Waiting {
 		w.Lane, w.Role = line(w.Lane), line(w.Role)
 		return w
@@ -57,12 +61,12 @@ func (st State) masked() State {
 		return p
 	})
 	st.Record = maskEach(st.Record, func(e Entry) Entry {
-		e.Lane, e.Stage, e.Note = line(e.Lane), line(e.Stage), free(e.Note)
+		e.Lane, e.Stage, e.Note = line(e.Lane), line(e.Stage), home.free(e.Note)
 		return e
 	})
-	st.Transcripts = maskEach(st.Transcripts, Transcript.masked)
+	st.Transcripts = maskEach(st.Transcripts, redacting(home, Transcript.masked))
 	st.Fallbacks = maskEach(st.Fallbacks, func(f runner.FallbackReceipt) runner.FallbackReceipt {
-		f.Role, f.Asked, f.Detail, f.Ran = line(f.Role), line(f.Asked), free(f.Detail), line(f.Ran)
+		f.Role, f.Asked, f.Detail, f.Ran = line(f.Role), line(f.Asked), home.free(f.Detail), line(f.Ran)
 		f.Reason = runner.Reason(line(string(f.Reason)))
 		f.Spent = maskPtr(f.Spent, func(s runner.Spend) runner.Spend {
 			s.Cost = maskPtr(s.Cost, func(c oracle.Cost) oracle.Cost {
@@ -78,11 +82,11 @@ func (st State) masked() State {
 }
 
 // masked is State.masked for one lane.
-func (l Lane) masked() Lane {
+func (l Lane) masked(home *homeRedaction) Lane {
 	l.ID, l.Key, l.StepTitle = line(l.ID), line(l.Key), line(l.StepTitle)
 	l.Stage = Stage(line(string(l.Stage)))
 	l.Awaits = maskEach(l.Awaits, func(a Await) Await {
-		a.Role, a.Brief, a.Receipt, a.Kept = line(a.Role), line(a.Brief), line(a.Receipt), free(a.Kept)
+		a.Role, a.Brief, a.Receipt, a.Kept = line(a.Role), line(a.Brief), line(a.Receipt), home.free(a.Kept)
 		a.Class, a.Model, a.Effort = line(a.Class), line(a.Model), line(a.Effort)
 		a.Answered = maskPtr(a.Answered, func(r RouteAnswer) RouteAnswer {
 			r.Route, r.SHA256 = line(r.Route), line(r.SHA256)
@@ -90,7 +94,7 @@ func (l Lane) masked() Lane {
 		})
 		a.Paused = maskPtr(a.Paused, func(p RunnerPause) RunnerPause {
 			p.Runner, p.Reason = line(p.Runner), runner.Reason(line(string(p.Reason)))
-			p.Detail, p.Stderr = free(p.Detail), free(p.Stderr)
+			p.Detail, p.Stderr = home.free(p.Detail), home.free(p.Stderr)
 			return p
 		})
 		a.Running = maskPtr(a.Running, func(c RunnerClaim) RunnerClaim {
@@ -111,7 +115,7 @@ func (l Lane) masked() Lane {
 	})
 	l.Branch, l.BaseSHA, l.HeadSHA = line(l.Branch), line(l.BaseSHA), line(l.HeadSHA)
 	l.Worktree, l.Brief, l.Receipt, l.PickSHA = line(l.Worktree), line(l.Brief), line(l.Receipt), line(l.PickSHA)
-	l.Validation = maskEach(l.Validation, ValidationRound.masked)
+	l.Validation = maskEach(l.Validation, redacting(home, ValidationRound.masked))
 	l.HandBack = maskPtr(l.HandBack, HandBack.masked)
 	l.Receipts = maskEach(l.Receipts, func(r ReceiptRecord) ReceiptRecord {
 		r.Role, r.Receipt, r.Model, r.Named = line(r.Role), line(r.Receipt), line(r.Model), line(r.Named)
@@ -138,7 +142,7 @@ func (l Lane) masked() Lane {
 		return ld
 	})
 	l.Refused = maskPtr(l.Refused, func(r LaneRefused) LaneRefused {
-		r.Stage, r.Check, r.Reason, r.Final = line(r.Stage), line(r.Check), free(r.Reason), free(r.Final)
+		r.Stage, r.Check, r.Reason, r.Final = line(r.Stage), line(r.Check), home.free(r.Reason), home.free(r.Final)
 		return r
 	})
 	l.AutoPlan = maskPtr(l.AutoPlan, func(ap AutoPlan) AutoPlan {
@@ -155,7 +159,7 @@ func (l Lane) masked() Lane {
 }
 
 // masked is State.masked for one validation round.
-func (r ValidationRound) masked() ValidationRound {
+func (r ValidationRound) masked(home *homeRedaction) ValidationRound {
 	r.HeadSHA, r.Fix = line(r.HeadSHA), line(r.Fix)
 	r.ResolvesShown = maskEach(r.ResolvesShown, line)
 	r.Validators = maskEach(r.Validators, func(v ValidatorRun) ValidatorRun {
@@ -180,11 +184,11 @@ func (r ValidationRound) masked() ValidationRound {
 		return v
 	})
 	r.Routes = maskEach(r.Routes, func(t Round) Round {
-		t.Role, t.Note = line(t.Role), free(t.Note)
+		t.Role, t.Note = line(t.Role), home.free(t.Note)
 		t.Tier, t.EscalatedFrom = oracle.Tier(line(string(t.Tier))), oracle.Tier(line(string(t.EscalatedFrom)))
 		// The mask can lengthen text (an invalid byte becomes an escape), so
 		// the bound holds after it too.
-		t.GateOutput = boundGateOutput(free(boundGateOutput(t.GateOutput)))
+		t.GateOutput = boundGateOutput(home.free(boundGateOutput(t.GateOutput)))
 		return t
 	})
 	r.Comparisons = maskEach(r.Comparisons, func(c Comparison) Comparison {
@@ -251,14 +255,14 @@ func (rs ReviewSet) masked() ReviewSet {
 // masked is State.masked for the pick a run was started from. Its entry is
 // masked and never rewritten otherwise: the pick commit carries it, and the
 // check that the lane's record holds it compares the two.
-func (p RunPick) masked() RunPick {
+func (p RunPick) masked(home *homeRedaction) RunPick {
 	p.Lane, p.Entry = line(p.Lane), line(p.Entry)
 	p.Pick.Chosen = maskCandidate(p.Pick.Chosen)
 	p.Pick.RunnerUp = maskPtr(p.Pick.RunnerUp, maskCandidate)
 	p.Pick.Candidates = maskEach(p.Pick.Candidates, maskCandidate)
 	p.Pick.Rule, p.Pick.Falsifier = line(p.Pick.Rule), line(p.Pick.Falsifier)
 	p.Excluded = maskEach(p.Excluded, func(e Excluded) Excluded {
-		e.ID, e.Check, e.Reason = line(e.ID), line(e.Check), free(e.Reason)
+		e.ID, e.Check, e.Reason = line(e.ID), line(e.Check), home.free(e.Reason)
 		return e
 	})
 	return p
@@ -276,9 +280,9 @@ func maskCandidate(c intent.PickCandidate) intent.PickCandidate {
 // masked is State.masked for one captured transcript. Its scan gap is the
 // missing tools' explanations, one per line, which the record renders line by
 // line, so the mask keeps its line breaks (termsafe.SanitizeBlock).
-func (t Transcript) masked() Transcript {
-	t.Path, t.Session, t.Stored = free(t.Path), line(t.Session), free(t.Stored)
-	t.ScanGap = termsafe.SanitizeBlock(redactHome(t.ScanGap))
+func (t Transcript) masked(home *homeRedaction) Transcript {
+	t.Path, t.Session, t.Stored = home.free(t.Path), line(t.Session), home.free(t.Stored)
+	t.ScanGap = termsafe.SanitizeBlock(home.text(t.ScanGap))
 	return t
 }
 
@@ -322,6 +326,25 @@ func maskRoute(r runner.RouteRecord) runner.RouteRecord {
 // line masks one line of stored text whole: a newline in it is masked too.
 func line(s string) string { return termsafe.Sanitize(s) }
 
+// homeRedaction is one mask's redaction of the home directory: the home is
+// read and resolved on the first free text that needs it, that reading serves
+// every other string of the same mask, and it is dropped with the mask. It is
+// a value handed down, never kept in a package variable: a home that moves
+// between two masks is read afresh by the second.
+type homeRedaction struct{ redact func(string) string }
+
+// text is s with the home redacted (fsutil.HomeRedactor), and nothing read for
+// empty text.
+func (h *homeRedaction) text(s string) string {
+	if s == "" {
+		return s
+	}
+	if h.redact == nil {
+		h.redact = fsutil.HomeRedactor()
+	}
+	return h.redact(s)
+}
+
 // free masks one line of free text the loop composes for a reader (a record
 // note, a kept or exclusion reason, a fallback's detail, a transcript's
 // home-redacted paths), redacting the home directory first. Every surface
@@ -331,14 +354,12 @@ func line(s string) string { return termsafe.Sanitize(s) }
 // only to text nothing compares with its source: a step title (compared with
 // the spec's), the pick's entry (with the pick commit's), the receipts and a
 // lane's worktree (a path the loop acts on) are masked by line alone.
-func free(s string) string { return termsafe.Sanitize(redactHome(s)) }
+func (h *homeRedaction) free(s string) string { return termsafe.Sanitize(h.text(s)) }
 
-// redactHome is fsutil.RedactHome, skipped for empty text.
-func redactHome(s string) string {
-	if s == "" {
-		return s
-	}
-	return fsutil.RedactHome(s)
+// redacting is masked for maskEach and maskPtr, with the mask's one reading of
+// the home handed to it.
+func redacting[T any](home *homeRedaction, masked func(T, *homeRedaction) T) func(T) T {
+	return func(v T) T { return masked(v, home) }
 }
 
 // prose masks prose a lane hands in, keeping its line breaks (the CR of a

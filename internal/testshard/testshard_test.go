@@ -168,6 +168,87 @@ func TestASkipReachesEveryShard(t *testing.T) {
 	}
 }
 
+// runOnly runs this binary as a package that opts in, over three shards, with
+// go test's own flags and a -run of pattern, its probes recording under dir.
+func runOnly(t *testing.T, dir, pattern string, extra ...string) string {
+	t.Helper()
+	args := append([]string{"-test.paniconexit0", "-test.timeout=2m0s", "-test.run=" + pattern}, extra...)
+	cmd := exec.Command(os.Args[0], args...)
+	cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3", PartEnv+"=", failEnv+"=")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("-run %s: %v:\n%s", pattern, err, out)
+	}
+	return string(out)
+}
+
+// ranUnder are the probes recorded under dir and the processes they ran in.
+func ranUnder(t *testing.T, dir string) ([]string, int) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	pids := map[string]bool{}
+	for _, e := range entries {
+		pid, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, e.Name())
+		pids[string(pid)] = true
+	}
+	return names, len(pids)
+}
+
+// TestARunIsDealtAcrossTheShards: the tests a -run names run each once, in as
+// many processes as asked for, and no other test runs, a -skip still holding.
+// The race stage runs its always-rerun tests by name, the longest run of all
+// (iss-2612230009226782). A -run naming no test says so, as one process does.
+func TestARunIsDealtAcrossTheShards(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	dir := t.TempDir()
+	out := runOnly(t, dir, "^(TestProbeA|TestProbeB|TestProbeD|TestProbeE)$", "-test.skip=^TestProbeE$")
+	names, procs := ranUnder(t, dir)
+	if want := []string{"TestProbeA", "TestProbeB", "TestProbeD"}; !slices.Equal(names, want) {
+		t.Errorf("ran %v; want %v:\n%s", names, want, out)
+	}
+	if procs != 3 || strings.Count(out, "=== testshard: shard ") != 3 {
+		t.Errorf("the named tests ran in %d processes; want the 3 shards asked for:\n%s", procs, out)
+	}
+	dir = t.TempDir()
+	out = runOnly(t, dir, "^TestNoSuchProbe$")
+	if names, _ := ranUnder(t, dir); len(names) != 0 || !strings.Contains(out, "no tests to run") || strings.Contains(out, "=== testshard:") {
+		t.Errorf("a -run naming no test ran %v and said:\n%s", names, out)
+	}
+}
+
+// TestThePartsDealARunsTestsBetweenThem: under a -run the parts of a package
+// run the tests it names once between them, and no other.
+func TestThePartsDealARunsTestsBetweenThem(t *testing.T) {
+	if os.Getenv(selfTestEnv) != "" {
+		return
+	}
+	// One directory for both parts: a probe both ran fails the second time it
+	// writes its record.
+	dir := t.TempDir()
+	for _, part := range []string{"1/2", "2/2"} {
+		cmd := exec.Command(os.Args[0], "-test.paniconexit0", "-test.timeout=2m0s", "-test.run=^(TestProbeA|TestProbeC)$")
+		cmd.Env = append(os.Environ(), selfTestEnv+"="+dir, ShardsEnv+"=3", PartEnv+"="+part, failEnv+"=")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("part %s: %v:\n%s", part, err, out)
+		} else if !strings.Contains(string(out), "1 of the package's ") {
+			t.Errorf("part %s does not hold one of the two named tests:\n%s", part, out)
+		}
+	}
+	if names, _ := ranUnder(t, dir); !slices.Equal(names, []string{"TestProbeA", "TestProbeC"}) {
+		t.Errorf("the parts ran %v; want the two tests the -run names", names)
+	}
+}
+
 // TestAFailingShardFailsTheRun: one test failing in one shard fails the run,
 // and its failure is in the output.
 func TestAFailingShardFailsTheRun(t *testing.T) {
@@ -187,8 +268,9 @@ func TestAFailingShardFailsTheRun(t *testing.T) {
 }
 
 // TestShardsOnlyForTheWholePackage: a count of one or less, a shard's own
-// process, a -run of the caller's own, a profile and -json's stream each run
-// the package as one process. A part narrows the package even with no count,
+// process, a profile, -json's stream and a -run that cannot be dealt by (one
+// naming subtests, one that is no pattern, one of a test binary no go test
+// started) each run the package as one process. A part narrows the package even with no count,
 // and only where the processes could run: anywhere else the whole package runs,
 // so a part never runs fewer tests than it was dealt.
 func TestShardsOnlyForTheWholePackage(t *testing.T) {
@@ -217,7 +299,11 @@ func TestShardsOnlyForTheWholePackage(t *testing.T) {
 		{"not a number", env(ShardsEnv, "many"), goTest, whole},
 		{"a shard's own process", env(ShardsEnv, "3", childEnv, "1"), goTest, whole},
 		{"a -skip", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.skip=^TestX$"), plan{procs: 3, part: 1, parts: 1}},
-		{"a -run of its own", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=^TestX$"), whole},
+		{"a -run of names", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=^(TestX|TestY)$"), plan{procs: 3, part: 1, parts: 1}},
+		{"a -run naming subtests", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=TestX/sub"), whole},
+		{"a -run that is no pattern", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=("), whole},
+		{"a -run with a space", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.run=Test X"), whole},
+		{"a helper the binary starts again", env(ShardsEnv, "3"), []string{"-test.run=^TestX$", "-test.count=1"}, whole},
 		{"a profile", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.coverprofile=c.out"), whole},
 		{"-json", env(ShardsEnv, "3"), append(slices.Clone(goTest), "-test.v=test2json"), whole},
 		{"a part of three processes", env(ShardsEnv, "3", PartEnv, "2/3"), goTest, plan{procs: 3, part: 2, parts: 3}},
@@ -226,7 +312,8 @@ func TestShardsOnlyForTheWholePackage(t *testing.T) {
 		{"an empty part", env(ShardsEnv, "3", PartEnv, ""), goTest, plan{procs: 3, part: 1, parts: 1}},
 		{"the one part of one", env(PartEnv, "1/1"), goTest, whole},
 		{"a part in a shard's own process", env(ShardsEnv, "3", PartEnv, "2/3", childEnv, "1"), goTest, whole},
-		{"a part under a -run of its own", env(ShardsEnv, "3", PartEnv, "2/3"), append(slices.Clone(goTest), "-test.run=^TestX$"), whole},
+		{"a part under a -run of names", env(ShardsEnv, "3", PartEnv, "2/3"), append(slices.Clone(goTest), "-test.run=^TestX$"), plan{procs: 3, part: 2, parts: 3}},
+		{"a part under a -run naming subtests", env(ShardsEnv, "3", PartEnv, "2/3"), append(slices.Clone(goTest), "-test.run=TestX/sub"), whole},
 	} {
 		p, ok, err := planFor(c.getenv, c.args)
 		if err != nil {

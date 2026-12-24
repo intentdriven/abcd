@@ -187,12 +187,17 @@ func TestAKilledLaunchIsRecordedAsStoppedWithItsSpend(t *testing.T) {
 		t.Run(r, func(t *testing.T) {
 			f := newFake(t, "spend-hang", Claude, OpenCode)
 			machine := `{"roles":{"ruthless-reviewer":{"runner":"` + r + `"}},` + strings.TrimPrefix(routedMachine, "{")
-			c := mustLoad(t, machine, "")
-			req := f.request("ruthless-reviewer")
-			req.Timeout = time.Second
-			if _, err := newHarness(t, c, true).d.Dispatch(context.Background(), req); err != nil {
-				t.Fatal(err)
-			}
+			var c *Config
+			launchUntilSpoken(t, f.log, fakeSpoke, time.Second, func(bound time.Duration) error {
+				c = mustLoad(t, machine, "")
+				req := f.request("ruthless-reviewer")
+				req.Timeout = bound
+				out, err := newHarness(t, c, true).d.Dispatch(context.Background(), req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return failureOf(out)
+			})
 			e := oneEntry(t, c)
 			if e.Outcome != OutcomeStopped || !strings.Contains(e.Reason, "time allowed") || e.Usage == nil || e.Usage.PromptTokens == 0 {
 				t.Errorf("entry = %+v", e)
