@@ -2297,7 +2297,8 @@ too, and the check never fails for either. It reads the memory pressure too
 
 `make preflight` gates itself: it waits at `implement load --wait` once, as one
 whole run, before any of its stages (a records-only change takes a shorter
-rule whose tests wait only at the narrow gate), so run it plain, with no wrapper and no
+rule, which holds no whole run's place and whose tests wait only at the narrow
+gate), so run it plain, with no wrapper and no
 waiter loop of your own. Beside that wait it runs `make precheck`'s audit
 tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
@@ -2315,13 +2316,23 @@ write a waiter loop: a hand-written
 `pgrep -f "go test -race"` loop matched its own shell, whose command line
 carries that string, and never opened. `--wait` blocks until the one-minute
 load average is below the wait limit (`wait-load`, by default twice the online
-core count), no other `go test -race` run is live, no other `make preflight`
-is running, and no other waiter is ahead of it in the queue (one that started
-earlier, whatever its pid, or within two seconds of it with the lower pid) or
-running its command, under any account. All of that is read from the process
-table, which shows every account's processes, judged from each process's
-arguments with the waiter's own process and ancestors excluded: no file another
-account can write is read; the gate reads only the process table. A plain
+core count), no other `go test -race` run is live, no other full `make
+preflight` is running, and no other waiter is ahead of it in the queue (one that
+started earlier, whatever its pid, or within two seconds of it with the lower
+pid) or running its command, under any account. All of that is read from the
+process table, which shows every account's processes, judged from each
+process's arguments with the waiter's own process and ancestors excluded: no
+file another account can write is read; the gate reads only the process table.
+A waiter is running its command when it has a child other than its own errands:
+its reads of the table, the git and gh that renew its reservations, and `go env
+GOCACHE` or `go env GOFLAGS`, told by its arguments, so a waiter that is only asking something for
+itself reads as queued (iss-2612042056121798). A records-only `make preflight`,
+`preflight` its only goal, is told by the `make preflight-records` directly
+beneath it, and is no running preflight to any gate; a waiter whose only command
+it is (`--wait -- make preflight`) counts at no gate of whole runs either,
+running or queued, though before that command starts it waits its turn like any
+other. The waiting line says which of the waiters ahead are
+queued and which run their command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
 waiting line names each such run by pid ("with 2 go test runs outside the gate
@@ -2662,7 +2673,7 @@ itself included, so the same command without the mark is a whole run, as it alwa
 was. An abcd built before the mark reads a marked waiter as a waiter like any other.
 
 The command is `go` by that exact name, with no shell in between: `go test` (or `go
--C <dir> test`), at most three packages named outright (`./internal/foo`, `.`, or a
+-C <dir> test`, or `go test -C <dir>` with `-C` first after `test`), at most three packages named outright (`./internal/foo`, `.`, or a
 path that still holds a slash once cleaned, never a `...` wildcard or a bare word
 such as `all`), and no flag but `-v`, `-short`, `-failfast`, `-json`, `-trimpath`,
 `-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. Three is a change's usual reach: its package,
@@ -2775,7 +2786,8 @@ waiter behind the hold says so in one more `waiting for capacity:` line, as a
 fact: `the holder (pid N, <checkout>) has held the test slot for M using little
 CPU (under 10% of a core for the last 10m0s); if it is yours and stuck, stop it
 by its own pid`. The holder says the same on its own standard error while
-others queue at any gate it holds. That notice speaks of a command hold, which
+others queue at any gate it holds, unless its only command is a records-only
+preflight, whose hold shuts no whole run. That notice speaks of a command hold, which
 a command that is not a race run takes only at one preflight at a time; above
 one such a run holds its slot under the two-minute settle hold, so no notice
 names it, and a stalled one is shown after `holding:` (below) with its CPU and,

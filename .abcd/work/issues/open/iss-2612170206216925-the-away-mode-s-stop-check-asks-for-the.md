@@ -30,3 +30,11 @@ Three more shapes on 23 December in which a branch owes nothing that its session
 - a backup branch whose removal waits for the person, named for about four hours.
 
 Asked for: the check accepts waiting for a turn, riding with another branch and waiting for the person as reasons to owe nothing.
+
+## Figures 2026-12-23, fourth round
+
+One more case of the stacked shape: the reminder named a full run as the next thing two branches needed, though both would still change before landing, since they waited for a base that had not merged. A run started on its word would have cost an hour or more and counted for nothing (estimate). After two scheduled checks a third was not accepted. Asked for: say that the landing waits for the base and leave the full run out, and accept a wake while a named pull request is in the queue.
+
+## Figures 2026-12-23, fifth round
+
+Between 22:01 and 22:18 the reminder came nine times and named the same full run, while the two branches waited for a release bundle, one of them was being reviewed or changed by a sub-agent and a check was scheduled; five of the nine turns did nothing but answer it (counted), the other four led to work brought forward. Asked for: a sub-agent that works on the branch counts as movement, and a checklist item can name what it waits for, such as a commit on the default branch, so that the check looks it up. Another report the same evening: one branch whose change lands inside a later one was named on every turn for about five hours, in well over a hundred turns with no change.

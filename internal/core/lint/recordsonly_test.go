@@ -6,9 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/core/machineload"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -364,10 +366,13 @@ func TestRecordsOnlyRunsAnUncommittedEditInFull(t *testing.T) {
 // load gates, the race lane, the receipt) reads the full run. The full rule
 // waits at the load gate as one whole run and runs its gates and stages as
 // preflight-stages, inside the same branch (itd-2610262127138979). The second,
-// taken for a records-only change, runs every gate the full run runs (its
-// prerequisites are preflight-stages's) with no load gate, checks the verdict
-// again before anything else, runs precheck's build, vet and test lines and
-// nothing else, and mints a receipt that says it is records-only.
+// taken for a records-only change, has no load gate: it runs preflight-records
+// as a make directly beneath itself, which is how every account's gate reads
+// from the process table that the run holds no whole-run place
+// (iss-2612042056121798), and mints a receipt that says it is records-only.
+// preflight-records runs every gate the full run runs (its prerequisites are
+// preflight-stages's), checks the verdict again before anything else, and runs
+// precheck's build, vet and test lines and nothing else.
 func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 	makefile := readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile")
 	lines := strings.Split(makefile, "\n")
@@ -388,16 +393,34 @@ func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 		t.Fatalf("preflight-stages is declared at line %d, want it in the full rule's branch, between the two preflight rules (lines %d and %d)", stages+1, rules[0]+1, rules[1]+1)
 	}
 	gates := func(l, target string) []string { return strings.Fields(strings.TrimPrefix(l, target+":")) }
-	if got, want := gates(lines[rules[1]], "preflight"), gates(lines[stages], "preflight-stages"); !slices.Equal(got, want) {
-		t.Errorf("the records-only rule's gates differ from every gate the full run runs (preflight-stages's):\n%s\n%s", lines[rules[1]], lines[stages])
-	}
-	var body []string
-	for _, l := range lines[rules[1]+1:] {
-		if !strings.HasPrefix(l, "\t") {
-			break
+	recipeAt := func(at int) []string {
+		var body []string
+		for _, l := range lines[at+1:] {
+			if !strings.HasPrefix(l, "\t") {
+				break
+			}
+			body = append(body, strings.TrimPrefix(l, "\t"))
 		}
-		body = append(body, strings.TrimPrefix(l, "\t"))
+		return body
 	}
+	// The sub-make's goal is declared outside the conditional: the make that
+	// runs it reads this file afresh, without preflight among its goals.
+	goal := machineload.PreflightRecordsGoal
+	records := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, goal+":") && !strings.Contains(l, ": export ") })
+	if endif := rules[1] + slices.Index(lines[rules[1]:], "endif"); records < endif {
+		t.Fatalf("%s is declared at line %d, want it after the conditional's endif", goal, records+1)
+	}
+	if got := gates(lines[rules[1]], "preflight"); len(got) != 0 {
+		t.Errorf("the records-only rule has prerequisites %q, which would run before its sub-make is there to say what it is", got)
+	}
+	if got, want := gates(lines[records], goal), gates(lines[stages], "preflight-stages"); !slices.Equal(got, want) {
+		t.Errorf("the records-only run's gates differ from every gate the full run runs (preflight-stages's):\n%s\n%s", lines[records], lines[stages])
+	}
+	outer := []string{recordsMakeLine, `@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only`}
+	if got := recipeAt(rules[1]); !slices.Equal(got, outer) {
+		t.Errorf("the records-only rule runs %q; want its sub-make, then the records-only receipt: %q", got, outer)
+	}
+	body := recipeAt(records)
 	if !slices.Contains(lines[stages:rules[1]], "else") || !slices.Contains(lines[rules[1]:], "endif") {
 		t.Fatal("the two preflight rules are not the two branches of one conditional")
 	}
@@ -413,17 +436,51 @@ func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 	for _, l := range strings.Split(precheck, "\n") {
 		want = append(want, strings.TrimPrefix(l, "\t"))
 	}
-	if len(body) != len(want)+3 {
-		t.Fatalf("the records-only recipe runs %q; want the verdict checked, the skip announced, precheck's %q, then the mint", body, want)
+	if len(body) != len(want)+2 {
+		t.Fatalf("the records-only recipe runs %q; want the verdict checked, the skip announced, then precheck's %q", body, want)
 	}
 	if body[0] != "@scripts/records-only.sh" || !strings.HasPrefix(body[1], `@echo "preflight: a records-only change, so the unit and race stages are skipped`) {
 		t.Errorf("the records-only recipe does not check the verdict and say what it skips before it runs anything: %q", body[:2])
 	}
-	if got := body[2 : len(body)-1]; !slices.Equal(got, want) {
+	if got := body[2:]; !slices.Equal(got, want) {
 		t.Errorf("the records-only recipe runs %q; want precheck's lines, %q", got, want)
 	}
-	if last := body[len(body)-1]; last != `@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only` {
-		t.Errorf("the records-only recipe ends %q; want the records-only receipt minted", last)
+}
+
+// recordsMakeLine is the records-only rule's sub-make, written with $(MAKE)
+// itself and nothing a shell reads, so make starts it directly and `make -n`
+// shows its lines.
+const recordsMakeLine = "$(MAKE) --no-print-directory " + machineload.PreflightRecordsGoal
+
+// TestTheRecordsMakeRunsDirectlyBeneathItsPreflight: the load gate frees a
+// records-only preflight's place only where the make of its records goal is a
+// child of the preflight's own make, with no shell between, so the recipe line
+// is run by the real make and the child asked who its parent is. The goals here
+// are named otherwise, so this test is no preflight to the machine's gates.
+func TestTheRecordsMakeRunsDirectlyBeneathItsPreflight(t *testing.T) {
+	bin, err := exec.LookPath("make")
+	if err != nil {
+		t.Skip("make unavailable")
+	}
+	dir := t.TempDir()
+	line := strings.Replace(recordsMakeLine, machineload.PreflightRecordsGoal, "inner", 1)
+	text := "outer:\n\t" + line + "\ninner:\n\t@ps -o ppid= -p $$PPID\n"
+	if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bin, "-s", "outer")
+	cmd.Dir = dir
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return k == "MAKEFLAGS" || k == "MFLAGS" || k == "MAKELEVEL"
+	})
+	var out strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &out
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("make: %v\n%s", err, out.String())
+	}
+	if got, want := strings.TrimSpace(out.String()), strconv.Itoa(cmd.Process.Pid); got != want {
+		t.Errorf("the sub-make's parent is pid %s, want the outer make %s", got, want)
 	}
 }
 

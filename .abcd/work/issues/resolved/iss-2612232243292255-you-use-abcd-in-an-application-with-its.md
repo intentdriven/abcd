@@ -23,3 +23,7 @@ You use abcd in an application with its own `.github/workflows/release.yml`. `ab
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Can wait one release: nothing is lost and nothing is published that the person did not ask for. Pushing the tag by hand completes the release, and the next cut then runs; this was tried. The wrong text is in the releases since v0.11.1, but a cut in a project that is not a plugin was refused until v0.19.1, so this cut is the first after which a person can act on it, and its pull request says so. It was confirmed only while the cut was being tested. It is repaired in the next release.
+
+Added 24 December 2026, from a comparison of all the open records with each other: Finding `auto-release.yml` in the checkout is not enough. If it is not yet on the default branch, say to merge the workflow first and cut afterwards: a version heading that arrives together with the workflow is not released (iss-2612231314241501). Say that merging makes the tag and the release page, not that it publishes; a publish workflow of the project's own is not started (iss-2612232247305980). Test a cut made on the scaffold's own branch.
+
+Added 24 December 2026: Read whether `auto-release.yml` is on the default branch as last fetched. If it is not, or that cannot be read, add that a version merged together with the workflow is not released, so the workflow lands first. In the refusal name a tag only for such a version or a project's own release workflow; otherwise say to wait for auto-release.
