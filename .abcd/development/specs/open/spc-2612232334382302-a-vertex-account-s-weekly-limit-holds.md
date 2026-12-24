@@ -43,8 +43,8 @@ makes a live call or is handed a key.
     a key's file cannot be read and the random value is newer than that file, or was made
     again while there was a key's file already, which its own file then says, the call is
     refused, since the file could be the caller's own (criterion 3; dcn-2612241523037372).
-    A call that keeps no key's file makes no random value, and is refused in the same way
-    while there is none.
+    A call that names a key and keeps no key's file makes no random value, and while there
+    is none it is refused in the same way where a key's file cannot be read.
   - *Files under a block's name* stay for what the ledger is asked for by block alone: a
     block that names no key; a metered block of another api kind; and, until step 2 lands,
     a Vertex block that names a key, where a caller asks for it so. A call that names a key
