@@ -60,11 +60,11 @@ func GoFolders(goBin string, env []string) (map[string]string, error) {
 }
 
 // StandInEnv is env with HOME standIn: Go's folders pinned as folders has them,
-// XDG_CACHE_HOME pinned where it is unset (on Linux the command package's
-// TestMain, internal/surface/cli/testtemp_test.go, makes its temporary folder
-// under the user's cache folder), LoadCheckHomeEnv naming the home replaced,
-// and leadBackNames taken out. Go's folders must have been asked before, since
-// GOENV follows one of them on Linux.
+// XDG_CACHE_HOME pinned where it is unset (the command package's TestMain,
+// internal/surface/cli/testtemp_test.go, makes its temporary folder there when
+// the one it was given will not do), LoadCheckHomeEnv naming the home
+// replaced, and leadBackNames taken out. Go's folders must have been asked
+// before, since GOENV follows one of them on Linux.
 func StandInEnv(env []string, standIn string, folders map[string]string) []string {
 	was := map[string]string{}
 	for _, kv := range env {
