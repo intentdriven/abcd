@@ -725,7 +725,9 @@ request for that its state never recorded, or whose listing cannot be read; one
 closed is not closed again. Every discard saves the lane's commits the default
 branch does not hold to a bundle in the run's own directory before it removes
 anything, written as a new file git streams into (a name already taken refuses
-the discard), and deletes the branch only at the tip it saved. It checks the
+the discard, unless the file is the lane's own bundle of the same tip that a
+discard cut off part-way left, which is written afresh), and deletes the branch
+only at the tip it saved. It checks the
 repository's configuration as it starts and again just before the removal, a
 worktree gone from the lane's path being no change to it; where that check or
 the removal refuses, the bundle goes with the refusal unless the branch moved.

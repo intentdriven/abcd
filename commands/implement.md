@@ -1093,7 +1093,9 @@ anything; the result names it under `bundle`, the run record names it, and
 its own saves none. The bundle is always a new file, written under a
 part-written name (`<name>.bundle.partial`, which a later discard clears) and
 given its own name only once whole: a file or link already at its name, or a
-bundle git cannot write, refuses the discard with nothing removed. A discard
+bundle git cannot write, refuses the discard with nothing removed. The one
+exception is the lane's own bundle of the same commit, which a discard cut off
+part-way left there: it is written afresh. A discard
 checks the repository's configuration as it starts and again just before it
 removes the worktree, a worktree already gone from the lane's path being no
 change. Where that check or the removal refuses, the bundle goes with the
