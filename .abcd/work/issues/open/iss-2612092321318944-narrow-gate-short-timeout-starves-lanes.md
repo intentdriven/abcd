@@ -21,3 +21,7 @@ Seen again on 23 December on the other account: a narrow run started with --time
 ## Figures 2026-12-23, afternoon
 
 The same limit was misread another way on 23 December: a brief gave the gate nine minutes, meant for the test run, the gate took it as the longest wait, and the run gave up in the queue and lost its place: about 10 minutes and one place (measured, from the builder's report). Asked for: an option named for the wait, or a line as the run queues that says how long it will wait and that the place is lost afterwards.
+
+## Figures 2026-12-24
+
+Narrow runs waiting at the load gate were starved again on 24 December. Between 01:52Z and 02:09Z runs waited without starting; between 11:30Z and 11:57Z three runs ended at the gate's 9-minute timeout; at 13:15Z one with a 60-minute timeout ended without having run anything.
