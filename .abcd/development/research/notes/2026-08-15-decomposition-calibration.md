@@ -3344,3 +3344,17 @@ The proposal: the reframed verdict of the fix-rounds ideate (dcn-261218131724286
 Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610301850454860, itd-2610240922461281 and itd-2610161733316518; keeps both with itd-2611011325403127 and itd-2612161516007424; D5 keeps itd-81's binary verdicts. The first routing carried two advisory reversal flags (D2, D3); the second plan review found neither confirmed by a person, so D2 was shown to reverse nothing and D3 was rewritten to add flags to `abcd land` and leave its refusal of a failing return as it is.
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
+
+## 2026-12-24: dependabot authors its own bumps in every managed repository (the product thinker's ruling, routed by the technical facilitator)
+
+The proposal: abcd stops offering managed repositories a way to put a person's name on dependabot's updates, and says what to remove where the old workflow is installed.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| dependabot is the only author of its bumps, and nothing abcd lays force-pushes | trust rule | adr-2612241036388772 and brief invariant 20 |
+| the workflow, `launch reland` and the board row go; ahoy names what is left behind | capability | itd-2612241036548918 |
+| laying abcd's bot declaration in managed repositories | plumbing | nowhere: they get no attribution gate from abcd, so there is nothing to admit |
+
+Verdict: SPLIT. Typed links: the ADR amends adr-2612162248157957, item 6; the intent refines itd-2609221842494980. The reversal is the product thinker's own ruling (dcn-2612241036379340).
+
+Grade: the first routing expected a replacement declaration; the check of what a managed repository gets removed it. No person has confirmed the table beyond the ruling itself.
