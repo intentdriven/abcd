@@ -31,9 +31,10 @@
 #          and a record a competitor made terminal while a merge-queue entry
 #          waited is told apart from one terminal before the branch was cut
 #          (iss-2609091433422134).
-#          Where the record became terminal at the base after the branch
-#          diverged, RS001 and RS005 name both ways out: the rebase, and a
-#          revert that keeps the branch's commits (iss-2612232158296143).
+#          Where the record became terminal at the base after the declaring
+#          commit's own fork point, RS001 and RS005 name both ways out: the
+#          rebase, and a revert that keeps the branch's commits
+#          (iss-2612232158296143).
 #
 #   RS002  A resolved_by.commit sha ADDED in the range must name a commit that
 #          exists and is reachable from the head being pushed. The --commit flag
@@ -102,11 +103,12 @@
 #          (iss-2612240200150552). A branch that holds the base's closing, takes
 #          back a closing of its own and merges again meets no conflict: only its
 #          side changed the record, so the record stays open and no declaration
-#          in the range is left unmet. The one way past is a commit of the range
-#          that moves the record back to open/ and names it on a `Refs:` line; a
-#          revert that only takes back a closing made in the same range is not
-#          one. The merge base, never the base's tip, is the reference: a branch
-#          cut before a closing holds the record open and never touched it.
+#          in the range is left unmet. The ways past are a commit of the range
+#          that moves the record back to open/ and is a `git revert` of a
+#          closing already on the base, or names it on a `Refs:` line; a revert
+#          that only takes back a closing made in the same range is neither. The
+#          merge base, never the base's tip, is the reference: a branch cut
+#          before a closing holds the record open and never touched it.
 #
 #   RS003  Every resolved_by.commit already in the ledger must still be
 #          reachable. This is the drift detector, and it is not hypothetical:
@@ -640,21 +642,23 @@ open_specs_for() {
 }
 
 # keeping_commits prints what a refusal of a record that became terminal at the
-# base after the branch diverged says beside its rebase: the way that keeps the
-# branch's commits. A branch built from merges cannot take the rebase, which
-# rewrites every commit its reviews and receipts name (iss-2612232158296143).
-# One helper, so the four refusals cannot drift apart. Only the form that fits is
-# printed: the base is merged already when the head reaches it, and a plain
-# `git revert` is then no longer the way. $path is the record's path at the base,
-# $back the folder it goes back to. A revert withdraws a declaration only where
-# the declaring commit's own diff moved the record (ids_withdrawn), so each form
-# says so rather than promise a way that would be refused again.
+# base after the declaring commit's fork point says beside its rebase: the way
+# that keeps the branch's commits. A branch built from merges cannot take the
+# rebase, which rewrites every commit its reviews and receipts name
+# (iss-2612232158296143). One helper, so the refusals cannot drift apart. Only
+# the form that fits is printed, by whether the head holds the base's closing
+# already: $held is the record's path at the merge base when it is terminal
+# there, else empty. With the closing merged, `git revert` and then a merge of
+# the base would reopen the record with no conflict. $path is the record's path
+# at the base, $back the folder it goes back to. A revert withdraws a declaration
+# only where the declaring commit's own diff moved the record (ids_withdrawn), so
+# each form says so rather than promise a way that would be refused again.
 keeping_commits() {
-	local sha="$1" id="$2" base="$3" head="$4" path="$5" back="$6"
+	local sha="$1" id="$2" base="$3" held="$4" path="$5" back="$6"
 	local start=" To keep the commits instead: merging $base alone does not cure this"
 	local end="At the end, check that $base's copy of the record stands at $path, with none in $back/."
-	if git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
-		printf '%s' "$start, and $base is merged here already. Make one commit that moves $path back to $back/ and holds the lines 'This reverts commit $sha.' and 'Refs: $id', then a second commit that takes $base's copy again. This withdraws the line only where ${sha:0:12} itself moved $id into ${path%/*}/; neither commit declares $id again. $end"
+	if [ -n "$held" ]; then
+		printf '%s' "$start, and $base's closing is merged here already. Make one commit that moves $held back to $back/ and holds the lines 'This reverts commit $sha.' and 'Refs: $id', then a second commit that takes $base's copy again. This withdraws the line only where ${sha:0:12} itself moved $id into ${held%/*}/; neither commit declares $id again. $end"
 	else
 		printf '%s' "$start. Run 'git revert $sha', keeping that commit's other changes and the line 'This reverts commit $sha.' in the message, so that the record is back in $back/; then merge $base and keep its copy of the record. This withdraws the line only where ${sha:0:12} itself moved $id into a terminal folder; no commit of this way declares $id again. $end"
 	fi
@@ -678,29 +682,40 @@ check_delivery() {
 		return 0
 	fi
 	if [ "$base_bucket" = shipped ]; then
-		# The stale-branch split RS001 draws, for the same reason: whether a rebase
-		# is the remedy turns on WHEN the record reached shipped/.
-		# Asked of the merge base's tree, and the placer is the commit that added
-		# or renamed the path into place — iss-2609012047566360, as RS001. A
-		# merge-queue entry (base an ancestor of head) is asked first: there the
-		# merge base IS base, so only the walk from sha's own fork point can see a
-		# competitor that shipped the intent while the entry waited.
-		local landed mb_path mb_bucket="" keeping
-		keeping="$(keeping_commits "$sha" "$id" "$base" "$head" "$base_path" "$INTENTS_DIR/planned")"
-		landed="$(landed_while_waiting "$sha" "$base" "$head" "$base_path")"
+		# The stale-branch split RS001 draws, for the same reason: whether there
+		# is any way but dropping the trailer turns on WHEN the record reached
+		# shipped/, asked of the declaring commit's own fork point. The placer is
+		# the commit that added or renamed the path into place —
+		# iss-2609012047566360, as RS001. A merge-queue collision is asked about
+		# first: there the merge base IS base, so only the walk from sha's own
+		# fork point can see a competitor that shipped the intent while the entry
+		# waited.
+		local landed fork fork_path fork_bucket="" mb_path="" mb_bucket="" held="" keeping
+		fork="$(git merge-base "$sha" "$base" 2>/dev/null || true)"
+		if [ -n "$fork" ]; then
+			fork_path="$(intent_path "$fork" "$id")"
+			[ -n "$fork_path" ] && fork_bucket="$(bucket_of "$fork_path")"
+		fi
 		if [ -n "$mb" ]; then
 			mb_path="$(intent_path "$mb" "$id")"
 			[ -n "$mb_path" ] && mb_bucket="$(bucket_of "$mb_path")"
 		fi
+		[ "$mb_bucket" = shipped ] && held="$mb_path"
+		if [ "$fork_bucket" = shipped ]; then
+			fail "$says $id already sat in $INTENTS_DIR/shipped/ before this branch diverged from $base: the trailer names an intent delivered before this commit. Drop the trailer."
+			return 0
+		fi
+		keeping="$(keeping_commits "$sha" "$id" "$base" "$held" "$base_path" "$INTENTS_DIR/planned")"
+		landed="$(landed_while_waiting "$sha" "$base" "$head" "$base_path")"
 		if [ -n "$landed" ]; then
 			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base, placed there by $landed after this branch diverged from $base: another change delivered it while this change waited (a merge-queue collision), so it enters nothing in $base..$head. Rebase onto $base, reconcile this change with that one, and drop the trailer — the intent ships once, and $base already holds it shipped.$keeping"
-		elif [ "$mb_bucket" != shipped ]; then
+		elif [ -z "$held" ]; then
 			local placer placed_by="after this branch diverged"
 			placer="$(git log -n1 --diff-filter=AR --format='%h %s' "$head".."$base" -- "$base_path" || true)"
 			[ -n "$placer" ] && placed_by="by $placer"
 			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base (placed there on $base's side $placed_by), and $head is $behind commit(s) behind $base: the delivery reached $base outside $base..$head, so this trailer describes work $base already holds. Rebase onto $base; if this commit survives the rebase, drop the trailer.$keeping"
 		else
-			fail "$says $id already sat in $INTENTS_DIR/shipped/ before this branch diverged from $base: the trailer names an intent delivered before this commit. Drop the trailer."
+			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base: the closing came from $base's side and this branch has merged it since, so it enters nothing in $base..$head. Rebase onto $base; if this commit survives the rebase, drop the trailer.$keeping"
 		fi
 		return 0
 	fi
@@ -744,28 +759,35 @@ check_delivery() {
 	esac
 }
 
+# reverts_named prints the full sha of every commit that commit r's message says,
+# in git revert's own words, it reverts: the one reading of those lines. Each is
+# a strict ancestor of r, which is true of every revert git writes (it names a
+# commit that existed) and makes a cycle of hand-written "reverts" lines
+# impossible, so withdrawn_by's recursion always ends. An abbreviated sha is
+# resolved; one naming nothing is dropped.
+reverts_named() {
+	local r="$1" x full
+	for x in $(git show -s --format='%B' "$r" | grep -E '^This reverts commit [0-9a-f]{7,64}' | grep -oE '[0-9a-f]{7,64}' || true); do
+		full="$(git rev-parse -q --verify "${x}^{commit}" 2>/dev/null || true)"
+		[ -n "$full" ] && [ "$full" != "$r" ] || continue
+		git merge-base --is-ancestor "$full" "$r" 2>/dev/null || continue
+		printf '%s\n' "$full"
+	done
+}
+
 # revert_pairs prints "<reverting-sha> <reverted-sha>" for every non-merge commit
-# in base..head whose message says, in git revert's own words, that it reverts
-# ANOTHER commit of the same range (iss-2609240646533487). A pushed branch has no
-# other way to take a declaration back: the trailer stays in the range after the
-# revert takes the record back out of the terminal folder, and without this the
-# only exit was a new branch and a new pull request.
-#
-# The reverted commit must be a strict ancestor of the one reverting it, which is
-# true of every revert git writes (it names a commit that existed) and makes a
-# cycle of hand-written "reverts" lines impossible, so the recursion below always
-# ends. An abbreviated sha is resolved; one naming nothing, or a commit outside
-# the range, withdraws nothing.
+# in base..head that reverts ANOTHER commit of the same range
+# (iss-2609240646533487). A pushed branch has no other way to take a declaration
+# back: the trailer stays in the range after the revert takes the record back out
+# of the terminal folder, and without this the only exit was a new branch and a
+# new pull request. A commit outside the range withdraws nothing.
 revert_pairs() {
-	local base="$1" head="$2" range="$3" r x full
+	local base="$1" head="$2" range="$3" r full
 	git log --no-merges --format=%H -E --grep='This reverts commit [0-9a-f]{7,64}' "$base".."$head" |
 		while IFS= read -r r; do
 			[ -n "$r" ] || continue
-			for x in $(git show -s --format='%B' "$r" | grep -E '^This reverts commit [0-9a-f]{7,64}' | grep -oE '[0-9a-f]{7,64}' || true); do
-				full="$(git rev-parse -q --verify "${x}^{commit}" 2>/dev/null || true)"
-				[ -n "$full" ] && [ "$full" != "$r" ] || continue
+			for full in $(reverts_named "$r"); do
 				grep -qx "$full" <<<"$range" || continue
-				git merge-base --is-ancestor "$full" "$r" 2>/dev/null || continue
 				printf '%s %s\n' "$r" "$full"
 			done
 		done
@@ -898,25 +920,37 @@ moves_back_to_open() {
 }
 
 # reopened_on_purpose returns 0 when a commit of base..head moves iss-$1 back to
-# open/ and names it on a `Refs:` line, and is no revert of a closing made in the
-# range: taking back what this range closed says nothing about the closing the
-# merge base holds. Only a commit whose message holds the id is read.
+# open/ and says so: it is a `git revert` of a closing already on the base, or it
+# names the id on a `Refs:` line. A revert of a closing made in the range is
+# neither: taking back what this range closed says nothing about the closing the
+# merge base holds. Only a commit that holds the id or a revert line is read.
 reopened_on_purpose() {
-	local id="$1" base="$2" head="$3" reverts="$4" commits c x msg refs taken own
-	commits="$(git log --no-merges --format=%H -F --grep="$id" "$base".."$head")" || exit 2
+	local id="$1" base="$2" head="$3" commits c x msg refs taken put own of_base
+	commits="$(git log --no-merges --format=%H -F --grep="$id" --grep='This reverts commit ' "$base".."$head")" || exit 2
 	for c in $commits; do
-		msg="$(git show -s --format='%B' "$c")" || exit 2
-		refs="$(declared_ids "$(printf '%s\n' "$msg" | grep -E '^Refs:' || true)")"
-		grep -qx "$id" <<<"$refs" || continue
 		moves_back_to_open "$c" "$id" || continue
 		own=""
-		for x in $(printf '%s\n' "$reverts" | awk -v r="$c" '$1 == r { print $2 }'); do
-			taken="$(ids_withdrawn "$c" "$x")" || exit 2
-			if grep -qx "$id" <<<"$taken"; then
-				own=1
+		of_base=""
+		for x in $(reverts_named "$c"); do
+			if git merge-base --is-ancestor "$x" "$base" 2>/dev/null; then
+				put="$(ids_put_in "$x")" || exit 2
+				if grep -qE "^(resolved|wontfix) $id\$" <<<"$put"; then
+					of_base=1
+				fi
+			else
+				taken="$(ids_withdrawn "$c" "$x")" || exit 2
+				if grep -qx "$id" <<<"$taken"; then
+					own=1
+				fi
 			fi
 		done
-		[ -n "$own" ] || return 0
+		[ -z "$own" ] || continue
+		[ -z "$of_base" ] || return 0
+		msg="$(git show -s --format='%B' "$c")" || exit 2
+		refs="$(declared_ids "$(printf '%s\n' "$msg" | grep -E '^Refs:' || true)")"
+		if grep -qx "$id" <<<"$refs"; then
+			return 0
+		fi
 	done
 	return 1
 }
@@ -927,7 +961,7 @@ reopened_on_purpose() {
 # record; the history is read only for a record the two share. No merge base
 # (unrelated histories) leaves nothing closed to compare with.
 check_reopened() {
-	local base="$1" head="$2" mb="$3" reverts="$4"
+	local base="$1" head="$2" mb="$3"
 	[ -n "$mb" ] || return 0
 	local closed open_now both id folder
 	closed="$(terminal_folders "$mb")" || exit 2
@@ -938,7 +972,7 @@ check_reopened() {
 	while read -r id folder; do
 		[ -n "$id" ] || continue
 		n=$((n + 1))
-		if reopened_on_purpose "$id" "$base" "$head" "$reverts"; then
+		if reopened_on_purpose "$id" "$base" "$head"; then
 			continue
 		fi
 		# The way back takes the base's copy, or the merge base's where the base
@@ -956,7 +990,7 @@ check_reopened() {
 		# from the merge base: the closing on the base's side, never a later edit.
 		closer="$(git log -n1 --diff-filter=AR --format='%h %s' "$mb" -- "$mb_path")" || exit 2
 		head_path="$(record_path "$head" "$id")"
-		fail "RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, the merge base of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then move it to $ISSUES_DIR/open/ in a commit whose message holds 'Refs: $id' and which reverts no closing made in this range."
+		fail "RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, the merge base of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then 'git revert' the commit on $base that closed it, or move it to $ISSUES_DIR/open/ in a commit whose message holds 'Refs: $id' and which reverts no closing made in this range."
 	done <<<"$both"
 	echo "check-issue-resolution: RS007 checked $n record(s) closed at the merge base and open at $head"
 }
@@ -1028,7 +1062,7 @@ check_commits() {
 	if [ -z "$range" ]; then
 		echo "check-issue-resolution: no non-merge commits in $base..$head — no commit message to check"
 		# RS007 reads the trees: a merge's own resolution can reopen a record.
-		check_reopened "$base" "$head" "$mb" ""
+		check_reopened "$base" "$head" "$mb"
 		return 0
 	fi
 
@@ -1149,40 +1183,53 @@ check_commits() {
 				fi
 				case "$base_status" in
 				resolved | wontfix)
-					# Terminal at the base. Whether a rebase is the remedy turns on
-					# WHEN it got there: a base-side commit the head lacks placed it
-					# after the branch diverged (the stale-branch shape), or it was
-					# terminal already at the merge base, in which case the trailer
-					# names an issue resolved before this commit and nothing but
-					# dropping it helps. The behind-count alone cannot tell them apart;
-					# the merge base's tree can.
+					# Terminal at the base. Whether there is any way but dropping
+					# the trailer turns on WHEN it got there, asked of the declaring
+					# commit's OWN fork point from the base: terminal there, the
+					# trailer names an issue resolved before this commit. Not
+					# terminal there, the closing came from the base's side, and the
+					# merge base says whether the branch has merged it since. The
+					# merge base alone cannot say which it was: once the base moves
+					# on after such a merge, it holds the closing too.
 					#
-					# It is asked of that TREE, not of which commits touched the path
+					# Both are asked of TREES, not of which commits touched the path
 					# since (iss-2609012047566360): when any touch qualified, a body
-					# edit of a record already terminal at the merge base — or a
-					# base-side move between terminal folders — was reported as the
-					# placement, with a rebase that cures nothing. The placer named is
-					# the base-side commit that ADDED or renamed the path into place,
-					# never a later edit of it. A merge-queue entry (base an ancestor
-					# of head) is asked first: there the merge base IS base, so only
-					# the walk from sha's own fork point can see a competitor that
-					# resolved the record while the entry waited.
-					local landed mb_status="" mb_path keeping
-					keeping="$(keeping_commits "$sha" "$id" "$base" "$head" "$base_path" "$ISSUES_DIR/open")"
-					landed="$(landed_while_waiting "$sha" "$base" "$head" "$base_path")"
+					# edit of a record already terminal — or a base-side move
+					# between terminal folders — was reported as the placement, with
+					# a rebase that cures nothing. The placer named is the base-side
+					# commit that ADDED or renamed the path into place, never a
+					# later edit of it. A merge-queue collision is asked about
+					# first: there the merge base IS base, so only the walk from
+					# sha's own fork point can see a competitor that resolved the
+					# record while the entry waited.
+					local landed fork fork_path fork_status="" mb_status="" mb_path="" held="" keeping
+					fork="$(git merge-base "$sha" "$base" 2>/dev/null || true)"
+					if [ -n "$fork" ]; then
+						fork_path="$(record_path "$fork" "$id")"
+						[ -n "$fork_path" ] && fork_status="$(status_of "$fork_path")"
+					fi
 					if [ -n "$mb" ]; then
 						mb_path="$(record_path "$mb" "$id")"
 						[ -n "$mb_path" ] && mb_status="$(status_of "$mb_path")"
 					fi
+					case "$mb_status" in
+					resolved | wontfix) held="$mb_path" ;;
+					esac
+					if [ "$fork_status" = resolved ] || [ "$fork_status" = wontfix ]; then
+						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sat in $ISSUES_DIR/$base_status/ before this branch diverged from $base: the trailer names an issue that was resolved before this commit. Drop the trailer."
+						continue
+					fi
+					keeping="$(keeping_commits "$sha" "$id" "$base" "$held" "$base_path" "$ISSUES_DIR/open")"
+					landed="$(landed_while_waiting "$sha" "$base" "$head" "$base_path")"
 					if [ -n "$landed" ]; then
 						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base, placed there by $landed after this branch diverged from $base: another change resolved it while this change waited (a merge-queue collision), so it enters nothing in $base..$head. Rebase onto $base, reconcile this change with that one, and drop the trailer — the record is terminal once, and $base already holds it so.$keeping"
-					elif [ "$mb_status" != resolved ] && [ "$mb_status" != wontfix ]; then
+					elif [ -z "$held" ]; then
 						local placer placed_by="after this branch diverged"
 						placer="$(git log -n1 --diff-filter=AR --format='%h %s' "$head".."$base" -- "$base_path" || true)"
 						[ -n "$placer" ] && placed_by="by $placer"
 						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base (placed there on $base's side $placed_by), and $head is $behind commit(s) behind $base: the resolution reached $base outside $base..$head, so this trailer describes work $base already holds. Rebase onto $base; if this commit survives the rebase, drop the trailer.$keeping"
 					else
-						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sat in $ISSUES_DIR/$base_status/ before this branch diverged from $base: the trailer names an issue that was resolved before this commit. Drop the trailer."
+						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base: the closing came from $base's side and this branch has merged it since, so it enters nothing in $base..$head. Rebase onto $base; if this commit survives the rebase, drop the trailer.$keeping"
 					fi
 					;;
 				*)
@@ -1256,7 +1303,7 @@ check_commits() {
 	done <<<"$closed"
 
 	# RS007 — a record closed at the merge base does not come back open unsaid.
-	check_reopened "$base" "$head" "$mb" "$reverts"
+	check_reopened "$base" "$head" "$mb"
 
 	if [ -n "${declared// /}" ]; then
 		echo "check-issue-resolution: RS001 checked$declared"

@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "scripts/check-issue-resolution.sh"
 remedy: "In the check of the commits, compare the folders as well: refuse a record that stands in resolved/ or wontfix/ at the merge base of the base and the head, and in open/ at the head, unless a commit in the range moves it back to open/ with a Refs line for it. A revert that only takes back a closing made in the same range does not count as such a commit. Name the record, the commit that closed it on the base, and the way back: take the base's copy. Build it together with iss-2612232158296143, whose way past a doubled closing leads here. Cases: merge the other closing, take back the own one, merge again (refused); a deliberate reopening (passes); a deliberate reopening followed by a merge of the base (passes); a branch cut before the closing that never touched the record (passes)."
-resolution: "The check of the commits now refuses, as RS007, a record that stands in resolved/ or wontfix/ at the merge base of the base and the head and in open/ at the head, unless a commit in the range moves it back to open/ with a Refs line and is no revert of a closing made in the range. scripts/check-issue-resolution-cases.sh stages the order that reopened a record and watches it refused."
+resolution: "The check of the commits now refuses, as RS007, a record that stands in resolved/ or wontfix/ at the merge base of the base and the head and in open/ at the head, unless a commit in the range moves it back to open/, is no revert of a closing made in the range, and either reverts a closing already on the base or carries a Refs line. scripts/check-issue-resolution-cases.sh stages the order that reopened a record and watches it refused."
 impact: fix
 ---
 

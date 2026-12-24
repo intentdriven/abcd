@@ -2034,7 +2034,7 @@ d="$(collided keep-merged own)"
 own="$(git -C "$d" rev-parse work)"
 merge_taking_main "$d" "$REC"
 expect_refusal_naming "$d" "RS001 merging the base alone is still refused, naming the form for a merged base" \
-	"merging main alone does not cure this, and main is merged here already.*one commit that moves $REC back to $ISS_DIR/open/.*This reverts commit $own\\..*Refs: iss-999.*second commit that takes main's copy again" -- commits main HEAD
+	"merging main alone does not cure this, and main's closing is merged here already.*one commit that moves $REC back to $ISS_DIR/open/.*This reverts commit $own\\..*Refs: iss-999.*second commit that takes main's copy again" -- commits main HEAD
 expect_refusal_not_naming "$d" "RS001 on a merged base does not prescribe git revert" \
 	"git revert" -- commits main HEAD
 
@@ -2054,7 +2054,7 @@ d="$(collided keep-queue same)"
 own="$(git -C "$d" rev-parse work)"
 queue_merge "$d"
 expect_refusal_naming "$d" "RS001 in the queue names the form for a merged base" \
-	"[Rr]ebase onto main.*main is merged here already.*This reverts commit $own\\..*Refs: iss-999" -- commits main HEAD
+	"[Rr]ebase onto main.*main's closing is merged here already.*This reverts commit $own\\..*Refs: iss-999" -- commits main HEAD
 git -C "$d" checkout -q work
 take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
 take_main "$d" "$REC" "$OPEN_REC"
@@ -2096,7 +2096,7 @@ d="$(collided_intent keep-intent-queue same)"
 own="$(git -C "$d" rev-parse work)"
 queue_merge "$d"
 expect_refusal_naming "$d" "RS005 in the queue names the form for a merged base" \
-	"[Rr]ebase onto main.*main is merged here already.*moves $SHIPPED_REC back to $INT_DIR/planned/.*This reverts commit $own\\..*Refs: itd-7" -- commits main HEAD
+	"[Rr]ebase onto main.*main's closing is merged here already.*moves $SHIPPED_REC back to $INT_DIR/planned/.*This reverts commit $own\\..*Refs: itd-7" -- commits main HEAD
 
 d="$(collided_intent keep-intent-merged own)"
 own="$(git -C "$d" rev-parse work)"
@@ -2235,6 +2235,148 @@ resolve_record "$d"
 commit_all "$d" "chore: close the record"
 git -C "$d" checkout -q work
 expect pass "$d" "RS007 a branch cut before the closing passes" -- commits main HEAD
+
+# --- The base moved on after the merge (iss-2612232158296143) -----------------
+#
+# "Terminal before the branch diverged" is asked of the declaring commit's own
+# fork point, not of the merge base: a branch that has merged the base's closing
+# holds it at the merge base too once the base moves on, and was told only to
+# drop the trailer. The form follows what the head holds: with the closing
+# merged, "revert, then merge the base" would reopen the record with no conflict.
+
+main_moves_on() {
+	git -C "$1" checkout -q main
+	echo "later work" >>"$1/later.txt"
+	commit_all "$1" "chore: later work on main"
+	git -C "$1" checkout -q work
+}
+
+# merges_again <repo> <label>: after the way, the base merged once more.
+merges_again() {
+	git -C "$1" merge -q --no-ff --no-edit main
+	expect pass "$1" "$2" -- commits main HEAD
+}
+
+d="$(collided keep-moved-on own)"
+own="$(git -C "$d" rev-parse work)"
+merge_taking_main "$d" "$REC"
+main_moves_on "$d"
+expect_refusal_naming "$d" "RS001 a base that moved on after the merge is still a closing from the base" \
+	"the closing came from main's side.*[Rr]ebase onto main.*main's closing is merged here already.*moves $REC back to $ISS_DIR/open/.*This reverts commit $own\\." -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 a base that moved on after the merge gets no git revert" \
+	"git revert|before this branch diverged" -- commits main HEAD
+take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
+take_main "$d" "$REC" "$OPEN_REC"
+expect pass "$d" "the named way passes after the base moved on" -- commits main HEAD
+merges_again "$d" "and passes with the base merged again"
+same_as_main "$d" "after the base moved on and was merged again" "$ISS_DIR"
+
+d="$(collided_intent keep-intent-moved-on own)"
+own="$(git -C "$d" rev-parse work)"
+merge_taking_main "$d" "$SHIPPED_REC"
+main_moves_on "$d"
+expect_refusal_naming "$d" "RS005 a base that moved on after the merge is still a delivery from the base" \
+	"the closing came from main's side.*[Rr]ebase onto main.*main's closing is merged here already.*moves $SHIPPED_REC back to $INT_DIR/planned/.*This reverts commit $own\\." -- commits main HEAD
+expect_refusal_not_naming "$d" "RS005 a base that moved on after the merge gets no git revert" \
+	"git revert|before this branch diverged" -- commits main HEAD
+take_back "$d" "$own" "$SHIPPED_REC" "$PLANNED_REC" itd-7
+take_main "$d" "$SHIPPED_REC" "$PLANNED_REC"
+expect pass "$d" "the named way passes for an intent after the base moved on" -- commits main HEAD
+merges_again "$d" "and passes for an intent with the base merged again"
+same_as_main "$d" "intent, after the base moved on and was merged again" "$INT_DIR"
+
+# The later base commit may move the record itself. The copy to take back is the
+# one held here; the copy to end with is the base's.
+WONT_REC="$ISS_DIR/wontfix/iss-999-a-fixture.md"
+d="$(collided keep-moved-folder own)"
+own="$(git -C "$d" rev-parse work)"
+merge_taking_main "$d" "$REC"
+git -C "$d" checkout -q main
+git -C "$d" mv "$REC" "$WONT_REC"
+commit_all "$d" "chore: the base disposes of the record anew"
+git -C "$d" checkout -q work
+expect_refusal_naming "$d" "RS001 a base that moved the record after the merge names the copy held here to take back" \
+	"moves $REC back to $ISS_DIR/open/.*main's copy of the record stands at $WONT_REC" -- commits main HEAD
+take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
+take_main "$d" "$WONT_REC" "$OPEN_REC"
+expect pass "$d" "the named way passes when the base moved the record" -- commits main HEAD
+merges_again "$d" "and passes with that base merged again"
+same_as_main "$d" "after the base moved the record" "$ISS_DIR"
+
+# A record already terminal at the declaring commit's own fork point names no
+# way, however the branch met the base afterwards: merged, a later edit of the
+# record included, and then moved past.
+drop_only() {
+	expect_refusal_naming "$1" "$2: says to drop the trailer" \
+		"already sat in $3 before this branch diverged from main.*[Dd]rop the trailer" -- commits main HEAD
+	expect_refusal_not_naming "$1" "$2: names no way" \
+		"[Rr]ebase|revert|merged here" -- commits main HEAD
+}
+
+d="$(closed_on_main keep-terminal-at-fork)"
+echo "touched" >>"$d/README.md"
+commit_all "$d" "fix: something else
+
+Resolves: iss-999"
+git -C "$d" checkout -q main
+echo "A later note on the record." >>"$d/$REC"
+commit_all "$d" "docs: annotate the closed record"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+drop_only "$d" "RS001 terminal at the fork, the base merged later" "$ISS_DIR/resolved/"
+main_moves_on "$d"
+drop_only "$d" "RS001 terminal at the fork, the base merged and then moved on" "$ISS_DIR/resolved/"
+
+d="$(newrepo_intents keep-intent-terminal-at-fork)"
+echo "touched" >>"$d/README.md"
+commit_all "$d" "feat: build the thing again
+
+Delivers: itd-6"
+git -C "$d" checkout -q main
+echo "A later note on the shipped intent." >>"$d/$INT_DIR/shipped/itd-6-fixture-6.md"
+commit_all "$d" "docs: annotate itd-6"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+drop_only "$d" "RS005 shipped at the fork, the base merged later" "$INT_DIR/shipped/"
+main_moves_on "$d"
+drop_only "$d" "RS005 shipped at the fork, the base merged and then moved on" "$INT_DIR/shipped/"
+
+# --- RS007: a `git revert` of a closing on the base is a deliberate reopening --
+#
+# Everyday work: a fix on the base turns out wrong and is taken back. The message
+# names the commit it reverts, and that commit's own diff closed the record.
+
+d="$(closed_on_main rs007-revert-of-base)"
+git -C "$d" revert --no-edit HEAD >/dev/null
+expect pass "$d" "RS007 a git revert of a closing on the base passes with no Refs: line" -- commits main HEAD
+main_moves_on "$d"
+merges_again "$d" "RS007 and passes with the base merged after it"
+
+d="$(newrepo rs007-revert-of-merged-closing)"
+echo "work" >"$d/work.txt"
+commit_all "$d" "chore: unrelated work"
+git -C "$d" checkout -q main
+resolve_record "$d"
+commit_all "$d" "chore: close the record"
+closing="$(git -C "$d" rev-parse main)"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+git -C "$d" revert --no-edit "$closing" >/dev/null
+expect pass "$d" "RS007 a git revert of a closing merged since the fork passes" -- commits main HEAD
+
+d="$(closed_on_main rs007-revert-names-no-closing)"
+git -C "$d" checkout -q main
+echo "later work" >"$d/later.txt"
+commit_all "$d" "chore: later work on main"
+git -C "$d" checkout -q -B work main
+git -C "$d" mv "$REC" "$OPEN_REC"
+commit_all "$d" "Revert \"chore: later work on main\"
+
+This reverts commit $(git -C "$d" rev-parse main)."
+expect_refusal_naming "$d" "RS007 the same words over a commit that never moved the record are refused" \
+	"RS007 iss-999" -- commits main HEAD
+expect_refusal_naming "$d" "RS007 the refusal names both ways to reopen on purpose" \
+	"To reopen it on purpose.*git revert.*'Refs: iss-999'" -- commits main HEAD
 
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2
