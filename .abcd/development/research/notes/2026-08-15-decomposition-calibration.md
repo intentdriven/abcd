@@ -3344,3 +3344,20 @@ The proposal: the reframed verdict of the fix-rounds ideate (dcn-261218131724286
 Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610301850454860, itd-2610240922461281 and itd-2610161733316518; keeps both with itd-2611011325403127 and itd-2612161516007424; D5 keeps itd-81's binary verdicts. The first routing carried two advisory reversal flags (D2, D3); the second plan review found neither confirmed by a person, so D2 was shown to reverse nothing and D3 was rewritten to add flags to `abcd land` and leave its refusal of a failing return as it is.
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
+
+## 2026-12-24: a review on a connected model, with no coding tool (a scoping task, routed by the technical facilitator)
+
+The proposal: reviews on abcd's own model adapters while building stays on the subscription, filed as itd-2612241131523235.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| one reviewer role answered by a connected provider in one request | capability | itd-2612241131523235 |
+| only the person's own settings choose a provider that spends | trust rule | adr-2612100728170293, already |
+| a spending limit on hosted providers of the OpenAI-compatible kind | capability | iss-2612181504252516, already |
+| a reviewer with tools on a model that has no coding tool | capability | itd-2612100707088457, already |
+| a runner table that refuses a name it does not know | plumbing | iss-2612241133342921 |
+| blanking and refusals shared with `abcd land review` | plumbing | the spec of itd-2612241131523235 |
+
+Verdict: SPLIT. Typed links: refines itd-2612100728152309; builds on itd-2609081951381895, itd-2612081243126597 and itd-6. Reversals flagged: none by this intent; its open question 2 names one that another draft already owes.
+
+Grade: not yet graded; the person has not confirmed the routing.
