@@ -54,10 +54,13 @@
 package testshard
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -430,31 +433,119 @@ const testlogMagic = "# test log\n"
 // and PartEnv first, which no shard logs since each reads them before its tests
 // start, then
 // each shard's inputs after a chdir back to the package directory every shard
-// started in, so the relative paths in each resolve as they did. It removes
+// started in, so the relative paths in each resolve as they did. Between one
+// chdir and the next each line is written once, where it first came. It removes
 // the shards' own. A shard that wrote no log adds nothing: it failed, and go
-// test caches no failure.
-func mergeLogs(file string, n int) error {
+// test caches no failure. A log that cannot be read to its end leaves no joined
+// log, so go test stores no result that misses an input.
+//
+// Go test logs every file and variable a test looks at, each time it looks, and
+// goes through the log line by line when it stores a result and before it
+// reuses one, keeping the whole log in its build cache. A long package's lines
+// are nearly all repeats. A repeat names no input the first did not: go test
+// reads each line by itself but for the folder the last chdir named.
+func mergeLogs(file string, n int) (err error) {
+	// The joined log takes file's name only once it is whole.
+	whole := file + ".joining"
+	defer func() {
+		_ = os.Remove(whole)
+		for i := range n {
+			_ = os.Remove(shardLog(file, i))
+		}
+		if err != nil {
+			err = fmt.Errorf("the test log was not merged: %w", err)
+		}
+	}()
 	dir, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("the test log was not merged: %w", err)
+		return err
 	}
-	var b strings.Builder
-	b.WriteString(testlogMagic)
-	b.WriteString("getenv " + ShardsEnv + "\n")
-	b.WriteString("getenv " + PartEnv + "\n")
-	for i := range n {
-		data, err := os.ReadFile(shardLog(file, i))
-		if err != nil {
+	out, err := os.OpenFile(whole, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o666)
+	if err != nil {
+		return err
+	}
+	// The writer keeps its first error, which Flush returns.
+	j := joinedLog{w: bufio.NewWriter(out), seen: map[string]struct{}{}}
+	j.add([]byte(testlogMagic))
+	j.add([]byte("getenv " + ShardsEnv + "\n"))
+	j.add([]byte("getenv " + PartEnv + "\n"))
+	for i := 0; i < n && err == nil; i++ {
+		err = j.addShard(shardLog(file, i), dir)
+	}
+	if err := cmp.Or(err, j.w.Flush(), out.Close()); err != nil {
+		return err
+	}
+	return os.Rename(whole, file)
+}
+
+// joinedLog writes a test log, each line once between one chdir and the next.
+type joinedLog struct {
+	w *bufio.Writer
+	// seen holds the lines written since the last chdir, whole.
+	seen map[string]struct{}
+}
+
+// add writes line, which ends in a newline, unless it was written since the
+// last chdir. A chdir is always written, and every line after it is new: a
+// relative name then means another file.
+func (j *joinedLog) add(line []byte) {
+	if bytes.HasPrefix(line, []byte("chdir ")) {
+		// A new map: clearing one costs its size, at every chdir.
+		j.seen = map[string]struct{}{}
+	} else {
+		// Looking a line up allocates nothing, so a repeat costs no memory.
+		if _, ok := j.seen[string(line)]; ok {
+			return
+		}
+		j.seen[string(line)] = struct{}{}
+	}
+	_, _ = j.w.Write(line)
+}
+
+// addShard adds the lines of the shard's log name, of any length, after a chdir
+// to dir, and removes it. A log that is not there adds nothing. One that ends in
+// the middle of a line is an error: joined to the next part, its last line and
+// that part's chdir would read as one.
+func (j *joinedLog) addShard(name, dir string) error {
+	f, err := os.Open(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = f.Close()
+		_ = os.Remove(name)
+	}()
+	j.add([]byte("chdir " + dir + "\n"))
+	r := bufio.NewReaderSize(f, 1<<16)
+	var long []byte // the start of a line longer than r's buffer
+	header := true
+	for {
+		line, err := r.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			long = append(long, line...)
 			continue
 		}
-		_ = os.Remove(shardLog(file, i))
-		b.WriteString("chdir " + dir + "\n")
-		b.WriteString(strings.TrimPrefix(string(data), testlogMagic))
+		if len(long) > 0 {
+			long = append(long, line...)
+			line, long = long, long[:0]
+		}
+		if err == io.EOF {
+			if len(line) > 0 {
+				return fmt.Errorf("%s breaks off in the middle of a line", name)
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !header || string(line) != testlogMagic {
+			j.add(line)
+		}
+		header = false
 	}
-	if err := os.WriteFile(file, []byte(b.String()), 0o666); err != nil {
-		return fmt.Errorf("the test log was not merged: %w", err)
-	}
-	return nil
 }
 
 // single runs bin's tests as one process.

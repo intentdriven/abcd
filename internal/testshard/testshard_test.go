@@ -609,3 +609,140 @@ func TestADealByWeightBalancesTheShares(t *testing.T) {
 		}
 	}
 }
+
+// joinedHead opens every joined log, before the first part's chdir.
+const joinedHead = testlogMagic + "getenv " + ShardsEnv + "\ngetenv " + PartEnv + "\n"
+
+// shardLogs writes logs as the test logs of a package's shards, "" for a shard
+// that wrote none, and returns the file the joined log goes to.
+func shardLogs(t *testing.T, logs ...string) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "testlog.txt")
+	for i, log := range logs {
+		if log == "" {
+			continue
+		}
+		if err := os.WriteFile(shardLog(file, i), []byte(log), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return file
+}
+
+// join joins the logs of n shards into file and returns the joined log, "" when
+// there is none, with mergeLogs' error. It fails t when anything but the joined
+// log is left beside it.
+func join(t *testing.T, file string, n int) (string, error) {
+	t.Helper()
+	merr := mergeLogs(file, n)
+	left, err := os.ReadDir(filepath.Dir(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		if e.Name() != filepath.Base(file) {
+			t.Errorf("%s is left beside the joined log", e.Name())
+		}
+	}
+	log, err := os.ReadFile(file)
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(log), merr
+}
+
+// TestTheJoinedLogKeepsEachLineOncePerFolder: a line comes out once, where it
+// first came, until a chdir, after which a relative name means another file and
+// every line is new again. Every chdir stays, and each part starts with one back
+// to the package's folder, so no part is read from where the one before it
+// ended. A shard that wrote no log adds nothing.
+func TestTheJoinedLogKeepsEachLineOncePerFolder(t *testing.T) {
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := testlogMagic +
+		"stat a\nstat a\nopen a\nstat a\nopen a\ngetenv HOME\ngetenv HOME\n" +
+		"chdir /elsewhere\nstat a\nopen a\ngetenv HOME\nstat a\n" +
+		"chdir /elsewhere\nstat a\n"
+	second := testlogMagic + "stat a\ngetenv HOME\nstat a\n"
+	got, err := join(t, shardLogs(t, first, "", second), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := joinedHead +
+		"chdir " + dir + "\nstat a\nopen a\ngetenv HOME\n" +
+		"chdir /elsewhere\nstat a\nopen a\ngetenv HOME\n" +
+		"chdir /elsewhere\nstat a\n" +
+		"chdir " + dir + "\nstat a\ngetenv HOME\n"
+	if got != want {
+		t.Errorf("the joined log is\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestTheJoinedLogGrowsWithTheLinesThatDiffer: however often each part repeats
+// its lines, the joined log holds its head and, for each part, one chdir and
+// each different line.
+func TestTheJoinedLogGrowsWithTheLinesThatDiffer(t *testing.T) {
+	const parts, different, repeats = 3, 40, 200
+	var b strings.Builder
+	b.WriteString(testlogMagic)
+	for range repeats {
+		for i := range different {
+			fmt.Fprintf(&b, "stat /x/%d\n", i)
+		}
+	}
+	got, err := join(t, shardLogs(t, b.String(), b.String(), b.String()), parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Count(joinedHead, "\n") + parts*(1+different)
+	if n := strings.Count(got, "\n"); n != want {
+		t.Errorf("the joined log has %d lines; want %d, the lines that differ", n, want)
+	}
+}
+
+// TestALongLineIsJoinedWhole: a line longer than any read buffer comes out
+// whole, once, and is told from one that differs only in its last byte.
+func TestALongLineIsJoinedWhole(t *testing.T) {
+	stem := "stat /" + strings.Repeat("n", 200_000)
+	got, err := join(t, shardLogs(t, testlogMagic+stem+"a\n"+stem+"a\n"+stem+"b\nstat z\n"), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := joinedHead + "chdir " + dir + "\n" + stem + "a\n" + stem + "b\nstat z\n"; got != want {
+		t.Errorf("the joined log has %d bytes and %d lines; want %d and %d",
+			len(got), strings.Count(got, "\n"), len(want), strings.Count(want, "\n"))
+	}
+}
+
+// TestALogThatCannotBeReadToItsEndLeavesNoJoinedLog: a shard's log that breaks
+// off in the middle of a line, or cannot be read, leaves no joined log, so go
+// test stores no result that misses an input.
+func TestALogThatCannotBeReadToItsEndLeavesNoJoinedLog(t *testing.T) {
+	whole := testlogMagic + "stat a\n"
+	for name, file := range map[string]func() string{
+		"breaks off": func() string {
+			return shardLogs(t, testlogMagic+"stat a\nstat /bro", whole)
+		},
+		"cannot be read": func() string {
+			file := shardLogs(t, whole)
+			if err := os.Mkdir(shardLog(file, 1), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			return file
+		},
+	} {
+		got, err := join(t, file(), 2)
+		if err == nil {
+			t.Errorf("a log that %s: no error", name)
+		}
+		if got != "" {
+			t.Errorf("a log that %s left a joined log:\n%s", name, got)
+		}
+	}
+}
