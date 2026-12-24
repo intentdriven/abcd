@@ -545,6 +545,8 @@ func TestLiftReachesTheWellKnownStopWithNoSetting(t *testing.T) {
 
 // TestTheAccountHomeComesFromTheAccountDatabase: the environment does not move it.
 func TestTheAccountHomeComesFromTheAccountDatabase(t *testing.T) {
+	// The real home is what this proves; it only reads.
+	t.Cleanup(abcdhome.AllowRealHomeForTest())
 	want, err := databaseHome()
 	if err != nil {
 		t.Fatal(err)

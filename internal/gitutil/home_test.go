@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -158,6 +159,8 @@ func TestAccountHomeNeverComesFromHOME(t *testing.T) {
 // os/user caches Current for the process, so against a lookup that went
 // through it this test is only decisive when it is the first to call it.
 func TestPlantedHOMEIsRefusedByTheRealLookup(t *testing.T) {
+	// The production lookup is what this proves; it only reads.
+	t.Cleanup(abcdhome.AllowRealHomeForTest())
 	f := newHomeFixture(t)
 	t.Setenv("HOME", f.repo)
 	if got := gitutil.HomeInsideWorkingTree(f.repo); got != f.repo {

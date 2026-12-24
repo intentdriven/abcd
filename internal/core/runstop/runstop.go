@@ -112,7 +112,11 @@ var AccountHome = databaseHome
 // databaseHome is this account's home: the account database's entry, or for an
 // account the database does not list, the platform's own answer. An error is a home
 // that cannot be found, which every reader treats as unknown and never as no stop.
+// A test binary gets that error (abcdhome.RealHomeRefusal).
 func databaseHome() (string, error) {
+	if err := abcdhome.RealHomeRefusal(); err != nil {
+		return "", err
+	}
 	if u, err := user.LookupId(strconv.Itoa(os.Getuid())); err == nil && filepath.IsAbs(u.HomeDir) {
 		return u.HomeDir, nil
 	}
