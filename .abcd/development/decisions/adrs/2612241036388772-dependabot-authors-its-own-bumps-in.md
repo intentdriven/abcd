@@ -1,7 +1,9 @@
 ---
 id: adr-2612241036388772
 slug: dependabot-authors-its-own-bumps-in
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-24T11:06:45Z
 date: 2026-12-24
 supersedes: null
 superseded_by: null
@@ -26,10 +28,10 @@ An accepted record is not edited, so this record carries the change.
 
 This record amends adr-2612162248157957. It replaces the last sentence of that record's item 6; the rest stands.
 
-1. **Dependabot authors its own bumps in every repository abcd manages.** We will offer no route that lands a bump under a person's name instead: not the re-author workflow, and not the command that does the same by hand (`abcd launch reland`). One case is not covered: in abcd's own repository the gate admits the bot for the dependency files its declaration names and refuses it on a workflow file, so a pinned-action bump there is still landed by a person, as adr-2612162248157957 says. That stands until the product thinker rules on widening the bound.
+1. **Dependabot authors its own bumps in every repository abcd manages.** We will offer no route that lands a bump under a person's name instead: not the re-author workflow, and not the command that does the same by hand (`abcd launch reland`). The ruling named the workflow's alternative author; that it takes the hand command too is the technical facilitator's reading. One case is not covered: in abcd's own repository the gate admits the bot for the dependency files its declaration names and refuses it on a workflow file, so a pinned-action bump there is still landed by a person, as adr-2612162248157957 says. That stands until the product thinker rules on widening the bound.
 2. **Nothing abcd lays in a repository or runs there will force-push.** By a force-push we mean a push that moves an existing ref to a commit that does not descend from its tip. Deleting a spent branch under a lease is not one: the lease makes the deletion fail when the branch has moved, so the sweeps that delete that way must keep it. This definition is the technical facilitator's reading of the ruling.
 3. **Nothing replaces the workflow.** A managed repository gets no attribution gate from abcd, so there is no bot to admit and no declaration to lay. A repository with a check of its own that refuses a bot's commit decides for itself whether to admit it.
-4. **A repository that already has the workflow is told, not changed.** `abcd ahoy` will name the leftover files and give the removal steps: any rule that requires the old check or excepts the App first, then the App's access to the repository, then its two Dependabot secrets, then the files. The files go last because they are all abcd can see; once they are gone it can no longer mention the App or its key. abcd carries out none of these steps. They are the repository's owner's.
+4. **A repository that already has the workflow is told, not changed.** `abcd ahoy` will name the leftover files and give the removal steps: any rule that requires the old check, and any exception a rule gave the App for this route, first, then the App's access to the repository, then its two Dependabot secrets, then the files. The files go last because they are all abcd can see; once they are gone it can no longer mention the App or its key. abcd carries out none of these steps. They are the repository's owner's.
 
 ## Alternatives Considered
 
