@@ -285,12 +285,17 @@ func startsFetched(s segment, i int, fetched *fetchedSet) bool {
 		for _, a := range commandSites(v) {
 			switch {
 			case a.idx >= i+len(w):
-				if spellsFetched(v, a.idx, fetched) {
+				if spellsFetched(v, a.idx, fetched) && !unnamedBefore(v, i+len(w), a.idx) {
 					return true
 				}
 			case nameCouldBeAny(v.tokens[a.idx], shellFamily):
 				// A shell among the held words takes the file.
-				if f := firstShellOperand(v, a.idx, fetched); f < len(v.tokens) && spellsFetched(v, f, fetched) {
+				f := firstShellOperand(v, a.idx, fetched)
+				if f >= len(v.tokens) {
+					continue
+				}
+				if t := v.tokens[f]; spellsFetched(v, f, fetched) ||
+					!unfixed(t) && (fetched.hasName(t) || strings.Contains(t, "/") && fetched.hasMoved(t)) {
 					return true
 				}
 			}
@@ -700,7 +705,7 @@ func writesBesides(s segment, written map[string][]string) map[string][]string {
 	names := func(i int) []string {
 		var out []string
 		for _, t := range append([]string{s.tokens[i]}, s.written(i)...) {
-			if name := spelledFile(t); t != "" && !slices.Contains(out, name) {
+			if name := spelledFile(t); t != "" && !unfixed(t) && !slices.Contains(out, name) {
 				out = append(out, name)
 			}
 		}
@@ -869,7 +874,7 @@ func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) 
 		}
 		for i := first; first >= 0 && i < len(s.tokens); i++ {
 			tally(1)
-			if i > first && !strings.Contains(s.tokens[i], "/") {
+			if i > first && (!strings.Contains(s.tokens[i], "/") || !standsAsProgram(s, i) && !wrapperStarts(s, first, i)) {
 				continue
 			}
 			for _, t := range append([]string{s.tokens[i]}, s.written(i)...) {
@@ -901,4 +906,38 @@ func standsAsProgram(s segment, i int) bool {
 		}
 	}
 	return true
+}
+
+// unnamedBefore reports whether a command of s from word from up to word to is
+// one nothing names.
+func unnamedBefore(s segment, from, to int) bool {
+	for _, a := range commandSites(s) {
+		if a.idx >= from && a.idx < to && anyProgram(s.tokens[a.idx]) {
+			return true
+		}
+	}
+	return false
+}
+
+// wrapperStarts reports whether word i of s is a command once word first is
+// written as the script names it, or as `sudo` where it gives no name.
+func wrapperStarts(s segment, first, i int) bool {
+	words, _ := s.programs(first)
+	if len(words) == 0 {
+		words = [][]string{{"sudo"}}
+	}
+	for _, w := range words {
+		if len(w) == 1 && s.canSplit[first] {
+			w = strings.Fields(w[0])
+		}
+		if len(w) == 0 {
+			continue
+		}
+		for _, a := range commandSites(spliced(s, first, w)) {
+			if a.idx == i+len(w)-1 {
+				return true
+			}
+		}
+	}
+	return false
 }
