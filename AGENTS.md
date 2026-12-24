@@ -387,18 +387,14 @@ with `*CONCURRENCY` to force it).
   says so with a `Resolves: iss-N` trailer. `lint-issues` (RS001) refuses a
   trailer whose record does not enter `.abcd/work/issues/resolved/` or
   `.abcd/work/issues/wontfix/` in the same diff — a bare delete of the open
-  record satisfies nothing. Resolution is deliberately not a post-merge step: a step that happens
-  after the merge is the one that gets forgotten, and a fixed-but-open issue
-  leaves no marker to find it by. Resolving without a trailer stays legal — a
+  record satisfies nothing. Resolution is deliberately not a post-merge step: a fixed-but-open
+  issue leaves no marker to find it by. Resolving without a trailer stays legal: a
   stale issue closed on its own merits has no fixing commit to name. A `git
   revert` later in the same range withdraws a `Resolves:` only for a record its
   own diff takes back out of `resolved/` or `wontfix/`, a record the reverted
   commit itself moved in; a "This reverts commit" line over a commit that moves
   no record, or naming a commit that never moved that record, withdraws nothing.
-  RS007 refuses a record that is closed at a merge base and open at the head
-  but not at the base's tip; to reopen one on purpose, `git revert` the closing
-  that is already on the base, or move the record back by hand, and either way
-  name it on a `Refs:` line.
+  RS007 refuses a record reopened without saying so, and names the way.
 - **A change that delivers a planned intent closes its spec in the same
   change**: `scripts/abcd.sh spec close <spc-N>` moves the spec to `closed/`
   and, as its close-hook, the intent from `planned/` to `shipped/`. Nothing
