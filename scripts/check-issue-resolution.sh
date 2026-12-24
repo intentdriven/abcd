@@ -814,11 +814,11 @@ withdrawn_by() {
 # wontfix/, or a canonical itd-N under shipped/. Renames are off, so a move reads
 # as a delete plus an add, paired by id below. The one-commit form diffs c
 # against its single parent (a root commit against the empty tree); a merge
-# commit yields no lines, and none reaches here, since the range is read with
-# --no-merges.
+# commit yields no lines. Given two revisions it diffs those instead: RS007 reads
+# what a merge on the base brought to its first parent.
 terminal_moves() {
 	local c="$1" out rc=0
-	out="$(git diff-tree --root --no-commit-id --name-status -r --no-renames "$c" -- \
+	out="$(git diff-tree --root --no-commit-id --name-status -r --no-renames "$@" -- \
 		"$ISSUES_DIR/resolved" "$ISSUES_DIR/wontfix" "$INTENTS_DIR/shipped" 2>&1)" || rc=$?
 	if [ "$rc" -ne 0 ]; then
 		echo "check-issue-resolution: git diff-tree failed for ${c:0:12} (exit $rc) — refusing rather than reporting a vacuous pass:" >&2
@@ -873,7 +873,7 @@ ids_taken_out() {
 # inside the folder is not an entry).
 ids_put_in() {
 	local moves
-	moves="$(terminal_moves "$1")" || exit 2
+	moves="$(terminal_moves "$@")" || exit 2
 	printf '%s\n' "$moves" |
 		awk 'NF == 3 && $1 == "A" { a[$2 " " $3] = 1 } NF == 3 && $1 == "D" { d[$2 " " $3] = 1 }
 			END { for (k in a) if (!(k in d)) print k }' | sort -u
@@ -933,7 +933,13 @@ reopened_on_purpose() {
 		of_base=""
 		for x in $(reverts_named "$c"); do
 			if git merge-base --is-ancestor "$x" "$base" 2>/dev/null; then
-				put="$(ids_put_in "$x")" || exit 2
+				# A merge has no diff of its own: `git revert -m 1` of it takes
+				# back what it brought to its first parent.
+				if git rev-parse -q --verify "$x^2" >/dev/null 2>&1; then
+					put="$(ids_put_in "$x^1" "$x")" || exit 2
+				else
+					put="$(ids_put_in "$x")" || exit 2
+				fi
 				if grep -qE "^(resolved|wontfix) $id\$" <<<"$put"; then
 					of_base=1
 				fi

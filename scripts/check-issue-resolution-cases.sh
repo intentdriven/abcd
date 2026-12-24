@@ -2378,6 +2378,87 @@ expect_refusal_naming "$d" "RS007 the same words over a commit that never moved 
 expect_refusal_naming "$d" "RS007 the refusal names both ways to reopen on purpose" \
 	"To reopen it on purpose.*git revert.*'Refs: iss-999'" -- commits main HEAD
 
+# A whole merge taken back. Changes land as merge commits, so `git revert -m 1`
+# is how a faulty one is undone, and one merge can close many records. The merge
+# has no diff of its own: what it brought to its first parent is what counts.
+d="$(newrepo rs007-revert-of-a-merge)"
+git -C "$d" checkout -q main
+printf -- '---\nschema_version: 1\nid: "iss-998"\n---\nAnother fixture issue.\n' >"$d/$ISS_DIR/open/iss-998-other.md"
+commit_all "$d" "chore: capture another record"
+git -C "$d" checkout -q -b change
+resolve_record "$d"
+git -C "$d" mv "$ISS_DIR/open/iss-998-other.md" "$ISS_DIR/resolved/iss-998-other.md"
+commit_all "$d" "fix: a change that closes two records"
+git -C "$d" checkout -q main
+git -C "$d" merge -q --no-ff --no-edit change
+git -C "$d" checkout -q -B work main
+git -C "$d" revert --no-edit -m 1 HEAD >/dev/null
+if [ -f "$d/$OPEN_REC" ] && [ -f "$d/$ISS_DIR/open/iss-998-other.md" ]; then
+	printf 'cases: ok   RS007 fixture: the revert of the merge reopens both records\n'
+else
+	printf 'cases: FAIL RS007 fixture: the revert of the merge did not reopen both records\n' >&2
+	failures=$((failures + 1))
+fi
+expect pass "$d" "RS007 a git revert of a merge on the base reopens every record it closed" -- commits main HEAD
+
+# merged_beside <name>: main closes iss-999, then merges a branch cut before the
+# closing, so the merge's first parent is the closing commit; work is cut after.
+merged_beside() {
+	local d
+	d="$(newrepo "$1")"
+	git -C "$d" checkout -q main
+	git -C "$d" checkout -q -b change
+	echo "side" >"$d/side.txt"
+	commit_all "$d" "chore: unrelated side work"
+	git -C "$d" checkout -q main
+	resolve_record "$d"
+	commit_all "$d" "chore: close the record"
+	git -C "$d" merge -q --no-ff --no-edit change
+	git -C "$d" checkout -q -B work main
+	echo "$d"
+}
+
+# The merge brought no closing to its first parent, and the record is moved back
+# by hand in the revert. git's message names the closing commit on its second
+# line, "changes made to <sha>.", which says nothing is reverted there.
+d="$(merged_beside rs007-revert-of-an-unrelated-merge)"
+git -C "$d" revert --no-commit -m 1 HEAD >/dev/null
+git -C "$d" mv "$REC" "$OPEN_REC"
+git -C "$d" commit -q --no-edit
+message="$(git -C "$d" log -1 --format=%B)"
+if grep -qx "changes made to $(git -C "$d" rev-parse 'main^1')\\." <<<"$message"; then
+	printf 'cases: ok   RS007 fixture: the second line of the message names the closing commit\n'
+else
+	printf 'cases: FAIL RS007 fixture: the message does not name the closing commit on its second line:\n%s\n' "$message" >&2
+	failures=$((failures + 1))
+fi
+expect_refusal_naming "$d" "RS007 a revert of a merge that never touched the record admits nothing" \
+	"RS007 iss-999" -- commits main HEAD
+
+# -m 2 takes back the other side: the record reopens, and the closing was never
+# in what the merge brought to its first parent.
+d="$(merged_beside rs007-revert-of-the-other-side)"
+git -C "$d" revert --no-edit -m 2 HEAD >/dev/null
+expect_refusal_naming "$d" "RS007 a revert with -m 2 needs its Refs: line" \
+	"RS007 iss-999" -- commits main HEAD
+
+# A merge made inside the range and reverted there is no closing on the base.
+d="$(newrepo rs007-revert-of-a-merge-in-range)"
+git -C "$d" checkout -q -b change
+resolve_record "$d"
+commit_all "$d" "fix: something"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit change
+inside="$(git -C "$d" rev-parse HEAD)"
+git -C "$d" checkout -q main
+resolve_record "$d"
+commit_all "$d" "chore: main's closing"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+git -C "$d" revert --no-edit -m 1 "$inside" >/dev/null
+expect_refusal_naming "$d" "RS007 a revert of a merge made inside the range is still refused" \
+	"RS007 iss-999" -- commits main HEAD
+
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2
 	exit 1
