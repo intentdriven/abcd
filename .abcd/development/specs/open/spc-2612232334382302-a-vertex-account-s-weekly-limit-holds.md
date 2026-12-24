@@ -48,7 +48,8 @@ makes a live call or is handed a key.
     gate on a block at one of Google's own addresses writes to its key's file alone and
     still reads its block's older one.
   - *A gateway's address* is any host that is not one of Google's own for Vertex, global,
-    regional or multi-region. This spec settles that.
+    regional or multi-region. This spec settles that. The function that tells them apart
+    stands beside the host rules in `internal/adapter/vertexai/client.go`.
   - *A block at a gateway's address* that names a key has its entries in the file under its
     own name. They hold what a key's file holds but for the digest, and nothing made from
     its key is written for a call on it, with a test (dcn-2612241345353899). Such an entry says that it
@@ -97,7 +98,8 @@ makes a live call or is handed a key.
     table cannot be read, the owner counts as alive and its reservation stays.
 - **`internal/core/spendlimit`, the rate table.** A data file built into the binary,
   `rates.json`, read strictly behind one lookup. As data, the same file can be read
-  from a tree being cut. The newest read date any abcd has priced with is kept in
+  from a tree being cut. The table's read date is the latest day on which any page of any
+  entry was read; an entry's own age runs from its oldest page. The newest read date any abcd has priced with is kept in
   `spend/`, under a name that does not end in `.jsonl`; one that cannot be read refuses,
   as the random value does. The guard already refuses an agent's writes to that folder.
 - **`internal/core/oracle`, the settings.** A top-level `spending` block, keyed by the
@@ -108,6 +110,8 @@ makes a live call or is handed a key.
     `Provider.WeeklyLimitUSD` holds the result, and the screens, the gate and the
     ledger all read it there. Where either of the two cannot be used, the week's figure is
     unusable, whatever the other says, and the refusal names the place of the bad one.
+  - An entry with a member abcd does not know is unusable whole, as a figure that cannot be
+    used is, and the refusal names the member, with a test.
   - A figure that cannot be used is kept as unusable, with its setting's name. It does
     not fail the whole read, as it did before step 1. Between the two steps no call of this intent
     is refused for it; a caller that reserves by block is refused by the ledger. Once the
@@ -128,7 +132,9 @@ makes a live call or is handed a key.
     stands as the ledger has it.
   - `pickModel` in `internal/core/oracle/connect.go` opens a client with the key today, to
     learn whether its kind lists models. The kind says so itself instead, so a first
-    connect that names no model opens none for a Vertex block.
+    connect that names no model opens none for a Vertex block. `ProbeLocal` in
+    `internal/core/oracle/localpin.go` opens one too, for a block of any kind, before it learns
+    that the kind has no local probe; it refuses the kind first instead.
 - **Blocks that share a key.** Two credential names can hold one key, so names are not
   compared. For each other Vertex block that names a key and either sets a figure
   or is at a gateway's address, the gate resolves the key in this process and compares. Where they match, that
@@ -191,8 +197,8 @@ The criteria are numbered by their place in the intent.
 
 1. The landed spending ledger changes: it counts by key, over three periods, from a dated price table
    - needs: none
-   - packages: internal/core/spendlimit, internal/core/oracle, internal/core/credential/store.go, internal/core/refusal, internal/core/launch/dryrun.go, internal/core/launch/dryrun_test.go, internal/core/launch/ratetable.go, internal/core/launch/ratetable_test.go, internal/surface/cli/cli.go, internal/surface/cli/rate_table.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/ahoy_connect.go, internal/surface/cli/ahoy_connect_flow.go, internal/surface/cli/ahoy_connect_limit.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_wizard.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/ahoy_connect_pty_test.go, internal/surface/cli/ahoy_connect_terminal_test.go, internal/surface/cli/ship.go, internal/surface/cli/launch_summary.go, internal/surface/cli/launch_summary_test.go, internal/surface/cli/terminal_writers_test.go, commands/ahoy.md, commands/launch.md, .abcd/development/brief/04-surfaces/01-ahoy.md, .abcd/development/brief/04-surfaces/04-launch.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/release/surface.json, docs/reference/cli/commands.md, docs/reference/cli/commands/ahoy.json
-   - tests: internal/core/spendlimit/spendlimit_test.go, internal/core/spendlimit/spendlimit_reserve_test.go, internal/core/spendlimit/spendlimit_bound_test.go, internal/core/spendlimit/spendlimit_kind_test.go, internal/core/spendlimit/periods_test.go, internal/core/spendlimit/rates_test.go, internal/core/oracle/config_test.go, internal/core/oracle/weekly_limit_test.go, internal/core/oracle/uses_undo_test.go, internal/core/launch/ratetable_test.go, internal/core/launch/dryrun_test.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/launch_summary_test.go
+   - packages: internal/adapter/vertexai, internal/core/spendlimit, internal/core/oracle, internal/core/credential/store.go, internal/core/refusal, internal/core/launch/dryrun.go, internal/core/launch/dryrun_test.go, internal/core/launch/ratetable.go, internal/core/launch/ratetable_test.go, internal/surface/cli/cli.go, internal/surface/cli/rate_table.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/ahoy_connect.go, internal/surface/cli/ahoy_connect_flow.go, internal/surface/cli/ahoy_connect_limit.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_wizard.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/ahoy_connect_pty_test.go, internal/surface/cli/ahoy_connect_terminal_test.go, internal/surface/cli/ship.go, internal/surface/cli/launch_summary.go, internal/surface/cli/launch_summary_test.go, internal/surface/cli/terminal_writers_test.go, commands/ahoy.md, commands/launch.md, .abcd/development/brief/04-surfaces/01-ahoy.md, .abcd/development/brief/04-surfaces/04-launch.md, .abcd/development/brief/05-internals/03-configuration.md, .abcd/development/release/surface.json, docs/reference/cli/commands.md, docs/reference/cli/commands/ahoy.json
+   - tests: internal/adapter/vertexai/client_test.go, internal/core/spendlimit/spendlimit_test.go, internal/core/spendlimit/spendlimit_reserve_test.go, internal/core/spendlimit/spendlimit_bound_test.go, internal/core/spendlimit/spendlimit_kind_test.go, internal/core/spendlimit/periods_test.go, internal/core/spendlimit/rates_test.go, internal/core/oracle/config_test.go, internal/core/oracle/weekly_limit_test.go, internal/core/oracle/uses_undo_test.go, internal/core/launch/ratetable_test.go, internal/core/launch/dryrun_test.go, internal/surface/cli/ahoy_connect_limit_test.go, internal/surface/cli/ahoy_connect_back_test.go, internal/surface/cli/ahoy_connect_vertex_test.go, internal/surface/cli/rate_table_test.go, internal/surface/cli/launch_summary_test.go
    - The title keeps its first five words: the landing puts it in the pull request, which is how the peer is told of the change (`prTitle` and `prBody` in `internal/core/implement/loop/land.go`; dcn-2612232301511708).
    - The ledger, with a test of each:
      - the clock is read once, under the lock, where `mutate` reads it before;
@@ -267,12 +273,12 @@ The criteria are numbered by their place in the intent.
      - The drain's move ends naming the refusal, opens no lane on that issue, keeps no fallback receipt and does not mark the adapter as asked, so the next move asks it again.
      - Embark's ranking ends naming the refusal and how many lessons were scored. It writes no ranking, and the next run asks from the first lesson, so the scores already paid for are paid for again: that is this choice's cost, and keeping a part of a ranking is not built here.
      - A step of the front door and `abcd land review` refuse, exit 2, and record no answer and no review. `FellBack` never moves such a step to the host.
-   - Tests that hold the boundary: a Vertex block that names a key has its adapter opened from `complete` alone, and a first connect with no model named still asks for one and opens nothing; the ledger's is the only implementation of the interface outside tests; a keyed Vertex call with no gate sends nothing; and abcd hands the key to no child process.
+   - Tests that hold the boundary: a Vertex block that names a key has its adapter opened from `complete` alone, and a first connect with no model named still asks for one and opens nothing; the ledger's is the only implementation of the interface outside tests; a keyed Vertex call with no gate sends nothing; and abcd passes a key it resolved to no process it starts to do a role's work, by argument, by a variable it sets or by a file, while a variable the person keeps a key in is inherited as today.
    - Words that go in, wherever a limit is set, shown or said to be none, in text and JSON alike:
      - for a block that names no key, what criterion 13 lists: no limit holds its single calls, and nothing beside that reads as the limit holding them;
      - for a block that names a key and has no weekly limit, that its paid calls are refused until one is set, unless a block that shares its key sets one, which then holds it, and the command that sets it; connect's own line and what `--weekly-limit default` says take the same words;
      - for a block that names a key, the rest of criterion 14: what a call with no output limit of its own sets aside on each named model, what a reply with neither a reasoning count nor a total is charged there, and what is not counted, a price changed since the read date, spending on the key outside this ledger, a block of another api kind that names the same credential and the children that inherit the variable among them;
-     - for a block at a gateway's address that names a key, the under-count, and that what it spent stays with its name, so a renamed block starts with none counted, even where it is given a figure of its own, and what it spent on a key counts for no other block once that key is replaced or the block is removed. What a gateway bills for a call it refused is not counted, and they say that too. Each kind of address, as the approach settles them, has its test.
+     - for a block at a gateway's address that names a key, the under-count, and that what it spent stays with its name, so a renamed block starts with none counted, even where it is given a figure of its own, and what it spent on a key counts for no other block once that key is replaced, in the store or for one process, or the block is removed. What a gateway bills for a call it refused is not counted, and they say that too. Each kind of address, as the approach settles them, has its test.
    - Words that come out for a Vertex block that names a key, and stay for every other metered block with a test of both: that its figures are kept and not yet enforced (`notEnforced` in `internal/surface/cli/ahoy_connect_limit.go`). Corrected with them: the help of `--weekly-limit`, the package comment of `internal/core/spendlimit`, and the guard's reason for refusing a write to the ledger, in `internal/core/guard/spendstore.go` and on its two pages.
    - This is the change that first limits a shipped call. It captures an issue that names it, the under-count at a gateway and the block that names no key, and resolves it in the same change with impact breaking. It carries `Refs:` for iss-2612181504252516 and no `Resolves:` for it.
 
