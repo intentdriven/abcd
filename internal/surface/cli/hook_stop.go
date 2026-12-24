@@ -118,11 +118,12 @@ func newHookStopCommand() *cobra.Command {
 		Long: `The Stop hook's front door onto the away mode's stop check.
 
 While the away record holds (abcd mode autonomous), a turn's end is blocked
-while work is owed, naming the next item and saying that a declined tool
-call stays declined, the session taking other work; it is allowed only with a
-session cron whose latest fire time, the host's lateness included, falls
-before the deadline: within half an hour while work is owed (an hour when
-none is) and before the session's reservations need renewing. A wake
+while work is owed, naming the next item, one that can move, then the other
+owed items, and saying that a declined tool call stays declined, the session
+taking other work; it is allowed only with a session cron whose latest fire
+time, the host's lateness included, falls before the deadline: within half an
+hour while work is owed (an hour when none is) and before the session's
+reservations need renewing. A wake
 releases an unchanged set of work the session can do itself at most twice
 in a row, unless each item of it has the preflight's whole test run of this
 account (a full preflight, at the load gate or running; a records-only one
@@ -132,6 +133,10 @@ commit it was queued or started at (the commit the stages test is not
 known), with no receipt for that head: then every wake releases it, for at
 most 18 hours from the first check that found it (restarting when the set
 changes), and a stop with no wake names the branch, the run and since when.
+An item has such a run too when it rides another branch's: its next step is
+its preflight, it has no open pull request, and its head is inside the commit
+that run was queued or started at, in the worktree of a branch that lands
+into the default branch.
 A process of this account can write a marker and run under abcd's name, so
 this holds against other accounts and stale state, not against this
 account's own agent; nothing enforces more. A last message ending on a
@@ -364,7 +369,7 @@ nothing.`,
 			}
 			for _, h := range v.HandBacks {
 				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
-					return allow("the hand-back of %s was not recorded (%s)", termsafe.CleanProseLine(h.Branch, 128), stopStoreWords(err))
+					return allow("the hand-back of %s was not recorded (%s)", autonomy.BranchWord(h.Branch, 128), stopStoreWords(err))
 				}
 			}
 			if v.Stop != nil {

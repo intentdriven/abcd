@@ -165,7 +165,7 @@ func namedRefs(refs []string, budget int) string {
 		}
 		name := r
 		if len(r) > maxNamedBytes || !checklist.ValidOwnerRef(r) {
-			name = clean(r)
+			name = BranchWord(r, echoCap*2)
 		}
 		sep := ""
 		if named > 0 {
