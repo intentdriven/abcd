@@ -42,13 +42,15 @@ const diskEndingsCounted = 4
 // terminalDisk is what a drive keeps of the disk.
 type terminalDisk struct {
 	// short is the reading the drive waits on for the run runID, zero once a
-	// look finds room.
+	// look finds room or the drive waits on something else.
 	short DiskShort
 	runID string
 	// heads is what became of each run's, lane's and head's preflight that
 	// ended with the disk short. It is this process's alone: a later drive
 	// reads it afresh, which costs it a row of preflights more.
 	heads map[string]diskHead
+	// last is the head whose preflight last ended with the disk short.
+	last string
 }
 
 // diskHead is one head's preflights that ended with the disk short.
@@ -59,6 +61,10 @@ type diskHead struct {
 	failedRun bool
 	// inRow counts those in a row, whatever their status.
 	inRow int
+	// status is how the last one ended, "" once it is counted.
+	status string
+	// runID and lane are whose preflight it was.
+	runID, lane string
 }
 
 // above is what head's next preflight asks above the floor: a run's worth where
@@ -77,7 +83,7 @@ func (d *terminalDisk) above(head string) uint64 {
 // which starts its row again.
 func (d *terminalDisk) ended(head string) {
 	if h, ok := d.heads[head]; ok {
-		d.heads[head] = diskHead{told: h.told}
+		d.heads[head] = diskHead{told: h.told, runID: h.runID, lane: h.lane}
 	}
 }
 
@@ -141,23 +147,49 @@ func (t *terminal) preflightDiskLow(runID string, lane Lane, head string, low *P
 	failedRun := errors.As(low.Err, &ran)
 	h := t.disk.heads[head]
 	h.inRow++
+	h.runID, h.lane = runID, lane.ID
 	counted := (failedRun && h.failedRun) || h.inRow >= diskEndingsCounted
-	h.failedRun = failedRun
-	if !counted && !h.told {
+	h.failedRun, h.status = failedRun, fsutil.RedactHome(status)
+	if counted {
+		h.status = ""
+	} else if !h.told {
 		h.told = true
-		where := "in the drive's log"
+		where := "its output was not kept, since the drive has no log"
 		if t.o.OutputLog != "" {
-			where += " (" + t.o.OutputLog + ")"
+			where = "its output is in the drive's log (" + t.o.OutputLog + ")"
 		}
 		t.emit(DriveEvent{Kind: EventNote, Issue: lane.Key, Run: runID, Lane: lane.ID, Acts: true,
-			Sentence: fmt.Sprintf("%s %s: the preflight ended with %s while the disk was low, so its failure is not counted yet; its output is %s",
-				runID, lane.ID, fsutil.RedactHome(status), where)})
+			Sentence: fmt.Sprintf("%s %s: the preflight ended with %s while the disk was low, so its failure is not counted yet; %s",
+				runID, lane.ID, h.status, where)})
 	}
 	if t.disk.heads == nil {
 		t.disk.heads = map[string]diskHead{}
 	}
-	t.disk.heads[head] = h
+	t.disk.heads[head], t.disk.last = h, head
 	return counted
+}
+
+// diskHeadKey names a run's lane at its head, as a preflight runs it.
+func diskHeadKey(runID string, lane Lane) string {
+	return runID + " " + lane.ID + " " + lane.HeadSHA
+}
+
+// diskUncounted is the last preflight that failed with the disk short and is
+// still not counted, as an ending says it, "" for none: its lane still stands at
+// the head it ran on, and is the drive's.
+func (t *terminal) diskUncounted() string {
+	h := t.disk.heads[t.disk.last]
+	if h.status == "" || t.passedLane(h.runID) {
+		return ""
+	}
+	run, ok := t.typedRun(h.runID)
+	if !ok {
+		return ""
+	}
+	if i := run.current(); i < 0 || diskHeadKey(h.runID, run.Lanes[i]) != t.disk.last {
+		return ""
+	}
+	return fmt.Sprintf("the last preflight of %s %s ended with %s while the disk was low, which is not counted", h.runID, h.lane, h.status)
 }
 
 // DiskLook is what one reading of the disk is asked (TerminalOptions.Disk).

@@ -925,3 +925,99 @@ func TestAPreflightEndedByAShortDiskWaitsOnItsRow(t *testing.T) {
 		t.Fatalf("the preflight's row says it waits:\n%+v", dd.events)
 	}
 }
+
+// TestTheEndingNamesTheLastStatusNotCounted: a drive that ends while a head's
+// preflight stands failed and uncounted says so, with the status, in its
+// ending's cause and in its result.
+func TestTheEndingNamesTheLastStatusNotCounted(t *testing.T) {
+	_, exit2 := preflightExits(t)
+	w := newTerminalWorld(t)
+	var dd *diskDrive
+	dl := newDiskLanding(t, w, func(int) error {
+		dd.d.free = 13 * gib
+		return diskLow(exit2)
+	})
+	dd = newDiskDrive(t, w, 20*gib, time.Hour)
+	dd.o.Preflight = dl.preflight
+
+	res := dd.run(t)
+
+	run, _, _ := diskLane(t, w)
+	want := "the last preflight of " + run.RunID + " lane-1 ended with exit status 2 while the disk was low, which is not counted"
+	if !strings.Contains(res.Why, "waiting on free space on /data") || !strings.Contains(res.Why, want) {
+		t.Fatalf("the result says why: %q\n%s", res.Why, dd.said())
+	}
+	if !slices.ContainsFunc(dd.events, func(e DriveEvent) bool {
+		return e.Kind == EventStopping && strings.Contains(e.Cause, want)
+	}) {
+		t.Fatalf("the ending's cause says it:\n%s", dd.said())
+	}
+}
+
+// TestTheEndingNamesNoDiskWaitThatIsOver: a drive that next waits on something
+// else no longer waits on the disk, and its ending does not say it does.
+func TestTheEndingNamesNoDiskWaitThatIsOver(t *testing.T) {
+	w := newTerminalWorld(t)
+	dd := newDiskDrive(t, w, 1*gib, 3*time.Hour)
+	dd.onWait = func(n int) {
+		if n == 1 {
+			dd.d.free = 100 * gib
+			if err := os.Rename(w.bare, w.bare+".gone"); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+
+	res := dd.run(t)
+
+	if res.Ended != TerminalUntil || dd.waits != 1 {
+		t.Fatalf("premise: one wait for the disk, then another wait to the end time: %s, %d\n%s", res.Ended, dd.waits, dd.said())
+	}
+	if strings.Contains(res.Why, "free space") {
+		t.Fatalf("the ending names a disk the drive no longer waits on: %q\n%s", res.Why, dd.said())
+	}
+}
+
+// TestTheNotCountedLineSaysNoLogWasKept: with no log, the preflight's output
+// was not kept, and the person is told that rather than sent to a log.
+func TestTheNotCountedLineSaysNoLogWasKept(t *testing.T) {
+	_, exit2 := preflightExits(t)
+	w := newTerminalWorld(t)
+	dl := newDiskLanding(t, w, func(n int) error {
+		if n == 1 {
+			return diskLow(exit2)
+		}
+		return nil
+	})
+	dd := newDiskDrive(t, w, 20*gib, 2*time.Hour)
+	dd.o.Preflight = dl.preflight
+
+	dd.run(t)
+
+	if !strings.Contains(dd.said(), "its output was not kept, since the drive has no log") || strings.Contains(dd.said(), "in the drive's log") {
+		t.Fatalf("the line says no log was kept:\n%s", dd.said())
+	}
+}
+
+// TestALaneStoppedFromTheScreenEndsItsDiskWait: the drive waits for that run no
+// longer, and its ending does not say it does.
+func TestALaneStoppedFromTheScreenEndsItsDiskWait(t *testing.T) {
+	w := newTerminalWorld(t)
+	dd := newDiskDrive(t, w, 1*gib, time.Hour)
+	dd.o.LaneStop = &LaneStop{}
+	dd.onWait = func(n int) {
+		if n == 2 {
+			run, _, _ := diskLane(t, w)
+			dd.o.LaneStop.Ask(run.RunID, w.clock.t)
+		}
+	}
+
+	res := dd.run(t)
+
+	if !slices.ContainsFunc(dd.events, func(e DriveEvent) bool { return e.Kind == EventSetAside }) {
+		t.Fatalf("premise: the lane was stopped:\n%s", dd.said())
+	}
+	if strings.Contains(res.Why, "free space") {
+		t.Fatalf("the ending names the stopped lane's wait: %q\n%s", res.Why, dd.said())
+	}
+}

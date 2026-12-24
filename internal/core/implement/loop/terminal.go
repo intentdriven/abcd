@@ -827,6 +827,9 @@ func (t *terminal) pastBound() bool {
 	if wait := t.diskWaited(); wait != "" {
 		cause += "; the drive was " + wait
 	}
+	if left := t.diskUncounted(); left != "" {
+		cause += "; " + left
+	}
 	t.emit(DriveEvent{Kind: EventStopping, Cause: cause, Sentence: "stopping: " + cause})
 	return true
 }
@@ -1106,6 +1109,10 @@ func (t *terminal) sleep(ctx context.Context, d time.Duration, why string) {
 	defer func() { t.waited += max(asked-d, t.now().Sub(now)) }()
 	w := t.wait
 	t.wait = driveWait{}
+	if w.On != driveOnDisk {
+		// The drive waits on something else now.
+		t.disk.short = DiskShort{}
+	}
 	t.still(now)
 	t.sayWait(d, why, w)
 	t.renewHeld()
@@ -3277,8 +3284,6 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 		// here, between its steps, and the drive goes on to its next issue.
 		if at, ok := t.o.LaneStop.take(runID); ok {
 			t.stopLane(runID, at)
-			// The drive waits on the disk for this run no longer.
-			t.disk.short = DiskShort{}
 			return "", nil
 		}
 		// The ask to stop after the lane is written on the lane before each
@@ -4209,7 +4214,7 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		return false, "", nil
 	}
 	lane := run.Lanes[i]
-	head := runID + " " + lane.ID + " " + lane.HeadSHA
+	head := diskHeadKey(runID, lane)
 	if t.ranClean == head {
 		// It exited 0 on this head, and the landing was held after it or the
 		// receipt is still not there, which running it again would not change:
@@ -6222,7 +6227,7 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 	// and its hold is kept, as it was, rather than let go as a lane this drive worked.
 	t.foldRetried()
 	// Read before the ending changes what the lanes hold.
-	disk := t.diskWaited()
+	disk, uncounted := t.diskWaited(), t.diskUncounted()
 	switch why {
 	case TerminalStopped:
 		t.haltOnSignal()
@@ -6262,6 +6267,12 @@ func (t *terminal) ended(why string) (res TerminalResult) {
 			disk = res.Why + "; the drive was " + disk
 		}
 		res.Why = disk
+	}
+	if uncounted != "" {
+		if res.Why != "" {
+			uncounted = res.Why + "; " + uncounted
+		}
+		res.Why = uncounted
 	}
 	// The lanes passed over are a later drive's to take up, so the command that starts one
 	// is named, as it is for a lane left on its branch.
