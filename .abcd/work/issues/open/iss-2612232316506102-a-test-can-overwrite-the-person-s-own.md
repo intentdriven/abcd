@@ -27,3 +27,7 @@ Deferred past v0.19.1: No released program is affected: only somebody who runs a
 ## Correction 2026-12-24
 
 A better repair than the remedy above, checked by two readers in the code and not yet built: one test-only `init` in `internal/abcdhome` that replaces the account's real `HOME` by a path that does not exist, so a test that forgets to set a home reads nothing and writes nothing. It runs before every `TestMain`. It must first pin `GOENV`, `GOCACHE`, `GOMODCACHE`, `GOPATH` and `XDG_CACHE_HOME` to the real folders: without the last one the command-line tests do not start on Linux. The load check of the evals needs the real home. Every test package must link `internal/abcdhome`, and a test holds that. Prove it with a full run on macOS and on Linux, with writes to the home denied.
+
+## Note, 24 December 2026, after the retrospective
+
+A step that proves before a release that a test cannot write into the protected files and folders of the home folder is asked for in iss-2612241040255608. A home folder of the tests' own, as this record asks, does not by itself make that step pass, since a program can still find the real one through the account database.

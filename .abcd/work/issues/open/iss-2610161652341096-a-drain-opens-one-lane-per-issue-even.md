@@ -14,3 +14,7 @@ related_intents: [itd-2611201450052326]
 ---
 
 A drain opens one lane per issue, even when several eligible issues touch the same files. Each lane pays its own branch, review, preflight and pull request, and the lanes then contend for the same footprint, so issues in one file are fixed one after another, each waiting on the last one's merge. The product thinker asked on 2026-10-16 that a drain bundle the issues that touch the same files and fix them in one go.
+
+## Figures 2026-12-24, eighth round
+
+On 24 December, ordering more than a hundred open repairs meant collecting the files and functions each touches, comparing them in pairs and grouping them by hand: about 50 minutes with six agents (measured). Asked for in the same direction: `abcd drain --dry-run` groups the issues it would take by the files they name, marks those that a branch or a reservation already holds, and starts nothing. Today the dry run counts what a drain can fix and groups nothing by file.

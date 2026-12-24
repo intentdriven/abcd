@@ -21,3 +21,7 @@ More than a dozen more loops were written by hand on the other account on 23 Dec
 ## Figures 2026-12-23, fourth round
 
 Loops that wait for an `exit=` line in a log were again written anew each time (reported the same evening).
+
+## Note, 24 December 2026, thirteenth round
+
+On 24 December a wait written by hand for a merge or a new commit ended at a GitHub failure of about two minutes, because no answer looked like a change of state. The command has to tell no answer from a change.
