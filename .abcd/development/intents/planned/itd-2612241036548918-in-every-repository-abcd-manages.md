@@ -1,8 +1,8 @@
 ---
 id: itd-2612241036548918
 slug: in-every-repository-abcd-manages
-spec_id: null
-kind: null
+spec_id: spc-2612241128173222
+kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: []
@@ -57,8 +57,8 @@ We expect bumps in managed repositories to merge under their own checks with no 
 
 ## Scope Conditions
 
-- Repositories hosted on GitHub whose dependency updates come from dependabot.
-- A repository whose own checks refuse a bot's commit has to admit the bot itself; abcd neither adds nor changes such a check.
+- Repositories hosted on GitHub whose dependency updates come from dependabot. <!-- cond: cond-2612241128176004 -->
+- A repository whose own checks refuse a bot's commit has to admit the bot itself; abcd neither adds nor changes such a check. <!-- cond: cond-2612241128178054 -->
 
 ## What's In Scope
 
