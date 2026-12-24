@@ -2685,6 +2685,38 @@ expect_refusal_naming "$d" "RS003 an unusual name: names the record by its id" \
 expect_refusal_not_naming "$d" "RS003 an unusual name: prints no file name" \
 	";b c" -- ledger HEAD
 
+# Text from a file or a message that the check could not read is not quoted back.
+# A name holding a line break is read as two lines, so the path of the second is
+# no path of the ledger.
+d="$(newrepo unread-path)"
+printf -- '---\nschema_version: 1\nid: "iss-999"\nresolved_by:\n  commit: "feedfacefeedface"\n---\nA fixture issue.\n' \
+	>"$d/$ISS_DIR/resolved/"$'x\n12345odd words.md'
+commit_all "$d" "chore: a file whose name holds a line break"
+expect_refusal_naming "$d" "RS003 a path it cannot read: names the rule and the commit" \
+	"RS003 a file under $ISS_DIR/ stamps resolved_by.commit 'feedfacefeedface'" -- ledger HEAD
+expect_refusal_not_naming "$d" "RS003 a path it cannot read: quotes none of it" \
+	"odd words" -- ledger HEAD
+
+d="$(newrepo_intents unread-spec-id)"
+intent_fixture "$d" planned 8 "odd words here"
+commit_all "$d" "feat: build the thing
+
+Delivers: itd-8"
+expect_refusal_naming "$d" "RS005 a spec id it cannot read: names the rule and the commit" \
+	"RS005 commit [0-9a-f]{12} declares 'Delivers: itd-8'.*its spec is closed" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS005 a spec id it cannot read: quotes none of it" \
+	"odd words" -- commits main HEAD
+
+d="$(newrepo_intents unread-delivery-line)"
+echo "touched" >>"$d/README.md"
+commit_all "$d" "feat: build the thing
+
+Delivers: itd-7 odd words here"
+expect_refusal_naming "$d" "RS005 a line it cannot read: names the rule and the commit" \
+	"RS005 commit [0-9a-f]{12} carries a delivery line RS005 cannot read \(one of its 'Delivers:' lines\).*Delivers: itd-N" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS005 a line it cannot read: quotes none of it" \
+	"odd words" -- commits main HEAD
+
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2
 	exit 1

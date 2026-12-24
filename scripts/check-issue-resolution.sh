@@ -790,7 +790,13 @@ check_delivery() {
 				fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ with no spec to close (spec_id: null, and no open spec names it), so no close can ship it. Give it a spec first, or drop the trailer."
 				;;
 			*)
-				fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ although no open spec names it (its spec $spec_id is closed) — the shape the release cut refuses as a stale intent. Move it to $INTENTS_DIR/shipped/ in this change, with its impact declared, or drop the trailer."
+				# The field is printed only where it reads as a spec id.
+				local spec_named=""
+				case "${spec_id#spc-}" in
+				"$spec_id" | "" | *[!0-9]*) ;;
+				*) spec_named=" $spec_id" ;;
+				esac
+				fail "$says $not_entering, and it sits in $INTENTS_DIR/planned/ although no open spec names it (its spec$spec_named is closed) — the shape the release cut refuses as a stale intent. Move it to $INTENTS_DIR/shipped/ in this change, with its impact declared, or drop the trailer."
 				;;
 			esac
 		fi
@@ -1215,7 +1221,7 @@ check_commits() {
 					canon_ok=0
 				fi
 				if [ "$canon_ok" -eq 0 ]; then
-					fail "RS005 commit ${sha:0:12} carries a delivery line RS005 cannot read: '$line'. The trailer is spelled exactly 'Delivers: itd-N' (a comma-separated list of intent ids is allowed) and names the intent this change finishes — never its spec, which is closed with abcd spec close."
+					fail "RS005 commit ${sha:0:12} carries a delivery line RS005 cannot read (one of its 'Delivers:' lines). The trailer is spelled exactly 'Delivers: itd-N' (a comma-separated list of intent ids is allowed) and names the intent this change finishes — never its spec, which is closed with abcd spec close."
 					continue
 				fi
 				for raw in $(printf '%s\n' "$line" | grep -oE 'itd-[0-9]+'); do
@@ -1448,7 +1454,7 @@ check_ledger() {
 		local named="$f" note=""
 		if ! plain_path "$f"; then
 			named="$(record_id iss "$f")"
-			[ -n "$named" ] || named="a file under $ISSUES_DIR/$(status_of "$f")/"
+			[ -n "$named" ] || named="a file under $ISSUES_DIR/"
 			note=" $UNUSUAL_NAME"
 		fi
 		case "$kind" in
