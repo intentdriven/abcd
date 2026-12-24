@@ -7,6 +7,8 @@ package loop
 // (iss-2612231540314723).
 
 import (
+	"bytes"
+	"crypto/sha1"
 	"errors"
 	"fmt"
 	"os"
@@ -663,7 +665,7 @@ func TestTheUnheldComparisonListsOnlyWhatTheStagingLeftOut(t *testing.T) {
 	writeIn(t, dir, "outside/b.txt", "b\n")
 	writeIn(t, dir, "outside/asset.bin", "REAL\n")
 	none("files outside the set there unchanged, one as its filter smudges it")
-	cfg := os.Getenv("GIT_CONFIG_GLOBAL")
+	cfg := filepath.Join(testHome(t), ".gitconfig")
 	body, err := os.ReadFile(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -1990,7 +1992,7 @@ func TestFilesStagedInAFolderThatBecameARepositoryAreNamed(t *testing.T) {
 	}
 	r := mustRefusal(t, err)
 	if !strings.Contains(r.Reason, `"pkg/f.txt"`) || !strings.Contains(r.Reason, "a git repository of its own now") ||
-		!strings.HasPrefix(r.Remedy, "move that repository out of the lane's worktree ") {
+		!strings.HasPrefix(r.Remedy, "move that folder out of the lane's worktree ") {
 		t.Fatalf("the refusal names the staged file and the way on: %v", err)
 	}
 	noAside(t, dir)
@@ -2004,6 +2006,127 @@ func TestFilesStagedInAFolderThatBecameARepositoryAreNamed(t *testing.T) {
 		t.Fatalf("with the repository moved out: %v", err)
 	}
 	holds(t, out, "f.txt", "staged\n")
+}
+
+// TestFilesStagedInASubmoduleMadeAFolderAreNamed: the lane's last commit has a
+// submodule, which the staging holds as one entry though an ordinary folder
+// stands there now. The restart is refused naming the files staged in it, and
+// passes once the folder is moved out of the worktree.
+func TestFilesStagedInASubmoduleMadeAFolderAreNamed(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	submoduleAt(t, repo, l, "sub")
+	clearedFor(t, l, "sub/.git")
+	writeIn(t, l.Worktree, "sub/new.txt", "staged\n")
+	repo.Git("-C", l.Worktree, "rm", "-r", "-q", "--cached", "--", "sub")
+	repo.Git("-C", l.Worktree, "add", "--", "sub/i.txt", "sub/new.txt")
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, deleting the staged files")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"sub/new.txt"`) || !strings.Contains(r.Reason, "a submodule of the last commit") ||
+		!strings.HasPrefix(r.Remedy, "move that folder out of the lane's worktree ") {
+		t.Fatalf("the refusal names the staged files and the way on: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "sub/new.txt", "staged\n")
+
+	out := filepath.Join(t.TempDir(), "sub")
+	if err := os.Rename(filepath.Join(l.Worktree, "sub"), out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with the folder moved out: %v", err)
+	}
+	holds(t, out, "new.txt", "staged\n")
+}
+
+// stageOutside puts into the lane's index the name "/etc/x", which is no path
+// inside its worktree, with a file standing at etc/x there. git writes no such
+// name itself, so an entry that sorts in the same place is renamed in the index
+// file and the file summed again.
+func stageOutside(t *testing.T, repo *gittest.Repo, l Lane) {
+	t.Helper()
+	writeIn(t, l.Worktree, "etc/x", "x\n")
+	blob := strings.TrimSpace(repo.Git("-C", l.Worktree, "hash-object", "-w", "--", "etc/x"))
+	repo.Git("-C", l.Worktree, "update-index", "--add", "--cacheinfo", "100644,"+blob+",0etc/x")
+	index := strings.TrimSpace(repo.Git("-C", l.Worktree, "rev-parse", "--path-format=absolute", "--git-path", "index"))
+	data, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data) < sha1.Size || bytes.Count(data, []byte("0etc/x")) != 1 {
+		t.Fatalf("the index at %s does not hold the entry to rename once", index)
+	}
+	body := bytes.Replace(data[:len(data)-sha1.Size], []byte("0etc/x"), []byte("/etc/x"), 1)
+	sum := sha1.Sum(body)
+	if err := os.WriteFile(index, append(body, sum[:]...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestANameOutsideTheWorktreeIsRefusedByName: the lane's index holds a name
+// that is no path inside its worktree. The restart is refused naming it,
+// without delay, with nothing changed, and passes once the index is reset.
+func TestANameOutsideTheWorktreeIsRefusedByName(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	stageOutside(t, repo, l)
+	listed := repo.Git("-C", l.Worktree, "ls-files", "-z")
+	if !strings.Contains(listed, "/etc/x\x00") {
+		t.Fatalf("git does not list the name: %q", listed)
+	}
+
+	answer := make(chan error, 1)
+	go func() {
+		_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+		answer <- err
+	}()
+	var err error
+	select {
+	case err = <-answer:
+	case <-time.After(2 * time.Minute):
+		t.Fatal("the restart gave no answer within two minutes")
+	}
+	if err == nil {
+		t.Fatal("the restart passed over the name")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"/etc/x"`) || !strings.Contains(r.Reason, "no path inside its worktree") ||
+		!strings.HasPrefix(r.Remedy, "run `git reset` in the lane's worktree ") {
+		t.Fatalf("the refusal names it and the way on: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "etc/x", "x\n")
+	if now := repo.Git("-C", l.Worktree, "ls-files", "-z"); now != listed {
+		t.Fatalf("the lane's index is left as it was: %q, was %q", now, listed)
+	}
+
+	repo.Git("-C", l.Worktree, "reset", "-q")
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with the index reset: %v", err)
+	}
+}
+
+// TestTheFoldersAboveANameAreReadWithoutDelay: the folders above a name are
+// read against what the staging holds, and every name is answered, one that
+// starts at the root or leaves the worktree included.
+func TestTheFoldersAboveANameAreReadWithoutDelay(t *testing.T) {
+	held := map[string]bool{"a": true}
+	for p, want := range map[string]bool{
+		"a/b": true, "a/b/c": true, "a": false, "b/c": false, "/etc/x": false, "../x": false,
+	} {
+		answer := make(chan bool, 1)
+		go func() { answer <- belowEntry(held, p) }()
+		select {
+		case got := <-answer:
+			if got != want {
+				t.Errorf("belowEntry(%q) = %v, want %v", p, got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%q was not answered within ten seconds", p)
+		}
+	}
 }
 
 // TestACaseOnlyRenameIsNotStagedTwice: on a disk that ignores case, a file the

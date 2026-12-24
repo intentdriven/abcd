@@ -4996,8 +4996,10 @@ with nothing reset, when the patch would pass 64 MiB, when git leaves a changed 
 file out of what it stages, when in a sparse checkout only the lane's own index holds a
 change, when a folder in the place of a tracked file holds a git repository or files git
 ignores, when a file git ignores stands in the place of a tracked folder, when files were
-staged in a folder that is a git repository of its own now, or when the worktree or the
-partial receipt is no longer what was saved.
+staged in a folder that the staging holds as one entry (a submodule, a git repository of
+its own now, or a tracked file's place), when the lane's index holds a name that is no path
+inside its worktree, or when the worktree or the partial receipt is no longer what was
+saved.
 land follows a passing round, one step per call: it checks the lane's worktree is clean
 at the judged head, an uncommitted edit to the lane's own spec record aside, which its commit carries;
 on an intent lane it marks the lane's step landed on the open spec with a `- landed:`
