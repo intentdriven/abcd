@@ -1,7 +1,9 @@
 ---
 id: adr-2612100728177286
 slug: every-runner-abcd-starts-meets-a
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-23T18:59:42Z
 date: 2026-12-10
 supersedes: null
 superseded_by: null

@@ -76,7 +76,7 @@ Beside the path, every runner a role can be handed to meets the fail-closed guar
 
 - Does a single role list replace the four that exist today (the roster, the loop roles, the judge and the matrix's builder), or does the read view only show them side by side?
 - For each new subscription route (Antigravity on a Google sign-in, Codex on a ChatGPT sign-in), do the vendor's terms allow its unmodified CLI to run headless on that subscription?
-- Should the guard rule of adr-2612100728177286 get a brief invariant when the person accepts it?
+- Should the guard rule of adr-2612100728177286, accepted on 23 December 2026, get a brief invariant? (iss-2612231900360283 holds the invariant and strikes this question.)
 
 ## Decomposition
 
