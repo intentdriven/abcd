@@ -213,7 +213,7 @@ every merge-queue event `.github/workflows/queue-sweep.yml` cancels the runs
 of dropped entries; it is not a required check.
 Separate jobs run the reviews-charter check
 (`scripts/check-reviews.sh`) together with the issue-resolution gates
-(RS001–RS006), full-history secret scanning (`gitleaks`), a workflow audit
+(RS001–RS007), full-history secret scanning (`gitleaks`), a workflow audit
 (`zizmor`), dependency review, `govulncheck`, and the smoke harness
 (`make smoke`). A
 fail-closed classifier stands the race lane and the `zizmor`,
@@ -395,6 +395,9 @@ with `*CONCURRENCY` to force it).
   own diff takes back out of `resolved/` or `wontfix/`, a record the reverted
   commit itself moved in; a "This reverts commit" line over a commit that moves
   no record, or naming a commit that never moved that record, withdraws nothing.
+  RS007 refuses a record that is closed at the merge base and open at the head;
+  to reopen one on purpose, move it back in a commit with a `Refs:` line, or
+  plainly `git revert` the closing that is already on the base.
 - **A change that delivers a planned intent closes its spec in the same
   change**: `scripts/abcd.sh spec close <spc-N>` moves the spec to `closed/`
   and, as its close-hook, the intent from `planned/` to `shipped/`. Nothing

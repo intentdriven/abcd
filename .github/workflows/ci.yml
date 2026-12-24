@@ -20,7 +20,7 @@ name: ci
 # each release cut, through the same reusable workflow, macos-suite.yml.
 # Separate jobs run full-history
 # secret scanning, a workflow audit, the reviews-charter and issue-resolution
-# gates (RS001-RS003), dependency review, govulncheck, the smoke harness, the
+# gates (RS001-RS007), dependency review, govulncheck, the smoke harness, the
 # cold-reading evals, and the work-in-progress guard.
 #
 # The `changes` job classifies the diff, and the duplicated lanes stand down on a
@@ -982,7 +982,7 @@ jobs:
             --persona regular /profiles
 
   # The working-tier ledger gates: the .abcd/work/reviews/ charter (RD001-RD004)
-  # and the issue-resolution gate (RS001-RS006), each after the cases that prove
+  # and the issue-resolution gate (RS001-RS007), each after the cases that prove
   # it can fail. The design-record
   # drift gate, cmd/record-lint, is NOT here: it is a step of the `ubuntu-suite` job.
   # The job keeps the id `record-lint` because that id is the required status
