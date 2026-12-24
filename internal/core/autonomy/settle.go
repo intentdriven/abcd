@@ -44,10 +44,14 @@ type Settling struct {
 
 // Caller says who runs a settle: Agent is the variable that says an agent's
 // session runs it, "" for a person's own terminal, and Session the host's
-// session id where the environment sets one, "" otherwise.
+// session id where the environment sets one, "" otherwise. NoTerminal says
+// standard input and standard output were not both a terminal: a step queued
+// under an act class is then refused as to an agent's session, though the
+// settling of any other step records no agent.
 type Caller struct {
-	Agent   string
-	Session string
+	Agent      string
+	Session    string
+	NoTerminal bool
 }
 
 // Open reports whether the step is still owed to the person.
@@ -116,13 +120,14 @@ func (r *Record) OpenCount() int {
 
 // Settle marks the open step the handle names settled by the given words, from
 // the copy from, at now, and keeps it. c.Agent is the variable that says an
-// agent's session runs the settle, "" for a person's own terminal: an agent is
-// refused a step queued under an act class (ErrSettleReserved, naming the
-// act), and any caller a step with none. A blank or over-long by, a handle
-// naming no open step, and the refusal change nothing. The queue stays within
-// its bound: other settled steps with no class are let go, oldest first and
-// counted in ShedSettled, if the settling's own words need the room, and
-// ErrQueueFull is returned when none can be.
+// agent's session runs the settle, "" for a person's own terminal: an agent,
+// or a caller with no terminal (c.NoTerminal), is refused a step queued under
+// an act class (ErrSettleReserved, naming the act), and any caller may settle
+// a step with none. A blank or over-long by, a handle
+// naming no open step, and the refusal change nothing. The settled step
+// leaves the queue's bound for settled.json's (split.go), so a settling
+// never needs room in the queue and nothing is let go; one settled.json has
+// no room for is refused (ErrSettledFull), the step left open.
 func (r *Record) Settle(handle, by, from string, c Caller, now time.Time) (QueuedStep, error) {
 	by = strings.Join(strings.Fields(by), " ")
 	if by == "" {
@@ -135,34 +140,36 @@ func (r *Record) Settle(handle, by, from string, c Caller, now time.Time) (Queue
 	if i < 0 {
 		return QueuedStep{}, fmt.Errorf("%w: %q (`abcd mode queue` lists the open steps with their handles)", ErrSettleNoStep, clean(handle))
 	}
+	if q := r.Queue[i]; !q.classKnown() && (c.Agent != "" || c.NoTerminal) {
+		return QueuedStep{}, fmt.Errorf("%w (its class is not known: an older abcd queued it, or %s was lost): settling it is the person's, at their own terminal; leave it queued for their return", ErrSettleReserved, ExtrasFile)
+	}
 	if q := r.Queue[i]; q.Act != "" && c.Agent != "" {
 		return QueuedStep{}, fmt.Errorf("%w (%s): settling it is the person's, and an agent's session runs this (%s is set); leave it queued for their return", ErrSettleReserved, q.Act, c.Agent)
 	}
+	if q := r.Queue[i]; q.Act != "" && c.NoTerminal {
+		return QueuedStep{}, fmt.Errorf("%w (%s): settling it is the person's, at their own terminal, and standard input and standard output are not both a terminal, which counts as an agent's session; run it yourself in your own terminal, with neither piped, or leave it queued for their return", ErrSettleReserved, q.Act)
+	}
 	next := slices.Clone(r.Queue)
 	next[i].Handle = next[i].ID()
-	next[i].Settled = &Settling{By: by, From: from, At: now.Truncate(time.Second), Session: c.Session, Agent: c.Agent != ""}
+	next[i].Settled = &Settling{By: validText(by), From: validText(from), At: now.Truncate(time.Second), Session: c.Session, Agent: c.Agent != ""}
 	settled := next[i]
-	shed := 0
-	for jsonLen(next) > queueBudget {
-		j := slices.IndexFunc(next, func(q QueuedStep) bool { return q.shedable() && q.ID() != settled.ID() })
-		if j < 0 {
-			return QueuedStep{}, fmt.Errorf("%w: the queue's %d KiB budget leaves no room to keep what settled the step, and no settled step with no class can be let go; nothing changed", ErrQueueFull, queueBudget>>10)
-		}
-		next = slices.Delete(next, j, j+1)
-		shed++
+	trial := *r
+	trial.Queue = next
+	// The bound leaves the room Fit leaves the record: the printed marker
+	// and a longer stamp are written over this file later.
+	if n := trial.settledFileLen(); n > fitBudget {
+		return QueuedStep{}, fmt.Errorf("%w: %s would hold %d bytes with this settling, past the %d KiB a settling may fill, so the step stays open and nothing changed; `abcd mode back` prints every step, open and settled, and setting the mode again after it starts %s afresh", ErrSettledFull, SettledFile, n, fitBudget>>10, SettledFile)
 	}
 	r.Queue = next
-	r.ShedSettled += shed
+	// A step settled since the person's back read the record is not yet
+	// printed to them (split.go).
+	r.settledPrinted = false
 	return settled, nil
 }
 
-// shedable reports whether the step may be let go to keep the queue within
-// its bound: settled, and under no act class. A step under a class is the
-// person's to see, settled or not.
-func (q QueuedStep) shedable() bool { return !q.Open() && q.Act == "" }
-
-// ShedSettledLine says how many settled steps were let go to keep the queue
-// within its bound, for the places that list settled steps.
+// ShedSettledLine says how many settled steps a build before settled.json
+// let go to keep the queue within its bound, for the places that list
+// settled steps.
 func (r *Record) ShedSettledLine() string { return ShedSettledWords(r.ShedSettled) }
 
 // ShedSettledWords is the line for n settled steps let go.
@@ -171,9 +178,10 @@ func ShedSettledWords(n int) string {
 }
 
 // SettleStep is `abcd mode queue --settle <handle> --by <words>` from cwd:
-// the open step the handle names, in the record not yet ended, is marked
+// the open step the handle names, in the record not yet ended or in one an
+// agent's session closed that the person has not acknowledged, is marked
 // settled under the store's lock, and the record written. c is as in
-// Record.Settle. It refuses when no record stands.
+// Record.Settle. It refuses when no such record stands.
 func SettleStep(cwd, handle, by string, c Caller, o Options) (*Record, QueuedStep, error) {
 	root, st, err := Resolve(cwd, o)
 	if err != nil {
@@ -182,10 +190,16 @@ func SettleStep(cwd, handle, by string, c Caller, o Options) (*Record, QueuedSte
 	now := o.now()
 	var settled QueuedStep
 	rec, err := st.Update(func(cur *Record) (*Record, error) {
-		if cur == nil || cur.Closed != nil {
+		// A record an agent's session closed is still listed for the person
+		// until they acknowledge it, so its steps may still be settled
+		// (iss-2612222328489228); the record stays closed and unacknowledged.
+		if cur == nil || (cur.Closed != nil && !cur.Unacknowledged()) {
 			return nil, fmt.Errorf("%w: no away record stands, so there is no queue to settle a step in", ErrNotAway)
 		}
 		q, err := cur.Settle(handle, by, root, c, now)
+		if errors.Is(err, ErrSettledFull) {
+			return nil, fmt.Errorf("%w (%s)", err, st.Display(SettledFile))
+		}
 		if err != nil {
 			return nil, err
 		}

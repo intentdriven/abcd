@@ -740,31 +740,20 @@ func (c *SourceContext) IgnoredAreIncluded() bool { return c.includeIgnored }
 // listing — the unbounded pass over a hostile directory this guard exists to
 // avoid.
 func readDirBounded(dirRoot *os.Root, bound int) (entries []fs.DirEntry, more bool) {
-	entries, more, _ = readDirListing(dirRoot, bound)
-	return entries, more
-}
-
-// readDirListing is readDirBounded for a caller that must tell a listing that
-// failed from an empty directory: err is what the open or the read said, beside
-// whatever entries were read before it.
-func readDirListing(dirRoot *os.Root, bound int) (entries []fs.DirEntry, more bool, err error) {
 	f, err := dirRoot.Open(".")
 	if err != nil {
-		return nil, false, err
+		return nil, false
 	}
 	defer f.Close()
 	// Read one past the bound so "more remain" is detectable in a single call
 	// without ever materialising the whole listing.
-	entries, err = f.ReadDir(bound + 1)
-	if errors.Is(err, io.EOF) {
-		err = nil // an empty directory
-	}
+	entries, _ = f.ReadDir(bound + 1)
 	if len(entries) > bound {
 		more = true
 		entries = entries[:bound]
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
-	return entries, more, err
+	return entries, more
 }
 
 // openWalkDir opens the directory rel (one entry name, or a slash-separated

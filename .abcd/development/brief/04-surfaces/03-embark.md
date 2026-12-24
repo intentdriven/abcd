@@ -154,6 +154,9 @@ scaffolder and no model sit in the write path.
    when they are reached through a symlink at any level inside a checkout, the
    one place a commit can plant one; outside every checkout the path is the
    operator's own and is taken as given. A tampered hashed record or an added stray file is refused.
+   One name is passed over: a regular file called `.DS_Store`, which a macOS
+   file manager leaves in a folder it has shown and no pack writes. It is
+   neither hashed, reported nor embarked.
    The post-pack synthesis layer sits outside the manifest seal deliberately,
    because it is written after the hash: those files carry their own per-entry
    integrity (cite-or-be-dropped, the registered-verdict gate) rather than the

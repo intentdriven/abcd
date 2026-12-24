@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -25,9 +26,9 @@ import (
 // deliberately not attempted anywhere.
 
 // maxBinaryArtefactBytes caps reads of the release binary for hashing and
-// copying. The artefact is ~11 MB today; 64 MiB bounds a planted device or
-// endless file without ever refusing a legitimate release.
-const maxBinaryArtefactBytes = 64 << 20
+// copying: a longer file is refused, so a release that outgrew it could be
+// neither installed nor recognised. It is the limit a release download has.
+const maxBinaryArtefactBytes = core.MaxReleaseBinaryBytes
 
 // maxPathEntryBytes caps the provenance-record read: two short key=value lines.
 const maxPathEntryBytes = 4 << 10

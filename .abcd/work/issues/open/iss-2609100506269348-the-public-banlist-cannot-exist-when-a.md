@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: "internal (ahoy gitignore policy, banlist public layer)"
 related_intents: [itd-2609151516525843, itd-159]
 remedy: "Apply ruling M27: plan itd-2609151516525843 into draft itd-159 as one intent, and settle the declaration's form in its interview; if it is a switch value, ahoy install reads a committed declaration and writes the narrowed fence and the public store in one pass; if it is an exception to the public fence, the fence carries one un-ignore line for the declared record tiers. Prove either with a test on a fresh public repository with nothing tracked under .abcd/ where banlist add --public succeeds and git check-ignore does not ignore the written config."
+deferred_after: v0.19.1
+deferral_reason: "Still true: for a public repository ahoy install ignores the whole of .abcd/ until a file under it is tracked, so a new repository cannot create its committed banned-names list, and abcd has no machine-wide private list to cover that window. It can wait one release: each checkout's private list bans a name locally, and the committed list can be made once a record file is tracked. It waits on itd-159, planned as one with itd-2609151516525843, being shipped."
 ---
 
 On a fresh PUBLIC repo the committed banned-names layer cannot be created, and the window in which it cannot is exactly the window in which a repo is being set up to ban a name.
@@ -41,3 +43,7 @@ Deferred past v0.11.1: planning owed (re-deferred at v0.11.1 by run A's major-tr
 ## Deferral lapsed 2026-10-23
 
 The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors triage of 2026-10-23. It stays open until itd-159 ships. The reason it carried stays in the body above.
+
+## Deferral 2026-12-23
+
+Deferred past v0.19.1: Still true: for a public repository ahoy install ignores the whole of .abcd/ until a file under it is tracked, so a new repository cannot create its committed banned-names list, and abcd has no machine-wide private list to cover that window. It can wait one release: each checkout's private list bans a name locally, and the committed list can be made once a record file is tracked. It waits on itd-159, planned as one with itd-2609151516525843, being shipped.

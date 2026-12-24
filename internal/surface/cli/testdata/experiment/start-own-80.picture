@@ -16,7 +16,9 @@
   «grey»├─ Reviewer  «plain»claude-opus-5-5 «grey»(also a builder: reviews its own tries too)
   «grey»├─ Time      «plain»~2 h «grey»(at most, before the reviews)
   «grey»├─ Cost      «plain»~$0.55 «grey»(estimated)
-  «grey»├─ Check     «plain»make test «grey»(runs each try's code as you, not in a sandbox)
+  «grey»├─ Check     «plain»make test
+  «grey»│            (first on the frozen commit, up to 30 min, then
+  «grey»│            on each try's code; as you, not in a sandbox)
   «grey»├─ Records   «plain»load «grey»(every 15 s)
   «grey»└─ Account   «plain»the-account
 

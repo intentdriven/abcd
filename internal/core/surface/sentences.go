@@ -129,7 +129,7 @@ var sentences = map[string]string{
 	"abcd disembark graveyard": "Validate host-produced lesson JSON against a packed lifeboat: " +
 		"Writes the lessons that cite their evidence; refuses without --lessons-json.",
 	"abcd disembark pack": "Pack a lifeboat from a repository into a destination directory: " +
-		"Writes the destination only; refuses when the secret scanner is unavailable.",
+		"Writes the destination only; refuses to remove later work unasked, or with no secret scanner.",
 	"abcd disembark plan": "Show the file set a pack would write: " +
 		"Writes nothing; refuses a repository path that is not a directory.",
 	"abcd disembark press-release": "Compose a lifeboat's press release, or validate the host's: " +
@@ -351,8 +351,8 @@ var sentences = map[string]string{
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
 		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
-	"abcd experiment": "Refuse whoever cannot start a model comparison, or read one back with report: " +
-		"Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+	"abcd experiment": "Start a model comparison on a typed y, or read one with report: " +
+		"Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.",
 	"abcd experiment report": "Print what a recorded model run found, the latest when none is named: " +
 		"Writes nothing; refuses a run this repository's labs do not hold.",
 	"abcd experiment resume": "Go on with a stopped model run, on a typed y: " +

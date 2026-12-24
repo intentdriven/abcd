@@ -136,7 +136,7 @@ func newCellEnv(t *testing.T, mode string) driveEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	script := "#!/bin/sh\n" + loopFakeEnv + "='" + mode + "' " + loopFakeLogEnv + "='" + e.log + "' exec '" + self + "' \"$@\"\n"
+	script := "#!/bin/sh\n" + loopFakeEnv + "='" + mode + "' " + loopFakeLogEnv + "='" + e.log + "' GORACE='" + os.Getenv("GORACE") + "' exec '" + self + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(e.bin, "claude"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestATrialsRunnerFailureIsTheCellsFailure(t *testing.T) {
 	if res.Awaiting != nil || res.Paused != nil {
 		t.Fatalf("the cell's role is handed to no one and not paused for a retry: awaiting %+v paused %+v", res.Awaiting, res.Paused)
 	}
-	if res.HandBack == nil || res.HandBack.Verdict != VerdictCellFailed || !strings.Contains(res.HandBack.Reason, "Not logged in") {
+	if res.HandBack == nil || res.HandBack.Verdict != VerdictCellFailed || !strings.Contains(res.HandBack.Reason, "; its stderr began: \"Not logged in") {
 		t.Fatalf("the lane ends as the cell's failure, naming the runner's: %+v", res.HandBack)
 	}
 	st, err := ReadState(root, id)

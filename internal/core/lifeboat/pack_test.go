@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -171,16 +172,8 @@ func TestPackGateAllowsExistingLifeboatOverwrite(t *testing.T) {
 	if _, err := Pack(repo, dest, okScan); err != nil {
 		t.Fatalf("first pack: %v", err)
 	}
-	// A stray file from the first pack must be gone after a clean re-pack.
-	stray := filepath.Join(dest, "stray-not-in-plan.txt")
-	if err := os.WriteFile(stray, []byte("x"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := Pack(repo, dest, okScan); err != nil {
 		t.Fatalf("re-pack over an abcd lifeboat must succeed: %v", err)
-	}
-	if _, err := os.Stat(stray); !os.IsNotExist(err) {
-		t.Errorf("re-pack did not replace the prior lifeboat (stray file survived)")
 	}
 }
 
@@ -293,9 +286,11 @@ func TestSwapIntoPlaceRestoresPriorOnRenameFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dest, "marker"), []byte("prior"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	putFile(t, dest, ProvenanceName, `{"schema_version":1,"manifest_sha256":"0"}`)
 	staging := filepath.Join(parent, "staging-does-not-exist")
-	if err := swapIntoPlace(staging, dest); err == nil {
-		t.Fatal("expected the swap to fail when staging is absent")
+	// Asked to replace, so the swap gets as far as the rename that fails.
+	if _, err := swapIntoPlace(staging, dest, nil, true); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected the swap to fail on the absent staging, got: %v", err)
 	}
 	b, err := os.ReadFile(filepath.Join(dest, "marker"))
 	if err != nil || string(b) != "prior" {

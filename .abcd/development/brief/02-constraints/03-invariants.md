@@ -215,8 +215,9 @@ The following are non-negotiable invariants — any architectural choice that vi
    merged as another commit, the forge's word that a number names no pull
    request); every other answer is asked again on the next listing, and no
    body is kept. A trace makes the same reads over at most two listings.
-   Where the review fact sheets are read with a listing (itd-2612181318193433),
-   `landings` makes two reads more through the same forge client, and through
+   The reader of the review fact sheets (itd-2612181318193433) is built and no
+   command calls it yet. Where the sheets are read with a listing, `landings`
+   makes two reads more through the same forge client, and through
    the landings reader alone: the facts of each pull request the listing's
    rows name (its branch, its head, when and as which commit it merged, one
    `gh api graphql` document of up to twenty), and the CI runs of a joined

@@ -40,6 +40,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdrepo"
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/intent"
@@ -48,6 +49,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/surface"
 	"github.com/intentdriven/abcd/internal/core/update"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
@@ -133,7 +135,21 @@ var writableSections = []Section{SectionAdded, SectionFixed}
 // the preamble because a reader lands on a release, not on the file. It says
 // where a break is stated, because a breaking cut prints its Breaking lines
 // directly beneath it (iss-2610020728592612).
-const sectionNotice = "These notes list what was added and what was fixed; a breaking change is an Added line that states the break, and nothing else is claimed about earlier behaviour until the composer can see the previous release."
+const sectionNotice = "These notes list what was added and what was fixed; a breaking change is an Added line that states the break, and nothing else is claimed about earlier behaviour."
+
+// abcdRootCommit is abcd's own identity; a variable so that a test can name its
+// fixture's.
+var abcdRootCommit = abcdrepo.RootCommit
+
+// noticeFor is sectionNotice as the repository at root gets it. When the limit
+// ends is abcd's own work, so only abcd's own changelog says it: in another
+// project's the composer is nothing its readers have heard of.
+func noticeFor(root string) string {
+	if sha, err := gitutil.RootCommit(root); err == nil && sha == abcdRootCommit {
+		return strings.TrimSuffix(sectionNotice, ".") + " until the composer can see the previous release."
+	}
+	return sectionNotice
+}
 
 // writableSection is writableSections as a membership test.
 var writableSection = func() map[Section]bool {
@@ -444,7 +460,7 @@ func planIngest(root string, current surface.Snapshot, raw []byte, at time.Time)
 	// The list is the one the emitted cut carries, so the write moves exactly
 	// what the dry run named.
 	moves := cut.Moves
-	section := renderSection(heading, entries, changelog.TargetMoveNote(moves))
+	section := renderSection(heading, noticeFor(root), entries, changelog.TargetMoveNote(moves))
 	content, before, err := insertSection(root, section)
 	if err != nil {
 		return res, nil, err
@@ -851,8 +867,8 @@ func datedHeading(nextTag string, at time.Time) string {
 // The notice sits directly under the heading, before any section, once: the
 // function renders exactly one cut, and each cut is its own dated section, so
 // idempotence across cuts holds by construction rather than by a scan.
-func renderSection(heading string, entries []ChangelogEntry, moveNote string) []string {
-	lines := []string{heading, "", sectionNotice, ""}
+func renderSection(heading, notice string, entries []ChangelogEntry, moveNote string) []string {
+	lines := []string{heading, "", notice, ""}
 	// The move note sits under the notice, ahead of every change-type heading:
 	// it names intents this release did not ship, so it is no entry of any
 	// section (changelog.TargetMoveNote).

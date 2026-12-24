@@ -1,6 +1,7 @@
 package embargo
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func TestCheckReadsTheRangeAsStoredUnderAReplaceRef(t *testing.T) {
 		t.Fatalf("the replace ref does not stand in: %s reads as %q", tip, got)
 	}
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: base + "..HEAD"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestCheckReadsTheRangeAsStoredUnderAGraft(t *testing.T) {
 		t.Fatalf("the graft does not stand in: %s's parents read as %q", tip, got)
 	}
 
-	res, err := Check(CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: cover + ".." + tip})
+	res, err := CheckContext(context.Background(), CheckRequest{Home: cf.f.home, RepoRoot: r.Root(), Range: cover + ".." + tip})
 	if err != nil {
 		t.Fatal(err)
 	}

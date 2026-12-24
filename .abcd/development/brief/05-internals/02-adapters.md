@@ -154,13 +154,17 @@ list is the four cold-reading positions, each handed one assembled bundle; every
 other agent pointed at a keyed provider is refused before any call, naming the
 rule and the person's override, `oracle.bundled_context_providers`
 (configuration chapter). A provider whose block names no key (a local server)
-spends nothing of the person's and is outside the rule. The delegating verbs
-read the machine's provider configuration when they resolve a route, and a verb
-whose route is on a provider sends the step there itself: `intent audit`,
-`intent consistency`, `intent audit --owed` (its head), `launch ship` and `spec
-close`'s review re-emit send the request they emitted with the agent's own
-prompt, and `reading ingest --dispatch <rdg-N>` sends a parked run's bundle with
-the position's definition. The verb runs the answer through its own ingest, and
+spends nothing of the person's and is outside the rule. That rule weighs cost
+alone. The audit of one intent is sent to no provider, keyed or not, because its
+request does not carry the delivered code: `intent audit` and `intent audit
+--owed` refuse a provider route before anything is written, and `spec close`
+warns and leaves the audit owed
+([`../04-surfaces/05-intent.md`](../04-surfaces/05-intent.md)). The delegating
+verbs read the machine's provider configuration when they resolve a route, and
+otherwise a verb whose route is on a provider sends the step there itself:
+`intent consistency` and `launch ship` send the request they emitted with the
+agent's own prompt, and `reading ingest --dispatch <rdg-N>` sends a parked
+run's bundle with the position's definition. The verb runs the answer through its own ingest, and
 the receipt names the provider as `connection_used` with its call record
 (`provider_call`: provider, model asked, model reported, credential name), so a
 host reading such a receipt knows the step already ran. The call record carries
@@ -432,7 +436,15 @@ review is skipped.
   there alone and refused the checkout, each rule naming its real absolute
   path.
   Every run through opencode, pinned or not, reads a configuration abcd seals
-  for that run alone (iss-2612160104546713, dcn-2612160133564383). opencode
+  for that run alone (iss-2612160104546713, dcn-2612160133564383). A
+  model-matrix cell's also denies the task tool, under a pattern key read after
+  the person's own rules for it: opencode's run mode prints nothing of a
+  sub-agent's session, so what one spent could be held to no spending cap
+  (iss-2612222330295177). Its run names the person's `default_agent`, read from
+  `opencode debug config`, or the build agent where they set none, so their
+  denials for that agent hold the copy. opencode is asked which tools that agent
+  has, and a cell whose agent still has that one, or is not said to be without
+  it, is not started; nor is one whose configuration cannot be read. opencode
   asks before a tool touches a folder outside its working directory, run mode
   answers every question with a rejection, and a rejection ends the session,
   while a role's brief and receipt sit outside that directory. The sealed
@@ -453,8 +465,10 @@ review is skipped.
   organisation's) decide over it, and a folder that does not come to allow
   refuses the run. Rules that cannot be read refuse the run too, as does a
   folder that needs a grant and whose name holds a pattern character or a
-  brace. The rules are the `build` agent's: opencode names a person's
-  `default_agent` in no command that does not print the configuration's keys. The flag that approves everything is never passed. A run with no pin
+  brace. The rules are the `build` agent's, save in a model-matrix cell, where
+  they are those of the agent its run names: outside a cell abcd does not ask
+  for a person's `default_agent`, which opencode names in no command that does
+  not print the configuration's keys. The flag that approves everything is never passed. A run with no pin
   records neither the file's SHA-256 nor opencode's version.
   A role routed
   through opencode to a model the machine pins to one OpenRouter provider

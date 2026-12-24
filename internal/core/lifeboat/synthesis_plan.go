@@ -16,6 +16,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 
@@ -76,8 +77,8 @@ func (p *SynthPlan) planRemove(rels []string) {
 // main lessons file and every file under low-confidence/, read without
 // following a link.
 func layer3Files(abs string) []string {
-	out := []string{lessonsRel}
-	dir := filepath.Join(abs, filepath.FromSlash(lowConfidenceRel))
+	out := []string{path.Join("graveyard", "lessons.json")}
+	dir := filepath.Join(abs, "graveyard", "low-confidence")
 	if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 		return out
 	}

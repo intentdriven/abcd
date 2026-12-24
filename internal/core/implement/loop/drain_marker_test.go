@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -140,7 +141,7 @@ func TestAMarkedIssueIsPassedOverByTheDryRunAndTheNextDrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	v := dispositionOf(t, pv.Dispositions, secondIssue)
-	if v.Outcome != capture.DrainHandBack || v.Rule != capture.RuleDecisionNeeded || !strings.Contains(v.Reason, "the question: "+question) {
+	if v.Outcome != capture.DrainHandBack || v.Rule != capture.RuleDecisionNeeded || !strings.Contains(v.Reason, "the question: "+strconv.Quote(question)) {
 		t.Fatalf("the dry run hands the marked issue back with the marker as its reason: %+v", v)
 	}
 
@@ -157,7 +158,7 @@ func TestAMarkedIssueIsPassedOverByTheDryRunAndTheNextDrain(t *testing.T) {
 		t.Fatalf("the later drain asks no judgement of the marked issue and goes on to the next: %+v", later)
 	}
 	f := routeOf(t, later.Flags, secondIssue)
-	if f.From != "field" || f.Route != RouteRule || f.Rule != string(capture.RuleDecisionNeeded) || !strings.Contains(f.Reason, "the question: "+question) {
+	if f.From != "field" || f.Route != RouteRule || f.Rule != string(capture.RuleDecisionNeeded) || !strings.Contains(f.Reason, "the question: "+strconv.Quote(question)) {
 		t.Fatalf("the later drain flags the marked issue with the marker as its reason: %+v", f)
 	}
 }

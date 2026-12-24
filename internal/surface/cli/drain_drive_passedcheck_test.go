@@ -57,8 +57,9 @@ func TestAPassingPreflightStoppedByTheChecksAfterItSaysItPassed(t *testing.T) {
 		if !errors.As(err, &changed) {
 			t.Fatalf("the changed program was not refused: %v", err)
 		}
-		if msg := err.Error(); !strings.HasPrefix(msg, "its preflight passed, and the check of the programs the preflight runs stopped the lane: ") {
-			t.Fatalf("the refusal does not say the preflight passed and name the check: %q", msg)
+		if msg := err.Error(); !strings.HasPrefix(msg, "its preflight passed, and the check of the programs the preflight runs stopped the lane: ") ||
+			strings.Contains(msg, "not run") || !strings.Contains(msg, ahead) {
+			t.Fatalf("the refusal does not say the preflight passed, name the check and what changed, or says it was not run: %q", msg)
 		}
 	})
 }

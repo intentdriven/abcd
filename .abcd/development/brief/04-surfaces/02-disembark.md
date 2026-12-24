@@ -57,14 +57,26 @@ either: the lifeboat lands out-of-tree at a destination the operator chose, and
 the source is never written to. It can widen its scan to ignored files as well,
 exactly as the probe and the plan do.
 
-Packing again over a lifeboat replaces it whole, so what the later steps wrote
-into it goes too. Where that includes delegated output, the pack refuses, writes
-nothing and says what it would lose: the graveyard's main lessons file, the
-principles and the press release by name, and the low-confidence lessons and the
-verdict artefacts as a count of files for each directory. The caller confirms the
-replacement to go ahead. A lifeboat without any is replaced at once. The pack
-looks before it plans and again just before the replacement, so output written
-while the pack planned, scanned and staged is kept too.
+**Packing again.** A pack replaces the whole lifeboat folder. Over one that
+holds only what a pack writes, it goes on with no question. Over one that holds
+later output (the press release, the principles, the review, the graveyard
+lessons), or any file or folder abcd did not write there, it is refused before
+anything is written (exit 2), naming each one it would lose and the two ways on:
+pack to another folder, or ask for the replacement, after which the report names what
+was removed. Later output is the set the manifest leaves out, less the
+provenance file ([§ 5](#5-output-shape)). A lifeboat whose files still match its
+manifest holds nothing else; one whose files do not is judged file by file
+against the new pack, so an edited copy and an outdated one are both named. A
+lifeboat whose source root commit differs (another repository, or a shallow clone
+of this one) is judged the same way, and so, where neither source has a root
+commit, is one from a folder of another name; a fork sharing the root commit is
+not told apart. The
+folder is judged before anything is written and again once it has been moved
+aside for the swap, and only what was read there is deleted: a file that arrives
+later stays in the folder moved aside, which the report names. A macOS
+`.DS_Store` file never makes a pack ask. A pack stopped during the swap can leave
+the old folder beside an absent destination: the next pack is refused and says
+how to put it back, and a pack that goes ahead names any folder moved aside.
 
 **Synthesise over an already-packed lifeboat.** The press release, the
 principles and the review each run in one of two modes: deterministic from the
@@ -92,12 +104,6 @@ DESTINATION SAFETY GATE
   refuse a <dest> reached through a symlink at any level inside a checkout
                            │
                            ▼
-DELEGATED OUTPUT CHECK
-  refuse a lifeboat holding output a later delegated step wrote, unless the
-  caller confirmed the replacement; nothing is written
-  (asked again just before the swap, after the write below to staging)
-                           │
-                           ▼
 INVENTORY (read-only)
   walk the source and its record families → the planned lifeboat file set,
   each brief section grounded from the source per internal/core/lifeboat/mapping.go,
@@ -107,6 +113,11 @@ INVENTORY (read-only)
 SECRET SCAN (before any write)
   scan the planned bytes; a hard-fail secret refuses the whole pack — never redact
   (an armed gitleaks scans them too; armed and not installed, it refuses the pack)
+                           │
+                           ▼
+LATER WORK CHECK (before any write)
+  refuse a lifeboat holding what packing does not write, unless asked to replace it
+  (asked again of the old folder, once it is moved aside for the swap)
                            │
                            ▼
 WRITE
@@ -182,15 +193,7 @@ version 2: each principle carries `claim_type`, `reference` and `comparison`
 beside its evidence, a declined claim as `null`, per
 [adr-2609021016270132](../../decisions/adrs/2609021016270132-the-principles-family-is-a-declared.md)), the review
 writes the verdict artefact, and the graveyard validates and writes the lesson
-JSON. None of these exist at pack time, so a pack over a lifeboat that holds
-them would discard them. Each of the principles, the press release and the
-verdict artefact records whether it was made deterministically or from a
-delegated payload. The pack counts as delegated output the graveyard lessons,
-which only a delegated step writes, and each of the other three that does not
-record a deterministic run: one that cannot be read, or cannot be told either
-way, is counted. A deterministic run's output is replaced without asking, since
-running the step again makes it again. A file a person added elsewhere in the
-lifeboat, outside the places those steps write, is replaced with it, unasked.
+JSON. None of these exist at pack time.
 
 ### The agents the synthesis sub-verbs delegate to
 
@@ -307,15 +310,15 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
   The line carries no oracle backend and no verdict, because nothing produces
   them yet and an empty field would be a lie. Its `manifest_sha256` matches the
   lifeboat's own `_provenance.json`, whose hash pins every other packed file.
-- **Given** a lifeboat holding output a later delegated step wrote, **when** a
-  pack targets it without the caller's confirmation, **then** the run
-  **refuses**, writes nothing into it and says what would be lost.
 - **Given** a destination carrying a parseable `_provenance.json` from a
-  previous run, holding no delegated output or with the replacement confirmed,
-  **when** a new snapshot lands there, **then** the previous
-  snapshot is replaced and its manifest remains in the voyage log. There is
-  never a versioned pair of snapshot directories: history is preserved in the
-  manifest log, not in stale copies.
+  previous run and holding only what a pack writes, **when** a new snapshot
+  lands there, **then** the previous snapshot is replaced and its manifest
+  remains in the voyage log. There is never a versioned pair of snapshot
+  directories: history is preserved in the manifest log, not in stale copies.
+- **Given** such a destination also holding later output, or a file or folder
+  abcd did not write, **when** a pack targets it and no replacement is asked for, **then**
+  the run refuses, names each one and changes nothing; **when** the replacement is asked for, it
+  goes on and its report names what it removed.
 
 **Model-tier routing.** Each delegated ingest (a synthesis step given its
 payload, and the graveyard interpretation) resolves the model-tier route
@@ -381,8 +384,8 @@ Sub-verbs: none.
 
 | Flag | Type |
 |---|---|
-| `--confirm` | bool |
 | `--include-ignored` | bool |
+| `--replace` | bool |
 
 ### `abcd disembark plan`
 

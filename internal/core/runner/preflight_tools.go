@@ -398,7 +398,8 @@ func listingChange(was, is dirListing) string {
 	return strings.Join(parts, " and ")
 }
 
-// shownNames is names as a refusal shows them: sanitised, the first
+// shownNames is names as a refusal shows them: sanitised and quoted, so none
+// reads as the refusal's own words, the first
 // toolsShownNames, and how many more.
 func shownNames(names []string) string {
 	if len(names) == 0 {
@@ -410,7 +411,7 @@ func shownNames(names []string) string {
 	}
 	out := make([]string, 0, len(shown))
 	for _, n := range shown {
-		out = append(out, termsafe.Sanitize(n))
+		out = append(out, strconv.Quote(termsafe.Sanitize(n)))
 	}
 	s := strings.Join(out, ", ")
 	if more := len(names) - len(shown); more > 0 {

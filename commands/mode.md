@@ -30,14 +30,27 @@ Bare invocation is read-only. Run:
 
 Then tell the user the `state`. An absent store reads as `managed`; outside any git checkout the print form refuses (exit 2), because there is no repository whose state could be read.
 
+While an away record holds (below), the prompt hook gives a session the
+`## AWAY` block once and on its later prompts one line saying that it stands.
+The block goes whole again when it changes, after a compaction and on every 15th
+prompt by default, and every time where the host gives no session id.
+A prompt for which git does not name the repository within 2 seconds gets
+neither the block nor the line and opens no window (below), and the next prompt
+that names it gets the block whole.
+`abcd mode --list` ends with that block, under `away.block` with `--json`.
+
 While an away record holds (below), the JSON also carries `away`: `until`,
 the time the away mode ends, `open_ended`, `queued`, how many steps wait
-for the person's return, and `steps`, those steps oldest first, each with `at`
-and `step`; the plain form shows them beneath the state, as
-`away until Mon 19 Oct 09:00` with `2 steps queued` under it, and
-`abcd mode --list` prints each step with when it was queued under its own
-heading, above the prompts. Tell the user both. With no away record holding, `away` is absent and the plain form shows
-the state alone.
+for the person's return, and `steps`, those steps oldest first, each with `at`,
+`step`, its `handle` and, where it was queued under one, its `act`. `settled`
+lists the settled steps kept (empty with none), and `shed_settled` and
+`home_dirs_alarm` appear where there is something to say. The plain form shows
+the end time and the count beneath the state, as `away until Mon 19 Oct 09:00`
+with `2 steps queued` under it, and `abcd mode --list` prints each step with when it was queued under its own
+heading, above the prompts. Tell the user both. With no away record holding,
+`away` is absent. What an earlier record left unread (`closed_by_agent`,
+`notes`, `home_dirs_alarm`) and any `prompts` are still shown; with none of
+those, the plain form shows the state alone.
 
 When the host's approval prompts met nobody at the terminal in the last 24
 hours (below), the JSON also carries `prompts`, newest first, each with `at`,
@@ -164,20 +177,118 @@ it for every working copy of the repository on this machine, in
 `~/.abcd.noindex/away/<root-sha>/record.json`, changed under its lock, which
 only `back` goes around when it cannot have it.
 
+Two files beside it complete the record. `settled.json` holds the settled
+steps (below). `extras.json` holds every field added since v0.19.1: a step's
+class, handle and shown mark, a hand-back's note, the closing's session id,
+agent mark, acknowledgement and missing directories, the sentinel and
+home-folder watch, a carried closing, and the count of settled steps let go.
+`record.json` keeps the shape v0.19.1 reads, at `schema_version` 1, holding
+the open steps alone. A v0.19.1 build rewrites `record.json` with only the
+fields it knows and never touches a file it does not know, so its write
+erases nothing the other two hold; they are read back over it. The number
+stays 1 on purpose: `back` in every release up to v0.19.1 replaces a record
+of any other number with an empty closed one, and the whole queue would go
+with it. A record written before the split is read whole, and its next write
+moves the settled steps and newer fields out. `settled.json` carries a
+`printed` marker that the person's own `back` (or `back --ack`) sets once it
+has printed the settled steps, and a new settling clears. A v0.19.1 `back`
+never reads the file, so a record it closed lacks the marker, and setting the
+mode again carries those settled steps into the new record until a `back` of
+this build prints them. A `settled.json` or
+`extras.json` that fails the record's checks or does not parse is refused as
+the record is; the person's own `back` names it and still ends the mode. An
+unreadable `extras.json` it would write over is first kept aside, with
+`record.json`; an unreadable `settled.json` is left as it stands, and
+`autonomous` is refused until an unreadable side file is out of the folder.
+Over a record your session closed, their `back` then prints its open steps and
+names the file to move out before `back --ack`.
+
+A write cut short loses nothing the person has not seen, and a missing
+`record.json` loses no settled step and no closing. A set cut short before
+`record.json` leaves the earlier record reading whole, since the new
+`extras.json` keeps the earlier record's fields until `record.json` follows.
+With `record.json` gone, the two files are read by themselves: unprinted
+settled steps and an unacknowledged close are still shown and carried, and a
+note says `record.json` was missing. A side file removed though abcd had
+written it is named in a note. Without `extras.json` nobody can say who closed
+a closed record, so it waits for `back --ack` as your session's close does; so
+does a record with steps still open that an older abcd closed where this one
+had written an away record before. An agent's close that an older abcd set a
+new record over is named in a note, with the classes it held, how many open
+steps' words are gone and the directories it found missing, and the unread
+record's notes go with it. A set over your session's close is said by bare
+`abcd mode` and the person's `back`, and a set that asks for an earlier end or
+drops the hold on pushes is noted. These notes appear in bare `abcd mode` and
+`abcd mode queue` (`notes` in `--json`) or among the record's lines; on a
+record the person closed, their `back` prints them once.
+
 Setting it also lays a small sentinel file,
-`~/.abcd.noindex/away-sentinels/<root-sha>`, and the record says so. While the
-record holds, each turn's stop check looks for that file and nothing else, and
-when it has gone says loudly that part of the home folder may have been
-deleted: first in the reason when the stop is held, as the person's line when
-it is allowed, and on stderr either way. On that alarm stop starting programs,
-check what is left of the home folder, and leave the rest for the person. An
-ended record is never checked, and the file stays when the mode ends.
+`~/.abcd.noindex/away-sentinels/<root-sha>`, and the record says so. It also
+records the home folder's top-level real directories at that moment
+(`~/.config`, `~/go`, `~/Documents`), each by its name and, when it sits on the home folder's own device, its
+inode number, never what is in it, judged without following
+links, so links and plain files are left out. It keeps at most 64, the first
+by name, within a few KiB of the record; the record counts the rest, which
+are not watched, together with any name that is not valid UTF-8 or holds a
+backslash, and `autonomous` says how many in one line on stderr. While the
+record holds, and after an agent's session closed it until the person
+acknowledges that close (`back --ack`), each turn's stop check looks for
+that file and for each recorded directory, and when the file has gone, or a directory is absent, no
+longer a directory, or replaced (a different directory made under the same name, told by a new
+inode number), says loudly that part of the home folder may have been deleted, naming
+what is missing, each name in quotes: first in the reason when the stop is
+held, as the person's line when it is allowed, and on stderr either way. Where
+the check goes on only because an agent's session closed the mode, the alarm
+says so, with when, and that it goes on until the person runs `abcd mode back
+--ack` at their own terminal, which is also what to do if they made the change
+themselves. A sentinel file found gone as the mode is ended or the record
+acknowledged is said then, and kept on a record your session closes.
+
+The stop check does not go on after the window: a record that ends by its time
+without being closed, with no agent's close still unread, is no longer checked,
+since nobody ended the mode early and the person may be back and moving
+folders, so bare `abcd mode` and `abcd mode queue` (`home_dirs_alarm` in
+`--json`) tell them what is missing instead, and the prompt hook's lapsed line
+that something is.
+
+What it does not see: a directory it cannot read for any other reason (a home
+folder it cannot search) raises nothing, and neither does a directory emptied
+but still standing, so a delete stopped partway inside one goes unseen. A
+file system that hands a directory made again the inode number its old one
+had would hide that replacement too.
+
+Setting the mode again before the person has ended or read it, whether it
+still holds, its time has passed, or an agent's session closed it and the
+person has not acknowledged the close, carries the whole watch into the new
+record and only adds to it, and says on stderr which watched directories are
+already missing. A sentinel
+file that had gone by then is laid anew, said on stderr, and kept as a note on
+the record for the person to read on return. `back` names any that are missing as it ends the mode, on a
+record that holds and on one whose time has passed, and the closed record
+keeps them, eight by name and the rest counted. Where the record carries a
+close by an agent's session the person has not read, `back`, and bare `abcd
+mode` while it holds, also name what that close found, and a further close by
+an agent's session keeps both lists as one, each name once. While the mode
+holds, bare `abcd mode` names any now missing; while a close by an agent's
+session waits for the person, bare `abcd mode`, `abcd mode queue`, a second `back` and
+`back --ack` name those the close found missing and those missing now. On that alarm stop starting programs, check
+what is left of the home folder, and leave the rest for the person. The check
+deletes nothing and writes nothing in the home folder. A false alarm needs a
+program or the person to remove, rename or make again one of those
+directories while the check runs, which after a close by an agent's session
+includes the person at their desk until they acknowledge it: `back --ack`
+ends the check, and once the mode is set again over that close, their own
+`abcd mode back` and then setting the mode again starts the watch afresh. The device number is never compared: a
+directory that is a mount point is watched by its name alone, so mounting or
+unmounting it is no alarm, and a restart that numbers the home folder's
+volume anew changes nothing. A record the person ended or acknowledged is never
+checked, nor one an older abcd wrote with no directories in it, and the file stays when the mode ends.
 
 The alarm fires only while the away record itself still stands. A delete that
 removes abcd's whole home folder takes the record with it, and the check then
 reads the person as present and says nothing. When the sentinel cannot be laid,
-`autonomous` says so in one line on stderr, and the check stays off until the
-mode is set again.
+or the home folder cannot be listed, `autonomous` says so in one line on
+stderr, and that part of the check stays off until the mode is set again.
 
 **The away mode grants no rights.** The person's own standing instruction
 stays what decides whether a session commits, pushes, or opens or merges a
@@ -217,21 +328,48 @@ session's when nothing is owed or the session holds a scheduled wake that fires
 soon enough. While work is owed and no wake is held, the turn's end is held,
 naming the window: the session may wait for the person's reply only holding a
 wake, so the checks read it again once the window ends. The prompt hook says
-so in one line beside the away block. A prompt that one of the session's own
-wakes fires, a background task's report, another session's message and the
-host's own resumptions open nothing. Every stop the check reads, present or
-away, keeps the session's wakes so their prompts are known; a stop it allows
+so in one line beside the away block or the line naming it. A prompt that one of the session's own
+wakes fires opens nothing. Neither does one the hook's `source` names as a
+scheduled firing (`loop_wakeup` or `schedule_wakeup`), nor one read as the
+host's own by how it opens: with a tag other than those around what the person
+typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
+`<pasted_content>`, `<bash-input>`, `<terminal>`, `<browser>`,
+`<browser_instruction>` and the `<ide_…>` ones), with a bracketed heading of the
+host's (one saying NOT USER INPUT, one of two words or more in capitals and no
+small letter, one
+beginning `Artifact comment`, `Cross-session`, `Sent to Claude from` or
+`Verified human message relayed`, or one a host tag follows), or with one of the
+host's sentences, such as another session's message or a usage-limit resumption.
+So a prompt the person begins with a tag of their own, such as HTML to look at,
+opens nothing either; their next one does. No such list is complete: a prompt of
+the host's that opens with no tag, no heading of these kinds and none of the
+host's sentences reads as the person's, and opens a window. When the hook's one
+second is spent before it has judged a prompt, the prompt opens nothing, and one
+line on the hook's error output says so.
+Every stop the check reads, present or away, keeps the session's wakes so their prompts are known; a stop it allows
 before reading them (its time spent before the checkout is named, a session
 state it cannot read, a payload it cannot read, or a turn the host ends on an
 error) keeps nothing, so a wake made in that turn reads as the person's at its
-first firing and opens one window, whose own turn's end then keeps it. A
-session holding more wakes than its state keeps (32), or a wake whose prompt
-the host turns into other text when it fires (a slash command, expanded, or a
-loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
-instructions), has no prompt open its window; a stop listing an empty set of
-wakes clears that, and one whose payload carries no wakes leaves it. A prompt
-typed under
-one away record opens nothing under the next. Every other session stays away,
+first firing and opens one window, whose own turn's end then keeps it. A wake
+the host lists cut short, past 1000 characters, is known by the part listed, so
+a typed prompt that opens with that whole part reads as that wake and opens
+nothing, as does a typed prompt with exactly the words of any remembered wake,
+blank ends aside. A session holding more wakes than its state keeps (32), a wake listed
+cut with under 500 characters left once its blank ends are off, or a wake whose
+prompt the host turns into other text when it fires (a slash command, expanded,
+or a loop's sentinel such as `<<autonomous-loop>>`, resolved to the loop's
+instructions), has no prompt open its window. No stop ends that, since a
+one-shot wake already queued may be off the list and still to be submitted behind
+other prompts. Once a stop lists the session's wakes without one, the first
+prompt submitted that is not empty, not one of the host's own and not a known
+wake ends it; that prompt opens no window, since it may be the queued wake, so
+the person's next one does. A wake gone while the person was present costs their
+first prompt under a later away record the same way. Two cases are not covered, a
+second such wake queued behind the first and a wake still queued when the person
+types a prompt, which ends the mark, so that the queued wake then reads as the
+person's. A stop whose payload carries no wakes leaves it as it was. A prompt
+typed under one away record opens nothing under the next. Every other session
+stays away,
 and once the 15 minutes pass the checks hold again in that session at its next
 turn's end: answer the person, then carry on with the owed work. Anything
 running as this account can write the session's state or run the prompt hook
@@ -328,9 +466,9 @@ return instead of asked, and you carry on with other work:
 `decision-review`, `held-push` (a push the person said waits, queued while
 `--hold-pushes` holds, or a landing the guard refuses) or `other-reserved` (any
 other act a command page or a brief invariant names as the person's, with the
-step's words naming that page or invariant, or it is refused). While `facilitator.mode` is auto (as the default branch holds
-it) the flag is required: a step with none is refused (exit 2, nothing
-written), because a technical or product question is settled with
+step's words naming that page or invariant, or it is refused). While `facilitator.mode` is auto
+(as the default branch or the person's own config sets it) the flag is required:
+a step with none is refused (exit 2, nothing written), because a technical or product question is settled with
 `abcd decide`, not queued. An unknown class is refused in any mode, naming the
 set; outside auto the flag is optional. The class is kept with the step and
 shown in the listing and in `--json` (`acts`, one per step).
@@ -344,7 +482,9 @@ To read what is queued without ending the mode, run it bare:
 It counts and lists the steps queued in a record not yet ended, oldest first
 (a summary in the plain form, each step on its own line; `queued` and `steps`
 in the JSON), and writes nothing: it takes no lock, and the away mode holds as
-before. With no record, or one already ended, it counts none and exits 0.
+before. With no record, or one already ended, it counts none and exits 0; a
+record your session closed with `back` is the exception, listed until the person
+acknowledges it (below).
 
 An open step is never deleted, but one that has been settled since stops being owed.
 Mark it with `--settle <handle> --by <dcn-id|iss-id|short reason>`: the handle is
@@ -354,20 +494,34 @@ can never settle the wrong step. The step keeps what settled it, the session's
 copy and when, and the output names the step settled. A step queued under an
 `--act` class is the person's to settle: from an agent's session it is refused,
 exit 3, naming the act, and nothing is written; a step with no class may be
-settled by anyone. That check reads the process's environment for an agent's
-marker, so a process with none looks like a person's terminal and passes it:
-that limit is known, as the record writers' is. Everything that reads the queue
+settled by anyone. A step whose class abcd cannot know, because an older abcd
+queued it or `extras.json` was lost, is the person's to settle too. The
+check judges its caller as `back` does: a process with
+an agent's marker or a run stage's variable set, or whose standard input and
+standard output are not both a terminal, is an agent's session, so a shell your
+session runs is refused it whatever is set. A process at a terminal with no
+marker set still passes as the person's: that limit is known, as the record
+writers' is. Everything that reads the queue
 as owed (the listing and `--json`, the away line, the stop check) counts open
-steps only. A settled step under a class is never let go; one with none may be
-let go, oldest first, only when the queue reaches its budget, and every one is
-counted (`shed_settled` in `--json`) in a line that bare `abcd mode`,
-`--settled` and `abcd mode back` print. A new step that would need room only a
-classed settled or an owed step holds is refused, exit 2, naming the budget.
-`--settled` lists the settled steps, and bare `abcd mode` and `abcd mode back`
+steps only. A settled step leaves the queue: under the record's lock it moves
+whole (its words, time, copy, class, handle and settling) into
+`~/.abcd.noindex/away/<root-sha>/settled.json`, beside the record, so settling
+frees the queue's room and no settled step is ever let go. A settle that would
+take `settled.json` past 63 KiB (the last of its 64 is kept for the printed
+marker) is refused, exit 2, naming the file: the step
+stays open and nothing is written. Once the person's own `abcd mode back` has
+printed the settled steps, setting the mode again starts the file afresh; until
+then they are carried into the new record. Settled steps an older build let go
+to make room are still counted (`shed_settled` in `--json`) in a line that bare `abcd mode`,
+`--settled` and `abcd mode back` print; nothing adds to that count now. A new
+step the queue has no room for is refused, exit 2, naming the budget.
+`--settled` lists the settled steps, and `abcd mode --list` and `abcd mode back`
 list them under a heading of their own with who settled each, from which copy,
 and when, the host's session id where the environment set one (`session`), and
-whether an agent marker was set (`agent`). A handle naming no open step (a settled step is not
-open) and a blank `--by` are refused, exit 2, with nothing written. Settle a
+whether an agent marker was set (`agent`). While a record holds, the plain form
+of bare `abcd mode` only counts them. A handle naming no open step (a settled
+step is not open) and a `--by` that is blank or over 200 characters are refused,
+exit 2, with nothing written. Settle a
 step only when its act is done or no longer needed; a technical or product
 question is settled by deciding it with `abcd decide` and citing that decision
 here.
@@ -389,10 +543,14 @@ It prints one plain line per queued step, per item handed back and per
 recorded stop (a stop at the host's cap is labelled "possibly forced by the
 cap"), records who ended it and from which working copy, and closes the
 record; on a record whose time has passed it prints the same and closes it.
-Each queued step it hands back is also one line of the answers log,
-`.abcd/.work.local/answers.jsonl` in the repository's main checkout, named by a
-key made from the step's time and words, never by its words; a log that cannot
-be written is named on its own line and ends nothing early.
+Each queued step it shows the person for the first time is also one line of
+the answers log, `.abcd/.work.local/answers.jsonl` in the repository's main
+checkout, named by a key made from the step's time and words, never by its
+words, and once only; a close from your session shows the person nothing, so
+it logs nothing. The line is appended before the record that marks the step
+shown is written, so a close that fails to write logs the step again when it
+is next shown, and never marks it shown unlogged. A log that cannot be written
+is named on its own line and ends nothing early.
 Relay every line to the user. A record or lock that is not a regular file this
 account owns that no one else can write, or a record that does not parse, is
 refused by `autonomous` and `queue` (exit 2), naming the file; so is one past
@@ -400,18 +558,73 @@ refused by `autonomous` and `queue` (exit 2), naming the file; so is one past
 its oldest lines go. `back` ends the mode
 whatever state the record is in: one past 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
-safely this account's, is replaced by a closed record, printing nothing from
-it; a lock not had in time is gone around. Each is named on its own line:
-relay those too. A queue that is full is refused (exit 2), and no open or classed step is cut: say
+safely this account's, is kept as `record.json.unreadable-<UTC time>` in the
+same folder (and so is one read only in part), with `extras.json` kept beside
+it as `extras.json.kept-<UTC time>`, and replaced by a closed record, printing
+nothing from it but the settled steps no `back` had printed; a lock not had in
+time is gone around. Where the closed record cannot be written whole, the two
+files are kept as `.kept-<UTC time>` copies first. With no record left to end,
+`back` still prints the settled steps no `back` of this build printed, as
+after an older abcd's `back`. Each is named on its own line:
+relay those too. A queue that is full is refused (exit 2), and no step is cut: say
 so, and carry on with other work.
 
-Once the away time has passed with a step or stop unread and the record not
-yet closed, every prompt gives you one line saying the window ended and that
+Run from your session, `back` is not refused, but the record it closes keeps
+the session id and that it was an agent's, and stays in front of the person,
+with the names of any copies kept. Where that mark, or a copy of a file it
+would replace, cannot be kept, or the closing cannot be read back (a store
+folder another account can write), your close is refused, exit 2, and the mode
+is not ended: tell the person to run `abcd mode back` at their own terminal. A
+later `back` that finds no record it can read names the copies kept before.
+A process is an agent's session when a host's session marker or a run stage's
+variable is set, or when its standard input and standard output are not both
+a terminal, as `abcd decide --reviewed` judges its caller; a shell your
+session runs has no terminal, so its `back` counts as yours whatever is set.
+Such a record stays in front of the person: bare `abcd mode` (`closed_by_agent` in `--json`) and `abcd mode queue`
+(and its `--settled`) show its open, classed and settled steps, the items
+handed back, the stops, and who closed it, from which copy and when; a step
+listed there may still be settled with `--settle`; and setting the mode again
+carries all of it into the new record, as it carries a record not yet closed,
+with a mark of your session's closing, so a record that then lapses unread
+shows the same view again. That lasts until the person acknowledges it at their
+own terminal:
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" mode back --ack
+```
+
+or, once the mode is set again, ends it with their own `abcd mode back`: either
+is what empties a carried queue, and a full queue's refusal says so.
+
+`--ack` prints the record's lines, marks the agent's closing acknowledged, with
+who, from which copy and when, and logs each open step not yet shown. On a
+record carried from your session's close that lapsed unread, the same write
+closes it as the person's, so `abcd mode queue` lists nothing of it and setting
+the mode again starts an empty queue. With none waiting it writes nothing and
+says so; while the mode holds a carried record it acknowledges nothing and says
+the person's own `abcd mode back` ends it (`carried_holds` in `--json`). From an
+agent's session, a process with no terminal included, it is refused, exit 3
+(`mode/person-only`), and writes nothing: never run it yourself, and never ask
+the person to let you. A record the person closed from their own terminal needs
+no acknowledgement. A known limit remains: a process at a terminal with no
+marker set passes as the person's, for the close and the acknowledgement
+alike.
+
+Once the away time has passed with a step, a settled step, a stop or a note
+unread, or a watched home-folder directory missing, and the record not yet closed, every prompt
+gives you one line saying the window ended and that
 its checks no longer hold: questions and turn ends are judged as when the
 person is present. Do not set the mode again on that line; set it only when
 the product thinker or the technical facilitator says in this session that
-they are away again. The person's own line says the same and points at
-`back`.
+they are away again. The person's own line says the same and points at `back`.
+
+Once your session has ended the mode, every prompt gives you one line saying
+it has ended and its checks no longer hold, and the person one saying who
+ended it, when and how many steps are queued, pointing at bare `abcd mode`.
+Both go once they acknowledge the record or the mode is set again. Once the
+person ends the mode, a session whose prompt was sent the block is told so
+once. While the away record cannot be read, every prompt tells you and the
+person so.
 
 ## Where the host has no status surface
 

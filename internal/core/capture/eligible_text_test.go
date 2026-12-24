@@ -34,8 +34,8 @@ func TestADrainPlanCarriesNoRawRuneFromTheLedger(t *testing.T) {
 		}
 	}
 	if v := verdictOf(t, p, "iss-2"); v.Outcome != DrainHandBack || v.Rule != RuleDeferred || !strings.Contains(v.Reason, "anchor unknown") ||
-		!strings.Contains(v.Reason, "v0.1.0") {
-		t.Errorf("the deferral is handed back naming its tag, masked: %+v", v)
+		!strings.Contains(v.Reason, "deferred past \"v0.1.0") {
+		t.Errorf("the deferral is handed back naming its tag, masked and quoted: %+v", v)
 	}
 	if v := verdictOf(t, p, "iss-7"); v.Outcome != DrainUnreadable || !strings.Contains(v.Reason, "schema_version") {
 		t.Errorf("the unreadable record keeps its disposition, naming the refusal: %+v", v)

@@ -101,17 +101,15 @@ widen rather than recommend); it is generated from the same limits the question
 check in `abcd guard hook` enforces, and recalls on words of asking and
 choosing, so it lands in most sessions. A repository that does not want it
 silences it with `{"GRILL": {"state": "dormant"}}` in `.abcd/rules.json`.
-`SCRATCH` says where a session's working files go: what a later turn,
-session or agent reruns or reads (a helper script, a queue ticket, a handover)
-goes in the main checkout's `.abcd/.work.local/scratch/` (or `logs/`) or a
-directory under `~/.abcd.noindex/`, never in a linked worktree's local tier,
-which `git worktree remove` deletes with the worktree; a file for that
-worktree's own work alone may stay in its own tier. A verifier's copy goes in a
-directory of its own under `~/.abcd.noindex/` keyed on the root-commit SHA, and
-the host's own scratchpad keeps only the turn's throwaway files, since a reboot
-or a new session loses it. Its second rule sends an agent to abcd's commands
-before it writes a helper script, and has it capture the gap when none does the
-job.
+`SCRATCH` says where a session's working files go: what is rerun or read later
+goes in the main checkout's `.abcd/.work.local/scratch/` (or `logs/`) or under
+`~/.abcd.noindex/`, never in a linked worktree's local tier, which `git
+worktree remove` deletes; a commit message stays in its worktree's tier. A test
+copy, or other file an agent reads back, goes in a directory it makes under
+`~/.abcd.noindex/`, keyed on the root-commit SHA (`mktemp -d`, or a mkdir that
+fails if the name exists), never a shared conventional name, removed by its exact
+path, and never in the host's shared scratchpad, not even for one turn. Its
+second rule sends an agent to abcd's commands before it writes a helper script.
 
 ### Reset triggers
 
@@ -322,12 +320,13 @@ with `*CONCURRENCY` to force it).
 - **A diff you did not make is a peer's work.** Never commit it, revert it, or
   stash it away silently; uncommitted peer work is untouchable.
 - **A verifier works on a copy** (`git -C <wt> archive HEAD | tar -x -C
-  <scratch>`), never on a live worktree, and a merge, commit, push or gate run
+  <copy>`), never on a live worktree, and a merge, commit, push or gate run
   proves the tree clean **immediately before the act** (itd-193). The copy goes
   outside every working tree, in a directory of its own under `~/.abcd.noindex/`
-  keyed on the root-commit SHA (the session's scratchpad only for a copy the
-  same turn makes and discards), never `.abcd/.work.local/scratch/`, where every
-  verb run from it reads the worktree around it instead.
+  keyed on the root-commit SHA, never in the host's shared scratchpad, not even
+  for one turn, nor in `.abcd/.work.local/scratch/`. The agent
+  makes it with `mktemp -d` or a mkdir that fails if the name exists, never a
+  shared conventional name, and removes it by its exact path.
 - **A session cutting a release has the final say on what merges before its
   tag.** A change ready while a peer is mid-cut is handed over as a pull
   request and merged or held on the cutting session's ruling.

@@ -40,3 +40,29 @@ func TestLandReviewKeepsAnUnusableAnswer(t *testing.T) {
 		t.Fatalf("a return was written at %s", out)
 	}
 }
+
+// --record-review never counts a kept unusable answer, by its name or by what
+// its first lines say, whatever verdict it states.
+func TestRecordReviewRefusesAKeptUnusableAnswer(t *testing.T) {
+	dir, _ := landWorld(t)
+	head := headOf(t, dir)
+	tmp := t.TempDir()
+	write := func(name, text string) string {
+		p := filepath.Join(tmp, name)
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	verdict := "\n### Verdict\n\n**SHIP** " + head + "\n"
+	good := write("return-opus.md", "Reviewed head: "+head+"\n\nNothing found.\n"+verdict)
+	for _, bad := range []string{
+		write("return-work.unusable.md", "Reviewed head: "+head+"\n\nFine.\n"+verdict),
+		write("return-work.md", "Reviewed head: "+head+"\n\nUnusable answer: it is cut\n\nFine.\n"+verdict),
+	} {
+		code, out, stderr := reserveRun(t, dir, "land", "--record-review", good, "--record-review", bad)
+		if code == 0 || !strings.Contains(stderr, "kept as unusable") {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q", filepath.Base(bad), code, out, stderr)
+		}
+	}
+}

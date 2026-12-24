@@ -139,8 +139,8 @@ func TestPinRenderedArchiveMovesTheEntryOnlyOnceServed(t *testing.T) {
 // TestPinRenderedArchiveRefusesServedBytesTheTreeDoesNotRender: a release
 // whose archive and checksums.txt were both replaced agree with each other but
 // not with a render of the tagged tree. The move refuses and writes nothing:
-// the catalog's digest is bound to the reviewed source, never to the release
-// page alone.
+// the catalog's digest is bound to the tagged tree, never to the release page
+// alone.
 func TestPinRenderedArchiveRefusesServedBytesTheTreeDoesNotRender(t *testing.T) {
 	root := archiveFixture(t)
 	prev, _ := ArchiveReleaseURL(root, "1.2.2")

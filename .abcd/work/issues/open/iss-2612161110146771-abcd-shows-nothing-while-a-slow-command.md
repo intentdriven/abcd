@@ -13,3 +13,9 @@ remedy: "at a terminal, any command whose first output has not appeared after a 
 ---
 
 abcd shows nothing while a slow command works, so a person at a terminal cannot tell it is busy from it being stuck. Measured on 16 December with the installed v0.19.0 in this repository's checkout: a bare abcd, which draws the status board, took about 30 seconds both piped and under a terminal (29.8, 31.0, 31.3 and 31.5 s), and only 0.12 s outside a repository, so the time goes on reading the record; abcd --help took 0.02 s in every case, so the wait the person met after typing it was the board before it, not the help. The person asked that abcd show it is working, a spinner for one, on any command that takes time.
+
+## Added 2026-12-23
+
+The second half of the remedy, finding out where the board's time goes, is done. Most of it does not go on reading the record, as this record supposed. It goes on looking through every worktree of the repository, which the board does twice when an intent is ready to start. In one traced run on 22 December 2026, on a busy machine with 326 worktrees, that was about 42 of 46 seconds.
+
+The ways to cut it are recorded apart: the worktree scans in iss-2612230006420867, and three smaller shares in iss-2612222340061175 (review folders), iss-2612230006447622 (owed retrospectives) and iss-2612230014505089 (decision records). What is left for this record is its first half: at a terminal, show that a slow command is working. Found by the review of the commits of 7 to 20 December 2026.

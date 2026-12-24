@@ -171,7 +171,7 @@ func PlanIngestLessons(lifeboatDir string, raw []byte, scan SecretScan) (Lessons
 		if err != nil {
 			return LessonsPlan{}, err
 		}
-		planned = append(planned, plannedFile(lessonsRel, data))
+		planned = append(planned, plannedFile(path.Join("graveyard", "lessons.json"), data))
 	}
 	sort.Slice(lowLessons, func(i, j int) bool { return lowLessons[i].ID < lowLessons[j].ID })
 	for _, l := range lowLessons {
@@ -183,7 +183,7 @@ func PlanIngestLessons(lifeboatDir string, raw []byte, scan SecretScan) (Lessons
 		// maxLessonIDLen) — that regex is the path-traversal defence: the id can
 		// carry no separator, "..", or control character, so the target can never
 		// escape graveyard/low-confidence/.
-		planned = append(planned, plannedFile(path.Join(lowConfidenceRel, l.ID+".json"), data))
+		planned = append(planned, plannedFile(path.Join("graveyard", "low-confidence", l.ID+".json"), data))
 	}
 	if err := scan(planned); err != nil {
 		return LessonsPlan{}, err
@@ -277,7 +277,10 @@ func readGraveyardFile[T any](abs, rel string) (T, error) {
 // writeIntoLifeboat's contained MkdirAll when the current payload has survivors
 // routed to it.
 func clearLayer3(root *os.Root) error {
-	for _, rel := range []string{lessonsRel, lowConfidenceRel} {
+	for _, rel := range []string{
+		path.Join("graveyard", "lessons.json"),
+		path.Join("graveyard", "low-confidence"),
+	} {
 		if err := root.RemoveAll(rel); err != nil {
 			return err
 		}

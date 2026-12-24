@@ -218,6 +218,35 @@ named. A branch that gained more new commits than one intake takes in is not
 doubtful: it is counted as not read yet and left for the next intake, as the
 intake above says.
 
+## A release whose catalogue pin is owed
+
+In a repository that publishes a plugin archive, the catalogue moves to a new
+release on a change of its own after the tag (`04-launch.md`, *The pinned plugin
+archive*), and a cut called done at the tag leaves every install and update on
+the previous release with nothing in the repository saying so
+(iss-2612222305158750). Both facts are on disk in any checkout that has fetched,
+so the view compares them at `origin/HEAD` and touches no network: the newest
+release `CHANGELOG.md` dates there whose tag this checkout holds (among its own tags and those `abcd status` last
+fetched), and the release whose archive the catalogue there names for the plugin
+`.claude-plugin/plugin.json` names. The files are read only where `origin/HEAD`
+points at a branch of `origin`: unset, or left pointing at a branch that is gone,
+it says nothing, though a tag of that name, or a branch `HEAD` on `origin`, would
+answer for it. While the first is later, one line names both releases and says how
+to move the catalogue. The changelog says what a release is and the tag that it
+was cut, so a stray tag raises no line that no command could clear, and no history
+is walked to place one. The line is built from the parsed version numbers alone,
+never a file's or a ref's text. It is quiet where the version-location contract
+does not declare `publishes_plugin_archive`, where the catalogue names no
+release's archive or one at or past the release, and where a file does not read:
+the release gate judges a wrong pin (`04-launch.md`), and this only says one is
+missing. A release withdrawn after its tag was fetched still reads as owed until a
+later one is pinned.
+
+At the prompt it is read last, on at most a third of what is left of the read's
+deadline, so a slow repository loses this line and leaves the rest of that time to
+drawing the holds and announcements beside it; a line it had no time for is not
+marked shown, and the next prompt reads it again.
+
 ## What it shows
 
 The text form lists the announcements newest first, by when this checkout
@@ -230,6 +259,7 @@ scheduled workflow's lines, each on its own line: A red verdict, a latest run
 that reached no verdict, an overdue green or an unknown state (a red and a
 doubt beside it, such as a later run that reached none, show two), and the
 line saying this fetch's ask failed when it did; nothing on a recent green;
+then the line of a release whose catalogue pin is owed;
 then the reservations block `/abcd:peers`
 lists, release holds, a live drain lane's stage and each holder's hand-backs
 from the last day included, each by the line the land fence counts it by;
@@ -245,7 +275,8 @@ reservations block's own fields, with `senders_unchecked`, `not_dropped`,
 workflow, branch, conclusion, URL, end, age and the runs since that reached none),
 `scheduled_doubt` (`ended_without_verdict`, `no_verdict`, `unknown` or
 `invalid_name`, with its line), `scheduled_unread`
-(why this fetch's ask could not be read), `holder_ids_refused` (the class of the
+(why this fetch's ask could not be read), `pin_owed` (the release tagged, the one
+the catalogue names, and the line), `holder_ids_refused` (the class of the
 guarded read's refusal of the declared ids' file) and `holder_id_refused`
 (the class of the refusal of the reader's own holder id) when each has
 something to say.
@@ -263,7 +294,8 @@ at …; no merge is held", iss-2610241107191205), a red, overdue or unknown sche
 workflow from the machine's store (once per run in each session, so every new session
 is told, and a failure the next night is new to all; like the rest of the block, this
 needs the local tier that keeps what was shown, so a checkout without one, a bare
-`git worktree add` among them, shows none of it), then the newest
+`git worktree add` among them, shows none of it), a release whose catalogue pin is
+owed (once in each session while it stands), then the newest
 announcement per item, then the doubts,
 at most two one by one and otherwise one line that sums them up and always
 keeps its place, at most ten lines in all, then a count of the rest and the

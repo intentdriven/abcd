@@ -219,7 +219,7 @@ func (a gqlAnswer) text() string {
 	for _, e := range a.Errors {
 		msgs = append(msgs, e.Message)
 	}
-	t := bounded(strings.Join(msgs, "; "), maxQueueReason)
+	t := forgeLabel(bounded(strings.Join(msgs, "; "), maxQueueReason))
 	if t == "" {
 		return "an error with no message"
 	}
@@ -236,9 +236,11 @@ func bounded(s string, max int) string {
 	return s
 }
 
-// forgeWhy is a forge client failure as a clause: its message, bounded.
+// forgeWhy is a forge client failure as a clause: its message, bounded, and as
+// forgeLabel leaves it, since it stands beside quoted names and commands, and a
+// stray quote in it would pair with theirs (splitUnquoted).
 func forgeWhy(err error) string {
-	return bounded(err.Error(), maxQueueReason)
+	return forgeLabel(bounded(err.Error(), maxQueueReason))
 }
 
 // readQueue asks the forge for the lane's pull request's place in the merge
@@ -661,7 +663,7 @@ func rearmDropped(c Context, lane *Lane, def string, rule landing.MergeRule, v q
 	ld.RearmedRemoval, ld.ArmedAt = &removedAt, &now
 	e, _ := v.lastRemoval()
 	reason := ""
-	if r := bounded(e.Reason, maxQueueReason); r != "" {
+	if r := forgeLabel(bounded(e.Reason, maxQueueReason)); r != "" {
 		reason = " (its reason: " + r + ")"
 	}
 	return &Outcome{Stay: true, Note: fmt.Sprintf("pull request #%s was removed from %s's merge queue by the queue%s and is armed again, %d of %d at this head, by %s pinned to %s",
@@ -769,7 +771,7 @@ func droppedReport(c Context, lane Lane, def string, v queueView, extra, armBy s
 		if t, err := time.Parse(time.RFC3339, e.CreatedAt); err == nil {
 			removed += " at " + stamp(t)
 		}
-		if r := bounded(e.Reason, maxQueueReason); r != "" {
+		if r := forgeLabel(bounded(e.Reason, maxQueueReason)); r != "" {
 			removed += " (its reason: " + r + ")"
 		}
 	}

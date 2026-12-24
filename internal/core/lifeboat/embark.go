@@ -709,6 +709,7 @@ func readPackedCoverage(abs string) *CoverageHandoff {
 // sorted, after enforcing the trust boundary through the containment root: no
 // symlink anywhere (a symlinked entry is fatal, not followed), every path
 // validRelPath, and the tree bounded against a hostile shape. It reads no content.
+// A regular file named .DS_Store is bounded like any other and not returned.
 func walkLifeboatFiles(root *os.Root) ([]string, error) {
 	return walkLifeboatFilesBounded(root, maxEmbarkFiles, maxDirEntries, maxEmbarkDepth)
 }
@@ -738,26 +739,11 @@ func walkLifeboatFiles(root *os.Root) ([]string, error) {
 // is FATAL rather than a silent truncation: manifest verification needs the
 // complete file list, so a bounded-away subtree is a refusal, not a smaller answer.
 func walkLifeboatFilesBounded(root *os.Root, limit, perDir, maxDepth int) ([]string, error) {
-	return walkLifeboatFilesListing(root, limit, perDir, maxDepth,
-		func(dirRoot *os.Root, bound int) ([]fs.DirEntry, bool, error) {
-			entries, more := readDirBounded(dirRoot, bound)
-			return entries, more, nil
-		})
-}
-
-// walkLifeboatFilesListing is the walk with the directory listing injected:
-// list's error fails the walk. The delegated-output check passes one that
-// reports a failed read; walkLifeboatFilesBounded one that never does.
-func walkLifeboatFilesListing(root *os.Root, limit, perDir, maxDepth int,
-	list func(*os.Root, int) ([]fs.DirEntry, bool, error)) ([]string, error) {
 	var rels []string
 	count := 0 // regular files AND directories, against limit
 	var walk func(dirRoot *os.Root, prefix string, depth int) error
 	walk = func(dirRoot *os.Root, prefix string, depth int) error {
-		entries, more, err := list(dirRoot, perDir)
-		if err != nil {
-			return fmt.Errorf("lifeboat directory %q cannot be listed: %w", prefix, err)
-		}
+		entries, more := readDirBounded(dirRoot, perDir)
 		if more {
 			return fmt.Errorf("lifeboat directory %q exceeds the %d-entry cap", prefix, perDir)
 		}
@@ -794,6 +780,12 @@ func walkLifeboatFilesListing(root *os.Root, limit, perDir, maxDepth int,
 			}
 			if !e.Type().IsRegular() {
 				return fmt.Errorf("lifeboat contains a non-regular file at %q", rel)
+			}
+			// Finder's metadata is nobody's file: no pack writes it, so the
+			// manifest never lists it. Leaving it out of the walk keeps it out
+			// of the hash and, as it is unsealed, out of everything read after.
+			if name == finderMetadata {
+				continue
 			}
 			rels = append(rels, rel)
 		}

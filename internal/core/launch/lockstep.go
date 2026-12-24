@@ -417,8 +417,8 @@ func CheckDeclaredLockstep(tree LockstepTree, repoRoot, contractRoot string, fil
 			v, present := resolvePointer(s.doc, s.ptr)
 			switch {
 			case expectedOK && (!present || v != any(primStr)):
-				drifts = append(drifts, fmt.Sprintf("DRIFT public %s%s: expected %s (from primary), got %s",
-					s.file, s.ptr, fmtValue(primStr, true), fmtValue(v, present)))
+				drifts = append(drifts, fmt.Sprintf("DRIFT public %s%s: expected %s (from the primary, %s%s), got %s",
+					s.file, s.ptr, fmtValue(primStr, true), primaryPath, primaryPtr, fmtValue(v, present)))
 			case !expectedOK && present:
 				drifts = append(drifts, fmt.Sprintf("DRIFT public %s%s: present but primary version is unreadable, got %s",
 					s.file, s.ptr, fmtValue(v, present)))

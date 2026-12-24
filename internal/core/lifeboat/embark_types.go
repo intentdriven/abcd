@@ -387,8 +387,15 @@ var reportOnlyPrefixes = []string{
 // manifestExcludedExact / manifestExcludedPrefixes name the on-disk lifeboat
 // files that are NOT part of manifest_sha256, so verifyManifest (Agent B) can walk
 // the tree and reproduce the pinned hash exactly. _provenance.json cannot hash
-// itself. The rest is the post-pack layer (postPackFamilies): the mutable
-// graveyard lessons and M6 synthesis written into an already-sealed lifeboat,
-// whose integrity is the per-entry cite-or-be-dropped rule and the
-// registered-verdict gate, not the manifest seal.
-var manifestExcludedExact, manifestExcludedPrefixes = manifestExclusions()
+// itself; graveyard/lessons.json and graveyard/low-confidence/** are the mutable,
+// post-pack, host-delegated layer-3 interpretation that IngestLessons writes into
+// an already-sealed lifeboat and deliberately keeps out of the manifest. The M6
+// synthesis layer (principles.json/.md, press-release.json/.md, and every
+// review/** verdict artefact) is the same kind of post-pack mutable artifact — written
+// into an already-sealed lifeboat, its integrity the per-entry cite-or-be-dropped
+// rule and the registered-verdict gate, not the manifest seal — so it is excluded
+// here too and verifyManifest still reproduces the pinned hash after synthesis.
+var (
+	manifestExcludedExact    = []string{ProvenanceName, "graveyard/lessons.json", "principles.json", "principles.md", "press-release.json", "press-release.md"}
+	manifestExcludedPrefixes = []string{"graveyard/low-confidence/", "review/", "audit/"}
+)

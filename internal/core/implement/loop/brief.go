@@ -96,16 +96,21 @@ type briefSources struct {
 	// of AGENTS.md it is.
 	conventions, conventionsFrom string
 	adrs                         []citedADR
+	adrsUnread                   []decisions.Skipped
 	decisions                    namedDecisions
 	// steps is the spec's build view at the base (spec.Steps): the steps it
 	// lists, or its one implicit step.
 	steps []spec.Step
 }
 
-// citedADR is one ADR the intent cites, as the lane's base holds it.
+// citedADR is one ADR the intent cites, as the lane's base holds it: its
+// standing in words (adrStanding), and the other ADRs that say they change it
+// (markADRs).
 type citedADR struct {
 	ID, Title, Path string
 	Found           bool
+	standing        string
+	changed         []adrChange
 }
 
 // briefStage is the brief stage's body: it renders the brief from the lane's
@@ -195,7 +200,7 @@ func readBriefSources(repoRoot string, st State, lane *Lane) (briefSources, erro
 		b, err := at.blob(e, limit)
 		if err != nil {
 			return nil, refuse(string(StageBrief), "", lane.ID, fmt.Sprintf("%s cannot be read at %s: %v", e.path, base, err),
-				"the brief reads regular files within their caps; restore "+e.path+" on the default branch")
+				baseReadRemedy(e))
 		}
 		return b, nil
 	}
@@ -227,6 +232,11 @@ func readBriefSources(repoRoot string, st State, lane *Lane) (briefSources, erro
 	src.conventions, src.conventionsFrom = conventionsSection(string(agents))
 
 	ids := adrCiteRe.FindAllString(src.intentText, -1)
+	for i, id := range ids {
+		if c := recordid.CanonADRID(id); c != "" {
+			ids[i] = c // one ADR cited in two spellings is listed once
+		}
+	}
 	slices.Sort(ids)
 	var adrs []baseEntry
 	if len(ids) > 0 {
@@ -236,6 +246,9 @@ func readBriefSources(repoRoot string, st State, lane *Lane) (briefSources, erro
 	}
 	for _, id := range slices.Compact(ids) {
 		src.adrs = append(src.adrs, at.describeADR(adrs, id))
+	}
+	if src.adrsUnread, err = at.markADRs(base, src.adrs); err != nil {
+		return src, err
 	}
 	if src.decisions, err = at.decisionsNaming(base, read, st.Intent, st.Spec); err != nil {
 		return src, err
@@ -370,13 +383,26 @@ func (b baseTree) blob(e baseEntry, limit int64) ([]byte, error) {
 	return []byte(out), nil
 }
 
+// baseReadRemedy is what to do about a file blob refuses. One whose content this
+// checkout is missing is whole on the default branch, so nothing there needs
+// restoring.
+func baseReadRemedy(e baseEntry) string {
+	if e.kind == "blob" && e.size < 0 {
+		return "this checkout is missing part of the repository, as a partial clone is; fetch all of it, then run the stage again"
+	}
+	return "the brief reads regular files within their caps; restore " + e.path + " on the default branch"
+}
+
 // readable is why blob refuses e, nil when it reads it: anything but a regular
 // file, or one past limit.
 func (b baseTree) readable(e baseEntry, limit int64) error {
 	if e.kind != "blob" || (e.mode != "100644" && e.mode != "100755") {
 		return fmt.Errorf("the base holds it as mode %s %s, not a regular file", e.mode, e.kind)
 	}
-	if e.size < 0 || e.size > limit {
+	if e.size < 0 {
+		return fmt.Errorf("this checkout does not hold its content")
+	}
+	if e.size > limit {
 		return fmt.Errorf("it is %d bytes, past the %d-byte cap", e.size, limit)
 	}
 	return nil
@@ -385,8 +411,11 @@ func (b baseTree) readable(e baseEntry, limit int64) error {
 // describeADR is the cited ADR as the base holds it, routed by the id its
 // filename claims and confirmed by its frontmatter id, as record.Describe
 // routes and confirms one on disk; titled by its first heading.
+//
+// A file whose name claims the id and that cannot be read, or whose frontmatter
+// gives another id, is listed with that said, since the base does hold it.
 func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
-	canonical := recordid.CanonADRID(id)
+	canonical, out := recordid.CanonADRID(id), citedADR{ID: id}
 	for _, e := range entries {
 		name := strings.TrimPrefix(e.path, decide.ADRsRelDir+"/")
 		if canonical == "" || strings.Contains(name, "/") || !strings.HasSuffix(name, ".md") || recordid.ADRFileID(name) != canonical {
@@ -394,10 +423,14 @@ func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 		}
 		data, err := b.blob(e, maxRecordBytes)
 		if err != nil {
+			out = citedADR{ID: canonical, Title: strings.TrimSuffix(name, ".md"), Path: e.path, Found: true,
+				standing: "its record could not be read, so its status is unknown"}
 			continue
 		}
 		lines := strings.Split(string(data), "\n")
 		if recordid.CanonADRID(strings.Trim(strings.TrimSpace(frontmatter.Fields(lines)["id"].Value), `"'`)) != canonical {
+			out = citedADR{ID: canonical, Title: strings.TrimSuffix(name, ".md"), Path: e.path, Found: true,
+				standing: "its frontmatter does not give this id, so its status is unknown"}
 			continue
 		}
 		title := strings.TrimSuffix(name, ".md")
@@ -407,9 +440,9 @@ func (b baseTree) describeADR(entries []baseEntry, id string) citedADR {
 				break
 			}
 		}
-		return citedADR{ID: canonical, Title: title, Path: e.path, Found: true}
+		return citedADR{ID: canonical, Title: title, Path: e.path, Found: true, standing: adrStanding(frontmatter.Fields(lines))}
 	}
-	return citedADR{ID: id}
+	return out
 }
 
 // folders names the status folders a record's copies sit in.
@@ -442,11 +475,21 @@ func conventionsSection(agents string) (text, from string) {
 // there that mention it but that the record reader refused, named rather than
 // dropped; and the entries of a managed repository's frozen log that name it,
 // where the base carries one (spc-2610110931381316, decision 7).
+//
+// The rest is the quoted records' standing (standings): by the id of a quoted
+// record, later is every later record whose text names it, in id order, and
+// changed the ADRs that say they change it; laterRefused are the files naming
+// one that the reader refused. unread are the files either search matched whose
+// text could not be read at all.
 type namedDecisions struct {
-	records   []decisions.Decision
-	refused   []decisions.Skipped
-	frozen    []string
-	hasFrozen bool
+	records      []decisions.Decision
+	refused      []decisions.Skipped
+	later        map[string][]decisions.Decision
+	changed      map[string][]adrChange
+	laterRefused []skippedNaming
+	unread       []decisions.Skipped
+	frozen       []string
+	hasFrozen    bool
 }
 
 // count is how many decisions the brief quotes.
@@ -457,59 +500,38 @@ func (d namedDecisions) count() int { return len(d.records) + len(d.frozen) }
 // ids, and only the files that mention one are read; each is parsed by the
 // folder's own reader and quoted only when its body names an id as a whole
 // word. read is the brief's refusing reader, used for the frozen log as it
-// always was; a record that cannot be read is named in refused instead, so one
-// bad file does not stop a brief the rest of the folder can serve.
+// always was; a record that cannot be read is named in refused or unread
+// instead, so one bad file does not stop a brief the rest of the folder can
+// serve. Each quoted record is then given its standing (standings).
 func (b baseTree) decisionsNaming(base string, read func(baseEntry, int64) ([]byte, error), ids ...string) (namedDecisions, error) {
 	var out namedDecisions
-	args := []string{"grep", "-z", "-l", "-F"}
-	for _, id := range ids {
-		if id != "" {
-			// The pattern is -e's own word (-e<id>), so an id that starts
-			// with a dash is never read as an option, by git or by abcd.
-			args = append(args, "-e"+id)
-		}
-	}
-	if len(args) == 4 {
+	if !slices.ContainsFunc(ids, func(id string) bool { return id != "" }) {
 		return out, nil
 	}
-	hits, none, err := gitutil.RunCappedExitOne(b.root, maxBaseListing, append(args, b.sha, "--", decisions.RelDir+"/")...)
+	entries, err := b.filesMentioning(base, decisions.RelDir, ids)
 	if err != nil {
-		return out, fmt.Errorf("searching %s at %s: %w", decisions.RelDir, base, err)
+		return out, err
 	}
-	mentions := map[string]bool{}
-	if !none {
-		for _, hit := range strings.Split(string(hits), "\x00") {
-			if _, rel, ok := strings.Cut(hit, ":"); ok {
-				mentions[rel] = true
-			}
-		}
-	}
-	if len(mentions) > 0 {
-		entries, err := b.list(decisions.RelDir+"/", false)
+	for _, e := range entries {
+		data, err := b.blob(e, maxRecordBytes)
 		if err != nil {
-			return out, fmt.Errorf("reading %s at %s: %w", decisions.RelDir, base, err)
+			out.addUnread(decisions.Skipped{Path: e.path, Reason: err.Error()})
+			continue
 		}
-		for _, e := range entries {
-			if !mentions[e.path] {
-				continue
-			}
-			data, err := b.blob(e, maxRecordBytes)
-			if err != nil {
+		d, err := decisions.Parse(e.path, data)
+		if err != nil {
+			if decisions.Names(string(data), ids...) {
 				out.refused = append(out.refused, decisions.Skipped{Path: e.path, Reason: err.Error()})
-				continue
 			}
-			d, err := decisions.Parse(e.path, data)
-			if err != nil {
-				if decisions.Names(string(data), ids...) {
-					out.refused = append(out.refused, decisions.Skipped{Path: e.path, Reason: err.Error()})
-				}
-				continue
-			}
-			if decisions.Names(d.Text, ids...) {
-				out.records = append(out.records, d)
-			}
+			continue
 		}
-		slices.SortFunc(out.records, func(x, y decisions.Decision) int { return strings.Compare(x.ID, y.ID) })
+		if decisions.Names(d.Text, ids...) {
+			out.records = append(out.records, d)
+		}
+	}
+	slices.SortFunc(out.records, byDecisionID)
+	if err := b.standings(base, &out); err != nil {
+		return out, err
 	}
 
 	logEntry, found, err := b.file(decisions.FrozenLog)
@@ -540,19 +562,22 @@ func (d namedDecisions) summary(naming string) string {
 	return s + " naming " + naming
 }
 
-// render writes the decisions the brief quotes: the folder's records, then the
-// frozen log's entries where the base carries one.
+// render writes the decisions the brief quotes: the folder's records, each with
+// what is known of its standing (renderStanding), then the frozen log's entries
+// where the base carries one.
 func (d namedDecisions) render(b *bytes.Buffer, naming string) {
 	fmt.Fprintf(b, "### Decision records in `%s/` naming %s\n\n", decisions.RelDir, naming)
-	if len(d.records) == 0 && len(d.refused) == 0 {
+	if len(d.records) == 0 && len(d.refused) == 0 && len(d.unread) == 0 {
 		b.WriteString("None.\n")
+	}
+	if len(d.later) > 0 || len(d.changed) > 0 || len(d.laterRefused) > 0 {
+		b.WriteString(laterDecisionsRule + "\n")
 	}
 	for _, r := range d.records {
 		fmt.Fprintf(b, "- %s: %s\n", r.ID, strings.ReplaceAll(r.Text, "\n", "\n  "))
+		d.renderStanding(b, r)
 	}
-	for _, r := range d.refused {
-		fmt.Fprintf(b, "- `%s` names it but is not read as a record: %s\n", r.Path, r.Reason)
-	}
+	d.renderSkipped(b)
 	if !d.hasFrozen {
 		return
 	}
@@ -667,6 +692,23 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("## The spec's steps before yours\n\n")
 	renderEarlierSteps(&b, st, lane, src.steps)
 
+	// The hand-back the receipt reader takes from any lane (takeHandBack), said
+	// here so a record that cannot be built as written is met before the build
+	// and not by its reviewers (iss-2612222313445941).
+	p("## Handing the work back\n\n")
+	p("What the record only leaves open is not a reason to hand the work back: settle it, as said above.\n")
+	p("Hand it back where the record cannot be built as written: your step contradicts itself, the rest of\n")
+	p("the record, the code at your base, a decision in force or a rule the conventions state, so that\n")
+	p("keeping to one side breaks the other. Code your step is there to change is not a contradiction.\n")
+	p("Then stop, and do not choose a side. Write your report and the receipt below with a `handback`\n")
+	p("in it, and the loop discards the lane's work, runs no validator, and returns %s to a person to\n", st.Intent)
+	p("replan. Its kinds:\n\n")
+	for _, k := range intentHandBackKinds {
+		p("- `%s`: %s\n", k.kind, k.means)
+	}
+	p("\n`reason` says in a sentence what contradicts what, naming both; `home` is required for %s.\n\n",
+		strings.Join(intentHomeKinds(), " and "))
+
 	p("## What you hand back\n\n")
 	p("Write these three files, then stop:\n\n")
 	p("1. Your report, `%s`: what you built, what you did not, and what a reviewer should look at.\n", at(ReportFileName))
@@ -695,10 +737,13 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("```\n\n")
 	p("`resolves` names each capture your lane fixed, or is left out when it fixed none. Do not resolve\n")
 	p("a capture yourself: the landing runs `capture resolve` for each one named here, with its commit.\n\n")
+	p("To hand the work back instead, leave `commits`, `definition_of_done` and `resolves` out and add\n")
+	p("`\"handback\": {\"kind\": \"<kind>\", \"reason\": \"<what contradicts what>\", \"home\": \"<the record that has to change>\"}`.\n\n")
 	p("`output` and `report` are paths inside `%s`. The loop verifies the receipt before anything else\n", laneDir)
 	p("runs: every commit exists on the branch past its base, the definition of done's output exists and\n")
 	p("its exit code is 0, and the report exists. A receipt short of any of these is refused, naming what\n")
-	p("is missing, and the lane waits for a corrected one.\n\n")
+	p("is missing, and the lane waits for a corrected one. Of a hand-back it asks only for the report, the\n")
+	p("kind, the reason and any home the kind requires.\n\n")
 
 	// The outbound policy (itd-152): the harness stamps a session URL and an
 	// attribution footer onto what an agent posts, outside the agent's own
@@ -712,6 +757,8 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("they exist. This holds whatever the conventions below say:\n\n")
 	p("> %s\n\n", scanner.OutboundPolicy)
 
+	p("%s", commitMessageRule)
+
 	p("%s", lostConnectionRule)
 
 	p("%s", fenceQuoteNote)
@@ -724,12 +771,9 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 		p("The intent cites no ADR.\n")
 	}
 	for _, a := range src.adrs {
-		if a.Found {
-			p("- %s — %s (`%s`)\n", a.ID, a.Title, a.Path)
-		} else {
-			p("- %s — not found at the lane's base\n", a.ID)
-		}
+		b.WriteString(a.line())
 	}
+	renderUnread(&b, src.adrsUnread)
 	p("\n")
 	src.decisions.render(&b, st.Intent+" or "+st.Spec)
 	return b.Bytes()

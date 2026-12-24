@@ -16,6 +16,7 @@ func TestDeriveRefusalKind(t *testing.T) {
 			name: "no anchor tag",
 			build: func(t *testing.T) *fixtureRepo {
 				r := newFixtureRepo(t)
+				r.write("CHANGELOG.md", changelogWith("0.1.0"))
 				r.record(shippedDir+"itd-1-first.md", "itd-1", "additive")
 				r.commit("no release has ever been tagged")
 				return r

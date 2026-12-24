@@ -63,7 +63,15 @@ func kindLockstep(tree LockstepTree, repoRoot string, art Artefact) LockstepResu
 	if art.IsPlugin() {
 		return CheckLockstep(tree, repoRoot, repoRoot)
 	}
-	return CheckDeclaredLockstep(tree, repoRoot, repoRoot, art.Lockstep)
+	res := CheckDeclaredLockstep(tree, repoRoot, repoRoot, art.Lockstep)
+	// Keeping the version out of the source tree is the plugin manifests' rule.
+	// A binary or application may commit it, and npm requires it, so where any
+	// of these files carries one they are held to agreement, the public
+	// polarity, which the result's tree then names.
+	if tree == TreeDev && len(res.Drifts) > 0 {
+		return CheckDeclaredLockstep(TreePublic, repoRoot, repoRoot, art.Lockstep)
+	}
+	return res
 }
 
 // pluginOnlyRow is the row a plugin-only gate reports for another kind: not

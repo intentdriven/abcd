@@ -4,13 +4,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+)
+
+// beforeSwap and afterAsideJudged are test seams, nil outside tests: the first
+// is called before the swap, so a test can land a file after the first look at
+// the destination; the second with the old lifeboat moved aside and read, so a
+// test can land one there too late to be named.
+var (
+	beforeSwap       func()
+	afterAsideJudged func(aside string)
 )
 
 // SecretScan inspects the fully-planned bytes and returns a non-nil error if any
@@ -30,6 +41,17 @@ type PackResult struct {
 	Omissions      []Omission `json:"omissions,omitempty"`
 	VoyageAppended bool       `json:"voyage_appended"`
 	VoyageNote     string     `json:"voyage_note,omitempty"`
+	// Removed names what a replacing pack removed that packing does not write,
+	// relative to the lifeboat; a folder ends in a slash.
+	Removed []string `json:"removed,omitempty"`
+	// KeptAside is where the old lifeboat still is when something in it arrived,
+	// changed or could not be removed while it was replaced; empty otherwise.
+	KeptAside string `json:"kept_aside,omitempty"`
+	// LeftAside names the folders beside the destination that earlier packs moved
+	// aside and left there.
+	LeftAside []string `json:"left_aside,omitempty"`
+	// LeftAsideUnseen says why LeftAside may be short of what stands there.
+	LeftAsideUnseen string `json:"left_aside_unseen,omitempty"`
 }
 
 // Render is the human-readable pack summary.
@@ -54,6 +76,24 @@ func (r PackResult) Render() string {
 			fmt.Fprintf(&b, "    - %s (%s)\n", sanitize(o.Path), sanitize(o.Reason))
 		}
 	}
+	if len(r.Removed) > 0 {
+		b.WriteString("  removed, as asked:\n")
+		for _, p := range r.Removed {
+			fmt.Fprintf(&b, "    - %s\n", sanitize(p))
+		}
+	}
+	if len(r.LeftAside) > 0 {
+		b.WriteString("  beside it, moved aside by an earlier pack and not touched:\n")
+		for _, p := range r.LeftAside {
+			fmt.Fprintf(&b, "    - %s\n", sanitize(p))
+		}
+	}
+	if r.LeftAsideUnseen != "" {
+		fmt.Fprintf(&b, "  %s\n", sanitize(r.LeftAsideUnseen))
+	}
+	if r.KeptAside != "" {
+		fmt.Fprintf(&b, "  the old folder is kept: something in it arrived, changed or could not be removed\n    %s\n", sanitize(r.KeptAside))
+	}
 	return b.String()
 }
 
@@ -64,23 +104,23 @@ func (r PackResult) Render() string {
 // so a crash leaves staging, never a half-lifeboat, and _provenance.json is
 // written last — it is the commit marker and the gate key for a later re-pack.
 //
-// A re-pack over a lifeboat holding delegated output is refused with a
-// *DelegatedOutputError and writes nothing, whether the output was there at the
-// start or written while the pack planned, scanned and staged; a step that writes
-// during the last check or the swap itself can still be lost.
-// PackReplacingDelegated is the caller's confirmation that it may be discarded.
+// Over an earlier lifeboat that holds what packing does not write, Pack changes
+// nothing and returns a LaterWorkError naming it; PackReplacing is the call that
+// removes it. Where nothing stands at dest and a folder an earlier pack moved
+// aside stands beside it, Pack returns a MovedAsideError; PackReplacing packs
+// anew and names the folder, which neither call touches.
 func Pack(repoRoot, dest string, scan SecretScan, opts ...ProbeOption) (PackResult, error) {
-	return pack(repoRoot, dest, scan, false, opts)
+	return pack(repoRoot, dest, scan, false, opts...)
 }
 
-// PackReplacingDelegated is Pack for a caller who has confirmed that the
-// delegated output in an existing lifeboat at dest may be discarded. It lifts
-// that one refusal and none of the destination safety gate's.
-func PackReplacingDelegated(repoRoot, dest string, scan SecretScan, opts ...ProbeOption) (PackResult, error) {
-	return pack(repoRoot, dest, scan, true, opts)
+// PackReplacing is Pack for a caller who asked for the earlier lifeboat's later
+// work to be removed: it replaces it and names what it removed. Every other
+// refusal of Pack stands.
+func PackReplacing(repoRoot, dest string, scan SecretScan, opts ...ProbeOption) (PackResult, error) {
+	return pack(repoRoot, dest, scan, true, opts...)
 }
 
-func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []ProbeOption) (PackResult, error) {
+func pack(repoRoot, dest string, scan SecretScan, replace bool, opts ...ProbeOption) (PackResult, error) {
 	if scan == nil {
 		// Fail closed: the secret scan is mandatory, not optional.
 		return PackResult{}, errors.New("pack: a secret scan is required")
@@ -96,8 +136,28 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 	if err := destinationGate(destAbs, repoAbs); err != nil {
 		return PackResult{}, err
 	}
-	if err := refuseDelegatedOutput(destAbs, replaceDelegated); err != nil {
-		return PackResult{}, err
+
+	// A pack stopped while replacing a lifeboat leaves it under another name.
+	// A parent that may be written and not listed still takes a pack.
+	aside, err := movedAside(destAbs)
+	unseen := ""
+	if errors.Is(err, fs.ErrPermission) {
+		unseen = asideUnseen
+	} else if err != nil {
+		return PackResult{}, fmt.Errorf("pack: cannot look for a folder an earlier pack moved aside: %w", err)
+	}
+	if len(aside) > 0 && !replace {
+		exists, err := fsutil.Exists(destAbs)
+		if err != nil {
+			return PackResult{}, fmt.Errorf("pack: cannot inspect destination: %w", err)
+		}
+		if !exists {
+			endings := make([]string, len(aside))
+			for i, p := range aside {
+				endings[i] = filepath.Base(p)[len(filepath.Base(destAbs)):]
+			}
+			return PackResult{}, fmt.Errorf("pack: %w", &MovedAsideError{Endings: endings})
+		}
 	}
 
 	lb, err := Plan(repoAbs, opts...)
@@ -118,19 +178,30 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 		return PackResult{}, fmt.Errorf("pack: %w", err)
 	}
 
-	// A delegated step may have finished while the pack planned and scanned, so
-	// the check is made again with only the swap left to do. Its refusal is
-	// returned as it stands, in the words the first one uses.
-	var refused error
-	written, bytesW, err := writeLifeboat(destAbs, lb, func() error {
-		refused = refuseDelegatedOutput(destAbs, replaceDelegated)
-		return refused
-	})
-	if refused != nil {
-		return PackResult{}, refused
+	// Judge an earlier lifeboat before anything is written; the swap judges it
+	// again, once it is out of the way, for what arrives in between.
+	if exists, err := fsutil.Exists(destAbs); err != nil {
+		return PackResult{}, fmt.Errorf("pack: cannot inspect destination: %w", err)
+	} else if exists {
+		if _, err := judgeReplaced(destAbs, lb.Files, replace); err != nil {
+			return PackResult{}, fmt.Errorf("pack: %w", err)
+		}
 	}
+
+	written, bytesW, swapped, err := writeLifeboat(destAbs, lb, replace)
 	if err != nil {
 		return PackResult{}, fmt.Errorf("pack: %w", err)
+	}
+
+	// Looked for again: a folder may have been moved aside while this pack
+	// planned. The one this pack kept is reported on its own.
+	if now, err := movedAside(destAbs); err != nil {
+		unseen = asideUnseen
+	} else {
+		aside = slices.DeleteFunc(now, func(p string) bool { return p == swapped.keptAside })
+	}
+	for i := range aside {
+		aside[i] = fsutil.RedactHome(aside[i])
 	}
 
 	res := PackResult{
@@ -140,7 +211,11 @@ func pack(repoRoot, dest string, scan SecretScan, replaceDelegated bool, opts []
 		FilesWritten:   written,
 		BytesWritten:   bytesW,
 		Omissions:      lb.Omissions,
+		Removed:        swapped.removed,
+		KeptAside:      fsutil.RedactHome(swapped.keptAside),
+		LeftAside:      aside,
 	}
+	res.LeftAsideUnseen = unseen
 	// The voyage ledger is operator-local logging: a failure to append does not
 	// unmake the packed lifeboat (its _provenance.json is authoritative), so it
 	// is reported, not fatal.
@@ -273,17 +348,16 @@ func validRelPath(p string) bool { return fsutil.ValidRelPath(p) }
 // writeLifeboat writes every planned file into a fresh staging directory beside
 // dest (so the final rename stays on one filesystem), then swaps staging into
 // place. Writes are contained to the staging root via os.Root, so no crafted
-// path or symlink can escape it. _provenance.json is written last. beforeSwap is
-// asked once staging is complete; its error leaves dest as it stands. On any
-// error the staging directory is removed, leaving no half-lifeboat.
-func writeLifeboat(dest string, lb Lifeboat, beforeSwap func() error) (filesWritten, bytesWritten int, err error) {
+// path or symlink can escape it. _provenance.json is written last. On any error
+// the staging directory is removed, leaving no half-lifeboat.
+func writeLifeboat(dest string, lb Lifeboat, replace bool) (filesWritten, bytesWritten int, swapped swapResult, err error) {
 	parent := filepath.Dir(dest)
 	if err := os.MkdirAll(parent, 0o755); err != nil {
-		return 0, 0, err
+		return 0, 0, swapResult{}, err
 	}
 	staging, err := os.MkdirTemp(parent, ".abcd-lifeboat-staging-*")
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, swapResult{}, err
 	}
 	committed := false
 	defer func() {
@@ -294,7 +368,7 @@ func writeLifeboat(dest string, lb Lifeboat, beforeSwap func() error) (filesWrit
 
 	root, err := os.OpenRoot(staging)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, swapResult{}, err
 	}
 	defer root.Close()
 
@@ -336,50 +410,78 @@ func writeLifeboat(dest string, lb Lifeboat, beforeSwap func() error) (filesWrit
 			continue
 		}
 		if err := writeOne(lb.Files[i]); err != nil {
-			return 0, 0, err
+			return 0, 0, swapResult{}, err
 		}
 	}
 	if provenance != nil {
 		if err := writeOne(*provenance); err != nil {
-			return 0, 0, err
+			return 0, 0, swapResult{}, err
 		}
 	}
 
-	if err := beforeSwap(); err != nil {
-		return 0, 0, err
-	}
-	if err := swapIntoPlace(staging, dest); err != nil {
-		return 0, 0, err
+	swapped, err = swapIntoPlace(staging, dest, lb.Files, replace)
+	if err != nil {
+		return 0, 0, swapResult{}, err
 	}
 	committed = true
-	return filesWritten, bytesWritten, nil
+	return filesWritten, bytesWritten, swapped, nil
+}
+
+// swapResult is what a swap over an earlier lifeboat removed and left behind.
+type swapResult struct {
+	removed   []string // what was removed that packing does not write
+	keptAside string   // the old folder, when it could not be emptied
 }
 
 // swapIntoPlace renames the complete staging directory onto dest. If dest is
 // absent (the common case) it is a single rename. If dest exists (a prior
 // lifeboat the gate approved), the prior is first renamed ASIDE to a sibling
-// backup, then staging is renamed in, and the backup removed only on success —
-// so a rename ERROR (not just a crash) restores the prior lifeboat rather than
-// destroying it. staging is always complete before this runs, so no step can
-// leave a half-written lifeboat.
-func swapIntoPlace(staging, dest string) error {
+// backup and judged again there, where nothing reaches it by dest's name: what
+// arrived since the first look refuses the pack unless replace says otherwise.
+// Only then is staging renamed in, and only what was read in the backup is
+// removed. So a rename ERROR (not just a crash) and a refusal restore the prior
+// lifeboat, and what arrives after the read stays in the backup, which is
+// reported. staging is always complete before this runs, so no step can leave a
+// half-written lifeboat.
+func swapIntoPlace(staging, dest string, planned []PlannedFile, replace bool) (swapResult, error) {
+	if beforeSwap != nil {
+		beforeSwap()
+	}
 	exists, err := fsutil.Exists(dest)
 	if err != nil {
-		return err
+		return swapResult{}, err
 	}
 	if !exists {
-		return os.Rename(staging, dest)
+		return swapResult{}, os.Rename(staging, dest)
 	}
 	// The backup name borrows staging's unique suffix so it cannot collide.
-	backup := dest + ".abcd-prev-" + filepath.Base(staging)
+	backup := dest + asideMark + filepath.Base(staging)
 	if err := os.Rename(dest, backup); err != nil {
-		return err
+		return swapResult{}, err
+	}
+	// restore puts the prior lifeboat back; the caller's deferred cleanup removes
+	// staging. A prior that cannot be put back is named, never left unsaid.
+	restore := func(cause error) (swapResult, error) {
+		if err := os.Rename(backup, dest); err != nil {
+			// By role and ending: a refusal withholds what the caller typed.
+			return swapResult{}, fmt.Errorf("%w; the folder that stood at <dest> is kept beside it, its name ending in %s; to put it back, rename it to <dest> once nothing stands there", cause, strings.TrimPrefix(backup, dest))
+		}
+		return swapResult{}, cause
+	}
+	held, err := judgeReplaced(backup, planned, replace)
+	if err != nil {
+		return restore(err)
+	}
+	if afterAsideJudged != nil {
+		afterAsideJudged(backup)
 	}
 	if err := os.Rename(staging, dest); err != nil {
-		// Restore the prior lifeboat; the caller's deferred cleanup removes staging.
-		_ = os.Rename(backup, dest)
-		return err
+		return restore(err)
 	}
-	os.RemoveAll(backup) // best effort — the swap already succeeded
-	return nil
+	deleted, gone := removeStanding(backup, held)
+	res := swapResult{removed: held.removedNames(deleted, planned)}
+	if !gone {
+		res.keptAside = backup
+	}
+	return res, nil
 }

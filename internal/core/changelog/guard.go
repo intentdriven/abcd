@@ -6,12 +6,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/surface"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
-// SurfaceGuardStatus is the guardrail's verdict on a cut. Three states, kept
+// SurfaceGuardStatus is the guardrail's verdict on a cut. Four states, kept
 // apart because a caller that conflated them would ship the wrong release:
 //
 //	SurfaceGuardPassed  — the cut may proceed.
@@ -19,6 +20,9 @@ import (
 //	                      it; Reason names every changed surface.
 //	SurfaceGuardRefused — the guardrail could not compare at all; Reason says
 //	                      what to do about it.
+//	SurfaceGuardNotArmed — the repository keeps no command snapshot, so there
+//	                      was never anything to compare; the cut may proceed
+//	                      and Reason says what was not checked.
 //
 // A refusal is NOT a pass. Failing to distinguish them is the whole risk of the
 // first cut, which is the one with no baseline to compare against.
@@ -31,7 +35,18 @@ const (
 	SurfaceGuardPassed  SurfaceGuardStatus = "passed"
 	SurfaceGuardFailed  SurfaceGuardStatus = "failed"
 	SurfaceGuardRefused SurfaceGuardStatus = "refused"
+	// SurfaceGuardNotArmed is spelt as a launch gate that did not run is.
+	SurfaceGuardNotArmed SurfaceGuardStatus = "not_armed"
 )
+
+// notArmedReason is the one line a report carries where the guard is not armed.
+const notArmedReason = "no command snapshot is kept here, so a change to a command surface was not checked; " +
+	"the impact each record declares decides the version"
+
+// Allows reports whether the verdict lets the cut proceed.
+func (s SurfaceGuardStatus) Allows() bool {
+	return s == SurfaceGuardPassed || s == SurfaceGuardNotArmed
+}
 
 // SurfaceGuard is the outcome of the surface-break guardrail at a release cut.
 //
@@ -53,7 +68,8 @@ type SurfaceGuard struct {
 	// on purpose. See RecordSet.DeclaresBreak for why the removed side does not
 	// count.
 	BreakingDeclared bool `json:"breaking_declared"`
-	// Reason names what to fix; empty on a clean pass.
+	// Reason names what to fix, or what was not checked where the guard is not
+	// armed; empty on a clean pass.
 	Reason string `json:"reason,omitempty"`
 	// NewCommands is every command path the current surface holds that the
 	// anchor's snapshot does not, sorted: the verbs the last release lacked.
@@ -85,14 +101,19 @@ type SurfaceGuard struct {
 // cut ADDS a record whose impact is breaking; a superseded record leaving the
 // terminal folder declares nothing about this release.
 //
-// It refuses, rather than passing, in three fail-closed cases:
+// It is not armed where the repository keeps no snapshot at all: HEAD's tree
+// carries none and no release tag's ever did (iss-2611060809192132). Only
+// abcd's own tree writes one, so in any other repository there is nothing to
+// compare and never was.
 //
-//   - No release tag. There is no immutable anchor to read a baseline from.
-//   - The tag's tree carries no snapshot. This is the repository's real state
-//     until a release is cut that contains the baseline, and it is deliberate:
-//     the first cut is the highest-risk one and must not sail through unguarded.
-//     The refusal text names the clean-cutover manual roll, which is what puts a
-//     baseline into a tag.
+// Otherwise it refuses, rather than passing, in three fail-closed cases:
+//
+//   - No release tag, with a snapshot at HEAD. There is no immutable anchor to
+//     read a baseline from.
+//   - The tag's tree carries no snapshot, and HEAD's or an earlier release's
+//     does: one was removed, or never released. A repository that had the guard
+//     keeps it, whatever a later release lost. The refusal text names the
+//     clean-cutover manual roll, which is what puts a baseline into a tag.
 //   - current disagrees with the snapshot committed at HEAD. See
 //     currentMatchesHead: the caller walks a compiled-in command tree, and a
 //     binary older than the tree being released reproduces the LAST release's
@@ -109,8 +130,19 @@ func GuardSurface(root string, current surface.Snapshot) (SurfaceGuard, error) {
 		return SurfaceGuard{}, err
 	}
 	if !hasTag {
+		kept, err := keepsSnapshot(root)
+		if err != nil {
+			return SurfaceGuard{}, err
+		}
+		if !kept {
+			return notArmedGuard(g), nil
+		}
+		advice, err := noTagAdvice(root)
+		if err != nil {
+			return SurfaceGuard{}, err
+		}
 		return refuseGuard(g, "no release tag found — the surface baseline is read from the last release tag, "+
-			"and without one no break can be detected (tag the current release first)"), nil
+			"and without one no break can be detected; the tagged commit must hold "+surface.SnapshotPath+": "+advice), nil
 	}
 	g.BaseTag = base.Tag()
 
@@ -119,6 +151,13 @@ func GuardSurface(root string, current surface.Snapshot) (SurfaceGuard, error) {
 		return SurfaceGuard{}, err
 	}
 	if !hasBaseline {
+		kept, err := keepsSnapshot(root)
+		if err != nil {
+			return SurfaceGuard{}, err
+		}
+		if !kept {
+			return notArmedGuard(g), nil
+		}
 		return refuseGuard(g, noBaselineReason(g.BaseTag)), nil
 	}
 
@@ -249,6 +288,45 @@ func refuseGuard(g SurfaceGuard, reason string) SurfaceGuard {
 	return g
 }
 
+// notArmedGuard stamps the not-armed verdict.
+func notArmedGuard(g SurfaceGuard) SurfaceGuard {
+	g.Status = SurfaceGuardNotArmed
+	g.Reason = notArmedReason
+	return g
+}
+
+// keepsSnapshot reports whether the repository keeps a command snapshot: HEAD's
+// tree carries one, or some release tag's does. The tags are what a branch
+// cannot edit, so no change to a branch answers false for a repository that
+// released one.
+func keepsSnapshot(root string) (bool, error) {
+	refs := []string{"HEAD"}
+	tags, err := launch.GitExistingTags(root)
+	if err != nil {
+		return false, err
+	}
+	for _, tag := range tags {
+		refs = append(refs, tag.Tag())
+	}
+	for _, ref := range refs {
+		kept, err := snapshotPresentAt(root, ref)
+		if err != nil || kept {
+			return kept, err
+		}
+	}
+	return false, nil
+}
+
+// snapshotPresentAt probes ref's tree for the surface snapshot with ls-tree,
+// read as stored, so a missing path is told apart from a ref git cannot read.
+func snapshotPresentAt(root, ref string) (bool, error) {
+	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", ref, "--", surface.SnapshotPath)
+	if err != nil {
+		return false, fmt.Errorf("looking for %s at %s: %w", surface.SnapshotPath, ref, err)
+	}
+	return strings.Trim(listed, "\x00") != "", nil
+}
+
 // maxSnapshotBytes caps the guarded blob read, in the same order and for the
 // same reason as maxRecordBytes: the snapshot is a few hundred lines of JSON, so
 // a blob that is not one must not stream unbounded input into a release gate.
@@ -271,12 +349,9 @@ const maxSnapshotListing = 64 << 10
 // or commit-graph stands another tree or snapshot in for the one ref holds,
 // and a blob past maxSnapshotBytes is an error, never a truncated snapshot.
 func surfaceSnapshotAt(root string, ref string) (surface.Snapshot, bool, error) {
-	listed, err := gitutil.RunCappedAsStored(root, maxSnapshotListing, "ls-tree", "-z", "--name-only", ref, "--", surface.SnapshotPath)
-	if err != nil {
-		return surface.Snapshot{}, false, fmt.Errorf("looking for %s at %s: %w", surface.SnapshotPath, ref, err)
-	}
-	if strings.Trim(listed, "\x00") == "" {
-		return surface.Snapshot{}, false, nil
+	present, err := snapshotPresentAt(root, ref)
+	if err != nil || !present {
+		return surface.Snapshot{}, false, err
 	}
 
 	blob, err := gitutil.RunCappedAsStored(root, maxSnapshotBytes, "cat-file", "blob", ref+":"+surface.SnapshotPath)
@@ -352,6 +427,10 @@ type RefusalCodeGuard struct {
 // that cannot be read is an error, never an empty list.
 func GuardRefusalCodes(root, baseTag string) (RefusalCodeGuard, error) {
 	g := RefusalCodeGuard{BaseTag: baseTag, Status: RefusalCodeGuardPassed}
+	// Before a first release no code has been carried.
+	if baseTag == "" {
+		return g, nil
+	}
 	atTag, found, err := refusalLedgerAt(root, baseTag)
 	if err != nil {
 		return RefusalCodeGuard{}, err

@@ -117,6 +117,12 @@
       "code": "decide/unknown-decision"
     },
     {
+      "code": "disembark/later-work"
+    },
+    {
+      "code": "disembark/moved-aside"
+    },
+    {
       "code": "drain/drive-paused"
     },
     {
@@ -241,6 +247,9 @@
     },
     {
       "code": "launch/receipts-refused"
+    },
+    {
+      "code": "mode/person-only"
     },
     {
       "code": "needs/already-listed"

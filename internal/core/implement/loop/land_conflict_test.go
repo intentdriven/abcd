@@ -99,7 +99,7 @@ func TestAConflictingPullRequestIsRefusedBeforeArming(t *testing.T) {
 	f.forgeSays(t, forgeConflicting)
 	r := f.refusedUnchanged(t)
 	for _, want := range []string{"pull request #7 conflicts with main", "CONFLICTING", "DIRTY", "does not arm",
-		"merge drivers the forge ignores", "one.txt (merge=union)"} {
+		"merge drivers the forge ignores", "\"one.txt\" (merge=\"union\")"} {
 		if !strings.Contains(r.Reason, want) {
 			t.Fatalf("the refusal's reason names %q: %s", want, r.Reason)
 		}
@@ -138,7 +138,7 @@ func TestAnArmedPullRequestThatTurnsConflictingIsRefusedNamingItsPaths(t *testin
 	f.forgeSays(t, forgeConflicting)
 	r := f.refusedUnchanged(t)
 	for _, want := range []string{"pull request #7 is armed but conflicts with main", "CONFLICTING",
-		"locally these files carry merge drivers the forge ignores", "one.txt (merge=union)"} {
+		"locally these files carry merge drivers the forge ignores", "\"one.txt\" (merge=\"union\")"} {
 		if !strings.Contains(r.Reason, want) {
 			t.Fatalf("the refusal's reason names %q: %s", want, r.Reason)
 		}
@@ -172,7 +172,7 @@ func TestAConflictWithoutADriverIsNamedAsOne(t *testing.T) {
 	f.mainAdds(t, "one.txt", "main's own line\n")
 	f.forgeSays(t, forgeConflicting)
 	r := f.refusedUnchanged(t)
-	if !strings.Contains(r.Reason, "conflicts here too, in: one.txt") || strings.Contains(r.Reason, "merge drivers") {
+	if !strings.Contains(r.Reason, "conflicts here too, in: \"one.txt\"") || strings.Contains(r.Reason, "merge drivers") {
 		t.Fatalf("a driver-free conflict is named as one: %s", r.Reason)
 	}
 }

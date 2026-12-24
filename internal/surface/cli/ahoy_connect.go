@@ -66,12 +66,14 @@ import (
 
 // dispatchNote is what a configured provider does to a delegated step: a verb
 // whose agent's role points at it sends the step there itself, and a provider
-// that holds a key takes only the self-contained agents (ruling DR5).
+// that holds a key takes only the self-contained agents (ruling DR5), and no
+// provider is sent the audit of one intent.
 var dispatchNote = "a delegating verb whose agent's oracle.roles entry points at a provider sends the step there itself " +
 	"and ingests the answer, and every other step runs on the host; a provider whose block names a key takes only " +
 	"self-contained agents (" + strings.Join(oracle.SelfContained(), ", ") + "), under ruling DR5 of 2026-09-29, " +
 	"and oracle.bundled_context_providers in " + abcdhome.Display("config.json") + " is the person's override for file-reading agents " +
-	"whose bundle abcd builds (none yet)"
+	"whose bundle abcd builds (none yet); the audit of one intent is sent to no provider, keyed or not, since its request " +
+	"does not carry the delivered code, so it runs on the host with --route intent-auditor=host-decides"
 
 // providerView is one configured provider as the board shows it: the block,
 // whether its key resolves and the home it resolves from (never the key).
@@ -276,7 +278,7 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 		"; external reads --env, or --file and --field; abcd reads it from stdin, hidden at a terminal, into the owner-only "+credential.StorePath+
 			"; keychain reads it from stdin, hidden at a terminal, into the platform keychain; none is a server that takes no key")
 	cmd.Flags().StringVar(&use, "use", "", "what the provider is used for, comma-separated: "+strings.Join(oracle.UseNames(), ", ")+
-		" (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
+		" (cold readings, release notes, the drain's checks), or none; written as routes to its first model in "+abcdhome.Display("config.json")+
 		"; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal")
 	cmd.Flags().StringVar(&weeklyLimit, "weekly-limit", "", "the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); asked and kept now, not yet enforced by any route; "+
 		"kept only in "+abcdhome.Display("config.json")+" beside the provider's block, never in a repository; on a provider already configured, changes only its limit, "+
