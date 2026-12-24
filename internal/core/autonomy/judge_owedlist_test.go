@@ -391,7 +391,7 @@ func TestTheReaderPrintsABranchNameAsOneWord(t *testing.T) {
 		o.SessionID = sessMe
 		o.LiveSessions = f.bothLive(&reads)
 		owed := f.readWith(o)
-		want := "live session " + sessPeer + " holds feat/he?ld (it created)"
+		want := "1 other live session holds work that is not owed here"
 		if !strings.Contains(strings.Join(owed.Notes, "\n"), want) {
 			t.Errorf("no note says %q: %q", want, owed.Notes)
 		}

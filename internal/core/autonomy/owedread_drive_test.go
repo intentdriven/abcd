@@ -103,12 +103,12 @@ func TestALiveDrivesLaneIsNamedNotOwed(t *testing.T) {
 			}
 		}
 		notes := strings.Join(owed.Notes, "\n")
-		if n := strings.Count(notes, "a live drive (process 7001) holds"); n != 1 {
-			t.Errorf("session %q: the drive is named %d times; once:\n%s", id, n, notes)
+		if n := strings.Count(notes, "1 live drive holds work that is not owed here"); n != 1 {
+			t.Errorf("session %q: the drive is counted %d times; once:\n%s", id, n, notes)
 		}
-		for _, want := range []string{driveLane, "iss-11"} {
-			if !strings.Contains(notes, want) {
-				t.Errorf("session %q: the drive's note does not name %s:\n%s", id, want, notes)
+		for _, bad := range []string{driveLane, "iss-11", "7001"} {
+			if strings.Contains(notes, bad) {
+				t.Errorf("session %q: the drive's sentence names %s:\n%s", id, bad, notes)
 			}
 		}
 		if reads != 1 {
@@ -182,7 +182,7 @@ func TestADrivesLaneStaysOwedWhenItsDriverCannotBeTold(t *testing.T) {
 			if !has(owed, OwedUnpushed, driveLane) {
 				t.Errorf("the lane must stay owed: %s", describe(owed))
 			}
-			if strings.Contains(strings.Join(owed.Notes, "\n"), "a live drive") {
+			if strings.Contains(strings.Join(owed.Notes, "\n"), "live drive") {
 				t.Errorf("a drive is named where none was told:\n%s", strings.Join(owed.Notes, "\n"))
 			}
 		})

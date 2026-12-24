@@ -641,9 +641,10 @@ func TestReasonSaysItOnce(t *testing.T) {
 }
 
 // TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall (iss-2612022221066637):
-// every hold that names owed work tells the agent that a declined tool call
+// the first hold for an owed set tells the agent that a declined tool call
 // stays declined until the person says otherwise, is not reached another way,
-// and that other owed work goes on, beside the next item it names; the
+// and that other owed work goes on, beside the next item it names, and a repeat
+// over the unchanged set does not say it again; the
 // person's line on a stop the cap let go does not carry it, and a hold with
 // nothing owed says nothing of it.
 func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
@@ -670,8 +671,8 @@ func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 		if v.Row != c.row || !v.Block {
 			t.Fatalf("%s: row %d block %v, want row %d held", c.name, v.Row, v.Block, c.row)
 		}
-		if !strings.Contains(v.Reason, "Next: pull request #12") || !strings.Contains(v.Reason, want) {
-			t.Errorf("%s: the owed note does not name the next item and say a declined call stays declined:\n%s", c.name, v.Reason)
+		if !strings.Contains(v.Reason, "Next: pull request #12") || strings.Contains(v.Reason, want) != (c.row == 2) {
+			t.Errorf("%s: the owed note does not name the next item, or says a declined call stays declined on other than the first block:\n%s", c.name, v.Reason)
 		}
 	}
 	// Inside the conversation window the hold names the window and the owed

@@ -179,7 +179,13 @@
 // present, it allows (with a SystemMessage naming owed work); away, the seven
 // rows of the plan decide, from the owed set, the host's payload (StopInput:
 // stop_hook_active, the last message, session_crons, background_tasks, the
-// host's cap) and the session's SessionState. A set whose every capped item
+// host's cap) and the session's SessionState. A block for owed work gives the
+// whole text for a set the first time, held to maxOwedReason bytes, and only
+// the count, the next item with its act and the row's tail while the set is
+// unchanged. While a qualifying wake stands, that text is given once in a chain
+// of held stops (SessionState.OwedSaid, forgotten by NewChain when
+// stop_hook_active is false): the chain's next stops are let go and count as no
+// wake. A set whose every capped item
 // has live work is waiting, not stuck: a qualifying wake releases it however
 // many wakes have passed, and the wake count does not advance, for
 // LiveWorkBound (one preflight's bound, 18 hours) from the first check that
@@ -189,7 +195,8 @@
 // the named branch is past the bound. Without a wake, the block names the
 // branch, the live work and since when. A block for owed work hands on the
 // first item that can move, one this session is known to own before one it may
-// not, the first of all when none can, and ends by naming the others by the
+// not, the first of all when none can, and its whole text ends by naming the
+// others by the
 // state each is in, never an act to take, at most twelve within maxReasonNote
 // bytes with the rest counted, the person's condition on pushes after the
 // names where one is to come; an item handed on that waits is said to, and for
@@ -357,7 +364,8 @@
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the
-// owed work and named once in a note, holder by holder (holders.go): the
+// owed work and counted in one sentence that names no session and no branch
+// (holders.go): the
 // lanes of a run whose control record names that session as its driver, a
 // branch the guard recorded it creating (CreatedBranch.Session, which
 // RecordCreated keeps from Options.SessionID), a branch checked out in the
@@ -380,7 +388,7 @@
 // live sessions (ReadOptions.LiveSessions, occupancy.Live by default) cannot
 // be read. With or without a session id, the lanes of a run whose control
 // record names a live drive as its driver, and a reservation only such runs
-// are for, are the drive's and named in a note (iss-2611150851542274): a
+// are for, are the drive's and counted in a note (iss-2611150851542274): a
 // drive started in a plain terminal records its own process and no session,
 // and the record is the drive's while the process table proves that process
 // alive, abcd by its program name, this account's, and neither the check's

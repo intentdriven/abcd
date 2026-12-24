@@ -32,6 +32,12 @@ type SessionState struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// QuestionHash is the last prose question blocked, hashed.
 	QuestionHash string `json:"question_hash,omitempty"`
+	// OwedSaid is the owed set's fingerprint as the last hold for owed work
+	// gave its text, in the chain of held stops running now; "" before one.
+	// A stop the host does not continue opens a new chain and forgets it
+	// (NewChain). A build that does not know the field ignores it and drops it
+	// on its next save, so the text is only given again.
+	OwedSaid string `json:"owed_said,omitempty"`
 	// Blocks is the count of consecutive blocks, which stop_hook_active
 	// drives (dcn-2610181003484631), but for a restart at one once the owed
 	// set moves after a stop the cap let go (iss-2611291415429473).
@@ -83,6 +89,17 @@ type SessionState struct {
 	// and the mark stands anyway: the first prompt nothing else accounts for
 	// ends it (NotePrompt).
 	CronPromptsUnmatchedGone bool `json:"cron_prompts_unmatched_gone,omitempty"`
+}
+
+// NewChain is st with what the last chain of held stops was told forgotten,
+// where stop_hook_active false says the stop opens a new one; changed reports
+// whether anything was. While the host continues the session st is unchanged.
+func NewChain(st SessionState, stopHookActive bool) (next SessionState, changed bool) {
+	if stopHookActive || st.OwedSaid == "" {
+		return st, false
+	}
+	st.OwedSaid = ""
+	return st, true
 }
 
 // sessionStatePath is the session's state file below the working copy at

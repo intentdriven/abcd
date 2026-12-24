@@ -36,6 +36,12 @@ const MaxWakesUnchanged = 2
 // count has the same property.
 const LiveWorkBound = landing.PreflightBound
 
+// maxOwedReason bounds the whole owed text in bytes (owedReason). The count,
+// the next item, its act, the tail and the declined-call line are never cut;
+// the notes, the dropped branches and the list of other owed items are each
+// kept whole or left out, and the text says how many were left out.
+const maxOwedReason = 2000
+
 // The session states while away (dcn-2610180936577720): working (the stop is
 // blocked), waiting (allowed with a qualifying wake), and stopped (the stop
 // was let go past the cap, recorded).
@@ -86,6 +92,10 @@ type Verdict struct {
 	// HandBacks are the hand-backs the verdict accepted, to record in the
 	// away record under its lock, once per branch and head.
 	HandBacks []OwedItem
+	// whole is the whole owed text where Reason is the short repeat
+	// (owedShort): the person's line past the cap is made from it, since the
+	// person, unlike the agent, has not been given it turn after turn.
+	whole string
 }
 
 // Judge is the stop verdict, pure over the away record, the owed set, the
@@ -96,18 +106,21 @@ type Verdict struct {
 //
 //  1. the last message ends on a line ending in `?`, not yet blocked for
 //     this message: block with the reroute's reason;
-//  2. owed, the set changed (or the first check): block, naming the next
-//     item and the count;
-//  3. owed, unchanged, a qualifying wake, and no capped item owed, live work
-//     standing for every capped item (Owed.CappedAllLive) within
-//     LiveWorkBound of the first check that found it, or the wake count
+//  2. owed, the set changed (or the first check): block with the whole text
+//     (owedReason), naming the next item and the count;
+//  3. owed, unchanged, a qualifying wake, and the set's text already given by
+//     a hold in this chain of held stops (SessionState.OwedSaid), or no capped
+//     item owed, live work standing for every capped item (Owed.CappedAllLive)
+//     within LiveWorkBound of the first check that found it, or the wake count
 //     below two: allow (waiting; the wake count adds one if a capped item is
-//     owed and live work does not stand for every one);
-//  4. owed, unchanged, a qualifying wake, a capped item owed and the wake
-//     count at two: block, saying the wait is past LiveWorkBound when live
-//     work stood for every capped item;
-//  5. owed, unchanged, no qualifying wake: block, naming the live work and
-//     since when when it stands for every capped item;
+//     owed, live work does not stand for every one and the text was not given
+//     in this chain);
+//  4. owed, unchanged, a qualifying wake, a capped item owed, the wake count
+//     at two and the text not given in this chain: block with the short text
+//     (owedShort), saying the wait is past LiveWorkBound when live work stood
+//     for every capped item, so it speaks once after each wake that fires;
+//  5. owed, unchanged, no qualifying wake: block with the short text, naming
+//     the live work and since when when it stands for every capped item;
 //  6. none owed, a qualifying wake: allow (waiting);
 //  7. none owed, no qualifying wake: block, taking the next ready item first.
 //
@@ -115,11 +128,14 @@ type Verdict struct {
 // rows are not read: the stop is allowed with the present line when nothing is
 // owed or the session holds a qualifying wake, and otherwise blocked as row 5,
 // naming the window, so a session the person spoke to is still read again once
-// the window ends (dcn-2611262057069959).
+// the window ends (dcn-2611262057069959); that block gives the whole text for
+// a set not yet given, else the short one.
 //
-// stop_hook_active decides no row; it drives the count of consecutive blocks
-// (false sets it to one, true adds one, but sets it to one when the owed set
-// moved since a stop the cap let go). A block whose count would pass the cap
+// stop_hook_active false opens a new chain of held stops, so rows 3 and 4 never
+// read a text given in an earlier one (NewChain). It also drives the count of
+// consecutive blocks (false sets it to one, true adds one, but sets it to one
+// when the owed set moved since a stop the cap let go). A block whose count
+// would pass the cap
 // is not made: the stop is allowed, recorded as a stop possibly forced by the
 // cap, with the owed reason as the person's line (iss-2611291415429473). The
 // one exception is a question past the cap with nothing owed and a qualifying
@@ -131,6 +147,11 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	// away, cut short or not, so the prompt hook knows a wake set before the
 	// mode was (iss-2611260602137306).
 	kept, keptChanged := KeepWakes(st, in.SessionCrons, now)
+	// A stop the host does not continue opens a new chain: the owed text an
+	// earlier one gave is not this one's.
+	if fresh, ended := NewChain(kept, in.StopHookActive); ended {
+		kept, keptChanged = fresh, true
+	}
 	if owed.Incomplete {
 		// The check ran out of its time budget: it fails open, allowing the
 		// stop with a line naming what was not read, and, while away,
@@ -166,8 +187,11 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 			v.SystemMessage = presentLine(owed)
 			return v
 		}
-		v.Row, v.Reason = 5, owedReason(rec, owed,
-			fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location)), false)
+		tail := fmt.Sprintf("The person typed a prompt in this session, so you may stop to wait for their reply, but only holding a scheduled look: schedule one before %s (a cron that fires by then, the host's lateness included), so the away checks read this session again once the window ends; or carry on with the owed work.", clock(deadline, in.Location))
+		v.Row, v.Reason = 5, owedReason(rec, owed, tail, false)
+		if fp := owed.Fingerprint(); next.OwedSaid == fp || st.Fingerprint == fp {
+			v.Reason, v.whole = owedShort(rec, owed, tail, false), v.Reason
+		}
 		return holdStop(v, next, in, owed, false, false, time.Time{})
 	}
 	owed, handBacks := settleHandBacks(rec, owed, away)
@@ -222,6 +246,13 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	if endsOnQuestion(in.LastAssistantMessage) {
 		qhash = hashText(in.LastAssistantMessage)
 	}
+	// said is that a hold earlier in this chain already gave this set's text.
+	said := next.OwedSaid == fp
+	// repeat is rows 4 and 5's text: the short one for the agent, and the
+	// whole one kept for the person's line.
+	repeat := func(tail string, waitSaid bool) (short, whole string) {
+		return owedShort(rec, owed, tail, waitSaid), owedReason(rec, owed, tail, waitSaid)
+	}
 	switch {
 	case qhash != "" && qhash != st.QuestionHash:
 		v.Row, v.Reason = 1, questionReason(in.FacilitatorAuto)
@@ -230,26 +261,29 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		next.Fingerprint = st.Fingerprint
 	case !owed.Empty() && changed:
 		v.Row, v.Reason = 2, owedReason(rec, owed, past(""), false)
-	case !owed.Empty() && wake && (!owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
+	case !owed.Empty() && wake && (said || !owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
 		v.Row = 3
-		if owed.HasCapped() && !live {
+		if owed.HasCapped() && !live && !said {
 			next.Wakes++
 		}
 	case !owed.Empty() && wake:
-		tail := "The set has not moved over two wakes, so a wake no longer releases this stop: move the item, or take another."
+		tail := "The set has not moved over two wakes: move the item, or take another."
 		if pastBound {
 			named := owed.liveNamed()
-			tail = past(fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight, so a wake no longer releases this stop: move the item, or take another.",
+			tail = past(fmt.Sprintf("Live work has been waited on for %s since %s, longer than the bound of %s on one preflight: move the item, or take another.",
 				BranchWord(named.Branch, 256), clock(next.WaitingSince, in.Location), shortDuration(LiveWorkBound)))
 		}
-		v.Row, v.Reason = 4, owedReason(rec, owed, tail, pastBound)
+		v.Row = 4
+		v.Reason, v.whole = repeat(tail, pastBound)
 	case !owed.Empty() && live:
 		it := owed.liveNamed()
-		v.Row, v.Reason = 5, owedReason(rec, owed,
+		v.Row = 5
+		v.Reason, v.whole = repeat(
 			fmt.Sprintf("%s is waiting on %s, live since %s: schedule a look before %s (a cron that fires by then, the host's lateness included), or take another meanwhile.",
 				BranchWord(it.Branch, 256), termsafe.CleanProseLine(it.Live.What, 256), clock(it.Live.Since, in.Location), clock(deadline, in.Location)), true)
 	case !owed.Empty():
-		v.Row, v.Reason = 5, owedReason(rec, owed, past(
+		v.Row = 5
+		v.Reason, v.whole = repeat(past(
 			fmt.Sprintf("If it cannot move, take another or schedule a look before %s (a cron that fires by then, the host's lateness included).", clock(deadline, in.Location))), false)
 	case wake:
 		v.Row = 6
@@ -284,9 +318,11 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 // not made: abcd lets the stop go itself, recording it as a stop possibly
 // forced by the cap and giving the person the owed reason as their line
 // (iss-2611291415429473), since a host that does not end the chain at its own
-// cap resumes the session on every block. wake and look are the qualifying
-// wake and its next fire time: a question let go past the cap with nothing
-// owed and a wake waits on it, as row 6 does, recording nothing.
+// cap resumes the session on every block. A block for owed work that is made
+// marks the set's text as given in this chain (SessionState.OwedSaid). wake and
+// look are the qualifying wake and its next fire time: a question let go past
+// the cap with nothing owed and a wake waits on it, as row 6 does, recording
+// nothing.
 func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wake bool, look time.Time) Verdict {
 	v.Block = true
 	next.State, next.NextLook = StateWorking, time.Time{}
@@ -302,7 +338,11 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 	if next.Blocks > limit {
 		// The person's line keeps the owed reason, less the line addressed to
 		// the agent alone.
-		row, body := v.Row, strings.Replace(strings.TrimPrefix(v.Reason, "abcd: "), " "+DeclinedCallLine(), "", 1)
+		full := v.Reason
+		if v.whole != "" {
+			full = v.whole
+		}
+		row, body := v.Row, strings.Replace(strings.TrimPrefix(full, "abcd: "), " "+DeclinedCallLine(), "", 1)
 		if row == 1 && owed.Empty() && wake {
 			// Nothing owed and a qualifying wake: the question is let go
 			// as row 6 lets a stop go, waiting on that look, with nothing
@@ -340,6 +380,8 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 		next.State = StateStopped
 		v.Block = false
 		v.SystemMessage = termsafe.CleanProseLine(fmt.Sprintf("abcd: the stop was let go, the cap of %d holds in a row being reached: %s", limit, body), maxStopLine)
+	} else if v.Row == 2 || v.Row == 4 || v.Row == 5 {
+		next.OwedSaid = owed.Fingerprint()
 	}
 	v.State = next
 	return v
@@ -414,7 +456,7 @@ func pastRiderTail(owed Owed, item OwedItem) string {
 	return "This wait has gone on too long: " + BranchWord(item.Branch, 256) + " may now run a preflight of its own."
 }
 
-// DeclinedCallLine is the one line the stop's owed-work note and the away
+// DeclinedCallLine is the one line the stop's whole owed text and the away
 // block both carry (iss-2612022221066637): a tool call the person or a hook
 // declined stays declined until the person says otherwise, and is not to be
 // reached by another route, but it never stops the rest of the work, so a
@@ -425,14 +467,67 @@ func DeclinedCallLine() string {
 	return "A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it."
 }
 
-// owedReason is the reason a stop held for owed work gives: the next item,
-// one that can move, that it waits where none can, what to do about it, the
-// caller's tail, the reading's notes, the dropped branches, and last the other
-// owed items by name (alsoOwed): the person's line on a stop the cap let go is
-// this reason cut at maxStopLine, so the cut takes the list before anything
-// else. waitSaid is set where the caller's tail already speaks of the named
-// item's wait.
+// owedReason is the whole text a stop held for owed work gives the first time
+// for a set: owedShort's words, that a declined call stays declined, the
+// reading's notes, the dropped branches, and last the other owed items by name
+// (alsoOwed): the person's line on a stop the cap let go is this reason cut at
+// maxStopLine, so the cut takes the list before anything else. The whole is
+// held to maxOwedReason (fitted).
 func owedReason(rec *Record, owed Owed, tail string, waitSaid bool) string {
+	head := owedShort(rec, owed, tail, waitSaid) + " " + DeclinedCallLine()
+	var parts []string
+	for _, n := range owed.Notes {
+		parts = append(parts, termsafe.CleanProseLine(n, maxReasonNote))
+	}
+	notes := len(parts)
+	if n := droppedNote(owed); n != "" {
+		parts = append(parts, n)
+	}
+	if s := alsoOwed(rec, owed, nextMovable(owed)); s != "" {
+		parts = append(parts, s)
+	}
+	return head + fitted(parts, notes, maxOwedReason-len(head))
+}
+
+// fitted joins those of parts that fit in room bytes, each after a space, in
+// their order, each whole or left out. The parts from index first on (the
+// dropped branches and the list of other items) are fitted before the notes
+// ahead of them. Where any is left out, the text ends by saying how many.
+func fitted(parts []string, first, room int) string {
+	total := 0
+	for _, p := range parts {
+		total += len(p) + 1
+	}
+	if total > room {
+		room -= len(" 9999 notes left out for length.")
+	}
+	keep := make([]bool, len(parts))
+	for k := range parts {
+		i := (first + k) % len(parts)
+		if n := len(parts[i]) + 1; n <= room {
+			keep[i], room = true, room-n
+		}
+	}
+	var b strings.Builder
+	left := 0
+	for i, p := range parts {
+		if keep[i] {
+			b.WriteString(" " + p)
+		} else {
+			left++
+		}
+	}
+	if left > 0 {
+		b.WriteString(" " + count(left, "note", "notes") + " left out for length.")
+	}
+	return b.String()
+}
+
+// owedShort is what a stop repeats over an owed set whose text was given: the
+// count, the next item, one that can move, that it waits where none can, what
+// to do about it and the caller's tail, and nothing else. waitSaid is set where
+// the caller's tail already speaks of the named item's wait.
+func owedShort(rec *Record, owed Owed, tail string, waitSaid bool) string {
 	item := nextMovable(owed)
 	var b strings.Builder
 	fmt.Fprintf(&b, "abcd: the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(item))
@@ -463,16 +558,6 @@ func owedReason(rec *Record, owed Owed, tail string, waitSaid bool) string {
 	}
 	if tail != "" {
 		b.WriteString(" " + tail)
-	}
-	b.WriteString(" " + DeclinedCallLine())
-	for _, n := range owed.Notes {
-		b.WriteString(" " + termsafe.CleanProseLine(n, maxReasonNote))
-	}
-	if n := droppedNote(owed); n != "" {
-		b.WriteString(" " + n)
-	}
-	if s := alsoOwed(rec, owed, item); s != "" {
-		b.WriteString(" " + s)
 	}
 	return b.String()
 }
@@ -724,8 +809,8 @@ func droppedWords(owed Owed) string {
 }
 
 // droppedNote is the agent's sentence naming the branches the checklist
-// dropped (iss-2612162309243963), which every reason the stop gives carries
-// once; "" with none.
+// dropped (iss-2612162309243963), carried once by the whole owed text and by
+// the nothing-owed reason; "" with none.
 func droppedNote(owed Owed) string {
 	w := droppedWords(owed)
 	if w == "" {

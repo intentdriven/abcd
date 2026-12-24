@@ -387,12 +387,22 @@ citing that decision, queues one only the person may answer with
 `abcd mode queue`, and takes the next ready item meanwhile rather than waiting
 for their return.
 
+**The stop check's text.** While the person is away, a turn's end is held for
+owed work with the whole text the first time for an owed set: the next item and
+what to do about it, the reading's notes and the other owed items, within 2000
+bytes, saying how many notes were left out. Work other live sessions or drives
+hold is one sentence with a count. While the set is unchanged, the hold gives
+only the count, the next item with its act and one closing sentence. With a
+scheduled wake that fires soon enough, that text comes once in a chain of held
+stops: the next stops of the chain are let go, and the hold comes back once
+after the next wake that fires. With no such wake, every turn's end is held, up
+to the host's cap.
+
 **A declined tool call stays declined.** While work is owed, a call the
 person or a hook declined stays declined until the person says otherwise: never
 reach the same act by another route, and take other owed work meanwhile,
 passing over any item that needs it, the next item the note names included. The
-away block says so, and so does the stop check's note each time it holds a
-turn's end for owed work.
+away block says so, and so does the stop check's whole text for an owed set.
 
 **The host's approval prompt never waits while away.** While the away mode
 holds, the plugin's `PermissionRequest` hook refuses the host's approval prompt

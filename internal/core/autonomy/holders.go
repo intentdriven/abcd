@@ -19,8 +19,8 @@ import (
 // from the worktrees beside it (iss-2611020719483054, iss-2610311406481214,
 // iss-2611070830056851). The owed reading finds a copy's own work; this step
 // leaves out of it what another live session holds, so a session is not held
-// at its stop for work it can neither push nor finish, and names each holder
-// once.
+// at its stop for work it can neither push nor finish, and counts the holders
+// in one sentence.
 //
 // The boundary: a session never loses sight of its own work. An item is this
 // session's whatever else is said of it when the evidence names this session:
@@ -54,7 +54,7 @@ import (
 // started in a plain terminal (`abcd drain --drive`, which records its own
 // process), is that process's while it runs, when it is neither the
 // stopping check's own process nor one above it: its lanes, and a
-// reservation only runs it drives are for, are left out and named as the
+// reservation only runs it drives are for, are left out and counted as the
 // drive's until it hands the lane back or stops (driveHolds,
 // iss-2611150851542274). This holds whether or not the stopping session has
 // an id abcd keys on, since it reads no session.
@@ -72,24 +72,12 @@ import (
 // peer holds still serves as the base of this session's branch cut from it
 // (stackIdx indexes the own set as findOwn found it). The live sessions are
 // read once a check, whenever an owed item remains, so a copy another live
-// session started in is named as a breach of one session per checkout once
+// session started in is said to be a breach of one session per checkout once
 // (breachNote).
 
-// holding is what one other live session holds, in plain words, for its note.
-type holding struct {
-	session string
-	items   []string
-}
-
-// claimant is a session the evidence names for an item, and how.
-type claimant struct {
-	session string
-	why     string
-}
-
 // scope leaves out of the copy's own branches and reservations what another
-// live session or a live drive holds, recording each holder for one note. It
-// runs after findOwn and before the items are judged.
+// live session or a live drive holds, recording each holder for the notes'
+// counts. It runs after findOwn and before the items are judged.
 func (r *owedReader) scope() {
 	r.driveScope()
 	if ValidSessionID(r.me) {
@@ -109,7 +97,7 @@ func (r *owedReader) driveScope() {
 		if p, held := r.driveHolds(runDriverRec{session: lane.driver, host: lane.driverHost}); held {
 			delete(r.own, name)
 			delete(r.lanes, name)
-			r.holdDrive(p, fmt.Sprintf("%s (its run's lane)", shownName(name)))
+			r.holdDrive(p)
 		}
 	}
 	for _, res := range r.mine {
@@ -130,7 +118,7 @@ func (r *owedReader) driveScope() {
 		}
 		if drive != "" {
 			r.heldRes[res.Record] = drive
-			r.holdDrive(drive, fmt.Sprintf("the reservation of %s (its run's)", res.Record))
+			r.holdDrive(drive)
 		}
 	}
 }
@@ -174,12 +162,12 @@ func (r *owedReader) driveHolds(d runDriverRec) (string, bool) {
 // selfPID is the process the stopping check runs in; a test stands one in.
 var selfPID = os.Getpid
 
-// holdDrive records an item a live drive holds, for its note.
-func (r *owedReader) holdDrive(process, item string) {
+// holdDrive records a live drive that holds an item, for the count.
+func (r *owedReader) holdDrive(process string) {
 	if r.driveHeld == nil {
-		r.driveHeld = map[string][]string{}
+		r.driveHeld = map[string]bool{}
 	}
-	r.driveHeld[process] = append(r.driveHeld[process], item)
+	r.driveHeld[process] = true
 }
 
 // sessionScope leaves out what another live session holds.
@@ -189,22 +177,22 @@ func (r *owedReader) sessionScope() {
 		if r.recordedBy[name] == r.me || lane.driver == r.me {
 			continue
 		}
-		var claims []claimant
+		// The run's driver, the session that created it, and those started
+		// in its worktree.
+		var claims []string
 		if lane.driver != "" {
-			claims = append(claims, claimant{lane.driver, "its run's lane"})
+			claims = append(claims, lane.driver)
 		}
 		if s := r.recordedBy[name]; s != "" {
-			claims = append(claims, claimant{s, "it created"})
+			claims = append(claims, s)
 		}
 		if wt := r.elsewhere[name]; wt != "" {
-			for _, s := range r.startedIn(wt) {
-				claims = append(claims, claimant{s, "in its worktree"})
-			}
+			claims = append(claims, r.startedIn(wt)...)
 		}
-		if c, ok := r.holder(claims); ok {
+		if s, ok := r.holder(claims); ok {
 			delete(r.own, name)
 			delete(r.lanes, name)
-			r.hold(c.session, fmt.Sprintf("%s (%s)", shownName(name), c.why))
+			r.hold(s)
 			continue
 		}
 		if r.peersWorktree(name) {
@@ -220,21 +208,21 @@ func (r *owedReader) sessionScope() {
 		if len(drivers) == 0 {
 			continue
 		}
-		var claims []claimant
+		var claims []string
 		ours := false
 		for _, d := range drivers {
 			if d.session == "" || d.session == r.me {
 				ours = true
 				break
 			}
-			claims = append(claims, claimant{d.session, "its run's"})
+			claims = append(claims, d.session)
 		}
 		if ours {
 			continue
 		}
-		if c, ok := r.holder(claims); ok {
-			r.heldRes[res.Record] = c.session
-			r.hold(c.session, fmt.Sprintf("the reservation of %s (%s)", res.Record, c.why))
+		if s, ok := r.holder(claims); ok {
+			r.heldRes[res.Record] = s
+			r.hold(s)
 		}
 	}
 }
@@ -413,20 +401,20 @@ func (r *owedReader) madeHere(isRecorded map[string]bool) []string {
 	return out
 }
 
-// holder is the first claimant that is another session running now; false
-// when none is, or the live sessions cannot be read.
-func (r *owedReader) holder(claims []claimant) (claimant, bool) {
-	for _, c := range claims {
-		if c.session == "" || c.session == r.me {
+// holder is the first of the sessions named for an item that is another
+// session running now; false when none is, or the live sessions cannot be read.
+func (r *owedReader) holder(claims []string) (string, bool) {
+	for _, s := range claims {
+		if s == "" || s == r.me {
 			continue
 		}
 		if live, ok := r.liveSessions(); ok {
-			if _, running := live[c.session]; running {
-				return c, true
+			if _, running := live[s]; running {
+				return s, true
 			}
 		}
 	}
-	return claimant{}, false
+	return "", false
 }
 
 // startedIn are the live sessions other than this one whose start checkout
@@ -446,69 +434,43 @@ func (r *owedReader) startedIn(path string) []string {
 	return out
 }
 
-func (r *owedReader) hold(session, item string) {
+func (r *owedReader) hold(session string) {
 	if r.held == nil {
-		r.held = map[string]*holding{}
+		r.held = map[string]bool{}
 	}
-	h := r.held[session]
-	if h == nil {
-		h = &holding{session: session}
-		r.held[session] = h
-	}
-	h.items = append(h.items, item)
+	r.held[session] = true
 }
 
-// maxHeldNamed bounds the items one holder's note names, so the note stays
-// within the line the stop's reason gives each note.
+// maxHeldNamed bounds the branches the unclaimed note and the dropped-branch
+// sentence name.
 const maxHeldNamed = 3
 
-// holdNotes names each holder once, with what it holds.
+// holdNotes says what was left out for others before the items are judged: by
+// name the branches that may be a peer's, so they are left alone, and how many
+// live drives hold work. What other live sessions hold is said by breachNote,
+// in one sentence with the count of those sharing this copy.
 func (r *owedReader) holdNotes() {
-	sessions := make([]string, 0, len(r.held))
-	for s := range r.held {
-		sessions = append(sessions, s)
-	}
-	sort.Strings(sessions)
-	for _, s := range sessions {
-		items := r.held[s].items
-		named := items
-		more := ""
-		if len(named) > maxHeldNamed {
-			named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", len(items)-maxHeldNamed)
-		}
-		r.note("live session %s holds %s%s: that session's work, not owed here", s, strings.Join(named, ", "), more)
-	}
 	if len(r.unclaimed) > 0 {
 		named, more := r.unclaimed, ""
 		if len(named) > maxHeldNamed {
 			named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", len(r.unclaimed)-maxHeldNamed)
 		}
-		r.note("possibly another live session's work, so not owed here; leave it unless this session made it (checked out in a store worktree not this copy, with no recorded session, or a pull-request head never recorded): %s%s", strings.Join(named, ", "), more)
+		r.note("Possibly another session's, so not owed: %s%s (leave it unless this session made it).", strings.Join(named, ", "), more)
 	}
-	procs := make([]string, 0, len(r.driveHeld))
-	for p := range r.driveHeld {
-		procs = append(procs, p)
-	}
-	sort.Strings(procs)
-	for _, p := range procs {
-		items := r.driveHeld[p]
-		named := items
-		more := ""
-		if len(named) > maxHeldNamed {
-			named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", len(items)-maxHeldNamed)
-		}
-		r.note("a live drive (%s) holds %s%s: the drive's work, not owed here until it hands the lane back or stops", p, strings.Join(named, ", "), more)
+	if n := len(r.driveHeld); n > 0 {
+		r.note("%s that is not owed here.", count(n, "live drive holds work", "live drives hold work"))
 	}
 }
 
-// breachNote names, once a check, the breach of one session per checkout
-// when another live session started in this very copy. It runs once the
-// items are judged, and reads the live sessions whenever an owed item
-// remains, not only when some item named another session: a peer's branch
-// can reach this copy as a record with no session, which stays owed here, and
-// the shared copy is then the reason this session is held for it. In the main
-// checkout the shared HEAD reflog is not read as proof (sharedMain,
-// iss-2612162309243963), and the note says so.
+// breachNote says in one sentence, once a check, how many other live sessions
+// hold work left out here, and how many started in this very copy, the breach
+// of one session per checkout. It runs once the items are judged, and reads the
+// live sessions whenever an owed item remains, not only when some item named
+// another session: a peer's branch can reach this copy as a record with no
+// session, which stays owed here, and the shared copy is then the reason this
+// session is held for it. In the main checkout the shared HEAD reflog is not
+// read as proof (sharedMain, iss-2612162309243963), and the sentence says so.
+// It goes first among the notes, so a bounded text keeps it.
 func (r *owedReader) breachNote() {
 	if !ValidSessionID(r.me) {
 		return
@@ -519,22 +481,30 @@ func (r *owedReader) breachNote() {
 	if _, ok := r.liveSessions(); !ok {
 		return
 	}
-	var sharing []string
+	sharing := 0
 	for id, checkout := range r.live {
 		if id != r.me && sameDir(checkout, r.root) {
-			sharing = append(sharing, id)
+			sharing++
 		}
 	}
-	if len(sharing) == 0 {
-		return
+	var s string
+	held := len(r.held)
+	if held > 0 {
+		s = count(held, "other live session holds work", "other live sessions hold work") + " that is not owed here"
 	}
-	sort.Strings(sharing)
-	reflog := ""
-	if r.reflogShared {
-		reflog = "; the HEAD reflog the sessions share was not read as proof that a branch is this session's"
+	if sharing > 0 {
+		who := count(sharing, "other live session shares", "other live sessions share")
+		if held > 0 {
+			s, who = s+"; ", count(sharing, "shares", "share")
+		}
+		s += who + " this checkout against one session per checkout, so work in a worktree of your own (`abcd ahoy worktree add <name>`)"
+		if r.reflogShared {
+			s += "; the shared HEAD reflog is not proof that a branch is yours"
+		}
 	}
-	r.note("this working copy is shared with %d other live session(s) (%s), against one session per checkout: each session works in a worktree of its own in the machine-scoped store (`abcd ahoy worktree add <name>`)%s",
-		len(sharing), strings.Join(sharing, ", "), reflog)
+	if s != "" {
+		r.notes = slices.Insert(r.notes, 0, s+".")
+	}
 }
 
 // sharedMain reports whether this copy is the repository's main checkout (the

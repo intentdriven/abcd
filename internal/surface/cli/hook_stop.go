@@ -118,12 +118,19 @@ func newHookStopCommand() *cobra.Command {
 		Long: `The Stop hook's front door onto the away mode's stop check.
 
 While the away record holds (abcd mode autonomous), a turn's end is blocked
-while work is owed, naming the next item, one that can move, then the other
-owed items, and saying that a declined tool call stays declined, the session
-taking other work; it is allowed only with a session cron whose latest fire
+while work is owed, naming the next item, one that can move. The first block
+for an owed set also says that a declined tool call stays declined, the session
+taking other work, gives the reading's notes and the other owed items, and is
+kept within 2000 bytes, saying how many notes were left out. A block over an
+unchanged set gives only the count, the next item with what to do about it, and
+one closing sentence. It is allowed with a session cron whose latest fire
 time, the host's lateness included, falls before the deadline: within half an
 hour while work is owed (an hour when none is) and before the session's
-reservations need renewing. A wake
+reservations need renewing. While such
+a wake is held, the owed text is given once in a chain of held stops: the
+chain's next stops over the same set are allowed, print nothing about the owed
+work, and count as no wake. A new chain starts when stop_hook_active is false.
+A wake
 releases an unchanged set of work the session can do itself at most twice
 in a row, unless each item of it has the preflight's whole test run of this
 account (a full preflight, at the load gate or running; a records-only one
@@ -157,7 +164,8 @@ set moves. While the person is present the check reads disk
 only and, with work owed, allows the stop with a systemMessage naming it.
 Work another live session holds (the lanes of a run it drives, a branch it
 created, a branch checked out in the worktree it started in) is not owed to
-this one: it is named once, as that session's. The owed work is read within
+this one: the holders are counted in one sentence, with no session id or branch
+name. The owed work is read within
 14 seconds of the hook's start, so the hook ends well inside the host's
 30-second timeout; a reading cut short allows the stop with a systemMessage
 naming what was not read, recorded in the away record while the person is
@@ -412,11 +420,13 @@ func stopStageFindings(cmd *cobra.Command) (ret error) {
 
 // stopKeepWakes keeps the payload's wakes in the session's state on a stop
 // allowed before the check could judge it, so a wake set then is still known
-// to the prompt hook (autonomy.KeepWakes). A state that cannot be read or
+// to the prompt hook (autonomy.KeepWakes), and, where the stop opens a new
+// chain, forgets the owed text the last one gave (autonomy.NewChain): another
+// hold may still continue this stop. A state that cannot be read or
 // written is left as it is, unnamed: the stop is allowed already, and its
 // reason named.
 func stopKeepWakes(copyRoot string, p stopPayload, now time.Time) {
-	if !autonomy.ValidSessionID(p.SessionID) || p.SessionCrons == nil {
+	if !autonomy.ValidSessionID(p.SessionID) || p.SessionCrons == nil && p.StopHookActive {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), stopStateBudget)
@@ -425,7 +435,9 @@ func stopKeepWakes(copyRoot string, p stopPayload, now time.Time) {
 	if err != nil {
 		return
 	}
-	if next, changed := autonomy.KeepWakes(st, p.SessionCrons, now); changed {
+	next, changed := autonomy.KeepWakes(st, p.SessionCrons, now)
+	next, ended := autonomy.NewChain(next, p.StopHookActive)
+	if changed || ended {
 		_ = autonomy.SaveSession(copyRoot, p.SessionID, next)
 	}
 }
