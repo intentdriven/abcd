@@ -295,6 +295,11 @@ func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			settings := filepath.Join(p.ShellHome, ".gitconfig")
+			// An old time, which a file written again would not carry.
+			old := time.Date(2000, time.January, 1, 0, 0, 0, 0, time.UTC)
+			if err := os.Chtimes(settings, old, old); err != nil {
+				t.Fatal(err)
+			}
 			before, err := os.Stat(settings)
 			if err != nil {
 				t.Fatal(err)
@@ -320,7 +325,7 @@ func TestAShortLookClearsWhatTheDriveLeftAndReadsAgain(t *testing.T) {
 				t.Fatalf("what was left stands: %v", err)
 			}
 			after, err := os.Stat(settings)
-			if err != nil || !os.SameFile(before, after) {
+			if err != nil || !os.SameFile(before, after) || !after.ModTime().Equal(before.ModTime()) {
 				t.Fatalf("the stage's git settings are kept as they were, not written again: %v", err)
 			}
 		})
