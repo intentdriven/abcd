@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
@@ -232,13 +233,23 @@ func isAccountHome(dir string) bool {
 // true only where os/user answers from the system's account database and
 // never from the environment (accountFromOSUser); everywhere else the passwd
 // file is parsed directly. A test points passwd at a fixture.
-var accountSource = struct {
+var accountSource = systemAccountSource
+
+// systemAccountSource is the system's own account database.
+var systemAccountSource = struct {
 	osUser bool
 	passwd string
 }{accountFromOSUser, "/etc/passwd"}
 
-// accountHome is the home the account database names for this process's uid.
+// accountHome is the home the account database names for this process's uid. A
+// test binary gets an error from the system's own database
+// (abcdhome.RealHomeRefusal); a passwd file a test named answers as ever.
 var accountHome = func() (string, error) {
+	if accountSource == systemAccountSource {
+		if err := abcdhome.RealHomeRefusal(); err != nil {
+			return "", err
+		}
+	}
 	return lookupAccountHome(accountSource.osUser, os.Getuid(), accountSource.passwd)
 }
 
