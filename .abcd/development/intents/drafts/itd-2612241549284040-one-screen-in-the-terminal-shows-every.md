@@ -14,7 +14,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-held: "Waits for the spending ledger and the Codex reviewer on the default branch; its writing steps also for the new plan of the Antigravity route, for the person's review mark on dcn-2612241412591208 and dcn-2612241549285141, and, where a switch has to reach a drive, for iss-2612241614173264"
+held: "Waits for the spending ledger and the Codex reviewer on the default branch; its writing steps also for the new plan of the Antigravity route, for the person's acceptance of dcn-2612241412591208 and dcn-2612241549285141, and, where a switch has to reach a drive, for iss-2612241614173264; the steps that write or use a class's fallback also for the person's acceptance of dcn-2612241550434830"
 ---
 
 # One terminal screen shows and sets up the services and tools abcd can use
@@ -112,7 +112,7 @@ Verdict: SPLIT. Typed links: refines itd-2610030821294016, whose questions becom
 
 ## Open Questions
 
-_All resolved on 2026-12-24, by dcn-2612241549285141 and dcn-2612241550434830. How a switch reaches work that waits is not settled here: it has its own record, iss-2612241614173264, and the steps that need it wait for that._
+_All resolved on 2026-12-24, by dcn-2612241549285141 and dcn-2612241550434830. The shape of the fallback is a proposal there and waits for the person. How a switch reaches work that waits is not settled here: it has its own record, iss-2612241614173264, and the steps that need it wait for that._
 
 ## Audit Notes
 
