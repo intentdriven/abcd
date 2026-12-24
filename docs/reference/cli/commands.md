@@ -5009,7 +5009,8 @@ limit kept, or for a worktree that is not the one the loop derives. It is refuse
 with nothing reset, when the patch would pass 64 MiB, when git leaves a changed tracked
 file out of what it stages, when in a sparse checkout only the lane's own index holds a
 change, when a folder in the place of a tracked file holds a git repository or files git
-ignores, when a file git ignores stands in the place of a tracked folder, when files were
+ignores, when a file git ignores stands in the place of a tracked folder, when a file was
+staged where the last commit has a folder that is not on the disk, when files were
 staged in a folder that the staging holds as one entry (a submodule, a git repository of
 its own now, or a tracked file's place), when the lane's index holds a name that is no path
 inside its worktree, or when the worktree or the partial receipt is no longer what was

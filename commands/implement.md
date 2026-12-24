@@ -623,13 +623,15 @@ miss some of the uncommitted work:
 - a folder has taken the place of a tracked file or link and holds a git
   repository of its own or files git ignores;
 - a file git ignores stands in the place of a tracked folder;
+- a file was staged where the last commit has a folder that is not on the disk;
 - files were staged in a folder that git holds as one entry: a submodule, a git
   repository of its own now, or a folder in a tracked file's place;
 - the lane's own index holds a name that is no path inside its worktree;
 - the patch would pass 64 MiB.
 
-The refusal names the paths and says what to do. One case is not noticed: a new
-file staged outside a sparse checkout's set and on no disk.
+The refusal says what to do and names the paths, except for a patch that is too
+large. One case is not noticed: a new file staged outside a sparse checkout's
+set and on no disk.
 
 Just before the reset abcd looks again. When the worktree's branch, its last
 commit, its uncommitted work or the partial receipt is no longer what was saved,

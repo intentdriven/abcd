@@ -1275,7 +1275,8 @@ func newImplementStepCommand(asJSON *bool) *cobra.Command {
 			"with nothing reset, when the patch would pass 64 MiB, when git leaves a changed tracked\n" +
 			"file out of what it stages, when in a sparse checkout only the lane's own index holds a\n" +
 			"change, when a folder in the place of a tracked file holds a git repository or files git\n" +
-			"ignores, when a file git ignores stands in the place of a tracked folder, when files were\n" +
+			"ignores, when a file git ignores stands in the place of a tracked folder, when a file was\n" +
+			"staged where the last commit has a folder that is not on the disk, when files were\n" +
 			"staged in a folder that the staging holds as one entry (a submodule, a git repository of\n" +
 			"its own now, or a tracked file's place), when the lane's index holds a name that is no path\n" +
 			"inside its worktree, or when the worktree or the partial receipt is no longer what was\n" +
