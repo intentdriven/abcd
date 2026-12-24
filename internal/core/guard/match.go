@@ -2479,9 +2479,12 @@ func anyHits(fs []feed, srcs []Pattern) bool {
 // a command string it runs does (segList.payloads), however deep they nest, or
 // any command whose output reaches it otherwise does (segment.carries).
 func segmentHits(s segment, srcs []Pattern) bool {
-	for _, src := range srcs {
-		if matchSegment(src, s) {
-			return true
+	// In a script, a program word the script gives a name is read as that name.
+	for _, v := range s.readings() {
+		for _, src := range srcs {
+			if matchSegment(src, v) {
+				return true
+			}
 		}
 	}
 	if anyHits(s.carries, srcs) {

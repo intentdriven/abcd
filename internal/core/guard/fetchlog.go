@@ -101,13 +101,13 @@ func (s *fetchedSet) hasName(name string) bool {
 	return ok
 }
 
-// movedKey is the name a download moved to a bare name is kept by: it counts
-// only where a word starts it by a path (hasMoved). No word holds a NUL.
+// movedKey is the name a moved or copied download is kept by, apart from the
+// names fetches write. No word holds a NUL.
 func movedKey(name string) fetchKey {
 	return fetchKey{name: "\x00" + path.Clean(name)}
 }
 
-// hasMoved reports whether s holds name as a download moved to a bare name.
+// hasMoved reports whether s holds name as a moved or copied download.
 func (s *fetchedSet) hasMoved(name string) bool {
 	_, ok := s.place(movedKey(name))
 	return ok

@@ -269,6 +269,10 @@ func fetchSpellings(s segment) []string {
 // does.
 func startsFetched(s segment, i int, fetched *fetchedSet) bool {
 	words, _ := s.programs(i)
+	if name, ok := oneVariable(s.written(i), ""); ok && len(words) == 0 && strings.Contains(strings.ToLower(name), "sudo") {
+		// A sudo variable nothing in the script sets says which program it is.
+		words = [][]string{{"sudo"}}
+	}
 	for _, w := range words {
 		if len(w) == 1 && s.canSplit[i] {
 			w = strings.Fields(w[0])
@@ -279,8 +283,16 @@ func startsFetched(s segment, i int, fetched *fetchedSet) bool {
 		}
 		v := spliced(s, i, w)
 		for _, a := range commandSites(v) {
-			if a.idx >= i+len(w) && spellsFetched(v, a.idx, fetched) {
-				return true
+			switch {
+			case a.idx >= i+len(w):
+				if spellsFetched(v, a.idx, fetched) {
+					return true
+				}
+			case nameCouldBeAny(v.tokens[a.idx], shellFamily):
+				// A shell among the held words takes the file.
+				if f := firstShellOperand(v, a.idx, fetched); f < len(v.tokens) && spellsFetched(v, f, fetched) {
+					return true
+				}
 			}
 		}
 	}
@@ -489,15 +501,18 @@ func (f feed) namedHits(srcs []Pattern) bool {
 
 // segmentNamedHits is segmentHits for a search the script spells.
 func segmentNamedHits(s segment, srcs []Pattern) bool {
-	for _, src := range srcs {
-		for _, a := range sitesNamed(s, src.Command) {
-			if some, _ := s.namesOneOf(a.idx, []string{src.Command}); !some || s.globAt(a.idx) {
-				continue
-			}
-			glob := func(i int) bool { return !a.noglob && s.globAt(i) }
-			m := newEntryMatcher(src, s.tokens, s.spelled, s.varLead, glob)
-			if m.matchesAfter(a.idx) && argsFedBy(src, s, a.idx, feed.namedHits) {
-				return true
+	// A program word the script gives a name is read as that name too.
+	for _, v := range s.readings() {
+		for _, src := range srcs {
+			for _, a := range sitesNamed(v, src.Command) {
+				if some, _ := v.namesOneOf(a.idx, []string{src.Command}); !some || v.globAt(a.idx) {
+					continue
+				}
+				glob := func(i int) bool { return !a.noglob && v.globAt(i) }
+				m := newEntryMatcher(src, v.tokens, v.spelled, v.varLead, glob)
+				if m.matchesAfter(a.idx) && argsFedBy(src, v, a.idx, feed.namedHits) {
+					return true
+				}
 			}
 		}
 	}
@@ -667,10 +682,75 @@ func handedText(c segment) []string {
 	for _, a := range commandSites(c) {
 		if slices.Contains(printers, path.Base(c.tokens[a.idx])) {
 			// A printer turns the two bytes `\n` it is handed into a new line.
-			out = append(out, strings.ReplaceAll(strings.Join(c.tokens[a.idx+1:], " "), `\n`, "\n"))
+			words := c.tokens[a.idx+1:]
+			out = append(out, strings.ReplaceAll(strings.Join(words, " "), `\n`, "\n"))
+			// `printf` can write each word on a line of its own.
+			if path.Base(c.tokens[a.idx]) == "printf" {
+				out = append(out, strings.ReplaceAll(strings.Join(words, "\n"), `\n`, "\n"))
+			}
 		}
 	}
 	return out
+}
+
+// writesBesides adds to written what s writes other than by a redirection:
+// `tee` writes its input to its operands, and a move or copy takes a written
+// text with it.
+func writesBesides(s segment, written map[string][]string) map[string][]string {
+	names := func(i int) []string {
+		var out []string
+		for _, t := range append([]string{s.tokens[i]}, s.written(i)...) {
+			if name := spelledFile(t); t != "" && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+		return out
+	}
+	add := func(i int, texts []string) {
+		for _, name := range names(i) {
+			for _, text := range texts {
+				tally(1)
+				if written == nil {
+					written = map[string][]string{}
+				}
+				if !slices.Contains(written[name], text) {
+					written[name] = append(written[name], text)
+				}
+			}
+		}
+	}
+	for _, a := range commandSites(s) {
+		last := len(s.tokens) - 1
+		switch base := path.Base(s.tokens[a.idx]); {
+		case base == "tee":
+			texts := handedText(s)
+			feeds := append([]feed(nil), s.stdinIn...)
+			if s.piped.list != nil {
+				feeds = append(feeds, s.piped)
+			}
+			for _, f := range feeds {
+				for i := f.lo; i < f.hi && i < len(f.list.segs); i++ {
+					texts = append(texts, handedText(f.list.segs[i])...)
+				}
+			}
+			for i := a.idx + 1; i <= last; i++ {
+				if !strings.HasPrefix(s.tokens[i], "-") {
+					add(i, texts)
+				}
+			}
+		case slices.Contains(movers, base):
+			var texts []string
+			for i := a.idx + 1; i < last; i++ {
+				for _, name := range names(i) {
+					texts = append(texts, written[name]...)
+				}
+			}
+			if last > a.idx+1 {
+				add(last, texts)
+			}
+		}
+	}
+	return written
 }
 
 // streamSpellsHazard reports whether the text the script writes into the
@@ -740,12 +820,31 @@ func (r Registry) textSpellsHazard(texts []string, asked int) bool {
 // and then runs as a program it names no other way, by the name it spells.
 func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) {
 	var written map[string][]string
+	// handed is the texts written inside brace groups, and groups says where
+	// each group open here starts in it.
+	var handed []string
+	var groups []int
 	for _, s := range segs {
+		var grouped []string
+		for _, t := range s.tokens {
+			if t == "{" {
+				groups = append(groups, len(handed))
+				continue
+			}
+			if t == "}" && len(groups) > 0 {
+				grouped = handed[groups[len(groups)-1]:]
+				groups = groups[:len(groups)-1]
+			}
+			break
+		}
+		if len(groups) > 0 {
+			handed = append(handed, handedText(s)...)
+		}
 		for _, red := range s.redirects {
 			if !writesOutput(red) {
 				continue
 			}
-			texts := handedText(s)
+			texts := append(handedText(s), grouped...)
 			if len(texts) == 0 {
 				continue
 			}
@@ -759,6 +858,7 @@ func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) 
 			written[spelledFile(name)] = append(written[spelledFile(name)], texts...)
 		}
 		if written == nil {
+			written = writesBesides(s, written)
 			continue
 		}
 		first := -1
@@ -783,6 +883,8 @@ func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) 
 				delete(written, name)
 			}
 		}
+		// After the check: a command that writes a file does not start it.
+		written = writesBesides(s, written)
 	}
 	return "", false
 }

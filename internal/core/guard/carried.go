@@ -1539,11 +1539,7 @@ func fileCarries(segs []segment) {
 				fetchSpelled(n)
 			}
 			for _, n := range movedFetches(*s, isFetched, fetched) {
-				if strings.Contains(n, "/") {
-					fetch(n, false)
-				} else {
-					fetched = fetched.with(movedKey(n))
-				}
+				fetched = fetched.with(movedKey(n))
 			}
 		}
 		// A call of a function that fetches into its own argument writes
@@ -1973,14 +1969,16 @@ func runsFetchedFile(s segment, isFetched func(string) bool, fetched *fetchedSet
 		tok := s.tokens[a.idx]
 		args := s.tokens[a.idx+1:]
 		carried := func(i int) bool { return variableCarried(s, a.idx+1+i) }
+		// A wrapper the script names by a variable can take words of its own
+		// before the file it starts.
+		if s.names != nil && anyProgram(tok) && startsFetched(s, a.idx, fetched) {
+			return true, false
+		}
 		switch {
 		case nameCouldBeAny(tok, shellFamily) && shellReadsStream(cStringDialects(tok), args, stdin, carried, isFetched),
 			nameCouldBeAny(tok, sourceBuiltins) && sourceReadsStream(args, stdin, carried, isFetched):
 			some, none := s.namesOneOf(a.idx, readerNames)
 			if none {
-				if startsFetched(s, a.idx, fetched) {
-					return true, false
-				}
 				continue
 			}
 			first := firstShellOperand(s, a.idx, fetched)

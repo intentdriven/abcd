@@ -343,6 +343,7 @@ var wordReaders = map[string]string{
 	"readingPrintsFetch":    "commandSites, anyProgram and nameCouldBe: a download reaching a command is one the script spells",
 	"spellsOutput":          "exempt: fixed option spellings",
 	"writtenSpellsHazard":   "commandSites, anyProgram and spelledFile",
+	"writesBesides":         "commandSites and the tools named: text read only to add a refusal",
 	"segmentNamedHits":      "sitesNamed and anyProgram: a search is counted at a site where the script names it",
 	"spellsListing":         "commandSites, programs, unfixed and nameCouldBe: the `ps` is one the script names",
 	"cappedSpellsHazard":    "anyProgram and nameCouldBe at every word, on spelledWords: any word nothing fixes may be the program, and only what the script spells holds there",
