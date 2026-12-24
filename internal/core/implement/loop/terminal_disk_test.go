@@ -1016,6 +1016,7 @@ func TestALaneStoppedFromTheScreenEndsItsDiskWait(t *testing.T) {
 		w := newTerminalWorld(t)
 		dd := newDiskDrive(t, w, 1*gib, time.Hour)
 		dd.o.LaneStop = &LaneStop{}
+		dd.o.MaxLanes = 2
 		dd.o.Drain.Skip = skip
 		var first string
 		dd.onWait = func(n int) {
