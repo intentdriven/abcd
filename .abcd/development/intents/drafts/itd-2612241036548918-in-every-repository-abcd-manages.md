@@ -9,7 +9,7 @@ builds_on: []
 reverses: [itd-2609221842494980]
 related_intents: [itd-2609301020001595]
 related_adrs: [adr-2612241036388772, adr-2612162248157957]
-related_issues: [iss-2612230851104775, iss-2612162322554242, iss-2611220956420939, iss-2612021307194985, iss-2610262037198530, iss-209]
+related_issues: [iss-2612230851104775, iss-2612162322554242, iss-2611220956420939]
 severity: minor
 impact: breaking
 origin: researcher-authored
@@ -53,7 +53,7 @@ The product thinker ruled on 24 December that the same rule holds everywhere (dc
 
 ## Mechanism
 
-We expect bumps in managed repositories to merge under their own checks with no re-authoring, because nothing abcd lays there refuses a bot's commit. This would be shown wrong by a managed repository where a file abcd laid refuses a dependabot bump because of who wrote it.
+We expect bumps in managed repositories to merge under their own checks with no re-authoring, because, once the old files are gone, nothing abcd lays there refuses a bot's commit. This would be shown wrong by a managed repository where a file abcd laid refuses a dependabot bump because of who wrote it.
 
 ## Scope Conditions
 
@@ -63,14 +63,14 @@ We expect bumps in managed repositories to merge under their own checks with no 
 ## What's In Scope
 
 - `abcd launch scaffold`: the `--dependency-reauthor` flag, the opt-in read from `.abcd/config/dependency-reauthor.conf`, the `dependency_reauthor` field, the three templates and their audit profile and pin upkeep.
-- The old workflow's file name stays known to abcd, for the gap below and so that its job is never counted among a repository's checks.
+- The old workflow's file name stays known to abcd, for the gap below and so that its job is never counted among a repository's checks. That exclusion goes by the file's name, whatever the file holds.
 - `abcd launch reland`, the package behind it, and the board's `bumps:` row and `dependency_bumps` field, which only count what that command would land.
 - A gap in `abcd ahoy` for the leftover files.
 - The command pages, the generated reference and the brief, kept in step, with `.abcd/README.md`, the entry in `ACKNOWLEDGEMENTS.md` and the comment in `.github/workflows/reservation-sweep.yml` that name the old declaration or script.
 
 ### What happens to the related issues
 
-- Closed by this change, because the code they ask to fix goes: iss-2612230851104775, iss-2612162322554242 and iss-2611220956420939.
+- Resolved by this change, because the code they ask to fix goes: iss-2612230851104775, iss-2612162322554242 and iss-2611220956420939.
 - Narrowed: iss-2612021307194985 keeps the reservation sweep's app and loses the re-author half.
 - Kept, and still open: iss-209 and the draft itd-2609301020001595, whose route put a person's name on a pinned-action bump and has to be rethought, and iss-2610262037198530, which is about the trailer that draft would write.
 
@@ -78,21 +78,21 @@ We expect bumps in managed repositories to merge under their own checks with no 
 
 - Deleting anything in a managed repository, or removing an app or a secret for its owner.
 - Laying an attribution gate in managed repositories.
-- abcd's own gate and its declaration, which already admit the bot.
+- abcd's own gate and its declaration, which admit the bot inside their bound: its Go and documentation dependency files. Whether to widen that bound to pinned actions is a separate decision.
 - How a pinned-action bump carries its scaffold template with it (itd-2609301020001595, iss-209).
 
 ## Acceptance Criteria
 
 - **Given** any repository, **when** `abcd launch scaffold` runs, with or without `--confirm`, **then** it plans and writes no file about dependency updates and its JSON has no `dependency_reauthor` field; where `.abcd/config/dependency-reauthor.conf` exists, its report says the old workflow is no longer kept current and points to `abcd ahoy`.
 - **Given** the built command, **when** its commands and flags are listed, **then** neither `launch reland` nor `launch scaffold --dependency-reauthor` is there, and calling either exits as an unknown command or flag does.
-- **Given** a repository that holds the declaration `.abcd/config/dependency-reauthor.conf`, or a `.github/workflows/dependency-reauthor.yml` or `.abcd/development/release-gate/dependency-reauthor.sh` whose opening comment names `abcd launch scaffold --dependency-reauthor`, **when** `abcd ahoy` runs, **then** it reports one gap that names exactly those files and says dependabot now authors its own updates, so an update can be merged as it is, whatever the old check says.
-- **Given** that gap, **when** its steps are read, **then** they come in this order: take the check `reauthor` out of any rule that requires it; take this repository out of the access of the app whose id and key the two secrets hold, unless something else here uses that app, and delete the app or its key only when no other repository uses it; delete the Dependabot secrets `DEPENDENCY_REAUTHOR_APP_ID` and `DEPENDENCY_REAUTHOR_APP_KEY`, unless they belong to the organisation and another repository uses them; last, delete the files in one change. They say an update may show a failing `reauthor` run until the files go.
-- **Given** a workflow or script at one of those paths without that comment, or one reached through a link or too large to read safely, **when** `abcd ahoy` runs, **then** it is not counted, and with no other leftover nothing is said about dependency updates.
+- **Given** a repository that holds the declaration `.abcd/config/dependency-reauthor.conf`, or a `.github/workflows/dependency-reauthor.yml` or `.abcd/development/release-gate/dependency-reauthor.sh` with a comment line among its first 20 lines naming `abcd launch scaffold --dependency-reauthor`, **when** `abcd ahoy` runs, **then** it reports one gap that names exactly those files. The gap says abcd leaves dependabot's updates under dependabot's name, that the old workflow goes on rewriting them until the app's access is taken away, and that an update can then be merged as it is, whatever the old check says. The test uses copies of the workflow, script and declaration that a released abcd laid, kept as fixtures; the workflow opens with its `name:` line, so its comment is not its first line.
+- **Given** that gap, **when** its steps are read, **then** they come in this order: take the check `reauthor` out of any rule that requires it, and the app out of any exception a rule gave it for this route; take this repository out of the access of the app whose id and key the two secrets hold, unless something else here uses that app, and delete the app or its key only when nothing else uses it, in this repository or another; delete the Dependabot secrets `DEPENDENCY_REAUTHOR_APP_ID` and `DEPENDENCY_REAUTHOR_APP_KEY`, unless they belong to the organisation and another repository uses them; last, delete the files in one change. They say an update may show a failing `reauthor` run until the files go.
+- **Given** a workflow or script at one of those paths without that comment, or one that is reached through a link, is not a regular file or is too large to read safely, **when** `abcd ahoy` runs, **then** it is not counted, and with no other leftover nothing is said about dependency updates.
 - **Given** any of those files with hostile content, **when** the gap is printed as text or JSON, **then** every word of it is abcd's own: the names come from abcd's constants, and nothing read from the file is shown.
 - **Given** a repository with the gap, **when** `abcd ahoy install` runs, `--yes` included, **then** no such file is changed or deleted, no approval is asked for it, it is not counted as remaining, and `abcd ahoy` still reports it: the gap is advice, neither required nor something install can resolve.
-- **Given** a repository that still holds the old workflow, **when** the remote baseline is audited or applied, or the runbook's checks are derived, **then** the check `reauthor` is never proposed or listed.
+- **Given** a repository with a file at `.github/workflows/dependency-reauthor.yml`, whatever it holds, **when** the remote baseline is audited or applied, or the runbook's checks are derived, **then** the check `reauthor` is never proposed or listed.
 - **Given** the board in a repository that holds the old declaration, **when** it renders as text or as JSON, **then** it has no `bumps:` line and no `dependency_bumps` field.
-- **Given** every push abcd composes and every file it lays, **when** a test reads each push's arguments and each laid file, **then** none can move an existing ref to a commit that does not descend from its tip: no `--force`, `-f`, `--force-if-includes` or `--mirror`, and no refspec opening with `+`. A lease (`--force-with-lease`) appears only on a push that deletes a ref, and the reservation sweep and the branch sweep keep theirs.
+- **Given** every push abcd composes and every file it lays, **when** a test reads each push's arguments and each laid file, **then** none can move an existing ref to a commit that does not descend from its tip: no `--force`, `-f`, `--force-if-includes` or `--mirror`, and no refspec opening with `+`. A lease (`--force-with-lease`) appears only on a push that deletes a ref, and the reservation sweep and the branch sweep keep theirs. No forge call abcd makes updates a ref with force.
 - **Given** the command pages, the generated reference, the brief, `.abcd/README.md`, `ACKNOWLEDGEMENTS.md` and the workflows' comments, **when** the change lands, **then** none describes the re-author workflow or `launch reland` as something abcd offers, and the page for `abcd ahoy` warns against the two unsafe ways to give an update's checks more rights: `pull_request_target`, and copying Actions secrets into the Dependabot secrets.
 
 ## Open Questions
