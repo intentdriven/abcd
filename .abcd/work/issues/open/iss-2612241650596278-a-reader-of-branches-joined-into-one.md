@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612241650596278"
+slug: "a-reader-of-branches-joined-into-one"
+severity: "minor"
+category: "future-work-seed"
+source: "agent-finding"
+found_during: "reports on what slows building, testing and landing, 24 Dec 2026, thirteenth round"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "commands/land.md"
+remedy: "When a review of a joined head is asked for, write into the review folder the diff against the merge base with the default branch, the new tests of each joined branch, the files and names more than one of them changes, and for each merge whether it is git's own; put stored copies of files last. A test joins two branches that change one file and reads that file named and each merge marked."
+---
+
+A reader of branches joined into one works out by hand facts a command could print. On 24 December 2026 the readers of joined branches named: which new tests each joined branch brings; whether each merge equals what git makes by itself; which files and declared names two of the branches both change; which folder each part writes, clears or relies on; what a diff taken from an old base repeats that the default branch already has; and stored copies of old files standing in the middle of the diff. Any project that joins branches before a full run has the same.

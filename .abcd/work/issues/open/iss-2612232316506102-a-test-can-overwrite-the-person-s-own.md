@@ -25,3 +25,7 @@ Asked for, for any project: run a project's tests with a `HOME` of their own, or
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: No released program is affected: only somebody who runs a new, unsafe test in a source checkout can meet this, and the test that did it never reached the default branch. In the released tree every caller of the helper sets the test's home first. The repair, tests with a home of their own and a check in the helper, changes test files in many packages and would restart every check of this cut.
+
+## Note, 24 December 2026, after the retrospective
+
+A step that proves before a release that a test cannot write into the home folder is asked for in iss-2612241040255608. A home folder of the tests' own, as this record asks, does not by itself make that step pass, since a program can still find the real one through the account database.

@@ -29,3 +29,27 @@ Three more cases on the evening of 23 December. A full run was started on a head
 ## Figures 2026-12-23, fifth round
 
 On one branch such tests failed late three times, and on a release bundle once, where the change dated from 14:06 and the failure was seen at 20:46 (both reported); two runs of about 2 minutes each and the fixes (measured), and one full run stopped and started again. Later the same evening seven tests failed late on a joined head whose member branches had each passed their own checks (3 in internal/surface/cli, 3 in internal/core/experiment, 1 in internal/gitutil; counted). Two of the seven read the source of the whole tree and fail in a package nobody touched; only the race stage runs them, about two hours in (estimate). Four full runs were stopped over these failures, about 3.5 hours of machine time (estimate). One session counted 23 such tests in three packages and about 30 files elsewhere (the tests counted, the files estimated). The workaround is a hand-kept list of the tests that import `go/parser`, `go/ast` or `go/types`. Asked for: one command that runs only these, for the changed packages and those whose lists name them, or put them among the precheck audits.
+
+## Figures 2026-12-24, seventh round
+
+A new test that starts git by itself fails only in `./internal/gittest`, whose tests read all test files. That package was in nobody's list, so a reviewer found the fault and not the builder: one repair round, 35 minutes with waiting (measured).
+
+## Figures 2026-12-24, eighth round
+
+On 24 December the ceilings of the guard's sweep over `scripts/*.sh` showed only at the last test, after the commits had been made (reported).
+
+## Note, 24 December 2026, ninth round
+
+Seen again: the named runs passed, and a test that compares a table with the whole source failed only in the full run.
+
+## Note, 24 December 2026, eleventh round
+
+Two branches with both review approvals and a receipt would each have failed their full run on a test of under a minute: neither changed a Go file of the package whose test failed, one changing the Makefile and the other AGENTS.md. `make precheck` runs those audit packages whole; `make precheck-gates`, which was all that ran while disk space was short, runs none of them and does not say so. Found before the full runs, at the cost of a new head, two more readings and a new receipt for each. Smallest step: `precheck-gates` ends with one line that names the audit packages it did not run, or runs these two tests by name (the guard's sweep, 16 seconds, and the size test of AGENTS.md, under a second, each plus its build).
+
+## Note, 24 December 2026, twelfth round
+
+On 24 December `make precheck-gates` passed a surface chapter whose words named a flag; only TestSurfaceChapterProseStatesNoShape in internal/surface/cli refuses that. It belongs among the gates.
+
+## Note, 24 December 2026, thirteenth round
+
+On 24 December two full runs stopped on tests of 1.4 and 2 seconds that hold a list kept by hand; iss-2612241650576641 holds the lists.

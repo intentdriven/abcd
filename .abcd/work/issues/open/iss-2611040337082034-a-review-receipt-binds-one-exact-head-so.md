@@ -27,7 +27,6 @@ One session's count, from its logs: four queued full runs were stopped as supers
 ## Figures 2026-12-23, evening
 
 One new sentence, one merged records branch or a moved default branch voids the reviews of code that did not change. Figures of 23 December: on the other account, the new review after reviewed records were taken in ran 11 and a half minutes and about 220,000 tokens for no change to its own code, and two extra rounds for a byte-identical diff after the default branch moved took about 17 minutes (measured). Two rounds of about 15 minutes followed a change of a few sentences in one branch's records (estimate), and one session made five short confirmations in a day (counted). A bundle pays it too: merging a reviewed records branch into a reviewed code branch asks for a new look at the whole, by a model that wrote no part of it, although where git shows the reviewed part unchanged, only the new part needs reading. No command says whether a merge keeps a receipt or which models may still review the merged head; finding that out took about 15 minutes of reading help text and code (estimate).
-
 ## Figures 2026-12-23, fourth round
 
 A session that reads a branch which another session is still joining has the same gap from the reader's side. On 23 December one release bundle got new commits at 19:21, from 19:28 to 19:30 and at 19:40 while it was being read, and one commit already read was made again with a better message. Working out each time what was new, and whether what had been read was still in it, took three rounds of about 5 minutes (measured by the clock), with `git log` from the last head read and `git merge-base --is-ancestor` for each commit. Asked for: abcd keeps the last head a reader passed and shows only what is new since then, also after a commit was made again.
@@ -35,3 +34,7 @@ A session that reads a branch which another session is still joining has the sam
 ## Figures 2026-12-23, fifth round
 
 Three commits that changed test files alone, each on an approved head, cost four re-readings each (two reviewers and two gate reviewers) and a peer's approval. Both readers stay for such a commit: a change to tests can loosen the very test that proves the change, so no shorter review is asked for. The same evening a repair that changed no file but moved the head needed the full-run receipt again: a full run with all its tests reused, the 27 audit groups for the third time that evening, two confirmations and a peer's approval. Asked for: where a head's tree equals the tree of one with a receipt and the new commits are only merges of the default branch and reverts of records, run the record gates alone.
+
+## Figures 2026-12-24, seventh round
+
+Seven changes of a few sentences were made in one night (counted), each with two new readings of 1 to 3 minutes and 4.5 to 5 minutes of checks (measured).
