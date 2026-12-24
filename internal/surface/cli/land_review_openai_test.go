@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +31,7 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			dir, _ := landWorld(t)
 			head := headOf(t, dir)
 			key := "ok-" + testsecret.Synthetic(2612241000, 24)
-			var body, auth string
+			var body, auth, rest string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/v1/chat/completions" {
 					http.NotFound(w, r)
@@ -37,6 +39,9 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 				}
 				b, _ := io.ReadAll(r.Body)
 				body, auth = string(b), r.Header.Get("Authorization")
+				other := r.Header.Clone()
+				other.Del("Authorization")
+				rest = fmt.Sprint(r.URL.String(), other)
 				w.Header().Set("Content-Type", "text/event-stream")
 				for _, ev := range []map[string]any{
 					{"id": "c1", "model": "local-coder-30b", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": shipAnswer("SHIP", head)}}}},
@@ -80,6 +85,9 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			if want := map[bool]string{true: "Bearer " + key, false: ""}[keyed]; auth != want {
 				t.Fatalf("the Authorization header is not what the block calls for")
 			}
+			if strings.Contains(body+rest, key) {
+				t.Fatal("the key is in the request outside its Authorization header")
+			}
 			data, err := os.ReadFile(got.Path)
 			if err != nil {
 				t.Fatal(err)
@@ -105,7 +113,21 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("receipt: %s", receipt)
+			var pair struct {
+				Commit  string
+				Reviews []struct{ Verdict, SHA256 string }
+			}
+			if err := json.Unmarshal(receipt, &pair); err != nil {
+				t.Fatal(err)
+			}
+			wantSum := fmt.Sprintf("%x", sha256.Sum256(data))
+			if pair.Commit != head || len(pair.Reviews) != 2 || pair.Reviews[0].Verdict != "SHIP" || pair.Reviews[1].Verdict != "SHIP" ||
+				(pair.Reviews[0].SHA256 != wantSum && pair.Reviews[1].SHA256 != wantSum) {
+				t.Fatalf("the receipt does not record both returns for %s: %s", head, receipt)
+			}
+			if strings.Contains(string(receipt), key) {
+				t.Fatal("the key is in the receipt")
+			}
 		})
 	}
 }
