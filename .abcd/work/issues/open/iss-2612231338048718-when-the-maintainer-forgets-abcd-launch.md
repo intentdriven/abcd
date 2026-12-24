@@ -19,3 +19,5 @@ When the maintainer forgets `abcd launch pin` after a release, neither documente
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: The session that cuts this release has been told to run abcd launch pin by hand right after the publish (step 7 of commands/launch.md), land it, and check the catalogue on the default branch. Until that lands, plugin updates still give v0.19.1, and copies on PATH that carry the hold wait too. The line on the status board is new work and is built after this release.
+
+Added 24 December 2026: Build only the line on the bare board: `abcd status` and the prompt block say it already (iss-2612222305158750). Take the answer from `readPinOwed` in `internal/core/claim/pinowed.go`, exported, and keep its rule: only a version that the default branch's changelog dates and that has a tag counts. Add no `CatalogPinOwed` and no second wording.

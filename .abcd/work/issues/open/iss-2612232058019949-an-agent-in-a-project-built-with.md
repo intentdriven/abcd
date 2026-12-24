@@ -19,3 +19,5 @@ An agent in a project built with autoconf can be refused `./configure && make`, 
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Can wait one release: the releases since at least v0.18.2 refuse the same scripts, so this cut makes nothing worse, and a refusal stops a command and lets none through. Several causes stand in each script, so the repair follows that of the build wrappers (iss-2612232037339598) and needs every table of refused lines and a review of its own. The person can run the script themselves meanwhile.
+
+Added 24 December 2026, from a comparison of all the open records with each other: The repair of the `*)` arm also stands in iss-2612232027343666. Build it there, once, as one condition in `commandNamed`, and start this record after it. Bring this record's two tests along: a hazard in an arm's pattern and one in its body, each refused before and after. What stays here is the advice, the programs held in variables (after iss-2612232037339598) and the search for what still refuses a whole generated script.

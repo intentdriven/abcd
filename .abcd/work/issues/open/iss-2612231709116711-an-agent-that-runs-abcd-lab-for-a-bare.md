@@ -13,3 +13,5 @@ remedy: "Move the reading rules to the guard's page, `commands/guard.md`, which 
 ---
 
 An agent that runs `/abcd:lab`, for a bare listing too, is given with the page 26,385 bytes of detail about the guard, about 6,600 tokens at four characters a token. Those lines of `commands/lab.md` are 38 per cent of its 69,037 bytes: rules for how the guard reads a shell line, in two very long lines, of which an agent needs two or three sentences. An instruction that it does need follows that text in the same paragraph and is easy to miss. `commands/guard.md` holds the rules already, in part word for word. dcn-2612112208148018 asks the page to state the rule's limit, not these reading rules. The guard itself is not affected. Counted in the files; how the host loads the page was not measured.
+
+Added 24 December 2026: Take the sentence in `commands/guard.md` wherever the two pages state a rule differently, unless the code says otherwise. Move there only what is missing, and put no sentence from `commands/lab.md` over one that a repair has corrected.
