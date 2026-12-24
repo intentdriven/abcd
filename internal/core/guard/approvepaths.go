@@ -243,10 +243,16 @@ type pathUse struct {
 	tmpl    string
 	// gitRead is the write's (writeTarget.gitRead).
 	gitRead bool
+	// homeNames is the write's (writeTarget.homeNames).
+	homeNames []homeName
 	// anywhere marks a relative name written where the walk may have the
 	// shell in any directory (dirPlace.anywhere): after a cd with two
 	// operands.
 	anywhere bool
+	// linked marks the path a link is made to (ln, link, cp -l, cp -s,
+	// install -l, rsync --link-dest): a write through the link reaches the
+	// path, and a link of a folder reaches every file in it.
+	linked bool
 }
 
 // unplaced is the shell state of a segment the reading did not place (a
@@ -369,7 +375,7 @@ func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []path
 		if !w.ok {
 			written = w.base
 		}
-		u := pathUse{path: w.path, ok: w.ok, written: written, rel: !w.ok && w.rel, tree: w.tree, in: w.in, top: w.top, why: w.why, dirLoose: !w.ok && w.dirLoose, word: w.word, spelled: w.spelled, tmpl: w.tmpl, gitRead: w.gitRead}
+		u := pathUse{path: w.path, ok: w.ok, written: written, rel: !w.ok && w.rel, tree: w.tree, in: w.in, top: w.top, why: w.why, dirLoose: !w.ok && w.dirLoose, word: w.word, spelled: w.spelled, tmpl: w.tmpl, gitRead: w.gitRead, homeNames: w.homeNames}
 		if u.rel {
 			u.name = w.name
 		}
@@ -394,7 +400,7 @@ func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []path
 			}
 			return false
 		}
-		switch strings.ToLower(commandBase(tok)) {
+		switch writerName(tok) {
 		case "find", "bfs":
 			// What a find deletes is below its starting points ("." with
 			// none named), read by the guard's own find reading.
@@ -411,6 +417,13 @@ func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []path
 				out = append(out, u)
 			}
 		case "rsync":
+			for _, t := range w.flagValues([]string{"--link-dest"}) {
+				written := t.path
+				if !t.ok {
+					written = t.base
+				}
+				out = append(out, pathUse{path: t.path, ok: t.ok, written: written, rel: !t.ok && t.rel, word: t.word, spelled: t.spelled, tmpl: t.tmpl, linked: true})
+			}
 			if !flagGiven(s, a.idx+1, "--del") && !flagPrefixGiven(s, a.idx+1, "--delete") {
 				break
 			}
@@ -509,18 +522,82 @@ func readPathUses(rc *readCtx, s segment, st *shellState, globMoves bool) []path
 					out = append(out, pathUse{path: p, ok: ok, written: name})
 				}
 			}
-		case "ln":
+		case "ln", "link":
 			// A link to a protected path is a way to write it.
 			for _, r := range readOptsEach(s, a.idx+1, lnOpts) {
-				idx := r.operands
-				if len(idx) > 1 {
-					idx = copySources(r, idx)
+				out = append(out, linkSources(at, r)...)
+			}
+		case "cp":
+			// cp -l and cp -s make links, which cp's sources are linked
+			// to as ln's are.
+			for _, r := range readOptsEach(s, a.idx+1, cpOpts) {
+				if r.has('l', "link") || r.has('s', "symbolic-link") {
+					out = append(out, linkSources(at, r)...)
 				}
-				for _, i := range idx {
-					out = append(out, at(i, false))
+			}
+		case "cpio", "pax":
+			// cpio -pl, -l, --link and pax -rwl link the names they read from
+			// their input (or the working directory) into the copy: the
+			// directory they run in is the source linked.
+			if writerName(tok) == "pax" {
+				// pax -rwl links each file operand but the last into the copy.
+				p := paxRead(s.tokens, a.idx+1)
+				if p.linked && p.read && p.write {
+					for k := 0; k+1 < len(p.operands); k++ {
+						u := at(p.operands[k], false)
+						u.linked = true
+						out = append(out, u)
+					}
+				}
+				break
+			}
+			linked := false
+			for i := a.idx + 1; i < len(s.tokens); i++ {
+				t := s.tokens[i]
+				switch {
+				case t == "--link":
+					linked = true
+				case strings.HasPrefix(t, "-") && !strings.HasPrefix(t, "--") && len(t) > 1 && strings.ContainsRune(t, 'l'):
+					linked = true
+				}
+			}
+			if !linked {
+				break
+			}
+			// cpio -l links the names it reads from its input: the names a
+			// fixed echo or printf pipes in are its sources, and with any
+			// other input the directory it runs in is.
+			names := pipedNames(s)
+			if len(names) == 0 {
+				out = append(out, pathUse{path: st.dir, ok: st.dirOK && st.dir != "", written: ".", linked: true})
+			}
+			for _, name := range names {
+				p, ok := st.resolve(rc, name, strings.HasPrefix(name, "~"))
+				out = append(out, pathUse{path: p, ok: ok, written: name, rel: !ok, linked: true})
+			}
+		case "install":
+			// BSD install -l links its sources too.
+			for _, r := range readOptsEach(s, a.idx+1, installOpts) {
+				if r.has('l', "") {
+					out = append(out, linkSources(at, r)...)
 				}
 			}
 		}
+	}
+	return out
+}
+
+// linkSources is the sources read r links to, as uses marked linked.
+func linkSources(at func(int, bool) pathUse, r optRead) []pathUse {
+	idx := r.operands
+	if len(idx) > 1 {
+		idx = copySources(r, idx)
+	}
+	var out []pathUse
+	for _, i := range idx {
+		u := at(i, false)
+		u.linked = true
+		out = append(out, u)
 	}
 	return out
 }
