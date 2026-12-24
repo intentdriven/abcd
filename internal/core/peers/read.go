@@ -36,18 +36,21 @@ var families = []struct {
 
 const (
 	// maxEntries bounds how many directory or tree entries one tree may
-	// contribute, a figure of this package's own, below the record resolver's
-	// ceiling. Past it a peer is named and not read, and a read of this checkout or
-	// of a ref (RecordsAt, for reserve, build and drain) fails
-	// (iss-2612241203075793).
-	maxEntries = 20000
+	// contribute, the record resolver's figure. It stops a runaway tree and is
+	// not a size to stay under. Past it a peer is named and not read, and a read
+	// of this checkout or of a ref (RecordsAt, for reserve, build and drain)
+	// fails (iss-2612241203075793).
+	maxEntries = 200_000
 	// maxTitleBytes caps the one read a title costs, the record reader's head cap.
 	maxTitleBytes = 256 * 1024
 	// maxTitleRunes keeps a row one line: an issue's title is its body's first
 	// line, which can be a paragraph.
 	maxTitleRunes = 120
-	// maxListing caps a git listing (worktrees, branches, one branch's tree).
-	maxListing = 16 << 20
+	// maxListing caps each git answer read here (worktrees, branches, status,
+	// one tree's records), and each record file or blob compared with its
+	// merge-base copy. A record is about 140 bytes of a tree listing, so 16 MiB
+	// would end one near 120,000 records, short of maxEntries.
+	maxListing = 32 << 20
 )
 
 // The starts of the not-read reasons a caller tells apart to choose a peer's
@@ -60,6 +63,12 @@ const (
 	NotReadFenced     = "it is in a fenced launch, so its files are not read until the launch ends"
 	NotReadGitFile    = "its .git file cannot be read, so whether a fenced launch holds it is unknown"
 )
+
+// overLimit is the one refusal for a tree past limit. It says whose limit it
+// is, because a record that has only grown has nothing in it to repair.
+func overLimit(limit int) error {
+	return fmt.Errorf("more than %d record files; refusing to read further (this is abcd's own limit, not a fault in a record)", limit)
+}
 
 // holding is one record file a tree holds.
 type holding struct {
@@ -712,9 +721,15 @@ func parseTitle(data []byte, family string) string {
 // scanDisk reads a tree's holdings off disk by filename. present reports
 // whether either family's root exists at the committed layout.
 func scanDisk(root string) (holdings, bool, error) {
+	return scanDiskWithin(root, maxEntries)
+}
+
+// scanDiskWithin is scanDisk with the limit given, so a test can reach the
+// refusal with a handful of files.
+func scanDiskWithin(root string, limit int) (holdings, bool, error) {
 	h := holdings{}
 	present := false
-	budget := maxEntries
+	budget := limit
 	for _, fam := range families {
 		if isRealDirChain(root, fam.rel) {
 			present = true
@@ -730,7 +745,7 @@ func scanDisk(root string) (holdings, bool, error) {
 			}
 			for _, e := range entries {
 				if budget--; budget < 0 {
-					return nil, present, fmt.Errorf("more than %d record files; refusing to read further", maxEntries)
+					return nil, present, overLimit(limit)
 				}
 				// Never follow a link: a symlinked file could make a record appear
 				// to exist that the tree does not hold (the resolver's rule).
@@ -820,6 +835,12 @@ func treeArgs(ref string) []string {
 // holdingsOf reads the holdings out of scanTree's listing, git's error
 // passed on.
 func holdingsOf(out string, err error) (holdings, bool, error) {
+	return holdingsWithin(out, err, maxEntries)
+}
+
+// holdingsWithin is holdingsOf with the limit given, as scanDiskWithin is
+// scanDisk.
+func holdingsWithin(out string, err error, limit int) (holdings, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
@@ -831,8 +852,8 @@ func holdingsOf(out string, err error) (holdings, bool, error) {
 		if !ok {
 			continue
 		}
-		if n++; n > maxEntries {
-			return nil, present, fmt.Errorf("more than %d record files; refusing to read further", maxEntries)
+		if n++; n > limit {
+			return nil, present, overLimit(limit)
 		}
 		f := strings.Fields(meta) // <mode> <type> <object>
 		if len(f) != 3 {
