@@ -17,7 +17,7 @@
 # So the gate's job is to make the resolution land INSIDE the change that fixes
 # the issue, where no later step exists to forget.
 #
-# Three checks:
+# The checks:
 #
 #   RS001  A `Resolves: iss-N` trailer in the range must be accompanied by that
 #          issue ENTERING resolved/ or wontfix/ in the same range — whether it
@@ -97,6 +97,17 @@
 #          the head (iss-2609020716579024). Records already terminal are not
 #          re-read: a test renamed after the fact does not falsify a note.
 #
+#   RS007  A record that stands in resolved/ or wontfix/ at the merge base of
+#          the base and the head must not stand in open/ at the head
+#          (iss-2612240200150552). A branch that holds the base's closing, takes
+#          back a closing of its own and merges again meets no conflict: only its
+#          side changed the record, so the record stays open and no declaration
+#          in the range is left unmet. The one way past is a commit of the range
+#          that moves the record back to open/ and names it on a `Refs:` line; a
+#          revert that only takes back a closing made in the same range is not
+#          one. The merge base, never the base's tip, is the reference: a branch
+#          cut before a closing holds the record open and never touched it.
+#
 #   RS003  Every resolved_by.commit already in the ledger must still be
 #          reachable. This is the drift detector, and it is not hypothetical:
 #          the repository allows merge, squash AND rebase, the method is a
@@ -105,7 +116,7 @@
 #          this landed; RS003 is what notices the day one is not.
 #
 # Usage:
-#   check-issue-resolution.sh commits <base-ref> <head-ref>   # RS001 + RS002 + RS004 + RS005 + RS006
+#   check-issue-resolution.sh commits <base-ref> <head-ref>   # RS001 + RS002 + RS004 + RS005 + RS006 + RS007
 #   check-issue-resolution.sh ledger [<ref>]                  # RS003 (default HEAD)
 #   check-issue-resolution.sh pr <title-file> <body-file>     # RS004 on the PR form
 #
@@ -373,8 +384,8 @@ terminal_folders() {
 }
 
 # terminal_ids prints, one per line, the id of every record of kind $4
-# (record_files) ref holds under the terminal folders $2 and $3 ($3 may be
-# empty). The listing is rc-checked: a git failure must not
+# (record_files) ref holds under the folders $2 and $3 ($3 may be empty): the
+# terminal folders, or open/ for RS007. The listing is rc-checked: a git failure must not
 # read as "nothing was terminal", which would re-open the hole this closes.
 terminal_ids() {
 	local ref="$1" d1="$2" d2="$3" kind="$4" listing rc=0
@@ -875,6 +886,81 @@ withdrawn_note() {
 	return 0
 }
 
+# moves_back_to_open returns 0 when commit $1's OWN diff takes iss-$2 out of
+# resolved/ or wontfix/ and puts it in open/.
+moves_back_to_open() {
+	local c="$1" id="$2" taken added
+	taken="$(ids_taken_out "$c")" || exit 2
+	grep -qE "^(resolved|wontfix) $id\$" <<<"$taken" || return 1
+	added="$(git diff-tree --root --no-commit-id --name-only -r --no-renames --diff-filter=A "$c" -- "$ISSUES_DIR/open")" || exit 2
+	added="$(printf '%s\n' "$added" | record_files iss)" || exit 2
+	grep -qx "$id open" <<<"$added"
+}
+
+# reopened_on_purpose returns 0 when a commit of base..head moves iss-$1 back to
+# open/ and names it on a `Refs:` line, and is no revert of a closing made in the
+# range: taking back what this range closed says nothing about the closing the
+# merge base holds. Only a commit whose message holds the id is read.
+reopened_on_purpose() {
+	local id="$1" base="$2" head="$3" reverts="$4" commits c x msg refs taken own
+	commits="$(git log --no-merges --format=%H -F --grep="$id" "$base".."$head")" || exit 2
+	for c in $commits; do
+		msg="$(git show -s --format='%B' "$c")" || exit 2
+		refs="$(declared_ids "$(printf '%s\n' "$msg" | grep -E '^Refs:' || true)")"
+		grep -qx "$id" <<<"$refs" || continue
+		moves_back_to_open "$c" "$id" || continue
+		own=""
+		for x in $(printf '%s\n' "$reverts" | awk -v r="$c" '$1 == r { print $2 }'); do
+			taken="$(ids_withdrawn "$c" "$x")" || exit 2
+			if grep -qx "$id" <<<"$taken"; then
+				own=1
+			fi
+		done
+		[ -n "$own" ] || return 0
+	done
+	return 1
+}
+
+# check_reopened applies RS007: no record closed at the merge base stands in
+# open/ at the head unless the range reopens it on purpose. It compares two
+# listings, one of each tree, so its cost does not grow with a git call per
+# record; the history is read only for a record the two share. No merge base
+# (unrelated histories) leaves nothing closed to compare with.
+check_reopened() {
+	local base="$1" head="$2" mb="$3" reverts="$4"
+	[ -n "$mb" ] || return 0
+	local closed open_now both id folder
+	closed="$(terminal_folders "$mb")" || exit 2
+	open_now="$(terminal_ids "$head" "$ISSUES_DIR/open" "" iss)" || exit 2
+	both="$(awk 'NR == FNR { open[$1] = 1; next } $1 in open' \
+		<(printf '%s\n' "$open_now") <(printf '%s\n' "$closed"))" || exit 2
+	local n=0
+	while read -r id folder; do
+		[ -n "$id" ] || continue
+		n=$((n + 1))
+		if reopened_on_purpose "$id" "$base" "$head" "$reverts"; then
+			continue
+		fi
+		# The way back takes the base's copy, or the merge base's where the base
+		# no longer holds the record closed.
+		local from="$base" path status="" closer mb_path head_path
+		path="$(record_path "$base" "$id")"
+		[ -n "$path" ] && status="$(status_of "$path")"
+		mb_path="$(git ls-tree -r --name-only "$mb" -- "$ISSUES_DIR/$folder" | record_files iss path |
+			awk -v id="$id" '!found && $1 == id { sub(/^[^ ]+ /, ""); print; found = 1 }')" || exit 2
+		if [ "$status" != resolved ] && [ "$status" != wontfix ]; then
+			from="${mb:0:12}"
+			path="$mb_path"
+		fi
+		# The commit that put the record where the merge base holds it, walked
+		# from the merge base: the closing on the base's side, never a later edit.
+		closer="$(git log -n1 --diff-filter=AR --format='%h %s' "$mb" -- "$mb_path")" || exit 2
+		head_path="$(record_path "$head" "$id")"
+		fail "RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, the merge base of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then move it to $ISSUES_DIR/open/ in a commit whose message holds 'Refs: $id' and which reverts no closing made in this range."
+	done <<<"$both"
+	echo "check-issue-resolution: RS007 checked $n record(s) closed at the merge base and open at $head"
+}
+
 check_pr() {
 	local title_file="$1" body_file="$2" title body declared
 	local f
@@ -931,10 +1017,18 @@ check_message() {
 
 check_commits() {
 	local base="$1" head="$2"
+	# The fork point RS007 compares with, and the one both the entering test and
+	# the stale-branch diagnoses ask about. None (unrelated histories) leaves it
+	# empty, and every record then reads as placed after the fork, which is where
+	# head..base puts all of base's history anyway.
+	local mb
+	mb="$(git merge-base "$base" "$head" 2>/dev/null || true)"
 	local range
 	range="$(git rev-list --no-merges "$base".."$head")"
 	if [ -z "$range" ]; then
-		echo "check-issue-resolution: no non-merge commits in $base..$head — nothing to check"
+		echo "check-issue-resolution: no non-merge commits in $base..$head — no commit message to check"
+		# RS007 reads the trees: a merge's own resolution can reopen a record.
+		check_reopened "$base" "$head" "$mb" ""
 		return 0
 	fi
 
@@ -948,13 +1042,6 @@ check_commits() {
 	# otherwise vanish from the ledger, its changelog line lost, with no other gate
 	# to catch it. (A record that enters resolved/ while a copy stays in open/ is a
 	# duplicate id, which record-lint's issue_id_unique refuses.)
-	#
-	# The fork point both the entering test and the stale-branch diagnoses ask
-	# about. None (unrelated histories) leaves it empty, and every record then
-	# reads as placed after the fork, which is where head..base puts all of
-	# base's history anyway.
-	local mb
-	mb="$(git merge-base "$base" "$head" 2>/dev/null || true)"
 	local closed
 	closed="$(ids_entering_closed "$base" "$head" "$mb" | sort -u)"
 
@@ -1167,6 +1254,9 @@ check_commits() {
 		# it is stripped.
 		done <<<"$(printf '%s\n' "$note" | grep -oE '(^|[^A-Za-z0-9_])Test[A-Z][A-Za-z0-9_]*' | sed -E 's/^[^T]//' | sort -u || true)"
 	done <<<"$closed"
+
+	# RS007 — a record closed at the merge base does not come back open unsaid.
+	check_reopened "$base" "$head" "$mb" "$reverts"
 
 	if [ -n "${declared// /}" ]; then
 		echo "check-issue-resolution: RS001 checked$declared"

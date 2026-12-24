@@ -2038,8 +2038,12 @@ expect_refusal_naming "$d" "RS001 merging the base alone is still refused, namin
 expect_refusal_not_naming "$d" "RS001 on a merged base does not prescribe git revert" \
 	"git revert" -- commits main HEAD
 
-# Shape D: that form, followed.
+# Shape D: that form, followed. Stopped after its first commit it leaves the
+# record open over the base's closing, which RS007 refuses: a revert that only
+# takes back a closing made in the range is no reopening, even with its `Refs:`.
 take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
+expect_refusal_naming "$d" "RS007 a take-back with its Refs: line is no deliberate reopening" \
+	"RS007 iss-999 stands in $ISS_DIR/open/" -- commits main HEAD
 take_main "$d" "$REC" "$OPEN_REC"
 expect pass "$d" "the named way passes on a merged base" -- commits main HEAD
 same_as_main "$d" "after the way on a merged base" "$ISS_DIR"
@@ -2101,6 +2105,136 @@ take_back "$d" "$own" "$SHIPPED_REC" "$PLANNED_REC" itd-7
 take_main "$d" "$SHIPPED_REC" "$PLANNED_REC"
 expect pass "$d" "the named way passes for an intent on a merged base" -- commits main HEAD
 same_as_main "$d" "intent, after the way on a merged base" "$INT_DIR"
+
+# --- RS007: a merge must not reopen a closed record (iss-2612240200150552) ----
+#
+# A branch that holds the base's closing of an issue, takes back a closing of its
+# own and merges again meets no conflict: the common ancestor has the record
+# closed, so only the branch changed it, and it stays in open/. No declaration
+# in the range is left unmet, so only the trees can show it: closed at the merge
+# base, open at the head.
+
+# reopened <name> [line]: the order that reopens. work closes iss-999, main
+# closes it too, work merges main, takes its own closing back (the line added to
+# the revert's message, when given), and merges main once more.
+reopened() {
+	local d
+	d="$(newrepo "$1")"
+	resolve_record "$d"
+	commit_all "$d" "fix: something
+
+Resolves: iss-999"
+	git -C "$d" checkout -q main
+	resolve_record "$d"
+	commit_all "$d" "chore: main's closing"
+	echo "A later note on the record." >>"$d/$REC"
+	commit_all "$d" "docs: annotate the closed record"
+	git -C "$d" checkout -q work
+	git -C "$d" merge -q --no-ff --no-edit main
+	git -C "$d" revert --no-edit 'HEAD^1' >/dev/null
+	if [ -n "${2:-}" ]; then
+		git -C "$d" commit -q --amend -m "$(git -C "$d" show -s --format=%B HEAD)
+
+$2"
+	fi
+	git -C "$d" checkout -q main
+	echo "later work" >"$d/later.txt"
+	commit_all "$d" "chore: later work on main"
+	git -C "$d" checkout -q work
+	git -C "$d" merge -q --no-ff --no-edit main
+	echo "$d"
+}
+
+d="$(reopened rs007-reopened)"
+if [ -f "$d/$OPEN_REC" ] && [ ! -f "$d/$REC" ]; then
+	printf 'cases: ok   RS007 fixture: the last merge leaves the record open, with no conflict\n'
+else
+	printf 'cases: FAIL RS007 fixture does not reopen the record, so its cases prove nothing\n' >&2
+	failures=$((failures + 1))
+fi
+closer="$(git -C "$d" log -n1 --format=%h --grep="main's closing" main)"
+expect_refusal_naming "$d" "RS007 a merge that reopens a closed record names the record, the closing and the way back" \
+	"RS007 iss-999 stands in $ISS_DIR/open/ at HEAD.*$ISS_DIR/resolved/ holds it at [0-9a-f]{12}.*$closer chore: main's closing closed it on main's side.*git checkout main -- $REC.*git rm $OPEN_REC" -- commits main HEAD
+take_main "$d" "$REC" "$OPEN_REC"
+expect pass "$d" "RS007 the way back it names passes" -- commits main HEAD
+
+# The `Refs:` line on the take-back changes nothing.
+d="$(reopened rs007-reopened-with-refs "Refs: iss-999")"
+expect_refusal_naming "$d" "RS007 the take-back with a Refs: line is still refused" \
+	"RS007 iss-999" -- commits main HEAD
+
+# closed_on_main <name>: main closes iss-999, and work is cut after that.
+closed_on_main() {
+	local d
+	d="$(newrepo "$1")"
+	git -C "$d" checkout -q main
+	resolve_record "$d"
+	commit_all "$d" "chore: close the record"
+	git -C "$d" checkout -q -B work main
+	echo "$d"
+}
+
+d="$(closed_on_main rs007-deliberate)"
+git -C "$d" mv "$REC" "$OPEN_REC"
+commit_all "$d" "chore: reopen a record the fix did not cure
+
+Refs: iss-999"
+expect pass "$d" "RS007 a deliberate reopening with a Refs: line passes" -- commits main HEAD
+git -C "$d" checkout -q main
+echo "later work" >"$d/later.txt"
+commit_all "$d" "chore: later work on main"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+expect pass "$d" "RS007 a deliberate reopening followed by a merge of the base passes" -- commits main HEAD
+
+d="$(closed_on_main rs007-undeclared)"
+git -C "$d" mv "$REC" "$OPEN_REC"
+commit_all "$d" "chore: reopen a record"
+expect_refusal_naming "$d" "RS007 a reopening that names no record is refused" \
+	"RS007 iss-999.*chore: close the record closed it" -- commits main HEAD
+
+# A `Refs:` line on a commit that does not itself move the record says nothing
+# about reopening it.
+git -C "$d" commit -q --allow-empty -m "chore: a note
+
+Refs: iss-999"
+expect_refusal_naming "$d" "RS007 a Refs: line on a commit that moves no record admits nothing" \
+	"RS007 iss-999" -- commits main HEAD
+
+# wontfix/ is a closed folder too.
+d="$(newrepo rs007-wontfix)"
+git -C "$d" checkout -q main
+git -C "$d" mv "$OPEN_REC" "$ISS_DIR/wontfix/iss-999-a-fixture.md"
+commit_all "$d" "chore: wontfix the record"
+git -C "$d" checkout -q -B work main
+git -C "$d" mv "$ISS_DIR/wontfix/iss-999-a-fixture.md" "$OPEN_REC"
+commit_all "$d" "chore: reopen a record"
+expect_refusal_naming "$d" "RS007 a record closed in wontfix/ is held too" \
+	"RS007 iss-999.*$ISS_DIR/wontfix/ holds it" -- commits main HEAD
+
+# A merge's own resolution can reopen a record with no other commit in the
+# range; the trees show it all the same.
+d="$(closed_on_main rs007-merge-only)"
+git -C "$d" checkout -q main
+echo "later work" >"$d/later.txt"
+commit_all "$d" "chore: later work on main"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-commit main
+git -C "$d" mv "$REC" "$OPEN_REC"
+commit_all "$d" "Merge branch 'main' into work"
+expect_refusal_naming "$d" "RS007 a merge commit alone that reopens a record is refused" \
+	"RS007 iss-999" -- commits main HEAD
+
+# The comparison is with the merge base, never the base's tip: a branch cut
+# before a closing holds the record open and never touched it.
+d="$(newrepo rs007-cut-before)"
+echo "work" >"$d/work.txt"
+commit_all "$d" "chore: unrelated work"
+git -C "$d" checkout -q main
+resolve_record "$d"
+commit_all "$d" "chore: close the record"
+git -C "$d" checkout -q work
+expect pass "$d" "RS007 a branch cut before the closing passes" -- commits main HEAD
 
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2
