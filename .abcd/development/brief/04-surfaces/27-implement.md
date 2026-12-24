@@ -312,7 +312,7 @@ records-only `make preflight`, `preflight` its only goal, is
 told by the make of `preflight-records` directly beneath it
 (`machineload.PreflightRecordsGoal`) and is no running preflight to any gate,
 while its test lines are narrow runs like any other. A waiter whose only command
-it is (`--wait -- make preflight`, as `drain --drive` and the cloud collect
+it is (a waiting run of `make preflight`, as a drive and the cloud collect
 script start it) counts at no gate of whole runs, and its command hold shuts
 no whole run (`machineload.RecordsOnlyWaiter`); a second command beside it, or a make
 that cannot be read, counts the waiter as any other (iss-2612042056121798). The waiting line says which of the waiters
