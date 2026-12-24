@@ -19,4 +19,5 @@
 /mkdocs.yml
 /wrangler.jsonc
 /site-src/
+/docs/requirements.in
 /docs/requirements.txt
