@@ -25,7 +25,8 @@ import (
 // goes back to the drain's next move, so merged lanes are still finished and
 // swept. A run no drain lists is stepped by no move, so it waits where it is.
 // And as a preflight fails, before what it wrote is removed (the surface, which
-// returns PreflightDiskLow): the failure is waited on, not counted.
+// returns PreflightDiskLow): the failure is waited on rather than counted, for
+// as long a row as preflightDiskLow allows.
 
 // driveOnDisk is what a wait for the disk is on, as the drive's state names it.
 const driveOnDisk = "free disk space"
@@ -33,6 +34,10 @@ const driveOnDisk = "free disk space"
 // terminalDiskLook is the wait between two looks at a disk that is short, which
 // idle lengthens under the person's bound the longer nothing moves.
 const terminalDiskLook = 5 * time.Minute
+
+// diskEndingsCounted is the ending, counted in a row on one head, from which a
+// preflight that ended with the disk short is handled as the failure it wraps.
+const diskEndingsCounted = 4
 
 // terminalDisk is what a drive keeps of the disk.
 type terminalDisk struct {
@@ -42,7 +47,7 @@ type terminalDisk struct {
 	runID string
 	// heads is what became of each run's, lane's and head's preflight that
 	// ended with the disk short. It is this process's alone: a later drive
-	// reads it afresh, which costs it one preflight more.
+	// reads it afresh, which costs it a row of preflights more.
 	heads map[string]diskHead
 }
 
@@ -50,26 +55,29 @@ type terminalDisk struct {
 type diskHead struct {
 	// told is whether the person has been told that one is not counted.
 	told bool
-	// exit2 is whether the last one was make's own failure, exit status 2.
-	exit2 bool
+	// failedRun is whether the last one was make's own failure.
+	failedRun bool
+	// inRow counts those in a row, whatever their status.
+	inRow int
 }
 
 // above is what head's next preflight asks above the floor: a run's worth where
 // make ran and failed with the disk short, since the run that follows writes as
-// much again. After any other ending make never ran, and the floor the gate asks
-// is enough.
+// much again. Otherwise the floor the gate asks is enough, whether the gate or
+// make gave up with nothing it gated run, or the preflight ended in a way that
+// says nothing of how far it got.
 func (d *terminalDisk) above(head string) uint64 {
-	if d.heads[head].exit2 {
+	if d.heads[head].failedRun {
 		return implement.DiskPerPreflight
 	}
 	return 0
 }
 
-// ended notes that head's preflight ended otherwise than with the disk short.
+// ended notes that head's preflight ended otherwise than with the disk short,
+// which starts its row again.
 func (d *terminalDisk) ended(head string) {
 	if h, ok := d.heads[head]; ok {
-		h.exit2 = false
-		d.heads[head] = h
+		d.heads[head] = diskHead{told: h.told}
 	}
 }
 
@@ -117,22 +125,25 @@ func (t *terminal) diskWaited() string {
 }
 
 // preflightDiskLow answers head's preflight that ended with the disk short. It
-// reports true where the ending is handled as the failure it wraps: the second
-// exit 2 in a row on one head, whose run began with a run's worth above the
-// floor, so a failure of the head's own is not waited on without end. The first
-// ending on a head tells the person that it is not counted yet.
+// reports true where the ending is handled as the failure it wraps, so that a
+// failure of the head's own is not waited on without end: make's own failure
+// twice in a row, the second run begun with a run's worth above the floor, or
+// the diskEndingsCounted-th ending in a row and every one after it, whatever
+// its status. A gate that gave up inside make is not make's own failure. The
+// first ending on a head tells the person that it is not counted yet.
 func (t *terminal) preflightDiskLow(runID string, lane Lane, head string, low *PreflightDiskLow) bool {
-	status, code := low.Err.Error(), -1
+	status := low.Err.Error()
 	var ee *exec.ExitError
 	if errors.As(low.Err, &ee) {
-		status, code = ee.String(), ee.ExitCode()
+		status = ee.String()
 	}
+	var ran *PreflightRunFailed
+	failedRun := errors.As(low.Err, &ran)
 	h := t.disk.heads[head]
-	if code == 2 && h.exit2 {
-		return true
-	}
-	h.exit2 = code == 2
-	if !h.told {
+	h.inRow++
+	counted := (failedRun && h.failedRun) || h.inRow >= diskEndingsCounted
+	h.failedRun = failedRun
+	if !counted && !h.told {
 		h.told = true
 		where := "in the drive's log"
 		if t.o.OutputLog != "" {
@@ -146,7 +157,7 @@ func (t *terminal) preflightDiskLow(runID string, lane Lane, head string, low *P
 		t.disk.heads = map[string]diskHead{}
 	}
 	t.disk.heads[head] = h
-	return false
+	return counted
 }
 
 // DiskLook is what one reading of the disk is asked (TerminalOptions.Disk).

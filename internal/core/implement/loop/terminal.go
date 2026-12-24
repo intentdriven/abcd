@@ -219,7 +219,7 @@ type TerminalOptions struct {
 	// out. A *PreflightRefused hands the lane back. Nil allows all.
 	PreflightAllowed func(worktree, base, head string) error
 	// Disk is the drive's own reading of the disk: what is short of the
-	// load gate's floor and above bytes more, the zero value for room. The
+	// load gate's floor and look.Above bytes more, the zero value for room. The
 	// drive looks before a lane's preflight and before it pays a lane's
 	// agent, and waits where the disk is short (terminal_disk.go). Nil, and
 	// a reading that cannot be made, read as room.
@@ -4236,8 +4236,8 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 	held, passed, perr := t.ownPreflight(ctx, runID, lane, out)
 	var low *PreflightDiskLow
 	if !errors.As(perr, &low) && (passed || perr != nil) {
-		// It ran and ended some other way: an exit 2 before it is no longer
-		// the last.
+		// It ran and ended some other way, which starts the row of endings
+		// with the disk short again.
 		t.disk.ended(head)
 	}
 	switch {
@@ -4253,11 +4253,12 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		t.minted[lane.HeadSHA] = true
 		return true, "", nil
 	default:
-		// A preflight that ended with the disk short is waited on, whatever its
-		// exit, and never counted or fixed, until it is the second exit 2 in a
-		// row. It is judged first: it wraps the run's own error.
+		// A preflight that ended with the disk short is waited on, and neither
+		// counted nor fixed, until preflightDiskLow says its row is long
+		// enough. It is judged first: it wraps the run's own error.
 		if low != nil {
 			if !t.preflightDiskLow(runID, lane, head, low) {
+				t.sayPreflightWaitsForDisk(runID, lane)
 				again, ended := t.waitDisk(ctx, runID, low.Short)
 				return again, ended, nil
 			}

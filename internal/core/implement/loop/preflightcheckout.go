@@ -466,13 +466,8 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 	if perr := t.preflight(ctx, c.dir, lane.HeadSHA, gate); perr != nil {
 		var low *PreflightDiskLow
 		if errors.As(perr, &low) && ctx.Err() == nil && !t.stopped() {
-			// The disk was short as it ended, so nothing yet says the head
-			// failed (terminal_disk.go): the screen's preflight waits, as one
-			// held at the load gate does.
-			t.emit(DriveEvent{Kind: EventStillRunning, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
-				Cause: "waiting for free disk space", Quiet: true})
-			t.emit(DriveEvent{Kind: EventNote, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
-				Sentence: fmt.Sprintf("%s %s: the preflight ended with the disk low in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
+			// The disk was short as it ended: what that says of the head is
+			// the caller's to judge (terminal_disk.go).
 			return "", false, perr
 		}
 		var after *PreflightPassedCheckFailed
@@ -505,6 +500,16 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 		return "its preflight exited 0 in the drive's own checkout, and left no receipt for the head " + shortSHA(lane.HeadSHA) + " that could be taken: " + fsutil.RedactHome(err.Error()), true, nil
 	}
 	return "", true, nil
+}
+
+// sayPreflightWaitsForDisk says that a preflight which ended with the disk
+// short is not counted as it stands: the screen's preflight waits, as one held
+// at the load gate does.
+func (t *terminal) sayPreflightWaitsForDisk(runID string, lane Lane) {
+	t.emit(DriveEvent{Kind: EventStillRunning, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Cause: "waiting for free disk space", Quiet: true})
+	t.emit(DriveEvent{Kind: EventNote, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Sentence: fmt.Sprintf("%s %s: the preflight ended with the disk low in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
 }
 
 // sayPreflightFailed says, quietly, that the lane's preflight failed.

@@ -784,3 +784,144 @@ func TestARunNoDrainListsWaitsForTheDiskWhereItStands(t *testing.T) {
 		t.Fatalf("the run is stepped on once there is room: complete %v, %d waits\n%s", after.Complete(), second.waits, second.said())
 	}
 }
+
+// TestEndingsWithTheDiskShortAreCountedFromTheFourth: a preflight that keeps
+// ending with the disk short is handled, from the fourth in a row on one head,
+// as the failure it wraps, whatever its status, so no head is waited on to the
+// drive's end.
+func TestEndingsWithTheDiskShortAreCountedFromTheFourth(t *testing.T) {
+	_, exit2 := preflightExits(t)
+	exit137 := exec.Command("sh", "-c", "exit 137").Run()
+	t.Run("a status that is not make's", func(t *testing.T) {
+		w := newTerminalWorld(t)
+		dl := newDiskLanding(t, w, func(int) error { return diskLow(exit137) })
+		dd := newDiskDrive(t, w, 20*gib, 3*time.Hour)
+		dd.o.Preflight = dl.preflight
+
+		dd.run(t)
+
+		_, _, st := diskLane(t, w)
+		if dl.calls != 6 || len(st.HandBacks) != 1 || st.HandBacks[0].Kind != HandBackStuck {
+			t.Fatalf("three waited on, three counted: calls %d, %+v\n%s", dl.calls, st.HandBacks, dd.said())
+		}
+	})
+	t.Run("make's and another by turns", func(t *testing.T) {
+		w := newTerminalWorld(t)
+		dl := newDiskLanding(t, w, func(n int) error {
+			if n%2 == 1 {
+				return diskLow(exit2)
+			}
+			return diskLow(exit137)
+		})
+		dd := newDiskDrive(t, w, 20*gib, 3*time.Hour)
+		dd.o.Preflight = dl.preflight
+
+		dd.run(t)
+
+		if dl.calls != 5 || dl.noted == nil {
+			t.Fatalf("the fifth, make's own, opens the fix round: calls %d, noted %+v\n%s", dl.calls, dl.noted, dd.said())
+		}
+	})
+}
+
+// TestAGateThatGaveUpInsideMakeAsksForTheFloorAlone: a gate that gave up
+// inside make exits 2 and ran nothing, so it is not make's own failure: the
+// next run asks for the floor, and a second in a row is not counted.
+func TestAGateThatGaveUpInsideMakeAsksForTheFloorAlone(t *testing.T) {
+	gaveUp := fmt.Errorf("its preflight's load gate gave up, with nothing it gated run: %w", makeFailed(t))
+	w := newTerminalWorld(t)
+	var dd *diskDrive
+	dl := newDiskLanding(t, w, func(n int) error {
+		if n <= 2 {
+			dd.d.free = 13 * gib
+			return diskLow(gaveUp)
+		}
+		return nil
+	})
+	dd = newDiskDrive(t, w, 20*gib, 3*time.Hour)
+	dd.o.Preflight = dl.preflight
+
+	dd.run(t)
+
+	run, lane, _ := diskLane(t, w)
+	if dl.calls != 3 || dl.noted != nil || len(refusalsOf(run)) != 0 || lane.Stage != StageDone {
+		t.Fatalf("waited on twice and run again: calls %d, noted %+v, refusals %q, stage %s\n%s",
+			dl.calls, dl.noted, refusalsOf(run), lane.Stage, dd.said())
+	}
+	if slices.Max(dd.d.above) != 0 {
+		t.Fatalf("the floor alone is asked: %v", dd.d.above)
+	}
+}
+
+// TestAnEndingWithRoomStartsTheRowAgain: a preflight that ended with room
+// between two that ended with the disk short clears both what made a second
+// exit 2 a failure and the count of endings.
+func TestAnEndingWithRoomStartsTheRowAgain(t *testing.T) {
+	exit1, exit2 := preflightExits(t)
+	t.Run("between two of make's own", func(t *testing.T) {
+		w := newTerminalWorld(t)
+		dl := newDiskLanding(t, w, func(n int) error {
+			switch n {
+			case 1, 3:
+				return diskLow(exit2)
+			case 2:
+				return exit1
+			}
+			return nil
+		})
+		dd := newDiskDrive(t, w, 20*gib, 3*time.Hour)
+		dd.o.Preflight = dl.preflight
+
+		dd.run(t)
+
+		_, lane, _ := diskLane(t, w)
+		if dl.calls != 4 || dl.noted != nil || lane.Stage != StageDone {
+			t.Fatalf("no fix round: calls %d, noted %+v, stage %s\n%s", dl.calls, dl.noted, lane.Stage, dd.said())
+		}
+	})
+	t.Run("in the count of endings", func(t *testing.T) {
+		w := newTerminalWorld(t)
+		dl := newDiskLanding(t, w, func(n int) error {
+			switch {
+			case n == 4:
+				return exit1
+			case n <= 7:
+				return diskLow(exit1)
+			}
+			return nil
+		})
+		dd := newDiskDrive(t, w, 20*gib, 3*time.Hour)
+		dd.o.Preflight = dl.preflight
+
+		dd.run(t)
+
+		run, lane, st := diskLane(t, w)
+		if dl.calls != 8 || len(refusalsOf(run)) != 1 || len(st.HandBacks) != 0 || lane.Stage != StageDone {
+			t.Fatalf("one refusal, for the run with room: calls %d, %q, %+v, stage %s\n%s",
+				dl.calls, refusalsOf(run), st.HandBacks, lane.Stage, dd.said())
+		}
+	})
+}
+
+// TestAPreflightEndedByAShortDiskWaitsOnItsRow: the screen's preflight row says
+// what it waits for.
+func TestAPreflightEndedByAShortDiskWaitsOnItsRow(t *testing.T) {
+	exit1, _ := preflightExits(t)
+	w := newTerminalWorld(t)
+	dl := newDiskLanding(t, w, func(n int) error {
+		if n == 1 {
+			return diskLow(exit1)
+		}
+		return nil
+	})
+	dd := newDiskDrive(t, w, 20*gib, 2*time.Hour)
+	dd.o.Preflight = dl.preflight
+
+	dd.run(t)
+
+	if !slices.ContainsFunc(dd.events, func(e DriveEvent) bool {
+		return e.Kind == EventStillRunning && e.Stage == DriveStagePreflight && e.Cause == "waiting for free disk space" && e.Lane == "lane-1"
+	}) {
+		t.Fatalf("the preflight's row says it waits:\n%+v", dd.events)
+	}
+}
