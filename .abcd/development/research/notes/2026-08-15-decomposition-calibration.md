@@ -3311,6 +3311,21 @@ Verdict: SPLIT. Typed links: itd-2612161516007424 builds on itd-166 and itd-2611
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
 
+## 2026-12-18: fix rounds, review briefs and using abcd where it exists (the person's rulings)
+
+The proposal: two rulings of the person's on one day. Fix rounds are a per-repository setting, three at the normal effort and two more at one level higher, stopping after five, with minor and nitpick findings filed after round three; and sessions and manual work always use abcd where it offers the act, enforced, with a workaround for an act abcd lacks recorded as a test of it. The private ideate verdict on reviewing fixes in the round, reframed the same day, rides with the second.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| a workaround for a function abcd lacks is recorded as a test of it | stance | prn-workaround-records-the-defect, widened |
+| the guard refuses the raw form of an act abcd offers and files the workaround for one it lacks | capability | itd-2612181618048060 |
+| abcd writes every reviewer's brief, whole change first, and the gate refuses another | capability | itd-2612181618023425 |
+| fix rounds per repository, escalating effort, minor and nitpick filed after round three | capability | itd-2612181618027464 |
+
+Verdict: SPLIT. Typed links: itd-2612181618027464 refines iss-2612021201375528; itd-2612181618023425 builds on itd-2612181618048060. No reversal flagged.
+
+Grade: the person confirmed the routing as proposed in the session, with the reading that small, cheap fixes are attempted in rounds one to three whatever their severity, so the initial routing survived.
+
 ## 2026-12-18: a fact sheet of how each change was reviewed (the person's request, routed by the technical facilitator)
 
 The proposal: the reframed verdict of the fix-rounds ideate (dcn-2612181317242864), a lasting record of how each landed change was reviewed, filed as itd-2612181318193433.
@@ -3337,3 +3352,20 @@ The proposals: the reframed public verdicts on agents that cannot be spoofed (dc
 Verdict: SPLIT for both. The first gave one intent and one proposed ADR (adr-2612231300046742); the second gave one intent, with two parts left to records that already hold them (iss-2609120441199164, iss-2608210934566220) and one filed as iss-2612231526064515, since itd-78 covers links between intents only.
 
 Grade: not yet graded. The first routing left out the type column and four overlapping intents, which the record review of the first draft found. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
+
+## 2026-12-23: a suggested model and effort for each class and each review (the person's rulings, routed by the technical facilitator on auto)
+
+The proposal: the person's ruling on the review and builder models, an effort in the suggested table, and the class rename already ruled, filed as itd-2612230820598786.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| new class words, a model and an effort per class, an effort per review role, plan reviews that name what they ask for | capability | itd-2612230820598786 |
+| a repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both extended to the role key |
+| the table's shape, the key for a role's effort, the record's words for none | plumbing | the brief's configuration chapter, at planning |
+| a class and effort for the builder and other roles | later capability | itd-2612100728152309 |
+| the setup questions and the reach check | later capability | itd-2612161516090811 |
+| rows for other vendors | later capability | iss-2612092138550090 |
+
+Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
+
+Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.

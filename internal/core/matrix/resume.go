@@ -668,10 +668,57 @@ func unscoredWords(keys []TrialKey) string {
 	return strings.Join(out, ", ")
 }
 
+// StopSpend is what a stop says of a run and its spending cap.
+type StopSpend struct {
+	// HeldCalls is how many tries and readings ended without saying what they
+	// cost and are counted at what they held, and HeldUSD what that comes to.
+	HeldCalls int
+	HeldUSD   float64
+	// Refusal is why a resume of the run would be refused, finished or over its
+	// cap, nil where neither stands in its way.
+	Refusal error
+}
+
+// SpendAtStop reads run in lab labID once its launch has ended, so a stop
+// advises no resume that PlanResume would refuse over what is left of the run
+// or of its cap. It writes nothing.
+func SpendAtStop(repoRoot, home, labID, run string) (StopSpend, error) {
+	proc, err := lab.OpenProcedureAs(repoRoot, labID, lab.DriverExperiment)
+	if err != nil {
+		return StopSpend{}, err
+	}
+	defer proc.Close()
+	rec, d, err := readRun(proc, run)
+	if err != nil {
+		return StopSpend{}, err
+	}
+	progress, err := readProgress(proc, repoRoot, home, labID, rec, d)
+	if err != nil {
+		return StopSpend{}, err
+	}
+	kept, err := readSpending(proc, run)
+	if err != nil {
+		return StopSpend{}, err
+	}
+	var out StopSpend
+	out.HeldCalls, out.HeldUSD = countedAtHeld(kept)
+	if progress.Finished() {
+		out.Refusal = fmt.Errorf("%w: the run %s is finished", ErrFinished, run)
+		return out, nil
+	}
+	if _, err := capRemainder(proc, rec, d, progress); errors.Is(err, ErrCapSpent) {
+		out.Refusal = err
+	} else if err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
 // capRemainder is what is left under rec's spending cap, counted from its
 // spending records as a launch counts it (newSpendBudget): what each try spent,
 // and, for one cut off before it said, what it held, which for a harness that
-// reports its cost only at its end is all that was left of the cap. It refuses,
+// reports its cost only at its end is five times its declared price and never
+// more than was left of the cap. It refuses,
 // naming the cells, where that remainder cannot cover one copy of any metered
 // cell that still has work left, as no copy of them could be made, and where a
 // metered try's spend is neither recorded nor declared. It is nil where the run

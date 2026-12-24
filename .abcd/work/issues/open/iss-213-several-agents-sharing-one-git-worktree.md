@@ -8,6 +8,8 @@ source: "user-observation"
 found_during: "install-test round with concurrent agents (2026-08-11)"
 found_at: ".abcd/work/CONTEXT.md"
 related_intents: [itd-148]
+deferred_after: v0.19.1
+deferral_reason: "Still true in part. On main: each session's worktree has a place in abcd's store (itd-2609091014076309), abcd's record writers refuse an agent in a main checkout and anyone in one that two live sessions started in, the host's file tools are refused writes in a shared one outside the local tier, and preflight mints a receipt only for a tree that matched HEAD at its start and its end. Not built: a shell command that writes, commits or switches branch in a shared checkout is not refused. It can wait one release: a worktree of its own is the standing rule for a second session. It waits on itd-148 (spc-42) being delivered."
 ---
 
 Several agents sharing ONE git worktree silently invalidated a verification result and came close to losing committed work. Observed repeatedly during the 2026-08-11 install-test round, in a repo that is about to run more agents, not fewer.
@@ -31,3 +33,7 @@ The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors tr
 ## What it waits on
 
 It is carried by itd-148, which can now build on the shipped store intent itd-2609091014076309 and its verbs that add, list and clear away worktrees.
+
+## Deferral 2026-12-23
+
+Deferred past v0.19.1: Still true in part. On main: each session's worktree has a place in abcd's store (itd-2609091014076309), abcd's record writers refuse an agent in a main checkout and anyone in one that two live sessions started in, the host's file tools are refused writes in a shared one outside the local tier, and preflight mints a receipt only for a tree that matched HEAD at its start and its end. Not built: a shell command that writes, commits or switches branch in a shared checkout is not refused. It can wait one release: a worktree of its own is the standing rule for a second session. It waits on itd-148 (spc-42) being delivered.

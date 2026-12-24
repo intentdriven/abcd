@@ -167,10 +167,11 @@ func eligibility(iss Issue, r drainrule.Rule, anchor deferralAnchor, opts ...eli
 		return decide(DrainHandBack, RuleSeverity, fmt.Sprintf("severity %s is above the drain's (%s)",
 			iss.Severity, strings.Join(r.Severities, ", ")))
 	case strings.TrimSpace(iss.DecisionNeeded) != "":
-		// The question is the record's own text, unjudged here, so it is
-		// masked: the reason reaches `drain --json`.
+		// The question is the record's own text, an agent's where a drain
+		// wrote it, so it is masked and quoted: the reason reaches
+		// `drain --json` and a line a session acts on.
 		return decide(DrainHandBack, RuleDecisionNeeded, fmt.Sprintf(
-			"decision_needed: a drain handed it back as turning on a rule about trust or safety, and the decision record it needs is a person's to write, or, under facilitator.mode auto, the technical facilitator's, which an agent records with `abcd decide`; the question: %s; once the record is written, take the decision_needed: field out of the issue",
+			"decision_needed: a drain handed it back as turning on a rule about trust or safety, and the decision record it needs is a person's to write, or, under facilitator.mode auto, the technical facilitator's, which an agent records with `abcd decide`; the question: %q; once the record is written, take the decision_needed: field out of the issue",
 			termsafe.Sanitize(iss.DecisionNeeded)))
 	case waitsOnRuling(iss.Remedy):
 		return decide(DrainHandBack, RuleWaitsOnRuling,
@@ -180,7 +181,7 @@ func eligibility(iss Issue, r drainrule.Rule, anchor deferralAnchor, opts ...eli
 		// reason reaches `drain --json` and a judgement's stored note
 		// (iss-2610121516552317).
 		return decide(DrainHandBack, RuleDeferred, fmt.Sprintf(
-			"deferred past %s, anchor unknown: this checkout holds no release tag (a shallow clone fetches none), so whether the deferral is live cannot be read and it is a person's; `git fetch --tags` and drain again",
+			"deferred past %q, anchor unknown: this checkout holds no release tag (a shallow clone fetches none), so whether the deferral is live cannot be read and it is a person's; `git fetch --tags` and drain again",
 			termsafe.Sanitize(iss.deferredAfter)))
 	case iss.deferredAfter != "" && !deferredOK:
 		// Masked before it is quoted, as above: %q escapes only the runes Go

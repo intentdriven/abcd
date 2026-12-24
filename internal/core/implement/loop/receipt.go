@@ -147,6 +147,15 @@ var laneHandBackKinds = []struct {
 	{HandBackSecondPackage, "the fix reaches a second package the remedy did not name; the issue is flagged with the home you name", true},
 }
 
+// intentHandBackKinds are the kinds an intent's lane is offered, each a kind of
+// laneHandBackKinds said for a spec step, in the order the brief lists them.
+// The other two are about an issue's remedy: a change a user sees, or a second
+// package, is what an intent's step may ask for, and no reason to hand it back.
+var intentHandBackKinds = []struct{ kind, means string }{
+	{HandBackDesignFinding, "the record contradicts itself, the code, a decision in force or a rule the conventions state; `home` names the record that has to change"},
+	{HandBackTrustRule, "the step as written breaks a rule about trust or safety that the conventions or a decision state"},
+}
+
 // homeKinds are the kinds that name a home.
 func homeKinds() []string {
 	var out []string
@@ -158,8 +167,21 @@ func homeKinds() []string {
 	return out
 }
 
+// intentHomeKinds are the kinds an intent's lane is offered that name a home.
+func intentHomeKinds() []string {
+	home := homeKinds()
+	var out []string
+	for _, k := range intentHandBackKinds {
+		if q := "`" + k.kind + "`"; slices.Contains(home, q) {
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
 // handBackGaps names what a lane's hand-back is missing: a kind the loop
-// routes, a reason, a home where the kind needs one, each within its cap. The
+// routes, a reason, a home where the kind needs one, each within its cap, and a
+// home the kind does not need within the same cap. The
 // values are the implementer's, so a refused one is described, never quoted.
 func handBackGaps(hb LaneHandBack, resolves int) []string {
 	var gaps []string
@@ -179,8 +201,11 @@ func handBackGaps(hb LaneHandBack, resolves int) []string {
 	if strings.TrimSpace(hb.Reason) == "" || len(hb.Reason) > maxResolutionText {
 		gaps = append(gaps, fmt.Sprintf("handback.reason, present and within %d bytes", maxResolutionText))
 	}
-	if i >= 0 && laneHandBackKinds[i].home && (strings.TrimSpace(hb.Home) == "" || len(hb.Home) > maxResolutionText) {
+	switch {
+	case i >= 0 && laneHandBackKinds[i].home && (strings.TrimSpace(hb.Home) == "" || len(hb.Home) > maxResolutionText):
 		gaps = append(gaps, fmt.Sprintf("handback.home for kind %s, present and within %d bytes", hb.Kind, maxResolutionText))
+	case len(hb.Home) > maxResolutionText:
+		gaps = append(gaps, fmt.Sprintf("handback.home, within %d bytes where it is given", maxResolutionText))
 	}
 	if resolves > 0 {
 		gaps = append(gaps, "no resolves beside a handback (a lane handed back fixes nothing)")
@@ -357,9 +382,16 @@ func resolvesIssue(lane Lane, rc LaneReceipt, issue string) bool {
 // carries no top-level `handback`; each hand-back holds as a lane's
 // (handBackGaps); and an issue it hands back whose resolution commit from an
 // earlier round is still reachable from the lane's branch is refused naming
-// that commit, so its change is off the branch before the lane goes on. A
-// sync's receipt (sync) names no resolution, so an issue it leaves out stands
-// on the resolution an earlier receipt declared. The values named are the
+// that commit, so its change is off the branch before the lane goes on, unless
+// the receipt hands back every issue the run still holds, which ends the lane
+// and discards its branch. Past the landing's records commit no issue an
+// earlier receipt named a fix for is handed back alone, whether or not that
+// commit is still on the branch: the records commit stands on a fix of it and
+// has filed it as resolved, so the refusal names the two receipts that pass
+// instead, the fix on top of the branch or every issue handed back
+// (dcn-2612231146398095). A sync's receipt
+// (sync) names no resolution, so an issue it leaves out stands on the
+// resolution an earlier receipt declared. The values named are the
 // implementer's, so a refused one is described, never quoted.
 func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, sync bool) []string {
 	if !st.hasMembers() {
@@ -420,12 +452,29 @@ func bundleReceiptGaps(repoRoot string, st State, lane Lane, rc LaneReceipt, syn
 			gaps = append(gaps, id+", an issue of the run, in resolves or in handbacks (every receipt names each issue the run holds once)")
 		}
 	}
+	// A lane handed back whole is discarded with its branch, so nothing has to
+	// leave the branch first.
+	whole := everyIssueHandedBack(st, rc)
 	for _, hb := range rc.HandBacks {
+		if whole {
+			break
+		}
 		i := slices.IndexFunc(lane.Resolves, func(r Resolution) bool { return r.Issue == hb.Issue })
-		if i < 0 || !gitutil.IsFullSHA(lane.Resolves[i].Commit) {
+		if i < 0 {
+			continue
+		}
+		// Asked before the branch is read: after a fix on top, the commit a
+		// receipt last named can be taken off the branch while the fix the
+		// records commit filed stays on it.
+		if lane.pastRecords() {
+			gaps = append(gaps, fmt.Sprintf("%[1]s's fix: the landing has already recorded %[1]s as resolved, so it is not handed back alone; either fix it on top of %[2]s and name it in resolves, or hand back every issue the run still holds (%[3]s)",
+				hb.Issue, lane.Branch, andList(st.Issues())))
 			continue
 		}
 		c := lane.Resolves[i].Commit
+		if !gitutil.IsFullSHA(c) {
+			continue
+		}
 		if on, err := gitutil.IsAncestorAsStored(repoRoot, c, "refs/heads/"+lane.Branch); err == nil && on {
 			gaps = append(gaps, fmt.Sprintf("%s's change off the lane's branch: it is handed back, and %s, the commit an earlier receipt named as its fix, is still reachable from %s (take it out of the branch, then name the commits that remain)",
 				hb.Issue, shortSHA(c), lane.Branch))
@@ -449,6 +498,15 @@ func everyIssueHandedBack(st State, rc LaneReceipt) bool {
 	return true
 }
 
+// handsLaneBack reports whether a receipt hands the whole lane back: with
+// handback, or, in a run with members, by handing back every issue it holds.
+func handsLaneBack(st State, rc LaneReceipt) bool {
+	if rc.HandBack != nil {
+		return !st.hasMembers()
+	}
+	return everyIssueHandedBack(st, rc)
+}
+
 // handedBackIssues hands each issue rc hands back alone to the step that
 // records it (Context.handedBack), at now.
 func handedBackIssues(c Context, rc LaneReceipt) {
@@ -461,11 +519,11 @@ func handedBackIssues(c Context, rc LaneReceipt) {
 }
 
 // takeHandBack verifies a receipt carrying a hand-back and, when it holds,
-// discards the lane's work and marks the lane handed back with the kind, the
-// reason and the discarded head; the caller ends the lane on it. A hand-back
-// needs its report, as every receipt does, and no definition of done: the work
-// it would judge is discarded.
-func takeHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt, dir *os.Root, missing []string) error {
+// discards the lane's work, its commits saved first, and marks the lane handed
+// back with the kind, the reason and the discarded head; the caller ends the
+// lane on it. A hand-back needs its report, as every receipt does, and no
+// definition of done: the work it would judge is discarded.
+func takeHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt, root, dir *os.Root, missing []string) error {
 	missing = append(missing, handBackGaps(*rc.HandBack, len(rc.Resolves))...)
 	if gap := laneFileGap(c.RepoRoot, dir, rc.Report, "the report"); gap != "" {
 		missing = append(missing, gap)
@@ -474,7 +532,7 @@ func takeHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt, dir 
 		return refuse("receipt", "", lane.ID, receiptRel+" is missing "+strings.Join(missing, "; "),
 			"correct the receipt so it carries what is missing, then hand it back to `abcd implement receipt "+receiptRel+"`")
 	}
-	tip, err := discardLane(c, *lane)
+	tip, err := discardLane(c, root, *lane, receiptRel)
 	if err != nil {
 		return err
 	}
@@ -495,7 +553,7 @@ func takeHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt, dir 
 // hand-back in the run's order, and each issue is handed to the step that
 // records it alone, so each is released once, by its own kind, and the
 // lane's hand-back releases nothing more (releaseOnHandBack).
-func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt, dir *os.Root, missing []string) error {
+func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt, root, dir *os.Root, missing []string) error {
 	if gap := laneFileGap(c.RepoRoot, dir, rc.Report, "the report"); gap != "" {
 		missing = append(missing, gap)
 	}
@@ -503,7 +561,7 @@ func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt
 		return refuse("receipt", "", lane.ID, receiptRel+" is missing "+strings.Join(missing, "; "),
 			"correct the receipt so it carries what is missing, then hand it back to `abcd implement receipt "+receiptRel+"`")
 	}
-	tip, err := discardLane(c, *lane)
+	tip, err := discardLane(c, root, *lane, receiptRel)
 	if err != nil {
 		return err
 	}
@@ -523,26 +581,40 @@ func takeBundleHandBack(c Context, lane *Lane, receiptRel string, rc LaneReceipt
 	return nil
 }
 
-// discardLane discards a handed-back lane's work: the worktree the loop made at
-// the lane's path on the lane's branch is removed, uncommitted changes and
-// all, and the branch is deleted at the tip read here, which is returned so
-// the record names what was discarded. A worktree git lists on another
-// branch, or a branch outside the loop's prefix, is refused: the loop discards
-// only what it made. Already discarded, it does nothing and returns "".
-func discardLane(c Context, lane Lane) (string, error) {
+// handBackSaved is what a hand-back's discard kept of the lane's work, for the
+// hand-in to report (Context.saved): the bundle of its commits, and what the
+// record line says of it and of a passed head the discard did not keep.
+type handBackSaved struct {
+	bundle, said string
+	// kept is why the lane's worktree and branch were kept, "" when they were
+	// removed.
+	kept string
+}
+
+// discardLane discards a handed-back lane's work. The lane's commits are saved
+// to a bundle in the run's directory first (saveBundle, through root, the
+// checkout's handle), as a person's discard saves them (discardHeld); then the
+// worktree the loop made at the lane's path on the lane's branch is removed
+// (removeLaneTree), and the branch is deleted at the tip that was saved, which
+// is returned so the record names what was discarded. A worktree git will not
+// remove although nothing in it is uncommitted is kept with its branch
+// (cleanRefusal): the hand-back is taken, "" is returned and no bundle is
+// left. What can be refused with nothing removed is refused first: a branch
+// outside the loop's prefix or checked out elsewhere, a worktree git lists on
+// another branch, since the loop discards only what it made, and a worktree
+// with anything uncommitted, which may be a person's own
+// (dcn-2612231532416359); then a save that fails. Files git ignores go with the worktree, as with any discard. Already
+// discarded, it returns "" and names the bundle an earlier hand-in saved. What
+// the hand-in is to report goes to c.saved.
+func discardLane(c Context, root *os.Root, lane Lane, receiptRel string) (string, error) {
 	if !strings.HasPrefix(lane.Branch, BranchPrefix) {
 		return "", refuse("receipt", "", lane.ID, "the lane's branch is not one the loop made, so its work is not the loop's to discard",
 			"restore the run's state file")
 	}
-	tip, _ := gitutil.Run(c.RepoRoot, "rev-parse", "--verify", "--quiet", "refs/heads/"+lane.Branch+"^{commit}", "--")
-	if !gitutil.IsFullSHA(tip) {
-		tip = ""
+	if err := branchCheckedOutElsewhere(c, lane, "receipt", "hand the receipt back again"); err != nil {
+		return "", err
 	}
-	if tip != "" {
-		if err := branchCheckedOutElsewhere(c, lane, "receipt", "hand the receipt back again"); err != nil {
-			return "", err
-		}
-	}
+	var worktrees []string
 	if lane.Worktree != "" {
 		if err := loopWorktree(c, lane, "receipt"); err != nil {
 			return "", err
@@ -560,19 +632,152 @@ func discardLane(c Context, lane Lane) (string, error) {
 				return "", refuse("receipt", "", lane.ID, "git lists a worktree at the lane's path on another branch, and the loop discards only what it made",
 					"remove it yourself, then hand the receipt back again")
 			}
-			if _, err := gitutil.Run(c.RepoRoot, "worktree", "remove", "--force", "--", wt.Path); err != nil {
-				return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+fsutil.RedactHome(err.Error()),
-					"settle what git reports, then hand the receipt back again")
-			}
+			worktrees = append(worktrees, wt.Path)
 		}
+	}
+	again := "run `abcd implement receipt " + receiptRel + "` again"
+	// A status can run a content filter the repository configures, so the
+	// configuration is checked first, as before every git step of the loop. A
+	// worktree that is gone is no change for this lane (laneWorktrees), so the
+	// retry after a cut-off passes, and has no status to read.
+	gone := laneWorktreeGone(c.RepoRoot, c.State.RunID, lane)
+	if len(worktrees) > 0 {
+		if err := configTripwireIn(c.RepoRoot, root, c.State.RunID, lane.ID); err != nil {
+			return "", err
+		}
+	}
+	if len(worktrees) > 0 && !gone {
+		left, err := statusPaths(lane.Worktree)
+		if err != nil {
+			return "", refuse("receipt", "", lane.ID, "git could not say whether the lane's worktree holds anything uncommitted: "+gitSaid(err),
+				"settle what git reports, then "+again+"; this hand-in removed nothing")
+		}
+		if len(left) > 0 {
+			return "", refuse("receipt", "", lane.ID, "the lane's worktree holds what is not committed, so it is not discarded: "+uncommittedNamed(left),
+				"commit what is worth keeping on "+lane.Branch+", where the hand-back saves it, remove the rest, then "+again+"; this hand-in removed nothing")
+		}
+	}
+	clearLeftBundle(root, c.RepoRoot, c.State.RunID, lane)
+	bundle, n, tip, err := saveBundle(root, c.RepoRoot, c.State.RunID, lane)
+	if err != nil {
+		return "", refuse("receipt", "", lane.ID, "the lane's commits could not be saved before its branch is deleted: "+gitSaid(err),
+			"settle what git reports, then "+again+"; this hand-in removed nothing")
+	}
+	kept := ""
+	for _, path := range worktrees {
+		if gone && !laneWorktreeGone(c.RepoRoot, c.State.RunID, lane) {
+			unsaveBundle(c, root, lane, bundle, tip)
+			return "", refuse("receipt", "", lane.ID, "the lane's worktree was not there when the run's configuration was to be checked and stands there now, so it was not read and is not removed",
+				"hand the receipt in again: "+again+"; this hand-in removed nothing")
+		}
+		err := removeLaneTree(c.RepoRoot, path)
+		var clean *cleanRefusal
+		if errors.As(err, &clean) {
+			kept = clean.Error()
+			continue
+		}
+		if err != nil {
+			unsaveBundle(c, root, lane, bundle, tip)
+			return "", refuse("receipt", "", lane.ID, "git could not discard the lane's worktree: "+gitSaid(err),
+				"settle what git reports, then "+again)
+		}
+	}
+	// A kept worktree has the branch checked out, so the branch stays with it
+	// and holds what it held: nothing is discarded, and this call's bundle goes.
+	if kept != "" {
+		saved := handBackSaved{kept: kept}
+		if saved.bundle = unsaveBundle(c, root, lane, bundle, tip); saved.bundle != "" {
+			saved.said = bundleNote(saved.bundle, n, lane.Branch)
+		}
+		saved.said = joinNext(saved.said, "kept its worktree and branch "+lane.Branch+": "+kept)
+		if c.saved != nil {
+			*c.saved = saved
+		}
+		return "", nil
 	}
 	if tip != "" {
 		if _, err := gitutil.Run(c.RepoRoot, "update-ref", "-d", "refs/heads/"+lane.Branch, tip); err != nil {
-			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+fsutil.RedactHome(err.Error()),
-				"settle what git reports, then hand the receipt back again")
+			unsaveBundle(c, root, lane, bundle, tip)
+			return "", refuse("receipt", "", lane.ID, "git could not delete the lane's branch at "+shortSHA(tip)+": "+gitSaid(err),
+				"settle what git reports, then "+again)
 		}
 	}
+	saved := handBackSaved{bundle: bundle}
+	switch {
+	case bundle != "":
+		saved.said = bundleNote(bundle, n, lane.Branch)
+	case tip == "":
+		if saved.bundle = earlierBundle(root, c.State.RunID, lane); saved.bundle != "" {
+			saved.said = "an earlier hand-in saved commits of this lane to " + saved.bundle
+		}
+	}
+	// The bundle holds the discarded tip's history alone, so a branch moved off
+	// the head the reviewers passed takes that head with no copy.
+	if head := passedHead(lane); gitutil.IsFullSHA(head) {
+		if tip == "" {
+			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", and with no branch left it is not known whether it was saved")
+		} else if on, err := gitutil.IsAncestorAsStored(c.RepoRoot, head, tip); err == nil && !on {
+			saved.said = joinNext(saved.said, "the reviewers passed "+shortSHA(head)+", which is not on the branch discarded at "+shortSHA(tip)+", so this discard saved no copy of it")
+		}
+	}
+	if c.saved != nil {
+		*c.saved = saved
+	}
 	return tip, nil
+}
+
+// maxUncommittedNamed bounds the uncommitted paths a refusal names.
+const maxUncommittedNamed = 5
+
+// uncommittedNamed names the first of paths, each quoted and masked since a
+// file's name is the lane's text, and how many more there are.
+func uncommittedNamed(paths []string) string {
+	named := make([]string, 0, maxUncommittedNamed)
+	for _, p := range paths[:min(len(paths), maxUncommittedNamed)] {
+		named = append(named, fmt.Sprintf("%q", bounded(p, maxNamedShown)))
+	}
+	said := strings.Join(named, ", ")
+	if more := len(paths) - len(named); more > 0 {
+		said += fmt.Sprintf(" and %d more", more)
+	}
+	return said
+}
+
+// earlierBundle is the bundle an earlier hand-in saved before it deleted the
+// lane's branch, where the run's state was not saved after it: the one file in
+// the run's directory that is a bundle of the lane (laneBundleTip), "" where
+// there is none, or more than one. No head is read from its name alone.
+func earlierBundle(root *os.Root, runID string, lane Lane) string {
+	if !ValidLaneID(lane.ID) || lane.Branch == "" {
+		return ""
+	}
+	dir, err := root.OpenRoot(runRel(runID))
+	if err != nil {
+		return ""
+	}
+	defer dir.Close()
+	named, err := fs.Glob(dir.FS(), lane.ID+"-"+strings.Repeat("[0-9a-f]", 12)+".bundle")
+	if err != nil {
+		return ""
+	}
+	found := slices.DeleteFunc(named, func(file string) bool {
+		return laneBundleTip(dir, file, lane.ID, "refs/heads/"+lane.Branch) == ""
+	})
+	if len(found) != 1 {
+		return ""
+	}
+	return runRel(runID) + "/" + found[0]
+}
+
+// passedHead is the head the reviewers last passed on the lane, that of the
+// latest round whose every validator returned a pass; "" where none did.
+func passedHead(l Lane) string {
+	for _, r := range slices.Backward(l.Validation) {
+		if len(r.Validators) > 0 && !slices.ContainsFunc(r.Validators, func(v ValidatorRun) bool { return !v.Pass }) {
+			return r.HeadSHA
+		}
+	}
+	return ""
 }
 
 // DoDRun is one run of the definition of done.
@@ -665,11 +870,17 @@ func verifyLaneReceipt(c Context, lane *Lane, receiptRel, want string) error {
 	if !plainWritten(rc.Model) {
 		missing = append(missing, "a model without a control, bidi or zero-width character (it names "+termsafe.DescribeRefused(rc.Model)+")")
 	}
-	if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
-		return err
-	}
-	if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
-		return err
+	// Both keep what a landing files, and a receipt that hands the whole lane
+	// back lands nothing. Asked of one, they would refuse for good the second
+	// hand-in of a hand-back whose save failed after the discard, over the
+	// branch it discarded.
+	if !handsLaneBack(c.State, rc) {
+		if err := pickKept(c.RepoRoot, lane, receiptRel); err != nil {
+			return err
+		}
+		if err := recordsKept(c.RepoRoot, lane, receiptRel); err != nil {
+			return err
+		}
 	}
 	dir, err := root.OpenRoot(dirRel)
 	if err != nil {
@@ -679,10 +890,10 @@ func verifyLaneReceipt(c Context, lane *Lane, receiptRel, want string) error {
 	sync := lane.pendingSync() != nil && receiptRel == lane.pendingSync().Receipt
 	members := bundleReceiptGaps(c.RepoRoot, c.State, *lane, rc, sync)
 	if rc.HandBack != nil && !c.State.hasMembers() {
-		return takeHandBack(c, lane, receiptRel, rc, dir, append(missing, members...))
+		return takeHandBack(c, lane, receiptRel, rc, root, dir, append(missing, members...))
 	}
 	if everyIssueHandedBack(c.State, rc) && rc.HandBack == nil {
-		return takeBundleHandBack(c, lane, receiptRel, rc, dir, append(missing, members...))
+		return takeBundleHandBack(c, lane, receiptRel, rc, root, dir, append(missing, members...))
 	}
 	missing = append(missing, members...)
 	missing = append(missing, commitGaps(c.RepoRoot, lane, rc.Commits)...)

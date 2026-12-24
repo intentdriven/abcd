@@ -1119,8 +1119,15 @@ func renderStepResult(w io.Writer, verb string, res loop.StepResult) {
 	case res.Complete:
 		fmt.Fprintf(w, "%s: %s is complete\n", verb, res.RunID)
 	}
+	if res.Kept != "" {
+		fmt.Fprintf(w, "  kept:    the lane's worktree and branch: %s\n", wholeField(summaryFrame(w, false), res.Kept))
+	}
 	if res.Bundle != "" {
-		fmt.Fprintf(w, "  bundle:  %s (the lane's own commits, saved before its branch was deleted)\n", termsafe.Sanitize(res.Bundle))
+		saved := "saved before its branch was deleted"
+		if res.Kept != "" {
+			saved = "saved, and still there"
+		}
+		fmt.Fprintf(w, "  bundle:  %s (the lane's own commits, %s)\n", termsafe.Sanitize(res.Bundle), saved)
 	}
 	if res.Released != "" {
 		fmt.Fprintf(w, "  released: %s\n", termsafe.Sanitize(fsutil.RedactHome(res.Released)))
@@ -1830,11 +1837,7 @@ func renderRunRecord(w io.Writer, rec loop.RunRecord) {
 			fmt.Fprintf(w, "    branch %s (%s..%s)\n", termsafe.Sanitize(l.Branch), shortSHA(l.BaseSHA), shortSHA(l.HeadSHA))
 		}
 		for _, r := range l.Receipts {
-			model := r.Model
-			if model == "" {
-				model = "none reported"
-			}
-			fmt.Fprintf(w, "    receipt %s (%s; model %s)%s\n", termsafe.Sanitize(r.Receipt), termsafe.Sanitize(r.Role), termsafe.Sanitize(model), routeSuffix(r.Route))
+			fmt.Fprintf(w, "    receipt %s (%s; model %s)%s\n", termsafe.Sanitize(r.Receipt), termsafe.Sanitize(r.Role), modelSaid(r.Model), routeSuffix(r.Route))
 		}
 		for _, v := range l.Verdicts {
 			located := ""
@@ -1909,7 +1912,7 @@ func renderFindings(w io.Writer, fs []loop.Finding) {
 // renderJudges renders each round's judge on a line of its own: its class,
 // the roles it was handed and what it did, and beneath it each location it
 // struck with its reason, which the judge keeps once the round's findings are
-// dropped (iss-2611182238519860).
+// dropped (iss-2611182238519860), quoted as the judge's words.
 func renderJudges(w io.Writer, js []loop.RecordJudge) {
 	for _, j := range js {
 		did := "out, its return awaited"
@@ -1923,7 +1926,7 @@ func renderJudges(w io.Writer, js []loop.RecordJudge) {
 		}
 		fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("    round %d judge, %s, on %s: %s", j.Round, j.ClassPhrase(), strings.Join(j.Roles, " and "), did)))
 		for _, s := range j.Strikes {
-			fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("      %s:%d  struck: %s", s.File, s.Line, s.Reason)))
+			fmt.Fprintln(w, termsafe.Sanitize(fmt.Sprintf("      %s:%d  struck, in the judge's words: %q", s.File, s.Line, s.Reason)))
 		}
 		if j.Ruled && j.Struck > 0 && len(j.Strikes) == 0 {
 			fmt.Fprintln(w, "      the locations and reasons of its strikes were not kept: an abcd before state version 29 recorded the judge, "+
@@ -1989,6 +1992,15 @@ func routeSuffix(r *runner.RouteRecord) string {
 	return fmt.Sprintf(" — ran on the %s runner (%s)", termsafe.Sanitize(r.Ran), routeDetail(r))
 }
 
+// modelSaid is a model's name as a line says it: quoted, since it is any one
+// line an agent or a runner reported, or that none was.
+func modelSaid(model string) string {
+	if model == "" {
+		return modelOrNone(model)
+	}
+	return fmt.Sprintf("%q", termsafe.Sanitize(model))
+}
+
 // routeDetail is a runner route's parenthesis: the route asked for and the
 // model that served, then the model the runner asked for and the cost when
 // the record carries them (itd-166), and the --route the person's flag routed
@@ -1996,9 +2008,9 @@ func routeSuffix(r *runner.RouteRecord) string {
 // fields the run could not pin stay in the record, for a reader tracing a run
 // back.
 func routeDetail(r *runner.RouteRecord) string {
-	d := fmt.Sprintf("asked %s; model %s", termsafe.Sanitize(r.Asked), termsafe.Sanitize(modelOrNone(r.Model)))
+	d := fmt.Sprintf("asked %s; model %s", termsafe.Sanitize(r.Asked), modelSaid(r.Model))
 	if r.ModelAsked != "" {
-		d += "; model asked " + termsafe.Sanitize(r.ModelAsked)
+		d += "; model asked " + modelSaid(r.ModelAsked)
 	}
 	if r.Cost != nil {
 		d += "; cost " + costText(*r.Cost)

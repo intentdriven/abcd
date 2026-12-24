@@ -422,7 +422,7 @@ func groundsCheck(it Intent, content string) ReadyCheck {
 		return c
 	}
 	last := human[len(human)-1]
-	c.Detail = fmt.Sprintf("%d recorded ground(s), most recent %s: %s", len(entries), last.Token, clip(last.Text, groundsDetailRunes))
+	c.Detail = fmt.Sprintf("%d recorded ground(s), most recent %s: %q", len(entries), last.Token, clip(last.Text, groundsDetailRunes))
 	if picks > 0 {
 		c.Detail += fmt.Sprintf(" (%d run pick entry(ies) skipped: a run's reason for a pick, not the conjecture)", picks)
 	}

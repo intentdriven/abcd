@@ -126,7 +126,14 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			"archive and checksum; until then the run is held: it installs nothing,\n" +
 			"says what it waits on, and exits 0. --check reports the same hold. A\n" +
 			"named release older than the one installed, the way back, reads no\n" +
-			"catalogue for the binary's swap and is never held.\n\n" +
+			"catalogue for the binary's swap and is never held. A bare run or --check\n" +
+			"that reads the catalogue and finds it behind the latest release notes that\n" +
+			"in " + abcdhome.Display("release-held") + ", and one that finds it is not removes\n" +
+			"the note. For 24 hours after that reading, while the release held is the\n" +
+			"newest installed or a later one and no plugin copy from abcd's marketplace\n" +
+			"stands at it, a session's start, the board, ahoy and --version say the\n" +
+			"copies behind wait for the catalogue, how long ago it was read and that\n" +
+			"--check looks again, in place of giving this command as the step.\n\n" +
 			"With --check it only asks: it fetches the latest release's tag once, says\n" +
 			"whether this binary is behind and which command takes the update for this\n" +
 			"install's shape, and swaps nothing.\n\n" +
@@ -202,6 +209,7 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 			// to go back on purpose (iss-2609151847117977).
 			if requested == "" {
 				if mark, ok := ahoy.ReadReleaseMark(); ok && ahoy.ReleaseOlder(tag, mark) {
+					dropWithdrawnHold(cmd.ErrOrStderr(), tag)
 					res.Report = update.Report{
 						Action:     update.ActionRefused,
 						TargetPath: fsutil.RedactHome(tgt.Path),
@@ -242,7 +250,11 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				// binary and the plugin would part. Held installs nothing and
 				// exits 0, as an up-to-date run does (iss-2612131157019899).
 				if !back {
-					if h := holdFor(tag, requested != "", tgt, "nothing was installed"); h != nil {
+					h := holdFor(tag, requested != "", tgt, "nothing was installed")
+					if requested == "" {
+						noteLatestHold(cmd.ErrOrStderr(), tag, h)
+					}
+					if h != nil {
 						rep.Action, rep.Hold = update.ActionHeld, h
 						res.Report = rep
 						renderUpdateResult(cmd.OutOrStdout(), *asJSON, res)
@@ -307,7 +319,11 @@ func newUpdateCommand(asJSON *bool) *cobra.Command {
 				var hold func() *update.Hold
 				if !back && (rep.Action == update.ActionCurrent || requested != "") {
 					hold = func() *update.Hold {
-						return holdFor(tag, false, tgt, "no plugin copy was levelled")
+						h := holdFor(tag, false, tgt, "no plugin copy was levelled")
+						if requested == "" {
+							noteLatestHold(cmd.ErrOrStderr(), tag, h)
+						}
+						return h
 					}
 				}
 				res.Copies = levelForUpdate(cmd, in, tag, yes, *asJSON, res.head, hold, back)
@@ -607,7 +623,7 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 		current = "an unversioned (dev) build"
 	}
 	head := startUpdateHead(w, st, "check", current, "Checking for the latest release…")
-	res := runReleaseCheck(v.Version)
+	res := runReleaseCheck(cmd.ErrOrStderr(), v.Version)
 	head.done()
 	switch res.state {
 	case checkCurrent:
@@ -627,13 +643,23 @@ func runUpdateCheck(cmd *cobra.Command, asJSON, verbose bool) error {
 	updateSub(w, st, "from "+res.Source)
 	// The plugin copies behind the latest release, each with the host's
 	// command that levels it; --check runs none of them.
-	if res.state == checkCurrent || res.state == checkBehind {
+	if res.state == checkCurrent || res.state == checkBehind || res.state == checkDevBuild {
 		if cwd, err := os.Getwd(); err == nil {
-			if inv, steps := checkLevel(cwd, res); len(steps) > 0 || len(copies.Gaps(inv)) > 0 {
-				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: copies.Gaps(inv), Hold: res.Hold})
+			inv, steps := checkLevel(cmd.ErrOrStderr(), cwd, res)
+			// --json carries no command that removes a second copy, so a build
+			// from source is offered none here.
+			var gaps []copies.Gap
+			if res.state != checkDevBuild {
+				gaps = copies.Gaps(inv)
+			}
+			if len(steps) > 0 || len(gaps) > 0 {
+				drawUpdateCopies(w, st, &updateCopies{Target: res.Latest, Steps: steps, Gaps: gaps, Hold: res.Hold})
 			} else {
 				drawUpdateCopies(w, st, agreeing(inv, res.Latest))
 			}
+		}
+		if res.looked != "" {
+			fmt.Fprintln(w, updateIndent+st.grey(wholeField(summaryFrame(w, false), res.looked)))
 		}
 	}
 	if verbose {

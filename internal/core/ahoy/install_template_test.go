@@ -460,6 +460,9 @@ var seamsNotInTheKey = map[string]string{
 	// The copies list's read of the host's help, which no install reaches;
 	// only the copies tests swap it.
 	"readHostHelp": "the copies' read of the host's help, which no install reaches",
+	// The removal of the held-release record, called only for abcd update and
+	// its check.
+	"removeInRoot": "the held-release record's removal, which no install reaches",
 	// The account home is read on an install's path too
 	// (HomeInsideWorkingTree), but no test that swaps it keeps an install.
 	"gitutil.SwapAccountHomeForTest": neverBesideAFixture,

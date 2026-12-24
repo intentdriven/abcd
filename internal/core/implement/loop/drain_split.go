@@ -46,8 +46,9 @@ func (st DrainState) splitIssue(id string) bool {
 // marks the run split through save, releases plainly what the run still
 // holds (releaseHandedBack), and routes each issue handed back alone not yet
 // routed (routeAlone). It returns those routes and the move's line on the
-// split. A run another version wrote, which save may not write whole, is
-// refused as save refuses it (leftAtVersion), nothing released or routed.
+// split, which names a pull request the bundle left open. A run another
+// version wrote, which save may not write whole, is refused as save refuses it
+// (leftAtVersion), nothing released or routed.
 func splitLane(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, run State, hb HandBack, origin *DrainOrigin, blobs *originBlobs, now time.Time, save saveFrame) ([]DrainRoute, string, error) {
 	split, err := markSplit(repoRoot, run.RunID, now, save)
 	if err != nil {
@@ -59,6 +60,7 @@ func splitLane(repoRoot string, hr handBackRouter, st DrainState, l DrainLane, r
 	if rel := releaseHandedBack(repoRoot, split, hb, now); rel != "" {
 		note += "; " + rel
 	}
+	note += run.leftOpen()
 	routes, err := routeAlone(repoRoot, hr, st, l, split, origin, blobs, now)
 	return routes, note, err
 }

@@ -178,8 +178,11 @@ func ExperimentReady(ctx context.Context, repoRoot string, declaration []byte, p
 }
 
 // StartExperiment is StartRun in the lab an experiment minted for itself.
-func StartExperiment(repoRoot, labID string, declaration []byte, approve string, cores int, executable, version string, s Starter) (RunRecord, Plan, error) {
-	return startRun(repoRoot, labID, lab.DriverExperiment, declaration, approve, cores, executable, version, s)
+// Where its plan declares a check, first is that check's run on the frozen
+// commit (RunFirstCheck), passed or accepted: without one nothing is recorded.
+func StartExperiment(repoRoot, labID string, declaration []byte, approve string, cores int, executable, version string, s Starter, first ...*FirstCheck) (RunRecord, Plan, error) {
+	return startRun(repoRoot, labID, lab.DriverExperiment, declaration, approve, cores, executable, version, s,
+		func(p Plan) error { return firstCheckStands(p, first) })
 }
 
 // LaunchExperiment is LaunchCopies, every copy of it, for the run rec in the lab

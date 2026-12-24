@@ -16,6 +16,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // The credential store proper (itd-2609221017023290): one Resolve and one Set
@@ -35,6 +36,7 @@ func TestMain(m *testing.M) {
 	if dir := os.Getenv(fakeKeychainDirEnv); dir != "" && len(os.Args) > 1 && os.Args[1] != "" && !strings.HasPrefix(os.Args[1], "-test.") {
 		os.Exit(fakeKeychain(dir, os.Getenv(fakeKeychainKind), os.Args[1:]))
 	}
+	gittest.NoExitSleep()
 	os.Exit(m.Run())
 }
 

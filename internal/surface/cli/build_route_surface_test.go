@@ -185,11 +185,11 @@ func TestAStepsRouteRefusalsExitTwoAndWriteNothing(t *testing.T) {
 // configured route reads as before.
 func TestARoutedReceiptsLineNamesTheRoute(t *testing.T) {
 	r := &runner.RouteRecord{Asked: "opencode", Ran: "opencode", Model: "local/devstral", Override: "implementer=runner:opencode@local/devstral"}
-	if got := routeSuffix(r); !strings.HasSuffix(got, "model local/devstral; under --route implementer=runner:opencode@local/devstral)") {
+	if got := routeSuffix(r); !strings.HasSuffix(got, "model \"local/devstral\"; under --route implementer=runner:opencode@local/devstral)") {
 		t.Fatalf("suffix = %q", got)
 	}
 	r.Override = ""
-	if got := routeSuffix(r); got != " — ran on the opencode runner (asked opencode; model local/devstral)" {
+	if got := routeSuffix(r); got != " — ran on the opencode runner (asked opencode; model \"local/devstral\")" {
 		t.Fatalf("suffix = %q", got)
 	}
 }

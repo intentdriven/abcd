@@ -203,10 +203,16 @@ func TestAComparisonUnderItsPowerEstimateStatesTheSmallestDetectableDifference(t
 // judges, each ranking their subset in the order shown.
 func writingRun(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, judges int) {
 	t.Helper()
-	in := writingInputs(2, 3, judges)
+	writingRunOf(t, r, m, rec, 3, judges)
+}
+
+// writingRunOf is writingRun with copies of them from each of its two cells.
+func writingRunOf(t *testing.T, r *gittest.Repo, m lab.Minted, rec RunRecord, copies, judges int) {
+	t.Helper()
+	in := writingInputs(2, copies, judges)
 	in.Run = rec.RunID
 	for i := range in.Copies {
-		in.Copies[i].Key.Cell = []string{"host-big", "or-cheap"}[i/3]
+		in.Copies[i].Key.Cell = []string{"host-big", "or-cheap"}[i/copies]
 	}
 	p, k := draw(t, in, seedA)
 	if err := writeJudging(r.Root(), m.ID, p, k); err != nil {
@@ -285,7 +291,7 @@ func TestTheReportListsLimitationsAndSuggestedImprovements(t *testing.T) {
 		"a substitution builds",      // a path built at run time
 		"smallest difference",        // an unsized comparison
 		"model and harness together", // the harness confound
-		"could not examine",          // the unexamined copy
+		"could not be examined",      // the unexamined copy
 		"did not run",                // the copy an outage stopped
 		"fewer than three judges",    // the writing floor
 		"guess",                      // people are not asked to guess
@@ -296,7 +302,7 @@ func TestTheReportListsLimitationsAndSuggestedImprovements(t *testing.T) {
 		}
 	}
 	improve := strings.Join(rep.Improvements, "\n")
-	for _, want := range []string{"min_difference", "three judges", "transcript", "pin"} {
+	for _, want := range []string{"min_difference", "three judges", "left unexamined for", "pin"} {
 		if !strings.Contains(improve, want) {
 			t.Errorf("the improvements suggest nothing of %q:\n%s", want, improve)
 		}

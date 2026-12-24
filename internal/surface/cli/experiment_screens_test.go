@@ -86,7 +86,7 @@ type experimentWorld struct {
 }
 
 // newExperimentWorld commits four planned intents that are ready and a check
-// that a try passes by leaving made.txt.
+// that the frozen commit passes.
 func newExperimentWorld(t *testing.T) experimentWorld {
 	t.Helper()
 	w := experimentWorld{home: filepath.Join(t.TempDir(), "xq9zhome"), bin: t.TempDir()}
@@ -101,7 +101,7 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 		}
 	}
 	gitInitAt(t, w.repo)
-	writeRel(t, w.repo, "Makefile", "test:\n\t@test -f made.txt\n")
+	writeRel(t, w.repo, "Makefile", "test:\n\t@test ! -f broken.txt\n")
 	writeRel(t, w.repo, ".abcd/config.json", `{"experiment":{"check":["make","test"]}}`)
 	for _, i := range []struct{ id, title, packages string }{
 		{"2612130913387452", "The handover store", "internal/core/one"},
@@ -127,7 +127,7 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 	script := strings.ReplaceAll(`#!/bin/sh
 case "$1" in --version|-v) echo 1.18.31; exit 0;; esac
 case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac
-case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac
+case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"external_director?"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}],"tools":{"task":false}}'; exit 0;; esac
 r=''
 for a in "$@"; do case "$a" in *'Receipt: '*) r=$(printf '%s\n' "$a" | sed -n 's/^Receipt: //p');; esac; done
 echo try >> BIN/tries
@@ -147,8 +147,8 @@ if [ -e BIN/tstp ]; then
 	kill -CONT $c; wait $c
 fi
 if [ -e BIN/slowpack ]; then cp BIN/slowpack big.txt; fi # a copy that takes a while to pack
-echo changed > made.txt
-echo changed > made.md # a review reads no .txt
+echo changed > made.md # a reviewer is shown it whole
+if [ -e BIN/partly ]; then echo changed > made.txt; fi # a review reads no .txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
 cat BIN/stream.jsonl
 `, "BIN", w.bin)
@@ -680,6 +680,26 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	}
 }
 
+// A try that also changed a file a reviewer is not shown is read by no one,
+// and the end screen says so, naming the file, in place of the verdict.
+func TestATryAReviewerCannotBeShownIsDrawnAsNotReviewed(t *testing.T) {
+	w := newExperimentWorld(t)
+	if err := os.WriteFile(filepath.Join(w.bin, "partly"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	s.exitsWith(0)
+	screen := strings.Join(strings.Fields(strings.Join(s.screen().Rows(), " ")), " ")
+	if !strings.Contains(screen, "not reviewed: it changed") || !strings.Contains(screen, "made.txt") || strings.Contains(screen, "no defect found") {
+		t.Errorf("the end screen does not say the tries were not reviewed and why:\n%s", screen)
+	}
+	if got := w.reviews(t); got != 0 {
+		t.Errorf("%d readings were asked for of tries no reviewer can be shown whole", got)
+	}
+}
+
 // copies is what is left of the tries' copies of the project: those still whole,
 // and those packed into one file each.
 func (w experimentWorld) copies(t *testing.T) (whole, packed []string) {
@@ -957,6 +977,9 @@ func TestStoppingWhileTheCopiesArePackedKeepsEveryTry(t *testing.T) {
 	s := w.start(t, 80, 40)
 	s.toStart()
 	s.presses("y")
+	// Each try writes 200 MB before it ends, so the tries get a wait of their
+	// own, sized for a loaded runner; the packing then gets the usual one.
+	s.at = s.pty.WaitFor(t, s.at, "the reviewer is reading the tries", 5*experimentWait)
 	s.at = s.pty.WaitFor(t, s.at, "packing the copies away", experimentWait)
 	// Past the sweep's own first reads (git among them, which the terminal's
 	// Ctrl-C ends as well), so it is the packing that is stopped.

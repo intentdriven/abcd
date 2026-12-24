@@ -444,7 +444,8 @@ func MachineStopHome() string {
 }
 
 // ThisAccountHome is the account's own home (AccountHome), which is where the verb writes a
-// stop and which the variable a process inherits does not move; "" when it cannot be found.
+// stop and which the variable a process inherits does not move (except on Linux for an
+// account /etc/passwd does not list); "" when it cannot be found.
 func ThisAccountHome() string {
 	home, err := AccountHome()
 	if err != nil || !filepath.IsAbs(home) {

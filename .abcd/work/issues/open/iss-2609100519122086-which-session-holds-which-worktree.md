@@ -11,6 +11,8 @@ production_mode: hand-written
 found_at: ".abcd/work"
 related_intents: [itd-2609150819440345, itd-2610170634394993]
 remedy: "Waits on the M30 planning interview (transport): the per-machine half largely exists as abcd implement's lease-based claims and session records under ~/.abcd.noindex/runs/<root-sha>/ (itd-2609221656373558), so if per-machine, add a session's worktree path and branch to its record and have abcd peers name the session holding each sibling worktree, proven by a peers test with two joined sessions; if the code host, mirror the same lease onto the forge with its lapse time; if both, the machine store stays authoritative and the forge copy is a mirror."
+deferred_after: v0.19.1
+deferral_reason: "Still true in part: reservations on the shared remote, claims kept on this computer and abcd peers now show which records and files are held and by which working copy, and a build or a drain claims what it holds as it starts. Not built: a session working by hand publishes nothing unless it reserves, and no view shows one line per session with what it holds, waits on and when it was last seen. It can wait one release: reserving by hand and announcing to peers cover it meanwhile. It waits on itd-2610170634394993 being delivered."
 ---
 
 Which session holds which worktree, branch or record is coordinated entirely by conversation, so every new session repeats a handshake that nothing records. A session joining work in progress has no way to ask what is already claimed: it messages the peers it can see, waits for replies, and rebuilds a picture that the sessions before it had already built and did not write down. One measured encounter cost four messages and about fifteen minutes before any work began, and the picture it produced is not durable, so the session after that pays again. The convention that a diff you did not make is a peer's work depends on knowing who the peers are and what they hold, which is precisely the thing no artefact carries. The repository already records this gap for the narrow case of detecting a peer session before mutating git state; the wider case is claim rather than presence, and the two want the same substrate. Whatever holds it should be as cheap to write as it is to read, because a coordination record nobody updates is worse than the chat it replaced.
@@ -35,3 +37,7 @@ Deferred past v0.11.1: Promoted to itd-2609150819440345 (draft), and a promoted 
 ## Deferral lapsed 2026-10-23
 
 The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors triage of 2026-10-23. It stays open until itd-2610170634394993 ships. The reason it carried stays in the body above.
+
+## Deferral 2026-12-23
+
+Deferred past v0.19.1: Still true in part: reservations on the shared remote, claims kept on this computer and abcd peers now show which records and files are held and by which working copy, and a build or a drain claims what it holds as it starts. Not built: a session working by hand publishes nothing unless it reserves, and no view shows one line per session with what it holds, waits on and when it was last seen. It can wait one release: reserving by hand and announcing to peers cover it meanwhile. It waits on itd-2610170634394993 being delivered.

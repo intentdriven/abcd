@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -206,6 +207,75 @@ func TestImplementLoadLimitRefusesPastThePersonsValue(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(abcdhome.Path(home, "config.json")); string(got) != person {
 		t.Errorf("the person's config.json changed: %s", got)
+	}
+}
+
+// TestImplementLoadLimitResetClearsARunStateThatDoesNotParse
+// (iss-2612130557348586): the listing and a move refuse a run state that does
+// not parse, exit 1, naming the reset that clears it; the reset replaces the
+// whole file and says so, in the text and as replaced_unparsed in --json. A
+// reset over a file that parses says neither. It goes through Run, which
+// withholds the arguments typed, so the command the refusal names is read as
+// the person reads it.
+func TestImplementLoadLimitResetClearsARunStateThatDoesNotParse(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("ABCD_LOAD_PREFLIGHTS", "")
+	t.Setenv("ABCD_LOAD_RACE_RUNS", "")
+	if err := os.MkdirAll(abcdhome.Path(home, "run"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(abcdhome.Path(home, "config.json"), []byte(`{"load": {"preflights": 3}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	garble := func() {
+		t.Helper()
+		if err := os.WriteFile(abcdhome.Path(home, "run", "limits.json"), []byte(`{"limits": `), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	limit := func(args ...string) (string, string, int) {
+		t.Helper()
+		var so, se bytes.Buffer
+		code := Run(append([]string{"implement", "load", "limit"}, args...), &so, &se)
+		return so.String(), se.String(), code
+	}
+	const said = "did not parse, so the whole file was replaced: every run value in it is gone"
+
+	garble()
+	for _, c := range []struct {
+		args []string
+		hint string
+	}{
+		{nil, "`abcd implement load limit load.preflights --reset`"},
+		{[]string{"load.preflights", "2"}, "`abcd implement load limit <key> --reset`"},
+	} {
+		if so, se, code := limit(c.args...); code != 1 || !strings.Contains(se, c.hint) {
+			t.Errorf("%v: exit %d, want 1 naming %s\n%s%s", c.args, code, c.hint, so, se)
+		}
+	}
+	if so, se, code := limit("load.preflights", "--reset"); code != 0 || !strings.Contains(so, said) || !strings.Contains(so, "the gate reads 3 (yours: 3)") {
+		t.Errorf("the reset: exit %d, want it to say %q\n%s%s", code, said, so, se)
+	}
+	if so, se, code := limit("load.preflights", "--reset"); code != 0 || strings.Contains(so, "replaced") {
+		t.Errorf("a reset over a file that parses: exit %d\n%s%s", code, so, se)
+	}
+
+	for _, want := range []bool{true, false} {
+		if want {
+			garble()
+		}
+		so, se, code := limit("load.preflights", "--reset", "--json")
+		if code != 0 {
+			t.Fatalf("the reset with --json: exit %d\n%s%s", code, so, se)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal([]byte(so), &doc); err != nil {
+			t.Fatalf("%v\n%s", err, so)
+		}
+		if got, _ := doc["replaced_unparsed"].(bool); got != want || doc["reset"] != true {
+			t.Errorf("replaced_unparsed = %v, reset = %v; want %v and true\n%s", doc["replaced_unparsed"], doc["reset"], want, so)
+		}
 	}
 }
 

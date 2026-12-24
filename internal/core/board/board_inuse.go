@@ -1,6 +1,7 @@
 package board
 
 import (
+	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/intentdriven/abcd/internal/textwidth"
 )
@@ -26,6 +27,9 @@ type InUse struct {
 	Context []string `json:"context,omitempty"`
 	Step    string   `json:"step,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
+	// Held is the release the copies behind wait for, set while abcd update
+	// holds it for its plugin catalogue: Step is then empty, and Notes say so.
+	Held *copies.Held `json:"held,omitempty"`
 	// Gaps are host commands that remove a copy abcd does not keep.
 	Gaps []string `json:"gaps,omitempty"`
 }

@@ -347,14 +347,30 @@ func sourceDigest(raw []byte) string {
 // of ONE session can produce byte-identical transcripts (two reviewers handed
 // the same file, both answering "no findings"), and without it the second
 // collapses into the first's record and is lost.
+//
+// A match counts only while its record still reads whole. A listing reads
+// headers alone, and a no-op answered on a header's word removes the staged copy
+// of a transcript whose stored record nothing can show.
 func alreadyStored(existing []Record, sourceSHA string, meta CaptureMeta) (Record, bool) {
 	for _, r := range existing {
 		if r.SourceSHA256 == sourceSHA && r.SessionID == meta.SessionID &&
-			r.AgentID == meta.AgentID && r.SourceKind == meta.Kind && r.SourceTool == meta.Tool {
+			r.AgentID == meta.AgentID && r.SourceKind == meta.Kind && r.SourceTool == meta.Tool &&
+			readsWhole(r.Path) {
 			return r, true
 		}
 	}
 	return Record{}, false
+}
+
+// readsWhole reports whether the record at path can be read to its end and
+// parsed. It reads the one file and keeps nothing of it.
+func readsWhole(path string) bool {
+	data, err := fsutil.ReadGuarded(path, maxTranscriptBytes)
+	if err != nil {
+		return false
+	}
+	_, _, err = parseHeader(data)
+	return err == nil
 }
 
 // captureLocked is Capture's work under the records lock: the idempotency
@@ -710,13 +726,21 @@ func frameLineage(m CaptureMeta, raw []byte) (string, error) {
 // unframeLineage splits the redacted scalars back off the redacted body. A
 // frame that is not exactly where frameLineage put it is a refusal, not a
 // best-effort split.
+//
+// The scalars are copies: they go into the Record a capture returns, and a
+// drain keeps one per transcript it stores, so a slice of the redacted text
+// would keep every one of those transcripts with it.
 func unframeLineage(redacted string) (scalars []string, body string, err error) {
 	n := len(lineageScalars(CaptureMeta{}))
 	parts := strings.SplitN(redacted, "\n", n+2)
 	if len(parts) != n+2 || parts[n] != lineageFrameEnd {
 		return nil, "", errors.New("history: the lineage frame did not survive redaction; refusing to write")
 	}
-	return parts[:n], parts[n+1], nil
+	scalars = make([]string, n)
+	for i := range scalars {
+		scalars[i] = strings.Clone(parts[i])
+	}
+	return scalars, parts[n+1], nil
 }
 
 // countBuckets rolls the redacted findings into the two audit counters stamped

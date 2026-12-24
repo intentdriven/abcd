@@ -2,6 +2,648 @@
   "schema_version": 1,
   "releases": [
     {
+      "tag": "v0.19.2",
+      "base_tag": "v0.19.1",
+      "entries": [
+        {
+          "line": "**A provider you connected can review a change.** `abcd land review <provider>` sends the branch's commits, diff and touched files, scanned and blanked first, to that provider in one call and writes a review return that `abcd land --record-review` accepts, naming the provider, the model and the tokens. An answer without a usable verdict records no return and is kept as a file ending `.unusable.md`. Once a return is written, the next step the command prints gives that return's path ready to paste and leaves a place for the other reviewer's return, which the receipt needs too.",
+          "records": [
+            {
+              "id": "iss-2612181439175637",
+              "impact": "additive"
+            },
+            {
+              "id": "iss-2612192051094410",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612192051165590",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612202008446679",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**What was queued for you while you were away stays in front of you until you have seen it.** `abcd mode queue --settle <handle> --by <reason>` marks a queued step settled, with what settled it and who did, and takes it off the list of what is owed; settled steps are kept whole in a file of their own, also where an older abcd writes the record, and `abcd mode --list` and `abcd mode back` list them.",
+          "records": [
+            {
+              "id": "iss-2612081031527100",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230335150347",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230335181709",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230335178826",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612222328502032",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**An away record an agent's session closed waits for you.** Its steps, hand-backs and stops, who closed it, and any top-level folder of the home folder found missing since the mode was set stay on show until you run `abcd mode back --ack` in your own terminal. A record that v0.19.1 closed with steps still open waits for `--ack` too, where this version had written an away record before.",
+          "records": [
+            {
+              "id": "iss-2612222328489228",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612201912320408",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A held decision can be answered with keep.** `abcd decide --reviewed <dcn-id> --keep` withdraws the decision and keeps the earlier rule, and names the plans that need rework; `abcd intent ready`, the build and its `--auto-plan` start refuse a plan that still cites the kept decision as in force, until each mention is reworked or marked `(kept)`.",
+          "records": [
+            {
+              "id": "iss-2612162232239900",
+              "impact": "additive"
+            },
+            {
+              "id": "iss-2612170545116524",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A release whose plugin catalogue has not been moved to it yet is named in every session: `abcd status` and the status block at the prompt say so, with the command that moves it.",
+          "records": [
+            {
+              "id": "iss-2612222305158750",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "**`abcd experiment` tries your repository's check before you pay for a model comparison.** After your yes, where that check scores the tries, it runs it once on the starting commit, in a fresh copy, and where the check fails it shows why and asks whether to go on, with nothing recorded or paid. The check runs on a search path without the checkout's own folders or a virtual environment's programs, and a check found only there is refused when the run is planned; a project installed in editable mode and reached another way is still the one tested.",
+          "records": [
+            {
+              "id": "iss-2612231233322258",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612231240421984",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**A stopped call costs a comparison no more than its try limit.** In `abcd experiment` and `abcd lab matrix`, a call that reports its cost only at its end holds five times its declared price, never more than what is left of the spending cap, and the plan of an experiment shows that amount as the try limit. A copy run through `opencode` starts no sub-agents, whose spending the cap could not count.",
+          "records": [
+            {
+              "id": "iss-2612231240445936",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612222330295177",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd experiment` scores a try whose builder installed packages, where the repository's own check scores it: what the starting commit's ignore rules name is left out of the copy the check runs in, and a link that cannot be carried is named on the try. The check has to install the packages it needs itself.",
+          "records": [
+            {
+              "id": "iss-2612231233302222",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The tokens-per-second row of `abcd experiment` is read from the oMLX server's own status page, for a server on the same computer.",
+          "records": [
+            {
+              "id": "iss-2612180845005932",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd launch` times each phase of a release cut into a log in the main checkout's local tier, and `abcd reflect` shows the cut's timing beside the previous release's.",
+          "records": [
+            {
+              "id": "iss-2612170911480630",
+              "impact": "additive"
+            }
+          ]
+        },
+        {
+          "line": "In abcd's own repository a dependency bump lands as the dependency bot wrote it, with no person or workflow re-authoring it and no App or secret to set up: the attribution gate admits the bot named in `.abcd/config/dependency-bot.conf` on a commit that changes only the files declared there, and the check's log names the clause a bump outside that bound broke.",
+          "records": [
+            {
+              "id": "iss-2609221820487644",
+              "impact": "additive"
+            },
+            {
+              "id": "iss-2610241414105439",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612022151029279",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A list drawn in a terminal without UTF-8 names the arrow keys as UP/DOWN in its key line.",
+          "records": [
+            {
+              "id": "iss-2612161522224382",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**The Linux program for Intel computers no longer needs the system's C library**, so it is built to start on Alpine, Ubuntu 20.04, Debian 11 and RHEL 8, and so is the relay for live brief sessions, which runs on Alpine; no container was started to confirm it. **Whoever runs a relay updates abcd, runs `abcd session blueprint` again and deploys what it writes**: a blueprint written before keeps the old program, and so does `--release` with v0.17.0 to v0.19.1. On Intel Linux an account only a directory service knows is now found through `HOME`, as on ARM Linux.",
+          "records": [
+            {
+              "id": "iss-2612231755414354",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**The plugin has longer to install its program on a slow connection.** A download at session start has 200 seconds and one before a command has 540, and a download cut short is reported as a slow connection, with the terminal installer as the other way. A message no longer starts a download: after a plugin update in the middle of a session, the next command installs the new program, not the next message.",
+          "records": [
+            {
+              "id": "iss-2612231250144846",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "abcd accepts its own program up to 256 MiB, the limit a release download has, instead of 64 MiB. Above the old limit `abcd ahoy install` from the plugin would have refused, and would have called an abcd command already on PATH one that abcd does not own; no release has been that large.",
+          "records": [
+            {
+              "id": "iss-2612231913489362",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "**In a live brief session, edits in flight when the connection drops are sent again.** The page keeps its own updates until the relay is shown to hold them and sends the rest on the new connection, so the other members keep seeing that person's edits. The editor refuses a paste, drop or replacement too large for one message.",
+          "records": [
+            {
+              "id": "iss-2612230851076274",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "No provider is sent the audit of a single intent any more, since such a call carries none of the delivered work: where a provider is set for it, `abcd intent audit` and `abcd intent audit --owed` exit 2 with the reason and the way to run the audit in the host, and `abcd spec close` warns and leaves the audit owed. Check by hand any audit a provider has answered since v0.12.0; none is opened again.",
+          "records": [
+            {
+              "id": "iss-2612231616037984",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A failed intent audit now holds the next release: the owed check stands on an open issue the release gate stops for, and a new major or critical issue is filed where none does.",
+          "records": [
+            {
+              "id": "iss-2612230855394059",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd intent audit ingest` checks the whole verdict before it moves any issue, and puts the ledger back when a later write fails, so a refused verdict no longer leaves the audit's issue resolved.",
+          "records": [
+            {
+              "id": "iss-2612230855393071",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd checklist add` and `set` refuse and write nothing when the checklist files that exist cannot be read, instead of starting a new list over them.",
+          "records": [
+            {
+              "id": "iss-2612210147010741",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd disembark pack` over an existing lifeboat names every file it would lose, be it later output, a file you added anywhere in the folder or a packed file you edited, and is refused before anything is written; `--replace` goes on and reports what it removed.",
+          "records": [
+            {
+              "id": "iss-2611040555097951",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230334326772",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A `.DS_Store` file that the macOS Finder leaves in a packed lifeboat no longer makes `abcd embark` refuse it.",
+          "records": [
+            {
+              "id": "iss-2612231331463721",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Listing the stored session transcripts reads only the top of each file, so `abcd history list` and the first prompt after a sub-agent ends no longer load every transcript into memory; a transcript whose record cannot be read is stored again.",
+          "records": [
+            {
+              "id": "iss-2612230106465882",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The README's first-issue step works as written: it uses `abcd capture` in a terminal, names the install that needs, and says that the plugin command files the issue in a worktree and reaches your checkout once merged.",
+          "records": [
+            {
+              "id": "iss-2612230107098662",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "For a day after `abcd update` or `abcd update --check` finds a release waiting for the plugin catalogue, the session-start line, the board, `abcd ahoy` and `abcd --version` say that the release waits and that `abcd update --check` looks again, instead of sending you to `abcd update`.",
+          "records": [
+            {
+              "id": "iss-2612230109231012",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Typing at a plain choice keeps the answers whose label starts with the text, and only where none does those that hold it, so typing `n` leaves the no and not a yes that has the letter somewhere in it.",
+          "records": [
+            {
+              "id": "iss-2612161445239288",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "While the facilitator is on auto, `abcd mode queue` needs `--act` with the class of act that only the person may approve, and refuses a step without one, naming `abcd decide`, so questions the session should settle itself no longer wait in the person's queue.",
+          "records": [
+            {
+              "id": "iss-2612201903496156",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "While you are away, the stop check no longer holds a session on work it cannot move: a branch its checklist dropped at the current tip is not owed but still named with its unpushed commits, a preflight waiting for a free place at the load gate counts as waiting, and a pull request in conflict whose merge is already made locally is owed only the push.",
+          "records": [
+            {
+              "id": "iss-2612162309243963",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612210144375158",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612171158295485",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612201349482069",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "While you are away, a scheduled wake with a long prompt, a wake already queued by the host and a message from a sub-agent are no longer taken for you typing, so the session does not put questions to someone who is not there. The first thing you type after such a wake may not be read as your return either.",
+          "records": [
+            {
+              "id": "iss-2612230531552747",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230909303468",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612231001538106",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "While you are away, the agent is sent the full away text once and then one line naming it until the text changes, the conversation is compacted or, by default, the 15th prompt comes round. That leaves more room for the repository's own rules; `abcd mode --list` prints the text.",
+          "records": [
+            {
+              "id": "iss-2612230853209315",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd drain --drive` refuses to start, before anything is reserved, where the repository's make file cannot hold the `preflight` target every lane lands through; where it cannot tell, its plan says so and why.",
+          "records": [
+            {
+              "id": "iss-2612231233281485",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "When a tool or folder the preflight uses changes during `abcd drain --drive`, the drive looks again and, if the change stands, ends and names what changed and where, with the lane kept for the next drive, instead of building later lanes that cannot land.",
+          "records": [
+            {
+              "id": "iss-2612231314278808",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd drain --drive` asked to stop after the lane ends at once when it is waiting on a rate limit with no lane in progress, instead of starting one check of the limit after another.",
+          "records": [
+            {
+              "id": "iss-2612230002579885",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A lane handed back during a sync round or a preflight-fix round is recorded as handed back, with its reason, as in every other round.",
+          "records": [
+            {
+              "id": "iss-2612230824572484",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A lane's brief names every later decision that mentions one it quotes, says when a review withdrew a decision, and gives a cited ADR's status and replacement; an intent's lane is also told when it may hand the work back.",
+          "records": [
+            {
+              "id": "iss-2612222313424910",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612222313445941",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drain's summary, and a drive's line on a stuck lane, name the pull request the lane left open, or give the command to look for one where no number was stored.",
+          "records": [
+            {
+              "id": "iss-2612230919375219",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The lines of a drain, a drive and a build quote what an agent, git, a hook or the forge wrote, and a drain's summary says whose words they are, so they can be told from abcd's own.",
+          "records": [
+            {
+              "id": "iss-2612230902049844",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230954323343",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612230950510254",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The pull request of a build or drain lane has a plain title, `fix:` or `feat:` and what changed, with no record id, and its body declares each issue it names, so the pull-request text check no longer refuses it.",
+          "records": [
+            {
+              "id": "iss-2610080546203039",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A lane rebased during a fix round lands with its resolution pointing at the rebased commit, and is refused, naming the stale commit, where no commit carries the same change.",
+          "records": [
+            {
+              "id": "iss-2610080243358597",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The count of review findings on a lane and the cap on fix rounds read the same section, also where a heading in it is indented.",
+          "records": [
+            {
+              "id": "iss-2612191313450933",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A drive that passes a run over because the list of running processes cannot be read says what the read failed with.",
+          "records": [
+            {
+              "id": "iss-2612140550345757",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd implement load limit <key> --reset` works on a run limits file that does not parse: it replaces the file with one that sets no limit and says so.",
+          "records": [
+            {
+              "id": "iss-2612130557348586",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd lab matrix` and `abcd experiment` hand a try to a reviewer only where every file it changed outside the `.abcd` folder, and not ignored by the starting commit, can be shown; any other try stands as not reviewed, naming the first file left out, instead of under no defect found. This matters most in projects not written in Go.",
+          "records": [
+            {
+              "id": "iss-2612231711395455",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The lab matrix report no longer overstates how far the judges agree on the order of copies: judges ranking at random read about zero.",
+          "records": [
+            {
+              "id": "iss-2612230850568674",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The lab matrix report counts the cost and tokens of copies that failed, and says at least where a copy did not report all it spent.",
+          "records": [
+            {
+              "id": "iss-2612230850581213",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The lab matrix report names a copy whose last turn was stopped at its harness's output limit.",
+          "records": [
+            {
+              "id": "iss-2612160134088532",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A model comparison (`abcd experiment` or `abcd lab matrix`) starts `opencode` only with a key that abcd hands it, and otherwise refuses and says how to store one; a model server on your own computer still needs none.",
+          "records": [
+            {
+              "id": "iss-2612170927133953",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd launch ship` and `abcd launch --dry-run` work in a repository that keeps no command snapshot, and the report says a command change was not checked; a repository with no release yet is cut from 0.0.0.",
+          "records": [
+            {
+              "id": "iss-2611060809192132",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A cut refused for want of a release tag says which commit to tag, and names the newest tag written without the `v` where there is one.",
+          "records": [
+            {
+              "id": "iss-2612231314387684",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The release workflow that `abcd launch scaffold` writes no longer tags and publishes a version the changelog had already dated when the workflow was merged.",
+          "records": [
+            {
+              "id": "iss-2612231314241501",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "Release tags made by the workflow abcd scaffolds in another project carry the tag name alone as their message, without abcd's name.",
+          "records": [
+            {
+              "id": "iss-2612231314456554",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The release preview of a binary or application whose listed files carry a version checks that they agree with the primary one, instead of reporting each as an error.",
+          "records": [
+            {
+              "id": "iss-2612231314408650",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The release preview says when the cut itself does not run the checks it lists, as for a binary or an application.",
+          "records": [
+            {
+              "id": "iss-2612231314423363",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd launch pin` checks that the release's tag is on the line it is run from, and otherwise refuses before anything is written.",
+          "records": [
+            {
+              "id": "iss-2612230903204068",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd embargo check --range` searches each commit message both as the commit stores it and as git converts it, and finds an id whatever is written directly before it.",
+          "records": [
+            {
+              "id": "iss-2612230855413629",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "`abcd decide accept` and `abcd decide --reviewed` record the fixed words the person, so no name or login of yours enters a committed decision.",
+          "records": [
+            {
+              "id": "iss-2612041639470699",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612171042587527",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "While nobody is attending, the shell guard reads more forms of quotes and arithmetic as bash and zsh do, and refuses as unreadable the forms it knows the two to read differently, to be written in a plainer form.",
+          "records": [
+            {
+              "id": "iss-2612160630472491",
+              "impact": "fix"
+            },
+            {
+              "id": "iss-2612141004131844",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "A commit hook that runs `abcd lint outbound` through an unquoted `${name}` is recognised, so `abcd ahoy` no longer says the check is not wired.",
+          "records": [
+            {
+              "id": "iss-2610152204590878",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "The implement loop looks up the home folder once for each run state it masks, instead of again for every entry in it.",
+          "records": [
+            {
+              "id": "iss-2611070737220024",
+              "impact": "fix"
+            }
+          ]
+        },
+        {
+          "line": "abcd's own race test stage splits the tests that must run every time across its test processes as it does the rest; the time saved has not been measured.",
+          "records": [
+            {
+              "id": "iss-2612230009226782",
+              "impact": "fix"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "v0.19.1",
       "base_tag": "v0.19.0",
       "entries": [

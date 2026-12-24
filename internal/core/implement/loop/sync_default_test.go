@@ -297,7 +297,7 @@ func TestAConflictOnAnUndeclaredFileHandsBackAndPushesNothing(t *testing.T) {
 
 	_, err := advance(f.repo.Root(), f.runID, f.stages, Options{})
 	r := mustRefusal(t, err)
-	if !strings.Contains(r.Reason, "plain.txt") || r.final == "" {
+	if !strings.Contains(r.Reason, "conflicts in \"plain.txt\", which") || r.final == "" {
 		t.Fatalf("the step is refused naming the conflicting file, in a way that cannot change: %+v", r)
 	}
 	l := currentLane(t, f.repo, f.runID)

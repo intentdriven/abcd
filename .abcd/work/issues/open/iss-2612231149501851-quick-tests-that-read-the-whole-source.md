@@ -1,0 +1,31 @@
+---
+schema_version: 1
+id: "iss-2612231149501851"
+slug: "quick-tests-that-read-the-whole-source"
+severity: "minor"
+category: "process"
+source: "agent-observation"
+found_during: "reports on what slows building, testing and landing, 23 Dec 2026"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "cmd/precheck-audits/main.go"
+remedy: "Add one command that runs only the whole-tree tests as a single narrow run admitted first, name it as the step before a review pair or a full run is asked for, and have land --record-review say when it has not passed on that head."
+---
+
+Quick tests that read the whole source are met only inside the full run or in a late review. They check unused exports, exit codes, store readers, command texts and layer rules. They sit in files a branch never touches, so a filtered test run passes without them. Measured on one computer from the full-run logs of 19 to 23 December 2026: 6 of 9 failed full runs failed on such a test, and the six took about 400 minutes, waiting included. On 23 December three such tests failed on a combined branch and were first seen by the fifth code review; they need under 7 seconds to run, and that round's two reviews took 14 and 17 minutes (reported). Builders run them by hand before a full run. make precheck and preflight already run audit tests, but as many separate queued runs (iss-2612132133274076), and nothing asks for them before a review. Any project with convention tests (architecture rules, snapshot lists, lint written as a test) has the same: they live outside the changed files.
+
+## Figures 2026-12-23, second round
+
+One more case on 23 December: TestNoSecondCodeSpanPairer (internal/termsafe) needs a list entry whenever a file starts looking for a backtick, and one session learned of a one-line miss only from the full run, having run make precheck-gates and not all of make precheck. Whether make precheck picks that test was not checked.
+
+## Figures 2026-12-23, afternoon
+
+make precheck-gates takes about 4 minutes (estimate) and runs no test, so it leaves out four tests that failed only in the full run or in a late queued run after 12:15 GMT on 23 December: TestSurfaceChapterProseStatesNoShape (twice), TestHookGitCallsMatchBaseline, TestCommandFactsFilesMatchTheCommittedCopies and TestEveryGitCommandADriveRunsIsInTheTable. That made five heads (counted), each costing a new head, a short confirmation and a new full run. The four together run in under two minutes (measured by the session that reported it). The smallest first step is to add them to precheck-gates. For any project abcd manages, abcd could keep a list of the tests that failed only in a full run and offer them for the quick check.
+
+## Figures 2026-12-23, fourth round
+
+Three more cases on the evening of 23 December. A full run was started on a head whose quick tests had not all run, because `make precheck` runs all 27 small checks (counted) but takes about half an hour (estimate). The part picked by hand held the guard sweep of internal/core/guard, which failed at 19:41 (reported) and was missed in a log of two results, and the full run found it again ten minutes in: about 15 minutes, a new head, two short re-reads and the peer's word again (measured). A golden test of a brief's text failed two joins after the lane that changed the brief had not refreshed it. And no command names which test covers a changed help string, so it is looked for by hand.
+
+## Figures 2026-12-23, fifth round
+
+On one branch such tests failed late three times, and on a release bundle once, where the change dated from 14:06 and the failure was seen at 20:46 (both reported); two runs of about 2 minutes each and the fixes (measured), and one full run stopped and started again. Later the same evening seven tests failed late on a joined head whose member branches had each passed their own checks (3 in internal/surface/cli, 3 in internal/core/experiment, 1 in internal/gitutil; counted). Two of the seven read the source of the whole tree and fail in a package nobody touched; only the race stage runs them, about two hours in (estimate). Four full runs were stopped over these failures, about 3.5 hours of machine time (estimate). One session counted 23 such tests in three packages and about 30 files elsewhere (the tests counted, the files estimated). The workaround is a hand-kept list of the tests that import `go/parser`, `go/ast` or `go/types`. Asked for: one command that runs only these, for the changed packages and those whose lists name them, or put them among the precheck audits.

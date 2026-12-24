@@ -25,6 +25,7 @@ import (
 	"syscall"
 
 	"github.com/intentdriven/abcd/internal/core/layered"
+	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
@@ -136,10 +137,7 @@ func ExperimentCheck(repoRoot, commit string) ([]string, error) {
 // copy of commit.
 func checkStarts(repoRoot, commit, program string) error {
 	if !strings.Contains(program, "/") || path.IsAbs(program) {
-		if _, err := exec.LookPath(program); err != nil {
-			return fmt.Errorf("the program %q is not one this machine runs", clip(program))
-		}
-		return nil
+		return programStarts(repoRoot, program)
 	}
 	p, ok := insidePath(program)
 	if !ok {
@@ -160,6 +158,49 @@ func checkStarts(repoRoot, commit, program string) error {
 	default:
 		return fmt.Errorf("the program %q is no executable file the commit holds", clip(program))
 	}
+}
+
+// programStarts refuses a program named by a bare word or a whole path that a
+// run scoring a copy could not start, or that would test the person's project
+// and not the copy: it is looked up on the search path such a run is given,
+// which names nothing inside the checkout and no virtual environment's bin
+// folder (runner.SearchPathOutside).
+func programStarts(repoRoot, program string) error {
+	_, err := lookProgram(runner.SearchPathOutside(os.Getenv("PATH"), repoRoot), program)
+	whole := path.IsAbs(program)
+	if err == nil && !(whole && runner.OutsideSearchPath(filepath.Dir(program), repoRoot)) {
+		return nil
+	}
+	if _, anywhere := exec.LookPath(program); anywhere != nil {
+		return fmt.Errorf("the program %q is not one this machine runs", clip(program))
+	}
+	where := "is found only in"
+	if whole {
+		where = "is in"
+	}
+	return fmt.Errorf("the program %q %s a virtual environment's bin folder or inside this checkout, "+
+		"where it would test the project installed there and not the copy; name uv run pytest, "+
+		"or a committed script that builds its own environment", clip(program), where)
+}
+
+// testCommandsStart refuses a task's test_command whose program a scoring run
+// could not start (programStarts), so no run ends on it once a copy is paid
+// for. A program named by a path inside the copy is read against its export,
+// and is not looked up here.
+func testCommandsStart(repoRoot string, d Declaration) error {
+	for _, t := range d.Tasks {
+		if len(t.TestCommand) == 0 {
+			continue
+		}
+		program := t.TestCommand[0]
+		if strings.Contains(program, "/") && !path.IsAbs(program) {
+			continue
+		}
+		if err := programStarts(repoRoot, program); err != nil {
+			return fmt.Errorf("task %s: its test_command cannot run: %w", t.ID, err)
+		}
+	}
+	return nil
 }
 
 // insidePath is a word as the path it names in a copy's tree, where it names

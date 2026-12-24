@@ -232,7 +232,11 @@ func estimateLeft(r matrix.Resumption) Estimate {
 				metered, turns = metered+copies, turns || takesTurns(c)
 			}
 		}
-		if m := price[c.Cell]; c.Source.Metered() && m != nil {
+		m := price[c.Cell]
+		if m != nil && c.Role == matrix.RoleBuilder && copies > 0 && takesTurns(c) {
+			e.TryLimits = append(e.TryLimits, TryLimit{Model: c.Model, USD: matrix.TryLimit(m.Amount)})
+		}
+		if c.Source.Metered() && m != nil {
 			total += m.Amount * float64(copies)
 		}
 	}

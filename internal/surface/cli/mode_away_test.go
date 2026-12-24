@@ -169,6 +169,7 @@ func TestModeBackPrintsQueueAndStops(t *testing.T) {
 			t.Fatalf("RecordStop: %v %v", ok, err)
 		}
 	}
+	atOwnTerminal(t)
 	stdout, stderr, err := runSplit(t, "", "mode", "back")
 	if err != nil {
 		t.Fatalf("mode back: %v\n%s", err, stderr)
@@ -342,6 +343,7 @@ func TestBareModeShowsTheAwayRecord(t *testing.T) {
 		t.Errorf("mode --json while away = %+v (away %+v)", got, got.Away)
 	}
 
+	atOwnTerminal(t)
 	runCLI(t, "mode", "back")
 	if out := string(runCLI(t, "mode")); out != present {
 		t.Errorf("mode after mode back = %q, want %q", out, present)

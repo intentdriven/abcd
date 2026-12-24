@@ -125,7 +125,7 @@ func TestModeQueueSettleOfAClassedStepIsRefusedToAnAgent(t *testing.T) {
 	if steps, _, _ := queueListing(t); len(steps) != 1 {
 		t.Fatalf("open steps = %v, want the classed step still open", steps)
 	}
-	asPerson(t)
+	asPersonAtTerminal(t)
 	if _, err := runCLIErr(t, "mode", "queue", "--settle", h[0], "--by", "approved at the desk"); err != nil {
 		t.Fatalf("the person: %v", err)
 	}

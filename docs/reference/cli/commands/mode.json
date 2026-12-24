@@ -60,7 +60,12 @@
       "path": "abcd mode back",
       "sentence": "End the away mode, printing what was queued and recorded one line each: Writes its ending whatever the record's or lock's state; refuses outside a git checkout.",
       "usage": "abcd mode back [flags]",
-      "flags": [],
+      "flags": [
+        {
+          "name": "ack",
+          "type": "bool"
+        }
+      ],
       "inputs": [],
       "example": "abcd mode back",
       "no_next": "the queue is printed for the person to act on; nothing usually follows"

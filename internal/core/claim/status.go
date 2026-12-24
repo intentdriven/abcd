@@ -264,6 +264,10 @@ type StatusView struct {
 	ScheduledDoubt      *ScheduledDoubt
 	ScheduledRefreshDue bool
 	scheduledPaths      *scheduledPathSet
+	// PinOwed is the newest release the default branch dates and a tag this
+	// checkout holds names, when the plugin catalogue there still names an
+	// older one (readPinOwed).
+	PinOwed *PinOwed
 	// index is the prompt hook's read of the index of unshown announcements,
 	// which Announcements then holds alone; nil when every kept announcement
 	// was read.
@@ -526,6 +530,9 @@ func readStatus(ctx context.Context, root string, now time.Time, o Options, prom
 	v.UnreadNames = max(listed.Count, in.unread.n)
 	v.BranchesNotRead = max(listed.PastCap, in.pastCap)
 	v.unreadKey = listed.Digest + "\x00" + in.unread.digest()
+	// After every other read, on a share of what is left of ctx: a slow one
+	// loses its own line and leaves the rest of that time to the block.
+	v.PinOwed = readPinOwed(ctx, root, o)
 	if err := ctx.Err(); err != nil {
 		return v, errors.Join(holdsErr, err)
 	}

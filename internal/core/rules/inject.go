@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -121,17 +122,109 @@ func (r InjectResult) Labels() []string {
 // spc-2610111627213138): item key to a signature of the item's content. It is
 // a second map because InjectWithin prunes every Ledger name that is not an active
 // domain, which would forget every recalled item each turn; InjectWithin carries it
-// through untouched, and the same resets clear both — ResetState removes the
-// file, and the backstop prompt clears the two together.
+// through untouched, and the same resets clear both — ResetState keeps nothing
+// but the away marks, and the backstop prompt clears the two together.
 type SessionState struct {
 	Count    int               `json:"count"`
 	Ledger   map[string]string `json:"ledger"`             // domain name -> last-injected signature
 	Recalled map[string]string `json:"recalled,omitempty"` // memory item key -> content signature
 	// FillUnknownSaid records that the hook has said, once this session, that
 	// how full the session is is unknown (UnknownFillNotice). The resets
-	// clear it with the ledgers, since they remove the file; the fixed
-	// backstop does not, so it is said once a session and not once a cycle.
+	// clear it with the ledgers; the fixed backstop does not, so it is said
+	// once a session and not once a cycle.
 	FillUnknownSaid bool `json:"fill_unknown_said,omitempty"`
+	// AwaySent signs the away block the session was last sent whole
+	// (BlockSignature), by the root commit of the repository whose block it
+	// is: a session moves between repositories, and only its own ends it. A
+	// state written before the field reads as none. A reset leaves
+	// AwayUnsigned in a mark's place, and so sends the block again.
+	AwaySent map[string]string `json:"away_marks,omitempty"`
+}
+
+// MarkAway sets repo's away mark, "" for none, in a map of its own, so a state
+// that shares the old one keeps it.
+func (s *SessionState) MarkAway(repo, mark string) {
+	marks := maps.Clone(s.AwaySent)
+	if mark == "" {
+		delete(marks, repo)
+	} else {
+		if marks == nil {
+			marks = map[string]string{}
+		}
+		marks[repo] = mark
+	}
+	s.AwaySent = marks
+}
+
+// UnsignAway leaves AwayUnsigned in the place of every away mark, in a map of
+// its own as MarkAway does.
+func (s *SessionState) UnsignAway() {
+	for repo := range s.AwaySent {
+		s.MarkAway(repo, AwayUnsigned)
+	}
+}
+
+// AwayUnsigned is the away mark that signs no block, and yet is not no block
+// sent: the session was given one by its start or before a reset, or its record
+// was not read at a prompt. The next prompt sends the block whole while the
+// mode holds, and says once that it has ended when it does not.
+const AwayUnsigned = "unread"
+
+// BlockSignature signs a block the prompt hook sends whole once and then only
+// names, from the parts that make it a new block when one changes.
+func BlockSignature(parts ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+	return hex.EncodeToString(sum[:])
+}
+
+// AwayStands reports whether repo's away block signed sig is the one this
+// session was last sent, so the prompt after the state s need only name it. It is
+// false on a backstop prompt (AwayBackstop), which sends it whole again.
+func (s SessionState) AwayStands(repo, sig string, backstop int) bool {
+	return sig != "" && s.AwaySent[repo] == sig && !s.AwayBackstop(backstop)
+}
+
+// AwayBackstop reports whether the prompt after the state s is one that brings
+// the away block back whole; backstop <= 0 is DefaultRefreshBackstop. The
+// configured interval is a committed key of the repository's, which may bring
+// the block back sooner and never thins it out: one above
+// DefaultRefreshBackstop counts as that, and every prompt the default falls on
+// brings it back too, since the prompt this repository's interval falls on may
+// have been one in another.
+func (s SessionState) AwayBackstop(backstop int) bool {
+	n := s.Count + 1
+	return n%min(refreshEvery(backstop), DefaultRefreshBackstop) == 0 || n%DefaultRefreshBackstop == 0
+}
+
+// MarkAwaySent records sig as repo's away block the session was sent, once it
+// has left the hook. It reads the state again and changes that field alone, so the
+// ledgers another hook of the session saved meanwhile are kept. A state that
+// is gone (a reset, which may follow a compaction that dropped the block) or
+// cannot be read is left alone, and the next prompt sends the block whole.
+func MarkAwaySent(session, repo, sig string) error {
+	st := LoadState(session)
+	if st.Count == 0 {
+		return nil
+	}
+	st.MarkAway(repo, sig)
+	return SaveState(session, st)
+}
+
+// NoteAwayGiven leaves AwayUnsigned for a session its start gave repo's away
+// block. It takes the place of any mark there, which names a block given
+// earlier.
+func NoteAwayGiven(session, repo string) error {
+	st := LoadState(session)
+	st.MarkAway(repo, AwayUnsigned)
+	return SaveState(session, st)
+}
+
+// refreshEvery is the backstop interval in force for a configured one.
+func refreshEvery(backstop int) int {
+	if backstop <= 0 {
+		return DefaultRefreshBackstop
+	}
+	return backstop
 }
 
 // UnknownFillNotice is the one line the hook says when how full the session
@@ -183,9 +276,7 @@ func UnknownFillNotice(st *SessionState, f Fill) string {
 // rest. One with room only for its heading and the command carries no rule, so it
 // is not recorded, and the next turn tries it again.
 func InjectWithin(rs RuleSet, prompt string, prev SessionState, backstop int, bracket Bracket, budget int) InjectResult {
-	if backstop <= 0 {
-		backstop = DefaultRefreshBackstop
-	}
+	backstop = refreshEvery(backstop)
 	prompt = CapPrompt(prompt)
 
 	ledger := map[string]string{}
@@ -258,7 +349,7 @@ func InjectWithin(rs RuleSet, prompt string, prev SessionState, backstop int, br
 		Shrunk:   shrunk,
 		Pointed:  pointed,
 		Bracket:  bracket,
-		State:    SessionState{Count: count, Ledger: ledger, Recalled: recalled, FillUnknownSaid: prev.FillUnknownSaid},
+		State:    SessionState{Count: count, Ledger: ledger, Recalled: recalled, FillUnknownSaid: prev.FillUnknownSaid, AwaySent: prev.AwaySent},
 	}
 }
 
@@ -584,7 +675,18 @@ func LoadBackstop(repoRoot string) int {
 // prompt re-injects every matching domain). A missing file or folder, or no
 // home, is not an error; a folder stateFolder refuses is, so the hook never
 // reports a reset it did not make.
+//
+// A session sent the away block is still to be told of the mode's end, whether
+// it is resumed or compacted in between, and the hook that gives the block at a
+// start runs before this one. So each mark is kept as AwayUnsigned, and nothing
+// else; marks that cannot be written go with the file.
 func ResetState(session string) error {
+	if st := LoadState(session); len(st.AwaySent) > 0 {
+		st.UnsignAway()
+		if SaveState(session, SessionState{AwaySent: st.AwaySent}) == nil {
+			return nil
+		}
+	}
 	dir, _, _, err := stateFolder(false)
 	if errors.Is(err, ErrNoStateHome) || os.IsNotExist(err) {
 		return nil

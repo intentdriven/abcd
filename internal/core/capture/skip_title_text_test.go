@@ -74,11 +74,12 @@ func TestCaptureSurfacesCarryNoRawRuneFromTheLedger(t *testing.T) {
 
 // TestAReadingRecordsSchemaVersionIsNeverEchoedRaw: the reading and
 // disposition families' version check, the issue validator's twin, printed a
-// stored schema_version with %v; it is masked like the issue validator's.
+// stored schema_version with %v; it is masked and quoted like the issue
+// validator's.
 func TestAReadingRecordsSchemaVersionIsNeverEchoedRaw(t *testing.T) {
 	for _, bad := range []string{"‮", "\u009b", "͏"} {
 		err := requireSchemaVersion(map[string]any{"schema_version": "1" + bad})
-		if err == nil || strings.Contains(err.Error(), bad) || !strings.Contains(err.Error(), "unsupported schema_version 1?") {
+		if err == nil || strings.Contains(err.Error(), bad) || !strings.Contains(err.Error(), "unsupported schema_version \"1?\"") {
 			t.Errorf("%q: the version is refused, masked: %v", bad, err)
 		}
 	}

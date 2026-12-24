@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fixture is one computer's layout, rebuilt from the shape the host writes:
@@ -133,7 +134,7 @@ func TestSplitLayoutNamesEachScopeAndTheOneAnswering(t *testing.T) {
 	if inv.OtherProjects != 0 {
 		t.Fatalf("other projects = %d, want 0", inv.OtherProjects)
 	}
-	if line := StartLine(inv); !strings.Contains(line, "v0.17.1") || !strings.Contains(line, "v0.18.1") ||
+	if line := StartLine(inv, Held{}, time.Time{}); !strings.Contains(line, "v0.17.1") || !strings.Contains(line, "v0.18.1") ||
 		!strings.Contains(line, "this session's plugin") || !strings.Contains(line, "abcd update") {
 		t.Fatalf("start line = %q, want both versions, the session's plugin and abcd update", line)
 	}
@@ -157,7 +158,7 @@ func TestProjectCopyOlderThanUserCopyIsSaid(t *testing.T) {
 	if inv.Outdated() {
 		t.Fatal("the answering copy is the newest, so it is not outdated")
 	}
-	line := StartLine(inv)
+	line := StartLine(inv, Held{}, time.Time{})
 	if !strings.Contains(line, "project-scope plugin") || !strings.Contains(line, "behind") || !strings.Contains(line, "abcd update") ||
 		strings.Contains(line, "new session") {
 		t.Fatalf("start line = %q, want the project copy named behind, abcd update and no new session", line)
@@ -179,8 +180,8 @@ func TestCopiesThatAgreeSayNothingAtStart(t *testing.T) {
 	if inv.Verdict != Agree || inv.Version != "v0.18.1" {
 		t.Fatalf("verdict %q version %q, want agree at v0.18.1", inv.Verdict, inv.Version)
 	}
-	if StartLine(inv) != "" {
-		t.Fatalf("start line = %q, want nothing", StartLine(inv))
+	if StartLine(inv, Held{}, time.Time{}) != "" {
+		t.Fatalf("start line = %q, want nothing", StartLine(inv, Held{}, time.Time{}))
 	}
 	if s := Summary(inv); !strings.Contains(s, "agree") || !strings.Contains(s, "no release was looked for") ||
 		strings.Contains(s, "current") || strings.Contains(s, "newest") {
@@ -227,8 +228,8 @@ func TestAnUnreadableRecordIsPartialAndGuessesNothing(t *testing.T) {
 					t.Fatalf("a plugin copy was guessed from the disk: %+v", c)
 				}
 			}
-			if StartLine(inv) != "" {
-				t.Fatalf("start line = %q, want nothing it cannot show", StartLine(inv))
+			if StartLine(inv, Held{}, time.Time{}) != "" {
+				t.Fatalf("start line = %q, want nothing it cannot show", StartLine(inv, Held{}, time.Time{}))
 			}
 			if !strings.Contains(Summary(inv), "partial") {
 				t.Fatalf("summary = %q, want partial", Summary(inv))

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/landreview"
@@ -24,15 +25,16 @@ const landReviewTimeout = 45 * time.Minute
 // written as a return `abcd land --record-review` reads.
 func newLandReviewCommand(asJSON *bool) *cobra.Command {
 	var model, out string
+	var allow []string
 	cmd := &cobra.Command{
 		Use:   "review <provider>",
 		Short: "have a configured provider review the branch and write a review return",
-		Long: "abcd land review <provider> [--model <model>] [--out <path>]\n\n" +
+		Long: "abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]\n\n" +
 			"Send the checkout's branch to a provider block declared in this machine's configuration\n" +
 			"for review, in one call, and write its answer as a review return for\n" +
 			"`abcd land --record-review`.\n\n" +
 			"The material is the commit messages since the merge base with origin's default branch,\n" +
-			"the full diff, and the current text of every file the diff touches (a deleted file is not sent;\n" +
+			"the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;\n" +
 			"a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for\n" +
 			"a demanding review that ends in a ### Verdict section naming the head. The whole\n" +
 			"material is capped at " + fmt.Sprint(landreview.MaxMaterialBytes) + " bytes: over it, exit 2 and nothing is sent. Before anything leaves the\n" +
@@ -45,7 +47,11 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
-			"sha> naming the head; otherwise exit 1 and nothing is written. The default path is\n" +
+			"sha> naming the head; otherwise exit 1, no return is written and the answer is kept\n" +
+			"beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the\n" +
+			"size a return may hold cut there and saying so at its top. Where the return would go is\n" +
+			"proven writable before anything is sent; a write that fails after all keeps the answer\n" +
+			"in the local tier and names the path. The default path is\n" +
 			"<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.\n" +
 			"A review return records no one's identity beyond its file name.\n\n" +
 			"A return already there is never replaced: a second review of the head is written beside it.\n" +
@@ -53,15 +59,19 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree\n" +
 			"with uncommitted changes, a branch with no commits beyond the default, an unknown or\n" +
 			"repository-declared provider, a model the block does not list, a key not stored, an --out\n" +
-			"that exists, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
+			"that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent\n" +
 			"(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,\n" +
 			"*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,\n" +
-			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +
+			".pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,\n" +
 			"credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json\n" +
 			"(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not\n" +
 			"refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder\n" +
 			"name clears one, only a path the base commit's\n" +
-			".abcd/config.json lists under land_review.fixture_paths is sent), a provider failure after the send, an answer that is not\n" +
+			".abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names\n" +
+			"list or anything the embargo check refuses in the commit messages, diff or files (the place is\n" +
+			"named, never the text; --allow <GHSA-id>, repeatable, lets an advisory id of another\n" +
+			"project, already public, through, and the refusal carries the embargo check's note), a\n" +
+			"provider failure after the send, an answer that is not\n" +
 			"a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.\n" +
 			"A branch named review is the subcommand's name: check it out and run abcd land with no branch given.",
 		Args: cobra.ExactArgs(1),
@@ -76,7 +86,7 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(parent, landReviewTimeout)
 			defer cancel()
-			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Creds: dispatchCredentials()})
+			res, err := landreview.Run(ctx, landreview.Options{Cwd: cwd, Provider: args[0], Model: model, Out: out, Allow: allow, Creds: dispatchCredentials()})
 			if err != nil {
 				code, msg := 2, err.Error()
 				var r *landreview.Refusal
@@ -87,13 +97,18 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 				if code == 2 {
 					ref = refusal.LandReviewRefused
 				}
-				return exitWith(code, ref, "abcd land review: "+msg)
+				e := exitWith(code, ref, "abcd land review: "+msg)
+				if r != nil {
+					e.own = r.Own
+				}
+				return e
 			}
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderLandReview(w, res) })
 		},
 	}
 	cmd.Flags().StringVar(&model, "model", "", "the model to ask, one the provider block lists (default: its first)")
 	cmd.Flags().StringVar(&out, "out", "", "write the return here instead of under the main checkout's .abcd/.work.local/reviews/")
+	cmd.Flags().StringArrayVar(&allow, "allow", nil, "an advisory id of another project, already public, that may appear (repeatable)")
 	return cmd
 }
 
@@ -106,5 +121,18 @@ func renderLandReview(w io.Writer, res landreview.Result) {
 		fmt.Fprintf(w, "  tokens:   %d prompt, %d completion, %d reasoning\n", t.PromptTokens, t.CompletionTokens, t.ReasoningTokens)
 	}
 	fmt.Fprintf(w, "  return:   %s\n", path)
-	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", shellquote.Single(path))
+	fmt.Fprintf(w, "  next:     abcd land --record-review %s --record-review <the other reviewer's return>\n", pasteablePath(wholeField(wf, res.Path)))
+}
+
+// pasteablePath is path as a printed command names it. Under HOME the ~/ stands
+// bare, since a shell does not expand a quoted one, and the rest is
+// single-quoted; any other path is quoted whole.
+func pasteablePath(path string) string {
+	home, _ := os.UserHomeDir()
+	for _, h := range fsutil.HomeSpellings(home) {
+		if rest, ok := strings.CutPrefix(path, h+"/"); ok {
+			return "~/" + shellquote.Single(rest)
+		}
+	}
+	return shellquote.Single(path)
 }

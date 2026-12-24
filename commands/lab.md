@@ -282,7 +282,13 @@ written once. Where abcd runs a code copy's hidden tests, it reads the copy's
 tree before the compliance check (the trial's `tree_digest`), then runs the
 task's `test_command` in an export of that tree with the hidden tests added,
 never in the clone, as one process group with an allowlisted environment
-carrying no credential, killed whole at its deadline of 30 minutes, or when
+carrying no credential, its search path without the checkout's own folders or any
+virtual environment's `bin`, so a `test_command` whose program is found only
+there is refused when the run is planned, before any copy is paid for. The hidden
+tests' export leaves out only `.git` and carries only a relative link that leads
+down its own tree, so a copy holding any other link, as installed packages often
+do, is `unexamined` and not scored. The group
+is killed whole at its deadline of 30 minutes, or when
 abcd receives an interrupt, a termination or a hangup during the run. Should
 abcd be stopped in a way it cannot catch, the group ends itself: a shell that
 leads it kills it whole 30 seconds past the deadline, or as soon as abcd is
@@ -380,10 +386,15 @@ their scores are handed back.
 The run's spending is added up while its copies run. Once it reaches the
 spending cap every metered copy at work is ended, no other is started, and the
 local models' copies go on. `cap_reached` says the cap ended a copy or kept one
-from starting. A copy on claude, which reports its cost only at its end, is
-handed what is left of the cap as its own limit and holds it until it ends, so
-no other metered copy starts beside it until then. A claude copy stopped at its
-time limit counts as all that was left of the cap. Steps that report tokens at a
+from starting. A copy or a judge on claude, which
+reports its cost only at its end, is handed five times its `cost_per_copy` as its
+own limit, never more than what is left of the cap, and all that is left where it
+declares none; it holds that until it ends. One that ends without saying what it
+cost (its time limit, a stop, or killed) counts as all it was handed, except one
+ended at its time limit while its provider was down, before its model did
+anything, which counts as nothing. One that
+stops at its own limit did not reach the run's cap. A copy's builder works on the
+search path its check runs on. Steps that report tokens at a
 cost of zero count at the cell's `cost_per_copy`. In a run started by hand, a
 model with no `cost_per_copy` whose harness reports no cost stops every later
 metered copy. The step that crosses the cap is paid for before it is reported,
@@ -437,7 +448,13 @@ key is in neither the store nor the shell, or a block with no key whose shell
 variable is no vendor's), it is refused, saying how to store one, and never
 started on whatever sign-in opencode holds in your home; only a model server on
 this machine needs no key. Each such refusal comes before a copy is
-claimed, so none is spent.
+claimed, so none is spent. An opencode copy is started without the task tool,
+so it gives no work to a sub-agent, whose spending no spending cap could see.
+It works as your opencode `default_agent`, or as `build` where you set none, so
+what you deny that agent is denied to the copy. Where a rule of yours that
+opencode reads last gives the task tool back (that agent's own permission,
+`~/.opencode/opencode.json` or an organisation's configuration), the copy is
+recorded as not started, saying so: take the rule out before the launch.
 The judge's answer is validated as a host judge's is before anything is
 recorded, and moves the judging on as a host answer does. `judges` lists each
 one's `role`, `cell`, `task`, `label` (a reviewer's), `state` and `reason`:
@@ -464,6 +481,15 @@ the review is drawn once, so it is refused while one is out.
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" lab matrix review --json <lab-id> <run-id> <task>
 ```
+
+A copy is reviewed only where every file it changed outside the `.abcd`
+folder at the project's root can be shown: Go, Markdown, JSON, YAML and TOML
+files, `go.sum`, `go.mod` and `Makefile`, each up to 1 MiB and in no folder
+named `agents` or `evals`. Any other copy gets no request: `apart` lists it
+with the reason, as the report does. What the frozen commit's ignore rules
+name and the commit does not hold is no part of the change a reviewer is
+shown; for a copy hidden tests score, the report says how many such paths its
+reviewers were not shown.
 
 `requests` gives each reviewer cell's blinded `request` about each copy under
 an opaque `label`. Hand each `handed_off` request, and nothing else, to a fresh
@@ -504,6 +530,12 @@ The packet and key pass the secret screen before they are written, and a
 refusal draws nothing. It is what the person's judging session shows; hand the session's verdict file
 back with `--verdicts <file>` (and `--host <login>` when the host judged too,
 whose rankings are reported apart).
+
+A copy an experiment's own check scores (`declared_check`) is exported without
+what the frozen commit's ignore rules name and the commit does not hold, such as
+the packages its model installed. Its reviewer is shown only what that export
+carries; its pack holds all of the clone but `.git`, and a clone holding a link a
+pack cannot carry is `kept` whole. A copy hidden tests score is exported whole.
 
 **Judge a check task** in two phases, once every copy of it handed to you is
 back:
@@ -582,7 +614,10 @@ abcd placed and ran itself, which no qualifier touches), `pass_hat_k`, the copie
 apart (`not_started`, the copies that did not run, `unexamined`, `excluded`, in
 no rate), `reviews`
 (`confirmed` findings on failing copies, `unconfirmed` flags on passing ones),
-`costs` by unit with `per_pass` and what the figure is `comparable` with, and
+`costs` by unit with `per_pass` and what the figure is `comparable` with
+(`lower_bound` where a metered copy did not report all it spent, so the total and
+`per_pass` are at least what they say: tell the person so; `per_pass_pending`
+where a copy may still pass, so no cost a passing build is given), and
 `model_time_ms` apart from `gate_wait_ms`; and `comparisons`, each `ranked` only
 at the repeats its power estimate asks for (`needed`, from the declaration's
 `repeats.min_difference`), otherwise stating `min_detectable`, the smallest
@@ -607,7 +642,8 @@ results says so in its `note`, with `host_reported` set, and a limitation names
 those copies. `writing` gives each model's
 `ratings` (a regularised Bradley–Terry rating, its `interval` and whether it is
 `separable`), `agreement` (alpha with an interval, or `not_estimable` saying
-why), `good_enough` and each copy's length; with fewer than three judges,
+why; on the order of copies, nought is what judges ranking at random reach),
+`good_enough` and each copy's length; with fewer than three judges,
 `floor` says so and `rankings` holds each judge's ranking instead. `check` gives
 the table the person's locked verdicts unlocked, null until then. `drift`, on a
 re-run, lists every field that drifted from the first run with both values.

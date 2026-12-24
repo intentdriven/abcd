@@ -17,3 +17,7 @@ abcd has no shared handover place for concurrent sessions. On 2026-10-12 seven s
 ## Checked at the default branch 2026-10-28
 
 Still true: abcd has no handover verb. It overlaps in part with iss-2610130501353955, which asks abcd to write the cross-session handover index itself; this record is the shared place a handover lives, and that one the index of them.
+
+## Figures 2026-12-23, fourth round
+
+A related cost while sessions were running: a note left by a peer in a second shared file was seen 40 minutes late, because the reader watched one file only (23 December 2026).
