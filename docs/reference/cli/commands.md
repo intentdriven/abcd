@@ -5016,7 +5016,7 @@ ignores, when a file git ignores stands in the place of a tracked folder, when a
 staged where the last commit has a folder that is not on the disk, when files were
 staged in a folder that the staging holds as one entry (a submodule, a git repository of
 its own now, or a tracked file's place), when the lane's index holds a name that is no path
-inside its worktree, or when the worktree or the partial receipt is no longer what was
+inside its worktree, or when the worktree or the partial receipt differs from what was
 saved.
 land follows a passing round, one step per call: it checks the lane's worktree is clean
 at the judged head, an uncommitted edit to the lane's own spec record aside, which its commit carries;

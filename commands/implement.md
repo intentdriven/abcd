@@ -640,7 +640,7 @@ large. One case is not noticed: a new file staged outside a sparse checkout's
 set and on no disk.
 
 Just before the reset abcd looks again. When the worktree's branch, its last
-commit, its uncommitted work or the partial receipt is no longer what was saved,
+commit, its uncommitted work or the partial receipt differs from what was saved,
 everything stays as it is and the refusal names the copy just made. A change made
 after that look to a tracked file or to a new file already saved is still
 removed, and so is a change git would store as the same content. Where
