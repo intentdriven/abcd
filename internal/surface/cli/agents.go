@@ -43,7 +43,7 @@ func newAgentsCommand(asJSON *bool) *cobra.Command {
 			"Bare, it lists this session's launches; --run <id> lists one run's, --session <id>\n" +
 			"one session's and --all every one. Money is counted for launches billed to a named\n" +
 			"key alone: a subscription's or an unplaced launch's cost is shown as an estimate,\n" +
-			"which is no money spent. Every cost is the harness's own estimate, and the\n" +
+			"which is not billed to a key. Every cost is the harness's own estimate, and the\n" +
 			"provider's invoice is the final figure. An entry whose process is gone with no end\n" +
 			"written reads as lost. An entry it cannot read is named, never dropped.\n\n" +
 			"With nothing on record it says so, session or no session. It reads only. Exit 2 on a\n" +

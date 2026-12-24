@@ -29,7 +29,7 @@ func agentsSummary(o agentsOutput, current bool) summary.Model {
 		m.Facts = append(m.Facts, summary.Fact{Value: agentsUSD(t.SpendByKey[key]), Noun: "spent", Sub: "key " + termsafe.Sanitize(key)})
 	}
 	if t.EstimateUSD > 0 {
-		m.Facts = append(m.Facts, summary.Fact{Value: agentsUSD(t.EstimateUSD), Noun: "estimated", Sub: "no money spent"})
+		m.Facts = append(m.Facts, summary.Fact{Value: agentsUSD(t.EstimateUSD), Noun: "estimated", Sub: "not billed to a key"})
 	}
 	m.Facts = append(m.Facts,
 		summary.Fact{Count: int(t.Tokens), Noun: nounFor(int(t.Tokens), "token", "tokens"), Sub: agentsTokenBasis},

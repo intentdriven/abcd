@@ -126,7 +126,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"the question names it. A run keeps the profile it\n" +
 			"started on: a drive on another refuses before it takes that run's lane up, since that is\n" +
 			"another subscription, and a limit waits for that profile's reset. Nothing moves a drive\n" +
-			"from one profile to another. It then judges each eligible issue,\n" +
+			"from one profile to another. Where usage credits are switched on in the provider's\n" +
+			"account (Settings > Usage), work past the subscription plan's limit is billed to them;\n" +
+			"switch them off, or cap them with the monthly spend limit there, before an unattended\n" +
+			"drive. The drive then judges each eligible issue,\n" +
 			"drives each lane to its landing, every role on that separate login, and runs each\n" +
 			"landing's preflight behind the load gate, in a checkout of the lane's head the drive\n" +
 			"makes itself and removes after, never in the lane's worktree, printing one line per\n" +

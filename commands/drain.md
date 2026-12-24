@@ -169,6 +169,12 @@ link moved to such a file only holds a waiting release back, with one line sayin
 run carries on. A credential variable the harness would bill through, set in the environment,
 refuses the start, naming `itd-2611011230226453`.
 
+Where usage credits are switched on in the provider's account (Settings > Usage), work past
+the subscription plan's limit is billed to them; switch them off, or cap them with the
+monthly spend limit there, before an unattended drive. The full plan (`?` at the question,
+and the head of the log) says this; the start's short lines do not. abcd does not yet read
+whether credits are in use.
+
 On the drive's separate login the harness takes a model of its own vendor by name when it is
 one the class map resolves (`models.classes` in `~/.abcd.noindex/config.json` over the
 bundled map), so the bundled review set runs with no provider block there. Where the file

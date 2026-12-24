@@ -66,7 +66,7 @@ the tokens, the cost, the API time and how it ended.
 Bare, it lists this session's launches; --run <id> lists one run's, --session <id>
 one session's and --all every one. Money is counted for launches billed to a named
 key alone: a subscription's or an unplaced launch's cost is shown as an estimate,
-which is no money spent. Every cost is the harness's own estimate, and the
+which is not billed to a key. Every cost is the harness's own estimate, and the
 provider's invoice is the final figure. An entry whose process is gone with no end
 written reads as lost. An entry it cannot read is named, never dropped.
 
@@ -2029,7 +2029,10 @@ after the first, naming a directory that meets every check the one directory doe
 the question names it. A run keeps the profile it
 started on: a drive on another refuses before it takes that run's lane up, since that is
 another subscription, and a limit waits for that profile's reset. Nothing moves a drive
-from one profile to another. It then judges each eligible issue,
+from one profile to another. Where usage credits are switched on in the provider's
+account (Settings > Usage), work past the subscription plan's limit is billed to them;
+switch them off, or cap them with the monthly spend limit there, before an unattended
+drive. The drive then judges each eligible issue,
 drives each lane to its landing, every role on that separate login, and runs each
 landing's preflight behind the load gate, in a checkout of the lane's head the drive
 makes itself and removes after, never in the lane's worktree, printing one line per

@@ -47,7 +47,7 @@ func TestAgentsBareListsThisSession(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	for _, want := range []string{"\n  abcd agents this session\n", "\n  2 launches\n", "$1.50 spent", "key build-key", "10 tokens",
-		"$9.00 estimated", "no money spent", "estimates", "invoice", "! Two launches for one await", "Run abcd agents --list"} {
+		"$9.00 estimated", "not billed to a key", "estimates", "invoice", "! Two launches for one await", "Run abcd agents --list"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the summary does not say %q:\n%s", want, out)
 		}
@@ -206,5 +206,15 @@ func TestAgentsBareWithNothingOnRecordSaysSo(t *testing.T) {
 				t.Errorf("--json is not the empty listing: %s", out)
 			}
 		})
+	}
+}
+
+// The help names a subscription's estimate as not billed to a key, and no more:
+// it may be billed to usage credits (iss-2612240537541421).
+func TestAgentsHelpSaysAnEstimateIsNotBilledToAKey(t *testing.T) {
+	asJSON := false
+	out := strings.Join(strings.Fields(newAgentsCommand(&asJSON).Long), " ")
+	if want := "cost is shown as an estimate, which is not billed to a key."; !strings.Contains(out, want) {
+		t.Errorf("the help does not say %q:\n%s", want, out)
 	}
 }

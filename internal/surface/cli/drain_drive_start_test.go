@@ -94,7 +94,7 @@ func startShown(t *testing.T, out string) []string {
 }
 
 // planLabels are the labels of the full plan every typed start has.
-var planLabels = []string{"cap", "estimate", "bound", "drain", "restart", "holds", "review", "runner", "route",
+var planLabels = []string{"cap", "estimate", "bound", "drain", "restart", "holds", "review", "runner", "route", "credits",
 	"profile", "gates", "first", "settings", "updates", "releases", "stop", "keys"}
 
 func TestDriveStartIsAtMostEightLinesAndNoneWraps(t *testing.T) {

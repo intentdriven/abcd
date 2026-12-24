@@ -57,7 +57,7 @@ type AwaitRepeat struct {
 }
 
 // LedgerTotals adds a listing up. SpendByKey is money, in USD, per key;
-// EstimateUSD is what the rest would have cost, which is no money spent.
+// EstimateUSD is the estimated cost of the rest, which is not billed to a key.
 type LedgerTotals struct {
 	Launches    int                `json:"launches"`
 	Running     int                `json:"running"`

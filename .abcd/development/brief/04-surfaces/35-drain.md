@@ -402,6 +402,10 @@ The one exception is the drive (itd-2610222215485265,
 [adr-2610222222326104](../../decisions/adrs/2610222222326104-abcd-drives-agents-with-no-host-session.md)):
 typed in a plain terminal, on the person's own yes, it makes these moves itself, on
 one separate login under `~/.abcd.noindex/profiles/`, one subscription and no other.
+Where usage credits are switched on in the provider's account, work past the
+subscription plan's limit is billed to them, and abcd does not yet read whether they
+are in use (iss-2612240537541421). The full plan, the verb's help and its page tell
+the person to switch them off or cap them there before an unattended drive.
 On that separate login the harness takes a model of its own vendor by name,
 with no provider block, when it is one the machine's class map resolves
 (iss-2611080057001367) or the one `runner.claude.model` names, which is how the

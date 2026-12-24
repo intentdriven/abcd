@@ -77,7 +77,10 @@ whose process is gone reads as lost. The billing route is what abcd handed or
 what the stream shows, never an account it looked up: a named key is the key
 route, a stream carrying rate-limit windows is the subscription's, and neither is
 unknown. Only a key's cost counts as spend, and no key's value is ever read or
-written.
+written. Any other cost is an estimate that is not billed to a key, which is not
+the same as free: where usage credits are switched on in the provider's account,
+a subscription's work past its plan's limit is billed to them
+(iss-2612240537541421).
 
 Retention is pruned by the next writer: 30 days and 20,000 entries unless
 `ledger.retention_days` or `ledger.retention_count` says otherwise, and never
