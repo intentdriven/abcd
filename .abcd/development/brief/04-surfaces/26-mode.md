@@ -172,8 +172,9 @@ typed or attached (`<command-message>`, `<command-name>`, `<command-args>`,
 host's on its first line (one saying NOT USER INPUT, one of two words or more in
 capitals and no small letter, one beginning `Artifact comment`, `Cross-session`,
 `Sent to Claude from` or `Verified human message relayed`, or one a host tag
-follows), or with one of the host's sentences, such as another
-session's message or a usage-limit resumption. So a prompt the person begins
+follows), or with one of the host's sentences, such as another session's
+message, a usage-limit resumption or, in brackets, a sub-agent's hand-back.
+So a prompt the person begins
 with a tag of their own opens nothing, and their next one does. No such list is
 complete: a prompt of the host's that opens with no tag, no heading of these
 kinds and none of the host's sentences reads as the person's. A prompt the
@@ -353,10 +354,12 @@ again only on the person's word (iss-2611211733085834). A record that ended
 with nothing unread shows the person nothing. Once an agent's session has ended
 the mode, each prompt tells the session so and that the checks no longer hold,
 and shows the person who ended it, when and how many steps are queued, until
-they acknowledge the record or the mode is set again. A session whose prompt
-was sent the block is told once that the mode has ended, when the person ends
-it or when its time passes with nothing unread. While the away record cannot be read, each prompt tells the session and
-the person so.
+they acknowledge the record or the mode is set again. A session that was sent
+the block, by a prompt or at its start, is told once that the mode has ended,
+when the person ends it or when its time passes with nothing unread, at its
+next prompt in this repository: the mark is kept by repository
+(iss-2612231933142767). While the away record cannot be read, each prompt tells
+the session and the person so.
 
 **Reading it without ending it.** While the record holds, bare `abcd mode`
 prints a second line under the badge's state saying when the away mode ends
