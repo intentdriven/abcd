@@ -1278,7 +1278,11 @@ over each of the run's lanes' own diff.
    check as before. Any other refusal inside the preflight's own recipes
    still exits as a failure and opens a fix round: a recipe's child killed
    for memory, a receipt check over a tree that moved, a merge check that
-   refuses, or a repository with no `preflight` target. A records commit
+   refuses, or a repository with no `preflight` target.
+   A preflight that fails while the disk is below the load gate's floor is not noted at once:
+   the drive waits for room and runs it again, and notes a failure of make only where it is
+   the second in a row on one head with the disk short, or the fourth or a later ending in
+   that row (`commands/drain.md`). A records commit
    whose own round did not pass, or that went to a person, takes no note: the
    lane is that person's. The cap counts per lane: a lane's landing opens at most
    two such rounds, across a resync too, and a third failure is refused for
@@ -2425,6 +2429,8 @@ and the floor, and, when the cache's own volume is low, the cache's path and
 size and three ways to free it: `abcd ahoy worktree trim-cache` and a `find` line
 deleting the build entries unused for two days (each offered only for a directory
 with a Go build cache's shape, and keeping the fuzz corpora) and `go clean -cache`.
+`abcd drain --drive` reads the disk itself and waits for room before it starts a preflight or
+an agent; `commands/drain.md` says what can still be counted against a lane.
 
 Before it refuses, a waiter whose low volume holds the Go build cache runs the
 cache trim once: the trim of each toolchain its checkout uses, told by a file

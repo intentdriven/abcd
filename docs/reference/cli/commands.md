@@ -2070,7 +2070,8 @@ or a crash, which nothing restarts: abcd drain --drive --until <instant>, with -
 when the drive has a cap, printed once after the yes, or, where the board is drawn, shown under
 its start-up steps and in its ? help; the whole plan heads the drive's log, --yes included, or prints after the yes
 where no log can be opened. Until the end the run waits through
-limits, outages and stuck queues at a capped interval, says what it waits on, keeps
+limits, outages, stuck queues and a disk below the load gate's floor at a capped
+interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
 call finishing that call first. The bound is a time, not a limit on what the run spends.
 The first limit a run meets leaves its evidence under the same logs. One drive
@@ -2205,7 +2206,9 @@ kept refusing at one stage for sixty minutes, from its first refusal there to it
 last, a quiet of more than fifteen minutes starting the time afresh
 (pace.stuck_refusals and pace.stuck_minutes in the config layers), the next move
 hands the lane back as stuck, releases its reservation with a tombstone marking it
-stuck, and takes up the next issue. A refusal that cannot change (the issue
+stuck, and takes up the next issue. At a lane's preflight every refusal counts as
+the same way, whatever it says: a preflight that failed, one that was not run, and a
+check after one that passed. A refusal that cannot change (the issue
 finished at the lane's base or on origin's default branch, the reservation now
 another person's, the sync's merge conflicting in a file not declared generated)
 hands it back at once; the wait for a preflight receipt, an outage's wait, a land
@@ -2348,7 +2351,7 @@ passes that issue over as held.
       --sub-agents string             the ceiling on lanes and validators alive at once; wins over every configured layer
       --take-over[=true|false]        move your own live reservation of each issue this move reaches from another copy to this one; never another person's
       --unskip stringArray            take an issue or path off the drain's skip list
-      --until string                  with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days
+      --until string                  with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages, stuck queues and a low disk until then; the default is seven days on, or the repository's drive.until_days
       --yes[=true|false]              with --drive: the scripted yes to its one question
 ```
 
