@@ -266,11 +266,13 @@ nothing.`,
 			}
 			now, loc := stopClock()
 			rec, away, awayErr := st.Away(now)
-			// The away sentinel: one Lstat while the record holds, named on
-			// stderr at once, and put first in the answer every exit below
-			// gives, allow's included.
-			if away && awayErr == nil {
-				if sentinelAlarm = st.SentinelAlarm(rec, now); sentinelAlarm != "" {
+			// The away sentinel and the home folder's watched directories
+			// (iss-2612201912320408): one Lstat each while the record holds,
+			// or shows the person an agent's close they have not acknowledged
+			// (Record.Watched), named on stderr at once, and put first in the
+			// answer every exit below gives, allow's included.
+			if awayErr == nil {
+				if sentinelAlarm = st.AwayAlarm(rec, now); sentinelAlarm != "" {
 					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: %s", sentinelAlarm)
 				}
 			}

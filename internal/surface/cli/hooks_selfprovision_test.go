@@ -20,7 +20,7 @@ import (
 // and took its silent exit — left the plugin root without a binary for hours,
 // while every other hook failed as a raw "/bin/sh: .../abcd: No such file or
 // directory" on every prompt and every tool call: noisy on each, actionable on
-// none. So each hook that calls the binary now (1) exits quietly when no plugin
+// none. So each hook that calls the binary (1) exits quietly when no plugin
 // root is set, (2) attempts one rate-limited, silent bootstrap salvage when the
 // binary is absent, and (3) on continued absence says what is degraded and how
 // to fix it in one plain line, with a non-blocking exit. The rate limit is a
@@ -28,7 +28,9 @@ import (
 // timeout at most once per window, not on every hook firing. SessionEnd is the
 // exception to (2): it never salvages, because the harness cancels a slow hook
 // at session exit and a mid-download cancellation loses the transcript capture
-// (iss-2608210934566223) — see TestSessionEndNeverBootstraps.
+// (iss-2608210934566223) — see TestSessionEndNeverBootstraps. UserPromptSubmit
+// does not salvage either: its 120 seconds are too few for a slow line, and a
+// try there would use up the pause (see TestMessageHookMakesNoDownloadTry).
 
 // binaryHook is one binary-invoking hook event under test: the event name, an
 // optional matcher, and the verb the stub binary must record when the hook runs.
@@ -36,10 +38,11 @@ type binaryHook struct {
 	event string
 	verb  string
 	// neverBootstraps marks a hook that must NOT attempt the salvage download.
-	// Both such hooks fire where the harness will cancel a slow hook rather
+	// Most such hooks fire where the harness will cancel a slow hook rather
 	// than wait — SessionEnd at session exit, SubagentStop at a sub-agent's —
 	// and a blocking download there loses the transcript the hook exists to
-	// capture (iss-2608210934566223).
+	// capture (iss-2608210934566223). UserPromptSubmit has too little time to
+	// download on a slow line (iss-2612231250144846).
 	neverBootstraps bool
 }
 
@@ -47,7 +50,7 @@ type binaryHook struct {
 // SessionStart chain (which has its own tests and remains the loud, primary
 // provisioner).
 var binaryHooks = []binaryHook{
-	{event: "UserPromptSubmit", verb: "prompt-router"},
+	{event: "UserPromptSubmit", verb: "prompt-router", neverBootstraps: true},
 	{event: "PreToolUse", verb: "guard"},
 	{event: "PostToolUse", verb: "question-answered"},
 	{event: "PermissionRequest", verb: "permission-request"},

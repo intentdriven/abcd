@@ -1476,15 +1476,15 @@ func startResult(st State, checks []CheckRow, resumed bool) StartResult {
 }
 
 // laneWork names what a lane builds, for the run record: a spec step, or the
-// issue an issue-keyed run fixes.
+// issue an issue-keyed run fixes, its title the record's own text and so quoted.
 func laneWork(st State, l Lane) string {
 	if l.AutoPlan != nil {
 		return fmt.Sprintf("the auto-plan of %s (the draft %s, two plan reviews, then the plan)", st.Intent, l.AutoPlan.Draft)
 	}
 	if st.Issue() != "" {
-		return fmt.Sprintf("%s (%s)", st.Issue(), l.StepTitle)
+		return fmt.Sprintf("%s (%q)", st.Issue(), l.StepTitle)
 	}
-	return fmt.Sprintf("step %d of %s (%s)", l.SpecStep, st.Spec, l.StepTitle)
+	return fmt.Sprintf("step %d of %s (%q)", l.SpecStep, st.Spec, l.StepTitle)
 }
 
 // openNextLane opens a lane for the first pending spec step. It is state-only:

@@ -1,6 +1,7 @@
 package intent
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -41,7 +42,7 @@ type fakeAuditLedger struct {
 	open    map[string]string // receipt -> issue id already open
 }
 
-func (f *fakeAuditLedger) file(o AuditOwed) (AuditFiling, error) {
+func (f *fakeAuditLedger) file(_ context.Context, o AuditOwed) (AuditFiling, error) {
 	f.filed = append(f.filed, o)
 	if id, ok := f.open[o.ReceiptID]; ok {
 		return AuditFiling{IssueID: id, Linked: true}, nil
@@ -53,10 +54,10 @@ func (f *fakeAuditLedger) file(o AuditOwed) (AuditFiling, error) {
 	return AuditFiling{IssueID: f.nextID}, nil
 }
 
-func (f *fakeAuditLedger) clear(c AuditCleared) error {
+func (f *fakeAuditLedger) clear(c AuditCleared) (func() error, error) {
 	f.cleared = append(f.cleared, c)
 	delete(f.open, c.ReceiptID)
-	return nil
+	return nil, nil
 }
 
 func withFakeAuditLedger(t *testing.T) *fakeAuditLedger {
@@ -94,7 +95,7 @@ func TestAFailedAfterMergeAuditLeavesTheIntentShippedFlaggedAndFiled(t *testing.
 			f := withFakeAuditLedger(t)
 			root := t.TempDir()
 			rcp := shipOne(t, root)
-			res, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, tc.verdict)))
+			res, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, tc.verdict)))
 			if err != nil {
 				t.Fatalf("ingest: %v", err)
 			}
@@ -120,7 +121,7 @@ func TestAFailedAfterMergeAuditLeavesTheIntentShippedFlaggedAndFiled(t *testing.
 
 			// The same failing verdict again is a noop that links to the open
 			// issue: no second filing, the record unchanged.
-			res2, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, tc.verdict)))
+			res2, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, tc.verdict)))
 			if err != nil {
 				t.Fatalf("second ingest: %v", err)
 			}
@@ -138,10 +139,10 @@ func TestAPassingReAuditClearsTheFlagAndResolvesTheIssue(t *testing.T) {
 	f := withFakeAuditLedger(t)
 	root := t.TempDir()
 	rcp := shipOne(t, root)
-	if _, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "NOT_MET"))); err != nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "NOT_MET"))); err != nil {
 		t.Fatal(err)
 	}
-	res, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "MET")))
+	res, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "MET")))
 	if err != nil {
 		t.Fatalf("passing re-ingest: %v", err)
 	}
@@ -161,7 +162,7 @@ func TestAPassingReAuditClearsTheFlagAndResolvesTheIssue(t *testing.T) {
 	}
 	// Ingesting the passing verdict again changes nothing in the intent; it
 	// sweeps the receipt's open carriers again, naming no flag's issue.
-	if _, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "MET"))); err != nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "MET"))); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.cleared) != 2 || f.cleared[1].IssueID != "" || shippedAlpha(t, root) != s {
@@ -173,7 +174,7 @@ func TestAPassingFirstAuditFilesNothingAndSweepsItsReceipt(t *testing.T) {
 	f := withFakeAuditLedger(t)
 	root := t.TempDir()
 	rcp := shipOne(t, root)
-	if _, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "MET_WITH_CONCERNS"))); err != nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "MET_WITH_CONCERNS"))); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.filed) != 0 || len(f.cleared) != 1 || f.cleared[0].IssueID != "" || f.cleared[0].ReceiptID != rcp || f.cleared[0].IntentID != "itd-10" {
@@ -188,7 +189,7 @@ func TestAFlaggedReceiptReEmitsItsRequestForTheReRun(t *testing.T) {
 	withFakeAuditLedger(t)
 	root := t.TempDir()
 	rcp := shipOne(t, root)
-	if _, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "INCONCLUSIVE"))); err != nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "INCONCLUSIVE"))); err != nil {
 		t.Fatal(err)
 	}
 	req := filepath.Join(root, reviewsDir, rcp+".request.md")
@@ -209,11 +210,11 @@ func TestAFlaggedReceiptReEmitsItsRequestForTheReRun(t *testing.T) {
 
 func TestALedgerThatCannotFileRefusesTheIngestWithNothingWritten(t *testing.T) {
 	withFakeAuditLedger(t)
-	SetAuditLedger(func(AuditOwed) (AuditFiling, error) { return AuditFiling{}, os.ErrPermission }, nil)
+	SetAuditLedger(func(context.Context, AuditOwed) (AuditFiling, error) { return AuditFiling{}, os.ErrPermission }, nil)
 	root := t.TempDir()
 	rcp := shipOne(t, root)
 	before := shippedAlpha(t, root)
-	if _, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "NOT_MET"))); err == nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "NOT_MET"))); err == nil {
 		t.Fatal("a failing verdict whose owed check cannot be filed must be refused")
 	}
 	if shippedAlpha(t, root) != before {
@@ -228,7 +229,7 @@ func TestTheReviewListingNamesAFlaggedReceiptApart(t *testing.T) {
 	withFakeAuditLedger(t)
 	root := t.TempDir()
 	rcp := shipOne(t, root)
-	if _, err := ingestVerdict(root, writeVerdict(t, root, verdictWith(t, rcp, "NOT_MET"))); err != nil {
+	if _, err := ingestVerdict(context.Background(), root, writeVerdict(t, root, verdictWith(t, rcp, "NOT_MET"))); err != nil {
 		t.Fatal(err)
 	}
 	l, err := Reviews(root)

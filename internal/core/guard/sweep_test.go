@@ -117,8 +117,14 @@ import (
 // a fixture line, - dependency-name: example.com/lib, read alone blocks as
 // function-form-unread. Measured before and after: 8,319 inputs, 80 block and
 // 16 warn, then 8,459 inputs, 78 block and 17 warn.
+//
+// Blocks raised to 79 when a download cut short came to say so
+// (hooks/bootstrap.sh, efce5e7820): the argument line of its printf opens with
+// "$(safe "$asset")", and read alone it blocks as program-name-unknown, the same
+// way say_refusal's argument line already did. Measured before and after: 8,459
+// inputs and 78 block, then 8,558 inputs and 79 block, with 17 warn each time.
 const (
-	maxSweepBlocks = 78
+	maxSweepBlocks = 79
 	maxSweepWarns  = 17
 )
 

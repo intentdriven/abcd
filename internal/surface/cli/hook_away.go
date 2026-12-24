@@ -20,14 +20,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// hook_away.go — the away record repeated to the agent and shown to the
+// hook_away.go — the away record told to the agent and shown to the
 // person (spc-2610180914469489 step 2). The session-start hook, on every
-// source (`compact` included), and the prompt hook, on every prompt and
-// outside the rules loader's dedup ledger, add the away block to the agent's
-// context while the record holds; the prompt hook also shows the person one
+// source (`compact` included), adds the away block to the agent's context
+// while the record holds. So does the prompt hook, outside the rules loader's
+// dedup ledger, on a session's first prompt and whenever the block it last
+// sent may no longer stand; on the other prompts it adds one line naming that
+// block (iss-2612230853209315). The prompt hook also shows the person one
 // line (a systemMessage) saying so, or, once the window has lapsed unclosed
 // with anything unread, one line naming `abcd mode back`, and the agent one
-// line saying the away checks no longer hold (iss-2611211733085834).
+// line saying the away checks no longer hold (iss-2611211733085834). While a
+// record an agent's session closed waits for the person, it shows them who
+// ended the mode and tells the agent the same (iss-2612222328489228). A session
+// sent the block is told once when the mode has ended, and a record that cannot
+// be read is said to both.
 //
 // The block's words come from the away record, which lives in the away store
 // under the home folder (owner-only, checked as rules.json is), never from a
@@ -47,7 +53,7 @@ func awayBlock(rec *autonomy.Record, auto bool) string {
 	b.WriteString(autonomy.QuestionRoute(auto) + "\n")
 	b.WriteString("An intent's open planning question is never a reason to stop: settle it " + intent.OpenQuestionsAwayRoute + " (iss-2611260602175153).\n")
 	b.WriteString(autonomy.DeclinedCallLine() + "\n")
-	b.WriteString("\nRun `abcd mode back` only on the person's word in this session.\n")
+	b.WriteString("\nRun `abcd mode back` only on the person's word in this session. A record this session closes stays in front of the person (bare `abcd mode` and `abcd mode queue` show what it held, and setting the mode again carries it) until the person runs `abcd mode back --ack` at their own terminal.\n")
 	return b.String()
 }
 
@@ -60,6 +66,9 @@ type awayView struct {
 	// that record when it does.
 	Holds  bool
 	Record *autonomy.Record
+	// Read is whether the record was read, so that one which does not hold
+	// is known not to.
+	Read bool
 }
 
 // readPromptAway reads the away record for the repository whose root commit
@@ -84,37 +93,47 @@ func readPromptAway(stderr io.Writer, drained rootLookup, root string, auto bool
 	rec, holds, err := st.Away(now)
 	if err != nil {
 		diagnosticLine(stderr, "abcd mode: %s; read as not away", fsutil.RedactHome(err.Error()))
-		return awayView{}
+		person, session := autonomy.UnreadLines()
+		return awayView{Block: asBlock(session), Message: person}
 	}
 	switch {
 	case holds:
-		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec}
+		return awayView{Block: awayBlock(rec, auto), Message: rec.PersonLine(), Holds: true, Record: rec, Read: true}
 	case rec.Lapsed(now):
-		return awayView{Block: asBlock(rec.LapsedSessionLine()), Message: rec.LapsedLine()}
+		// The stop check no longer looks, so a watched home-folder directory
+		// gone is told here (iss-2612201912320408).
+		dirs := st.ShownHomeDirsAlarm(rec, now) != ""
+		return awayView{Block: asBlock(rec.LapsedSessionLine(dirs)), Message: rec.LapsedLine(dirs), Read: true}
+	case rec.Unacknowledged():
+		return awayView{Block: asBlock(rec.EndedSessionLine()), Message: rec.EndedLine(), Read: true}
 	}
-	return awayView{}
+	return awayView{Read: true}
 }
 
 // promptConversation opens the session's conversation window when the away
 // record holds and the prompt is one the person typed
 // (iss-2611260602137306), and returns the agent's line saying so, or "". It
 // reads and writes only the session's state in its start copy, under ctx, the
-// hook's deadline: a deadline spent opens nothing and names nothing, and any
-// other failure is named on stderr and opens nothing, so the session stays
-// away, as it was.
-func promptConversation(ctx context.Context, stderr io.Writer, cwd, sessionID, prompt string, rec *autonomy.Record) string {
-	if stageActive() || !autonomy.ValidSessionID(sessionID) || ctx.Err() != nil {
+// hook's deadline: a deadline spent before the prompt is judged, like any
+// other failure, is named in one line on stderr and opens nothing, so the
+// session stays away, as it was.
+func promptConversation(ctx context.Context, stderr io.Writer, cwd, sessionID, prompt, source string, rec *autonomy.Record) string {
+	if stageActive() || !autonomy.ValidSessionID(sessionID) {
 		return ""
 	}
-	copyRoot, _, err := autonomy.ResolveCopyContext(ctx, cwd, sessionID, autonomy.Options{})
-	if err != nil {
-		return ""
-	}
-	opened, err := autonomy.NotePrompt(ctx, copyRoot, sessionID, prompt, rec, time.Now())
-	if err != nil {
-		if ctx.Err() == nil {
-			diagnosticLine(stderr, "abcd mode: the prompt did not open the conversation window (%s)", fsutil.RedactHome(err.Error()))
+	opened, err := false, ctx.Err()
+	if err == nil {
+		var copyRoot string
+		if copyRoot, _, err = autonomy.ResolveCopyContext(ctx, cwd, sessionID, autonomy.Options{}); err == nil {
+			opened, err = autonomy.NotePrompt(ctx, copyRoot, sessionID, prompt, source, rec, time.Now())
 		}
+	}
+	if err != nil {
+		why := err.Error()
+		if ctx.Err() != nil {
+			why = "the hook's time was spent before the prompt was judged"
+		}
+		diagnosticLine(stderr, "abcd mode: the prompt did not open the conversation window (%s)", fsutil.RedactHome(why))
 		return ""
 	}
 	if !opened {
@@ -313,3 +332,7 @@ func emitPrompt(cmd *cobra.Command, text, title, message string) {
 		diagnosticLine(cmd.ErrOrStderr(), "abcd mode: the prompt hook's output was not written (%s)", err.Error())
 	}
 }
+
+// modeEndedBlock is the line a session sent the away block is given once the
+// mode has ended.
+func modeEndedBlock() string { return asBlock(autonomy.ModeEndedLine()) }

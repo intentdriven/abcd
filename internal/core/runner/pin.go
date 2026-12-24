@@ -153,6 +153,9 @@ func localBlock(model, base string) (map[string]any, error) {
 // the OpenRouter pin's, the local pin's, or none for a run with neither.
 func (o *OpenCodeCLI) sealedConfig(level string) (openCodeConfig, error) {
 	c := openCodeConfig{Schema: openCodeConfigSchema, Experimental: openCodeExperimental{ContinueLoopOnDeny: true}}
+	if o.cell {
+		c.Permission = map[string]map[string]string{noDelegationKey: {"*": "deny"}}
+	}
 	switch {
 	case o.key != nil:
 		c.Provider = o.key.block(o.model, o.pin)

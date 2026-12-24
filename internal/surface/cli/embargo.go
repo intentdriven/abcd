@@ -519,7 +519,7 @@ func newEmbargoCheckCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			res, err := embargo.Check(embargo.CheckRequest{Home: home, RepoRoot: root, Range: rng, Files: files,
+			res, err := embargo.CheckContext(cmd.Context(), embargo.CheckRequest{Home: home, RepoRoot: root, Range: rng, Files: files,
 				Stdin: cmd.InOrStdin(), Allow: allow})
 			if err != nil {
 				return embargoFailure(verb, err)

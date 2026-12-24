@@ -42,7 +42,8 @@ Inspect what a lifeboat would write into a target without touching either:
 
 The lifeboat is **untrusted input**: probe gates it, verifies its
 `manifest_sha256` against the on-disk tree, and refuses a symlink or an oversize
-file anywhere inside. Then it reports:
+file anywhere inside. A `.DS_Store` file, which a macOS file manager leaves
+behind, is passed over. Then it reports:
 
 - `coverage` — the brief **blanks and their questions**, surfaced FIRST. These are
   what a lifeboat hands a product thinker: the sections nothing in the record could

@@ -30,6 +30,8 @@ So the misses are Go's test cache doing its job, not a defect in the cache key: 
 
 A related finding: check-tests' reason line for `implement/loop` gives the same always-rerun reason whether or not the cacheable part reran ("42 always-rerun tests, as TestACommandPathIsOneAShellTakes undeclared" in both #1707 and #1709), so the line hides a full rerun of the package.
 
+A second cost sits outside the package's printed seconds: go's cache step. On 2026-12-23 one cacheable `-race` run of loop (2911s, on a loaded machine) left a 4.74 GB test log of 83,657,711 lines, and after its tests had ended the go command was seen to spend about 10 minutes more of one core saving it, the race gate still held. cmd/go calls `EvalSymlinks` for every `stat` and `open` line that names a path outside the module (go1.27.5 `computeTestInputsID`), when it saves a result and, by the same code, when it checks a cached one. The change that resolves iss-2611070737220024 is estimated to take about half of those lines away; the 30 minutes this record is about are the tests themselves, which it does not shorten materially.
+
 ## Added 2026-12-23
 
 The stage has grown since this was written, and not only in the loop package. By the preflight logs of 20 December 2026, on the same machine, it took about 85 minutes when the loop package had to be rerun and 36 when nearly everything was reused. In the table above those were about 40 and 11. The loop package's rerun now takes 43 to 54 minutes instead of 29 to 33.

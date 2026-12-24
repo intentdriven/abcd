@@ -228,7 +228,8 @@ func autoPlanClaimSectionsRow(it Intent, content string) (StartRow, error) {
 
 // autoPlanGroundsRow refuses a draft whose most recent ground no run's pick
 // wrote is not `pursued:`: a conjecture deferred or declined is not one to plan
-// unattended, and a record with none says nothing about why it is pursued.
+// unattended, and a record with none says nothing about why it is pursued. The
+// ground is the record's own text, so the row quotes it.
 func autoPlanGroundsRow(id, content string) StartRow {
 	row := StartRow{Name: AutoPlanCheckGrounds}
 	var last *grounds.Grounds
@@ -243,11 +244,11 @@ func autoPlanGroundsRow(id, content string) StartRow {
 		row.Detail = id + " records no grounds outside a run's pick: why it is pursued is unrecorded"
 		row.Remedy = groundsRemedy(id)
 	case last.Token != grounds.Pursued:
-		row.Detail = fmt.Sprintf("%s's most recent ground is %s: %s", id, last.Token, clip(last.Text, groundsDetailRunes))
+		row.Detail = fmt.Sprintf("%s's most recent ground is %s: %q", id, last.Token, clip(last.Text, groundsDetailRunes))
 		row.Remedy = "a conjecture deferred or declined is not planned unattended; record `pursued:` grounds with `abcd intent ready " + id + " --grounds \"pursued: <why>\"` if it is pursued now"
 	default:
 		row.OK = true
-		row.Detail = "most recent ground pursued: " + clip(last.Text, groundsDetailRunes)
+		row.Detail = fmt.Sprintf("most recent ground pursued: %q", clip(last.Text, groundsDetailRunes))
 	}
 	return row
 }

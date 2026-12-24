@@ -131,6 +131,14 @@ exit 1
 	if !errors.As(err, &fl) || !errors.Is(err, ErrSpendCap) || fl.NotRun() != NotRunCap || !fl.Began() {
 		t.Fatalf("a run that stopped at its limit = %v; want it ended by the cap and not its model's failure", err)
 	}
+	// A limit of the launch's own, less than what was left of the run's cap, is
+	// one the model was tried against and did not finish within.
+	req.Spend.Own, req.Spend.BudgetIs = true, "its own limit, five times its declared price"
+	_, _, err = newClaude("").Run(context.Background(), req)
+	var own *Failure
+	if !errors.As(err, &own) || errors.Is(err, ErrSpendCap) || own.NotRun() != "" || !strings.Contains(own.Detail, "its own limit") {
+		t.Errorf("a run that stopped at its own limit = %v; want the model's failure, saying whose limit", err)
+	}
 	if !limited() || !began || spent != 4.6 {
 		t.Errorf("handed its limit %v, started %v, and %v reported; want 4.6", limited(), began, spent)
 	}

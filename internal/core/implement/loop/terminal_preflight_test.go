@@ -243,6 +243,37 @@ func TestTheWallsAreCheckedBeforeAPreflight(t *testing.T) {
 	}
 }
 
+// TestACheckThatFailsAfterARefusedPreflightKeepsTheLaneAtItsLanding: a
+// preflight refused, then a check before the next step that fails, ends the run
+// with the lane at its landing, nothing handed back and no other lane opened.
+func TestACheckThatFailsAfterARefusedPreflightKeepsTheLaneAtItsLanding(t *testing.T) {
+	w := newTerminalWorld(t)
+	w.noReceipt = true
+	w.preflight = errors.New("a program the preflight runs changed")
+	o := w.options(t)
+	w.guardSleeps(t, &o)
+	o.BeforeStage = func() error {
+		if len(w.preflights) > 0 {
+			return errors.New("the drive ends here")
+		}
+		return nil
+	}
+	res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Ended != TerminalWall || len(w.preflights) != 1 {
+		t.Fatalf("the run ends at the check after the one preflight: %+v, %q", res, w.preflights)
+	}
+	st, _, _ := readDrain(w.repo.Root())
+	if len(st.HandBacks) != 0 || len(st.Lanes) != 1 {
+		t.Fatalf("one lane, nothing handed back: %+v %+v", st.HandBacks, st.Lanes)
+	}
+	if l := currentLane(t, w.repo, st.Lanes[0].RunID); l.Stage != StageLand || l.HandBack != nil {
+		t.Fatalf("the lane does not stand at its landing: %+v", l)
+	}
+}
+
 // TestARefusalNothingLogsHasADeadline: a step refused the same way for ever, as a
 // wait by design is, ends the run at the deadline.
 func TestARefusalNothingLogsHasADeadline(t *testing.T) {

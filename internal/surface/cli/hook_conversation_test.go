@@ -78,11 +78,43 @@ func TestPromptOpensConversationWindow(t *testing.T) {
 	if ctx := promptAt(t, "wake", root, "<task-notification>\n<task-id>a1</task-id>\n</task-notification>"); strings.Contains(ctx, conversationMark) {
 		t.Errorf("a background report opened the window:\n%s", ctx)
 	}
+	// Nor does a message from an agent the session started.
+	if ctx := promptAt(t, "wake", root, "<agent-message from=\"a1\">\ndone\n</agent-message>"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("an agent's message opened the window:\n%s", ctx)
+	}
 	// With no wake pending, an unchanged set blocks, as it would with no
 	// prompt at all: neither prompt made the session present.
 	pinStopClock(t, time.Now().UTC().Add(time.Minute), time.UTC)
 	if out, so, _ := runStop(t, stopHookPayload(t, "wake", root, true, "Still running.")); out.Decision != "block" {
 		t.Errorf("a stop after only a wake and a report: %s; want it blocked", so)
+	}
+}
+
+// TestPromptHookReadsTheOriginAndTheHostsForms: through the prompt hook, a
+// prompt whose payload names a scheduled firing opens nothing whatever its
+// text, and so does one under a heading of the host's; the same session's
+// typed prompt opens the window.
+func TestPromptHookReadsTheOriginAndTheHostsForms(t *testing.T) {
+	ownHookBudgets(t, 10*time.Second)
+	root := awayCheckout(t)
+	setAwayAt(t, root, time.Now().Add(-time.Minute), false)
+
+	for _, source := range []string{"loop_wakeup", "schedule_wakeup"} {
+		payload := strings.Replace(awayPromptPayload("origin", root, "status?"), "{", `{"source":"`+source+`",`, 1)
+		so, se, err := runSplit(t, payload, "hook", "prompt-router")
+		if err != nil {
+			t.Fatalf("prompt hook: %v\n%s", err, se)
+		}
+		if ctx := decodePromptHook(t, so).Context; strings.Contains(ctx, conversationMark) {
+			t.Errorf("a %s prompt opened the window:\n%s", source, ctx)
+		}
+	}
+	const scheduled = "[SCHEDULED TASK - AUTOMATED FIRING OF A CONFIGURED PROMPT]\nbuild"
+	if ctx := promptAt(t, "origin", root, scheduled); strings.Contains(ctx, conversationMark) {
+		t.Errorf("a scheduled task's heading opened the window:\n%s", ctx)
+	}
+	if ctx := promptAt(t, "origin", root, "status?"); !strings.Contains(ctx, conversationMark) {
+		t.Errorf("the person's prompt did not open the window:\n%s", ctx)
 	}
 }
 
@@ -141,6 +173,43 @@ func TestWakeSetWhilePresentOpensNoWindow(t *testing.T) {
 // sessionStateFile is the session's state file in the copy at root.
 func sessionStateFile(root, session string) string {
 	return filepath.Join(root, filepath.FromSlash(autonomy.SessionsDir), session+".json")
+}
+
+// TestQueuedWakeBehindAHostPromptOpensNoWindow: through both hooks, the stops
+// that no longer list a wake no key can match, allowed unjudged here, leave its
+// mark, and so does a background task's report; the queued wake's prompt then
+// ends it and opens nothing, and the person's next prompt opens the window.
+func TestQueuedWakeBehindAHostPromptOpensNoWindow(t *testing.T) {
+	ownHookBudgets(t, 10*time.Second)
+	root := awayCheckout(t)
+	setAwayAt(t, root, time.Now().Add(-time.Minute), false)
+	pinStopClock(t, time.Now().UTC().Add(time.Minute), time.UTC)
+	prev := stopOwedReader
+	stopOwedReader = func(context.Context, autonomy.ReadOptions) (autonomy.Owed, error) {
+		return autonomy.Owed{}, errors.New("unreadable")
+	}
+	t.Cleanup(func() { stopOwedReader = prev })
+
+	allowed := func(payload string) {
+		t.Helper()
+		if out, so, _ := runStop(t, payload); out.Decision != "" {
+			t.Fatalf("a stop whose owed work could not be read: %s; want it allowed", so)
+		}
+	}
+	none := strings.Replace(stopHookPayload(t, "queued", root, false, "Done."), `"session_crons":null`, `"session_crons":[]`, 1)
+	allowed(strings.Replace(stopHookPayload(t, "queued", root, false, "Done.", "*/10 * * * *"), `"prompt":"look"`, `"prompt":"/abcd:status"`, 1))
+	allowed(none)
+	allowed(none)
+	if ctx := promptAt(t, "queued", root, "<task-notification>\n<task-id>a1</task-id>\n</task-notification>"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("a background report opened the window:\n%s", ctx)
+	}
+	allowed(none)
+	if ctx := promptAt(t, "queued", root, "<command-name>/abcd:status</command-name>"); strings.Contains(ctx, conversationMark) {
+		t.Errorf("the queued wake opened the window:\n%s", ctx)
+	}
+	if ctx := promptAt(t, "queued", root, "status?"); !strings.Contains(ctx, conversationMark) {
+		t.Errorf("the person's prompt after the queued wake opened nothing:\n%s", ctx)
+	}
 }
 
 // TestPresentStopLeavesAnUnreadableStateAsItIs: a present stop listing a wake
@@ -291,5 +360,23 @@ func TestQuestionAdmittedInsideConversationWindow(t *testing.T) {
 		if res, _, _ := runQuestionVerb(t, "clean-product-chip"); res.Hook != question.OutcomeRefuseAway {
 			t.Errorf("the verb for session %q outside its window: %q; want refuse-away", id, res.Hook)
 		}
+	}
+}
+
+// TestPromptHookSaysWhenItsTimeIsSpent: a hook that has spent its time before
+// judging a prompt opens no window and says so in one line on its error output.
+func TestPromptHookSaysWhenItsTimeIsSpent(t *testing.T) {
+	root := awayCheckout(t)
+	setAway(t)
+	ownHookBudgets(t, 0)
+	so, se, err := runSplit(t, awayPromptPayload("s1", root, "hello"), "hook", "prompt-router")
+	if err != nil {
+		t.Fatalf("prompt hook: %v\n%s", err, se)
+	}
+	if ctx := decodePromptHook(t, so).Context; strings.Contains(ctx, conversationMark) {
+		t.Errorf("a hook with no time left opened the window:\n%s", ctx)
+	}
+	if n := strings.Count(se, "before the prompt was judged"); n != 1 {
+		t.Errorf("lines saying the time was spent: %d, want 1:\n%s", n, se)
 	}
 }

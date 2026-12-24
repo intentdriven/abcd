@@ -2,6 +2,7 @@ package loop
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -110,13 +111,31 @@ func handedBackLane(st State, kind string) *Lane {
 // keeps a refusal that is not why it stopped, and is said by its hand-back's
 // reason. Text the loop read rather than wrote (a refusal's reason, the
 // hand-back's) is said only where it names no host session's command
-// (hostWords).
+// (hostWords), and a refusal's or a stuck lane's reason is quoted, with why the
+// refusal cannot change, since each can carry what git, a hook or the forge
+// printed, or a file's name. What the lane left open on the forge ends the
+// reason, since the commits there can still be merged (leftOpenNote).
 func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	read := func(text string) string {
 		if said, _, host := hostWords(text); !host {
 			return said
 		}
 		return ""
+	}
+	quoted := func(text string) string {
+		s := read(text)
+		if s == "" {
+			return ""
+		}
+		// A note cuts what it keeps at maxResolutionText, so the text is cut
+		// here first, by its length once quoted, and its closing quote stays: a
+		// sentence quotes two texts at most.
+		const most = maxResolutionText / 3
+		q := strconv.Quote(s)
+		for n := most - len(`"..."`); len(q) > most; n /= 2 {
+			q = strconv.Quote(clipBytes(s, n))
+		}
+		return q
 	}
 	reason, home := r.Reason, r.Home
 	if lane != nil && lane.HandBack != nil {
@@ -131,7 +150,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		if ref == nil {
 			return ""
 		}
-		return read(ref.Reason)
+		return quoted(ref.Reason)
 	}
 	switch {
 	case r.Kind == HandBackClosed:
@@ -141,8 +160,8 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		}
 	case ref == nil:
 		ask, why = askStuckOther, "it could not go on"
-		if s := read(reason); s != "" {
-			why = s
+		if s := quoted(reason); s != "" {
+			why += ": " + s
 		}
 	case strings.HasPrefix(ref.Final, PreflightFinalPrefix):
 		ask, why = askStuckPreflightFinal, "its preflight failed in a way that cannot change"
@@ -155,7 +174,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 		}
 	case ref.Final != "":
 		ask, why = askStuckFinal, "its step was refused at "+refusedAt(*ref)+" in a way that cannot change"
-		if s := read(ref.Final); s != "" {
+		if s := quoted(ref.Final); s != "" {
 			why += " (" + s + ")"
 		}
 		if s := last(); s != "" {
@@ -179,7 +198,7 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	case preflight:
 		ask = askStuckPreflight
 		why = fmt.Sprintf("its preflight failed %s in a row at %s", times(ref.Count), refusedAt(*ref))
-		if s := read(strings.TrimPrefix(strings.TrimPrefix(ref.Reason, preflightFailed), ": ")); s != "" {
+		if s := quoted(strings.TrimPrefix(strings.TrimPrefix(ref.Reason, preflightFailed), ": ")); s != "" {
 			why += ", the last with " + s
 		}
 	default:
@@ -200,7 +219,11 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	if ask == askStuckPreflight {
 		why += "; each failure's output is in the drive's log"
 	}
-	return ask, why + "; its run keeps the lane's worktree and branch"
+	why += "; its run keeps the lane's worktree and branch"
+	if lane != nil {
+		why += leftOpenNote(*lane)
+	}
+	return ask, why
 }
 
 // refusedMinutes is how long r's refusals ran, from the first to the last, in

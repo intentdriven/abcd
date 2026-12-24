@@ -500,12 +500,34 @@ func readIssueLedger(ctx context.Context, repoRoot string, snap *peerSnapshot) e
 // maxIssueTitle caps the issue's title a lane carries as its step title.
 const maxIssueTitle = 120
 
+// titleCutSlack is how far back from the cap the cut looks for a space.
+const titleCutSlack = 20
+
 // issueStepTitle is the lane's title for an issue: the record's one-line
-// summary, sanitised and capped, or its id when it has none.
+// summary, sanitised and capped, or its id when it has none. The cap falls at
+// a space within titleCutSlack runes of it, else at the cap itself, so a title
+// written without spaces keeps its length; and a record id the cut would
+// split goes whole, so the title never ends in part of one, which the landing
+// would quote and declare as an issue that does not exist.
 func issueStepTitle(v capture.DrainVerdict) string {
 	t := strings.Join(strings.Fields(termsafe.Sanitize(v.Title)), " ")
 	if r := []rune(t); len(r) > maxIssueTitle {
-		t = string(r[:maxIssueTitle]) + "…"
+		cut := maxIssueTitle
+		for i := cut; r[cut] != ' ' && i > 0 && i >= maxIssueTitle-titleCutSlack; i-- {
+			if r[i-1] == ' ' {
+				cut = i - 1
+				break
+			}
+		}
+		for _, m := range titleRecordIDRe.FindAllStringIndex(t, -1) {
+			if start, end := len([]rune(t[:m[0]])), len([]rune(t[:m[1]])); start < cut && cut < end {
+				cut = start
+			}
+		}
+		t = strings.TrimRight(string(r[:cut]), " ")
+		if t != "" {
+			t += "…"
+		}
 	}
 	if t == "" {
 		return v.ID

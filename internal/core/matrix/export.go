@@ -178,7 +178,9 @@ type harborAbcd struct {
 	ReasoningTokens  int                      `json:"reasoning_tokens"`
 	CacheWriteTokens int                      `json:"cache_write_tokens"`
 	// Cost is a cost in a unit other than usd, which cost_usd cannot hold.
-	Cost        *oracle.Cost      `json:"cost,omitempty"`
+	Cost *oracle.Cost `json:"cost,omitempty"`
+	// CostFloor says the copy may have spent more than its cost records.
+	CostFloor   bool              `json:"cost_floor,omitempty"`
 	ModelTimeMS int64             `json:"model_time_ms"`
 	GateWaitMS  int64             `json:"gate_wait_ms"`
 	Unpinned    []oracle.Unpinned `json:"unpinned"`
@@ -203,6 +205,7 @@ func (t TrialRecord) Harbor() (HarborTrialResult, error) {
 		ServedProvider: t.ServedProvider, Settings: t.Settings, Status: t.Status, Reason: t.Reason, RefusedPath: t.RefusedPath, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance,
 		Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
 		ReasoningTokens: u.ReasoningTokens, CacheWriteTokens: u.CacheWriteTokens,
+		CostFloor:   t.CostFloor,
 		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned, MadeAgain: t.MadeAgain,
 	}
 	if usd, ok := usdOf(t.Cost); ok {
@@ -288,6 +291,7 @@ func (h HarborTrialResult) Trial() (TrialRecord, error) {
 		Cost:        meta.Cost,
 		StartedAt:   timeOf(h.StartedAt),
 		FinishedAt:  timeOf(h.FinishedAt),
+		CostFloor:   meta.CostFloor,
 		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned, MadeAgain: meta.MadeAgain,
 	}
 	if h.Config.Agent != nil {
@@ -403,7 +407,9 @@ type inspectAbcd struct {
 	Calls          []oracle.ReceiptRoute    `json:"calls"`
 	Fallbacks      []runner.FallbackReceipt `json:"fallbacks"`
 	// Cost is a cost in a unit other than usd, which total_cost cannot hold.
-	Cost        *oracle.Cost      `json:"cost,omitempty"`
+	Cost *oracle.Cost `json:"cost,omitempty"`
+	// CostFloor says the copy may have spent more than its cost records.
+	CostFloor   bool              `json:"cost_floor,omitempty"`
 	ModelTimeMS int64             `json:"model_time_ms"`
 	GateWaitMS  int64             `json:"gate_wait_ms"`
 	Unpinned    []oracle.Unpinned `json:"unpinned"`
@@ -423,6 +429,7 @@ func (t TrialRecord) Inspect() (InspectSample, error) {
 		FrozenCommit: t.FrozenCommit, Source: t.Source, Runner: t.Runner, HarnessVersion: t.HarnessVersion,
 		ModelAsked: t.ModelAsked, ServedProvider: t.ServedProvider, Settings: t.Settings,
 		Status: t.Status, Reason: t.Reason, RefusedPath: t.RefusedPath, Score: t.Score, HiddenTests: t.HiddenTests, ScoredBy: t.ScoredBy, TreeDigest: t.TreeDigest, Compliance: t.Compliance, Roles: t.Roles, Calls: t.Calls, Fallbacks: t.Fallbacks,
+		CostFloor:   t.CostFloor,
 		ModelTimeMS: t.ModelTimeMS, GateWaitMS: t.GateWaitMS, Unpinned: t.Unpinned, MadeAgain: t.MadeAgain,
 	}
 	s := InspectSample{
@@ -494,6 +501,7 @@ func (s InspectSample) Trial() (TrialRecord, error) {
 		ServedProvider: meta.ServedProvider, Settings: meta.Settings, Status: meta.Status, Reason: meta.Reason, RefusedPath: meta.RefusedPath,
 		Score: meta.Score, HiddenTests: meta.HiddenTests, ScoredBy: meta.ScoredBy, TreeDigest: meta.TreeDigest, Compliance: meta.Compliance, Roles: meta.Roles, Calls: meta.Calls, Fallbacks: meta.Fallbacks, Cost: meta.Cost,
 		StartedAt: timeOf(s.StartedAt), FinishedAt: timeOf(s.CompletedAt),
+		CostFloor:   meta.CostFloor,
 		ModelTimeMS: meta.ModelTimeMS, GateWaitMS: meta.GateWaitMS, Unpinned: meta.Unpinned, MadeAgain: meta.MadeAgain,
 	}
 	if s.Output != nil {

@@ -341,3 +341,14 @@ func TestAMatrixHandOffAndItsReviewRequestsPrintEscaped(t *testing.T) {
 		t.Errorf("a review request prints its label or state raw: %q", b.String())
 	}
 }
+
+// A draw made by hand says which copies it handed to no reviewer, and why,
+// escaped as the rest of it is.
+func TestADrawByHandSaysWhatItLeftOut(t *testing.T) {
+	var b strings.Builder
+	renderReviewRequests(&b, "abcd lab matrix review", labMatrixReview{Task: "feature-a", Apart: []matrix.ApartCopy{
+		{Key: matrix.TrialKey{Task: "feature-a", Cell: "c", Repeat: 2}, Reason: "it changed app.py\x1b[2J"}}})
+	if said := b.String(); !strings.Contains(said, "left out ") || !strings.Contains(said, "it changed app.py") || strings.Contains(said, "\x1b") {
+		t.Errorf("the draw does not say, escaped, what it left out: %q", said)
+	}
+}

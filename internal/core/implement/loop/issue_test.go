@@ -341,10 +341,11 @@ func TestAnIssueLandingNamesTheIssueNotASpec(t *testing.T) {
 	st := State{RunID: "run-1", Key: eligibleIssue}
 	lane := Lane{ID: "lane-1", Key: eligibleIssue, SpecStep: 1, StepTitle: "The renderer panics",
 		Resolves: []Resolution{{Issue: eligibleIssue, Commit: strings.Repeat("a", 40)}}}
-	for name, got := range map[string]string{"title": prTitle(st, lane), "body": prBody(st, lane, nil)} {
-		if !strings.Contains(got, eligibleIssue) || strings.Contains(got, "step 1 of") {
-			t.Errorf("the pull request %s names the issue and no spec step: %q", name, got)
-		}
+	if got := prTitle(st, lane); got != "fix: The renderer panics" {
+		t.Errorf("the pull request title is the issue's fix, with no scope and no record id: %q", got)
+	}
+	if got := prBody(st, lane, nil); !strings.Contains(got, eligibleIssue) || strings.Contains(got, "step 1 of") {
+		t.Errorf("the pull request body names the issue and no spec step: %q", got)
 	}
 }
 
@@ -414,7 +415,7 @@ func TestAnIssueLaneLandsOnePullRequestThatResolvesItsIssue(t *testing.T) {
 	f.step(t)
 	f.step(t)
 	log := f.ghLog(t)
-	if strings.Count(log, "pr create") != 1 || !strings.Contains(log, "fix("+eligibleIssue+")") || !strings.Contains(log, "pr merge 7 --auto --squash") {
+	if strings.Count(log, "pr create") != 1 || !strings.Contains(log, "--title=fix: ") || strings.Contains(log, "--title=fix(") || !strings.Contains(log, "pr merge 7 --auto --squash") {
 		t.Fatalf("one pull request, titled for the issue, armed by the ruleset's method:\n%s", log)
 	}
 	body, err := os.ReadFile(filepath.Join(gh, "body.md"))

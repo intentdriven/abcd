@@ -102,7 +102,7 @@ func TestLabMatrixLaunchMakesARunnerCellsCopyFromTheCLI(t *testing.T) {
 		// The whole configuration one would have, asked for where it is handed
 		// a key: the sealed file's own address.
 		`case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac` + "\n" +
-		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n" +
+		`case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"external_director?"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}],"tools":{"task":false}}'; exit 0;; esac` + "\n" +
 		"r=''\nfor a in \"$@\"; do case \"$a\" in *'Receipt: '*) r=$(printf '%s\\n' \"$a\" | sed -n 's/^Receipt: //p');; esac; done\n" +
 		"printf '# README\\n\\nIt is the root.\\n' > \"$r\"\n" +
 		"cat '" + stream + "'\n"

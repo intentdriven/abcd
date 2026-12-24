@@ -57,6 +57,27 @@ either: the lifeboat lands out-of-tree at a destination the operator chose, and
 the source is never written to. It can widen its scan to ignored files as well,
 exactly as the probe and the plan do.
 
+**Packing again.** A pack replaces the whole lifeboat folder. Over one that
+holds only what a pack writes, it goes on with no question. Over one that holds
+later output (the press release, the principles, the review, the graveyard
+lessons), or any file or folder abcd did not write there, it is refused before
+anything is written (exit 2), naming each one it would lose and the two ways on:
+pack to another folder, or ask for the replacement, after which the report names what
+was removed. Later output is the set the manifest leaves out, less the
+provenance file ([§ 5](#5-output-shape)). A lifeboat whose files still match its
+manifest holds nothing else; one whose files do not is judged file by file
+against the new pack, so an edited copy and an outdated one are both named. A
+lifeboat whose source root commit differs (another repository, or a shallow clone
+of this one) is judged the same way, and so, where neither source has a root
+commit, is one from a folder of another name; a fork sharing the root commit is
+not told apart. The
+folder is judged before anything is written and again once it has been moved
+aside for the swap, and only what was read there is deleted: a file that arrives
+later stays in the folder moved aside, which the report names. A macOS
+`.DS_Store` file never makes a pack ask. A pack stopped during the swap can leave
+the old folder beside an absent destination: the next pack is refused and says
+how to put it back, and a pack that goes ahead names any folder moved aside.
+
 **Synthesise over an already-packed lifeboat.** The press release, the
 principles and the review each run in one of two modes: deterministic from the
 packed evidence, or validating a host-produced JSON payload passed on a flag.
@@ -77,21 +98,26 @@ no model passes: the synthesis artefacts are written later, by the synthesis
 sub-verbs, over an already-packed lifeboat.
 
 ```
-INVENTORY (read-only)
-  walk the source and its record families → the planned lifeboat file set,
-  each brief section grounded from the source per internal/core/lifeboat/mapping.go,
-  plus a per-section coverage report (grounded | partial | blank)
-                           │
-                           ▼
 DESTINATION SAFETY GATE
   refuse unless <dest> is absent, empty, or carries a parseable _provenance.json
   → never overwrite a directory abcd did not produce (adr-35)
   refuse a <dest> reached through a symlink at any level inside a checkout
                            │
                            ▼
+INVENTORY (read-only)
+  walk the source and its record families → the planned lifeboat file set,
+  each brief section grounded from the source per internal/core/lifeboat/mapping.go,
+  plus a per-section coverage report (grounded | partial | blank)
+                           │
+                           ▼
 SECRET SCAN (before any write)
   scan the planned bytes; a hard-fail secret refuses the whole pack — never redact
   (an armed gitleaks scans them too; armed and not installed, it refuses the pack)
+                           │
+                           ▼
+LATER WORK CHECK (before any write)
+  refuse a lifeboat holding what packing does not write, unless asked to replace it
+  (asked again of the old folder, once it is moved aside for the swap)
                            │
                            ▼
 WRITE
@@ -285,10 +311,14 @@ exemptions where a feature genuinely does not apply. *The corpus manifest
   them yet and an empty field would be a lie. Its `manifest_sha256` matches the
   lifeboat's own `_provenance.json`, whose hash pins every other packed file.
 - **Given** a destination carrying a parseable `_provenance.json` from a
-  previous run, **when** a new snapshot lands there, **then** the previous
-  snapshot is replaced and its manifest remains in the voyage log. There is
-  never a versioned pair of snapshot directories: history is preserved in the
-  manifest log, not in stale copies.
+  previous run and holding only what a pack writes, **when** a new snapshot
+  lands there, **then** the previous snapshot is replaced and its manifest
+  remains in the voyage log. There is never a versioned pair of snapshot
+  directories: history is preserved in the manifest log, not in stale copies.
+- **Given** such a destination also holding later output, or a file or folder
+  abcd did not write, **when** a pack targets it and no replacement is asked for, **then**
+  the run refuses, names each one and changes nothing; **when** the replacement is asked for, it
+  goes on and its report names what it removed.
 
 **Model-tier routing.** Each delegated ingest (a synthesis step given its
 payload, and the graveyard interpretation) resolves the model-tier route
@@ -355,6 +385,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--include-ignored` | bool |
+| `--replace` | bool |
 
 ### `abcd disembark plan`
 

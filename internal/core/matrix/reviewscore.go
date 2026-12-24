@@ -80,6 +80,9 @@ type ReviewedCopy struct {
 	Label string    `json:"label"`
 	Key   TrialKey  `json:"key"`
 	Truth CopyTruth `json:"truth"`
+	// IgnoredPaths is how many paths of a copy hidden tests scored its
+	// reviewer was not shown for the frozen commit's ignore rules.
+	IgnoredPaths int `json:"ignored_paths,omitempty"`
 }
 
 // ReviewVerdict is one reviewer cell's verdict on one copy.

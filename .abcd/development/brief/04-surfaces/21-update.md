@@ -205,6 +205,27 @@ one way the mark goes down. The plugin bootstrap raises the same mark whenever i
 provisions a release it verified against the published checksums. A mark that
 cannot be written leaves the update in place and says so in a note on stderr.
 
+A release is offered only once the host plugin catalogue names it
+(iss-2612131157019899), and the surfaces that say a copy is behind reach no
+network, so the verb and its check leave them what they read
+(iss-2612230109231012). A bare run or a check that finds the catalogue behind the
+latest release records it as held, in the same abcd home (`release-held`): the
+release, the one the catalogue names and when it was read. One that finds the
+release named, or the catalogue past it, removes the record, and a bare run
+refused as older than the newest-release mark removes a record of a release
+newer than the latest. A catalogue that
+could not be read or that names another digest, a release named on the command
+line, and a run that reads no catalogue change nothing. A record that could not
+be kept is one note on stderr, never a failed run. A check that plans no plugin
+step still reads the catalogue where the binary on the command path is behind and
+a hold is on record. The session-start line, the
+board, ahoy and the version flag read it for a day, while it names the newest
+release installed or a later one and no plugin copy from abcd's marketplace stands at that
+release, which would show the catalogue has named it: each then says what the
+copies behind wait for, since this verb would hold the binary and the plugin
+copies alike, how long ago the catalogue was read, and that the check looks
+again.
+
 ## An update says so once
 
 Every swap of the abcd binary announces itself once, when it completes, in one
@@ -217,9 +238,10 @@ release as `previous_tag` in the `binary-meta` it writes at the swap (the ruling
 CJ1). A first install, a copy out of the cache at the same release and the
 per-session fast path replace no release and print no such line. The session
 start check never prints that line, with one exception: the bootstrap salvage
-that the `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PermissionRequest`
-and `PreCompact` hooks run discards its output (the five events
-`05-internals/03-configuration.md` counts), so a swap made there adds
+that the `PreToolUse`, `PostToolUse`, `PermissionRequest` and `PreCompact`
+hooks run discards its output (the events other than `SessionStart` that
+`05-internals/03-configuration.md` names as reaching the script), so a swap made
+there adds
 `transition_unseen=yes` to the `binary-meta` it writes, and the next session
 start shows the line once. Once is a claim per release: the session check
 creates `cache/update-shown-<new>` in the plugin data directory, or
@@ -251,7 +273,7 @@ the ahoy chapter's.
 
 ## The receipt
 
-Three terminal outcomes ship, and the receipt's `action` field names which one
+Four terminal outcomes ship, and the receipt's `action` field names which one
 happened:
 
 | `action` | What it means |
@@ -259,6 +281,7 @@ happened:
 | `swapped` | the file was replaced, and the render reads `Updated to <tag>`, with `from <old> · verified` in grey on the line below |
 | `already-current` | the target's digest already equals the release's and its build provenance verifies as that release's, so the binary is left untouched, and the render reads `Up to date: <tag>` over `verified` |
 | `refused` | a dispatch, ownership, newest-release or provenance refusal, naming its shape and its remedy |
+| `held` | the release is out but a plugin catalogue abcd publishes to does not name it yet, so nothing was installed; the run exits 0, and the receipt's `hold` says what it waits for |
 
 On a run that reached the release origin, the receipt carries beside `action` the
 origin, the tag, the asset and its digest, the target path (redacted to `~`), and
@@ -326,11 +349,15 @@ one copy was found and they all stand at one release, the receipt says so in
 grey, `every copy of abcd found agrees at v0.18.1` (or `read agrees …; one
 could not be read` when a copy's version was not read). A refused update
 levels nothing. The check draws the same lines against the latest
-release, when that release is known and the binary is a stamped release, and runs none of them, and the version flag adds a `copies:` line
+release, when that release is known, and runs none of them; a build from source
+is offered no removal of a second copy, and a binary behind a held release is
+drawn the hold alone. The version flag adds a `copies:` line
 with one line for each copy beneath it, and `next: abcd update, then start a
 new session` when they differ; the line appears only when more than one copy
 was found or they differ, and not under the check; its JSON form carries the
-inventory as `copies`.
+inventory as `copies`. While the release is on record as held, the `next:`
+line says what the copies behind wait for instead, and `copies.held` carries
+the hold.
 
 An old version number is only derivable when a release manifest dated the file it
 replaced. A file swapped under either local proof has no published release naming

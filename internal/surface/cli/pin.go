@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -34,7 +35,8 @@ import (
 //	1  the release does not serve its archive or checksums.txt yet; nothing
 //	   was written.
 //	2  a structural fault — no dated release, a --tag that is not a release
-//	   tag, a tag this checkout does not hold, a render refusal, a catalog
+//	   tag, a tag this checkout does not hold, one not shown to be on HEAD's
+//	   first-parent line, a render refusal, a catalog
 //	   pinned to a later release, a served archive that fails the release's
 //	   own checksum or is not the archive the tagged tree renders, or a fetch
 //	   that failed. Nothing was written.
@@ -47,9 +49,15 @@ serves it. The archive is first rendered from the tree the release's tag
 names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
-and the render's digest. The tag must be in this checkout. Run it
-after the release is published, then land the change: until then the entry
-keeps naming the previous release's archive, which exists.
+and the render's digest. The tag must be in this checkout, and the commit it
+names on HEAD's first-parent line. Where pull requests land as merge commits,
+that refuses a commit that arrived inside one; where they land by rebase or
+fast-forward, every commit of a pull request is on the line and passes. Run it
+after the release is published, from the default branch or the maintenance
+branch the release was cut from, then land the change: until then the entry
+keeps naming the previous release's archive, which exists. A tag on neither
+branch's first-parent line must not be pinned, since anyone who can push tags
+may have placed it.
 
 Without --tag the release is the one CHANGELOG.md dates newest.`,
 		Args: cobra.NoArgs,
@@ -81,9 +89,9 @@ Without --tag the release is the one CHANGELOG.md dates newest.`,
 			if err != nil {
 				return pinRefused(scrubPaths(err))
 			}
-			// The digest is bound to the reviewed source: the archive is
-			// rendered from the release's tagged tree, the render the release
-			// gate makes, before anything is fetched or written.
+			// The digest is bound to the release's source: the archive is
+			// rendered from the tagged tree, the render the release gate
+			// makes, before anything is fetched or written.
 			rendered, err := renderArchiveAtTag(cwd, version)
 			if err != nil {
 				return pinRefused(scrubPaths(err))
@@ -118,11 +126,12 @@ Without --tag the release is the one CHANGELOG.md dates newest.`,
 // tree its tag names, in a private temporary clone it removes: the same
 // reproducible render `launch archive --verify` makes in the release
 // workflow, so the digest it returns is the one the release's own upload must
-// carry. A tag this checkout does not hold is refused; fetch the tags first.
+// carry. A tag releaseCommit refuses is not rendered.
 func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) {
 	tag := "v" + version
-	if _, err := gitutil.Run(repoRoot, "rev-parse", "--verify", "--quiet", "refs/tags/"+tag+"^{commit}"); err != nil {
-		return launch.PluginArchive{}, fmt.Errorf("this checkout holds no tag %s to render the archive from; fetch the tags and run it again", tag)
+	commit, err := releaseCommit(repoRoot, tag)
+	if err != nil {
+		return launch.PluginArchive{}, err
 	}
 	tmp, err := os.MkdirTemp("", "abcd-pin-")
 	if err != nil {
@@ -135,7 +144,7 @@ func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) 
 	if _, err := gitutil.Run(tmp, "clone", "--quiet", "--shared", "--no-checkout", "--template=", "--", repoRoot, "tree"); err != nil {
 		return launch.PluginArchive{}, errors.New("a private clone of this checkout could not be made")
 	}
-	if _, err := gitutil.Run(tree, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", "refs/tags/"+tag+"^{commit}"); err != nil {
+	if _, err := gitutil.Run(tree, "-c", "advice.detachedHead=false", "checkout", "--quiet", "--detach", commit); err != nil {
 		return launch.PluginArchive{}, fmt.Errorf("the tag %s could not be checked out", tag)
 	}
 	req, err := archiveRenderRequest(tree, tag)
@@ -155,6 +164,52 @@ func renderArchiveAtTag(repoRoot, version string) (launch.PluginArchive, error) 
 	}
 	a.Path, a.DisplayPath = "", ""
 	return a, nil
+}
+
+// releaseCommit is the commit tag names, when it is on HEAD's first-parent
+// line: not a commit a merge commit brought in from its other side. A pull
+// request landed by rebase or fast-forward puts each of its commits on the
+// line, so those pass. Whoever may push tags can put one on any commit, so only
+// a commit on the line is rendered. HEAD, so a maintenance branch pins its own
+// releases; which branch is checked out is not judged. A shallow checkout does
+// not hold the history that answers, and says so.
+func releaseCommit(repoRoot, tag string) (string, error) {
+	// git looks a missing refs/tags/<tag> up again below refs/tags, so the tag
+	// has to be listed under this exact name. Where the file system ignores
+	// case, a lookup by name can open another tag's loose file although this
+	// tag is packed, so the commit is taken from the object the listing gives
+	// under that name.
+	ref := "refs/tags/" + tag
+	row, err := gitutil.RunCappedAsStored(repoRoot, 64<<10, "for-each-ref", "--count=1", "--format=%(refname) %(objectname)", ref)
+	name, object, _ := strings.Cut(row, " ")
+	commit := ""
+	if err == nil && name == ref {
+		commit, err = gitutil.RunCappedAsStored(repoRoot, 4096, "rev-parse", "--verify", "--quiet", object+"^{commit}")
+	}
+	if err != nil || commit == "" {
+		return "", fmt.Errorf("this checkout holds no tag %s to render the archive from; fetch the tags and run it again", tag)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	held := false
+	err = gitutil.EachAsStoredContext(ctx, repoRoot, 128, func(line string) {
+		if line == commit {
+			held = true
+			stop()
+		}
+	}, "rev-list", "--first-parent", "HEAD", "--")
+	if held {
+		return commit, nil
+	}
+	if full := gitutil.RequireFullHistory(repoRoot); full != nil {
+		return "", fmt.Errorf("whether HEAD's first-parent line holds the tag %s cannot be told: %w (nothing was written)", tag, full)
+	}
+	if err != nil {
+		return "", fmt.Errorf("git could not say whether HEAD's first-parent line holds the tag %s: %w; check out the default branch or the maintenance branch the release was cut from and run it again (nothing was written)", tag, err)
+	}
+	return "", fmt.Errorf("the commit the tag %s names is not on HEAD's first-parent line, so this branch never held it as its own; "+
+		"run it on the default branch or the maintenance branch the release was cut from, brought up to date. "+
+		"A tag on neither's first-parent line must not be pinned: anyone who can push tags may have placed it (nothing was written)", tag)
 }
 
 // pinRefused is launch pin's structural refusal (exit 2).
@@ -190,14 +245,14 @@ func pinVersion(repoRoot, tag string) (string, error) {
 func renderPin(w io.Writer, res launch.PublishedPin) {
 	wf := summaryFrame(w, false)
 	if !res.Changed {
-		fmt.Fprintf(w, "abcd launch pin — %s already names v%s's published archive; nothing changed\n", launch.CatalogFile, res.Version)
+		fmt.Fprintf(w, "abcd launch pin — %s already names v%s's published archive; nothing changed\n", launch.CatalogFile, wholeField(wf, res.Version))
 		fmt.Fprintf(w, "  url:     %s\n", wholeField(wf, res.Pin.URL))
-		fmt.Fprintf(w, "  sha256:  %s\n", res.Pin.SHA256)
+		fmt.Fprintf(w, "  sha256:  %s\n", wholeField(wf, res.Pin.SHA256))
 		return
 	}
-	fmt.Fprintf(w, "abcd launch pin — %s now names v%s's published archive (%d bytes)\n", launch.CatalogFile, res.Version, res.Bytes)
+	fmt.Fprintf(w, "abcd launch pin — %s now names v%s's published archive (%d bytes)\n", launch.CatalogFile, wholeField(wf, res.Version), res.Bytes)
 	fmt.Fprintf(w, "  url:     %s\n", wholeField(wf, res.Pin.URL))
-	fmt.Fprintf(w, "  sha256:  %s\n", res.Pin.SHA256)
+	fmt.Fprintf(w, "  sha256:  %s\n", wholeField(wf, res.Pin.SHA256))
 	if res.Previous.URL != "" {
 		fmt.Fprintf(w, "  was:     %s\n", wholeField(wf, res.Previous.URL))
 	}

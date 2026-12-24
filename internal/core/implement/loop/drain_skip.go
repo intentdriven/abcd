@@ -148,7 +148,7 @@ func applySkips(st *DrainState, d DrainOptions, now time.Time) (string, error) {
 			"hold back a path that covers several issues, or --unskip entries no longer needed")
 	}
 	if len(added) > 0 {
-		clauses = append(clauses, "held back for now: "+strings.Join(added, ", ")+" ("+reason+"); the skip list clears "+skipListClears)
+		clauses = append(clauses, "held back for now: "+strings.Join(added, ", ")+fmt.Sprintf(" (the reason given %q); the skip list clears %s", reason, skipListClears))
 	}
 	return strings.Join(clauses, "; "), nil
 }
@@ -174,13 +174,14 @@ func skipOf(repoRoot string, st DrainState, iss capture.Issue) (DrainSkip, bool)
 	return DrainSkip{}, false
 }
 
-// skipPassed is the pass-over an issue the skip list holds back is named with.
+// skipPassed is the pass-over an issue the skip list holds back is named with,
+// the reason typed for the skip quoted.
 func skipPassed(id string, s DrainSkip) Excluded {
 	by := "the issue"
 	if s.Target != id {
 		by = "its found_at path, in " + s.Target + ","
 	}
-	return Excluded{ID: id, Check: CheckSkipped, Reason: fmt.Sprintf("held back for now: %s is on the drain's skip list since %s: %s; passed over with nothing pushed and no judgement asked, until `abcd drain --unskip %s` or the skip list clears %s",
+	return Excluded{ID: id, Check: CheckSkipped, Reason: fmt.Sprintf("held back for now: %s is on the drain's skip list since %s, the reason given %q; passed over with nothing pushed and no judgement asked, until `abcd drain --unskip %s` or the skip list clears %s",
 		by, stamp(s.At), s.Reason, s.Target, skipListClears)}
 }
 

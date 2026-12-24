@@ -136,7 +136,7 @@ func TestAMarkedIssueIsHandedBackWithTheMarkerAsItsReason(t *testing.T) {
 	for _, id := range []string{"iss-1", "iss-3"} {
 		v := verdictOf(t, p, id)
 		if v.Outcome != DrainHandBack || v.Rule != RuleDecisionNeeded ||
-			!strings.Contains(v.Reason, "the question: may a guard skip the owner check?") || !strings.Contains(v.Reason, "decision_needed:") {
+			!strings.Contains(v.Reason, "the question: \"may a guard skip the owner check?\";") || !strings.Contains(v.Reason, "decision_needed:") {
 			t.Errorf("%s is handed back by its marker, naming the question: %+v", id, v)
 		}
 	}

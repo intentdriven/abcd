@@ -60,3 +60,7 @@ What the rows suggest, and do not yet show:
 - The third model as decider would have been consulted in four of the seven reviews (the verdicts differed in the load-gate queue order, the first shell refusal round, step 3's first pair and headless approvals). In each of the four, the stricter verdict, which the current rule already takes, held up: its findings were real and were fixed.
 
 To make this a measurement, each review should write one row: the change and frozen copy, each reviewer's class, model and verdict, and each finding with its consequence, plus which other reviewer also found it.
+
+## Figures 2026-12-23, second round
+
+From the other account: the run does not read the person's model choice for the present period, so it asks for one model in both review roles while the person's rule names others. Each dispatch sets the model by hand, about 10 a day (estimate), and the run's record then names a model that did not review. A short model name also resolves differently from session to session, so a session reads its own transcripts to learn what ran. The report asks for the person's model rule, by role and with the time it takes effect, to be read from one place, put in each brief, and the model that ran recorded. itd-2612100728152309 (draft) covers a model class per role and context; a search of it found no effective time.

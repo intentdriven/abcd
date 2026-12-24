@@ -7,9 +7,10 @@ package matrix
 // with no second command. Two rules keep a reading from costing a try:
 //
 //   - No reading starts while a metered try is still to be made. A reviewer
-//     whose harness reports its cost only at its end holds all that is left of
-//     the spending cap while it reads, and a builder beside it that passed its
-//     own declared cost would be ended for it (spending.go).
+//     whose harness reports its cost only at its end holds up to five times its
+//     declared price while it reads, all that is left of the spending cap where
+//     that is less, and a builder beside it that passed its own declared cost
+//     could be ended for it (spending.go).
 //   - A reading that fails as the run's error stops the readings, not the
 //     builders: it is the launch's error once every try is in.
 //
@@ -204,7 +205,7 @@ type taskReviews struct {
 	// the review is; copies is what it asks about.
 	recorded, drawn bool
 	copies          []ReviewedCopy
-	apart           []apartCopy
+	apart           []ApartCopy
 	// verdicts is every reviewer's, the host's and the runners'.
 	verdicts []ReviewVerdict
 	// failed is the answers a runner reviewer gave and that are none.
@@ -277,6 +278,11 @@ func (b *reportBuilder) unreadLimits(task string, rv taskReviews) {
 	for _, c := range rv.failed {
 		if k, ok := keys[c.Label]; ok {
 			b.limit("the reviewer %s gave no verdict on the copy of %s on %s (repeat %d): %s", c.Cell, task, k.Cell, k.Repeat, c.Reason)
+		}
+	}
+	for _, c := range rv.copies {
+		if c.Truth != TruthSeeded && c.IgnoredPaths > 0 {
+			b.limit("the reviewers of the copy of %s on %s (repeat %d) were not shown %d path(s) the frozen commit's ignore rules name", task, c.Key.Cell, c.Key.Repeat, c.IgnoredPaths)
 		}
 	}
 	for _, a := range rv.apart {
