@@ -47,3 +47,7 @@ The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors tr
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Still true: no verb corrects a factual error in a durable record, and no written convention says how to do it. It can wait one release: a wrong fact is corrected by hand, in a reviewed change, and no release depends on a verb for it. It waits on itd-2609150819439571 being planned and shipped.
+
+## Evidence 2026-12-24
+
+A case that reaches a release: no command corrects the resolution text of a resolved issue, or the reason on a wont-fixed one, although a changelog line is written from the resolution. `abcd capture remedy` rewrites the remedy of an open issue only, `capture resolve` refuses an issue that is no longer open (`transition` in `internal/core/capture/workflow.go`), and no other `capture` sub-command writes the field. On 24 December 2026 a resolution was narrowed by editing the record by hand. An errata section would leave the field itself wrong, and the field is what the changelog line and `abcd capture list --resolved --json` are read from, so the planning interview also has to say whether a field a command wrote is replaced in place, as `capture remedy` replaces a remedy, with the old text shown. Related: iss-2608250844259345 and iss-2610141706053335.
