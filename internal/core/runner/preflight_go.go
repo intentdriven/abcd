@@ -39,7 +39,8 @@ func MakePreflightGo(p Profile) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	removeLeftPreflightGo(root)
+	// One that cannot be removed does not keep this preflight from its own.
+	_ = removeLeftPreflightGo(root)
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", &WallError{WallSettingsFile, "the preflight's Go folder could not be named"}
@@ -68,24 +69,28 @@ func RemoveLeftPreflightGo(p Profile) error {
 		return err
 	}
 	defer root.Close()
-	removeLeftPreflightGo(root)
+	if err := removeLeftPreflightGo(root); err != nil {
+		return &WallError{WallSettingsFile, "an earlier preflight's Go folder could not be removed: " + fsutil.RedactHome(err.Error())}
+	}
 	return nil
 }
 
-// removeLeftPreflightGo removes every preflight's Go folder under root.
-func removeLeftPreflightGo(root *os.Root) {
+// removeLeftPreflightGo removes every preflight's Go folder under root, and
+// returns what it could not remove.
+func removeLeftPreflightGo(root *os.Root) error {
 	f, err := root.Open(".")
 	if err != nil {
-		return
+		return err
 	}
-	entries, _ := f.ReadDir(-1)
+	entries, err := f.ReadDir(-1)
 	_ = f.Close()
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), preflightGoPrefix) {
 			restoreOwnerAccess(root, e.Name())
-			_ = root.RemoveAll(e.Name())
+			err = errors.Join(err, root.RemoveAll(e.Name()))
 		}
 	}
+	return err
 }
 
 // RemovePreflightGo removes the folder MakePreflightGo made at dir, through the

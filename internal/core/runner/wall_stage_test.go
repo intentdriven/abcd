@@ -999,3 +999,28 @@ func TestAStageHomesResetChecksEveryLevel(t *testing.T) {
 		t.Fatalf("the reset went on behind the link: %v", err)
 	}
 }
+
+// TestAGoFolderThatCannotBeRemovedIsSaid: what an earlier preflight left and
+// cannot be removed is returned, not passed over.
+func TestAGoFolderThatCannotBeRemovedIsSaid(t *testing.T) {
+	p := wallProfile(t)
+	if _, err := WriteWallSettings(p, wallBin); err != nil {
+		t.Fatal(err)
+	}
+	left := filepath.Join(p.StageRoot, preflightGoPrefix+"0123")
+	if err := os.Mkdir(left, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Its entry cannot leave a folder with no write access.
+	if err := os.Chmod(p.StageRoot, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p.StageRoot, 0o700) })
+	err := RemoveLeftPreflightGo(p)
+	if _, serr := os.Stat(left); serr != nil {
+		t.Skipf("this account removes it anyway: %v", serr)
+	}
+	if err == nil {
+		t.Fatal("the folder left standing is not said")
+	}
+}
