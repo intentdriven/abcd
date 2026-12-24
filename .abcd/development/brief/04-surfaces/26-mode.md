@@ -205,6 +205,12 @@ hand, so the window holds against other accounts and stale state, not against
 this account's own agent; nothing enforces more: it is a convenience for the
 person, not a boundary against the agent.
 
+**What a held turn's end names.** First an owed item that can move, where there
+is one, then the others by the state each is in: what can move, and what waits
+and for what. A branch inside the commit of another branch's queued or running
+preflight waits for that run and is asked for none of its own
+(iss-2612200214065900, iss-2612201444191976).
+
 **The queue and the return.** While the record holds, a session keeps a step
 for the person's return instead of asking them: an act only the person may
 approve. On their return the record is ended by word, which prints one plain
