@@ -17,3 +17,5 @@ abcd experiment resume can refuse a stopped run outright although the work left 
 ## A rate limit reaches the same state, added 2026-12-23
 
 One reviewer reading that the provider's rate limit ends has the same effect as the Ctrl-C described above: the reading is counted at all the cap it held, and the resume is then refused. Nothing was tried; this was read in the code. The remedy covers it. Test it as well: end one reading on a rate limit, and expect the resume to offer the free work. Found by the review of the commits of 7 to 20 December 2026.
+
+Added 24 December 2026, from a comparison of all the open records with each other: iss-2612230853275534 adds unanswered readings to the resume price and a Reviews row. Build the two together. When the cap covers no paid work, name that work only in the note, not in the price or the review count. Test: local builders, a paid reviewer and no cap left show a cost of nothing and name the readings that will not be made.

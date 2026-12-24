@@ -18,3 +18,7 @@ A full run keeps its place at the load gate while it cannot work. While its unit
 ## Figures 2026-12-23, evening
 
 A second cost of the same wait: one bundle's full run passed its unit stage 14 minutes after it started and had then waited 1 hour 56 minutes for its race stage, which was still to come (measured from the gate's own line). Race stages run one at a time. Asked for: say the place in the race queue and the likely start, from how long earlier race stages took.
+
+## Figures 2026-12-24, eighth round
+
+On 24 December one full run waited 57 minutes 36 seconds for the lock of the check directory, held by a run of another worktree, and then checked for 43 minutes 18 seconds. With its waits at the race gate (16 minutes) and the load gate (40 seconds) it waited 1 hour 14 minutes (measured from the run's own lines).

@@ -13,3 +13,5 @@ remedy: "Read the sibling runners as wrappers: add pnpm exec, yarn exec and bun 
 ---
 
 The package runners beside npx, npm exec, pnpm dlx and yarn dlx are not read as wrappers, so a blocker behind them only warns as an unrecognised launcher: pnpm exec, yarn <pkg>, yarn exec, bunx, bun x and pnpx each run the program their first operand names, and pnpm exec kill-port 3000 or bunx kill-port 3000 warns where npx kill-port 3000 blocks.
+
+Added 24 December 2026: first look at `runnerSubcommands` and `packageRunners` in `match.go`: `pnpm exec`, `bunx` and `bun x` are read since e69c5701fe. What is left is `pnpx`, `yarn exec` and yarn's bare form with a package name, where the word is no yarn subcommand, with the tests the remedy names.

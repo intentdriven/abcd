@@ -2,7 +2,7 @@
 schema_version: 1
 id: "iss-2612230014485537"
 slug: "the-guard-refuses-ordinary-build-lines"
-severity: "major"
+severity: "minor"
 category: "bug"
 source: "impl-review"
 found_during: "code review of the commits of 7 to 20 December 2026"
@@ -14,7 +14,7 @@ deferred_after: v0.19.1
 deferral_reason: "Can wait one release: the refusal is rare (7 of about 35,000 shell lines read in another repository, none of about 88,000 in abcd's own), it stops a command and lets none through, and the same command with a full path for the file gets past it. The repair makes a guard rule less strict, so it is made as a change of its own, with a review of its own and every table of refused lines run, not in the last hours before a cut."
 ---
 
-The guard refuses ordinary build lines in any repository as a write into a lab's records. It happens when a command's name is held in a variable the line does not fix and a later command on the line writes to a relative path, for example "$PYTHON" -m pip install -r requirements.txt && "$PYTHON" -m pytest > test.log. No lab need exist, and the line names none. The refusal blames a cd, an eval or a source that is not on the line, so the agent is told to mend something that is not there. The guard treats the unknown command as one that may have changed the folder, for the rest of the line, even after a cd to a full path. The page says such a word only leaves the place unknown, which would not refuse a line that names nothing. It came with d077167fcf and is in v0.19.0 and v0.19.1. It is rated major because it can meet ordinary work in any repository that uses abcd, and because the reason it gives is wrong, not because it is frequent. It is rare but real. In another repository on the same computer, 7 of about 35,000 different shell lines from the ten weeks before the rule existed would now be refused for this reason, all of them ordinary work. None of about 88,000 December lines in abcd's own repository would be. Repeating the command with a full path for the file gets past it.
+The guard refuses ordinary build lines in any repository as a write into a lab's records. It happens when a command's name is held in a variable the line does not fix and a later command on the line writes to a relative path, for example "$PYTHON" -m pip install -r requirements.txt && "$PYTHON" -m pytest > test.log. No lab need exist, and the line names none. The refusal blames a cd, an eval or a source that is not on the line, so the agent is told to mend something that is not there. The guard treats the unknown command as one that may have changed the folder, for the rest of the line, even after a cd to a full path. The page says such a word only leaves the place unknown, which would not refuse a line that names nothing. It came with d077167fcf and is in every release since v0.19.0. It was rated major at first and is minor since 24 December 2026 (dcn-2612240935021206): it is rare, no work is lost, and the way out it names works. It is rare but real. In another repository on the same computer, 7 of about 35,000 different shell lines from the ten weeks before the rule existed would now be refused for this reason, all of them ordinary work. None of about 88,000 December lines in abcd's own repository would be. Repeating the command with a full path for the file gets past it.
 
 ## Deferral 2026-12-23
 
