@@ -106,30 +106,29 @@ type Verdict struct {
 //
 //  1. the last message ends on a line ending in `?`, not yet blocked for
 //     this message: block with the reroute's reason;
-//  2. owed, the set changed (or the first check) and its text not given in
-//     this chain: block with the whole text (owedReason), naming the next item
-//     and the count;
-//  3. owed, unchanged or its text given in this chain, a qualifying wake,
-//     and the set's text already given by a hold in this chain of held stops
-//     (SessionState.OwedSaid), or no capped
+//  2. owed, the set's text not given in this chain, and the set changed (or
+//     the first check) or no block that was made has given its whole text
+//     (SessionState.WholeSaid): block with the repeat's text, naming the next
+//     item and the count;
+//  3. owed, not row 2, a qualifying wake, and the set's text already given by
+//     a hold in this chain of held stops (SessionState.OwedSaid), or no capped
 //     item owed, live work standing for every capped item (Owed.CappedAllLive)
 //     within LiveWorkBound of the first check that found it, or the wake count
 //     below two: allow (waiting; the wake count adds one if a capped item is
 //     owed, live work does not stand for every one and the text was not given
 //     in this chain);
-//  4. owed, unchanged, a qualifying wake, a capped item owed, the wake count
+//  4. owed, not row 2, a qualifying wake, a capped item owed, the wake count
 //     at two and the text not given in this chain: block with the repeat's text,
 //     saying the wait is past LiveWorkBound when live work stood
 //     for every capped item, so it speaks once after each wake that fires;
-//  5. owed, unchanged or its text given in this chain, no qualifying wake:
-//     block with the repeat's text, naming the live work and since when when it
-//     stands for every capped item;
+//  5. owed, not row 2, no qualifying wake: block with the repeat's text, naming
+//     the live work and since when when it stands for every capped item;
 //  6. none owed, a qualifying wake: allow (waiting);
 //  7. none owed, no qualifying wake: block, taking the next ready item first.
 //
 // The repeat's text is the short one (owedShort) for a set whose whole text a
 // block that was made has given (SessionState.WholeSaid), and else the whole
-// one.
+// one (owedReason).
 //
 // Inside the session's conversation window (SessionState.Conversing) the
 // rows are not read: the stop is allowed with the present line when nothing is
@@ -254,9 +253,9 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	}
 	// said is that a hold earlier in this chain already gave this set's text.
 	said := next.OwedSaid == fp
-	// repeat is rows 4 and 5's text: the short one for a set whose whole text
-	// a block gave, the whole one then kept for the person's line, and else
-	// the whole one.
+	// repeat is rows 2, 4 and 5's text: the short one for a set whose whole
+	// text a block gave, the whole one then kept for the person's line, and
+	// else the whole one.
 	repeat := func(tail string, waitSaid bool) (reason, whole string) {
 		whole = owedReason(rec, owed, tail, waitSaid)
 		if next.WholeSaid != fp {
@@ -270,10 +269,12 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		next.QuestionHash = qhash
 		// The owed set is not taken as seen: the next check names it.
 		next.Fingerprint = st.Fingerprint
-	case !owed.Empty() && changed && !said:
-		// A set this chain already gave is not given again, though it was not
-		// yet taken as seen: the conversation window's hold leaves it so.
-		v.Row, v.Reason = 2, owedReason(rec, owed, past(""), false)
+	case !owed.Empty() && !said && (changed || next.WholeSaid != fp):
+		// A set no made block gave whole is held, though it was seen: the cap
+		// let its first hold go, or a hand-back undid it. A set this chain
+		// already gave is not given again.
+		v.Row = 2
+		v.Reason, v.whole = repeat(past(""), false)
 	case !owed.Empty() && wake && (said || !owed.HasCapped() || live || next.Wakes < MaxWakesUnchanged):
 		v.Row = 3
 		if owed.HasCapped() && !live && !said {

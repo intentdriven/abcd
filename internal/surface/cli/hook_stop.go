@@ -123,9 +123,10 @@ for an owed set also says that a declined tool call stays declined, the session
 taking other work, and gives the reading's notes and the other owed items. That
 owed text is kept within 2000 bytes, saying how many parts were left out; what
 a block carries besides it (the checklist, the findings list) is not counted in
-them. A block over an unchanged set whose whole text an earlier block gave has
-only the count, the next item with what to do about it, and one closing
-sentence. A stop is allowed with a session cron whose latest fire time, the
+them. A block over a set whose whole text an earlier block gave has only the
+count, the next item with what to do about it, and at most one closing
+sentence. A set no block has given whole is held with that text, a wake held or
+not. A stop is allowed with a session cron whose latest fire time, the
 host's lateness included, falls before the deadline: within half an hour while
 work is owed (an hour when none is) and before the session's reservations need
 renewing. While such a wake is held, the owed text is given once in a chain of

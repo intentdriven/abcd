@@ -178,7 +178,7 @@ func TestRefusalHandsOnAnItemThatCanMove(t *testing.T) {
 func TestRefusalGivesARidingItemNoPushWords(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	owed := owedOf(onRide(unpushedBr, "feat/bundle"))
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	for _, hold := range []bool{false, true} {
 		v := judgeAt(t, awayRec(now, hold), owed, StopInput{}, st, now)
 		if v.Row != 5 || !v.Block {
@@ -269,7 +269,7 @@ func TestEveryLineHandsOnAnItemThatCanMove(t *testing.T) {
 	if capped.Stop == nil || capped.Stop.Detail != item {
 		t.Errorf("the stop recorded past the cap: %+v, want the detail %q", capped.Stop, item)
 	}
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
 	v := judgeAt(t, rec, owed, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?"}, st, now)
 	if v.Row != 1 || v.Block || v.Stop == nil {
 		t.Fatalf("row %d block %v stop %+v, want row 1 let go and recorded", v.Row, v.Block, v.Stop)
@@ -668,10 +668,10 @@ func TestPastTheBoundARiderMayRunItsOwn(t *testing.T) {
 		{"past it, perhaps another session's", owedOf(peers), wake, time.Second, 4, ", if this session made the branch."},
 		{"past it, its own run", own, wake, time.Second, 4, ""},
 	} {
-		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
+		st := SessionState{Fingerprint: c.owed.Fingerprint(), WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(),
 			Wakes: MaxWakesUnchanged, WaitingSince: now.Add(-LiveWorkBound - c.past)}
 		if c.row == 2 {
-			st.Fingerprint = "another set"
+			st.Fingerprint, st.WholeSaid = "another set", ""
 		}
 		v := judgeAt(t, rec, c.owed, c.in, st, now)
 		said := strings.Contains(v.Reason, may)

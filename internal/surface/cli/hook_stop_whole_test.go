@@ -35,7 +35,8 @@ func TestHookStopFailedHandBackGivesNoText(t *testing.T) {
 	if err != nil || state.OwedSaid != "" {
 		t.Errorf("state %+v (%v): the text is marked given, though no block was made", state, err)
 	}
-	out, so, _ = runStop(t, stopHookPayload(t, "hb-fail", root, true, "Done."))
+	// A new chain, a look held: the set was never given, so it is held.
+	out, so, _ = runStop(t, stopHookPayload(t, "hb-fail", root, false, "Done.", "*/10 * * * *"))
 	if out.Decision != "block" || !strings.Contains(so, autonomy.DeclinedCallLine()) {
 		t.Errorf("the next hold lacks the whole text: %s", so)
 	}

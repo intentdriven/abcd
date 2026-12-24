@@ -182,8 +182,9 @@
 // host's cap) and the session's SessionState. A block for owed work gives the
 // whole text for a set, held to maxOwedReason bytes, until a block that was
 // made has given it (SessionState.WholeSaid, kept across chains), and from
-// then only the count, the next item with its act and the row's tail while
-// the set is unchanged. While a qualifying wake stands, that text is given once in a chain
+// then only the count, the next item with its act and the row's tail, until
+// another set is given whole. A set no made block gave whole is held, a look
+// scheduled or not. While a qualifying wake stands, that text is given once in a chain
 // of held stops (SessionState.OwedSaid, forgotten by NewChain when
 // stop_hook_active is false): the chain's next stops are let go and count as no
 // wake. A set whose every capped item

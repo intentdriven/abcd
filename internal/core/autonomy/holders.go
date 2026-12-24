@@ -448,7 +448,7 @@ const maxHeldNamed = 3
 // holdNotes says what was left out for others before the items are judged: by
 // name the branches that may be a peer's, so they are left alone, and how many
 // live drives hold work. What other live sessions hold is said by breachNote,
-// in one sentence with the count of those sharing this copy.
+// in one note with the count of those sharing this copy, a sentence each.
 func (r *owedReader) holdNotes() {
 	if len(r.unclaimed) > 0 {
 		named, more := r.unclaimed, ""
@@ -462,14 +462,15 @@ func (r *owedReader) holdNotes() {
 	}
 }
 
-// breachNote says in one sentence, once a check, how many other live sessions
-// hold work left out here, and how many started in this very copy, the breach
+// breachNote says in one note of at most two sentences, once a check, how many
+// other live sessions hold work left out here, and how many started in this
+// very copy, the breach
 // of one session per checkout. It runs once the items are judged, and reads the
 // live sessions whenever an owed item remains, not only when some item named
 // another session: a peer's branch can reach this copy as a record with no
 // session, which stays owed here, and the shared copy is then the reason this
 // session is held for it. In the main checkout the shared HEAD reflog is not
-// read as proof (sharedMain, iss-2612162309243963), and the sentence says so.
+// read as proof (sharedMain, iss-2612162309243963), and the note says so.
 // It goes first among the notes, so a bounded text keeps it.
 func (r *owedReader) breachNote() {
 	if !ValidSessionID(r.me) {

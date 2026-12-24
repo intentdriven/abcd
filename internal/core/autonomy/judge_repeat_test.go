@@ -58,7 +58,7 @@ func TestOwedTextOncePerChain(t *testing.T) {
 		{"past the live bound", owedOf(past), now.Add(-LiveWorkBound - time.Minute)},
 	} {
 		s := newSequence(t, awayRec(now, false), now)
-		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Wakes: MaxWakesUnchanged, WaitingSince: c.since}
+		st := SessionState{Fingerprint: c.owed.Fingerprint(), WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Wakes: MaxWakesUnchanged, WaitingSince: c.since}
 		if err := SaveSession(s.root, s.id, st); err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +117,7 @@ func TestChainOpenedByAnotherHoldGetsTheOwedText(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	spentState := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+	spentState := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
 	wake := func(active bool) StopInput { return StopInput{StopHookActive: active, SessionCrons: wakeTen} }
 	wantOwed := func(name string, v Verdict) {
 		t.Helper()

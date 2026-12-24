@@ -40,10 +40,11 @@ type SessionState struct {
 	OwedSaid string `json:"owed_said,omitempty"`
 	// WholeSaid is the owed set's fingerprint as the last block that was made
 	// with the set's whole text; "" before one. Only for that set does a hold
-	// give the short text, in this chain or a later one: Fingerprint records a
-	// set as seen, which it also is where the cap let its first hold go. A
-	// build that does not know the field ignores it and drops it on its next
-	// save, so the whole text is only given again.
+	// give the short text, in this chain or a later one; any other set is
+	// held, a look scheduled or not. Fingerprint records a set as seen, which
+	// it also is where the cap let its first hold go. A build that does not
+	// know the field ignores it and drops it on its next save, so the set is
+	// held with the whole text once more.
 	WholeSaid string `json:"whole_said,omitempty"`
 	// Blocks is the count of consecutive blocks, which stop_hook_active
 	// drives (dcn-2610181003484631), but for a restart at one once the owed
