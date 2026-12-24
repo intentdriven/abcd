@@ -700,8 +700,9 @@ func handedText(c segment) []string {
 
 // writesBesides adds to written what s writes other than by a redirection:
 // `tee` writes its input to its operands, and a move or copy takes a written
-// text with it.
-func writesBesides(s segment, written map[string][]string) map[string][]string {
+// text with it. held is the texts each name was given that way, so that a copy
+// finds what its target holds without reading the whole list again.
+func writesBesides(s segment, written map[string][]string, held map[string]map[string]bool) map[string][]string {
 	names := func(i int) []string {
 		var out []string
 		for _, t := range append([]string{s.tokens[i]}, s.written(i)...) {
@@ -713,12 +714,16 @@ func writesBesides(s segment, written map[string][]string) map[string][]string {
 	}
 	add := func(i int, texts []string) {
 		for _, name := range names(i) {
+			if held[name] == nil {
+				held[name] = map[string]bool{}
+			}
 			for _, text := range texts {
 				tally(1)
 				if written == nil {
 					written = map[string][]string{}
 				}
-				if !slices.Contains(written[name], text) {
+				if !held[name][text] {
+					held[name][text] = true
 					written[name] = append(written[name], text)
 				}
 			}
@@ -822,9 +827,12 @@ func (r Registry) textSpellsHazard(texts []string, asked int) bool {
 }
 
 // writtenSpellsHazard reports a file the script writes a hazard's text into
-// and then runs as a program it names no other way, by the name it spells.
-func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) {
+// and then runs as a program it names no other way, by the name it spells. It
+// reports over once the texts it has asked about pass what one command's
+// scripts may hold.
+func (r Registry) writtenSpellsHazard(segs []segment, asked int) (found string, ok, over bool) {
 	var written map[string][]string
+	held, judged := map[string]map[string]bool{}, 0
 	// handed is the texts written inside brace groups, and groups says where
 	// each group open here starts in it.
 	var handed []string
@@ -863,7 +871,7 @@ func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) 
 			written[spelledFile(name)] = append(written[spelledFile(name)], texts...)
 		}
 		if written == nil {
-			written = writesBesides(s, written)
+			written = writesBesides(s, written, held)
 			continue
 		}
 		first := -1
@@ -882,16 +890,23 @@ func (r Registry) writtenSpellsHazard(segs []segment, asked int) (string, bool) 
 				if t == "" || len(written[name]) == 0 {
 					continue
 				}
+				for _, text := range written[name] {
+					judged += len(text) + 1
+				}
+				if judged > maxScriptReadBytes {
+					return "", false, true
+				}
 				if r.textSpellsHazard(written[name], asked) {
-					return name, true
+					return name, true, false
 				}
 				delete(written, name)
+				delete(held, name)
 			}
 		}
 		// After the check: a command that writes a file does not start it.
-		written = writesBesides(s, written)
+		written = writesBesides(s, written, held)
 	}
-	return "", false
+	return "", false, false
 }
 
 // standsAsProgram reports whether word i can be the program of s: no word

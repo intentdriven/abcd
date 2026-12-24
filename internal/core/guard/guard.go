@@ -914,8 +914,10 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 		signals = append(signals, sig)
 	}
 	if run != nil {
-		if name, ok := r.writtenSpellsHazard(segs, run.asked); ok {
+		if name, ok, over := r.writtenSpellsHazard(segs, run.asked); ok {
 			signals = append(signals, scriptWrittenSignal(name))
+		} else if over {
+			signals = append(signals, scriptBudgetSignal())
 		}
 	}
 	// So does one that runs a script the same text downloaded to a file

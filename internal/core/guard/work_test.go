@@ -193,3 +193,43 @@ func TestLongScriptsOfFetchesStayLinear(t *testing.T) {
 		})
 	}
 }
+
+// growingCopies is a script of rounds that add a line to a file and copy it,
+// each followed by then, and ending by last.
+func growingCopies(rounds int, then, last string) string {
+	var b strings.Builder
+	for i := range rounds {
+		fmt.Fprintf(&b, "echo line%d >> a\ncp a ./b\n%s", i, then)
+	}
+	return b.String() + last
+}
+
+// TestAScriptThatCopiesAGrowingFile: twice the rounds of copies cost at most
+// about four times the steps; where each copy is also started, the text judged
+// stops at what one command's scripts may hold.
+func TestAScriptThatCopiesAGrowingFile(t *testing.T) {
+	if raceEnabled {
+		t.Skip("a deterministic count gains nothing under -race; the uninstrumented run asserts it")
+	}
+	for name, c := range map[string]struct {
+		rounds     int
+		then, last string
+		bar        float64
+	}{
+		"the copies":        {rounds: 1 << 9, last: "\"$X\" ./b\n", bar: 4.5},
+		"each copy started": {rounds: 500, then: "\"$X\" ./b\n", bar: 2.5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			work := func(rounds int) int {
+				dir := scriptTree(t, map[string]string{"s.sh": growingCopies(rounds, c.then, c.last)})
+				_, units := checkWorkOn(t, readingRegistry(dir, ""), "bash s.sh")
+				return units
+			}
+			lo, hi := work(c.rounds), work(2*c.rounds)
+			t.Logf("%d -> %d steps", lo, hi)
+			if lo == 0 || float64(hi) > c.bar*float64(lo) {
+				t.Errorf("twice the rounds took the guard from %d steps to %d, want at most %.1f times", lo, hi, c.bar)
+			}
+		})
+	}
+}
