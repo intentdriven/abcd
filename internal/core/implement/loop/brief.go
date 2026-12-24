@@ -700,6 +700,8 @@ func renderBrief(st State, lane Lane, laneDir string, src briefSources) []byte {
 	p("Hand it back where the record cannot be built as written: your step contradicts itself, the rest of\n")
 	p("the record, the code at your base, a decision in force or a rule the conventions state, so that\n")
 	p("keeping to one side breaks the other. Code your step is there to change is not a contradiction.\n")
+	p("Before you hand the work back, commit what is worth keeping and remove the rest: anything\n")
+	p("uncommitted in your worktree refuses the hand-back.\n")
 	p("Then stop, and do not choose a side. Write your report and the receipt below with a `handback`\n")
 	p("in it, and the loop discards the lane's work, runs no validator, and returns %s to a person to\n", st.Intent)
 	p("replan. Its kinds:\n\n")

@@ -21,3 +21,5 @@ Anyone landing a record in this repository will be refused by `make precheck`, `
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: The limit of 20,000 records is reached between about 25 April and 2 June 2027 at the earliest, so nothing stops in this release or in the months after it. The repair is small and lands through the gate it repairs. It was found on the evening of the release and is built for the next one.
+
+Added 24 December 2026: the second limit, in `internal/core/peers/read.go`, needs a record of its own before this one closes. It counts issues and intents alone: 6,895 files on 23 December, 34 more a day over 30 days, 53 over 14. So it is reached between about September 2027 and January 2028. Then `abcd reserve`, builds and drains refuse.

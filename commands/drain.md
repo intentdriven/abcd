@@ -1497,6 +1497,12 @@ what it did in `next`:
   naming each peer with the repair its reason calls for: never a removal, which
   would delete the worktree's ignored files. Left alone, such a peer would
   read as holding every issue, and the drain would pass each over and end.
+  The worktree of one of this checkout's own lanes that has ended (done,
+  handed back or discarded) is no peer: what its branch holds counts for
+  nothing, and where it cannot be read the move goes on and its answer names
+  it once. Two handed-back lanes stay peers: one whose pull request or pushed
+  branch can still merge, and one handed back as stuck or closed, for a person
+  to finish, unless the drain split its bundle.
   The lane's run then renews the reservation, fences its landing on it, before
   its push and again before arming, and tombstones it once it lands
   (`commands/implement.md`). The run also reserves any path the lane's branch
@@ -1846,7 +1852,22 @@ a lane's, before any lane opens. A lane without members that meets a decision wr
 its receipt in place of `resolves`; the loop discards the lane's worktree and
 branch and ends it. A lane with members is refused a `handback`: it hands each
 issue back alone in `handbacks`, and the loop ends it so only when every issue
-it still holds is handed back. The drain routes each hand-back, and no route
+it still holds is handed back. Either way of ending a lane first saves its
+commits that the default branch does not hold to a bundle in the run's
+directory, which the result names under `bundle` and the run's record names
+too; a bundle that cannot be written refuses the receipt with nothing removed,
+and the bundle is kept as long as the run's directory. A secret committed in a
+lane stays in that bundle until the person deletes it. A worktree with anything
+uncommitted refuses the hand-back too, as a person's discard is refused, naming
+what is there: commit what is worth keeping on the lane's branch, remove the
+rest and hand the receipt back again. Files git ignores go with the worktree.
+A worktree git will not remove although nothing in it is uncommitted, such as
+one a submodule was checked out in, is kept with its branch, and the result and
+the record say so. Once the landing's
+records commit is made, an issue whose fix an earlier receipt named is not
+handed back alone: the receipt is refused, and passes with the issue fixed on
+top of the branch and named in `resolves`, or with every issue the run still
+holds in `handbacks`. The drain routes each hand-back, and no route
 mints an intent or an issue: a hand-back returns the issue to the product
 thinker or the technical facilitator, who decides what becomes of it, the
 facilitator while `facilitator.mode` is auto, never the drain

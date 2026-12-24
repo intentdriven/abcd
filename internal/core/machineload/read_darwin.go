@@ -82,8 +82,8 @@ func ReadContext(ctx context.Context) (Snapshot, error) {
 
 // ReadArgs reads the arguments of each of pids, the program name dropped, from
 // one ps run (parseDarwinArgs says how the words are split). A pid that has
-// exited is absent from the result; ps exits 1 when none of them is left, which
-// is an empty result, not an error.
+// exited is absent from the result, as is one ps printed no arguments for;
+// ps exits 1 when none of them is left, which is an empty result, not an error.
 func ReadArgs(pids []int) (map[int][]string, error) {
 	if len(pids) == 0 {
 		return map[int][]string{}, nil
