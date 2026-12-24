@@ -24,9 +24,11 @@ const StandInHome = "/a-test-must-set-its-own-HOME"
 // them.
 //
 // It does not reach a test binary that links no abcdhome, so it is not the whole
-// answer: the load gate and the check's steps give the go test they start the
-// same stand-in from outside, and TestPackagesThatDoNotLinkAbcdhomeAskForNoHome
-// holds that the packages left over ask for no home folder.
+// answer: the load gate, and the check's steps in ci.yml, give the go test they
+// start the same stand-in from outside (another workflow's go test, as in
+// macos-suite.yml, gets this init alone), and
+// TestPackagesThatDoNotLinkAbcdhomeAskForNoHome holds that the packages left
+// over ask for no home folder.
 func init() {
 	if testing.Testing() {
 		standInForTheAccountsHome()
@@ -90,7 +92,8 @@ func RealHomeRefusal() error {
 }
 
 // AllowRealHomeForTest switches RealHomeRefusal off until restore is called. A
-// test that calls it reads the person's own home and must write nothing.
+// test that calls it reads the person's own home and must write nothing. Never
+// safe to call from a parallel test.
 func AllowRealHomeForTest() (restore func()) {
 	prev := realHomeAllowed.Swap(true)
 	return func() { realHomeAllowed.Store(prev) }
