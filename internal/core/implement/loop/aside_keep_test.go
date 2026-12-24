@@ -2454,3 +2454,42 @@ func TestRemovingEmptiedFoldersTakesNothingElse(t *testing.T) {
 		t.Fatalf("the worktree stays: %v", err)
 	}
 }
+
+// TestAStagedFileWhereTheLastCommitHasAFolderIsNamed: in a sparse checkout the
+// last commit's folder outside the set is off the disk, and a file the agent
+// wrote and staged under its name can be staged beside no entry below it. The
+// restart is refused naming it, and passes once it is moved out and unstaged.
+func TestAStagedFileWhereTheLastCommitHasAFolderIsNamed(t *testing.T) {
+	repo, runID, l, dir := awaitingLane(t)
+	laneCommitAt(t, repo, l, "outside/run.log/b.txt", "b\n")
+	ignoringLogs(t, repo, l)
+	laneCommitAt(t, repo, l, "inside/a.txt", "a\n")
+	repo.Git("-C", l.Worktree, "sparse-checkout", "set", "inside")
+	// Narrowing sets a repository setting the run's first check did not see.
+	if _, err := AcceptConfigChange(repo.Root(), runID, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	writeIn(t, l.Worktree, "outside/run.log", "staged\n")
+	repo.Git("-C", l.Worktree, "add", "-f", "--sparse", "--", "outside/run.log")
+
+	_, err := restartLane(repo.Root(), runID, "lane-1", "", Options{})
+	if err == nil {
+		t.Fatal("the restart passed, deleting the staged file")
+	}
+	r := mustRefusal(t, err)
+	if !strings.Contains(r.Reason, `"outside/run.log"`) || !strings.Contains(r.Reason, "a file where it has a folder") ||
+		!strings.HasPrefix(r.Remedy, "move it out of the lane's worktree ") || !strings.Contains(r.Remedy, "git reset -- <path>") {
+		t.Fatalf("the refusal names the staged file and the way on: %v", err)
+	}
+	noAside(t, dir)
+	holds(t, l.Worktree, "outside/run.log", "staged\n")
+
+	out := filepath.Join(t.TempDir(), "run.log")
+	if err := os.Rename(filepath.Join(l.Worktree, "outside", "run.log"), out); err != nil {
+		t.Fatal(err)
+	}
+	repo.Git("-C", l.Worktree, "reset", "-q", "--", "outside/run.log")
+	if _, err := restartLane(repo.Root(), runID, "lane-1", "", Options{}); err != nil {
+		t.Fatalf("with the file moved out and unstaged: %v", err)
+	}
+}

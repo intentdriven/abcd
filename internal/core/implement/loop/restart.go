@@ -291,7 +291,9 @@ func snapshot(worktree, head, tmp string) (patch []byte, files []string, staged 
 // a name differing only in case is held already. A name that is no path inside
 // the worktree refuses the snapshot (*namesOutside). So does one in a folder
 // the scratch index holds as one entry, which cannot be staged beside it
-// (*stagedBelowEntry). The worktree's own index is read and never written.
+// (*stagedBelowEntry), and one below whose name the scratch index holds
+// entries, a file where the last commit has a folder that is not on the disk
+// (*inTheWayUnheld). The worktree's own index is read and never written.
 func stageOwnIgnored(worktree, index string) error {
 	own, err := gitutil.RunCappedBytes(worktree, maxAsidePatchBytes, "ls-files", "-z")
 	if err != nil {
@@ -311,16 +313,19 @@ func stageOwnIgnored(worktree, index string) error {
 	if err != nil {
 		return err
 	}
-	held, folded := map[string]bool{}, map[string][]string{}
+	held, above, folded := map[string]bool{}, map[string]bool{}, map[string][]string{}
 	for _, p := range nulFields(string(scratch)) {
 		held[p] = true
 		folded[strings.ToLower(p)] = append(folded[strings.ToLower(p)], p)
+		for dir := path.Dir(p); dir != path.Dir(dir) && !above[dir]; dir = path.Dir(dir) {
+			above[dir] = true
+		}
 	}
 	stat := func(p string) (os.FileInfo, error) {
 		return os.Lstat(filepath.Join(worktree, filepath.FromSlash(p)))
 	}
 	var in strings.Builder
-	var within []string
+	var within, over []string
 	seen := map[string]bool{}
 	for _, p := range names {
 		if held[p] || seen[p] {
@@ -336,6 +341,10 @@ func stageOwnIgnored(worktree, index string) error {
 		}
 		if belowEntry(held, p) {
 			within = append(within, p)
+			continue
+		}
+		if above[p] {
+			over = append(over, p)
 			continue
 		}
 		key := strings.ToLower(p)
@@ -354,6 +363,9 @@ func stageOwnIgnored(worktree, index string) error {
 	}
 	if len(within) > 0 {
 		return &stagedBelowEntry{paths: within}
+	}
+	if len(over) > 0 {
+		return &inTheWayUnheld{paths: over, staged: true}
 	}
 	if in.Len() == 0 {
 		return nil
@@ -687,7 +699,12 @@ func (e *indexOnlyChanges) Error() string {
 
 // inTheWayUnheld is a snapshot refused because what stands in the reset's way
 // holds what no patch does (inTheWay).
-type inTheWayUnheld struct{ paths []string }
+type inTheWayUnheld struct {
+	paths []string
+	// staged is set where the lane's own index holds the paths, so that moving
+	// them out of the worktree is not the whole way on.
+	staged bool
+}
 
 func (e *inTheWayUnheld) Error() string {
 	return fmt.Sprintf("a folder stands where the lane's last commit has a file or link, or a file where it has a folder, and no patch holds %d path(s) there (%s), each a git repository of its own or ignored by git", len(e.paths), quotedPaths(e.paths))
@@ -1079,8 +1096,12 @@ func proveLaneWork(repoRoot, runID string, lane Lane, p *provedAside) error {
 		return refuse(stageRestart, "", laneID, unheld.Error()+", so nothing is saved or reset",
 			"see what still writes in the lane's worktree"+again)
 	case errors.As(err, &blocking):
+		remedy := "move it out of the lane's worktree " + termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))
+		if blocking.staged {
+			remedy += " and unstage it there (`git reset -- <path>`)"
+		}
 		return refuse(stageRestart, "", laneID, blocking.Error()+", and a reset would remove what stands there, so nothing is saved or reset",
-			"move it out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
+			remedy+again)
 	case errors.As(err, &inside):
 		return refuse(stageRestart, "", laneID, inside.Error()+", and a reset would remove them, so nothing is saved or reset",
 			"move that folder out of the lane's worktree "+termsafe.Sanitize(fsutil.RedactHome(p.lw.Path))+again)
