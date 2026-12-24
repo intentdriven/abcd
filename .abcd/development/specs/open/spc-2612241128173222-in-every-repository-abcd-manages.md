@@ -33,7 +33,7 @@ spc-2612241128173222 delivers itd-2612241036548918: abcd stops offering managed 
 
 **Retired names.** `abcd launch reland` and `--dependency-reauthor` join `banned_tokens` in `.abcd/record-lint.json`, with an allowed context for passages that tell the history and for the gap itself (principle: retire the name).
 
-**The records.** The change resolves iss-2612230851104775, iss-2612162322554242 and iss-2611220956420939, and the open issue on that workflow's forced push, filed on 24 December in a change that lands before this one. iss-2612021307194985 is narrowed to the reservation sweep's app. Shipped itd-2609221842494980 is amended to cite its reversal. Invariant 20 drops its sentence that nothing enforces the rule yet and names the test that does.
+**The records.** The change resolves iss-2612230851104775, iss-2612162322554242 and iss-2611220956420939, and the open issue on that workflow's forced push, filed on 24 December in a change of its own. Before writing any code, the builder finds that issue in `open/` and gives it and this intent their links to each other. iss-2612021307194985 is narrowed to the reservation sweep's app. Shipped itd-2609221842494980 is amended to cite its reversal. Invariant 20 drops its sentence that nothing enforces the rule yet and names the test that does.
 
 **Limits kept from adr-2612241036388772.** abcd's own gate still refuses the bot on a workflow file, so a pinned-action bump in this repository is landed by a person. That is not changed here.
 
