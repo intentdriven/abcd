@@ -17,4 +17,4 @@ The bundled rules have almost no room left under their together-budget. TestEver
 
 ## Grounds
 
-- pursued: shortening the first rules is expected to leave at least 700 bytes free with every duty, ban and exception kept; a bundled rule edit that again fails the together-budget test soon after would show it wrong
+- pursued: shortening the first rules is expected to leave at least 500 bytes free with every duty, ban and exception kept; a bundled rule edit that again fails the together-budget test soon after would show it wrong

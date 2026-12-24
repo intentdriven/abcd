@@ -13,10 +13,10 @@ remedy: "Shorten the block in internal/core/ahoy/defaults/claude-md-marker-block
 related_intents: [itd-2612241024469494]
 ---
 
-The block abcd writes into a managed repository's conventions file is 7,845 bytes, about 2,000 tokens in every session at its start and after every compaction, in every managed repository. Much of it is reference text for a person setting up rules (layer order, provenance, the kill switch, re-admitting a checkout another account owns) rather than anything an agent needs at each start.
+The block abcd writes into a managed repository's conventions file is 7,845 bytes, about 2,000 tokens in every session at its start and after every compaction, in each managed repository that asked for the block (setup's default writes none). Much of it is reference text for a person setting up rules (layer order, provenance, the kill switch, re-admitting a checkout another account owns) rather than anything an agent needs at each start.
 
 The block ends by naming a page of abcd's own design record, which no other managed repository has, so there the pointer leads nowhere and the detail cannot move to that page.
 
 ## Grounds
 
-- pursued: the shorter block is expected to save about 1,450 tokens at each start and compaction in every managed repository with no fact lost; it is shown wrong if an agent in such a repository misses a rule because it did not know how rules arrive or how to print them
+- pursued: the shorter block is expected to save about 1,450 tokens at each start and compaction in each repository that has the block, with no fact lost; it is shown wrong if an agent in such a repository misses a rule because it did not know how rules arrive or how to print them

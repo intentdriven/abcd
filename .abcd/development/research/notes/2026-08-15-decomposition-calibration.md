@@ -3354,11 +3354,11 @@ Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. B
 | shorter first rules, the budget kept | plumbing | itd-2612241024469494, step 4; dcn-2612241039073989 |
 | a shorter conventions file | plumbing | itd-2612241024469494, step 5 |
 | the asking rules leave the page for a topic | technical choice | dcn-2612241039083648 |
-| shortening the block in every managed repository | capability | itd-2612241024469494, step 1; ruled in dcn-2612241126373498 |
+| shortening the block abcd writes into a conventions file | capability | itd-2612241024469494, step 1; ruled in dcn-2612241126373498 |
 | the other twenty long pages | plumbing | iss-2612241039093785 |
 | the away block once, then one line | capability | already shipped, iss-2612230853209315 |
 | measuring what a session costs | capability | already draft itd-2609292107351737 |
 
 Verdict: FILE-AS-IS. Typed links: builds on itd-3 and itd-2610301346085246; refines itd-2610030810350727; step 1 resolves iss-2612241039112255 and step 4 resolves iss-2612091915563299.
 
-Grade: the request named five cuts, and the largest had shipped the day before; the measurement behind it had read an old checkout, so it was found only by measuring again at the default branch's tip. The first routing also carried a narrower recall for one rule domain with an advisory reversal flag; counting the prompts showed it would save almost nothing, and it was dropped. Both draft reviews found that the conventions file could not reach its first limit without changing a block abcd writes into every managed repository, so that part left for the product thinker, who ruled it in the same day; it came back as the first step. Planning it found that the page the block names exists in abcd's own repository alone.
+Grade: the request named five cuts, and the largest had shipped the day before; the measurement behind it had read an old checkout, so it was found only by measuring again at the default branch's tip. The first routing also carried a narrower recall for one rule domain with an advisory reversal flag; counting the prompts showed it would save almost nothing, and it was dropped. Both draft reviews found that the conventions file could not reach its first limit without changing a block abcd writes into every managed repository, so that part left for the product thinker, who ruled it in the same day; it came back as the first step. Planning it found that the page the block names exists in abcd's own repository alone, and the review that setup's default writes no block, so its reach is smaller than the request said.
