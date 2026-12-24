@@ -81,7 +81,9 @@ it and run no command in it.
 maintainer machine puts `~/.config/gh/hosts.yml` (a token with write on this
 repo), `~/.ssh/`, and the private banlist within reach. CI is equally
 acceptable — the point is that contributor code never executes with the
-maintainer's ambient credentials.
+maintainer's ambient credentials. A pull request's own checks run no unit or
+race test, so a green pull request is no result for this stage; the merge queue
+runs the tests.
 
 **Calibration:** LLM reviewers measured 21–71% false-negative rates on
 execution-validated malicious PRs, worsening sharply when PRs are reviewed
