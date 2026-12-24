@@ -1861,7 +1861,7 @@ func driveDisk(look loop.DiskLook) loop.DiskShort {
 func driveDiskCheck(look loop.DiskLook) implement.DiskCheck {
 	floor := implement.DiskFloorFromConfig("") + look.Above
 	read := implement.ReadDisk
-	d, answered := driveWithin(&driveDiskReading, func() implement.DiskCheck { return read("", floor) })
+	d, answered := driveWithin(driveDiskLimit, &driveDiskReading, func() implement.DiskCheck { return read("", floor) })
 	if !answered {
 		d = implement.DiskCheck{Status: implement.DiskUnknown, FloorBytes: floor}
 	}
@@ -1871,19 +1871,20 @@ func driveDiskCheck(look loop.DiskLook) implement.DiskCheck {
 	return d
 }
 
-// driveDiskLimit is the longest one question to a volume is waited for;
-// driveDiskReading holds while a reading of the disk is out, and
-// driveTmpAsking while the question about the temporary folder is.
+// driveDiskLimit is the longest one reading of the disk is waited for, and
+// driveTmpLimit the question about the temporary folder; driveDiskReading and
+// driveTmpAsking hold while one of each is out.
 var (
 	driveDiskLimit   = time.Minute
+	driveTmpLimit    = time.Minute
 	driveDiskReading atomic.Bool
 	driveTmpAsking   atomic.Bool
 )
 
-// driveWithin is ask's answer waited for at most driveDiskLimit, since it runs
-// on the drive's loop. answered is false where none came in time, and while an
+// driveWithin is ask's answer waited for at most limit, since it runs on the
+// drive's loop. answered is false where none came in time, and while an
 // earlier one is still out, which out says, ask is not asked again.
-func driveWithin[T any](out *atomic.Bool, ask func() T) (answer T, answered bool) {
+func driveWithin[T any](limit time.Duration, out *atomic.Bool, ask func() T) (answer T, answered bool) {
 	if !out.CompareAndSwap(false, true) {
 		return answer, false
 	}
@@ -1894,12 +1895,12 @@ func driveWithin[T any](out *atomic.Bool, ask func() T) (answer T, answered bool
 		out.Store(false)
 		got <- a
 	}()
-	limit := time.NewTimer(driveDiskLimit)
-	defer limit.Stop()
+	late := time.NewTimer(limit)
+	defer late.Stop()
 	select {
 	case a := <-got:
 		return a, true
-	case <-limit.C:
+	case <-late.C:
 		return answer, false
 	}
 }
@@ -1929,7 +1930,7 @@ func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskS
 		act, need := d.Shortage()
 		if d.AtHome().Status == implement.DiskLow {
 			tmp, same := filepath.Clean(os.TempDir()), driveSameVolume
-			if shared, _ := driveWithin(&driveTmpAsking, func() bool { return same(tmp, p.StageRoot) }); shared {
+			if shared, _ := driveWithin(driveTmpLimit, &driveTmpAsking, func() bool { return same(tmp, p.StageRoot) }); shared {
 				act += "; look under " + fsutil.RedactHome(tmp) + " too, which the drive does not clear"
 			}
 		}

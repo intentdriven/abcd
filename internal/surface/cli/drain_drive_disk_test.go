@@ -350,8 +350,8 @@ func TestAShortDiskThatStaysShortSaysWhereToLook(t *testing.T) {
 func TestAHungTemporaryFolderDoesNotHoldTheLook(t *testing.T) {
 	p := walledDrive(t)
 	readDiskAs(t, shortDisk)
-	was, same := driveDiskLimit, driveSameVolume
-	driveDiskLimit = 20 * time.Millisecond
+	was, same := driveTmpLimit, driveSameVolume
+	driveTmpLimit = 20 * time.Millisecond
 	release := make(chan struct{})
 	released := sync.OnceFunc(func() { close(release) })
 	driveSameVolume = func(string, string) bool {
@@ -361,7 +361,7 @@ func TestAHungTemporaryFolderDoesNotHoldTheLook(t *testing.T) {
 	t.Cleanup(func() {
 		released()
 		testtiming.Await(t, 10*time.Millisecond, func() bool { return !driveTmpAsking.Load() })
-		driveDiskLimit, driveSameVolume = was, same
+		driveTmpLimit, driveSameVolume = was, same
 	})
 	got := make(chan loop.DiskShort, 1)
 	go func() { got <- driveDiskLook(io.Discard, p)(loop.DiskLook{}) }()
