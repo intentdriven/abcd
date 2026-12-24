@@ -282,6 +282,9 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 		tag := practiceEffects(t, fixed)["tag"]
 		wantAll(t, "the tag effect", tag, "by you", "cannot be read")
 		wantNone(t, "the tag effect", tag, "is this project's own")
+		release := practiceEffects(t, fixed)["release"]
+		wantAll(t, "the release effect", release, "auto-release.yml", "cannot be read")
+		wantNone(t, "the release effect", release, "is this project's own")
 	})
 	t.Run("no release workflow at another host", func(t *testing.T) {
 		r := unscaffoldedProject(t, mergeKind{kind: "application"})

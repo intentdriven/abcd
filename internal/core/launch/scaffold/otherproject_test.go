@@ -65,7 +65,7 @@ func TestScaffoldAsksTheForgeForTheDefaultBranchAndSaysWhenItGuesses(t *testing.
 			}
 			for _, want := range []string{"feature/x is a guess", "git remote set-head origin --auto", "abcd launch scaffold --confirm",
 				"or main where git would not name the branch",
-				"commit first (it overwrites every file of abcd's edited by hand)"} {
+				"commit your changes, then run `abcd launch scaffold --confirm`, which overwrites every file of abcd's edited by hand"} {
 				if !strings.Contains(rep.BranchNote, want) {
 					t.Errorf("with nothing to name the default branch the note does not say %q: %q", want, rep.BranchNote)
 				}
@@ -322,7 +322,7 @@ func TestScaffoldSaysTheBuildJobIsEmpty(t *testing.T) {
 			if k.own == "" {
 				words = append(words, "starts no other workflow", "`workflow_run` of `auto-release`",
 					"`types: [completed]`", "a new release exists", "check out the new tag",
-					"`github.event.workflow_run.event == 'push'`) on the default branch", "never check out that run's own commit",
+					"`github.event.workflow_run.event == 'push'`) on the default branch (`github.event.workflow_run.head_branch == 'main'`)", "never check out that run's own commit",
 					"`if: startsWith(github.ref, 'refs/tags/')` is skipped", "zizmor names `workflow_run`")
 			}
 			if strings.Contains(book, "call it from the build job") {

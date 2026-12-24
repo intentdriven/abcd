@@ -42,7 +42,8 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 	}
 	for _, want := range []string{"branch feature/x", "is a guess", "git remote set-head origin --auto",
 		"do not start publish.yml", "`workflow_run` of `auto-release`, `types: [completed]`",
-		"a new release exists", "check out the new tag", "github.event.workflow_run.event == 'push'`) on the default branch",
+		"a new release exists", "check out the new tag", "github.event.workflow_run.event == 'push'",
+		"on the default branch (`github.event.workflow_run.head_branch == 'feature/x'`)",
 		"never check out that run's own commit", "`if: startsWith(github.ref, 'refs/tags/')` is skipped",
 		"abcd-release-gate.yml: its build job is empty"} {
 		if !strings.Contains(string(out), want) {
@@ -80,7 +81,13 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 	if strings.Contains(string(out), "has to go") {
 		t.Errorf("the left-over report says the pair cannot stay:\n%s", out)
 	}
-	for _, want := range []string{"one of these two choices keeps it clear",
+	// The left-over release.yml is given the two choices alone, not the advice
+	// to follow auto-release as well.
+	if !strings.Contains(string(out), "do not start publish.yml\n") {
+		t.Errorf("the left-over release.yml is also told to follow auto-release:\n%s", out)
+	}
+	for _, want := range []string{"choose one, so that only one of them makes the release",
+		"github.event.workflow_run.head_branch == 'trunk'",
 		"delete auto-release.yml, and from then on tag each merged version yourself",
 		"move your build out of release.yml", "`abcd launch scaffold --confirm`, which writes",
 		"the build job of .github/workflows/abcd-release-gate.yml"} {

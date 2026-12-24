@@ -361,7 +361,7 @@ repository has that workflow the report names every workflow of its own that
 runs on a published release or a pushed tag and says to have it also run on
 `workflow_run` of `auto-release`, `types: [completed]`, go on only when that run
 succeeded, was itself started by a push
-(`github.event.workflow_run.event == 'push'`) on the default branch and a new release exists, check out
+(`github.event.workflow_run.event == 'push'`) on the default branch (`github.event.workflow_run.head_branch == '<default branch>'`) and a new release exists, check out
 the new tag, and never check out that run's own commit. A job calls a workflow
 only as a whole, so the build job cannot call one. A workflow that
 `auto-release.yml` itself calls, once the run has written its files, is not

@@ -47,10 +47,11 @@ such an event starts no other workflow. A workflow of this repository's own that
 runs when a release is published or a version tag is pushed therefore does not
 start. Have it run on `workflow_run` of `auto-release`, `types: [completed]`, as
 well, and there: go on only when that run succeeded, was itself started by a
-push (`github.event.workflow_run.event == 'push'`) on the default branch and a
-new release exists, since `auto-release` also completes on ordinary pushes; check
-out the new tag, since such a run starts on the default branch, and never check
-out that run's own commit. A job with `if: startsWith(github.ref, 'refs/tags/')` is skipped on such
+push (`github.event.workflow_run.event == 'push'`) on the default branch
+(`github.event.workflow_run.head_branch == '<% .DefaultBranch %>'`) and a new
+release exists, since `auto-release` also completes on ordinary pushes; check out
+the new tag, since such a run starts on the default branch, and never check out
+that run's own commit. A job with `if: startsWith(github.ref, 'refs/tags/')` is skipped on such
 a start. zizmor names `workflow_run` as a dangerous trigger; these conditions are
 why it is acceptable here.
 <%- end %>

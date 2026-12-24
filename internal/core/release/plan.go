@@ -111,6 +111,7 @@ func releaseEffects(nextTag string, after changelog.AfterMerge) []dryrun.Effect 
 	}
 	if after.OwnWorkflow == "auto-release.yml" {
 		why = "unless your auto-release.yml does; it " + after.NotAbcds
+		release = nextTag + " on the forge: your auto-release.yml " + after.NotAbcds + " (this command publishes nothing)"
 	}
 	return []dryrun.Effect{
 		{Effect: "tag", Target: nextTag + " on the merged commit, by you: " + why + " (this command tags nothing)"},

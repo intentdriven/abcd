@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/launch/scaffold"
@@ -155,19 +156,24 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 			rep.EmptyBuildJob)
 	}
 	// A job calls a workflow only as a whole, which the build job cannot do, so
-	// a workflow of the repository's own follows auto-release instead.
-	if len(rep.NotStartedWorkflows) > 0 {
+	// a workflow of the repository's own follows auto-release instead. A
+	// left-over release workflow is given the two choices below alone.
+	follow := slices.DeleteFunc(slices.Clone(rep.NotStartedWorkflows),
+		func(name string) bool { return name == rep.LeftoverAutoRelease })
+	if len(follow) > 0 {
 		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s\n",
-			wholeField(summaryFrame(w, false), strings.Join(rep.NotStartedWorkflows, ", ")))
+			wholeField(summaryFrame(w, false), strings.Join(follow, ", ")))
 		fmt.Fprintln(w, "    have it also run on `workflow_run` of `auto-release`, `types: [completed]`, and there go on only when that run")
-		fmt.Fprintln(w, "    succeeded, was started by a push (`github.event.workflow_run.event == 'push'`) on the default branch,")
-		fmt.Fprintln(w, "    and a new release exists (auto-release also ends on ordinary pushes); check out the new tag, since such")
-		fmt.Fprintln(w, "    a run starts on the default branch, and never check out that run's own commit")
+		fmt.Fprintln(w, "    succeeded, was started by a push (`github.event.workflow_run.event == 'push'`)")
+		fmt.Fprintf(w, "    on the default branch (`github.event.workflow_run.head_branch == '%s'`) and a new release exists\n",
+			wholeField(summaryFrame(w, false), rep.DefaultBranch))
+		fmt.Fprintln(w, "    (auto-release also ends on ordinary pushes); check out the new tag, since such a run starts on the default")
+		fmt.Fprintln(w, "    branch, and never check out that run's own commit")
 		fmt.Fprintln(w, "    a job with `if: startsWith(github.ref, 'refs/tags/')` is skipped on such a start")
 	}
 	if rep.LeftoverAutoRelease != "" {
 		own := wholeField(summaryFrame(w, false), rep.LeftoverAutoRelease)
-		fmt.Fprintf(w, "  auto-release.yml is left over from an earlier scaffold beside your own %s: one of these two choices keeps it clear\n", own)
+		fmt.Fprintf(w, "  auto-release.yml is left over from an earlier scaffold beside your own %s: choose one, so that only one of them makes the release\n", own)
 		fmt.Fprintln(w, "    either delete auto-release.yml, and from then on tag each merged version yourself,")
 		fmt.Fprintf(w, "    or move your build out of %s, delete that file and run `abcd launch scaffold --confirm`, which writes\n", own)
 		fmt.Fprintln(w, "    auto-release.yml anew and overwrites every other file of abcd's edited by hand; then put your build in")
