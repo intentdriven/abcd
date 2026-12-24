@@ -42,7 +42,7 @@ We expect a person to sort out a service that stops their work without opening a
 - At a terminal, on macOS and Linux. In a host session, or where the output is not a terminal, the same facts come as plain text or JSON and the screen changes nothing; what `abcd ahoy connect` does today with a provider's name, its flags and a piped key stays as it is.
 - Services a person holds on this computer account. The screen reads what this account can see and never another account's.
 - The kinds of service abcd has a runner or an adapter for. One that abcd cannot use yet is listed only when it is set up, and says what it cannot do.
-- Vendors differ in whether their terms allow a person to go on with another subscription at a limit. abcd does not judge that; the switch is the person's act, and so is knowing the terms.
+- The parts of the vendors' terms read so far do not settle whether a person may go on with another subscription at a limit (dcn-2612241412591208). abcd does not judge that; the switch is the person's act, and so is knowing the terms.
 - Subscriptions whose tool can be given a separate sign-in for each, as the profiles of itd-2611040344170206 need. To abcd a subscription is such a profile: it reads no account identity, so it cannot tell two profiles signed in to one subscription apart, and the person tells profiles apart by a label they type, shown on their own screen alone: no JSON form, host session or run record holds it.
 - How much of a subscription is used is known only for one that a run or a session has used, from what its tool last reported. For any other the screen says that it does not know.
 

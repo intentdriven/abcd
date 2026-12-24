@@ -30,7 +30,7 @@ held: "Waits for the table of itd-2612100728152309, which it draws, and for the 
 
 abcd ships its agents as prompts and starts a few more roles of its own, and no view shows what each of them runs on. The class map, the reviewers' classes, the time limits and the runners are separate keys in a settings file, each explained in a different chapter. itd-2612100728152309 gives every role a class in every kind of run and a command that prints the table. This intent gives that table a screen, so that a person can read it by category and change it without knowing the keys.
 
-The person tried a working mock of this screen on 24 December 2026 (lab `lab-261224113850-f91144f`) and corrected it until the categories, the questions and the pages said what they needed.
+The person tried a working mock of this screen on 24 December 2026 (lab `lab-261224113850-f91144f`) and corrected it over several rounds: the categories, the questions and the pages.
 
 ## Mechanism
 
