@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -211,5 +213,41 @@ func TestADriveJudgesAbcdsHomeVolumeAboutAPreflight(t *testing.T) {
 	homeLow = true
 	if short := driveDisk(loop.DiskLook{}); !strings.Contains(short.Act, "/data") || strings.Contains(short.Act, "/cache") {
 		t.Fatalf("a preflight waits for abcd's home alone: %+v", short)
+	}
+}
+
+// TestADiskReadThatHangsReadsAsRoom: a volume that does not answer holds up
+// neither the drive nor a second reading, and the disk is read again once it
+// answers.
+func TestADiskReadThatHangsReadsAsRoom(t *testing.T) {
+	newDriveWorld(t)
+	was := driveDiskLimit
+	driveDiskLimit = 20 * time.Millisecond
+	t.Cleanup(func() { driveDiskLimit = was })
+	release := make(chan struct{})
+	released := sync.OnceFunc(func() { close(release) })
+	var reads atomic.Int32
+	realRead := implement.ReadDisk
+	t.Cleanup(func() { released(); implement.ReadDisk = realRead })
+	implement.ReadDisk = func(_ string, floor uint64) implement.DiskCheck {
+		reads.Add(1)
+		<-release
+		return shortDisk(floor)
+	}
+	got := make(chan loop.DiskShort, 2)
+	go func() {
+		got <- driveDisk(loop.DiskLook{})
+		got <- driveDisk(loop.DiskLook{})
+	}()
+
+	if !testtiming.Await(t, 10*time.Millisecond, func() bool { return len(got) == 2 }) {
+		t.Fatal("the reading holds the drive")
+	}
+	if first, second := <-got, <-got; first != (loop.DiskShort{}) || second != (loop.DiskShort{}) || reads.Load() != 1 {
+		t.Fatalf("a hung volume reads as room, and is not asked again meanwhile: %+v %+v, %d readings", first, second, reads.Load())
+	}
+	released()
+	if !testtiming.Await(t, 10*time.Millisecond, func() bool { return driveDisk(loop.DiskLook{}) != (loop.DiskShort{}) }) {
+		t.Fatal("the disk is not read again once it answers")
 	}
 }

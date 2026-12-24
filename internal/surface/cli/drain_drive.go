@@ -1858,15 +1858,44 @@ func driveDisk(look loop.DiskLook) loop.DiskShort {
 // cache made under abcd's home, so every look but the one before an agent
 // judges that volume alone.
 func driveDiskCheck(look loop.DiskLook) implement.DiskCheck {
-	d := implement.ReadDisk("", implement.DiskFloorFromConfig("")+look.Above)
+	d := driveReadDisk(implement.DiskFloorFromConfig("") + look.Above)
 	if !look.Agent {
 		d = d.AtHome()
 	}
 	return d
 }
 
-// driveDiskLimit is the longest one reading of the disk is waited for.
-var driveDiskLimit = time.Minute
+// driveDiskLimit is the longest one reading of the disk is waited for, and
+// driveDiskReading holds while one is out.
+var (
+	driveDiskLimit   = time.Minute
+	driveDiskReading atomic.Bool
+)
+
+// driveReadDisk is implement.ReadDisk waited for at most driveDiskLimit, since
+// it runs on the drive's loop. A volume that does not answer reads as unknown,
+// which holds nothing up, and is not asked again until it has answered.
+func driveReadDisk(floor uint64) implement.DiskCheck {
+	unread := implement.DiskCheck{Status: implement.DiskUnknown, FloorBytes: floor}
+	if !driveDiskReading.CompareAndSwap(false, true) {
+		return unread
+	}
+	read, got := implement.ReadDisk, make(chan implement.DiskCheck, 1)
+	go func() {
+		defer driveRecoverRestoring()
+		d := read("", floor)
+		driveDiskReading.Store(false)
+		got <- d
+	}()
+	limit := time.NewTimer(driveDiskLimit)
+	defer limit.Stop()
+	select {
+	case d := <-got:
+		return d
+	case <-limit.C:
+		return unread
+	}
+}
 
 // driveDiskLook is the drive's reading as its loop asks it before a preflight
 // or an agent.
