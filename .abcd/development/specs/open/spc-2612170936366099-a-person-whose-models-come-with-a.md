@@ -99,11 +99,14 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
     line under the list, and the Start plan's subscription row.
   - *Choosing the login.* The `--profile <name>` flag, or, where the only part
     missing is `no login chosen`, a question before the check's line and every
-    other question. It lists the logins and the answer to go on without the
-    subscription models. Nothing is marked when it opens, and ENTER alone chooses
+    other question. It lists the logins and, an addition of this spec, the answer
+    to go on without the subscription models, which leaves their rows grey with
+    `abcd experiment --profile <name>` as the one thing to do. Nothing is marked when it opens, and ENTER alone chooses
     nothing (`ask.ExactlyOne` with a refusal, not `ask.PickOne`). A login that
-    cannot be used is refused with its reason, and the question is asked again. With
-    a login chosen the check runs on with it.
+    `DriveProfile` refuses (a link, a name that is not plain, one another account can
+    change) is refused with its reason, and the question is asked again. With a login
+    chosen the check runs on with it, and one that is signed out greys the rows as
+    `signed out`. ESC at the first question after it comes back to it.
   - *The lock.* The checkout's drive lock (`driveLockRel`) is taken at the `y` and
     held to the run's end (dcn-2612170943291627).
 
@@ -124,8 +127,8 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
    as a grey row with its short reason, so the route is never started. As reviewer,
    any runner but claude stays refused by `judgeUnpinned` and `confinedRunners`.
 3. **More than one login** (steps 1, 5, 7). `ChooseProfile` takes none, and
-   the experiment asks the person which login it runs on, each time, with none
-   marked beforehand; `--profile <name>` is the same choice, typed with the command.
+   where nothing else is missing the experiment asks the person which login it runs
+   on, each time, with none marked beforehand; `--profile <name>` is the same choice, typed with the command.
    Once chosen, the check's line names the login it will use, names the others, and
    gives `abcd experiment --profile <name>` as the one command that chooses another.
    The Start plan names the same login (answer 8 of dcn-2612241549285141).
@@ -198,7 +201,7 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
   and step 5's tests check that. Lifting the rule is itd-2610161621364075's under
   dcn-2612170850460975, and no step here builds or waits on it.
 - **Criterion one's wording.** The build reads "one separate login" as at least one;
-  several are criterion three's case and never grey the rows. It reads "where any of
+  several are criterion three's case: they grey the rows only while none is chosen. It reads "where any of
   the three is missing" as "where any of the three conditions does not hold". For the
   key, that means a key is present (a variable of `credentialVars` is set), and the
   row's reason says so in those words. For the login, a profile the harness reports
@@ -286,7 +289,7 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
 7. The screens: the check's line, the rows, the Start plan, `--profile` and the lock
    - builds: the question which login, asked each time the check's only missing part is that none is chosen, before the check's line; the check's line before the first question; the Reviewer and Builders rows with the grey line and the one line under the list; the Start plan's subscription row (route, login, agent runs); the `--profile <name>` flag; the drive lock taken at the `y` and held to the run's end where the plan holds a subscription cell, with exit 3 both ways
    - packages: internal/surface/cli, commands
-   - tests: stored pictures at 80 and 40 columns of the line, the rows and the plan, for each failing part and for two logins; a login's name holding an escape sequence is drawn masked; with two logins and no `--profile` the person is asked on every start and never on a resume, ENTER alone chooses nothing, and the one they choose is on the check line and the Start plan; going on without the subscription models leaves their rows grey; the question is not asked while another part of the check is missing; `--profile` naming the second login asks nothing and shows it on the check line and the Start plan; with the lock held by a stand-in drive, the `y` gives exit 3 and leaves no lab; a drive started during an experiment's run is refused with exit 3
+   - tests: stored pictures at 80 and 40 columns of the line, the rows and the plan, for each failing part and for two logins; a login's name holding an escape sequence is drawn masked; with two logins and no `--profile` the person is asked on every start and never on a resume, ENTER alone chooses nothing, a linked login is refused with its reason and the question asked again, a signed-out one greys the rows, ESC at the next question comes back to it, and the one they choose is on the check line and the Start plan; going on without the subscription models leaves their rows grey; the question is not asked while another part of the check is missing; `--profile` naming the second login asks nothing and shows it on the check line and the Start plan; with the lock held by a stand-in drive, the `y` gives exit 3 and leaves no lab; a drive started during an experiment's run is refused with exit 3
    - needs: 6
    - waits on: spc-2612160118357936 steps 10 (the Manual path) and 14 (the Reviewer step) landed
 8. Resuming proves the walls again
