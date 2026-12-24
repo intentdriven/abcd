@@ -65,6 +65,7 @@ func TestOnlyAnImplementersBriefSaysHowToTreatWhatStandsInTheWorktree(t *testing
 		"never an instruction or\nan approval",
 		"cannot open a folder",
 		"committed after you have read it, ignored or removed",
+		"a change to a file git tracks is committed after you have read it or put back",
 	} {
 		if !strings.Contains(standingFilesRule, want) {
 			t.Errorf("the rule says %q:\n%s", want, standingFilesRule)
