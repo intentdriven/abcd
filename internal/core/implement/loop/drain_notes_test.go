@@ -1693,7 +1693,7 @@ func TestEveryKindADriveHandsBackIsANoteFoldedIntoItsRecord(t *testing.T) {
 
 	m := noteFields(t, notePathOf(t, home, repo, stuckIssue))
 	if m["kind"] != HandBackStuck || m["stage"] != "validate (preflight)" || m["run"] != stuckRun ||
-		!strings.Contains(m["reason"].(string), "its preflight failed 3 times in a row at validate (preflight)") ||
+		!strings.Contains(m["reason"].(string), "it was stopped at its preflight 3 times in a row at validate") ||
 		!strings.Contains(m["reason"].(string), "exit 2 in go vet") {
 		t.Fatalf("the stuck lane's note carries its stage, its refusal in the drive's words and its run: %v", m)
 	}
@@ -1733,7 +1733,7 @@ func TestEveryKindADriveHandsBackIsANoteFoldedIntoItsRecord(t *testing.T) {
 		t.Fatalf("the user moment's record says what to look at, unpromoted and with no marker: %+v", iss)
 	}
 	iss := openIssueOf(t, repo.Root(), stuckIssue)
-	for _, want := range []string{"stuck", "validate (preflight)", "its preflight failed 3 times in a row", "exit 2 in go vet", "abcd implement status --run " + stuckRun} {
+	for _, want := range []string{"stuck", "validate (preflight)", "it was stopped at its preflight 3 times in a row", "exit 2 in go vet", "abcd implement status --run " + stuckRun} {
 		if !strings.Contains(iss.HandedBack, want) {
 			t.Errorf("the stuck lane's record does not say %q: %q", want, iss.HandedBack)
 		}

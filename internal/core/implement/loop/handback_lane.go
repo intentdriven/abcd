@@ -31,7 +31,7 @@ const laneActs = "finish its work by hand in the worktree and branch its run kee
 // stopped: each says why in the drive's words, then the person's acts. They
 // are drive asks (DriveAsk), word for word.
 const (
-	askStuckPreflight      = "its preflight kept failing: " + laneActs
+	askStuckPreflight      = "it kept being stopped at its preflight: " + laneActs
 	askStuckPreflightFinal = "its preflight failed in a way that cannot change: " + laneActs
 	askStuckFinal          = "its step was refused in a way that cannot change: " + laneActs
 	askStuckHold           = "it waited too long on another holder's hold: " + laneActs
@@ -145,7 +145,9 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	if lane != nil && lane.Refused != nil && lane.Refused.Reason != "" && strings.HasSuffix(reason, lane.Refused.Reason) {
 		ref = lane.Refused
 	}
-	preflight := ref != nil && strings.HasPrefix(ref.Reason, preflightFailed)
+	// A refusal stored before the preflight's carried their label is known by
+	// its words.
+	preflight := ref != nil && (ref.Check == preflightCheck || strings.HasPrefix(ref.Reason, preflightFailed))
 	last := func() string {
 		if ref == nil {
 			return ""
@@ -196,10 +198,12 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 			why += ", the last refusal: " + s
 		}
 	case preflight:
+		// The refusals counted can differ: a preflight that failed, one not
+		// run, and a check after one that passed.
 		ask = askStuckPreflight
-		why = fmt.Sprintf("its preflight failed %s in a row at %s", times(ref.Count), refusedAt(*ref))
-		if s := quoted(strings.TrimPrefix(strings.TrimPrefix(ref.Reason, preflightFailed), ": ")); s != "" {
-			why += ", the last with " + s
+		why = fmt.Sprintf("it was stopped at its preflight %s in a row at %s", times(ref.Count), ref.Stage)
+		if s := last(); s != "" {
+			why += ", the last: " + s
 		}
 	default:
 		ask = askStuckRefused
@@ -216,8 +220,8 @@ func laneBackWords(r DrainRoute, lane *Lane) (ask, why string) {
 	if lane != nil && lane.HeadSHA != "" {
 		why += ", on " + shortSHA(lane.HeadSHA)
 	}
-	if ask == askStuckPreflight {
-		why += "; each failure's output is in the drive's log"
+	if preflight && (ask == askStuckPreflight || ask == askStuckMinutes) {
+		why += "; any output of the preflight's is in the drive's log, where the drive kept one"
 	}
 	why += "; its run keeps the lane's worktree and branch"
 	if lane != nil {

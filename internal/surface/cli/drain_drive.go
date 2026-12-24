@@ -2150,10 +2150,9 @@ func (w *preflightTail) bytes() []byte {
 // start. A forged line sends a failing preflight to the stuck check, which
 // hands the lane back after its count of refusals, where a failing preflight
 // went before fix rounds existed; so the stuck path is the safe side of a
-// forgery, and a fix round is never opened by one. Every gate that gave up
-// gives one reason (gateGaveUpReason), so a forged line, whichever words it
-// prints, counts toward the stuck check and hands the lane back after its
-// count of refusals.
+// forgery, and a fix round is never opened by one. Every refusal at a
+// preflight counts toward the stuck check alike, so a forged line, whichever
+// words it prints, hands the lane back after its count of refusals.
 func gateGaveUpIn(tail []byte) string {
 	for line := range strings.SplitSeq(string(tail), "\n") {
 		if strings.HasPrefix(line, loadGateTimedOutMark) || strings.HasPrefix(line, loadGateGaveUpMark) {
@@ -2165,10 +2164,8 @@ func gateGaveUpIn(tail []byte) string {
 
 // gateGaveUpReason is the one refusal text for a gate inside the preflight
 // that gave up. It names neither the line nor which gate words it read: the
-// line carries the load, pids and seconds of its run, the branch chooses which
-// words it prints, and the stuck check counts a refusal only when its reason
-// repeats, so any difference would let a run reset the count. The drive's log
-// says which line was read.
+// line carries the load, pids and seconds of its run, and the branch chooses
+// which words it prints. The drive's log says which line was read.
 const gateGaveUpReason = "its preflight's load gate gave up, with nothing it gated run"
 
 // preflightRunError is the error of a lane's preflight program that was started

@@ -3341,13 +3341,13 @@ func (t *terminal) driveLane(ctx context.Context, runID string) (string, error) 
 			}
 			// A lane armed on its pull request had its preflight before the mark.
 			if lane.Stage == StageLand && lane.OutputHeld != "" && (lane.Landing == nil || lane.Landing.Merge == "") {
-				_, ended, err := t.laneRefused(ctx, runID, lane.ID, outputHeldWhy(lane.OutputHeld), outputHeldFinal)
+				_, ended, err := t.laneRefused(ctx, runID, lane.ID, "", outputHeldWhy(lane.OutputHeld), outputHeldFinal)
 				return ended, err
 			}
 			if lane.Stage == StageLand && t.o.PreflightAllowed != nil {
 				var refused *PreflightRefused
 				if perr := t.o.PreflightAllowed(lane.Worktree, diffBase(lane), lane.HeadSHA); errors.As(perr, &refused) {
-					_, ended, err := t.laneRefused(ctx, runID, lane.ID, refused.Reason, refused.Reason)
+					_, ended, err := t.laneRefused(ctx, runID, lane.ID, "", refused.Reason, refused.Reason)
 					return ended, err
 				} else if perr != nil {
 					return "", perr
@@ -4230,7 +4230,7 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		if why == "" {
 			why = "its preflight exits 0 and leaves no receipt naming the lane's head"
 		}
-		return t.laneRefused(ctx, runID, lane.ID, why, "")
+		return t.laneRefused(ctx, runID, lane.ID, preflightCheck, why, "")
 	}
 	if !t.wallHeld() {
 		return false, TerminalWall, nil
@@ -4259,7 +4259,7 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		if passed {
 			t.ranClean, t.ranCleanHeld = head, held
 		}
-		return t.laneRefused(ctx, runID, lane.ID, held, "")
+		return t.laneRefused(ctx, runID, lane.ID, preflightCheck, held, "")
 	case perr == nil:
 		t.ranClean, t.ranCleanHeld = head, ""
 		t.minted[lane.HeadSHA] = true
@@ -4300,7 +4300,7 @@ func (t *terminal) stepRefused(ctx context.Context, runID string, err error) (ag
 		default:
 			why = "its preflight failed: " + perr.Error()
 		}
-		return t.laneRefused(ctx, runID, lane.ID, why, final)
+		return t.laneRefused(ctx, runID, lane.ID, preflightCheck, why, final)
 	}
 }
 
@@ -4363,8 +4363,8 @@ func (t *terminal) preflight(ctx context.Context, checkout, head string, log io.
 
 // laneRefused logs a refusal on the lane for the next move's stuck check, final
 // saying why it cannot change, and waits at the floor.
-func (t *terminal) laneRefused(ctx context.Context, runID, laneID, reason, final string) (bool, string, error) {
-	why := refuse(string(StageLand), "", laneID, reason, "see the reason")
+func (t *terminal) laneRefused(ctx context.Context, runID, laneID, check, reason, final string) (bool, string, error) {
+	why := refuse(string(StageLand), check, laneID, reason, "see the reason")
 	why.final = final
 	now := t.now()
 	if err := saveRun(t.repoRoot, runID, t.o.Options, func(_ *os.Root, st *State) (bool, error) {

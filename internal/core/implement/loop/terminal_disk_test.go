@@ -1054,6 +1054,31 @@ func TestALaneStoppedFromTheScreenEndsItsDiskWait(t *testing.T) {
 	})
 }
 
+// TestEndingsOfAPreflightThatDifferAreCountedAlike: endings that differ in
+// their status hand the lane back at the third in a row, and the hand-back
+// names the last.
+func TestEndingsOfAPreflightThatDifferAreCountedAlike(t *testing.T) {
+	ends := []string{"exit 1", "exit 3", "kill -TERM $$"}
+	w := newTerminalWorld(t)
+	dl := newDiskLanding(t, w, func(n int) error {
+		return exec.Command("/bin/sh", "-c", ends[(n-1)%len(ends)]).Run()
+	})
+	dd := newDiskDrive(t, w, 20*gib, 3*time.Hour)
+	dd.o.Preflight = dl.preflight
+
+	dd.run(t)
+
+	_, lane, st := diskLane(t, w)
+	if dl.calls != len(ends) || dl.noted != nil || len(st.HandBacks) != 1 || st.HandBacks[0].Kind != HandBackStuck {
+		t.Fatalf("the lane is handed back at the third: calls %d, noted %+v, hand-backs %+v\n%s",
+			dl.calls, dl.noted, st.HandBacks, dd.said())
+	}
+	const last = "its preflight failed: signal: terminated"
+	if lane.Refused == nil || lane.Refused.Reason != last || !strings.HasSuffix(st.HandBacks[0].Reason, last) {
+		t.Fatalf("the lane keeps the last ending and the hand-back names it: %+v %q", lane.Refused, st.HandBacks[0].Reason)
+	}
+}
+
 // TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds: not at each look, however
 // long it lasts.
 func TestAWaitForTheDiskIsSaidAsItStartsChangesAndEnds(t *testing.T) {
