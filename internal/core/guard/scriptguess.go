@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/shellquote"
 )
 
 // A project's own wrapper runs, and a script that spells out a dangerous
@@ -625,7 +627,7 @@ func (r Registry) spellsHazard(text string, rc *readCtx, run *scriptRun) bool {
 	if run.asked >= maxPayloadDepth {
 		return false
 	}
-	handed := "sh -c '" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+	handed := "sh -c " + shellquote.Single(text)
 	for _, line := range []string{text, handed} {
 		inner := &scriptRun{depth: maxPayloadDepth - 1, asked: run.asked + 1}
 		files := rc
