@@ -81,7 +81,8 @@ in the tree rather than only a web console.
   any depth. A pattern ending in `/**` matches one level only, and a dependabot
   or queue branch is two or more levels deep. Dependabot needs its exception to
   rebase its own pull requests. The exceptions go by branch name, not by who
-  pushes: anyone with write access can force-push a branch under either prefix.
+  pushes: this ruleset refuses nobody's force-push to a branch under either
+  prefix.
   **No bypass actors.** It has no deletion rule, so a merged branch can
   still be deleted. It also matches the default branch, where
   `main-protection.json` holds the same rule; it names no merge queue, so it
