@@ -426,7 +426,21 @@ launch on that login; a landing that waits for its receipt has its preflight run
 load gate; each wait a move names is slept to the earliest time it names, at least
 thirty seconds. Three runner failures in a row, or a judge's failure, enter the
 outage schedule (one minute, five, ten, then hourly), which hands nothing back and
-ends the drive at eight hours. A step that starts no agent and moves no stage waits
+ends the drive at eight hours.
+A disk below the load gate's floor is a fault of the machine too, and is waited on rather
+than counted: the drive reads the disk itself, against the floor the person's `config.json`
+gives a preflight, before a lane's preflight, before the step of a lane at implement or
+validate, and as a preflight fails, before what the run wrote is removed
+(iss-2612231831480238). The look before an agent judges the volume of the person's Go build
+cache and of abcd's home, the other two that of abcd's home alone. A short look before a
+preflight or an agent first removes what the drive left (earlier preflights' Go folders, and
+what the stages left in their home, except its git settings) and reads once more; where the
+disk is still short it starts neither, and the drive waits five minutes (longer the longer
+nothing moves, where the drive has an end time) and goes back to the drain's next move. A
+preflight that ends with the disk short is not counted until it is make's own failure
+(exit status 2) a second time in a row on one head, the head having waited for a further
+4 GiB above the floor, or the fourth ending in a row on one head, whatever its status; then
+it is handled as the failure it wraps. A step that starts no agent and moves no stage waits
 on that same schedule. A rate limit starts no agent, the judge included, until the
 reset the harness reports, or, with none reported, waits on that schedule; a limit
 that outlasts eight hours ends the drive, saying when it resets. A wait on work
@@ -1403,12 +1417,16 @@ on origin's default branch backs off, with a tip or without one
    afresh (dcn-2610170118506273); both bounds are read from the
    pace's layers (`pace.stuck_refusals`, `pace.stuck_minutes`) at every move that
    reads a lane in progress.
+   At a lane's preflight every refusal counts as the same way, whatever it
+   says: a preflight that failed, one that was not run, and a check after one
+   that passed.
    A refusal that cannot change makes the lane stuck at once: the issue
    finished at the lane's base, or on origin's default branch as the land
    fence reads it, the reservation now another person's, or its sync's merge
    conflicting in a file not declared generated. A wait by design
    is no refusal and is never counted: The landing's wait for its preflight
-   receipt, every outage wait, a land fence that cannot read origin, a merge
+   receipt, every outage wait, a drive's wait for free disk space,
+   a land fence that cannot read origin, a merge
    gate that cannot read what it asks at the arming (asked again for thirty
    minutes, then the lane is left open), and a release being cut that holds
    merges (dcn-2610170116582725). A lane whose
@@ -1426,9 +1444,10 @@ on origin's default branch backs off, with a tip or without one
    the issue is re-admitted as any hand-back is. A drive says a lane handed
    back as stuck, or as closed, in its own words, since the hand-back's home
    names the step verb's discard, a host session's command: its line names
-   what stopped the lane from the lane's own record (a preflight that failed
-   the bound's count of times in a row at land, the last exit status, the
-   head, and that each failure's output is in the drive's log; a preflight
+   what stopped the lane from the lane's own record (a lane stopped at its
+   preflight the bound's count of times in a row at land, with the last
+   refusal in its own words, the head, and that any output of the preflight's
+   is in the drive's log, where the drive kept one; a preflight
    that cannot pass, its fix rounds spent or its records commit failed or
    left to a person, or another refusal that cannot change; a hold
    waited on past the minutes

@@ -15,8 +15,9 @@ package loop
 // receive count (Amazon SQS's maxReceiveCount).
 //
 // A wait by design is no refusal and is never logged: the landing's wait for
-// its preflight receipt (checkWait), every outage wait, a land fence, at the
-// push or the arming, that could not read origin, and one a release being cut
+// its preflight receipt (checkWait), every outage wait, a drive's wait for
+// free disk space (terminal_disk.go), a land fence, at the push or the arming,
+// that could not read origin, and one a release being cut
 // holds (heldMerge, reservation.go). A lane whose hold
 // the loop could not widen to a path another holder holds live (pathHeld,
 // widen.go) waits for that hold to end too, and is never counted toward the
