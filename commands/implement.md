@@ -604,10 +604,11 @@ implementer's brief says how to treat what already stands in the worktree: none 
 it is to be committed unread. The brief never names the aside, so no agent
 builds on it. An aside can hold a secret the agent left, and the loop deletes
 none: it stays in the run's directory until the person deletes it. A run started
-in a linked worktree goes with that worktree, its asides and bundles included;
-`ahoy worktree prune` first archives a redacted copy of them under
-`~/.abcd.noindex/notes/`. When a rate limit stops an agent and what it left
-cannot be saved
+in a linked worktree goes with that worktree, its asides and bundles included,
+when `git worktree remove` takes it. `ahoy worktree prune` archives a redacted
+copy of its text files under `~/.abcd.noindex/notes/` first, and keeps the
+worktree where a file cannot be archived, as a bundle never can. When a rate
+limit stops an agent and what it left cannot be saved
 aside, its await is kept and marked in the run state, and the run record says
 so; once you have settled what refused the save, `--restart` re-tells that await
 the same way, a validator's included. A validator edits nothing, so only its
