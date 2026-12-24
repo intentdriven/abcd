@@ -50,6 +50,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/tools"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -605,14 +606,29 @@ func (r lineRunner) exec(l goLine, stdout, stderr io.Writer) bool {
 		fmt.Fprintf(stderr, "check-tests: go was not run: %v\n", err)
 		return true
 	}
+	env := l.env
+	if env == nil {
+		env = gitEnv()
+	}
+	// A go test line runs under the stand-in home where the repository names one
+	// (implement.TestHomeEnv); the check's own folder stays under the real one.
+	standIn := implement.TestHome(env)
+	if env, err = implement.TestEnv(env, goBin); err != nil {
+		fmt.Fprintf(stderr, "check-tests: go test was not run: %v\n", err)
+		return true
+	}
 	cmd := exec.CommandContext(r.ctx, goBin, l.args...)
 	cmd.Dir = l.dir
-	cmd.Env = l.env
-	if cmd.Env == nil {
-		cmd.Env = gitEnv()
-	}
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = stdout, stderr
-	return cmd.Run() != nil
+	failed := cmd.Run() != nil
+	if standIn != "" {
+		if _, err := os.Lstat(standIn); err == nil {
+			fmt.Fprintf(stderr, "check-tests: %s, the stand-in home %s names, exists after the go test: something made it, so look at what it holds and remove it, or the next run is refused\n",
+				fsutil.RedactHome(standIn), implement.TestHomeEnv)
+		}
+	}
+	return failed
 }
 
 // finish writes the stage's report and the receipt's record and returns its

@@ -448,6 +448,18 @@ jobs:
             go run ./cmd/record-lint
           fi
 
+      # The steps below start go test without the load gate, which is what gives
+      # a gated go test a stand-in HOME, so each sets it itself. Go's own
+      # folders follow HOME, so they are pinned here, where HOME is still the
+      # runner's.
+      - name: Pin Go's folders for the test steps
+        shell: bash
+        run: |
+          for name in GOCACHE GOMODCACHE GOPATH GOENV; do
+            echo "${name}=$(go env "$name")" >>"$GITHUB_ENV"
+          done
+          echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}" >>"$GITHUB_ENV"
+
       # ABCD_TEST_SKIP_FLUSH lets the test binaries skip the flush to stable
       # storage (internal/fsutil/flush.go), an F_FULLFSYNC of about 8.8 ms per
       # synced write on macOS that no test asserts anything about. It needs a
@@ -483,6 +495,10 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -count=1 -timeout 70m ./internal/core/implement/loop ./internal/surface/cli ./...
 
       # Every package ./... matches that ./internal/... does not;
@@ -492,6 +508,10 @@ jobs:
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -count=1 ./cmd/...
 
       # The tests that assert only without the race detector: cost guards that
@@ -507,6 +527,10 @@ jobs:
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -count=1 -run '^(TestAHereDocBodyFeedStaysLinear|TestAPatternPastTheStepBudgetIsNotGenerated|TestAVeryDeepPathIsJudgedQuickly|TestAdjacencyProbeStaysLinearOnLongLines|TestAdjacencyProbeWindowIsBounded|TestBacktickPrePassStaysLinear|TestBraceScanStaysLinear|TestCarriedValuesCostWhatTheLineHolds|TestClosedOverDocumentsStayLinear|TestClosingScansAreLinear|TestDoubleQuotedBraceExpansionStaysLinear|TestExpandedHeredocBodyStaysLinear|TestForgeTextWorkIsLinear|TestFunctionCallReadingStaysWithinItsBudget|TestFunctionFormStaysLinear|TestGallopingProbeCostIsLinearInLineLength|TestGallopingProbeStaysBoundedOnLongLines|TestGluedFixedOutputStaysLinear|TestGluedSweepWorkIsLinear|TestHeadingTextStaysLinear|TestHereDocumentPayloadStaysLinear|TestHistoryCaptureAcceptsWhatTheHooksAccept|TestHomeSpellingsStayLinear|TestHookGitCallsMatchBaseline|TestIFSSplitCheckStaysLinear|TestJunctionBacktrackIsBounded|TestKillFeedGroupsAndStringsStayLinear|TestKillFeedReadingStaysLinear|TestMakerNoteWorkIsLinear|TestMetadataViewsWorkIsLinear|TestNestedHereDocumentPayloadStaysLinear|TestParameterExpansionReadingStaysLinear|TestPatternShapesStayLinear|TestQuotedSubstitutionStaysLinear|TestRawHeadingScanStaysLinearInTheOpenerCount|TestRedirectionTargetSubstitutionStaysLinear|TestScanLineWorkIsLinear|TestScriptReadingStaysLinearOnAdversarialLines|TestSpeculationIsBoundedAtTheStdinCap|TestSpellingSetsStayLinear|TestSurfaceChapterProseStatesNoShape|TestSweepCallerHomeWorkIsLinear|TestSynopsisScanIsLinearInThePage|TestTheBudgetBoundsWallTimeOverLongLiterals|TestTheBudgetBoundsWallTimeOverManyLines|TestTheHiddenHTMLReadersStayLinear|TestTheScrubIsLinearOnAdversarialText|TestTheTagWalksStayLinear|TestUTF16ViewWorkIsLinear|TestUnknownWordWalksStayLinear)$' ./internal/adapter/scanner ./internal/core/ahoy ./internal/core/claim ./internal/core/guard ./internal/core/matrix ./internal/core/reading ./internal/surface/cli
 
       # Only a source change can introduce a data race. On an inert change the
@@ -562,6 +586,10 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: |
           loop=$(go list ./internal/core/implement/loop)
           rest=$(go list ./internal/... | grep -vxF "$loop")
@@ -681,6 +709,18 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The steps below start go test without the load gate, which is what gives
+      # a gated go test a stand-in HOME, so each sets it itself. Go's own
+      # folders follow HOME, so they are pinned here, where HOME is still the
+      # runner's.
+      - name: Pin Go's folders for the test steps
+        shell: bash
+        run: |
+          for name in GOCACHE GOMODCACHE GOPATH GOENV; do
+            echo "${name}=$(go env "$name")" >>"$GITHUB_ENV"
+          done
+          echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}" >>"$GITHUB_ENV"
+
       # ABCD_TEST_SHARDS runs the package as three test processes through
       # internal/testshard, as preflight and ubuntu-suite's race step do;
       # TestCIRacePassesShardLikePreflight holds the count.
@@ -689,6 +729,10 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -race -count=1 -timeout 70m ./internal/core/implement/loop
 
       # ubuntu-suite's warning, against this job's ceiling.
