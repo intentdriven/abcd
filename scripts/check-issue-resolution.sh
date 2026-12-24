@@ -386,9 +386,10 @@ ids_entering_closed() {
 		listing="$(terminal_ids "$mb" "$ISSUES_DIR/open" "" iss)" || exit 2
 		open_at_mb="$open_at_mb$listing"$'\n'
 	done
-	# A record the base's tip holds open, as one of the merge bases does, was
-	# reopened on the base: another merge base still holding it closed must not
-	# make this branch's closing of it enter nothing.
+	# A record the base's tip holds open, as one of the merge bases does, counts as
+	# reopened on the base, so another merge base holding it closed does not stop
+	# the closing entering. A merge base from before the closing holds it open too:
+	# the closing then counts with no commit here making it (a queue entry refuses).
 	listing="$(terminal_ids "$base" "$ISSUES_DIR/open" "" iss)" || exit 2
 	reopened="$(grep -Fx -f <(printf '%s\n' "$open_at_mb") <<<"$listing" || true)"
 	git diff --name-status --find-renames "$base".."$head" -- "${STATUS_PATHSPECS[@]}" |

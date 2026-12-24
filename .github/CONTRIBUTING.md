@@ -27,7 +27,7 @@ inbound = outbound statement is the whole of it.
   across parallel jobs that `check (macos-latest)` reports for outside a
   release: on a pull request and on a queue entry that context reports without
   running, and says so; separate jobs run the
-  reviews-charter and issue-resolution checks (RS001–RS006), `gitleaks`,
+  reviews-charter and issue-resolution checks (RS001–RS007), `gitleaks`,
   `zizmor`, dependency review, `govulncheck`, the smoke harness and the
   cold-reading evals (`make evals-cold-reading`, which runs on every event).
 - **Merge queue.** Merging goes through the queue ("Merge when ready"): the
