@@ -3355,6 +3355,6 @@ The proposal: abcd stops offering managed repositories a way to put a person's n
 | the workflow, `launch reland` and the board row go; ahoy names what is left behind | capability | itd-2612241036548918 |
 | laying abcd's bot declaration in managed repositories | plumbing | nowhere: they get no attribution gate from abcd, so there is nothing to admit |
 
-Verdict: SPLIT. Typed links: the ADR amends adr-2612162248157957, item 6; the intent refines itd-2609221842494980. The reversal is the product thinker's own ruling (dcn-2612241036379340).
+Verdict: SPLIT. Typed links: the ADR amends adr-2612162248157957, item 6; the intent reverses itd-2609221842494980. The reversal is the product thinker's own ruling (dcn-2612241036379340).
 
 Grade: the first routing expected a replacement declaration; the check of what a managed repository gets removed it. No person has confirmed the table beyond the ruling itself.

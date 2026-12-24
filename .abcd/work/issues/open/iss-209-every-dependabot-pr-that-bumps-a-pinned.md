@@ -7,7 +7,7 @@ category: "process"
 source: "user-observation"
 found_during: "PR #211 triage while landing PR #212 (2026-08-11)"
 found_at: "internal/core/launch/scaffold/templates/release.yml.tmpl"
-remedy: "Apply ruling H2 (a GitHub App token, the person as author) to the pin half of itd-2609221842494980's re-authoring workflow: for a github-actions bump touching release.yml or auto-release.yml, a read-only job with persist-credentials false checked out at the trusted base reads the bot branch's workflow pins as data and runs scaffold-sync from the base, and a separate job pushes the template change with the App token under a concurrency key including workflow_run.event. Prove it with TestSelfScaffoldParity green on the synced branch and zizmor clean; the security review M3 asked for precedes the merge."
+remedy: "Find a route that leaves dependabot the only author of its bump (adr-2612241036388772): no second commit on its branch, no person as author. To be judged when itd-2609301020001595 is rethought: have the scaffold take its action pins from the committed workflows when it is generated, so that a bump needs no second edit and the parity test holds by construction. Until then a person runs make scaffold-sync in a change of their own."
 related_intents: [itd-2609301020001595]
 deferred_after: v0.19.1
 deferral_reason: "Still true: the declared dependency-bot exception covers the Go and documentation dependency files and not pinned workflow actions, so a bump of an action that a scaffold template also carries fails the scaffold parity test until a person runs the scaffold sync. It can wait one release: the sync is one command and a test checks its result, so the cost is a red check and not a wrong release. It waits on itd-2609301020001595 being shipped."
@@ -37,3 +37,7 @@ The deferral past v0.11.1 lapsed long ago and is withdrawn, on the old-majors tr
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Still true: the declared dependency-bot exception covers the Go and documentation dependency files and not pinned workflow actions, so a bump of an action that a scaffold template also carries fails the scaffold parity test until a person runs the scaffold sync. It can wait one release: the sync is one command and a test checks its result, so the cost is a red check and not a wrong release. It waits on itd-2609301020001595 being shipped.
+
+## Remedy overtaken 2026-12-24
+
+The remedy recorded on 2026-09-29 pushed a second commit onto the bot's branch with a person as its author. The product thinker ruled on 24 December 2026 that dependabot is the only author of its bumps in every repository abcd manages (dcn-2612241036379340, adr-2612241036388772), so that route is closed and the remedy above replaces it. The replacement is a proposal, not yet tried.
