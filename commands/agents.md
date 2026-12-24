@@ -103,10 +103,12 @@ gone.
 - **Money is counted for a named key alone.** `spend_usd_by_key` sums the launches
   billed to each key. A launch whose stream shows a subscription's rate-limit
   windows, and one abcd can place in neither, is summed in `estimate_usd`, which is
-  the estimated cost of the work and is not billed to a key. Say so when you relay it.
-- **Not billed to a key is not the same as free.** Where usage credits are switched
-  on in the provider's account (Settings > Usage), work past the subscription plan's
-  limit is billed to them; switch them off, or cap them with the monthly spend limit
+  the estimated cost of work abcd did not bill to a key it named. It may still be
+  billed; say so when you relay it.
+- **An estimate is not free.** A launch abcd can place in neither route may have
+  used a key abcd did not hand over. Where usage credits are switched on in the
+  provider's account (Settings > Usage), a subscription's work past the plan's limit
+  is billed to them; switch them off, or cap them with the monthly spend limit
   there, before an unattended drive. abcd does not yet read whether a launch used
   them.
 - **Every cost is the harness's own estimate** at its price table, and the

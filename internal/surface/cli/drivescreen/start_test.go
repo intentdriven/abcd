@@ -89,7 +89,7 @@ func TestStartLinesAreThePlanAsATree(t *testing.T) {
 		planRow("├─", "Ends", "Wed 9 Dec 15:30", "default"),
 		planRow("├─", "Runs on", "claude", "login second"),
 		planRow("├─", "Review", "2 reviewers", "ruthless and security reviewers"),
-		planRow("└─", "Credits", "may be billed", "past plan limit, see ?"),
+		planRow("└─", "Credits", "may be billed", "past the plan's limit"),
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the start reads:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

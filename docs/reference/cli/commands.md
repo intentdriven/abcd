@@ -66,9 +66,10 @@ the tokens, the cost, the API time and how it ended.
 Bare, it lists this session's launches; --run <id> lists one run's, --session <id>
 one session's and --all every one. Money is counted for launches billed to a named
 key alone: a subscription's or an unplaced launch's cost is shown as an estimate,
-which is not billed to a key. Every cost is the harness's own estimate, and the
-provider's invoice is the final figure. An entry whose process is gone with no end
-written reads as lost. An entry it cannot read is named, never dropped.
+and may still be billed: a subscription's to usage credits past the plan's limit,
+an unplaced launch's to a key abcd did not hand over. Every cost is the harness's
+own estimate, and the provider's invoice is the final figure. An entry whose process
+is gone with no end written reads as lost. An entry it cannot read is named, never dropped.
 
 With nothing on record it says so, session or no session. It reads only. Exit 2 on a
 refusal: launches on record and no session or scope to say whose, or two scopes at once.

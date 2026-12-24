@@ -29,7 +29,7 @@ func agentsSummary(o agentsOutput, current bool) summary.Model {
 		m.Facts = append(m.Facts, summary.Fact{Value: agentsUSD(t.SpendByKey[key]), Noun: "spent", Sub: "key " + termsafe.Sanitize(key)})
 	}
 	if t.EstimateUSD > 0 {
-		m.Facts = append(m.Facts, summary.Fact{Value: agentsUSD(t.EstimateUSD), Noun: "estimated", Sub: "not billed to a key"})
+		m.Facts = append(m.Facts, summary.Fact{Value: agentsUSD(t.EstimateUSD), Noun: "estimated", Sub: "may still be billed"})
 	}
 	m.Facts = append(m.Facts,
 		summary.Fact{Count: int(t.Tokens), Noun: nounFor(int(t.Tokens), "token", "tokens"), Sub: agentsTokenBasis},
@@ -45,8 +45,8 @@ func agentsSummary(o agentsOutput, current bool) summary.Model {
 // whole sentence is --json's token_basis.
 const agentsTokenBasis = "prompt, completion and cache"
 
-// agentsCostNote is runner.CostNote as two short lines, said wherever a cost
-// is shown; the whole sentence is --json's cost_note.
+// agentsCostNote is the head of runner.CostNote as two short lines, said
+// wherever a cost is shown; the whole note is --json's cost_note.
 var agentsCostNote = []summary.Line{{Text: "Costs are the harness's estimates", Sub: "the provider's invoice is final"}}
 
 // agentsOutcomes is the launches by how they ended, largest first; an

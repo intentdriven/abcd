@@ -13,8 +13,8 @@ import (
 // a drive started with --yes (iss-2612240537541421).
 func TestDriveFullPlanSaysUsageCreditsAreBilledPastTheLimit(t *testing.T) {
 	const want = "credits: where usage credits are switched on in the provider's account (Settings > Usage), " +
-		"work past the subscription plan's limit is billed to them; switch them off, or cap them with " +
-		"the monthly spend limit there, before an unattended drive"
+		"work the plan does not cover, such as work past its limit, is billed to them; " +
+		"switch them off or cap them there, or ask whoever manages the account"
 	oneSpaced := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 	t.Run("asked", func(t *testing.T) {

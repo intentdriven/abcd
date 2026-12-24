@@ -576,6 +576,11 @@ func TestDriveLogIsOneThroughAResumingDrivesTriesAndTheWayBack(t *testing.T) {
 			if !strings.Contains(logged, drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText) {
 				t.Errorf("a resuming start's log has no stop line:\n%s", logged)
 			}
+			// Nor has it the plan's credits line, so its log says it too
+			// (iss-2612240537541421).
+			if want := "credits: where usage credits are switched on in the provider's account (Settings > Usage), work the plan does not cover, such as work past its limit, is billed to them; switch them off or cap them there, or ask whoever manages the account"; !strings.Contains(logged, want) {
+				t.Errorf("a resuming start's log does not say %q:\n%s", want, logged)
+			}
 		})
 	}
 }

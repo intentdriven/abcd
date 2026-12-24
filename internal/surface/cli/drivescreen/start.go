@@ -108,7 +108,7 @@ func StartLines(p Plan, f Frame) []Line {
 		{"Ends", end, p.EndSource},
 		{"Runs on", p.Runner, "login " + p.Profile},
 		{"Review", reviewers, reviewersWords(p.Reviewers)},
-		{"Credits", "may be billed", "past plan limit, see ?"},
+		{"Credits", "may be billed", "past the plan's limit"},
 	}
 	out := []Line{titleLine("abcd drain --drive", f.Mask(p.Version))}
 	for i, r := range rows {

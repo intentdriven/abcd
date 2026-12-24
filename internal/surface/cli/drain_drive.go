@@ -573,8 +573,7 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 		// abcd does not read whether credits are in use. The start's last row says
 		// before the yes that they may be billed, and this row says the rest
 		// (iss-2612240537541421).
-		drivescreen.Row{Label: "credits", Text: "where usage credits are switched on in the provider's account (Settings > Usage), " +
-			"work past the subscription plan's limit is billed to them; switch them off, or cap them with the monthly spend limit there, before an unattended drive"},
+		drivescreen.Row{Label: driveCreditsLabel, Text: driveCreditsText},
 		drivescreen.Row{Label: "profile", Text: name + ", a separate login and settings on this one account; a stage's shell reads what this account can"},
 		drivescreen.Row{Label: "gates", Text: gates},
 		drivescreen.Row{Label: "first", Text: "one short live launch checks the tools, the guard and the shell, on the same subscription"},
@@ -1523,6 +1522,15 @@ func driveHeldBackExit(held []string) *exitError {
 	return &exitError{Code: 3, Msg: "abcd drain --drive: stopped short: it held back " + termsafe.Sanitize(strings.Join(held, ", "))}
 }
 
+// driveCreditsLabel and driveCreditsText are the full plan's credits line, and
+// the log's where a drive starts with no plan (iss-2612240537541421).
+const (
+	driveCreditsLabel = "credits"
+	driveCreditsText  = "where usage credits are switched on in the provider's account (Settings > Usage), " +
+		"work the plan does not cover, such as work past its limit, is billed to them; " +
+		"switch them off or cap them there, or ask whoever manages the account"
+)
+
 // driveLogDir is the local tier's folder the drive's logs are kept in.
 const driveLogDir = ".abcd/.work.local/logs"
 
@@ -1635,8 +1643,10 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 	stamp := at.UTC().Format(time.RFC3339) + " "
 	fmt.Fprintln(log, stamp+drivescreen.HeaderLine(driveLogFrame, driveVersion(), issues, at))
 	if plan == nil {
-		// A start with no plan, a re-executed drive's, still says both cases.
+		// A start with no plan, a re-executed drive's, still says both cases,
+		// and what usage credits may be billed.
 		fmt.Fprintln(log, stamp+drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText)
+		fmt.Fprintln(log, stamp+driveCreditsLabel+": "+driveCreditsText)
 	}
 	fmt.Fprintln(log, stamp+interrupt)
 	return log, rel, issues

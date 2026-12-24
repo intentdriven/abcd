@@ -47,7 +47,7 @@ func TestAgentsBareListsThisSession(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
 	for _, want := range []string{"\n  abcd agents this session\n", "\n  2 launches\n", "$1.50 spent", "key build-key", "10 tokens",
-		"$9.00 estimated", "not billed to a key", "estimates", "invoice", "! Two launches for one await", "Run abcd agents --list"} {
+		"$9.00 estimated", "may still be billed", "estimates", "invoice", "! Two launches for one await", "Run abcd agents --list"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the summary does not say %q:\n%s", want, out)
 		}
@@ -68,7 +68,8 @@ func TestAgentsBareListsThisSession(t *testing.T) {
 		}
 	}
 	_, js, _ := reserveRun(t, dir, "agents", "--json")
-	for _, want := range []string{runner.TokenBasis, runner.CostNote} {
+	for _, want := range []string{runner.TokenBasis, runner.CostNote,
+		"only a key's cost is counted as spend here; a subscription's may be billed as usage credits past the plan's limit"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("--json does not carry %q:\n%s", want, js)
 		}
@@ -209,12 +210,13 @@ func TestAgentsBareWithNothingOnRecordSaysSo(t *testing.T) {
 	}
 }
 
-// The help names a subscription's estimate as not billed to a key, and no more:
-// it may be billed to usage credits (iss-2612240537541421).
-func TestAgentsHelpSaysAnEstimateIsNotBilledToAKey(t *testing.T) {
+// The help says that an estimate may still be billed, and to what: usage
+// credits, or a key abcd did not hand over (iss-2612240537541421).
+func TestAgentsHelpSaysAnEstimateMayStillBeBilled(t *testing.T) {
 	asJSON := false
 	out := strings.Join(strings.Fields(newAgentsCommand(&asJSON).Long), " ")
-	if want := "cost is shown as an estimate, which is not billed to a key."; !strings.Contains(out, want) {
+	if want := "cost is shown as an estimate, and may still be billed: a subscription's to usage credits past the plan's limit, " +
+		"an unplaced launch's to a key abcd did not hand over."; !strings.Contains(out, want) {
 		t.Errorf("the help does not say %q:\n%s", want, out)
 	}
 }
