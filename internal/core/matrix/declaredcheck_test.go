@@ -86,7 +86,10 @@ func launchEdited(t *testing.T, r *gittest.Repo, home string, m lab.Minted, rec 
 	// The clone is edited before the launch reads it back; its transcript
 	// names only its own folder.
 	f := &fakeCell{answer: madeReceipt, transcript: inClone(h.Clone)}
-	if _, err := launchOne(t, testLauncher(r, home, m, f.dispatch), rec, key); err != nil {
+	l := testLauncher(r, home, m, f.dispatch)
+	// A local cell's load cap is judged against this count, not the host's.
+	l.cores = 16
+	if _, err := launchOne(t, l, rec, key); err != nil {
 		t.Fatalf("launch of %s = %v", key, err)
 	}
 	tr, ok := trialOf(t, r, m, rec, key)

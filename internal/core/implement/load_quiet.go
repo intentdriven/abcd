@@ -349,8 +349,8 @@ func measureHolders(w *holderWatch, h *WaitHolder, slots []int, snap machineload
 	return out
 }
 
-// withoutReaders is snap without a waiter's own errands: any ps, git or gh
-// (machineload.IsErrandName) that is a direct child of a load waiter in
+// withoutReaders is snap without a waiter's own errands (machineload.IsErrand:
+// a ps, git, gh or `go env`) that are a direct child of a load waiter in
 // holder's tree, with everything beneath it. The waiters are holder itself
 // when waiter says it is one (a command hold's holder), and it or any abcd
 // beneath it whose arguments, as args read them, run `implement load --wait` or
@@ -362,9 +362,9 @@ func measureHolders(w *holderWatch, h *WaitHolder, slots []int, snap machineload
 // look, or a few seconds later, and a member gone between looks counts as
 // work, so left in, a holder's own errands would keep it from being quiet. Any
 // other abcd in the tree, a verb a test or a stage runs, is the run's work, git
-// children and all. A waiter's gated command is make or go, never one of these
-// names, and another's errand is gone before its arguments could be asked
-// for, so for it the name is the handle there is.
+// children and all. A waiter's gated command is make or a go that is not `go
+// env`, and another waiter's ps or git is gone before its arguments could be
+// asked for, so for those the name is the handle there is.
 func withoutReaders(snap machineload.Snapshot, holder int, waiter bool, args map[int][]string) machineload.Snapshot {
 	readers := map[int]bool{}
 	if waiter {
@@ -376,7 +376,7 @@ func withoutReaders(snap machineload.Snapshot, holder int, waiter bool, args map
 		}
 	}
 	snap.Procs = slices.DeleteFunc(slices.Clone(snap.Procs), func(p machineload.Proc) bool {
-		return readers[p.PPID] && machineload.IsErrandName(p.Name)
+		return readers[p.PPID] && machineload.IsErrand(p, args)
 	})
 	return snap
 }
@@ -433,7 +433,9 @@ type HoldWatch struct {
 
 // Look takes one look and returns how long the holder's tree has been quiet
 // and the waiters queued at its gate outside the tree, in pid order; the
-// quiet time is zero while the tree is not quiet. A table that cannot be read
+// quiet time is zero while the tree is not quiet. A holder whose only command
+// is a records-only preflight has no waiters: its hold shuts no whole run
+// (machineload.RecordsOnlyWaiter). A table that cannot be read
 // measured nothing, so the look gives the last readable look's answer again,
 // as a waiter keeps its verdict: read as not quiet, it would end a quiet the
 // tree never left and say it again at the next readable look.
@@ -450,8 +452,12 @@ func (hw *HoldWatch) Look() (time.Duration, []int) {
 	// The holder is this process, so its start needs no proving; one read
 	// from its age would differ by a second between looks on macOS.
 	quiet := hw.w.observe(snap.Procs, hw.Self.PID, 0, queuedUnder(snap, hw.Self, args, hw.Self.PID), hw.Now())
+	gates := hw.Gates
+	if machineload.RecordsOnlyWaiter(snap, args, hw.Self.PID) {
+		gates = nil
+	}
 	var waiting []int
-	for _, gate := range hw.Gates {
+	for _, gate := range gates {
 		for _, q := range machineload.QueuedAt(snap, hw.Self, args, gate == GateRace) {
 			if !machineload.Descends(snap.Procs, q, hw.Self.PID) && !slices.Contains(waiting, q) {
 				waiting = append(waiting, q)

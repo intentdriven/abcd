@@ -11,10 +11,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/drainrule"
@@ -614,7 +616,7 @@ type peerSnapshot struct {
 // checkout has a root commit, and the reservations as last fetched, judged at
 // now, when it has a remote named origin.
 func readPeers(repoRoot string, now time.Time) (*peerSnapshot, error) {
-	rep, err := peers.Scan(repoRoot)
+	rep, _, err := scanPeers(repoRoot)
 	if err != nil {
 		return nil, err
 	}
@@ -638,6 +640,97 @@ func readPeers(repoRoot string, now time.Time) (*peerSnapshot, error) {
 		}
 	}
 	return snap, nil
+}
+
+// scanPeers is peers.Scan without the worktrees of this checkout's own lanes
+// that nobody is left to work in (leftByAll), so what such a lane's branch moved
+// holds nothing. A worktree is left out by its own path, a second one on the
+// same branch staying a peer, and a branch read as a peer of its own by name.
+// passed are those left out that could not be read.
+func scanPeers(repoRoot string) (rep peers.Report, passed []peers.Peer, err error) {
+	if rep, err = peers.Scan(repoRoot); err != nil {
+		return rep, nil, err
+	}
+	ended, seen := endedLanes(repoRoot), map[string]bool{}
+	at, on := map[string]bool{}, map[string]bool{} // the paths and branches left
+	mark := func(src peers.Source, path, branch string) {
+		if src == peers.SourceWorktree && branch != "" && ended[lanePath(path)] == branch {
+			at[path], on[branch] = true, true
+		}
+	}
+	// A worktree git will not answer for, or one that is gone, has its branch
+	// read as a peer of its own, so the branch goes with its worktree.
+	for _, p := range rep.Peers {
+		mark(p.Source, p.Path, p.Branch)
+	}
+	for _, s := range rep.Skipped {
+		mark(s.Source, s.Path, s.Branch)
+	}
+	left := func(p peers.Peer) bool {
+		if p.Source == peers.SourceWorktree {
+			return at[p.Path]
+		}
+		return on[p.Branch]
+	}
+	for _, p := range rep.Unjudged() {
+		if left(p) && !seen[p.Branch] {
+			passed, seen[p.Branch] = append(passed, p), true
+		}
+	}
+	rep.Peers = slices.DeleteFunc(rep.Peers, left)
+	return rep, passed, nil
+}
+
+// endedLanes maps the worktree path of every lane of this checkout's runs that
+// nobody is left to work in (leftByAll) to its branch, both derived from the run
+// and lane ids. A run whose state cannot be read adds none, so its lanes stay
+// peers.
+func endedLanes(repoRoot string) map[string]string {
+	store, err := worktree.LaneFor(repoRoot)
+	if err != nil {
+		return nil
+	}
+	root, err := os.OpenRoot(repoRoot)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	ids, err := runIDs(root)
+	if err != nil {
+		return nil
+	}
+	ended := map[string]string{}
+	for _, id := range ids {
+		st, err := readListedState(root, id)
+		if err != nil {
+			continue
+		}
+		for _, l := range st.Lanes {
+			if !leftByAll(st, l) {
+				continue
+			}
+			if name, err := laneName(id, l.ID); err == nil {
+				ended[lanePath(store.Path(name))] = BranchPrefix + name
+			}
+		}
+	}
+	return ended
+}
+
+// leftByAll reports whether nobody is left to work in the worktree of l, a lane
+// of st: it is done or discarded, or handed back with nothing still to come of
+// it. Something is to come where its pull request or pushed branch can still
+// merge (leftOpenNote), and where it was handed back as stuck or closed, whose
+// ask is that a person finish the work there (laneActs), unless the drain has
+// split the run and taken its issues up again.
+func leftByAll(st State, l Lane) bool {
+	switch l.Stage {
+	case StageDone, StageDiscarded:
+		return true
+	case StageHandedBack:
+		return leftOpenNote(l) == "" && (!stuckLane(l) || st.split())
+	}
+	return false
 }
 
 // readReservations reads the reservations as last fetched into snap, from
@@ -728,7 +821,7 @@ func peersCheck(id, bucket, session string, snap *peerSnapshot, reservations boo
 	// fails closed on it, as it does on an unreadable claim below, unless it is
 	// a branch checked out nowhere.
 	for _, p := range snap.rep.Unjudged() {
-		h := peerName(p.Source, p.Branch, p.Path) + " could not be read, so what it holds is unknown (" + p.NotReadShown(snap.root) + ")"
+		h := peerName(p.Source, p.Branch, p.Path) + " could not be read, so what it holds is unknown (" + notReadSaid(snap.root, p) + ")"
 		if !p.CheckedOut() {
 			idle = append(idle, h)
 			continue

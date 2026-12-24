@@ -324,6 +324,8 @@ type readCtx struct {
 	budgetWarned bool
 	stack        []string
 	notes        []string
+	// oneCommand marks a command line the reading found to hold one command.
+	oneCommand bool
 	// dirChange caches, per file a `source` reads, whether it changes
 	// directory, so a line sourcing one file many times reads it once.
 	dirChange map[string]bool
@@ -979,6 +981,10 @@ type writeTarget struct {
 	// rule reads such a command as the same command run in that directory,
 	// which writes nothing, while every other rule keeps the write.
 	gitRead bool
+	// homeNames is the names the home folder's rules match a tree placed in
+	// a directory (in) against: the names its sources can land under there;
+	// nil matches any name. Every other rule reads the tree whole.
+	homeNames []homeName
 }
 
 // treeLanding is where a tree a write places lands, read at c, a spelling of

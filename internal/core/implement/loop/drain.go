@@ -1071,6 +1071,8 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// outside the checkout, and hr routes its hand-backs: as such notes for
 	// a drive (drain_notes.go).
 	notesLine := ""
+	// endedUnread names the ended lanes' worktrees the move passed over unread.
+	endedUnread := ""
 	hr := handBackRouter{outside: d.RecordsOutside}
 	finish := func(write bool) (DrainResult, error) {
 		if stopNote != "" {
@@ -1115,6 +1117,9 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 		}
 		if bundleIgnored != "" {
 			res.Next = joinNext(res.Next, bundleIgnored)
+		}
+		if endedUnread != "" {
+			res.Next = joinNext(res.Next, endedUnread)
 		}
 		// The lanes in work a move went on past are named beside what it
 		// asked or opened (drain_inwork.go).
@@ -1801,7 +1806,7 @@ func drainMove(repoRoot string, o Options, d DrainOptions, flags paceFlags, rule
 	// A peer this checkout cannot read refuses the move once, here, where
 	// per-issue contention begins, rather than holding every issue (step 9):
 	// the housekeeping above, which no peer's holding bears on, is done first.
-	if err := unreadablePeers(repoRoot); err != nil {
+	if endedUnread, err = unreadablePeers(repoRoot); err != nil {
 		return refuseMoved(err)
 	}
 

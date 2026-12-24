@@ -12,6 +12,14 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 )
 
+// watchedDir is the folder the home-watch tests make in the stand-in home and
+// then remove. No system uses the name: on Linux a stand-in home already holds
+// .config, with the Go telemetry file gittest.Env writes.
+const watchedDir = ".watched-stand-in"
+
+// watchedGone is the alarm's words for watchedDir removed.
+const watchedGone = `"~/` + watchedDir + `" (gone)`
+
 // TestHookStopHomeDirsAlarm: setting the away mode records the names of the
 // home folder's top-level real directories, and the stop check, while the
 // mode holds, raises the sentinel's alarm, naming each, when one has gone or
@@ -22,7 +30,7 @@ import (
 func TestHookStopHomeDirsAlarm(t *testing.T) {
 	root := awayCheckout(t)
 	home := os.Getenv("HOME")
-	for _, d := range []string{".config", "go", "Documents"} {
+	for _, d := range []string{watchedDir, "go", "Documents"} {
 		if err := os.Mkdir(filepath.Join(home, d), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -39,7 +47,7 @@ func TestHookStopHomeDirsAlarm(t *testing.T) {
 	setAwayAt(t, root, stopTestNow, false)
 
 	rec := readAway(t, root)
-	for _, d := range []string{".config", "go", "Documents"} {
+	for _, d := range []string{watchedDir, "go", "Documents"} {
 		if !slices.Contains(rec.HomeDirNames(), d) {
 			t.Errorf("the away record does not watch %s: %q", d, rec.HomeDirNames())
 		}
@@ -63,9 +71,9 @@ func TestHookStopHomeDirsAlarm(t *testing.T) {
 		t.Fatalf("a file and a link gone: stdout %q stderr %q; want silence", so, se)
 	}
 
-	// ~/.config removed whole, ~/go replaced by a plain file; the sentinel
+	// The watched folder removed whole, ~/go replaced by a plain file; the sentinel
 	// stays. The allowed stop tells the person, on stderr too.
-	if err := os.RemoveAll(filepath.Join(home, ".config")); err != nil {
+	if err := os.RemoveAll(filepath.Join(home, watchedDir)); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(home, "go")); err != nil {
@@ -78,7 +86,7 @@ func TestHookStopHomeDirsAlarm(t *testing.T) {
 		t.Fatalf("the sentinel is not in place: %v", err)
 	}
 	out, so, se := runStop(t, stopHookPayload(t, "s1", root, false, "Done.", "*/30 * * * *"))
-	for _, w := range []string{`"~/.config" (gone)`, `"~/go" (no longer a directory)`, "home folder may have been deleted"} {
+	for _, w := range []string{watchedGone, `"~/go" (no longer a directory)`, "home folder may have been deleted"} {
 		if out.Decision != "" || !strings.Contains(out.SystemMessage, w) {
 			t.Errorf("directories gone, stop allowed: stdout %q; want a systemMessage saying %q", so, w)
 		}
@@ -94,13 +102,13 @@ func TestHookStopHomeDirsAlarm(t *testing.T) {
 	owed = autonomy.Owed{Items: []autonomy.OwedItem{behindItem}}
 	out, so, _ = runStop(t, stopHookPayload(t, "s2", root, false, "Done.", "*/10 * * * *"))
 	if out.Decision != "block" || !strings.HasPrefix(out.Reason, "abcd: ") ||
-		!strings.Contains(out.Reason, `"~/.config" (gone)`) || !strings.Contains(out.Reason, "feat/behind") {
+		!strings.Contains(out.Reason, watchedGone) || !strings.Contains(out.Reason, "feat/behind") {
 		t.Errorf("directories gone, stop held: %s; want the alarm first, then the owed work", so)
 	}
 
-	// The check wrote nothing in the home folder: ~/.config is still gone.
-	if _, err := os.Lstat(filepath.Join(home, ".config")); !os.IsNotExist(err) {
-		t.Errorf("~/.config after the check: %v; want it still absent", err)
+	// The check wrote nothing in the home folder: the watched folder is still gone.
+	if _, err := os.Lstat(filepath.Join(home, watchedDir)); !os.IsNotExist(err) {
+		t.Errorf("the watched folder after the check: %v; want it still absent", err)
 	}
 
 	// The person ends the mode: no alarm.
@@ -121,24 +129,24 @@ func TestModeAutonomousSaysAWatchedHomeDirIsMissing(t *testing.T) {
 	root := awayCheckout(t)
 	t.Chdir(root)
 	home := os.Getenv("HOME")
-	if err := os.Mkdir(filepath.Join(home, ".config"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(home, watchedDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, err := runSplit(t, "", "mode", "autonomous"); err != nil || strings.Contains(stderr, "(gone)") {
 		t.Fatalf("mode autonomous: %v stderr %q; want it set with nothing missing", err, stderr)
 	}
-	if err := os.Remove(filepath.Join(home, ".config")); err != nil {
+	if err := os.Remove(filepath.Join(home, watchedDir)); err != nil {
 		t.Fatal(err)
 	}
 	_, stderr, err := runSplit(t, "", "mode", "autonomous")
 	if err != nil {
 		t.Fatalf("mode autonomous again: %v (%s)", err, stderr)
 	}
-	if !strings.Contains(stderr, `"~/.config" (gone)`) || !strings.Contains(stderr, "home folder may have been deleted") {
-		t.Errorf("set again with ~/.config gone: stderr %q; want the alarm naming it", stderr)
+	if !strings.Contains(stderr, watchedGone) || !strings.Contains(stderr, "home folder may have been deleted") {
+		t.Errorf("set again with the watched folder gone: stderr %q; want the alarm naming it", stderr)
 	}
-	if !slices.Contains(readAway(t, root).HomeDirNames(), ".config") {
-		t.Errorf("set again: the record no longer watches ~/.config: %q", readAway(t, root).HomeDirNames())
+	if !slices.Contains(readAway(t, root).HomeDirNames(), watchedDir) {
+		t.Errorf("set again: the record no longer watches the watched folder: %q", readAway(t, root).HomeDirNames())
 	}
 }
 
@@ -149,21 +157,21 @@ func TestModeBackNamesAMissingHomeDir(t *testing.T) {
 	root := awayCheckout(t)
 	t.Chdir(root)
 	home := os.Getenv("HOME")
-	if err := os.Mkdir(filepath.Join(home, ".config"), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(home, watchedDir), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, stderr, err := runSplit(t, "", "mode", "autonomous"); err != nil {
 		t.Fatalf("mode autonomous: %v (%s)", err, stderr)
 	}
-	if err := os.Remove(filepath.Join(home, ".config")); err != nil {
+	if err := os.Remove(filepath.Join(home, watchedDir)); err != nil {
 		t.Fatal(err)
 	}
 	stdout, stderr, err := runSplit(t, "", "mode", "back")
 	if err != nil {
 		t.Fatalf("mode back: %v (%s)", err, stderr)
 	}
-	if !strings.Contains(stdout, `"~/.config" (gone)`) || !strings.Contains(stdout, "home folder may have been deleted") {
-		t.Errorf("mode back with ~/.config gone: stdout %q; want the alarm naming it", stdout)
+	if !strings.Contains(stdout, watchedGone) || !strings.Contains(stdout, "home folder may have been deleted") {
+		t.Errorf("mode back with the watched folder gone: stdout %q; want the alarm naming it", stdout)
 	}
 }
 
