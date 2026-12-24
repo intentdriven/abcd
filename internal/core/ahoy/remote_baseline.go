@@ -1179,8 +1179,9 @@ func writeRefSet(b *strings.Builder, set string) error {
 }
 
 // codeownersGlob compiles a CODEOWNERS pattern: `**` matches any run of
-// characters, `*` any run but `/`, and `?` any one character.
-func codeownersGlob(p string) *regexp.Regexp {
+// characters, `*` any run but `/`, and `?` any one character. It fails on a
+// pattern that is not valid UTF-8.
+func codeownersGlob(p string) (*regexp.Regexp, error) {
 	var b strings.Builder
 	b.WriteString("^")
 	for i := 0; i < len(p); i++ {
@@ -1197,7 +1198,7 @@ func codeownersGlob(p string) *regexp.Regexp {
 		}
 	}
 	b.WriteString("$")
-	return regexp.MustCompile(b.String())
+	return regexp.Compile(b.String())
 }
 
 // codeownersLocations are where GitHub looks for CODEOWNERS, in its order.
@@ -1278,6 +1279,7 @@ func codeownersCovers(text, path string) bool {
 }
 
 // codeownersMatch matches one CODEOWNERS pattern against a repo-relative path.
+// A pattern that does not compile matches nothing.
 func codeownersMatch(pattern, path string) bool {
 	anchored := strings.HasPrefix(pattern, "/")
 	pat := strings.TrimPrefix(pattern, "/")
@@ -1289,7 +1291,10 @@ func codeownersMatch(pattern, path string) bool {
 	if pat == "" {
 		return true
 	}
-	re := codeownersGlob(pat)
+	re, err := codeownersGlob(pat)
+	if err != nil {
+		return false
+	}
 	segs := strings.Split(path, "/")
 	// A pattern matches the path itself or any directory above it, so a
 	// directory pattern covers what it holds.
