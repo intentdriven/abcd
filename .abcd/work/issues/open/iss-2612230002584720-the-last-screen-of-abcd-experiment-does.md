@@ -13,3 +13,5 @@ remedy: "In planRows and resumeRows always draw a Check row with the note that i
 ---
 
 The last screen of abcd experiment does not say what will check the tries when a repeated run had hidden tests. The command's help says that screen shows the command that checks each one. When every item has hidden tests there is no Check row and no note that the tests run outside a sandbox; when only some have them, the row names a command that does not check those items. The resume screen has the same gap. The person did approve the same folder and command earlier, in abcd lab matrix, and nobody else can put one there.
+
+Added 24 December 2026: Keep the words `first on the frozen commit, up to 30 min` on the row of the repository's own check only: a task's hidden tests are not run there first (dcn-2612231231276096). Show every row and never shorten the list, since the yes is to all of it.

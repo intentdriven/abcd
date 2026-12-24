@@ -13,3 +13,5 @@ remedy: "Hold a file lock in each preflight folder, beside the checkout and not 
 ---
 
 If a drive dies while running a preflight, the full checkout it made under the abcd home folder stays there for good, and no abcd command removes it or says it may be removed; abcd sweep lists it only as a worktree outside the store. Each death adds one more. The only removal is a deferred call in the same process (preflightcheckout.go), each preflight makes a new randomly named folder, and sweep and worktree prune never touch a worktree outside the store. git's own prune does not help while the folder exists. It needs a crash, a power loss, a kill, or a second interrupt that runs out of time before the removal ends. The cost is disk space. It was read in the code and not tried. Related record: iss-2612222354166763.
+
+Added 24 December 2026: Clear these folders also when a drive starts, before its first look at the free disk space: a drive that waits for space starts no preflight, so a clearing only before a new one would never run, and each folder holds a whole checkout. Leave a folder without a lock file alone: an earlier abcd may still use it.

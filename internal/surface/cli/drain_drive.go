@@ -570,6 +570,10 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 		drivescreen.Row{Label: "review", Text: termsafe.Sanitize(review.Pair())},
 		drivescreen.Row{Label: "runner", Text: "claude"},
 		drivescreen.Row{Label: "route", Text: "the subscription logged in there, on the separate login " + abcdhome.Display("profiles", name)},
+		// abcd does not read whether credits are in use. The start's last row says
+		// before the yes that they may be billed, and this row says the rest
+		// (iss-2612240537541421).
+		drivescreen.Row{Label: driveCreditsLabel, Text: driveCreditsText},
 		drivescreen.Row{Label: "profile", Text: name + ", a separate login and settings on this one account; a stage's shell reads what this account can"},
 		drivescreen.Row{Label: "gates", Text: gates},
 		drivescreen.Row{Label: "first", Text: "one short live launch checks the tools, the guard and the shell, on the same subscription"},
@@ -587,7 +591,7 @@ func driveConsent(starting context.Context, cmd *cobra.Command, w io.Writer, f d
 	// log say it whichever way the drive reads its terminal.
 	rows = append(rows, drivescreen.Row{Label: drivescreen.StopPlanLabel, Text: drivescreen.StopPlanText},
 		// The start's own keys, n among them, which its key line leaves off.
-		drivescreen.Row{Label: "keys", Text: "where the start reads keys, y starts, ESC or n cancels and ? shows this plan; where the answer is typed, y starts and anything else cancels"})
+		drivescreen.Row{Label: "keys", Text: "where the start reads keys, y starts, ESC or n cancels and ? shows this plan; where the answer is typed, y starts, ? shows this plan and anything else cancels"})
 	roles := make([]string, 0, len(review.Roles))
 	for _, r := range review.Roles {
 		roles = append(roles, r.Role)
@@ -1518,6 +1522,16 @@ func driveHeldBackExit(held []string) *exitError {
 	return &exitError{Code: 3, Msg: "abcd drain --drive: stopped short: it held back " + termsafe.Sanitize(strings.Join(held, ", "))}
 }
 
+// driveCreditsLabel and driveCreditsText are the full plan's credits line, and,
+// where a drive starts with no plan, the log's, or the output's where no log
+// opens (iss-2612240537541421).
+const (
+	driveCreditsLabel = "credits"
+	driveCreditsText  = "where usage credits are switched on in the provider's account (Settings > Usage), " +
+		"work the plan does not cover, such as work past its limit, is billed to them; " +
+		"switch them off or cap them there, or ask whoever manages the account"
+)
+
 // driveLogDir is the local tier's folder the drive's logs are kept in.
 const driveLogDir = ".abcd/.work.local/logs"
 
@@ -1589,8 +1603,9 @@ func (h *driveLogHolder) close() {
 // eligible and the start's clock, and the log's path, once, in one line where it fits
 // and two where it does not (drivescreen.LogLines). It writes plan, the full plan the
 // yes covered, and the header at the log's head. Where no log can be opened it says so,
-// wrapped to the window and never cut, and prints the full plan on w instead, so what
-// the yes covered is kept where the person reads it; it returns nil then. It returns
+// wrapped to the window and never cut, and prints the full plan on w instead, or with
+// no plan the credits line, so what the yes covered is kept where the person reads
+// it; it returns nil then. It returns
 // the log's path in the checkout beside it, and the count the header named.
 func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.Look, plan *drivescreen.Plan) (*os.File, string, int) {
 	at := driveLogClock()
@@ -1615,6 +1630,10 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 			for _, l := range drivescreen.PlanLines(*plan, frame) {
 				fmt.Fprintln(w, l)
 			}
+		} else {
+			for _, l := range frame.Fold(driveCreditsLabel+": "+driveCreditsText, frame.Room()) {
+				fmt.Fprintln(w, l)
+			}
 		}
 		fmt.Fprintln(w, driveInterruptLine(w, in, look))
 		return nil, "", issues
@@ -1630,8 +1649,10 @@ func openDriveLog(repoRoot string, w io.Writer, in io.Reader, look drivescreen.L
 	stamp := at.UTC().Format(time.RFC3339) + " "
 	fmt.Fprintln(log, stamp+drivescreen.HeaderLine(driveLogFrame, driveVersion(), issues, at))
 	if plan == nil {
-		// A start with no plan, a re-executed drive's, still says both cases.
+		// A start with no plan, a re-executed drive's, still says both cases,
+		// and what usage credits may be billed.
 		fmt.Fprintln(log, stamp+drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText)
+		fmt.Fprintln(log, stamp+driveCreditsLabel+": "+driveCreditsText)
 	}
 	fmt.Fprintln(log, stamp+interrupt)
 	return log, rel, issues
