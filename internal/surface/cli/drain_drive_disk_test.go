@@ -344,6 +344,36 @@ func TestAShortDiskThatStaysShortSaysWhereToLook(t *testing.T) {
 	}
 }
 
+// TestAHungTemporaryFolderDoesNotHoldTheLook: asking which volume the
+// temporary folder is on is waited for no longer than a reading of the disk,
+// and what was read of the disk stands without it.
+func TestAHungTemporaryFolderDoesNotHoldTheLook(t *testing.T) {
+	p := walledDrive(t)
+	readDiskAs(t, shortDisk)
+	was, same := driveDiskLimit, driveSameVolume
+	driveDiskLimit = 20 * time.Millisecond
+	release := make(chan struct{})
+	released := sync.OnceFunc(func() { close(release) })
+	driveSameVolume = func(string, string) bool {
+		<-release
+		return true
+	}
+	t.Cleanup(func() {
+		released()
+		testtiming.Await(t, 10*time.Millisecond, func() bool { return !driveTmpAsking.Load() })
+		driveDiskLimit, driveSameVolume = was, same
+	})
+	got := make(chan loop.DiskShort, 1)
+	go func() { got <- driveDiskLook(io.Discard, p)(loop.DiskLook{}) }()
+
+	if !testtiming.Await(t, 10*time.Millisecond, func() bool { return len(got) == 1 }) {
+		t.Fatal("the question about the temporary folder holds the drive")
+	}
+	if short := <-got; !strings.HasPrefix(short.Act, shortDiskAct) || strings.Contains(short.Act, "look under") {
+		t.Fatalf("the short reading stands, with no word on the folder: %q", short.Act)
+	}
+}
+
 // TestTheReadingAsAPreflightFailsRemovesNothing: what the failed run wrote is
 // what says the disk was short, so it is read before anything is removed.
 func TestTheReadingAsAPreflightFailsRemovesNothing(t *testing.T) {

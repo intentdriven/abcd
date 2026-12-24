@@ -1856,44 +1856,51 @@ func driveDisk(look loop.DiskLook) loop.DiskShort {
 
 // driveDiskCheck is the reading behind driveDisk. A preflight builds into a
 // cache made under abcd's home, so every look but the one before an agent
-// judges that volume alone.
+// judges that volume alone. A reading that does not answer reads as unknown,
+// which holds nothing up.
 func driveDiskCheck(look loop.DiskLook) implement.DiskCheck {
-	d := driveReadDisk(implement.DiskFloorFromConfig("") + look.Above)
+	floor := implement.DiskFloorFromConfig("") + look.Above
+	read := implement.ReadDisk
+	d, answered := driveWithin(&driveDiskReading, func() implement.DiskCheck { return read("", floor) })
+	if !answered {
+		d = implement.DiskCheck{Status: implement.DiskUnknown, FloorBytes: floor}
+	}
 	if !look.Agent {
 		d = d.AtHome()
 	}
 	return d
 }
 
-// driveDiskLimit is the longest one reading of the disk is waited for, and
-// driveDiskReading holds while one is out.
+// driveDiskLimit is the longest one question to a volume is waited for;
+// driveDiskReading holds while a reading of the disk is out, and
+// driveTmpAsking while the question about the temporary folder is.
 var (
 	driveDiskLimit   = time.Minute
 	driveDiskReading atomic.Bool
+	driveTmpAsking   atomic.Bool
 )
 
-// driveReadDisk is implement.ReadDisk waited for at most driveDiskLimit, since
-// it runs on the drive's loop. A volume that does not answer reads as unknown,
-// which holds nothing up, and is not asked again until it has answered.
-func driveReadDisk(floor uint64) implement.DiskCheck {
-	unread := implement.DiskCheck{Status: implement.DiskUnknown, FloorBytes: floor}
-	if !driveDiskReading.CompareAndSwap(false, true) {
-		return unread
+// driveWithin is ask's answer waited for at most driveDiskLimit, since it runs
+// on the drive's loop. answered is false where none came in time, and while an
+// earlier one is still out, which out says, ask is not asked again.
+func driveWithin[T any](out *atomic.Bool, ask func() T) (answer T, answered bool) {
+	if !out.CompareAndSwap(false, true) {
+		return answer, false
 	}
-	read, got := implement.ReadDisk, make(chan implement.DiskCheck, 1)
+	got := make(chan T, 1)
 	go func() {
 		defer driveRecoverRestoring()
-		d := read("", floor)
-		driveDiskReading.Store(false)
-		got <- d
+		a := ask()
+		out.Store(false)
+		got <- a
 	}()
 	limit := time.NewTimer(driveDiskLimit)
 	defer limit.Stop()
 	select {
-	case d := <-got:
-		return d
+	case a := <-got:
+		return a, true
 	case <-limit.C:
-		return unread
+		return answer, false
 	}
 }
 
@@ -1920,12 +1927,18 @@ func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskS
 		}
 		d := driveDiskCheck(look)
 		act, need := d.Shortage()
-		if tmp := filepath.Clean(os.TempDir()); d.AtHome().Status == implement.DiskLow && sameVolume(tmp, p.StageRoot) {
-			act += "; look under " + fsutil.RedactHome(tmp) + " too, which the drive does not clear"
+		if d.AtHome().Status == implement.DiskLow {
+			tmp, same := filepath.Clean(os.TempDir()), driveSameVolume
+			if shared, _ := driveWithin(&driveTmpAsking, func() bool { return same(tmp, p.StageRoot) }); shared {
+				act += "; look under " + fsutil.RedactHome(tmp) + " too, which the drive does not clear"
+			}
 		}
 		return loop.DiskShort{Act: act, Need: need}
 	}
 }
+
+// driveSameVolume is sameVolume, for a test to stand in for.
+var driveSameVolume = sameVolume
 
 // sameVolume reports whether a and b are both there and on one device.
 func sameVolume(a, b string) bool {
