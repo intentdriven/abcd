@@ -1,7 +1,9 @@
 ---
 id: adr-2612081326465073
 slug: a-harness-whose-repository
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-23T18:59:43Z
 date: 2026-12-08
 supersedes: null
 superseded_by: null
