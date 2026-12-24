@@ -167,6 +167,8 @@ func renderIssueBrief(st State, lane Lane, laneDir string, src issueBriefSources
 	p("  branch, and never commit anywhere else.\n")
 	p("- Do not resolve %s yourself: the landing runs `capture resolve` with the commit your receipt names.\n\n", id)
 
+	p("%s", standingFilesRule)
+
 	p("## Files beyond the issue's place\n\n")
 	p("The run reserves %s on the shared remote with the path its found_at names, so no other copy\n", id)
 	p("edits it while you work. You may change any other file the fix needs, and you run nothing to\n")
@@ -289,6 +291,8 @@ func renderBundleBrief(st State, lane Lane, laneDir string, src issueBriefSource
 	p("  branch, and never commit anywhere else.\n")
 	p("- Do not resolve any of them yourself: the landing runs `capture resolve` for each with the commit\n")
 	p("  your receipt names.\n\n")
+
+	p("%s", standingFilesRule)
 
 	p("## Files beyond the issues' places\n\n")
 	p("The run reserves each issue on the shared remote with the path its found_at names, so no other\n")

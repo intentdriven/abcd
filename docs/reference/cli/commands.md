@@ -4980,8 +4980,9 @@ proved to apply to that commit, a file git ignores only if it was staged by hand
 lane's worktree is reset as your own git resets it (the repository's hooks run) and the
 new files the patch holds are removed, so what git ignores and a submodule's own
 uncommitted work are not saved and stay on the disk, the run record names the aside for
-review, and the implementer await is re-told; the brief never names the aside. When a
-route is in force for the re-told role (roles.<role>.runner, or a
+review, and the implementer await is re-told; the brief never names the aside, and every
+implementer's brief tells its agent to read what already stands in its worktree before it
+commits any of it. When a route is in force for the re-told role (roles.<role>.runner, or a
 --route given with --restart), the fresh agent is started on that runner at once instead,
 and one it fails to start pauses the lane as a step's does; a --route for a role the
 restart does not re-tell is refused before anything is changed. An await a rate limit

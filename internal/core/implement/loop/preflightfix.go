@@ -346,6 +346,7 @@ func writePreflightBrief(c Context, lane Lane, n int, s *Sync) error {
 	p("where the records commit has moved it. Run the definition of done before you hand back; a fresh\n")
 	p("round of validators then judges your head, and the preflight runs again on it.\n\n")
 	p("Your brief as the lane's implementer: `%s`\n\n", at(lane.Brief))
+	p("%s", standingFilesRule)
 	p("## What you hand back\n\n")
 	p("- your report, at `%s` (in the receipt: `%s/%s`)\n", at(dir+"/"+ReportFileName), inLane, ReportFileName)
 	p("- the definition of done's whole output, at `%s` (in the receipt: `%s/%s`)\n", at(dir+"/"+DoDFileName), inLane, DoDFileName)

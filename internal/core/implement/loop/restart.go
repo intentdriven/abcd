@@ -28,6 +28,8 @@ package loop
 // look to a file of the last commit or to a new file the patch holds is still
 // lost, as are a new file then staged and a commit then made. A new file only
 // written then stays on the disk, unless it is in a folder the reset replaces.
+// The fresh agent's brief says how to treat what it finds in its worktree
+// (standingFilesRule).
 // The reset runs in the lane's worktree alone, at the path the loop derives for
 // the lane, never at a path the state file merely names. A restart is refused while the run has
 // an outage, open or given up: a fresh agent started into the same outage dies
