@@ -156,8 +156,11 @@ func TestAccountHomeNeverComesFromHOME(t *testing.T) {
 // substitute: with HOME pointed into a checkout the account database does not
 // name, the checkout is refused. Built with -tags osusergo it covers the build
 // in which os/user would fall back to $HOME, which abcd then does not call.
-// os/user caches Current for the process, so against a lookup that went
-// through it this test is only decisive when it is the first to call it.
+// os/user caches Current for the process, and abcdhome's start-up under a test
+// now calls it before any test can set HOME. So this test still proves that the
+// checkout is refused, but no longer tells a lookup that goes through os/user
+// from one that reads the account database: the cached answer is the account's
+// either way.
 func TestPlantedHOMEIsRefusedByTheRealLookup(t *testing.T) {
 	// The production lookup is what this proves; it only reads.
 	t.Cleanup(abcdhome.AllowRealHomeForTest())
