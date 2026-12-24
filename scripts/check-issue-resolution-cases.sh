@@ -1975,6 +1975,7 @@ merge_taking_main() {
 # take_back <repo> <declaring-sha> <record> <back-to> <id>: the first commit of
 # the way on a merged base, and take_main the second.
 take_back() {
+	mkdir -p "$1/$(dirname "$4")"
 	git -C "$1" mv "$3" "$4"
 	commit_all "$1" "chore: move the record back
 
@@ -2461,6 +2462,153 @@ git -C "$d" commit -q --amend -m "$(git -C "$d" show -s --format=%B HEAD)
 Refs: iss-999"
 expect_refusal_naming "$d" "RS007 a revert of a merge made inside the range is still refused" \
 	"RS007 iss-999" -- commits main HEAD
+
+# --- Two merge bases -----------------------------------------------------------
+#
+# A branch that merged another branch the base merged too has two merge bases
+# with the base: that branch, and the commit of the base it was cut from. Plain
+# `git merge-base` names one of them.
+
+# dated <repo> <date> <message>: a commit at a set time, so that the order git
+# names merge bases in does not turn on the second the fixture ran in.
+dated() {
+	git -C "$1" add -A
+	GIT_AUTHOR_DATE="$2" GIT_COMMITTER_DATE="$2" git -C "$1" commit -qm "$3"
+}
+
+# two_merge_bases <repo> <label>: the fixture is the shape its cases are about.
+two_merge_bases() {
+	if [ "$(git -C "$1" merge-base --all main work | grep -c .)" = 2 ]; then
+		printf 'cases: ok   %s fixture: main and work have two merge bases\n' "$2"
+	else
+		printf 'cases: FAIL %s fixture does not have two merge bases, so its cases prove nothing\n' "$2" >&2
+		failures=$((failures + 1))
+	fi
+}
+
+# both_closed <name>: `other`, cut before the last commit on main, closes
+# iss-999; work closes it with a `Resolves:` and merges other; main merges other.
+# The merge base git names first holds the record open.
+both_closed() {
+	local d
+	d="$(newrepo "$1")"
+	git -C "$d" checkout -q main
+	echo "last" >"$d/last.txt"
+	dated "$d" 2026-03-02T00:00:00Z "chore: the last commit on main"
+	git -C "$d" checkout -q -b other 'main^'
+	resolve_record "$d"
+	echo "resolved on other" >>"$d/$REC"
+	dated "$d" 2026-03-01T00:00:00Z "chore: other's closing"
+	git -C "$d" checkout -q -B work main
+	resolve_record "$d"
+	echo "resolved on work" >>"$d/$REC"
+	commit_all "$d" "fix: something
+
+Resolves: iss-999"
+	git -C "$d" merge -q --no-ff --no-edit other >/dev/null 2>&1 || true
+	git -C "$d" checkout -q other -- "$REC"
+	commit_all "$d" "Merge branch 'other' into work"
+	git -C "$d" checkout -q main
+	git -C "$d" merge -q --no-ff --no-edit other
+	git -C "$d" checkout -q work
+	echo "$d"
+}
+
+d="$(both_closed bases-rs001)"
+two_merge_bases "$d" "RS001"
+own="$(git -C "$d" log -n1 --format=%H --grep='^Resolves: iss-999' work)"
+expect_refusal_naming "$d" "RS001 a closing held at either merge base is merged here already" \
+	"main's closing is merged here already.*moves $REC back to $ISS_DIR/open/.*This reverts commit $own\\." -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 with two merge bases prescribes no git revert" \
+	"git revert" -- commits main HEAD
+take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
+expect_refusal_naming "$d" "RS007 a record one of the merge bases holds closed is held" \
+	"RS007 iss-999.*a merge base of main and HEAD.*git checkout main -- $REC" -- commits main HEAD
+take_main "$d" "$REC" "$OPEN_REC"
+expect pass "$d" "the way named with two merge bases passes" -- commits main HEAD
+same_as_main "$d" "after the way with two merge bases" "$ISS_DIR"
+
+d="$(newrepo_intents bases-rs005)"
+git -C "$d" checkout -q main
+echo "last" >"$d/last.txt"
+dated "$d" 2026-03-02T00:00:00Z "chore: the last commit on main"
+git -C "$d" checkout -q -b other 'main^'
+ship_intent "$d" 7
+echo "shipped on other" >>"$d/$SHIPPED_REC"
+dated "$d" 2026-03-01T00:00:00Z "chore: other's delivery"
+git -C "$d" checkout -q -B work main
+ship_intent "$d" 7
+echo "shipped on work" >>"$d/$SHIPPED_REC"
+commit_all "$d" "feat: build the thing
+
+Delivers: itd-7"
+own="$(git -C "$d" rev-parse work)"
+git -C "$d" merge -q --no-ff --no-edit other >/dev/null 2>&1 || true
+git -C "$d" checkout -q other -- "$SHIPPED_REC"
+commit_all "$d" "Merge branch 'other' into work"
+git -C "$d" checkout -q main
+git -C "$d" merge -q --no-ff --no-edit other
+git -C "$d" checkout -q work
+two_merge_bases "$d" "RS005"
+expect_refusal_naming "$d" "RS005 a delivery held at either merge base is merged here already" \
+	"main's closing is merged here already.*moves $SHIPPED_REC back to $INT_DIR/planned/.*This reverts commit $own\\." -- commits main HEAD
+take_back "$d" "$own" "$SHIPPED_REC" "$PLANNED_REC" itd-7
+take_main "$d" "$SHIPPED_REC" "$PLANNED_REC"
+expect pass "$d" "the way named for an intent with two merge bases passes" -- commits main HEAD
+
+# A record the base's tip holds open is not this change's reopening. main closes,
+# work merges that, main takes the closing back, work merges main again.
+d="$(newrepo bases-reopened-on-base)"
+echo "work" >"$d/work.txt"
+commit_all "$d" "chore: unrelated work"
+git -C "$d" checkout -q main
+resolve_record "$d"
+dated "$d" 2026-01-01T00:00:00Z "chore: close the record"
+git -C "$d" checkout -q -b other main
+echo "side" >"$d/side.txt"
+dated "$d" 2026-03-02T00:00:00Z "chore: side work cut from the closing"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+git -C "$d" checkout -q main
+mkdir -p "$d/$ISS_DIR/open"
+git -C "$d" mv "$REC" "$OPEN_REC"
+dated "$d" 2026-03-01T00:00:00Z "chore: reopen it on main
+
+Refs: iss-999"
+git -C "$d" checkout -q work
+git -C "$d" merge -q --no-ff --no-edit main
+expect pass "$d" "RS007 a record the base reopened and the branch merged passes" -- commits main HEAD
+# Then each side merges `other`, which still holds the record closed.
+git -C "$d" merge -q --no-ff --no-edit other
+git -C "$d" checkout -q main
+git -C "$d" merge -q --no-ff --no-edit other
+git -C "$d" checkout -q work
+two_merge_bases "$d" "reopened on the base"
+expect pass "$d" "RS007 and passes with a second merge base that still holds it closed" -- commits main HEAD
+resolve_record "$d"
+commit_all "$d" "fix: close it again
+
+Resolves: iss-999"
+expect pass "$d" "RS001 closing that record again passes" -- commits main HEAD
+
+# `git merge-base` answering 1 means there is none; any other failure is a fault.
+d="$(closed_on_main bases-fault)"
+echo "work" >"$d/work.txt"
+commit_all "$d" "chore: unrelated work"
+mkdir -p "$tmproot/failing-merge-base"
+printf '%s\n' '#!/usr/bin/env bash' \
+	'for a in "$@"; do [ "$a" != --is-ancestor ] || exec "$REAL_GIT" "$@"; done' \
+	'for a in "$@"; do [ "$a" != merge-base ] || exit 128; done' \
+	'exec "$REAL_GIT" "$@"' >"$tmproot/failing-merge-base/git"
+chmod +x "$tmproot/failing-merge-base/git"
+real_git="$(command -v git)"
+out="$(cd "$d" && REAL_GIT="$real_git" PATH="$tmproot/failing-merge-base:$PATH" bash "$GATE" commits main HEAD 2>&1)" && rc=0 || rc=$?
+if [ "$rc" -eq 2 ] && grep -q 'git merge-base failed' <<<"$out"; then
+	printf 'cases: ok   a failed merge-base listing is a fault, exit 2\n'
+else
+	printf 'cases: FAIL a failed merge-base listing must exit 2 and say so, got exit %d:\n%s\n' "$rc" "$out" >&2
+	failures=$((failures + 1))
+fi
 
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2
