@@ -12,7 +12,7 @@ found_at: "internal/core/implement/loop/globalconfig_test.go"
 remedy: "Give the tests that write under the home folder a home of their own in their package's `TestMain`, and have `personGlobalConfig`, and each helper like it, fail the test, writing nothing, when `HOME` is not a test's folder; a test calls it before any repository is made and finds the real home untouched."
 deferred_after: v0.19.1
 deferral_reason: "No released program is affected: only somebody who runs a new, unsafe test in a source checkout can meet this, and the test that did it never reached the default branch. In the released tree every caller of the helper sets the test's home first. The repair, tests with a home of their own and a check in the helper, changes test files in many packages and would restart every check of this cut."
-resolution: "A test run of this repository no longer writes into the person's home folder through HOME: go test gets a stand-in home that nobody can make, from the load gate, the preflight's stages, the check's steps and, for a plain go test, the tests' own start-up, so a test that has set no home of its own fails at the write with a message that says what to do."
+resolution: "A go test of this repository that sets no home of its own no longer gets the person's: HOME is a folder nobody can make, and a write there fails with an error that names the folder, which says what to do. Two limits stay: a test that ignores that error still passes, with nothing written, and the small test packages that do not link internal/abcdhome keep the real HOME when started by hand; a test holds that none of them asks for it."
 impact: internal
 resolved_by:
   commit: "92f1759128"
