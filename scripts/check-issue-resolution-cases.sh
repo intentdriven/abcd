@@ -299,6 +299,8 @@ expect_refusal_naming "$d" "RS001 on a record terminal before divergence says to
 	"already sat in $ISS_DIR/resolved/ before this branch diverged from main.*[Dd]rop the trailer" -- commits main HEAD
 expect_refusal_not_naming "$d" "RS001 on a record terminal before divergence does not prescribe a rebase" \
 	"[Rr]ebase" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 on a record terminal before divergence names no revert" \
+	"revert" -- commits main HEAD
 
 # --- RS001 in the merge queue: a competitor's landing, not pre-divergence -----
 #
@@ -352,6 +354,8 @@ git -C "$d" commit -qm "chore: unrelated base-side commit"
 queue_merge "$d"
 expect_refusal_naming "$d" "RS001 in the queue on a record terminal before divergence says to drop the trailer" \
 	"already sat in $ISS_DIR/resolved/ before this branch diverged from main.*[Dd]rop the trailer" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 in the queue on a record terminal before divergence names no revert" \
+	"revert" -- commits main HEAD
 
 # A trailer naming a record the head tree does not hold at all, while the base
 # does: the branch predates the record (a cherry-pick from main onto a stale
@@ -1322,6 +1326,8 @@ expect_refusal_naming "$d" "RS005 on an intent already shipped before the branch
 	"itd-6 already sat in $INT_DIR/shipped/ before this branch diverged from main.*[Dd]rop the trailer" -- commits main HEAD
 expect_refusal_not_naming "$d" "RS005 on an intent already shipped before the branch does not prescribe a rebase" \
 	"[Rr]ebase" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS005 on an intent already shipped before the branch names no revert" \
+	"revert" -- commits main HEAD
 
 # The stale-branch shape: the branch shipped the intent honestly, the work was
 # squash-merged so main holds the shipped record too, and the branch was never
@@ -1918,6 +1924,183 @@ elif ! grep -q '<RULE> commit <SHA>' <<<"$shape_itd" || ! grep -qx 'exit=1' <<<"
 else
 	printf 'cases: ok   RS005 refusal has RS001'"'"'s message shape and exit code\n'
 fi
+
+# --- The way that keeps the commits (iss-2612232158296143) --------------------
+#
+# A record that became terminal at the base after the branch diverged was told
+# only to rebase or to drop the trailer, and neither fits a branch built from
+# merges: a rebase rewrites every commit its reviews and receipts name. The
+# refusal also names the way that keeps them, and only the form that fits:
+# whether the base is merged already is whether the head reaches it. A record
+# terminal before the branch diverged keeps the one remedy it has (asserted
+# beside each such fixture's own cases).
+
+REC="$ISS_DIR/resolved/iss-999-a-fixture.md"
+OPEN_REC="$ISS_DIR/open/iss-999-a-fixture.md"
+
+commit_all() {
+	git -C "$1" add -A
+	git -C "$1" commit -qm "$2"
+}
+
+# collided <name> <own|same> [extra-file]: work resolves iss-999 with a
+# `Resolves:`, the extra file in the same commit, and main resolves it too after
+# the fork. `own` gives each side its own note, so merging main conflicts; `same`
+# leaves the two copies equal, as a merge queue needs to form its entry.
+collided() {
+	local d
+	d="$(newrepo "$1")"
+	resolve_record "$d"
+	[ "$2" = same ] || echo "resolved on work" >>"$d/$REC"
+	[ -z "${3:-}" ] || echo "the fix" >"$d/$3"
+	commit_all "$d" "fix: something
+
+Resolves: iss-999"
+	git -C "$d" checkout -q main
+	resolve_record "$d"
+	[ "$2" = same ] || echo "resolved on main" >>"$d/$REC"
+	commit_all "$d" "fix: main's own resolution"
+	git -C "$d" checkout -q work
+	echo "$d"
+}
+
+# merge_taking_main <repo> <path>: the merge of main that conflicts on the
+# record, settled with main's copy.
+merge_taking_main() {
+	git -C "$1" merge -q --no-ff --no-edit main >/dev/null 2>&1 || true
+	git -C "$1" checkout -q main -- "$2"
+	commit_all "$1" "Merge branch 'main' into work"
+}
+
+# take_back <repo> <declaring-sha> <record> <back-to> <id>: the first commit of
+# the way on a merged base, and take_main the second.
+take_back() {
+	git -C "$1" mv "$3" "$4"
+	commit_all "$1" "chore: move the record back
+
+This reverts commit $2.
+Refs: $5"
+}
+
+take_main() {
+	git -C "$1" checkout -q main -- "$2"
+	git -C "$1" rm -q "$3"
+	git -C "$1" commit -qm "chore: take the copy main holds"
+}
+
+# same_as_main <repo> <label> <path>...: the way ends with main's copy standing.
+same_as_main() {
+	local repo="$1" label="$2"
+	shift 2
+	if git -C "$repo" diff --quiet main HEAD -- "$@"; then
+		printf 'cases: ok   %s (the copy of main stands)\n' "$label"
+	else
+		printf 'cases: FAIL %s — the records differ from those of main\n' "$label" >&2
+		failures=$((failures + 1))
+	fi
+}
+
+d="$(collided keep-unmerged own)"
+own="$(git -C "$d" rev-parse work)"
+expect_refusal_naming "$d" "RS001 on a stale branch names a revert of the declaring commit beside the rebase" \
+	"[Rr]ebase onto main.*merging main alone does not cure this.*git revert $own.*then merge main and keep its copy.*main's copy of the record stands at $REC" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 on a branch that has not merged the base names no merged-base form" \
+	"is merged here already" -- commits main HEAD
+
+# Shape A: the commit moves only the record; reverted, then main merged.
+git -C "$d" revert --no-edit HEAD >/dev/null
+git -C "$d" merge -q --no-ff --no-edit main
+expect pass "$d" "the named way passes: revert, then merge the base" -- commits main HEAD
+same_as_main "$d" "after revert and merge" "$ISS_DIR"
+
+# Shape C: the declaring commit holds the fix too; only the record is reverted.
+d="$(collided keep-unmerged-with-fix own fix.txt)"
+git -C "$d" revert --no-commit HEAD >/dev/null
+git -C "$d" checkout -q HEAD -- fix.txt
+git -C "$d" commit -q --no-edit
+git -C "$d" merge -q --no-ff --no-edit main
+expect pass "$d" "the named way passes with the commit's other changes kept" -- commits main HEAD
+same_as_main "$d" "after a revert that keeps the fix" "$ISS_DIR"
+if [ -f "$d/fix.txt" ]; then
+	printf 'cases: ok   the fix survives the way that keeps the commits\n'
+else
+	printf 'cases: FAIL the fix did not survive the way that keeps the commits\n' >&2
+	failures=$((failures + 1))
+fi
+
+# Shape B: main merged and nothing else. Still refused, naming the form for a
+# merged base.
+d="$(collided keep-merged own)"
+own="$(git -C "$d" rev-parse work)"
+merge_taking_main "$d" "$REC"
+expect_refusal_naming "$d" "RS001 merging the base alone is still refused, naming the form for a merged base" \
+	"merging main alone does not cure this, and main is merged here already.*one commit that moves $REC back to $ISS_DIR/open/.*This reverts commit $own\\..*Refs: iss-999.*second commit that takes main's copy again" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 on a merged base does not prescribe git revert" \
+	"git revert" -- commits main HEAD
+
+# Shape D: that form, followed.
+take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
+take_main "$d" "$REC" "$OPEN_REC"
+expect pass "$d" "the named way passes on a merged base" -- commits main HEAD
+same_as_main "$d" "after the way on a merged base" "$ISS_DIR"
+
+# In the queue the head is the queue's merge, so the base reads as merged; the
+# author's branch has not merged it, and the named form must work there too.
+d="$(collided keep-queue same)"
+own="$(git -C "$d" rev-parse work)"
+queue_merge "$d"
+expect_refusal_naming "$d" "RS001 in the queue names the form for a merged base" \
+	"[Rr]ebase onto main.*main is merged here already.*This reverts commit $own\\..*Refs: iss-999" -- commits main HEAD
+git -C "$d" checkout -q work
+take_back "$d" "$own" "$REC" "$OPEN_REC" iss-999
+take_main "$d" "$REC" "$OPEN_REC"
+expect pass "$d" "the form named in the queue passes on the branch" -- commits main HEAD
+git -C "$d" checkout -q -B queue main
+git -C "$d" merge -q --no-ff --no-edit work
+expect pass "$d" "and passes when the queue forms the entry again" -- commits main HEAD
+
+# The RS005 twins. The record goes back to planned/.
+SHIPPED_REC="$INT_DIR/shipped/itd-7-fixture-7.md"
+PLANNED_REC="$INT_DIR/planned/itd-7-fixture-7.md"
+
+collided_intent() {
+	local d
+	d="$(newrepo_intents "$1")"
+	ship_intent "$d" 7
+	[ "$2" = same ] || echo "shipped on work" >>"$d/$SHIPPED_REC"
+	commit_all "$d" "feat: build the thing
+
+Delivers: itd-7"
+	git -C "$d" checkout -q main
+	ship_intent "$d" 7
+	[ "$2" = same ] || echo "shipped on main" >>"$d/$SHIPPED_REC"
+	commit_all "$d" "feat: main's own delivery"
+	git -C "$d" checkout -q work
+	echo "$d"
+}
+
+d="$(collided_intent keep-intent-unmerged own)"
+own="$(git -C "$d" rev-parse work)"
+expect_refusal_naming "$d" "RS005 on a stale branch names a revert of the declaring commit beside the rebase" \
+	"[Rr]ebase onto main.*git revert $own.*back in $INT_DIR/planned/.*then merge main.*main's copy of the record stands at $SHIPPED_REC" -- commits main HEAD
+git -C "$d" revert --no-edit HEAD >/dev/null
+git -C "$d" merge -q --no-ff --no-edit main
+expect pass "$d" "the named way passes for an intent: revert, then merge the base" -- commits main HEAD
+same_as_main "$d" "intent, after revert and merge" "$INT_DIR" "$SPC_DIR"
+
+d="$(collided_intent keep-intent-queue same)"
+own="$(git -C "$d" rev-parse work)"
+queue_merge "$d"
+expect_refusal_naming "$d" "RS005 in the queue names the form for a merged base" \
+	"[Rr]ebase onto main.*main is merged here already.*moves $SHIPPED_REC back to $INT_DIR/planned/.*This reverts commit $own\\..*Refs: itd-7" -- commits main HEAD
+
+d="$(collided_intent keep-intent-merged own)"
+own="$(git -C "$d" rev-parse work)"
+merge_taking_main "$d" "$SHIPPED_REC"
+take_back "$d" "$own" "$SHIPPED_REC" "$PLANNED_REC" itd-7
+take_main "$d" "$SHIPPED_REC" "$PLANNED_REC"
+expect pass "$d" "the named way passes for an intent on a merged base" -- commits main HEAD
+same_as_main "$d" "intent, after the way on a merged base" "$INT_DIR"
 
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2

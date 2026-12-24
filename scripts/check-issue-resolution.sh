@@ -31,6 +31,9 @@
 #          and a record a competitor made terminal while a merge-queue entry
 #          waited is told apart from one terminal before the branch was cut
 #          (iss-2609091433422134).
+#          Where the record became terminal at the base after the branch
+#          diverged, RS001 and RS005 name both ways out: the rebase, and a
+#          revert that keeps the branch's commits (iss-2612232158296143).
 #
 #   RS002  A resolved_by.commit sha ADDED in the range must name a commit that
 #          exists and is reachable from the head being pushed. The --commit flag
@@ -625,6 +628,27 @@ open_specs_for() {
 		done
 }
 
+# keeping_commits prints what a refusal of a record that became terminal at the
+# base after the branch diverged says beside its rebase: the way that keeps the
+# branch's commits. A branch built from merges cannot take the rebase, which
+# rewrites every commit its reviews and receipts name (iss-2612232158296143).
+# One helper, so the four refusals cannot drift apart. Only the form that fits is
+# printed: the base is merged already when the head reaches it, and a plain
+# `git revert` is then no longer the way. $path is the record's path at the base,
+# $back the folder it goes back to. A revert withdraws a declaration only where
+# the declaring commit's own diff moved the record (ids_withdrawn), so each form
+# says so rather than promise a way that would be refused again.
+keeping_commits() {
+	local sha="$1" id="$2" base="$3" head="$4" path="$5" back="$6"
+	local start=" To keep the commits instead: merging $base alone does not cure this"
+	local end="At the end, check that $base's copy of the record stands at $path, with none in $back/."
+	if git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
+		printf '%s' "$start, and $base is merged here already. Make one commit that moves $path back to $back/ and holds the lines 'This reverts commit $sha.' and 'Refs: $id', then a second commit that takes $base's copy again. This withdraws the line only where ${sha:0:12} itself moved $id into ${path%/*}/; neither commit declares $id again. $end"
+	else
+		printf '%s' "$start. Run 'git revert $sha', keeping that commit's other changes and the line 'This reverts commit $sha.' in the message, so that the record is back in $back/; then merge $base and keep its copy of the record. This withdraws the line only where ${sha:0:12} itself moved $id into a terminal folder; no commit of this way declares $id again. $end"
+	fi
+}
+
 # check_delivery applies RS005 to one declared, canonical itd-N from commit sha.
 # $shipped is the set of ids entering shipped/ in the range.
 check_delivery() {
@@ -650,19 +674,20 @@ check_delivery() {
 		# merge-queue entry (base an ancestor of head) is asked first: there the
 		# merge base IS base, so only the walk from sha's own fork point can see a
 		# competitor that shipped the intent while the entry waited.
-		local landed mb_path mb_bucket=""
+		local landed mb_path mb_bucket="" keeping
+		keeping="$(keeping_commits "$sha" "$id" "$base" "$head" "$base_path" "$INTENTS_DIR/planned")"
 		landed="$(landed_while_waiting "$sha" "$base" "$head" "$base_path")"
 		if [ -n "$mb" ]; then
 			mb_path="$(intent_path "$mb" "$id")"
 			[ -n "$mb_path" ] && mb_bucket="$(bucket_of "$mb_path")"
 		fi
 		if [ -n "$landed" ]; then
-			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base, placed there by $landed after this branch diverged from $base: another change delivered it while this change waited (a merge-queue collision), so it enters nothing in $base..$head. Rebase onto $base, reconcile this change with that one, and drop the trailer — the intent ships once, and $base already holds it shipped."
+			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base, placed there by $landed after this branch diverged from $base: another change delivered it while this change waited (a merge-queue collision), so it enters nothing in $base..$head. Rebase onto $base, reconcile this change with that one, and drop the trailer — the intent ships once, and $base already holds it shipped.$keeping"
 		elif [ "$mb_bucket" != shipped ]; then
 			local placer placed_by="after this branch diverged"
 			placer="$(git log -n1 --diff-filter=AR --format='%h %s' "$head".."$base" -- "$base_path" || true)"
 			[ -n "$placer" ] && placed_by="by $placer"
-			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base (placed there on $base's side $placed_by), and $head is $behind commit(s) behind $base: the delivery reached $base outside $base..$head, so this trailer describes work $base already holds. Rebase onto $base; if this commit survives the rebase, drop the trailer."
+			fail "$says $id already sits in $INTENTS_DIR/shipped/ at $base (placed there on $base's side $placed_by), and $head is $behind commit(s) behind $base: the delivery reached $base outside $base..$head, so this trailer describes work $base already holds. Rebase onto $base; if this commit survives the rebase, drop the trailer.$keeping"
 		else
 			fail "$says $id already sat in $INTENTS_DIR/shipped/ before this branch diverged from $base: the trailer names an intent delivered before this commit. Drop the trailer."
 		fi
@@ -1055,19 +1080,20 @@ check_commits() {
 					# of head) is asked first: there the merge base IS base, so only
 					# the walk from sha's own fork point can see a competitor that
 					# resolved the record while the entry waited.
-					local landed mb_status="" mb_path
+					local landed mb_status="" mb_path keeping
+					keeping="$(keeping_commits "$sha" "$id" "$base" "$head" "$base_path" "$ISSUES_DIR/open")"
 					landed="$(landed_while_waiting "$sha" "$base" "$head" "$base_path")"
 					if [ -n "$mb" ]; then
 						mb_path="$(record_path "$mb" "$id")"
 						[ -n "$mb_path" ] && mb_status="$(status_of "$mb_path")"
 					fi
 					if [ -n "$landed" ]; then
-						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base, placed there by $landed after this branch diverged from $base: another change resolved it while this change waited (a merge-queue collision), so it enters nothing in $base..$head. Rebase onto $base, reconcile this change with that one, and drop the trailer — the record is terminal once, and $base already holds it so."
+						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base, placed there by $landed after this branch diverged from $base: another change resolved it while this change waited (a merge-queue collision), so it enters nothing in $base..$head. Rebase onto $base, reconcile this change with that one, and drop the trailer — the record is terminal once, and $base already holds it so.$keeping"
 					elif [ "$mb_status" != resolved ] && [ "$mb_status" != wontfix ]; then
 						local placer placed_by="after this branch diverged"
 						placer="$(git log -n1 --diff-filter=AR --format='%h %s' "$head".."$base" -- "$base_path" || true)"
 						[ -n "$placer" ] && placed_by="by $placer"
-						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base (placed there on $base's side $placed_by), and $head is $behind commit(s) behind $base: the resolution reached $base outside $base..$head, so this trailer describes work $base already holds. Rebase onto $base; if this commit survives the rebase, drop the trailer."
+						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sits in $ISSUES_DIR/$base_status/ at $base (placed there on $base's side $placed_by), and $head is $behind commit(s) behind $base: the resolution reached $base outside $base..$head, so this trailer describes work $base already holds. Rebase onto $base; if this commit survives the rebase, drop the trailer.$keeping"
 					else
 						fail "RS001 commit ${sha:0:12} declares 'Resolves: $id', but $id already sat in $ISSUES_DIR/$base_status/ before this branch diverged from $base: the trailer names an issue that was resolved before this commit. Drop the trailer."
 					fi
