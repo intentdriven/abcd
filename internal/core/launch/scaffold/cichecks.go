@@ -452,7 +452,7 @@ const mergeTag = "!!merge"
 type trigger struct {
 	present bool
 	// events holds each event named, with its filters read for the two pull-request
-	// events alone.
+	// events, and the filter names of push and workflow_run.
 	events map[string]eventFilter
 	// unread says the events hold a shape abcd does not read, which could name more.
 	unread bool
@@ -641,10 +641,14 @@ func (r *workflowRead) readOn(n *yaml.Node) (trigger, error) {
 				continue
 			}
 			f := eventFilter{}
-			if key.Value == "pull_request" || key.Value == "pull_request_target" {
-				if f, err = r.readEventFilter(n.Content[i+1]); err != nil {
-					return t, err
-				}
+			switch key.Value {
+			case "pull_request", "pull_request_target":
+				f, err = r.readEventFilter(n.Content[i+1])
+			case "push", "workflow_run":
+				f, err = r.readFilterNames(n.Content[i+1])
+			}
+			if err != nil {
+				return t, err
 			}
 			t.events[key.Value] = f
 		}
@@ -694,6 +698,41 @@ func (r *workflowRead) readEventFilter(n *yaml.Node) (eventFilter, error) {
 				}
 			}
 		}
+	}
+	return f, nil
+}
+
+// readFilterNames reads which filters a push or workflow_run event holds, and
+// the workflows a workflow_run one names. A value that is no mapping is unread.
+func (r *workflowRead) readFilterNames(n *yaml.Node) (eventFilter, error) {
+	f := eventFilter{filters: map[string][]string{}}
+	n, err := r.follow(n)
+	if err != nil {
+		return f, err
+	}
+	if isNull(n) {
+		return f, nil
+	}
+	if n.Kind != yaml.MappingNode {
+		f.unread = true
+		return f, nil
+	}
+	if err := r.visit(len(n.Content)); err != nil {
+		return f, err
+	}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key := n.Content[i]
+		if key.Kind != yaml.ScalarNode || key.Tag == mergeTag {
+			f.unread = true
+			continue
+		}
+		var list []string
+		if key.Value == "workflows" {
+			if list, _, err = r.readList(n.Content[i+1]); err != nil {
+				return f, err
+			}
+		}
+		f.filters[key.Value] = list
 	}
 	return f, nil
 }

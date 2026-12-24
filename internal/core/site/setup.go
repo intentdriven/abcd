@@ -529,18 +529,9 @@ func Setup(req SetupRequest) (SetupResult, error) {
 // it returns then says so: a feature branch standing in for the default would
 // restrict the environments to the wrong branch.
 func defaultBranch(ctx context.Context, root string, forge Forge) (branch, note string) {
-	local, _ := scaffold.DeriveRepoFacts(root)
-	why := "the forge is not reachable from this checkout"
-	if forge != nil {
-		b, err := forge.DefaultBranch(ctx)
-		switch {
-		case err != nil:
-			why = "the forge did not answer: " + err.Error()
-		case !scaffold.SafeBranchName(b):
-			why = "the forge's default-branch name has characters a workflow may not carry"
-		default:
-			return b, ""
-		}
+	local, _, why := scaffold.ResolveDefaultBranch(ctx, root, forge)
+	if why == "" {
+		return local, ""
 	}
 	return local, fmt.Sprintf("the repository's default branch was not read from the forge (%s), so this checkout's branch %s "+
 		"stands in for it in the workflow, the environments' branch rule and the steps below; if the forge's default "+

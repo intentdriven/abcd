@@ -7,7 +7,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/launch/scaffold"
+	"github.com/intentdriven/abcd/internal/core/site"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -44,8 +46,13 @@ func newLaunchScaffoldCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rep, err := scaffold.Scaffold(scaffold.Request{RepoRoot: cwd, Confirm: confirm,
-				DependencyReauthor: reauthor})
+			req := scaffold.Request{RepoRoot: cwd, Confirm: confirm, DependencyReauthor: reauthor}
+			// The forge names the default branch, as site setup reads it; a
+			// checkout naming no GitHub repository is not asked.
+			if forge, ferr := site.GitHubForge(cwd); ferr == nil {
+				req.Forge = forge
+			}
+			rep, err := scaffold.Scaffold(req)
 			if err != nil && !errors.Is(err, scaffold.ErrScaffoldBlocked) {
 				// A structural fault (unreadable repo/template, failed write): exit 2,
 				// scrubbed to one line so no absolute path leaks (iss-81). A mid-write
@@ -98,6 +105,9 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 	}
 	fmt.Fprintf(w, "abcd launch scaffold — %s (kind %s, branch %s%s)\n",
 		verdict, termsafe.Sanitize(string(rep.Kind)), termsafe.Sanitize(rep.DefaultBranch), toolchain)
+	if rep.BranchNote != "" {
+		fmt.Fprintf(w, "  %s\n", termsafe.Sanitize(rep.BranchNote))
+	}
 	if len(rep.UnreadWorkflows) > 0 {
 		fmt.Fprintf(w, "  merge gate: could not read %s, so any check those report is missing below (the runbook says what to do)\n",
 			termsafe.Sanitize(strings.Join(rep.UnreadWorkflows, ", ")))
@@ -133,6 +143,26 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 		for _, line := range strings.Split(strings.TrimRight(rep.CallStanza, "\n"), "\n") {
 			fmt.Fprintf(w, "    %s\n", line)
 		}
+	}
+	// The release workflow or gate as abcd writes it builds nothing. Beside a
+	// release workflow of the repository's own, its build job does not run.
+	gate := scaffold.ReleaseYMLPath
+	if rep.Kind != launch.KindPlugin {
+		gate = scaffold.GateWorkflowPath
+	}
+	switch {
+	case rep.EmptyBuildJob == "":
+	case rep.CallStanza != "":
+		fmt.Fprintf(w, "  %s: its build job is empty; with publish: false it does not run, and your own release workflow builds\n",
+			rep.EmptyBuildJob)
+	default:
+		fmt.Fprintf(w, "  %s: its build job is empty, so a release carries no files until this project's build is in it\n",
+			rep.EmptyBuildJob)
+	}
+	if len(rep.NotStartedWorkflows) > 0 {
+		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s; call it from the build job of %s\n",
+			termsafe.Sanitize(strings.Join(rep.NotStartedWorkflows, ", ")), gate)
+		fmt.Fprintln(w, "    (a workflow called that way needs `on: workflow_call`)")
 	}
 	if rep.DependencyReauthor {
 		fmt.Fprintf(w, "  dependency re-authoring: opted in; the owner in %s and the Dependabot secrets\n", scaffold.ReauthorConfPath)

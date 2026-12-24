@@ -16,7 +16,7 @@ make the job that builds need it:
 
 The gate runs on the built-in `GITHUB_TOKEN` — no personal access token, no
 standing secret — and with `publish: false` it builds and publishes nothing
-itself.
+itself. Its own build job is written empty, and does not run then.
 <%- else %> On merge to
 `<% .DefaultBranch %>`, `auto-release.yml` reads the newest dated heading and
 calls `<% .ReleaseWorkflow %>`, which verifies exactly that commit, tags it only once the
@@ -37,6 +37,15 @@ or before the workflow's commit is held. The date must stand on the heading's ow
 line. Bring the workflow to `<% .DefaultBranch %>` by a pull request, since a
 local commit joined by `git pull` can hide a version dated before it. A changelog
 renamed into place afterwards counts as new.
+
+The build job in `<% .ReleaseWorkflow %>` is written empty: put this
+repository's build in it, and write each file the release is to carry into
+`dist/`.
+
+`auto-release.yml` makes the tag and the release with the built-in token, and
+such an event starts no other workflow. A workflow of this repository's own that
+runs when a release is published or a version tag is pushed therefore does not
+start: call it from the build job.
 <%- end %>
 
 The whole path runs on the built-in `GITHUB_TOKEN` — no personal access token,

@@ -6843,7 +6843,7 @@ abcd launch reland 1618
 
 #### `abcd launch scaffold`
 
-Scaffold the release gate for the declared artefact kind: Writes its workflows and runbook; refuses an undeclared kind, or a hand-edited file without --confirm.
+Scaffold the release gate, asking GitHub for the default branch: Writes workflows and runbook; refuses an undeclared kind, or an edited file without --confirm.
 
 **Usage:** `abcd launch scaffold [--confirm] [--dependency-reauthor] [flags]`
 

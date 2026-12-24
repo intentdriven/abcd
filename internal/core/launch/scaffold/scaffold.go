@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -74,6 +75,16 @@ type Report struct {
 	// call the gate; present only when such a workflow was left alone.
 	CallStanza    string `json:"call_stanza,omitempty"`
 	DefaultBranch string `json:"default_branch"`
+	// BranchNote says DefaultBranch is a guess, and how to set it right; empty
+	// where the forge or origin/HEAD named it.
+	BranchNote string `json:"branch_note,omitempty"`
+	// NotStartedWorkflows names the repository's own workflows that run on a
+	// published release or a pushed tag, which a release made by
+	// auto-release.yml does not start. Empty where there is no auto-release.yml.
+	NotStartedWorkflows []string `json:"not_started_workflows,omitempty"`
+	// EmptyBuildJob is the release workflow or gate this run wrote, or found as
+	// written, whose build job builds nothing until it is filled.
+	EmptyBuildJob string `json:"empty_build_job,omitempty"`
 	// GoVersion is what the scaffolded workflows will RESOLVE, not a value written
 	// into them: they point setup-go at go.mod, so this reports the go directive
 	// the run read. It is reported because an adopter should see which toolchain
@@ -119,6 +130,11 @@ type Request struct {
 	// is opted in whether or not this is set, so a later plain run keeps the
 	// workflow current; one with neither receives none of it.
 	DependencyReauthor bool
+	// Forge names the repository's default branch; nil where the checkout
+	// names no forge, and origin/HEAD or the checked-out branch stands in, as
+	// they do when the forge fails. GitHub's forge ends `gh` after
+	// github.Timeout.
+	Forge BranchForge
 }
 
 // Scaffold writes the changelog-driven release machinery into RepoRoot: a
@@ -143,7 +159,8 @@ func Scaffold(req Request) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	branch, goVersion := DeriveRepoFacts(req.RepoRoot)
+	branch, guessed, why := ResolveDefaultBranch(context.Background(), req.RepoRoot, req.Forge)
+	_, goVersion := DeriveRepoFacts(req.RepoRoot)
 	own := ""
 	subs := BareSubstitutions(branch)
 	if !art.IsPlugin() {
@@ -165,6 +182,12 @@ func Scaffold(req Request) (Report, error) {
 
 	report := Report{Substitutions: subs, Kind: art.Kind, CallStanza: subs.CallStanza,
 		DefaultBranch: branch, GoVersion: goVersion, CIChecks: subs.CIChecks, UnreadWorkflows: subs.UnreadWorkflows}
+	if guessed {
+		report.BranchNote = branchGuessNote(req.RepoRoot, branch, why)
+	}
+	if own == "" || fileAt(req.RepoRoot, AutoReleaseYMLPath) {
+		report.NotStartedWorkflows = notStartedByAutoRelease(req.RepoRoot, art.IsPlugin())
+	}
 	var planned []PlannedFile
 	var kept []FileOutcome
 	if art.IsPlugin() {
@@ -224,6 +247,15 @@ func Scaffold(req Request) (Report, error) {
 	}
 	outcomes, wrote, refused, err := WriteFiles(req.RepoRoot, planned, req.Confirm)
 	report.Files, report.Wrote, report.Refused = append(outcomes, kept...), wrote, refused
+	gate := ReleaseYMLPath
+	if !art.IsPlugin() {
+		gate = GateWorkflowPath
+	}
+	for _, o := range outcomes {
+		if o.Path == gate && (o.Status == StatusWritten || o.Status == StatusCurrent) {
+			report.EmptyBuildJob = gate
+		}
+	}
 	if err != nil {
 		return report, err
 	}
@@ -436,23 +468,30 @@ func deriveGoVersion(repoRoot string) string {
 // injection-safe allowlist. It reads git's plaintext refs directly rather than
 // shelling out, so it stays dependency-free and works on a bare checkout.
 func deriveBranch(repoRoot string) string {
+	name, _ := localBranch(repoRoot)
+	return name
+}
+
+// localBranch is deriveBranch saying whether origin/HEAD recorded the name,
+// which is what tells a default branch from a guess at one.
+func localBranch(repoRoot string) (name string, recorded bool) {
 	gitDir, commonDir := resolveGitDir(repoRoot)
 	// origin/HEAD, when set, names the remote default branch: a line
 	// "ref: refs/remotes/origin/<branch>". It lives in the SHARED (common) git
 	// dir, which for a linked worktree is not the worktree's own gitdir.
 	if data, err := os.ReadFile(filepath.Join(commonDir, "refs", "remotes", "origin", "HEAD")); err == nil {
 		if b := branchFromSymref(string(data), "refs/remotes/origin/"); b != "" {
-			return b
+			return b, true
 		}
 	}
 	// Fall back to the checked-out branch (HEAD → "ref: refs/heads/<branch>"). HEAD
 	// is per-worktree, so it is read from the worktree's own gitdir.
 	if data, err := os.ReadFile(filepath.Join(gitDir, "HEAD")); err == nil {
 		if b := branchFromSymref(string(data), "refs/heads/"); b != "" {
-			return b
+			return b, false
 		}
 	}
-	return defaultBranch
+	return defaultBranch, false
 }
 
 // resolveGitDir returns the repo's git directory and its shared (common) git
