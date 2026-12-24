@@ -247,7 +247,7 @@ var accountHome = func() (string, error) {
 //
 // os/user is not trusted for this off darwin: LookupId answers the process's
 // own uid through user.Current, and the pure-Go Current (cgo off, as in the
-// cross-compiled linux release binaries, or the osusergo tag anywhere) falls
+// linux release binaries, or the osusergo tag anywhere) falls
 // back to os.UserHomeDir, which is $HOME, when the uid has no /etc/passwd
 // entry. That would let a HOME planted in a checkout vouch for itself. So off
 // darwin the passwd file is read directly: the first entry whose uid field

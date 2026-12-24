@@ -590,7 +590,7 @@ func TestAHarnessGoneBetweenTheCheckAndTheLaunchCostsTheLaneNothing(t *testing.T
 	}
 	file := filepath.Join(versions, "2.1.319")
 	script := "#!/bin/sh\n" + loopFakeEnv + "=" + terminalFakeMode + " " + loopFakeLogEnv + "=" + w.env.log + " " + terminalScriptEnv + "=" + os.Getenv(terminalScriptEnv) +
-		"; export " + loopFakeEnv + " " + loopFakeLogEnv + " " + terminalScriptEnv + "\nexec " + self + " \"$@\"\n"
+		" GORACE='" + os.Getenv("GORACE") + "'; export GORACE " + loopFakeEnv + " " + loopFakeLogEnv + " " + terminalScriptEnv + "\nexec " + self + " \"$@\"\n"
 	place := func() {
 		t.Helper()
 		if err := os.WriteFile(file, []byte(script), 0o755); err != nil {

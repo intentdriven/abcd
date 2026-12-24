@@ -169,6 +169,7 @@ func TestModeBackPrintsQueueAndStops(t *testing.T) {
 			t.Fatalf("RecordStop: %v %v", ok, err)
 		}
 	}
+	atOwnTerminal(t)
 	stdout, stderr, err := runSplit(t, "", "mode", "back")
 	if err != nil {
 		t.Fatalf("mode back: %v\n%s", err, stderr)
@@ -342,6 +343,7 @@ func TestBareModeShowsTheAwayRecord(t *testing.T) {
 		t.Errorf("mode --json while away = %+v (away %+v)", got, got.Away)
 	}
 
+	atOwnTerminal(t)
 	runCLI(t, "mode", "back")
 	if out := string(runCLI(t, "mode")); out != present {
 		t.Errorf("mode after mode back = %q, want %q", out, present)
@@ -383,7 +385,8 @@ func TestBareModeQueueListsTheSteps(t *testing.T) {
 	if err != nil {
 		t.Fatalf("mode queue: %v\n%s", err, stderr)
 	}
-	if want := "\n  " + strings.Join(steps, "\n  ") + "\n"; !strings.HasSuffix(stdout, want) {
+	_, _, handles := queueListing(t)
+	if want := "\n  " + handles[0] + " " + steps[0] + "\n  " + handles[1] + " " + steps[1] + "\n"; !strings.HasSuffix(stdout, want) {
 		t.Errorf("mode queue printed %q, want %q", stdout, want)
 	}
 	var got struct {

@@ -101,7 +101,16 @@ Then summarise the JSON for the user:
   warning the list closes its copies with: the copy behind, `abcd update`, the
   one command that levels every copy and asks the person first, and its notes
   (the host's `/plugin` updates one scope; start a new session when the
-  session's own plugin is behind). Each copy's own step stays in `--json`. A
+  session's own plugin is behind). Each copy's own step stays in `--json`. When
+  `copies.held` is present, abcd found that release, the newest installed or a
+  later one, held for its plugin catalogue within the last day (`release`,
+  `catalogue_names`, `read_at`), and
+  no plugin copy from abcd's marketplace stands at it, which would show the
+  catalogue has since named it: the warning then says what
+  the copies wait for in place of `abcd update` as the
+  step, how long ago the catalogue was read and that `abcd update --check` looks
+  again, and a copy that waits carries no `step`. Relay that and offer no update
+  yet; you may offer `abcd update --check`. A
   `gaps` entry is a plugin copy at project or local scope: abcd keeps one copy
   per computer, at user scope, so give the person the removal command it names
   and never run it. A copy the project's committed settings enable is marked
@@ -1716,7 +1725,10 @@ Relay `dispatch` too: a delegating verb whose agent's `oracle.roles` entry
 points at a provider sends the step there itself and ingests the answer, and
 every other step runs on the host. A provider whose block names a key takes
 only the self-contained agents, the four cold-reading positions (ruling DR5 of
-2026-09-29); every other agent pointed at one is refused before any call.
+2026-09-29); every other agent pointed at one is refused before any call. The
+audit of one intent is sent to no provider, keyed or not, because its request
+does not carry the delivered code; it runs on the host with `--route
+intent-auditor=host-decides`.
 `oracle.bundled_context_providers` in `~/.abcd.noindex/config.json` is the person's
 override, naming providers that may take bundled-context requests for
 file-reading agents; it is read from the machine alone, a repository declaring
@@ -1984,22 +1996,25 @@ naming the model and the address asked, and nothing is written.
 
 After the verification, the command asks "What should <provider> do?", a list
 where SPACE ticks a use and ENTER is done (nothing ticked is nothing yet):
-cold readings (`oracle.roles.cold-reading-*`), intent audits
-(`oracle.roles.intent-auditor`), release notes
+cold readings (`oracle.roles.cold-reading-*`), release notes
 (`oracle.roles.release-changelog-composer`) and the drain's checks
 (`oracle.judgements.eligibility-residual`). Each use ticked sets its routes in
 `~/.abcd.noindex/config.json` to `<provider>/<model>`; a use left unticked
 loses the routes that pointed at this provider. A provider that holds a key is
 offered only the uses its routes can take: a keyed route takes only
-self-contained agents, so intent audits and release notes are offered to a
-provider set up with `--home none` alone. The end screen says the provider is
-ready, which model answered and how fast, one line per use, and the
-`--use` command that changes them; ESC there goes back to the uses, the ticks
+self-contained agents, so release notes are offered to a provider set up with
+`--home none` alone. No provider is offered intent audits, because an audit's
+request does not carry the delivered code; an `oracle.roles.intent-auditor`
+route to this provider is removed here like any other use left unticked. That
+route also serves the consistency pass (`intent consistency`): it is set by
+hand, and goes when uses are chosen for this provider. The end screen says the
+provider is ready, which model answered and how fast, each route it removed,
+one line per use, and the `--use` command that changes them; ESC there goes back to the uses, the ticks
 kept, and the file always matches the screen the run ends on. ESC at the uses
 step takes back the block this run wrote and the routes its uses step wrote,
 leaving every other route, and returns to the model, or to the
 step asked before it, with the ticks kept for when the uses are asked again.
-`--use <list>` (`readings`, `audits`, `notes`, `drain`, comma-separated;
+`--use <list>` (`readings`, `notes`, `drain`, comma-separated;
 `none` clears them) answers the step without asking, and on a provider already
 configured changes only its uses: no key is asked and no call is made. Which
 work goes to a provider is the person's own choice, so `--use` is refused off
@@ -2007,6 +2022,47 @@ a terminal, with exit 2 and nothing written. **Never run `--use`
 yourself**; give the person the command to run in their own
 terminal. A use a provider holding a key cannot take is refused before the key
 is read or any call made.
+
+For a metered account (one that holds a key, or a Vertex block) the command
+also asks "What may <provider> spend in a week?": a typed amount in US dollars,
+a row for no answer, and, on a block that has a limit, a row that keeps the
+figure it has. The answer is kept only in the person's own
+`~/.abcd.noindex/config.json`, as `oracle.api.<provider>.weekly_limit_usd`
+beside that account's block, and never in a file of any repository; a
+repository's configuration that sets it is refused. The shipped default of 1 US
+dollar a week is the person's ruling for a Vertex account alone: for one, the
+no-answer row is that default and nothing is written for it. Every other metered
+account has no default: its no-answer row is "No limit yet", nothing is written,
+and the end screen says a route will be refused on it until a limit is set. No launch is refused on a limit yet: every screen says the limit is kept and not yet enforced. The end
+screen says the limit kept (not enforced), and the JSON carries `weekly_limit` (`usd`,
+`default`, or `refused_until_set` with no `usd` for an account with none, plus `setting`, `week_starts` and `spent_micro_usd`, what the ledger holds this week). The
+week is UTC, from Monday 00:00 to the next Monday 00:00. `abcd ahoy connect <provider>` with nothing else,
+run at a terminal on a block already connected, asks the same question again,
+offering the figure it has, and changes only the limit: no key is asked and no
+call is made. With `--json`, a run that changes only the limit gives `provider`,
+`weekly_limit_usd`, `default`, `wrote` and, for an account with no limit and no
+default, `refused_until_set` instead. `--weekly-limit <usd>` (`default` takes the member out, which leaves a Vertex
+account on the shipped default and any other account with none) answers it
+without asking, on a new block or one already configured; like `--use` it is the
+person's own choice, refused off a terminal with exit 2 and nothing written.
+**Never run `--weekly-limit` yourself**; give the person the command. A server
+that takes no key spends nothing and takes no limit.
+
+What reads the limit is `internal/core/spendlimit`: it sums the block's priced
+spend for the week from an owner-only ledger under `~/.abcd.noindex/spend/` and
+refuses a start once the week's spend has reached the limit, naming the block and
+the `oracle.api.<provider>.weekly_limit_usd` setting. A metered account that is not
+a Vertex account and has no limit set is refused outright, naming the setting and
+`abcd ahoy connect <provider> --weekly-limit <usd>`, since only Vertex has a
+default (adr-2611011231015519). The ledger folds each UTC hour into one line, so
+it stays small however many steps run, and an edit of it by a shell line or a
+file tool is refused by the guard (`spend-store-write`), and a ledger file with another hard link is refused when read, its remedy the person's. A launch reserves its per-run
+ceiling against what is left of the week before it starts (`Reserve`, refused with a
+distinct "does not fit" refusal when the ceiling exceeds what is left) and settles it at
+the priced cost when it ends, or at the whole ceiling when the cost could not be read; an
+open reservation counts at its whole ceiling until settled. Two routes will call it,
+the runner's launches and `abcd land review`; neither does yet, so today the
+limit is asked and kept and nothing refuses on it.
 
 The key is read from stdin, or taken from the keychain when the person picks
 the saved key at their terminal, and nowhere else: piped, or at a terminal on
@@ -2301,7 +2357,8 @@ top-ranked one; and `unknown`, when nothing tells how full the session is,
 keeps rules in full and sends notes and pages as one line each. Whatever the
 bracket, the turn's budget holds: a domain that does not fit goes `shrunk` or,
 with no room for its first rule, `pointer`. The away block the hook reads
-first takes its share of that budget here too; the status block it also
+first takes its share of that budget here too, whole, as on a session's first
+prompt (later prompts carry one line in its place, which leaves the rules more); the status block it also
 reads first is not counted, since reading it would write this checkout's
 status state. On a drive's stage it reads the rules as the lane's base commit
 holds them and recalls no notes or pages, as the hook does there, and `stage`

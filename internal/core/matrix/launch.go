@@ -206,6 +206,14 @@ type LaunchResult struct {
 	// Bundled is each scored copy's clone as the front door's sweep left it
 	// once the launch ended (BundleScored).
 	Bundled []BundledCopy `json:"bundled,omitempty"`
+	// Again is the tries a resume made again in a fresh copy, because the copy
+	// before was cut short (resume.go).
+	Again []TrialKey `json:"made_again,omitempty"`
+	// Scored is the tries a resume scored itself, under the run's lock: copies
+	// whose runner had finished and whose check had not reached an outcome. Unscored
+	// is those it could not score unattended, which keep their clones.
+	Scored   []TrialKey `json:"scored_by_resume,omitempty"`
+	Unscored []TrialKey `json:"unscored,omitempty"`
 	// Load is the peaks of what an experiment's run recorded of the machine, over
 	// every launch of it, and LoadLost why some of its readings are not there.
 	Load     *LoadPeaks `json:"load,omitempty"`
@@ -255,6 +263,11 @@ type copyLauncher struct {
 	// reading is told, once, that every copy is in and an experiment's reviews
 	// are still being asked; nil is told nothing.
 	reading func()
+	// before is run once the launch holds its run's lock and has opened the run's
+	// folders, before it reads which copies to make: a resume proves the run's
+	// groups gone and makes each cut-short copy again there (resume.go). An error
+	// ends the launch with nothing made. nil does nothing.
+	before func(ctx context.Context, l *copyLauncher, rec RunRecord, d Declaration) error
 }
 
 // LaunchCopies launches the copies of run, in the lab labID of the checkout at
@@ -276,8 +289,20 @@ func LaunchCopies(ctx context.Context, repoRoot, home, labID, run string, only *
 // launchCopies is LaunchCopies for driver, who must be the lab's own, of the run
 // consented where that is given, with reading as LaunchExperiment takes it.
 func launchCopies(ctx context.Context, repoRoot, home, labID, driver, run string, consented *RunRecord, only *TrialKey, reading func()) (LaunchResult, error) {
+	return launchWith(ctx, repoRoot, home, labID, driver, run, consented, only, reading, nil)
+}
+
+// launchCopiesWith is launchCopies of the whole run with before, as copyLauncher
+// takes it.
+func launchCopiesWith(ctx context.Context, repoRoot, home, labID, driver, run string, consented *RunRecord, reading func(),
+	before func(context.Context, *copyLauncher, RunRecord, Declaration) error) (LaunchResult, error) {
+	return launchWith(ctx, repoRoot, home, labID, driver, run, consented, nil, reading, before)
+}
+
+func launchWith(ctx context.Context, repoRoot, home, labID, driver, run string, consented *RunRecord, only *TrialKey, reading func(),
+	before func(context.Context, *copyLauncher, RunRecord, Declaration) error) (LaunchResult, error) {
 	l := &copyLauncher{repoRoot: repoRoot, home: home, labID: labID, driver: driver, consented: consented, server: personsServer(repoRoot, home),
-		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges, reading: reading}
+		wait: outageWait, now: func() time.Time { return time.Now().UTC() }, gauges: machineload.Gauges, reading: reading, before: before}
 	return l.launch(ctx, run, only, func(rec RunRecord, d Declaration) func(CellPin) (cellDispatch, error) {
 		cell := personsCells(repoRoot, d)
 		l.ready = func(ctx context.Context, pin CellPin) error {
@@ -317,6 +342,17 @@ func (l *copyLauncher) readRun(proc stateReader, run string) (RunRecord, Declara
 		return RunRecord{}, Declaration{}, fmt.Errorf("the run %s: %w", run, errDeclarationChanged)
 	}
 	return rec, d, nil
+}
+
+// readRunOf is run's record and declaration, held to what the person said yes to
+// where the launch was handed it.
+func (l *copyLauncher) readRunOf(run string) (RunRecord, Declaration, error) {
+	proc, err := lab.OpenProcedure(l.repoRoot, l.labID)
+	if err != nil {
+		return RunRecord{}, Declaration{}, err
+	}
+	defer proc.Close()
+	return l.readRun(proc, run)
 }
 
 // cellReady asks what pin's dispatch, configured by cell and at level, would
@@ -709,6 +745,15 @@ func (l *copyLauncher) launchLocked(ctx context.Context, run, rootSHA string, on
 	if err := reopenListing(folders...); err != nil {
 		return LaunchResult{}, fmt.Errorf("the run's folders, left closed to listing by a launch that was killed, could not be opened again: %w", err)
 	}
+	if l.before != nil {
+		rec, d, err := l.readRunOf(run)
+		if err != nil {
+			return LaunchResult{}, err
+		}
+		if err := l.before(ctx, l, rec, d); err != nil {
+			return LaunchResult{}, err
+		}
+	}
 	picks, rec, d, trials, handed, err := l.pick(run, only)
 	if err != nil {
 		return LaunchResult{}, err
@@ -984,7 +1029,9 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 	}
 	req := runner.Request{Role: loopRole[RoleBuilder], Brief: filepath.Join(dir, launchBriefName),
 		Receipt: filepath.Join(dir, receiptName(p.task.Kind)), Dir: h.Clone, Tools: slices.Clone(launchTools),
-		Base: rec.FrozenCommit, SessionID: p.alias, Timeout: l.limit, Work: runner.LaunchWork{Run: rec.RunID}}
+		Base: rec.FrozenCommit, SessionID: p.alias, Timeout: l.limit, Work: runner.LaunchWork{Run: rec.RunID},
+		// The copy's builder works on the path its check runs on.
+		SearchPath: runner.SearchPathOutside(os.Getenv("PATH"), l.repoRoot)}
 	ctx = l.recordGroups(ctx, rec.RunID, "copies/"+key.Task+"/"+key.Cell+"/"+strconv.Itoa(key.Repeat))
 	check := &copyCheck{kind: p.task.Kind, root: root, name: receiptName(p.task.Kind)}
 	var started, finished time.Time
@@ -996,6 +1043,9 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		defer done()
 		out, err := dispatch(ctx, req, check)
 		s.tried(out.Failure)
+		if endedInStep(out.Failure, check.transcript()) {
+			s.unended()
+		}
 		finished = l.now()
 		return out, err
 	})
@@ -1007,6 +1057,11 @@ func (l *copyLauncher) one(ctx context.Context, rec RunRecord, p launchPick, s *
 		return lc, nil, true, errors.Join(err, werr)
 	}
 	t, spent := launchedTrial(rec, p, res, started, finished)
+	// What a step no one reports or a sub-agent spent is in no cost.
+	if t.began() && (unheard(res.Outcome.Failure) || p.pin.Runner == runner.OpenCode &&
+		(runner.OpenCodeStepOpen(check.transcript()) || runner.OpenCodeDelegated(check.transcript()))) {
+		t.CostFloor = true
+	}
 	lc.idle = !t.began()
 	back := launchBack{transcript: check.transcript()}
 	if res.Made() {
@@ -1074,7 +1129,7 @@ func (l *copyLauncher) writeHandOff(h HandOff) error {
 		return err
 	}
 	defer proc.Close()
-	return proc.WriteState(launchRel(h.Run, h.Key, stage), data)
+	return proc.WriteState(launchRelAt(h.Run, h.Key, h.Again, stage), data)
 }
 
 // claimCopy makes copy alias's folder of run in the hand-off store, a real
@@ -1239,7 +1294,7 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 	role.Brief = abcdhome.Display(handoffDirName, rec.RootSHA, rec.RunID, p.alias, launchBriefName)
 	role.Contract = abcdhome.Display(handoffDirName, rec.RootSHA, rec.RunID, p.alias, receiptName(p.task.Kind))
 	t := TrialRecord{SchemaVersion: TrialSchema, Run: rec.RunID, Key: p.h.Key, Kind: p.task.Kind, FrozenCommit: rec.FrozenCommit,
-		Source: pin.Source, Runner: pin.Runner, ModelAsked: pin.Model, Settings: pin.Settings,
+		MadeAgain: p.h.Again, Source: pin.Source, Runner: pin.Runner, ModelAsked: pin.Model, Settings: pin.Settings,
 		StartedAt: started, FinishedAt: finished, Roles: []runner.RoleReceipt{role},
 		Calls: []oracle.ReceiptRoute{}, Fallbacks: res.Fallbacks}
 	if t.Fallbacks == nil {
@@ -1267,7 +1322,14 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 			un.Add(f, oracle.NotReported)
 		}
 		t.Unpinned = un.List()
-		spent = failureCost(res.Outcome.Failure)
+		// What the harness reported before it failed is the copy's, whether
+		// the failure is its model's or not.
+		if used := failureSpend(res.Outcome.Failure); used != nil {
+			t.Cost, spent = used.Cost, used.Cost
+			if used.Usage != nil {
+				t.Usage = *used.Usage
+			}
+		}
 	}
 	if t.Unpinned == nil {
 		t.Unpinned = []oracle.Unpinned{}
@@ -1277,19 +1339,17 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 		// A copy that never began spent nothing a trial carries; one whose
 		// model had begun keeps its time, which says so (began), and what its
 		// stream shows it spent.
-		t.Usage, t.Cost, t.ModelTimeMS = oracle.Usage{}, nil, 0
 		if f := res.Outcome.Failure; f != nil && f.Began() {
 			t.ModelTimeMS = max(1, min(finished.Sub(started).Milliseconds(), maxMS))
-			if f.Used != nil {
-				t.Cost = f.Used.Cost
-				if f.Used.Usage != nil {
-					t.Usage = *f.Used.Usage
-				}
-			}
+		} else {
+			t.Usage, t.Cost, t.CostFloor, t.ModelTimeMS = oracle.Usage{}, nil, false, 0
 		}
 		t.Status, t.Reason = StatusNotStarted, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
 	case StatusExcluded, StatusFailed:
 		t.Status, t.Reason = res.Status, clipTo(termsafe.SanitizeLine(res.Reason), maxReasonBytes)
+		if res.Status == StatusFailed {
+			t.RefusedPath = res.RefusedOn
+		}
 	}
 	if t.FinishedAt.IsZero() {
 		t.FinishedAt = started
@@ -1297,16 +1357,22 @@ func launchedTrial(rec RunRecord, p launchPick, res copyResult, started, finishe
 	return t, spent
 }
 
-// failureCost is what a launch that failed as f had spent, nil where f says
+// failureSpend is what a launch that failed as f had spent, nil where f says
 // nothing of it.
-func failureCost(f *runner.Failure) *oracle.Cost {
+func failureSpend(f *runner.Failure) *runner.Spend {
 	switch {
 	case f == nil:
 		return nil
 	case f.Spent != nil:
-		return f.Spent.Cost
-	case f.Used != nil:
-		return f.Used.Cost
+		return f.Spent
+	}
+	return f.Used
+}
+
+// failureCost is the cost of failureSpend, nil where f says nothing of it.
+func failureCost(f *runner.Failure) *oracle.Cost {
+	if s := failureSpend(f); s != nil {
+		return s.Cost
 	}
 	return nil
 }
@@ -1347,7 +1413,7 @@ func (l *copyLauncher) finish(rec RunRecord, p launchPick, t TrialRecord, back l
 		}
 		if t.Status == "" {
 			var err error
-			if t, err = digestForChecks(cloneDir(store, rec.RunID, p.alias), p.checks.by, t); err != nil {
+			if t, err = digestForChecks(l.repoRoot, cloneDir(store, rec.RunID, p.alias), p.checks.by, t); err != nil {
 				return t, false, err
 			}
 		}

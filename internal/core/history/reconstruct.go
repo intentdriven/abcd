@@ -601,7 +601,7 @@ func (t *thread) parse(body string, spine bool) {
 			len(t.turns) > 0 && t.turns[len(t.turns)-1].messageID == rl.Message.ID {
 			cur := &t.turns[len(t.turns)-1]
 			cur.blocks = append(cur.blocks, blocks...)
-			cur.raw = append(cur.raw, line)
+			cur.raw = append(cur.raw, strings.Clone(line))
 		} else {
 			if spine {
 				// The turn about to leave the tail window, unless it is a head
@@ -618,7 +618,9 @@ func (t *thread) parse(body string, spine bool) {
 				messageID: rl.Message.ID,
 				model:     rl.Message.Model,
 				blocks:    blocks,
-				raw:       []string{line},
+				// A copy: line is a slice of body, and one kept slice would
+				// keep the whole body after this record is done with.
+				raw: []string{strings.Clone(line)},
 			})
 			if rl.Type == "user" {
 				t.turnCount.User++

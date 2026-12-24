@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // layout7Dec is the layout of 7 Dec 2026: the host's /plugin update took the
@@ -28,7 +29,7 @@ func TestTheStartLineSaysAbcdUpdateLevelsEveryScope(t *testing.T) {
 	user, _ := f.layout7Dec()
 	src := f.sources()
 	src.AnswerRoot = user
-	line := StartLine(Read(src))
+	line := StartLine(Read(src), Held{}, time.Time{})
 	for _, want := range []string{"this session's plugin", "v0.18.1", "v0.18.2", "`abcd update`", "/plugin", "one scope", "new session"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("start line %q lacks %q", line, want)
@@ -49,7 +50,7 @@ func TestASessionBehindCopiesThatAgreeIsToldOnlyToStartAgain(t *testing.T) {
  {"scope": "project", "projectPath": "` + f.project + `", "installPath": "` + r + `", "version": "0.18.2"}]}}`)
 	src := f.sources()
 	src.AnswerRoot = loaded
-	line := StartLine(Read(src))
+	line := StartLine(Read(src), Held{}, time.Time{})
 	if !strings.Contains(line, "new session") || !strings.Contains(line, "v0.18.1") {
 		t.Fatalf("start line = %q, want the session's v0.18.1 and a new session", line)
 	}
@@ -78,7 +79,7 @@ func TestAPathBinaryBehindIsSaidAtStart(t *testing.T) {
 	src.AnswerRoot = r
 	src.PathBinary = bin
 	src.DownloadRecords = []string{rec}
-	line := StartLine(Read(src))
+	line := StartLine(Read(src), Held{}, time.Time{})
 	for _, want := range []string{"binary on the command path", "v0.17.1", "`abcd update`"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("start line %q lacks %q", line, want)
@@ -98,7 +99,7 @@ func TestTheNoticeSaysTheCopyBehindAndTheOneStep(t *testing.T) {
 	user, _ := f.layout7Dec()
 	src := f.sources()
 	src.AnswerRoot = user
-	n, ok := NoticeOf(Read(src))
+	n, ok := NoticeOf(Read(src), Held{}, time.Time{})
 	if !ok {
 		t.Fatal("the copies differ and no notice was made")
 	}
@@ -118,7 +119,7 @@ func TestTheNoticeSaysTheCopyBehindAndTheOneStep(t *testing.T) {
 	r := f.root("0.18.2")
 	f.record(`{"version": 2, "plugins": {"abcd@abcd-marketplace": [{"scope": "user", "installPath": "` + r + `"}]}}`)
 	src.AnswerRoot = r
-	if n, ok := NoticeOf(Read(src)); ok {
+	if n, ok := NoticeOf(Read(src), Held{}, time.Time{}); ok {
 		t.Fatalf("agreeing copies made a notice: %+v", n)
 	}
 }
@@ -145,7 +146,7 @@ func TestSeveralCopiesBehindAreCountedAndNamed(t *testing.T) {
 	src := f.sources()
 	src.AnswerRoot, src.PathBinary, src.DownloadRecords = user, bin, []string{rec}
 	inv := Read(src)
-	n, _ := NoticeOf(inv)
+	n, _ := NoticeOf(inv, Held{}, time.Time{})
 	if n.Lead != "2 copies behind v0.18.2" || n.Step != "abcd update" ||
 		strings.Join(n.Context, "|") != "v0.18.1 · project-scope plugin|v0.17.1 · binary on the command path" {
 		t.Fatalf("notice = %+v", n)
@@ -158,7 +159,7 @@ func TestSeveralCopiesBehindAreCountedAndNamed(t *testing.T) {
 	if strings.Join(n.Notes, "|") != "levels every copy; /plugin updates one scope" {
 		t.Fatalf("notes = %q", n.Notes)
 	}
-	line := StartLine(inv)
+	line := StartLine(inv, Held{}, time.Time{})
 	if !strings.Contains(line, "2 copies are behind v0.18.2: the project-scope plugin (v0.18.1) and the binary on the command path (v0.17.1).") ||
 		strings.Contains(line, "new session") {
 		t.Fatalf("start line = %q", line)
@@ -186,11 +187,11 @@ func TestThePluginNoteNeedsAPluginBehind(t *testing.T) {
 	src := f.sources()
 	src.AnswerRoot, src.PathBinary, src.DownloadRecords = r, bin, []string{rec}
 	inv := Read(src)
-	n, _ := NoticeOf(inv)
+	n, _ := NoticeOf(inv, Held{}, time.Time{})
 	if n.Lead != "Binary on the command path behind: v0.18.1" || n.Step != "abcd update" || len(n.Notes) != 0 {
 		t.Fatalf("notice = %+v", n)
 	}
-	if line := StartLine(inv); strings.Contains(line, "/plugin") {
+	if line := StartLine(inv, Held{}, time.Time{}); strings.Contains(line, "/plugin") {
 		t.Fatalf("start line = %q names /plugin for a binary", line)
 	}
 }

@@ -266,11 +266,13 @@ nothing.`,
 			}
 			now, loc := stopClock()
 			rec, away, awayErr := st.Away(now)
-			// The away sentinel: one Lstat while the record holds, named on
-			// stderr at once, and put first in the answer every exit below
-			// gives, allow's included.
-			if away && awayErr == nil {
-				if sentinelAlarm = st.SentinelAlarm(rec, now); sentinelAlarm != "" {
+			// The away sentinel and the home folder's watched directories
+			// (iss-2612201912320408): one Lstat each while the record holds,
+			// or shows the person an agent's close they have not acknowledged
+			// (Record.Watched), named on stderr at once, and put first in the
+			// answer every exit below gives, allow's included.
+			if awayErr == nil {
+				if sentinelAlarm = st.AwayAlarm(rec, now); sentinelAlarm != "" {
 					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: %s", sentinelAlarm)
 				}
 			}
@@ -361,7 +363,7 @@ nothing.`,
 				}
 			}
 			for _, h := range v.HandBacks {
-				if _, err := st.RecordHandBack(h.Branch, h.Head, now); err != nil {
+				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
 					return allow("the hand-back of %s was not recorded (%s)", termsafe.CleanProseLine(h.Branch, 128), stopStoreWords(err))
 				}
 			}
@@ -466,7 +468,12 @@ func stopChecklistBehind(ctx context.Context, cmd *cobra.Command, copyRoot, sess
 		}
 	}
 	res := checklist.Result{Source: checklist.FromNothing}
-	if len(owed.Owned) > 0 {
+	switch {
+	case len(owed.Owned) == 0:
+	case owed.Checklist != nil:
+		// The owed reading read it already, to leave out what it dropped.
+		res = *owed.Checklist
+	default:
 		if res = checklist.ReadContext(ctx, copyRoot); spent() {
 			return v
 		}
@@ -605,4 +612,13 @@ written. Every outcome exits 0.`,
 			return nil
 		},
 	}
+}
+
+// handBackNote is what a hand-back says beyond its branch and head: for an
+// item that replaced the forge's conflict, its reason.
+func handBackNote(h autonomy.OwedItem) string {
+	if h.ReplacedConflictPR == 0 {
+		return ""
+	}
+	return h.Reason
 }

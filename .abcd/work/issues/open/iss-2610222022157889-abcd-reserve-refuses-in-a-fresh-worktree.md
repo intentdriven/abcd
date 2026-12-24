@@ -19,3 +19,7 @@ abcd reserve refuses in a fresh worktree: AGENTS.md sends a concurrent session t
 The hand-rolled coordination log records two more: abcd-f1 at 10:26 and again at 10:40 made a lane with a plain `git worktree add`, was refused by reserve for want of the local tier, and created the directory by hand before reserving. A second way to close the gap is at creation: the worktree store's add verb (itd-2609091014076309, step 2) lays `.abcd/.work.local/` when it makes the worktree. That covers the store's own lanes but not a plain `git worktree add`, which is what AGENTS.md tells a session to run today, so the remedy above stays the one that reaches every case.
 
 Carried over from iss-2610241111367195 when it was closed as a duplicate: the refusal sends the user to abcd ahoy rather than to the one step that clears it. Where a refusal remains under the remedy (a path that exists as a non-directory or a link), it names the single command that repairs the tier, not ahoy. The duplicate also offers the documented worktree step laying .abcd/.work.local/ itself, which reaches only the store's own lanes, as the 2026-10-23 note above says.
+
+## Figures 2026-12-23, second round
+
+Seen again on 23 December at 12:40: abcd reserve refused in a worktree made with git worktree add, because .abcd/.work.local/ did not exist there, and sent the reader to abcd ahoy. After a call of scripts/abcd.sh, which makes the folder, the next try worked. The script makes the folder before it runs any verb, so how the refused call was made is not clear; not checked.

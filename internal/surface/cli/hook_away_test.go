@@ -11,9 +11,10 @@ import (
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 )
 
-// hook_away_test.go — step 2 of spc-2610180914469489: the away record repeated
-// to the agent at every session start and on every prompt, and the one line
-// the person sees on every prompt.
+// hook_away_test.go — step 2 of spc-2610180914469489: the away record told
+// to the agent at every session start and by the prompt hook, and the one line
+// the person sees on every prompt. How often the prompt hook sends the block
+// whole is hook_away_once_test.go's.
 
 func awayStartPayload(session, cwd, source string) string {
 	b, _ := json.Marshal(map[string]string{"session_id": session, "cwd": cwd, "source": source, "hook_event_name": "SessionStart"})
@@ -83,6 +84,9 @@ func assertAwayBlock(t *testing.T, where, text string) {
 		// iss-2612022221066637: a declined call never stops the owed work.
 		"A declined tool call stays declined until the person says otherwise: do not reach that act another way; take other owed work, passing over any item that needs it.",
 		"Run `abcd mode back` only on the person's word in this session",
+		// iss-2612222328489228: a record an agent's session closes stays in
+		// front of the person until they acknowledge it.
+		"until the person runs `abcd mode back --ack` at their own terminal",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("%s: the away block misses %q:\n%s", where, want, text)
@@ -124,30 +128,25 @@ func TestSessionStartAwayBlockEverySource(t *testing.T) {
 	}
 }
 
-// TestPromptRouterAwayBlockEveryPrompt: the block rides every prompt of a
-// session, the second as well as the first, outside the loader's dedup ledger.
-func TestPromptRouterAwayBlockEveryPrompt(t *testing.T) {
+// TestPromptRouterAwayEveryPrompt: every prompt of a session tells it the
+// mode holds, the first with the block and a later one with the line naming it,
+// in the plain form and in the --json envelope.
+func TestPromptRouterAwayEveryPrompt(t *testing.T) {
 	root := awayCheckout(t)
 	so, _, _ := runSplit(t, awayPromptPayload("p1", root, "hello"), "hook", "prompt-router")
 	if strings.Contains(so, "## AWAY") {
 		t.Fatalf("present: the prompt carries the away block:\n%s", so)
 	}
 	setAway(t)
-	for i, prompt := range []string{"hello", "and again"} {
-		so, _, err := runSplit(t, awayPromptPayload("p1", root, prompt), "hook", "prompt-router")
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := decodePromptHook(t, so)
-		assertAwayBlock(t, "prompt "+string(rune('1'+i)), out.Context)
-	}
+	wantWholeBlock(t, "prompt 1", promptText(t, "p1", root, "hello"))
+	wantStandingLine(t, "prompt 2", promptText(t, "p1", root, "and again"))
 	// The --json envelope carries it in text too.
 	so, _, _ = runSplit(t, awayPromptPayload("p1", root, "third"), "hook", "prompt-router", "--json")
 	var v routerView
 	if err := json.Unmarshal([]byte(so), &v); err != nil {
 		t.Fatalf("--json: %v\n%s", err, so)
 	}
-	assertAwayBlock(t, "--json text", v.Text)
+	wantStandingLine(t, "--json text", v.Text)
 	if !strings.Contains(v.SystemMessage, "abcd mode back") {
 		t.Errorf("--json system_message = %q", v.SystemMessage)
 	}
@@ -164,7 +163,7 @@ func TestPromptRouterAwaySystemMessage(t *testing.T) {
 			t.Fatalf("mode queue: %v\n%s", err, stderr)
 		}
 	}
-	if _, err := awayStore(t, root).RecordHandBack("feat/x", strings.Repeat("a", 40), time.Now()); err != nil {
+	if _, err := awayStore(t, root).RecordHandBack("feat/x", strings.Repeat("a", 40), "", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, prompt := range []string{"one", "two"} {
@@ -226,6 +225,8 @@ func TestSessionStartNotesCopy(t *testing.T) {
 // on every prompt until that verb closes it; one with neither shows nothing.
 func TestPromptRouterLapsedWindowLine(t *testing.T) {
 	root := awayCheckout(t)
+	// The person ends the record at their own terminal.
+	atOwnTerminal(t)
 	st := awayStore(t, root)
 	lapse := func(queue, stop bool) {
 		t.Helper()
@@ -295,6 +296,8 @@ func TestPromptRouterLapsedWindowLine(t *testing.T) {
 // nothing again.
 func TestPromptRouterLapsedWindowTellsTheSession(t *testing.T) {
 	root := awayCheckout(t)
+	// The person ends the record at their own terminal.
+	atOwnTerminal(t)
 	st := awayStore(t, root)
 	lapse := func(queue bool) {
 		t.Helper()

@@ -11,6 +11,22 @@
           "type": "bool"
         },
         {
+          "name": "builder",
+          "type": "string"
+        },
+        {
+          "name": "cause",
+          "type": "string"
+        },
+        {
+          "name": "disposition",
+          "type": "list"
+        },
+        {
+          "name": "new-sheet",
+          "type": "bool"
+        },
+        {
           "name": "no-enqueue",
           "type": "bool"
         },
@@ -23,6 +39,10 @@
           "type": "list"
         },
         {
+          "name": "record-round",
+          "type": "list"
+        },
+        {
           "name": "rests-on",
           "type": "string"
         },
@@ -31,12 +51,19 @@
           "type": "string"
         },
         {
+          "name": "reviewer",
+          "type": "list"
+        },
+        {
           "name": "state",
           "type": "bool"
         }
       ],
       "inputs": [],
       "example": "abcd land",
+      "subcommands": [
+        "review"
+      ],
       "next": [
         {
           "command": "abcd landings",
@@ -45,6 +72,33 @@
         {
           "command": "abcd reserve <record-id> --release",
           "when": "to release the record's reservation once it merges"
+        }
+      ]
+    },
+    {
+      "path": "abcd land review",
+      "sentence": "Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.",
+      "usage": "abcd land review <provider> [flags]",
+      "flags": [
+        {
+          "name": "allow",
+          "type": "list"
+        },
+        {
+          "name": "model",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "type": "string"
+        }
+      ],
+      "inputs": [],
+      "example": "abcd land review work-gemini",
+      "next": [
+        {
+          "command": "abcd land --record-review <return> --record-review <return>",
+          "when": "to record its return and the other reviewer's, as the pair for the head"
         }
       ]
     }

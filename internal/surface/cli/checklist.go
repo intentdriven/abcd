@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,16 +17,16 @@ import (
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/identity"
 	"github.com/intentdriven/abcd/internal/core/recordid"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/spf13/cobra"
 )
 
 // checklist.go — the `abcd checklist` verbs, the front door onto
 // internal/core/checklist (itd-2610170638184486, spc-2610230805429429 step 2).
-// Every write goes through checklist.Update, under the checklist's lock, and
-// so through checklist.Write, whose schema and secret refusals
-// reach the caller as they are: the field and the rule or pattern kind, never
-// the value, at exit 2.
+// Every write goes through checklist.UpdateKept, under the checklist's lock,
+// and its schema and secret refusals reach the caller as they are: the field
+// and the rule or pattern kind, never the value, at exit 2.
 //
 // The spec names a `show` verb for the whole list; the naming rule forbids a
 // sub-verb that renames the bare state (brief 02-constraints/04-naming.md), so
@@ -144,7 +146,7 @@ func newChecklistAddCommand(asJSON *bool) *cobra.Command {
 				}
 				it.Promise = &checklist.Promise{Trigger: strings.TrimSpace(trigger), Act: strings.TrimSpace(act)}
 			}
-			return checklistWrite(cmd, *asJSON, "add", func(c *checklist.Checklist) (int, error) {
+			return checklistWrite(cmd, *asJSON, "add", func(_ string, c *checklist.Checklist) (int, error) {
 				it.ID = mintChecklistID(c.Items, it.Title)
 				c.Items = append(c.Items, it)
 				return len(c.Items) - 1, nil
@@ -170,14 +172,17 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 			"ones it holds, a repeat kept once. --clear-owner-refs empties the list first, so\n" +
 			"with --owner-ref it replaces the list. What no flag names is left as it was, and\n" +
 			"at least one of the three is required. An unknown id, state or reference is\n" +
-			"refused (exit 2).",
+			"refused (exit 2).\n\n" +
+			"--state dropped records the tip of each branch:<name> the item names\n" +
+			"(dropped_heads): the stop check leaves a dropped branch out of the owed work\n" +
+			"only while its tip is still that one.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if state == "" && len(ownerRefs) == 0 && !clearOwnerRefs {
 				return &exitError{Code: 2, Msg: "abcd checklist set: name what to change: --state (one of " + checklistStateWords() +
 					"), --owner-ref or --clear-owner-refs (nothing written)"}
 			}
-			return checklistWrite(cmd, *asJSON, "set", func(c *checklist.Checklist) (int, error) {
+			return checklistWrite(cmd, *asJSON, "set", func(root string, c *checklist.Checklist) (int, error) {
 				i := checklistIndex(c.Items, args[0])
 				if i < 0 {
 					return 0, errChecklistNoItem
@@ -190,6 +195,11 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 					it.OwnerRefs = nil
 				}
 				it.OwnerRefs = appendOwnerRefs(it.OwnerRefs, ownerRefs)
+				// A drop records each named branch's tip, so the stop check
+				// retires the branch only while it stays there
+				// (iss-2612162309243963); a state set to dropped again reads
+				// the tips afresh.
+				checklist.RecordDroppedHeads(context.Background(), root, it, state == string(checklist.Dropped))
 				return i, nil
 			})
 		},
@@ -269,6 +279,24 @@ func newChecklistRenderCommand(asJSON *bool) *cobra.Command {
 	}
 }
 
+// checklistUnreadableError is the refusal for a write over a checklist file
+// that exists when neither it nor the last good copy can be read. It carries
+// the reader's reason, which is fixed text naming abcd's own files and causes
+// in abcd's own words (checklist.Result), so it names no file's content; the
+// reason matters because the read fails for more than one cause (a field a
+// newer abcd wrote, a scanner that cannot run, a matched secret, a hard link,
+// a git that does not answer), and the remedy differs with each.
+type checklistUnreadableError struct{ reason string }
+
+func (e *checklistUnreadableError) Error() string {
+	return "a checklist file exists and neither it nor checklist.last-good.json, its last good copy, can be read, " +
+		"so nothing was changed. The reader says: " + e.reason + " " +
+		"A newer abcd that wrote a field this one does not know is one possible cause, not the only one. " +
+		"First read the reason, which `abcd checklist --json` also shows, and fix what it names. " +
+		"Update abcd if a newer one wrote the files. " +
+		"Moving checklist.json and checklist.last-good.json aside comes last, as the deliberate way to start a new list."
+}
+
 // errChecklistNoItem is the refusal for an id the checklist does not hold. It
 // does not repeat the id: an operand is as able to carry a pasted secret as a
 // field is.
@@ -289,38 +317,45 @@ func checklistRoot(verb string) (string, error) {
 }
 
 // checklistWrite is add's and set's shared path: read the checklist, apply
-// change, stamp it and write it, all under the lock checklist.Update holds,
+// change, stamp it and write it, all under the lock checklist.UpdateKept holds,
 // then print the item change answers the index of.
 //
 // A write starts from what the reader returns. When checklist.json fails its
-// checks the reader returns the last good copy, and the write builds on that;
-// when both fail the write starts a new list. Either way the notice says so,
-// on stderr in text form and as a field with --json.
-func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(*checklist.Checklist) (int, error)) error {
+// checks the reader returns the last good copy, and the write builds on that,
+// setting the checklist.json it replaces aside, unchanged, as
+// checklist.unreadable-<UTC stamp>.json (checklist.UpdateKept); the notice
+// says both, and that the file still holds any secret the reader found, on
+// stderr in text form and as a field with --json. A new list starts only
+// where no checklist file exists: when a file exists and none can be read,
+// the write is refused with the reader's reason and changes nothing.
+func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(root string, c *checklist.Checklist) (int, error)) error {
 	root, err := checklistRoot(verb)
 	if err != nil {
 		return err
 	}
-	// The whole cycle runs under the checklist's lock (checklist.Update), so a
+	// The whole cycle runs under the checklist's lock (checklist.UpdateKept), so a
 	// concurrent writer's item is never lost to this one's write.
 	var (
 		c      checklist.Checklist
 		i      int
 		notice string
+		secret bool
 	)
-	err = checklist.Update(root, func(res checklist.Result) (checklist.Checklist, error) {
-		c, notice = res.Checklist, ""
+	kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
+		c, notice, secret = res.Checklist, "", res.FileSecret
 		switch {
 		case res.Source == checklist.FromLastGood:
 			notice = res.Reason + " The write builds on that copy."
 		case res.Source == checklist.FromNothing && checklistFilesExist(root):
-			notice = res.Reason + " The write starts a new list."
+			// A new list written here would replace files that hold items
+			// this build cannot read; returning before change writes nothing.
+			return c, &checklistUnreadableError{reason: res.Reason}
 		}
 		if res.Source == checklist.FromNothing {
 			c = checklist.Checklist{}
 		}
 		var cerr error
-		if i, cerr = change(&c); cerr != nil {
+		if i, cerr = change(root, &c); cerr != nil {
 			return c, cerr
 		}
 		c.Schema = checklist.Schema
@@ -331,6 +366,12 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(*c
 	if err != nil {
 		return checklistRefusal(verb, err)
 	}
+	if kept != "" {
+		notice += " The checklist.json it replaced was set aside, unchanged, as " + kept + "."
+		if secret {
+			notice += " That file still holds the secret the reader found; reading it and removing it are the person's to do."
+		}
+	}
 	out := checklistItemOutput{ID: c.Items[i].ID, Item: c.Items[i], Notice: notice}
 	if !asJSON && notice != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), "abcd checklist "+verb+": "+notice)
@@ -340,11 +381,14 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(*c
 	})
 }
 
-// checklistFilesExist reports whether either checklist file is present, so a
-// reader's "nothing" over a file that failed is told from one never written.
+// checklistFilesExist reports whether either checklist file may be present,
+// so a reader's "nothing" over a file that failed is told from one never
+// written. It fails closed: only a not-exist answer counts as absent, so an
+// Lstat that fails for any other cause refuses the write rather than letting
+// a new list replace a file it could not see.
 func checklistFilesExist(root string) bool {
 	for _, rel := range []string{checklist.FileRelPath, checklist.LastGoodRelPath} {
-		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); err == nil {
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); !errors.Is(err, fs.ErrNotExist) {
 			return true
 		}
 	}
@@ -361,6 +405,9 @@ func checklistRefusal(verb string, err error) error {
 	if verb != "" {
 		prefix += " " + verb
 	}
+	if ue := (*checklistUnreadableError)(nil); errors.As(err, &ue) {
+		return refused(2, refusal.ChecklistUnreadable, prefix+": "+ue.Error())
+	}
 	var fe *checklist.FieldError
 	var se *checklist.SecretError
 	switch {
@@ -369,7 +416,9 @@ func checklistRefusal(verb string, err error) error {
 		errors.Is(err, gitutil.ErrNoCheckoutRoot), errors.Is(err, errChecklistNoItem),
 		errors.Is(err, checklist.ErrLockHeld), errors.Is(err, checklist.ErrTracked), errors.Is(err, checklist.ErrLaneHeld), errors.Is(err, checklist.ErrNotKept):
 		msg := strings.TrimPrefix(err.Error(), "checklist: ")
-		if !strings.Contains(msg, "nothing was written") {
+		// A refusal raised after the write changed a file or set one aside
+		// says so itself; the tail would contradict it.
+		if !checklist.Wrote(err) && !strings.Contains(msg, "nothing was written") {
 			msg += " (nothing written)"
 		}
 		return &exitError{Code: 2, Msg: prefix + ": " + msg}

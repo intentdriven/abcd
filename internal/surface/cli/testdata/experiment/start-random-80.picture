@@ -1,0 +1,26 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Random
+  «grey»├─ Sizes      Small, Medium
+  «grey»├─ How many   2
+  «grey»├─ Reviewer   claude-opus-5-5
+  «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   set per model
+  «grey»├─ Tries      1 each
+  «grey»├─ Time       60 min each
+  «grey»└─ Start      «blue»…
+
+  «bold»Start the experiment?
+  «grey»├─ Tries     «plain»4
+  «grey»├─ Thinking  «plain»reviewer high, builders medium
+  «grey»├─ Work      «plain»itd-2612130913387452, itd-2612141519352628 «grey»(drawn at random)
+  «grey»├─ Time      «plain»~4 h «grey»(at most, before the reviews)
+  «grey»├─ Cost      «plain»~$0.90 «grey»(estimated)
+  «grey»├─ Check     «plain»make test
+  «grey»│            (first on the frozen commit, up to 30 min, then
+  «grey»│            on each try's code; as you, not in a sandbox)
+  «grey»├─ Records   «plain»load «grey»(every 15 s)
+  «grey»└─ Account   «plain»the-account
+
+  «bold»ESC «grey»back   «bold»y «grey»start

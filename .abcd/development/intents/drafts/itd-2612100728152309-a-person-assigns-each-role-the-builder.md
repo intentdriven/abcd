@@ -106,3 +106,7 @@ Verdict: SPLIT. The person confirmed the routing on 2026-12-10 (dcn-261210072808
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
+
+## Builds on this
+
+- itd-2612181424589163 builds on this intent: a host's built-in agent is one supplier the person's settings may assign a role, and a verdict-bearing role takes it only as a source of findings (adr-2612181424594452).

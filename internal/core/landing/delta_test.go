@@ -67,7 +67,7 @@ func newDeltaWorld(t *testing.T) *deltaWorld {
 	repo.Write("docs/how-to/feature.md", "the change\n")
 	repo.Commit("the change")
 	w := &deltaWorld{t: t, repo: repo, base: repo.Git("rev-parse", "HEAD")}
-	if _, err := RecordReview(repo.Root(), w.base, fullPair(w.base)); err != nil {
+	if _, err := recordReview(repo.Root(), w.base, fullPair(w.base)); err != nil {
 		t.Fatalf("the full pair for the base head was refused: %v", err)
 	}
 	return w
@@ -127,7 +127,7 @@ func (w *deltaWorld) has(rel, body string) {
 		w.t.Fatal(err)
 	}
 	w.base = w.head()
-	if _, err := RecordReview(w.repo.Root(), w.base, fullPair(w.base)); err != nil {
+	if _, err := recordReview(w.repo.Root(), w.base, fullPair(w.base)); err != nil {
 		w.t.Fatalf("the full pair for the merged head was refused: %v", err)
 	}
 }
@@ -166,7 +166,7 @@ func (w *deltaWorld) merge(args ...string) error {
 func (w *deltaWorld) record() error {
 	w.t.Helper()
 	head := w.head()
-	_, err := RecordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head))
+	_, err := recordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head))
 	return err
 }
 
@@ -211,7 +211,7 @@ func (w *deltaWorld) writeDeltaReceipt(head string) {
 func TestADeltaWithinTheBoundIsRecordedRestingOnTheFullPair(t *testing.T) {
 	w := newDeltaWorld(t)
 	head := w.fix()
-	path, err := RecordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head))
+	path, err := recordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head))
 	if err != nil {
 		t.Fatalf("an accepted delta was refused: %v", err)
 	}
@@ -302,7 +302,7 @@ func TestAReturnThatDoesNotNameTheDeltaIsRefused(t *testing.T) {
 		{"a head stated in a list", deltaReturn(w.base, head, "security", "APPROVE") + "\n- **Reviewed head:** " + head[:9] + "\n", "Reviewed head"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := RecordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{{Name: "ruthless.md", Text: good}, {Name: "security.md", Text: c.text}})
+			_, err := recordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{{Name: "ruthless.md", Text: good}, {Name: "security.md", Text: c.text}})
 			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "security.md") {
 				t.Fatalf("err = %v; want a refusal of security.md naming %q", err, c.want)
 			}
@@ -312,7 +312,7 @@ func TestAReturnThatDoesNotNameTheDeltaIsRefused(t *testing.T) {
 		})
 	}
 	// Abbreviated to the nine characters a brief uses, it stands.
-	if _, err := RecordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{
+	if _, err := recordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{
 		{Name: "ruthless.md", Text: "\nReviewed delta: " + w.base[:9] + ".." + head[:9] + "\r\n\n### Verdict\n\nSHIP " + head + "\n"},
 		{Name: "security.md", Text: deltaReturn(w.base, head, "security", "APPROVE")},
 	}); err != nil {
@@ -334,7 +334,7 @@ func TestADeltaReturnThatDoesNotPassIsRefused(t *testing.T) {
 		{"the same text twice", []ReviewReturn{{Name: "a.md", Text: deltaReturn(w.base, head, "a", "SHIP")}, {Name: "b.md", Text: deltaReturn(w.base, head, "a", "SHIP")}}, "same text"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := RecordDeltaReview(w.repo.Root(), head, w.base, c.returns)
+			_, err := recordDeltaReview(w.repo.Root(), head, w.base, c.returns)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("err = %v; want a refusal naming %q", err, c.want)
 			}
@@ -542,7 +542,7 @@ func TestAMergeFromTheDefaultBranchDoesNotCount(t *testing.T) {
 			t.Fatal(err)
 		}
 		head := w.fix()
-		if _, err := RecordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head)); err != nil {
+		if _, err := recordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head)); err != nil {
 			t.Fatalf("a merge from main counted: %v", err)
 		}
 		rec := w.delta(head)
@@ -965,7 +965,7 @@ func TestEveryWorktreesReceiptIsRead(t *testing.T) {
 		w.repo.Commit("code")
 		head := w.head()
 		w.writeDeltaReceipt(head)
-		if _, err := RecordReview(lane(t, w), head, fullPair(head)); err != nil {
+		if _, err := recordReview(lane(t, w), head, fullPair(head)); err != nil {
 			t.Fatal(err)
 		}
 		if proof := readReviewProof(w.repo.Root(), head, deltaDefault); !proof.reviewed || proof.deltaWhy != "" || proof.note != "" {
@@ -979,7 +979,7 @@ func TestEveryWorktreesReceiptIsRead(t *testing.T) {
 		if err := os.WriteFile(p, []byte("not a receipt"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := RecordReview(lane(t, w), head, fullPair(head)); err != nil {
+		if _, err := recordReview(lane(t, w), head, fullPair(head)); err != nil {
 			t.Fatal(err)
 		}
 		if proof := readReviewProof(w.repo.Root(), head, deltaDefault); !proof.reviewed {
@@ -993,7 +993,7 @@ func TestEveryWorktreesReceiptIsRead(t *testing.T) {
 		if err := os.WriteFile(p, []byte("not a receipt"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := RecordDeltaReview(lane(t, w), head, w.base, deltaPair(w.base, head)); err != nil {
+		if _, err := recordDeltaReview(lane(t, w), head, w.base, deltaPair(w.base, head)); err != nil {
 			t.Fatal(err)
 		}
 		if proof := readReviewProof(w.repo.Root(), head, deltaDefault); !proof.reviewed || proof.note == "" {
@@ -1003,7 +1003,7 @@ func TestEveryWorktreesReceiptIsRead(t *testing.T) {
 	t.Run("a base whose full pair sits in another worktree", func(t *testing.T) {
 		w := newDeltaWorld(t)
 		other := lane(t, w)
-		if _, err := RecordReview(other, w.base, fullPair(w.base)); err != nil {
+		if _, err := recordReview(other, w.base, fullPair(w.base)); err != nil {
 			t.Fatal(err)
 		}
 		p := filepath.Join(w.repo.Root(), filepath.FromSlash(ReviewReceiptsRelDir), w.base)
@@ -1019,7 +1019,7 @@ func TestEveryWorktreesReceiptIsRead(t *testing.T) {
 		w := newDeltaWorld(t)
 		head := w.fix()
 		w.writeDeltaReceipt(head)
-		if _, err := RecordReview(lane(t, w), head, fullPair(head)); err != nil {
+		if _, err := recordReview(lane(t, w), head, fullPair(head)); err != nil {
 			t.Fatal(err)
 		}
 		if err := w.record(); err == nil || !strings.Contains(err.Error(), "already has a full") {
@@ -1307,7 +1307,7 @@ func TestTheReviewPagesStateTheFirstLine(t *testing.T) {
 		"the line first":  {{Name: "a.md", Text: "Reviewed delta: " + w.base + ".." + head + body}, {Name: "b.md", Text: "Reviewed delta: " + w.base[:9] + ".." + head[:9] + body}},
 		"the line second": {{Name: "a.md", Text: "### Analysis\n\nReviewed delta: " + w.base + ".." + head + body}, {Name: "b.md", Text: "Reviewed delta: " + w.base[:9] + ".." + head[:9] + body}},
 	} {
-		_, err := RecordDeltaReview(w.repo.Root(), head, w.base, pair)
+		_, err := recordDeltaReview(w.repo.Root(), head, w.base, pair)
 		if (name == "the line first") != (err == nil) {
 			t.Errorf("%s: err = %v", name, err)
 		}
@@ -1562,7 +1562,7 @@ func TestADeltaWithNoFullPairAtTheBaseNeedsAFullPair(t *testing.T) {
 		w.repo.Write("docs/how-to/b.md", "x\n")
 		w.repo.Commit("a second fix")
 		head := w.head()
-		_, err := RecordDeltaReview(w.repo.Root(), head, first, deltaPair(first, head))
+		_, err := recordDeltaReview(w.repo.Root(), head, first, deltaPair(first, head))
 		if err == nil || !strings.Contains(err.Error(), "no full review pair") {
 			t.Fatalf("err = %v; want a chain of deltas refused", err)
 		}
@@ -1578,7 +1578,7 @@ func TestADeltaWithNoFullPairAtTheBaseNeedsAFullPair(t *testing.T) {
 	})
 	t.Run("the base itself", func(t *testing.T) {
 		w := newDeltaWorld(t)
-		_, err := RecordDeltaReview(w.repo.Root(), w.base, w.base, deltaPair(w.base, w.base))
+		_, err := recordDeltaReview(w.repo.Root(), w.base, w.base, deltaPair(w.base, w.base))
 		if err == nil || !strings.Contains(err.Error(), "itself") {
 			t.Fatalf("err = %v; want a delta from a head to itself refused", err)
 		}
@@ -1590,10 +1590,10 @@ func TestADeltaWithNoFullPairAtTheBaseNeedsAFullPair(t *testing.T) {
 func TestADeltaNeverReplacesAFullPair(t *testing.T) {
 	w := newDeltaWorld(t)
 	head := w.fix()
-	if _, err := RecordReview(w.repo.Root(), head, fullPair(head)); err != nil {
+	if _, err := recordReview(w.repo.Root(), head, fullPair(head)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RecordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head)); err == nil || !strings.Contains(err.Error(), "already") {
+	if _, err := recordDeltaReview(w.repo.Root(), head, w.base, deltaPair(w.base, head)); err == nil || !strings.Contains(err.Error(), "already") {
 		t.Fatalf("err = %v; want a refusal saying the head already has a full pair", err)
 	}
 	p := readReviewProof(w.repo.Root(), head, deltaDefault)
@@ -1625,7 +1625,7 @@ func TestARecordedFullPairRefusesADeltaReturn(t *testing.T) {
 		"no colon":    "Reviewed delta " + w.base[:9] + ".." + head[:9],
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RecordReview(w.repo.Root(), head, []ReviewReturn{
+			_, err := recordReview(w.repo.Root(), head, []ReviewReturn{
 				{Name: "ruthless.md", Text: reviewReturn(head, "SHIP")},
 				{Name: "security.md", Text: line + "\n\n" + reviewReturn(head, "APPROVE")},
 			})
@@ -1638,7 +1638,7 @@ func TestARecordedFullPairRefusesADeltaReturn(t *testing.T) {
 		})
 	}
 	// The words in a sentence are not the line.
-	if _, err := RecordReview(w.repo.Root(), head, []ReviewReturn{
+	if _, err := recordReview(w.repo.Root(), head, []ReviewReturn{
 		{Name: "ruthless.md", Text: reviewReturn(head, "SHIP")},
 		{Name: "security.md", Text: reviewReturn(head, "APPROVE") + "\nAn earlier note said Reviewed delta: none.\n"},
 	}); err != nil {
@@ -1654,10 +1654,10 @@ func TestARefusedDeltasReturnsDoNotMakeAFullPair(t *testing.T) {
 	w.repo.Commit("code, so no delta covers it")
 	head := w.head()
 	returns := deltaPair(w.base, head)
-	if _, err := RecordDeltaReview(w.repo.Root(), head, w.base, returns); err == nil {
+	if _, err := recordDeltaReview(w.repo.Root(), head, w.base, returns); err == nil {
 		t.Fatal("the delta was recorded")
 	}
-	if _, err := RecordReview(w.repo.Root(), head, returns); err == nil || !strings.Contains(err.Error(), "Reviewed delta") {
+	if _, err := recordReview(w.repo.Root(), head, returns); err == nil || !strings.Contains(err.Error(), "Reviewed delta") {
 		t.Fatalf("err = %v; want the delta's returns refused for a full pair", err)
 	}
 	if got, _ := reviewReceipt(w.repo.Root(), head); got != "" {
@@ -1718,12 +1718,12 @@ func TestLandArmsOnADeltaOnlyWhileItStands(t *testing.T) {
 		f.repo.Write("docs/how-to/feature.md", "the change\n")
 		f.repo.Commit("the change")
 		base := f.head()
-		if _, err := RecordReview(f.repo.Root(), base, fullPair(base)); err != nil {
+		if _, err := recordReview(f.repo.Root(), base, fullPair(base)); err != nil {
 			t.Fatal(err)
 		}
 		f.repo.Write("docs/how-to/feature.md", "the change, fixed\n")
 		f.repo.Commit("a one-line fix")
-		if _, err := RecordDeltaReview(f.repo.Root(), f.head(), base, deltaPair(base, f.head())); err != nil {
+		if _, err := recordDeltaReview(f.repo.Root(), f.head(), base, deltaPair(base, f.head())); err != nil {
 			t.Fatal(err)
 		}
 		return f, base
@@ -1951,7 +1951,7 @@ func TestADeltaVerdictNamesTheHead(t *testing.T) {
 	first := "Reviewed delta: " + w.base + ".." + head + "\n\n"
 	for name, section := range map[string]string{"no head": "SHIP", "its base": "SHIP " + w.base} {
 		t.Run(name, func(t *testing.T) {
-			_, err := RecordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{
+			_, err := recordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{
 				{Name: "ruthless.md", Text: first + "### Verdict\n\n" + section + "\n"},
 				{Name: "security.md", Text: first + "### Verdict\n\nAPPROVE " + head + "\n"},
 			})
@@ -1960,7 +1960,7 @@ func TestADeltaVerdictNamesTheHead(t *testing.T) {
 			}
 		})
 	}
-	if _, err := RecordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{
+	if _, err := recordDeltaReview(w.repo.Root(), head, w.base, []ReviewReturn{
 		{Name: "ruthless.md", Text: first + "### Verdict\n\nSHIP " + head + "\n"},
 		{Name: "security.md", Text: first + "### Verdict\n\nAPPROVE " + head + "\n"},
 	}); err != nil {
@@ -1994,7 +1994,7 @@ func TestAReceiptStandsOnlyUnderTheReadingThatNamesTheHead(t *testing.T) {
 		t.Fatalf("a delta rests on a receipt from before the head was named: %v", err)
 	}
 	// Recording the pair again replaces it, and stands.
-	if _, err := RecordReview(w.repo.Root(), w.base, fullPair(w.base)); err != nil {
+	if _, err := recordReview(w.repo.Root(), w.base, fullPair(w.base)); err != nil {
 		t.Fatal(err)
 	}
 	if err := hasFullPair(w.repo.Root(), w.base); err != nil {

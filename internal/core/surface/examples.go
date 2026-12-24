@@ -190,6 +190,7 @@ var examples = map[string]string{
 
 	"abcd experiment":        "abcd experiment",
 	"abcd experiment report": "abcd experiment report mx-260901000000-0a1b",
+	"abcd experiment resume": "abcd experiment resume mx-260901000000-0a1b",
 
 	"abcd lab":               "abcd lab",
 	"abcd lab harvest":       "abcd lab harvest lab-260901000000-0123abc",
@@ -205,7 +206,8 @@ var examples = map[string]string{
 	"abcd lab record":        "abcd lab record lab-260901000000-0123abc bare-status",
 	"abcd lab sweep":         "abcd lab sweep lab-260901000000-0123abc",
 
-	"abcd land": "abcd land",
+	"abcd land":        "abcd land",
+	"abcd land review": "abcd land review work-gemini",
 
 	"abcd landings": "abcd landings --since v0.11.0",
 
@@ -244,7 +246,7 @@ var examples = map[string]string{
 	"abcd mode":            "abcd mode",
 	"abcd mode autonomous": "abcd mode autonomous --until 09:00",
 	"abcd mode back":       "abcd mode back",
-	"abcd mode queue":      `abcd mode queue "approve the embargo close for the example advisory"`,
+	"abcd mode queue":      `abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve`,
 
 	"abcd peers": "abcd peers",
 

@@ -135,6 +135,9 @@ type Request struct {
 	Timeout time.Duration
 	// Work is the piece of work the launch is for, as the ledger lists it.
 	Work LaunchWork
+	// SearchPath, when set, is the search path the harness and the shell it
+	// works in are started with, over abcd's own (SearchPathOutside).
+	SearchPath string
 	// Spend, when set, follows what the launch costs while it runs (spend.go).
 	Spend *SpendMeter
 	// Key is the configured name of the key abcd hands this launch, never its
@@ -160,6 +163,15 @@ type Request struct {
 	// with what the callback was not handed whole: calls that panicked and
 	// activities dropped. A late call's panic after Run returns is not in it.
 	ActivityLost *ActivityLoss
+}
+
+// searchPathSealed is seal with req's search path set over the parent's, where
+// req names one.
+func searchPathSealed(seal []string, req Request) []string {
+	if req.SearchPath == "" {
+		return seal
+	}
+	return append(slices.Clone(seal), "PATH="+req.SearchPath)
 }
 
 // Answer is the one answer shape every adapter parses its harness's events
@@ -188,6 +200,8 @@ type Answer struct {
 	// endedOn is Failure.EndedOn, read with the events: it fails the launch
 	// only where the contract's validator refuses the answer.
 	endedOn string
+	// refusedOn is Failure.RefusedOn, read with the events.
+	refusedOn string
 }
 
 // Runner is one route a role can run through.
@@ -297,21 +311,39 @@ type Failure struct {
 	// refused and ended its session on, "brief" (reading it) or "receipt"
 	// (writing it); "" for neither.
 	EndedOn string
+	// RefusedOn is the path, as the model wrote it, of a file call the harness
+	// refused and ended its session on, where that is no path abcd named
+	// (EndedOn): a launch that ended so is its model's failure, and says on
+	// what. "" for none, and for a shell call, which names no path. It is the
+	// model's own text, so whoever shows it masks it.
+	RefusedOn string
 	// Worked says the launch's stream shows its model at work, in text, its
 	// reasoning or a tool call, whether or not it reports a spend, or, for one
 	// ended over its spending, in a step it had started (atWork). Otherwise it is
 	// read for opencode alone; the claude harness reports the tokens of each
 	// message.
 	Worked bool
-	// Used is what a model-matrix cell's launch had spent when it ended for a
-	// reason that is not its model's (NotRun); nil for every other failure,
+	// Used is what a model-matrix cell's launch had spent when it failed, its
+	// model's failure or not (NotRun); nil for every failure outside a cell,
 	// and where its stream shows none. It is apart from Spent, which a
 	// fallback receipt carries and a budget is charged by.
 	Used *Spend
+	// FinishReason is why the harness says the launch's last turn stopped,
+	// where it ran far enough to say, so a failure that follows a turn cut
+	// short (an answer never written) can name it (Sides.StoppedShort); ""
+	// where it said none or the failure came before any turn.
+	FinishReason string
+	// Cut says the launch's output passed its bound and the rest was
+	// discarded, so what it reported of its spending may be short.
+	Cut bool
 	// cause is the launch stage that failed (ErrNotOnPath, ErrRefused,
 	// ErrNotStarted), nil for every other failure; errors.Is reads it.
 	cause error
 }
+
+// Sides is the finish reason the failed launch reported, as the sides of a
+// run carry it, so StoppedShort and HitOutputLimit read it alike.
+func (f *Failure) Sides() Sides { return Sides{FinishReason: f.FinishReason} }
 
 // HarnessSeen is what a launch that failed showed, in the terms a person needs
 // to learn how a harness behaves at a limit: nothing here is read to decide

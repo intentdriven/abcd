@@ -13,3 +13,7 @@ remedy: "Add a batch form of capture that reads several records from one file, c
 ---
 
 abcd capture files one record per call, and the guard refuses a helper script that writes and runs calls to the record verb, so filing many records takes many calls. On 7 Nov filing 31 records took 31 calls, one per record.
+
+## Figures 2026-12-23
+
+One review session filed 216 issues through a script of its own, in two to three hours, corrections after review included (estimate).

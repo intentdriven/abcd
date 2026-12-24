@@ -215,13 +215,22 @@ func (s Store) WithLock(fn func() error) error {
 	return err
 }
 
-// Read returns the stored record, or nil when there is none. A record or
+// Read returns the stored record, or nil when there is none (an absent
+// record.json reads as what the side files hold that the person has not seen). A record or
 // lock refused by the store's checks, or a record that does not parse, is
 // ErrUnsafe naming the file.
 func (s Store) Read() (*Record, error) {
 	raw, err := s.ReadFile(RecordFile)
 	if errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrUnsafe) {
-		return nil, nil
+		// What the side files hold of a record.json that is gone.
+		r, _, _, err := s.orphan(true)
+		if r != nil && err == nil {
+			err = s.vetLock()
+		}
+		if err != nil {
+			return nil, err
+		}
+		return r, nil
 	}
 	if err != nil {
 		return nil, err
@@ -235,6 +244,12 @@ func (s Store) Read() (*Record, error) {
 	}
 	if r.SchemaVersion != SchemaVersion {
 		return nil, fmt.Errorf("%w: %s has schema_version %d, this abcd reads %d", ErrUnsafe, s.Display(RecordFile), r.SchemaVersion, SchemaVersion)
+	}
+	// settled.json and extras.json are read over it (split.go); one that
+	// cannot be read refuses the read as the record would, so no write
+	// replaces what it holds.
+	if _, err := s.readSide(&r, true); err != nil {
+		return nil, err
 	}
 	return &r, nil
 }
@@ -275,11 +290,12 @@ func (s Store) update(read func() (*Record, error), fn func(cur *Record) (*Recor
 			out = cur
 			return nil
 		}
-		raw, err := json.MarshalIndent(next, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := s.WriteFile(RecordFile, append(raw, '\n')); err != nil {
+		// Each part keeps its own budget, counted without the indent it
+		// carries inside the record, so the parts alone do not bound the
+		// whole: fit the whole record before every write, the oldest stops
+		// and hand-backs giving way, counted (iss-2612201912320408).
+		next.Fit()
+		if err := s.writeRecord(next); err != nil {
 			return err
 		}
 		out = next
@@ -306,10 +322,10 @@ func (s Store) RecordStop(st Stop, now time.Time) (bool, error) {
 // RecordHandBack records an item handed back (its branch and head) at now,
 // once per branch and head, only if the record re-read inside the lock still
 // holds; it reports whether it wrote.
-func (s Store) RecordHandBack(branch, head string, now time.Time) (bool, error) {
+func (s Store) RecordHandBack(branch, head, note string, now time.Time) (bool, error) {
 	wrote := false
 	_, err := s.Update(func(cur *Record) (*Record, error) {
-		if !cur.Holds(now) || !cur.AddHandBack(branch, head, now) {
+		if !cur.Holds(now) || !cur.AddHandBack(branch, head, note, now) {
 			return nil, nil
 		}
 		wrote = true

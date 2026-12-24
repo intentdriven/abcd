@@ -20,8 +20,8 @@ import (
 // whose emit fails is listed with its error and the next one is emitted), so a host
 // without the plugin page drives the drain by hand: audit the request, ingest
 // the verdict, run this again. It runs no reviewer itself, so every entry stays
-// owed until its verdict is ingested, except that a head routed to a provider
-// is sent there and its verdict ingested. The shipped day comes from the site package's
+// owed until its verdict is ingested; an auditor routed to a provider is refused,
+// as for one audit (auditProviderReason). The shipped day comes from the site package's
 // one history walk; a history that cannot be read leaves every day unknown and
 // the queue in mint order, said on stderr, rather than refusing the drain.
 // The head is emitted the way `audit <itd-N>` emits it: the route is resolved
@@ -43,7 +43,7 @@ func runOwedDrain(cmd *cobra.Command, asJSON bool, max int, auditRoute *routeFla
 	if err != nil {
 		return err
 	}
-	if err := auditRoute.admit("abcd intent audit --owed", route); err != nil {
+	if err := refuseAuditOnProvider("abcd intent audit --owed", route); err != nil {
 		return err
 	}
 	var shippedOn intent.ShippedOn
@@ -68,26 +68,7 @@ func runOwedDrain(cmd *cobra.Command, asJSON bool, max int, auditRoute *routeFla
 		step.Queue[i].EmitError = fsutil.RedactHome(step.Queue[i].EmitError)
 	}
 	view := drainView{ReviewQueue: step.ReviewQueue}
-	// A head routed to a provider is sent there and its verdict ingested, so
-	// this step ran one reviewer and the entry is no longer owed.
-	var ran *dispatched
-	if step.Next != nil && step.Next.RequestWritten && route.OnProvider() {
-		d, fell, err := auditRoute.sendRequest(cmd, "abcd intent audit --owed", route, auditAgent, repoRoot, step.Next.RequestPath)
-		if err != nil {
-			return err
-		}
-		route = fell
-		if d != nil {
-			ing, err := intent.IngestVerdictBytes(repoRoot, d.payload)
-			if err != nil {
-				return refused(2, refusal.IntentInvalidVerdict, "abcd intent audit --owed: the answer from "+termsafe.Sanitize(d.receipt.ConnectionUsed)+
-					": "+termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-			}
-			ran = d
-			view.Next = withDispatchReceipt(ing, d)
-		}
-	}
-	if step.Next != nil && ran == nil {
+	if step.Next != nil {
 		view.Next = withRequest(*step.Next, route)
 	}
 	return render(cmd.OutOrStdout(), asJSON, view, func(w io.Writer) {
@@ -123,20 +104,24 @@ func runOwedDrain(cmd *cobra.Command, asJSON bool, max int, auditRoute *routeFla
 				fmt.Fprint(w, " (a larger --max reaches the entries behind them)")
 			}
 			fmt.Fprintln(w)
-		} else if ran != nil {
-			fmt.Fprintf(w, "ran: %s (receipt %s) — request: %s\n", step.Next.IntentID, step.Next.ReceiptID, step.Next.RequestPath)
-			renderDispatchLine(w, ran)
-			fmt.Fprintln(w, "  its verdict is ingested; run this again for the next")
 		} else {
 			fmt.Fprintf(w, "next: %s (receipt %s) — request: %s\n", step.Next.IntentID, step.Next.ReceiptID, step.Next.RequestPath)
 			renderRequestLine(w, route)
+			// A --route given here goes on both next commands: without it they
+			// take the machine's route, which may name a provider and be refused.
+			var given string
+			for _, text := range auditRoute.texts {
+				given += " --" + routeFlagName + " " + previewQuote(termsafe.Sanitize(text))
+			}
+			again := "run this again"
+			if given != "" {
+				again = "run `abcd intent audit --owed" + given + "`"
+			}
 			fmt.Fprintln(w, "  hand the whole request to the intent-auditor agent, ingest its verdict with "+
-				"`abcd intent audit ingest --verdict-json <file>`, then run this again for the next")
+				"`abcd intent audit ingest --verdict-json <file>"+given+"`, then "+again+" for the next")
 			fmt.Fprintln(w, "  a NOT_MET verdict is captured (`abcd capture`, naming the receipt), never fixed by the drain")
 		}
-		if ran == nil {
-			fmt.Fprintln(w, "this command runs no reviewer: every entry stays owed until its verdict is ingested")
-		}
+		fmt.Fprintln(w, "this command runs no reviewer: every entry stays owed until its verdict is ingested")
 	})
 }
 

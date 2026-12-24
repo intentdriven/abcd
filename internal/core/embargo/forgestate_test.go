@@ -69,7 +69,7 @@ func (pf planFixture) held(t *testing.T, ghsa string) Advisory {
 
 func (pf planFixture) checkText(t *testing.T, text string) CheckResult {
 	t.Helper()
-	res, err := Check(CheckRequest{Home: pf.f.home, RepoRoot: pf.f.repo.Root(), Files: []string{"-"}, Stdin: strings.NewReader(text)})
+	res, err := runCheck(CheckRequest{Home: pf.f.home, RepoRoot: pf.f.repo.Root(), Files: []string{"-"}, Stdin: strings.NewReader(text)})
 	if err != nil {
 		t.Fatal(err)
 	}

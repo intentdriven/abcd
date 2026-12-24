@@ -307,9 +307,11 @@ func TestReauthorBoundMatchesTheDeclaredDirectory(t *testing.T) {
 	})
 }
 
-// abcd's own rows carry, for each ecosystem, the directory its
-// .github/dependabot.yml opens bumps in.
-func TestAbcdsReauthorRowsCarryTheDirectoriesDependabotDeclares(t *testing.T) {
+// abcd's own dependency-bot rows, which its attribution gate reads
+// (adr-2612162248157957), carry for each ecosystem the directory its
+// .github/dependabot.yml opens bumps in. The rows keep the re-author
+// declaration's shape, so they are checked here beside it.
+func TestAbcdsDependencyBotRowsCarryTheDirectoriesDependabotDeclares(t *testing.T) {
 	branchSegment := map[string]string{"gomod": "go_modules", "pip": "pip", "github-actions": "github_actions",
 		"npm": "npm_and_yarn", "bundler": "bundler", "cargo": "cargo"}
 	declared := map[string]bool{}
@@ -323,7 +325,7 @@ func TestAbcdsReauthorRowsCarryTheDirectoriesDependabotDeclares(t *testing.T) {
 		}
 	}
 	rows := 0
-	for _, line := range strings.Split(readFile(t, filepath.Join(repoRoot(t), filepath.FromSlash(ReauthorConfPath))), "\n") {
+	for _, line := range strings.Split(readFile(t, filepath.Join(repoRoot(t), ".abcd", "config", "dependency-bot.conf")), "\n") {
 		v, ok := strings.CutPrefix(line, "ecosystem=")
 		if !ok {
 			continue
@@ -487,8 +489,8 @@ func (g *appForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Criteria 1, 3, 4 and 7 end to end, offline: the App token is minted from the
 // two secrets against a stand-in forge, the bump is replayed with the owner as
 // author and committer, the branch is pushed under a lease, the token is
-// revoked, the run records what it did, and the UNCHANGED attribution gate
-// passes the re-authored commit while it still refuses the bot's original.
+// revoked, the run records what it did, and the attribution gate passes the
+// re-authored commit.
 func TestReauthorReplaysAnInBoundBumpAsTheOwnerAndTheGatePassesIt(t *testing.T) {
 	reauthorTools(t, "openssl", "curl", "jq")
 	// The gate's outbound half runs from a binary built from this checkout,
@@ -564,7 +566,7 @@ func TestReauthorReplaysAnInBoundBumpAsTheOwnerAndTheGatePassesIt(t *testing.T) 
 		t.Errorf("no record names the bot, the bump and the commit:\n%s", rec)
 	}
 
-	// The gate, unchanged, on both commits.
+	// The gate on the re-authored commit.
 	gate := filepath.Join(repoRoot(t), "scripts", "check-attribution.sh")
 	judge := func(head string) (string, error) {
 		cmd := exec.Command("bash", gate, "commits", f.base, head)
@@ -576,9 +578,11 @@ func TestReauthorReplaysAnInBoundBumpAsTheOwnerAndTheGatePassesIt(t *testing.T) 
 	if b, err := judge(moved); err != nil {
 		t.Errorf("the attribution gate refused the re-authored commit: %v\n%s", err, b)
 	}
-	if b, err := judge(f.head); err == nil || !strings.Contains(b, "a machine author identity") {
-		t.Errorf("the attribution gate passed the bot's original: %v\n%s", err, b)
-	}
+	// The bot's original is not judged here: abcd's gate admits the declared
+	// dependency bot inside abcd's own bound (adr-2612162248157957), which this
+	// fixture's go.mod and go.sum bump falls inside, so its verdict says
+	// nothing about the re-authoring. scripts/check-attribution-cases.sh
+	// proves that admission and its bound.
 
 	// A branch the bot moved meanwhile is not overwritten: the lease refuses.
 	g := newReauthorFixture(t, ownerDeclared, nil)

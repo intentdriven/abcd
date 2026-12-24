@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"os/user"
@@ -50,6 +52,8 @@ func settleExperimentChild() {
 // The keys the tests type.
 const (
 	typeEsc   = "\x1b"
+	typeRight = "\x1b[C"
+	typeLeft  = "\x1b[D"
 	typeEnter = "\r"
 	typeDown  = "\x1b[B"
 	typeUp    = "\x1b[A"
@@ -82,7 +86,7 @@ type experimentWorld struct {
 }
 
 // newExperimentWorld commits four planned intents that are ready and a check
-// that a try passes by leaving made.txt.
+// that the frozen commit passes.
 func newExperimentWorld(t *testing.T) experimentWorld {
 	t.Helper()
 	w := experimentWorld{home: filepath.Join(t.TempDir(), "xq9zhome"), bin: t.TempDir()}
@@ -97,7 +101,7 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 		}
 	}
 	gitInitAt(t, w.repo)
-	writeRel(t, w.repo, "Makefile", "test:\n\t@test -f made.txt\n")
+	writeRel(t, w.repo, "Makefile", "test:\n\t@test ! -f broken.txt\n")
 	writeRel(t, w.repo, ".abcd/config.json", `{"experiment":{"check":["make","test"]}}`)
 	for _, i := range []struct{ id, title, packages string }{
 		{"2612130913387452", "The handover store", "internal/core/one"},
@@ -123,7 +127,7 @@ func newExperimentWorld(t *testing.T) experimentWorld {
 	script := strings.ReplaceAll(`#!/bin/sh
 case "$1" in --version|-v) echo 1.18.31; exit 0;; esac
 case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac
-case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac
+case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"external_director?"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}],"tools":{"task":false}}'; exit 0;; esac
 r=''
 for a in "$@"; do case "$a" in *'Receipt: '*) r=$(printf '%s\n' "$a" | sed -n 's/^Receipt: //p');; esac; done
 echo try >> BIN/tries
@@ -142,9 +146,9 @@ if [ -e BIN/tstp ]; then
 	if [ -e BIN/ranon ]; then echo went-on > BIN/tstpresult; else echo stopped > BIN/tstpresult; fi
 	kill -CONT $c; wait $c
 fi
-if [ -e BIN/slowpack ]; then dd if=/dev/urandom of=big.txt bs=1048576 count=200 2>/dev/null; fi # a copy that takes a while to pack
-echo changed > made.txt
-echo changed > made.md # a review reads no .txt
+if [ -e BIN/slowpack ]; then cp BIN/slowpack big.txt; fi # a copy that takes a while to pack
+echo changed > made.md # a reviewer is shown it whole
+if [ -e BIN/partly ]; then echo changed > made.txt; fi # a review reads no .txt
 printf '{"schema_version": 1, "outcome": "made"}' > "$r"
 cat BIN/stream.jsonl
 `, "BIN", w.bin)
@@ -206,6 +210,37 @@ func (w experimentWorld) commit(t *testing.T, message string) {
 	t.Helper()
 	gitCmd(t, w.repo, "add", "-A")
 	gitCommit(t, w.repo, "commit", "-q", "-m", message)
+}
+
+// slowToPack has every try leave a file that takes seconds to pack in its copy.
+// It is written here, once, and each try only copies it: a try that made it
+// (as dd from /dev/urandom did) cost the run a minute on a loaded runner, and
+// bytes that do not compress pack in a fraction of a second, so a stop typed
+// half a second after the line could land after the pack had ended. Text a
+// pack must really compress takes seconds. It is not committed: a launch scans
+// the clone's files and refuses one over its cap.
+func (w experimentWorld) slowToPack(t *testing.T) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(w.bin, "slowpack"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := bufio.NewWriter(f)
+	rng := rand.New(rand.NewPCG(1, 2))
+	line := make([]byte, 64)
+	for n := 0; n < 96<<20; n += len(line) + 1 {
+		for i := range line {
+			line[i] = "0123456789abcdef"[rng.IntN(16)]
+		}
+		_, _ = out.Write(line)
+		_ = out.WriteByte('\n')
+	}
+	if err := out.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // holdAfter has every try after the first n never end.
@@ -296,12 +331,18 @@ func (w experimentWorld) start(t *testing.T, cols, rows int, env ...string) *exp
 // startUnder is start under the shell the script names.
 func (w experimentWorld) startUnder(t *testing.T, script string, cols, rows int, env ...string) *experimentSession {
 	t.Helper()
+	return w.startArgs(t, script, []string{"experiment"}, cols, rows, env...)
+}
+
+// startArgs is startUnder for the command args name.
+func (w experimentWorld) startArgs(t *testing.T, script string, args []string, cols, rows int, env ...string) *experimentSession {
+	t.Helper()
 	s := &experimentSession{t: t, pty: ptytest.Open(t, cols, rows), dir: t.TempDir(), cols: cols, rows: rows}
 	var err error
 	if s.before, err = ptytest.Attrs(s.pty.Terminal); err != nil {
 		t.Fatal(err)
 	}
-	s.shell = exec.Command("/bin/sh", "-c", script, "sh", os.Args[0], "experiment")
+	s.shell = exec.Command("/bin/sh", append([]string{"-c", script, "sh", os.Args[0]}, args...)...)
 	s.shell.Dir = w.repo
 	s.shell.Env = []string{experimentChildEnv + "=1", "DIR=" + s.dir, "HOME=" + w.home, "PATH=" + w.bin + ":/usr/bin:/bin", "TMPDIR=" + os.TempDir(),
 		"TERM=xterm", "LANG=en_US.UTF-8", "USER=" + os.Getenv("USER")}
@@ -407,6 +448,11 @@ func experimentReplay(t *testing.T, out string, cols, rows int) *vttest.Terminal
 	out = strings.ReplaceAll(out, enterReadyMarker, "")
 	out = regexp.MustCompile(`mx-[0-9]{12}-[0-9a-f]{4}`).ReplaceAllString(out, "mx-261216120000-0000")
 	out = regexp.MustCompile(`took [0-9]+ min`).ReplaceAllString(out, "took 1 min")
+	// The day an earlier run ran on, which no two days share, as one day.
+	out = regexp.MustCompile(`[0-9]{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b`).ReplaceAllString(out, "14 Dec")
+	out = regexp.MustCompile(`14 Dec( |\x1b\[[0-9;]*m)*[0-9]{2}:[0-9]{2}`).ReplaceAllStringFunc(out, func(m string) string {
+		return regexp.MustCompile(`[0-9]{2}:[0-9]{2}$`).ReplaceAllString(m, "15:06")
+	})
 	for i := range out {
 		if out[i] == '\n' && (i == 0 || out[i-1] != '\r') {
 			t.Errorf("a line break does not return to the margin: %q", out[max(0, i-30):i+1])
@@ -514,10 +560,14 @@ const (
 	asksWork     = "Which should it build?"
 	asksReviewer = " every try?"
 	asksBuilders = " every try?"
+	asksThinking = "How much should each model "
 	asksTries    = "How many times should each builder try each task?"
 	asksTime     = "How long may each try run before it is stopped?"
 	asksStart    = "Start the experiment?"
 )
+
+// pickManual answers the Pick step with Manual, its last row.
+var pickManual = []string{typeDown, typeDown, typeEnter}
 
 // toStart answers every question, one intent and the two priced builders once
 // each, and waits for the Start screen.
@@ -544,7 +594,7 @@ func (s *experimentSession) toBuilders() {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
 	s.asks(asksReviewer)
@@ -552,10 +602,22 @@ func (s *experimentSession) toBuilders() {
 	s.asks(asksBuilders)
 }
 
+// fromTriesAfterThinking is fromTries for a session already past the Thinking step.
+func (s *experimentSession) fromTriesAfterThinking() {
+	s.t.Helper()
+	s.asks(asksTries)
+	s.presses(typeUp, typeEnter)
+	s.asks(asksTime)
+	s.presses(typeEnter)
+	s.asks(asksStart)
+}
+
 // fromTries answers the questions from the Tries step on, one try each, and
 // waits for the Start screen.
 func (s *experimentSession) fromTries() {
 	s.t.Helper()
+	s.asks(asksThinking)
+	s.presses(typeEnter)
 	s.asks(asksTries)
 	s.presses(typeUp, typeEnter)
 	s.asks(asksTime)
@@ -574,7 +636,7 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	s.presses(typeEnter)
 	s.asks(asksPick)
 	s.pictured("pick-80")
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeDown, " ")
 	s.pictured("work-80")
@@ -585,6 +647,9 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	s.asks(asksBuilders)
 	s.presses(twoPriced...)
 	s.pictured("builders-80")
+	s.presses(typeEnter)
+	s.asks(asksThinking)
+	s.pictured("thinking-80")
 	s.presses(typeEnter)
 	s.asks(asksTries)
 	s.pictured("tries-80")
@@ -612,6 +677,26 @@ func TestEveryExperimentScreenIsDrawnAsApproved(t *testing.T) {
 	}
 	if whole, packed := w.copies(t); len(whole) != 0 || len(packed) != 4 {
 		t.Errorf("the copies %v are left whole and %v are packed; want all four packed", whole, packed)
+	}
+}
+
+// A try that also changed a file a reviewer is not shown is read by no one,
+// and the end screen says so, naming the file, in place of the verdict.
+func TestATryAReviewerCannotBeShownIsDrawnAsNotReviewed(t *testing.T) {
+	w := newExperimentWorld(t)
+	if err := os.WriteFile(filepath.Join(w.bin, "partly"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := w.start(t, 80, 40)
+	s.toStart()
+	s.presses("y")
+	s.exitsWith(0)
+	screen := strings.Join(strings.Fields(strings.Join(s.screen().Rows(), " ")), " ")
+	if !strings.Contains(screen, "not reviewed: it changed") || !strings.Contains(screen, "made.txt") || strings.Contains(screen, "no defect found") {
+		t.Errorf("the end screen does not say the tries were not reviewed and why:\n%s", screen)
+	}
+	if got := w.reviews(t); got != 0 {
+		t.Errorf("%d readings were asked for of tries no reviewer can be shown whole", got)
 	}
 }
 
@@ -722,9 +807,9 @@ func TestEveryWayOutOfTheStartScreenClearsItsLabAway(t *testing.T) {
 func TestLeavingAQuestionStartsNothing(t *testing.T) {
 	w := newExperimentWorld(t)
 	questions := []struct{ title, answer string }{
-		{asksBuild, typeEnter}, {asksPick, typeEnter}, {asksWork, " " + typeEnter}, {asksReviewer, typeEnter},
+		{asksBuild, typeEnter}, {asksPick, typeDown + typeDown + typeEnter}, {asksWork, " " + typeEnter}, {asksReviewer, typeEnter},
 		{asksBuilders, " " + typeDown + " " + typeEnter},
-		{asksTries, typeEnter}, {asksTime, typeEnter},
+		{asksThinking, typeEnter}, {asksTries, typeEnter}, {asksTime, typeEnter},
 	}
 	for n, last := range questions {
 		s := w.start(t, 80, 40)
@@ -809,7 +894,7 @@ func TestWhereNoModelCanReviewTheRunSaysSo(t *testing.T) {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
 	s.asks(asksReviewer)
@@ -817,6 +902,8 @@ func TestWhereNoModelCanReviewTheRunSaysSo(t *testing.T) {
 	s.presses(" ", typeDown, typeEnter)
 	s.asks(asksBuilders)
 	s.presses(typeDown, " ", typeDown, " ", typeEnter)
+	s.asks(asksThinking)
+	s.presses(typeEnter)
 	s.asks(asksTries)
 	s.presses(typeUp, typeEnter)
 	s.asks(asksTime)
@@ -840,7 +927,7 @@ func TestTheReviewerStepIsNotPassedWithoutOne(t *testing.T) {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(" ", typeEnter)
 	s.asks(asksReviewer)
@@ -886,9 +973,7 @@ func TestStoppingAReviewKeepsEveryTry(t *testing.T) {
 // pack is left, and the run ends stopped, with 130, its results kept.
 func TestStoppingWhileTheCopiesArePackedKeepsEveryTry(t *testing.T) {
 	w := newExperimentWorld(t)
-	if err := os.WriteFile(filepath.Join(w.bin, "slowpack"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	w.slowToPack(t)
 	s := w.start(t, 80, 40)
 	s.toStart()
 	s.presses("y")
@@ -997,6 +1082,8 @@ func TestAModelThatReviewsAndBuildsIsSaidWhereThePersonDecides(t *testing.T) {
 			s.presses(" ", typeDown, " ", typeEnter) // Sonnet and Opus, the reviewer
 			// A narrow window wraps a question's title, so each is waited for
 			// by its being ready to take an answer.
+			s.drawn()
+			s.presses(typeEnter) // the Thinking step, as set
 			s.drawn()
 			s.presses(typeUp, typeEnter)
 			s.drawn()

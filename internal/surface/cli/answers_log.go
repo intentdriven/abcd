@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
@@ -14,9 +13,11 @@ import (
 )
 
 // answers_log.go is the front doors' half of the answers log
-// (spc-2610040741034208 step 8): `abcd mode back` and `abcd drain` each add
-// the answers they took, through one call, and a log that cannot be written
-// never fails the verb, whose own act is already made.
+// (spc-2610040741034208 step 8): `abcd drain` adds the answers it took,
+// through one call, and `abcd mode back` names the log autonomy.Back and
+// autonomy.Acknowledge could not write, since they add its answers
+// themselves, before the write that marks the steps shown. A log that cannot
+// be written never fails the verb, whose own act is already made.
 
 // answersNote is the line naming a log that could not be written, "" when it
 // was, or when the repository keeps no log (a main checkout with no local
@@ -26,12 +27,6 @@ func answersNote(err error) string {
 		return ""
 	}
 	return "the answers log was not written: " + termsafe.Sanitize(fsutil.RedactHome(err.Error()))
-}
-
-// modeBackAnswersNote logs each queued step `abcd mode back` handed back, and
-// returns answersNote's line.
-func modeBackAnswersNote(cwd string, res autonomy.BackResult) string {
-	return answersNote(autonomy.RecordAnswers(cwd, time.Now(), autonomy.ModeBackAnswers(res)...))
 }
 
 // drainAnswerOutcome is the answers log's outcome for a judgement the drain

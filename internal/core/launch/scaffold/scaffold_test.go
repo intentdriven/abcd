@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,8 +44,10 @@ func TestSelfScaffoldParity(t *testing.T) {
 	}{
 		{"release.yml", ReleaseYMLPath, rendered.ReleaseYML},
 		{"auto-release.yml", AutoReleaseYMLPath, rendered.AutoReleaseYML},
-		{"dependency-reauthor.yml", ReauthorYMLPath, rendered.ReauthorYML},
-		{"dependency-reauthor.sh", AbcdReauthorScriptPath, rendered.ReauthorScript},
+		// The dependency re-author workflow and script are not here: abcd
+		// retired its own copy when the dependency bot became the author of
+		// its own bumps (adr-2612162248157957). Their templates are proven
+		// by the fixture tests in dependency_reauthor_test.go.
 	}
 	for _, c := range cases {
 		want, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(c.rel)))
@@ -108,10 +111,19 @@ func TestBareRenderOmitsAbcdMachinery(t *testing.T) {
 		"scripts/check-reviews.sh", "make smoke", "make build", "make fmt-check", "abcd lint docs",
 		"semantic-release-gate", "Cross-compile the four binaries",
 		"./internal/...",
+		// The tag a managed repository gets must not carry abcd's name.
+		"abcd $TAG",
 	} {
 		if strings.Contains(rel, needle) {
 			t.Errorf("bare release.yml must not contain abcd-specific %q", needle)
 		}
+	}
+	gate, err := Render(GateSubstitutions("trunk", ""))
+	if err != nil {
+		t.Fatalf("render gate profile: %v", err)
+	}
+	if strings.Contains(string(gate.ReleaseYML), "abcd $TAG") {
+		t.Error("the gate workflow's tags must not carry abcd's name")
 	}
 	// The generic build + deterministic gates + rehearsal must be present. The
 	// race leg runs over the whole module, not the abcd-specific internal/ tree.
@@ -433,6 +445,31 @@ func TestDeriveRepoFactsRejectsHostileInputs(t *testing.T) {
 	mustWrite(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main]\ninjected: [x\n")
 	if b, _ := DeriveRepoFacts(dir); b != "main" {
 		t.Errorf("a hostile branch name must fall back to %q, got %q", "main", b)
+	}
+}
+
+// The scaffold's report names the newest dated version that the workflow it
+// brings in will not release, and says nothing of one once the workflow is
+// there, since a version dated since then is released.
+func TestScaffoldReportNamesTheVersionItWillNotRelease(t *testing.T) {
+	dir := t.TempDir()
+	declarePlugin(t, dir)
+	gitInit(t, dir, "main")
+	mustWrite(t, filepath.Join(dir, "CHANGELOG.md"),
+		"# Changelog\n\n## [Unreleased]\n\n## [1.2.0] - 2024-01-01\n\n## [1.1.0] - 2023-06-01\n")
+
+	for run, want := range []bool{true, false} {
+		rep, err := Scaffold(Request{RepoRoot: dir})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(rep)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(data), `"will_not_release":"1.2.0"`); got != want {
+			t.Errorf("run %d: the report names the version = %v, want %v: %s", run+1, got, want, data)
+		}
 	}
 }
 

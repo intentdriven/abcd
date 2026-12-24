@@ -12,7 +12,7 @@ package landing
 // ruleset mirror's merge rule at the same tip, the author's permission on the
 // repository, the pull request's reviews, the technical facilitator's recorded
 // approval (RecordApproval), and in auto a review receipt naming the head
-// (RecordReview). A recorded approval or a review receipt is read from any
+// (recordReview). A recorded approval or a review receipt is read from any
 // worktree of the repository but one that is a drive lane's or lies inside one
 // (insideDriveLane, on the path resolved): one there counts for nothing, and
 // whenever the gate reads them the reason names each one it passed over.

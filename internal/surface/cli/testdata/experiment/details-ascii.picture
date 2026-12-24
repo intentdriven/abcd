@@ -1,0 +1,31 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Repeat
+  |- Earlier    ...
+  |- Reviewer   .
+  |- Builders   .
+  |- Thinking   .
+  |- Tries      .
+  |- Time       .
+  `- Start      .
+
+  14 Dec, 60 min
+  |- Run        mx-261216120000-0000   14 Dec 15:06
+  |- Work       The handover store     itd-2612130913387452
+  |- Builders   vendor/model
+  |             vendor/other
+  |- Reviewer   claude-opus-5-5
+  |- Tries      1 try each             up to 60 min
+  |- Results    vendor/model           1/1   (median 1 min)
+  |             vendor/other           1/1   (median 1 min)
+  `- Metrics    GPU use                99%
+                GPU memory             61 GB
+                model server memory    not recorded
+                lowest free memory     45%
+                swap                   0 GB
+                CPU load               not recorded
+                tokens per second      not recorded
+                power draw             not recorded
+
+  ESC back

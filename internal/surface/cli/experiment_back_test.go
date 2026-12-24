@@ -36,10 +36,11 @@ func TestGoingBackAndForwardChangesNoAnswer(t *testing.T) {
 		s.presses(typeEnter)
 	}
 	answer()                                                   // Build
-	answer()                                                   // Pick
+	answer(typeDown, typeDown)                                 // Pick: Manual
 	answer(" ", typeDown, typeDown, " ", typeDown)             // Work: the cursor on a row with no tick
 	answer(typeUp, " ", typeDown)                              // Reviewer: and here
 	answer(append(slices.Clone(twoPriced), typeUp, typeUp)...) // Builders: and here
+	answer(typeRight)                                          // Thinking: the reviewer's level
 	answer(typeUp)                                             // Tries
 	answer(typeDown, typeDown)                                 // Time
 	s.drawn()
@@ -96,7 +97,7 @@ func TestAStepLeftUnansweredKeepsItsTicks(t *testing.T) {
 	s.drawn()
 	s.presses(typeEnter)
 	s.drawn()
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.drawn()
 	s.presses(typeDown, " ", typeDown)
 	was := s.sees()
@@ -120,7 +121,7 @@ func TestAWrongSubmitDrawsOneRedLineAndLosesNoTick(t *testing.T) {
 	s.asks(asksBuild)
 	s.presses(typeEnter)
 	s.asks(asksPick)
-	s.presses(typeEnter)
+	s.presses(pickManual...)
 	s.asks(asksWork)
 	s.presses(typeEnter, typeEnter)
 	s.pictured("work-refused-80")
@@ -131,6 +132,8 @@ func TestAWrongSubmitDrawsOneRedLineAndLosesNoTick(t *testing.T) {
 	s.presses(typeDown, " ", typeEnter, typeEnter)
 	s.pictured("builders-refused-80")
 	s.presses(typeDown, typeDown, " ", typeEnter)
+	s.asks(asksThinking)
+	s.presses(typeEnter)
 	s.asks(asksTries)
 	if got := s.sees(); strings.Contains(got, "«red»") {
 		t.Errorf("the red line outlives its question:\n%s", got)
@@ -199,7 +202,7 @@ func TestEveryExperimentScreenIsDrawnNarrowAndPlain(t *testing.T) {
 			screen("build")
 			s.presses(typeEnter)
 			screen("pick")
-			s.presses(typeEnter)
+			s.presses(pickManual...)
 			screen("work-refused", typeEnter)
 			s.presses(" ", typeDown, " ")
 			s.pictured("work-" + look.name)
@@ -207,6 +210,8 @@ func TestEveryExperimentScreenIsDrawnNarrowAndPlain(t *testing.T) {
 			screen("reviewer")
 			s.presses(typeEnter)
 			screen("builders", twoPriced...)
+			s.presses(typeEnter)
+			screen("thinking")
 			s.presses(typeEnter)
 			screen("tries")
 			s.presses(typeUp, typeEnter)

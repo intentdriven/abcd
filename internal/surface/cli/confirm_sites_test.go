@@ -26,6 +26,7 @@ var confirmFuncs = []string{
 	"internal/surface/cli/cli.go: newPrompter",
 	"internal/surface/cli/decide_gap.go: reviewDecision",
 	"internal/surface/cli/drain_drive.go: driveConsent",
+	"internal/surface/cli/experiment_screens.go: goOnAnyway",
 	"internal/surface/cli/history_recovery.go: askAdoptions",
 	"internal/surface/cli/needs.go: confirmRegistration",
 	"internal/surface/cli/update.go: newUpdateCommand",
@@ -72,10 +73,14 @@ var terminalCallers = map[string]string{
 	"internal/surface/cli/ahoy_connect_flow.go: terminalChooseUses": "ticks uses; nothing is ticked to start",
 	"internal/surface/cli/ask/confirm.go: Confirm":                  "the shared line confirm",
 	"internal/surface/cli/ask/list.go: PutList":                     "the shared plain list",
+	"internal/surface/cli/ask/details.go: PutLines":                 "lines to read until ESC; asks nothing",
+	"internal/surface/cli/ask/levels.go: PutLevels":                 "the shared list of levels, set where the person chooses",
 	"internal/surface/cli/ask/plan.go: PutPlan":                     "the shared plan to say yes to",
 	"internal/surface/cli/experiment_screens.go: askStart":          "an experiment's start, on the shared plan",
+	"internal/surface/cli/experiment_screens.go: checkFirst":        "keeps the keys quiet while the check runs on the frozen commit",
 	"internal/surface/cli/experiment_screens.go: list":              "an experiment's questions, on the shared plain list",
-	"internal/surface/cli/experiment_screens.go: start":             "keeps the keys quiet while the tries run",
+	"internal/surface/cli/experiment_resume.go: drive":              "keeps the keys quiet while the tries run",
+	"internal/surface/cli/experiment_resume.go: resume":             "an experiment's return, on the shared plan",
 	"internal/surface/cli/experiment_screens.go: wait":              "keeps the keys quiet while a question is made ready",
 	"internal/surface/cli/ask/loop.go: arrows":                      "the shared numbered list",
 	"internal/surface/cli/ask/loop.go: run":                         "the shared loop of every drawn list",
@@ -135,11 +140,12 @@ var handedInputs = map[string]string{
 // plainChoices is every function that says its question is a plain choice
 // (question.Question.Choice), and why no answer to it changes anything alone.
 var plainChoices = map[string]string{
-	"internal/core/ahoy/setup_question.go: valueQuestion":        "a value of the setup; one that decides later by itself is an approval",
-	"internal/core/question/safe.go: Safe":                       "copies what the question says",
-	"internal/core/source/add.go: ClassQuestion":                 "which shelf an item is filed on",
-	"internal/surface/cli/ahoy_connect_wizard.go: chooseDefault": "a value of the setup; the key step is an approval",
-	"internal/surface/cli/written_interview.go: drawnAnswerer":   "an interview's answer, which is recorded and changes nothing",
+	"internal/core/ahoy/setup_question.go: valueQuestion":          "a value of the setup; one that decides later by itself is an approval",
+	"internal/core/question/safe.go: Safe":                         "copies what the question says",
+	"internal/core/source/add.go: ClassQuestion":                   "which shelf an item is filed on",
+	"internal/surface/cli/ahoy_connect_limit.go: terminalAskLimit": "an amount the person types, or keeps, or leaves at the default; no answer switches anything on",
+	"internal/surface/cli/ahoy_connect_wizard.go: chooseDefault":   "a value of the setup; the key step is an approval",
+	"internal/surface/cli/written_interview.go: drawnAnswerer":     "an interview's answer, which is recorded and changes nothing",
 }
 
 // readsTerminal are the calls that read a typed answer, or put a terminal in a

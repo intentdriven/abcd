@@ -139,7 +139,17 @@ type TrialRecord struct {
 	// Reason is abcd's own account of the status: one line of plain text of
 	// at most maxReasonBytes.
 	Reason string `json:"reason"`
-	Score  *Score `json:"score"`
+	// RefusedPath is the path, as the model wrote it, its session ended on
+	// refused, on a failed copy whose model chose it: the copy is tried, not
+	// passed, and flagged with it. Empty for every other copy, and for every
+	// record an earlier abcd wrote.
+	RefusedPath string `json:"refused_path,omitempty"`
+	// MadeAgain is how many times the copy was made again, in a fresh clone,
+	// before this one, because a resume found the one before cut short
+	// (resume.go); 0 for a copy made once, and for every record an earlier abcd
+	// wrote.
+	MadeAgain int    `json:"made_again,omitempty"`
+	Score     *Score `json:"score"`
 	// HiddenTests is HiddenTestsByAbcd for a code copy whose hidden tests are
 	// abcd's to place and run (step 10): placed outside every clone at the
 	// run's start and run by abcd in an export of the copy, so its score is
@@ -167,10 +177,14 @@ type TrialRecord struct {
 	Fallbacks []runner.FallbackReceipt `json:"fallbacks"`
 	// Usage and Cost are the copy's totals; a count or cost not reported is
 	// listed in Unpinned.
-	Usage      oracle.Usage `json:"usage"`
-	Cost       *oracle.Cost `json:"cost"`
-	StartedAt  time.Time    `json:"started_at,omitzero"`
-	FinishedAt time.Time    `json:"finished_at,omitzero"`
+	Usage oracle.Usage `json:"usage"`
+	Cost  *oracle.Cost `json:"cost"`
+	// CostFloor says the copy may have spent more than Cost records: it was
+	// ended or cut off before all it spent was reported, it ended inside a
+	// step, or it gave work to a sub-agent.
+	CostFloor  bool      `json:"cost_floor,omitempty"`
+	StartedAt  time.Time `json:"started_at,omitzero"`
+	FinishedAt time.Time `json:"finished_at,omitzero"`
 	// ModelTimeMS is the time the models spent, excluding GateWaitMS, the
 	// time spent waiting on gates (the code report's criterion).
 	ModelTimeMS int64             `json:"model_time_ms"`
@@ -263,10 +277,13 @@ func (t TrialRecord) validate() error {
 	if !t.Status.valid() {
 		return fmt.Errorf("the trial %s has status %q", t.Key, clip(string(t.Status)))
 	}
+	if t.MadeAgain < 0 || t.MadeAgain > maxAgain {
+		return fmt.Errorf("the trial %s was made again %d times; a copy is made again at most %d", t.Key, t.MadeAgain, maxAgain)
+	}
 	if t.Status == StatusNotStarted && t.Score != nil {
 		return fmt.Errorf("the trial %s did not run, so it carries no score", t.Key)
 	}
-	if !t.began() && (t.Usage != (oracle.Usage{}) || t.Cost != nil) {
+	if !t.began() && (t.Usage != (oracle.Usage{}) || t.Cost != nil || t.CostFloor) {
 		return fmt.Errorf("the trial %s never began, so it carries no tokens or cost", t.Key)
 	}
 	if len(t.Fallbacks) > 0 && t.Status != StatusExcluded {
@@ -316,6 +333,9 @@ func (t TrialRecord) validate() error {
 		if err := line(field, v, maxServedBytes); err != nil {
 			return fmt.Errorf("the trial %s: %w", t.Key, err)
 		}
+	}
+	if err := line("refused_path", t.RefusedPath, maxReasonBytes); err != nil {
+		return fmt.Errorf("the trial %s: %w", t.Key, err)
 	}
 	if err := line("reason", t.Reason, maxReasonBytes); err != nil {
 		return fmt.Errorf("the trial %s: %w", t.Key, err)

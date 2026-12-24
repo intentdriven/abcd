@@ -3310,3 +3310,37 @@ The proposal: the product thinker's answer to who decides which real models coun
 Verdict: SPLIT. Typed links: itd-2612161516007424 builds on itd-166 and itd-2611101419006280 and refines itd-91, with an advisory reversal flag on itd-91's option of no acknowledgement; itd-2612161516081322 builds on itd-2612161516007424; itd-2612161516090811 builds on itd-2611101419006280, itd-2610030821294016 and itd-2612092118041024.
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
+
+## 2026-12-18: fix rounds, review briefs and using abcd where it exists (the person's rulings)
+
+The proposal: two rulings of the person's on one day. Fix rounds are a per-repository setting, three at the normal effort and two more at one level higher, stopping after five, with minor and nitpick findings filed after round three; and sessions and manual work always use abcd where it offers the act, enforced, with a workaround for an act abcd lacks recorded as a test of it. The private ideate verdict on reviewing fixes in the round, reframed the same day, rides with the second.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| a workaround for a function abcd lacks is recorded as a test of it | stance | prn-workaround-records-the-defect, widened |
+| the guard refuses the raw form of an act abcd offers and files the workaround for one it lacks | capability | itd-2612181618048060 |
+| abcd writes every reviewer's brief, whole change first, and the gate refuses another | capability | itd-2612181618023425 |
+| fix rounds per repository, escalating effort, minor and nitpick filed after round three | capability | itd-2612181618027464 |
+
+Verdict: SPLIT. Typed links: itd-2612181618027464 refines iss-2612021201375528; itd-2612181618023425 builds on itd-2612181618048060. No reversal flagged.
+
+Grade: the person confirmed the routing as proposed in the session, with the reading that small, cheap fixes are attempted in rounds one to three whatever their severity, so the initial routing survived.
+
+## 2026-12-18: a fact sheet of how each change was reviewed (the person's request, routed by the technical facilitator)
+
+The proposal: the reframed verdict of the fix-rounds ideate (dcn-2612181317242864), a lasting record of how each landed change was reviewed, filed as itd-2612181318193433.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| a per-landing record of rounds, findings and later checks | capability | itd-2612181318193433 |
+| recording every review round of a hand-run lane, the failing ones through an added `abcd land` flag the merge gate never reads | capability | itd-2612181318193433, its D3 |
+| sheets stay on the machine, never committed or published | stance | itd-2612181318193433, its D1 |
+| no automatic model choice reads the sheets | stance | itd-2612181318193433, its D2, held by a package seam |
+| per-reviewer findings across rounds | capability | builds on itd-2610240922461281 |
+| severity read as each review brief already gives it, no brief changed | plumbing | itd-2612181318193433, its D5, under itd-81's binary verdicts |
+| time from build to merge | capability | itd-2611011325403127 and itd-2610262140595217 |
+| controlled scoring of the reviewer models two review sets differ in | capability | itd-2610161733316518, already (it scores each reviewer alone) |
+
+Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610301850454860, itd-2610240922461281 and itd-2610161733316518; keeps both with itd-2611011325403127 and itd-2612161516007424; D5 keeps itd-81's binary verdicts. The first routing carried two advisory reversal flags (D2, D3); the second plan review found neither confirmed by a person, so D2 was shown to reverse nothing and D3 was rewritten to add flags to `abcd land` and leave its refusal of a failing return as it is.
+
+Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.

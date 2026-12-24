@@ -103,6 +103,11 @@ func statusWarnings(out statusOutput) []summary.Warning {
 	case out.ScheduledDoubt != nil || out.ScheduledUnread != "":
 		add("CI state unknown", "")
 	}
+	if out.PinOwed != nil {
+		// With the release: without one the verb takes the newest dated, which
+		// may still be being cut.
+		add("Plugin catalogue behind", "abcd launch pin --tag "+out.PinOwed.Release)
+	}
 	statusUnread := false
 	for _, u := range out.Unread {
 		statusUnread = statusUnread || !strings.HasPrefix(u, "reservations ")

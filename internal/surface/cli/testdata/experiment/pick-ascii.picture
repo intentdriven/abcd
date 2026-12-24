@@ -4,11 +4,14 @@
   |- Pick       ...
   |- Reviewer   .
   |- Builders   .
+  |- Thinking   .
   |- Tries      .
   |- Time       .
   `- Start      .
 
   Which intents to build?
-  > Manual   select the ones to build
+  > Random   you choose the sizes and how many
+    Repeat   no earlier experiment is recorded in this repository's labs
+    Manual   select the ones to build
 
   ESC back   UP/DOWN choose   ENTER select

@@ -342,11 +342,13 @@ var citedRe = regexp.MustCompile(Family + `-[0-9]{1,32}`)
 // An id is read whole: a run of digits is never cut short to match.
 func Cited(text string) []string {
 	var out []string
+	seen := map[string]bool{}
 	for _, loc := range citedRe.FindAllStringIndex(text, -1) {
 		if loc[1] < len(text) && text[loc[1]] >= '0' && text[loc[1]] <= '9' {
 			continue
 		}
-		if id := text[loc[0]:loc[1]]; !slices.Contains(out, id) {
+		if id := text[loc[0]:loc[1]]; !seen[id] {
+			seen[id] = true
 			out = append(out, id)
 		}
 	}

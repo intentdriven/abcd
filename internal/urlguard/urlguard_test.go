@@ -137,6 +137,24 @@ func TestDialControlRefusesBlockedAddress(t *testing.T) {
 	}
 }
 
+// TestDialControlJudgesTheAddressWithoutItsZone: the connect-time check judges
+// the address with its zone dropped and a 4in6 form unmapped, and refuses a
+// host that does not parse as an address.
+func TestDialControlJudgesTheAddressWithoutItsZone(t *testing.T) {
+	control := DialControl(BlockedIP)
+	for _, addr := range []string{
+		"[fe80::1%eth0]:80", "[::1%lo0]:80", "[fd00::1%en0]:443",
+		"[::ffff:169.254.169.254%eth0]:80", "not-an-address:80", "[fe80::1%]:80",
+	} {
+		if err := control("tcp", addr, nil); err == nil {
+			t.Errorf("DialControl allowed %q", addr)
+		}
+	}
+	if err := control("tcp", "[2606:4700:4700::1111%eth0]:443", nil); err != nil { // abcd-audit:allow
+		t.Errorf("DialControl refused a public zoned address: %v", err)
+	}
+}
+
 // TestBlockedIPCoversReservedNonPrivateRanges pins the RFC 6890 ranges Go's
 // net.IP predicates do not cover (iss-356 item 2): CGNAT 100.64/10 is
 // Tailscale's and carrier/cloud-internal addressing, and none of IsPrivate /

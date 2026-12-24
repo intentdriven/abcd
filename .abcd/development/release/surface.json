@@ -303,6 +303,13 @@
           "type": "string",
           "required": false,
           "hidden": false
+        },
+        {
+          "name": "weekly-limit",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
         }
       ]
     },
@@ -1676,10 +1683,17 @@
     {
       "path": "abcd disembark pack",
       "hidden": false,
-      "sentence": "Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses when the secret scanner is unavailable.",
+      "sentence": "Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses to remove later work unasked, or with no secret scanner.",
       "flags": [
         {
           "name": "include-ignored",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "replace",
           "shorthand": "",
           "type": "bool",
           "required": false,
@@ -2309,13 +2323,19 @@
       "hidden": false,
       "group": "checks",
       "block": "people",
-      "sentence": "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+      "sentence": "Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.",
       "flags": []
     },
     {
       "path": "abcd experiment report",
       "hidden": false,
       "sentence": "Print what a recorded model run found, the latest when none is named: Writes nothing; refuses a run this repository's labs do not hold.",
+      "flags": []
+    },
+    {
+      "path": "abcd experiment resume",
+      "hidden": false,
+      "sentence": "Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.",
       "flags": []
     },
     {
@@ -4089,6 +4109,34 @@
           "hidden": false
         },
         {
+          "name": "builder",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "cause",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "disposition",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "new-sheet",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "no-enqueue",
           "shorthand": "",
           "type": "bool",
@@ -4110,6 +4158,13 @@
           "hidden": false
         },
         {
+          "name": "record-round",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "rests-on",
           "shorthand": "",
           "type": "string",
@@ -4124,9 +4179,44 @@
           "hidden": false
         },
         {
+          "name": "reviewer",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "state",
           "shorthand": "",
           "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "path": "abcd land review",
+      "hidden": false,
+      "sentence": "Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.",
+      "flags": [
+        {
+          "name": "allow",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "model",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "out",
+          "shorthand": "",
+          "type": "string",
           "required": false,
           "hidden": false
         }
@@ -4986,13 +5076,50 @@
       "path": "abcd mode back",
       "hidden": false,
       "sentence": "End the away mode, printing what was queued and recorded one line each: Writes its ending whatever the record's or lock's state; refuses outside a git checkout.",
-      "flags": []
+      "flags": [
+        {
+          "name": "ack",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd mode queue",
       "hidden": false,
-      "sentence": "Queue one step for the person's return while away, or list the queue bare: Writes nothing bare, only the away record; refuses a step when no away record holds.",
-      "flags": []
+      "sentence": "Queue a step for the person's return, or list the queue bare: Writes nothing bare, only the away record; refuses with no away record, or on auto no --act.",
+      "flags": [
+        {
+          "name": "act",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "by",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "settle",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "settled",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        }
+      ]
     },
     {
       "path": "abcd needs",

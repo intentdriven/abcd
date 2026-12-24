@@ -64,7 +64,8 @@ Then report the JSON to the user:
 - `verdict` — `allow`, `warn`, or `block`.
 - `entry_id`, `tier` — which hazard matched, and how severe it is.
 - `why` — the plain-language reason, written for a non-expert.
-- `successor` — the safe form to run instead.
+- `successor` — the safer way on: a command to run instead, a change to the line or
+  the script, or leaving the act to the person.
 - `matches` — every entry the command tripped, blockers first.
 
 Exit codes: `0` for allow and warn, `1` for a block, `2` when the guard could
@@ -100,9 +101,12 @@ anywhere on the line, inside an expansion or a quote too, one running
 (`f x() { … }`), or one running a command through zsh's `-` modifier. A
 function in a script the line runs is read as the script stands.
 
-On a `block`, do not run the command. Tell the user the `why`, then run the
-`successor` instead — the refusal is the lesson, so pass it on in full. On a
-`warn`, the command may run; surface the warning first so the user can stop it.
+On a `block`, do not run the command. Tell the user the `why`, then follow the
+`successor` — the refusal is the lesson, so pass it on in full. Where it leaves
+the act to the person, do not run it yourself. For some generated scripts and the
+start scripts of installed tools the advice cannot be followed: say so, and leave
+the line to the person. On a `warn`, the command may run; surface the warning
+first so the user can stop it.
 
 The check reads the registry of the directory it runs in, and only that one.
 Run it from the directory the command will run in: a command headed for another
@@ -112,7 +116,9 @@ directory, reads both registries, so for such a command the two can answer
 differently. A script the command runs is resolved the same way: the check
 reads it relative to its own working directory, and the hook relative to the
 per-call working directory when the host names an existing one, else the
-session directory.
+session directory. The check also judges as if a person attends: it never
+reports `host-held-shape`. In a sub-agent, or while the away mode holds, the hook
+can refuse a line the check allows.
 
 ## `question` — check a draft question before it is asked
 
@@ -1063,6 +1069,11 @@ this computer and waiving one are the person's acts: refused as `abcd-needs-add`
 and `abcd-needs-waive-any-program`. A shell line or a file tool that writes, moves or removes the registrations
 file `~/.abcd.noindex/needs.json` is refused as `needs-store-write`; reading it is not. The bare `abcd needs` is
 not refused (`commands/needs.md`).
+
+**Nor the spend ledger.** The weekly spend of each provider account is kept in `~/.abcd.noindex/spend/`, ready for the
+day a launch is refused once an account's week reaches the limit the person set; no launch is refused on it yet, so the
+limit is kept and the ledger protected, not enforced. A shell line or a file tool that writes, moves or removes the
+folder or a file in it is refused as `spend-store-write`; reading it is not. Tell the person which account looks wrong.
 
 **Nor `abcd experiment`.** Starting a model comparison, or going back to one, is the person's act: a run spends their
 money and their machine's time and runs code the models wrote. The bare command, and any word after it but `report`, is

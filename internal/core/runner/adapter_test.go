@@ -397,9 +397,13 @@ func TestNoCredentialInArgumentOrError(t *testing.T) {
 // every process in the group the runner started, and reported as failed.
 func TestTimeoutKillsTheProcessGroup(t *testing.T) {
 	f := newFake(t, "hang", Claude)
-	req := f.request("scribe")
-	req.Timeout = 2 * time.Second
-	_, _, err := newClaude("").Run(context.Background(), req)
+	var err error
+	launchUntilSpoken(t, f.log, "child.pid", 2*time.Second, func(bound time.Duration) error {
+		req := f.request("scribe")
+		req.Timeout = bound
+		_, _, err = newClaude("").Run(context.Background(), req)
+		return err
+	})
 	var fl *Failure
 	if !errors.As(err, &fl) || fl.Reason != ReasonFailed || !strings.Contains(fl.Detail, "time") {
 		t.Fatalf("err = %v, want a failure for running out of time", err)

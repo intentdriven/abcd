@@ -98,15 +98,17 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 		name   string
 		stream func(t *testing.T, clone, hand string) string
 		status TrialStatus
+		// flagged says the failed copy names the path its session ended on.
+		flagged bool
 	}{
 		{"its receipt", func(t *testing.T, clone, hand string) string {
 			return refusedSession(t, clone, filepath.Join(hand, receiptName(KindCode)))
-		}, StatusNotStarted},
+		}, StatusNotStarted, false},
 		{"a sibling of its receipt", func(t *testing.T, clone, hand string) string {
 			return refusedSession(t, clone, filepath.Join(hand, "notes.json"))
-		}, StatusFailed},
-		{"a path elsewhere", func(t *testing.T, clone, _ string) string { return refusedSession(t, clone, "/nowhere/notes") }, StatusFailed},
-		{"no refusal, and nothing changed", func(t *testing.T, _, _ string) string { return openCodeStream(t) }, StatusFailed},
+		}, StatusFailed, true},
+		{"a path elsewhere", func(t *testing.T, clone, _ string) string { return refusedSession(t, clone, "/nowhere/notes") }, StatusFailed, true},
+		{"no refusal, and nothing changed", func(t *testing.T, _, _ string) string { return openCodeStream(t) }, StatusFailed, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r, home, m, rec, _ := checkLab(t)
@@ -129,6 +131,22 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 				if !got.Failed() {
 					t.Error("the copy is not its cell's failure")
 				}
+				if (got.RefusedPath != "") != tc.flagged || tc.flagged && !strings.Contains(got.Reason, got.RefusedPath) {
+					t.Errorf("the failed copy is flagged with %q (%q); want a path named: %v", got.RefusedPath, got.Reason, tc.flagged)
+				}
+				if tc.flagged {
+					f, err := ReadFindings(r.Root(), m.ID, rec.RunID, LaunchResult{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					var noted []TryNote
+					for _, b := range f.Builders {
+						noted = append(noted, b.Refused...)
+					}
+					if len(noted) != 1 || noted[0].Key != key || len(noted[0].Files) != 1 || noted[0].Files[0] != got.RefusedPath {
+						t.Errorf("the findings flag %+v; want %s with its path %q", noted, key, got.RefusedPath)
+					}
+				}
 				return
 			}
 			if got.Attempted() || got.Failed() || got.Compliance != nil || !strings.Contains(got.Reason, "receipt") {
@@ -136,6 +154,9 @@ func TestACopyEndedOnItsOwnReceiptDidNotRun(t *testing.T) {
 			}
 			if got.Usage.PromptTokens != 2 || got.Cost == nil || got.ModelTimeMS < 1 || !got.began() {
 				t.Errorf("what the copy had spent is not recorded: %+v", got)
+			}
+			if got.RefusedPath != "" || strings.Contains(got.Reason, "chose") {
+				t.Errorf("a copy that did not run is flagged with a path: %+v", got)
 			}
 			if strings.Contains(got.Reason, home) {
 				t.Errorf("the reason names a path of this machine: %q", got.Reason)
@@ -228,6 +249,38 @@ func TestTheReportNamesEachCopyThatDidNotRunWithItsReason(t *testing.T) {
 		if !strings.Contains(said, want) {
 			t.Errorf("the report does not say %q:\n%s", want, said)
 		}
+	}
+}
+
+// TestTheReportNamesEachCopyWhoseLastTurnStoppedAtTheOutputCap: a failed copy whose
+// reason says its last turn stopped at the harness's output cap is named by its
+// repeats in a limitation, and stays a failure in its cell's rate; a failed copy
+// that says nothing of the kind is not named (iss-2612160134088532).
+func TestTheReportNamesEachCopyWhoseLastTurnStoppedAtTheOutputCap(t *testing.T) {
+	r, _, m, rec := reportLab(t)
+	before, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(before.Limitations, "\n"), "output cap") {
+		t.Fatalf("a run with no such copy names the cap:\n%s", strings.Join(before.Limitations, "\n"))
+	}
+	for rep := 6; rep <= 7; rep++ {
+		tr := codeTrial(t, rec, "or-cheap", rep, StatusFailed)
+		tr.Reason = "runner opencode invalid inside the cell: it wrote no receipt; the model's last turn " + outputCapStop +
+			" (finish reason length), a turn cut short and not a model that chose to stop"
+		addTrial(t, r.Root(), m.ID, tr)
+	}
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if was, now := codeCell(t, before, "or-cheap").PassAt1, codeCell(t, rep, "or-cheap").PassAt1; now.Attempts != was.Attempts+2 {
+		t.Errorf("the two copies are failures of their cell: %+v, was %+v", now, was)
+	}
+	want := "2 copies of feature-a on or-cheap (repeats 6 and 7) failed with their model's last turn stopped at the harness's output cap, a turn cut short and not a model that chose to stop"
+	if said := strings.Join(rep.Limitations, "\n"); !strings.Contains(said, want) {
+		t.Errorf("the report does not say %q:\n%s", want, said)
 	}
 }
 
@@ -417,5 +470,66 @@ func TestARunnerJudgeALaunchFaultStoppedIsAskedAgainUnlessItSpent(t *testing.T) 
 				t.Fatalf("the cap's reckoning has %.2f spent, %v; want the matcher's 30 counted", b.spent, err)
 			}
 		})
+	}
+}
+
+// TestAModelsOwnFailureIsNeverNotStarted: a launch that reached its limit, one
+// whose answer does not hold, one whose output cannot be read and one whose
+// request was too long are the copy's failure after one try, however far its
+// model had got, so a copy is never taken out of its cell's count on a guess.
+func TestAModelsOwnFailureIsNeverNotStarted(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fl   runner.Failure
+	}{
+		{"a limit reached", runner.Failure{Reason: runner.ReasonFailed, Worked: true, Seen: &runner.HarnessSeen{ExitCode: -1, Spent: true}}},
+		{"an answer that does not validate", runner.Failure{Reason: runner.ReasonInvalid}},
+		{"an output that does not parse", runner.Failure{Reason: runner.ReasonUnparsable}},
+		{"a request too long", runner.Failure{Reason: runner.ReasonRefused, Seen: seen("400", true)}},
+	} {
+		s := &scripted{outs: []runner.Outcome{failing(tc.fl)}}
+		res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Status != StatusFailed || len(s.pins) != 1 {
+			t.Errorf("%s: %+v after %d tries; want the copy failed after one", tc.name, res, len(s.pins))
+		}
+	}
+}
+
+// A reason whose validator detail merely holds the bare phrase, with no clause
+// the writer appends, is not a stopped-short copy; one that is cut short for
+// another reason is named on its own line, and no copy under both
+// (iss-2612160134088532).
+func TestTheReportMatchesTheStoppedShortClauseExactly(t *testing.T) {
+	r, _, m, rec := reportLab(t)
+	set := func(rep int, reason string) {
+		tr := codeTrial(t, rec, "or-cheap", rep, StatusFailed)
+		tr.Reason = reason
+		addTrial(t, r.Root(), m.ID, tr)
+	}
+	set(6, "runner opencode invalid inside the cell: the model wrote that its last turn "+outputCapStop+" and was cut short, not ended by the model")
+	set(7, "runner opencode invalid inside the cell: it wrote no receipt; the model's last turn was cut short, not ended by the model (finish reason content_filter)")
+	set(8, "runner opencode invalid inside the cell: x; the model's last turn was cut short, not ended by the model (finish reason length); the model's last turn "+outputCapStop+
+		" (finish reason length), a turn cut short and not a model that chose to stop")
+	rep, err := BuildReport(r.Root(), m.ID, rec.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := strings.Join(rep.Limitations, "\n")
+	if strings.Contains(said, "repeat 6") || strings.Contains(said, "6 and") || strings.Contains(said, "and 6") {
+		t.Errorf("a bare phrase in a detail is counted:\n%s", said)
+	}
+	for _, want := range []string{
+		"1 copies of feature-a on or-cheap (repeat 7) failed with their model's last turn cut short, not ended by the model; they count as failures of the cell",
+		"1 copies of feature-a on or-cheap (repeat 8) failed with their model's last turn " + outputCapStop,
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the report does not say %q:\n%s", want, said)
+		}
+	}
+	if strings.Contains(said, "(repeats 7 and 8)") || strings.Contains(said, "cut short, not ended by the model; they count as failures of the cell") && strings.Count(said, "repeat 8") != 1 {
+		t.Errorf("a copy is named under both lines:\n%s", said)
 	}
 }

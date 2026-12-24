@@ -1,0 +1,240 @@
+package autonomy
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
+
+// livework_gate_test.go: an owed branch whose next step is its preflight, while
+// the counted whole runs of this account fill the allowance the load gate
+// admits at once, is waiting on the gate (livework.go, waitOnFullGate).
+
+// gateFx is liveFx with a second own branch, feat/other, with commits not
+// pushed and no receipt: its owed step is its preflight. feat/live stays
+// checked out in the fixture's own working copy.
+func gateFx(t *testing.T) *fx {
+	t.Helper()
+	f := liveFx(t)
+	f.mintReceipts()
+	f.git("branch", "feat/other", "main")
+	f.commitOn("feat/other", "other work", "")
+	f.git("checkout", "-q", "feat/other")
+	f.git("checkout", "-q", "feat/live")
+	return f
+}
+
+// readGate is readLive with the account's allowance read as slots, err.
+func (f *fx) readGate(tb *table, slots int, err error) Owed {
+	f.t.Helper()
+	o := f.opts()
+	o.Record = f.awayRecord(false)
+	o.ProcTable = tb.read
+	o.PreflightSlots = func(string) (int, error) { return slots, err }
+	return f.readWith(o)
+}
+
+func otherItem(t *testing.T, o Owed) OwedItem {
+	t.Helper()
+	it, ok := find(o, OwedUnpushed, "feat/other")
+	if !ok {
+		t.Fatalf("feat/other is not owed: %s", describe(o))
+	}
+	return it
+}
+
+// TestFullGateMarksTheBranchWaitingOnIt: one counted run for feat/live and an
+// allowance of one: feat/other, whose step is its preflight, is live, and
+// says whose run fills the gate and since when.
+func TestFullGateMarksTheBranchWaitingOnIt(t *testing.T) {
+	f := gateFx(t)
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 1, nil)
+	it := otherItem(t, owed)
+	if it.Live == nil {
+		t.Fatalf("a full gate did not mark the branch waiting on it: %s", describe(owed))
+	}
+	if !strings.Contains(it.Live.What, "the load gate") || !strings.Contains(it.Live.What, "feat/live") {
+		t.Errorf("Live.What = %q, want the load gate and the branch whose preflight runs named", it.Live.What)
+	}
+	if d := it.Live.Since.Sub(start); d > time.Second || d < -time.Minute {
+		t.Errorf("Live.Since = %s, want the run's start %s", it.Live.Since, start)
+	}
+	if own := liveItem(t, owed); own.Live == nil || !strings.Contains(own.Live.What, "abcd process 4242") {
+		t.Errorf("the running branch's own mark changed: %+v", own.Live)
+	}
+}
+
+// TestFullGateNeedsTheAllowanceFilled: an allowance of two with one counted
+// run leaves a slot, so the branch is not waiting.
+func TestFullGateNeedsTheAllowanceFilled(t *testing.T) {
+	f := gateFx(t)
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	if it := otherItem(t, f.readGate(tb, 2, nil)); it.Live != nil {
+		t.Fatalf("a gate with a free slot marked the branch: %+v", it.Live)
+	}
+}
+
+// TestFullGateNeedsACountedRun: a marker whose process is gone counts for
+// nothing, so nothing fills the gate.
+func TestFullGateNeedsACountedRun(t *testing.T) {
+	f := gateFx(t)
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{}}
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live != nil {
+		t.Fatalf("a stale marker filled the gate: %+v", it.Live)
+	}
+	tb = &table{procs: map[int]tableProc{livePID: {me() + 1, "abcd", start}}}
+	if it := otherItem(t, f.readGate(tb, 1, nil)); it.Live != nil {
+		t.Fatalf("another account's run filled the gate: %+v", it.Live)
+	}
+}
+
+// TestFullGateWaitsOnlyForAPreflight: a branch whose receipt names its head
+// owes the push, not the preflight, and is not waiting on the gate.
+func TestFullGateWaitsOnlyForAPreflight(t *testing.T) {
+	f := gateFx(t)
+	f.receipt(f.head("feat/other"))
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 1, nil)
+	if it, ok := find(owed, OwedUnpushed, "feat/other"); !ok || it.Live != nil {
+		t.Fatalf("a branch owing its push was marked waiting on the gate: %+v (found %v)", it.Live, ok)
+	}
+}
+
+// TestFullGateUnreadAllowanceIsANote: an allowance that cannot be read counts
+// nothing and is a note.
+func TestFullGateUnreadAllowanceIsANote(t *testing.T) {
+	f := gateFx(t)
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 0, errors.New("load.preflights is 9"))
+	if it := otherItem(t, owed); it.Live != nil {
+		t.Fatalf("an unread allowance marked the branch: %+v", it.Live)
+	}
+	if !strings.Contains(strings.Join(owed.Notes, "\n"), "load gate admits") {
+		t.Errorf("no note names the unread allowance: %v", owed.Notes)
+	}
+}
+
+// TestFullGateNeedsAReceiptFolder: in a repository that mints no receipts the
+// owed step for unpushed commits is the push, not a preflight, so a full gate
+// marks nothing.
+func TestFullGateNeedsAReceiptFolder(t *testing.T) {
+	f := gateFx(t)
+	if err := os.RemoveAll(f.mintReceipts()); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-30 * time.Minute).Truncate(time.Second)
+	f.plantMarker(livePID, start, f.root)
+	tb := &table{procs: map[int]tableProc{livePID: {me(), "abcd", start}}}
+	owed := f.readGate(tb, 1, nil)
+	if it, ok := find(owed, OwedUnpushed, "feat/other"); !ok || it.Live != nil {
+		t.Fatalf("a repository minting no receipts marked a push waiting on the gate: %+v (found %v)", it.Live, ok)
+	}
+}
+
+// TestFullGateNamesTheFirstRunAndCountsTheRest: with four long branch names
+// filling the gate, the mark names the first and says how many more, and stays
+// under the 256-character cap the stop's reason is cut at.
+func TestFullGateNamesTheFirstRunAndCountsTheRest(t *testing.T) {
+	f := gateFx(t)
+	long := strings.Repeat("x", 90)
+	var runs []liveRun
+	var wts []gitutil.Worktree
+	for _, n := range []string{"a", "b", "c", "d"} {
+		dir := t.TempDir()
+		runs = append(runs, liveRun{pid: 100, dir: dir, since: time.Now()})
+		wts = append(wts, gitutil.Worktree{Path: dir, Branch: "refs/heads/" + n + long})
+	}
+	r := &owedReader{
+		ctx: context.Background(), root: f.root, receiptsMinted: true,
+		slotsRead: func(string) (int, error) { return 4, nil },
+		items:     []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
+	}
+	r.waitOnFullGate([]int{0}, runs, wts)
+	live := r.items[0].Live
+	if live == nil {
+		t.Fatalf("a full gate did not mark the branch")
+	}
+	if len(live.What) > 256 {
+		t.Errorf("Live.What is %d characters, want at most 256: %q", len(live.What), live.What)
+	}
+	if !strings.Contains(live.What, "a"+long) || !strings.Contains(live.What, "and 3 more") || strings.Contains(live.What, "b"+long) {
+		t.Errorf("Live.What = %q, want the first branch and %q", live.What, "and 3 more")
+	}
+}
+
+// TestFullGateCutsAnOverlongBranchName: a running branch named past the 120
+// characters runName allows is cut, and the mark stays under the 256 cap.
+func TestFullGateCutsAnOverlongBranchName(t *testing.T) {
+	f := gateFx(t)
+	name := strings.Repeat("y", 200)
+	dir := t.TempDir()
+	runs := []liveRun{{pid: 100, dir: dir, since: time.Now()}}
+	wts := []gitutil.Worktree{{Path: dir, Branch: "refs/heads/" + name}}
+	r := &owedReader{
+		ctx: context.Background(), root: f.root, receiptsMinted: true,
+		slotsRead: func(string) (int, error) { return 1, nil },
+		items:     []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
+	}
+	r.waitOnFullGate([]int{0}, runs, wts)
+	live := r.items[0].Live
+	if live == nil {
+		t.Fatalf("a full gate did not mark the branch")
+	}
+	if len(live.What) >= 256 {
+		t.Errorf("Live.What is %d characters, want under 256", len(live.What))
+	}
+	if strings.Contains(live.What, name) || !strings.Contains(live.What, strings.Repeat("y", 100)) {
+		t.Errorf("Live.What = %q, want the branch name cut", live.What)
+	}
+}
+
+// TestDefaultSlotsReadIgnoresTheRunsLoweredCeiling: with no PreflightSlots
+// set, the reading is the person's own load.preflights. A run/limits.json an
+// agent wrote with implement load limit, lowering it to one, must not make a
+// single counted run fill a gate the person set to two.
+func TestDefaultSlotsReadIgnoresTheRunsLoweredCeiling(t *testing.T) {
+	f := gateFx(t)
+	t.Setenv("ABCD_LOAD_PREFLIGHTS", "2")
+	dir := abcdhome.Path(f.home, "run")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string]any{"schema_version": 1, "limits": map[string]any{
+		"load.preflights": map[string]any{"value": "1", "set_at": time.Now()},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir+"/limits.json", raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rdir := t.TempDir()
+	runs := []liveRun{{pid: 100, dir: rdir, since: time.Now()}}
+	wts := []gitutil.Worktree{{Path: rdir, Branch: "refs/heads/running"}}
+	r := &owedReader{
+		ctx: context.Background(), root: f.root, home: f.home, receiptsMinted: true,
+		items: []OwedItem{{Kind: OwedUnpushed, Capped: true, Branch: "feat/other", Head: f.head("feat/other")}},
+	}
+	r.waitOnFullGate([]int{0}, runs, wts)
+	if r.items[0].Live != nil {
+		t.Fatalf("one run marked a branch waiting under the person's allowance of two: %+v", r.items[0].Live)
+	}
+}

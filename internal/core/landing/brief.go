@@ -51,7 +51,7 @@ func orList(words []string) string {
 // rests on, the delta base..head, and the line under its one Verdict heading names
 // the head in full. It writes nothing. A head or a base that is not a commit the
 // repository holds is refused, and so is a head resting on itself; whether a delta
-// stands is judged when its pair is recorded (RecordDeltaReview).
+// stands is judged when its pair is recorded (recordDeltaReview).
 func ReviewBrief(repoRoot, head, base string) (string, error) {
 	if err := holdsCommit(repoRoot, head); err != nil {
 		return "", err

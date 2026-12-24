@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
 // OwedKind is one of the four kinds of owed work, the reservation kind split
@@ -80,6 +82,11 @@ type OwedItem struct {
 	// session did not make is a peer's, to be left untouched. Nor is it part
 	// of the item's identity.
 	Unclaimed bool `json:"unclaimed,omitempty"`
+	// ReplacedConflictPR is the number of the pull request whose conflict
+	// the forge reported and this unpushed item replaced, because the local
+	// head already merged the default branch as last fetched (mergedLocally);
+	// the hand-back's line says so. Nor is it part of the item's identity.
+	ReplacedConflictPR int `json:"replaced_conflict_pr,omitempty"`
 }
 
 // LiveWork is what is running for an owed item, in plain words, and since
@@ -123,6 +130,25 @@ type Owed struct {
 	// checklist's behind check compares with the items' owner_refs
 	// (spc-2610230805429429 step 4).
 	Owned []OwnedRef `json:"owned,omitempty"`
+	// Checklist is this copy's checklist as the reading read it to leave out
+	// the branches it dropped (iss-2612162309243963), nil when it was not read,
+	// so the behind check need not read it again.
+	Checklist *checklist.Result `json:"-"`
+	// Dropped is each own branch the checklist dropped, and so left out of
+	// Items and Owned, that still holds commits not pushed
+	// (iss-2612162309243963). The stop names every one of them once, on a
+	// stop it blocks and on one it allows alike.
+	Dropped []DroppedBranch `json:"dropped,omitempty"`
+}
+
+// DroppedBranch is one branch the checklist dropped that still holds commits
+// not pushed.
+type DroppedBranch struct {
+	Branch string `json:"branch"`
+	// Commits is how many commits it holds not pushed: those not on its
+	// upstream when Upstream is set, else those on no remote at all.
+	Commits  int  `json:"commits"`
+	Upstream bool `json:"upstream,omitempty"`
 }
 
 // OwnedRef is one piece of work the session owns, spelled as a checklist

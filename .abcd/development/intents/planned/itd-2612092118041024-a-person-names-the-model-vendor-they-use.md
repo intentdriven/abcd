@@ -128,6 +128,7 @@ Step 3, the vendor table and the lookup:
 - dcn-2612100047187243: the host hand-out issue's alias-line half waits on step 1, and a tier-word fix landing before step 3 files the rows as their own issue and repoints this intent's lines to it.
 - dcn-2612100047201809: the round-4 security review's build conditions: an unwalled alias launch the block does not list stays refused, the floor value prints as the judge refusal prints its value, and `loop.ReadRecord`'s clause has a test.
 - dcn-2612092117521242 is delivered in part: the table ships with Anthropic's row alone (dcn-2612092139262664), and iss-2612092138550090 completes it with OpenAI's and Gemini's, or the issue its tier-word fix files for the rows if that fix lands before step 3.
+- dcn-2612181519325688: takes up the public ideate verdict model-class-mapping (18 Dec): the table is suggestions bundled per release and refreshed only by an update, the person's map always wins, and `--check` stays the person's request. The Anthropic row keeps its harness aliases; every other vendor's row pins a fixed model id with its review date and source, and uses the class words of dcn-2612162156442887 once they are renamed.
 - The repository floor restricts and never selects: which model each class runs, and how hard it works, stay the machine's to say. The trust rule is the restriction class of adr-2611011332427073 (proposed), stated as brief invariant 31, which binds and which nothing enforces for `review.floor` until step 2 ships.
 
 ## What's Out of Scope

@@ -120,7 +120,7 @@ func TestRecordPastEndReadsEnded(t *testing.T) {
 	if !r.Lapsed(now.Add(2 * time.Hour)) {
 		t.Error("an unclosed record past its end does not read as lapsed")
 	}
-	r.Close(alice, now.Add(3*time.Hour))
+	r.Close(alice, Caller{}, now.Add(3*time.Hour))
 	if r.Lapsed(now.Add(4*time.Hour)) || r.Holds(now.Add(30*time.Minute)) {
 		t.Error("a closed record still reads as lapsed or holding")
 	}
@@ -168,7 +168,7 @@ func TestQueueAppends(t *testing.T) {
 	if len(again.Queue) != 2 {
 		t.Errorf("setting the mode again dropped the unread queue: %+v", again.Queue)
 	}
-	r.Close(alice, now.Add(2*time.Hour))
+	r.Close(alice, Caller{}, now.Add(2*time.Hour))
 	fresh, err := begin(r, alice, now.Add(3*time.Hour), time.Time{}, false)
 	if err != nil {
 		t.Fatal(err)
@@ -268,7 +268,7 @@ func TestBackLinesOnePerItem(t *testing.T) {
 	}
 	_ = r.AddStep("approve the embargo close", "/work/a", now)
 	_ = r.AddStep("push feat/y", "/work/a", now)
-	if !r.AddHandBack("feat/y", "0123456789abcdef", now) || r.AddHandBack("feat/y", "0123456789abcdef", now) {
+	if !r.AddHandBack("feat/y", "0123456789abcdef", "", now) || r.AddHandBack("feat/y", "0123456789abcdef", "", now) {
 		t.Error("a hand-back is not recorded exactly once per branch and head")
 	}
 	r.AddStop(Stop{Kind: StopWorkOwed, Detail: "feat/x is behind main", PossiblyForcedByCap: true}, now)
@@ -338,5 +338,42 @@ func TestOwedShape(t *testing.T) {
 	}
 	if _, ok := empty.Next(); ok {
 		t.Error("an empty owed set has a next item")
+	}
+}
+
+// TestHandBackNoteLines: a hand-back that replaced the forge's conflict
+// prints its note under the handed-back line, cleaned; an ordinary one prints
+// exactly the old line.
+func TestHandBackNoteLines(t *testing.T) {
+	now := at(t, "2026-10-18 21:00")
+	r, err := begin(nil, alice, now, time.Time{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := strings.Repeat("a", 40)
+	r.AddHandBack("feat/plain", head, "", now)
+	r.AddHandBack("feat/m", strings.Repeat("b", 40), "the forge reported pull request #1 conflicting; checked against main at 1234567 (fetched today)", now)
+	r.AddHandBack("feat/\u202eevil", strings.Repeat("c", 40), "note\u202e with\u200b bidi\x1b[31m and\nbreaks "+strings.Repeat("z", 2000), now)
+	lines := r.Lines()
+	if len(lines) != 5 || lines[0] != "handed back: feat/plain at "+head[:12] {
+		t.Fatalf("an ordinary hand-back prints exactly the old line, and a noted one two: %q", lines)
+	}
+	if !strings.Contains(lines[2], "pull request #1 conflicting") || !strings.Contains(lines[2], "1234567") {
+		t.Errorf("the conflict note is not printed: %q", lines[2])
+	}
+	for _, l := range lines {
+		for _, bad := range []string{"\u202e", "\u200b", "\x1b", "\n"} {
+			if strings.Contains(l, bad) {
+				t.Errorf("line %q carries %q", l, bad)
+			}
+		}
+		if len(l) > 1200 {
+			t.Errorf("a printed line is %d bytes long", len(l))
+		}
+	}
+	for _, h := range r.HandedBack {
+		if len(h.Note) > 512 {
+			t.Errorf("a stored note is %d bytes", len(h.Note))
+		}
 	}
 }

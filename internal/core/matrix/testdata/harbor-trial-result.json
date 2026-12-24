@@ -40,6 +40,7 @@
         },
         "status": "failed",
         "reason": "hidden tests failed",
+        "refused_path": "/work/hand/notes.json",
         "score": {
           "passed": 7,
           "total": 9,
@@ -148,6 +149,7 @@
         "fallbacks": [],
         "reasoning_tokens": 56,
         "cache_write_tokens": 800,
+        "cost_floor": true,
         "model_time_ms": 61000,
         "gate_wait_ms": 12000,
         "unpinned": [
@@ -159,7 +161,8 @@
             "field": "asked.seed",
             "reason": "not_configured"
           }
-        ]
+        ],
+        "made_again": 1
       }
     }
   },

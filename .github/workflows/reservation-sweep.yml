@@ -127,9 +127,10 @@ jobs:
             exit 2
           }
 
-          # The App installation token, minted as scripts/dependency-reauthor.sh
-          # mints its own: a JWT signed with the App's key, exchanged for a
-          # token scoped to this repository's contents.
+          # The App installation token, minted as the scaffolded
+          # dependency-reauthor script mints its own: a JWT signed with the
+          # App's key, exchanged for a token scoped to this repository's
+          # contents.
           api="${GITHUB_API_URL:-https://api.github.com}"
           b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
           now="$(date +%s)"

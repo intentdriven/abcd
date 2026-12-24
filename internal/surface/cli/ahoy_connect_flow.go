@@ -40,8 +40,10 @@ const connectTries = 6
 // routing note the plain render no longer prints.
 type connectOutput struct {
 	oracle.ConnectResult
-	UsesSet  *oracle.UsesResult `json:"uses_set,omitempty"`
-	Dispatch string             `json:"dispatch"`
+	UsesSet *oracle.UsesResult `json:"uses_set,omitempty"`
+	// WeeklyLimit is the weekly spending limit in force, set for a metered account.
+	WeeklyLimit *limitView `json:"weekly_limit,omitempty"`
+	Dispatch    string     `json:"dispatch"`
 }
 
 // connectRun is one setup's state: the request, where it runs, and the
@@ -67,6 +69,13 @@ type connectRun struct {
 	undone  bool
 	// usesSet is what the uses step last wrote, nil before it is answered.
 	usesSet *oracle.UsesResult
+	// limitFlag is --weekly-limit's text and limitGiven whether it was given;
+	// limit is the limit in force once read or asked (nil: the default), and
+	// limitAsked whether the question was put in this run.
+	limitFlag  string
+	limitGiven bool
+	limit      *float64
+	limitAsked bool
 }
 
 // errKeyBack is ESC at a key step the setup asked again after a refusal:
@@ -102,6 +111,39 @@ func (r *connectRun) run() error {
 func (r *connectRun) runSetup() error {
 	errOut := r.cmd.ErrOrStderr()
 	var uses []string
+	if r.limitGiven {
+		lim, err := parseLimit(r.limitFlag)
+		if err != nil {
+			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: --weekly-limit "+termsafe.Sanitize(err.Error()))
+		}
+		r.limit = lim
+		if !r.atTerminal {
+			return refused(2, refusal.AhoyUseOutsideATerminal, "abcd ahoy connect: --weekly-limit sets what a provider may spend, and that is the person's own choice; "+
+				"run the command in your own terminal. Nothing was written")
+		}
+		if r.req.Provider == "" {
+			return refused(2, refusal.UsageMissingArgument, "abcd ahoy connect: --weekly-limit needs the provider's name")
+		}
+		if cfg, err := oracle.LoadAPI(r.req.Roots); err == nil {
+			if p, ok := cfg.Provider(r.req.Provider); ok {
+				if r.useGiven {
+					return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: --weekly-limit and --use on a provider already configured are two changes; make one at a time")
+				}
+				return r.setLimitOnly(p, false)
+			}
+		}
+		if r.req.Home == oracle.KeyHomeNone {
+			return refused(2, refusal.UsageInvalidFlagValue, "abcd ahoy connect: --weekly-limit is refused with --home none: a server that takes no key spends nothing")
+		}
+		r.req.WeeklyLimitUSD = r.limit
+	} else if r.limitOnlyRerun() {
+		// A block already connected: the name alone offers its limit.
+		if cfg, err := oracle.LoadAPI(r.req.Roots); err == nil {
+			if p, ok := cfg.Provider(r.req.Provider); ok && meteredBlock(p) {
+				return r.setLimitOnly(p, true)
+			}
+		}
+	}
 	if r.useGiven {
 		// Which work goes to a provider is the person's choice, so --use
 		// is refused off a terminal: a mistake filter (adr-42), not a wall,
@@ -274,6 +316,13 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 	// stderr, in the text and the JSON form alike, and the setup stands.
 	printConfigDiagnostics(errOut, res.Diagnostics)
 	out := connectOutput{ConnectResult: res, Dispatch: dispatchNote}
+	limit, err := r.settleLimit(res)
+	if err != nil {
+		return true, err
+	}
+	if res.KeyHome != oracle.KeyHomeNone || r.req.API == oracle.KindVertex {
+		out.WeeklyLimit = limitViewOf(limit, r.req.API == oracle.KindVertex).withWeek(r.req.Roots, res.Provider)
+	}
 	answered := []string{fmt.Sprintf("%s answered in %s", res.Verified.ModelAsked, answeredIn(res.AnsweredIn))}
 	if r.trimmed {
 		answered = append(answered, trimmedNote)
@@ -284,6 +333,9 @@ func (r *connectRun) finish(res oracle.ConnectResult, uses []string, ticked *[]s
 		answered = append(answered, res.StreamUsageNote)
 	case res.StreamUsage != nil && !*res.StreamUsage:
 		answered = append(answered, "stream_usage: false, as given")
+	}
+	if out.WeeklyLimit != nil {
+		answered = append(answered, limitLine(limit, r.req.API == oracle.KindVertex))
 	}
 	keyed := res.KeyHome != oracle.KeyHomeNone
 	setUses := func(uses []string) error {
@@ -556,11 +608,20 @@ func writeConnectEnd(w io.Writer, f summary.Frame, tree []string, provider strin
 		fmt.Fprintf(w, "    %s\n", m.Paint(term.RoleHint, field(a)))
 	}
 	fmt.Fprintln(w)
+	// A use left unchosen loses its routes, one set by hand among them, so
+	// each is named by the key that puts it back.
+	if set != nil && len(set.Cleared) > 0 {
+		fmt.Fprintf(w, "  Routes to %s removed:\n", field(provider))
+		for _, c := range set.Cleared {
+			fmt.Fprintf(w, "    %s\n", m.Paint(term.RoleHint, field(c)))
+		}
+		fmt.Fprintln(w)
+	}
 	if set == nil || len(set.Uses) == 0 {
 		fmt.Fprintln(w, "  Not used for anything yet, to use it, run e.g.")
 		// The example lists two uses the provider can take, to show a list
-		// is comma-separated: readings,audits, or readings,drain for a
-		// provider that holds a key (DR5 keeps audits off it).
+		// is comma-separated: readings,notes, or readings,drain for a
+		// provider that holds a key (DR5 keeps release notes off it).
 		ex := oracle.UsesFor(keyed)
 		fmt.Fprintf(w, "  %s\n", m.Paint(term.RoleHint, "abcd ahoy connect "+field(provider)+" --use "+ex[0].Name+","+ex[1].Name))
 		return

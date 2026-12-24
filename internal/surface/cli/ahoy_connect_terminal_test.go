@@ -49,11 +49,15 @@ func atTerminal(t *testing.T, key string, pick func([]string) (string, error)) *
 	f := &terminalFake{}
 	oldIs, oldRead, oldPick := connectIsTerminal, connectReadHidden, connectPick
 	oldUses, oldBack, oldSaved := connectChooseUses, connectBackOrDone, connectSavedKey
+	oldLimit := connectAskLimit
 	t.Cleanup(func() {
+		connectAskLimit = oldLimit
 		connectIsTerminal, connectReadHidden, connectPick = oldIs, oldRead, oldPick
 		connectChooseUses, connectBackOrDone, connectSavedKey = oldUses, oldBack, oldSaved
 	})
 	connectIsTerminal = func(any) bool { return true }
+	// The weekly limit step answers nothing unless a test says (fakeLimit).
+	connectAskLimit = func(*cobra.Command, []string, string, *float64, bool) (limitAnswer, error) { return limitAnswer{}, nil }
 	// No test reads the real keychain: nothing is saved there unless the
 	// test says so.
 	connectSavedKey = func(string, string) (string, bool) { return "", false }

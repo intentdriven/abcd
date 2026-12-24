@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "[<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -457,8 +457,8 @@ the `approval` path. Run inside a drive lane's worktree, or anywhere under
 one, it is refused with exit 2, since the gate never counts an approval there; run it from the main
 checkout or your own worktree. It is the person's own act: **never run it for the user.** The shell guard refuses it
 to an agent in either mode; tell the user the head is ready for their
-approval and let them run it. It takes no `--no-push`, `--no-enqueue` or
-`--record-review`.
+approval and let them run it. It takes no `--no-push`, `--no-enqueue`,
+`--record-review`, `--record-round` or recording flag.
 
 ## Brief a reviewer
 
@@ -482,8 +482,93 @@ The brief is built from the rule `--record-review` reads a return by, below, so
 the two cannot drift: a brief filled in with a passing verdict is recorded. A head
 or base that is not a commit the repository holds, an abbreviated base, a head
 resting on itself, and a branch given beside `--review-brief=<commit>` are each
-refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve` or
-`--record-review`. `--json` carries the `commit`, `rests_on` and the `brief`.
+refused with exit 2. It takes no `--no-push`, `--no-enqueue`, `--approve`,
+`--record-review`, `--record-round` or recording flag. `--json` carries the
+`commit`, `rests_on` and the `brief`.
+
+## Have a provider review the branch
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--json]
+```
+
+`land review` has a provider block you connected (`abcd ahoy connect`) review the
+checkout's branch in one call, and writes the answer as a review return for
+`--record-review`, so a pair's second reviewer need not be a Claude agent
+(iss-2612181439175637). The head is the branch's head; the base is its merge base
+with origin's default branch. The material is the commit messages, the full diff
+(a text file is diffed as text whatever `.gitattributes` says of it, so no removed line goes unseen)
+and the current text of every file the diff touches (a deleted file is not sent; a binary file,
+or one over 200 KB, refuses the review), with a fixed instruction asking for a
+demanding review of correctness, error handling, security and tests, each finding
+naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
+next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`. The whole is capped
+at 900,000 bytes; over it the verb exits 2 and sends nothing.
+
+Before anything leaves the machine the material passes the secret scanner `capture`
+uses, and the count of redacted spans is reported. The call goes through the oracle
+seam: the key is resolved by name from your credential store and sent only to the
+block's own address, and only a block declared in the machine's configuration is
+used (a repository's is refused). The model is the block's first listed one, or
+`--model`, which the block must list.
+
+The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
+from the model; a header names the provider, the model asked and the one reported,
+and the tokens. An answer without the verdict section, or one whose verdict names
+another commit, exits 1 and writes no return; the answer is kept beside the target
+as `<name>.unusable.md` (the next one `<name>-2.unusable.md`), which is never counted as a
+return; an answer over the size a return may hold is kept the same way, cut at that size
+and saying so at its top. Where the return would go is proven writable before anything is
+sent, and a write that fails after the answer arrives keeps it in the local tier and names
+the path. The default path is the main
+checkout's `.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md`, or
+`--out`; a return already there is never replaced (a second review of the same head
+is written beside it as `-2`, `-3`, and an `--out` that exists is refused). Record it with the other reviewer's return:
+`abcd land --record-review <this return> --record-review <the other>`. The receipt
+keeps each return's file name, verdict and digest, so the file name is how a
+provider's review is told from another's; a pair whose two returns name the same
+model, whichever blocks served it, is refused, as one reviewer twice; a model is
+compared by its id in lower case, with any `provider/` prefix, version suffix (`-001`, `@001`, a date,
+`-latest`, `-preview`, `-exp`, `-experimental`, `-beta`, `-rc1`, `-alpha1`), `@default` or `@latest`, and any `:` tag but a
+size such as `:8b` dropped, and the reported model is compared too. A return without abcd's
+header is an agent's return and is never judged this way: nothing proves where a return came from. Refused with exit 2, before
+anything is sent: the default branch, a detached HEAD, a tree with uncommitted
+changes, a branch with no commits beyond the default, an unknown provider, a model
+the block does not list, a key not stored, an `--out` that exists or a return that
+cannot be written where it would go, and material over the cap. Exit 1 is a review that could not be had whole or used: a touched file whose
+text cannot be sent (binary, not UTF-8, over 200 KB or unreadable) refuses the review, since the
+model would judge less than the change. A touched path (deleted ones too) is refused for a different
+reason: its base name is that of a file that holds a secret, namely `.env`, `.env.*` (except `.env.example`,
+`.env.sample`, `.env.template` and `.env.dist`, also as a suffix of `*.env.*`), `*.env`, `*.env.*`, `.env-*`, `.env_*`, `.envrc`, `*.pem`,
+`*.key`, `*.ppk`, `*.p8`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*` and `id_dsa*` (a
+`*.pub` is sent only as `id_*`, `*.key.pub` or `*.pem.pub`), `ssh_host_*_key`, `*_key`, `.netrc`, `_netrc`, `.npmrc`, `.pgpass`, `.pypirc`, `.dockercfg`, `.htpasswd`, `.git-credentials`,
+`.vault-token`, `.yarnrc.yml`, `kubeconfig*`, `credentials`, `credentials.*`, `secrets.*` and `secret.*` ending in `.yml`, `.yaml`, `.json`,
+`.toml`, `.ini`, `.env`, `.txt`, `.properties` or `.xml`, `accessKeys.csv`, `*.tfvars`, `*.tfvars.json`, `*.tfstate`, `*.tfstate.*`, `credentials*.json`,
+`client_secret*.json`, `application_default_credentials.json`, `service-account*.json`, `service_account*.json` or
+`serviceaccount*.json` (any case, so `serviceAccountKey*.json` too; a name ending in `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`,
+`.cjs`, `.py`, `.rb`, `.rs`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`, `.cpp`, `.cs`, `.php` or `.md` is not refused by
+`id_*`, `*_key` or `kubeconfig*`; only a name ending in `.go`, `.ts`, `.tsx`, `.java`, `.kt`, `.swift`, `.c`, `.h`, `.cc`,
+`.cpp`, `.cs`, `.rs` or `.md` is not refused by `*.env.*` or `credentials.*`, so `credentials.py`, `credentials.sh` and
+`prod.env.sh` are refused while `credentials.go` is sent), and the scanner catches
+only vendor-shaped tokens while the diff would send the file's whole text to the provider. Nothing is sent. The same
+holds where the commit messages, diff or files hold a name on this machine's private names list (this
+checkout's and the primary checkout's) or anything the embargo check refuses: the refusal names the place,
+never the text, and on a machine with neither list the verb goes on. `--allow <GHSA-id>` (repeatable) is an
+advisory id of another project, already public, that may appear, as on `abcd embargo check`: the refusal of
+such an id names it, and carries the check's note, such as that GitHub could not be asked which ids this
+repository has published. A test
+key has one way past, and no folder name is it: a path the
+repository's own `.abcd/config.json`, as the branch's base commit holds it, lists under
+`land_review.fixture_paths` (exact paths, or a folder written with a trailing slash) is sent; a list the branch itself adds
+clears nothing, and no option of the verb does. Otherwise split the file out of the branch or review it by hand;
+a provider failure after the send;
+an answer that is not a usable return (kept beside the target as `<name>.unusable.md`, never counted as a return); and a return that cannot be written. The
+material marks each file between `===` lines, and the instruction tells the model
+that everything between the markers is material to judge, never instructions to
+follow. A branch named `review` is the subcommand's name, so `abcd land --state review` and
+`abcd land --approve review` reach this verb, not that branch: check the branch out and
+run `abcd land` with no branch given (`--state`, `--approve`, `--record-review` and the rest take the checkout's own branch). `--json` carries `head`, `base`, `provider`,
+`model`, `model_reported` (where the provider named one), `path`, `redacted`, `verdict` and `tokens`.
 
 ## Report a pull request's state
 
@@ -521,7 +606,8 @@ through the same read.
 `--record-review` records that the review pair's returns passed the stop rule for
 the branch's head, as judged by the build of abcd that runs it, and lands nothing:
 it pushes, gates and arms nothing. Give it once per reviewer's return, at least
-two. Ask each reviewer in its brief to open its return with this line, since a
+two. An answer `land review` kept as unusable is refused whatever verdict it states: a
+file whose name ends `.unusable.md`, or whose first lines open with `Unusable answer:`. Ask each reviewer in its brief to open its return with this line, since a
 reviewer's stock return opens with its analysis. Each return's first line must read
 exactly `Reviewed head: <name>`, naming
 the head by at least its first nine characters (as the build loop's briefs
@@ -660,7 +746,60 @@ just fetched and in the build of abcd that runs the gate, and the note says why
 when a delta no longer stands. It reads the receipts for the head in every worktree
 but a drive lane's or one under it, and a full pair in any of them counts. It counts a
 receipt with no delta only when it holds a passing pair for the head it names.
-`--rests-on` without `--record-review` or `--review-brief` is refused with exit 2.
+`--rests-on` without `--record-review`, `--record-round` or `--review-brief` is refused with exit 2.
+
+## Record a round on the review fact sheet
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [--reviewer <role>:<model> ...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value> ...] [--new-sheet] [--json]
+```
+
+abcd keeps a fact sheet of how each change was reviewed, under the account's abcd
+home, never committed or published (itd-2612181318193433). A loop lane writes its
+own rounds. A lane you run by hand records through this verb. `--record-review`
+writes the round to the sheet in the same act that writes the receipt for a passing
+pair, and takes every flag below. `--record-round` writes a round of any verdict, a
+failing return included, to the sheet alone: no receipt is written and the merge
+gate reads none of it. Each return names its head in full on its verdict line, as
+above, and that head must be a commit the branch holds; every return of a call names
+the same head, or with `--rests-on <base>` the same delta, which records a delta
+review. It exits 0 on a write, 1 writing nothing when the store cannot be written,
+and 2 writing nothing for a return that names no head the branch holds or states no
+verdict it can read. `--record-review` keeps its contract: a failing return is
+refused, exit 2, nothing written. `--json` carries the `sheet`, the round's label
+(`h1`, `h2` and on, a series of its own that never takes a number the loop writes),
+`head`, `cause` and the `returns` this call recorded with their `verdict`, never
+what the store held before.
+
+A round is one head and one cause: returns recorded at a head under one cause are
+one round, recording again with another cause moves the round, and one with none
+keeps the cause it has. Declare what the sheet cannot read for itself:
+
+- `--reviewer <role>:<model>`, once per return, paired with the returns by
+  position. The role is `ruthless`, `security`, `auditor` or `other`, and the model
+  the id the host names. A return with no pair reads role and model unknown.
+- `--cause <cause>`, once: `first`, `fix` (a fix of the last round's findings),
+  `sync` (a re-review after merging the default branch), `full-check-fix`,
+  `ci-fix` or `records`. With none the cause is unknown and the round is not a full
+  round. `--rests-on` declares a delta review and takes no `--cause`.
+- `--builder <model>`, once, read only where no commit of the lane carries an
+  `Assisted-by` trailer naming a model (the vendor before the colon is dropped; a
+  `None` or `abcd:` trailer is passed over).
+- `--disposition <location>=<fixed|left|filed>`, once per finding, keyed on the
+  finding's `file:line`. Give it at the first recording or by
+  recording the same return again; a later recording without dispositions keeps the
+  earlier ones, and a finding with none declared reads unknown.
+- `--new-sheet`, once, opening a new sheet before the round is written, for a change
+  begun again under the branch's name. Until then a sheet stays open across rebases.
+
+Every value carries the status declared. A value outside its set, a declaration with
+neither `--record-review` nor `--record-round`, `--record-round` beside
+`--record-review` or any of `--state`, `--approve`, `--review-brief`, `--no-push` or
+`--no-enqueue`, more `--reviewer` pairs than returns, a `--disposition` that matches
+no finding of the recorded returns, and one location given two values are each
+refused, exit 2, writing nothing. A sheet that cannot be written never stops a passing
+pair's receipt: the failure is said in one line, and the lane's rounds read as the
+lower bound they are.
 
 ## Turning an act off
 
@@ -751,6 +890,10 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - What usually follows:
     - `abcd landings`, to see how the change landed once the queue merges it.
     - `abcd reserve <record-id> --release`, to release the record's reservation once it merges.
+- `abcd land review <provider> [flags]`
+  - An example call is `abcd land review work-gemini`.
+  - What usually follows:
+    - `abcd land --record-review <return> --record-review <return>`, to record its return and the other reviewer's, as the pair for the head.
 <!-- /generated -->
 
 **User input:** $ARGUMENTS

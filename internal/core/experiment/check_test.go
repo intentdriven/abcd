@@ -17,7 +17,7 @@ import (
 func TestTheRepositorysOwnCheckScoresEveryTry(t *testing.T) {
 	r, h := machine(t)
 	standInRunner(t)
-	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test -f made.txt"]}}`)
+	r.Write(".abcd/config.json", `{"experiment":{"check":["sh","-c","test -f made.md"]}}`)
 	r.Commit("declare the check")
 	a := chosen()
 	a.Work, a.Tries = a.Work[:1], 1
@@ -25,9 +25,16 @@ func TestTheRepositorysOwnCheckScoresEveryTry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := p.Plan.DeclaredCheck; c == nil || !slices.Equal(c.Command, []string{"sh", "-c", "test -f made.txt"}) {
+	if c := p.Plan.DeclaredCheck; c == nil || !slices.Equal(c.Command, []string{"sh", "-c", "test -f made.md"}) {
 		t.Fatalf("the plan shows the check %+v", c)
 	}
+	// The check asks for the file the builder's change adds, so it fails on
+	// the frozen commit, and the person goes on past that.
+	first, err := p.CheckFirst(context.Background())
+	if err != nil || first == nil || first.Passed {
+		t.Fatalf("the check's first run = %+v, %v; want it failed on the frozen commit", first, err)
+	}
+	first.Accept()
 	rec, res, err := p.Start(context.Background(), p.Plan.Digest, nil, nil)
 	if err != nil {
 		t.Fatal(err)

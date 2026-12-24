@@ -129,7 +129,7 @@ var sentences = map[string]string{
 	"abcd disembark graveyard": "Validate host-produced lesson JSON against a packed lifeboat: " +
 		"Writes the lessons that cite their evidence; refuses without --lessons-json.",
 	"abcd disembark pack": "Pack a lifeboat from a repository into a destination directory: " +
-		"Writes the destination only; refuses when the secret scanner is unavailable.",
+		"Writes the destination only; refuses to remove later work unasked, or with no secret scanner.",
 	"abcd disembark plan": "Show the file set a pack would write: " +
 		"Writes nothing; refuses a repository path that is not a directory.",
 	"abcd disembark press-release": "Compose a lifeboat's press release, or validate the host's: " +
@@ -351,10 +351,12 @@ var sentences = map[string]string{
 	"abcd embargo triage": "Record a verdict on a private advisory, drafting a closing verdict's text: " +
 		"Writes the embargo store; refuses an unknown verdict, no reason, or no fresh dry run.",
 
-	"abcd experiment": "Refuse whoever cannot start a model comparison, or read one back with report: " +
-		"Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+	"abcd experiment": "Start a model comparison on a typed y, or read one with report: " +
+		"Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.",
 	"abcd experiment report": "Print what a recorded model run found, the latest when none is named: " +
 		"Writes nothing; refuses a run this repository's labs do not hold.",
+	"abcd experiment resume": "Go on with a stopped model run, on a typed y: " +
+		"Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.",
 
 	"abcd lab": "Count this repository's labs by what moves each on, rows with --list: " +
 		"Writes nothing; refuses outside a git checkout.",
@@ -449,8 +451,8 @@ var sentences = map[string]string{
 		"Writes the away record; refuses an end already past or past seven days.",
 	"abcd mode back": "End the away mode, printing what was queued and recorded one line each: " +
 		"Writes its ending whatever the record's or lock's state; refuses outside a git checkout.",
-	"abcd mode queue": "Queue one step for the person's return while away, or list the queue bare: " +
-		"Writes nothing bare, only the away record; refuses a step when no away record holds.",
+	"abcd mode queue": "Queue a step for the person's return, or list the queue bare: " +
+		"Writes nothing bare, only the away record; refuses with no away record, or on auto no --act.",
 
 	"abcd peers": "List what peers hold that this checkout lacks, and the reservations: " +
 		"Writes the fetched reservations, re-arms withdrawn merges; refuses outside a git checkout.",
@@ -487,6 +489,9 @@ var sentences = map[string]string{
 
 	"abcd land": "Push a branch whose preflight passed and queue its pull request: " +
 		"Writes a push to origin and arms a merge; refuses the default branch or a dirty tree.",
+
+	"abcd land review": "Have a provider review the branch, writing a return: " +
+		"Writes the return file; refuses the default branch, a dirty tree or oversize material.",
 
 	"abcd reserve": "Reserve an issue, intent or release on the shared remote, or release it: " +
 		"Writes one commit to its origin branch; refuses what someone else holds, with exit 3.",

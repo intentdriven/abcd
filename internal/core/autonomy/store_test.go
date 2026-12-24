@@ -70,7 +70,7 @@ func TestConcurrentWritesUnderLock(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := QueueStep(root, "step "+string(rune('a'+i)), o)
+			_, err := queueStep(root, "step "+string(rune('a'+i)), o)
 			errs <- err
 		}()
 	}
@@ -97,7 +97,7 @@ func TestConcurrentWritesUnderLock(t *testing.T) {
 	if _, holds, _ := st.Away(now); !holds {
 		t.Fatal("the record does not hold before `mode back`")
 	}
-	if _, err := Back(root, o); err != nil {
+	if _, err := Back(root, Caller{}, o); err != nil {
 		t.Fatal(err)
 	}
 	wrote, err := st.RecordStop(Stop{Kind: StopWorkOwed, Detail: "feat/x"}, now.Add(time.Minute))
@@ -198,13 +198,13 @@ func TestRecordOwnershipFailsOpen(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), c.file) {
 				t.Errorf("Away err = %v, want one naming %s", err, c.file)
 			}
-			if _, err := QueueStep(root, "push feat/x", o); err == nil || !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), c.file) {
+			if _, err := queueStep(root, "push feat/x", o); err == nil || !errors.Is(err, ErrUnsafe) || !strings.Contains(err.Error(), c.file) {
 				t.Errorf("queue on a spoilt %s: err = %v, want ErrUnsafe naming it", c.file, err)
 			}
 			// Ending the mode never depends on the record (the diff review's
 			// major 3): back succeeds, naming the spoilt file in a note, and
 			// the mode no longer holds.
-			res, err := Back(root, o)
+			res, err := Back(root, Caller{}, o)
 			if err != nil || !strings.Contains(strings.Join(res.Notes, " "), c.file) {
 				t.Errorf("back on a spoilt %s: %+v (%v), want it ended with a note naming the file", c.file, res, err)
 			}

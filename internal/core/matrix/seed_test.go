@@ -23,11 +23,22 @@ const seedCheck = "test -f hidden_check.sh && grep -q fixed feature.go && echo r
 // starts on any machine of two cores or more rather than only on one of five.
 func seedLab(t *testing.T) (*gittest.Repo, string, lab.Minted, RunRecord) {
 	t.Helper()
+	return seedLabWith(t, nil, map[int]map[string]string{
+		1: {"feature.go": "package feature // fixed\n", "notes.md": "the feature is fixed\n"},
+		2: {"feature.go": "package feature // fixed\n"},
+		3: {"notes.md": "not fixed yet\n"},
+	})
+}
+
+// seedLabWith is seedLab with files frozen beside it and the three copies
+// changed as edits say, by repeat.
+func seedLabWith(t *testing.T, files map[string]string, edits map[int]map[string]string) (*gittest.Repo, string, lab.Minted, RunRecord) {
+	t.Helper()
 	if _, err := os.Stat("/bin/sh"); err != nil {
 		t.Skip("no /bin/sh")
 	}
 	folder := hiddenFolderWith(t, map[string]string{"hidden_check.sh": seedCheck})
-	r, home, m, rec, _ := checkLab(t, func(in *runInputs) {
+	r, home, m, rec, _ := checkLabWith(t, files, func(in *runInputs) {
 		d := hiddenDeclaration(folder, []string{"/bin/sh", "hidden_check.sh"})
 		in.Declaration = bytes.Replace(d, []byte(`"load_cap": 4,`), []byte(`"load_cap": 1,`), 1)
 		if bytes.Equal(in.Declaration, d) {
@@ -38,19 +49,12 @@ func seedLab(t *testing.T) (*gittest.Repo, string, lab.Minted, RunRecord) {
 	if err := l.Start(Plan{}, rec); err != nil {
 		t.Fatalf("Start = %v", err)
 	}
-	edits := map[int]map[string]string{
-		1: {"feature.go": "package feature // fixed\n", "notes.md": "the feature is fixed\n"},
-		2: {"feature.go": "package feature // fixed\n"},
-		3: {"notes.md": "not fixed yet\n"},
-	}
 	for _, h := range l.Handed {
 		if h.Key.Task != "feature-a" || h.Key.Cell != "host-big" {
 			continue
 		}
 		for p, text := range edits[h.Key.Repeat] {
-			if err := os.WriteFile(filepath.Join(h.Clone, p), []byte(text), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			putFile(t, h.Clone, p, text)
 		}
 		transcript := []byte("edited feature.go in " + h.Clone + "\n")
 		if _, err := CollectCopy(r.Root(), home, m.ID, rec.RunID, h.Key, CopyBack{Receipt: hostReceipt(t, nil), Transcript: transcript}); err != nil {

@@ -124,7 +124,7 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   record and the release and never the advisory, so the publish waits for
   them rather than for someone to remember it. The check for a step already
   queued and the append are one write under the away store's lock
-  (`autonomy.QueueStepOnce`), so two runs at once queue it once; while the
+  (`autonomy.QueueStepOnceAct`), so two runs at once queue it once; while the
   person is present it refuses and queues nothing.
 - **close** takes an advisory whose verdict ends its private track (not abcd's,
   not a vulnerability, or the public track, whose text says the work moved to
@@ -146,8 +146,12 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   four-character group one character repeated (`GHSA-xxxx-xxxx-xxxx`), is not
   refused as unlisted. A range's commits, and the history publish reads, are
   read as git stores them, with no replace ref, graft file or commit-graph
-  standing in. A paraphrase or a count is beyond it and stays the author's to
-  avoid.
+  standing in, and each of a range's messages is searched both as stored and as
+  git converts it to UTF-8 from the encoding its header names, a finding in one
+  the two read differently quoting no line of it. A file text or added line is
+  matched with its NUL bytes dropped and quoted only when it is UTF-8 and holds
+  none. A paraphrase or a count
+  is beyond it and stays the author's to avoid.
 - **publish** shows the plan with each patched version taken from the first
   published release containing the fix, leaving out, with the reason, an
   advisory not resolved or released, one with no package, and one whose text would disclose

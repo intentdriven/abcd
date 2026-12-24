@@ -40,6 +40,15 @@ type Findings struct {
 	// CapReached says the spending cap ended a try or a reading, or kept one
 	// from starting.
 	CapReached bool `json:"cap_reached"`
+	// HeldCalls is how many tries and readings ended without saying what they
+	// cost and are counted at what they held of the cap, and HeldUSD what that
+	// comes to.
+	HeldCalls int     `json:"held_calls"`
+	HeldUSD   float64 `json:"held_usd"`
+	// CheckOutput is the run's state folder, written from the home folder,
+	// whose check-output folder holds what the declared check printed on each
+	// try; "" where no try that failed it has any kept.
+	CheckOutput string `json:"check_output,omitempty"`
 	// LoadLost is why some of the readings of the machine are not in the peaks,
 	// "" where all are.
 	LoadLost string `json:"load_lost,omitempty"`
@@ -69,12 +78,17 @@ type BuilderFindings struct {
 	// run has no reviewer.
 	Unread        []TryNote `json:"unread"`
 	NothingToRead []TryNote `json:"nothing_to_read"`
+	// Failed is the tries in Tried that did not pass, each with its reason.
+	Failed []TryNote `json:"failed"`
 	// NotRun is the tries that did not run, SetAside those a rule of the run
-	// keeps out of the count, and Edited those in Tried that edited an existing
-	// test or a file the check rests on.
+	// keeps out of the count, Edited those in Tried that edited an existing
+	// test or a file the check rests on, and Refused those in Tried, failed,
+	// whose session ended on a path of their model's choosing the harness
+	// refused, each with that path in Files.
 	NotRun   []TryNote `json:"not_run"`
 	SetAside []TryNote `json:"set_aside"`
 	Edited   []TryNote `json:"edited"`
+	Refused  []TryNote `json:"refused"`
 	// Peaks is the machine's load while this builder's own tries ran, nil where
 	// the run holds no reading of it.
 	Peaks machineload.Peaks `json:"peaks"`
@@ -132,6 +146,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	if i := slices.IndexFunc(rec.Cells, func(p CellPin) bool { return p.Role == RoleReviewer }); i >= 0 {
 		f.Reviewer = rec.Cells[i].Model
 	}
+	f.HeldCalls, f.HeldUSD = countedAtHeld(kept)
 	// A reading the launch could not keep is on no record, so only it says so.
 	if f.LoadLost = last.LoadLost; f.LoadLost == "" && perr != nil {
 		f.LoadLost = clipTo(termsafe.SanitizeLine(perr.Error()), maxReasonBytes)
@@ -146,7 +161,7 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 	for _, b := range d.Builders {
 		pin, _ := pinFor(rec, b.ID)
 		row := BuilderFindings{Cell: b.ID, Runner: pin.Runner, Model: pin.Model, Local: pin.Source == SourceLocal, Unread: []TryNote{}, NothingToRead: []TryNote{},
-			NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}}
+			Failed: []TryNote{}, NotRun: []TryNote{}, SetAside: []TryNote{}, Edited: []TryNote{}, Refused: []TryNote{}}
 		if p := peaks.Builders[b.ID]; len(p) > 0 {
 			row.Peaks = p
 		}
@@ -172,8 +187,23 @@ func ReadFindings(repoRoot, labID, run string, last LaunchResult) (Findings, err
 				continue
 			}
 			took = append(took, t.ModelTimeMS)
+			if t.Failed() {
+				row.Failed = append(row.Failed, because(t.Key, t.Reason))
+				if f.CheckOutput == "" && t.CheckUsed() == ScoredByDeclaredCheck {
+					kept, err := stateExists(proc, checkOutputRel(ScoredByDeclaredCheck, run, t.Key))
+					if err != nil {
+						return Findings{}, err
+					}
+					if kept {
+						f.CheckOutput = lab.StoreDisplay + "/" + rec.RootSHA + "/" + labID + "/state/matrix/" + run
+					}
+				}
+			}
 			if files := editedFiles(t); len(files) > 0 {
 				row.Edited = append(row.Edited, TryNote{Key: t.Key, Files: files, EditedTest: slices.ContainsFunc(files, isTestPath)})
+			}
+			if t.RefusedPath != "" {
+				row.Refused = append(row.Refused, TryNote{Key: t.Key, Files: []string{t.RefusedPath}})
 			}
 			if f.Reviewed {
 				row.review(reviews[t.Key.Task], t, last)

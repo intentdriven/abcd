@@ -27,6 +27,9 @@ adr-23 committed to the MCP server as one of the later thin front doors over the
 - Server lifecycle from the binary (an explicit serve verb) — stdio transport first; the CLI stays the reliable default front door (brief invariant: every capability reachable with no plugin host present).
 - Registration docs: how any MCP-capable harness registers the server (host-neutral; per-host pages arrive with per-host adoptions).
 - Parity evidence: an MCP client invoking a verb gets a result equivalent to the CLI invocation — the floor row of itd-22's parity suite.
+- **Standing rules on the floor** (dcn-2612181340219095): the server sends abcd's standing rules as its instructions, which a host that honours them places in the agent's context, and a `rules` tool returns the active rule set on demand, the same set `abcd rules` renders.
+- **Write tools that hold** (dcn-2612181340219095): every write tool runs the same checks and returns the same refusal codes as the CLI verb it fronts, and is marked destructive, so a host that asks before a write asks.
+- **What the floor does not protect, said plainly** (dcn-2612181340219095): the server's instructions and the registration docs state that the floor carries no guard over the host's own commands, no per-prompt rule injection and no session hooks, and name where each lives; every page and report calls it the floor, never a supported host.
 - **The one stable contract a tool built on abcd reads** (proposed 2026-11-01, to confirm at planning): a verb-shaped addition for a repository's product lives in the host's own plugin format or a script, and reaches abcd only through these tools' structured results and the JSON Schemas generated for them, so extending abcd never means loading code into it.
 
 ## What's Out of Scope
@@ -34,7 +37,7 @@ adr-23 committed to the MCP server as one of the later thin front doors over the
 - Per-host adaptors, native plugins, and concept mapping — itd-22's lineage and per-host adoption intents (adr-39).
 - abcd acting as an MCP *client* (oracle adapters over MCP) — adr-25's separate seam.
 - Remote/HTTP transport — stdio first; a further transport is its own decision.
-- Any new hook or context-injection behaviour — the floor exposes verbs; dynamic features are what native rungs add.
+- The guard over the host's own commands, per-prompt rule injection and the session hooks (dcn-2612181340219095): the protocol gives a server no hold on a host's own tool calls. They are carried by abcd's runner where abcd starts the agent (the guard's approve server for Claude Code today, itd-2612081252093459 for Antigravity), by each per-host plugin (itd-22's lineage), and by an OS sandbox.
 
 ## Acceptance Criteria
 
@@ -43,6 +46,9 @@ adr-23 committed to the MCP server as one of the later thin front doors over the
 - **Given** the abcd binary with no plugin host present, **when** the MCP server verb is invoked over stdio by a conforming MCP client, **then** the advertised tool list covers the core verbs designated for the floor AND each tool call returns the same structured result the corresponding CLI invocation returns for the same repository state.
 - **Given** an unrecognized or malformed tool input, **when** a mutating verb receives it over MCP, **then** the call fails closed with a structured error and writes nothing (unrecognized input never writes).
 - **Given** the MCP front door is live, **when** the surface registry and brief are linted, **then** the new surface has its brief row and surface-registry entry in the same change (spec moves with the surface).
+- **Given** a host that honours server instructions, **when** it registers the server, **then** the instructions carry abcd's standing rules and the statement of what the floor does not protect, and the `rules` tool returns the same active rule set `abcd rules --json` returns for the same repository (dcn-2612181340219095).
+- **Given** a write tool, **when** its input would be refused by the CLI verb it fronts, **then** the tool refuses with the same refusal code and writes nothing; **and given** the tool list, **then** every write tool is marked destructive and every read tool read-only (dcn-2612181340219095).
+- **Given** the floor's registration docs and any report that names hosts, **when** they are read, **then** the MCP route is named the floor, never a supported host, and the docs name the guard, per-prompt rules and session hooks as absent from it (dcn-2612181340219095).
 - **Given** a Go MCP dependency is proposed for the implementation, **when** the intent reaches planning, **then** the dependency passes the sota-per-intent path decision with explicit maintainer approval before any `go get` (hard stop).
 
 ## SOTA
@@ -66,7 +72,12 @@ Surveyed on 2026-10-23; sources, evidence tiers and the local fit risks are in t
 - MCP SDK versus hand-rolled protocol: the anticipated SDK is a new dependency (hard stop); what is the no-dependency alternative's real cost?
 - How does the server resolve the target repository — cwd at launch, a per-call argument, or both?
 - (SOTA 2026-10-23) Should the guard's approve server and the front door become one server package before the floor ships, so the binary carries one MCP dispatcher rather than two?
-- (SOTA 2026-10-23) Which mutating verbs carry `destructiveHint`, given Codex's `writes` mode prompts on every tool not marked read-only?
+- (SOTA 2026-10-23) Which mutating verbs carry `destructiveHint`, given Codex's `writes` mode prompts on every tool not marked read-only? Settled by dcn-2612181340219095: every write tool does.
+
+## Decisions
+
+- dcn-2612181340219095: the product thinker widened the floor: standing rules as server instructions and a `rules` tool, write tools that carry the CLI's checks and are marked destructive, and a plain statement of what the floor does not protect; the guard over the host's own commands stays with the runner, the per-host plugins and an OS sandbox.
+- dcn-2612181340221872: the product thinker made this intent and the antigravity runner the next priorities, ahead of abcd's plugin on Antigravity at parity.
 
 ## Audit Notes
 

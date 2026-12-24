@@ -709,6 +709,7 @@ func readPackedCoverage(abs string) *CoverageHandoff {
 // sorted, after enforcing the trust boundary through the containment root: no
 // symlink anywhere (a symlinked entry is fatal, not followed), every path
 // validRelPath, and the tree bounded against a hostile shape. It reads no content.
+// A regular file named .DS_Store is bounded like any other and not returned.
 func walkLifeboatFiles(root *os.Root) ([]string, error) {
 	return walkLifeboatFilesBounded(root, maxEmbarkFiles, maxDirEntries, maxEmbarkDepth)
 }
@@ -779,6 +780,12 @@ func walkLifeboatFilesBounded(root *os.Root, limit, perDir, maxDepth int) ([]str
 			}
 			if !e.Type().IsRegular() {
 				return fmt.Errorf("lifeboat contains a non-regular file at %q", rel)
+			}
+			// Finder's metadata is nobody's file: no pack writes it, so the
+			// manifest never lists it. Leaving it out of the walk keeps it out
+			// of the hash and, as it is unsealed, out of everything read after.
+			if name == finderMetadata {
+				continue
 			}
 			rels = append(rels, rel)
 		}

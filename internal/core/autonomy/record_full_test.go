@@ -52,7 +52,7 @@ func TestRecordStaysWithinBoundInUse(t *testing.T) {
 	long := strings.Repeat("<", 240)
 	for i := 0; i < 600; i++ {
 		r.AddStop(Stop{Kind: StopWorkOwed, Detail: fmt.Sprintf("%d %s", i, long), PossiblyForcedByCap: true}, now.Add(time.Duration(i)*time.Minute))
-		r.AddHandBack(fmt.Sprintf("feat/%d-%s", i, strings.Repeat("x", 100)), strings.Repeat("a", 40), now)
+		r.AddHandBack(fmt.Sprintf("feat/%d-%s", i, strings.Repeat("x", 100)), strings.Repeat("a", 40), "", now)
 	}
 	full := false
 	for i := 0; i < 600 && !full; i++ {
@@ -134,12 +134,12 @@ func TestBackEndsAnyRecord(t *testing.T) {
 			if _, err := SetAway(root, "", false, o); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := QueueStep(root, "approve the embargo close", o); err != nil {
+			if _, err := queueStep(root, "approve the embargo close", o); err != nil {
 				t.Fatal(err)
 			}
 			st, _ := openStore(home, root)
 			c.spoil(t, st, now)
-			res, err := Back(root, o)
+			res, err := Back(root, Caller{}, o)
 			if err != nil {
 				t.Fatalf("back: %v", err)
 			}
@@ -180,7 +180,7 @@ func TestBackWithLockHeld(t *testing.T) {
 	var res BackResult
 	var berr error
 	if err := st.WithLock(func() error {
-		res, berr = Back(root, o)
+		res, berr = Back(root, Caller{}, o)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

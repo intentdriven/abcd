@@ -879,7 +879,8 @@ func TestDrainSkipHoldsAnIssueBackWithItsReason(t *testing.T) {
 	if code := Run([]string{"drain", "--skip", held, "--reason", "a peer's fix is in flight", "--full"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("drain --skip exited %d:\n%s%s", code, stdout.String(), stderr.String())
 	}
-	for _, want := range []string{"held back: " + held, "passed: " + held + " (skipped)", "a peer's fix is in flight", "awaiting the host judgement on " + other} {
+	for _, want := range []string{"held back: " + held, "passed: " + held + " (skipped)", ", the reason given \"a peer's fix is in flight\"\n",
+		", the reason given \"a peer's fix is in flight\"; passed over", "awaiting the host judgement on " + other} {
 		if !strings.Contains(stdout.String(), want) {
 			t.Errorf("the move does not carry %q:\n%s", want, stdout.String())
 		}

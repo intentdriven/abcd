@@ -154,7 +154,7 @@ func TestAgentsMDDetailMovedUnderTheLoaderIsRecalled(t *testing.T) {
 		{"## Concurrent sessions\n", "CONCURRENCY",
 			"start a second session in its own worktree", "TestPayloadTreeImplementationsResolveIdentically"},
 		{"## Attribution and acknowledgements\n", "ATTRIBUTION",
-			"revert that commit with the right trailer", "DEPENDENCY_REAUTHOR_APP_ID"},
+			"revert that commit with the right trailer", "semantic-release-bot"},
 	} {
 		t.Run(tc.domain, func(t *testing.T) {
 			start := strings.Index(body, tc.section)
@@ -195,11 +195,11 @@ func TestAgentsMDDetailMovedUnderTheLoaderIsRecalled(t *testing.T) {
 // reads git or the record store resolves upward to the worktree around it and
 // verifies that tree, not the copy. Both forms must say the copy goes outside
 // every working tree, in a directory of its own under the machine-scoped abcd
-// home (abcdhome.Display) keyed on the root-commit SHA, and that the session's
-// scratchpad serves only a copy the same turn makes and discards: a copy handed
-// to a verifier agent is read by a later agent, and the scratchpad does not
-// survive a reboot or a new session (iss-2610161501104088). The old wording,
-// which offered the scratchpad as an equal home, must be gone. The itd-193
+// home (abcdhome.Display) keyed on the root-commit SHA, and never in the host's
+// shared scratchpad, not even for one turn (dcn-2612231137007899): every agent
+// of a session shares it, and it does not survive a reboot or a new session
+// (iss-2610161501104088). The older wordings, which offered the scratchpad as a
+// home, must be gone. The itd-193
 // discipline and the users-directory principle, which both forms lean on, and
 // the bundled SCRATCH rule, which every managed repository receives, are held
 // to the same words, and so is the bundled OPINIONS rule that points at the
@@ -274,17 +274,109 @@ func TestVerifierCopyGoesOutsideEveryWorkingTree(t *testing.T) {
 		for _, want := range []string{
 			"outside every working tree",
 			"a directory of its own under " + abcdhome.Display() + "/ keyed on the root-commit SHA",
-			"(the session's scratchpad only for a copy the same turn makes and discards)",
+			"the host's shared scratchpad, not even for one turn",
 		} {
 			if !strings.Contains(flat, want) {
 				t.Errorf("%s's verifier-copy rule does not say %q; a copy made inside a worktree is "+
-					"read as that worktree by every verb run from it, and one in the scratchpad is lost "+
-					"to the later agent that reads it", name, want)
+					"read as that worktree by every verb run from it, and one in the shared scratchpad "+
+					"can be overwritten by another agent", name, want)
 			}
 		}
-		if strings.Contains(flat, "the session's scratchpad or a directory") ||
-			strings.Contains(flat, "the session's scratchpad, or a directory") {
-			t.Errorf("%s still offers the session's scratchpad as an equal home for a verifier's copy", name)
+		for _, old := range []string{
+			"the session's scratchpad or a directory",
+			"the session's scratchpad, or a directory",
+			"a copy the same turn makes and discards",
+		} {
+			if strings.Contains(flat, old) {
+				t.Errorf("%s still offers the session's scratchpad as a home for a verifier's copy: %q", name, old)
+			}
+		}
+	}
+
+	// Whose directory the copy goes in (iss-2609091829549814): the agent makes
+	// it, so two agents cannot pick the same one. The bundled OPINIONS rule
+	// points at the principle and says only that; every other home says how.
+	if !strings.Contains(opinions, "that its agent makes for itself") {
+		t.Errorf("the bundled OPINIONS users-directory rule does not say the agent makes the copy's directory itself:\n%s", opinions)
+	}
+	block := func(rel string) string { return paragraph(rel, "`SCRATCH` says where") }
+	for name, text := range map[string]string{
+		"AGENTS.md": short, "the CONCURRENCY domain": long, "itd-193": itd193, "the users-directory principle": principle,
+		"the bundled SCRATCH rule": scratch, "AGENTS.md's SCRATCH paragraph": block("AGENTS.md"),
+		"the managed block ahoy plants": block("internal/core/ahoy/defaults/claude-md-marker-block.md"),
+	} {
+		flat := strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "`", "")
+		for _, want := range []string{
+			"mktemp -d",
+			"mkdir that fails if the name exists",
+			"never a shared conventional name",
+			"by its exact path",
+		} {
+			if !strings.Contains(flat, want) {
+				t.Errorf("%s does not say %q; two agents that pick one directory name overwrite each other's copy", name, want)
+			}
+		}
+	}
+}
+
+// TestOneRuleForWhereAnAgentKeepsItsFiles holds every home of the rule to the
+// same two halves (dcn-2612231137007899): a file for one lane's own work, such
+// as a commit message, stays in that lane's worktree tier, and anything else an
+// agent writes to read back goes in a directory of its own, never in the shared
+// scratchpad.
+func TestOneRuleForWhereAnAgentKeepsItsFiles(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	var repo rules.RuleSet
+	if err := json.Unmarshal([]byte(readRepoFile(t, root, ".abcd/rules.json")), &repo); err != nil {
+		t.Fatalf("parse .abcd/rules.json: %v", err)
+	}
+	for name, text := range map[string]string{
+		"the CONCURRENCY domain":         strings.Join(repo.Domains["CONCURRENCY"].Rules, "\n"),
+		"itd-193":                        readRepoFile(t, root, ".abcd/development/intents/disciplines/itd-193-a-verifier-works-on-a-copy-no-agent.md"),
+		"the users-directory principle":  readRepoFile(t, root, ".abcd/development/principles/the-users-directory-is-theirs.md"),
+		"the bundled SCRATCH rule":       strings.Join(rules.Defaults().Domains["SCRATCH"].Rules, "\n"),
+		"AGENTS.md":                      readRepoFile(t, root, "AGENTS.md"),
+		"the managed block ahoy plants":  readRepoFile(t, root, "internal/core/ahoy/defaults/claude-md-marker-block.md"),
+		"the brief's row for the domain": readRepoFile(t, root, ".abcd/development/brief/02-constraints/04-naming.md"),
+		"the build chapter":              readRepoFile(t, root, ".abcd/development/brief/04-surfaces/34-build.md"),
+		"a lane's brief":                 readRepoFile(t, root, "internal/core/implement/loop/testdata/issue-brief-unbundled.golden"),
+	} {
+		flat := strings.ReplaceAll(strings.Join(strings.Fields(text), " "), "`", "")
+		if !strings.Contains(flat, "commit message") {
+			t.Errorf("%s does not say where a lane's own file, such as a commit message, stays", name)
+		}
+		if !strings.Contains(flat, "read back") && !strings.Contains(flat, "reads back") {
+			t.Errorf("%s does not say where a file an agent reads back goes", name)
+		}
+		if !strings.Contains(flat, "shared scratchpad, not even for one turn") {
+			t.Errorf("%s does not keep such a file out of the shared scratchpad", name)
+		}
+		if strings.Contains(flat, "a copy the same turn makes and discards") {
+			t.Errorf("%s still allows a same-turn copy in the shared scratchpad", name)
+		}
+	}
+}
+
+// TestReleaseGateStagesEachWorkInADirectoryOfTheirOwn holds the release gate's
+// hand-run procedure to giving each stage its own directory
+// (iss-2611040712338963): the runbook requires it in every stage's brief, and
+// the cross-check's pinned context says it to every checker.
+func TestReleaseGateStagesEachWorkInADirectoryOfTheirOwn(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	var manifest struct {
+		Prompt struct {
+			Context string `json:"context"`
+		} `json:"prompt"`
+	}
+	if err := json.Unmarshal([]byte(readRepoFile(t, root, ".abcd/development/release-gate/manifest.json")), &manifest); err != nil {
+		t.Fatalf("parse the release-gate manifest: %v", err)
+	}
+	for name, tc := range map[string]struct{ text, want string }{
+		"the pinned context": {manifest.Prompt.Context, "only in a directory you make for yourself with mktemp -d under " + abcdhome.Display() + "/<root-sha>/"},
+		"the runbook":        {readRepoFile(t, root, ".abcd/development/release-gate/README.md"), "**Give each stage a directory of its own.**"},
+	} {
+		if flat := strings.Join(strings.Fields(tc.text), " "); !strings.Contains(flat, tc.want) {
+			t.Errorf("%s does not say %q: the stages of a run share one session scratchpad", name, tc.want)
 		}
 	}
 }

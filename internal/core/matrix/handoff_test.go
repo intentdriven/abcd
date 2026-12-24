@@ -170,7 +170,7 @@ func TestAHostCopyHandedBackIsScoredByAbcdsRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CollectCopy = %v", err)
 	}
-	digest, _, err := copyTreeDigest(context.Background(), clone)
+	digest, _, err := copyTreeDigest(context.Background(), clone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,5 +254,32 @@ func TestALaunchedCopyIsScoredByAbcdsRun(t *testing.T) {
 	got2, ok := trialOf(t, r, m, rec, key2)
 	if !ok || !got2.AbcdRanHiddenTests() || got2.HostReportedScore() || got2.TreeDigest == "" {
 		t.Fatalf("the launched copy's trial = %+v, %v; want abcd's run, naming its tree", got2, ok)
+	}
+}
+
+// A start makes and fills every copy's clone before the launch takes the run's
+// lock; a resume typed beside it in that window must be refused (the lock is
+// held), not left to remove the clone the start is filling.
+func TestAStartHoldsTheRunsLaunchLockWhileItHandsCopiesOff(t *testing.T) {
+	r, home, _, rec, _ := checkLab(t)
+	lock := launchLockPath(handoffStore(home, rec.RootSHA), rec.RunID)
+	var held, seen bool
+	was := handingOff
+	t.Cleanup(func() { handingOff = was })
+	handingOff = func(run string) {
+		seen = true
+		held = run == rec.RunID && runLockHeld(lock)
+	}
+	if err := (&Launcher{RepoRoot: r.Root(), Home: home}).Start(Plan{}, rec); err != nil {
+		t.Fatalf("Start = %v", err)
+	}
+	if !seen {
+		t.Fatal("Start never reached the hand-off of its copies")
+	}
+	if !held {
+		t.Error("the run's launch lock was free while its start was handing its copies off; a resume beside it would take it")
+	}
+	if runLockHeld(lock) {
+		t.Error("the run's launch lock is still held once its start has returned")
 	}
 }

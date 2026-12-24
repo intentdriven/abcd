@@ -13,7 +13,12 @@
 // Store.Rel). Every working copy of the repository reads the same folder. It
 // holds:
 //
-//   - record.json (RecordFile, Store.RecordPath): the Record;
+//   - record.json (RecordFile, Store.RecordPath): the Record in the shape
+//     v0.19.1 reads, at schema_version 1, with its open steps alone;
+//   - settled.json (SettledFile): the settled steps, whole, under a bound of
+//     their own, and extras.json (ExtrasFile): every field added since
+//     v0.19.1, read back over record.json so an older build's write of it
+//     erases nothing (split.go);
 //   - lock (LockFile, Store.LockPath): the one lock every read-modify-write in
 //     the folder holds, the record's and any sibling file's alike;
 //   - sibling files other parts of the slice add (a working copy's created
@@ -23,7 +28,18 @@
 // Outside the folder, SetAway lays the repository's sentinel,
 // `away-sentinels/<root-sha>` below abcd's home (SentinelDir), and the record
 // says it did (sentinel_laid); the stop check reports its absence while the
-// record holds (Store.SentinelAlarm, sentinel.go).
+// record holds (Store.SentinelAlarm, sentinel.go). It also records the names
+// of the home folder's top-level real directories (home_dirs, at most
+// MaxHomeDirs), and the stop check reports one gone, no longer a directory,
+// or replaced (Store.HomeDirsAlarm, homewatch.go); Store.AwayAlarm reads
+// both, and Back names the missing ones as it ends the mode. Both checks go
+// on while a record an agent's session closed waits for the person's
+// acknowledgement (Record.Watched), the alarm then naming the
+// acknowledgement as what ends them; the close keeps what was missing then
+// (home_dirs_missing), and a view shows it beside a fresh read
+// (Store.ShownHomeDirsAlarm), as it does while a record carries that close
+// unread. A record that lapsed with no such close unread is not checked, and
+// the views and the lapsed line name what is missing.
 //
 // Every file in it is used only when it is a regular file this account owns
 // that no one else can write, within MaxFileBytes (64 KiB), and only through
@@ -48,14 +64,17 @@
 // to change such a record refuses, naming the file, except Back: ending the
 // mode never depends on the record (end.go). A record past its bound is
 // printed whole and kept fitted (Record.Fit); one that does not parse, names
-// another schema or is not safely this account's is replaced by a closed
-// record, printing nothing from it; parts of the wrong shape are left out;
-// and a lock not had within LockTimeout, or not safe to take, is gone
-// around, the atomic write re-checked. BackResult.Notes names each.
+// another schema or is not safely this account's is kept aside, extras.json
+// with it, and replaced by a closed record, printing nothing from it; parts of
+// the wrong shape are left out; and a lock not had within LockTimeout, or not
+// safe to take, is gone around, the atomic write re-checked. BackResult.Notes
+// names each. The one refusal is an agent's close that cannot keep its mark or
+// a copy of what it would replace (ErrMarkNotKept).
 //
 // # Record
 //
-// Record is the away record. Its fields, as written to record.json:
+// Record is the away record. Its fields, as read back from the store's three
+// files (split.go says which file holds which):
 //
 //	schema_version  1
 //	set_by          who set it (Who.Name): the holder name reservations
@@ -77,14 +96,43 @@
 //	                closes, a record past its bound; a queue past its bound
 //	                refuses the next step (ErrQueueFull) instead
 //	closed          *Closing: once ended by word, who ended it and from
-//	                which copy
+//	                which copy, the host's session id and whether an agent's
+//	                marker was set, and, for a record an agent's session
+//	                closed, the person's acknowledgement once given, and
+//	                the watched home-folder directories missing at the
+//	                close (home_dirs_missing, at most eight as the alarm
+//	                showed each, the rest counted in home_dirs_missing_more)
+//	carried_from_agent
+//	                *Closing: the closing of an unacknowledged record an
+//	                agent's session closed, kept when SetAway carried it
 //	sentinel_laid   the sentinel was laid when the mode began, so the stop
 //	                check looks for it
+//	home_dirs       []HomeDir: the home folder's top-level real
+//	                directories when the mode began, each by name and, on
+//	                the home's own device, inode number, at most MaxHomeDirs
+//	                and within their byte budget, the whole watch of a
+//	                record not yet closed carried first; the stop check
+//	                looks for each (homewatch.go), and none, as an older
+//	                abcd wrote, is no check
+//	home_dirs_unwatched
+//	                the real directories left out: past the cap or the
+//	                budget, a name not valid UTF-8 or not one plain path
+//	                element, or an entry that could not be read
+//
+// A queued step's shown_to_person says the person's own `abcd mode back`, or
+// their acknowledgement, has shown it and logged its answer, once: the line
+// is appended before the write that sets the mark.
 //
 // A record holds (Record.Holds) while it is not closed and now is before
 // Record.Ends, which is never more than MaxWindow (seven days) after its
 // start, whatever is stored. Past its end and not yet closed it is lapsed
-// (Record.Lapsed). A human prompt never ends it.
+// (Record.Lapsed). A human prompt never ends it. A record an agent's session
+// closed and the person has not acknowledged (Record.Unacknowledged) is
+// still shown to the person, and SetAway carries it as it carries an
+// unclosed one, until Acknowledge (`abcd mode back --ack`, the person's
+// alone) marks it read (iss-2612222328489228); a carried record that lapses
+// unclosed shows the agent's closing again (Record.AgentClosing), until the
+// person ends it or acknowledges it, which closes it as theirs.
 //
 // # Owed
 //
@@ -197,7 +245,20 @@
 // fails, is late or cannot be read whole is a note, and the pull request is
 // owed its merge as before, unless the check's own deadline ended it: then
 // it owes nothing on that account and the reading is marked cut short. A
-// conflict (DIRTY), failing checks and a stacked base are owed as they were.
+// conflict (DIRTY), failing checks and a stacked base are owed as they were,
+// except that a conflict the local branch has already merged is owed as the
+// push of that head (the unpushed item, excused as any is while its
+// preflight runs or the load gate is full, or handed back under --hold-pushes
+// with a note that says the forge reported the conflict, the default branch's
+// tip, by its short object name, that the merge was checked against, and when
+// that ref last moved in the reflog; the note is kept in the away record
+// (HandBack.Note, bounded and cleaned) and printed by "abcd mode back" under
+// the handed-back line): the local head strictly descends
+// from the pull request's head, holds the default branch's tip as last
+// fetched, and is not pushed. Only ancestry is tested; the preflight and the
+// forge judge whether the merge is clean, and after the push the forge
+// judges again, so a base that moved since the fetch brings the conflict item
+// back once the local head equals the pull request's head.
 //
 // One nobody armed is owed nothing, and a note names it as waiting on its
 // base, when its branch carries commits of another armed or queued pull
@@ -249,7 +310,9 @@
 // ends during it stops it and the reading is marked cut short.
 //
 // A branch is the session's own when this copy's HEAD reflog has checked it
-// out, the copy's created-branch list holds it, or it is checked out now in a
+// out (not in the main checkout while another live session started there too,
+// whose shared reflog proves nothing, iss-2612162309243963), the copy's
+// created-branch list holds it, or it is checked out now in a
 // worktree of the machine-scoped store whose start record names a branch that
 // list holds and its own history holds a commit that branch's reflog set
 // other than by creating it (a branch cut inside a worktree this copy's
@@ -265,6 +328,14 @@
 // request carries a reservation's work when the record id is in its head
 // branch's name or on a Resolves: or Delivers: line of its body, on word
 // boundaries; a Refs: line carries it only for a head already own.
+//
+// An own branch this copy's checklist has dropped is then taken out again
+// (dropChecklisted): a dropped item names it as `branch:<name>` with the tip
+// it recorded at the drop still its tip (checklist.Item.DroppedHeads), and no
+// working or waiting item names it. It is neither owed nor in Owed.Owned, and
+// when it still holds commits not pushed it is in Owed.Dropped with their
+// count, which the stop names once whether or not anything else is owed. The
+// checklist read is kept in Owed.Checklist for the stop hook's behind check.
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the

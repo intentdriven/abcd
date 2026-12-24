@@ -3,13 +3,14 @@
   "commands": [
     {
       "path": "abcd experiment",
-      "sentence": "Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.",
+      "sentence": "Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.",
       "usage": "abcd experiment [flags]",
       "flags": [],
       "inputs": [],
       "example": "abcd experiment",
       "subcommands": [
-        "report"
+        "report",
+        "resume"
       ],
       "next": [
         {
@@ -29,6 +30,20 @@
         {
           "command": "abcd lab --list",
           "when": "to see the labs this repository's runs are recorded in"
+        }
+      ]
+    },
+    {
+      "path": "abcd experiment resume",
+      "sentence": "Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.",
+      "usage": "abcd experiment resume [<run-id>] [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd experiment resume mx-260901000000-0a1b",
+      "next": [
+        {
+          "command": "abcd experiment report <run-id>",
+          "when": "to read what the resumed run found once it ends, by the id the resume named"
         }
       ]
     }

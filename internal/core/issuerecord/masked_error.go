@@ -24,10 +24,9 @@ func ValidateInvariants(fm map[string]any, status, path string) error {
 
 // maskedError is a validator's error with its text passed through
 // termsafe.Sanitize (iss-2610121542258412). The validator quotes stored
-// values back (schema_version with %v, the rest with %q), and its errors reach
-// --json payloads and refusal reasons on several verbs; %q escapes a control
-// or bidi rune but leaves a mark Go counts as printable, such as the
-// combining grapheme joiner, and %v escapes nothing. Masking the composed
+// values back with %q, and its errors reach --json payloads and refusal
+// reasons on several verbs; %q escapes a control or bidi rune but leaves a
+// mark Go counts as printable, such as the combining grapheme joiner. Masking the composed
 // message holds every one of them, a quote's escapes being plain ASCII
 // already. Unwrap keeps the sentinel, so errors.Is still names the class.
 type maskedError struct{ err error }

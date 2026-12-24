@@ -349,7 +349,7 @@ func withdrawAfterWrite(repoRoot string, st *State, lane string, w landWithdrawa
 // under this name counts for no head.
 const voidedSuffix = ".voided"
 
-// ownReviewEntry is one entry of a review receipt, as landing.RecordReview
+// ownReviewEntry is one entry of a review receipt, as landing.WriteReviewReceipt
 // writes it, read for the name and digest of the return it counts.
 type ownReviewEntry struct {
 	Name   string `json:"name"`
@@ -358,7 +358,7 @@ type ownReviewEntry struct {
 
 // voidOwnReview moves aside the review receipt the loop recorded for lane's
 // pushed head in this checkout's local tier (recordOwnReview, through
-// landing.RecordReview, from the returns of the lane's last round), and
+// landing.WriteReviewReceipt, from the returns of the lane's last round), and
 // returns the clause the record says it with, "" when no receipt names that
 // head here; a receipt an earlier try moved aside is said as moved aside again,
 // so each line of the withdrawal names the move alike. It is asked only for a lane a late writer handed back

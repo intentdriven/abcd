@@ -1,0 +1,16 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Repeat
+  «grey»├─ Earlier    «blue»…
+  «grey»├─ Reviewer   ·
+  «grey»├─ Builders   ·
+  «grey»├─ Thinking   ·
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»Which experiment should it repeat?
+  «yellow»› 14 Dec   «grey»1 intent, 2 models, 1 try
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»d «grey»details   «bold»ENTER «grey»select

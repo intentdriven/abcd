@@ -303,6 +303,9 @@ func renderReviewRequests(w io.Writer, verb string, out labMatrixReview) {
 			fmt.Fprintf(w, "    %s\n", termsafe.SanitizeLine(r.Reason))
 		}
 	}
+	for _, a := range out.Apart {
+		fmt.Fprintf(w, "  left out %s: %s\n", wholeField(summaryFrame(w, false), a.Key.String()), wholeField(summaryFrame(w, false), a.Reason))
+	}
 }
 
 // cmpOr is s, or alt where s is empty.
@@ -317,6 +320,7 @@ func cmpOr(s, alt string) string {
 type labMatrixReview struct {
 	Task     string                 `json:"task"`
 	Requests []matrix.ReviewHandOff `json:"requests"`
+	Apart    []matrix.ApartCopy     `json:"apart,omitempty"`
 	Recorded int                    `json:"recorded,omitempty"`
 	Bundled  []matrix.BundledCopy   `json:"bundled,omitempty"`
 }
@@ -367,6 +371,9 @@ func newLabMatrixReviewCommand(asJSON *bool) *cobra.Command {
 			out := labMatrixReview{Task: args[2]}
 			if answers == "" {
 				if out.Requests, err = matrix.ReviewRequests(root, home, args[0], args[1], args[2]); err != nil {
+					return verbFailure(verb, err)
+				}
+				if out.Apart, err = matrix.ReviewLeftOut(root, args[0], args[1], args[2]); err != nil {
 					return verbFailure(verb, err)
 				}
 				// The draw read each copy's clone for the last time.

@@ -276,3 +276,24 @@ func newStalledProvider(t *testing.T) string {
 	t.Cleanup(srv.Close)
 	return srv.URL
 }
+
+type madeUpCreds map[string]string
+
+func (m madeUpCreds) Resolve(name string) (string, error) { return m[name], nil }
+
+func TestLocalProviderKeyIsGivenForALoopbackBlockAlone(t *testing.T) {
+	c := &APIConfig{providers: map[string]Provider{
+		"here":   {Name: "here", BaseURL: "http://127.0.0.1:8123/v1", Key: "here-cred"},
+		"vendor": {Name: "vendor", BaseURL: "https://api.example.com/v1", Key: "vendor-cred"},
+	}}
+	creds := madeUpCreds{"here-cred": "made-up-local", "vendor-cred": "made-up-vendor"}
+	if got, err := c.LocalProviderKey(creds, "here"); err != nil || got != "made-up-local" {
+		t.Errorf("the local block gives %q (%v)", got, err)
+	}
+	if got, err := c.LocalProviderKey(creds, "vendor"); err != nil || got != "" {
+		t.Errorf("a vendor block gives %q (%v), want none", got, err)
+	}
+	if got, err := c.LocalProviderKey(creds, "absent"); err != nil || got != "" {
+		t.Errorf("no such block gives %q (%v)", got, err)
+	}
+}

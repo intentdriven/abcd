@@ -57,7 +57,7 @@ const openCodeDown = `{"type":"step_start","timestamp":1,"sessionID":"ses_down",
 // openCodeRules is the line of a fake opencode's script that answers for the
 // permission rules a run would have, which every launch asks for first and is
 // no launch itself: a question until the run's configuration gives access.
-const openCodeRules = `case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac; case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"permission"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}]}'; exit 0;; esac` + "\n"
+const openCodeRules = `case "$1 $2" in "debug config") /usr/bin/sed 's/{env:[A-Z0-9_]*}//g' "$OPENCODE_CONFIG"; exit 0;; esac; case "$1" in debug) a=ask; read -r c < "$OPENCODE_CONFIG"; case "$c" in *'"external_director?"'*) a=allow;; esac; echo '{"permission":[{"permission":"external_directory","pattern":"*","action":"'$a'"}],"tools":{"task":false}}'; exit 0;; esac` + "\n"
 
 // localCellConfig is a machine whose builder runs on opencode, and a block for a
 // server on this machine, the one route a cell is started on with no key
@@ -228,6 +228,33 @@ func TestARunnerFailureInACellIsTheCellsFailure(t *testing.T) {
 		if res.Made() {
 			t.Fatalf("%s: a failed copy is not made", reason)
 		}
+	}
+}
+
+// TestACopyWhoseLastTurnStoppedShortSaysSoInItsReason: a copy that failed after a
+// last turn the harness says ran to its output cap is scored as before, failed,
+// and its reason names the cap and says the turn was cut short; a failure with
+// no such finish reason keeps its reason as it was (iss-2612160134088532).
+func TestACopyWhoseLastTurnStoppedShortSaysSoInItsReason(t *testing.T) {
+	failed := func(finish string) copyResult {
+		s := &scripted{outs: []runner.Outcome{{Failure: &runner.Failure{Runner: "opencode", Reason: runner.ReasonInvalid,
+			Detail: "it wrote no receipt", FinishReason: finish}}}}
+		res, err := runCopy(context.Background(), openRouterPin, 3, noWait, s.make)
+		if err != nil || res.Status != StatusFailed || len(s.pins) != 1 {
+			t.Fatalf("%q: the copy is its cell's failure after one try: %+v, %v", finish, res, err)
+		}
+		return res
+	}
+	plain := failed("stop").Reason
+	if plain != "runner opencode invalid inside the cell: it wrote no receipt" || failed("").Reason != plain {
+		t.Errorf("a failure that stopped by the model's choice keeps its reason: %q", plain)
+	}
+	want := plain + "; the model's last turn stopped at the harness's output cap (finish reason length), a turn cut short and not a model that chose to stop"
+	if got := failed("length").Reason; got != want {
+		t.Errorf("reason = %q; want %q", got, want)
+	}
+	if got := failed("content_filter").Reason; strings.Contains(got, "output cap") || !strings.Contains(got, "cut short, not ended by the model (finish reason content_filter)") {
+		t.Errorf("a filtered turn is cut short, and no cap: %q", got)
 	}
 }
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -166,9 +167,9 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// go run is told where the caller's caches are, asked before the fixture's git
-	// moves HOME; each program then runs under the fixture's home.
-	caches := []string{"GOPATH", "GOMODCACHE", "GOCACHE"}
+	// go run is told where the caller's caches are and the flags it builds with,
+	// asked before the fixture's git moves HOME; each program then runs under the fixture's home.
+	caches := []string{"GOPATH", "GOMODCACHE", "GOCACHE", "GOFLAGS"}
 	found, err := exec.Command("go", append([]string{"env"}, caches...)...).Output()
 	if err != nil {
 		t.Fatal(err)
@@ -195,8 +196,15 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 	}
 	// `go run` answers 1 whatever the program it ran exited with, and says the
 	// status it read. Its -C runs the program in this checkout, not the fixture.
+	// It names no build flag of its own: the flags are the caller's GOFLAGS
+	// (passed in base), as they were for the build above (builtAbcd), so go run
+	// finds that build's compiled packages in the cache and only links. A
+	// -trimpath given here where the caller's GOFLAGS has none (the macOS suite
+	// sets none) is another build of every package, the standard library
+	// included, and on a loaded runner it outlasted the two minutes the program
+	// is given to end.
 	gorun := filepath.Join(dir, "gorun.sh")
-	if err := os.WriteFile(gorun, []byte("#!/bin/sh\nexec go run -C '"+module+"' -trimpath ./cmd/abcd \"$@\"\n"), 0o700); err != nil {
+	if err := os.WriteFile(gorun, []byte("#!/bin/sh\nexec go run -C '"+module+"' ./cmd/abcd \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, kv := range os.Environ() {
@@ -228,7 +236,19 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 			select {
 			case <-ended:
 			case <-time.After(200 * time.Millisecond):
-				p.Type(t, "\x1b")
+				// The program can end, and close its terminal, between the
+				// timer and this write; a write the closed terminal refuses
+				// then means the program is ending, so wait for it to end.
+				if _, err := io.WriteString(p.Master, "\x1b"); err != nil {
+					select {
+					case <-ended:
+					case <-time.After(experimentWait):
+						_ = cmd.Process.Kill()
+						<-ended
+						t.Fatalf("typing ESC: %v, and the program did not end; the terminal shows:\n%q", err, p.Output())
+					}
+					break
+				}
 				if time.Now().After(deadline) {
 					_ = cmd.Process.Kill()
 					<-ended

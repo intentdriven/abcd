@@ -47,6 +47,10 @@ var passingVerdicts = map[string]bool{"SHIP": true, "APPROVE": true}
 // another after it.
 var knownVerdicts = []string{"NEEDS-INPUT", "FIX FIRST", "APPROVE", "BLOCK", "SHIP"}
 
+// UnusableLabel opens the line a kept answer states it is no return with
+// (abcd land review).
+const UnusableLabel = "Unusable answer: "
+
 var fullSHA = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // verdictEnd is what may follow a verdict word on its line, once the emphasis closing
@@ -156,6 +160,46 @@ func ReadVerdict(text, subject string) (string, error) {
 		return "", fmt.Errorf("its verdict %s abbreviates what it judges; the line names it in full, %s", clip(line), subject)
 	}
 	return "", fmt.Errorf("its verdict %s names no head; the line under the ### Verdict heading opens with the verdict and names what it judges in full, %s", clip(line), subject)
+}
+
+// verdictHead is the full name a return's verdict judges, read as ReadVerdict
+// reads it: the name on the `Head:` line under the Verdict heading, or the first
+// full name after the verdict word on the line below. It names the candidate a
+// caller then proves with ReadVerdict; no other name in the return is one.
+func verdictHead(text string) (string, error) {
+	lines := strings.Split(NormalizeLineBreaks(text), "\n")
+	heading, err := oneVerdictHeading(lines)
+	if err != nil {
+		return "", err
+	}
+	below := make([]string, 0, 2)
+	for _, ln := range lines[heading+1:] {
+		if t := strings.TrimSpace(ln); t != "" {
+			if below = append(below, t); len(below) == 2 {
+				break
+			}
+		}
+	}
+	if len(below) == 0 {
+		return "", errors.New("its ### Verdict section states no verdict")
+	}
+	line := below[0]
+	if m := verdictNameLine.FindStringSubmatch(line); m != nil {
+		if name := strings.ToLower(m[1]); fullSHA.MatchString(name) {
+			return name, nil
+		}
+		return "", fmt.Errorf("its Head line %s is not a full object name", clip(m[1]))
+	}
+	_, rest, ok := verdictWordOf(line)
+	if !ok {
+		return "", fmt.Errorf("its verdict %s is not one a validator writes; %s", clip(line), verdictForm)
+	}
+	for _, at := range verdictNames.FindAllStringIndex(rest, -1) {
+		if name := strings.ToLower(rest[at[0]:at[1]]); fullSHA.MatchString(name) {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("its verdict %s names no head in full; the line under the ### Verdict heading names what it judges in full", clip(line))
 }
 
 // verdictForm is the accepted verdict line, as a refusal names it: what a
@@ -359,17 +403,30 @@ type reviewRecordEntry struct {
 	SHA256  string `json:"sha256"`
 }
 
-// RecordReview writes the review receipt for the commit sha in the local tier
+// recordReview writes the review receipt for the commit sha in the local tier
 // of the checkout at repoRoot, once the review pair's returns pass the stop
 // rule: at least two returns, no two the same text, each stating the commit on
 // its first line (statesHead) and each stating a passing verdict that names the
 // commit (ReadVerdict). Anything short of that is refused, naming the return, and
 // nothing is written. sha must be the full object name of a commit the repository
 // holds. A return that states a delta is refused: it is a delta's
-// (RecordDeltaReview). A checkout that is a drive lane's worktree or lies
+// (recordDeltaReview). A checkout that is a drive lane's worktree or lies
 // inside one (insideDriveLane) is refused (ErrDriveLaneRecord), since the gate
-// never counts a receipt there.
-func RecordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
+// never counts a receipt there. It writes the receipt and nothing besides; a
+// hand-run lane's recording that also writes the round to the review fact
+// sheet goes through RecordReviewDeclared.
+func recordReview(repoRoot, sha string, returns []ReviewReturn) (string, error) {
+	return WriteReviewReceipt(repoRoot, sha, returns)
+}
+
+// WriteReviewReceipt is the receipt recordReview writes, and nothing besides:
+// the merge gate's receipt and no round of the review fact sheet. The loop's
+// own landing writes its receipt through it, since the loop writes each round
+// of its lane to the sheet from its run state as the round closes, and a
+// return the run state holds is never written a second time from its receipt
+// (itd-2612181318193433, D3). A hand recording that also writes its round
+// goes through RecordReviewDeclared.
+func WriteReviewReceipt(repoRoot, sha string, returns []ReviewReturn) (string, error) {
 	if err := refuseInDriveLane(repoRoot); err != nil {
 		return "", err
 	}
@@ -395,12 +452,39 @@ func holdsCommit(repoRoot, sha string) error {
 	return nil
 }
 
+// unusableHeaderLines is how far down a return the line saying it is unusable
+// is looked for: abcd writes it right under the Reviewed head line.
+const unusableHeaderLines = 10
+
+// refuseUnusable refuses an answer abcd land review kept as no return: its name
+// ends .unusable.md, or its first lines say that it is one, whatever verdict it
+// states.
+func refuseUnusable(returns []ReviewReturn) error {
+	for _, r := range returns {
+		unusable := strings.HasSuffix(strings.ToLower(r.Name), ".unusable.md")
+		lines := strings.Split(NormalizeLineBreaks(r.Text), "\n")
+		for _, ln := range lines[:min(len(lines), unusableHeaderLines)] {
+			unusable = unusable || strings.HasPrefix(strings.TrimSpace(ln), strings.TrimSpace(UnusableLabel))
+		}
+		if unusable {
+			return fmt.Errorf("the return %s is an answer kept as unusable, which is no return: run the review again, or fix it, take .unusable out of its name and remove its %q line", clip(r.Name), strings.TrimSpace(UnusableLabel))
+		}
+	}
+	return nil
+}
+
 // judgeReturns applies the stop rule to a review pair's returns on head and gives
 // each one's entry in the receipt. states is the rule binding a return to what it
 // read; its refusal names the return.
 func judgeReturns(returns []ReviewReturn, head string, states func(text string) error) ([]reviewRecordEntry, error) {
 	if len(returns) < minReviewers {
 		return nil, fmt.Errorf("a review receipt needs the review pair's returns, at least two; %d given", len(returns))
+	}
+	if err := refuseUnusable(returns); err != nil {
+		return nil, err
+	}
+	if err := refuseOneReviewer(returns); err != nil {
+		return nil, err
 	}
 	var entries []reviewRecordEntry
 	seen := map[string]string{}

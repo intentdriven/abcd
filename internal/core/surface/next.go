@@ -541,6 +541,9 @@ var nextSteps = map[string]Next{
 	"abcd experiment": steps(
 		step("abcd experiment report", "to read what the latest run found"),
 	),
+	"abcd experiment resume": steps(
+		step("abcd experiment report <run-id>", "to read what the resumed run found once it ends, by the id the resume named"),
+	),
 	"abcd experiment report": steps(
 		step("abcd lab --list", "to see the labs this repository's runs are recorded in"),
 	),
@@ -589,6 +592,10 @@ var nextSteps = map[string]Next{
 	"abcd land": steps(
 		step("abcd landings", "to see how the change landed once the queue merges it"),
 		step("abcd reserve <record-id> --release", "to release the record's reservation once it merges"),
+	),
+
+	"abcd land review": steps(
+		step("abcd land --record-review <return> --record-review <return>", "to record its return and the other reviewer's, as the pair for the head"),
 	),
 
 	"abcd landings": none("the listing answers how each change landed; nothing usually follows"),
@@ -686,7 +693,7 @@ var nextSteps = map[string]Next{
 		step("abcd mode back", "only when the person says yes, once they are back"),
 	),
 	"abcd mode autonomous": steps(
-		step("abcd mode queue \"<step>\"", "to queue a step for the person's return"),
+		step("abcd mode queue \"<step>\" --act <class>", "to queue a step for the person's return"),
 		step("abcd mode back", "only when the person says yes, once they are back"),
 	),
 	"abcd mode back": none("the queue is printed for the person to act on; nothing usually follows"),

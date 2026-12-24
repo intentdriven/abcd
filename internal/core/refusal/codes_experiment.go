@@ -23,7 +23,7 @@ func init() {
 				"own terminal and outside any session. The check catches a cooperating agent's\n" +
 				"mistake and is no more than that. Nothing was read or started.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment"},
+			RaisedBy: []string{"abcd experiment", "abcd experiment resume"},
 		},
 		Entry{
 			Code:    ExperimentOutsideATerminal,
@@ -32,14 +32,14 @@ func init() {
 				"routine's, CI's and an agent's shell's are not. The person runs the command in\n" +
 				"their own terminal, with neither piped. Nothing was read or started.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment"},
+			RaisedBy: []string{"abcd experiment", "abcd experiment resume"},
 		},
 		Entry{
 			Code:        ExperimentOutsideCheckout,
 			Summary:     "experiments belong to one repository, and this call was made outside a checkout",
 			Explanation: outsideCheckout,
 			Next:        NoNext,
-			RaisedBy:    []string{"abcd experiment", "abcd experiment report"},
+			RaisedBy:    []string{"abcd experiment", "abcd experiment report", "abcd experiment resume"},
 		},
 		Entry{
 			Code:    ExperimentNoCheck,
@@ -58,9 +58,12 @@ func init() {
 				"and the experiment still could not be started from it. The message names the\n" +
 				"reason, such as an experiment.check that is set and cannot run, a machine with\n" +
 				"no model set up, or a plan that changed between the last screen and the yes.\n" +
-				"Nothing was started, and the lab made for it is cleared away.",
+				"Nothing was started, and the lab made for it is cleared away. A return to a run\n" +
+				"raises it too: when the run is finished, when several are unfinished, when the\n" +
+				"plan rebuilt from the run is no longer the one first approved (the message\n" +
+				"names what changed), and when a process group the run recorded may still live.",
 			Next:     NoNext,
-			RaisedBy: []string{"abcd experiment"},
+			RaisedBy: []string{"abcd experiment", "abcd experiment resume"},
 		},
 		Entry{
 			Code:    ExperimentUnknownRun,
@@ -69,7 +72,7 @@ func init() {
 				"repository's labs recorded it. With no id the latest run is read, and there is\n" +
 				"none. A lab that could not be read is counted in the message.",
 			Next:     "abcd lab --list",
-			RaisedBy: []string{"abcd experiment report"},
+			RaisedBy: []string{"abcd experiment report", "abcd experiment resume"},
 		},
 	)
 }

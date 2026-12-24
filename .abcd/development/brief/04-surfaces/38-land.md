@@ -21,6 +21,7 @@ person's records group beside `build`, and its page is on a person's `/abcd:` me
 
 | Verb | Bucket | Status |
 |---|---|---|
+| `review` | review | shipped |
 
 ## The steps
 
@@ -306,6 +307,30 @@ bound: the refusal says so and gives the push to run by hand.
    judged with the shell guard's checks of a posted body, the failing check named in the stop's note, so the body
    the hosted checks read was checked before it was posted.
 
+## A provider's review
+
+The review sub-verb sends the checkout's branch to one provider block declared
+in this machine's configuration, in one call, and writes the answer as a return
+for the review act. It asks the first model the block lists unless another of
+them is named. It sends a fixed instruction, the commit messages since the
+merge base, the full diff and the current text of each touched file that is not
+deleted, 900,000 bytes at most, with what the secret scanner finds redacted
+first. abcd writes the
+return's first line, which names the head, and the answer must end in one
+verdict section naming that head. The return goes under the main checkout's
+local tier unless another path is named, and a return already there is never
+replaced.
+
+It exits 2, with nothing sent, on the default branch, a detached HEAD,
+uncommitted changes, a branch with no commits of its own, a provider, model or
+key this machine lacks, a return that cannot be written, material over the cap,
+and a scanner or embargo check that cannot run. It exits 1 on a touched file
+that is binary, over 200 KB or named like a secret (save a path the base
+commit's `land_review.fixture_paths` lists), a private name or embargoed text,
+a provider failure, an answer with no usable verdict and a return that cannot
+be written after the call. An unusable answer is kept beside the return's path
+and is never counted as one.
+
 ## The merge gate
 
 Whether the verb arms a merge is decided in one function, `mergeGate`
@@ -437,6 +462,33 @@ Its inputs:
   the reviewer. It is built from the rule the review act reads a return by, so the
   two cannot drift: a brief filled in with a passing verdict is recorded. It writes
   and lands nothing.
+- **A round on the review fact sheet**, the record a hand-run lane keeps of how
+  its change was reviewed (itd-2612181318193433). The act that writes a passing
+  pair's receipt writes that round to the sheet too, in the same act, and a second
+  act writes a round of any verdict to the sheet alone, at the head the returns
+  name in full, which the branch must hold: it writes no receipt, so the gate reads
+  none of it, and it exits 0 on a write, 1 writing nothing when the store cannot be
+  written, and 2 writing nothing for a return that names no head the branch holds or
+  states no verdict it can read. The review act keeps its contract: a return that
+  falls short is refused, exit 2, with nothing written, the sheet included. A
+  round is one head and one cause, so the returns recorded at a head under one cause
+  are one round, a recording again with another cause moves the round, and one with
+  none keeps the earlier cause. The author declares each reviewer's role and model by
+  its place among the returns, the round's cause (a delta review is declared by the
+  base alone), the lane's builder, which is read only where no commit of the lane
+  carries an Assisted-by trailer naming a model (the vendor's name is dropped, so a
+  hand-run lane and a loop lane of one builder read alike), and what became of each
+  finding, keyed on its location; each carries the status declared, a round with no
+  declared cause is not a full round, and a finding with no disposition declared reads
+  unknown. A declaration outside its set, a recording declaration with nothing to
+  record, a disposition naming no finding, one location given two values, more
+  reviewer pairs than returns, and a delta beside a cause are each refused, exit 2,
+  with nothing written. A sheet that cannot be written never stops a passing pair's
+  receipt: the failure is said in one line and the lane's rounds read as the lower
+  bound they are. A new sheet opens on request, for a change begun again under the
+  branch's name. The act's document carries the sheet, the round's label, head and
+  cause, and the returns this call recorded with their verdicts, and nothing the
+  store held before.
 
 The decision, in order:
 
@@ -576,6 +628,10 @@ the pre-push hook admits it by a row of its own
   (`scheme://user:token@`, `https://token@`) is dropped from every note and
   refusal.
 - Nothing is written to the repository's or the queue's settings.
+- What a provider review would send is held to the private names list and the
+  outbound embargo check before the call. A public advisory id of another
+  project passes only when it is named on the command line, and the refusal
+  prints the check's own note.
 
 ## Configuration
 
@@ -678,16 +734,32 @@ _Generated from the command tree; a drift test fails `go test` when this appendi
 
 ### `abcd land`
 
-Sub-verbs: none.
+Sub-verbs: `abcd land review`.
 
 | Flag | Type |
 |---|---|
 | `--approve` | bool |
+| `--builder` | string |
+| `--cause` | string |
+| `--disposition` | stringArray |
+| `--new-sheet` | bool |
 | `--no-enqueue` | bool |
 | `--no-push` | bool |
 | `--record-review` | stringArray |
+| `--record-round` | stringArray |
 | `--rests-on` | string |
 | `--review-brief` | string |
+| `--reviewer` | stringArray |
 | `--state` | bool |
+
+### `abcd land review`
+
+Sub-verbs: none.
+
+| Flag | Type |
+|---|---|
+| `--allow` | stringArray |
+| `--model` | string |
+| `--out` | string |
 
 <!-- surface-appendix:end -->

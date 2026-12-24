@@ -246,11 +246,11 @@ func TestTheSizeRule(t *testing.T) {
 		want    Size
 	}{
 		{nil, 1, ""},
-		{[]string{"internal/core/a"}, 1, sizeSmall},
-		{[]string{"internal/core/a (new, with a note)", "`internal/core/a/x.go`", "internal/core/a/..."}, 1, sizeSmall},
-		{[]string{"internal/core/a"}, 2, sizeMedium},
-		{[]string{"internal/core/a", "internal/core/b"}, 1, sizeMedium},
-		{[]string{"internal/core/a", "internal/core/b", ".abcd/development/brief/04-surfaces"}, 1, sizeLarge},
+		{[]string{"internal/core/a"}, 1, SizeSmall},
+		{[]string{"internal/core/a (new, with a note)", "`internal/core/a/x.go`", "internal/core/a/..."}, 1, SizeSmall},
+		{[]string{"internal/core/a"}, 2, SizeMedium},
+		{[]string{"internal/core/a", "internal/core/b"}, 1, SizeMedium},
+		{[]string{"internal/core/a", "internal/core/b", ".abcd/development/brief/04-surfaces"}, 1, SizeLarge},
 	} {
 		if got := sizeOf(tc.entries, tc.steps); got != tc.want {
 			t.Errorf("%q in %d steps is %q; want %q", tc.entries, tc.steps, got, tc.want)
@@ -321,11 +321,11 @@ func TestTheWorkIsWhatIsReadyAtTheCommit(t *testing.T) {
 		grey  bool
 	}
 	want := map[string]row{
-		"iss-21": {KindIssue, "What issue 21 is", sizeSmall, true},
+		"iss-21": {KindIssue, "What issue 21 is", SizeSmall, true},
 		"iss-22": {KindIssue, "What issue 22 is", "", true},
-		"itd-11": {KindIntent, "One small thing", sizeSmall, false},
-		"itd-12": {KindIntent, "Two steps", sizeMedium, false},
-		"itd-13": {KindIntent, "Its footprint's three", sizeLarge, false},
+		"itd-11": {KindIntent, "One small thing", SizeSmall, false},
+		"itd-12": {KindIntent, "Two steps", SizeMedium, false},
+		"itd-13": {KindIntent, "Its footprint's three", SizeLarge, false},
 	}
 	if len(got) != len(want) {
 		t.Errorf("%d items are ready: %+v (%q); want %d", len(got), got, notes, len(want))

@@ -1,0 +1,18 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       1 picked
+  «grey»├─ Reviewer   no reviews
+  «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   «blue»…
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»How much should each model «bold yellow»think«bold»?
+
+    «grey»grok-2 (builder)   not available
+    «grey»grok-1 (builder)   not available
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»←→ «grey»level   «bold»ENTER «grey»done

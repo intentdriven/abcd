@@ -1,0 +1,23 @@
+
+  «bold»abcd experiment  «grey»dev
+  «grey»├─ Build      Intents
+  «grey»├─ Pick       Manual
+  «grey»├─ Work       2 picked
+  «grey»├─ Reviewer   claude-opus-5-5
+  «grey»├─ Builders   2 builders
+  «grey»├─ Thinking   «blue»…
+  «grey»├─ Tries      ·
+  «grey»├─ Time       ·
+  «grey»└─ Start      ·
+
+  «bold»How much should each model «bold yellow»think«bold»?
+
+  «yellow»› claude-opus-5-5 (reviewer)
+    «yellow»‹ high ›
+    vendor/model (builder)
+    medium
+    vendor/other (builder)
+    medium
+
+  «bold»ESC «grey»back   «bold»↑↓ «grey»choose   «bold»←→ «grey»level
+  «bold»ENTER «grey»done

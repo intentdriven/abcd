@@ -142,6 +142,9 @@ func TestBareEmbargoListsReadyAndQueueQueuesWhileAway(t *testing.T) {
 	if len(rec.Queue) != 1 {
 		t.Fatalf("queue %+v, want one publish step", rec.Queue)
 	}
+	if rec.Queue[0].Act != "publish" {
+		t.Fatalf("publish step queued under %q, want the publish class", rec.Queue[0].Act)
+	}
 	step := rec.Queue[0].Step
 	if !strings.Contains(step, tr.IssueID) || !strings.Contains(step, "v0.1.0") || strings.Contains(step, surfaceGHSA) {
 		t.Fatalf("queued step %q", step)

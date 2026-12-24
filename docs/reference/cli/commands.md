@@ -194,7 +194,8 @@ Verify a provider and configure it, or guide setup: Writes ~/.abcd.noindex/ and 
       --project string              with --api vertex: the Google Cloud project id (6 to 30 lower case letters, digits and -, a letter first and no - last) the address is derived from
       --resume string               with --guide: the last turn's resume object, or - to read it from stdin
       --stream-usage[=true|false]   whether calls ask the server for usage in the stream (stream_options.include_usage), written into the block as stream_usage; omitted, the verification asks, and a server that refuses it is asked once more without it and the block is written with false; refused with --api vertex, with either value (default true)
-      --use string                  what the provider is used for, comma-separated: readings, audits, notes, drain (cold readings, intent audits, release notes, the drain's checks), or none; written as routes to its first model in ~/.abcd.noindex/config.json; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal
+      --use string                  what the provider is used for, comma-separated: readings, notes, drain (cold readings, release notes, the drain's checks), or none; written as routes to its first model in ~/.abcd.noindex/config.json; on a provider already configured, changes only its uses, with no key and no call; a provider that holds a key takes readings and drain alone; the person's own choice, so refused off a terminal
+      --weekly-limit string         the most the provider may spend in a week, in US dollars (a figure such as 2.50, or default to clear it: a Vertex account then has the shipped 1.00, any other account none and is refused until one is set); asked and kept now, not yet enforced by any route; kept only in ~/.abcd.noindex/config.json beside the provider's block, never in a repository; on a provider already configured, changes only its limit, with no key and no call; a provider that holds no key spends nothing and takes none; the person's own choice, so refused off a terminal
 ```
 
 **Example:**
@@ -1316,6 +1317,10 @@ with --owner-ref it replaces the list. What no flag names is left as it was, and
 at least one of the three is required. An unknown id, state or reference is
 refused (exit 2).
 
+--state dropped records the tip of each branch:<name> the item names
+(dropped_heads): the stop check leaves a dropped branch out of the owed work
+only while its tip is still that one.
+
 **Flags:**
 
 ```
@@ -1704,14 +1709,15 @@ abcd disembark graveyard ../lifeboat --lessons-json lessons.json
 
 #### `abcd disembark pack`
 
-Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses when the secret scanner is unavailable.
+Pack a lifeboat from a repository into a destination directory: Writes the destination only; refuses to remove later work unasked, or with no secret scanner.
 
-**Usage:** `abcd disembark pack <repo> <dest> [flags]`
+**Usage:** `abcd disembark pack <repo> <dest> [--replace] [flags]`
 
 **Flags:**
 
 ```
       --include-ignored[=true|false]   also read files git ignores (widens the scan; the report says so)
+      --replace[=true|false]           pack over a lifeboat holding later work or files of your own, removing them; the report names each
 ```
 
 **Example:**
@@ -2730,7 +2736,7 @@ abcd embark probe ../lifeboat
 
 ### `abcd experiment`
 
-Refuse whoever cannot start a model comparison, or read one back with report: Writes nothing; refuses an agent's session, no terminal and no check to score by.
+Start a model comparison on a typed y, or read one with report: Writes a lab and its results; refuses an agent's session, no terminal and no check to score by.
 
 **Usage:** `abcd experiment`
 
@@ -2760,6 +2766,12 @@ is recorded or started until you type y there. ESC goes back to the question
 before, with every answer kept, and at the first one leaves, exit 0. Ctrl-C
 leaves at any, exit 130. The lab made for the last screen is cleared away on
 every way out of it.
+
+After the y, where the repository's own check scores the tries, it is run once
+on the frozen commit, in a fresh copy with no installed packages and no .git,
+before anything is paid; it can take up to 30 minutes. Where it fails, its
+last lines are shown and it asks whether to go on; Enter means no, and nothing
+is spent.
 
 The tries then run with nothing more to type, until the last one ends and its
 review is in. Ctrl-C stops them, exit 130, and keeps the tries that had
@@ -2792,6 +2804,56 @@ earlier run is shown in its place.
 
 ```
 abcd experiment report mx-260901000000-0a1b
+```
+
+#### `abcd experiment resume`
+
+Go on with a stopped model run, on a typed y: Writes the run's copies and results; refuses an agent's session, no terminal and a finished run.
+
+**Usage:** `abcd experiment resume [<run-id>]`
+
+Come back to a run that was stopped: with Ctrl-C, a closed window, or abcd
+ended outright. Without a run id it is the one unfinished run, and where more
+than one is unfinished it lists them by id and starts nothing. Coming back is
+the person's own act, as the start is: it spends their money and their
+machine's time.
+
+It shows the plan again with what is left of the tries, the time, the cost and
+the spending cap (counted from the spending records), and nothing is started
+until you type y there; ESC, Ctrl-C and the end of input start nothing. The plan
+is rebuilt from the run, and again at the y under the run's lock, and must be
+the one you first said yes to: a check, a route, a price, a cap or the commit
+that changed is named, and the run is not resumed. Where what is left under the
+cap cannot cover one copy of any metered model that still has work left, it is
+refused by name before the y. Every process group the run recorded is proved
+gone, by its leader and the time that leader started (on the boot clock where
+the platform records one), before a copy is made; one that lives, or a number
+that cannot be told from the run's, is named, exit 2, and nothing is made,
+read or packed. Where ages come from the boot clock (Linux), a number that
+leads a group of its own and misses the wall-clock time is refused too; on
+macOS such a miss means another program holds the number, and a group is
+recorded with the boot session, so a reboot ends it. A try that finished is kept as it
+is and never made again, and so is one whose model finished and whose check did
+not reach an outcome: it is scored where that can run unattended, and otherwise
+kept unscored with its copy, counted as present and unscored, never made
+again, and named on the plan, the end screen and the refusal of a finished
+run; it does not hold the run unfinished.
+A try that was cut short is made again in a fresh copy, and marked as made
+again, and what it already spent still counts against the cap. A run is resumed
+by one command at a time: a second, or one beside a running launch, is refused,
+exit 3.
+
+It is refused, exit 2, wherever starting one is: where an agent host's session
+marker or a run's ABCD_STAGE_ variable is set, where standard input or output is
+not a terminal, and outside a git checkout; and for a run that is finished, one
+this repository's labs do not hold, and no run at all. Ctrl-C stops the tries and
+keeps the ones that finished, exit 130, and names this command again, or says
+why it cannot be resumed.
+
+**Example:**
+
+```
+abcd experiment resume mx-260901000000-0a1b
 ```
 
 ### `abcd explain`
@@ -4362,7 +4424,12 @@ value, never past it: a value past yours, or not one the limit takes, is refused
 with exit 2 (implement/limit-past-person), writing nothing. A choice is never
 moved (providers, keys, oracle routes, facilitator.mode, dogfood and trusted
 roots), nor is the spending cap yet: exit 2 (implement/limit-not-movable).
---reset takes the key out of the run state, so your value applies.
+--reset takes the key out of the run state, so your value applies. A run state
+that does not parse is replaced whole by --reset, which says so: every run value
+in it is gone, and your own values apply. The listing and a move refuse one,
+naming that reset. A run state that is not a regular file you own, that another
+account can write, that is past its size cap or that cannot be read is never
+replaced.
 
 A run value lapses a day after it was set, and the gate then reads yours again,
 so one a session left behind does not hold the gate low for good; the waiting
@@ -5314,7 +5381,7 @@ List or drain owed fidelity reviews, emit an intent's request, or check issue dr
 ```
       --issue-drift[=true|false]   walk the intent store and the issue ledger for promote joins that do not read the same from both ends (related_issues ↔ related_intents); warns on stderr, exits 0
       --max int                    with --owed: list at most n owed reviews (0: no cap); the summary names how many remain
-      --owed[=true|false]          drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, except that a head routed to a provider is sent there and its verdict ingested
+      --owed[=true|false]          drain the owed fidelity reviews: list them oldest shipped first and emit the oldest's request; writes (parks an OWED stub in a markerless intent, a committed record, and rewrites its request); runs no reviewer itself, and refuses an auditor routed to a provider
       --route stringArray          route one agent for this run: <agent>=<tier>[@<connection>][?k=v,...], tier one of local | economy | frontier | host-decides (one per agent this invocation dispatches, and each invocation dispatches one; wins over every accepted routing table for this run alone, and the receipt records it verbatim)
       --strict[=true|false]        with --issue-drift: exit 1 when any finding is reported (the CI mode)
 ```
@@ -6135,7 +6202,8 @@ Push a branch whose preflight passed and queue its pull request: Writes a push t
 **Usage:** `abcd land [<branch>] [flags]`
 
 abcd land [<branch>] [--no-push] [--no-enqueue]
-abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>]
+abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>] [<recording flags>]
+abcd land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [<recording flags>]
 abcd land [<branch>] --approve
 abcd land [<branch>] --review-brief[=<commit>] [--rests-on <base>]
 abcd land --state [<branch>|<pr>...]
@@ -6143,6 +6211,10 @@ abcd land --state [<branch>|<pr>...]
 Land a branch whose work is committed: the checkout's current branch, or the one
 named, from the worktree that has it checked out. Each step can be resumed by
 running abcd land again.
+
+A branch named review is the subcommand's name, so:
+  land --state review and land --approve review reach abcd land review, not the branch;
+  check the branch out and run land with no branch given.
 
 land runs the branch's own `make preflight` with your environment and
 credentials, so run it only on a branch whose content you trust.
@@ -6263,7 +6335,8 @@ naming who set it and when, or a read cannot tell whether one does, saying why.
 
 --record-review records the review pair's verdicts for the branch's head and
 lands nothing: given once per reviewer's return (at least two, no two the
-same), each with a first line reading Reviewed head: <name>, naming the head by at
+same, and none a kept unusable answer, a .unusable.md file or one whose first
+lines open with Unusable answer:), each with a first line reading Reviewed head: <name>, naming the head by at
 least its first nine characters, and one ### Verdict heading and no other line opening a verdict, qualified or not, fenced or not,
 where the first line under the heading opens with the verdict (SHIP, APPROVE, FIX
 FIRST, BLOCK or NEEDS-INPUT) and names the head by
@@ -6275,6 +6348,13 @@ refused naming it, exit 2, and nothing is written. It takes no --no-push or
 --no-enqueue. A receipt recorded before a verdict named its head does not count at
 the merge gate or as a delta's base: its returns are not kept, so it cannot be read
 again, and the head records its pair again.
+
+--record-review also writes the round to the review fact sheet, kept under your
+abcd home and never committed; a sheet that cannot be written does not stop the
+receipt. --record-round writes a round of any verdict to that sheet alone: no
+receipt is written and the merge gate reads none of it. It exits 0 on a write, 1
+when the sheet cannot be written, and 2 for a return that names no head the
+branch holds or states no verdict it can read.
 
 --rests-on <base> makes that a delta review, of a wording fix after a full pair: the
 head's receipt rests on the full pair recorded for <base>, a
@@ -6308,8 +6388,8 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
 brief filled in with a passing verdict is recorded. It writes and lands nothing, and
-takes no --no-push, --no-enqueue, --approve or --record-review; --json carries the
-commit, rests_on and the brief.
+takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or
+recording flag; --json carries the commit, rests_on and the brief.
 
 --approve records the technical facilitator's approval of the branch's head and
 lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge
@@ -6333,11 +6413,17 @@ is neither a branch name nor a number, or a detached HEAD with none named.
 
 ```
       --approve[=true|false]           record the technical facilitator's approval of the branch's head, a person's act the shell guard refuses to an agent; lands nothing
+      --builder string                 declare the lane's builder model, read only where no commit of the lane carries an Assisted-by trailer naming one; takes --record-review or --record-round
+      --cause string                   declare why the round was run: first, fix, sync, full-check-fix, ci-fix or records; takes --record-review or --record-round, and not --rests-on
+      --disposition stringArray        declare what became of the finding at <file:line> as <location>=fixed|left|filed (give it once per finding); takes --record-review or --record-round
+      --new-sheet[=true|false]         open a new review sheet before the round is written, for a change begun again under the branch's name; takes --record-review or --record-round
       --no-enqueue[=true|false]        do not arm or queue the pull request this run
       --no-push[=true|false]           do not push the branch this run; print the push command instead
       --record-review stringArray      record the review pair's verdicts for the branch's head from this reviewer's return (give it once per return, at least two); lands nothing
-      --rests-on string                make --record-review a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
+      --record-round stringArray       write the round this reviewer's return judges (give it once per return) to the review fact sheet alone, whatever its verdict: no receipt is written and the merge gate reads none of it; lands nothing
+      --rests-on string                make --record-review or --record-round a delta review resting on the full pair recorded for this commit, given by its full object name; each return also states Reviewed delta: <base>..<head>
       --review-brief string[="HEAD"]   print the return a reviewer writes for the branch's head, or for the commit given as --review-brief=<commit>, a delta's with --rests-on; writes nothing
+      --reviewer stringArray           declare a recorded return's reviewer as <role>:<model>, role being ruthless, security, auditor or other (give it once per return, paired with the returns by position); takes --record-review or --record-round
       --state[=true|false]             report each pull request's state (merged, queued with its position, armed, open, or removed from the queue with the reason); lands nothing
 ```
 
@@ -6345,6 +6431,78 @@ is neither a branch name nor a number, or a detached HEAD with none named.
 
 ```
 abcd land
+```
+
+#### `abcd land review`
+
+Have a provider review the branch, writing a return: Writes the return file; refuses the default branch, a dirty tree or oversize material.
+
+**Usage:** `abcd land review <provider> [flags]`
+
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]
+
+Send the checkout's branch to a provider block declared in this machine's configuration
+for review, in one call, and write its answer as a review return for
+`abcd land --record-review`.
+
+The material is the commit messages since the merge base with origin's default branch,
+the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;
+a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
+a demanding review that ends in a ### Verdict section naming the head. The whole
+material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
+machine it passes the secret scanner abcd capture uses, and the count of redacted spans
+is reported.
+
+The call goes through the oracle seam: the key is resolved by name from your credential
+store and sent only to the provider block's own address, and only a block declared in the
+machine's configuration is used (a repository's is refused). The model is the block's
+first listed one; --model names another the block lists.
+
+The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the
+model; a header names the provider, the model asked and reported, and tokens. The answer
+must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full
+sha> naming the head; otherwise exit 1, no return is written and the answer is kept
+beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the
+size a return may hold cut there and saying so at its top. Where the return would go is
+proven writable before anything is sent; a write that fails after all keeps the answer
+in the local tier and names the path. The default path is
+<main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
+A review return records no one's identity beyond its file name.
+
+A return already there is never replaced: a second review of the head is written beside it.
+A pair whose returns name the same model is refused by --record-review.
+
+Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
+with uncommitted changes, a branch with no commits beyond the default, an unknown or
+repository-declared provider, a model the block does not list, a key not stored, an --out
+that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent
+(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
+*.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
+.pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
+credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
+(any case; a name ending in .go .ts .tsx .js .jsx .mjs .cjs .py .rb .rs .java .kt .swift .c .h .cc .cpp .cs .php or .md is not
+refused by id_*, *_key or kubeconfig*; only .go .ts .tsx .java .kt .swift .c .h .cc .cpp .cs .rs or .md clears *.env.* and credentials.*, so credentials.py and prod.env.sh are refused); deleted ones too; no folder
+name clears one, only a path the base commit's
+.abcd/config.json lists under land_review.fixture_paths is sent), a name on this machine's private names
+list or anything the embargo check refuses in the commit messages, diff or files (the place is
+named, never the text; --allow <GHSA-id>, repeatable, lets an advisory id of another
+project, already public, through, and the refusal carries the embargo check's note), a
+provider failure after the send, an answer that is not
+a usable return (kept beside the target as <name>.unusable.md), and a return that cannot be written.
+A branch named review is the subcommand's name: check it out and run abcd land with no branch given.
+
+**Flags:**
+
+```
+      --allow stringArray   an advisory id of another project, already public, that may appear (repeatable)
+      --model string        the model to ask, one the provider block lists (default: its first)
+      --out string          write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+```
+
+**Example:**
+
+```
+abcd land review work-gemini
 ```
 
 ### `abcd landings`
@@ -6547,9 +6705,15 @@ serves it. The archive is first rendered from the tree the release's tag
 names, in a private clone, as the release gate renders it; the served archive
 and the release's checksums.txt, fetched from the repository plugin.json names,
 must both match that render, and the entry is pinned to the archive's address
-and the render's digest. The tag must be in this checkout. Run it
-after the release is published, then land the change: until then the entry
-keeps naming the previous release's archive, which exists.
+and the render's digest. The tag must be in this checkout, and the commit it
+names on HEAD's first-parent line. Where pull requests land as merge commits,
+that refuses a commit that arrived inside one; where they land by rebase or
+fast-forward, every commit of a pull request is on the line and passes. Run it
+after the release is published, from the default branch or the maintenance
+branch the release was cut from, then land the change: until then the entry
+keeps naming the previous release's archive, which exists. A tag on neither
+branch's first-parent line must not be pinned, since anyone who can push tags
+may have placed it.
 
 Without --tag the release is the one CHANGELOG.md dates newest.
 
@@ -7266,14 +7430,19 @@ at the terminal running the agents), or `product-thinker` (the loop is parked
 on the product thinker, who answers on a surface of their own). An absent
 store reads as `managed`. While an away record holds, it says when the away
 mode ends, with how many steps are queued beneath; --json carries both under
-`away`, absent otherwise. Below that, it counts the host's approval prompts that
+`away`, absent otherwise. A record an agent's session closed with `abcd mode back`
+is shown whole (its open, classed and settled steps, items handed back, stops and
+who closed it; `closed_by_agent` in --json) until the person runs `abcd mode back
+--ack` at their own terminal. Below that, it counts the host's approval prompts that
 met nobody at the terminal in the last 24 hours, by whether abcd refused them
 and the agent went on or they waited for an answer. --list shows the queued
 steps under a heading of their own, oldest first, each with when it was queued,
 then the prompts one line each, newest first: whether it was refused or waited,
 what it wanted, since when and which session. --json carries the steps under
 `away.steps` beside the count, and the prompts under `prompts`, absent when
-there are none.
+there are none. While an away record holds, --list ends with the AWAY block the
+hooks give a session, under `away.block` in --json: the prompt hook sends it
+once and then names this command.
 
 `abcd mode <state>` sets it. Two writers share the verb: the agent runs it
 when it stops for a verdict or before it asks a question, naming whom it is
@@ -7304,7 +7473,7 @@ and nothing is written on any of them.
 
 The away mode sits beside the badge, not as a fourth word: `abcd mode
 autonomous [--until <time>] [--hold-pushes]` records that the person is away,
-`abcd mode queue "<step>"` keeps a step for their return, bare `abcd mode
+`abcd mode queue "<step>" --act <class>` keeps a step for their return, bare `abcd mode
 queue` lists what is queued and writes nothing, and `abcd mode back` ends it
 and prints what was queued and recorded. While it holds, setting
 `product-thinker` or `facilitator` is refused (exit 2), naming `abcd decide`:
@@ -7314,7 +7483,7 @@ mode grants no rights; the person's standing instruction decides what is pushed.
 **Flags:**
 
 ```
-      --list[=true|false]   list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way
+      --list[=true|false]   list the steps queued for the person's return, oldest first, and the approval prompts that met nobody in the last 24 hours, one each, newest first; --json carries both either way. While the away mode holds, it ends with the AWAY block the hooks send
 ```
 
 **Example:**
@@ -7342,7 +7511,8 @@ pushes wait for their return; it narrows what sessions do and grants nothing.
 The away mode grants no rights: the person's own standing instruction decides
 what is committed, pushed, and opened or merged as a pull request. It ends at its
 time or with `abcd mode back`; a prompt never ends it. Setting it again keeps
-whatever is queued or recorded and not yet read.
+whatever is queued or recorded and not yet read, a record an agent's session
+closed included until the person acknowledges it (`abcd mode back --ack`).
 
 Setting it from a session whose setting reads as off a profile prints one line on stderr opening
 WARNING:, after the set, naming what abcd cannot check and addressed to the person. The mode is set and
@@ -7356,6 +7526,12 @@ abcd drain --drive is the unattended start: it runs agents of its own on a separ
 The record lives in ~/.abcd.noindex/away/<root-sha>/record.json, keyed on the repository's
 root commit, and is changed under its lock, which only `abcd mode back` goes
 around. A record merely past its 64 KiB is carried, its oldest lines let go.
+Settled steps are kept beside it in settled.json, and the fields added since
+v0.19.1 in extras.json, so an older build's write of the record erases neither.
+A side file or record.json that is gone, or an agent's close an older build set
+over, is named in a note that bare `abcd mode` shows. So is the away sentinel
+of a record not yet ended or read that had gone when the mode is set again,
+which is also said on stderr.
 Exit 2 on a refusal (an unreadable or past --until, one past seven days, no local
 tier, no checkout, or a record or lock that is not safely this account's) with
 nothing written. No network request.
@@ -7377,7 +7553,7 @@ abcd mode autonomous --until 09:00
 
 End the away mode, printing what was queued and recorded one line each: Writes its ending whatever the record's or lock's state; refuses outside a git checkout.
 
-**Usage:** `abcd mode back`
+**Usage:** `abcd mode back [flags]`
 
 End the away mode: print one plain line per queued step, per item handed back
 and per recorded stop (a stop at the host's cap is labelled "possibly forced by
@@ -7388,12 +7564,47 @@ no record, or one already closed, it says there is nothing to end.
 A session runs it only on the person's word in that session. It ends the mode
 whatever state the record is in: one past its 64 KiB is printed whole and kept
 with its oldest lines let go and counted; one that does not parse, or is not
-safely this account's, is replaced by a closed record, printing nothing from
-it; and a lock not had in time is gone around. Each is named on its own line.
-Each queued step it hands back is one line of the answers log
-(.abcd/.work.local/answers.jsonl in the main checkout), named by a key made from
-the step's time and words, never by its words.
+safely this account's, is kept as record.json.unreadable-<UTC time>, extras.json
+with it, and replaced by a closed record, printing nothing from it; and a lock
+not had in time is gone around. Each is named on its own line. With nothing left
+to end, your own back still prints the settled steps no back printed.
+Each queued step it shows the person for the first time is one line of the
+answers log (.abcd/.work.local/answers.jsonl in the main checkout), named by a
+key made from the step's time and words, never by its words; a close from an
+agent's session shows the person nothing, so it logs nothing.
+
+From an agent's session it is not refused, and the closing records the session
+id and that it was an agent's. A process is an agent's session when a host's
+session marker or a run stage's variable is set, or when its standard input
+and standard output are not both a terminal, as `abcd decide --reviewed`
+judges its caller. Where that mark, or a copy of a file it would replace, cannot
+be kept, or the closing cannot be read back, an agent's close is refused (exit 2)
+and the mode is not ended. An unreadable extras.json is kept aside before the
+record is closed, a later back that finds no record it can read names the
+copies kept before. A record with steps still open that an older build closed,
+where this build had written an away record before, waits for --ack, its
+closer not known.
+A record an agent's session closed stays in front of the person: bare `abcd
+mode` and `abcd mode queue` show what it held (its open, classed and settled
+steps, items handed back and stops) and who closed it, its steps may still be
+settled, and setting the mode again carries it (should that record lapse unread,
+the same view returns), until the person runs `abcd mode back --ack` at their
+own terminal, or, once the mode is set again, their own `abcd mode back`: that is
+what empties a carried queue. --ack marks the agent's closing acknowledged,
+printing the record's lines and logging each open step not yet shown, and
+closes a carried record that lapsed unread as the person's, so nothing of it
+is shown or carried again; it writes nothing when none waits, and while a
+carried record holds, the person's own `abcd mode back` ends it. From an
+agent's session --ack exits 3 and writes nothing. A known limit remains: a
+process at a terminal with no marker set passes as the person's. A record
+the person closed needs no acknowledgement.
 No network request.
+
+**Flags:**
+
+```
+      --ack[=true|false]   acknowledge, at your own terminal, a record an agent's session closed, so it is no longer shown or carried
+```
 
 **Example:**
 
@@ -7403,9 +7614,9 @@ abcd mode back
 
 #### `abcd mode queue`
 
-Queue one step for the person's return while away, or list the queue bare: Writes nothing bare, only the away record; refuses a step when no away record holds.
+Queue a step for the person's return, or list the queue bare: Writes nothing bare, only the away record; refuses with no away record, or on auto no --act.
 
-**Usage:** `abcd mode queue [<step>]`
+**Usage:** `abcd mode queue [<step>] [flags]`
 
 Queue one step for the person's return, while the away mode holds: an act only
 the person may approve, which a session queues instead of asking, then carries on
@@ -7414,17 +7625,61 @@ with other work. `abcd mode back` prints each queued step on one line.
 Bare `abcd mode queue` counts the steps queued in a record not yet ended and lists
 them, one per line, oldest first, and writes nothing: the away mode holds as
 before. With no record, or one already ended, it counts none. With --json it
-carries the count and the steps.
+carries the count and the steps. A record an agent's session closed with `abcd
+mode back` is listed the same, with who closed it, its items handed back and
+its stops (`closed_by_agent` in --json), until the person runs `abcd mode back
+--ack` at their own terminal; so is --settled, and its steps may be settled. A
+record carried from it by setting the mode again shows the same once it lapses.
 
 Queuing a step exits 2 when no away record holds (ask the person instead), on an
-empty step or one over 500 characters, and when the queue is full (it is never
-cut); either form exits 2 when the record or its lock is not safely this account's.
-Nothing is written on any refusal. No network request.
+empty step or one over 500 characters, and when the queue is full (no step is
+ever cut); either form exits 2 when the record or its lock is not safely this account's.
+While facilitator.mode is auto (as the default branch or your own config sets
+it), a step needs --act <class>, one class of act reserved to the person: embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved.
+Without one it exits 2: a technical or product question is settled with
+`abcd decide`, not queued. An unknown class exits 2 in any mode; outside auto
+--act is optional. An other-reserved step that names neither a command page
+nor a brief invariant exits 2 too. The class is kept with the step and shown
+in the listing.
+Nothing is written on any refusal. No network request beyond the mode's read.
+
+An open step is never deleted, but one the session or the person has since settled stops
+being owed: `abcd mode queue --settle <handle> --by <dcn-id|iss-id|short reason>`
+marks the open step with that handle (the listing shows each step's handle,
+which stays the same) settled, keeping what settled it, the session's working copy
+and when. The listing, --json, the away line and the stop check count open steps
+only; `--settled` lists the settled ones, and `abcd mode --list` and `abcd mode
+back` list them under a heading of their own, with the session id where the
+environment set one and whether an agent marker was set. While a record holds,
+the plain form of bare `abcd mode` only counts them. A settled step moves
+whole out of the queue into settled.json beside the record, freeing its room, and
+is never let go; a settle that would take settled.json past 63 KiB exits 2, naming
+the file, and the step stays open. A new step the queue has no room for is
+refused, naming the budget. Settled steps an older build let go are counted in a
+line those listings print.
+A step queued under an --act class is the person's to settle: from an agent's
+session (a host's session marker or a run stage's variable set, or standard
+input and standard output not both a terminal, as `abcd mode back` judges)
+--settle on it exits 3, naming the act, and writes nothing; a process at a
+terminal with no marker set passes as the person's, a known limit. A step with
+no class may be settled by anyone; one whose class cannot be known (an older
+build queued it, or extras.json was lost) is the person's. --settle exits 2, writing nothing,
+on a handle naming no open step (a settled step is not open, so it is refused
+too) and on a --by that is blank or over 200 characters.
+
+**Flags:**
+
+```
+      --act string             the class of act reserved to the person this step is (embargo-approve, publish, outward, delete, own-settings, secret, money, ruleset, browser, dependency, release-signoff, decision-review, held-push, other-reserved); required while facilitator.mode is auto
+      --by string              what settled the step: a decision or issue id, or a short reason
+      --settle string          mark the open step with this handle (the listing shows each) settled, keeping it; needs --by
+      --settled[=true|false]   list the settled steps with their settler instead of the open ones
+```
 
 **Example:**
 
 ```
-abcd mode queue "approve the embargo close for the example advisory"
+abcd mode queue "approve the embargo close for the example advisory" --act embargo-approve
 ```
 
 ### `abcd needs`
@@ -8164,9 +8419,12 @@ a note or page in full or as one line — or as not fitting the per-turn
 budget, or as too long for any turn even as one line. The budget sits just under
 what the host keeps of one hook's output, so a domain that does not fit is sent
 short and never cut, and the away block the hook reads first takes its share
-of it here too. The status block it also reads first is not counted, since
-reading it would write this checkout's status state. Notes and pages share one ranked order, a BM25F relevance
-score that decides which of them fit the budget: each shows its rank and
+of it here too, whole, as a session's first prompt gets it; on the later
+prompts the hook sends one line in its place, which leaves the rules more.
+The status block it also reads first is not counted, since reading it would
+write this checkout's status state. Notes and pages share one ranked order, a
+BM25F relevance score that decides which of them fit the budget: each shows
+its rank and
 score and, under it, every matched term with the fields it was found in
 (recall words, title, body) and what it added to the score. It reads
 against an empty ledger and writes nothing. On a drive's stage it reads the
@@ -8480,7 +8738,8 @@ names it too. Where the host states the service's public address in
 RENDER_EXTERNAL_URL and it is another, the relay refuses to start and
 names abcd session setup --relay-origin, which records the address the relay is
 reached at; where the host states none, it starts and says the address was not
-checked.
+checked. A relay listening beyond this computer, or behind a proxy, needs one: the one given, else
+the one its host states in RENDER_EXTERNAL_URL; with neither it refuses to start.
 
 Exit 2 on a refusal, with nothing started.
 
@@ -8812,6 +9071,14 @@ prompt carries what the refresh found. None of this changes an exit. With no
 such key nothing is asked, kept or shown; a key that could not name a workflow's
 file, and a config that could not be read here, each say so.
 
+In a repository whose release publishes a plugin archive
+(publishes_plugin_archive in .abcd/config/version-location.json), one line
+says so while the newest release CHANGELOG.md dates on the default branch and a
+tag names is later than the release the plugin catalogue there names, naming
+both and `abcd launch pin`, here and once to each session at a prompt, until
+the catalogue moves. It is read from what was last fetched, and changes no
+exit.
+
 An announcement stands for its life from when this checkout first fetched it,
 not by the sender's clock. One whose sender is not its branch's owner, one
 that does not read as an announcement (never shown but by its branch and the
@@ -9011,7 +9278,14 @@ to, read from the release repository's default branch, names its plugin
 archive and checksum; until then the run is held: it installs nothing,
 says what it waits on, and exits 0. --check reports the same hold. A
 named release older than the one installed, the way back, reads no
-catalogue for the binary's swap and is never held.
+catalogue for the binary's swap and is never held. A bare run or --check
+that reads the catalogue and finds it behind the latest release notes that
+in ~/.abcd.noindex/release-held, and one that finds it is not removes
+the note. For 24 hours after that reading, while the release held is the
+newest installed or a later one and no plugin copy from abcd's marketplace
+stands at it, a session's start, the board, ahoy and --version say the
+copies behind wait for the catalogue, how long ago it was read and that
+--check looks again, in place of giving this command as the step.
 
 With --check it only asks: it fetches the latest release's tag once, says
 whether this binary is behind and which command takes the update for this

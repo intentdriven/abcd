@@ -4,6 +4,7 @@
 package intent_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -135,7 +136,7 @@ func TestIngestedAttestationLineCannotRePairACodeSpan(t *testing.T) {
 	if err := os.WriteFile(p, []byte(payload), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := intent.IngestVerdict(root, p); err != nil {
+	if _, err := intent.IngestVerdict(context.Background(), root, p); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 
@@ -180,7 +181,7 @@ func TestIngestedEvidenceLineKeepsTheCleanedBytes(t *testing.T) {
 	if err := os.WriteFile(p, []byte(payload), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := intent.IngestVerdict(root, p); err != nil {
+	if _, err := intent.IngestVerdict(context.Background(), root, p); err != nil {
 		t.Fatalf("ingest: %v", err)
 	}
 	body, err := os.ReadFile(filepath.Join(root, shippedIntentsDir, "itd-10-alpha.md"))

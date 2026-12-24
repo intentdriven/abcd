@@ -6,6 +6,7 @@
   «grey»├─ Reviewer   claude-opus-5-5
   «grey»├─ Builders   2 builders
   «grey»├─ Metrics    none
+  «grey»├─ Thinking   set per model
   «grey»├─ Tries      1 each
   «grey»├─ Time       60 min each
   «grey»└─ Start      y

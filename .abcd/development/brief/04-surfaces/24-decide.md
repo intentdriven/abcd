@@ -73,7 +73,7 @@ it is the only path a recording touches: nothing is appended anywhere, and two
 branches that each record a decision merge with nothing to reconcile and no
 merge attribute or driver. A record's line is never edited; a correction is a
 new record. The one edit a record takes after it is written is the review mark
-(below), two lines added before its frontmatter closes and nothing else moved.
+(below), three lines added before its frontmatter closes and nothing else moved.
 
 **What a record keeps beside its line** (spc-2610040741034208, step 6). Every
 field is optional and sits in the frontmatter after the three required keys, in
@@ -142,8 +142,9 @@ newest decision cut at a word with its date in grey, and the list as the next
 move. With its list flag it prints the newest twenty records, newest first,
 one row per record: the id, then the decision without its date, cut at a word;
 its all flag, with the list flag or alone, prints every record. The JSON
-form is `[{id, date, slug, path, text}]` whichever form is asked, every
-decision, an empty array for an empty folder. A file in the folder the reader cannot take as a record is named
+form is `[{id, date, slug, path, text}]`, with each optional field and the
+review mark's `verdict` where the record carries one, whichever form is asked,
+every decision, an empty array for an empty folder. A file in the folder the reader cannot take as a record is named
 on stderr with its reason. Where a frozen `.abcd/work/DECISIONS.md` also exists
 (a managed repository adopted before the folder), the list ends by naming it as
 earlier history it does not list. The listing reads only the folder, keeps no

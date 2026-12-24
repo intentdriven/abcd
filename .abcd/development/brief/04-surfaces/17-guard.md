@@ -85,9 +85,12 @@ Three verdicts, and they are the same decision reported two ways:
 | warn | exit 0, warning rendered | exit 1, warning on stderr |
 | block | exit 1, why + successor rendered | exit 0, the host's deny on stdout, why + successor as its reason |
 
-A block names the entry, says in plain language what the command destroys, and
-gives the safe command to run instead. That successor is what makes the guard
-worth having rather than merely obstructive.
+A block names the entry, says in plain language what the command could destroy,
+and gives a safer way on: a command to run instead, a change to the line or the
+script, or leaving the act to the person. That successor is what makes the guard
+worth having rather than merely obstructive. For some generated scripts and the
+start scripts of installed tools the advice cannot be followed
+(iss-2612232037339598, iss-2612232037319399, iss-2612232058019949).
 
 The exit codes and the hook's stdout are the contract, and the asymmetry in them
 is deliberate. On the hook, only the host's deny stops anything: exit 0 and one
@@ -399,7 +402,9 @@ are refused through the binary as `abcd-needs-add`, `abcd-needs-register` and
 `abcd-needs-waive-any-program` ([`44-needs.md`](44-needs.md)); a shell line or a
 host file tool that writes, moves or removes the registrations file
 `~/.abcd.noindex/needs.json` is refused as `needs-store-write`, and reading it is
-not. Starting a model comparison is refused through the binary as
+not. So is one that writes, moves or removes the spend ledger under
+`~/.abcd.noindex/spend/` (`spend-store-write`), since a launch is to be held to a weekly
+limit by what it holds. Starting a model comparison is refused through the binary as
 `abcd-experiment-start`, whatever follows the verb but its report
 ([`45-experiment.md`](45-experiment.md)). A help flag is refused with it, since a
 help word is not proof of what a command will do; `abcd explain experiment` and
@@ -538,8 +543,8 @@ operand, so a matrix report of a run named launch is refused too), and so is one
 (`agent-launch-opencode-xdg-env`), since opencode keeps its configuration, its
 stored approvals, its state and its model catalogue under them; the runner itself does
 not refuse the variables (dcn-2612100943315087). The
-five merge ids, the fourteen any-program ids, `implement-stop-store-write`,
-`facilitator-store-write`, `needs-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
+five merge ids, the fifteen any-program ids, `implement-stop-store-write`,
+`facilitator-store-write`, `needs-store-write`, `spend-store-write`, `lab-matrix-store-write` and `forge-review-approve` are reserved, so a
 repository's `.abcd/guard.json` cannot declare an entry under them.
 
 The guard holds against an agent merging or approving by mistake, not against
@@ -869,6 +874,22 @@ once it is checked out in no worktree, is superseded for stacking by the
 branch admitted so: it is never read as the base of the newer branch, nor of
 a branch that holds the newer branch's head. Its own commits not pushed are
 still owed until the person retires it.
+
+The working copy's HEAD reflog is evidence too, a branch it ever checked out
+being a candidate for the session's own, except in the repository's main
+checkout while another live session started there as well
+(iss-2612162309243963). Every session started in that checkout moves the one
+HEAD reflog, so a peer's old checkouts would read as the stopping session's
+work. There the reflog is no candidate at all. The candidates are the
+created-branch record and the store worktrees this copy's sessions made, each
+kept only while it holds a recent commit of the person's or a live
+reservation links it; recent authorship is that filter, never a source of
+candidates. The run lanes and the heads of pull requests a live reservation
+links are own besides. The note naming the shared checkout says the reflog
+was set aside. A branch that only the reflog named,
+the one checked out now included, is then not owed to the session. A branch
+the session's checklist has dropped is not owed either while its tip is the
+one recorded at the drop (the checklist chapter, "When the list is behind").
 
 The away mode's reading treats each record as evidence of whose a branch is.
 A branch recorded with the stopping session as its creator stays that

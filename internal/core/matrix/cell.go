@@ -19,6 +19,8 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/termsafe"
 )
 
 // outageTries is how many times a copy is tried on its pin while the provider
@@ -39,6 +41,9 @@ type copyResult struct {
 	Outcome runner.Outcome
 	// Fallbacks are the fallback receipts the copy carries, which exclude it.
 	Fallbacks []runner.FallbackReceipt
+	// RefusedOn is the path its session ended on, refused, where that is a
+	// path its model chose: a failed copy is flagged with it.
+	RefusedOn string
 	// NotStarted counts the tries the outage ended before the copy began.
 	NotStarted int
 }
@@ -97,11 +102,67 @@ func runCopy(ctx context.Context, pin CellPin, tries int, wait func(ctx context.
 		case out.Failure != nil:
 			res.Status = StatusFailed
 			res.Reason = "runner " + out.Failure.Runner + " " + string(out.Failure.Reason) + " inside the cell: " + out.Failure.Detail
+			res.Reason += stoppedShortReason(out.Failure)
+			if at := out.Failure.RefusedOn; at != "" {
+				// The model's own text: screened and masked where it is
+				// kept, and the person's home never shown.
+				res.RefusedOn = clipTo(termsafe.SanitizeLine(fsutil.RedactHome(at)), maxReasonBytes)
+				res.Reason += "; its session ended on a path it chose, which the harness refused: " + res.RefusedOn
+			}
 			return res, nil
 		default:
 			return res, nil
 		}
 	}
+}
+
+// outputCapStop is the words of a failed copy's reason that say its model's
+// last turn ran to the harness's output cap; the report finds the copies by it.
+const outputCapStop = "stopped at the harness's output cap"
+
+// The clauses stoppedShortReason appends, split at the finish reason the
+// writer puts between a clause's opening and its tail. The report matches the
+// whole clause, never a bare phrase, since a failure's detail before it is
+// text a model can influence.
+const (
+	outputCapClause   = "; the model's last turn " + outputCapStop + " (finish reason "
+	outputCapTail     = "), a turn cut short and not a model that chose to stop"
+	cutShortClause    = "; the model's last turn was cut short, not ended by the model (finish reason "
+	cutShortClauseEnd = ")"
+)
+
+// reasonHasClause says whether reason carries a clause the writer appended:
+// its opening, a finish reason, then its tail.
+func reasonHasClause(reason, open, tail string) bool {
+	i := strings.LastIndex(reason, open)
+	if i < 0 {
+		return false
+	}
+	return strings.Contains(reason[i+len(open):], tail)
+}
+
+func reasonHitOutputCap(reason string) bool {
+	return reasonHasClause(reason, outputCapClause, outputCapTail)
+}
+
+func reasonCutShortOtherwise(reason string) bool {
+	return reasonHasClause(reason, cutShortClause, cutShortClauseEnd)
+}
+
+// stoppedShortReason is what a failed copy's reason adds where its harness
+// says the model's last turn stopped before the model finished it, so a copy
+// that wrote no receipt is not read as one that chose to stop. It is empty
+// where the harness says nothing of the kind (iss-2612160134088532). A
+// finish reason is the harness's own text, cleaned where the adapter read it.
+func stoppedShortReason(f *runner.Failure) string {
+	s := f.Sides()
+	switch {
+	case s.HitOutputLimit():
+		return outputCapClause + f.FinishReason + outputCapTail
+	case s.StoppedShort():
+		return cutShortClause + f.FinishReason + cutShortClauseEnd
+	}
+	return ""
 }
 
 // notRunReason says why a copy whose launch failed as f did not run, which is

@@ -4,16 +4,17 @@ Cut a release without deciding anything by hand that the record already
 decides. `launch` reads what shipped since the last tag, derives the version
 from those records' declared impact, composes the changelog section and the
 release page from them, and refuses the cut outright when the record and the tree disagree. The version
-is never typed, the changelog is never hand-written, and a release that would
-publish a compatibility lie does not happen.
+is never typed, every change a cut lists in the changelog comes from one of
+those records, and a release that would publish a compatibility lie does not
+happen.
 
 Two things bound what it will do. It publishes nothing: the shipped verb writes
 a dated changelog heading and the release page and stops, and CI and a human take it from there.
 And it never ships the design record: the payload is default-deny with the whole
 `.abcd/` namespace excluded structurally, so no include line can put it back.
 
-The preview never blocks on what it finds: every finding a cut would refuse
-on, and a refused cut, is reported and the preview exits 0. It exits non-zero
+The preview never blocks on what it finds: everything it finds that a cut
+would refuse on, and a refused cut, is reported and the preview exits 0. It exits non-zero
 only when it cannot run at all: an undeclared or unknown artefact kind and a
 plugin with no launch payload are refused, and a named baseline that is not a
 release tag exits 2. Its writes are its pre-flight
@@ -296,6 +297,16 @@ refuses nothing unless the repository configures the suite strict. There is no
 version flag at all: the version is derived, never authored
 ([adr-31](../../decisions/adrs/0031-derived-versioning-from-intents.md)).
 
+**A scaffolded `auto-release.yml` holds back the versions already dated when it
+arrived.** It reads `CHANGELOG.md` as the commit that last added it on the default
+branch's first-parent line holds it: a version it finds dated there is not
+released, one squashed or merged in with the workflow included, and a history
+that cannot answer releases nothing. Its limits: the date must stand on the
+heading's own line; the workflow is to reach the default branch by a pull
+request, since a local commit joined by `git pull` can hide a version dated before
+it; and a changelog renamed into place afterwards counts as new. The report names
+the newest dated version when it writes the workflow for the first time.
+
 **The scaffold writes the release machinery into a managed repo that lacks
 it**, shaped by the declared artefact kind and refused without one. A plugin
 receives the two release workflows, the adr-37 release runbook and a
@@ -304,7 +315,7 @@ reviews-charter check. Any other kind receives the gate as a workflow of its own
 called — never triggered by a tag push, so it cannot race a tag-driven workflow
 the repository already runs — plus the runbook and the charter check, a
 `CHANGELOG.md` holding only the empty `[Unreleased]` anchor when it has none (an
-existing changelog is never opened), and `auto-release.yml` calling the gate
+existing changelog is never changed), and `auto-release.yml` calling the gate
 unless a release workflow of its own is in charge. That workflow is left
 byte-for-byte; the report names it as left alone and prints the job to add to it
 so it calls the gate before its build step, with `publish: false` so the gate
@@ -340,8 +351,11 @@ empty build job.
 Opting in seeds the declaration, `.abcd/config/dependency-reauthor.conf`, and
 the declaration's presence keeps the repository opted in on every later run;
 without it nothing of this is written. Beside the release workflows the scaffold
-lays `dependency-reauthor.yml` and the script it runs (abcd keeps its copy at
-`scripts/dependency-reauthor.sh`, byte-exact with the template). The declaration
+lays `dependency-reauthor.yml` and the script it runs. abcd itself no longer opts
+in: its dependency bot authors its own bumps, admitted by the attribution gate
+inside the bound `.abcd/config/dependency-bot.conf` states
+([adr-2612162248157957](../../decisions/adrs/2612162248157957-the-dependency-bot-authors-its-own-bumps.md)),
+so it keeps no copy of the workflow or the script. The declaration
 is the repository's once written: the owner, empty until the person sets it, and
 one row per ecosystem naming the bot, its branch prefix, the directory the bot's
 own configuration declares and the manifest and lock files. The script and the
@@ -360,7 +374,7 @@ a lease by a GitHub App whose id and key are Dependabot secrets
 (`DEPENDENCY_REAUTHOR_APP_ID`, `DEPENDENCY_REAUTHOR_APP_KEY`), and recorded in
 the run's summary. A missing owner or secret refuses the bump by name; the
 workflow never pushes with its own token and never keeps the bot as author. The
-attribution gate is unchanged and judges the result like any other commit.
+attribution gate judges the result like any other commit.
 
 **While the workflow cannot re-author a bump, a person relands it through
 abcd's launch verb**
@@ -578,7 +592,11 @@ The **manifest lockstep check** also runs for real on the preview, at its `dev`
 polarity over the working tree — the polarity adr-19 requires the committed
 manifests to satisfy, which is that they carry no version key — and folds any
 drift, or an unreadable version-location contract, into what the preview would
-refuse on. The preview's retention plan refuses where the existing release tags
+refuse on. A binary or application may commit its version, and the files that
+carry one are then held to agreement instead. The preview's refusals are
+refusals of the cut only where the cut runs the pre-flight suite, which it does
+where the repository publishes its plugin archive; elsewhere the preview says
+that the cut does not check them. The preview's retention plan refuses where the existing release tags
 could not be listed or the checkout is shallow, rather than reading an unread or
 partly fetched tag set as the whole release set.
 
@@ -772,12 +790,12 @@ of records derives `1.0.0` from a `0.y.z` base.
 A cut that cannot proceed is **refused under a named kind**, and the kind is the
 wire format both front doors emit (`internal/core/release/emit.go`). Every one
 is fail-closed: the cut stops rather than deriving a number or a changelog that
-would be wrong. There are twelve, and an operator sees them as
+would be wrong. There are thirteen, and an operator sees them as
 `refused (<kind>)`.
 
 | Kind | Raised when |
 |---|---|
-| `no-release-tag` | there is no immutable base to measure the cut from |
+| `no-release-tag` | there is no immutable base to measure the cut from: no release tag, in a repository that may have released. One that never released (no tag of any name, a full clone, and a `CHANGELOG.md` whose one `## ` heading is `## [Unreleased]`, with no version number in any heading) is cut from `0.0.0` over every record in the terminal folders |
 | `release-in-flight` | the newest changelog heading is ahead of the newest tag, so a release sits between its merge and its tag |
 | `unlabelled-record` | a record the cut adds carries no valid impact |
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
@@ -788,6 +806,7 @@ would be wrong. There are twelve, and an operator sees them as
 | `unlanded-reference` | a record's prose cites a record the tree being cut does not hold: a pending reference record-lint accepted while its record was in review, or a forward-looking marker's, whose record never landed; every citing line is named, and the remedy is to land that record or correct the reference (iss-2611031731385043) |
 | `doc-fidelity` | a surface the binary ships that no brief chapter names, whatever the cut ships; or, where the cut ships an intent, the brief lags the surface it delivered or no saved docs review names the commit being cut ([`10-docs.md`](10-docs.md), itd-60) |
 | `refusal-codes` | a refusal code the last release's ledger lists is missing from the ledger at HEAD, or a code it lists as retired is live again; every code is named, and the remedy is to restore the code in the registry, marked retired where its refusal is gone, or to give a changed refusal a new code ([`41-explain.md`](41-explain.md), adr-2610301638558260) |
+| `no-changelog` | there is no `CHANGELOG.md` for the ingest to write the dated section into; one holding the line `## [Unreleased]` is enough, and in a full clone with no tag of any name it makes the cut a first release |
 | `empty-cut` | nothing user-facing shipped, so there is no release |
 
 `release-in-flight` is the one an operator meets most often outside a release
@@ -803,6 +822,13 @@ A regroup or a rewording is not a break, so the diff never reads them, but a
 binary whose placement or sentence disagrees with the snapshot committed at
 `HEAD` is refused as stale, and the refusal names each moved verb and each
 reworded sentence.
+
+The guardrail is armed only where a command snapshot is kept: HEAD's tree or some
+release tag's carries one. Only abcd's own tree writes it, so in any other
+repository the verdict is `not_armed`, the cut goes on, and its report says that
+a change to a command surface was not checked and that each record's declared
+impact decides the version (iss-2611060809192132). A snapshot missing on one side
+only is still refused.
 
 **Refusal-code guardrail.** A refusal code is a promise once a release has
 carried it ([adr-2610301638558260](../../decisions/adrs/2610301638558260-a-published-refusal-code-is-never.md)).
@@ -941,11 +967,21 @@ fingerprinted — not the unversioned working tree.
   of this repository (or exactly this archive), refuses an older release's,
   and binds the address to the repository it runs in, since `plugin.json`'s
   `repository` names another one after a rename, a transfer or a fork. Once
-  the Release is published, the move renders the archive from the tag's tree
-  in a private clone, fetches the release's `checksums.txt` and archive,
-  refuses unless the served archive, its checksum and the render all agree,
-  and pins the address and the render's digest, so the catalog's digest
-  answers to the reviewed source and never to the release page alone. A
+  the Release is published, the move refuses a tag whose commit is not on the
+  first-parent line of the checkout's HEAD, or cannot be shown to be (a
+  shallow checkout), before anything is rendered, fetched or written: whoever
+  may push tags can put one on any commit. Where pull requests land as merge
+  commits, a commit that arrived inside one is not on that line; where they
+  land by rebase or fast-forward, every commit of a pull request is on it and
+  passes. HEAD, not the default branch, so a maintenance branch pins its own
+  releases; which branch is checked out is not judged, so a tag on the
+  first-parent line of neither the default branch nor a maintenance branch is
+  one nobody pins. The move then
+  renders the archive from the tag's tree in a private clone, fetches the
+  release's `checksums.txt` and archive, refuses unless the served archive, its
+  checksum and the render all agree, and pins the address and the render's
+  digest, so the catalog's digest answers to the tagged tree and never to the
+  release page alone. A
   repository's first archive release has no previous pin: the gate's refusal
   prints the address and digest to pin by hand. That change lands
   through the merge queue like any other, because the release run pushes to no

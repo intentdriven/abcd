@@ -1,0 +1,21 @@
+
+  abcd experiment  dev
+  |- Build      Intents
+  |- Pick       Random
+  |- Sizes      ...
+  |- How many   .
+  |- Reviewer   .
+  |- Builders   .
+  |- Thinking   .
+  |- Tries      .
+  |- Time       .
+  `- Start      .
+
+  x tick at least one size
+
+  Which sizes may it pick from?
+  > [ ] Small    a few files | 1 ready
+    [ ] Medium   a package or two | 1 ready
+    [ ] Large    across packages | 1 ready
+
+  ESC back   UP/DOWN choose   SPACE select   ENTER done
