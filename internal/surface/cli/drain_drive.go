@@ -1903,9 +1903,9 @@ func driveReadDisk(floor uint64) implement.DiskCheck {
 // preflights, and the disk is read once more: the next start clears both before
 // it runs, so a short disk that kept that start back would leave the drive
 // waiting on its own leftovers. Nothing of the drive runs at a look, and a
-// checkout's stage root is one drive's at a time. What stays short and shares a
-// volume with the person's temporary folder, where the drive removes nothing,
-// is said to.
+// checkout's stage root is one drive's at a time. Where the volume of abcd's home
+// stays short and also holds the person's temporary folder, where the drive
+// removes nothing, the act says to look there.
 func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskShort {
 	return func(look loop.DiskLook) loop.DiskShort {
 		if driveDisk(look) == (loop.DiskShort{}) {
@@ -1918,16 +1918,11 @@ func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskS
 		}
 		d := driveDiskCheck(look)
 		act, need := d.Shortage()
-		if tmp := filepath.Clean(os.TempDir()); homeVolumeLow(d) && sameVolume(tmp, p.StageRoot) {
+		if tmp := filepath.Clean(os.TempDir()); d.AtHome().Status == implement.DiskLow && sameVolume(tmp, p.StageRoot) {
 			act += "; look under " + fsutil.RedactHome(tmp) + " too, which the drive does not clear"
 		}
 		return loop.DiskShort{Act: act, Need: need}
 	}
-}
-
-// homeVolumeLow reports whether d finds the volume of abcd's home short.
-func homeVolumeLow(d implement.DiskCheck) bool {
-	return d.Status == implement.DiskLow && d.AtHome().Status == implement.DiskLow
 }
 
 // sameVolume reports whether a and b are both there and on one device.
