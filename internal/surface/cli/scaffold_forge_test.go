@@ -42,7 +42,7 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 	}
 	for _, want := range []string{"branch feature/x", "is a guess", "git remote set-head origin --auto",
 		"do not start publish.yml", "`workflow_run` of `auto-release`, `types: [completed]`",
-		"a new release exists", "check out the new tag", "github.event.workflow_run.event == 'push'",
+		"a new release exists", "check out the new tag", "github.event.workflow_run.event == 'push'`) on the default branch",
 		"never check out that run's own commit", "`if: startsWith(github.ref, 'refs/tags/')` is skipped",
 		"abcd-release-gate.yml: its build job is empty"} {
 		if !strings.Contains(string(out), want) {
@@ -77,7 +77,11 @@ func TestLaunchScaffoldAsksTheForgeAndNamesWhatItsReleasesDoNotStart(t *testing.
 	if err != nil {
 		t.Fatalf("scaffold beside an own release.yml: %v\n%s", err, out)
 	}
-	for _, want := range []string{"delete auto-release.yml, and from then on tag each merged version yourself",
+	if strings.Contains(string(out), "has to go") {
+		t.Errorf("the left-over report says the pair cannot stay:\n%s", out)
+	}
+	for _, want := range []string{"one of these two choices keeps it clear",
+		"delete auto-release.yml, and from then on tag each merged version yourself",
 		"move your build out of release.yml", "`abcd launch scaffold --confirm`, which writes",
 		"the build job of .github/workflows/abcd-release-gate.yml"} {
 		if !strings.Contains(string(out), want) {

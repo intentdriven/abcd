@@ -135,8 +135,13 @@ func afterMergeStep(a changelog.AfterMerge) string {
 			"with the new version (`v<version>`, the one this cut derives), the way this project does, and push the " +
 			"tag. What `" + a.OwnWorkflow + "` then does is this project's own."
 	default:
-		return "No release workflow is here (`release.yml`, `release.yaml` or `auto-release.yml`), so nothing abcd " +
+		step := "No release workflow is here (`release.yml`, `release.yaml` or `auto-release.yml`), so nothing abcd " +
 			"wrote tags or publishes the cut. `abcd launch scaffold` writes the workflows. Merge them first, on their " +
 			"own: a version merged together with `auto-release.yml` is not released."
+		if a.OtherHost {
+			step += " `origin` is not on github.com: where GitHub's workflows do not run there, tag the merged commit " +
+				"and push the tag."
+		}
+		return step
 	}
 }

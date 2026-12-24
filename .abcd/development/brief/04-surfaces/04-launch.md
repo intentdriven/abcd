@@ -227,7 +227,7 @@ ones are there (iss-2612232243292255).
   GitHub's workflows run there. Where a text rests on `auto-release.yml`, it says
   to tag the merged commit where they do not, and what holds where they do.
   `ghe.com` and the hosts under it are GitHub's, and a host named without a dot
-  is an ssh alias.
+  is an ssh alias. With no release workflow at all, the checklist says the same of the tag.
 - **With a release workflow of its own and no `auto-release.yml`** (an
   application with `release.yml` or `release.yaml`), nothing tags the merge: the
   person tags the merged commit and pushes the tag, the way the project does.
@@ -361,7 +361,7 @@ repository has that workflow the report names every workflow of its own that
 runs on a published release or a pushed tag and says to have it also run on
 `workflow_run` of `auto-release`, `types: [completed]`, go on only when that run
 succeeded, was itself started by a push
-(`github.event.workflow_run.event == 'push'`) and a new release exists, check out
+(`github.event.workflow_run.event == 'push'`) on the default branch and a new release exists, check out
 the new tag, and never check out that run's own commit. A job calls a workflow
 only as a whole, so the build job cannot call one. A workflow that
 `auto-release.yml` itself calls, once the run has written its files, is not

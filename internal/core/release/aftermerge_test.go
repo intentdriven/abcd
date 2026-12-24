@@ -275,6 +275,19 @@ func TestReleaseInFlightSaysWhatToDoInEachKindOfProject(t *testing.T) {
 			wantAll(t, what, text, "cannot be read", "push the tag")
 			wantNone(t, what, text, "not the one abcd writes")
 		}
+		fixed := unscaffoldedProject(t, mergeKind{kind: "plugin"})
+		fixed.Write(".github/workflows/auto-release.yml", strings.Repeat("#", 1<<20+1))
+		fixed.Commit("a workflow too large to read")
+		fixedSince(t, fixed)
+		tag := practiceEffects(t, fixed)["tag"]
+		wantAll(t, "the tag effect", tag, "by you", "cannot be read")
+		wantNone(t, "the tag effect", tag, "is this project's own")
+	})
+	t.Run("no release workflow at another host", func(t *testing.T) {
+		r := unscaffoldedProject(t, mergeKind{kind: "application"})
+		r.Git("remote", "add", "origin", "https://gitlab.com/example-org/example-repo.git")
+		wantAll(t, "the checklist", lastStep(t, r), "not on github.com", "do not run",
+			"tag the merged commit and push the tag")
 	})
 	// At a host that is not github.com abcd does not know whether GitHub's
 	// workflows run, so it says what to do in each case. ghe.com is GitHub's

@@ -47,7 +47,8 @@ func ResolveDefaultBranch(ctx context.Context, repoRoot string, forge BranchForg
 func branchNote(repoRoot, branch string, guessed bool, why string) string {
 	why, _, _ = strings.Cut(why, "\n")
 	why = fsutil.RedactHome(fsutil.RedactRoot(why, repoRoot, "."))
-	const fix = "run `git remote set-head origin --auto`, then `abcd launch scaffold --confirm`."
+	const fix = "run `git remote set-head origin --auto`, commit first (it overwrites every file of abcd's edited " +
+		"by hand), then run `abcd launch scaffold --confirm`."
 	if !guessed {
 		return fmt.Sprintf("branch %s comes from origin/HEAD as last recorded: the default branch was not read from the "+
 			"forge (%s). If the default branch has changed since, "+fix, branch, why)

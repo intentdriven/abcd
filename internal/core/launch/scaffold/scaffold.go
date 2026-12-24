@@ -8,7 +8,6 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"syscall"
 
@@ -260,8 +259,6 @@ func Scaffold(req Request) (Report, error) {
 	}
 	if own != "" && ours {
 		report.LeftoverAutoRelease = path.Base(own)
-		report.NotStartedWorkflows = slices.DeleteFunc(report.NotStartedWorkflows,
-			func(name string) bool { return name == report.LeftoverAutoRelease })
 	}
 	gate := ReleaseYMLPath
 	if !art.IsPlugin() {

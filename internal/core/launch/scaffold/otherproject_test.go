@@ -64,7 +64,8 @@ func TestScaffoldAsksTheForgeForTheDefaultBranchAndSaysWhenItGuesses(t *testing.
 				t.Fatal(err)
 			}
 			for _, want := range []string{"feature/x is a guess", "git remote set-head origin --auto", "abcd launch scaffold --confirm",
-				"or main where git would not name the branch"} {
+				"or main where git would not name the branch",
+				"commit first (it overwrites every file of abcd's edited by hand)"} {
 				if !strings.Contains(rep.BranchNote, want) {
 					t.Errorf("with nothing to name the default branch the note does not say %q: %q", want, rep.BranchNote)
 				}
@@ -215,6 +216,21 @@ func TestScaffoldNamesTheWorkflowsAutoReleaseDoesNotStart(t *testing.T) {
 			t.Error("--confirm did not write auto-release.yml anew")
 		}
 	})
+	// Left over, an auto-release.yml that calls the gate starts no release.yml.
+	t.Run("a left-over auto-release.yml that calls the gate", func(t *testing.T) {
+		dir := projectOfKind(t, projectKinds[1], "main")
+		if _, err := Scaffold(Request{RepoRoot: dir}); err != nil {
+			t.Fatal(err)
+		}
+		mustWrite(t, filepath.Join(dir, ".github", "workflows", "release.yml"), ownRelease)
+		rep, err := Scaffold(Request{RepoRoot: dir, Confirm: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(rep.NotStartedWorkflows, []string{"release.yml"}) || rep.LeftoverAutoRelease != "release.yml" {
+			t.Errorf("named %v, left over beside %q; want release.yml in both", rep.NotStartedWorkflows, rep.LeftoverAutoRelease)
+		}
+	})
 	// The calls of an auto-release.yml this run overwrites are gone with it.
 	t.Run("a call this run overwrites", func(t *testing.T) {
 		dir := projectOfKind(t, projectKinds[0], "main")
@@ -306,7 +322,7 @@ func TestScaffoldSaysTheBuildJobIsEmpty(t *testing.T) {
 			if k.own == "" {
 				words = append(words, "starts no other workflow", "`workflow_run` of `auto-release`",
 					"`types: [completed]`", "a new release exists", "check out the new tag",
-					"`github.event.workflow_run.event == 'push'`", "never check out that run's own commit",
+					"`github.event.workflow_run.event == 'push'`) on the default branch", "never check out that run's own commit",
 					"`if: startsWith(github.ref, 'refs/tags/')` is skipped", "zizmor names `workflow_run`")
 			}
 			if strings.Contains(book, "call it from the build job") {
