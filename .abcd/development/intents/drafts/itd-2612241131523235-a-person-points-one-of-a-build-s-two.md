@@ -49,7 +49,7 @@ We expect a connected model to give a usable review from one request because the
 Proposed by the technical facilitator on 2026-12-24 and not yet confirmed by the person.
 
 - **Given** the person's own settings point one reviewer role at a connected provider and model, **when** a lane reaches its reviews, **then** that provider receives one request for that role, the other role runs where it did before, and both verdicts are recorded through the same receipt.
-- **Given** a provider that is not on this computer, with a key or without, **when** a run would send it a review and the person's ruling in open question 1 is not recorded, **then** nothing is sent and the run says why; once it is recorded, the provider also needs the person's own list of what may be sent and their size cap (dcn-2610020000000025), and both kinds of provider work through the same setting and leave the same fields in the record.
+- **Given** a provider that is not on this computer, or one on this computer that holds a key (it may pass the request on), **when** a run would send it a review and the person's ruling in open question 1 is not recorded, **then** nothing is sent and the run says why; once it is recorded, the provider also needs the person's own list of what may be sent and their size cap (dcn-2610020000000025), and both kinds of provider work through the same setting and leave the same fields in the record.
 - **Given** a connected model whose name abcd cannot tell apart from the writer's (a family it does not know, or no version where the family is the same), **when** a run starts, **then** it is refused, naming the model, before anything is built or sent.
 - **Given** a review request, **when** it is sent, **then** it holds the role's instructions, the lane's brief and reports, the whole diff and the current text of each touched file, and it offers the model no tool.
 - **Given** a secret abcd's scanner detects in any part of the request that comes from the lane (the brief, the builder's report, a fix round's report, a commit message, the diff or a touched file), **when** the request is sent, **then** the provider receives a placeholder in its place and the record counts what was blanked.
@@ -66,7 +66,7 @@ Proposed by the technical facilitator on 2026-12-24 and not yet confirmed by the
 - **Given** a provider that bills per use and has no spending limit abcd enforces, **when** a run starts, **then** it is refused before anything is built, naming the limit to set.
 - **Given** a provider at its spending limit, **when** the review is due, **then** no request is sent, the lane waits, and the record says until when.
 - **Given** a finished review of this kind, **when** the run's record is read, **then** it names the provider, the model asked for, the model that answered, the tokens, the cost where it is known, and that the reviewer saw only what it was sent.
-- **Given** a provider's key, **when** a review runs against a stand-in that echoes it back, **then** the key is in no record, return, log or message.
+- **Given** a provider with a key, once open question 1 allows one, **when** a review runs against a stand-in that echoes the key back, **then** the key is in no record, return, log or message.
 
 ## What's Out of Scope
 
