@@ -254,3 +254,48 @@ func TestAnIntentLaneHandsItsWorkBackAsItsBriefSays(t *testing.T) {
 		t.Fatalf("the lane stands handed back with its reason: %+v", got)
 	}
 }
+
+// TestEveryBriefSaysWhatRefusesAHandBack: an agent is told, before it hands
+// the lane's work back, that anything uncommitted refuses it: in the intent
+// brief, the fix brief and an issue's brief, and in a bundle's where it speaks
+// of handing back every issue, since one handed back alone discards nothing.
+func TestEveryBriefSaysWhatRefusesAHandBack(t *testing.T) {
+	repo, _, runID, l, _ := bundleAwaiting(t)
+	st, err := ReadState(repo.Root(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := Context{RepoRoot: repo.Root(), RunDir: runRel(runID), State: st, Now: time.Now()}
+	rel, _, err := writeFixBrief(ctx, l, ValidationRound{Round: 1, HeadSHA: l.BaseSHA}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fix, err := os.ReadFile(abs(repo.Root(), rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := readIssueBriefSources(repo.Root(), st, &l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, oneLane, oneSrc := unbundledBriefFixture()
+	intent := State{RunID: "run-1", Key: "itd-1", Intent: "itd-1", Spec: "spc-1"}
+
+	said := "commit what is worth keeping and remove the rest: anything uncommitted in your worktree refuses the hand-back."
+	for name, c := range map[string]struct{ brief, want string }{
+		"intent": {string(renderBrief(intent, oneLane, "lane-dir", briefSources{intentPath: "intent.md", specPath: "spec.md", conventionsFrom: "the whole file"})),
+			"Before you hand the work back, " + said},
+		"fix":   {string(fix), "Before you hand the lane's work back, commit what is worth keeping and remove the rest, since anything uncommitted in the worktree refuses the hand-back."},
+		"issue": {string(renderIssueBrief(one, oneLane, "lane-dir", oneSrc)), "Before you hand the lane's work back, " + said},
+		"bundle": {string(renderIssueBrief(st, l, "lane-dir", src)),
+			"If you hand back every issue, the loop discards the lane's work: leave the commits on the branch as they are, commit anything else worth keeping and remove the rest, since anything uncommitted in your worktree refuses the hand-back."},
+	} {
+		flat := strings.Join(strings.Fields(c.brief), " ")
+		if !strings.Contains(flat, c.want) {
+			t.Errorf("the %s brief says %q:\n%s", name, c.want, c.brief)
+		}
+		if strings.Contains(flat, "leave the branch as it is: the loop discards") {
+			t.Errorf("the %s brief does not say the branch is left whatever it holds:\n%s", name, c.brief)
+		}
+	}
+}
