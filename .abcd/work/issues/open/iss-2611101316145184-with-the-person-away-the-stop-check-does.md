@@ -16,6 +16,10 @@ With the person away, the stop check does not take a recurring session timer as 
 
 Already fixed, and not part of this record: the past deadlines named on 7 Nov at 20:10 and on 8 Nov at 05:27. The clamp in 2fe25c2e3 fixed them under iss-2611011332417169, landed with 05dfe5816; no release tag yet carries it, so those deadlines came from an installed release without the fix.
 
+## Note, 24 December 2026, thirteenth round
+
+Seen again on 24 December. Just after a turn ended, a recurring look every half hour counted as too late, and the check stopped five short turns in ten minutes; a one-shot look was set by hand to end it. The line names the limit and neither the wake it looked at nor why that wake is not enough; it could say that the look at 16:26 may come as late as 16:41.
+
 ## Sighting 2026-12-23
 
 The check's deadline did not count an hourly recurring wake, whose start the host shifts by up to half its period, so extra one-off wakes were set to meet it, and those went stale when the work they were set for moved.
