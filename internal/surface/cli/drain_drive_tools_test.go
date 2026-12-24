@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/runner"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // aheadOnPath puts a new empty directory first on PATH and returns it.
@@ -574,7 +575,9 @@ func TestAMoveAfterAChangeThatStayedSaysWhatChanged(t *testing.T) {
 	if !errors.As(err, &refused) {
 		t.Fatalf("the move was not refused: %v", err)
 	}
-	if msg := err.Error(); !strings.HasPrefix(msg, "the drive did not move onto v9.9.9: ") || strings.Contains(msg, "not run") || !strings.Contains(msg, ahead) {
+	// The message shows a folder under the home as ~, which the temporary
+	// folder is on Linux.
+	if msg := err.Error(); !strings.HasPrefix(msg, "the drive did not move onto v9.9.9: ") || strings.Contains(msg, "not run") || !strings.Contains(msg, fsutil.RedactHome(ahead)) {
 		t.Fatalf("the refused move does not say what changed: %q", msg)
 	}
 }
