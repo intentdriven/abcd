@@ -92,11 +92,17 @@ func TestAPlainGoTestRunsUnderTheStandInHome(t *testing.T) {
 	config := t.TempDir()
 	noTelemetry(t, config)
 	out, folders := plainProbe(t, account, "XDG_CONFIG_HOME="+config,
-		"XDG_DATA_HOME="+t.TempDir(), "XDG_STATE_HOME="+t.TempDir())
+		"XDG_DATA_HOME="+t.TempDir(), "XDG_STATE_HOME="+t.TempDir(),
+		"XDG_BIN_HOME="+t.TempDir(), "GIT_CONFIG_GLOBAL="+filepath.Join(t.TempDir(), "own"),
+		"CLAUDE_CONFIG_DIR="+t.TempDir(), "GH_CONFIG_DIR="+t.TempDir())
 	for _, want := range []string{
 		"XDG_CONFIG_HOME unset",
 		"XDG_DATA_HOME unset",
 		"XDG_STATE_HOME unset",
+		"XDG_BIN_HOME unset",
+		"GIT_CONFIG_GLOBAL unset",
+		"CLAUDE_CONFIG_DIR unset",
+		"GH_CONFIG_DIR unset",
 		"HOME=" + standInPath,
 		"MachineHome=" + standInPath + " err=false",
 		"GOCACHE=" + folders["GOCACHE"],

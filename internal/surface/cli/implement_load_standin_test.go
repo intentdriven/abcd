@@ -83,6 +83,9 @@ func TestImplementLoadWaitGivesAGoTestTheStandInHome(t *testing.T) {
 	t.Setenv("ABCD_STAGE_HOME", person)
 	// The fixture's git environment has set XDG_CONFIG_HOME and XDG_DATA_HOME.
 	t.Setenv("XDG_STATE_HOME", filepath.Join(person, "state"))
+	for _, name := range []string{"XDG_BIN_HOME", "GIT_CONFIG_GLOBAL", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR"} {
+		t.Setenv(name, filepath.Join(t.TempDir(), "own"))
+	}
 	code, out, errOut := gatedProbe(t, probe, "print", "-count=1")
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s%s", code, out, errOut)
@@ -91,6 +94,10 @@ func TestImplementLoadWaitGivesAGoTestTheStandInHome(t *testing.T) {
 		"XDG_CONFIG_HOME unset",
 		"XDG_DATA_HOME unset",
 		"XDG_STATE_HOME unset",
+		"XDG_BIN_HOME unset",
+		"GIT_CONFIG_GLOBAL unset",
+		"CLAUDE_CONFIG_DIR unset",
+		"GH_CONFIG_DIR unset",
 		"HOME="+standInPath,
 		"MachineHome="+standInPath+" err=false",
 		"GOCACHE="+os.Getenv("GOCACHE"),

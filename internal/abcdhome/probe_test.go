@@ -20,6 +20,7 @@ func TestStandInProbe(t *testing.T) {
 		fmt.Printf("PROBE MachineHome=%s err=%v\n", machine, err != nil)
 		for _, name := range []string{"GOCACHE", "GOMODCACHE", "GOPATH", "GOENV", "XDG_CACHE_HOME",
 			"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
+			"XDG_BIN_HOME", "GIT_CONFIG_GLOBAL", "CLAUDE_CONFIG_DIR", "GH_CONFIG_DIR",
 			"ABCD_PERSON_HOME", "ABCD_STAGE_HOME", "ABCD_LOAD_CHECK_HOME", "ABCD_TEST_HOME"} {
 			if v, ok := os.LookupEnv(name); ok {
 				fmt.Printf("PROBE %s=%s\n", name, v)
