@@ -29,6 +29,9 @@ func TestAwayStands(t *testing.T) {
 		{1, 3, true}, {2, 3, false}, {3, 3, true},
 		// A larger configured interval never thins the block out.
 		{14, 1_000_000, false}, {29, 1_000_000, false}, {14, 16, false}, {15, 16, true},
+		// Nor does a smaller one that is no divisor of it: another repository the
+		// session stands in may have taken the prompt this interval falls on.
+		{12, 13, false}, {13, 13, true}, {14, 13, false}, {25, 13, false}, {29, 13, false},
 	} {
 		st := SessionState{Count: c.count, AwaySent: map[string]string{"repo": sig}}
 		if got := st.AwayStands("repo", sig, c.backstop); got != c.want {

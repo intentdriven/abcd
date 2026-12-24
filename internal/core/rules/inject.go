@@ -186,11 +186,14 @@ func (s SessionState) AwayStands(repo, sig string, backstop int) bool {
 
 // AwayBackstop reports whether the prompt after the state s is one that brings
 // the away block back whole; backstop <= 0 is DefaultRefreshBackstop. The
-// interval is at most DefaultRefreshBackstop: the configured one is a committed
-// key of the repository's, which may bring the block back sooner and never
-// thins it out.
+// configured interval is a committed key of the repository's, which may bring
+// the block back sooner and never thins it out: one above
+// DefaultRefreshBackstop counts as that, and every prompt the default falls on
+// brings it back too, since the prompt this repository's interval falls on may
+// have been one in another.
 func (s SessionState) AwayBackstop(backstop int) bool {
-	return (s.Count+1)%min(refreshEvery(backstop), DefaultRefreshBackstop) == 0
+	n := s.Count + 1
+	return n%min(refreshEvery(backstop), DefaultRefreshBackstop) == 0 || n%DefaultRefreshBackstop == 0
 }
 
 // MarkAwaySent records sig as repo's away block the session was sent, once it

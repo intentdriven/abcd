@@ -2380,9 +2380,8 @@ outside the dedup ledger.`,
 			// Where no repository is named, no word of its away mode goes out,
 			// and a backstop's prompt brings back the block of the one
 			// repository it stands in: the next prompt in any other gets its
-			// block whole. The default interval counts too, since this
-			// repository's own may pass by the prompt another's falls on.
-			if away.Repo == "" || state.AwayBackstop(backstop) || state.AwayBackstop(0) {
+			// block whole.
+			if away.Repo == "" || state.AwayBackstop(backstop) {
 				res.State.UnsignAway()
 			}
 			if away.Repo != "" {
