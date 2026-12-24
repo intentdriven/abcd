@@ -2626,6 +2626,65 @@ else
 	failures=$((failures + 1))
 fi
 
+# --- Unusual file names --------------------------------------------------------
+#
+# A refusal names a record by its id where its file name is unusual. An ordinary
+# name prints as the cases above read it.
+
+UNUSUAL="file name holds characters no record name has"
+
+# unusual_reopening <name> <file> <pattern-the-output-must-not-carry>
+unusual_reopening() {
+	local d
+	d="$(closed_on_main "$1")"
+	mkdir -p "$d/$ISS_DIR/open"
+	git -C "$d" mv "$REC" "$ISS_DIR/open/$2"
+	commit_all "$d" "chore: reopen a record"
+	expect_refusal_naming "$d" "RS007 $1: names the record by its id" \
+		"RS007 iss-999 stands in $ISS_DIR/open/.*$UNUSUAL" -- commits main HEAD
+	expect_refusal_not_naming "$d" "RS007 $1: names the record by its id" \
+		"$3|git checkout|git rm" -- commits main HEAD
+}
+
+unusual_reopening unusual-semicolon 'iss-999-a;b c.md' ';b c'
+unusual_reopening unusual-quote "iss-999-a 'b' c.md" "'b'"
+
+# The name main holds is the unusual one, in both forms of the way.
+odd='iss-999-a;b c.md'
+d="$(newrepo unusual-on-base)"
+git -C "$d" checkout -q main
+git -C "$d" mv "$OPEN_REC" "$ISS_DIR/open/$odd"
+commit_all "$d" "chore: rename the record"
+git -C "$d" checkout -q -B work main
+for side in work main; do
+	git -C "$d" checkout -q "$side"
+	git -C "$d" mv "$ISS_DIR/open/$odd" "$ISS_DIR/resolved/$odd"
+	echo "resolved on $side" >>"$d/$ISS_DIR/resolved/$odd"
+	commit_all "$d" "fix: something
+
+Resolves: iss-999"
+done
+git -C "$d" checkout -q work
+expect_refusal_naming "$d" "RS001 an unusual name, base not merged: names the record by its id" \
+	"RS001 commit [0-9a-f]{12} declares 'Resolves: iss-999'.*$UNUSUAL" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 an unusual name, base not merged: prints no file name" \
+	";b c" -- commits main HEAD
+merge_taking_main "$d" "$ISS_DIR/resolved/$odd"
+expect_refusal_naming "$d" "RS001 an unusual name, base merged: names the record by its id" \
+	"RS001 commit [0-9a-f]{12} declares 'Resolves: iss-999'.*$UNUSUAL" -- commits main HEAD
+expect_refusal_not_naming "$d" "RS001 an unusual name, base merged: prints no file name" \
+	";b c" -- commits main HEAD
+
+d="$(newrepo unusual-stamp)"
+printf -- '---\nschema_version: 1\nid: "iss-999"\nresolved_by:\n  commit: "feedfacefeedface"\n---\nA fixture issue.\n' \
+	>"$d/$ISS_DIR/resolved/$odd"
+git -C "$d" rm -q "$OPEN_REC"
+commit_all "$d" "chore: a record with a stamp that names nothing"
+expect_refusal_naming "$d" "RS003 an unusual name: names the record by its id" \
+	"RS003 iss-999 stamps resolved_by.commit 'feedfacefeedface'.*$UNUSUAL" -- ledger HEAD
+expect_refusal_not_naming "$d" "RS003 an unusual name: prints no file name" \
+	";b c" -- ledger HEAD
+
 if [ "$failures" -gt 0 ]; then
 	printf 'cases: FAILED — %d case(s) did not behave\n' "$failures" >&2
 	exit 1

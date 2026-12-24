@@ -294,6 +294,16 @@ merge_bases() {
 	esac
 }
 
+# plain_path returns 0 where a path is spelt as a record's is: every character
+# one of A-Za-z0-9._/- and no part starting with '-'. A refusal names a record by
+# its id where its file name is unusual, and says UNUSUAL_NAME.
+plain_path() {
+	case "$1" in
+	*[!A-Za-z0-9._/-]* | -* | */-*) return 1 ;;
+	esac
+}
+UNUSUAL_NAME="The record's file name holds characters no record name has, and a person has to look at the file."
+
 # record_files is the one reading of which paths are records. It reads
 # repository paths on stdin and prints "<id> <folder>" for each that is a record
 # file of kind $1 (iss, itd or spc): a file sitting DIRECTLY in a folder of its
@@ -691,6 +701,10 @@ keeping_commits() {
 	local sha="$1" id="$2" base="$3" held="$4" path="$5" back="$6"
 	local start=" To keep the commits instead: merging $base alone does not cure this"
 	local end="At the end, check that $base's copy of the record stands at $path, with none in $back/."
+	if ! plain_path "$path" || ! plain_path "$held"; then
+		printf '%s' " $UNUSUAL_NAME"
+		return 0
+	fi
 	if [ -n "$held" ]; then
 		printf '%s' "$start, and $base's closing is merged here already. Make one commit that moves $held back to $back/ and holds the lines 'This reverts commit $sha.' and 'Refs: $id', then a second commit that takes $base's copy again. This withdraws the line only where ${sha:0:12} itself moved $id into ${held%/*}/; neither commit declares $id again. $end"
 	else
@@ -1042,7 +1056,12 @@ check_reopened() {
 		# from the merge base: the closing on the base's side, never a later edit.
 		closer="$(git log -n1 --diff-filter=AR --format='%h %s' "$mb" -- "$mb_path")" || exit 2
 		head_path="$(record_path "$head" "$id")"
-		fail "RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, $the of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then either 'git revert' the commit on $base that closed it, or move it to $ISSUES_DIR/open/ in a commit that reverts no closing made in this range; either way, put the line 'Refs: $id' in that commit's message."
+		local found="RS007 $id stands in $ISSUES_DIR/open/ at $head, while $ISSUES_DIR/$folder/ holds it at ${mb:0:12}, $the of $base and $head: ${closer:-an earlier commit} closed it on $base's side, and this change reopens it without saying so"
+		if ! plain_path "$path" || ! plain_path "$head_path"; then
+			fail "$found. $UNUSUAL_NAME"
+			continue
+		fi
+		fail "$found (a merge does this with no conflict when the branch holds that closing and takes back one of its own). Take the copy of $from: 'git checkout $from -- $path' and 'git rm $head_path', then commit. To reopen it on purpose, do that first, then either 'git revert' the commit on $base that closed it, or move it to $ISSUES_DIR/open/ in a commit that reverts no closing made in this range; either way, put the line 'Refs: $id' in that commit's message."
 	done <<<"$both"
 	echo "check-issue-resolution: RS007 checked $n record(s) closed at a merge base, open at $head and not at $base"
 }
@@ -1426,9 +1445,15 @@ check_ledger() {
 	checked="$(printf '%s\n' "$stamps" | wc -l | tr -d ' ')"
 	local kind f sha
 	while IFS=$'\t' read -r kind f sha; do
+		local named="$f" note=""
+		if ! plain_path "$f"; then
+			named="$(record_id iss "$f")"
+			[ -n "$named" ] || named="a file under $ISSUES_DIR/$(status_of "$f")/"
+			note=" $UNUSUAL_NAME"
+		fi
 		case "$kind" in
-		2) fail "RS003 $f stamps resolved_by.commit '$sha', which names no commit in this repository." ;;
-		1) fail "RS003 $f stamps resolved_by.commit '$sha', which is no longer reachable from $ref — a squash or rebase merge rewrote it." ;;
+		2) fail "RS003 $named stamps resolved_by.commit '$sha', which names no commit in this repository.$note" ;;
+		1) fail "RS003 $named stamps resolved_by.commit '$sha', which is no longer reachable from $ref — a squash or rebase merge rewrote it.$note" ;;
 		esac
 	done <<<"$faults"
 	echo "check-issue-resolution: RS003 checked $checked stamped record(s) at $ref"
