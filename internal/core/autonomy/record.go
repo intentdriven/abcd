@@ -630,7 +630,7 @@ func (r *Record) Terms() []string {
 	}
 	lines := []string{fmt.Sprintf("Away %s, set by %s from %s.", until, showWho(r.SetBy), showCopy(r.SetFrom))}
 	if r.HoldPushes {
-		lines = append(lines, "The person said pushes wait for their return (--hold-pushes): finish the local work, then queue the push with `abcd mode queue \"<step>\" --act held-push`.")
+		lines = append(lines, "The person said pushes wait for their return (--hold-pushes): finish the local work, then queue the push with `abcd mode queue 'push <branch>' --act held-push`.")
 	}
 	lines = append(lines,
 		"The away mode grants no rights: the person's own standing instruction decides what is committed, pushed, and opened or merged as a pull request.",
@@ -668,7 +668,7 @@ func (r *Record) SettledLines() []string {
 func (r *Record) RecordedLines() []string {
 	var lines []string
 	for _, h := range r.HandedBack {
-		lines = append(lines, fmt.Sprintf("handed back: %s at %s", clean(h.Branch), shortHead(h.Head)))
+		lines = append(lines, fmt.Sprintf("handed back: %s at %s", BranchWord(h.Branch, echoCap*2), shortHead(h.Head)))
 		if h.Note != "" {
 			lines = append(lines, "  "+termsafe.CleanProseLine(h.Note, noteCap))
 		}

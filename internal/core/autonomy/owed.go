@@ -71,9 +71,15 @@ type OwedItem struct {
 	// Live is the live work standing for the item, when the reading found
 	// some (livework.go): the preflight's whole test run of this account,
 	// its marker written at the item's head, in the worktree its branch is
-	// checked out in, while no receipt names the head. Nor is it part of the item's identity, so the fingerprints do not
-	// change as the run ages or ends.
+	// checked out in, or, for an item that rides another branch's run, at a
+	// commit that holds the item's head, while no receipt names the head. Nor
+	// is it part of the item's identity, so the fingerprints do not change as
+	// the run ages or ends.
 	Live *LiveWork `json:"live,omitempty"`
+	// PreflightOnly marks a stacked branch whose one need is its preflight,
+	// so that it may ride another branch's running preflight (livework.go).
+	// Nor is it part of the item's identity.
+	PreflightOnly bool `json:"-"`
 	// Unclaimed marks a branch's item that is owed only if this session made
 	// the branch (iss-2611211734561033): no record names the session that
 	// did, it is not checked out in a store worktree, and another live
@@ -82,6 +88,10 @@ type OwedItem struct {
 	// session did not make is a peer's, to be left untouched. Nor is it part
 	// of the item's identity.
 	Unclaimed bool `json:"unclaimed,omitempty"`
+	// SessionMade marks a branch's item whose branch the created-branch list
+	// names this session as the maker of. Only the stop's words read it: such
+	// a branch is this session's own though the live sessions were not read.
+	SessionMade bool `json:"-"`
 	// ReplacedConflictPR is the number of the pull request whose conflict
 	// the forge reported and this unpushed item replaced, because the local
 	// head already merged the default branch as last fetched (mergedLocally);
@@ -94,6 +104,12 @@ type OwedItem struct {
 type LiveWork struct {
 	What  string    `json:"what"`
 	Since time.Time `json:"since"`
+	// Carrier is the branch whose running preflight the item rides, "" for
+	// any other live work. markRiding alone sets it.
+	Carrier string `json:"carrier,omitempty"`
+	// waitsFor is what the item waits for in a few words, for the stop's list
+	// of what else is owed, where Carrier does not name it.
+	waitsFor string
 }
 
 func (i OwedItem) key() string {
@@ -122,6 +138,15 @@ type Owed struct {
 	// only an unpushed branch's item, with its head, under --hold-pushes,
 	// and puts any other back among the owed items.
 	HandedBack []OwedItem `json:"handed_back,omitempty"`
+	// LiveUnread is a check with a session id whose read of the live
+	// sessions failed, so a branch no record names this session as the maker
+	// of (OwedItem.SessionMade) cannot be called its own to act on. Only the
+	// stop's words, and which item they hand on, read it.
+	LiveUnread bool `json:"-"`
+	// mayRun is the riding branch a block past LiveWorkBound tells it may run a
+	// preflight of its own, so the list of what waits leaves it out. Judge alone
+	// sets it (pastRider).
+	mayRun string
 	// Incomplete is a reading the check's time budget cut short: Notes say
 	// what was not read, and the verdict allows the stop, naming it, rather
 	// than judge from part of the work.
@@ -205,13 +230,28 @@ func (o Owed) liveNamed() OwedItem {
 	return OwedItem{Live: &LiveWork{}}
 }
 
-// Next is the item the session is handed: the first by owedKinds' order, the
-// items of one kind in the order they were given.
+// Next is the first item by owedKinds' order, the items of one kind in the
+// order they were given. An item with live work standing for it is already
+// waiting, so an item without is preferred; when every item is live, the first
+// by the same order is it. A line that names one item to work on takes the
+// first by that order that can move (nextMovable).
 func (o Owed) Next() (OwedItem, bool) {
 	if len(o.Items) == 0 {
 		return OwedItem{}, false
 	}
-	best := 0
+	best := -1
+	for i, it := range o.Items {
+		if it.Live != nil {
+			continue
+		}
+		if best < 0 || kindRank(it.Kind) < kindRank(o.Items[best].Kind) {
+			best = i
+		}
+	}
+	if best >= 0 {
+		return o.Items[best], true
+	}
+	best = 0
 	for i := 1; i < len(o.Items); i++ {
 		if kindRank(o.Items[i].Kind) < kindRank(o.Items[best].Kind) {
 			best = i
