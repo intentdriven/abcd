@@ -1307,8 +1307,8 @@ issue carrying the check. The ingest captures that issue itself — a `major`
 the remedy "fix, then re-run the audit" or "re-run the audit" — and a later
 undecided audit of the same receipt links to it while it is open, concurrent
 ingests included. A later failed audit links to it only where the release's
-findings gate would stop the next cut for it: `major` or `critical`, not in the
-ledger at the newest release tag, and not deferred for this cut. Otherwise the
+findings gate would stop the next cut for it: `major` or `critical`, outside the
+standing backlog, and not deferred for this cut. Otherwise the
 ingest files a new `major` (`critical` where an issue it replaces is), which
 names what it replaces, declines the old one as its duplicate and names the new
 one in the flag, since a failed re-run is new evidence for this cut. Where the

@@ -858,7 +858,7 @@ would be wrong. There are thirteen, and an operator sees them as
 | `uncommitted-records` | a record file in a terminal folder (`intents/shipped/`, `issues/resolved/`) differs from HEAD, where the cut reads it, so a spec close or resolve left uncommitted would be missing from the cut; every path is named, and no override waives it |
 | `stale-intent` | an intent in `planned/` whose every realising spec has closed: it has at least one, and none is still open, so the record never moved to `shipped/`. A planned intent with one spec closed and another open is a partial delivery and is not refused |
 | `surface-guard` | the surface guardrail failed, or could not compare |
-| `unfixed-finding` | a consequential finding this cycle captured is still open, with no recorded decision to defer it; or an open issue record that differs from HEAD, where the gate reads the ledger, at any severity, every path named and no override waiving it |
+| `unfixed-finding` | a consequential finding this cycle captured is still open, or one it raised to that grade or reopened, with no recorded decision to defer it; or an open issue record that differs from HEAD, where the gate reads the ledger, at any severity, every path named and no override waiving it |
 | `deleted-finding` | a consequential record the anchor held in `open/` is in no status directory at HEAD: the cut removed the finding instead of answering it |
 | `unlanded-reference` | a record's prose cites a record the tree being cut does not hold: a pending reference record-lint accepted while its record was in review, or a forward-looking marker's, whose record never landed; every citing line is named, and the remedy is to land that record or correct the reference (iss-2611031731385043) |
 | `doc-fidelity` | a surface the binary ships that no brief chapter names, whatever the cut ships; or, where the cut ships an intent, the brief lags the surface it delivered or no saved docs review names the commit being cut ([`10-docs.md`](10-docs.md), itd-60) |
@@ -897,18 +897,20 @@ fails the launch under `refusal-codes`, naming every such code. A tag whose
 tree carries no ledger passes: that release carried no code to keep.
 
 **Unfixed-findings guardrail.** The cut and its read-only preview in
-the launch preview both ask one further question of the cut: of the findings **this cycle**
-produced, is any of them consequential, still open, and unanswered? A cut that
+the launch preview both ask one further question of the cut: of the findings outside
+the **standing backlog**, is any of them consequential, still open, and unanswered? A cut that
 carries one is refused, and a refused cut carries no derived version at all.
 The gate fired on this release's own first cut, so it is live behaviour rather
 than a design target.
 
-- **What counts as this cycle's** is a set difference of issue-ledger membership
-  between the anchor tag's tree and `HEAD`, keyed on the record id across all
-  three status directories. The id survives a re-slug and a move to a terminal
-  folder, which a path does not, so a standing backlog record that merely moved
-  is never reported as newly captured. The standing backlog is out of scope by
-  construction: a gate that blocked on it would refuse every release until the
+- **What counts as standing backlog** is read from the anchor tag's tree: the
+  records it held in `open/` under a grade that already held a cut, keyed on the
+  record id. The id survives a re-slug and an edit, which a path does not, so such
+  a record stays backlog however its file has changed, unless it was `major` there
+  and is `critical` now. Every other open record is the cut's to answer: one first recorded since the tag, one raised to a blocking
+  grade since, and one the tag held in a terminal folder that has been reopened.
+  The refusal marks the raised and the reopened ones. The standing backlog is out
+  of scope by construction: a gate that blocked on it would refuse every release until the
   whole ledger was drained, which is how a gate gets switched off rather than
   satisfied.
 - **What blocks** is a severity of `major` or `critical`, and also a severity
@@ -1300,7 +1302,8 @@ performed by a human and by CI.
   previous release with no breaking intent in the release, **when** the cut runs,
   **then** the surface guardrail fails the launch, the mislabel is reported, and
   nothing is published.
-- **Given** an issue record captured since the anchor tag, graded major or
+- **Given** an issue record captured, raised to a blocking grade or reopened since
+  the anchor tag, graded major or
   critical (or carrying no readable grade), still open and carrying no standing
   waiver, **when** the cut or the preview runs, **then** the cut is refused under
   `unfixed-finding`, the refusal names every such record with its grade and path,

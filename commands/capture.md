@@ -721,9 +721,9 @@ points at nothing.
 "${CLAUDE_PLUGIN_ROOT}/abcd" capture defer <iss-N> --after <vX.Y.Z> --reason "<why it is carried past this cut>" --json
 ```
 
-The release cut refuses to ship past a `major` or `critical` record captured
-since the last release and still open, and one sanctioned way past it is a
-deferral stated out loud. `defer` writes it: `deferred_after` (the anchor tag)
+The release cut refuses to ship past a `major` or `critical` record that was
+captured, raised to that grade or reopened since the last release and is still
+open, and one sanctioned way past it is a deferral stated out loud. `defer` writes it: `deferred_after` (the anchor tag)
 and `deferral_reason` in the record's frontmatter, and a dated
 `## Deferral <date>` section appended to its body. The record stays in `open/`.
 A second deferral past the same anchor replaces that cycle's pair and section

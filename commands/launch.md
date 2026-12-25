@@ -969,7 +969,7 @@ Exit codes gate the flow:
   release in flight, a record move left uncommitted (`uncommitted-records`), a
   merged feature whose intent still sits in `planned/`, a missing surface
   baseline, a surface break with no `breaking` record, a
-  consequential finding this cycle captured and never answered, or an open
+  consequential finding outside the standing backlog left unanswered, or an open
   issue record left uncommitted (see *The findings gate* below), or a record
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
@@ -1036,13 +1036,13 @@ Both renders of the cut — in `abcd launch --dry-run` and in `abcd launch ship`
 skipped lines in the report:
 
 ```
-  findings:   failed (2 unfixed finding(s) captured since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
+  findings:   failed (2 unfixed finding(s) recorded, raised or reopened since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
     deferred: iss-2609012313465609 [major] — the CI split lands next cycle
 ```
 
-**What refuses.** An issue record that entered the ledger *since the anchor tag*,
-is graded `major` or `critical`, and is still in `open/`, refuses the cut under
-the refusal kind `unfixed-finding`. That kind is not about grades alone: an open
+**What refuses.** An issue record that is in `open/`, is graded `major` or
+`critical`, and is not part of the standing backlog refuses the cut under the
+refusal kind `unfixed-finding`. That kind is not about grades alone: an open
 issue record that differs from HEAD refuses under it too, at any severity (see
 *An uncommitted open record* below). A refused cut carries **no derived version**,
 so nothing downstream has a release to make. A record whose `severity` is
@@ -1057,7 +1057,8 @@ to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
 come back before it can be resolved, wontfixed or deferred. A first cut has no
 earlier tag to compare with, so it cannot see a finding that was deleted before
-it.
+it. Nor is every later deletion seen: a finding the tag held closed, or open
+under a lower grade, that was reopened or raised and then deleted passes.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,
@@ -1070,10 +1071,16 @@ finding's when either is present too, so one run names every reason, each
 once. `--allow-dirty` never waives it, because the gate
 would still read HEAD. Commit the records (or discard the change) and run again.
 
-The anchor is what bounds it. Records that already existed at the last tag are
-the standing backlog and are never this cut's to answer; only what this cycle
-itself captured is in scope. "It was already there when I started" is therefore
-not available as a defence for anything the gate names.
+The anchor is what bounds it. The standing backlog is what the last tag already
+held in `open/` under a grade that holds a cut (`major`, `critical`, or one that
+cannot be read). Those records are never this cut's to answer, whatever has been
+edited in them since, unless one that was `major` at the tag is `critical` now.
+That one, and any other open record under such a grade, is in scope: one
+first recorded since the tag, one raised to that grade since, and one that was
+closed at the tag and has been reopened. The refusal marks the last two beside
+the path, as `(raised from minor since v0.7.0)` or `(reopened since v0.7.0)`.
+"It was already there when I started" is therefore not available as a defence
+for anything the gate names.
 
 **What the render shows.** The `findings:` line gives the verdict, the count of
 unfixed findings and the anchor they were counted from, the count of deleted
