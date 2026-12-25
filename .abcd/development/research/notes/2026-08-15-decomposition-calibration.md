@@ -3394,3 +3394,17 @@ The proposal: the person's ruling on the review and builder models, an effort in
 Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.
+
+## 2026-12-24: dependabot authors its own bumps in every managed repository (the product thinker's ruling, routed by the technical facilitator)
+
+The proposal: abcd stops offering managed repositories a way to put a person's name on dependabot's updates, and says what to remove where the old workflow is installed.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| dependabot is the only author of its bumps, and nothing abcd lays force-pushes | trust rule | adr-2612241036388772 and brief invariant 20 |
+| the workflow, `launch reland` and the board row go; ahoy names what is left behind | capability | itd-2612241036548918 |
+| laying abcd's bot declaration in managed repositories | plumbing | nowhere: they get no attribution gate from abcd, so there is nothing to admit |
+
+Verdict: SPLIT. Typed links: the ADR amends adr-2612162248157957, item 6; the intent reverses itd-2609221842494980. The reversal is the product thinker's own ruling (dcn-2612241036379340).
+
+Grade: the first routing expected a replacement declaration; the check of what a managed repository gets removed it. No person has confirmed the table beyond the ruling itself.
