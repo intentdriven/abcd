@@ -870,12 +870,13 @@ of git. Putting `.abcd/.work.local/` there lets git list what the line hid, so
 the install does it only on a yes typed at a terminal to a question of its own
 (`visibility.ignore_line`), which counts the files git would stop ignoring,
 names the first three, lists every one behind `?` (above the question where it
-is asked on a line), and says that `.gitignore` is shared, so after a push the
-change holds for everybody who pulls. The question comes up where the block
-holds the line and either git tracks a record below `.abcd/development/`,
-`.abcd/work/` or `.abcd/memory/`, or `repo.visibility` is `private`. The line
-counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or without the leading
-slash, and a block holding one stays as written until the yes. A tracked
+is asked on a line), says that a no keeps the line, and says that `.gitignore`
+is shared, so after a push a yes holds for everybody who pulls. The question
+comes up where the block holds the line and either git tracks a record below
+`.abcd/development/`, `.abcd/work/` or `.abcd/memory/`, or `repo.visibility` is
+`private`. The line counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or
+without the leading slash, and where the question comes up the block stays as
+written until the yes. Elsewhere setup rewrites the block. A tracked
 settings file, such as `.abcd/config.json` or `.abcd/docs-lint.json`, raises
 nothing, and a first install with only such files tracked writes `/.abcd/`.
 `--yes`, a piped run and an answers file keep the line and list
@@ -885,12 +886,15 @@ files, nothing is asked, the line stays and the report says why, and a yes that
 `.gitignore` could not take is listed as needing the user. Until the yes,
 `ahoy --dry-run` reports the gap with the same files, and no `.gitignore`
 drift. Where a rewrite of the block leaves git ignoring less, the report's done
-lines say which lines are gone and which files git now lists. A block that
-holds `/memory/` and no `/.abcd/` line stays narrow, unasked, while git tracks
-a file below `.abcd/`, unless the same run changes visibility from `private` to
-`public`, which writes `/.abcd/` where no record is tracked. A `/.abcd/` line
-of the user's own, outside abcd's block, is never touched, and then there is
-nothing to ask.
+lines name the lines gone and say which files git now lists, and they name each
+`!` line a rewrite takes out. A block that itself holds both
+`.abcd/.work.local/` and `/memory/`, and no `/.abcd/` line, stays narrow,
+unasked, while git tracks a file below `.abcd/`, unless the same run changes
+visibility from `private` to `public`, which writes `/.abcd/` where no record is
+tracked. A line of the user's own outside abcd's block is never touched. Where
+such lines still keep all of `.abcd/` out, read as git reads them (the last
+matching line decides, and no `!` line brings a file back from a folder that is
+itself ignored), there is nothing to ask.
 
 **Stdin must end, or the prompt waits.** With stdin at end-of-input every
 question declines, so a run that was told nothing writes nothing — but a stdin

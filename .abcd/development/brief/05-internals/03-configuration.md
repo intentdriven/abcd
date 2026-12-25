@@ -2670,9 +2670,9 @@ file from `git status` and makes `git add` refuse them, while the committed tier
 stay published regardless. A tracked settings file is not such evidence.
 Narrowing needs positive evidence, so a repo whose git cannot be asked keeps the
 declared fence, and the install receipt states the narrowing out loud. A fence
-that itself holds `/memory/` and no `/.abcd/` line stays narrow while git tracks
-any file below `.abcd/`, except on a run that changes visibility from private to
-public.
+that itself holds both `.abcd/.work.local/` and `/memory/`, and no `/.abcd/`
+line, stays narrow while git tracks any file below `.abcd/`, except on a run that
+changes visibility from private to public.
 
 Where abcd's fence already holds `/.abcd/` (or `/.abcd/*` or `/.abcd/**`, with
 or without the leading slash), replacing that line, by this narrowing or by a
@@ -2681,10 +2681,14 @@ question, asked only at a terminal, counting and naming the files git would stop
 ignoring (`visibility.ignore_line`), with every one listed behind `?`. Until the
 yes, every run keeps the line, no drift is reported, and the approve-everything
 flag, a piped run and a run with no terminal report the offer as skipped. Where
-git cannot list the files, nothing is asked and the report says why. A `/.abcd/`
-line outside the fence keeps the files ignored whatever the fence holds, so it
-needs no question. After any rewrite that leaves git ignoring less, the report
-names the lines gone and the files git now lists.
+git cannot list the files, nothing is asked and the report says why. Lines
+outside the fence that keep all of `.abcd/` out whatever the fence holds need no
+question, and one judgement, git's own, decides that and which lines the report
+names: the last matching line decides, no `!` line brings a file back from a
+folder that is itself ignored, and a case that cannot be judged counts as not
+covered. After any rewrite that leaves git ignoring less, the report names the
+lines gone and the files git now lists; a `!` line a rewrite takes out is named
+too.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line

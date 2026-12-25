@@ -818,8 +818,8 @@ Once the fence holds `/.abcd/`, abcd replaces that line only on your own yes,
 typed at a terminal. It asks where your repository has since come to commit
 records, or where you change the visibility to private, and the question counts
 the files git would stop ignoring, names the first three and lists them all
-behind `?`. `.gitignore` is shared, so after you push, the change holds for
-everybody who pulls. With `--yes`, or with no terminal, or where git cannot list
+behind `?`. On a no the line stays. `.gitignore` is shared, so after you push,
+a yes holds for everybody who pulls. With `--yes`, or with no terminal, or where git cannot list
 the files, the line stays and the report says so. After a yes, the report says
 which lines are gone and which files now show in `git status`. Read that list
 before your next `git add`.
