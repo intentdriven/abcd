@@ -66,9 +66,10 @@ the tokens, the cost, the API time and how it ended.
 Bare, it lists this session's launches; --run <id> lists one run's, --session <id>
 one session's and --all every one. Money is counted for launches billed to a named
 key alone: a subscription's or an unplaced launch's cost is shown as an estimate,
-which is no money spent. Every cost is the harness's own estimate, and the
-provider's invoice is the final figure. An entry whose process is gone with no end
-written reads as lost. An entry it cannot read is named, never dropped.
+and may still be billed: a subscription's to usage credits past the plan's limit,
+an unplaced launch's to a key abcd did not hand over. Every cost is the harness's
+own estimate, and the provider's invoice is the final figure. An entry whose process
+is gone with no end written reads as lost. An entry it cannot read is named, never dropped.
 
 With nothing on record it says so, session or no session. It reads only. Exit 2 on a
 refusal: launches on record and no session or scope to say whose, or two scopes at once.
@@ -2015,8 +2016,8 @@ to opencode, when a role is pinned to the host, when a reviewer's model in the r
 one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an
 agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the
 window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent
-runs (a lane's, with no cap), when it ends, what it runs on, the review and the first
-check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),
+runs (a lane's, with no cap), when it ends, what it runs on, the review and that usage
+credits may be billed, then the question: a line of keys where keys are read (y starts, ESC or n cancels),
 and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the
 window, with the drain it finds, when that began and last moved, the runner and the
 route, and the models and efforts the review runs, and asks again; --yes is the
@@ -2029,7 +2030,10 @@ after the first, naming a directory that meets every check the one directory doe
 the question names it. A run keeps the profile it
 started on: a drive on another refuses before it takes that run's lane up, since that is
 another subscription, and a limit waits for that profile's reset. Nothing moves a drive
-from one profile to another. It then judges each eligible issue,
+from one profile to another. Where usage credits are switched on in the provider's
+account (Settings > Usage), work the plan does not cover, such as work past its limit,
+is billed to them; switch them off or cap them there, or ask whoever manages the
+account, before an unattended drive. The drive then judges each eligible issue,
 drives each lane to its landing, every role on that separate login, and runs each
 landing's preflight behind the load gate, in a checkout of the lane's head the drive
 makes itself and removes after, never in the lane's worktree, printing one line per
@@ -3131,6 +3135,8 @@ gives IFS a value other than blanks holds every such word.
 A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,
 as the program's name, as a flag (`--$VAR`) and in a string handed to a
 shell, and a value the line assigns before it uses it is read in place.
+A project's own wrapper runs, and a script that spells out a dangerous
+command is still refused.
 Text beside one in the same word is also read as bash
 leaves it when the output is empty. One nested more than eight
 double-quoted substitutions deep, holding a case command, or more than

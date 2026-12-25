@@ -18,3 +18,7 @@ A full run's audit groups get fewer narrow places from a load of 14, long before
 ## Figures 2026-12-24, eighth round
 
 In one full run 2 of the 27 groups passed in 38 minutes while small runs queued, and the other 25 passed in 51 minutes once no new small runs were started (measured from its log: 01:53 to 02:31 UTC, then 02:31 to 03:22). Each group waits at the gate afresh, and once open holds it for 30 seconds.
+
+## Figures 2026-12-25, eighteenth round
+
+Seen again: in one full run the audit groups passed the gate 26 times, some after 3 to 7 minutes; 2 minutes of tests were held 17 to 21 minutes; one run spent 15 minutes at the load gate and 67 at the race gate; six groups took 6 to 22 minutes each after 38 minutes at the load gate (reported).

@@ -30,6 +30,12 @@ GO_TOOLCHAIN_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod)
 # code may read its own source path, which -trimpath breaks (sourcepath_test.go).
 export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 
+# Every go test the load gate or the preflight's stages start here runs with
+# this path, which nobody can make, as HOME, so a test that has set no home of
+# its own finds none; the gate and the stages themselves keep the real one
+# (internal/core/implement, TestEnv). scripts/abcd.sh sets the same.
+export ABCD_TEST_HOME := /a-test-must-set-its-own-HOME
+
 .PHONY: build test vet clean preflight preflight-stages preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
@@ -240,7 +246,9 @@ issue-drift:
 # allows squash and rebase merges, either of which rewrites a cited branch sha
 # out of existence. RS005: a `Delivers: itd-N` trailer must be accompanied by
 # that intent entering intents/shipped/ in the same change — the intent-store
-# twin of RS001 (itd-2609111003026787). The cases run first: a gate nobody has watched fail is an
+# twin of RS001 (itd-2609111003026787). RS007: a record closed at the merge base
+# must not come back open unless the range reopens it on purpose.
+# The cases run first: a gate nobody has watched fail is an
 # enforcement claim with no evidence behind it. Needs full git history, like
 # lint-reviews: on a shallow checkout the scripts refuse (exit 2) rather than
 # report unfetched commits as ledger violations.

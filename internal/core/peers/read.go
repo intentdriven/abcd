@@ -36,8 +36,10 @@ var families = []struct {
 
 const (
 	// maxEntries bounds how many directory or tree entries one tree may
-	// contribute, the record resolver's ceiling: a ledger past it is
-	// pathological or hostile, and the peer is named and not read.
+	// contribute, a figure of this package's own, below the record resolver's
+	// ceiling. Past it a peer is named and not read, and a read of this checkout or
+	// of a ref (RecordsAt, for reserve, build and drain) fails
+	// (iss-2612241203075793).
 	maxEntries = 20000
 	// maxTitleBytes caps the one read a title costs, the record reader's head cap.
 	maxTitleBytes = 256 * 1024

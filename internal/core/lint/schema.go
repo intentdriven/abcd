@@ -922,18 +922,10 @@ func mark(judged map[string]bool, field string) {
 // a different (and larger) schema question, owned by checkRecordRequiredFields
 // for the stores that declare the property — absence is not disagreement.
 //
-// A filename this splitter cannot read is silent too, and that one is a KNOWN
-// GAP, not a delegation. The store's own filename rule in scanRecordStores does
-// not cover it: that rule matches store.fileNumRe, whose issue pattern
-// (`^iss-(\d+).*\.md$`) accepts an ARBITRARY tail, so a non-kebab name like
-// iss-2-another_finding.md clears it, produces no id finding either (the id is
-// compared numerically), and is skipped here — while capture's own reader holds
-// it to the strict grammar. That divergence between the gate's filename grammar
-// and the reader's is recorded as iss-2608270908346617 and owns the fix; the
-// reader half of it (such a file reaching neither Issues nor Skipped) is closed,
-// so the ledger at least reports the name it cannot read. Tightening this rule's
-// filename grammar to match belongs on that record, because it changes what the
-// gate refuses across all four stores.
+// A filename this splitter cannot read is silent too. The store walk refuses one
+// its store's grammar (store.fileNumRe) does not admit, but a prose-handle store's
+// grammar admits a doubled or trailing hyphen in the slug that the splitter does
+// not, and such a name is not compared here.
 func checkRecordFilenameSlug(r schemaRecord, severity string, judged map[string]bool) []Finding {
 	// A slug-keyed store's filename IS its slug and it carries no slug property to
 	// disagree with; its one identity question is the id, asked above.

@@ -24,6 +24,7 @@ package site
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -147,6 +148,10 @@ func parseHTML(file, src string) (*htmlNode, error) {
 	return p.parse()
 }
 
+// maxHTMLDepth bounds how deep a page's elements nest, far past what a page
+// written to be read does: every walk of the tree calls itself once a level.
+const maxHTMLDepth = 1000
+
 type htmlParser struct {
 	file string
 	src  string
@@ -253,6 +258,9 @@ func (p *htmlParser) parse() (*htmlNode, error) {
 			}
 			p.advance(p.i + at + len(close))
 			continue
+		}
+		if len(stack) > maxHTMLDepth {
+			return nil, p.fault("elements nested more than " + strconv.Itoa(maxHTMLDepth) + " deep")
 		}
 		stack = append(stack, node)
 	}
@@ -371,9 +379,10 @@ func (p *htmlParser) decodeEntities(s string, strict bool) (string, error) {
 			i++
 			continue
 		}
-		end := strings.IndexByte(s[i:], ';')
+		// A reference ends within 13 bytes or is none, so no more is searched.
+		end := strings.IndexByte(s[i:min(i+13, len(s))], ';')
 		ref := ""
-		if end >= 0 && end <= 12 {
+		if end >= 0 {
 			ref = s[i+1 : i+end]
 		}
 		out, ok := decodeEntityRef(ref)
