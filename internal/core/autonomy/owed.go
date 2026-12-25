@@ -161,8 +161,9 @@ type Owed struct {
 	Checklist *checklist.Result `json:"-"`
 	// Dropped is each own branch the checklist dropped, and so left out of
 	// Items and Owned, that still holds commits not pushed
-	// (iss-2612162309243963). The stop names every one of them once, on a
-	// stop it blocks and on one it allows alike.
+	// (iss-2612162309243963). The stop names every one of them once, in a
+	// whole text it blocks with and on a stop it allows alike; a short repeat
+	// does not.
 	Dropped []DroppedBranch `json:"dropped,omitempty"`
 }
 
