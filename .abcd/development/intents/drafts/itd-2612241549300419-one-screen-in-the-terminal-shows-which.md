@@ -15,7 +15,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-held: "Waits for the table of itd-2612100728152309, which it draws, and for the spending ledger and the Codex reviewer on the default branch; its writing steps also for a key for one exact model for an agent and one for a class's fallback, which no intent has yet; the steps that write or use a class's fallback also for the person's acceptance of dcn-2612241550434830"
+held: "Waits for the table of itd-2612100728152309, which it draws, and for the spending ledger of itd-2612232132490271 and the Codex reviewer on the default branch; its writing steps also for a key for one exact model for an agent and one for a class's fallback, which no intent has yet; the steps that write or use a class's fallback also for the person's acceptance of dcn-2612241550434830"
 ---
 
 # One terminal screen shows and sets which model each agent runs on
@@ -46,7 +46,7 @@ We expect a person to say which model an agent runs on, and to change it, withou
 
 ## Acceptance Criteria
 
-The first step, which only reads:
+The first step, which reads and changes no setting:
 
 - **Given** any settings, **when** a person types `abcd ahoy agents` at a terminal, **then** they see the agents of one kind of run under their category names, each with its class, model and effort, and the answer for each is the one the table of itd-2612100728152309 gives; once steps 1 and 2 of itd-2612230820598786 have landed, a review whose effort is set apart from its class shows that effort, and a model that takes no effort shows none; until then each shows the effort of its class.
 - **Given** the three kinds of run, **when** the person moves from one to another, **then** their names keep their places and one line says what the chosen kind of run is.
@@ -64,7 +64,7 @@ The later steps, which write:
 - **Given** a manual model, **when** it is picked, **then** the list shows models from connected services only, says what stands in the way of each that cannot be used, a service that is off among them, and asks for the effort next, unless the server sets its own or the model takes none.
 - **Given** at least one manual model, **when** the first view opens, **then** its first row counts the agents that use one and opens a list of them.
 - **Given** the second view, **when** the person changes a class's model or effort, **then** every agent of that class follows, but for an agent with a manual model; a review whose own effort the person set keeps it, and where only abcd's own higher effort for a review stands against the class's, the order of itd-2612230820598786 decides.
-- **Given** a class on a subscription, **when** the person opens it, **then** they can name a connected key that is on, and a model, as its fallback; there is none until they do, the screen says that it spends money within that key's limit, a running drive holds it as it holds the other settings about money, and whether work moves there without asking is set in `abcd ahoy connect` alone.
+- **Given** a class on a subscription, **when** the person opens it, **then** they can name a connected key that is on, and a model, as its fallback, and take it away again; there is none until they do, the screen says that it spends money within that key's limit, a running drive holds it as it holds the other settings about money, and whether work moves there without asking is set in `abcd ahoy connect` alone.
 - **Given** a role that a runner can start, the drain's judge apart, whose time abcd bounds itself, **when** the person opens its page, **then** they can set how long one run may take, between five minutes and twelve hours; **given** a code reviewer, **then** they can also have a second review of each change by another class.
 - **Given** a setting that a repository's file sets as well, **when** its row is shown, **then** it names that file, and before a save the screen says that the change does not apply in that repository.
 - **Given** an agent's tools, **when** its page shows them, **then** the page offers no way to change them.
