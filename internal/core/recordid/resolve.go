@@ -196,11 +196,13 @@ func canonADRNum(re *regexp.Regexp, s string) string {
 }
 
 // maxScanEntries bounds how many directory entries one scan may take in: over
-// every family for NewResolver, over one family elsewhere. It stops a runaway tree
-// and is not a size to stay under; refusing is safe because the caller fails
-// closed on the error. The listings behind NewResolverFromPaths end sooner: git's
-// answer is capped at 8 MiB (pendingref's maxTreeListing, findings' maxListing),
-// which is near 60,000 records at about 140 bytes each.
+// every family for NewResolver, over the paths given for NewResolverFromPaths,
+// over one family elsewhere. It stops a runaway tree and is not a size to stay
+// under; refusing is safe because the caller fails closed on the error. A folder
+// is listed whole before its entries are counted. The listings behind
+// NewResolverFromPaths end sooner: git's answer is capped at 8 MiB (pendingref's
+// maxTreeListing, findings' maxListing), which is near 60,000 records at about
+// 140 bytes each.
 const maxScanEntries = 200_000
 
 // overLimit is the one refusal for a record past limit. It says whose limit it
