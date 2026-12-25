@@ -163,6 +163,40 @@ type Inventory struct {
 	ProjectOlder bool `json:"project_older"`
 	// HostRecord is the record read, in tilde form.
 	HostRecord string `json:"host_record,omitempty"`
+	// running is the binary answering, for the title alone (TitleSuffix);
+	// unexported, so no output carries it. Answering keeps meaning the plugin
+	// the host loaded.
+	running running
+}
+
+// running is what the binary answering says of itself: whether it is a build
+// from source and, when known, the commit it stands for.
+type running struct {
+	source bool
+	commit string
+}
+
+// readRunning asks the binary's own version and revision first. A dogfood or
+// source build is compiled without a revision stamp, so where the running file
+// is one of those it counts as built from source, and the commit recorded for
+// that build fills the gap. The zero value says nothing is known of it, or that
+// it names a release.
+func readRunning(src Sources) running {
+	if Normalize(src.RunningVersion) != "" {
+		return running{}
+	}
+	commit, built := shortCommit(src.RunningRevision), false
+	for _, b := range []struct{ path, commit string }{
+		{src.DogfoodBuild, src.DogfoodCommit}, {src.SourceBuild, src.SourceCommit},
+	} {
+		if b.path != "" && sameFile(b.path, src.Executable) {
+			built = true
+			if commit == "" {
+				commit = shortCommit(b.commit)
+			}
+		}
+	}
+	return running{source: built || commit != "" || src.RunningVersion != "", commit: commit}
 }
 
 // Sources is what the front door resolved.
@@ -362,6 +396,7 @@ func Read(src Sources) Inventory {
 		}
 	}
 	r := &reader{src: src, dates: dates}
+	inv.running = readRunning(src)
 
 	r.readPlugins(&inv)
 	r.readAnswerRoot(&inv)
@@ -723,11 +758,18 @@ func (inv Inventory) copyOf(k ...Kind) (Copy, bool) {
 // LevelCommand is the one command that levels the copies.
 const LevelCommand = "abcd update"
 
-// TitleSuffix is what the session title carries after the name: the answering
-// copy's version, " (v0.18.1)", with ", outdated" when it is older than another
-// installed copy, or " (dev <commit>)" for a build from source. "" when the
-// answering copy's version was not read.
+// TitleSuffix is what the session title carries after the name: " (dev
+// <commit>)" when the binary running is a build from source, else the
+// answering copy's version, " (v0.18.1)", with ", outdated" when it is older
+// than another installed copy. "" when the answering copy's version was not
+// read.
 func TitleSuffix(inv Inventory) string {
+	if r := inv.running; r.source {
+		if r.commit != "" {
+			return " (dev " + r.commit + ")"
+		}
+		return " (dev)"
+	}
 	c, ok := inv.Answering()
 	if !ok {
 		return ""

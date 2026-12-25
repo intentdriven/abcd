@@ -117,7 +117,7 @@ const sessionTitleBudget = 5 * time.Second
 
 // titleCopies is the read sessionTitleSuffix makes; a variable so a test
 // sees the context it is handed.
-var titleCopies = ahoy.CopiesContext
+var titleCopies = ahoy.TitleCopiesContext
 
 // withNotice carries naming's notice on the prompt that sets a new name: in
 // the context, so the agent knows the name it now answers to, and in the
