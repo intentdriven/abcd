@@ -34,13 +34,14 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			head := headOf(t, dir)
 			key := "ok-" + testsecret.Synthetic(2612241000, 24)
 			var mu sync.Mutex
-			var body, auth, rest string
-			var asked []string
+			var body, rest string
+			var asked, auths []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				b, _ := io.ReadAll(r.Body)
 				mu.Lock()
 				defer mu.Unlock()
 				asked = append(asked, r.Method+" "+r.URL.String()+" "+fmt.Sprint(len(b) > 0))
+				auths = append(auths, r.Header.Get("Authorization"))
 				other := r.Header.Clone()
 				other.Del("Authorization")
 				rest += fmt.Sprint(r.URL.String(), other, string(b))
@@ -48,7 +49,7 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 					http.NotFound(w, r)
 					return
 				}
-				body, auth = string(b), r.Header.Get("Authorization")
+				body = string(b)
 				w.Header().Set("Content-Type", "text/event-stream")
 				for _, ev := range []map[string]any{
 					{"id": "c1", "model": "local-coder-30b", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": shipAnswer("SHIP", head)}}}},
@@ -91,8 +92,9 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			if got.Verdict != "SHIP" || got.Model != "local-coder-30b" || !strings.Contains(body, "change.txt") {
 				t.Fatalf("--json = %+v, request %q", got, body)
 			}
-			if want := map[bool]string{true: "Bearer " + key, false: ""}[keyed]; auth != want {
-				t.Fatalf("the Authorization header is not what the block calls for")
+			want := map[bool]string{true: "Bearer " + key, false: ""}[keyed]
+			if slices.ContainsFunc(auths, func(got string) bool { return got != want }) {
+				t.Fatal("a request's Authorization header is not what the block calls for")
 			}
 			// The model list is read for the size the model is served at; it has no body.
 			if want := []string{"GET /v1/models false", "POST /v1/chat/completions true"}; !slices.Equal(asked, want) {
