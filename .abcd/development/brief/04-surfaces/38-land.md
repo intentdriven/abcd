@@ -561,6 +561,60 @@ makes is read-only: REST GETs and one GraphQL query of the viewer's login,
 their fields pinned in `internal/ghcontract` after a live
 read-only call, and a forge answer that cannot be read counts for nothing.
 
+**What the step reports after arming.** The forge client does not leave a pull
+request waiting when it is already able to merge: it merges it. So the step
+takes its report from a read made after the arming call, not from what was
+asked for, and the answer is one of three: merged, armed or neither. That read
+is made when the arming command fails too, and the verb states that nothing was
+armed only if the pull request is still open and carries no arming. Should the
+read itself fail, the verb says an arming or a merge may have happened.
+
+**Checks come before arming** (iss-2612231314447367, dcn-2612250053234426).
+This applies to a pull request that the forge is not already keeping back for a
+required check. It is kept back only with no review outstanding, and then in
+either of two situations. In the first, a required check in the list has not
+passed, nothing newer of the same name ended passed, skipped or neutral, and
+the merge state is other than `CLEAN`, `UNSTABLE` and `HAS_HOOKS`. In the
+second, the state reads `BLOCKED` or `BEHIND` and the head does not yet show
+one of the checks that the base's branch protection or rulesets require.
+Neither a missing review nor a bare `BLOCKED` counts: with a review missing,
+merging over a red check would then need only the approval, and unresolved
+conversations produce `BLOCKED` too. Arming under such a hold, the step names
+the failures of checks that are not required. Apart from those, it names each
+required check whose failure no longer counts with the forge because a later
+run satisfied it.
+
+For any other pull request the verb arms in two cases only: every check on the
+list finished as a pass, a skip or a neutral result, or the list is empty (and
+the step says it saw none). Either way at least three minutes must lie between
+the reading and the later of the push and the pull request's last change,
+measured with the forge's timestamps against the local clock. Otherwise the
+step is stopped, nothing is armed and the note names what is in the way: a
+check still running or not started, a failed one, a list too young to trust,
+checks that cannot be read, or a merge state still being computed. A head that
+is not the gated one is refused, as is a conflict this read finds, and the flag
+below changes neither.
+
+The reading lives in one function of the landing package, outside the merge
+gate, because the gate also withdraws armings and a running check is no reason
+to do that. It takes in the head's check suites as well: while a later job of a
+workflow has not started, the listed checks can all be green although the suite
+is still open. A suite counts if a workflow is behind it or it holds a check
+run. A failure or cancellation drops out only when the latest run of that
+check, under an unchanged workflow and event, succeeded in another, newer
+suite. A suite that ended badly without a check run drops out only when the
+latest suite of its workflow and event is a newer one that succeeded; a skipped
+or neutral one leaves it standing. Past 100 checks the verb relies on the list
+only with a required check in the part read and the state `CLEAN` or
+`HAS_HOOKS`; past 100 suites it never does. With a required check in a cut list
+of checks and neither state reached yet, the stop's first advice is another run
+after the forge has come to report the pull request clean.
+
+Whether to go past a check is for the person alone to decide. The flag does it
+for a single run and names each check it went past, and the shell guard will
+not let an agent use it. The verb leaves an existing arming alone, and neither
+the re-arming after a release hold nor the queue watch looks at checks.
+
 ## The spot-check at a landing
 
 A re-run that finds the branch landed observes the landing for the spot-check
@@ -746,6 +800,7 @@ Sub-verbs: `abcd land review`.
 | `--builder` | string |
 | `--cause` | string |
 | `--disposition` | stringArray |
+| `--ignore-checks` | bool |
 | `--new-sheet` | bool |
 | `--no-enqueue` | bool |
 | `--no-push` | bool |

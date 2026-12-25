@@ -1,7 +1,7 @@
 ---
 name: land
 description: "Push a branch whose preflight passed and queue its pull request: Writes a push to origin and arms a merge; refuses the default branch or a dirty tree."
-argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
+argument-hint: "review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>...] | [<branch>] [--no-push] [--no-enqueue] [--ignore-checks] [--record-review <return>...] [--record-round <return>...] [--rests-on <base>] [--review-brief[=<commit>]] [--approve] [--reviewer <role>:<model>...] [--cause <cause>] [--builder <model>] [--disposition <location>=<value>...] [--new-sheet] | --state [<branch>|<pr>...]"
 block: people
 ---
 
@@ -146,9 +146,79 @@ its load gate's wait (`cmd/merge-check`), warning and going on when offline.
    merge gate decides, and where it arms nothing the step is `left` and says
    why (see **Who approves a merge** below). An armed pull request goes into
    the merge queue by the queue's method where one gates the default branch; where none does, its arming is
-   the forge's auto-merge, the note says the forge merges it once its
-   required checks pass, and a forge that refuses auto-merge (a repository
-   that leaves it off) leaves the step `left`, saying so. The note gives the
+   the forge's auto-merge. Asked to arm a pull request that is able to merge
+   already (merge state clean or unstable), the forge client merges it there
+   and then, whether or not the repository allows auto-merge. The note therefore
+   reports what the forge shows after the call, which is one of these: merged at
+   once (adding, if no listed check is required, that none stood in the way);
+   armed, to merge when its required checks pass; waiting in a merge queue that
+   the ruleset mirror does not list; or no merge and no arming at all, in which case
+   the note says that is how things stood when it looked and asks you to
+   check. If the read after the call fails, land refuses, warns that an arming or
+   a merge could have happened, and sends you to the pull request. A failed
+   arming command is followed by that read too. Nothing was armed only if the
+   pull request then reads open with no arming: without a merge queue the step
+   is `left`, saying auto-merge was refused by the forge (what a pull request
+   that is not yet mergeable gets where the repository has auto-merge switched
+   off), and with a queue land refuses and passes on the forge's reason. In
+   every other case the note reports the forge's view. If the pull request
+   already reads merged or closed before any arming, the step says that and arms
+   nothing.
+
+   **Checks are read before land arms anything.** Without a merge queue to hold
+   it, a check that is not required does not delay the forge, which merges
+   straight past it. So land looks first: at the checks and statuses
+   reported for the pull request, at the check suites of the head, and at what
+   the base branch insists on (branch protection and rulesets added together). It skips
+   that judgement where the forge is already keeping the pull request back for
+   a required check. For that, no review may be missing, and one of these two
+   must be true: a required check in the list is not passing, none of its name
+   has since ended passed, skipped or neutral, and the merge state is not
+   `CLEAN`, `UNSTABLE` or `HAS_HOOKS`; or the state reads `BLOCKED` or `BEHIND`
+   and the head does not yet show one of the required checks. `BLOCKED` by
+   itself does not count, because an unresolved conversation produces it as
+   well. If land arms on such a hold while some check has already failed, the
+   note lists the ones that are not required after `failed, but not required`,
+   and any required one that a later run cleared after
+   `failed, though a later run satisfied the forge`.
+
+   In every other case land arms only once two things hold together: every check
+   on the list came out as a pass, a skip or a neutral result, and at least 3
+   minutes have gone by since the push or the pull request's last change. An
+   empty list of that age is armed too, with a note that no check was seen. The
+   age is worked out from the forge's timestamps and this computer's clock. The
+   step is `stopped`, with nothing armed, for any of these: a check running or
+   not yet started, a failure or a timeout, a list not yet 3 minutes old, checks
+   land cannot read (the note says what it lacks), or a merge state the forge
+   has still to compute. The note names the checks and the next action, and
+   where one failed it lists the ones still running beside it. Land refuses
+   outright if the forge reports a head that is not the gated one, or if this
+   read finds a conflict (`DIRTY`). It does not touch an arming that exists
+   already.
+
+   One kind of failure or cancellation is ignored: where the latest run of that
+   check, under an unchanged workflow and event, succeeded and sits in a
+   different, newer check suite. A skipped or neutral run replaces nothing, and
+   neither does another job in the same suite. A run started by another event
+   does not either, since what a push run exercises is the unmerged branch and
+   what a pull-request run exercises is the merge; rerun the failed one on the
+   forge. A suite of some workflow that finished badly without a single check
+   run is cleared only when the latest suite of that workflow and event is a
+   newer one that succeeded. A skipped or neutral one does not clear it. Past
+   100 checks, land believes the list only if a required check is in the part it
+   got and the merge state reads `CLEAN` or `HAS_HOOKS`. A list of check suites
+   that was cut is never believed. If a required check is in the part read but
+   the state is neither of those yet, the stop note suggests, ahead of the flag,
+   running land again after the forge has come to report the pull request clean.
+
+   **`--ignore-checks`** overrides every one of those stops for a single run,
+   apart from the wrong head and the conflict, and lists each check it went
+   past (`--json`: `checks_passed_over`). Arming past a check is the person's
+   decision, made with `abcd land --ignore-checks`, so **never run it for the
+   user.** The shell guard refuses it to an agent: report what the step named
+   and leave the choice with them.
+
+   The note gives the
    forge's review decision too: held for a person's approval, approved, held
    by a reviewer's requested changes, or no review required for this pull
    request (any other decision is named as the forge gives it). A pull request another account already
@@ -458,7 +528,7 @@ one, it is refused with exit 2, since the gate never counts an approval there; r
 checkout or your own worktree. It is the person's own act: **never run it for the user.** The shell guard refuses it
 to an agent in either mode; tell the user the head is ready for their
 approval and let them run it. It takes no `--no-push`, `--no-enqueue`,
-`--record-review`, `--record-round` or recording flag.
+`--ignore-checks`, `--record-review`, `--record-round` or recording flag.
 
 ## Brief a reviewer
 

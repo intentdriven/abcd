@@ -29,13 +29,13 @@ var landSeams landing.Options
 // pull request's merge where the merge gate allows, each step resumable by
 // running the verb again.
 func newLandCommand(asJSON *bool) *cobra.Command {
-	var noPush, noEnqueue, approve, state bool
+	var noPush, noEnqueue, ignoreChecks, approve, state bool
 	var reviews, rounds, reviewers, dispositions []string
 	var restsOn, reviewBrief, cause, builder string
 	var newSheet bool
 	cmd := &cobra.Command{
 		Use: "land [<branch>]",
-		Long: "abcd land [<branch>] [--no-push] [--no-enqueue]\n" +
+		Long: "abcd land [<branch>] [--no-push] [--no-enqueue] [--ignore-checks]\n" +
 			"abcd land [<branch>] --record-review <return> --record-review <return> [...] [--rests-on <base>] [<recording flags>]\n" +
 			"abcd land [<branch>] --record-round <return> [--record-round <return> ...] [--rests-on <base>] [<recording flags>]\n" +
 			"abcd land [<branch>] --approve\n" +
@@ -77,7 +77,18 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"  6. Enqueue (land.enqueue): the branch's open pull request, armed where the merge\n" +
 			"     gate allows it, pinned to the head: into the merge queue by its method where\n" +
 			"     one gates the default branch (then confirmed in the queue), otherwise as the\n" +
-			"     forge's auto-merge (a merge commit; a forge that refuses it is said). An\n" +
+			"     forge's auto-merge (a merge commit; a forge that refuses it is said). A pull\n" +
+			"     request that is ready to merge is merged by the forge client on the spot, so\n" +
+			"     the step reports merged, armed or neither from a read made afterwards. Arming\n" +
+			"     waits on the checks, except where a required check already keeps the pull\n" +
+			"     request back on the forge. The step is stopped, names what it found and arms\n" +
+			"     nothing if a check is running, not started or failed, if the push or the pull\n" +
+			"     request's last change is under 3 minutes old (forge times against this\n" +
+			"     computer's clock), or if the checks are unreadable. A failed or cancelled run\n" +
+			"     is ignored once the latest run of that check, under an unchanged workflow\n" +
+			"     and event, has succeeded in a newer check suite. With --ignore-checks the\n" +
+			"     person, and nobody else, arms regardless for one run: each check passed over\n" +
+			"     is named, and the shell guard keeps agents from the flag. An\n" +
 			"     arming someone else made at a head the gate arms is left as it is. Before it\n" +
 			"     arms, a pull request whose body has a line Depends-On: #N (or #N, #N) is read\n" +
 			"     with the pull requests it names, and theirs while open, at most 25 in all: one\n" +
@@ -210,7 +221,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"recording's words, where the delta does not stand as recording it would judge\n" +
 			"it: the base's full pair, the paths and what the change does to each file. It\n" +
 			"writes and lands nothing, and takes no --no-push, --no-enqueue,\n" +
-			"--approve, --record-review, --record-round or recording flag;\n" +
+			"--ignore-checks, --approve, --record-review, --record-round or recording flag;\n" +
 			"--json carries the commit, rests_on and the brief.\n\n" +
 			"--approve records the technical facilitator's approval of the branch's head and\n" +
 			"lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge\n" +
@@ -241,7 +252,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			}
 			if state {
 				var with []string
-				for _, f := range append([]string{"no-push", "no-enqueue", "approve", "record-review", "record-round", "rests-on", "review-brief"}, recordingFlags...) {
+				for _, f := range append([]string{"no-push", "no-enqueue", "ignore-checks", "approve", "record-review", "record-round", "rests-on", "review-brief"}, recordingFlags...) {
 					if cmd.Flags().Changed(f) {
 						with = append(with, "--"+f)
 					}
@@ -252,8 +263,8 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 				return landState(cmd, *asJSON, cwd, args)
 			}
 			if cmd.Flags().Changed("review-brief") {
-				if noPush || noEnqueue || approve || len(reviews) > 0 || len(rounds) > 0 || changedAny(cmd, recordingFlags) {
-					return &exitError{Code: 2, Msg: "abcd land: --review-brief writes and lands nothing, so it takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or recording flag; nothing was written"}
+				if noPush || noEnqueue || ignoreChecks || approve || len(reviews) > 0 || len(rounds) > 0 || changedAny(cmd, recordingFlags) {
+					return &exitError{Code: 2, Msg: "abcd land: --review-brief writes and lands nothing, so it takes no --no-push, --no-enqueue, --ignore-checks, --approve, --record-review, --record-round or recording flag; nothing was written"}
 				}
 				return printReviewBrief(cmd, *asJSON, cwd, args, reviewBrief, restsOn)
 			}
@@ -261,8 +272,8 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd land: --rests-on names the full pair a delta review rests on, so it takes --record-review, --record-round or --review-brief; nothing was written"}
 			}
 			if approve {
-				if noPush || noEnqueue || len(reviews) > 0 || len(rounds) > 0 || changedAny(cmd, recordingFlags) {
-					return &exitError{Code: 2, Msg: "abcd land: --approve lands nothing, so it takes no --no-push, --no-enqueue, --record-review, --record-round or recording flag; nothing was written"}
+				if noPush || noEnqueue || ignoreChecks || len(reviews) > 0 || len(rounds) > 0 || changedAny(cmd, recordingFlags) {
+					return &exitError{Code: 2, Msg: "abcd land: --approve lands nothing, so it takes no --no-push, --no-enqueue, --ignore-checks, --record-review, --record-round or recording flag; nothing was written"}
 				}
 				return approveHead(cmd, *asJSON, cwd, args)
 			}
@@ -273,8 +284,8 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 				return &exitError{Code: 2, Msg: "abcd land: --record-round writes the sheet alone and --record-review writes the merge gate's receipt, so a call takes one of them; nothing was written"}
 			}
 			if len(rounds) > 0 {
-				if noPush || noEnqueue {
-					return &exitError{Code: 2, Msg: "abcd land: --record-round lands nothing, so it takes no --no-push or --no-enqueue; nothing was written"}
+				if noPush || noEnqueue || ignoreChecks {
+					return &exitError{Code: 2, Msg: "abcd land: --record-round lands nothing, so it takes no --no-push, --no-enqueue or --ignore-checks; nothing was written"}
 				}
 			}
 			if len(reviews) > 0 || len(rounds) > 0 {
@@ -288,8 +299,8 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 				if len(rounds) > 0 {
 					return recordRound(cmd, *asJSON, cwd, args, rounds, restsOn, decl)
 				}
-				if noPush || noEnqueue {
-					return &exitError{Code: 2, Msg: "abcd land: --record-review lands nothing, so it takes no --no-push or --no-enqueue; nothing was written"}
+				if noPush || noEnqueue || ignoreChecks {
+					return &exitError{Code: 2, Msg: "abcd land: --record-review lands nothing, so it takes no --no-push, --no-enqueue or --ignore-checks; nothing was written"}
 				}
 				return recordReview(cmd, *asJSON, cwd, args, reviews, restsOn, decl)
 			}
@@ -298,7 +309,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 				fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
 			}
 			o := landSeams
-			o.Roots, o.NoPush, o.NoEnqueue = roots, noPush, noEnqueue
+			o.Roots, o.NoPush, o.NoEnqueue, o.IgnoreChecks = roots, noPush, noEnqueue, ignoreChecks
 			o.GateOutput = cmd.ErrOrStderr()
 			if len(args) == 1 {
 				o.Branch = args[0]
@@ -315,6 +326,7 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&noPush, "no-push", false, "do not push the branch this run; print the push command instead")
 	cmd.Flags().BoolVar(&noEnqueue, "no-enqueue", false, "do not arm or queue the pull request this run")
+	cmd.Flags().BoolVar(&ignoreChecks, "ignore-checks", false, "arm the pull request though a check runs, has not begun, failed or cannot be read, naming each, for this run; a person's act the shell guard refuses to an agent")
 	cmd.Flags().BoolVar(&approve, "approve", false, "record the technical facilitator's approval of the branch's head, a person's act the shell guard refuses to an agent; lands nothing")
 	cmd.Flags().StringArrayVar(&reviews, "record-review", nil, "record the review pair's verdicts for the branch's head from this reviewer's return (give it once per return, at least two); lands nothing")
 	cmd.Flags().StringArrayVar(&rounds, "record-round", nil, "write the round this reviewer's return judges (give it once per return) to the review fact sheet alone, whatever its verdict: no receipt is written and the merge gate reads none of it; lands nothing")

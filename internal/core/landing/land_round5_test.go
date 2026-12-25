@@ -34,6 +34,9 @@ func recordedAnswer(t *testing.T, name string) map[string]any {
 		t.Fatal(err)
 	}
 	prOf(m)["headRefOid"] = "@HEAD@"
+	// Changed by hand: the answers were recorded before the query asked for
+	// the pull request's state, so "OPEN" is set here, not by the forge.
+	prOf(m)["state"] = "OPEN"
 	return m
 }
 
