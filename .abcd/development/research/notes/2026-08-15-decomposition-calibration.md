@@ -3370,6 +3370,7 @@ The proposal: reviews on abcd's own model adapters while building stays on the s
 | --- | --- | --- |
 | one reviewer role answered by a connected provider in one request | capability | itd-2612241131523235 |
 | only the person's own settings choose a provider that spends | trust rule | adr-2612100728170293, already |
+| a review by another family counts only through the person's review classes | trust rule | dcn-2612181440277656, already |
 | a spending limit on hosted providers of the OpenAI-compatible kind | capability | iss-2612181504252516, already |
 | a reviewer with tools on a model that has no coding tool | capability | itd-2612100707088457, already |
 | a runner table that refuses a name it does not know | plumbing | iss-2612241133342921 |
