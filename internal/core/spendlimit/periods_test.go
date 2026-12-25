@@ -1231,6 +1231,11 @@ func TestABlockAtAGatewaysAddressIsKeptByItsNameAlone(t *testing.T) {
 		t.Error("the block's spend was lost with its key")
 	}
 	nothing("its key replaced")
+	// And with its name alone: no other block counts it on the key it was spent
+	// with, which is what a renamed block is to these entries.
+	if _, err := l.ReserveCall(keyed("spare", keyA, 0.9)); err != nil {
+		t.Errorf("another block counted what a gateway's block spent: %v", err)
+	}
 }
 
 // A call at a gateway's address counts what its key spent at Google's own, and is
