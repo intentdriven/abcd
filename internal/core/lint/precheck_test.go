@@ -148,7 +148,7 @@ func TestPrecheckRunsTheAuditTests(t *testing.T) {
 // gate, by cmd/precheck-audits.
 const (
 	precheckGate      = "$(PRECHECK_GATE) "
-	gatedPrecheckGate = "precheck preflight: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --"
+	gatedPrecheckGate = "precheck preflight preflight-records: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --"
 )
 
 // TestPrecheckRunsNoTestOutsideTheNarrowGate (iss-2612131723222298): every go

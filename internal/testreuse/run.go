@@ -22,8 +22,8 @@
 //   - The check directory holds no .git and git may not walk above it. An
 //     always-rerun test runs in the worktree, where git answers, with -count=1.
 //
-// The hosted run is the backstop: it passes -count=1 on every test step, on every
-// pull request and merge-queue entry.
+// The hosted run is the backstop: it passes -count=1 on every test step, and runs
+// the unit and race tests on every merge-queue entry.
 //
 // The sync reads every file of the tree back against the commit before a line
 // runs and again after, and a receipt is minted only from a stage's record of that

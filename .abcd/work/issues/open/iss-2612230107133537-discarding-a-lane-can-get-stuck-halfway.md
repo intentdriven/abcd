@@ -13,3 +13,7 @@ remedy: "In implement/loop/hold.go, when deleting the branch fails, read the bra
 ---
 
 Discarding a lane can get stuck halfway. abcd first saves the lane's commits in a bundle file and removes the worktree, then deletes the branch. If deleting the branch fails, for example because another git process holds a lock, or if the command is stopped at that point, every later try is refused because the bundle is already there. The refusal says the commits could not be saved, although they are in the very file it names. If a later step fails instead, such as closing the pull request, the next try finishes but never says where the commits were saved. No commits are lost. The code is older than the review's range.
+
+Added 24 December 2026: in the same function: `saveLaneBundle` closes and links the bundle without flushing it to disk, and the worktree and branch go right after. After a power cut within seconds, the bundle can be missing or empty. The run's record still names the branch's tip, so git can restore the commits until it prunes them. While repairing this, flush the file before the link and refuse the discard if that fails; flush the folder after the link, tolerating a refusal. Test: a failing flush leaves worktree and branch in place.
+
+Added 24 December 2026: Flush the bundle to disk as described above and, once the branch is gone, name the bundle and the branch in every refusal and in the answer of the next try. Where a second try already removes the bundle that a cut-off discard left, no next free name is needed.

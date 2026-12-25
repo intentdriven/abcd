@@ -708,9 +708,11 @@ func TestSuggestedQueueCommandQuotesBranch(t *testing.T) {
 		"feat/it's":                `abcd mode queue 'push feat/it'\''s' --act held-push`,
 	} {
 		item := OwedItem{Kind: OwedUnpushed, Capped: true, Branch: branch, Head: "cccc"}
-		v := judgeAt(t, awayRec(now, true), owedOf(item), StopInput{}, SessionState{}, now)
-		if !strings.Contains(v.Reason, want) {
-			t.Errorf("branch %q: the reason lacks %s:\n%s", branch, want, v.Reason)
+		for _, hold := range []bool{true, false} {
+			v := judgeAt(t, awayRec(now, hold), owedOf(item), StopInput{}, SessionState{}, now)
+			if !strings.Contains(v.Reason, want) {
+				t.Errorf("branch %q, hold %v: the reason lacks %s:\n%s", branch, hold, want, v.Reason)
+			}
 		}
 	}
 }

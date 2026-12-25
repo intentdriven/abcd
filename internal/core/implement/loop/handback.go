@@ -16,6 +16,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -24,8 +26,87 @@ import (
 	"github.com/intentdriven/abcd/internal/core/recordid"
 	"github.com/intentdriven/abcd/internal/core/spotcheck"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 	"github.com/intentdriven/abcd/internal/termsafe"
 )
+
+// clearLeftBundle removes the bundle a discard cut off between its save and
+// its deletion left behind, so that the save that follows writes it afresh.
+// The name is taken from the tip, and saveLaneBundle refuses a name already
+// there, so the file would refuse every later hand-back and discard of the
+// lane. Only a regular file (never a link) under the name the branch's present
+// tip takes, whose header lists exactly that tip and the lane's ref, is
+// removed. Nothing can be lost by it, since the branch still stands at that
+// tip and is saved again before it is deleted. Anything else under the name is
+// left for the save to refuse.
+func clearLeftBundle(root *os.Root, repoRoot, runID string, lane Lane) {
+	if lane.Branch == "" || !ValidLaneID(lane.ID) {
+		return
+	}
+	ref := "refs/heads/" + lane.Branch
+	tip, err := gitutil.RunCappedAsStored(repoRoot, maxGitOutput, "rev-parse", "--verify", "--quiet", ref+"^{commit}", "--")
+	if err != nil || !gitutil.IsFullSHA(tip) {
+		return
+	}
+	dir, err := root.OpenRoot(runRel(runID))
+	if err != nil {
+		return
+	}
+	defer dir.Close()
+	file := lane.ID + "-" + tip[:12] + ".bundle"
+	if laneBundleTip(dir, file, lane.ID, ref) == tip {
+		_ = dir.Remove(file)
+	}
+}
+
+// laneBundleTip is the commit the file in dir records for ref, where it is a
+// bundle of the lane as saveLaneBundle names one: a regular file (never a
+// link) under the lane's name and twelve characters, whose header lists ref
+// alone, at a commit that begins with those characters. "" otherwise.
+func laneBundleTip(dir *os.Root, file, laneID, ref string) string {
+	named, ok := strings.CutPrefix(file, laneID+"-")
+	named, suffixed := strings.CutSuffix(named, ".bundle")
+	if !ok || !suffixed || len(named) != 12 {
+		return ""
+	}
+	if fi, err := dir.Lstat(file); err != nil || !fi.Mode().IsRegular() {
+		return ""
+	}
+	f, err := dir.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	head := &bundleHeader{}
+	if _, err := io.Copy(head, io.LimitReader(f, maxBundleHeader+1)); err != nil {
+		return ""
+	}
+	for _, l := range strings.Split(string(head.buf), "\n") {
+		sha, name, ok := strings.Cut(l, " ")
+		if ok && name == ref && gitutil.IsFullSHA(sha) && strings.HasPrefix(sha, named) && head.listsOnly(l) {
+			return sha
+		}
+	}
+	return ""
+}
+
+// unsaveBundle takes back the bundle a discard or a hand-back saved, when it
+// then deletes nothing: only while the lane's branch still stands at the saved
+// tip, which then holds all the bundle holds. A branch that moved keeps the
+// bundle of the tip it was saved at. It returns the bundle that still stands,
+// "" when none does.
+func unsaveBundle(c Context, root *os.Root, lane Lane, bundle, tip string) string {
+	if at, err := branchTip(c, lane); bundle != "" && err == nil && at == tip && root.Remove(bundle) == nil {
+		return ""
+	}
+	return bundle
+}
+
+// gitSaid is git's own words as a refusal carries them: bounded and quoted,
+// since they can hold text read from the lane's worktree.
+func gitSaid(err error) string {
+	return fmt.Sprintf("%q", bounded(err.Error(), maxConsumedReason))
+}
 
 // handBackLane stops lane with hb and records it, loudly, in the run record.
 func handBackLane(st *State, lane *Lane, hb HandBack, note string, now time.Time) {
@@ -123,8 +204,6 @@ func handBackSummary(key string, hb HandBack) string {
 		}
 		if hb.Discarded != "" {
 			fmt.Fprintf(&b, "; the lane's work at %s is discarded with its worktree and branch", shortSHA(hb.Discarded))
-		} else {
-			b.WriteString("; the lane's work is discarded")
 		}
 		return b.String()
 	}
@@ -281,9 +360,22 @@ func heldMove(lane Lane) string {
 // the run resumes and the pick excludes its intent) until terminal liveness
 // lands with itd-50's move of the intent to drafts/; making it terminal before
 // then would let the pick choose the falsified intent again. No verb clears
-// it, so the run's own directory is named (iss-2609301303434847).
+// it, so the run's own directory is named (iss-2609301303434847). That
+// directory holds the commits its lanes saved, and nothing of the run is left
+// once it is gone to remove a worktree a lane still has, so both come first.
 func handedBackWayOut(st State) string {
-	return "to build it afresh once it is replanned, remove the run's directory, " + RunRelDir + "/" + st.RunID
+	way := "to build it afresh once it is replanned, take what you want from any bundle in the run's directory, "
+	var stands []string
+	for _, l := range st.Lanes {
+		if l.Worktree != "" && fsutil.IsRealDir(l.Worktree) {
+			stands = append(stands, l.ID)
+		}
+	}
+	if len(stands) > 0 {
+		way += "remove the worktree " + strings.Join(stands, " and ") + " still " + plural(len(stands), "has", "have") +
+			", since nothing of the run is left to do it afterwards, "
+	}
+	return way + "then remove that directory, " + RunRelDir + "/" + st.RunID
 }
 
 // handedBack reports whether any lane of the run was handed back.

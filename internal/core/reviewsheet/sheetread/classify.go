@@ -557,7 +557,7 @@ func checkName(path string) string {
 	// the sub-make a preflight runs its gates in ends the log with its own
 	// wrappers; the check is the last target that is not one of them
 	for i := len(all) - 1; i >= 0; i-- {
-		if t := string(all[i][1]); t != "preflight" && t != "preflight-stages" {
+		if t := string(all[i][1]); t != "preflight" && t != "preflight-stages" && t != "preflight-records" {
 			return clean(t)
 		}
 	}

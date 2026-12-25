@@ -892,6 +892,7 @@ func writeFixBrief(c Context, lane Lane, r ValidationRound, failing []ValidatorR
 	p("recorded as unknown.\n\n")
 	p("Your brief as the lane's implementer, with the record it was rendered from: `%s`\n\n", abs(c.RepoRoot, lane.Brief))
 	p("%s", routingSection(route))
+	p("%s", standingFilesRule)
 	p("## What you hand back\n\n")
 	p("- your report, at `%s` (in the receipt: `%s/%s`)\n", abs(c.RepoRoot, dir+"/"+ReportFileName), inLane, ReportFileName)
 	p("- the definition of done's whole output, at `%s` (in the receipt: `%s/%s`)\n", abs(c.RepoRoot, dir+"/"+DoDFileName), inLane, DoDFileName)
@@ -904,8 +905,10 @@ func writeFixBrief(c Context, lane Lane, r ValidationRound, failing []ValidatorR
 		p("  In this run, also `resolves` and `handbacks`, as below.\n")
 	}
 	p("  No verdict: a verdict is the loop's to record from a validator's return.\n")
+	p("Before you hand the lane's work back, commit what is worth keeping and remove the rest, since\n")
+	p("anything uncommitted in the worktree refuses the hand-back.\n")
 	if c.State.hasMembers() {
-		writeFixBundle(p, c.State)
+		writeFixBundle(p, c.State, lane)
 	}
 	if err := writeRoundFile(c.RepoRoot, brief, b.Bytes()); err != nil {
 		return "", "", err
@@ -916,10 +919,19 @@ func writeFixBrief(c Context, lane Lane, r ValidationRound, failing []ValidatorR
 // writeFixBundle is the fix brief's paragraph for a run with members: every
 // receipt names each issue the run still holds exactly once, so a fix round's
 // does too (bundleReceiptGaps), with each resolution's commit named afresh.
-func writeFixBundle(p func(string, ...any), st State) {
+// Past the landing's records commit no issue is handed back alone, so the
+// brief names the two ways that pass (dcn-2612231146398095).
+func writeFixBundle(p func(string, ...any), st State, lane Lane) {
 	p("\nThis lane fixes several issues of one kind in one place: %s. Name each of them exactly once in this receipt,\n", andList(st.Issues()))
 	p("as in every receipt of the lane: in `resolves`, as `{\"issue\", \"commit\", \"note\", \"impact\", \"grounds\"}` with the commit that fixes it\n")
 	p("as the branch stands now, whether you made it in this round or it stands from an earlier one (list that commit in `commits`\n")
+	if lane.pastRecords() {
+		p("too). The landing's records commit has recorded these issues as resolved, so none of them is handed back alone: fix\n")
+		p("what is wrong on top of `%s` and name the commit in `resolves`, or hand back every issue the run still holds, each in\n", lane.Branch)
+		p("`handbacks`, as `{\"issue\", \"kind\", \"reason\", \"home\"}`. A receipt that leaves one out, names one in both lists or twice,\n")
+		p("names an issue outside the run or one already handed back, or carries a top-level `handback` is refused.\n")
+		return
+	}
 	p("too); or in `handbacks`, as `{\"issue\", \"kind\", \"reason\", \"home\"}`, for an issue that is a person's to decide, once its\n")
 	p("changes are off the branch. A receipt that leaves one out, names one in both lists or twice, names an issue outside the\n")
 	p("run or one already handed back, or carries a top-level `handback` is refused.\n")

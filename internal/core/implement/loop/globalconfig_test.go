@@ -20,7 +20,7 @@ func personGlobalConfig(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX sed filter")
 	}
-	home := os.Getenv("HOME")
+	home := testHome(t)
 	excludes := filepath.Join(home, "global-ignore")
 	if err := os.WriteFile(excludes, []byte("*.scratch\n"), 0o600); err != nil {
 		t.Fatal(err)

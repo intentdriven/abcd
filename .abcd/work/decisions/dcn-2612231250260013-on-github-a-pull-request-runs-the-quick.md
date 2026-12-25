@@ -1,0 +1,11 @@
+---
+id: dcn-2612231250260013
+slug: on-github-a-pull-request-runs-the-quick
+date: 2026-12-23
+door: two-way
+risk: low
+reverse: "Revert the change of .github/workflows/ci.yml made with this record, together with the lint tests in internal/core/lint that hold its conditions, so the test steps and the loop job run on a pull request again."
+files: [".github/workflows/ci.yml"]
+on_auto: true
+---
+2026-12-23 — On GitHub a pull request runs the quick checks only: in .github/workflows/ci.yml the unit and race test steps of ubuntu-suite and the whole of ubuntu-loop-race stand down on a pull request, whatever the change touches, and the merge queue goes on running every Linux test on the result that lands, macOS being tested nightly and at each release. The person decided it on 2026-12-23. Grounds: a pull request's run took a median of 59 minutes and the queue's 68, both full; the queue tests the result that lands, and the ruleset requires it on the default branch with no bypass actor; a code change pushed from the project's own machines has passed a full run there first, which the pre-push receipt holds. Cost: a failure only GitHub finds shows later and drops the entry from the queue; a change from outside the project, a dependency bump, or a records-only change whose preflight skipped the unit and race stages meets its first full run in the queue; and the review fact sheets, which charge a failed pull-request run to a review round, list a queue failure against no round. A test that fails only on Linux now reaches the queue, and a drive arms a dropped entry again up to three times, so it can cost four queue runs of about 68 minutes. It refines adr-2611241456284353, which goes on requiring the merged result to be run in full. It does not keep, for this repository's pull requests, that record's note that a whole earlier run stays the answer for a change from outside the project, nor the matching bound of the principle that each check runs once where it is cheapest to trust. For this repository it also replaces what open plans order the other way: the third criterion and cond-2611241502259564 of itd-2610110940216682, step 2 of spc-2611241502250961, and the naming of the pull-request run in cond-2611012047500513 of itd-2611011325421304.

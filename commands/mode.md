@@ -339,7 +339,8 @@ host's (one saying NOT USER INPUT, one of two words or more in capitals and no
 small letter, one
 beginning `Artifact comment`, `Cross-session`, `Sent to Claude from` or
 `Verified human message relayed`, or one a host tag follows), or with one of the
-host's sentences, such as another session's message or a usage-limit resumption.
+host's sentences, such as another session's message, a usage-limit resumption or,
+in brackets, a sub-agent's hand-back.
 So a prompt the person begins with a tag of their own, such as HTML to look at,
 opens nothing either; their next one does. No such list is complete: a prompt of
 the host's that opens with no tag, no heading of these kinds and none of the
@@ -622,9 +623,10 @@ Once your session has ended the mode, every prompt gives you one line saying
 it has ended and its checks no longer hold, and the person one saying who
 ended it, when and how many steps are queued, pointing at bare `abcd mode`.
 Both go once they acknowledge the record or the mode is set again. Once the
-person ends the mode, a session whose prompt was sent the block is told so
-once. While the away record cannot be read, every prompt tells you and the
-person so.
+person ends the mode, or its time passes with nothing unread, a session that
+was sent the block, by a prompt or at its start, is told so once, at its next
+prompt in this repository. While the away record cannot be read, every prompt
+tells you and the person so.
 
 ## Where the host has no status surface
 
