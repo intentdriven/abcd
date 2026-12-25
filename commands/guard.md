@@ -1955,6 +1955,20 @@ with its redundant separators taken out (`//*`, `$HOME//`, `/./*`, `/../*`),
 and one that begins at the root or the home with each `..` folded into the
 directory before it, as the path reads: `/tmp/../*` is `/*`, and `~/../*`
 globs the home's parent, which holds the home, so it is a **block** as `~` is.
+The home's own path is read as `~`: an absolute path that names where the home
+stands, as `HOME` gives it and as its links resolve it (both homes in a walled
+stage), is compared as the `~` path it names. Its parts are matched one by
+one, a glob meeting a part it can match, in any letters where the file system
+folds them, and a path that ends above the home holds it and is read as `~`.
+So `/home/name`, `/home/name/*`, `/home/name/.*`, `/home` and `/home/*` are a
+**block**, and `/home/name/scratch/build` is not. With `HOME` empty or
+relative no path is read so. This entry does not read `find -delete` on the
+home, `mv` or `chmod -R` of it, the home reached through a second link to it,
+the home's path under `/System/Volumes/Data`, another account's home, a
+variable the line does not set, or `$HOME/..` followed by the home's name. Nor
+does it read a relative path that names the home (`../..` from a folder inside
+it): typed, such a path goes to the delete proof, and in a script nothing judges
+it as the home.
 A `..` past `$PWD` or past the start of a relative path is the directory above
 the working directory, so `$PWD/../*` and `x/../../*` are a **warn** as `../*`
 is, while `x/../*`, which stays inside it, is compared as written. A target is
@@ -1992,8 +2006,8 @@ one exception, its definition being held to ledger content alone.
 What an allow still does not see is a hazard that never reaches command position
 at all: a delete target printed whole by a substitution (`rm -rf $(echo /)`),
 read by its known text the way `rm -rf $(find …)` names its targets every day,
-or spelled any other way than the words above, as is a `..` after a symlink,
-which the path is read past lexically, or after a segment holding a variable (`/tmp/$X/../*`) or a
+or spelled any other way than the words above and the home's own path, as is
+a `..` after a symlink, which the path is read past lexically, or after a segment holding a variable (`/tmp/$X/../*`) or a
 `~user` home (`~root/../../*`); one launched through a known wrapper carrying a value-taking flag the
 guard does not name (`sudo -u bob <hazard>` is seen; the bundled short form
 `sudo -Hu bob <hazard>` reaches only the warn, not the entry that names it), one

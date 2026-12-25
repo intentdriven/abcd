@@ -1705,7 +1705,22 @@ guess, over-blocking is the direction the guard takes.
 A recursive delete is read by what it deletes. Of the filesystem root or the
 home directory (`/`, `/*`, `~`, `$HOME`, `${HOME}`, each also with a trailing
 `/`, `/*` or `/*/`, and the home's dotfiles `~/.*`, `$HOME/.*`, `${HOME}/.*`,
-each also with a trailing `/`) it is a block wherever it stands, with or without `-f`. Of the directory the shell is
+each also with a trailing `/`) it is a block wherever it stands, with or without `-f`.
+The home's own path is read as `~`: an absolute path that names where the home
+stands, as `HOME` gives it and as its links resolve it (both homes in a walled
+stage), is compared as the `~` path it names. Its parts are matched one by
+one, a glob meeting a part it can match, in any letters where the file system
+folds them, and a path that ends above the home holds it and is read as `~`.
+So `/home/name`, `/home/name/*`, `/home/name/.*`, `/home` and `/home/*` are a
+block, and `/home/name/scratch/build` is not. With `HOME` empty or relative no
+path is read so. This entry does not read `find -delete` on the home, `mv` or
+`chmod -R` of it, the home reached through a second link to it, the
+home's path under `/System/Volumes/Data`, another account's home, a variable
+the line does not set, or `$HOME/..` followed by the home's name. Nor does it
+read a relative path that names the home (`../..` from a folder inside it):
+typed, such a path goes to the delete proof, and in a script nothing judges it
+as the home.
+Of the directory the shell is
 in or the one above it (`*`, `*/`, `.`, `..`, `./*`, `./*/`, `../*`, `../*/`, `.*`,
 `./.*`, and `$PWD` or `${PWD}`, each also with `/*` or `/*/`) it is a warn, graded like
 `git clean`, because that directory is usually the repository and emptying a
@@ -1820,7 +1835,8 @@ where a flag would be, which is read as an operand because that is how a commit
 message or a branch name is spelled every day; a delete target printed whole by a
 substitution (`rm -rf $(echo /)`), which is read by its known text because that
 is how an everyday delete names what it removes (`rm -rf $(find . -name
-'*.pyc')`); a target spelled any other way than the words above (`rm -rf
+'*.pyc')`); a target spelled any other way than the words above and the
+home's own path (`rm -rf
 "$DIR"/*` with `DIR` unset, `rm -rf /?*`), a `..` after a symlink, which is
 read past lexically (a link to the root under a named directory), or after a
 segment holding a variable, which is not folded (`/tmp/$X/../../*` is the root
