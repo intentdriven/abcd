@@ -48,7 +48,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	var adr, list, all bool
 	var f decideFlags
 	cmd := &cobra.Command{
-		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]]`,
+		Use: `decide ["<text>" [--door <door>] [--risk <risk>] [--reverse "<steps>"] [--file <path>]... [--rule-text <path>]... [--rule-issue <iss-N>] [--no-rule-text] | --adr "<title>" | --list [--all] | --reviewed <dcn-id> [--keep]]`,
 		Long: "Record a decision, list the decisions recorded, or mint an architecture decision record.\n\n" +
 			"abcd decide \"<text>\" records a decision: one new file, .abcd/work/decisions/dcn-<id>-<slug>.md,\n" +
 			"whose id is minted through the shared record-id seam and whose body is `<date> — <text>`.\n" +
@@ -73,6 +73,12 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"inside a run in progress is stamped with the run, its intent and the agent; one recorded\n" +
 			"while facilitator.mode is auto is marked as taken on auto, and on auto a one-way door is\n" +
 			"held for the technical facilitator rather than acted on.\n\n" +
+			"Where the repository arms record-lint's ruling_texts rule, a recording also says which texts on\n" +
+			"who approves or does an act the decision changes: --rule-text <path> for each (repeatable), or\n" +
+			"--no-rule-text for none. A named text this branch leaves as it was needs --rule-issue <iss-N>,\n" +
+			"the open issue that lists it and will reword it. A decision held for the facilitator changes no\n" +
+			"text: it names the issue, and is refused while this branch changes a named text. Elsewhere the\n" +
+			"three flags may be given.\n\n" +
 			"abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a\n" +
 			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
 			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
@@ -93,7 +99,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			if cmd.Flags().Changed("reviewed") {
 				switch {
 				case adr || list || len(recording) > 0:
-					return refused(2, refusal.UsageFlagConflict, "decide: --reviewed marks one decision reviewed and takes no --adr, --list, --door, --risk, --reverse or --file (nothing written)")
+					return refused(2, refusal.UsageFlagConflict, "decide: --reviewed marks one decision reviewed and takes no --adr, --list or recording flag (nothing written)")
 				case len(args) > 0:
 					return refused(2, refusal.UsageExtraArgument, "decide: --reviewed takes the decision's id as its value and no operand — abcd decide --reviewed <dcn-id> (nothing written)")
 				}
@@ -161,6 +167,9 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	enumFlag(cmd.Flags(), &f.risk, "risk", "", "the decision's risk: ", decisions.Risks(), "")
 	cmd.Flags().StringVar(&f.reverse, "reverse", "", "the steps that reverse the decision, in one line")
 	cmd.Flags().StringArrayVar(&f.files, "file", nil, "a file the decision touched, a path relative to the repository's root (repeatable)")
+	cmd.Flags().StringArrayVar(&f.ruleTexts, "rule-text", nil, "a text on who approves or does an act that the decision changes, a path relative to the repository's root (repeatable)")
+	cmd.Flags().BoolVar(&f.noRuleText, "no-rule-text", false, "the decision changes no text on who approves or does an act")
+	cmd.Flags().StringVar(&f.ruleIssue, "rule-issue", "", "the open issue that rewords the named rule texts, where this branch leaves one as it was")
 	cmd.Flags().StringVar(&f.reviewed, "reviewed", "", "mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's")
 	cmd.Flags().BoolVar(&f.keep, "keep", false, "with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
@@ -325,6 +334,7 @@ func renderRecorded(d decisions.Decision) string {
 	out += fmt.Sprintf("  %s\n", termsafe.Sanitize(d.Text))
 	for _, kv := range [][2]string{
 		{"door:   ", d.Door}, {"risk:   ", d.Risk}, {"reverse: ", d.Reverse}, {"files:  ", strings.Join(d.Files, ", ")},
+		{"rule texts: ", ruleTextsShown(d)}, {"rule issue: ", d.RuleIssue},
 		{"run:    ", d.Run}, {"intent: ", d.Intent}, {"agent:  ", d.Agent},
 	} {
 		if kv[1] != "" {
@@ -338,6 +348,17 @@ func renderRecorded(d decisions.Decision) string {
 		out += decideHeldLine + "\n"
 	}
 	return out
+}
+
+// ruleTextsShown is a recording's declaration as its own render says it.
+func ruleTextsShown(d decisions.Decision) string {
+	switch {
+	case d.NoRuleText:
+		return "none"
+	case d.RuleTextsEdited:
+		return strings.Join(d.RuleTexts, ", ") + " (edited on this branch)"
+	}
+	return strings.Join(d.RuleTexts, ", ")
 }
 
 // decideStoreRoot is the front door's first step: the checkout whose decision

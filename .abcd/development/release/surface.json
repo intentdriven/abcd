@@ -1610,6 +1610,13 @@
           "hidden": false
         },
         {
+          "name": "no-rule-text",
+          "shorthand": "",
+          "type": "bool",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "reverse",
           "shorthand": "",
           "type": "string",
@@ -1627,6 +1634,20 @@
           "name": "risk",
           "shorthand": "",
           "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "rule-issue",
+          "shorthand": "",
+          "type": "string",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "rule-text",
+          "shorthand": "",
+          "type": "stringArray",
           "required": false,
           "hidden": false
         }

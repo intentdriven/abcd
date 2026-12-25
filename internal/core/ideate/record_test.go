@@ -213,7 +213,7 @@ func TestRecordWritesTheVerdictRecord(t *testing.T) {
 
 // TestIdeateRecordsItsPointerAsADecision pins step 3 of spc-2610110931381316: a
 // public verdict's pointer is a decision record of its own, written through the
-// one writer (decisions.Record) into .abcd/work/decisions/, and nothing is
+// one writer (decisions.RecordWith) into .abcd/work/decisions/, and nothing is
 // appended anywhere. A repository with the shared tier and no single log takes
 // the verdict, the result names the new record, and no DECISIONS.md appears.
 func TestIdeateRecordsItsPointerAsADecision(t *testing.T) {
@@ -232,6 +232,11 @@ func TestIdeateRecordsItsPointerAsADecision(t *testing.T) {
 	d := ds[0]
 	if res.DecisionPath != d.Path {
 		t.Errorf("DecisionPath = %q, want the new record %q", res.DecisionPath, d.Path)
+	}
+	// A verdict's pointer changes no rule on who may do an act, and says so,
+	// so the ruling_texts rule passes it (iss-2612251255369938).
+	if body := readFile(t, root, d.Path); !strings.Contains(body, "\nrule_texts: none\n") {
+		t.Errorf("the decision declares no rule texts:\n%s", body)
 	}
 	for _, want := range []string{"ideate: a-pointed-idea", "verdict survives", res.Path} {
 		if !strings.Contains(d.Text, want) {

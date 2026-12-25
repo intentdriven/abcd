@@ -48,7 +48,7 @@ mint leaves to whoever states the decision in force (below).
 A single bare word is refused with exit 2 and nothing written, since it reads
 as a mistyped sub-verb (`abcd decide list`); one a letter or two from the accept
 sub-verb is named with a did-you-mean. Given any other quoted text as its
-one operand, the verb calls `decisions.Record`, the
+one operand, the verb calls `decisions.RecordWith`, the
 folder's one writer (`internal/core/decisions`), and the JSON form emits
 `{ "id": "dcn-<stamp>", "slug": "<kebab-case>", "date": "YYYY-MM-DD",
 "path": ".abcd/work/decisions/dcn-<stamp>-<slug>.md", "text": "<date> — <text>" }`.
@@ -72,8 +72,9 @@ filename. The file is created exclusively under a lock on the folder itself, so
 it is the only path a recording touches: nothing is appended anywhere, and two
 branches that each record a decision merge with nothing to reconcile and no
 merge attribute or driver. A record's line is never edited; a correction is a
-new record. The one edit a record takes after it is written is the review mark
-(below), three lines added before its frontmatter closes and nothing else moved.
+new record. A record takes two edits after it is written, each frontmatter lines
+added before the block closes and nothing else moved: the review mark (below),
+and a declaration of rule texts that record-lint reports as missing or wrong.
 
 **What a record keeps beside its line** (spc-2610040741034208, step 6). Every
 field is optional and sits in the frontmatter after the three required keys, in
@@ -95,6 +96,45 @@ outside its shape reads as absent rather than refusing the record.
   `on_auto: true`, and a one-way door taken then also carries
   `held_for: facilitator`, so it waits for the facilitator rather than being
   acted on, and the verb tells the agent so.
+
+**The texts a decision changes on who may do an act.**
+Where the repository arms record-lint's `ruling_texts` rule
+([`06-lint.md`](../05-internals/06-lint.md), §1.4) and the day is on or after
+the rule's start date, a recording says which of the repository's texts on who
+approves or does an act the decision changes, or that it changes none. One with
+neither is refused at exit 2, naming both flags, with nothing recorded.
+
+- The rule-text flag, repeatable, takes each path under the same checks as the
+  file flag, and writes `rule_texts`; the no-rule-text flag writes
+  `rule_texts: none`. The two together are refused. Each path names one file,
+  in the working tree or at the branch point, so a removed text may be named;
+  a folder, a pattern and a path that is neither are each refused as what they
+  are.
+- When every named text is edited on the branch since it left the default
+  branch, or in the working tree, the record carries `rule_texts_edited: true`.
+  Otherwise the rule-issue flag is required, and the refusal names the texts
+  left as they were: it names an issue in `.abcd/work/issues/open/`, one filed
+  for this or already there, and writes `rule_issue`. An issue that is not open,
+  or does not name each unedited path in full, is refused.
+- A named text is one of the repository's own files. A path inside git's own
+  folder, in any letter case, is refused, and so is one whose folders lead
+  through a link out of the checkout or into that folder.
+- A held decision (a one-way door on auto) is not acted on, so the hold is
+  worked out before the declaration is judged: no refusal tells it to edit a
+  text, it names the issue, and it is refused while a named text is changed, so
+  a new rule text is never recorded beside a decision nobody has confirmed.
+  record-lint reports one that carries the edited mark all the same, and says of
+  an overdue issue that the decision waits and the texts stay.
+- A keep answer names the decision's rule texts, and its issue, to be put back.
+- Where the rule is not armed, or starts later, nothing is asked and the three
+  flags may still be given. A lint configuration that cannot be loaded asks for
+  nothing: the decision is recorded and the fault is said on standard error.
+- A verdict's pointer, the one decision abcd composes itself
+  ([`18-ideate.md`](18-ideate.md)), carries `rule_texts: none`.
+- Nothing checks later that a `none` was true, that a text marked edited was
+  committed with the decision, that the issue a hand-written record names lists
+  its texts, that a held or withdrawn decision's texts were left or put back, or
+  the date a hand-written id chooses.
 
 **The review mark** (D39). The reviewed flag, given a decision's id, writes
 `reviewed_by`, the fixed words `the person` (never a name or login), and `reviewed_at`, the instant in
@@ -302,9 +342,12 @@ Sub-verbs: `abcd decide accept`.
 | `--file` | stringArray |
 | `--keep` | bool |
 | `--list` | bool |
+| `--no-rule-text` | bool |
 | `--reverse` | string |
 | `--reviewed` | string |
 | `--risk` | string |
+| `--rule-issue` | string |
+| `--rule-text` | stringArray |
 
 ### `abcd decide accept`
 

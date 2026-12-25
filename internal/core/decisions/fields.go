@@ -2,7 +2,8 @@ package decisions
 
 // fields.go is what a decision keeps beyond its line (spc-2610040741034208,
 // step 6): its door, its risk and the steps that reverse it, the files it
-// touched, the run, agent and intent it was taken in, whether it was taken
+// touched, the texts it changes on who may do an act (ruletexts.go), the run,
+// agent and intent it was taken in, whether it was taken
 // while the technical facilitator was on auto and, on auto, a one-way door held
 // for the facilitator (decision 53), and the review mark a person makes at a
 // terminal (D39). Every field is optional: a record written before them reads as
@@ -16,6 +17,9 @@ package decisions
 //	risk: high | low
 //	reverse: "<the steps that reverse it, one line>"
 //	files: ["<repository-relative path>", ...]
+//	rule_texts: none | ["<repository-relative path>", ...]
+//	rule_texts_edited: true
+//	rule_issue: iss-<N>
 //	run: run-<16 digits>
 //	agent: <the agent that took it>
 //	intent: itd-<digits>
@@ -25,8 +29,9 @@ package decisions
 //	reviewed_at: <RFC 3339 instant, UTC>
 //	verdict: accepted | kept
 //
-// The review mark is the one edit a decision record takes after it is written:
-// three lines added before the frontmatter closes, and nothing else moved. The
+// A record takes two edits after it is written, each frontmatter lines added
+// before the block closes and nothing else moved: a declaration of rule texts
+// that record-lint reports as missing, and the review mark, three lines. The
 // verdict is the person's answer (iss-2612162232239900): accepted puts the
 // decision in force; kept withdraws it, so the earlier rule it would have
 // changed stands, and a plan that cites it owes rework (the kept_decisions row,
@@ -117,6 +122,14 @@ type Meta struct {
 	Reverse string
 	// Files are the files it touched, each relative to the repository's root.
 	Files []string
+	// NoRuleText says it changes no text on who may do an act; RuleTexts are
+	// the texts it does change, each relative to the repository's root. The
+	// two are never both set. RuleTextsEdited says the change that recorded it
+	// edited every one, and RuleIssue names the open issue that rewords them.
+	NoRuleText      bool
+	RuleTexts       []string
+	RuleTextsEdited bool
+	RuleIssue       string
 	// Run, Agent and Intent are the run it was taken in, the agent that took
 	// it and the intent the run delivers.
 	Run, Agent, Intent string
@@ -219,28 +232,50 @@ func (m Meta) normalise(root string) (Meta, error) {
 		}
 		out.Reverse = red
 	}
-	out.Files = nil
-	for _, f := range m.Files {
-		c, err := ValidFile(f)
+	var err error
+	if out.Files, err = committedPaths(root, m.Files, "files"); err != nil {
+		return Meta{}, err
+	}
+	if out.RuleTexts, err = committedPaths(root, m.RuleTexts, "rule texts"); err != nil {
+		return Meta{}, err
+	}
+	switch {
+	case m.NoRuleText && len(out.RuleTexts) > 0:
+		return Meta{}, fmt.Errorf("%w: a decision names its rule texts or says there are none, not both", ErrInvalidField)
+	case len(out.RuleTexts) == 0 && (m.RuleIssue != "" || m.RuleTextsEdited):
+		return Meta{}, fmt.Errorf("%w: an issue or an edited mark goes with named rule texts", ErrInvalidField)
+	case m.RuleIssue != "" && !ruleIssueRe.MatchString(m.RuleIssue):
+		return Meta{}, fmt.Errorf("%w: the issue that rewords the rule texts is named iss-<N>", ErrInvalidField)
+	}
+	return out, nil
+}
+
+// committedPaths is paths as the record keeps them: each cleaned, kept once in
+// the order given, and refused where the secret scanner flags it. noun names
+// the field in a refusal.
+func committedPaths(root string, paths []string, noun string) ([]string, error) {
+	var out []string
+	for _, p := range paths {
+		c, err := ValidFile(p)
 		if err != nil {
-			return Meta{}, err
+			return nil, err
 		}
 		// A path is committed prose as the line is, so it passes the same
 		// scanner; one it flags is refused, since a redacted path names
 		// nothing.
 		red, err := redactText(root, c)
 		if err != nil {
-			return Meta{}, err
+			return nil, err
 		}
 		if red != c {
-			return Meta{}, fmt.Errorf("%w: the secret scanner flags a file's path, so it is not committed", ErrInvalidField)
+			return nil, fmt.Errorf("%w: the secret scanner flags a file's path, so it is not committed", ErrInvalidField)
 		}
-		if !slices.Contains(out.Files, c) {
-			out.Files = append(out.Files, c)
+		if !slices.Contains(out, c) {
+			out = append(out, c)
 		}
 	}
-	if len(out.Files) > maxFiles {
-		return Meta{}, fmt.Errorf("%w: a decision names at most %d files", ErrInvalidField, maxFiles)
+	if len(out) > maxFiles {
+		return nil, fmt.Errorf("%w: a decision names at most %d %s", ErrInvalidField, maxFiles, noun)
 	}
 	return out, nil
 }
@@ -259,13 +294,15 @@ func (m Meta) lines() string {
 	if m.Reverse != "" {
 		put("reverse", frontmatter.QuoteScalar(m.Reverse))
 	}
-	if len(m.Files) > 0 {
-		q := make([]string, len(m.Files))
-		for i, f := range m.Files {
-			q[i] = frontmatter.QuoteScalar(f)
-		}
-		put("files", "["+strings.Join(q, ", ")+"]")
+	put("files", quotedList(m.Files))
+	if m.NoRuleText {
+		put("rule_texts", noRuleTextsWord)
 	}
+	put("rule_texts", quotedList(m.RuleTexts))
+	if m.RuleTextsEdited {
+		put("rule_texts_edited", "true")
+	}
+	put("rule_issue", m.RuleIssue)
 	put("run", m.Run)
 	put("agent", m.Agent)
 	put("intent", m.Intent)
@@ -276,10 +313,57 @@ func (m Meta) lines() string {
 	return b.String()
 }
 
+// noRuleTextsWord is the value of rule_texts that says there are none.
+const noRuleTextsWord = "none"
+
+// quotedList is paths as a frontmatter list, "" for none.
+func quotedList(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	q := make([]string, len(paths))
+	for i, p := range paths {
+		q[i] = frontmatter.QuoteScalar(p)
+	}
+	return "[" + strings.Join(q, ", ") + "]"
+}
+
+// readList is the paths a frontmatter list names, one outside its shape left
+// out; a value that is not a list names none.
+func readList(raw string) []string {
+	var out []string
+	if raw = strings.TrimSpace(raw); strings.HasPrefix(raw, "[") {
+		for _, p := range frontmatter.StringList(raw) {
+			if c, err := ValidFile(p); err == nil {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // apply sets m's fields on d.
 func (m Meta) apply(d *Decision) {
 	d.Door, d.Risk, d.Reverse, d.Files = m.Door, m.Risk, m.Reverse, m.Files
+	d.NoRuleText, d.RuleTexts, d.RuleTextsEdited, d.RuleIssue = m.NoRuleText, m.RuleTexts, m.RuleTextsEdited, m.RuleIssue
 	d.Run, d.Agent, d.Intent, d.OnAuto, d.HeldFor = m.Run, m.Agent, m.Intent, m.OnAuto, m.HeldFor
+}
+
+// refusedRuleFields is each declaration field fields holds with something the
+// lenient read leaves out: a rule_texts that is neither the word for none nor
+// a list, a list entry ValidFile refuses, or a rule_issue that is no issue id.
+func refusedRuleFields(d *Decision, fields map[string]frontmatter.Field) []string {
+	var refused []string
+	if f, ok := fields["rule_texts"]; ok && !d.NoRuleText {
+		raw := strings.TrimSpace(f.Value)
+		if !strings.HasPrefix(raw, "[") || len(frontmatter.StringList(raw)) != len(d.RuleTexts) {
+			refused = append(refused, "rule_texts")
+		}
+	}
+	if _, ok := fields["rule_issue"]; ok && d.RuleIssue == "" {
+		refused = append(refused, "rule_issue")
+	}
+	return refused
 }
 
 // readFields reads the optional fields into d, leniently: a value outside its
@@ -299,13 +383,14 @@ func readFields(d *Decision, fields map[string]frontmatter.Field) {
 		d.Risk = v
 	}
 	d.Reverse = scalar("reverse")
-	if raw := strings.TrimSpace(fields["files"].Value); strings.HasPrefix(raw, "[") {
-		for _, f := range frontmatter.StringList(raw) {
-			if c, err := ValidFile(f); err == nil {
-				d.Files = append(d.Files, c)
-			}
-		}
+	d.Files = readList(fields["files"].Value)
+	d.NoRuleText = scalar("rule_texts") == noRuleTextsWord
+	d.RuleTexts = readList(fields["rule_texts"].Value)
+	d.RuleTextsEdited = scalar("rule_texts_edited") == "true"
+	if v := scalar("rule_issue"); ruleIssueRe.MatchString(v) {
+		d.RuleIssue = v
 	}
+	d.RefusedRuleFields = refusedRuleFields(d, fields)
 	if v := scalar("run"); runRe.MatchString(v) {
 		d.Run = v
 	}

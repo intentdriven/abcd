@@ -2,11 +2,13 @@ package cli
 
 // decide_gap.go is what `abcd decide` keeps beyond a decision's line
 // (spc-2610040741034208, step 6): the door, risk, reversal and files a
-// recording is given; the run, agent and intent stamped from the live run when
-// there is one; a mark on a decision taken while the technical facilitator is
-// on auto, and on auto a one-way door held for the facilitator (decision 53);
-// and `abcd decide --reviewed <dcn-id>`, the review mark, which is a person's
-// act typed at a terminal (D39).
+// recording is given; the texts it changes on who may do an act, asked for
+// where the repository arms record-lint's ruling_texts (iss-2612251255369938);
+// the run, agent and intent stamped from the live run when there is one; a
+// mark on a decision taken while the technical facilitator is on auto, and on
+// auto a one-way door held for the facilitator (decision 53); and `abcd decide
+// --reviewed <dcn-id>`, the review mark, which is a person's act typed at a
+// terminal (D39).
 
 import (
 	"context"
@@ -25,6 +27,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/landing"
+	"github.com/intentdriven/abcd/internal/core/lint"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/runner"
 	"github.com/intentdriven/abcd/internal/gitutil"
@@ -38,6 +41,9 @@ import (
 type decideFlags struct {
 	door, risk, reverse string
 	files               []string
+	ruleTexts           []string
+	noRuleText          bool
+	ruleIssue           string
 	reviewed            string
 	// keep answers the review keep rather than accept (iss-2612162232239900).
 	keep bool
@@ -46,7 +52,7 @@ type decideFlags struct {
 // recording reports whether any of the recording's own flags was given.
 func (f decideFlags) recording(cmd *cobra.Command) []string {
 	var named []string
-	for _, n := range []string{"door", "risk", "reverse", "file"} {
+	for _, n := range []string{"door", "risk", "reverse", "file", "rule-text", "no-rule-text", "rule-issue"} {
 		if cmd.Flags().Changed(n) {
 			named = append(named, "--"+n)
 		}
@@ -130,15 +136,94 @@ func decideMeta(cmd *cobra.Command, root string, f decideFlags) (decisions.Meta,
 			return decisions.Meta{}, refused(2, refusal.UsageInvalidFlagValue, "decide: --file (the path is not repeated here): "+scrubPaths(err)+" (nothing recorded)")
 		}
 	}
-	m := decisions.Meta{Door: f.door, Risk: f.risk, Reverse: f.reverse, Files: f.files}
+	switch {
+	case f.noRuleText && (len(f.ruleTexts) > 0 || f.ruleIssue != ""):
+		return decisions.Meta{}, refused(2, refusal.UsageFlagConflict, "decide: --no-rule-text says no text changes, so it goes without --rule-text and --rule-issue (nothing recorded)")
+	case f.ruleIssue != "" && len(f.ruleTexts) == 0:
+		return decisions.Meta{}, refused(2, refusal.UsageMissingRequiredFlag, "decide: --rule-issue rewords named texts: add --rule-text <path> for each (nothing recorded)")
+	}
+	given := decisions.Meta{Door: f.door, Risk: f.risk, Reverse: f.reverse, Files: f.files,
+		NoRuleText: f.noRuleText, RuleTexts: f.ruleTexts, RuleIssue: f.ruleIssue}
+	// The hold is worked out before the declaration is judged: what a held
+	// decision is asked for never has its texts edited.
+	autoCtx, cancelAuto := context.WithTimeout(owedContext(cmd), decideReadTimeout)
+	defer cancelAuto()
+	given.OnAuto = decideFacilitatorAuto(autoCtx, root)
+	if given.OnAuto && given.Door == decisions.DoorOneWay {
+		given.HeldFor = decisions.HeldForFacilitator
+	}
+	m, err := decisions.DeclareRuleTexts(root, given, ruleTextsAsked(cmd, root))
+	if err != nil {
+		return decisions.Meta{}, ruleTextsRefusal(err, given.HeldFor != "")
+	}
 	ctx, cancel := context.WithTimeout(owedContext(cmd), decideReadTimeout)
 	defer cancel()
 	m.Run, m.Intent, m.Agent = decideLiveRun(ctx, root)
-	m.OnAuto = decideFacilitatorAuto(ctx, root)
-	if m.OnAuto && m.Door == decisions.DoorOneWay {
-		m.HeldFor = decisions.HeldForFacilitator
-	}
 	return m, nil
+}
+
+// ruleTextsAsked reports whether the repository at root asks a decision
+// recorded now for its declaration. A lint configuration that cannot be loaded
+// asks for nothing: the recording is made, the fault is said on standard
+// error, and record-lint judges the record once the file loads.
+func ruleTextsAsked(cmd *cobra.Command, root string) bool {
+	asked, err := lint.RulingTextsAsked(root, time.Now())
+	if err != nil {
+		errw := cmd.ErrOrStderr()
+		fmt.Fprintf(errw, "abcd decide: .abcd/record-lint.json cannot be read, so whether this repository asks for --rule-text is not known: %s\n",
+			wholeField(summaryFrame(errw, false), scrubPaths(err)))
+	}
+	return asked
+}
+
+// ruleTextsRefusal is the refusal of a declaration, naming the flag to add. A
+// held decision is never told to edit a text.
+func ruleTextsRefusal(err error, held bool) error {
+	// The texts a refusal is about have passed the path checks and the secret
+	// scanner, so they are named. The pass at the error boundary still says a
+	// path that is not in the working directory by its argument's position.
+	named := ""
+	var about *decisions.TextRefusal
+	if errors.As(err, &about) {
+		named = termsafe.Sanitize(strings.Join(about.Paths, ", "))
+	}
+	switch {
+	case errors.Is(err, decisions.ErrUndeclared):
+		return refused(2, refusal.UsageMissingRequiredFlag, "decide: say which texts on who approves or does an act this decision changes: "+
+			"add --rule-text <path> for each, or --no-rule-text if it changes none (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextHeld):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: this decision is held for the facilitator and this branch already changes "+named+
+			"; put each back as it was, or record from a branch that leaves it, with --rule-issue <iss-N> (nothing recorded)")
+	case held && errors.Is(err, decisions.ErrRuleIssueNeeded):
+		return refused(2, refusal.UsageMissingRequiredFlag, "decide: this decision is held for the facilitator, so "+named+
+			" stays as it is: add --rule-issue <iss-N> naming the open issue that lists each and will reword it once the decision is answered (`abcd capture` files one) (nothing recorded)")
+	case held && errors.Is(err, decisions.ErrRuleIssueSilent):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: the issue does not list "+named+
+			", which a held decision leaves as it is; name each path in the issue (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleIssueNeeded):
+		return refused(2, refusal.UsageMissingRequiredFlag, "decide: not edited on this branch: "+named+" — edit first, "+
+			"or add --rule-issue <iss-N> naming the open issue that lists each and will reword it (`abcd capture` files one) (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleIssueSilent):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: the issue does not list "+named+
+			", which this branch leaves as it was; name each path in the issue, or edit the text first (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextOutside):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes one of the repository's own files, not one reached through a link out of it or inside .git: "+
+			named+" (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextPattern):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes one file, not a pattern: "+named+
+			"; give the flag once for each text (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextFolder):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes one file, not a folder: "+named+
+			"; give the flag once for each text in it (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextAbsent):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text names no file of this tree or of the branch point: "+
+			named+"; check the spelling (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleIssueNotOpen):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: "+termsafe.Sanitize(scrubPaths(err))+" (nothing recorded)")
+	case errors.Is(err, decisions.ErrInvalidField):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text (the path is not repeated here): "+scrubPaths(err)+" (nothing recorded)")
+	}
+	return exitWith(1, refusal.None, "decide: "+termsafe.Sanitize(scrubPaths(err)))
 }
 
 func containsString(set []string, v string) bool {
@@ -297,7 +382,7 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 		rework[i].Sections = termsafe.SanitizeAll(rework[i].Sections)
 	}
 	return render(cmd.OutOrStdout(), asJSON, keptReview{Decision: shown, Rework: rework}, func(w io.Writer) {
-		writeSummary(w, keptSummary(marked.ID, rework), false)
+		writeSummary(w, keptSummary(marked, rework), false)
 	})
 }
 
@@ -311,10 +396,18 @@ type keptReview struct {
 // keptSummary is the keep answer's end screen, as the review walk's mock ends
 // (Design labs, Decide reviewed): the earlier rule kept, then each intent whose
 // plan relied on the decision, where it did, that no build starts until it is
-// reworked, and the readiness command for the first of them.
-func keptSummary(id string, rework []intent.KeptCitation) summary.Model {
+// reworked, and the readiness command for the first of them. A decision that
+// named texts on who may do an act has them named, to go back to that rule.
+func keptSummary(d decisions.Decision, rework []intent.KeptCitation) summary.Model {
 	m := summary.Model{Title: summary.Title{Name: "abcd decide", Mode: "kept"}}
-	m.Warnings = append(m.Warnings, summary.Warning{Text: "Earlier rule kept", Context: []string{id}})
+	m.Warnings = append(m.Warnings, summary.Warning{Text: "Earlier rule kept", Context: []string{d.ID}})
+	if len(d.RuleTexts) > 0 {
+		back := append(termsafe.SanitizeAll(d.RuleTexts), "each goes back to the earlier rule where it was changed")
+		if d.RuleIssue != "" {
+			back = append(back, termsafe.Sanitize(d.RuleIssue)+" asks for the withdrawn wording: close it or rewrite it")
+		}
+		m.Warnings = append(m.Warnings, summary.Warning{Text: "Rule texts to put back", Context: back})
+	}
 	var order []string
 	where := map[string][]string{}
 	for _, c := range rework {
