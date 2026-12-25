@@ -294,9 +294,10 @@ that claim depends on the config being tracked. `.abcd/docs-lint.json` sits insi
 the namespace `visibility: public` fences, so the question is a live one.
 
 On a repo that commits the documented three-tier layout the fence settles it: an
-anchored `/.abcd/` ignore entry is narrowed to the local tier whenever git reports
-any tracked file under `.abcd/`, because an ignore rule cannot untrack committed
-records and a wholesale fence there would only hide new ones. So in a normal
+anchored `/.abcd/` ignore entry is narrowed to the local tier where git reports
+a tracked record under `.abcd/`, because an ignore rule cannot untrack committed
+records and a wholesale fence there would only hide new ones (a block that
+already holds the line changes only on the person's own yes). So in a normal
 abcd-managed public repo, this repository included, the config is tracked, CI reads
 it, and the public layer reaches every clone.
 

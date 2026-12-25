@@ -755,7 +755,7 @@ explanation above it: one paragraph saying what is being decided, then one
 line per answer saying what that answer means, including what it asks of the
 user (keys, tools, cost). The explanation is the one for this repository: the
 `public` visibility answer adds that git cannot hide records it already tracks
-only where `.abcd/` holds tracked files. When you relay such a question, relay that
+only where git holds a tracked record below `.abcd/`. When you relay such a question, relay that
 explanation verbatim with it; never describe an answer in your own words, and
 never offer an answer the question does not list. The config values asked
 also name the flag that answers them without the question (`--visibility`,
@@ -864,6 +864,34 @@ listed in the plan's full list, and only `proceed`, a yes to the config-change q
 under `customise`, `approve.plan` in the answers file, or `--yes` saves it. `later`, a no or end of input drops the flag: nothing it would change
 is saved or moved, and the run names each dropped flag in a note.
 
+**The `/.abcd/` line is replaced only on its own yes.** With public visibility
+abcd's block in `.gitignore` holds `/.abcd/`, which keeps all of `.abcd/` out
+of git. Putting `.abcd/.work.local/` there lets git list what the line hid, so
+the install does it only on a yes typed at a terminal to a question of its own
+(`visibility.ignore_line`), which counts the files git would stop ignoring,
+names the first three, lists every one behind `?` (above the question where it
+is asked on a line), and says that `.gitignore` is shared, so after a push the
+change holds for everybody who pulls. The question comes up where the block
+holds the line and either git tracks a record below `.abcd/development/`,
+`.abcd/work/` or `.abcd/memory/`, or `repo.visibility` is `private`. The line
+counts as `/.abcd/`, `/.abcd/*` or `/.abcd/**`, with or without the leading
+slash, and a block holding one stays as written until the yes. A tracked
+settings file, such as `.abcd/config.json` or `.abcd/docs-lint.json`, raises
+nothing, and a first install with only such files tracked writes `/.abcd/`.
+`--yes`, a piped run and an answers file keep the line and list
+`visibility.ignore_line` under `optional_skipped`; relay that and tell the user
+to run `abcd ahoy install` in their own terminal. Where git cannot list the
+files, nothing is asked, the line stays and the report says why, and a yes that
+`.gitignore` could not take is listed as needing the user. Until the yes,
+`ahoy --dry-run` reports the gap with the same files, and no `.gitignore`
+drift. Where a rewrite of the block leaves git ignoring less, the report's done
+lines say which lines are gone and which files git now lists. A block that
+holds `/memory/` and no `/.abcd/` line stays narrow, unasked, while git tracks
+a file below `.abcd/`, unless the same run changes visibility from `private` to
+`public`, which writes `/.abcd/` where no record is tracked. A `/.abcd/` line
+of the user's own, outside abcd's block, is never touched, and then there is
+nothing to ask.
+
 **Stdin must end, or the prompt waits.** With stdin at end-of-input every
 question declines, so a run that was told nothing writes nothing — but a stdin
 that is held open and silent (a pipe from a still-running command) makes the
@@ -880,7 +908,8 @@ adds the drain eligibility record (below), because the record decides what an
 unattended agent may change in the repository. When the result carries `optional_skipped`, report it and
 offer the `yes |` form above as the way to apply it, except
 `git_identity.unrecorded`, `git_identity.repo_pin`,
-`path.shell_settings_offered`, `banlist.hooks_unarmed`, `drain_rule.offered` and
+`path.shell_settings_offered`, `banlist.hooks_unarmed`,
+`visibility.ignore_line`, `drain_rule.offered` and
 `conventions.retire_offered`, which only a person at a terminal is asked,
 `readme.offered`, which this page relays as the README question pair
 below and answers with `--readme-parts`, and `sessions.offered`, which it

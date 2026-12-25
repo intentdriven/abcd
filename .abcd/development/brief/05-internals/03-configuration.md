@@ -2662,13 +2662,29 @@ Two artefacts are absent from this table by construction rather than by exceptio
 root-level `memory/` is the legacy snapshot pattern some existing projects
 maintain by hand; abcd respects it if present and never writes to it.
 
-² On a repo whose `.abcd/` already holds **tracked** files, install narrows the
-`.abcd/` entry to the local tier and keeps every other entry (iss-255). An ignore
-rule cannot untrack committed records: the wholesale fence on such a repo only
-hides every new record file from `git status` and makes `git add` refuse them,
-while the committed tiers stay published regardless. Narrowing needs positive
-evidence of tracked files, so a repo whose git cannot be asked keeps the declared
-fence, and the install receipt states the narrowing out loud.
+² On a repo where git **tracks** a record (a file below `.abcd/development/`,
+`.abcd/work/` or `.abcd/memory/`), install narrows the `.abcd/` entry to the
+local tier and keeps every other entry (iss-255). An ignore rule cannot untrack
+committed records: the wholesale fence on such a repo only hides every new record
+file from `git status` and makes `git add` refuse them, while the committed tiers
+stay published regardless. A tracked settings file is not such evidence.
+Narrowing needs positive evidence, so a repo whose git cannot be asked keeps the
+declared fence, and the install receipt states the narrowing out loud. A fence
+that itself holds `/memory/` and no `/.abcd/` line stays narrow while git tracks
+any file below `.abcd/`, except on a run that changes visibility from private to
+public.
+
+Where abcd's fence already holds `/.abcd/` (or `/.abcd/*` or `/.abcd/**`, with
+or without the leading slash), replacing that line, by this narrowing or by a
+change to private visibility, needs the person's own yes. It is its own
+question, asked only at a terminal, counting and naming the files git would stop
+ignoring (`visibility.ignore_line`), with every one listed behind `?`. Until the
+yes, every run keeps the line, no drift is reported, and the approve-everything
+flag, a piped run and a run with no terminal report the offer as skipped. Where
+git cannot list the files, nothing is asked and the report says why. A `/.abcd/`
+line outside the fence keeps the files ignored whatever the fence holds, so it
+needs no question. After any rewrite that leaves git ignoring less, the report
+names the lines gone and the files git now lists.
 
 An entry the repo's `.gitignore` already lists outside abcd's fence, with the same
 meaning, is not written again inside it (iss-2610020704152047): the repo's own line
