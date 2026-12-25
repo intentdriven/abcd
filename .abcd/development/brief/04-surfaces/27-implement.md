@@ -710,7 +710,10 @@ preflight that ran and failed, never a changed tool, a module check, the outer
 load gate giving up, or a load or race gate inside the preflight whose closing
 line says it gave up; any other refusal inside the preflight's own recipes (a
 child killed for memory, a receipt check over a moved tree, a merge check, a
-missing target) still reads as a failure and opens a fix round. A records
+missing target) still reads as a failure and opens a fix round.
+A drive that finds the disk below the gate's floor as its preflight fails notes nothing and
+waits (`35-drain.md`). It notes such a failure of make only where it is the second in a row on
+one head with the disk short, or the fourth or a later ending in that row. A records
 commit whose own round did not pass, or that went to a person, takes no note,
 as it takes no sync. The cap counts per lane: a lane's landing opens at most two
 such rounds, and a failure past them is refused for good, so a drive hands the
@@ -749,7 +752,8 @@ the discard, unless the file is the lane's own bundle of the same tip that a
 discard cut off part-way left, which is written afresh), and deletes the branch
 only at the tip it saved. It checks the
 repository's configuration as it starts and again just before the removal, a
-worktree gone from the lane's path being no change to it; where that check or
+worktree gone from the lane's path being no change to it, and makes neither
+check where the caller accepts a changed configuration; where that check or
 the removal refuses, the bundle goes with the refusal unless the branch moved.
 One that leaves
 nothing of the run to land or settle (no lane at work or held, no step pending,

@@ -40,7 +40,7 @@ We expect a role whose instructions abcd carries, and whose repository configura
 - The base is a commit the local object store holds after the lane's fetch. A clone that lacks it is refused, never read at the head.
 - A role's instructions reach a launch where abcd starts it, or where the host loads abcd's own agent file. A host that prefers a project's agent file of the same name is detected, not overridden. The Claude Code host's documentation confirms that order: a project's agent file outranks a plugin's, and a definition passed for one session outranks the project's, which a runner launch can use (dcn-2612161303169336).
 - The routing draft's read view, class per role and per-context overlay (its steps 1, 2 and 6) are built first. This intent adds to them and builds none of them again.
-- adr-2612161234535631, adr-2612100728170293 and adr-2612100728177286 are proposed. The criteria below bind only once the person accepts them.
+- adr-2612100728170293 and adr-2612100728177286 are accepted. adr-2612161234535631 is proposed, and the criteria below bind only once the person accepts it.
 - The security reviewer's floor and a project's minimum on the host route are asked for, not confirmed: the host may serve another model, and the record says so, as it does for every class on that route.
 
 ## Roster

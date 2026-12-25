@@ -1331,7 +1331,8 @@ its stderr line was `Error: authentication required. Run 'agy' to log in, then r
    `commands/build.md`, `commands/drain.md` and `commands/guard.md` describe the
    runner, its routes, its profile and its hook; `internal/README.md` and the
    brief's runner section in `05-internals/02-adapters.md` and
-   `03-configuration.md` gain it; accept adr-2612081326465073 and reword brief
+   `03-configuration.md` gain it; adr-2612081326465073 is already accepted
+   (dcn-2612231900269103), so this step only rewords brief
    invariant 30 from binding the build to holding, naming the tests that hold
    it and step 4's committed gate log for the failure behaviour; a docs
    fidelity review recorded for HEAD; `spec close` with `Delivers:

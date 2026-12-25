@@ -225,7 +225,8 @@ cited source by `docs
 cite refresh`; a URL by `library ingest <url>`; a provider's verification call by
 `ahoy connect` and `ahoy credential <name> --home`; a model provider by a
 delegating verb routed to one (`reading ingest --dispatch` among them); the
-site host and GitHub by `site setup`; and GitHub, through `gh` or `git`, by
+site host and GitHub by `site setup`; GitHub, through `gh`, for its default
+branch, by `launch scaffold`; and GitHub, through `gh` or `git`, by
 `ahoy --remote`, `ahoy remote apply` and the implement loop's landing.
 
 To take the update, the person's yes comes first, since `--yes` is that yes

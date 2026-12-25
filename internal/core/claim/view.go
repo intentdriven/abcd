@@ -412,7 +412,8 @@ func lastFetched(root string, ns namespace) time.Time {
 
 // NameSiblings fills Sibling on self's tips (Self.Owns) made from another worktree of
 // the repository at root on this machine, reading each worktree's kept copy
-// key once (iss-2610231004140527). It is the only reader of the worktrees, so
+// key (iss-2610231004140527) and asking git about those a tip names
+// (siblingCopies). The worktrees are read only for such a tip, so
 // a view that never shows a sibling never lists them; a second call does
 // nothing. A tip of anyone else is never named, since a copy key is no secret
 // from whoever pushed a tip. When the worktrees cannot be listed, every tip
@@ -422,16 +423,24 @@ func (s *Snapshot) NameSiblings(root string, self Self) {
 		return
 	}
 	s.siblingsNamed = true
+	elsewhere := func(r Reservation) bool {
+		return r.Copy != CopyThis && validCopyKey(r.key) && self.Owns(r.Holder)
+	}
+	var wanted []string
+	for _, r := range s.Reservations {
+		if elsewhere(r) {
+			wanted = append(wanted, r.key)
+		}
+	}
+	if len(wanted) == 0 {
+		return
+	}
 	var sibs map[string]siblingAt
+	sibs, s.SiblingsUnread = siblingCopies(root, ownCopyKey(root), wanted...)
 	for i := range s.Reservations {
-		r := &s.Reservations[i]
-		if r.Copy == CopyThis || !validCopyKey(r.key) || !self.Owns(r.Holder) {
-			continue
+		if r := &s.Reservations[i]; elsewhere(*r) {
+			r.Sibling = sibs[r.key].Name
 		}
-		if sibs == nil {
-			sibs, s.SiblingsUnread = siblingCopies(root, ownCopyKey(root))
-		}
-		r.Sibling = sibs[r.key].Name
 	}
 }
 
@@ -439,15 +448,23 @@ func (s *Snapshot) NameSiblings(root string, self Self) {
 // tail of its path that tells it apart (siblingTail), where a listing shows
 // it, and Path, home-redacted, where a hold's words name it; both
 // terminal-safe. A copied worktree, two holding one key, joins both of each
-// with " or ".
-type siblingAt struct{ Name, Path string }
+// with " or ". roots is the root of each, unredacted, for writing to its local
+// tier; never shown.
+type siblingAt struct {
+	Name, Path string
+	roots      []string
+}
 
-// siblingCopies maps the copy key kept in each other worktree of the
-// repository at root to that worktree, own's excluded, read without minting a
-// key. It is the one reading of the worktrees every surface names a sibling
-// from (iss-2610272352153282). unread is why the worktrees could not be
-// listed, "" when they were.
-func siblingCopies(root, own string) (sibs map[string]siblingAt, unread string) {
+// siblingCopies maps each copy key of wanted that another worktree of the
+// repository at root keeps to that worktree, own's excluded, read without
+// minting a key; with no key wanted, none. It is the one reading of the
+// worktrees every surface names a sibling from (iss-2610272352153282). A
+// caller passes the keys it looks up: git is asked about a key file only where
+// it holds one of them (wantedCopyKey), and a name is worked out only for
+// those, judged against every worktree
+// (iss-2612231432434120). unread is why the worktrees could not be listed, ""
+// when they were.
+func siblingCopies(root, own string, wanted ...string) (sibs map[string]siblingAt, unread string) {
 	sibs = map[string]siblingAt{}
 	wts, err := gitutil.ListWorktrees(root, gitutil.MaxWorktreeListing)
 	if err != nil {
@@ -463,13 +480,14 @@ func siblingCopies(root, own string) (sibs map[string]siblingAt, unread string) 
 		if wt.Bare {
 			continue
 		}
-		key := ownCopyKey(wt.Path)
+		key := wantedCopyKey(wt.Path, wanted)
 		if key == "" || key == own {
 			continue
 		}
-		at := siblingAt{Name: termsafe.Sanitize(siblingTail(wt.Path, paths)), Path: termsafe.Sanitize(fsutil.RedactHome(wt.Path))}
+		at := siblingAt{Name: termsafe.Sanitize(siblingTail(wt.Path, paths)), Path: termsafe.Sanitize(fsutil.RedactHome(wt.Path)),
+			roots: []string{wt.Path}}
 		if prev, ok := sibs[key]; ok {
-			at = siblingAt{Name: prev.Name + " or " + at.Name, Path: prev.Path + " or " + at.Path}
+			at = siblingAt{Name: prev.Name + " or " + at.Name, Path: prev.Path + " or " + at.Path, roots: append(prev.roots, wt.Path)}
 		}
 		sibs[key] = at
 	}
@@ -505,9 +523,37 @@ func tailSegments(p string) []string {
 	return strings.Split(filepath.ToSlash(fsutil.RedactHome(filepath.Clean(p))), "/")
 }
 
+// wantedCopyKey is the copy key the worktree at dir keeps when it is one of
+// wanted, and "" otherwise. The file is read first (uncheckedCopyKey), and
+// git is asked about it only when it holds a wanted key. That read picks where
+// to ask and nothing else: the key answered is ownCopyKey's, tested against
+// wanted again, since the file can change between the two.
+func wantedCopyKey(dir string, wanted []string) string {
+	if held := uncheckedCopyKey(dir); held == "" || !slices.Contains(wanted, held) {
+		return ""
+	}
+	if key := ownCopyKey(dir); slices.Contains(wanted, key) {
+		return key
+	}
+	return ""
+}
+
+// uncheckedCopyKey is the key the file at root holds, by the guarded read
+// alone: git has not been asked whether it is tracked, so it may have come with
+// a commit and is no copy's key. Only wantedCopyKey reads it.
+func uncheckedCopyKey(root string) string {
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return ""
+	}
+	defer r.Close()
+	return copyKeyOf(fsutil.ReadGuardedInRoot(r, copyKeyRel, 256))
+}
+
 // ownCopyKey is the copy key the checkout at root keeps, read without minting
-// one; "" when it keeps none that is valid. It is the one reader of a kept key,
-// this checkout's or a sibling worktree's (siblingCopy, siblingCopies).
+// one; "" when it keeps none that is valid. It is the one reader of a kept key
+// whose answer counts, this checkout's or a sibling worktree's (siblingCopy,
+// siblingCopies): a key git tracks is none.
 func ownCopyKey(root string) string {
 	r, err := os.OpenRoot(root)
 	if err != nil {
