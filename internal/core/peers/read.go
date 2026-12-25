@@ -874,7 +874,9 @@ func holdingsWithin(out string, err error, limit int) (holdings, bool, error) {
 				break
 			}
 			if id := fileID(fam.prefix, name); id != "" {
-				h[id] = append(h[id], holding{folder: folder, rel: path.Join(fam.rel, folder, name), blob: f[2]})
+				// folder and f[2] are slices of out; the copies let the listing
+				// go once it is read. id and rel are built as new strings.
+				h[id] = append(h[id], holding{folder: strings.Clone(folder), rel: path.Join(fam.rel, folder, name), blob: strings.Clone(f[2])})
 			}
 			break
 		}
