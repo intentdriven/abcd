@@ -37,6 +37,7 @@ var doneLabel = map[writeKind]string{
 	writeSettings:                "saved this repository's abcd settings",
 	writeSetupRecord:             "recorded abcd's set-up details",
 	writeGitignore:               "kept abcd's private files out of git",
+	writeGitignoreOpened:         "rewrote abcd's block in .gitignore, which now keeps less out of git",
 	writeLocalTier:               "created the private working folder",
 	writeRecordTiers:             "created a shared record folder",
 	writeDecisionsFolder:         "started the decisions folder",

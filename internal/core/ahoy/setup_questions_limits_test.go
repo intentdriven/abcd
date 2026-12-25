@@ -110,7 +110,8 @@ func holdSetupQuestions(t *testing.T, l question.Limits, owed map[string]bool) {
 		confirmQuestion(t, len(qs)+1, OracleRoutingMachineGapID, machineRoutingQuestion(), oracleRoutingMachineQuestionTail),
 		confirmQuestion(t, len(qs)+2, OracleRoutingRepoGapID, repoRoutingQuestion(), oracleRoutingRepoQuestionTail),
 		shellPathLimitQuestion(t, len(qs)+3),
-		armHooksLimitQuestion(t, len(qs)+4))
+		armHooksLimitQuestion(t, len(qs)+4),
+		ignoreLineLimitQuestion(t, len(qs)+5))
 
 	var asks []question.Ask
 	for _, q := range qs {
@@ -239,6 +240,23 @@ func armHooksLimitQuestion(t *testing.T, n int) question.Question {
 		}
 	}
 	return confirmQuestion(t, n, HooksArmGapID, armHooksQuestion(repo), armHooksAsk)
+}
+
+// ignoreLineLimitQuestion is the offer to replace the /.abcd/ line in its
+// tallest form: both of the block's lines go, and the files it names are long.
+func ignoreLineLimitQuestion(t *testing.T, n int) question.Question {
+	t.Helper()
+	repo := gittest.NewRepo(t)
+	repo.Write(".gitignore", "# BEGIN ABCD\n/.abcd/\n/memory/\n# END ABCD\n")
+	for _, name := range []string{"first", "second", "third", "fourth", "fifth"} {
+		repo.Write(".abcd/development/research/notes/"+name+"-note-with-a-long-name-that-says-what-it-holds-in-full.md", "x\n")
+	}
+	plan := planIgnoreBlock(repo.Root(), "private", "private")
+	if plan.replace == nil {
+		t.Fatalf("no offer to hold to the limits: %+v", plan)
+	}
+	files, _ := wouldUncover(repo.Root(), plan)
+	return confirmQuestion(t, n, IgnoreLineGapID, ignoreLineQuestion(repo.Root(), "private", plan, files), ignoreLineAsk)
 }
 
 // setupPlanLimitsOwed is every limit the setup plan breaks today, as

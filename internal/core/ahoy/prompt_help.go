@@ -289,7 +289,7 @@ func HelpIn(cwd, key string) (PromptHelp, bool) {
 	if key != "visibility" || cwd == "" {
 		return helpFor(key)
 	}
-	_, narrowed := effectiveVisibilityEntries(cwd, "public")
+	narrowed := planIgnoreBlock(cwd, "public", "public").narrowsPublic("public")
 	return visibilityHelp(narrowed), true
 }
 

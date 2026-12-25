@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -44,21 +45,26 @@ var visibilityEntries = map[string][]string{
 	"public":  {"/.abcd/", "/memory/"},
 }
 
-// effectiveVisibilityEntries resolves the entry set actually written for a
-// repo, and whether it was narrowed. The table's public set fences the whole
-// .abcd/ namespace — but an ignore rule cannot untrack committed files, so on
-// a repo that COMMITS the record tiers (the documented three-tier layout, and
-// this repository itself) the wholesale fence only hides every NEW record from
-// git status and makes `git add` refuse them (iss-255). When .abcd/ holds
-// tracked files, the /.abcd/ entry — and ONLY that entry — narrows to the
-// local-ephemeral tier; every other declared entry (the /memory/ snapshot
-// fence) is kept, because its justification is untouched by the tracked-tier
-// argument. Narrowing needs positive evidence: a repo whose git cannot be
-// asked keeps the declared set — the fence is the public setting's whole
-// purpose, and a repair applied on no evidence would remove it. A directory
-// that is not a git repository at all likewise keeps the declared set: no git
-// means no ignore semantics to break.
-func effectiveVisibilityEntries(cwd, visibility string) (entries []string, narrowed bool) {
+// effectiveVisibilityEntries resolves the entry set the visibility's rules give
+// for a repo, and whether public's set was narrowed. The table's public set
+// fences the whole .abcd/ namespace — but an ignore rule cannot untrack
+// committed files, so on a repo that COMMITS the record tiers (the documented
+// three-tier layout, and this repository itself) the wholesale fence only hides
+// every NEW record from git status and makes `git add` refuse them (iss-255).
+// Where git tracks a file in a record tier, the /.abcd/ entry — and ONLY that
+// entry — narrows to the local-ephemeral tier; every other declared entry (the
+// /memory/ snapshot fence) is kept, because its justification is untouched by
+// the tracked-tier argument. A tracked settings file narrows nothing, but a
+// block already narrow (it holds /memory/ and no full line) stays narrow while
+// git tracks any file below .abcd/, unless was, the visibility saved before the
+// run, is private: a change to public writes the declared set. Narrowing needs
+// positive evidence: a repo whose git cannot be asked keeps the declared set —
+// the fence is the public setting's whole purpose — and so does a directory
+// that is not a git repository.
+//
+// A run writes this set less one change: a block that holds /.abcd/ keeps it
+// until the person says yes (planIgnoreBlock, ignore_line.go).
+func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, narrowed bool) {
 	declared, ok := visibilityEntries[visibility]
 	if !ok || visibility != "public" {
 		return declared, false
@@ -66,13 +72,21 @@ func effectiveVisibilityEntries(cwd, visibility string) (entries []string, narro
 	if !gitutil.InRepo(cwd) {
 		return declared, false
 	}
-	out, err := gitutil.RunLimited(cwd, 4096, "ls-files", "--", ".abcd")
-	if err != nil || strings.TrimSpace(out) == "" {
+	out, err := gitutil.RunLimited(cwd, ignoreListMax, "ls-files", "-z", "--", ".abcd")
+	if err != nil || out == "" {
+		return declared, false
+	}
+	records := slices.ContainsFunc(strings.Split(out, "\x00"), inRecordTier)
+	// Only the block's own lines say what abcd wrote there.
+	block, inside, _ := readIgnoreFile(cwd)
+	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
+		slices.ContainsFunc(inside, isMemoryLine)
+	if !records && !alreadyNarrow {
 		return declared, false
 	}
 	narrowedSet := make([]string, 0, len(declared))
 	for _, e := range declared {
-		if e == "/.abcd/" {
+		if isFullLine(e) {
 			narrowedSet = append(narrowedSet, visibilityEntries["private"]...)
 			continue
 		}
@@ -109,7 +123,7 @@ func gitignoreBlockDrifts(cwd, visibility string) bool {
 	if _, ok := visibilityEntries[visibility]; !ok {
 		return false
 	}
-	entries, _ := effectiveVisibilityEntries(cwd, visibility)
+	entries := planIgnoreBlock(cwd, visibility, visibility).entries
 	path := filepath.Join(cwd, ".gitignore")
 	// ReadGuarded folds the absent / symlink / non-regular / oversize / unreadable
 	// cases into one guarded open (iss-109): every one is drift here (fail-closed),
@@ -193,16 +207,28 @@ func parseGitignoreEntries(block []byte) map[string]bool {
 // unbalanced fragments and stray END lines) then appends one canonical block,
 // preserving non-block content. The block omits every entry the non-block
 // content already lists (fencedGitignoreEntries), and is written even when
-// that leaves it empty. Returns (wrote, err). Fail-closed on unsafe
-// files: an error is returned and the user's file is preserved.
+// that leaves it empty. A /.abcd/ line the block already holds is kept
+// (ignore_line.go). Returns (wrote, err). Fail-closed on unsafe files: an error
+// is returned and the user's file is preserved.
 func applyVisibilityBlock(cwd, visibility string) (bool, error) {
+	return writeVisibilityBlock(cwd, visibility, visibility, false)
+}
+
+// writeVisibilityBlock is applyVisibilityBlock for a run whose saved visibility
+// was was: it takes the /.abcd/ line away only where replace says the person
+// said yes to it.
+func writeVisibilityBlock(cwd, visibility, was string, replace bool) (bool, error) {
 	if _, ok := visibilityEntries[visibility]; !ok {
 		return false, &ahoyError{"unknown visibility: " + visibility}
 	}
-	entries, _ := effectiveVisibilityEntries(cwd, visibility)
 	path := filepath.Join(cwd, ".gitignore")
 	var wrote bool
 	err := withRewriteLock(path, func() error {
+		plan := planIgnoreBlock(cwd, visibility, was)
+		entries := plan.entries
+		if replace && plan.replace != nil {
+			entries = plan.replace
+		}
 		var err error
 		wrote, err = rewriteVisibilityBlock(path, entries)
 		return err

@@ -27,6 +27,7 @@ const (
 	writeSettings                writeKind = "settings"
 	writeSetupRecord             writeKind = "setup-record"
 	writeGitignore               writeKind = "gitignore"
+	writeGitignoreOpened         writeKind = "gitignore-opened"
 	writeLocalTier               writeKind = "local-tier"
 	writeRecordTiers             writeKind = "record-tiers"
 	writeDecisionsFolder         writeKind = "decisions-folder"
@@ -65,7 +66,7 @@ const (
 // allWriteKinds is every kind, in the order the summary lists them: the
 // repository's own files first, then this machine, then the optional extras.
 var allWriteKinds = []writeKind{
-	writeSettings, writeSetupRecord, writeGitignore, writeLocalTier, writeRecordTiers, writeDevelopmentReadme, writeDecisionsFolder, writeNameGuard, writePrivateNames,
+	writeSettings, writeSetupRecord, writeGitignore, writeGitignoreOpened, writeLocalTier, writeRecordTiers, writeDevelopmentReadme, writeDecisionsFolder, writeNameGuard, writePrivateNames,
 	writeDocsCheck, writeAttributionHook, writeOutboundHook, writeOutboundForge, writeOutboundBinary, writeOutboundShim, writeOutboundChain, writeRules, writeConventionsBlock,
 	writeConventionsBlockRemoved, writeReadmeParts, writeReadmeCreated, writeReadmePartsRemoved, writeToolFileRetired, writeGitIdentity, writeIdentityPinRemoved, writeProductionMode, writeArtefactKind, writeCommandEntry, writeSessionStore, writeIdentityRecord,
 	writeStatusLine, writeStatusLineBackup, writeRouting, writeDrainRule, writeShellPath, writeShellPathBackup,
@@ -87,6 +88,11 @@ var writeKindHelp = map[writeKind]SummaryItem{
 		What:   "Made sure .gitignore tells git which abcd files stay on this machine, putting in abcd's fenced block only what the file did not already list.",
 		Why:    "Your private notes and scratch files, and for a public repository abcd's records, are never committed by accident.",
 		Action: "Nothing. Leave the fenced block as it is; abcd keeps it up to date.",
+	},
+	writeGitignoreOpened: {
+		What:   "Rewrote abcd's fenced block in .gitignore, which now keeps less out of git.",
+		Why:    "git now lists files it ignored before; the changes list names the lines gone and the files.",
+		Action: "Read git status before your next git add.",
 	},
 	writeLocalTier: {
 		What:   "Created .abcd/.work.local/, a private working folder for this machine only.",
@@ -317,6 +323,11 @@ var declinedCategoryHelp = map[GapCategory]SummaryItem{
 
 // optionalSkippedHelp explains each optional step an unattended run left alone.
 var optionalSkippedHelp = map[string]SummaryItem{
+	IgnoreLineGapID: {
+		What:   "abcd left its .gitignore block as it is.",
+		Why:    "Replacing it would let records abcd kept on this machine be committed, so only your own answer at a terminal does it.",
+		Action: "To commit those records, run abcd ahoy install at a terminal, without --yes, and answer the question about the /.abcd/ line; to keep them out of git, leave it.",
+	},
 	UnrecordedGapID: {
 		What:   "Recording who you commit as on this machine was left for you to confirm.",
 		Why:    "It records a person's own identity, which only that person answers, at a terminal; an unattended run may be running as an agent.",
