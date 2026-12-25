@@ -2196,8 +2196,10 @@ every worktree names a checkout that is gone shows as "checkout not found".
 own `gh`, with two read-only `gh pr list` calls a run: one for pull requests in
 every state, one for the open ones. `list --all` does the same for each
 checkout that the worktrees of its lanes name. Both verbs include those reads by
-design. `list` and `prune` spend at most ten minutes judging; a worktree they
-do not get to is marked not judged, and kept.
+design. `list` and `prune` spend at most ten minutes judging which branches are
+merged; a worktree they do not get to is marked not judged, and kept. The ten
+minutes do not cut off the read of a worktree's status, which has no limit of
+its own, so in a large repository a run can take longer.
 
 A branch is merged on any one of four grounds. Its pull request merged into the
 default branch with the local tip as its head commit. Or its tip is an ancestor
@@ -2306,7 +2308,8 @@ below does, and a trim that fails never fails the prune.
 
 An unmerged worktree is `quiet` when its last activity is older than the quiet
 window and no pull request for its branch is open; one on a detached HEAD never
-is. The window is `worktrees.quiet_days` in the repository's `.abcd/config.json`
+is, and where the forge answered but its open pull requests could not all be
+read, none is. The window is `worktrees.quiet_days` in the repository's `.abcd/config.json`
 or in `~/.abcd.noindex/config.json`, 14 days by default, and a misspelt key or a
 value below 1 is refused. A quiet row carries a dossier: its uncommitted changes
 first, then the ignored paths outside the local tier that a removal would

@@ -196,24 +196,27 @@ It never starts the reservation workflow and never files inbox reports, which
 stay with `--apply`. The worktree the running process is in, and any a live
 session holds, are kept.
 
-It runs for two minutes at most: its fetch, its fetch of the reservations
-and each delete on origin end at that bound or at a stop of the drive, and it
+It runs for two minutes at most: its fetch, its fetch of the reservations and
+each delete on origin end at that bound or at a stop of the drive, and it
 starts no worktree removal past it. After a landing step, at a drain's end and
 at a drive's end it stops between removals, so a removal is never cut off
 midway; as `abcd build` starts or resumes it stops only at the bound, and an
 interrupt there ends the process, perhaps during a removal. The two minutes
-also cover the reads that decide whether a branch is merged. A worktree they do
-not get to reads
-`cannot classify: not judged: the run's time ran out, so it is kept`.
-If the time runs out on the branches instead, the half of the sweep at work is
-refused with `the run was stopped while judging the local branches` or
+also cover the reads that decide whether a branch is merged. If the time runs
+out while worktrees or branches are being judged, the half of the sweep at work
+is refused with `the run was stopped while judging the worktrees`,
+`the run was stopped while judging the local branches` or
 `the run was stopped while judging origin's branches`, and that half shows no
-row and deletes no branch. Before the store's prune removes a worktree it judges
-it once more, on a ten-minute limit of its own. Reading a worktree's changes and
-its ignored files carries no deadline, and in a large repository it can be slow.
-What the sweep did not reach
-waits for the next landing's sweep, the drain's end or
-your own `abcd sweep`.
+row and removes or deletes nothing; a half that has not started by then is
+refused too. If it runs out after the judging, during the removals or the
+deletes, that half keeps its rows: what is done stands, what was not yet
+reached is kept, and the refusal says
+`the run was stopped before every worktree was acted on` or
+`the run was stopped before every delete was made`. Before the store's prune
+removes a worktree it judges it once more, on a ten-minute limit of its own.
+Reading a worktree's changes and its ignored files carries no deadline, and in
+a large repository it can be slow. What the sweep did not reach waits for the
+next landing's sweep, the drain's end or your own `abcd sweep`.
 The act it follows reports it on one line: how many items it removed or
 deleted, saved and left, the first few rows in this page's row wording (a
 worktree kept for its ignored files naming their count and the first of them

@@ -162,15 +162,14 @@ origin end with that bound or with a person's stop, and it starts no removal
 past it. After a landing step, at a drain's end and at a drive's end it stops
 between removals and never inside one; as a build starts or resumes it stops
 only at the bound, and an interrupt there ends the process, perhaps during a
-removal. The merged judgement obeys the same two minutes. A worktree it cannot
-judge in that time is listed as not judged, and kept. If the time runs out while
-branches are being judged, the half concerned (local or origin's) is refused
-whole: no rows, no delete. The store's prune judges a worktree once more before
-removing it, and that judgement gets ten minutes of its own. Reading a
-worktree's changes and the ignored files it holds carries no deadline, and in a
-large repository it can be slow. What the sweep did not reach is judged again,
-with the same proofs, by
-the next landing's sweep or the drain's end. The act
+removal. The merged judgement obeys the same two minutes. If they run out while
+worktrees or branches are being judged, the half at work is refused whole as
+stopped: no rows, no removal, no delete. The store's prune judges a worktree
+once more before removing it, and that judgement gets ten minutes of its own.
+Reading a worktree's changes and the ignored files it holds carries no
+deadline, and in a large repository it can be slow. What the sweep did not
+reach is judged again, with the same proofs, by the next landing's sweep or the
+drain's end. The act
 it follows reports it on one line, bounded: what it removed and what it left,
 counted, the first few rows in the sweep's row wording, then where the full
 list is. At a drive's end the line carries the counts alone and the command

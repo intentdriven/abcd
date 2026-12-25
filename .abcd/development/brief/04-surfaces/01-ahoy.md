@@ -534,7 +534,8 @@ A quiet worktree is an unmerged one whose last activity (the tip's commit time,
 the worktree's `.git` file and its changed files, whichever is latest) is older
 than `worktrees.quiet_days`, 14 by default and read through the layered
 configuration, with no pull request open for its branch; a detached HEAD is
-never quiet. Its row carries a dossier, uncommitted changes first, so the person
+never quiet, and where the forge answered but its open pull requests could not
+all be read, no worktree is. Its row carries a dossier, uncommitted changes first, so the person
 can decide whether to name it. A name the lane does not hold refuses the run
 before anything is removed.
 
@@ -563,8 +564,10 @@ nothing in a shallow repository, where the two branches have more than one best
 common ancestor, or with a git older than 2.40, which has no replay; the branch
 is then not shown merged, and stays. The forge's record and ancestry work on
 any of these. The replay runs none of the repository's merge drivers, so a
-landing that needed one is not shown either. Judging stops after ten minutes,
-and a worktree not reached is listed as not judged and kept.
+landing that needed one is not shown either. Judging whether branches are
+merged stops after ten minutes, and a worktree not reached is listed as not
+judged and kept; the read of a worktree's status carries no deadline of its own,
+so a large repository can take a run past the ten minutes.
 Listing this repository and pruning each ask the forge once a run with a
 read-only `gh pr list`, and a second for the open ones; listing every lane asks
 so for each checkout its worktrees name:
