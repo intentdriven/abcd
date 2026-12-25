@@ -216,10 +216,21 @@ func judgeRepo(ctx context.Context, repoRoot string, o Options, retain bool) (Re
 		if row.Action == ActionRemove {
 			row = withIgnored(row, r.Abs, o.ignored, o.keepIgnored)
 		}
+		// Still about to go: it is read for work no status lists, so the dry
+		// run says what apply's own read at the removal would
+		// (store.HoldsUnseen).
+		if row.Action == ActionRemove {
+			row = keptForUnseen(ctx, row, r.Abs)
+		}
 		if row.Action == ActionSavePatch {
 			if s, ok := sv.plan(r, &row); ok {
 				pl.salvages[i] = s
 			}
+		}
+		// A run whose context ended stops judging, as the branch halves do: a
+		// row judged as it ended could rest on a read that was cut off.
+		if err := ctx.Err(); err != nil {
+			return fail(fmt.Errorf("the run was stopped while judging the worktrees: %w", err))
 		}
 		res.Rows = append(res.Rows, row)
 	}
@@ -254,6 +265,32 @@ func withIgnored(row Row, abs string, list func(string) (store.IgnoredState, err
 	going := ignoredGoing(*st)
 	row.Reason = clean(row.Reason + "; " + going)
 	row.Evidence = append(row.Evidence, Evidence{Kind: KindIgnored, Strength: strength, Detail: clean(going)})
+	return row
+}
+
+// holdsUnseen is the store's read of a worktree for work no status lists; a
+// test stands in for one that fails, or that outlasts the run.
+var holdsUnseen = store.HoldsUnseen
+
+// keptForUnseen is row, a worktree judged spent, kept when it holds work no
+// status lists, or when that could not be read. A read cut off because the
+// run itself ended holds nothing: the row is left as it was, for the caller
+// to report the run as stopped.
+func keptForUnseen(ctx context.Context, row Row, abs string) Row {
+	read, cancel := context.WithTimeout(ctx, gitReadTimeout)
+	defer cancel()
+	hold, held := holdsUnseen(read, abs)
+	if !held || ctx.Err() != nil {
+		return row
+	}
+	row.Action = ActionKeep
+	row.Unseen = clean(hold.Short)
+	row.Reason = clean(hold.Failed + ". " + hold.Settle)
+	strength := Proven
+	if hold.Unread {
+		strength = Hint
+	}
+	row.Evidence = append(row.Evidence, Evidence{Kind: KindState, Strength: strength, Detail: clean(hold.Failed)})
 	return row
 }
 

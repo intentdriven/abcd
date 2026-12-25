@@ -493,8 +493,16 @@ The appendix lists the sub-verbs and their options.
 - **Pruning** removes a worktree only when it passes the proof of belonging, is
   not in a fenced launch, locked, held by an unfinished build run, owned by another account or the
   prune's own working directory, and is clean with its branch merged, or is a
-  quiet unmerged one the person names on the command line. Each worktree gets a
-  row, `reclaimed`, `quiet` or `kept` with its reason. Before a removal it copies
+  quiet unmerged one the person names on the command line, and holds no work no
+  status lists. Each worktree gets a row, `reclaimed`, `quiet` or `kept` with
+  its reason. A tracked file marked skip-worktree or assume-unchanged that
+  stands on disk can hold an edit no status shows (iss-2612230851448905), a
+  submodule's uncommitted files are not read, and a linked worktree keeps a
+  submodule's repository in its own git directory. So each worktree about to go
+  is read for all of these immediately before its removal, and in the dry run;
+  any of them, or a read that fails or is cut, keeps the worktree and says what
+  was found. One check serves the prune, the sweep and the guard's delete proof.
+  The build loop's own removal of a lane does not make it yet. Before a removal it copies
   the local tier, redacted, into the notes archive beside a manifest, and a tier
   it cannot archive keeps the worktree. abcd's own files in the tier, which it
   makes again when needed, are left out and go with the worktree: the binary

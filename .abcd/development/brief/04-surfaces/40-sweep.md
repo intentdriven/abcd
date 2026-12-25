@@ -60,7 +60,11 @@ One row per item, in this order:
   listed; the person decides, and the applying form removes it all the same
   (dcn-2611161805215819). A dirty worktree no live session holds has its uncommitted work
   saved as a patch in the notes archive, and is kept. One a fenced launch holds
-  is kept on the launch, and no git starts in it. The embargo store is
+  is kept on the launch, and no git starts in it. A spent one holding work no
+  status lists, a flagged file or a submodule's, is kept, read as the store's
+  prune reads it, in the judgement and again immediately before the removal
+  (iss-2612230851448905). A run whose context ends while worktrees are judged is
+  refused as stopped, never reported as a hold. The embargo store is
   never read, saved or removed, and a stray is listed and never touched.
 - **Local branches** with no worktree. A merged one is deleted the way git
   checks the merge again as it deletes.

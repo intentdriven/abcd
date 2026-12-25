@@ -2235,8 +2235,50 @@ real path is directly inside this repository's lane, and its own common
 directory is this checkout's. It keeps, and says why, a worktree outside the
 store (never touched), one that fails the proof, one git has locked, the one
 prune runs from, one a build loop run that has not finished holds, one another
-account owns, a dirty one, an unmerged one, and one whose notes could not be
-archived. Before it removes a worktree it copies the worktree's
+account owns, a dirty one, an unmerged one, one whose notes could not be
+archived, and one holding work no status lists.
+
+`prune` checks for two kinds of work no status lists. A file marked
+skip-worktree or assume-unchanged is one git is told not to look at: its edits show in no status,
+so a worktree reads clean with them and `git worktree remove` deletes them. A
+submodule's own uncommitted files are not read either, and a linked worktree
+keeps each submodule's repository in its own git directory, so a commit held
+only there goes with the worktree; git refuses to remove such a worktree unless
+it is forced. Immediately before each removal, and in the dry run for each
+worktree it would reclaim, `prune` reads that worktree (one git call; none for a
+worktree it only lists) and keeps it, the row's `kept_for_unseen_work` saying
+in a few words what was found, when a flagged file stands on disk, when a submodule is checked out in it, when
+its git directory still holds a `modules` folder (a submodule that was checked
+out there and no longer is), or when this cannot be read in full within two
+minutes. A file a sparse checkout leaves off the disk holds no edit, and a
+submodule never checked out holds nothing; neither keeps a worktree.
+
+It does not check for a change that the repository's own clean filter takes away.
+git can read such a file as unchanged while the change is still in it, and
+`git worktree remove` then deletes it, with or without abcd.
+
+For flagged files the reason names the first five, quoted, and counts the rest;
+`git ls-files -v` in the worktree marks all of them, `S` for skip-worktree and a
+lower-case letter for assume-unchanged. Clear each flag with its own command
+(`git update-index --no-skip-worktree -- <file>`, `git update-index
+--no-assume-unchanged -- <file>`). Then, for each file `git status` shows, copy
+what is worth keeping to a place outside the worktree and put the file back with
+`git restore -- <file>`. Do not commit one only to get past this: it may be
+flagged so that it is never committed, and a new commit leaves the branch
+unmerged. A repository with `core.ignoreStat` set has git mark the files it
+writes assume-unchanged, so every new worktree there is kept: turn the setting
+off, then clear those flags together with `git ls-files -z | git update-index -z
+--no-assume-unchanged --stdin`.
+
+For a submodule, the reason names each working tree (the first five, and counts
+the rest) and the `modules` folder, whichever are there. Copy the worktree's
+folder, and that `modules` folder where one is named, whole, to a place outside
+the worktree and its git directory. Copy rather than list branches: a commit can
+be held by a reflog or an older stash entry alone, or in a nested submodule's
+repository. abcd leaves such a worktree to a person, who, once those copies are
+made, runs `git worktree remove --force` from their own terminal.
+
+Before it removes a worktree it copies the worktree's
 `.abcd/.work.local/`, redacted, to
 `~/.abcd.noindex/notes/<root-sha>/<UTC time>-<name>/` beside a `manifest.json`,
 and the row names that entry; a file the redaction cannot vouch for (not text,

@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"context"
 	"os"
 	"time"
 
@@ -88,4 +89,12 @@ func SwapListingTimeForTest(d time.Duration) (restore func()) {
 	prev := listingLimit
 	listingLimit = d
 	return func() { listingLimit = prev }
+}
+
+// SwapListIndexForTest replaces the read of a worktree's index flags for one
+// test, so a test can stand in for a git that fails or is cut short.
+func SwapListIndexForTest(fn func(ctx context.Context, dir string, maxBytes int, pathspecs ...string) ([]gitutil.IndexEntry, error)) (restore func()) {
+	prev := listIndex
+	listIndex = fn
+	return func() { listIndex = prev }
 }

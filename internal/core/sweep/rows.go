@@ -152,6 +152,11 @@ type Row struct {
 	// person runs names them on the remove row and removes it; the sweep abcd
 	// runs on its own keeps the worktree. nil when there are none.
 	Ignored *store.IgnoredState `json:"ignored,omitempty"`
+	// Unseen says, in a few words, what a worktree kept for work no status
+	// lists holds (store.HoldsUnseen), "" for any other row. The report of
+	// the sweep abcd runs on its own opens the row with it. It is not part of
+	// the --json row: the reason says the same in full.
+	Unseen string `json:"-"`
 	// Why is the cause a kept row was kept for, where a summary groups it by
 	// what clears it (KeepWhy); "" for every other cause. It is not part of
 	// the --json row: the reason says the same in words.

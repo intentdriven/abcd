@@ -942,6 +942,31 @@ answer:
 - **For a worktree, clean**: nothing staged, unstaged, untracked or ignored, not
   locked, not the main working tree, and on a branch (a detached HEAD is
   refused).
+- **For a worktree, no flagged file**: no file in it is marked skip-worktree or
+  assume-unchanged, since no status lists an edit to one and `git worktree
+  remove` would delete it. A file a sparse checkout leaves off the disk holds no
+  edit and does not count. The refusal names the first of the files and counts
+  the rest: `git ls-files -v` in that worktree marks each `S` or with a
+  lower-case letter. Clear each flag with its own command (`git update-index
+  --no-skip-worktree -- <file>`, `git update-index --no-assume-unchanged --
+  <file>`), then copy what `git status` shows and is worth keeping to a place
+  outside the worktree, and put each file back with `git restore -- <file>`. Do
+  not commit one only to get past this: it may be flagged so that it is never
+  committed, and a new commit leaves the branch unmerged. Where
+  `core.ignoreStat` is set, git marks the files it writes itself, and the
+  refusal says how to clear those together. A listing that cannot be read
+  refuses the removal.
+- **For a worktree, no submodule's work**: no submodule is checked out in it,
+  and its git directory holds no `modules` folder, where git keeps the
+  repository of a submodule checked out there once. No status here lists a
+  submodule's uncommitted files, and `git worktree remove --force`, the only
+  form git accepts for such a worktree, deletes them and any commit held only in
+  that repository. A submodule never checked out holds nothing. abcd does not
+  remove such a worktree. The refusal asks for a whole copy of the worktree's
+  folder, and of that `modules` folder where there is one, outside both, since a
+  list of branches misses a commit that a reflog, an older stash entry or a
+  nested submodule's repository holds; a person then removes the worktree from
+  their own terminal.
 
 A line whose targets the guard cannot read (a variable, a glob, a name git
 resolves from its history such as `@{-1}`, a `{}` placeholder or a delete
@@ -952,8 +977,9 @@ and not a dry run, since the line names none of the branches it deletes
 (`--mirror` is also refused outright, under history below). A
 pushed delete of a tag or another non-branch ref (`:refs/tags/v1`) is outside
 the proof and keeps its warning. The refusal names the check that failed and
-what settles it: merge the branch, close the pull request, fetch, or remove the
-worktree first.
+what settles it: merge the branch, close the pull request, fetch, remove the
+worktree first, clear a file's flag, or leave a worktree with a submodule to a
+person.
 
 ### Recursive deletes of tracked paths
 

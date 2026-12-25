@@ -122,7 +122,15 @@ item, and `--json` gives one row per item, in this order:
   dirty one that no live session holds is `save-patch`: its
   uncommitted work is saved as a patch in the notes archive,
   `~/.abcd.noindex/notes/<root-sha>/`, and the worktree is kept. One a fenced
-  launch holds is kept, its reason saying so, and abcd starts no git in it.
+  launch holds is kept, its reason saying so, and abcd starts no git in it. A
+  merged, clean one holding work no status lists is `keep`: a file marked
+  skip-worktree or assume-unchanged, a submodule checked out in it, or a
+  submodule's repository still in its git directory (`abcd ahoy worktree prune`
+  in [ahoy](ahoy.md) keeps the same ones and says how each is settled). The row
+  names what was found and the way past; the report of the sweep abcd runs on
+  its own cuts rows short, so there it opens with how many and the first, and
+  `abcd sweep` gives the rest. The worktree is read again immediately before a
+  removal. A run stopped while judging worktrees says it was stopped.
 - **Local branches** with no worktree. A merged one is `delete`, with
   `git branch -d`, so git checks the merge again.
 - **Branches on origin.** A merged one that nothing still needs is `delete`,

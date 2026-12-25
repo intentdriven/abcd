@@ -1509,7 +1509,11 @@ also already hold, from each earlier state of the branch, the net change from
 that state to the tip, so it need not have had what the branch added and itself
 took back again),
 with no open pull request, checked out in no worktree, held by no reservation,
-and, for a worktree, clean, unlocked and in use by nothing. A local branch
+and, for a worktree, clean, unlocked, in use by nothing and holding no work no
+status lists: no file marked skip-worktree or assume-unchanged that stands on
+disk (iss-2612230851448905), no submodule checked out in it, and no `modules`
+folder in its git directory, where git keeps a submodule's repository. A local
+branch
 delete is judged offline; only a delete that touches origin asks the network
 and the forge. Every check refuses when it cannot answer, and so does a line
 whose targets the guard cannot read. The refusal names the check that failed
