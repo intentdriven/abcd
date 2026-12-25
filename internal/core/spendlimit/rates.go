@@ -459,7 +459,7 @@ func (t *RateTable) Entry(model string) (r Rate, none string) {
 	if why, ok := t.none[model]; ok {
 		return Rate{}, "abcd's rate table has no entry for it, since " + why
 	}
-	return Rate{}, "abcd's rate table, read on " + t.Read.Format(time.DateOnly) + ", has no entry for it"
+	return Rate{}, "abcd's rate table has no entry for it"
 }
 
 // rate is model's entry as it stands on the day now is in.

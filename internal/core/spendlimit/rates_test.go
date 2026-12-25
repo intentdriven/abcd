@@ -287,6 +287,12 @@ func TestAnEntryPricesUntilItsAgeAndNoLonger(t *testing.T) {
 		var none *Unpriced
 		if !errors.As(err, &none) || !strings.Contains(err.Error(), "no entry") {
 			t.Errorf("%q: %v, want a refusal", model, err)
+			continue
+		}
+		// A model with no entry has no read date of its own, and the table's
+		// is not put in its place.
+		if strings.Contains(err.Error(), "2026-12-02") {
+			t.Errorf("%q: the refusal names the table's date: %v", model, err)
 		}
 	}
 }
