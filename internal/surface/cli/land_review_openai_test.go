@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,18 +35,20 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			key := "ok-" + testsecret.Synthetic(2612241000, 24)
 			var mu sync.Mutex
 			var body, auth, rest string
+			var asked []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				mu.Lock()
+				defer mu.Unlock()
+				asked = append(asked, r.Method+" "+r.URL.String()+" "+fmt.Sprint(len(b) > 0))
+				other := r.Header.Clone()
+				other.Del("Authorization")
+				rest += fmt.Sprint(r.URL.String(), other, string(b))
 				if r.URL.Path != "/v1/chat/completions" {
 					http.NotFound(w, r)
 					return
 				}
-				b, _ := io.ReadAll(r.Body)
-				mu.Lock()
-				defer mu.Unlock()
 				body, auth = string(b), r.Header.Get("Authorization")
-				other := r.Header.Clone()
-				other.Del("Authorization")
-				rest = fmt.Sprint(r.URL.String(), other)
 				w.Header().Set("Content-Type", "text/event-stream")
 				for _, ev := range []map[string]any{
 					{"id": "c1", "model": "local-coder-30b", "choices": []any{map[string]any{"index": 0, "delta": map[string]any{"content": shipAnswer("SHIP", head)}}}},
@@ -91,7 +94,11 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			if want := map[bool]string{true: "Bearer " + key, false: ""}[keyed]; auth != want {
 				t.Fatalf("the Authorization header is not what the block calls for")
 			}
-			if strings.Contains(body+rest, key) {
+			// The model list is read for the size the model is served at; it has no body.
+			if want := []string{"GET /v1/models false", "POST /v1/chat/completions true"}; !slices.Equal(asked, want) {
+				t.Fatalf("the server got %q, want the size lookup and the one review request %q", asked, want)
+			}
+			if strings.Contains(rest, key) {
 				t.Fatal("the key is in the request outside its Authorization header")
 			}
 			data, err := os.ReadFile(got.Path)
@@ -108,7 +115,8 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			}
 
 			other := filepath.Join(t.TempDir(), "return-host.md")
-			if err := os.WriteFile(other, []byte("Reviewed head: "+head+"\n\nA second look, no findings.\n\n### Verdict\n\n**SHIP** "+head+"\n"), 0o600); err != nil {
+			second := []byte("Reviewed head: " + head + "\n\nA second look, no findings.\n\n### Verdict\n\n**SHIP** " + head + "\n")
+			if err := os.WriteFile(other, second, 0o600); err != nil {
 				t.Fatal(err)
 			}
 			code, _, stderr = reserveRun(t, dir, "land", "--record-review", got.Path, "--record-review", other)
@@ -126,9 +134,12 @@ func TestLandReviewRunsOnAnOpenAICompatibleBlock(t *testing.T) {
 			if err := json.Unmarshal(receipt, &pair); err != nil {
 				t.Fatal(err)
 			}
-			wantSum := fmt.Sprintf("%x", sha256.Sum256(data))
+			got256 := map[string]bool{}
+			for _, r := range pair.Reviews {
+				got256[r.SHA256] = true
+			}
 			if pair.Commit != head || len(pair.Reviews) != 2 || pair.Reviews[0].Verdict != "SHIP" || pair.Reviews[1].Verdict != "SHIP" ||
-				(pair.Reviews[0].SHA256 != wantSum && pair.Reviews[1].SHA256 != wantSum) {
+				!got256[fmt.Sprintf("%x", sha256.Sum256(data))] || !got256[fmt.Sprintf("%x", sha256.Sum256(second))] {
 				t.Fatalf("the receipt does not record both returns for %s: %s", head, receipt)
 			}
 			if strings.Contains(string(receipt), key) {
