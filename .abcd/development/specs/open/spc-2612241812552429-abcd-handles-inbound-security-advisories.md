@@ -59,7 +59,7 @@ plan reviews left to this spec are settled in [dcn-2612241815188248](../../../wo
   report. A report whose id, state and CVE id abcd can read, but which it cannot
   handle in full, is held in this step by its id, reserved CVE id and title, as
   adr-2610120558328615 asks, in the list the state already keeps for reports
-  that wait. One that fails on any of those three counts as a report abcd cannot
+  that wait, unless the store already holds it as an advisory. One that fails on any of those three counts as a report abcd cannot
   read, and goes in the new file below.
 - **What is newly held** goes in a file of its own beside the store's state,
   readable by the person's account alone. The shape of the state file does not

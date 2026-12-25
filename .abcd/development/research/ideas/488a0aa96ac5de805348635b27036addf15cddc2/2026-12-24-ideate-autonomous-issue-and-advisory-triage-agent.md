@@ -99,7 +99,8 @@ Each reviewer's attempts, verdict and sources are kept under its own label.
 Current state: ignored. The reviewers judged the idea as an ambition for
 the product this repository builds: a gap between the idea and what the
 product ships today was out of scope as a kill, and reads as what the idea
-implies building. The reviewers' points are given in shortened form.
+implies building. The reviewers' points are given in shortened form,
+and some are reworded.
 
 ### Reviewer reviewer-a (claude-fable-5-2) — reframed
 
