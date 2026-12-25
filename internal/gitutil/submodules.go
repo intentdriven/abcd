@@ -37,7 +37,9 @@ const gitFileMax = 64 << 10
 // submodules' repositories, "" when it has none: `modules` in the git
 // directory its .git names. It stays after a submodule's working tree is gone,
 // and git refuses to remove a worktree that has it unless forced. No git is
-// run; a .git or a folder that cannot be read is an error.
+// run; a .git or a folder that cannot be read is an error. Where the .git file
+// names a launch's git directory the error is ErrLaneHeld, and nothing in that
+// directory is read (heldlane.go).
 func SubmoduleRepositories(dir string) (string, error) {
 	gitDir := filepath.Join(dir, ".git")
 	fi, err := os.Lstat(gitDir)
@@ -63,6 +65,11 @@ func SubmoduleRepositories(dir string) (string, error) {
 		}
 		if !filepath.IsAbs(named) {
 			named = filepath.Join(dir, named)
+		}
+		// Judged here, on the path read below: a launch can take the worktree
+		// after any earlier look, and hand it back before a later one.
+		if inFence(named) && !launchedWith(named) {
+			return "", ErrLaneHeld
 		}
 		gitDir = named
 	}

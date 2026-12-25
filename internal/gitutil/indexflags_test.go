@@ -98,3 +98,27 @@ func TestSubmoduleReadsBesideTheFlags(t *testing.T) {
 		t.Fatalf("a .git file naming nothing answered %q", got)
 	}
 }
+
+// TestNoModulesFolderIsReadInAHeldLane: where the .git file names a launch's
+// git directory, the answer is the held lane's own error whether or not a
+// `modules` folder lies there, and never "none". The launch reads its own.
+func TestNoModulesFolderIsReadInAHeldLane(t *testing.T) {
+	_, lane, _ := laneRepo(t)
+	gitDir, _ := gittest.HoldLane(t, lane)
+	modules := filepath.Join(gitDir, "worktrees", "lane", "modules")
+	held := func(what string) {
+		t.Helper()
+		if got, err := gitutil.SubmoduleRepositories(lane); got != "" || !errors.Is(err, gitutil.ErrLaneHeld) {
+			t.Errorf("%s: %q, %v, want the held lane's own error", what, got, err)
+		}
+	}
+	held("no modules folder in the launch's git directory")
+	if err := os.Mkdir(modules, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	held("a modules folder in the launch's git directory")
+	t.Setenv(gitutil.FenceGitDirEnv, gitDir)
+	if got, err := gitutil.SubmoduleRepositories(lane); got != modules || err != nil {
+		t.Errorf("asked by the launch itself: %q, %v", got, err)
+	}
+}

@@ -267,3 +267,29 @@ func TestPruneKeepsASubmodulesWorkAsItKeepsAFlaggedFile(t *testing.T) {
 		}
 	})
 }
+
+// TestALaneTakenAfterTheListingIsHeldAsFenced: a launch that takes the
+// worktree once its index has been listed leaves the later reads speaking of
+// the launch's git directory, so the answer is the fenced one, whether the
+// listing showed a flag or none.
+func TestALaneTakenAfterTheListingIsHeldAsFenced(t *testing.T) {
+	for name, flagged := range map[string]bool{"nothing flagged": false, "a flagged file": true} {
+		t.Run(name, func(t *testing.T) {
+			repo, _ := pruneFixture(t)
+			p := mergedWorktree(t, repo, "done")
+			if flagged {
+				hiddenEdit(t, repo, p, "--skip-worktree", "done.txt")
+			}
+			defer worktree.SwapListIndexForTest(func(ctx context.Context, dir string, max int, spec ...string) ([]gitutil.IndexEntry, error) {
+				entries, err := gitutil.ListIndex(ctx, dir, max, spec...)
+				gittest.HoldLane(t, dir)
+				return entries, err
+			})()
+			hold, held := worktree.HoldsUnseen(context.Background(), p)
+			if !held || !hold.Unread || !errors.Is(hold.Err, gitutil.ErrLaneHeld) ||
+				hold.Short != worktree.ReasonFenced || hold.Reason() != worktree.ReasonFenced {
+				t.Fatalf("a launch that took the lane after the listing: held %v, %+v", held, hold)
+			}
+		})
+	}
+}

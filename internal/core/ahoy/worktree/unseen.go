@@ -51,7 +51,21 @@ func (h UnseenHold) Reason() string {
 // there, when its git directory keeps a submodule's repository, or when any of
 // these could not be read. It makes one git call, so it is asked about a
 // worktree about to be removed and never about one merely listed.
+//
+// A launch can take the worktree while the reads run, and what they found is
+// then of its git directory, or of files its agent is writing. So the lane is
+// looked at again once they end, and a worktree a launch holds by then is held
+// as fenced, whatever was read.
 func HoldsUnseen(ctx context.Context, dir string) (UnseenHold, bool) {
+	hold, held := readUnseen(ctx, dir)
+	if _, err := gitutil.HeldLane(dir); err != nil {
+		return unread(err), true
+	}
+	return hold, held
+}
+
+// readUnseen is the reads HoldsUnseen makes, and what they found.
+func readUnseen(ctx context.Context, dir string) (UnseenHold, bool) {
 	entries, err := listIndex(ctx, dir, gitutil.MaxIndexListing)
 	if err != nil {
 		return unread(err), true
