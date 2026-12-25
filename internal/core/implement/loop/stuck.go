@@ -7,15 +7,17 @@ package loop
 // evidence that changes instead. Each refused step of an issue run is logged
 // on its lane, with its stage, its check, its reason and a count of the same
 // refusal in a row, and the drain's next move reads it: a lane that has
-// refused the same way StuckRefusals times, or has kept refusing at one stage
+// refused the same way StuckRefusals times (at its preflight, whatever each
+// refusal says: preflightCheck), or has kept refusing at one stage
 // for StuckMinutes, is handed back as stuck, its reservation released with the
 // tombstone, and the drain takes up the next issue in the same move. The
 // redrive is a dead-letter queue's, as a message moves after its maximum
 // receive count (Amazon SQS's maxReceiveCount).
 //
 // A wait by design is no refusal and is never logged: the landing's wait for
-// its preflight receipt (checkWait), every outage wait, a land fence, at the
-// push or the arming, that could not read origin, and one a release being cut
+// its preflight receipt (checkWait), every outage wait, a drive's wait for
+// free disk space (terminal_disk.go), a land fence, at the push or the arming,
+// that could not read origin, and one a release being cut
 // holds (heldMerge, reservation.go). A lane whose hold
 // the loop could not widen to a path another holder holds live (pathHeld,
 // widen.go) waits for that hold to end too, and is never counted toward the
@@ -83,6 +85,11 @@ type LaneRefused struct {
 	Final  string    `json:"final,omitempty"`
 }
 
+// preflightCheck is the check every refusal at a lane's preflight carries:
+// how the preflight ended, why it was not run, or what stopped the lane after
+// it (terminal.stepRefused).
+const preflightCheck = "preflight"
+
 // stuckBounds are the stuck bounds a drain move reads, each with the layer
 // that supplied it.
 type stuckBounds struct {
@@ -144,6 +151,12 @@ func waitByDesign(r *Refusal) bool {
 // polls a refusing lane does not grow the record. It reports whether it
 // changed the state, which the step then writes beside its refusal.
 //
+// Refusals at a lane's preflight (preflightCheck) are the same refusal whatever
+// their reasons say: those words carry parts that change from one run to the
+// next, a status or a path among them, so only the label is compared. The lane
+// keeps the last one's words. A refusal stored before it carried the label
+// starts a new count, once.
+//
 // A wait on another holder's path (Refusal.pathHeld) is logged with a count
 // of 0 that never grows, so it never reaches the refusals bound, but keeps
 // the time the lane began waiting at its stage, as any refusal there does,
@@ -194,7 +207,7 @@ func noteRefusal(st *State, err error, now time.Time) bool {
 		next.Count = 0
 		logged = p == nil || p.Stage != r.Stage || p.Count != 0 || next.Since != p.Since
 	case p != nil && p.Stage == r.Stage:
-		if p.Check == r.Check && p.Reason == reason {
+		if p.Check == r.Check && (r.Check == preflightCheck || p.Reason == reason) {
 			next.Count = p.Count + 1
 			logged = p.Final == "" && r.final != ""
 			if next.Final == "" {
@@ -259,6 +272,9 @@ func stuckReason(run State, b stuckBounds) string {
 	case r.Count == 0 && mins >= b.minutes.Value:
 		return fmt.Sprintf("it has waited at %s for %d minutes on another holder's hold on a path its branch changes, past the bound of %d (%s): %s",
 			at, mins, b.minutes.Value, describeOrigin(b.minutes), r.Reason)
+	case r.Count >= b.refusals.Value && r.Check == preflightCheck:
+		return fmt.Sprintf("it was stopped at its preflight %s in a row at %s, the bound (%s); the last: %s",
+			times(r.Count), r.Stage, describeOrigin(b.refusals), r.Reason)
 	case r.Count >= b.refusals.Value:
 		return fmt.Sprintf("its step was refused the same way %s in a row at %s, the bound (%s): %s",
 			times(r.Count), at, describeOrigin(b.refusals), r.Reason)
@@ -281,6 +297,10 @@ func refusingNote(run State, b stuckBounds) string {
 	if r.Count == 0 {
 		return fmt.Sprintf("it has waited at %s since %s on another holder's hold on a path its branch changes; the drain hands it back as stuck at %d minutes",
 			refusedAt(*r), stamp(r.Since), b.minutes.Value)
+	}
+	if r.Check == preflightCheck {
+		return fmt.Sprintf("it has been stopped at its preflight %s in a row at %s, refusing there since %s; the drain hands it back as stuck at %s or %d minutes",
+			times(r.Count), r.Stage, stamp(r.Since), times(b.refusals.Value), b.minutes.Value)
 	}
 	return fmt.Sprintf("its step has been refused the same way %s in a row at %s, refusing there since %s; the drain hands it back as stuck at %s or %d minutes",
 		times(r.Count), refusedAt(*r), stamp(r.Since), times(b.refusals.Value), b.minutes.Value)

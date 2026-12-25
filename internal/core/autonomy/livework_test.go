@@ -68,6 +68,21 @@ type table struct {
 	procs  map[int]tableProc
 	reads  int
 	broken error
+	// ppid is a process's parent where it is not init, and args a process's
+	// arguments, after the program name, for the gate's reading of the table.
+	ppid map[int]int
+	args map[int][]string
+}
+
+// readArgs is the arguments of the pids asked for that the table has.
+func (tb *table) readArgs(pids []int) (map[int][]string, error) {
+	out := map[int][]string{}
+	for _, pid := range pids {
+		if a, ok := tb.args[pid]; ok {
+			out[pid] = a
+		}
+	}
+	return out, nil
 }
 
 type tableProc struct {
@@ -86,7 +101,11 @@ func (tb *table) read(ctx context.Context) (machineload.Snapshot, error) {
 	}
 	snap := machineload.Snapshot{HasProcs: true, HasLoad: true}
 	for pid, p := range tb.procs {
-		snap.Procs = append(snap.Procs, machineload.Proc{PID: pid, PPID: 1, PGID: pid, UID: p.uid, Age: time.Since(p.start), Name: p.name})
+		ppid := 1
+		if pp, ok := tb.ppid[pid]; ok {
+			ppid = pp
+		}
+		snap.Procs = append(snap.Procs, machineload.Proc{PID: pid, PPID: ppid, PGID: pid, UID: p.uid, Age: time.Since(p.start), Name: p.name})
 	}
 	return snap, nil
 }

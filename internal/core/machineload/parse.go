@@ -474,12 +474,13 @@ func effectiveUID(status []byte) (uint32, bool) {
 // a go command's subcommand and whether an exact -race word follows it, a
 // make's goals, and abcd's verb path and --wait, so a split argument can add
 // words but never turn another subcommand into `test`. A line that does not
-// start with a pid is skipped.
+// start with a pid is skipped, and so is one ps had no arguments for
+// (isPSPlaceholder): its pid is left out, as one that has exited is.
 func parseDarwinArgs(out []byte) map[int][]string {
 	got := map[int][]string{}
 	for _, line := range strings.Split(string(out), "\n") {
 		words := strings.Fields(line)
-		if len(words) < 2 {
+		if len(words) < 2 || len(words) == 2 && isPSPlaceholder(words[1]) {
 			continue
 		}
 		pid, err := strconv.Atoi(words[0])
@@ -497,6 +498,13 @@ func parseDarwinArgs(out []byte) map[int][]string {
 		got[pid] = append([]string{}, argv[cut:]...)
 	}
 	return got
+}
+
+// isPSPlaceholder reports whether word, the whole of what ps printed for a
+// process's arguments, stands for none read: `<defunct>` for a process that
+// has ended, or the process's name in parentheses.
+func isPSPlaceholder(word string) bool {
+	return word == "<defunct>" || strings.HasPrefix(word, "(") && strings.HasSuffix(word, ")")
 }
 
 // readCmdlines reads /proc/<pid>/cmdline for each pid: the exact argv,

@@ -38,6 +38,8 @@ type cloudCommit struct {
 	msg    string
 	author string
 	exec   bool
+	// mode is the tree entry's mode for pushCloudTree; empty is a plain file.
+	mode string
 }
 
 func workCommit(rel, subject string) cloudCommit {
@@ -398,20 +400,22 @@ func TestCollectIgnoresAnyCloudReceipt(t *testing.T) {
 // cloud's own code decide how collect's preflight is built and gated as the
 // person: the build file preflight runs, the hooks, the scripts, the
 // workflows, the module and workspace files, a vendored dependency, the gates'
-// settings and baselines at the top of .abcd/ (and its config/), and any
-// top-level hidden directory, a host's settings among them (matched by shape,
-// so the made-up host's directory stands in for every one).
+// settings and baselines at the top of .abcd/ (and its config/), the relay's
+// setting, and every hidden name at the top, a host's settings among them
+// (matched by shape, so the made-up host's directory stands in for every one).
 var toolingPaths = []string{
 	"Makefile", "GNUmakefile", ".githooks/pre-push", "scripts/preflight-receipt.sh", ".github/workflows/ci.yml",
 	".testhost/settings.json", "go.mod", "go.sum", "go.work", "go.work.sum", "vendor/example.com/m/m.go",
 	".abcd/record-lint.json", ".abcd/docs-lint.json", ".abcd/site.json", ".abcd/site-baseline.json",
 	".abcd/citations-baseline.json", ".abcd/prose-citations-baseline.json", ".abcd/rules.json",
-	".abcd/config/pii.json",
+	".abcd/config/pii.json", ".abcd/relay/relays.json", ".abcd/relay",
 	// The files under .abcd/work/ a gate reads: the reviews charter and its
 	// receipts (lint-reviews, the release gate), the ruleset mirror (the
 	// required-check tests, the build loop) and the settings at the top of
 	// .abcd/work/ (record-lint's brief_flag_landed reads brief-review-flags.json).
 	".abcd/work/reviews/README.md", ".abcd/work/rulesets/main-protection.json", ".abcd/work/brief-review-flags.json",
+	// A folder's own name, hidden files at the top, and attributes anywhere.
+	"vendor", ".testhost", ".testfile", ".gitattributes", "docs/.gitattributes",
 }
 
 // TestCollectRefusesToolingChangesByDefault: before anything is made, collect
@@ -433,6 +437,18 @@ func TestCollectRefusesToolingChangesByDefault(t *testing.T) {
 			t.Fatalf("collect refused records under .abcd/development/ and .abcd/work/ (exit %d)\n%s%s", code, out, errOut)
 		}
 	})
+	t.Run("everyday paths stay allowed", func(t *testing.T) {
+		c := newCollectCase(t)
+		var commits []cloudCommit
+		for _, rel := range []string{"README.md", "AGENTS.md", "mkdocs.yml", "docs/a.md", "internal/x/.hidden", "vendor-notes/a.md"} {
+			commits = append(commits, workCommit(rel, "docs: "+rel))
+		}
+		c.pushCloud(collectItem, append(commits, reportCommit(collectItem, "Did it."))...)
+		out, errOut, code := c.scriptSplit(nil, collectScript, collectItem)
+		if code != 0 {
+			t.Fatalf("collect refused everyday paths (exit %d)\n%s%s", code, out, errOut)
+		}
+	})
 	for _, rel := range toolingPaths {
 		t.Run(rel, func(t *testing.T) {
 			c := newCollectCase(t)
@@ -447,6 +463,31 @@ func TestCollectRefusesToolingChangesByDefault(t *testing.T) {
 			}
 			if !strings.Contains(errOut, rel) || !strings.Contains(errOut, "changed") {
 				t.Errorf("the refusal does not print the diffstat naming %s\n%s", rel, errOut)
+			}
+			c.madeNothing(t, collectItem)
+		})
+	}
+}
+
+// TestCollectCountsAnEntryByItsName: a link or a submodule that has the name
+// of a tooling folder is tooling, as the folder's files are.
+func TestCollectCountsAnEntryByItsName(t *testing.T) {
+	for _, tc := range []struct{ name, rel, mode string }{
+		{"a link named vendor", "vendor", "120000"},
+		{"a submodule named vendor", "vendor", "160000"},
+		{"a link with a hidden name at the top", ".testhost", "120000"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newCollectCase(t)
+			entry := workCommit(tc.rel, "chore: tooling")
+			entry.mode = tc.mode
+			c.pushCloudTree(collectItem, workCommit("one.md", "fix: one"), entry, reportCommit(collectItem, "Did it."))
+			out, errOut, code := c.scriptSplit(nil, collectScript, collectItem)
+			if code == 0 {
+				t.Fatalf("collect accepted %s\n%s%s", tc.name, out, errOut)
+			}
+			if !strings.Contains(errOut, "--allow-tooling-changes") || !strings.Contains(errOut, "changed: "+tc.rel) {
+				t.Errorf("the refusal does not name %s as tooling\n%s", tc.rel, errOut)
 			}
 			c.madeNothing(t, collectItem)
 		})
@@ -584,8 +625,15 @@ func (c *cloudCase) pushCloudTree(item string, commits ...cloudCommit) string {
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				c.t.Fatal(err)
 			}
-			blob := plumb("hash-object", "-w", "--", src)
-			plumb("update-index", "--add", "--cacheinfo", "100644,"+blob+","+rel)
+			mode, object := "100644", plumb("hash-object", "-w", "--", src)
+			if cc.mode != "" {
+				mode = cc.mode
+			}
+			if mode == "160000" {
+				// A submodule names a commit, which the tree does not hold.
+				object = parent
+			}
+			plumb("update-index", "--add", "--cacheinfo", mode+","+object+","+rel)
 		}
 		for _, rel := range cc.remove {
 			plumb("update-index", "--force-remove", "--", rel)
@@ -606,7 +654,7 @@ func (c *cloudCase) pushCloudTree(item string, commits ...cloudCommit) string {
 // whatever its case, as check-wip-source.sh matches its segment, since a file
 // system that folds case writes SCRIPTS/x.sh into scripts/.
 func TestCollectRefusesCaseVariantToolingPath(t *testing.T) {
-	for _, rel := range []string{"SCRIPTS/x.sh", "MAKEFILE", "Go.mod", ".GitHub/workflows/x.yml", ".ABCD/record-lint.json"} {
+	for _, rel := range []string{"SCRIPTS/x.sh", "MAKEFILE", "Go.mod", ".GitHub/workflows/x.yml", ".ABCD/record-lint.json", "Vendor", ".GitAttributes", ".ABCD/Relay/x"} {
 		t.Run(rel, func(t *testing.T) {
 			c := newCollectCase(t)
 			c.pushCloudTree(collectItem, workCommit("one.md", "fix: one"), workCommit(rel, "chore: tooling"),

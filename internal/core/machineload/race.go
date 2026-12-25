@@ -24,12 +24,9 @@ const GoProgram = "go"
 // parent links form a cycle ends.
 const maxLineage = 4096
 
-// testFlags returns the arguments of a go command that starts a test run:
-// args are the go command's arguments after the program name, its own leading
-// `-C dir` is skipped, the first argument that is not a flag must be `test`,
-// and the run's own arguments end at `-args`, which hands everything after it
-// to the test binary. ok is false for any other go command.
-func testFlags(args []string) (flags []string, ok bool) {
+// goCommand is a go command's arguments from its command word on: args are its
+// arguments after the program name, and its own leading `-C dir` is skipped.
+func goCommand(args []string) []string {
 	i := 0
 	for i < len(args) {
 		a := args[i]
@@ -43,10 +40,20 @@ func testFlags(args []string) (flags []string, ok bool) {
 		}
 		break
 	}
-	if i >= len(args) || args[i] != "test" {
+	return args[min(i, len(args)):]
+}
+
+// testFlags returns the arguments of a go command that starts a test run:
+// args are the go command's arguments after the program name, the command word
+// (goCommand) must be `test`, and the run's own arguments end at `-args`,
+// which hands everything after it to the test binary. ok is false for any
+// other go command.
+func testFlags(args []string) (flags []string, ok bool) {
+	words := goCommand(args)
+	if len(words) == 0 || words[0] != "test" {
 		return nil, false
 	}
-	rest := args[i+1:]
+	rest := words[1:]
 	for j, a := range rest {
 		if a == "-args" || a == "--args" {
 			return rest[:j], true

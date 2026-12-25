@@ -113,11 +113,11 @@ func droppedHome(whose string) string {
 // neither names the host session's discard command, nor stands in for it with
 // the host session's placeholder.
 func TestAStuckHandBackSaysWhyItStuckAndAsksThePersonsActs(t *testing.T) {
-	refused := LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 3, Since: driveAt(10), Last: driveAt(38)}
+	refused := LaneRefused{Stage: string(StageLand), Check: preflightCheck, Reason: "its preflight failed: exit status 2", Count: 3, Since: driveAt(10), Last: driveAt(38)}
 	hb := stuckBy(t, refused)
 	e, line := handedBackSaid(t, func(root string) DrainResult { return stuckLaneMove(t, root, hb, &refused) })
 	for _, said := range []string{e.Sentence, line} {
-		for _, want := range []string{"its preflight failed 3 times in a row at land", shortSHA(stuckHead), "the last with \"exit status 2\"", "the drive's log"} {
+		for _, want := range []string{"it was stopped at its preflight 3 times in a row at land", shortSHA(stuckHead), "the last: \"its preflight failed: exit status 2\"", "the drive's log"} {
 			if !strings.Contains(said, want) {
 				t.Errorf("the hand-back's line does not name %q: %q", want, said)
 			}
@@ -190,10 +190,20 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 		stuck("a hold waited on", LaneRefused{Stage: string(StageValidate), Reason: "held by quinn until 2026-12-10T01:00:00Z", Count: 0,
 			Since: driveAt(10), Last: driveAt(10 + 75)},
 			[]string{"it waited at validate for 75 minutes on another holder's hold", ": \"held by quinn until 2026-12-10T01:00:00Z\""}, nil, "it waited too long on another holder's hold"),
-		stuck("refusals past the minutes bound", LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 1,
+		stuck("refusals past the minutes bound", LaneRefused{Stage: string(StageLand), Check: preflightCheck, Reason: "its preflight failed: exit status 2", Count: 1,
 			Since: driveAt(10), Last: driveAt(10 + 65)},
-			[]string{"its step was refused at land for 65 minutes", "the last refusal: \"its preflight failed: exit status 2\""},
+			[]string{"its step was refused at land (preflight) for 65 minutes", "the last refusal: \"its preflight failed: exit status 2\"",
+				"is in the drive's log, where the drive kept one"},
 			[]string{"1 time", "kept failing", "in a row"}, "its step kept being refused past the time bound"),
+		stuck("a check after a passed preflight", LaneRefused{Stage: string(StageLand), Check: preflightCheck,
+			Reason: "its preflight passed, and the check of the drive's pinned binaries stopped the lane: a binary changed",
+			Count:  3, Since: driveAt(10), Last: driveAt(38)},
+			[]string{"it was stopped at its preflight 3 times in a row at land, the last: ", "a binary changed"},
+			[]string{"preflight failed", "did not pass", "the same way"}, "it kept being stopped at its preflight"),
+		// A state written before the label: known by its words.
+		stuck("a preflight refusal with no label", LaneRefused{Stage: string(StageLand), Reason: "its preflight failed: exit status 2", Count: 3,
+			Since: driveAt(10), Last: driveAt(38)},
+			[]string{"it was stopped at its preflight 3 times in a row at land"}, []string{"the same way"}, "it kept being stopped at its preflight"),
 		stuck("a host session's reason", LaneRefused{Stage: string(StageImplement), Reason: "hand the receipt back with `abcd implement receipt r.json`",
 			Count: 3, Since: driveAt(10), Last: driveAt(30)},
 			[]string{"refused the same way 3 times in a row at implement"}, nil, "its step kept being refused the same way"),
@@ -241,7 +251,7 @@ func TestAStuckOrClosedHandBackSaysItsOwnWordsForAnyReason(t *testing.T) {
 		}
 		asks[e.Ask] = true
 	}
-	if len(asks) != len(cases)-4 {
+	if len(asks) != len(cases)-5 {
 		t.Errorf("each way a lane stops asks in its own words, a preflight that cannot pass as one, an issue finished or with someone else as one: %d asks, %v", len(asks), asks)
 	}
 }

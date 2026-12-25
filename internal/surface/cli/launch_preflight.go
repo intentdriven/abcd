@@ -91,7 +91,8 @@ const noLaunchPayloadGuidance = "this repository declares kind plugin (.abcd/con
 	"payload in that file. A repository that ships no plugin declares its kind as binary or application instead, and " +
 	"its preview scans the tree the release tag would archive; its releases go through the changelog-driven path: " +
 	"`abcd launch scaffold` installs the release workflows, `abcd launch ship` derives the version and writes the dated " +
-	"CHANGELOG heading, and the auto-release workflow tags that commit on merge"
+	"CHANGELOG heading, and the auto-release workflow tags that commit on merge. A repository that keeps its own " +
+	"release.yml or release.yaml is written no auto-release.yml: there you tag the merged commit and push the tag"
 
 // launchPayloadRefusal turns a launch error into what the operator reads: the
 // release-path guidance for a repository with no payload, the scrubbed error

@@ -167,7 +167,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"when the drive has a cap, printed once after the yes, or, where the board is drawn, shown under\n" +
 			"its start-up steps and in its ? help; the whole plan heads the drive's log, --yes included, or prints after the yes\n" +
 			"where no log can be opened. Until the end the run waits through\n" +
-			"limits, outages and stuck queues at a capped interval, says what it waits on, keeps\n" +
+			"limits, outages, stuck queues and a disk below the load gate's floor at a capped\n" +
+			"interval, says what it waits on, keeps\n" +
 			"renewing what it holds, and at that time ends with the lane on its branch, an agent in a\n" +
 			"call finishing that call first. The bound is a time, not a limit on what the run spends.\n" +
 			"The first limit a run meets leaves its evidence under the same logs. One drive\n" +
@@ -299,7 +300,9 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"last, a quiet of more than fifteen minutes starting the time afresh\n" +
 			"(pace.stuck_refusals and pace.stuck_minutes in the config layers), the next move\n" +
 			"hands the lane back as stuck, releases its reservation with a tombstone marking it\n" +
-			"stuck, and takes up the next issue. A refusal that cannot change (the issue\n" +
+			"stuck, and takes up the next issue. At a lane's preflight every refusal counts as\n" +
+			"the same way, whatever it says: a preflight that failed, one that was not run, and a\n" +
+			"check after one that passed. A refusal that cannot change (the issue\n" +
 			"finished at the lane's base or on origin's default branch, the reservation now\n" +
 			"another person's, the sync's merge conflicting in a file not declared generated)\n" +
 			"hands it back at once; the wait for a preflight receipt, an outage's wait, a land\n" +
@@ -547,7 +550,7 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&drive, "drive", false, "make every move from this terminal, starting each agent on a separate login and each next drain itself, until its end time, its own cap, a stop or another ending its help names, looking again every fifteen minutes on an empty ledger (a drive with no end time stops there)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "with --drive: the scripted yes to its one question")
 	cmd.Flags().StringVar(&profile, "profile", "", "with --drive: the profile directory to run on, by name; needed when there are several")
-	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days")
+	cmd.Flags().StringVar(&until, "until", "", "with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages, stuck queues and a low disk until then; the default is seven days on, or the repository's drive.until_days")
 	cmd.Flags().StringVar(&accessible, "accessible", drivescreen.LookStandard.String(), "with --drive: how it draws: standard, high-contrast (no dim text, bright colours, a word beside every mark) or plain (plain lines, as for a pipe)")
 	cmd.Flags().BoolVar(&noSelfUpdate, "no-self-update", false, "with --drive: take no new release of abcd during the run, and ask the release origin nothing")
 	cmd.Flags().StringVar(&afterUpdate, "after-update", "", "a drive's own, passed when it re-executes itself onto a release: <from>=<to>")

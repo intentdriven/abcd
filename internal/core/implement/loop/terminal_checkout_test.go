@@ -8,6 +8,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -366,6 +368,105 @@ func TestACheckoutThatDiffersBeforeThePreflightRunsNone(t *testing.T) {
 		t.Fatalf("the hold does not say why:\n%s", said)
 	}
 	checkoutGone(t, w, parent, "")
+}
+
+// TestAStopAtThePreflightIsCountedAlikeWhateverItsCauseSays: a lane stopped at
+// its preflight is handed back at the third in a row whatever each refusal
+// says, and the hand-back names the last cause. A checkout that cannot be made,
+// a check after a pass, and a plain error and such a check in turn read
+// differently at each run, so these show the count. A missing receipt and a
+// changed checkout are not run again and repeat one reason, so these show the
+// label and the words alone.
+func TestAStopAtThePreflightIsCountedAlikeWhateverItsCauseSays(t *testing.T) {
+	passedCheck := func(n int) error {
+		found := fmt.Sprintf("a folder gained entry-%d", n)
+		return &PreflightPassedCheckFailed{Check: "the check of the programs the preflight runs", Detail: found, Err: errors.New(found)}
+	}
+	for name, arm := range map[string]func(t *testing.T, w *terminalWorld, o *TerminalOptions) (last func() string){
+		// git's words name the folder it was making, a new one each time.
+		"the checkout cannot be made": func(t *testing.T, w *terminalWorld, _ *TerminalOptions) func() string {
+			hooks := strings.TrimSpace(w.repo.Git("rev-parse", "--path-format=absolute", "--git-path", "hooks"))
+			if err := os.MkdirAll(hooks, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			made := filepath.Join(t.TempDir(), "made")
+			hook := "#!/bin/sh\ncase \"$(pwd)\" in *" + preflightCheckoutPrefix + "*) pwd >> '" + made + "'; pwd >&2; exit 1 ;; esac\n"
+			if err := os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte(hook), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			return func() string {
+				data, err := os.ReadFile(made)
+				if err != nil {
+					t.Fatal(err)
+				}
+				dirs := strings.Split(strings.TrimSpace(string(data)), "\n")
+				if len(dirs) != 3 || dirs[0] == dirs[2] {
+					t.Fatalf("premise: three checkouts of different names: %q", dirs)
+				}
+				return filepath.Base(filepath.Dir(dirs[2]))
+			}
+		},
+		"a check after a passed preflight": func(_ *testing.T, _ *terminalWorld, o *TerminalOptions) func() string {
+			n := 0
+			o.Preflight = func(context.Context, string, string, io.Writer) error {
+				n++
+				return passedCheck(n)
+			}
+			return func() string { return "entry-3" }
+		},
+		// The clock passes the minutes bound's gap at each run, so the count
+		// is what hands the lane back.
+		"a plain error and a check after a pass in turn": func(_ *testing.T, w *terminalWorld, o *TerminalOptions) func() string {
+			n := 0
+			o.Preflight = func(context.Context, string, string, io.Writer) error {
+				n++
+				w.clock.t = w.clock.t.Add(20 * time.Minute)
+				if n%2 == 0 {
+					return passedCheck(n)
+				}
+				return fmt.Errorf("ending-%d", n)
+			}
+			return func() string { return "ending-3" }
+		},
+		"a passed preflight with no receipt": func(_ *testing.T, _ *terminalWorld, o *TerminalOptions) func() string {
+			o.Preflight = func(context.Context, string, string, io.Writer) error { return nil }
+			return func() string { return "that could be taken: " }
+		},
+		"a file left in the checkout": func(t *testing.T, _ *terminalWorld, o *TerminalOptions) func() string {
+			o.Preflight = func(_ context.Context, checkout, _ string, _ io.Writer) error {
+				return os.WriteFile(filepath.Join(checkout, "left-by-the-preflight"), []byte("left"), 0o600)
+			}
+			return func() string { return "left-by-the-preflight" }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ownCheckoutHome(t)
+			w := newTerminalWorld(t)
+			w.noReceipt = true
+			o := oneLane(t, w)
+			last := arm(t, w, &o)
+			res, err := RunTerminal(context.Background(), w.repo.Root(), o)
+			said := strings.Join(w.lines, "\n") + "\n" + res.Why
+			if err != nil {
+				t.Fatalf("%v\n%s", err, said)
+			}
+			run, lane, st := diskLane(t, w)
+			if len(st.HandBacks) != 1 || st.HandBacks[0].Kind != HandBackStuck || lane.Refused == nil {
+				t.Fatalf("the lane is handed back as stuck: %+v\n%s", st.HandBacks, said)
+			}
+			if lane.Refused.Check != preflightCheck || lane.Refused.Count != 3 || len(refusalsOf(run)) != 1 {
+				t.Fatalf("counted as one row of three under the label: %+v, %q", lane.Refused, refusalsOf(run))
+			}
+			const stopped = "it was stopped at its preflight 3 times in a row at land"
+			cause := last()
+			if why := st.HandBacks[0].Reason; !strings.Contains(why, stopped) || !strings.Contains(why, cause) {
+				t.Fatalf("the hand-back names the count and the last cause %q: %q", cause, why)
+			}
+			if !strings.Contains(said, stopped+", the last: ") {
+				t.Fatalf("the hand-back's line says the last cause:\n%s", said)
+			}
+		})
+	}
 }
 
 // TestASparseCheckoutLeftPartialRunsNoPreflight: with sparse checkout on in

@@ -581,13 +581,18 @@ jobs:
           python-version: '3.13'
 
       - name: Build the docs into site/docs
-        # mkdocs-material is pinned in docs/requirements.txt, so /docs/ renders
-        # identically on every run. The pin is a VERSION pin, not a hash pin, so this
-        # step still trusts the index to serve the same artefact for that version;
-        # hash-pinning the requirements file is tracked as follow-up work.
+        # docs/requirements.txt gives every package of the docs build its version
+        # and hashes, and pip installs that list and nothing else. It is read from
+        # this run's own commit on main, not from the checked-out tag, so a
+        # redeploy of an older release builds its pages with the same packages.
         run: |
           set -euo pipefail
-          pip install -r docs/requirements.txt
+          list="${RUNNER_TEMP}/docs-requirements.txt"
+          if ! git show "${GITHUB_SHA}:docs/requirements.txt" > "$list" || [ ! -s "$list" ]; then
+            echo "::error::docs/requirements.txt is missing or empty at ${GITHUB_SHA}, so there is no list of packages to install"
+            exit 1
+          fi
+          pip install --require-hashes --only-binary=:all: -r "$list"
           mkdocs build -d site/docs
           # lint site's link-targets gate judges the /docs/ links and the
           # redirect targets only once the docs tree is in the output: with no
@@ -1183,9 +1188,15 @@ jobs:
           python-version: '3.13'
 
       - name: Build the docs into site/docs
+        # The list read as in `render`, from this run's own commit.
         run: |
           set -euo pipefail
-          pip install -r docs/requirements.txt
+          list="${RUNNER_TEMP}/docs-requirements.txt"
+          if ! git show "${GITHUB_SHA}:docs/requirements.txt" > "$list" || [ ! -s "$list" ]; then
+            echo "::error::docs/requirements.txt is missing or empty at ${GITHUB_SHA}, so there is no list of packages to install"
+            exit 1
+          fi
+          pip install --require-hashes --only-binary=:all: -r "$list"
           mkdocs build -d site/docs
           # lint site's link-targets gate judges the /docs/ links and the
           # redirect targets only once the docs tree is in the output: with no

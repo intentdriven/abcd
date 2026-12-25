@@ -21,3 +21,7 @@ Seen again on 23 December on the other account: a narrow run started with --time
 ## Figures 2026-12-23, afternoon
 
 The same limit was misread another way on 23 December: a brief gave the gate nine minutes, meant for the test run, the gate took it as the longest wait, and the run gave up in the queue and lost its place: about 10 minutes and one place (measured, from the builder's report). Asked for: an option named for the wait, or a line as the run queues that says how long it will wait and that the place is lost afterwards.
+
+## Figures 2026-12-24, eighth round
+
+On 24 December, from 01:52 UTC, the narrow gate let one run through at a time. Runs that waited two minutes at most kept timing out and going to the back of the queue, and nothing of theirs ran for about 20 minutes; a wait of up to 60 minutes then held one place (reported).

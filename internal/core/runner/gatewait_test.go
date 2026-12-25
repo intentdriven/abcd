@@ -126,6 +126,22 @@ func TestQueuedAtGateReadsTheHarnessTree(t *testing.T) {
 	if !queuedAtGate(10) {
 		t.Error("a queued waiter under the harness was not seen")
 	}
+	// A queued waiter at its own `go env` is still queued: the go child's
+	// arguments are asked for with the waiter's.
+	snap.Procs = append(snap.Procs, machineload.Proc{PID: 12, PPID: 11, Name: "go"})
+	all := map[int][]string{11: args, 12: {"env", "GOCACHE"}}
+	readArgs = func(pids []int) (map[int][]string, error) {
+		got := map[int][]string{}
+		for _, p := range pids {
+			if a, ok := all[p]; ok {
+				got[p] = a
+			}
+		}
+		return got, nil
+	}
+	if !queuedAtGate(10) {
+		t.Error("a queued waiter asking go for its cache was read as running")
+	}
 	if queuedAtGate(99) {
 		t.Error("a waiter outside the harness's tree was counted")
 	}

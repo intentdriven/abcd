@@ -15,3 +15,5 @@ remedy: "In default-branch.sh ask the remote first (git ls-remote --symref origi
 scripts/cloud/brief.sh can take a record as public that is not on the repository's current default branch. default-branch.sh uses the checkout's own origin/HEAD whenever it is set and asks the remote only when it is not, and a plain git fetch does not move that ref. After the default branch has been changed on the forge, the check reads the old branch, and send.sh hands the same old name to the launch. It needs a default branch changed after the clone, so it is uncommon. Found by reading the code. The published advisory GHSA-x7r6-mgrq-j7gm holds a reproduction, and no release holds a fix. Related: iss-2610161831078335 fixed the same cause in abcd land.
 
 The fault would not exist without abcd: the script, and its check that a record is public, are abcd's own.
+
+Added 24 December 2026, from a comparison of all the open records with each other: `scripts/cloud/hand-back.sh` calls `default-branch.sh` twice and throws its error output away. The new line that the two names differ would not be seen there. Let those two calls show it, and test that the line appears.

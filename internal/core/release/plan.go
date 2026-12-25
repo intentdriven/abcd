@@ -8,6 +8,7 @@ package release
 import (
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
 	"github.com/intentdriven/abcd/internal/core/intent"
 	"github.com/intentdriven/abcd/internal/core/surface"
@@ -43,13 +44,13 @@ func PlanIngest(root string, current surface.Snapshot, raw []byte, at time.Time)
 		return IngestPlan{Result: IngestResult{Cut: res.Cut}}, err
 	}
 	p.cut.records = rewrites
-	return IngestPlan{Result: res, Plan: p.cut.dryrun(res.Cut.NextTag)}, nil
+	return IngestPlan{Result: res, Plan: p.cut.dryrun(res.Cut.NextTag, changelog.ReadAfterMerge(root, ""))}, nil
 }
 
 // dryrun reports the plan's writes in the order execute lays them, then what
-// the release workflow does once the dated heading is on the default branch:
-// the cut itself tags, pushes and publishes nothing.
-func (p cutPlan) dryrun(nextTag string) dryrun.Plan {
+// follows once the dated heading is on the default branch: the cut itself tags,
+// pushes and publishes nothing.
+func (p cutPlan) dryrun(nextTag string, after changelog.AfterMerge) dryrun.Plan {
 	var out dryrun.Plan
 	for _, rec := range p.records {
 		out.Writes = append(out.Writes, dryrun.Write{Path: rec.Path, Action: dryrun.Replace, Bytes: len(rec.After), Content: rec.After})
@@ -74,21 +75,47 @@ func (p cutPlan) dryrun(nextTag string) dryrun.Plan {
 		out.Writes = append(out.Writes, dryrun.Write{Path: p.digestRel, Action: action, Bytes: len(p.digest), Content: p.digest})
 	}
 	out.Writes = append(out.Writes, dryrun.Write{Path: changelogFile, Action: dryrun.Replace, Bytes: len(p.changelog), Content: p.changelog})
-	out.Effects = releaseEffects(nextTag)
+	out.Effects = releaseEffects(nextTag, after)
 	return out
 }
 
 // releaseEffects is what follows a written cut that this program does not do
-// itself: the release workflow tags the version the dated heading names once
-// the commit carrying it reaches the default branch, pushes the tag, and
-// publishes the release.
-func releaseEffects(nextTag string) []dryrun.Effect {
+// itself. Where the repository has auto-release.yml, that workflow tags the
+// version the dated heading names once the commit carrying it reaches the
+// default branch, pushes the tag, and publishes the release. Where it has none,
+// the person tags and pushes, and what publishes is the repository's own.
+func releaseEffects(nextTag string, after changelog.AfterMerge) []dryrun.Effect {
 	if nextTag == "" {
 		return nil
 	}
+	if after.AutoRelease {
+		tag := nextTag + ", by the auto-release workflow from the dated heading once this commit reaches the default branch (this command tags nothing)"
+		if after.MergeFirst {
+			tag += "; auto-release.yml is not on the default branch as last fetched, or that cannot be read, and a version merged together with it is not released, so merge the workflow first"
+		}
+		by := "by the release workflow"
+		if after.OtherHost {
+			tag += "; origin is not on github.com: where GitHub's workflows do not run there, tag the merged commit and push the tag"
+			by += " where GitHub's workflows run there, else by you"
+		}
+		return []dryrun.Effect{
+			{Effect: "tag", Target: tag},
+			{Effect: "push", Target: "refs/tags/" + nextTag + " to origin, " + by + " (this command pushes nothing)"},
+			{Effect: "release", Target: nextTag + " on the forge, " + by + " (this command publishes nothing)"},
+		}
+	}
+	why := "there is no auto-release.yml"
+	release := nextTag + " on the forge: no release workflow is here to publish it (this command publishes nothing)"
+	if after.OwnWorkflow != "" {
+		release = nextTag + " on the forge: what " + after.OwnWorkflow + " does with the tag is this project's own (this command publishes nothing)"
+	}
+	if after.OwnWorkflow == "auto-release.yml" {
+		why = "unless your auto-release.yml does; it " + after.NotAbcds
+		release = nextTag + " on the forge: your auto-release.yml " + after.NotAbcds + " (this command publishes nothing)"
+	}
 	return []dryrun.Effect{
-		{Effect: "tag", Target: nextTag + ", by the release workflow from the dated heading once this commit reaches the default branch (this command tags nothing)"},
-		{Effect: "push", Target: "refs/tags/" + nextTag + " to origin, by the release workflow (this command pushes nothing)"},
-		{Effect: "release", Target: nextTag + " on the forge, by the release workflow (this command publishes nothing)"},
+		{Effect: "tag", Target: nextTag + " on the merged commit, by you: " + why + " (this command tags nothing)"},
+		{Effect: "push", Target: "refs/tags/" + nextTag + " to origin, by you, the way this project does (this command pushes nothing)"},
+		{Effect: "release", Target: release},
 	}
 }

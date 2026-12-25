@@ -14,3 +14,7 @@ decision_needed: "Which command, if any, should the docs-currency reviewer run b
 ---
 
 The docs-currency reviewer's page runs a `docs-currency-lint` command first when it is on PATH (`agents/docs-currency-reviewer.md:23`), but no build produces that command, so the pass is skipped and only the reviewer's reply says so. A reader of the page believes a deterministic check stands behind the review.
+
+## Figures 2026-12-23, fourth round
+
+Seen again on 23 December: a reviewer's instructions name `docs-currency-lint`, which is not on PATH.

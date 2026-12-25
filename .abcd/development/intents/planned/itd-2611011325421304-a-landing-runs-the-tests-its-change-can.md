@@ -33,7 +33,7 @@ impact: fix
 - The person's own machine, with one Go cache and one fixed check directory (~/.abcd.noindex/tests/<root-sha>/) shared by every worktree and clone of the repository on that account, one check at a time; hosted CI is out of scope here, because a fresh checkout's new file times defeat the cache there too (left to a follow-up intent). <!-- cond: cond-2611012047502529 -->
 - Go repositories; another language keeps the records-only path and whatever reuse its own tooling offers. <!-- cond: cond-2611012047501260 -->
 - Tests that are deterministic given their inputs; a test that reads state the cache cannot see (a subprocess's output, a binary it builds, the clock, the network) is declared and always reruns. <!-- cond: cond-2611012047500069 -->
-- The full check, uncached, still runs where it runs today in hosted CI (pull request, merge queue, nightly); this intent changes what the person's machine repeats, not what lands untested. <!-- cond: cond-2611012047500513 -->
+- The full check, uncached, still runs where it runs today in hosted CI (merge queue, nightly); this intent changes what the person's machine repeats, not what lands untested. <!-- cond: cond-2611012047500513 -->
 
 ## Acceptance Criteria
 
@@ -54,6 +54,7 @@ impact: fix
 - 2026-11-02, the product thinker: the test stages run from one fixed check directory per repository, ~/.abcd.noindex/tests/<root-sha>/, outside every working tree as a verifier's copy must be, and one check uses it at a time; this keeps criterion 1 for tests that open or stat files in the tree, which Go keys by their absolute path.
 - 2026-11-02, after the interview, from the landing reviews: the press release's 'a test abcd cannot see the inputs of always runs too' was made precise as 'a test declared as reading what abcd cannot see always runs too' (declared meaning named on the list kept on the default branch), since only a declared test can be rerun on purpose; an undeclared test that reads a subprocess, the clock or the network is reused on the person's machine and caught only by the hosted full run. The product thinker confirmed the edited wording on 2026-11-02.
 - 2026-11-01, the product thinker: reuse is planned alone and first. The drafts itd-2610110940216682 (every change checked in full once) and itd-2610262141001890 (how many checks run at once) are kept separate from it and are to be planned together later; itd-2610262141001890 waits on itd-2610262140595217, so bundling them with reuse would have held reuse back.
+- 2026-12-23, the person (dcn-2612231250260013): a pull request in this repository no longer runs the full check, so cond-2611012047500513 names the merge queue and the nightly run alone.
 
 ## Open Questions
 

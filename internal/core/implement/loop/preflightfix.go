@@ -132,7 +132,9 @@ func tailOf(b []byte, max int) []byte {
 // preflight program it started ran and failed on its own content: the one
 // error a fix round can act on. Every other error from a preflight (a tool or
 // pin that changed, a module check, a load gate that gave up, a program never
-// started) says nothing of the landing head and goes to the stuck check.
+// started) says nothing of the landing head and goes to the stuck check. A run
+// that ended with the disk short wraps either in a PreflightDiskLow, which is
+// waited on first (terminal_disk.go).
 type PreflightRunFailed struct{ Err error }
 
 func (e *PreflightRunFailed) Error() string { return e.Err.Error() }
@@ -346,6 +348,7 @@ func writePreflightBrief(c Context, lane Lane, n int, s *Sync) error {
 	p("where the records commit has moved it. Run the definition of done before you hand back; a fresh\n")
 	p("round of validators then judges your head, and the preflight runs again on it.\n\n")
 	p("Your brief as the lane's implementer: `%s`\n\n", at(lane.Brief))
+	p("%s", standingFilesRule)
 	p("## What you hand back\n\n")
 	p("- your report, at `%s` (in the receipt: `%s/%s`)\n", at(dir+"/"+ReportFileName), inLane, ReportFileName)
 	p("- the definition of done's whole output, at `%s` (in the receipt: `%s/%s`)\n", at(dir+"/"+DoDFileName), inLane, DoDFileName)

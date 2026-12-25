@@ -77,7 +77,7 @@ func (r *Record) LapsedSessionLine(homeDirs bool) string {
 	if !r.lapsedUnread(homeDirs) {
 		return ""
 	}
-	return fmt.Sprintf("The away window ended at %s and its record is not yet closed: the checks the away mode adds (a question refused, a turn's end checked) no longer hold, and the mode is set again only on the person's word in this session.",
+	return fmt.Sprintf("The away window ended at %s and its record is not yet closed: in this repository the checks the away mode adds (a question refused, a turn's end checked) no longer hold, and the mode is set again only on the person's word in this session.",
 		showTime(r.Ends()))
 }
 
@@ -99,21 +99,23 @@ func (r *Record) EndedSessionLine() string {
 	if !r.Unacknowledged() {
 		return ""
 	}
-	return fmt.Sprintf("The away mode has ended: %s. The checks the away mode adds (a question refused, a turn's end held for owed work) no longer hold, and the mode is set again only on the person's word in this session.",
+	return fmt.Sprintf("The away mode has ended in this repository: %s. The checks the away mode adds (a question refused, a turn's end held for owed work) no longer hold, and the mode is set again only on the person's word in this session.",
 		r.Closed.endedWords())
 }
 
 // ModeEndedLine is what a session sent the away block is told once the mode no
-// longer holds and no other line says why.
+// longer holds and no other line says why. Like the other lines of an end it
+// names this repository: a session moves between repositories, and the mode may
+// still hold in another.
 func ModeEndedLine() string {
-	return "The away mode has ended: the checks it adds (a question refused, a turn's end held for owed work) no longer hold, and it is set again only on the person's word in this session."
+	return "The away mode has ended in this repository: the checks it adds (a question refused, a turn's end held for owed work) no longer hold, and it is set again only on the person's word in this session."
 }
 
 // UnreadLines are what a prompt says while the away record cannot be read: the
 // person's line and the session's.
 func UnreadLines() (person, session string) {
 	return "abcd: the away record cannot be read, so sessions are not told that the mode holds. `abcd mode back` says what stands.",
-		"The away record cannot be read, so the checks the away mode adds (a question refused, a turn's end held for owed work) do not hold for this session."
+		"The away record cannot be read, so the checks the away mode adds (a question refused, a turn's end held for owed work) do not hold for this session in this repository."
 }
 
 // lapsedUnread reports whether the record holds something the person has not

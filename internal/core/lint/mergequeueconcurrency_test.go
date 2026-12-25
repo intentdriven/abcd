@@ -36,9 +36,10 @@ import (
 //   - The cancel expression is false for a merge_group event — ci.yml, which
 //     arms it on `github.event_name == 'pull_request'` alone.
 //   - The group key is unique per run, so no in-flight run can share it and
-//     there is nothing to cancel — attribution.yml and external-review.yml,
-//     whose `${{ github.event.pull_request.number || github.run_id }}` falls
-//     through to the run id on an event that carries no pull request.
+//     there is nothing to cancel — external-review.yml, keyed on the run id,
+//     and attribution.yml, whose `${{ github.event.pull_request.number ||
+//     github.run_id }}` falls through to the run id on an event that carries no
+//     pull request.
 //
 // It fails CLOSED. An expression the evaluator cannot resolve — an unknown
 // context path, an unsupported function, a block scalar it cannot fold — is

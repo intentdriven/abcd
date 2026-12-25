@@ -31,6 +31,8 @@ The workflow's shape tests are extended first and watched fail: a test reads `ci
 
 Guard on the risk: local checks run on the contributor's own platform and the landing run is Linux, so after this step the landing run is the first Linux test run a change meets. Before the step lands, the measure of itd-2611241456272313 counts how many of the last forty changes' pull-request runs failed in the two stages after a passing local check; if that is above the project's late-failure limit, a plain unit pass (not the race pass) stays on the pull request and the Decisions section of the intent records it.
 
+2026-12-23 (dcn-2612231250260013): for abcd's own repository this replaces the terms above under which a pull request still runs the long stages. The test steps and the loop job stand down on every pull request, one from outside the project included, by the event alone.
+
 ### Turned back at the landing (step 3)
 
 When the forge removes a change from its landing run, `abcd land` (resumed, or run by the loop that queued the change) reads the failed run and names the failing check. It then looks for the same check passing on the same commits: if the failing check passes unchanged on the next attempt, the test is intermittent. abcd files it in the project's issue ledger (one record per test, a recurrence added to an open one) and puts the change back in line once. A second failure stops, and the change is handed to the person with both runs named. Nothing is retried inside a job, because a retry there hides the failure in a passing conclusion.

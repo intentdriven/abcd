@@ -17,7 +17,7 @@ import (
 func laneStore(t *testing.T, repo *gittest.Repo) string {
 	t.Helper()
 	sha := strings.TrimSpace(repo.Git("rev-list", "--max-parents=0", "HEAD"))
-	return abcdhome.Path(os.Getenv("HOME"), "worktrees", sha)
+	return abcdhome.Path(testHome(t), "worktrees", sha)
 }
 
 func dirNames(t *testing.T, dir string) []string {
@@ -170,10 +170,10 @@ func TestTheWorktreeStepRefusesASymlinkedStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	elsewhere := t.TempDir()
-	if err := os.MkdirAll(abcdhome.Path(os.Getenv("HOME")), 0o700); err != nil {
+	if err := os.MkdirAll(abcdhome.Path(testHome(t)), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(elsewhere, abcdhome.Path(os.Getenv("HOME"), "worktrees")); err != nil {
+	if err := os.Symlink(elsewhere, abcdhome.Path(testHome(t), "worktrees")); err != nil {
 		t.Fatal(err)
 	}
 	_, err = advance(repo.Root(), start.RunID, DefaultStages(), Options{})
@@ -235,7 +235,7 @@ func TestTheWorktreeStepRefusesAStoreLevelAnyoneElseCanWrite(t *testing.T) {
 			if err := os.MkdirAll(store, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			level := filepath.Join(os.Getenv("HOME"), filepath.FromSlash(tc.level))
+			level := filepath.Join(testHome(t), filepath.FromSlash(tc.level))
 			if tc.level == "<sha>" {
 				level = store
 			}

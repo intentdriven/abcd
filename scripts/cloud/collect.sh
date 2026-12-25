@@ -27,11 +27,14 @@
 #      changes the tooling, the build and gate machinery: the build file,
 #      scripts/, go.mod, go.sum, go.work, go.work.sum, vendor/, the gates'
 #      settings and baselines at the top of .abcd/ (every .abcd/*.json, and
-#      .abcd/config/), the files under .abcd/work/ a gate reads (the reviews
+#      .abcd/config/), the relay's setting in .abcd/relay/, the files under
+#      .abcd/work/ a gate reads (the reviews
 #      charter in reviews/, the ruleset mirror in rulesets/, and every
-#      .abcd/work/*.json), and every top-level hidden directory but .abcd/
-#      (the hooks, the workflows, a host's settings), printing the diffstat of
-#      those paths, unless --allow-tooling-changes is passed. Paths are read
+#      .abcd/work/*.json), every hidden name at the top but .abcd/ (the hooks,
+#      the workflows, a host's settings), and a .gitattributes in any folder;
+#      a folder counts by its own name as well as by what is below it. It
+#      prints the diffstat of those paths, unless --allow-tooling-changes is
+#      passed. Paths are read
 #      NUL-separated, so git never quotes one, and matched case-folded, so
 #      neither a quoted name nor a capital steps round a pattern. The other
 #      records under .abcd/development/ and .abcd/work/ (the issue records,
@@ -215,26 +218,31 @@ done
 # file, the scripts, the module and workspace files, a vendored dependency,
 # the gates' settings and baselines at the top of .abcd/ (record-lint.json,
 # docs-lint.json, site.json, the citation and site baselines, rules.json,
-# config.json and the rest of .abcd/*.json, and .abcd/config/), the files
+# config.json and the rest of .abcd/*.json, and .abcd/config/), the relay's
+# setting in .abcd/relay/, the files
 # under .abcd/work/ a gate reads (the reviews charter and its receipts in
 # reviews/, read by lint-reviews and the release gate; the ruleset mirror in
 # rulesets/, read by the required-check tests and the build loop; and every
 # .abcd/work/*.json, such as brief-review-flags.json, read by record-lint),
-# and a top-level hidden directory (the hooks in .githooks/, the workflows in
+# every hidden name at the top (the hooks in .githooks/, the workflows in
 # .github/, a host's settings directory; every one but .abcd/, whose other
-# records under development/ and work/ are no tooling). The hidden
-# directories are matched by shape, so no host is named here (C12). The path
-# is folded first.
+# records under development/ and work/ are no tooling), and a .gitattributes
+# in any folder. A folder counts by its own name as well as by what is below
+# it, whatever kind of entry has that name. Hidden names are matched by shape,
+# so no host is named here (C12). The path is folded first.
 is_tooling() {
 	case "$1" in
-	makefile | gnumakefile | go.mod | go.sum | go.work | go.work.sum | scripts/* | vendor/*) return 0 ;;
-	.abcd/config/* | .abcd/work/reviews/* | .abcd/work/rulesets/*) return 0 ;;
+	*/.gitattributes) return 0 ;;
+	makefile | gnumakefile | go.mod | go.sum | go.work | go.work.sum) return 0 ;;
+	scripts | scripts/* | vendor | vendor/*) return 0 ;;
+	.abcd/config | .abcd/config/* | .abcd/relay | .abcd/relay/*) return 0 ;;
+	.abcd/work/reviews | .abcd/work/reviews/* | .abcd/work/rulesets | .abcd/work/rulesets/*) return 0 ;;
 	.abcd/work/*/*) return 1 ;;
 	.abcd/work/*.json) return 0 ;;
 	.abcd/*/*) return 1 ;;
 	.abcd/*.json) return 0 ;;
 	.abcd/*) return 1 ;;
-	.*/*) return 0 ;;
+	.*) return 0 ;;
 	esac
 	return 1
 }
@@ -275,7 +283,7 @@ if [ -n "$tooling" ] && [ -z "$allow_tooling" ]; then
 	while IFS= read -r p; do specs+=("$p"); done <<<"$tooling"
 	git --literal-pathspecs diff --stat=200 --no-renames "$fork" "$tip^" -- "${specs[@]}" >&2 || true
 	printf '%s\n' "$tooling" | LC_ALL=C tr -d '\001-\011\013-\037\177' | sed 's/^/  changed: /' >&2
-	refuse "the work changes the tooling (the build file, scripts/, the module or workspace files, vendor/, the gates' settings at the top of .abcd/, the files under .abcd/work/ a gate reads, or a top-level hidden directory such as .githooks/ or .github/), which decides how the collected copy is built and gated as you. Read the changes above; collect them only by passing --allow-tooling-changes."
+	refuse "the work changes the tooling (the build file, scripts/, the module or workspace files, vendor/, the gates' settings at the top of .abcd/, the relay's setting, the files under .abcd/work/ a gate reads, a hidden name at the top such as .githooks/ or .github/, or a .gitattributes), which decides how the collected copy is built and gated as you. Read the changes above; collect them only by passing --allow-tooling-changes."
 fi
 
 # Case collisions: an added path whose case-folded form is another path's in

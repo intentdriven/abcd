@@ -916,6 +916,43 @@ func ResetStageHome(p Profile) error {
 	return nil
 }
 
+// EmptyStageHome removes what a stage left in its home and keeps the git
+// configuration abcd wrote there. It writes nothing, so it can be used on a disk
+// with no space left; ResetStageHome, before the next stage or preflight, makes
+// the home whole again. It goes through a root as ResetStageHome does.
+func EmptyStageHome(p Profile) error {
+	home := filepath.Base(p.ShellHome)
+	root, err := stageScope(p)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	fi, err := root.Lstat(home)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil || !fi.IsDir():
+		return &WallError{WallSettingsFile, "the stage's home is no real directory"}
+	}
+	restoreOwnerAccess(root, home)
+	f, err := root.Open(home)
+	if err != nil {
+		return &WallError{WallSettingsFile, "the stage's home could not be emptied"}
+	}
+	entries, err := f.ReadDir(-1)
+	_ = f.Close()
+	for _, e := range entries {
+		if e.Name() == ".gitconfig" {
+			continue
+		}
+		err = errors.Join(err, root.RemoveAll(home+"/"+e.Name()))
+	}
+	if err != nil {
+		return &WallError{WallSettingsFile, "the stage's home could not be emptied"}
+	}
+	return nil
+}
+
 // restoreOwnerAccess gives the owner each directory at and below rel in root back, so
 // it can be emptied: Go makes its module directories read-only, and a stage can leave
 // any. Only a directory lacking owner access changes, and it reads exactly 0700 after, since

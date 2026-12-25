@@ -55,8 +55,9 @@ var (
 // IsNarrowCommand reports whether cmd, a command a waiter gates (the words after
 // `--`, its program first), is a narrow run: its program is the exact word go, as
 // PATH finds it for everyone, its go command
-// `test`, after `-C <dir>` at most, which a verifier's copy uses, every flag one of
-// the few above (-count only as 1, since a repeat count is a soak), and at least one and at most
+// `test`, after `-C <dir>` at most or with go test's own `-C <dir>` first after it,
+// either of which a verifier's copy uses, every other flag one of the few above
+// (-count only as 1, since a repeat count is a soak), and at least one and at most
 // MaxNarrowPackages explicit package paths, with no wildcard. Anything else is a
 // whole run: a shell or a make is not read into, no package at all, `-args`, and
 // a word holding whitespace, which another account's reading of the table on
@@ -75,7 +76,15 @@ func IsNarrowCommand(cmd []string) bool {
 	if rest[0] != "test" {
 		return false
 	}
+	// go takes go test's own -C only as the first flag after test.
+	moved := len(rest) < len(cmd)-1
 	rest = rest[1:]
+	switch {
+	case !moved && len(rest) > 1 && rest[0] == "-C" && isFolderWord(rest[1]):
+		rest = rest[2:]
+	case !moved && len(rest) > 0 && strings.HasPrefix(rest[0], "-C=") && isFolderWord(rest[0][len("-C="):]):
+		rest = rest[1:]
+	}
 	packages := 0
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
@@ -113,6 +122,12 @@ func IsNarrowCommand(cmd []string) bool {
 		}
 	}
 	return packages >= 1 && packages <= MaxNarrowPackages
+}
+
+// isFolderWord reports whether word can be the folder of a -C: not empty, not a
+// flag, and holding no whitespace.
+func isFolderWord(word string) bool {
+	return word != "" && !strings.HasPrefix(word, "-") && !strings.ContainsAny(word, " \t\r\n")
 }
 
 // isExplicitPackage reports whether word names one package outright, judged as go

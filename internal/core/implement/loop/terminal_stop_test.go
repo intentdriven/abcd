@@ -293,10 +293,7 @@ func TestALaneADrainLeftInProgressAsItEndedIsLetGoAndNamed(t *testing.T) {
 // reservation ends it is taken up and lands.
 func TestATakeUpAtTheCapWaitsAndHandsNothingBack(t *testing.T) {
 	w, res := stoppedLane(t)
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
+	home := testHome(t)
 	if err := os.MkdirAll(abcdhome.Path(home), 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -167,7 +167,7 @@ func TestTheIntakeRunbookImageTracksGoMod(t *testing.T) {
 		t.Fatal("go.mod declares no go directive")
 	}
 	want := string(m[1])
-	rel := filepath.Join(".abcd", "work", "intake.md")
+	rel := filepath.Join("scripts", "intake.sh")
 	data, err := os.ReadFile(filepath.Join(root, rel))
 	if err != nil {
 		t.Fatal(err)

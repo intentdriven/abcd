@@ -9,6 +9,7 @@ found_during: "release-gate"
 origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/principles"
+related_issues: ["iss-2612230031088372"]
 deferred_after: "v0.11.1"
 deferral_reason: "ruling owed to the technical facilitator (lapsed-deferral triage, run A 2026-09-29): May the scratch-copy convention require a private directory the agent creates for itself (mktemp -d, or a named directory made with a plain mkdir that fails if it exists), as run A's lane rules already do? Both homes of the convention still name a shared path: AGENTS.md (a lane may not edit it) and itd-193's protocol example, whose conventional <scratch>/mut is the collision this record describes."
 remedy: "Waits on the technical facilitator's ruling on the private-directory requirement: if adopted, amend AGENTS.md's 'A verifier works on a copy' bullet and itd-193's protocol example to make the copy in a directory the agent creates for itself (mktemp -d, or a named plain mkdir that fails if the name exists), never a conventional shared path such as <scratch>/mut, removed by exact path afterwards; if declined, state in itd-193 that the protocol assumes one agent per scratch directory. Prove an adoption with a record-lint banned token refusing the shared <scratch>/mut example."

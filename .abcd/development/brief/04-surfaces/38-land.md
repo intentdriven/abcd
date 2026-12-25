@@ -82,8 +82,8 @@ bound: the refusal says so and gives the push to run by hand.
    read exactly as they were checked: the preflight is the branch's own and
    could add a push URL or a `pushInsteadOf`. A repository whose make file declares
    no `preflight` target has no gate that mints a receipt, and gets no push.
-   The receipt is a convenience check, not a security boundary: CI re-runs
-   every gate on the pushed commit. Once the gate passes, whether the
+   The receipt is a convenience check, not a security boundary: CI runs
+   every gate before the change lands. Once the gate passes, whether the
    preflight ran here or its receipt already stood, land keeps a copy of the
    receipt it counted as the landing's report, in
    `~/.abcd.noindex/landing-reports/<root-sha>/<head>` (the head's full commit

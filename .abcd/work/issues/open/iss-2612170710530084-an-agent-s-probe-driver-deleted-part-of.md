@@ -19,3 +19,5 @@ An agent's probe driver deleted part of the person's home folder: a review agent
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Still true: abcd ships no probe runner that enforces a write-denying sandbox itself. It can wait one release: every agent definition abcd ships that can run a shell now carries the rule that a real shell runs a probe only inside such a sandbox, a test holds it there, the ruling of 17 December asks the same of every brief abcd's sessions write, and no further incident of the kind is on record since. A verb that runs probes for agents is a feature to be planned, not a repair for this release; the wait is for that feature to be planned.
+
+Added 24 December 2026: the deferral above says that no further incident of the kind is on record. There is one now: on 23 December a test, not a probe, replaced a settings file in the home folder of the account that ran it (iss-2612232316506102). A sandbox that denies writes to the home folder would have stopped both.

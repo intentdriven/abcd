@@ -64,6 +64,8 @@ Hand-run four-piece table, 2026-11-25. One capability, this intent; the hook's w
 
 itd-2611251831138387 builds on this hook to carry its findings block.
 
+Added 23 December 2026: transcripts of 22 and 23 December: 713 of 745 sub-agents named the conventions file in a call, although 738 held the host's copy; 477 named that very copy. One review weighed the reading at 0.39 per cent of their cost. Naming the file satisfies the hold. If reopened, change the start text alone; a guard comparison must first remove the comments the host strips.
+
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._

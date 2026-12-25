@@ -263,7 +263,7 @@ func releaseHoldsAndLapsed(root string, now time.Time, o Options) ([]Hold, []Lap
 // hold and whose read keeps an answer in the local tier, and a hold of the
 // person's own from another copy is marked siblingUnlooked rather than named,
 // since naming it lists every worktree and reads each one's key. Otherwise
-// the worktrees are read once, at the first such hold, for every hold.
+// the worktrees are read once, for every such hold.
 func releaseHoldsAndLapsedIn(g viewGit, root string, now time.Time, o Options, forStop bool) ([]Hold, []Lapsed, error) {
 	now = now.UTC().Truncate(time.Second)
 	snap, err := viewOf(g, root, now, true, !forStop, isRelease)
@@ -276,7 +276,7 @@ func releaseHoldsAndLapsedIn(g viewGit, root string, now time.Time, o Options, f
 	if len(holds) == 0 {
 		return nil, lapsed, nil
 	}
-	var sibs map[string]siblingAt
+	var wanted []string
 	for i, h := range holds {
 		holds[i].Mine = h.Unreadable == "" && reader.Owns(h.Holder)
 		holds[i].claimed = h.Unreadable == "" && holderClaimed(h.Holder, reader)
@@ -288,11 +288,16 @@ func releaseHoldsAndLapsedIn(g viewGit, root string, now time.Time, o Options, f
 		case forStop:
 			holds[i].siblingUnlooked = true
 		case validCopyKey(h.key):
-			// siblingCopy's answer, the worktrees read once for every hold.
-			if sibs == nil {
-				sibs, _ = siblingCopies(root, ownCopyKey(root))
+			wanted = append(wanted, h.key)
+		}
+	}
+	if len(wanted) > 0 {
+		// siblingCopy's answer, the worktrees read once for every hold.
+		sibs, _ := siblingCopies(root, ownCopyKey(root), wanted...)
+		for i, h := range holds {
+			if h.Mine && !h.Own {
+				holds[i].Sibling = sibs[h.key].Path
 			}
-			holds[i].Sibling = sibs[h.key].Path
 		}
 	}
 	return holds, lapsed, nil

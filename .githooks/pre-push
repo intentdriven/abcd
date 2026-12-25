@@ -130,7 +130,7 @@
 #      naming `abcd land` and the command that withdraws the arming. The hook
 #      changes nothing on the forge: it stops and says so.
 #
-# CI re-runs the preflight's gates on the pushed commit.
+# CI runs every gate before the change lands.
 set -euo pipefail
 # Every read below sees objects as stored, as the push sends them: a local
 # refs/replace/* ref can stand one commit in for another, so a commit carrying

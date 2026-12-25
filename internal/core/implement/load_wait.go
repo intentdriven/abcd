@@ -533,6 +533,9 @@ type WaitResult struct {
 	// name the pids in the text report; the JSON report carries the condition.
 	Preflights []int `json:"-"`
 	Waiters    []int `json:"-"`
+	// RunningWaiters are those of Waiters running their command, at the gate of
+	// whole runs; the rest are only queued, and the text report says which.
+	RunningWaiters []int `json:"-"`
 	// UngatedTests are the go test runs no gate admitted
 	// (machineload.UngatedTests), named beside the load they add to; they
 	// shut nothing (iss-2610241130157455).
@@ -841,7 +844,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 				res.Status, res.Reason = "", ""
 				res.RaceRuns, res.Holder = []int{}, nil
 				res.Holders, res.Quiet, res.HoldGates = nil, nil, nil
-				res.Preflights, res.Waiters, res.UngatedTests = nil, nil, nil
+				res.Preflights, res.Waiters, res.RunningWaiters, res.UngatedTests = nil, nil, nil, nil
 				return false, true, nil
 			}
 			res.Status = WaitOpen
@@ -855,7 +858,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 			// look found is WaitedOn's.
 			res.Still, res.RaceRuns, res.Holder = nil, []int{}, nil
 			res.Holders, res.Quiet, res.HoldGates = nil, nil, nil
-			res.Preflights, res.Waiters, res.UngatedTests = nil, nil, nil
+			res.Preflights, res.Waiters, res.RunningWaiters, res.UngatedTests = nil, nil, nil, nil
 			res.WaitedS = now().Sub(start).Seconds()
 			return true, false, nil
 		}
@@ -1029,7 +1032,7 @@ func WaitLoad(req WaitRequest) (WaitResult, error) {
 						return res, fmt.Errorf("the hold %s could not be given up: %w", abcdhome.Display(holdFileName(res.Hold.Gate)), err)
 					}
 				}
-				res.Status, res.Hold, res.HoldGates, res.Waiters = "", nil, nil, first
+				res.Status, res.Hold, res.HoldGates, res.Waiters, res.RunningWaiters = "", nil, nil, first, first
 				res.Backoffs++
 				// The run of looks ends here. A waiter that opened beside this
 				// one past its cap is one this wait had stopped counting, ahead
@@ -1215,7 +1218,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 	res.lookedAt = t
 	res.Holder, res.RaceRuns, res.Reason, res.Progress = nil, []int{}, "", false
 	res.RaceRunsFull, res.RaceRunsElsewhere = false, false
-	res.Preflights, res.Waiters, res.UngatedTests, res.Overdue = nil, nil, nil, nil
+	res.Preflights, res.Waiters, res.RunningWaiters, res.UngatedTests, res.Overdue = nil, nil, nil, nil, nil
 	if readErr != nil {
 		res.Reason = termsafe.Sanitize(readErr.Error())
 	}
@@ -1333,7 +1336,9 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 			}
 			if waiter {
 				shut = append(shut, WaitOnWaiter)
-				res.Waiters = ahead.TakingSlots(res.Slots).Waiters
+				counted := ahead.TakingSlots(res.Slots)
+				res.Waiters = counted.Waiters
+				res.RunningWaiters = slices.DeleteFunc(slices.Clone(counted.Waiters), func(pid int) bool { return slices.Contains(counted.Queued, pid) })
 				// The crossed waiters alone hold it shut only where nothing
 				// else would at one slot either: each may be another
 				// account's, at one slot, held shut by the work this account
@@ -1431,7 +1436,7 @@ func waitLook(req WaitRequest, root *os.Root, home string, res *WaitResult, now 
 					free = append(free, gate)
 					continue
 				}
-				if holdInForce(h, snap, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
+				if holdInForce(h, snap, args, procsOK, runs, t) || raceHoldSettling(h, res, gate, t) {
 					if res.Holder == nil {
 						res.Holder = &h
 					}
@@ -1563,10 +1568,11 @@ func raceQueueProgress(shut []string, holders []GateHolder, holder *WaitHolder, 
 // holdInForce judges a hold at time t against the snapshot. Past its Until it
 // has lapsed. A settle hold is otherwise in force. A command hold is in force
 // while its holder is alive as the same process (its pid in the table with the
-// start time the record carries) and has not started its own race run; a table
-// that could not be read cannot disprove the holder, so the hold stands until
-// its Until.
-func holdInForce(h WaitHolder, snap machineload.Snapshot, procsOK bool, runs []int, t time.Time) bool {
+// start time the record carries), its command is not a records-only preflight,
+// which holds no whole run's place (machineload.RecordsOnlyWaiter, read from
+// args), and it has not started its own race run; a table that could not be
+// read cannot disprove the holder, so the hold stands until its Until.
+func holdInForce(h WaitHolder, snap machineload.Snapshot, args map[int][]string, procsOK bool, runs []int, t time.Time) bool {
 	if !t.Before(h.Until) {
 		return false
 	}
@@ -1578,6 +1584,9 @@ func holdInForce(h WaitHolder, snap machineload.Snapshot, procsOK bool, runs []i
 	}
 	start, ok := procStart(snap, h.PID, t)
 	if !ok || h.StartUnix == 0 || start-h.StartUnix > holdStartSlack || h.StartUnix-start > holdStartSlack {
+		return false
+	}
+	if machineload.RecordsOnlyWaiter(snap, args, h.PID) {
 		return false
 	}
 	for _, r := range runs {

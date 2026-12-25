@@ -19,3 +19,5 @@ In a project that is not on GitHub, `abcd build` and `abcd drain` pay for work t
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Can wait one release: a build has landed only through a GitHub pull request since v0.12.0, the landing is unchanged in this cut, and it was confirmed only while the cut was being tested. No work is lost: the branch stays, and before the push abcd implement step --discard with the lane's name saves the commits in a bundle and ends the lane. It is repaired together with iss-2612232218277597 at the front of the next release, because that repair alone would lead more people to this refusal. The branch savehandback-1223, which changes other parts of the same file, lands before both.
+
+Added 24 December 2026: one sentence of the deferral above and of dcn-2612232314390102 is not exact. The file `internal/core/implement/loop/land.go` did change in v0.19.2, in its titles, notes and resolutions. What that release does not change is that a landing needs a GitHub pull request. One more way out does not help either: `abcd implement adopt` refuses a lane whose landing has pushed.

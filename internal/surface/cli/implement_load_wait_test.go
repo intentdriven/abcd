@@ -692,6 +692,35 @@ func TestEffectiveGoFlagsReadsGoEnv(t *testing.T) {
 	}
 }
 
+// TestEffectiveGoFlagsReadsInTheCommandsFolder: a -C moves where go reads its
+// settings, before test or first after it, so the flags are read there too.
+func TestEffectiveGoFlagsReadsInTheCommandsFolder(t *testing.T) {
+	bin, moved := t.TempDir(), t.TempDir()
+	// A go that answers env GOFLAGS with the goflags file of the folder it is in.
+	body := "#!/bin/sh\nif [ \"$1\" = -C ]; then cd \"$2\" || exit 1; shift 2; fi\n" +
+		"case \"$1\" in -C=*) cd \"${1#-C=}\" || exit 1;; esac\n" +
+		"if [ -f goflags ]; then cat goflags; fi\n"
+	for path, content := range map[string]string{filepath.Join(bin, "go"): body, filepath.Join(moved, "goflags"): "-p=64\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for _, cmd := range [][]string{
+		{"go", "-C", moved, "test", "./a"},
+		{"go", "-C=" + moved, "test", "./a"},
+		{"go", "test", "-C", moved, "./a"},
+		{"go", "test", "-C=" + moved, "./a"},
+	} {
+		if got, err := loadGoFlags(cmd); err != nil || got != "-p=64" {
+			t.Errorf("%q: %q, %v; want the flags of its folder", cmd, got, err)
+		}
+	}
+	if got, err := loadGoFlags([]string{"go", "test", "./a"}); err != nil || got != "" {
+		t.Fatalf("with no -C: %q, %v", got, err)
+	}
+}
+
 // TestWithoutNarrow takes the mark off before `--`, and only there.
 func TestWithoutNarrow(t *testing.T) {
 	got := withoutNarrow([]string{"abcd", "implement", "load", "--narrow", "--wait", "--narrow=true", "--", "go", "test", "--narrow", "./a"})

@@ -139,7 +139,14 @@ func crowding(p *prepared, j judged, res *Result) error {
 	sibsListed := false
 	ownCopy := func(r Reservation) (string, string) {
 		if !sibsListed {
-			sibs, sibsUnread = siblingCopies(p.root, ownCopyKey(p.root))
+			// The key of every reservation an own overlap can name.
+			var wanted []string
+			for _, o := range others {
+				if p.self.Owns(o.Holder) && !o.OwnHere(p.self) {
+					wanted = append(wanted, o.key)
+				}
+			}
+			sibs, sibsUnread = siblingCopies(p.root, ownCopyKey(p.root), wanted...)
 			sibsListed = true
 		}
 		return ownCopyIn(sibs, sibsUnread, r.key)

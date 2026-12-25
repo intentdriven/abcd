@@ -85,12 +85,13 @@ var (
 )
 
 // effectiveGoFlags is go's own answer to what GOFLAGS is for the command cmd, from
-// the environment, GOENV's file or `go env -w` alike, from the same directory, asked
-// of the program the command itself would start (gatedProgram).
+// the environment, GOENV's file or `go env -w` alike, from the same directory, a
+// -C's included, asked of the program the command itself would start (gatedProgram).
 func effectiveGoFlags(cmd []string) (string, error) {
 	var prefix []string
-	for _, a := range cmd[1:] {
+	for i, a := range cmd[1:] {
 		if a == "test" {
+			prefix = append(prefix, leadingChdir(cmd[i+2:])...)
 			break
 		}
 		prefix = append(prefix, a)
@@ -106,6 +107,17 @@ func effectiveGoFlags(cmd []string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(raw)), nil
+}
+
+// leadingChdir is go test's own -C where it leads args, in either spelling.
+func leadingChdir(args []string) []string {
+	switch {
+	case len(args) > 1 && args[0] == "-C":
+		return args[:2]
+	case len(args) > 0 && strings.HasPrefix(args[0], "-C="):
+		return args[:1]
+	}
+	return nil
 }
 
 // narrowRefused says why a narrow command cannot be honoured under what it would
@@ -204,15 +216,23 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"With --wait it waits for capacity instead of warning, and it is the one waiter\n" +
 			"concurrent sessions gate a preflight or a race run with, in place of a hand-written\n" +
 			"loop; `make preflight` waits at it once, as one whole run (a records-only change\n" +
-			"waits at no whole-run gate). It blocks until the\n" +
+			"waits at no whole-run gate and holds no whole run's place). It blocks until the\n" +
 			"one-minute load average is below the wait limit (`wait-load <load>` in the same\n" +
 			"file; by default twice the online core count), no other `go test -race` run is\n" +
-			"live, no other `make preflight` is running and no other waiter is ahead of it in\n" +
+			"live, no other full `make preflight` is running and no other waiter is ahead of it in\n" +
 			"the queue (one that started earlier, whatever its pid, or within two seconds of\n" +
 			"it with the lower pid) or running its command, under any account: all of it is\n" +
 			"read from the process table, which shows every account's processes: no file\n" +
 			"another account can write is read; the gate reads only the process table (and,\n" +
-			"for the wait limit, your own load-limits). A waiter ahead of yours still delays\n" +
+			"for the wait limit, your own load-limits). A waiter is running its command when\n" +
+			"it has a child other than its own errands: its reads of the table, the git and gh\n" +
+			"that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its\n" +
+			"arguments. A records-only\n" +
+			"preflight, `preflight` its make's only goal, is told by the\n" +
+			"`make preflight-records` directly beneath it, and a waiter whose only command it\n" +
+			"is counts at no gate of whole runs either. The waiting line says which of the\n" +
+			"waiters ahead are queued and which run their command. A waiter ahead of yours\n" +
+			"still delays\n" +
 			"yours until it opens or reaches its own --timeout, whatever account it runs\n" +
 			"under and whatever its own account's wait limit is, with one exception: a\n" +
 			"waiter ahead with a higher pid, as after the process ids wrap, may run an abcd\n" +
@@ -397,7 +417,8 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"the holder's whole process tree has used no more than\n" +
 			shareText(implement.QuietShare) + " of a core for " + implement.QuietSpan.String() + ", each waiter behind it says so in one more\n" +
 			"`waiting for capacity:` line naming its pid, its checkout and how long it has held\n" +
-			"the slot, and the holder says so on its own standard error while others queue.\n" +
+			"the slot, and the holder says so on its own standard error while others queue,\n" +
+			"unless its only command is a records-only preflight.\n" +
 			"Little CPU is a fact, not a verdict: a slow run waiting on its subprocesses uses\n" +
 			"little too. The hold stays in force and nothing is signalled; a tree with a\n" +
 			"waiter of its own queued at a gate is not counted quiet; only your own\n" +
@@ -441,7 +462,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 			"A narrow run waits at a gate of its own. It is `--wait " + machineload.NarrowMark + " -- go test`: the mark asks for\n" +
 			"the gate, and every waiter reads it and the command from the waiter's own words, so\n" +
 			"without it the same command is a whole run. The command is go by that exact name, with no\n" +
-			"shell between, `test` after `-C <dir>` at most, at most " + strconv.Itoa(machineload.MaxNarrowPackages) + " packages named outright\n" +
+			"shell between, one `-C <dir>` at most, before `test` or first after it, at most " + strconv.Itoa(machineload.MaxNarrowPackages) + " packages named outright\n" +
 			"(no `...` and no bare word such as `all`), and no flag but -v, -short, -failfast, -json,\n" +
 			"-trimpath, -run, -skip, -timeout, -tags and -count=1. Anything else is a whole run, -race, a `make` and a\n" +
 			"shell included, so race runs stay apart as above. The effective GOFLAGS must be empty, as\n" +
@@ -1173,8 +1194,7 @@ func waitConditions(res implement.WaitResult) string {
 					pidsText(res.Waiters, "a narrow run is running or queued ahead", "narrow runs are running or queued ahead")))
 				break
 			}
-			parts = append(parts, pidsText(res.Waiters, "another waiter is ahead in the queue or running its command",
-				"waiters are ahead in the queue or running their commands")+runSlotsText(res))
+			parts = append(parts, waitersText(res.Waiters, res.RunningWaiters)+runSlotsText(res))
 		case implement.WaitOnWholeRun:
 			parts = append(parts, pidsText(res.Overdue, "a whole run has waited past its turn with a slot free", "whole runs have waited past their turn with a slot free")+
 				fmt.Sprintf(", so this narrow run stands aside, at most %s", implement.WaitNarrowYieldCap))
@@ -1232,14 +1252,42 @@ func holdersText(hs []implement.GateHolder) string {
 
 // pidsText names pids after one or, for several, a count and many.
 func pidsText(pids []int, one, many string) string {
+	if len(pids) > 1 {
+		return fmt.Sprintf("%d %s (%s)", len(pids), many, pidList(pids))
+	}
+	return one + " (" + pidList(pids) + ")"
+}
+
+// waitersText names the waiters ahead at a gate of whole runs, saying which
+// are only queued and which, those in running, run their command: a queued run
+// read as running hid where a wait's time went (iss-2612042056121798). The
+// drive reads the lines for their count (loop.GateNoteForTest).
+func waitersText(waiters, running []int) string {
+	queued := slices.DeleteFunc(slices.Clone(waiters), func(p int) bool { return slices.Contains(running, p) })
+	switch {
+	case len(running) == 0:
+		return pidsText(queued, "another waiter is ahead in the queue", "waiters are ahead in the queue")
+	case len(queued) == 0:
+		return pidsText(running, "another waiter is ahead, running its command", "waiters are ahead, running their commands")
+	}
+	what := "running its command"
+	if len(running) > 1 {
+		what = "running their commands"
+	}
+	return fmt.Sprintf("%d waiters are ahead: %d in the queue (%s), %d %s (%s)",
+		len(waiters), len(queued), pidList(queued), len(running), what, pidList(running))
+}
+
+// pidList is "pid 5" or "pids 5, 7".
+func pidList(pids []int) string {
 	list := make([]string, len(pids))
 	for i, p := range pids {
 		list[i] = strconv.Itoa(p)
 	}
 	if len(pids) > 1 {
-		return fmt.Sprintf("%d %s (pids %s)", len(pids), many, strings.Join(list, ", "))
+		return "pids " + strings.Join(list, ", ")
 	}
-	return one + " (pid " + strings.Join(list, ", ") + ")"
+	return "pid " + strings.Join(list, ", ")
 }
 
 // slotsText says how many preflights the first gate admits at once, and

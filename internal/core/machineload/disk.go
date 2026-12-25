@@ -123,6 +123,13 @@ func goCacheDir(goEnv func() (string, error), getenv func(string) string, userCa
 			}
 		}
 	}
+	return UsableGoCache(dir)
+}
+
+// UsableGoCache is dir, what GoEnvCache reported or a guess in its place, as
+// GoCacheDir gives it: "" where the cache is off, dir is not absolute, or there
+// is no directory there.
+func UsableGoCache(dir string) string {
 	if dir == "" || dir == "off" || !filepath.IsAbs(dir) {
 		return ""
 	}

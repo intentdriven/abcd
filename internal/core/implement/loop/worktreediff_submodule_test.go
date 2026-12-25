@@ -589,7 +589,7 @@ func TestTheDrivesOtherWorkingTreeCommandsStartNothingInASubmodule(t *testing.T)
 		return err
 	})
 	run("a restart's clean", func() { r.Write("junk/j.txt", "j\n") }, func() error {
-		_, err := pickGit(r.Root(), "clean", "-f", "-d", "--quiet", "--")
+		_, err := pickGit(r.Root(), "-c", noSubmoduleRecursion, "clean", "-f", "-d", "--quiet", "--")
 		return err
 	})
 	run("a restart's reset --hard", nil, func() error { return resetLaneTree(r.Root(), r.Git("rev-parse", "HEAD")) })

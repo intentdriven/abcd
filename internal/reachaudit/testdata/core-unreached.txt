@@ -97,7 +97,6 @@ internal/core/site.Blocks
 internal/core/site.BuildRecordExport
 internal/core/site.ComputeArrangements
 internal/core/site.CredentialService
-internal/core/site.GitHubForge
 internal/core/site.HeadCommit
 internal/core/site.LinkDefinitions
 internal/core/site.LoadAuthorship

@@ -29,8 +29,8 @@ func TestQueuedUnderNamesTheWaitersARunnersTreeHolds(t *testing.T) {
 		150: {"implement", "load", "--race-gate"},
 		200: {"implement", "load", "--wait"},
 	}
-	if got, want := AbcdUnder(snap, 100), []int{120, 130, 140, 150}; !slices.Equal(got, want) {
-		t.Errorf("AbcdUnder = %v, want %v", got, want)
+	if got, want := abcdUnder(snap, 100), []int{120, 130, 140, 150}; !slices.Equal(got, want) {
+		t.Errorf("abcdUnder = %v, want %v", got, want)
 	}
 	if got, want := QueuedUnder(snap, 100, args), []int{120, 150}; !slices.Equal(got, want) {
 		t.Errorf("QueuedUnder = %v, want %v", got, want)

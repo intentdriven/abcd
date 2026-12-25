@@ -149,11 +149,10 @@ func TestTheAlwaysRerunListReadsAndNamesRealPackages(t *testing.T) {
 // lines precheck's, outside the check.
 func TestARecordsOnlyPreflightStillTakesItsOwnRoute(t *testing.T) {
 	makefile := readRepoFile(t, filepath.Join("..", "..", ".."), "Makefile")
-	_, records, ok := strings.Cut(makefile, "else\npreflight: ")
+	rule, ok := makeRecipe(makefile, "preflight-records")
 	if !ok {
 		t.Fatal("the Makefile has no records-only preflight rule")
 	}
-	rule, _, _ := strings.Cut(records, "\nendif")
 	if strings.Contains(rule, "check-tests") {
 		t.Errorf("the records-only rule runs through the check:\n%s", rule)
 	}

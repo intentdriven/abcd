@@ -32,6 +32,27 @@ func placeMake(t *testing.T, dir string) {
 	}
 }
 
+// TestADriveWorldsReadingHoldsNothingOfTheSessionsPATH: a program rewritten in a
+// folder the session's own PATH searches first, as an agent host rewrites its
+// wrapper there, is no change to a drive world's reading (iss-2612241347196595).
+func TestADriveWorldsReadingHoldsNothingOfTheSessionsPATH(t *testing.T) {
+	session := t.TempDir()
+	rewrite := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(session, "rm"), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rewrite("#!/bin/sh\nexit 0\n")
+	t.Setenv("PATH", session+string(os.PathListSeparator)+os.Getenv("PATH"))
+	p := runner.Profile{Dir: newDriveWorld(t).profile}
+	tools := takenDriveTools(p)
+	rewrite("#!/bin/sh\nexit 1\n")
+	if err := tools.check(runner.PreflightEnv(p, "")); err != nil {
+		t.Fatalf("the reading holds a folder of the session's PATH, %s: %v", session, err)
+	}
+}
+
 // TestADriveDoesNotMoveToANewReleaseWhenAProgramItsPreflightRunsChanged: a drive
 // about to re-execute itself on a new release compares the programs its
 // preflight runs with the reading it took as it began; on a difference it does
@@ -548,6 +569,7 @@ func TestAChangeFoundAfterAPassedPreflightDoesNotEndSayingItWasNotRun(t *testing
 // the check before a stage runs often, and reading a whole Go root is not
 // cheap, so a change no preflight check has met is not looked for there.
 func TestACheckBeforeAStageComparesNothingUntilAPreflightCheckFindsADifference(t *testing.T) {
+	closePATH(t)
 	ahead := aheadOnPath(t)
 	tools := takenDriveTools(runner.Profile{Dir: t.TempDir()})
 	placeMake(t, ahead)
@@ -560,6 +582,7 @@ func TestACheckBeforeAStageComparesNothingUntilAPreflightCheckFindsADifference(t
 // refused on the stop that ends the drive still says what changed, and not that
 // a preflight was not run.
 func TestAMoveAfterAChangeThatStayedSaysWhatChanged(t *testing.T) {
+	closePATH(t)
 	ahead := aheadOnPath(t)
 	p := runner.Profile{Dir: t.TempDir()}
 	tools := takenDriveTools(p)

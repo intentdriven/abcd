@@ -30,7 +30,9 @@ savings remove the same safety.
   is kept. Which is which is decided per change, from what the change touches
   (itd-2611241456272313).
 - A change from outside the project keeps every check at every point: nothing
-  is known about what ran before it arrived.
+  is known about what ran before it arrived. abcd's own repository is the
+  exception: every pull request there runs the quick checks only, and the
+  landing run stays whole (dcn-2612231250260013).
 
 **Live instance.** itd-2611241456272313 plans each change against one
 declaration of checks; itd-2610110940216682 takes the long test stages off the

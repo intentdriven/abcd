@@ -255,7 +255,7 @@ func TestStartAgainResumesTheRunItsOwnLaneChanged(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wt := abcdhome.Path(os.Getenv("HOME"), "worktrees", "0123abcd", "lane-1")
+		wt := abcdhome.Path(testHome(t), "worktrees", "0123abcd", "lane-1")
 		if err := os.MkdirAll(filepath.Dir(wt), 0o755); err != nil {
 			t.Fatal(err)
 		}

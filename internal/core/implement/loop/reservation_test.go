@@ -57,7 +57,7 @@ func asPatInEnv(t *testing.T) {
 func personHome(t *testing.T, email string) string {
 	t.Helper()
 	gittest.Env(t) // HOME is the test's own from here on
-	home := os.Getenv("HOME")
+	home := testHome(t)
 	if strings.EqualFold(email, patEmail) {
 		return home
 	}

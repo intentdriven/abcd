@@ -1,0 +1,65 @@
+name: docs-build
+
+# A change to the docs packages or to how the docs are built installs the
+# packages and builds the docs, on a pull request. The job runs on every pull
+# request and reports success where nothing it looks at changed. It is not a
+# required check; before it became one it would have to run on merge_group too,
+# so that it reports on a queue entry.
+on:
+  pull_request:
+
+# A new push to a pull request supersedes the run in flight.
+concurrency:
+  group: docs-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docs-build:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Full history: the diff is taken against the base commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for a change to the docs packages or the docs build
+        id: look
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # Only a diff that was read and names none of these files stands the
+          # build down; anything unreadable builds.
+          build=true
+          changed="$RUNNER_TEMP/docs-build-paths"
+          if [ -n "$BASE_SHA" ] && git diff --no-renames --name-only "${BASE_SHA}...HEAD" -- >"$changed" && [ -s "$changed" ]; then
+            found=0
+            grep -qE '^(docs/requirements\.[^/]*|mkdocs\.yml|\.github/workflows/(site|docs-build)\.yml)$' "$changed" || found=$?
+            if [ "$found" = 1 ]; then
+              build=false
+              echo "No docs build: this change touches neither the docs packages, mkdocs.yml nor the workflows that build the docs."
+            fi
+          fi
+          echo "build=${build}" >>"$GITHUB_OUTPUT"
+      - name: Set up Python
+        if: steps.look.outputs.build == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install the docs packages and build the docs
+        if: steps.look.outputs.build == 'true'
+        # This job installs the list of the tree under test, where site.yml's jobs take main's, so a changed list is tried before it lands.
+        run: |
+          set -euo pipefail
+          pip install --require-hashes --only-binary=:all: -r docs/requirements.txt
+          mkdocs build -d "${RUNNER_TEMP}/docs-site"
+          test -f "${RUNNER_TEMP}/docs-site/index.html" || {
+            echo "::error::mkdocs wrote no index.html"
+            exit 1
+          }

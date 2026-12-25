@@ -34,8 +34,7 @@ func RunWithIndex(root, index string, maxBytes int, args ...string) ([]byte, err
 		return nil, err
 	}
 	if overflowed {
-		return nil, fmt.Errorf("git %s: output exceeded the %d-byte cap; the answer would be truncated",
-			strings.Join(args, " "), maxBytes)
+		return nil, &OutputCapError{What: "git " + strings.Join(args, " "), Cap: maxBytes}
 	}
 	return out, nil
 }
@@ -86,8 +85,7 @@ func RunWithIndexAsCheckedOut(root, index string, maxBytes int, args ...string) 
 		return nil, err
 	}
 	if overflowed {
-		return nil, fmt.Errorf("git %s: output exceeded the %d-byte cap; the answer would be truncated",
-			strings.Join(args, " "), maxBytes)
+		return nil, &OutputCapError{What: "git " + strings.Join(args, " "), Cap: maxBytes}
 	}
 	return out, nil
 }

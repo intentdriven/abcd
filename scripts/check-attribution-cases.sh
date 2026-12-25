@@ -714,6 +714,7 @@ mkdir -p "$deprepo/docs" "$deprepo/sub" "$deprepo/scripts" \
 	"$deprepo/internal/core/identity" "$deprepo/.abcd/config"
 printf 'module example.com/m\n\ngo 1.25\n' >"$deprepo/go.mod"
 printf 'example.com/lib v1.0.0 h1:old=\n' >"$deprepo/go.sum"
+printf 'mkdocs==1.0\n' >"$deprepo/docs/requirements.in"
 printf 'mkdocs==1.0\n' >"$deprepo/docs/requirements.txt"
 printf 'module example.com/m/sub\n' >"$deprepo/sub/go.mod"
 printf 'readme\n' >"$deprepo/README.md"
@@ -816,6 +817,13 @@ printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.txt"
 git -C "$deprepo" add -A
 dep_commit "$DEPBOT" "$DEPBOT_MAIL" "$DEPBOT" "$DEPBOT_MAIL" "$DEPBOT_MSG"
 dep_case accept "dependabot bump inside the bound, the bot as committer too"
+
+# A compiled list is bumped with the file it is compiled from.
+printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.in"
+printf 'mkdocs==1.1\n' >"$deprepo/docs/requirements.txt"
+git -C "$deprepo" add -A
+dep_commit "$DEPBOT" "$DEPBOT_MAIL" GitHub noreply@github.com "$DEPBOT_MSG"
+dep_case accept "dependabot bump of the docs list and the file it is compiled from"
 
 # Two bumps that landed one after the other: each is judged on its own parent.
 dep_bump

@@ -17,3 +17,11 @@ No command waits for a named branch's next event: its full run ending, its pull 
 ## Figures 2026-12-23, evening
 
 More than a dozen more loops were written by hand on the other account on 23 December, to see a pull request merge, a log fail or a review arrive (counted by that session), and another session looked by hand every hour, fetching and searching, for a planned record to reach the default branch. The loop has a second cost: a builder that waited with a row of long sleeps left a review's findings and a new instruction unread for 15 minutes, while the run it waited for would have tested the version before the review (measured).
+
+## Figures 2026-12-23, fourth round
+
+Loops that wait for an `exit=` line in a log were again written anew each time (reported the same evening).
+
+## Note, 24 December 2026, thirteenth round
+
+On 24 December a wait written by hand for a merge or a new commit ended at a GitHub failure of about two minutes, because no answer looked like a change of state. The command has to tell no answer from a change.

@@ -215,6 +215,28 @@ func TestParseDarwinArgsDropsMakeAndAbcdProgramWords(t *testing.T) {
 	}
 }
 
+// TestParseDarwinArgsLeavesOutPsPlaceholders: ps prints <defunct> for a
+// process that has ended, and the process's name in parentheses for one whose
+// arguments it could not read. Neither is an argument list, so the pid is left
+// out, as one that has exited is; a program ps did read, with or without
+// arguments, is kept.
+func TestParseDarwinArgsLeavesOutPsPlaceholders(t *testing.T) {
+	out := []byte(`   41 <defunct>
+   42 (abcd)
+   43 (abcd-darwin-arm6)
+   44 (make)
+   45 /usr/bin/make preflight
+   46 /usr/bin/make
+`)
+	want := map[int][]string{
+		45: {"preflight"},
+		46: {},
+	}
+	if got := parseDarwinArgs(out); !reflect.DeepEqual(got, want) {
+		t.Fatalf("args = %v\nwant %v", got, want)
+	}
+}
+
 // TestGoTestParallelism: go test's -p is the cores the machine can still give,
 // up to twice the cores less the load, never more than the cores and never
 // fewer than a quarter of them, so one run cannot saturate a busy machine and

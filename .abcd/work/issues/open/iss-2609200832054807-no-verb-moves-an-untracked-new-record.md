@@ -20,3 +20,5 @@ No verb moves an untracked new record into a lane worktree. A draft filed with a
 
 - Filing at the destination gives the record one home from its first byte and leaves no transient double for abcd peers to report; the move is the fallback for a record already filed. The shape is local and no outside practice was consulted.
 - Rejected: copying by hand, the practice the record reports.
+
+Added 23 December 2026: since v0.19.0 an agent may not write a record in a main checkout at all, so a worktree is the only place where it can close an issue a person filed there, and a copy by hand can leave the issue both open and resolved after the merge (iss-2612232223212887). The grade was set when a lone agent could still write in the main checkout; minor fits better now.

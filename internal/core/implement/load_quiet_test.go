@@ -252,6 +252,44 @@ func holdWatchLooks(w *HoldWatch, clock *fakeClock) (time.Duration, []int) {
 	return quiet, waiting
 }
 
+// TestHoldWatchSaysNothingOfARecordsOnlyRunsHold: a holder whose only command
+// is a records-only preflight shuts no whole run, so it never tells its owner
+// that others queue for its slot and to stop it, though its tree is quiet while
+// its audit waits at the narrow gate and another full run queues.
+func TestHoldWatchSaysNothingOfARecordsOnlyRunsHold(t *testing.T) {
+	for name, records := range map[string]bool{"a full run": false, "a records-only run": true} {
+		clock := &fakeClock{now: waitT0}
+		read := quietTable(clock, 0)
+		args := map[int][]string{
+			778:   {"preflight"},
+			60000: {"implement", "load", "--wait", "--", "make", "preflight"},
+		}
+		if records {
+			args[780] = []string{"--no-print-directory", "preflight-records"}
+		}
+		w := &HoldWatch{
+			Read: func() (machineload.Snapshot, error) {
+				s, err := read()
+				if records {
+					s.Procs = append(s.Procs, machineload.Proc{PID: 780, PPID: 778, PGID: 777, UID: 501, Age: time.Minute + clock.Now().Sub(waitT0), Name: "make"})
+				}
+				return s, err
+			},
+			ReadArgs: func([]int) (map[int][]string, error) { return args, nil },
+			Self:     machineload.Self{PID: 777, UID: 501},
+			Now:      clock.Now,
+			Gates:    []string{GateTests},
+		}
+		quiet, waiting := holdWatchLooks(w, clock)
+		if records && len(waiting) != 0 {
+			t.Errorf("%s: quiet %s, waiting %v; want nobody said to wait on it", name, quiet, waiting)
+		}
+		if !records && (quiet < QuietSpan || !reflect.DeepEqual(waiting, []int{60000})) {
+			t.Errorf("%s: quiet %s, waiting %v; want at least %s quiet with [60000] waiting", name, quiet, waiting, QuietSpan)
+		}
+	}
+}
+
 // quietTable is a quiet holder's table on clock, with waiter 60000 queued
 // beside it, and a fresh ps child of psParent at each read (none
 // when psParent is zero).
@@ -631,14 +669,30 @@ func TestWaitMarksAWholeRunQuietPastItsWaitersReads(t *testing.T) {
 	n := 0
 	req.Read = func() (machineload.Snapshot, error) {
 		s, err := tb.read()
-		if n++; n%2 == 0 {
+		switch n++; n % 4 {
+		case 0:
 			s.Procs = append(s.Procs, machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 20 * time.Millisecond, Name: "ps"})
-		} else {
+		case 1:
 			s.Procs = append(s.Procs,
 				machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 30 * time.Millisecond, Name: "git"},
 				machineload.Proc{PID: 9500 + n, PPID: 9000 + n, PGID: 70000, UID: 502, CPU: 40 * time.Millisecond, Name: "git-remote-https"})
+		case 2:
+			// The waiter asking go where its cache is (errandArgs below).
+			s.Procs = append(s.Procs, machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 30 * time.Millisecond, Name: "go"})
+		default:
+			s.Procs = append(s.Procs, machineload.Proc{PID: 9000 + n, PPID: 70002, PGID: 70000, UID: 502, CPU: 10 * time.Millisecond, Name: "(git)"})
 		}
 		return s, err
+	}
+	readArgs := req.ReadArgs
+	req.ReadArgs = func(pids []int) (map[int][]string, error) {
+		got, err := readArgs(pids)
+		for _, p := range pids {
+			if p >= 9000 && p < 9500 {
+				got[p] = []string{"env", "GOCACHE"}
+			}
+		}
+		return got, err
 	}
 	req.Timeout = QuietSpan + 2*time.Minute
 	res, err := WaitLoad(req)

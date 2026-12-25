@@ -13,3 +13,5 @@ remedy: "List the folder once for each reading of the board (statusblock.Read, a
 ---
 
 Each bare abcd lists the whole folder of decision records again and again. For every planned intent that is ready to build, and again for its spec, it reads all the folder's names (2,459 on 22 December 2026) to find the decisions the text cites. In one profile that was about 16 per cent of the board's processor time, and it grows with every decision recorded. The check came in with e4fc18a517.
+
+Added 23 December 2026: `abcd intent` and `abcd spec` pay it too, since their text form reads the same block: about 0.14 and 0.16 seconds more processor time here than on 6 December. Their --json form does not.

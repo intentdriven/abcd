@@ -33,7 +33,7 @@ Two things stay outside the rule. A release runs every check on every platform t
 - **The run on the merged result is whole for every change; earlier runs are warnings (chosen).** It is the only run that tests the tree that lands, so it is the one that cannot be replaced. With it fixed, a wrong plan for the earlier runs costs a later warning and never an unchecked landing, and nothing a contributor's machine says has to be trusted.
 - **Size the run on the merged result to the change as well.** Cheaper again, and a selection error there lands a fault with a green result. Selection inside this run is left out until reuse in hosted runs has its own measured record (the follow-up itd-2611011325421304 names). Rejected for now.
 - **Let a passed local check or an independent checker's verdict stand in for the run on the merged result.** Neither tested the merged tree, the first is the pusher's word, and the second belongs to one person's network and cannot answer for other contributors. Rejected.
-- **Keep every run whole at every point.** Safe, and it is what makes a change wait through the same tests three times. Rejected as the only choice; it stays the answer for a change from outside the project and whenever a plan cannot be proven.
+- **Keep every run whole at every point.** Safe, and it is what makes a change wait through the same tests three times. Rejected as the only choice; it stays the answer for a change from outside the project and whenever a plan cannot be proven. abcd's own repository is the exception: every pull request there runs the quick checks only, and the landing run stays whole (dcn-2612231250260013).
 
 ## Consequences
 

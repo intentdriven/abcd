@@ -370,7 +370,7 @@ func TestASiblingsNameAndPathAreTerminalSafe(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sibs, unread := siblingCopies(p.dir, ownCopyKey(p.dir))
+	sibs, unread := siblingCopies(p.dir, ownCopyKey(p.dir), key)
 	at, ok := sibs[key]
 	if unread != "" || !ok {
 		t.Fatalf("siblings = %+v, unread %q; want the worktree listed", sibs, unread)

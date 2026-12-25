@@ -50,3 +50,15 @@ The cost for these changes was not on record. Of 173 merges from 7 to 20 Decembe
 One line in ci.yml invites this question. For a queue entry the classifier prints that the event "carries no base to diff against". It does carry one, and other steps in the same file read it. The reason for the full run is the rule above. The next change to that job should correct the line and name the rule beside it; step 3 of spc-2611241502223513 already edits the job.
 
 Only the person can change the rule, with a new decision that replaces adr-2611241456284353.
+
+## Note 2026-12-23
+
+A pull request now runs the quick checks only, and the merge queue runs every Linux test; macOS is tested nightly and at each release (dcn-2612231250260013). This record stays open: only its measurement before and after is outstanding.
+
+## Note, 24 December 2026, eleventh round
+
+On 24 December a pull request of three files of the plugin catalogue (#2222) was opened at about 10:45, and its Linux suite still ran at 11:37.
+
+## Note, 24 December 2026, twelfth round
+
+On 24 December one pull request opened at 12:45, finished its own checks at 13:47 and was still in the merge queue at 14:38, where the same code is tested again on top of the default branch.

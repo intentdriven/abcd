@@ -83,10 +83,15 @@ type fakeForge struct {
 	// that read with defHeadErr, or a not-found when that is nil too.
 	defHead    string
 	defHeadErr error
-	// api is every `gh api` call, with the context it ran under.
+	// api is every `gh api` call, with the context it ran under and when it
+	// arrived.
 	api     [][]string
 	apiCtxs []context.Context
+	apiAt   []time.Time
 }
+
+// rulesHangLimit is how long a hung rules read is held when nothing ends it.
+const rulesHangLimit = 5 * time.Second
 
 // apiCount is how many `gh api` calls asked for what (the endpoint, or
 // "graphql").
@@ -103,9 +108,11 @@ func (f *fakeForge) apiCount(what string) int {
 }
 
 func (f *fakeForge) runAPI(ctx context.Context, args []string) (string, error) {
+	at := time.Now()
 	f.mu.Lock()
 	f.api = append(f.api, args)
 	f.apiCtxs = append(f.apiCtxs, ctx)
+	f.apiAt = append(f.apiAt, at)
 	f.mu.Unlock()
 	if args[1] == "graphql" {
 		query := ""
@@ -148,7 +155,17 @@ func (f *fakeForge) runAPI(ctx context.Context, args []string) (string, error) {
 		f.t.Errorf("the stop check's forge reads are a listing, the default branch's rules and head, and its armed pull requests; got %v", args)
 	}
 	if f.rulesHang {
-		<-ctx.Done()
+		select {
+		case <-ctx.Done():
+		case <-time.After(rulesHangLimit):
+			// A deadline that has passed ends the read however late this
+			// process runs; one still ahead, or none, does not.
+			if dl, ok := ctx.Deadline(); !ok || time.Now().Before(dl) {
+				f.t.Errorf("a hung rules read must end at its deadline; the forge held it %v and nothing ended it", time.Since(at))
+				return "", errors.New("the hung rules read was never cut short")
+			}
+			<-ctx.Done()
+		}
 		return "", ctx.Err()
 	}
 	if f.rulesErr != nil {
@@ -803,11 +820,7 @@ func TestBehindInMergeQueueRepository(t *testing.T) {
 			o := f.opts()
 			o.Record = f.awayRecord(false)
 			o.RulesetDeadline = 300 * time.Millisecond
-			start := time.Now()
 			owed := f.readWith(o)
-			if took := time.Since(start); took > 5*time.Second {
-				t.Fatalf("a hung rules read must end at its deadline; the check took %v", took)
-			}
 			it, ok := find(owed, OwedBehind, "feat/a")
 			switch {
 			case c.want == "" && ok:
@@ -821,9 +834,11 @@ func TestBehindInMergeQueueRepository(t *testing.T) {
 				t.Fatalf("the default branch's live rules are read from the forge %d times, want %d (%v)", n, want, f.forge.api)
 			}
 			for i, a := range f.forge.api {
+				// Measured from the call's own arrival, so the git work
+				// before it does not count (iss-2612241300049764).
 				dl, ok := f.forge.apiCtxs[i].Deadline()
-				if !ok || dl.Sub(start) > o.RulesetDeadline+time.Second {
-					t.Fatalf("forge read %v runs under no bounded deadline (%v)", a, dl.Sub(start))
+				if left := dl.Sub(f.forge.apiAt[i]); !ok || left > o.RulesetDeadline+time.Second {
+					t.Fatalf("forge read %v runs under no bounded deadline (%v)", a, left)
 				}
 			}
 		})

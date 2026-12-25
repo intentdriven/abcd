@@ -459,7 +459,7 @@ func TestAnArmingTheReleaseHoldForbidsIsNotOwed(t *testing.T) {
 			if note == "" {
 				t.Fatalf("the arming waits on the cut: %s", describe(owed))
 			}
-			reason := owedReason(o.Record, owed, "")
+			reason := owedReason(o.Record, owed, "", false)
 			stamped := claim.LastFetchedContext(context.Background(), f.root)
 			for _, want := range []string{"the arming of #2 (feat/a) waits on the release cut", "(reservations fetched " + showTime(stamped) + "; abcd peers fetches them again)"} {
 				if !strings.Contains(reason, want) {
@@ -927,7 +927,7 @@ func TestAReleaseHoldNoteKeepsItsOwnWordsWithinTheStopsLine(t *testing.T) {
 			o := f.opts()
 			o.Record = f.awayRecord(false)
 			owed := f.readWith(o)
-			reason := owedReason(o.Record, owed, "")
+			reason := owedReason(o.Record, owed, "", false)
 			want := c.want
 			if c.later == 0 {
 				want = "(reservations fetched " + showTime(stamped) + c.want

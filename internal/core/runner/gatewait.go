@@ -47,7 +47,7 @@ func queuedAtGate(pid int) bool {
 	if err != nil || !snap.HasProcs {
 		return false
 	}
-	cands := machineload.AbcdUnder(snap, pid)
+	cands := machineload.QueuedCandidates(snap, pid)
 	if len(cands) == 0 {
 		return false
 	}

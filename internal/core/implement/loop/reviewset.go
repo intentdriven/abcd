@@ -110,7 +110,7 @@ var BundledClasses = map[string]string{
 // research class (iss-2612021707229946). It was the research and default pair
 // (itd-2611101419006280 decision 4), which every repository paid for on every
 // round; the default is now one, and a repository or machine that wants two
-// names them in review.reviewers, as abcd's own .abcd/config.json does.
+// names them in review.reviewers.
 var BundledReviewers = []string{ClassResearch}
 
 // BundledJudge is the bundled judge's class: the class between the research

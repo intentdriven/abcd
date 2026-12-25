@@ -9,6 +9,7 @@ repo_name: intentdriven/abcd
 docs_dir: docs
 exclude_docs: |
   requirements.txt
+  requirements.in
   .*
 
 theme:

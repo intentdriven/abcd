@@ -58,7 +58,7 @@ func bundleDrainRepo(t *testing.T) (*gittest.Repo, string) {
 // machineConfig writes the person's machine configuration.
 func bundleMachineConfig(t *testing.T, body string) {
 	t.Helper()
-	writeConfigAt(t, abcdhome.Path(os.Getenv("HOME"), "config.json"), body)
+	writeConfigAt(t, abcdhome.Path(testHome(t), "config.json"), body)
 }
 
 // openedBundle is what a bundle's lane was opened with.

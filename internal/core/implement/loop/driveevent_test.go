@@ -549,22 +549,31 @@ var actsSites = map[string]bool{
 	"startCall " + EventStageStarted:     false,
 	"startCall " + EventNote:             false,
 	// A judge starting is information: nothing is asked of a person until it answers.
-	"startJudge " + EventNote:           false,
-	"sayCallStill " + EventStillRunning: false,
-	"setLaneAside " + EventSetAside:     false,
-	"sayTook " + EventTook:              false,
-	"stopOn " + EventStopping:           true,
-	"stoppedOnChange " + EventStopping:  true,
-	"haltedBy " + EventStopping:         true,
-	"pastBound " + EventStopping:        false,
-	"idle " + EventStopping:             true,
-	"limited " + EventStopping:          true,
-	"ownPreflight " + EventStageStarted: false,
-	"stepNext " + EventWait:             false,
-	"drainNext " + EventWait:            false,
-	"notRun " + EventRoundNotRun:        false,
-	"ownPreflight " + EventStageDone:    false,
-	"ownPreflight " + EventRoundFailed:  false,
+	"startJudge " + EventNote:                false,
+	"sayCallStill " + EventStillRunning:      false,
+	"setLaneAside " + EventSetAside:          false,
+	"sayTook " + EventTook:                   false,
+	"stopOn " + EventStopping:                true,
+	"stoppedOnChange " + EventStopping:       true,
+	"haltedBy " + EventStopping:              true,
+	"pastBound " + EventStopping:             false,
+	"idle " + EventStopping:                  true,
+	"limited " + EventStopping:               true,
+	"ownPreflight " + EventStageStarted:      false,
+	"stepNext " + EventWait:                  false,
+	"drainNext " + EventWait:                 false,
+	"notRun " + EventRoundNotRun:             false,
+	"ownPreflight " + EventStageDone:         false,
+	"sayPreflightFailed " + EventRoundFailed: false,
+	// A wait for free disk space ends by itself once there is room; the act it
+	// asks for is the drive state's (waitFor), as at every other wait.
+	"waitDisk " + EventWait:                         false,
+	"diskFoundRoom " + EventNote:                    false,
+	"sayPreflightWaitsForDisk " + EventStillRunning: false,
+	"sayPreflightWaitsForDisk " + EventNote:         false,
+	// A preflight's failure left uncounted for a low disk: the person may have
+	// to free space.
+	"preflightDiskLow " + EventNote: true,
 	// A check that stops a lane whose preflight passed is a wall or a tool
 	// changed under the drive, and the lane waits with nothing else said.
 	"ownPreflight " + EventNote: true,
@@ -1149,6 +1158,17 @@ func TestEveryAskAHandBackGivesIsADriveAsk(t *testing.T) {
 	for _, ask := range []string{"", "a person's look ", "A person's look", "run the fix script"} {
 		if DriveAsk(ask) {
 			t.Errorf("%q reads as a drive ask", ask)
+		}
+	}
+}
+
+// TestAnAskAnEarlierDriveWroteIsStillADriveAsk: a drive keeps what it asked a
+// person, and a later one reads it, so a stuck preflight's ask is held to in
+// the words up to v0.19.2 and in the words written now.
+func TestAnAskAnEarlierDriveWroteIsStillADriveAsk(t *testing.T) {
+	for _, ask := range []string{"its preflight kept failing: " + laneActs, "it kept being stopped at its preflight: " + laneActs} {
+		if !DriveAsk(ask) {
+			t.Errorf("%q does not read as a drive ask", ask)
 		}
 	}
 }

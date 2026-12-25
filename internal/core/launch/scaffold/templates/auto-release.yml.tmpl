@@ -307,6 +307,7 @@ jobs:
       # commit it verifies and then tags). The resolved tagged-commit SHA on the re-release
       # path, so the Release is built from the tag, not a newer main HEAD.
       ref: ${{ needs.detect.outputs.release_ref }}
+<%- if .Abcd %>
     # Without this the whole chain runs with an EMPTY secrets context, and the
     # deploy at the end of it fails on a credential that was never conveyed
     # (iss-2608231912566984). A called workflow's `secrets` context is ONLY what
@@ -326,4 +327,11 @@ jobs:
     # and this repository holds no repository-scoped and no organisation secret
     # of its own.
     # Every credential is environment-scoped, gated by the callee's own jobs.
+<%- else %>
+    # `inherit` hands the repository's and the organisation's secrets on to
+    # <% .ReleaseWorkflow %>. As abcd writes it, that workflow uses none of them,
+    # only GitHub's own token. A build added to it may need one, and without
+    # this line it would read an empty value, with no error. The mark below
+    # keeps zizmor from reporting the line, for that reason.
+<%- end %>
     secrets: inherit # zizmor: ignore[secrets-inherit]

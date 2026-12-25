@@ -13,3 +13,7 @@ remedy: "In adjacentFrom and startsWith (guard/personacts.go), let the line thro
 ---
 
 In abcd's own checkout an agent cannot look up the help of a command that only a person may run. abcd explain needs add is allowed, but scripts/abcd.sh explain needs add is refused as if it ran the command, and so are help needs add, a built binary and go run ./cmd/abcd. The same holds for experiment resume, implement stop, facilitator auto and ahoy shared-folder. The conventions require scripts/abcd.sh there, so a reviewer who checks the pages against the binary has no allowed form; five sessions met it in December 2026. The plugin's own path is refused as well, for the cause iss-2612161552494309 records.
+
+## Figures 2026-12-23, fourth round
+
+Seen again on 23 December: an agent was refused `abcd experiment --help`, although help writes nothing.

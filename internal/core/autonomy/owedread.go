@@ -84,6 +84,11 @@ type ReadOptions struct {
 	// when a run's recorded driver is a process with no session (a drive's
 	// hold, holders.go) or, while away, a whole run's marker is found.
 	ProcTable func(ctx context.Context) (machineload.Snapshot, error)
+	// ProcArgs reads the arguments of the processes whose pids it is given,
+	// for the slots a whole run holds above one slot (livework.go); nil means
+	// machineload.ReadArgs. It is read at most once a check, and only when
+	// the account's allowance is above one.
+	ProcArgs func([]int) (map[int][]string, error)
 	// PreflightSlots reads how many whole preflight runs this account's load
 	// gate admits at once, for an owed branch waiting on a full gate
 	// (livework.go); nil means the person's own count
@@ -178,6 +183,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 	}
 	r.procTable = o.ProcTable
+	r.procArgs = o.ProcArgs
 	r.slotsRead = o.PreflightSlots
 	r.mergeHold = o.MergeHold
 	if r.liveRead == nil {
@@ -248,7 +254,8 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 		return a.Record < b.Record
 	})
-	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped}, nil
+	liveUnread := r.liveTried && !r.liveOK && ValidSessionID(r.me)
+	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped, LiveUnread: liveUnread}, nil
 }
 
 // dropChecklisted takes out of the own branches each one this copy's
@@ -259,8 +266,10 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 // unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
 // itself, since deleting it is the person's act, so a branch it dropped is not
 // owed, nor counted as owned work; droppedBranches then counts what each
-// still holds unpushed, for the stop to name. A dropped item that recorded no
-// tip, or a branch committed to since, retires nothing by itself. The checklist is read
+// still holds unpushed, for the stop to name. Each branch so judged, another's
+// too, is kept in r.checklistDropped, for no run of it to carry a branch
+// (livework.go). A dropped item that recorded no tip, or a branch committed to
+// since, retires nothing by itself. The checklist is read
 // through its package (checklist.ReadContext), under the check's ctx, and
 // only when an own branch remains; a read the deadline ended takes nothing out
 // and marks the reading cut short. What was read is kept in Owed.Checklist,
@@ -290,8 +299,14 @@ func (r *owedReader) dropChecklisted() {
 			}
 		}
 	}
+	r.checklistDropped = map[string]bool{}
+	for name := range dropped {
+		if !kept[name] {
+			r.checklistDropped[name] = true
+		}
+	}
 	for _, name := range r.ownNames() {
-		if dropped[name] && !kept[name] {
+		if r.checklistDropped[name] {
 			delete(r.own, name)
 			r.droppedNames = append(r.droppedNames, name)
 		}
@@ -306,7 +321,7 @@ func (r *owedReader) dropChecklisted() {
 func (r *owedReader) droppedBranches() {
 	for i, name := range r.droppedNames {
 		if r.expired() {
-			r.ranOut(fmt.Sprintf("%d of %d branches the checklist dropped (from %s on)", len(r.droppedNames)-i, len(r.droppedNames), name))
+			r.ranOut(fmt.Sprintf("%d of %d branches the checklist dropped (from %s on)", len(r.droppedNames)-i, len(r.droppedNames), shownName(name)))
 			return
 		}
 		b := r.branches[name]
@@ -413,6 +428,10 @@ type owedReader struct {
 	// procTable reads the process table for the live work (livework.go) and
 	// for a drive's hold on its lanes (holders.go), once a check (readProcs).
 	procTable func(ctx context.Context) (machineload.Snapshot, error)
+	procArgs  func([]int) (map[int][]string, error)
+	argsRead  bool // the gate's arguments were read this check (gateArgs)
+	args      map[int][]string
+	argsOK    bool
 	procsRead bool
 	procSnap  machineload.Snapshot
 	procTab   sessionname.Table
@@ -430,6 +449,14 @@ type owedReader struct {
 	// those of them droppedBranches found holding commits not pushed.
 	droppedNames []string
 	dropped      []DroppedBranch
+	// checklistDropped are every local branch dropChecklisted judged dropped
+	// at its present head, own or not: none of them carries another
+	// (livework.go).
+	checklistDropped map[string]bool
+	// receiptsUnread are the branches whose receipt lookup failed for a mark of
+	// live work, and receiptUnreadWhy the first one's cause (livework.go).
+	receiptsUnread   []string
+	receiptUnreadWhy error
 	// reflogShared is the HEAD reflog set aside as proof of ownership, this
 	// copy being the main checkout another live session started in too
 	// (sharedMain), for the breach note to say.
@@ -1387,7 +1414,7 @@ func (r *owedReader) branchItems() {
 	names := r.ownNames()
 	for i, name := range names {
 		if r.expired() {
-			r.ranOut(fmt.Sprintf("%d of %d own branches (from %s on)", len(names)-i, len(names), name))
+			r.ranOut(fmt.Sprintf("%d of %d own branches (from %s on)", len(names)-i, len(names), shownName(name)))
 			return
 		}
 		b := r.branches[name]
@@ -1409,7 +1436,7 @@ func (r *owedReader) branchItems() {
 		if b != nil && r.unpushed(b) {
 			r.add(OwedItem{Kind: OwedUnpushed, Capped: true, Branch: name, Head: head,
 				ReplacedConflictPR: r.mergedConfl[name],
-				Reason:             fmt.Sprintf("branch %s has commits not pushed", name)})
+				Reason:             fmt.Sprintf("branch %s has commits not pushed", shownName(name))})
 		}
 	}
 }
@@ -1446,17 +1473,17 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 	if hasPR {
 		if p.checks() == checksFailing {
 			r.add(OwedItem{Kind: OwedFailing, Capped: true, Branch: name, PR: p.Number, Head: head,
-				Reason: fmt.Sprintf("pull request #%d (%s) is failing its checks: fix them", p.Number, name)})
+				Reason: fmt.Sprintf("pull request #%d (%s) is failing its checks: fix them", p.Number, shownName(name))})
 		}
 		switch strings.ToUpper(p.MergeStateStatus) {
 		case "BEHIND":
-			reason := fmt.Sprintf("pull request #%d (%s) is behind its base: merge it in", p.Number, name)
+			reason := fmt.Sprintf("pull request #%d (%s) is behind its base: merge it in", p.Number, shownName(name))
 			switch r.queueKeepsCurrent(p, head) {
 			case queueArmed, queueCutShort, queueStacked:
 				return
 			case queueUnarmed:
 				r.addArming(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head,
-					Reason: fmt.Sprintf("pull request #%d (%s) is behind its base, which a merge queue guards, and auto-merge is not armed: arm it", p.Number, name)})
+					Reason: fmt.Sprintf("pull request #%d (%s) is behind its base, which a merge queue guards, and auto-merge is not armed: arm it", p.Number, shownName(name))})
 				return
 			}
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head, Reason: reason})
@@ -1470,9 +1497,9 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 				return
 			}
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head,
-				Reason: fmt.Sprintf("pull request #%d (%s) conflicts with its base: merge it in and resolve the conflicts", p.Number, name)})
+				Reason: fmt.Sprintf("pull request #%d (%s) conflicts with its base: merge it in and resolve the conflicts", p.Number, shownName(name))})
 		case "UNKNOWN", "":
-			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, name)
+			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
 		}
 		return
 	}
@@ -1481,7 +1508,7 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 	if !r.list.read && b != nil && b.upstream != "" && !b.upstreamGone && r.defTip != "" && r.notAncestor(r.defTip, b.head) {
 		r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, Head: head,
 			Reason: fmt.Sprintf("%s is behind %s as last fetched (fetched %s), compared on disk because the pull requests were not read: merge it in",
-				name, gitutil.ShortRef(r.def), r.fetchedAt())})
+				shownName(name), r.shownDefaultRef(), r.fetchedAt())})
 	}
 }
 
@@ -1550,9 +1577,9 @@ func (r *owedReader) queueKeepsCurrent(p pullRequest, head string) queueStanding
 		switch {
 		case r.cutShort(r.queue.unread != ""):
 			r.queueCut = true
-			r.note("whether a merge queue guards %s was not read from the forge: the check's deadline ended; the read's last answer: %s; so a pull request behind it is owed nothing on that account", r.defName, r.queue.unread)
+			r.note("whether a merge queue guards %s was not read from the forge: the check's deadline ended; the read's last answer: %s; so a pull request behind it is owed nothing on that account", r.shownDefault(), r.queue.unread)
 		case r.queue.unread != "":
-			r.note("whether a merge queue guards %s was not read from the forge (%s), so a pull request behind it is owed a merge as before", r.defName, r.queue.unread)
+			r.note("whether a merge queue guards %s was not read from the forge (%s), so a pull request behind it is owed a merge as before", r.shownDefault(), r.queue.unread)
 		}
 	}
 	if r.queueCut {
@@ -1570,11 +1597,11 @@ func (r *owedReader) queueKeepsCurrent(p pullRequest, head string) queueStanding
 		switch {
 		case r.cutShort(r.armedInto.unread != ""):
 			r.queueCut = true
-			r.note("which pull requests into %s are already in its merge queue was not read from the forge: the check's deadline ended; the read's last answer: %s; so a behind one not armed is owed nothing on that account", r.defName, r.armedInto.unread)
+			r.note("which pull requests into %s are already in its merge queue was not read from the forge: the check's deadline ended; the read's last answer: %s; so a behind one not armed is owed nothing on that account", r.shownDefault(), r.armedInto.unread)
 		case r.armedInto.unread != "":
-			r.note("which pull requests into %s are already in its merge queue was not read from the forge (%s), so each behind one not armed is owed its arming", r.defName, r.armedInto.unread)
+			r.note("which pull requests into %s are already in its merge queue was not read from the forge (%s), so each behind one not armed is owed its arming", r.shownDefault(), r.armedInto.unread)
 		case !r.armedInto.complete:
-			r.note("the forge listed a page of the pull requests into %s and more follow, so a behind one not on it and not armed is owed its arming", r.defName)
+			r.note("the forge listed a page of the pull requests into %s and more follow, so a behind one not on it and not armed is owed its arming", r.shownDefault())
 		}
 	}
 	if r.queueCut {
@@ -1611,7 +1638,7 @@ func (r *owedReader) stackedOnArmed(p pullRequest, head string) queueStanding {
 	if head == "" {
 		return queueUnarmed
 	}
-	name := termsafe.Sanitize(p.HeadRefName)
+	name := termsafe.Sanitize(shownName(p.HeadRefName))
 	unarmed := func(unread []string) queueStanding {
 		if len(unread) > 0 {
 			r.note("whether pull request #%d (%s) carries commits of another armed or queued pull request was not read (%s), so it is owed its arming as before",
@@ -1656,7 +1683,7 @@ func (r *owedReader) stackedOnArmed(p pullRequest, head string) queueStanding {
 		named = append(named, r.armedNamed(n))
 	}
 	r.note("pull request #%d (%s) is waiting on its base: its branch carries commits of %s not on %s, so land arms it only once that base merges, or once it is rebased onto %s without them",
-		p.Number, name, strings.Join(named, ", "), r.defName, r.defName)
+		p.Number, name, strings.Join(named, ", "), r.shownDefault(), r.shownDefault())
 	return queueStacked
 }
 
@@ -1705,9 +1732,9 @@ func (r *owedReader) defaultHeadNow() (string, string) {
 		r.defHeadCut = r.cutShort(why != "")
 		switch {
 		case why != "":
-			r.defHeadWhy = "the forge's head of " + r.defName + " was not read: " + why
+			r.defHeadWhy = "the forge's head of " + r.shownDefault() + " was not read: " + why
 		case head != r.defTip && !r.holds(head):
-			r.defHeadWhy = fmt.Sprintf("the forge's %s is at %s, which this checkout does not hold, so what %s holds now was not read", r.defName, head[:12], r.defName)
+			r.defHeadWhy = fmt.Sprintf("the forge's %s is at %s, which this checkout does not hold, so what %s holds now was not read", r.shownDefault(), head[:12], r.shownDefault())
 		}
 		r.defHead = head
 	}
@@ -1724,7 +1751,7 @@ func (r *owedReader) holds(sha string) bool {
 // armedNamed names armed or queued pull request n as a note says it: its
 // number, its branch and whether it is queued or armed.
 func (r *owedReader) armedNamed(n int) string {
-	ref := strings.TrimSpace(termsafe.Sanitize(r.armedInto.names[n]))
+	ref := termsafe.Sanitize(shownName(strings.TrimSpace(r.armedInto.names[n])))
 	if rs := []rune(ref); len(rs) > 80 {
 		ref = string(rs[:80])
 	}
@@ -1757,7 +1784,7 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 		case "BEHIND", "DIRTY":
 			need("the merge from its base", false)
 		case "UNKNOWN", "":
-			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, name)
+			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
 		}
 		if checks == checksFailing {
 			need("the fixes for its failing checks", false)
@@ -1766,15 +1793,17 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 			need("the review (changes are requested)", false)
 		}
 	} else if baseTip != "" && r.notAncestor(baseTip, head) {
-		need(fmt.Sprintf("the merge from its base (%s as it stands on disk)", base), false)
+		need(fmt.Sprintf("the merge from its base (%s as it stands on disk)", shownName(base)), false)
 	}
 	if isLane, passed := r.lanePassed(name, head); isLane && !passed {
 		need("the review of its head", false)
 	}
+	preflight := false
 	switch {
 	case r.receiptsMinted:
 		if r.owesPreflight(head) {
 			need("the preflight (no receipt names its head)", false)
+			preflight = true
 		}
 	case hasPR && checks == checksPending:
 		need("its checks, still running", true)
@@ -1785,16 +1814,17 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 	}
 	if len(needs) == 0 {
 		if notVerified != "" {
-			r.note("%s is waiting on its base %s; %s", name, base, notVerified)
+			r.note("%s is waiting on its base %s; %s", shownName(name), shownName(base), notVerified)
 		}
 		return
 	}
 	reason := fmt.Sprintf("%s is stacked on %s, still open, and needs now: %s; only its landing waits for its base",
-		name, base, strings.Join(needs, ", "))
+		shownName(name), shownName(base), strings.Join(needs, ", "))
 	if notVerified != "" {
 		reason += "; " + notVerified
 	}
-	r.add(OwedItem{Kind: OwedStacked, Capped: capped, Branch: name, PR: p.Number, Head: head, Reason: reason})
+	r.add(OwedItem{Kind: OwedStacked, Capped: capped, Branch: name, PR: p.Number, Head: head, Reason: reason,
+		PreflightOnly: preflight && len(needs) == 1})
 }
 
 // unpushed reports whether b holds commits not on its upstream, or, with no
@@ -1848,11 +1878,11 @@ func (r *owedReader) unpushedBy(b *localBranch, count bool) int {
 		return 0
 	case landedUnknown:
 		if r.expired() {
-			r.ranOut("whether " + b.name + " has landed")
+			r.ranOut("whether " + shownName(b.name) + " has landed")
 			return 0
 		}
 		r.note("%s has commits in no remote branch and no upstream, and could not be told landed in %s or not (there is no default branch to compare with, or its change conflicts with it and its commits' patches are not all there), so it is not counted as unpushed",
-			b.name, r.defLabel())
+			shownName(b.name), r.defLabel())
 		return 0
 	}
 	return n
@@ -1986,7 +2016,7 @@ func (r *owedReader) superseded(b *localBranch) bool {
 		}
 	}
 	r.note("%s is superseded, not owed a push: every change it makes, to each path's exact content and mode, is already in a commit %s contains, so the person may delete it and lose none of its final content",
-		b.name, r.defLabel())
+		shownName(b.name), r.defLabel())
 	return true
 }
 
@@ -2024,8 +2054,15 @@ func (r *owedReader) defLabel() string {
 	if r.def == "" {
 		return "the default branch"
 	}
-	return gitutil.ShortRef(r.def) + " as last fetched"
+	return r.shownDefaultRef() + " as last fetched"
 }
+
+// shownDefault and shownDefaultRef are the default branch's name and its ref as
+// last fetched, each as one word (shownName), for a note or a reason. Git and
+// the forge are given the raw name.
+func (r *owedReader) shownDefault() string { return shownName(r.defName) }
+
+func (r *owedReader) shownDefaultRef() string { return shownName(gitutil.ShortRef(r.def)) }
 
 // reservationItems judges this copy's live reservations: a renewal due
 // halfway between the latest claim or renewal and the expiry, and, while away
@@ -2105,7 +2142,7 @@ func (r *owedReader) handBack() {
 			// The merge was judged against the default branch as last
 			// fetched, which may be stale: the hand-back says so.
 			it.Reason = fmt.Sprintf("branch %s has commits not pushed; the forge reported pull request #%d conflicting with its base, and the merge is checked only against %s at %s as last fetched, which may differ from the base the forge judged (that ref last moved %s)",
-				termsafe.CleanProseLine(it.Branch, 128), it.ReplacedConflictPR, gitutil.ShortRef(r.def), shortObject(r.defTip), r.fetchedAt())
+				BranchWord(it.Branch, 128), it.ReplacedConflictPR, r.shownDefaultRef(), shortObject(r.defTip), r.fetchedAt())
 		}
 		r.handed = append(r.handed, it)
 	}
@@ -2420,10 +2457,10 @@ func prList(items []OwedItem) string {
 	return strings.Join(names, ", ") + more
 }
 
-// noteBranch is branch made terminal-safe and cut to maxNoteBranch bytes, on
-// a rune's start, with "..." marking the cut.
+// noteBranch is branch as one terminal-safe word (shownName), cut to
+// maxNoteBranch bytes, on a rune's start, with "..." marking the cut.
 func noteBranch(branch string) string {
-	s := termsafe.Sanitize(branch)
+	s := termsafe.Sanitize(shownName(branch))
 	if len(s) <= maxNoteBranch {
 		return s
 	}

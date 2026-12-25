@@ -25,3 +25,5 @@ Wanted: `abcd decide --adr --supersedes adr-N` doing all five edits as one opera
 ## Remedy grounds (2026-09-29)
 
 Why: the ritual is five mechanical edits and the one-way check already exists, so the gap is the writer and the index row. SOTA check: adr-tools supersedes in one command, adr new -s N, which marks the old record superseded and links the new one (https://github.com/npryce/adr-tools, read 2026-09-29), and MADR records it in status as superseded by ADR-NNNN (https://adr.github.io/madr/, read 2026-09-29). Adopted the one-command shape, not the tool, which would add a shell toolchain beside the Go binary.
+
+Added 23 December 2026: `commands/decide.md:298` tells every project that `the record gate refuses a one-way pair` of `supersedes` and `superseded_by`. In a project set up by `abcd ahoy install` nothing does. With only one side set, `abcd lint` reports no finding (seen). The check is part of the record lint of abcd's own repository. The sentence is there since v0.8.0. For the repair: until a check reaches other projects, have the page say: set both sides yourself; `abcd lint` does not check the pair.

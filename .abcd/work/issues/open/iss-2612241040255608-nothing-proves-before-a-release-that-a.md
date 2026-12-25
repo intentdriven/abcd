@@ -1,0 +1,15 @@
+---
+schema_version: 1
+id: "iss-2612241040255608"
+slug: "nothing-proves-before-a-release-that-a"
+severity: "major"
+category: "process"
+source: "agent-finding"
+found_during: "retrospective of 24 December 2026 on dangerous events"
+origin: researcher-authored
+production_mode: hand-written
+found_at: "Makefile"
+remedy: "Add one step to `make preflight` and to the release run that starts, through the load gate, a small test program that tries to open for writing, without changing it, each settings file the fence of iss-2612240110361325 protects, and to create a new file in each folder it protects, in the real home folder, found two ways before it starts: from `HOME` as the step was given it, and from the account database. The step passes only when every try fails, and it removes the file by its full path when one succeeds. A try counts as failed only when the write was refused: where a listed file is missing the step tries to create it and removes it again, and with nothing to try the step fails. A home folder of the tests' own does not stop the tries on the folder found from the account database, so the step needs the test runs fenced, on macOS and on the Linux runners, and lands with that change or after it. Test, with stand-in home folders: the step fails and leaves no file when nothing fences the program, and passes when the write is refused."
+---
+
+Nothing proves before a release that a test cannot write into the protected files and folders of the home folder. A test runs with all the rights of the account that runs it. On 23 December 2026 a new test, not yet on the default branch, replaced the account's `.gitconfig` (iss-2612232316506102). Neither `make preflight` nor the release run tries whether a test could do the same, so a release can go out while it can. Any project whose tests run on a person's computer has the same.

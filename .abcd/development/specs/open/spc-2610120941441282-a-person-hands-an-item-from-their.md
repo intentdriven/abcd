@@ -338,13 +338,16 @@ tooling, the build and gate machinery: the build file, `scripts/`, `go.mod`,
 `go.sum`, `go.work`, `go.work.sum`, `vendor/`, the gates' settings and
 baselines at the top of `.abcd/` (every `.abcd/*.json`, such as
 `record-lint.json`, `docs-lint.json`, `site.json` and the citation and site
-baselines, and `.abcd/config/`), the files under `.abcd/work/` a gate reads
+baselines, and `.abcd/config/`), the relay's setting in `.abcd/relay/`, the
+files under `.abcd/work/` a gate reads
 (the reviews charter and its receipts in `.abcd/work/reviews/`, the ruleset
 mirror in `.abcd/work/rulesets/`, and every `.abcd/work/*.json`, such as
-`brief-review-flags.json`), and any top-level hidden directory but `.abcd/`
+`brief-review-flags.json`), every hidden name at the top but `.abcd/`
 (`.githooks/`, `.github/`, `.claude/`; matched by shape, so the script names
-no host), printing their diffstat, unless `--allow-tooling-changes` is
-passed. The other records under `.abcd/development/` and `.abcd/work/` (the
+no host), and a `.gitattributes` in any folder; a folder counts by its own
+name as well as by what is below it. It prints their diffstat, unless
+`--allow-tooling-changes` is passed. The other records under
+`.abcd/development/` and `.abcd/work/` (the
 issue records, `CONTEXT.md`, the decision records in `decisions/`,
 `intake.md`) are no tooling.
 Paths are read NUL-separated, so git quotes none, and matched case-folded, so

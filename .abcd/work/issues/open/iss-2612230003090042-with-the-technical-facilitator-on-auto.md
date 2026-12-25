@@ -13,3 +13,5 @@ remedy: "Until iss-2611101316403474 is ruled on, name the route that works under
 ---
 
 With the technical facilitator on auto, abcd drain --dry-run and commands/drain.md tell an agent to run abcd build on serious issues, and abcd build refuses every one of them, saying the issue is a person's. Only the listing reads the facilitator's mode; the build does not. The refusal is clear and harmless, but the listing never names a command that works. iss-2611101316403474 records the refusal itself and waits on a ruling.
+
+Added 24 December 2026, from a comparison of all the open records with each other: Write the whole route: abcd capture promote, plan the draft intent, push the plan to origin's default branch (iss-2612232223198337 will refuse an unpushed plan), then abcd build <itd-N>. Do not say to build the issue: a serious issue is still refused after promotion. Use the same words for pushing the plan as the new refusal. Test: under auto, the dry run and help name this route.

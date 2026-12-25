@@ -557,3 +557,33 @@ func TestALaneRefusedIsVersion13s(t *testing.T) {
 		t.Fatalf("a version-13 file reads with its lane's `refused`: %+v %v", st.Lanes, err)
 	}
 }
+
+// TestARefusalAtThePreflightIsCountedByItsLabel: two refusals with the
+// preflight's label count as one row whatever they say; two without it, or one
+// stored without it and the next with it, do not.
+func TestARefusalAtThePreflightIsCountedByItsLabel(t *testing.T) {
+	run := State{Key: "iss-2612100000000001", Lanes: []Lane{{ID: "lane-1", Stage: StageLand}}}
+	at := driveAt(10)
+	count := func(check, reason string) int {
+		t.Helper()
+		at = at.Add(time.Minute)
+		if !noteRefusal(&run, refuse(string(StageLand), check, "lane-1", reason, ""), at) {
+			t.Fatalf("the refusal %q is not noted", reason)
+		}
+		return run.Lanes[0].Refused.Count
+	}
+	for _, c := range []struct {
+		check, reason string
+		want          int
+	}{
+		{"", "its preflight failed: exit status 1", 1},
+		{"", "its preflight failed: exit status 3", 1},
+		{preflightCheck, "its preflight failed: exit status 3", 1},
+		{preflightCheck, "its preflight failed: exit status 1", 2},
+		{preflightCheck, "its preflight passed, and a check stopped the lane: x", 3},
+	} {
+		if got := count(c.check, c.reason); got != c.want {
+			t.Fatalf("%q %q counts %d, want %d", c.check, c.reason, got, c.want)
+		}
+	}
+}

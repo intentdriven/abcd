@@ -399,8 +399,8 @@ var sentences = map[string]string{
 		"Writes one receipt per gate; refuses with exit 1 where the release gate would.",
 	"abcd launch reland": "Reland a bot's dependency bump as your own commit, or list those waiting: " +
 		"Writes one local branch, pushing nothing; refuses a bump outside the bound.",
-	"abcd launch scaffold": "Scaffold the release gate for the declared artefact kind: " +
-		"Writes its workflows and runbook; refuses an undeclared kind, or a hand-edited file without --confirm.",
+	"abcd launch scaffold": "Scaffold the release gate, asking GitHub for the default branch: " +
+		"Writes workflows and runbook; refuses an undeclared kind, or an edited file without --confirm.",
 	"abcd launch ship": "Cut a release, deriving its version and records from what shipped: " +
 		"Writes the CHANGELOG heading and RELEASE.md, not the catalog; refuses a cut its gates stop.",
 

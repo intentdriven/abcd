@@ -58,8 +58,8 @@ func reviewRecord(t *testing.T, st State) string {
 // reviewer is review.reviewers' to ask for), named with the model the bundled
 // map holds for it, the judge is the top class and waits on calibration, and
 // the payload, the state and the record name the bundled layer. The package's
-// fixtures run the pair abcd's own repository configures (TestMain), so this
-// test puts the shipped list back for its own run.
+// fixtures run a research and default pair (TestMain), so this test puts the
+// shipped list back for its own run.
 func TestTheBundledReviewSetIsOneReviewerPerRole(t *testing.T) {
 	fixture := BundledReviewers
 	BundledReviewers = shippedReviewers
@@ -108,8 +108,8 @@ func TestTheBundledReviewSetIsOneReviewerPerRole(t *testing.T) {
 		t.Fatalf("the bundled set says nothing on stderr: %q", res.Diagnostics)
 	}
 
-	// review.reviewers stays the way to run two: abcd's own repository names
-	// both classes, and each role runs the pair from the repository's layer.
+	// review.reviewers stays the way to run two: a repository that names both
+	// classes runs the pair for each role from its own layer.
 	os.RemoveAll(filepath.Join(repo.Root(), filepath.FromSlash(RunRelDir)))
 	repoConfig(t, repo, `{"review": {"reviewers": ["research", "default"]}}`)
 	res, err = Start(repo.Root(), "itd-10", Options{})

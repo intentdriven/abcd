@@ -136,3 +136,54 @@ func TestTheReceiptReadEndsAtItsDeadlineWhileGitHangs(t *testing.T) {
 		})
 	}
 }
+
+// TestAReceiptFolderThatCannotBeSearchedIsAFailedRead: a worktree whose
+// receipts folder cannot be searched may hold the receipt, so the reader on a
+// deadline answers with an error rather than with no receipt. A receipt another
+// worktree holds is still found, and the landing's own reader, which refuses
+// without one either way, answers as it did.
+func TestAReceiptFolderThatCannotBeSearchedIsAFailedRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root searches any folder")
+	}
+	repo := gittest.NewRepo(t)
+	repo.Write(".gitignore", TierRelDir+"/\n")
+	repo.Commit("seed")
+	sha := repo.Git("rev-parse", "HEAD")
+	linked := filepath.Join(t.TempDir(), "linked")
+	repo.Git("worktree", "add", "-q", "--detach", linked)
+	shut := filepath.Join(repo.Root(), filepath.FromSlash(ReceiptsRelDir))
+	if err := os.MkdirAll(shut, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o700) })
+
+	p, err := ReceiptOutsideLanesContext(context.Background(), repo.Root(), sha)
+	if p != "" || !errors.Is(err, os.ErrPermission) {
+		t.Errorf("a folder that cannot be searched: %q, %v; want no receipt and the permission error", p, err)
+	}
+	if p, err := Receipt(repo.Root(), sha); p != "" || err != nil {
+		t.Errorf("the landing's reader: %q, %v; want no receipt, as before", p, err)
+	}
+
+	dir := filepath.Join(linked, filepath.FromSlash(ReceiptsRelDir))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, sha), []byte("commit "+sha+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]func() (string, error){
+		"on a deadline": func() (string, error) {
+			return ReceiptOutsideLanesContext(context.Background(), repo.Root(), sha)
+		},
+		"the landing's": func() (string, error) { return Receipt(repo.Root(), sha) },
+	} {
+		if p, err := read(); p == "" || err != nil {
+			t.Errorf("%s reader, with a receipt in another worktree: %q, %v; want it found", name, p, err)
+		}
+	}
+}
