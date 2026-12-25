@@ -3345,14 +3345,6 @@ Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-26
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
 
-## 2026-12-23: two ideas about agents and records (the person's request, routed by the technical facilitator)
-
-The proposals: the reframed public verdicts on agents that cannot be spoofed (dcn-2612231256562822) and on records beside code comments (dcn-2612231256582262). Their tables are in the Decomposition sections of itd-2612231258056955 and itd-2612231258074417.
-
-Verdict: SPLIT for both. The first gave one intent and one proposed ADR (adr-2612231300046742); the second gave one intent, with two parts left to records that already hold them (iss-2609120441199164, iss-2608210934566220) and one filed as iss-2612231526064515, since itd-78 covers links between intents only.
-
-Grade: not yet graded. The first routing left out the type column and four overlapping intents, which the record review of the first draft found. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
-
 ## 2026-12-23: a suggested model and effort for each class and each review (the person's rulings, routed by the technical facilitator on auto)
 
 The proposal: the person's ruling on the review and builder models, an effort in the suggested table, and the class rename already ruled, filed as itd-2612230820598786.
