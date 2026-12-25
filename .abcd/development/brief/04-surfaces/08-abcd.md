@@ -337,12 +337,15 @@ session-start hook reserves the next free name in the machine register,
 session, and sets no title; the prompt hook sets the title once, at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
-The title carries the version of the copy answering after the name, `Alice
-(v0.18.1)`, or `Alice (v0.17.1, outdated)` when another installed copy is
-newer, or `Alice (dev <short commit>)` where the abcd running is a build from
-source or the dogfood build (dcn-2612041812481804); a session that takes the
-next free name carries it too. That build is read from the running binary, so
-it is named where it answers a hook that is handed a plugin root. The suffix is display only: the register holds the bare name, and
+The title carries the version of the abcd that is running after the name,
+`Alice (v0.18.1)`, or `Alice (v0.17.1, outdated)` when another installed copy
+is newer, or `Alice (dev <short commit>)` for a build from source or the
+dogfood build (dcn-2612041812481804); a session that takes the next free name
+carries it too. The version is read from the running binary, so the dogfood or
+source build is named where it answers a hook that is handed a plugin root,
+and where a plugin's binary and its manifest name different releases, the title
+gives the one the binary names; a read that learns nothing of the running binary takes the version of
+the copy answering. The suffix is display only: the register holds the bare name, and
 every comparison of names reads the session's title without it, so a title
 already carrying it is never read as a name the person gave.
 The status line can show the name directly after the badge; the bundled table

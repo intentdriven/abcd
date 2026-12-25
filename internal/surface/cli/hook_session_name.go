@@ -93,7 +93,7 @@ func promptSessionName(cmd *cobra.Command, in hookInput, root string) (title, no
 }
 
 // sessionTitleSuffix is the version the title carries after the name: the
-// answering copy's, with ", outdated" when another installed copy is newer,
+// running abcd's release, with ", outdated" when an installed copy is newer,
 // or "dev" and a commit for a build from source (dcn-2612041812481804). It
 // reads the disk, once, on the prompt that sets a title. A variable so a test
 // pins it.

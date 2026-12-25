@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/core"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/dogfood"
@@ -180,5 +181,32 @@ func TestTheTitleSaysDevWhenTheDogfoodBuildAnswersTheHook(t *testing.T) {
 
 	if got, want := firstTitle(t, f, "s1"), "Alice (dev "+tip[:12]+")"; got != want {
 		t.Fatalf("the first prompt set %q, want %q", got, want)
+	}
+}
+
+// runRelease makes the running binary root's own, stamped version.
+func runRelease(t *testing.T, root, version string) {
+	t.Helper()
+	bin := filepath.Join(root, "abcd")
+	if err := os.WriteFile(bin, []byte("the root's binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	prev := core.Version
+	core.Version = version
+	t.Cleanup(func() { core.Version = prev })
+	t.Cleanup(ahoy.SetExecutableForTest(bin))
+}
+
+// TestTheTitleNamesTheBinarysReleaseWhereTheManifestIsBehind is
+// iss-2612230851171675: the plugin root's manifest is a release behind the
+// binary it holds, another copy stands at that release, and the session is
+// titled with the release it runs and not called outdated.
+func TestTheTitleNamesTheBinarysReleaseWhereTheManifestIsBehind(t *testing.T) {
+	f := realTitleFixture(t)
+	root := copiesFixture(t, f.cwd, "0.19.0", "0.19.2")
+	setHookPluginRoot(t, root)
+	runRelease(t, root, "v0.19.2")
+	if got := firstTitle(t, f, "s1"); got != "Alice (v0.19.2)" {
+		t.Fatalf("the first prompt set %q, want Alice (v0.19.2)", got)
 	}
 }
