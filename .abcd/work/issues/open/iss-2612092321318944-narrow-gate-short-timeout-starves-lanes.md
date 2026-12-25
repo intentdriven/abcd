@@ -28,4 +28,4 @@ On 24 December, from 01:52 UTC, the narrow gate let one run through at a time. R
 
 ## Figures 2026-12-24
 
-Narrow runs waiting at the load gate were starved again on 24 December. Between 01:52Z and 02:09Z runs waited without starting; between 11:30Z and 11:57Z three runs ended at the gate's 9-minute timeout; at 13:15Z one with a 60-minute timeout ended without having run anything.
+Narrow runs waiting at the load gate were starved again later on 24 December. Between 11:30Z and 11:57Z three runs ended at the gate's 9-minute timeout; at 13:15Z one with a 60-minute timeout ended without having run anything.
