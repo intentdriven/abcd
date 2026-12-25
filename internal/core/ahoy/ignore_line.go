@@ -241,54 +241,109 @@ func wouldUncover(cwd string, plan ignorePlan) ([]string, bool) {
 	return inBoth(hidden, listed), true
 }
 
-// fileNames is the first files and how many more there are. A name is the
-// repository's own text, so it is made safe for a terminal; width cuts the
-// middle out of a longer one, and 0 keeps each whole.
-func fileNames(files []string, width int) string {
-	shown := make([]string, len(files))
-	for i, f := range files {
+// safeNames is names made safe for a terminal, for they are the repository's
+// own text; width cuts the middle out of a longer one, and 0 keeps each whole.
+func safeNames(names []string, width int) []string {
+	shown := make([]string, len(names))
+	for i, f := range names {
 		r := []rune(termsafe.SanitizeLine(f))
 		if width > 0 && len(r) > width {
 			r = slices.Concat(r[:width/3], []rune("..."), r[len(r)-(width-width/3-3):])
 		}
 		shown[i] = string(r)
 	}
-	return named(shown, ignoreLineNamed)
+	return shown
+}
+
+// fileNames is the first files and how many more there are.
+func fileNames(files []string, width int) string {
+	return named(safeNames(files, width), ignoreLineNamed)
+}
+
+// linesTaken is each pattern of abcd's block that a yes takes out, whoever
+// wrote it, the ones abcd did not write first.
+func linesTaken(plan ignorePlan) []string {
+	var theirs, ours []string
+	for _, h := range plan.held {
+		stays := slices.ContainsFunc(plan.replace, func(e string) bool {
+			return normaliseGitignorePattern(e) == normaliseGitignorePattern(h)
+		})
+		switch {
+		case strings.TrimSpace(h) == "", stays, slices.Contains(theirs, h), slices.Contains(ours, h):
+		case ownPath(h) == "":
+			theirs = append(theirs, h)
+		default:
+			ours = append(ours, h)
+		}
+	}
+	return append(theirs, ours...)
+}
+
+// allCounted reports whether a count of the files below abcd's folders is all
+// that taking lines out can uncover: each is one of abcd's own, anchored at the
+// root.
+func allCounted(lines []string) bool {
+	return !slices.ContainsFunc(lines, func(p string) bool { return ownPath(p) == "" || !isAnchored(p) })
 }
 
 // ignoreLineWidth is the widest file name the question and the gap show.
 const ignoreLineWidth = 36
 
-// ignoreLineEffect says what replacing the line uncovers.
-func ignoreLineEffect(files []string, known bool) string {
+// ignoreLineShown is the widest list of lines named whole, and
+// ignoreLineNarrow the widest name of a line in one cut short.
+const (
+	ignoreLineShown  = 70
+	ignoreLineNarrow = 28
+)
+
+// shownLines is the lines as the question names them: each where that stays
+// short, else the first two and a count. The list behind it has them all.
+func shownLines(lines []string) string {
+	if all := planJoin(safeNames(lines, 0)); len(all) <= ignoreLineShown {
+		return all
+	}
+	if len(lines) <= 2 {
+		return planJoin(safeNames(lines, ignoreLineNarrow))
+	}
+	return named(safeNames(lines, ignoreLineNarrow), 2)
+}
+
+// ignoreLineEffect says what a yes uncovers; whole is whether the files git
+// listed are all of it.
+func ignoreLineEffect(files []string, known, whole bool) string {
 	switch {
 	case !known:
 		return "git did not list the files that uncovers."
-	case len(files) == 0:
+	case len(files) == 0 && whole:
 		return "It uncovers no file today."
+	case len(files) == 0:
+		return "abcd cannot count what those lines keep out."
+	}
+	if !whole {
+		return "It uncovers at least " + countOf(len(files), "file") + ": " + named(safeNames(files, ignoreLineWidth), 2) + "."
 	}
 	return "It uncovers " + countOf(len(files), "file") + ": " + fileNames(files, ignoreLineWidth) + "."
 }
 
 // ignoreLineQuestion is what the person consents to: why the line would go,
-// what takes its place, which files git then stops ignoring, and who else the
-// shared file reaches.
-func ignoreLineQuestion(cwd, visibility string, plan ignorePlan, files []string) string {
+// which lines go and what takes their place, which files git then stops
+// ignoring, and who else the shared file reaches.
+func ignoreLineQuestion(visibility string, plan ignorePlan, files []string) string {
 	why := "Git tracks records below .abcd/, and /.abcd/ hides new ones."
 	if visibility != "public" {
 		why = "Visibility " + visibility + " commits abcd's records."
 	}
-	_, _, outside := readIgnoreFile(cwd)
-	// The question names abcd's own lines; the report names every line.
-	gone := slices.DeleteFunc(droppedPatterns(plan.held, append(ignorePatterns(outside), plan.replace...)),
-		func(p string) bool { return ownPath(p) == "" })
+	gone := linesTaken(plan)
 	// The lines a yes adds: one the block already holds is not named again.
 	added := slices.DeleteFunc(slices.Clone(plan.replace), func(e string) bool { return slices.Contains(plan.held, e) })
 	if len(added) == 0 {
 		added = plan.replace
 	}
-	return why + " A yes puts " + planJoin(added) + " in place of " + planJoin(gone) + ". " +
-		ignoreLineEffect(files, true) +
+	change := " A yes takes out " + shownLines(gone) + ". "
+	if allCounted(gone) {
+		change = " A yes puts " + planJoin(added) + " in place of " + shownLines(gone) + ". "
+	}
+	return why + change + ignoreLineEffect(files, true, allCounted(gone)) +
 		" A no keeps the line. .gitignore is shared: after a push a yes holds for everybody who pulls." +
 		"\n" + ignoreLineAsk
 }
@@ -300,7 +355,8 @@ func isIgnoreLineQuestion(text string) bool {
 }
 
 // IgnoreLineInFull is the list behind the question with the id id, or nil for
-// any other: every file a yes would stop git ignoring.
+// any other: every line a yes takes out and every file it would stop git
+// ignoring.
 func IgnoreLineInFull(id, cwd string) []question.Block {
 	if id != IgnoreLineGapID {
 		return nil
@@ -313,16 +369,19 @@ func IgnoreLineInFull(id, cwd string) []question.Block {
 	if plan.replace == nil {
 		return nil
 	}
-	files, _ := wouldUncover(cwd, plan)
+	files, known := wouldUncover(cwd, plan)
+	gone := linesTaken(plan)
+	blocks := []question.Block{{Kind: question.KindParagraph, Text: "A yes takes these lines out of abcd's block:"},
+		{Kind: question.KindList, Items: safeNames(gone, 0)}}
 	if len(files) == 0 {
-		return nil
+		return append(blocks, question.Block{Kind: question.KindParagraph, Text: ignoreLineEffect(nil, known, allCounted(gone))})
 	}
-	shown := make([]string, len(files))
-	for i, f := range files {
-		shown[i] = termsafe.SanitizeLine(f)
+	head := "A yes stops git ignoring:"
+	if !allCounted(gone) {
+		head = "A yes stops git ignoring these files, and may uncover more:"
 	}
-	return []question.Block{{Kind: question.KindParagraph, Text: "A yes stops git ignoring:"},
-		{Kind: question.KindList, Items: shown}}
+	return append(blocks, question.Block{Kind: question.KindParagraph, Text: head},
+		question.Block{Kind: question.KindList, Items: safeNames(files, 0)})
 }
 
 // detectIgnoreLine raises the offer while the block keeps a line the
@@ -337,7 +396,7 @@ func detectIgnoreLine(cwd, visibility string) []Gap {
 	return []Gap{{
 		ID: IgnoreLineGapID, Category: IgnoreLine, Scope: "repo",
 		Title: "the line /.abcd/ in .gitignore stays until you say yes to replacing it",
-		Detail: "abcd's block keeps all of .abcd/ out of git, and visibility=" + visibility +
+		Detail: "abcd's block holds a line for all of .abcd/, and visibility=" + visibility +
 			" would put " + planJoin(plan.replace) + " there.",
 		FixHint:  "ahoy install asks at a terminal and replaces the line only on a yes; --yes and a run with no terminal keep it.",
 		Required: false, Resolvable: true,
@@ -357,7 +416,9 @@ func nameUncovered(cwd string, gaps []Gap) {
 	}
 	if plan := planIgnoreBlock(cwd, saved.Visibility, saved.Visibility); plan.replace != nil {
 		files, known := wouldUncover(cwd, plan)
-		gaps[i].Detail += " " + ignoreLineEffect(files, known)
+		gone := linesTaken(plan)
+		gaps[i].Detail += " A yes takes " + planJoin(safeNames(gone, 0)) + " out of the block. " +
+			ignoreLineEffect(files, known, allCounted(gone))
 	}
 }
 
@@ -399,16 +460,7 @@ func (a *applyCtx) askIgnoreLine(visibility string) bool {
 			"git did not list the files a yes would uncover, so setup did not ask and kept the line /.abcd/ in .gitignore.")
 		return false
 	}
-	return a.prompter.Confirm(ignoreLineQuestion(a.cwd, visibility, plan, files))
-}
-
-// belowOwn reports whether pattern names a path in a folder one of abcd's own
-// lines in held keeps out.
-func belowOwn(pattern string, held []string) bool {
-	return slices.ContainsFunc(held, func(h string) bool {
-		own := ownPath(h)
-		return own != "" && strings.HasPrefix(bare(pattern)+"/", own+"/")
-	})
+	return a.prompter.Confirm(ignoreLineQuestion(visibility, plan, files))
 }
 
 // reInclusionsGone is the report's line for the ! lines of held, the block's
@@ -429,26 +481,40 @@ func reInclusionsGone(cwd string, held []string) string {
 }
 
 // ignoresNoMore is the report's line for a rewrite of abcd's block that left
-// git ignoring less: every pattern gone, a line added by hand included, and the
-// files among hidden (ignored before the write) that git now lists. held is the
-// block's patterns before the write. It is "" where nothing held is gone.
+// git ignoring less: every line no longer covered, one added by hand included,
+// and the files among hidden (ignored before the write) that git now lists.
+// held is the block's patterns before the write. A line that the file still
+// ignores at the root is said to do that only. It is "" where nothing held is
+// gone.
 func ignoresNoMore(cwd string, held, hidden []string, known bool) string {
 	_, inside, outside := readIgnoreFile(cwd)
-	gone := droppedPatterns(held, append(ignorePatterns(outside), inside...))
-	if len(gone) == 0 {
+	now := append(ignorePatterns(outside), inside...)
+	dropped := droppedPatterns(held, now)
+	if len(dropped) == 0 {
 		return ""
 	}
-	shown := make([]string, len(gone))
-	for i, p := range gone {
-		shown[i] = termsafe.SanitizeLine(p)
+	var gone, atRoot []string
+	for _, p := range dropped {
+		if !isAnchored(p) && covers(now, "/"+p) {
+			atRoot = append(atRoot, p)
+		} else {
+			gone = append(gone, p)
+		}
 	}
-	line := "git no longer ignores " + planJoin(shown) + " (.gitignore): "
+	var said []string
+	if len(gone) > 0 {
+		said = append(said, "git no longer ignores "+planJoin(safeNames(gone, 0)))
+	}
+	if len(atRoot) > 0 {
+		said = append(said, "git now ignores "+planJoin(safeNames(atRoot, 0))+" at the root only")
+	}
+	line := strings.Join(said, ", and ") + " (.gitignore): "
 	listed, ok := untrackedBelow(cwd, held, "--exclude-standard")
 	files := inBoth(hidden, listed)
 	switch {
-	case !known || !ok || slices.ContainsFunc(gone, func(p string) bool { return !belowOwn(p, held) }):
-		// git was asked only about abcd's own folders, so a count would miss
-		// what another line kept out.
+	case !known || !ok || !allCounted(dropped):
+		// git was asked only about abcd's own folders at the root, so a count
+		// would miss what another line kept out.
 		return line + "git status shows the files that uncovers"
 	case len(files) == 0:
 		return line + "it uncovers no file today"

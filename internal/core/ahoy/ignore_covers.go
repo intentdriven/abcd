@@ -1,10 +1,10 @@
 package ahoy
 
-// Whether the lines of a .gitignore still ignore what one line did is one
-// judgement, made as git makes it: the last matching line decides, and git does
-// not look inside a folder that is itself ignored, so no ! line brings a file
-// back from one. Where that cannot be told, the line is not covered, and is
-// then named.
+// Whether the lines of a .gitignore still ignore what one line did is judged as
+// git judges it, and only where it can be told: the last matching line decides,
+// and git does not look inside a folder that is itself ignored, so no ! line
+// brings a file back from one. Anything else counts as not covered, and the
+// line is then asked about or named.
 
 import (
 	"path"
@@ -17,81 +17,109 @@ func isNegation(p string) bool { return strings.HasPrefix(p, "!") }
 // isAnchored reports whether git matches the pattern p from the root only.
 func isAnchored(p string) bool { return strings.Contains(strings.TrimSuffix(p, "/"), "/") }
 
-// folderOf is the path the pattern p names, and whether it ignores only what is
-// inside it.
-func folderOf(p string) (name string, inside bool) {
-	name = bare(p)
-	for _, tail := range []string{"/**", "/*"} {
-		if dir, ok := strings.CutSuffix(name, tail); ok {
-			return dir, true
-		}
-	}
-	return name, false
-}
+// isPlain reports whether p names one path, with nothing for git to expand.
+func isPlain(p string) bool { return !strings.ContainsAny(p, `*?[\`) }
 
-// covers reports whether git, reading lines in order, still ignores what the
-// line h does.
+// covers reports whether git, reading lines in order, certainly still ignores
+// all that the line h does: h itself stands with nothing after it that could
+// undo it, or a line ignores whole the folder h names, or one above it.
 func covers(lines []string, h string) bool {
-	target, _ := folderOf(h)
-	// whole: the folder itself, or one above it, is ignored. within: only what
-	// is inside it is, so a later ! line may bring a file back.
-	whole, within := false, false
+	stands, folder := false, ""
 	for _, line := range lines {
-		p, negated := strings.CutPrefix(line, "!")
-		if negated {
-			whole = whole && !mayMatch(p, target)
-			within = within && !mayReach(p, target)
+		if p, negated := strings.CutPrefix(line, "!"); negated {
+			stands = stands && !mayUndo(p, h)
+			if folder != "" && mayUndo(p, folder) {
+				folder = ""
+			}
 			continue
 		}
-		name, inside := folderOf(p)
-		above := name == target || strings.HasPrefix(target, name+"/") ||
-			!isAnchored(p) && slices.Contains(strings.Split(target, "/"), name)
-		switch {
-		case !above, isAnchored(p) && !isAnchored(h):
-		case name == target && strings.HasSuffix(p, "/") && !strings.HasSuffix(h, "/") && !isFullLine(h):
-		case inside || strings.ContainsAny(name, "*?["):
-			within = true
-		default:
-			whole = true
+		stands = stands || normaliseGitignorePattern(line) == normaliseGitignorePattern(h)
+		if folder == "" {
+			folder = ignoredWhole(line, h)
 		}
 	}
-	return whole || within
+	return stands || folder != ""
 }
 
-// mayMatch reports whether the ! line naming p could bring back the folder
-// target or one above it.
-func mayMatch(p, target string) bool {
-	parts := strings.Split(target, "/")
+// ignoredWhole is the path, h's own or a folder's above it, that line names
+// plainly and so ignores with all it holds, or "".
+func ignoredWhole(line, h string) string {
+	if !isPlain(line) {
+		return ""
+	}
+	parts := strings.Split(bare(h), "/")
 	for i, name := range parts {
-		if isAnchored(p) {
+		if !isPlain(name) {
+			break
+		}
+		at := strings.Join(parts[:i+1], "/")
+		if isAnchored(line) {
+			// An h that is not anchored lies at any depth.
+			if !isAnchored(h) {
+				break
+			}
+			name = at
+		}
+		// A line ending in / names folders only, and h's own last part may be
+		// a file.
+		isFolder := i < len(parts)-1 || strings.HasSuffix(h, "/") || isFullLine(h)
+		if name == bare(line) && (isFolder || !strings.HasSuffix(line, "/")) {
+			return at
+		}
+	}
+	return ""
+}
+
+// mayUndo reports whether the ! line naming p could bring back what an ignoring
+// line naming target keeps out. Only where it cannot is it said not to: case is
+// folded, as git folds it on some file systems, and what Go does not match as
+// git does counts as matching.
+func mayUndo(p, target string) bool {
+	anchored := isAnchored(p)
+	p, target = strings.ToLower(bare(p)), strings.ToLower(bare(target))
+	if strings.ContainsAny(p+target, `[\`) || strings.Contains(p, "**") {
+		return true
+	}
+	parts := strings.Split(target, "/")
+	if !isPlain(target) {
+		// Only the names the two end on are compared.
+		last := path.Base(p)
+		ok, err := path.Match(parts[len(parts)-1], last)
+		return ok || err != nil || !isPlain(last)
+	}
+	for i, name := range parts {
+		if anchored {
 			name = strings.Join(parts[:i+1], "/")
 		}
-		if ok, err := path.Match(bare(p), name); ok || err != nil {
+		if ok, err := path.Match(p, name); ok || err != nil {
 			return true
 		}
 	}
-	return strings.Contains(p, "**")
+	return false
 }
 
-// mayReach reports whether the ! line naming p could bring back a file inside
-// the folder target.
-func mayReach(p, target string) bool {
-	if !isAnchored(p) || strings.ContainsAny(target, "*?[") {
-		return true
+// standsAsBefore reports whether h stands in now with no ! line after it that
+// did not follow it in held.
+func standsAsBefore(held, now []string, h string) bool {
+	i := slices.Index(now, h)
+	if i < 0 {
+		return false
 	}
-	fixed := bare(p)
-	if i := strings.IndexAny(fixed, "*?["); i >= 0 {
-		fixed = fixed[:i]
-	}
-	return strings.HasPrefix(fixed+"/", target+"/") || strings.HasPrefix(target+"/", fixed)
+	was := held[slices.Index(held, h)+1:]
+	return !slices.ContainsFunc(now[i+1:], func(p string) bool {
+		return isNegation(p) && !slices.Contains(was, p)
+	})
 }
 
-// droppedPatterns is each ignoring line of held that the lines now no longer
-// cover.
+// droppedPatterns is each ignoring line of held that neither stands as before
+// nor is certainly covered by the lines now.
 func droppedPatterns(held, now []string) []string {
 	var out []string
 	for _, h := range held {
-		if strings.TrimSpace(h) != "" && !isNegation(h) && !covers(now, h) && !slices.Contains(out, h) {
+		switch {
+		case strings.TrimSpace(h) == "", isNegation(h), slices.Contains(out, h):
+		case standsAsBefore(held, now, h), covers(now, h):
+		default:
 			out = append(out, h)
 		}
 	}

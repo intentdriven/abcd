@@ -493,7 +493,7 @@ const planInFullHeading = "The plan in full:"
 const hooksInFullHeading = "The hooks in full:"
 
 // filesInFullHeading opens the full list of the question about the /.abcd/ line.
-const filesInFullHeading = "The files in full:"
+const filesInFullHeading = "The lines and files in full:"
 
 // confirmInFull is the list behind the approval with the id id, and the heading
 // it is written under. Most approvals have none, and nothing is then written.

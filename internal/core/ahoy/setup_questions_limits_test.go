@@ -111,7 +111,8 @@ func holdSetupQuestions(t *testing.T, l question.Limits, owed map[string]bool) {
 		confirmQuestion(t, len(qs)+2, OracleRoutingRepoGapID, repoRoutingQuestion(), oracleRoutingRepoQuestionTail),
 		shellPathLimitQuestion(t, len(qs)+3),
 		armHooksLimitQuestion(t, len(qs)+4),
-		ignoreLineLimitQuestion(t, len(qs)+5))
+		ignoreLineLimitQuestion(t, len(qs)+5),
+		ignoreLineLimitQuestion(t, len(qs)+6, "first", "second", "third", "fourth", "fifth"))
 
 	var asks []question.Ask
 	for _, q := range qs {
@@ -243,11 +244,16 @@ func armHooksLimitQuestion(t *testing.T, n int) question.Question {
 }
 
 // ignoreLineLimitQuestion is the offer to replace the /.abcd/ line in its
-// tallest form: both of the block's lines go, and the files it names are long.
-func ignoreLineLimitQuestion(t *testing.T, n int) question.Question {
+// tallest forms: abcd's lines go, with own more lines of the person's, and
+// each name is long.
+func ignoreLineLimitQuestion(t *testing.T, n int, own ...string) question.Question {
 	t.Helper()
 	repo := gittest.NewRepo(t)
-	repo.Write(".gitignore", "# BEGIN ABCD\n/.abcd/\n/memory/\n# END ABCD\n")
+	held := "# BEGIN ABCD\n/.abcd/\n/memory/\n"
+	for _, name := range own {
+		held += "/a-folder-of-the-persons-own/" + name + "-with-a-long-name-that-says-what-it-holds/\n"
+	}
+	repo.Write(".gitignore", held+"# END ABCD\n")
 	for _, name := range []string{"first", "second", "third", "fourth", "fifth"} {
 		repo.Write(".abcd/development/research/notes/"+name+"-note-with-a-long-name-that-says-what-it-holds-in-full.md", "x\n")
 	}
@@ -256,7 +262,7 @@ func ignoreLineLimitQuestion(t *testing.T, n int) question.Question {
 		t.Fatalf("no offer to hold to the limits: %+v", plan)
 	}
 	files, _ := wouldUncover(repo.Root(), plan)
-	return confirmQuestion(t, n, IgnoreLineGapID, ignoreLineQuestion(repo.Root(), "private", plan, files), ignoreLineAsk)
+	return confirmQuestion(t, n, IgnoreLineGapID, ignoreLineQuestion("private", plan, files), ignoreLineAsk)
 }
 
 // setupPlanLimitsOwed is every limit the setup plan breaks today, as

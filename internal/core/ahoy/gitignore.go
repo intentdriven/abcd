@@ -72,11 +72,11 @@ func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, 
 	if !gitutil.InRepo(cwd) {
 		return declared, false
 	}
-	out, err := gitutil.RunLimited(cwd, ignoreListMax, "ls-files", "-z", "--", ".abcd")
-	if err != nil || out == "" {
+	tracked := trackedBelowAbcd(cwd)
+	if len(tracked) == 0 {
 		return declared, false
 	}
-	records := slices.ContainsFunc(strings.Split(out, "\x00"), inRecordTier)
+	records := slices.ContainsFunc(tracked, inRecordTier)
 	// Only the block's own lines say what abcd wrote there.
 	block, inside, _ := readIgnoreFile(cwd)
 	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
@@ -93,6 +93,16 @@ func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, 
 		narrowedSet = append(narrowedSet, e)
 	}
 	return narrowedSet, true
+}
+
+// trackedBelowAbcd is every file git tracks below .abcd/, none where git does
+// not say.
+func trackedBelowAbcd(cwd string) []string {
+	out, err := gitutil.RunLimited(cwd, ignoreListMax, "ls-files", "-z", "--", ".abcd")
+	if err != nil || out == "" {
+		return nil
+	}
+	return strings.Split(out, "\x00")
 }
 
 // canonicalGitignoreBlock returns the block lines (EOL-naive) for an entry set.
