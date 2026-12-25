@@ -41,6 +41,7 @@ func TestTheJudgeOfAWholeSave(t *testing.T) {
 		saves   bool
 		why     string
 		remedy  string
+		ends    string
 	}{
 		{name: "this abcd's version, by a session that is not its driver", version: SchemaVersion,
 			set: func(t *testing.T, repoRoot, runID string, o *Options) {
@@ -64,7 +65,8 @@ func TestTheJudgeOfAWholeSave(t *testing.T) {
 			set: func(t *testing.T, repoRoot, runID string, o *Options) {
 				claimedBy(t, repoRoot, runID, *o, hostOne, hostOne, hostOne)
 				readProcs = func() (sessionname.Table, error) { return sessionname.Table{}, errors.New("no table") }
-			}, why: "the process table cannot be read", remedy: "once the process table can be read"},
+			}, why: "the process table cannot be read", remedy: "once the process table can be read",
+			ends: "; the read of the process table failed with: no table"},
 		{name: "the session this call runs under cannot be found", version: schemaVersionPrevious,
 			set: func(t *testing.T, repoRoot, runID string, o *Options) {
 				claimedBy(t, repoRoot, runID, *o, hostOne, hostOne, hostOne)
@@ -139,6 +141,9 @@ func TestTheJudgeOfAWholeSave(t *testing.T) {
 			wantLeft(t, repo.Root(), runID, tc.version, before, r.Error())
 			if !strings.Contains(r.Reason, tc.why) || !strings.Contains(r.Remedy, tc.remedy) {
 				t.Fatalf("the refusal does not say %q with %q:\n%s", tc.why, tc.remedy, r.Error())
+			}
+			if !strings.HasSuffix(r.Reason, tc.ends) {
+				t.Fatalf("the reason does not end with the read's error, %q:\n%s", tc.ends, r.Reason)
 			}
 		})
 	}

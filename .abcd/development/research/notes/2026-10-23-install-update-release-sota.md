@@ -20,7 +20,7 @@ user-level home),
 (release retention newest-per-line),
 [itd-2609151658486398](../../intents/planned/itd-2609151658486398-a-release-cut-publishes-the-security.md)
 (a cut publishes the advisories its fixes close) and
-[itd-149](../../intents/drafts/itd-149-abcd-handles-inbound-security-advisories.md)
+[itd-149](../../intents/planned/itd-149-abcd-handles-inbound-security-advisories.md)
 (inbound advisories and release cuts for every managed repository). The
 2026-08-27 pilot
 ([`2026-08-27-security-advisory-handling-pilot.md`](2026-08-27-security-advisory-handling-pilot.md))

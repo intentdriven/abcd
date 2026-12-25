@@ -172,6 +172,7 @@ func TestADriveHandsBackALaneWhoseReceiptsAreRefusedForTheWork(t *testing.T) {
 // implementer three times between them, and the third receipt hands the lane
 // back as stuck: the count lives in the run's state, not in the drive.
 func TestAFreshDriveCarriesOnTheCountOfConsumedReceipts(t *testing.T) {
+	claimSameTable(t)
 	for _, bound := range []bool{false, true} {
 		name := "with no bound"
 		if bound {
