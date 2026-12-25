@@ -3131,6 +3131,8 @@ gives IFS a value other than blanks holds every such word.
 A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,
 as the program's name, as a flag (`--$VAR`) and in a string handed to a
 shell, and a value the line assigns before it uses it is read in place.
+A project's own wrapper runs, and a script that spells out a dangerous
+command is still refused.
 Text beside one in the same word is also read as bash
 leaves it when the output is empty. One nested more than eight
 double-quoted substitutions deep, holding a case command, or more than

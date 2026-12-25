@@ -398,6 +398,9 @@ func (rc *readCtx) onStack(real string) bool { return containsString(rc.stack, r
 // start at, the shell state they start in, and what the export walk knows
 // of that shell when it starts (scriptStart).
 type scriptRun struct {
+	// asked counts the strings not followed that are being read inside one
+	// another (spellsHazard).
+	asked int
 	depth int
 	state *shellState
 	start scriptStart
@@ -2307,6 +2310,9 @@ type readTarget struct {
 	blind   bool
 	cwdName string
 	base    string
+	// guessed records a path run directly behind a program nothing names
+	// (behindUnnamed).
+	guessed bool
 }
 
 // targetsOf is every file a segment's commands point a shell at, and the
@@ -2319,7 +2325,11 @@ func (r Registry) targetsOf(rc *readCtx, s segment, st *shellState) ([]readTarge
 	var out []readTarget
 	var sigs []payloadSignal
 	for _, a := range commandSites(s) {
-		tok := s.tokens[a.idx]
+		// A shell the script's table names is read as that shell.
+		s, tok := s, s.tokens[a.idx]
+		if v, ok := s.asReader(a.idx); ok {
+			s, tok = v, v.tokens[a.idx]
+		}
 		// An empty word (a value placed empty) names no command, and never
 		// `.`, which is what path.Base makes of it.
 		if tok == "" || isUnknown(tok) || s.globAt(a.idx) || strings.ContainsRune(tok, varMark) {
@@ -2387,9 +2397,9 @@ func (r Registry) targetsOf(rc *readCtx, s segment, st *shellState) ([]readTarge
 			sigs = append(sigs, ss...)
 		case strings.Contains(tok, "/"):
 			if p, ok := st.resolveToken(rc, s, a.idx); ok {
-				out = append(out, readTarget{path: p, shown: tok, kind: targetDirect, env: env, startupEnv: true})
+				out = append(out, readTarget{path: p, shown: tok, kind: targetDirect, env: env, startupEnv: true, guessed: behindUnnamed(s, a.idx)})
 			} else if st.relativeUnknown(tok) {
-				out = append(out, readTarget{shown: tok, kind: targetDirect, env: env, blind: true, cwdName: cwdName(tok)})
+				out = append(out, readTarget{shown: tok, kind: targetDirect, env: env, blind: true, cwdName: cwdName(tok), guessed: behindUnnamed(s, a.idx)})
 			}
 		}
 	}
@@ -2700,6 +2710,9 @@ type shellCall struct {
 	// script and rcfile index the arguments: the script operand and the
 	// --rcfile/--init-file value, -1 for none.
 	script, rcfile int
+	// foreign is one more than the index of the first word holding a letter
+	// bash does not take, 0 for none (firstShellOperand).
+	foreign int
 }
 
 // shellDialect is one way shell-family shells read their arguments.
@@ -2751,6 +2764,9 @@ func shellCalls(name string, args []string) []shellCall {
 	}
 	return out
 }
+
+// bashLetters are the single letters bash takes, for `set` and at the start.
+const bashLetters = "abcefhiklmnoprstuvxBCDEHOPT"
 
 // bashLongOptions are the long options bash 3.2 to 5.2 read, after one dash
 // as after two; only `-` plus one of these is a long option in bash, so
@@ -2855,6 +2871,9 @@ func parseShellCall(d shellDialect, args []string) shellCall {
 			ends := false // zsh's -b (or +b): the options end after this word
 		cluster:
 			for k := 1; k < len(a); k++ {
+				if d == dialectBash && c.foreign == 0 && !strings.ContainsRune(bashLetters, rune(a[k])) {
+					c.foreign = i + 1
+				}
 				switch a[k] {
 				case 'c':
 					c.cmdString = c.cmdString || set
@@ -3199,8 +3218,13 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 			}
 		}
 	}
+	// guess is sig, marked as the target is.
+	guess := func(sig payloadSignal) payloadSignal {
+		sig.guessed = t.guessed
+		return sig
+	}
 	if written {
-		return []payloadSignal{scriptWrittenSignal(t.shown)}
+		return []payloadSignal{guess(scriptWrittenSignal(t.shown))}
 	}
 	// A file named relative to a working directory the line leaves unknown,
 	// or found by a search that looked in one, is not one the guard can
@@ -3216,7 +3240,7 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 	blind := t.blind && writesAFile(rc, before, base)
 	switch {
 	case blind:
-		sigs = append(sigs, scriptWriteBlindSignal(t.shown))
+		sigs = append(sigs, guess(scriptWriteBlindSignal(t.shown)))
 	case unplaced && t.kind != targetDirect && !(t.blind && t.path == "" && t.missing == ""):
 		sigs = append(sigs, scriptWriteUnplacedSignal(t.shown))
 	}
@@ -3243,6 +3267,12 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 		return sigs // a cycle: everything in it is being read already
 	}
 	if s.depth+1 > maxPayloadDepth {
+		// A guessed run of a file that spells a hazard is no guess.
+		if t.guessed {
+			if fr, ok := rc.take(real); ok && fr.err == nil && !fr.tooBig {
+				t.guessed = !r.spellsHazard(string(fr.data), rc, &scriptRun{state: st})
+			}
+		}
 		if t.kind == targetDirect {
 			// Classified through the budget like any other read.
 			fr, ok := rc.take(real)
@@ -3253,7 +3283,7 @@ func (r Registry) readTarget(rc *readCtx, s segment, st *shellState, t readTarge
 				return sigs
 			}
 		}
-		return append(sigs, scriptDepthSignal(t.shown))
+		return append(sigs, guess(scriptDepthSignal(t.shown)))
 	}
 	fr, ok := rc.take(real)
 	if !ok {
@@ -3438,11 +3468,16 @@ func (r Registry) scriptSignals(v verdicts, text, shown string) []payloadSignal 
 			}
 			if !named {
 				// It fired only where the program's name is a substitution's
-				// output or a variable's value, as unknownProgramDecision says.
-				u := unknownProgramSignal(verdict, id)
-				sig.reason = fmt.Sprintf("The script %s, which this command runs, has a command at line %d whose program name the line does not fix (%s): %s",
-					shown, line, id, u.reason)
-				sig.successor = u.successor
+				// output or a variable's value, and the script spells the
+				// hazard (heldByScript). The script may be a file nobody
+				// edits.
+				found := "what the script spells there reads"
+				if v.reached[id] {
+					found = "a download reaches it, so it is read"
+				}
+				sig.reason = fmt.Sprintf("The script %s, which this command runs, has a command at line %d whose program name nothing fixes, "+
+					"and %s as a command the registry refuses (%s).", shown, line, found, id)
+				sig.successor = strings.TrimSpace(scriptUnfixedAdvice + " " + r.Entries[id].Successor)
 				sig.also = []string{id, unknownProgramEntryID}
 			}
 			out = append(out, sig)
@@ -3451,12 +3486,19 @@ func (r Registry) scriptSignals(v verdicts, text, shown string) []payloadSignal 
 	entry(VerdictBlock, v.blockers, true)
 	entry(VerdictBlock, v.unnamedBlockers, false)
 	for _, sig := range v.signals {
-		if sig.verdict == VerdictBlock || sig.fromRead {
+		if !sig.guessed && (sig.verdict == VerdictBlock || sig.fromRead) {
+			if sig.unreadProgram {
+				sig.successor = scriptUnfixedAdvice
+			}
 			out = append(out, carriedOut(sig, shown))
 		}
 	}
 	return out
 }
+
+// scriptUnfixedAdvice is the way past a refusal for a program a script does
+// not fix.
+const scriptUnfixedAdvice = "The guard cannot tell which program the script starts there. Start the tool itself instead of the wrapper."
 
 // carriedOut is an entry-less verdict raised inside a script, as the command
 // that runs the script reports it.
