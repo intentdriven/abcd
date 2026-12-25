@@ -1260,7 +1260,7 @@ func findingsLine(g changelog.FindingGuard) string {
 		since = "the first commit"
 	}
 	if len(g.Unfixed) > 0 {
-		line += fmt.Sprintf(" (%d unfixed finding(s) captured since %s)", len(g.Unfixed), since)
+		line += fmt.Sprintf(" (%d unfixed finding(s) recorded, raised or reopened since %s)", len(g.Unfixed), since)
 	}
 	// A deletion is counted on its own line-fragment rather than folded into the
 	// unfixed count: the two are different defects with different remedies, and a
