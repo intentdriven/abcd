@@ -150,6 +150,8 @@ re-authoring step. The independent fit-challenge runs at plan time.
 
 ## Open Questions
 
+- Which route leaves dependabot the only author of a pinned-action bump? The product thinker ruled on 24 December 2026 that no other author is offered in any repository abcd manages (dcn-2612241036379340, adr-2612241036388772), which closes the re-authoring this draft describes. The draft has to be rewritten around another route, or withdrawn, before it is planned; iss-209 names one to judge.
+
 - **One workflow or two**: extend the shipped `dependency-reauthor.yml`, which runs on `pull_request` in one job and reads Dependabot secrets, or add a second workflow. The answer sets the trigger (`pull_request` or `workflow_run`), whether the compute and push jobs are new jobs beside the shipped one, which secret store the App credentials must sit in for that trigger (to be confirmed against the platform's documentation), and so which concurrency key applies.
 - **One commit or two on the bot's branch**: the shipped bound admits exactly one bot commit; the pin half needs the bot's workflow edit re-authored as the person and the template change beside it, as one replayed commit carrying both or as two.
 - **Renovate instead**: Renovate's regex custom manager can update a pin in the template in the same pull request as the workflow, the simpler structural fix recorded in iss-209's remedy grounds and rejected for now because it is a new tool and app that needs the person's sign-off. Put to the person here: adopt it, or build the workflow above.
