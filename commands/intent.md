@@ -99,14 +99,31 @@ worktree of your own in the machine-scoped store
 add <name>`, and run the verb from the path it prints. An agent's session is
 refused naming that command; the refusal in a checkout two or more live
 sessions share names the `git worktree add` line that makes one in that store.
-A linked worktree is never refused. A person typing at a terminal,
-with no agent host's session marker set, is refused only in a checkout two or
-more live sessions share, so a person working alone is not held up; no flag or
-setting clears the refusal for a cooperating agent. An agent that clears its own
-session markers (`env -u`) is not told from a person: that limit is known
-(iss-2612111810450785). The session-start hook records which
+A linked worktree meets a refusal on one ground only, git's answer about the
+files the verb writes: it says they are ignored, or it gives none (below). A
+person typing at a terminal, with no agent host's session marker set, is refused
+only in a checkout two or more live sessions share, so a person working alone is
+not held up; no flag or setting clears the refusal for a cooperating agent. An
+agent that clears its own session markers (`env -u`) is not told from a person:
+that limit is known (iss-2612111810450785). The session-start hook records which
 checkout each session starts in, and a session stops counting when its host
 process ends. Reads are never refused.
+
+**Where git ignores the records.** A repository set up with public visibility
+ignores `/.abcd/`, so a record written in a linked worktree there reaches no
+commit. A call that would write one exits 3 and puts no file down. Its message
+says which ignore file holds the rule and on which line, quoting the pattern
+when that is short and plain, and then points to the main checkout of the
+repository, with what to type in it (an ingest is instead told to begin that
+work afresh there). A bare repository has no such checkout, and the message
+states as much. Only a folder or file this verb writes counts. A practice run of
+ingesting an audit verdict or consistency findings is refused the same way, and
+so is a linked worktree where git cannot answer. An agent's session in the main
+checkout, and anyone in one two or more live sessions share, is given the same
+way out in place of a worktree. Pass the refusal on and suggest no other route:
+running that command falls to the person, who does it in the main checkout from
+a terminal of theirs (iss-2612232149566399).
+
 ## Decompose before filing (itd-84, hand-run)
 
 One proposal is rarely one record. Before running the create command below,

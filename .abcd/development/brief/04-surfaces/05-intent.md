@@ -47,8 +47,11 @@ started in, or a main working tree an agent's session runs the verb in (an
 agent host's session marker or a stage of a run set), whatever the count
 (iss-2612111035265445); the caller works from a worktree of its own in the
 machine-scoped store instead, made with the worktree command it names. A
-linked worktree, a person's own hand use in a checkout one session or none
-works in, and every read are never refused.
+person's own hand use in a checkout one session or none works in, and every
+read, are never refused. A linked worktree is refused only where git ignores
+what the verb writes, and the refusal then names the person's way out
+([`06-capture.md`](06-capture.md)); a consistency pass a provider answers is
+held to both rules before anything is sent.
 
 ## Sub-verbs
 

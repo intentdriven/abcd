@@ -30,6 +30,22 @@ run; the payloads name the stage under `stage` and the spec's step under
 "${CLAUDE_PLUGIN_ROOT}/abcd" build <itd-N> [--auto-plan] [--session <id>] [--pace <work-minutes>/<pause-minutes>] [--sub-agents <n>] [--fix-rounds <n>] [--take-over] --json
 ```
 
+**Records git ignores.** No commit can pick up a lane's records where git
+ignores them; setting a repository up with public visibility is one way they
+come to be ignored. `build <itd-N>`, `build <iss-N>` and `build next` therefore
+look first: with any folder the lanes write ignored (planned and shipped
+intents, specs, and open and resolved issues; only open and resolved issues when
+the build is of an issue), they exit 2 before anything is reserved, leaving
+behind no lane, agent, run folder or state (iss-2612232149566399). Ignoring
+nothing but the issue ledger is enough to stop the build of an intent that git
+carries, because findings left at a lane's round cap become open issues. A run
+that had begun is refused on its next start too. The message gives the ignore
+file and line, adds the pattern if short and plain, and offers one thing only,
+`build <id> --release`, to drop a reservation; pass it on unchanged. The
+exception is `--auto-plan` on a draft: it writes into the checkout it runs from
+and gets the judgement `/abcd:capture` gets, so someone working by hand may
+still run it from the main checkout.
+
 Pass `--session` with the host session's id when it has joined the shared run
 (`implement join`): a new run then claims the intent there for that session,
 with the run id as the lane, so a build of the same intent from any other
@@ -521,15 +537,16 @@ returns are written there, as they are for the build's validators.
    changed after the loop's check.
    A main checkout an agent's session runs the step in, or two or more live
    sessions started in, is refused at that second step, under the run's lock,
-   exit 3, as every record writer is. A
-   draft that changed or moved since the start, at either stage, hands the
-   lane back as `not-planned` and plans nothing. A record the plan stage finds
+   exit 3, as every record writer is. That step turns a linked worktree down
+   too, on the same exit code, when git ignores what the plan would write. A
+   draft that changed or moved since the start, at either stage, hands the lane
+   back as `not-planned` and plans nothing. A record the plan stage finds
    already in `planned/` is handed back too, citing no verdict, since the
-   reviews did not vouch for that plan: one planned by hand before the lane
-   was marked, and one found after it, which the run cannot tell from its own
-   second step stopped after `intent plan` and before its state write. The
-   planned record stays as it is; tell the person to read it and its spec
-   before building it.
+   reviews did not vouch for that plan: one planned by hand before the lane was
+   marked, and one found after it, which the run cannot tell from its own second
+   step stopped after `intent plan` and before its state write. The planned
+   record stays as it is; tell the person to read it and its spec before
+   building it.
 
 The run is then complete, and `next` says what is left: the spec's steps and
 footprint, a commit of the plan on a branch for review, and `abcd build
