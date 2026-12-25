@@ -460,8 +460,12 @@ Its inputs:
   (the delta's line when a base is named), a place for the findings, the one
   Verdict heading and the verdict line naming the head in full, its word left to
   the reviewer. It is built from the rule the review act reads a return by, so the
-  two cannot drift: a brief filled in with a passing verdict is recorded. It writes
-  and lands nothing.
+  two cannot drift. A delta's brief is refused, in the recording's words, where
+  the delta does not stand, judged as recording it judges it, against origin's
+  default branch as last fetched: the base's full pair, the descent, the paths
+  and what the change does to each file. What the recording judges beside that,
+  the two returns and a full pair already recorded for the head, is judged there
+  alone. It writes and lands nothing.
 - **A round on the review fact sheet**, the record a hand-run lane keeps of how
   its change was reviewed (itd-2612181318193433). The act that writes a passing
   pair's receipt writes that round to the sheet too, in the same act, and a second

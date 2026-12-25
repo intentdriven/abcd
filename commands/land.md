@@ -475,8 +475,16 @@ the `### Verdict` heading, and under it the verdict line naming the head in full
 its word left to the reviewer: `SHIP` or `APPROVE` when no finding is critical or
 major, otherwise `NEEDS-INPUT`, `FIX FIRST` or `BLOCK`. With `--rests-on <base>`,
 the base's full object name, the first line is the delta's instead,
-`Reviewed delta: <base>..<head>`; whether the delta stands is judged when the pair
-is recorded.
+`Reviewed delta: <base>..<head>`. Before printing it, land applies the same
+test to the delta that recording would, using `origin`'s default branch as of
+the last fetch. It prints no delta brief when, for instance, no full pair is on
+record for the base, the head does not descend from the base, the change
+reaches a decision, a spec, a still-open issue or another path outside a delta's
+reach, or a file is added or removed; any further condition the recording puts
+on a delta applies as well. The refusal is worded as recording would word it and
+tells you the head needs a full review pair. Two things stay for the recording
+alone to judge: the returns themselves, and whether the head already has a full
+pair on record.
 
 The brief is built from the rule `--record-review` reads a return by, below, so
 the two cannot drift: a brief filled in with a passing verdict is recorded. A head

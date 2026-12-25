@@ -206,9 +206,12 @@ func newLandCommand(asJSON *bool) *cobra.Command {
 			"### Verdict heading and the verdict line naming it in full, its word left to the\n" +
 			"reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:\n" +
 			"<base>..<head>. It is built from the rule --record-review reads a return by, so a\n" +
-			"brief filled in with a passing verdict is recorded. It writes and lands nothing, and\n" +
-			"takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or\n" +
-			"recording flag; --json carries the commit, rests_on and the brief.\n\n" +
+			"brief filled in with a passing verdict is recorded. A delta's is refused, in the\n" +
+			"recording's words, where the delta does not stand as recording it would judge\n" +
+			"it: the base's full pair, the paths and what the change does to each file. It\n" +
+			"writes and lands nothing, and takes no --no-push, --no-enqueue,\n" +
+			"--approve, --record-review, --record-round or recording flag;\n" +
+			"--json carries the commit, rests_on and the brief.\n\n" +
 			"--approve records the technical facilitator's approval of the branch's head and\n" +
 			"lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge\n" +
 			"gate counts as an approval of that commit, and of no other. It is the\n" +

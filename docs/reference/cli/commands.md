@@ -6417,9 +6417,12 @@ brief: the Reviewed head line naming it in full, a place for the findings, the
 ### Verdict heading and the verdict line naming it in full, its word left to the
 reviewer. With --rests-on <base> the first line is the delta's, Reviewed delta:
 <base>..<head>. It is built from the rule --record-review reads a return by, so a
-brief filled in with a passing verdict is recorded. It writes and lands nothing, and
-takes no --no-push, --no-enqueue, --approve, --record-review, --record-round or
-recording flag; --json carries the commit, rests_on and the brief.
+brief filled in with a passing verdict is recorded. A delta's is refused, in the
+recording's words, where the delta does not stand as recording it would judge
+it: the base's full pair, the paths and what the change does to each file. It
+writes and lands nothing, and takes no --no-push, --no-enqueue,
+--approve, --record-review, --record-round or recording flag;
+--json carries the commit, rests_on and the brief.
 
 --approve records the technical facilitator's approval of the branch's head and
 lands nothing: it writes .abcd/.work.local/approvals/<head>, which the merge
