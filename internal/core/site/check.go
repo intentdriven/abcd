@@ -186,8 +186,11 @@ func composedCheckNames() []string {
 	return out
 }
 
-// maxOutputPageBytes bounds one emitted page read.
-const maxOutputPageBytes = 32 << 20
+// maxOutputPageBytes bounds one emitted file's read: a page, or record.json. It
+// stops a runaway file and is not a size to stay under, since record.json, the
+// decision log and the graph's list hold an entry for every record and grow with
+// them, at about 600 to 1,400 bytes each (iss-2612231845443500).
+const maxOutputPageBytes = 256 << 20
 
 // maxStylesheetBytes bounds one linked stylesheet read.
 const maxStylesheetBytes = 4 << 20
@@ -1514,7 +1517,11 @@ func (c *checker) checkBaseline() error {
 		}
 		return err
 	}
-	var export RecordExport
+	// Only the hygiene is decoded: the rest grows with the record and is not read
+	// here.
+	var export struct {
+		Health Health `json:"health"`
+	}
 	if err := json.Unmarshal(data, &export); err != nil {
 		return fmt.Errorf("site: record.json: %w", err)
 	}
