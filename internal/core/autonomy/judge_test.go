@@ -54,7 +54,7 @@ func TestJudgeRows(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	none := Owed{}
 	seenNone := SessionState{Fingerprint: none.Fingerprint(), WakeFingerprint: none.CappedFingerprint()}
 	wake := crons("*/10 * * * *")
@@ -226,7 +226,7 @@ func TestWakeReleasesUnchangedSetTwice(t *testing.T) {
 func TestJudgeEscapeBoundReproducesNoStall(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	owed := owedOf(behindPR)
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: 3}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: 3}
 	v := judgeAt(t, awayRec(now, false), owed, StopInput{StopHookActive: true}, st, now)
 	if !v.Block {
 		t.Fatalf("owed, unchanged, stop_hook_active, no wake: allowed (%+v)", v)
@@ -241,7 +241,7 @@ func TestJudgeCapRecordsStop(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	for _, c := range []struct {
 		cap, blocks int
 		record      bool
@@ -525,7 +525,7 @@ func TestQualifyingWakeAfterLeaseLapse(t *testing.T) {
 func TestBackgroundTaskNotAWake(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	owed := owedOf(behindPR)
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	in := StopInput{BackgroundTasks: []BackgroundTask{
 		{ID: "t1", Type: "shell", Status: "running", Command: "sleep 36000"},
 		{ID: "t2", Type: "shell", Status: "running", Command: "tail -f /var/log/syslog"},
@@ -633,7 +633,7 @@ func TestReasonSaysItOnce(t *testing.T) {
 	if want := "abcd: the person is away and work is owed (1 item). Next: branch feat/x has commits not pushed. Do the local work"; !strings.HasPrefix(v.Reason, want) {
 		t.Errorf("the reason:\n got %q\nwant it to begin %q", v.Reason, want)
 	}
-	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Blocks: DefaultBlockCap}
 	v = judgeAt(t, awayRec(now, false), owed, StopInput{StopHookActive: true}, seen, now)
 	if v.Stop == nil || v.Stop.Detail != "branch feat/x has commits not pushed" {
 		t.Errorf("the recorded stop: %+v", v.Stop)
@@ -641,16 +641,17 @@ func TestReasonSaysItOnce(t *testing.T) {
 }
 
 // TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall (iss-2612022221066637):
-// every hold that names owed work tells the agent that a declined tool call
+// the first hold for an owed set tells the agent that a declined tool call
 // stays declined until the person says otherwise, is not reached another way,
-// and that other owed work goes on, beside the next item it names; the
+// and that other owed work goes on, beside the next item it names, and a repeat
+// over the unchanged set does not say it again; the
 // person's line on a stop the cap let go does not carry it, and a hold with
 // nothing owed says nothing of it.
 func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 	now := at(t, "2026-10-18 21:00")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	wake := crons("*/10 * * * *")
 	// The line never sends the session back to the next item, which may be
 	// the one whose act was declined: the act stays declined, and the work
@@ -670,8 +671,8 @@ func TestOwedNoteSaysADeclinedCallDeclinesOnlyThatCall(t *testing.T) {
 		if v.Row != c.row || !v.Block {
 			t.Fatalf("%s: row %d block %v, want row %d held", c.name, v.Row, v.Block, c.row)
 		}
-		if !strings.Contains(v.Reason, "Next: pull request #12") || !strings.Contains(v.Reason, want) {
-			t.Errorf("%s: the owed note does not name the next item and say a declined call stays declined:\n%s", c.name, v.Reason)
+		if !strings.Contains(v.Reason, "Next: pull request #12") || strings.Contains(v.Reason, want) != (c.row == 2) {
+			t.Errorf("%s: the owed note does not name the next item, or says a declined call stays declined on other than the first block:\n%s", c.name, v.Reason)
 		}
 	}
 	// Inside the conversation window the hold names the window and the owed
@@ -708,9 +709,11 @@ func TestSuggestedQueueCommandQuotesBranch(t *testing.T) {
 		"feat/it's":                `abcd mode queue 'push feat/it'\''s' --act held-push`,
 	} {
 		item := OwedItem{Kind: OwedUnpushed, Capped: true, Branch: branch, Head: "cccc"}
-		v := judgeAt(t, awayRec(now, true), owedOf(item), StopInput{}, SessionState{}, now)
-		if !strings.Contains(v.Reason, want) {
-			t.Errorf("branch %q: the reason lacks %s:\n%s", branch, want, v.Reason)
+		for _, hold := range []bool{true, false} {
+			v := judgeAt(t, awayRec(now, hold), owedOf(item), StopInput{}, SessionState{}, now)
+			if !strings.Contains(v.Reason, want) {
+				t.Errorf("branch %q, hold %v: the reason lacks %s:\n%s", branch, hold, want, v.Reason)
+			}
 		}
 	}
 }
@@ -726,7 +729,7 @@ func TestRowOnePastCapRecordsStop(t *testing.T) {
 		owed Owed
 		kind StopKind
 	}{{owedOf(behindPR), StopWorkOwed}, {Owed{}, StopNoNextLook}} {
-		st := SessionState{Fingerprint: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Blocks: DefaultBlockCap}
+		st := SessionState{Fingerprint: c.owed.Fingerprint(), WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Blocks: DefaultBlockCap}
 		v := judgeAt(t, rec, c.owed, StopInput{StopHookActive: true, LastAssistantMessage: "Shall I merge it?"}, st, now)
 		if v.Row != 1 || v.Block {
 			t.Fatalf("row %d block %v, want row 1 let go", v.Row, v.Block)

@@ -3344,3 +3344,53 @@ The proposal: the reframed verdict of the fix-rounds ideate (dcn-261218131724286
 Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-2610301850454860, itd-2610240922461281 and itd-2610161733316518; keeps both with itd-2611011325403127 and itd-2612161516007424; D5 keeps itd-81's binary verdicts. The first routing carried two advisory reversal flags (D2, D3); the second plan review found neither confirmed by a person, so D2 was shown to reverse nothing and D3 was rewritten to add flags to `abcd land` and leave its refusal of a failing return as it is.
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
+
+## 2026-12-24: fewer tokens on telling an agent how to work (the person's request, routed by the technical facilitator)
+
+| Part | Type | Home |
+| --- | --- | --- |
+| command pages an agent gets back whole, with detail on demand | capability | itd-2612241024469494, step 3 |
+| a stop note that does not repeat itself | capability | itd-2612241024469494, step 2 |
+| shorter first rules, the budget kept | plumbing | itd-2612241024469494, step 4; dcn-2612241039073989 |
+| a shorter conventions file | plumbing | itd-2612241024469494, step 5 |
+| the asking rules leave the page for a topic | technical choice | dcn-2612241039083648 |
+| shortening the block abcd writes into a conventions file | capability | itd-2612241024469494, step 1; ruled in dcn-2612241126373498 |
+| the other twenty long pages | plumbing | iss-2612241039093785 |
+| the away block once, then one line | capability | already shipped, iss-2612230853209315 |
+| measuring what a session costs | capability | already draft itd-2609292107351737 |
+
+Verdict: FILE-AS-IS. Typed links: builds on itd-3 and itd-2610301346085246; refines itd-2610030810350727; step 1 resolves iss-2612241039112255 and step 4 resolves iss-2612091915563299.
+
+Grade: the request named five cuts, and the largest had shipped the day before; the measurement behind it had read an old checkout, so it was found only by measuring again at the default branch's tip. The first routing also carried a narrower recall for one rule domain with an advisory reversal flag; counting the prompts showed it would save almost nothing, and it was dropped. Both draft reviews found that the conventions file could not reach its first limit without changing a block abcd writes into every managed repository, so that part left for the product thinker, who ruled it in the same day; it came back as the first step. Planning it found that the page the block names exists in abcd's own repository alone, and the review that setup's default writes no block, so its reach is smaller than the request said.
+
+## 2026-12-24: abcd says less while an agent works (the person's request, routed by the technical facilitator)
+
+| Part | Type | Home |
+| --- | --- | --- |
+| lane agents end in one line, and a refused file is not lost | capability | itd-2612241233096868, step 1 |
+| abcd's own implementer agent with only the tools it needs | capability | itd-2612241233096868, step 2; the first two criteria of itd-2611041531140641 |
+| no facilitator line beside the away block, shorter lines otherwise | technical choice | itd-2612241233096868, step 3; dcn-2612241233112720 |
+| the start shows a session its own open work | capability | iss-2612241257577277, for the product thinker's ruling |
+| a copied paragraph on the lab page | plumbing | itd-2612241024469494, step 3 |
+| six smaller parts | plumbing | iss-2612241233335749, iss-2612241233356840, iss-2612241233375655, iss-2612241233381858, iss-2612241233406932, iss-2612241233423916 |
+
+Verdict: FILE-AS-IS. Typed links: refines itd-2611041531140641; related to itd-2612241024469494.
+
+Grade: three auditors and two verifiers named an implementer agent as new, and it was already the subject of a parked draft; an issue on refused report files, which none of them named, changed what a one-line reply may leave out. The verifiers also found that the first round had missed the ruling of 18 Dec 2026 on page length (dcn-2612181357376227), so its third step now carries that ruling out for five pages. The first routing took the start's checklist as a technical choice; both reviews found that it narrows criteria the product thinker signed, and it left the intent.
+
+## 2026-12-23: a suggested model and effort for each class and each review (the person's rulings, routed by the technical facilitator on auto)
+
+The proposal: the person's ruling on the review and builder models, an effort in the suggested table, and the class rename already ruled, filed as itd-2612230820598786.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| new class words, a model and an effort per class, an effort per review role, plan reviews that name what they ask for | capability | itd-2612230820598786 |
+| a repository never sets an effort or a model for a class | trust rule | brief invariant 31 and adr-2612100728170293, both extended to the role key |
+| the table's shape, the key for a role's effort, the record's words for none | plumbing | the brief's configuration chapter, at planning |
+| a class and effort for the builder and other roles | later capability | itd-2612100728152309 |
+| the setup questions and the reach check | later capability | itd-2612161516090811 |
+| rows for other vendors | later capability | iss-2612092138550090 |
+
+Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
+
+Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.

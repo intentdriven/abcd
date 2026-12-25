@@ -2070,7 +2070,8 @@ or a crash, which nothing restarts: abcd drain --drive --until <instant>, with -
 when the drive has a cap, printed once after the yes, or, where the board is drawn, shown under
 its start-up steps and in its ? help; the whole plan heads the drive's log, --yes included, or prints after the yes
 where no log can be opened. Until the end the run waits through
-limits, outages and stuck queues at a capped interval, says what it waits on, keeps
+limits, outages, stuck queues and a disk below the load gate's floor at a capped
+interval, says what it waits on, keeps
 renewing what it holds, and at that time ends with the lane on its branch, an agent in a
 call finishing that call first. The bound is a time, not a limit on what the run spends.
 The first limit a run meets leaves its evidence under the same logs. One drive
@@ -2205,7 +2206,9 @@ kept refusing at one stage for sixty minutes, from its first refusal there to it
 last, a quiet of more than fifteen minutes starting the time afresh
 (pace.stuck_refusals and pace.stuck_minutes in the config layers), the next move
 hands the lane back as stuck, releases its reservation with a tombstone marking it
-stuck, and takes up the next issue. A refusal that cannot change (the issue
+stuck, and takes up the next issue. At a lane's preflight every refusal counts as
+the same way, whatever it says: a preflight that failed, one that was not run, and a
+check after one that passed. A refusal that cannot change (the issue
 finished at the lane's base or on origin's default branch, the reservation now
 another person's, the sync's merge conflicting in a file not declared generated)
 hands it back at once; the wait for a preflight receipt, an outage's wait, a land
@@ -2348,7 +2351,7 @@ passes that issue over as held.
       --sub-agents string             the ceiling on lanes and validators alive at once; wins over every configured layer
       --take-over[=true|false]        move your own live reservation of each issue this move reaches from another copy to this one; never another person's
       --unskip stringArray            take an issue or path off the drain's skip list
-      --until string                  with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages and stuck queues until then; the default is seven days on, or the repository's drive.until_days
+      --until string                  with --drive: end the run at this time, a date or an RFC 3339 instant, and wait through limits, outages, stuck queues and a low disk until then; the default is seven days on, or the repository's drive.until_days
       --yes[=true|false]              with --drive: the scripted yes to its one question
 ```
 
@@ -4103,15 +4106,23 @@ value out of range, is reported loudly and every default is used.
 With --wait it waits for capacity instead of warning, and it is the one waiter
 concurrent sessions gate a preflight or a race run with, in place of a hand-written
 loop; `make preflight` waits at it once, as one whole run (a records-only change
-waits at no whole-run gate). It blocks until the
+waits at no whole-run gate and holds no whole run's place). It blocks until the
 one-minute load average is below the wait limit (`wait-load <load>` in the same
 file; by default twice the online core count), no other `go test -race` run is
-live, no other `make preflight` is running and no other waiter is ahead of it in
+live, no other full `make preflight` is running and no other waiter is ahead of it in
 the queue (one that started earlier, whatever its pid, or within two seconds of
 it with the lower pid) or running its command, under any account: all of it is
 read from the process table, which shows every account's processes: no file
 another account can write is read; the gate reads only the process table (and,
-for the wait limit, your own load-limits). A waiter ahead of yours still delays
+for the wait limit, your own load-limits). A waiter is running its command when
+it has a child other than its own errands: its reads of the table, the git and gh
+that renew its reservations, and `go env GOCACHE` or `GOFLAGS`, told by its
+arguments. A records-only
+preflight, `preflight` its make's only goal, is told by the
+`make preflight-records` directly beneath it, and a waiter whose only command it
+is counts at no gate of whole runs either. The waiting line says which of the
+waiters ahead are queued and which run their command. A waiter ahead of yours
+still delays
 yours until it opens or reaches its own --timeout, whatever account it runs
 under and whatever its own account's wait limit is, with one exception: a
 waiter ahead with a higher pid, as after the process ids wrap, may run an abcd
@@ -4303,7 +4314,8 @@ A command hold lasts until its command exits, starts its own race run or has run
 the holder's whole process tree has used no more than
 10% of a core for 10m0s, each waiter behind it says so in one more
 `waiting for capacity:` line naming its pid, its checkout and how long it has held
-the slot, and the holder says so on its own standard error while others queue.
+the slot, and the holder says so on its own standard error while others queue,
+unless its only command is a records-only preflight.
 Little CPU is a fact, not a verdict: a slow run waiting on its subprocesses uses
 little too. The hold stays in force and nothing is signalled; a tree with a
 waiter of its own queued at a gate is not counted quiet; only your own
@@ -4349,7 +4361,7 @@ child as its command: gate make or go, never git or gh itself.
 A narrow run waits at a gate of its own. It is `--wait --narrow -- go test`: the mark asks for
 the gate, and every waiter reads it and the command from the waiter's own words, so
 without it the same command is a whole run. The command is go by that exact name, with no
-shell between, `test` after `-C <dir>` at most, at most 3 packages named outright
+shell between, one `-C <dir>` at most, before `test` or first after it, at most 3 packages named outright
 (no `...` and no bare word such as `all`), and no flag but -v, -short, -failfast, -json,
 -trimpath, -run, -skip, -timeout, -tags and -count=1. Anything else is a whole run, -race, a `make` and a
 shell included, so race runs stay apart as above. The effective GOFLAGS must be empty, as
@@ -4989,10 +5001,13 @@ work or held releases the run's reservation (the result's released).
 failure (--yielded passes its `NETWORK: <cmd>` line), as a fresh agent from the lane's
 last commit: everything left uncommitted is saved aside under the lane's directory
 (aside/<UTC stamp>/: changes.patch, aside.json, any partial receipt) once the patch is
-proved to apply to that commit, the lane's worktree is reset and cleaned as your own git
-resets and cleans it (the repository's hooks run on the reset), the run record
-names the aside for review, and the implementer await is re-told; the brief never names
-the aside. When a route is in force for the re-told role (roles.<role>.runner, or a
+proved to apply to that commit, a file git ignores only if it was staged by hand; the
+lane's worktree is reset as your own git resets it (the repository's hooks run) and the
+new files the patch holds are removed, so what git ignores and a submodule's own
+uncommitted work are not saved and stay on the disk, the run record names the aside for
+review, and the implementer await is re-told; the brief never names the aside, and every
+implementer's brief tells its agent to read what git status shows in its worktree before it
+commits any of it. When a route is in force for the re-told role (roles.<role>.runner, or a
 --route given with --restart), the fresh agent is started on that runner at once instead,
 and one it fails to start pauses the lane as a step's does; a --route for a role the
 restart does not re-tell is refused before anything is changed. An await a rate limit
@@ -5002,7 +5017,16 @@ settled, a validator's included: only a validator's partial return is saved asid
 worktree is not touched, and a validator of the round that is still out unmarked is left
 alone. It is refused, changing nothing, while the run has an outage (open or given up),
 for a blank --yielded, for a lane with neither an implementer out nor an await a rate
-limit kept, or for a worktree that is not the one the loop derives.
+limit kept, or for a worktree that is not the one the loop derives. It is refused too,
+with nothing reset, when the patch would pass 64 MiB, when git leaves a changed tracked
+file out of what it stages, when in a sparse checkout only the lane's own index holds a
+change, when a folder in the place of a tracked file holds a git repository or files git
+ignores, when a file git ignores stands in the place of a tracked folder, when a file was
+staged where the last commit has a folder that is not on the disk, when files were
+staged in a folder that the staging holds as one entry (a submodule, a git repository of
+its own now, or a tracked file's place), when the lane's index holds a name that is no path
+inside its worktree, or when the worktree or the partial receipt differs from what was
+saved.
 land follows a passing round, one step per call: it checks the lane's worktree is clean
 at the judged head, an uncommitted edit to the lane's own spec record aside, which its commit carries;
 on an intent lane it marks the lane's step landed on the open spec with a `- landed:`
@@ -6843,7 +6867,7 @@ abcd launch reland 1618
 
 #### `abcd launch scaffold`
 
-Scaffold the release gate for the declared artefact kind: Writes its workflows and runbook; refuses an undeclared kind, or a hand-edited file without --confirm.
+Scaffold the release gate, asking GitHub for the default branch: Writes workflows and runbook; refuses an undeclared kind, or an edited file without --confirm.
 
 **Usage:** `abcd launch scaffold [--confirm] [--dependency-reauthor] [flags]`
 

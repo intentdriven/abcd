@@ -20,16 +20,24 @@ inbound = outbound statement is the whole of it.
   behind it may be declined on scope alone —
   that is policy, not a judgement of the work.
 - **Branch + PR** for substantive changes; CI gates the merge. Its `check` job
-  builds, vets and tests (plain and race-enabled) on Linux, with the
-  `make fmt-check` format gate, the record-lint, issue-drift and docs-lint
-  steps, and the site-render gate. The suite runs on macOS nightly, on demand
-  and on each release cut before anything is tagged, race-enabled and split
-  across parallel jobs that `check (macos-latest)` reports for outside a
-  release: on a pull request and on a queue entry that context reports without
-  running, and says so; separate jobs run the
-  reviews-charter and issue-resolution checks (RS001–RS006), `gitleaks`,
-  `zizmor`, dependency review, `govulncheck`, the smoke harness and the
-  cold-reading evals (`make evals-cold-reading`, which runs on every event).
+  runs in two steps.
+  - **On your pull request, the quick checks.** The `make fmt-check` format
+    gate, build, vet, the record-lint, issue-drift and docs-lint steps and the
+    site-render gate; separate jobs run the reviews-charter and
+    issue-resolution checks (RS001–RS006), `gitleaks`, `zizmor`, dependency
+    review, `govulncheck`, the smoke harness and the cold-reading evals
+    (`make evals-cold-reading`, which runs on every event). No unit or race
+    test runs here: `ubuntu loop race` shows as skipped, and a passing
+    `check (ubuntu-latest)` covers the quick checks alone, as its summary says.
+  - **In the merge queue, the tests.** Before anything lands, the queue runs
+    the plain and race-enabled tests on Linux on the merged result. A test that
+    fails there takes the pull request out of the queue. `make preflight`
+    (below) runs the tests on your own machine before you push.
+
+  The suite runs on macOS nightly, on demand and on each release cut before
+  anything is tagged, race-enabled and split across parallel jobs that
+  `check (macos-latest)` reports for outside a release: on a pull request and on
+  a queue entry that context reports without running, and says so.
 - **Merge queue.** Merging goes through the queue ("Merge when ready"): the
   required checks run against the actual merged result. The ruleset also
   requires a pull request to be current with `main` before its own checks
@@ -42,7 +50,7 @@ inbound = outbound statement is the whole of it.
   at the same head; one that moves the head leaves it for `abcd land` to arm once a
   review receipt names the new head (`--watch` repeats until none is armed). Run it after arming auto-merge, and after every merge that moves `main`. A pull request confined to `docs/`, `.abcd/development/`,
   `.abcd/work/`, the root prose files, and this guide and the security policy
-  beside it in `.github/` stands the race lane and the `zizmor`, `govulncheck`
+  beside it in `.github/` stands the `zizmor`, `govulncheck`
   and smoke lanes down while it is in review; the queue run is not
   a pull-request event, so the full set gates the merge either way. CI does
   not run again on the push the merge makes to `main`; a nightly run checks

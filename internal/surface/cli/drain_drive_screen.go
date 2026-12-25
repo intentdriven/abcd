@@ -420,7 +420,10 @@ func (s *driveScreen) state(st loop.DriveState) {
 	ds := driveScreenState(st)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.stateSaid || st.State != s.stateLast.State || st.On != s.stateLast.On || st.Do != s.stateLast.Do {
+	// The act of a wait on the disk carries the free space, which moves at
+	// every look; the loop says that wait itself as what is short changes.
+	if !s.stateSaid || st.State != s.stateLast.State || st.On != s.stateLast.On ||
+		(st.Do != s.stateLast.Do && st.On != loop.DriveOnDisk) {
 		s.stateSaid, s.stateLast = true, st
 		s.logLine(st.Written, "state: "+loop.DriveLine(st, st.Written))
 	}

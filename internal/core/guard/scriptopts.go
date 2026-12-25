@@ -437,7 +437,21 @@ const (
 // to its option in a word the line does not fix, which also reads as absolute.
 type tarRead struct {
 	extract, toProgram, absolute, gluedDir bool
-	dirs                                   []optVal
+	// valueAbsolute: only a word's value may be -P.
+	valueAbsolute bool
+	dirs          []optVal
+}
+
+// gluedValue is where, in a word that is a cluster of short options, the first
+// letter of values stands: 0 where the word stops being option letters before
+// one does.
+func gluedValue(word, values string) int {
+	for j := 1; j < len(word) && isLetter(word[j]); j++ {
+		if strings.IndexByte(values, word[j]) >= 0 {
+			return j
+		}
+	}
+	return 0
 }
 
 // readTar reads s's words from index from: a first word without a dash holds
@@ -447,6 +461,8 @@ type tarRead struct {
 func readTar(s segment, from int) tarRead {
 	var r tarRead
 	toProgram := [2]bool{}
+	// gluedExtract: an x stands in a word whose value is glued on and unfixed.
+	gluedExtract := false
 	toks := s.tokens
 	for reading, values := range []string{tarValueLetters, tarValueLetters + bsdtarValue} {
 		next := from + 1
@@ -478,11 +494,44 @@ func readTar(s segment, from int) tarRead {
 			case i > from && i < next:
 				// a value the old-style letters took
 			case isUnknown(t) || strings.ContainsRune(t, varMark):
-				// a word no line fixes may be -P
-				r.absolute = true
+				// A word no line fixes may be -P. Where only an option's value
+				// is unfixed (a long option of a fixed name, a value glued to
+				// a short one), or the word starts with no dash, only the
+				// value may be.
+				name, _, glued := strings.Cut(t, "=")
+				fixedLong := glued && strings.HasPrefix(name, "--") && !isUnknown(name) && !strings.ContainsRune(name, varMark)
+				abbreviates := func(full, min string) bool { return len(name) >= len(min) && strings.HasPrefix(full, name) }
+				switch {
+				case fixedLong && !abbreviates("--absolute-names", "--ab") && !abbreviates("--absolute-paths", "--ab"):
+					r.valueAbsolute = true
+				case strings.HasPrefix(t, "-") && !strings.HasPrefix(t, "--") && gluedValue(t, tarValueLetters+bsdtarValue) > 0:
+					// A short option with its value glued on: the value is
+					// that option's, and a -C's names a folder as any -C does.
+					j := gluedValue(t, tarValueLetters+bsdtarValue)
+					extracts := false
+					for k := 1; k < j; k++ {
+						if t[k] == 'x' {
+							extracts = true
+							continue
+						}
+						letter(t[k], optVal{})
+					}
+					if extracts {
+						gluedExtract = true
+					} else {
+						r.valueAbsolute = true
+					}
+					if reading == 0 && t[j] == 'C' && j+1 < len(t) {
+						r.dirs = append(r.dirs, optVal{idx: i, skip: j + 1, ok: true})
+					}
+				case strings.HasPrefix(knownText(t), "-"):
+					r.absolute = true
+				default:
+					r.valueAbsolute = true
+				}
 				// A directory glued to its long option names it as -C does,
 				// whatever its value holds.
-				if name, _, glued := strings.Cut(t, "="); reading == 0 && glued && strings.HasPrefix(name, "--") &&
+				if reading == 0 && glued && strings.HasPrefix(name, "--") &&
 					!isUnknown(name) && !strings.ContainsRune(name, varMark) &&
 					(len(name) >= len("--di") && strings.HasPrefix("--directory", name) || name == "--cd") {
 					r.dirs = append(r.dirs, optVal{idx: i, skip: len(name) + 1, ok: true})
@@ -549,6 +598,11 @@ func readTar(s segment, from int) tarRead {
 		}
 	}
 	r.toProgram = toProgram[0] && toProgram[1]
+	if gluedExtract {
+		// Another word extracting keeps the value counted as a possible -P.
+		r.valueAbsolute = r.valueAbsolute || r.extract
+		r.extract = true
+	}
 	return r
 }
 
@@ -566,10 +620,65 @@ func (w writerArgs) tarTargets() []writeTarget {
 		return []writeTarget{anywhere(), asTreeIn(w.valueOf(r.dirs[0]))}
 	case r.absolute:
 		return []writeTarget{anywhere()}
+	case r.valueAbsolute:
+		// Anywhere, for every rule but the home folder's, which reads where
+		// the line says the members land.
+		all := anywhere()
+		all.homeNames = []homeName{}
+		return append(w.tarLanding(r), all)
+	}
+	return w.tarLanding(r)
+}
+
+// maxTarDirs bounds how many -C values are placed one by one.
+const maxTarDirs = 16
+
+// namedDirs is each folder several -C values name that members land in: the
+// ones a member name follows, and the last. tar takes them in turn: an absolute
+// one starts again and a relative one joins the one before.
+func (w writerArgs) namedDirs(dirs []optVal) []writeTarget {
+	var out []writeTarget
+	var at writeTarget
+	for n, v := range dirs {
+		next := w.valueOf(v)
+		if v.ok && at.ok {
+			if raw := w.s.tokens[v.idx][v.skip:]; !strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "~") &&
+				!isUnknown(raw) && !strings.ContainsRune(raw, varMark) {
+				next = at
+				next.path = filepath.Join(at.path, raw)
+			}
+		}
+		if at = next; at.ok && (n == len(dirs)-1 || w.memberFollows(v.idx+1, dirs[n+1].idx)) {
+			out = append(out, asTreeIn(at))
+		}
+	}
+	return out
+}
+
+// memberFollows reports whether a word from index from up to end names a
+// member: one that is no option and no short option's value.
+func (w writerArgs) memberFollows(from, end int) bool {
+	for i := from; i < end && i < len(w.s.tokens); i++ {
+		t := w.s.tokens[i]
+		switch {
+		case !strings.HasPrefix(t, "-"):
+			return true
+		case !strings.HasPrefix(t, "--") && len(t) > 1 && strings.IndexByte(tarValueLetters, t[len(t)-1]) >= 0:
+			i++
+		}
+	}
+	return false
+}
+
+// tarLanding is where an extracting tar that keeps no absolute path writes.
+func (w writerArgs) tarLanding(r tarRead) []writeTarget {
+	switch {
 	case r.toProgram:
 		return []writeTarget{w.dirTarget(nil)}
+	case len(r.dirs) > maxTarDirs:
+		return []writeTarget{unplacedWrite(""), anywhere()}
 	case len(r.dirs) > 1:
-		return []writeTarget{unplacedWrite("")}
+		return append([]writeTarget{unplacedWrite("")}, w.namedDirs(r.dirs)...)
 	case len(r.dirs) == 1:
 		return []writeTarget{asTreeIn(w.valueOf(r.dirs[0]))}
 	}

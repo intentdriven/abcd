@@ -29,6 +29,8 @@ import (
 	"embed"
 	"fmt"
 	"text/template"
+
+	"github.com/intentdriven/abcd/internal/core/changelog"
 )
 
 //go:embed templates/release.yml.tmpl templates/auto-release.yml.tmpl templates/runbook.md.tmpl templates/check-reviews.sh.tmpl
@@ -168,7 +170,7 @@ type Rendered struct {
 // discovery rule (workflows) and mirrored from abcd-cli's own layout (runbook).
 const (
 	ReleaseYMLPath     = ".github/workflows/release.yml"
-	AutoReleaseYMLPath = ".github/workflows/auto-release.yml"
+	AutoReleaseYMLPath = changelog.AutoReleaseWorkflowPath
 	RunbookPath        = ".abcd/development/release-gate/README.md"
 	// CheckReviewsPath is the scaffolded reviews-charter check (RD001, with the
 	// sha-keyed receipt directories exempt). It sits beside the runbook, in the

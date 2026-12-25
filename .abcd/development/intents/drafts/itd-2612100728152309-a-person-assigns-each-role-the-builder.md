@@ -6,7 +6,7 @@ kind: null
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609081951381895, itd-166, itd-2611101419006280]
-related_intents: [itd-2612081252093459, itd-2612081243126597, itd-2609170822093401, itd-2611011230226453, itd-2612100707088457, itd-2612100702043707]
+related_intents: [itd-2612081252093459, itd-2612081243126597, itd-2609170822093401, itd-2611011230226453, itd-2612100707088457, itd-2612100702043707, itd-2612230820598786]
 related_adrs: [adr-2612100728170293, adr-2612100728177286, adr-2610222222326104, adr-2612081326465073]
 related_issues: [iss-2612021707229946]
 severity: minor
@@ -76,7 +76,7 @@ Beside the path, every runner a role can be handed to meets the fail-closed guar
 
 - Does a single role list replace the four that exist today (the roster, the loop roles, the judge and the matrix's builder), or does the read view only show them side by side?
 - For each new subscription route (Antigravity on a Google sign-in, Codex on a ChatGPT sign-in), do the vendor's terms allow its unmodified CLI to run headless on that subscription?
-- Should the guard rule of adr-2612100728177286 get a brief invariant when the person accepts it?
+- Should the guard rule of adr-2612100728177286, accepted on 23 December 2026, get a brief invariant? (iss-2612231900360283 holds the invariant and strikes this question.)
 
 ## Decomposition
 

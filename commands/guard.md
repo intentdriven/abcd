@@ -594,15 +594,19 @@ A shell command is approved only when the guard reads it whole and clears it:
   target in full (`path-not-fixed`). The write model is a list of known
   writers, so a program outside it writes without being read. The targets are
   read from the guard's own parse of the line: redirections, the writers its
-  write model lists (`tee`, `cp`, `mv`, `install`, `ln`, `dd`,
+  write model lists (`tee`, `cp`, `mv`, `install`, `ln`, `link`, `dd`,
   `curl -o`, `wget -O`, `sed -i` (and `gsed -i`) and a sed script's `w`,
   `perl -i`, `ruby -i`, `gawk -i inplace`, `yq -i`, `sponge`, `patch`,
   `git checkout`/`restore`/`clone`, `tar -x`, `unzip`, `rsync`'s destination,
   `go build -o`, `sort -o`, `ditto`'s destination, `split`'s prefix, `uniq`'s
-  output file, and what a command `find -exec` or `-execdir` runs writes, with
+  output file, `bsdtar` and `gtar` (as `tar`), `gcp`, `gmv`, `gln` and the other
+  g-prefixed ports (as the program they port), `cpio -p` and `-i`, `pax -r`,
+  `7z x` and `7z e` (a tree), and what a command `find -exec` or `-execdir` runs writes, with
   each `{}` a name the line does not fix), and the operands of
   `touch`, `mkdir`, `chmod`, `chown`, `truncate`, `rm`, `rmdir`, `unlink`,
-  `mv`'s sources and `ln`'s link targets. A target held in a variable, a
+  `mv`'s sources and the paths a link is made to: `ln`'s and `link`'s operands
+  and the sources of `cp -l`, `cp --link`, `cp -s`, `cp --symbolic-link`,
+  `install -l` and `rsync --link-dest`. A target held in a variable, a
   substitution's output or a glob, or a relative name after a change of
   directory the line leaves unknown, is refused. A glob removal whose fixed
   directory is inside the working tree, followed through symlinks to where it
@@ -1074,6 +1078,20 @@ not refused (`commands/needs.md`).
 day a launch is refused once an account's week reaches the limit the person set; no launch is refused on it yet, so the
 limit is kept and the ledger protected, not enforced. A shell line or a file tool that writes, moves or removes the
 folder or a file in it is refused as `spend-store-write`; reading it is not. Tell the person which account looks wrong.
+
+**What those three store rules read as a write.** The settings file, the needs store and the spend ledger are judged
+by the write model above, so each also refuses a link made to one or to abcd's home folder (`link`, `ln`, `cp -l`,
+`cp -s`, `install -l`, `rsync --link-dest`), and a whole tree copied or unpacked into abcd's home folder, into the
+folder that holds it (`tar -x -C ~`, `rsync -a src/ ~/`) or anywhere (`tar -xP`), by `rsync`, `tar`, `bsdtar`,
+`gtar`, `unzip`, `cp -R src/.`, `cpio -p`, `cpio -i`, `pax -rw`, `7z x -o` or `ditto`, unless its top names are a glob
+that cannot lead to the file or the `spend` folder. A source moved, copied or linked into a folder lands under its own
+name: one spelled with a value (`mv "$f" ~/`, `"report-$DATE.pdf"`) is matched by the text around the value, a glob
+of its own (`cp "$B"/*`) by the names the shell expands it to, and `ditto` of a file that is there by its name.
+`pax -rwl` links its file operands but the last, and `cpio -l` the names a fixed echo or printf pipes in, and with
+other input the directory it runs in; `pax -s` and `7z -spf` leave the landing place unknown, so the tree lands
+anywhere for the three files. This holds whether or not the archive holds them. Not refused: `link`, `cp -l` and
+`cp -s` between ordinary files, and a tree copied or unpacked into a folder of its own (`~/proj`, a folder under abcd's
+`worktrees/`).
 
 **Nor `abcd experiment`.** Starting a model comparison, or going back to one, is the person's act: a run spends their
 money and their machine's time and runs code the models wrote. The bare command, and any word after it but `report`, is
@@ -1572,8 +1590,9 @@ a child it starts. The verdicts:
   `sponge`, `patch`,
   `git checkout`/`restore`/`clone`, `tar -x`, `unzip`,
   `rsync`'s destination, `go build -o`, `sort -o`, `ditto`'s destination,
-  `split`'s prefix, `uniq`'s output file, or a command a `find -exec` or
-  `-execdir` runs — is a
+  `split`'s prefix, `uniq`'s output file, `link`, `bsdtar`, `gtar`, `gcp` and
+  the other g-prefixed ports, `cpio -p` and `-i`, `pax -r`, `7z x` and `7z e`,
+  or a command a `find -exec` or `-execdir` runs — is a
   **block** (`script-written-then-run`): the file the guard reads now is not the
   file that runs. A file the line writes and then runs by path is a **block**
   the same way, whatever the file is (`curl -o x … && ./x`). Write it in one

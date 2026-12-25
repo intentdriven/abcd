@@ -1,7 +1,9 @@
 package gitutil_test
 
 import (
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,5 +76,48 @@ func TestAScratchIndexWritesNoSharedIndexIntoTheRepository(t *testing.T) {
 	shared, err := filepath.Glob(filepath.Join(repo.Root(), ".git", "sharedindex.*"))
 	if err != nil || len(shared) != 0 {
 		t.Fatalf("no shared index is written into the git directory: %v %v", shared, err)
+	}
+}
+
+// TestAnAnswerPastItsBoundIsAnOutputCapError: each bounded read says so by
+// type, and a git that failed in the bound's words is no such one.
+func TestAnAnswerPastItsBoundIsAnOutputCapError(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	repo.Write("big.txt", strings.Repeat("x", 2<<20))
+	repo.Git("add", "big.txt")
+	blob := strings.TrimSpace(repo.Git("rev-parse", ":big.txt"))
+	index := filepath.Join(t.TempDir(), "index")
+	runners := map[string]func(maxBytes int, args ...string) ([]byte, error){
+		"RunWithIndex": func(maxBytes int, args ...string) ([]byte, error) {
+			return gitutil.RunWithIndex(repo.Root(), index, maxBytes, args...)
+		},
+		"RunWithIndexAsCheckedOut": func(maxBytes int, args ...string) ([]byte, error) {
+			return gitutil.RunWithIndexAsCheckedOut(repo.Root(), index, maxBytes, args...)
+		},
+	}
+	var capped *gitutil.OutputCapError
+	for name, run := range runners {
+		_, err := run(2, "cat-file", "-p", blob)
+		if !errors.As(err, &capped) || capped.Cap != 2 || capped.What != "git cat-file -p "+blob {
+			t.Errorf("%s past its bound: %v", name, err)
+		}
+		_, err = run(4096, "cat-file", "-p", "wrote more than 2 bytes")
+		if err == nil || !strings.Contains(err.Error(), "wrote more than") || errors.As(err, &capped) {
+			t.Errorf("%s: a git that failed: %v", name, err)
+		}
+	}
+
+	tree := func(args ...string) error {
+		args = append([]string{"-C", repo.Root()}, args...)
+		_, err := gitutil.RunTreeCommand(exec.Command("git", args...), args)
+		return err
+	}
+	err := tree("cat-file", "-p", blob)
+	if !errors.As(err, &capped) || !strings.HasSuffix(err.Error(), " wrote more than 1048576 bytes") {
+		t.Errorf("RunTreeCommand past its bound: %v", err)
+	}
+	err = tree("cat-file", "-p", "wrote more than 2 bytes")
+	if err == nil || !strings.Contains(err.Error(), "wrote more than") || errors.As(err, &capped) {
+		t.Errorf("RunTreeCommand: a git that failed: %v", err)
 	}
 }

@@ -146,9 +146,13 @@
 // records-only preflight writes no marker) has a marker that says its command
 // is the preflight's stages and names the item's head as the commit it was
 // queued or started at, runs in the worktree the item's branch is checked out
-// in, and no receipt names that head (livework.go); Owed.CappedAllLive reports
-// that every capped item has it. The commit the stages test is not known: a
-// run queued or started before a commit does not count for it. A checkout whose abcd
+// in, and no receipt names that head (livework.go). It carries Live too when
+// it rides such a run in another branch's worktree: its next step is its
+// preflight, it has no open pull request, and its head is inside the commit
+// that run was queued or started at (livework.go has every condition).
+// Owed.CappedAllLive reports that every capped item has it. The commit the
+// stages test is not known: a run queued or started before a commit does not
+// count for it. A checkout whose abcd
 // predates the marker's present shape writes none that counts. A process of
 // this account can write a marker and run under abcd's name, so the proof
 // holds against other accounts and stale state, not against this account's
@@ -156,8 +160,9 @@
 // enforces. A build run's lane agent and a host's background agent abcd did
 // not start are not live work, and must not be counted as such until
 // something proves them; nothing enforces that beyond the reader reading
-// neither. The kinds, in the order the
-// next item is chosen (owedKinds): a renewal due, a failing pull request, a
+// neither. Owed.Next names an item with no live work standing for it first,
+// and one that has it only when every item does; within each, the first by
+// kind, in this order (owedKinds): a renewal due, a failing pull request, a
 // behind one, a stacked branch, an unpushed branch, and a reservation whose
 // work no pull request carries. Owed.Fingerprint and Owed.CappedFingerprint
 // compare two owed sets item by item, ignoring order and reasons.
@@ -174,23 +179,45 @@
 // present, it allows (with a SystemMessage naming owed work); away, the seven
 // rows of the plan decide, from the owed set, the host's payload (StopInput:
 // stop_hook_active, the last message, session_crons, background_tasks, the
-// host's cap) and the session's SessionState. A set whose every capped item
+// host's cap) and the session's SessionState. A block for owed work gives the
+// whole text for a set, held to maxOwedReason bytes, until a block that was
+// made has given it (SessionState.WholeSaid, kept across chains), and from
+// then only the count, the next item with its act and the row's tail, until
+// another set is given whole. A set no made block gave whole is held, a look
+// scheduled or not. While a qualifying wake stands, that text is given once in a chain
+// of held stops (SessionState.OwedSaid, forgotten by NewChain when
+// stop_hook_active is false): the chain's next stops are let go and count as no
+// wake. A set whose every capped item
 // has live work is waiting, not stuck: a qualifying wake releases it however
 // many wakes have passed, and the wake count does not advance, for
 // LiveWorkBound (one preflight's bound, 18 hours) from the first check that
-// found it (SessionState.WaitingSince, reset with the capped set, so the
-// bound does not hold against a set that keeps changing, as the wake count
-// does not); past it the two-wake rule holds again, and its block says the
-// wait on the named branch is past the bound. Without a wake, the block names
-// the branch, the live work and since when. A wake qualifies
-// (qualifyingWake) when a session cron's latest fire time (latestFire: its
-// next match, by abcd's own five-field cron parser, parseCron, plus the
-// host's lateness) is no later than wakeDeadline, which is never sooner than
-// now plus MinWakeLead. The session's state lives in
-// the copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
+// found it (SessionState.WaitingSince, reset with the capped set, so the bound
+// does not hold against a set that keeps changing, as the wake count does
+// not); past it the two-wake rule holds again, and its block says the wait on
+// the named branch is past the bound. Without a wake, the block names the
+// branch, the live work and since when. A block for owed work hands on the
+// first item that can move, one this session is known to own before one it may
+// not, the first of all when none can, and its whole text ends by naming the
+// others by the
+// state each is in, never an act to take, at most twelve within maxReasonNote
+// bytes with the rest counted, the person's condition on pushes after the
+// names where one is to come; an item handed on that waits is said to, and for
+// what, by its own reason, the tail or one more sentence; a riding item handed
+// on is given no push words, and past the bound the first riding item is told
+// it may run its own preflight and is not listed as waiting; where the live
+// sessions were not read, a branch no record names this session as the maker
+// of is handed on, as it is listed, only on the condition that this session
+// made it (mayBeAnothers). The person's lines and a recorded stop's detail
+// name that same item (nextMovable), so the same owed set can be recorded as
+// two stops, one while an item waited and one after. No verdict or fingerprint
+// reads any of this. A wake qualifies (qualifyingWake) when a session cron's
+// latest fire time (latestFire: its next match, by abcd's own five-field cron
+// parser, parseCron, plus the host's lateness) is no later than wakeDeadline,
+// which is never sooner than now plus MinWakeLead. The session's state lives
+// in the copy's local tier (SessionsDir, LoadSession, SaveSession), keyed by a
 // session id ValidSessionID accepts. The session-start hook notes each
-// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy
-// reads it back.
+// session's start copy in the store (Store.NoteSessionCopy); ResolveCopy reads
+// it back.
 //
 // # The created-branch list
 //
@@ -339,7 +366,8 @@
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the
-// owed work and named once in a note, holder by holder (holders.go): the
+// owed work and counted in one sentence that names no session and no branch
+// (holders.go): the
 // lanes of a run whose control record names that session as its driver, a
 // branch the guard recorded it creating (CreatedBranch.Session, which
 // RecordCreated keeps from Options.SessionID), a branch checked out in the
@@ -362,7 +390,7 @@
 // live sessions (ReadOptions.LiveSessions, occupancy.Live by default) cannot
 // be read. With or without a session id, the lanes of a run whose control
 // record names a live drive as its driver, and a reservation only such runs
-// are for, are the drive's and named in a note (iss-2611150851542274): a
+// are for, are the drive's and counted in a note (iss-2611150851542274): a
 // drive started in a plain terminal records its own process and no session,
 // and the record is the drive's while the process table proves that process
 // alive, abcd by its program name, this account's, and neither the check's

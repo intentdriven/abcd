@@ -31,7 +31,8 @@ import (
 // run, and says so. Where the suite runs, every shard makes one race-enabled pass
 // over its packages (iss-2610110938293273), and the build, vet and the tests that
 // assert nothing under -race (iss-2610180542030806) run once, in the first shard.
-// The ubuntu job keeps its plain pass and its race lane.
+// The ubuntu jobs run no unit or race test on a pull request, and every one of
+// them on the other events.
 //
 // The check is SEMANTIC, like the concurrency and range-base contracts beside
 // it: every step's own `if:` and each job's `if:` are evaluated per shard, per
@@ -114,9 +115,8 @@ func checkUbuntuJobPasses(t *testing.T, workflow string, events []string) {
 		t.Fatalf("the ubuntu suite job parsed into %d step(s); the step parser has lost its shape", len(items))
 	}
 	for _, event := range events {
-		// "" is a classifier that wrote no output (it failed, or timed out under
-		// the ubuntu suite job's !cancelled()): it reads as not inert, and it decides
-		// whether the job tests internal/ under the race detector at all.
+		// "" is a classifier that wrote no output (it failed or timed out): no
+		// verdict may change which tests this job runs.
 		verdicts := []string{"false", ""}
 		if event == "pull_request" {
 			// Only a pull request can be classified inert; every other event
@@ -143,19 +143,29 @@ func checkUbuntuJobPasses(t *testing.T, workflow string, events []string) {
 					}
 				}
 				running := runningSteps(t, items, ctx)
-				for _, cmd := range []string{"go build ./...", "go vet ./..."} {
+				// The quick parts run on every event, a pull request included.
+				for _, cmd := range []string{
+					"make fmt-check", "go build ./...", "go vet ./...", "go run ./cmd/record-lint",
+					"intent audit --issue-drift --strict", "cmd/abcd lint docs", "cmd/abcd lint site",
+				} {
 					if !slices.ContainsFunc(running, func(s jobStep) bool { return s.runs(cmd) }) {
 						t.Errorf("the ubuntu suite job runs no %q on a %s event", cmd, event)
 					}
 				}
 				passes := goTestPasses(running)
-				// Where the race lane stands down (an inert change) the plain pass
-				// is the job's only one and runs the whole module;
-				// TestPlainTestStepRunsTheWholeModule holds its set. Where the race
-				// lane runs, it runs every internal test, so the plain passes run
-				// only what it cannot assert (iss-2610171803053186): the packages
-				// outside internal/, and the tests that assert only without -race,
-				// by name.
+				// On a pull request the long tests stand down, whatever the change
+				// touches: the merge queue runs them on the result that lands. On
+				// every other event the race lane runs every internal test, so the
+				// plain passes run only what it cannot assert (iss-2610171803053186):
+				// the packages outside internal/, and the tests that assert only
+				// without -race, by name.
+				if event == "pull_request" {
+					if len(passes) != 0 {
+						t.Errorf("the ubuntu suite job on a pull request (inert=%q) runs %q; want no "+
+							"go test: the unit and race tests run in the merge queue", inert, passes)
+					}
+					return
+				}
 				plainWhole := slices.ContainsFunc(passes, func(p string) bool {
 					return !strings.HasPrefix(p, "go test -race ") && strings.HasSuffix(p, " "+modulePattern)
 				})
@@ -164,14 +174,9 @@ func checkUbuntuJobPasses(t *testing.T, workflow string, events []string) {
 				guards := slices.ContainsFunc(passes, func(p string) bool {
 					return !strings.HasPrefix(p, "go test -race ") && strings.HasPrefix(p, "go test -count=1 -run ")
 				})
-				if inert == "true" {
-					if !plainWhole || hasRace || outside || guards {
-						t.Errorf("the ubuntu suite job on an inert %s event runs %q; want one plain "+
-							"`go test ... %s` and no race pass", event, passes, modulePattern)
-					}
-				} else if plainWhole || !hasRace || !outside || !guards {
-					t.Errorf("the ubuntu suite job on a %s event that is not inert runs %q; want the race "+
-						"pass, `go test -count=1 %s` and the plain-only guards by name, and no plain "+
+				if plainWhole || !hasRace || !outside || !guards {
+					t.Errorf("the ubuntu suite job on a %s event runs %q; want the race pass, "+
+						"`go test -count=1 %s` and the plain-only guards by name, and no plain "+
 						"rerun of the whole module", event, passes, outsideInternalPattern)
 				}
 			})

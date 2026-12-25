@@ -146,9 +146,45 @@ in a plain terminal with no host session; it refuses inside an agent's own sessi
 
 Before you start one, have more free disk space than the load gate's floor: 8 GiB, or 4 GiB
 for each preflight `load.preflights` admits where that is more (`commands/implement.md`).
-Under the floor the gate refuses the drive's preflight, and the drive hands a finished lane
-back as stuck instead of landing it, then opens the next. The lane's code is kept, and a
-drain takes the issue again once its record changes (iss-2612231831480238).
+Under the floor the drive waits rather than lose a finished lane or pay a lane's agents. It
+looks before a lane's preflight, and before it steps a lane at implement or validate, where
+the lane's agents are paid; where the disk is short it starts neither, counts nothing against
+the lane and goes back to the drain's next move, so a merged lane is still finished and
+swept. It works one lane at a time, so no other issue's lane opens while one waits. A run
+that no drain lists waits where it is: until there is room, or the drive ends, no move is
+made, so no merged lane is finished and no other lane opens.
+
+About a preflight the drive judges the volume of abcd's home, where the preflight builds.
+Before it pays an agent it judges the volume of your own Go build cache too. Where a look
+before a preflight or an agent finds the disk short, the drive first removes what it left
+itself (what its stages left in their home, except its git settings, and the Go folders of
+earlier preflights) and looks once more. It removes nothing from your temporary folder
+(`TMPDIR`), where a lane's preflight also writes; where the volume of abcd's home is still
+short and holds that folder, the wait says to look there. It looks again after five minutes,
+and, where the drive has an end time, up to fifteen minutes apart once nothing has moved for
+an hour, and names what is free and what is needed
+(`free space on <volume>: X free, Y needed`). Its log says the wait when it starts, when the
+lane it waits for or what is short changes, and when it ends.
+
+A preflight that fails while the disk is short is waited on, not counted. The drive says so
+the first time, once for each head in each process of the drive, with the exit status and
+where the output is, or that none was kept where the drive has no log. It is handled as the
+failure it is when make itself ran and failed (exit status 2) twice in a row on one head with
+the disk short, the second run having started with a further 4 GiB free above the floor; and
+from the fourth ending in a row with the disk short on one head, whatever its status. A
+preflight that ends with room starts both counts again. A gate inside make that gave up is
+waited on at the floor, and is not taken for make's own failure.
+
+Change `load.preflights` only when no drive runs: a drive holds the load settings it started
+with and stops when they change. To end the wait, free space; or stop the drive before you
+change the setting.
+
+Among its limits: a refusal by the load gate followed by a reading at or above the floor is
+still read as the preflight's own failure (iss-2612100008146974). A gate inside make that
+refuses for the disk ends make with exit status 2, so a second in a row opens a fix round for
+code with no fault. An agent started just above the floor can still have its receipt refused,
+and three in a row hand the lane back. The drain's judge is an agent, and the drive does not
+look at the disk before it.
 
 It runs on a subscription alone, on one separate login: a directory under
 `~/.abcd.noindex/profiles/` that `abcd start` makes (`/abcd:start`), or the person by
@@ -903,6 +939,13 @@ not save** and **A lane it sets aside**, above):
   restarts the clock. Version
   2.1.318 of the harness was seen to do this with the service unreachable: ten retries
   over about three minutes, then a failed result, with the init event before any of it.
+- **A disk below the load gate's floor.** The drive waits, as "From a plain terminal" says,
+  before a lane's preflight, before it pays a lane's agent, and after a preflight that failed
+  with the disk short. The wait itself counts nothing against the lane, and what the lane
+  holds is renewed through it and not let go. A drive that ends while it waits says so in its
+  summary, and, at its end time or after eight hours, in the ending's cause too. The summary
+  names the command that carries the run on, except after a stop set from outside the drive,
+  and names the last preflight failure that is not counted yet.
 - **Work that keeps failing.** Three failures of one role in a row that are the work's
   hand the lane back as stuck, and the run goes on to other issues. An answer the
   contract refused is the work's. With nothing spent, a result naming an API status of
@@ -1497,6 +1540,12 @@ what it did in `next`:
   naming each peer with the repair its reason calls for: never a removal, which
   would delete the worktree's ignored files. Left alone, such a peer would
   read as holding every issue, and the drain would pass each over and end.
+  The worktree of one of this checkout's own lanes that has ended (done,
+  handed back or discarded) is no peer: what its branch holds counts for
+  nothing, and where it cannot be read the move goes on and its answer names
+  it once. Two handed-back lanes stay peers: one whose pull request or pushed
+  branch can still merge, and one handed back as stuck or closed, for a person
+  to finish, unless the drain split its bundle.
   The lane's run then renews the reservation, fences its landing on it, before
   its push and again before arming, and tombstones it once it lands
   (`commands/implement.md`). The run also reserves any path the lane's branch
@@ -1567,13 +1616,17 @@ what it did in `next`:
   tombstone marking it `stuck` (a lane holding a bundle's members releases
   each issue plainly instead, and the drain splits it, as under "Bundles"
   above), and takes up the next issue in the same move.
+  At a lane's preflight every refusal counts as the same way, whatever it
+  says: a preflight that failed, one that was not run, and a check after one
+  that passed.
   A refusal that cannot change hands the lane back at once: its issue finished
   at the lane's base or on `origin`'s default branch, its reservation now
   another person's, or its sync's merge conflicting in a file not declared
   generated. A wait is not a refusal and is never counted: The landing's wait
   for its preflight receipt, the wait through an outage, a land fence that
   cannot read `origin`, a merge gate that cannot read what it asks at the
-  arming (asked again for thirty minutes, then the lane is left open), and a
+  arming (asked again for thirty minutes, then the lane is left open),
+  `abcd drain --drive`'s wait for free disk space, and a
   release being cut that holds merges. A lane
   waiting for another copy's live hold on a path its branch changes to end
   counts toward the bound of minutes alone, and the hand-back names the path
@@ -1846,7 +1899,22 @@ a lane's, before any lane opens. A lane without members that meets a decision wr
 its receipt in place of `resolves`; the loop discards the lane's worktree and
 branch and ends it. A lane with members is refused a `handback`: it hands each
 issue back alone in `handbacks`, and the loop ends it so only when every issue
-it still holds is handed back. The drain routes each hand-back, and no route
+it still holds is handed back. Either way of ending a lane first saves its
+commits that the default branch does not hold to a bundle in the run's
+directory, which the result names under `bundle` and the run's record names
+too; a bundle that cannot be written refuses the receipt with nothing removed,
+and the bundle is kept as long as the run's directory. A secret committed in a
+lane stays in that bundle until the person deletes it. A worktree with anything
+uncommitted refuses the hand-back too, as a person's discard is refused, naming
+what is there: commit what is worth keeping on the lane's branch, remove the
+rest and hand the receipt back again. Files git ignores go with the worktree.
+A worktree git will not remove although nothing in it is uncommitted, such as
+one a submodule was checked out in, is kept with its branch, and the result and
+the record say so. Once the landing's
+records commit is made, an issue whose fix an earlier receipt named is not
+handed back alone: the receipt is refused, and passes with the issue fixed on
+top of the branch and named in `resolves`, or with every issue the run still
+holds in `handbacks`. The drain routes each hand-back, and no route
 mints an intent or an issue: a hand-back returns the issue to the product
 thinker or the technical facilitator, who decides what becomes of it, the
 facilitator while `facilitator.mode` is auto, never the drain
