@@ -3345,6 +3345,30 @@ Verdict: FILE-AS-IS. Typed links: refines iss-2610140652230444; builds on itd-26
 
 Grade: the first routing missed itd-2610240922461281 and itd-2611011325403127. Both draft reviewers found them, and the time row moved out of the intent. The second review added the severity-tag row and replaced a separate review-return verb with `abcd land`'s own recording. The first unattended plan review then found that changing the briefs reversed itd-81's binary verdicts, so the severity row now reads what each brief already gives. The person asked for the intent itself; the routing table was the technical facilitator's.
 
+## 2026-12-24: reports from outside a project, itd-149 rewritten (the person's go-ahead, routed by the technical facilitator)
+
+The proposal: put the reframed admission verdict on an issue and advisory triage agent (dcn-2612241300113242) into itd-149, a draft of 2026-08-27 that covered intake, fixing, landing and the release in one record.
+
+| Part | Type | Home |
+| --- | --- | --- |
+| the bug report form, the intake pass, fixed replies, sorting, the waiting list | capability | itd-149, rewritten to this alone |
+| reproducing a report in a sandbox and carrying it to a fix | capability | itd-2612241302336614, new draft |
+| a model that has read an outsider's text holds no login, no private record and no outward words | trust rule | adr-2612241302351648, a brief invariant when it is accepted |
+| a fix that began outside waits for a person before it lands | product rule | dcn-2612241303149948 |
+| adopting a public issue into the ledger | capability | itd-116, already |
+| publishing fixed advisories at a release | capability | itd-2609151658486398, already |
+| naming published advisories that have no fix | capability | iss-2612230855470543, already |
+| landing held private fixes, and restoring their records | capability | iss-2612241315425912 |
+| a broken embargo | capability | iss-2612241315448810 |
+| the credit type of who authorises a fix | documentation | iss-2612241315453875 |
+| the guard judging advisory text sent with gh api | plumbing | iss-2612241315475510 |
+| the pilot's three gate rules | trust rule | iss-2608271817300337, already, its remedy reworded |
+| fix lanes for private advisories | capability | iss-2612241344553994 |
+
+Verdict: SPLIT. Typed links: itd-149 builds on itd-2610112239022766 and refines iss-2610121533474806; itd-2612241302336614 builds on itd-149 and itd-2610161621364075. Advisory reversal flags, for the person to confirm: a standing yes for replies and labels refines adr-44's confirmation per write; and an agent on auto records no triage verdict on an outsider's private report and closes or resolves none before a person has judged it or against that judgement, while publishing one whose fix is released stays as ruled, which narrows dcn-2612111730178396 and dcn-2612161202217130; and the outbound check covers an outsider's title and CVE id only once a person has taken the report in, with what a store already holds still covered, and never against approved fixed wording, which narrows decision 3 of adr-2610120558328615 and the text of invariant 22. All three are stated in adr-2612241302351648 and start only when the person accepts it (dcn-2612241721177955).
+
+Grade: the person agreed to fold the reframed idea into itd-149. The split into two intents came after that, made by the technical facilitator on auto, and waits for the person's confirmation; the order of the work holds either way (dcn-2612241721163206). For them to confirm as well: five things in the admission verdict are not in itd-149 (its Decision 5): ledger records for public issues, duplicate suggestions, a provisional severity, a model on private reports and a private report form. The first routing lost five parts the old draft had stood for; the reviews of the plan found them, and they were filed as issues the same day.
+
 ## 2026-12-23: a suggested model and effort for each class and each review (the person's rulings, routed by the technical facilitator on auto)
 
 The proposal: the person's ruling on the review and builder models, an effort in the suggested table, and the class rename already ruled, filed as itd-2612230820598786.

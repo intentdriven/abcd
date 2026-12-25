@@ -13,3 +13,7 @@ remedy: "Add a cross-account delivery route to abcd report and an intake that pr
 ---
 
 abcd report only reaches an inbox in the same user account (~/.abcd.noindex/inbox), so a managed repository worked from another account, another machine or a cloud session cannot report a defect or proposal to abcd at all; on 2026-10-12 an agent building a game engine with abcd had two issues to report and no route to deliver them. Reports need a delivery path that works across accounts, for example a GitHub issue on abcd's repository.
+
+## Update (2026-12-24)
+
+itd-149 refines this record and is planned. Its intake lists issues that people outside a project open on the forge, and can answer them with fixed text, so part 2 of the remedy needs no second listing of those. What stays here: delivery from another account, and filing a chosen issue into the ledger, which itd-149 leaves to a person's act (itd-116).

@@ -90,6 +90,9 @@ plan time.
 - (SOTA 2026-10-23) Which marker a hunt leaves that adoption filters on, given
   a label is writable by anyone with triage, and whether adoption records who
   set it.
+- (2026-12-24, itd-149) An issue filed by someone outside the project is adopted
+  by a person, never by an agent on auto, and adr-2612241302351648 binds any model
+  that reads one. How does the ledger record show that it came from outside?
 - Surface spelling: `capture --github-issues` vs a `capture adopt` subcommand —
   capture's bare-text-mints footgun makes namespace additions delicate.
 - May dual-validated bughunt issues (two adversarial lenses already confirmed)

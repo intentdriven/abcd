@@ -24,7 +24,7 @@ The product thinker ruled on 2026-10-09
 that an advisory's record stays out of the public ledger until its fix lands,
 and on 2026-10-12 adopted `abcd embargo`
 ([itd-2610112239022766](../../intents/shipped/itd-2610112239022766-when-someone-reports-a-security-hole-in.md),
-refining [itd-149](../../intents/drafts/itd-149-abcd-handles-inbound-security-advisories.md))
+refining [itd-149](../../intents/planned/itd-149-abcd-handles-inbound-security-advisories.md))
 as the first rung that does it in code, including closing an advisory on GitHub
 on the person's approval.
 
