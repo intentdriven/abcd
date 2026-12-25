@@ -126,8 +126,13 @@ type Pattern struct {
 	// apart. The words are compared as written, before the shell expands them:
 	// `$HOME` is the word `$HOME`, and `*` the word `*`. An operand is also
 	// compared as a path with its redundant separators taken out: `//*` is
-	// the word `/*`, and `$HOME/./` the word `$HOME/`.
+	// the word `/*`, and `$HOME/./` the word `$HOME/`. Where the list holds
+	// `~`, an absolute path that names where the home stands, or a folder that
+	// holds it, is also read as the `~` path it names (homepath.go).
 	ArgValues []string `json:"arg_values,omitempty"`
+	// homes is where the home stands, for a pattern whose ArgValues name it;
+	// ReadingFrom sets it.
+	homes []homeSpelling
 	// ArgShapes constrain an OPERAND by a shape of the word as the line wrote
 	// it, which neither a fixed prefix nor an exact word can say: every listed
 	// shape must be carried by some non-flag argument. The shapes are a closed
