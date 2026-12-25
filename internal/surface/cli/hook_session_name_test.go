@@ -596,11 +596,17 @@ func TestTheTitleCarriesTheVersionInUse(t *testing.T) {
 				t.Fatalf("the register holds %q, want the bare name Alice", got)
 			}
 			// The host now reports the suffixed title: it is abcd's own, so
-			// nothing is set again and nothing is noted.
-			for _, title := range []string{"Alice" + suffix, "Alice (v0.16.0)"} {
+			// nothing is set again and nothing is noted. A title naming
+			// another version is abcd's own too: it is set again with the
+			// version in use, still with nothing noted.
+			for title, want := range map[string]string{"Alice" + suffix: "", "Alice (v0.16.0)": "Alice" + suffix} {
 				again, stderr := runHook(t, promptJSON(t, "s1", f.cwd, "paint a landscape", title), "hook", "prompt-router")
-				if strings.Contains(again, "sessionTitle") || strings.Contains(again, "abcd session name:") {
-					t.Fatalf("host title %q was read as a rename: %q\n%s", title, again, stderr)
+				got := ""
+				if strings.Contains(again, "sessionTitle") {
+					got = decodeTitled(t, again).HookSpecificOutput.SessionTitle
+				}
+				if got != want || strings.Contains(again, "abcd session name:") {
+					t.Fatalf("on host title %q the prompt set %q, want %q: %q\n%s", title, got, want, again, stderr)
 				}
 			}
 			if got := sessionname.NameOf(f.machine(), "s1"); got != "Alice" {

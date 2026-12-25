@@ -29,6 +29,11 @@ func realTitleFixture(t *testing.T) *nameFixture {
 	real := sessionTitleSuffix
 	f := newNameFixture(t)
 	sessionTitleSuffix = real
+	// A test of what the title says, not of the check's limit: a loaded
+	// machine must not decide it.
+	budget := sessionRetitleBudget
+	sessionRetitleBudget = time.Minute
+	t.Cleanup(func() { sessionRetitleBudget = budget })
 	return f
 }
 

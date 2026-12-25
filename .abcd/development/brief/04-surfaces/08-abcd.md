@@ -334,7 +334,7 @@ repository's personas in order (`.abcd/development/personas.json`, else the
 bundled Alice to Nia), then the same names again as Alice Two up to Nine. The
 session-start hook reserves the next free name in the machine register,
 `~/.abcd.noindex/sessions/names.json`, beside the host process that runs the
-session, and sets no title; the prompt hook sets the title once, at the
+session, and sets no title; the prompt hook sets the title at the
 session's first prompt, because the host ignores a title equal to the one a
 session already has, and a title set at start never reached its session list.
 The title carries the version of the abcd that is running after the name,
@@ -345,9 +345,17 @@ carries it too. The version is read from the running binary, so the dogfood or
 source build is named where it answers a hook that is handed a plugin root,
 and where a plugin's binary and its manifest name different releases, the title
 gives the one the binary names; a read that learns nothing of the running binary takes the version of
-the copy answering. The suffix is display only: the register holds the bare name, and
-every comparison of names reads the session's title without it, so a title
-already carrying it is never read as a name the person gave.
+the copy answering. Every later prompt whose title is the register's name for
+the session followed by such a version works the version out again, and where
+it differs the hook sets the title again with the same name, with no notice and
+nothing written to the register (dcn-2612250949558409); where it is the same,
+no title is set. That check waits one second for the copies and keeps the title
+when the read is not done by then or names no version. The hook leaves alone a
+title that has no version, a title under some other name than this session's,
+and the title on any sub-agent's prompt, so a session whose first title carried no
+version stays without one. The suffix is display only: the register holds the bare name, and every
+comparison of names reads the session's title without it, so a title already
+carrying it is never read as a name the person gave.
 The status line can show the name directly after the badge; the bundled table
 hides it (spc-2611281205023617 decision 40), so it shows only where a
 `statusline` layer in `~/.abcd.noindex/config.json` or `.abcd/config.json`
@@ -386,13 +394,13 @@ two claims, so the later is renamed in the same way. The host discards a
 hook's whole output when the hook overruns, so a prompt that still carries the
 old title after a rename is sent the new name and the notice once more, and
 after that the old title is left to the person. A prompt whose session's entry
-is in place, its own and first of its name, with nothing owed, reads the
-register once without its lock and reads no process table. A prompt that
-cannot take the lock within two seconds, or cannot read the process table
-within one, keeps the title, takes no name, gives no notice and writes
-nothing, with one line on stderr, and the next prompt tries again. A
-sub-agent's prompt does none of this. The board's presence
-line carries no name: it has no host payload to read one from.
+is in place, its own and first of its name, with nothing owed, takes no lock
+and reads no process table. A prompt that cannot take the lock within two
+seconds, or cannot read the process table within one, keeps the title, takes no
+name, gives no notice and writes nothing, the title included, with one line on
+stderr, and the next prompt tries again. A sub-agent's prompt does none of
+this. The board's presence line carries no name: it has no host payload to read
+one from.
 
 **The peers line and `/abcd:peers`** (itd-2609091416295622,
 spc-2609202056480020). A peer is a linked worktree sharing this checkout's git
