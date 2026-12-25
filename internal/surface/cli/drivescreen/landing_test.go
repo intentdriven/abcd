@@ -92,6 +92,36 @@ func TestTheLandingIsDrawnAsReviewPullRequestAndMergeQueue(t *testing.T) {
 	}
 }
 
+// A parked lane's note that moves its landing nowhere, as a drive says a stuck
+// entry handed back (the loop's
+// TestAStuckEntryHandedBackStaysAWaitingLaneOnADrain), leaves the merge queue
+// running: the pull request is still in it, and no line says it was dropped.
+func TestAParkedNoteWithNoLandingLeavesTheQueueRunning(t *testing.T) {
+	at := func(m int) time.Time { return mockClock(11, m, 0) }
+	const said = "pull request #2081's entry in main's merge queue is still UNMERGEABLE"
+	evs := []Event{
+		{At: at(25), Kind: KindNote, Stage: "land", Landing: LandingOpen, PR: 2081},
+		{At: at(26), Kind: KindNote, Stage: "land", Landing: LandingQueued, PR: 2081},
+		{At: at(59), Kind: KindNote, Sentence: said},
+	}
+	r, rows := landingRows(t, evs...)
+	if !strings.HasPrefix(rows[StageQueue], "⠋ merge queue") || r.Dropped() != nil || !r.InHand() {
+		t.Fatalf("the queue's row draws %q, want it running", rows[StageQueue])
+	}
+	var b Board
+	m := &Model{}
+	m.Apply(Event{At: at(0), Kind: KindOpened, Issue: mockIssue, Run: "run-2612111100001048", Lane: "lane-1"})
+	for _, e := range evs {
+		e.Issue, e.Run, e.Lane = mockIssue, "run-2612111100001048", "lane-1"
+		m.Apply(e)
+	}
+	b.Key(m, "RET", at(59))
+	got := linesText(b.Lines(mockFrame, m, mockHead(25), at(59), 0))
+	if strings.Contains(got, "dropped") || strings.Contains(got, "armed again") || !strings.Contains(got, "UNMERGEABLE") {
+		t.Errorf("the opened run shows the note and no drop:\n%s", got)
+	}
+}
+
 // A lane taken up again draws the stages it passed under an earlier drive as
 // done, with no time, since this drive did not see them run
 // (iss-2612092211102670); one taken up in the merge queue draws the review

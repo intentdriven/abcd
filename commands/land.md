@@ -583,7 +583,9 @@ number (`N` or `#N`), named. The forge clears a pull request's arming as the
 merge queue takes it, so a check of the arming alone reads a queued pull
 request as dropped; this reads the queue entry itself. Each line says the pull
 request is merged (with when), queued in the merge queue (with the entry's
-state and position), armed for auto-merge and not yet queued, open and not
+state and position; an entry in state `UNMERGEABLE` is called stuck and the
+line names the remedy),
+armed for auto-merge and not yet queued, open and not
 armed, removed from the merge queue (with the removal's time and the forge's
 reason, read from the pull request's timeline), closed without merging, or that
 the branch has none. `--json` carries `pull_requests`, each with `number`,

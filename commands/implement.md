@@ -1358,7 +1358,14 @@ over each of the run's lanes' own diff.
    never merges on its own, unless it is an issue lane's and takes one of those
    two routes. While an armed pull request waits where a merge
    queue gates the default branch, each step reads its place in the queue
-   (`gh api graphql`, as `abcd land` does) and names it. One the forge
+   (`gh api graphql`, as `abcd land` does) and names it. An entry this account
+   queued at the pushed head that is still `UNMERGEABLE` 30 minutes after a
+   step first saw it goes past the same fence and merge gate and only then is
+   dequeued and queued anew. Once three tries are counted at one pushed head the
+   step is instead refused at exit 2 saying what to do, and a drain, the entry
+   being in the queue still, reads its lane as waiting, the refusal its note. A
+   try is counted only where its step ends in a recorded line, not in a refusal
+   such as a lost network, so one head can see more than three. One the forge
    reports `CLEAN` yet outside the queue is queued, pinned to the pushed head,
    after the land fence holds as at the arming; where the forge refuses that,
    its auto-merge is withdrawn and armed again by the queue's method once the

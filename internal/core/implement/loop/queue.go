@@ -10,7 +10,13 @@ package loop
 // and #1011's failed_checks). So each wait of an armed lane whose default
 // branch a merge queue gates reads the pull request's place in the queue:
 //
-//   - in the queue: the ordinary wait, naming its place;
+//   - in the queue: the ordinary wait, naming its place. An entry this
+//     account queued, at the pushed head, that reads UNMERGEABLE is marked on
+//     the lane when first seen and, still so past stuckGrace, taken past the
+//     fence and the merge gate and only then dequeued and queued anew, the queue
+//     being read afresh just before the dequeue; once maxRequeues
+//     tries are counted at one head (requeueEntry says which count) it is
+//     refused for a person, its entry left in the queue;
 //   - at a head other than the one pushed, armed or queued, with origin's branch
 //     moved too: the arming is withdrawn and refused for a person. A reading
 //     origin does not bear out is a wait, the arming left as it is;
@@ -62,12 +68,13 @@ import (
 // place in the merge queue: `gh pr view --json` has no merge-queue field, so
 // it is read through the forge's API, as `abcd land` reads it. It reads the
 // node id the enqueue call names, the head (the queue and a re-arm are pinned
-// to it), whether it is queued, the arming and its age, the merge state, and
+// to it), whether it is queued, its queue entry and who queued it beside the
+// account asking (viewer), the arming and its age, the merge state, and
 // the last removal from the queue with the forge's reason and its actor, whose
 // type and login say whether the queue itself removed it, and the time of the
 // last arming or withdrawal of its auto-merge (armings), a person's after the
 // queue's removal standing. Every field is pinned in internal/ghcontract.
-const QueueStateQuery = `query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){id state headRefOid isInMergeQueue mergeQueueEntry{state position} autoMergeRequest{mergeMethod enabledAt} mergeStateStatus timelineItems(last:1,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{createdAt reason actor{__typename login}}}} armings:timelineItems(last:1,itemTypes:[AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT]){nodes{... on AutoMergeEnabledEvent{createdAt} ... on AutoMergeDisabledEvent{createdAt}}}}}}`
+const QueueStateQuery = `query($o:String!,$r:String!,$n:Int!){viewer{login} repository(owner:$o,name:$r){pullRequest(number:$n){id state headRefOid isInMergeQueue mergeQueueEntry{id state position enqueuer{login}} autoMergeRequest{mergeMethod enabledAt} mergeStateStatus timelineItems(last:1,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{createdAt reason actor{__typename login}}}} armings:timelineItems(last:1,itemTypes:[AUTO_MERGE_ENABLED_EVENT,AUTO_MERGE_DISABLED_EVENT]){nodes{... on AutoMergeEnabledEvent{createdAt} ... on AutoMergeDisabledEvent{createdAt}}}}}}`
 
 // queueStateArgs are the forge client's arguments for QueueStateQuery on
 // pull request n of the repository gh resolves in the checkout: the owner and
@@ -111,6 +118,23 @@ const maxToggles = 3
 // handed back to a person rather than queued into it without end.
 const maxRearms = 3
 
+// entryUnmergeable is the MergeQueueEntryState of an entry the queue cannot
+// merge as it stands. The forge documents it only as the entry being
+// "currently unmergeable", so it is read as a state that can pass by itself.
+const entryUnmergeable = "UNMERGEABLE"
+
+// stuckGrace is the wait between a step first seeing an entry UNMERGEABLE and
+// the watch dequeuing it to queue it anew. The count runs from that sighting,
+// since the forge dates an entry's queuing but not the moment it stuck. The state may clear unaided, and a dequeued entry forfeits
+// its position, hence the same allowance requeueGrace makes for the forge to act
+// on its own.
+const stuckGrace = requeueGrace
+
+// maxRequeues bounds the kept tries at taking one lane's stuck entry out of the
+// queue at one pushed head: an entry that goes on sticking is handed
+// back to a person rather than queued again without end.
+const maxRequeues = 3
+
 // The merge queue as a removal's actor names it: the forge's own application,
 // with this login. An application is a Bot too, and one that takes a pull
 // request out of the queue was told to by someone, so only this one shape is
@@ -139,9 +163,15 @@ type queueView struct {
 	HeadRefOid      string `json:"headRefOid"`
 	IsInMergeQueue  bool   `json:"isInMergeQueue"`
 	MergeQueueEntry *struct {
+		ID       string `json:"id"`
 		State    string `json:"state"`
 		Position int    `json:"position"`
+		Enqueuer *struct {
+			Login string `json:"login"`
+		} `json:"enqueuer"`
 	} `json:"mergeQueueEntry"`
+	// Viewer is the login of the account that asked, filled by readQueue.
+	Viewer           string `json:"-"`
 	AutoMergeRequest *struct {
 		MergeMethod string `json:"mergeMethod"`
 		EnabledAt   string `json:"enabledAt"`
@@ -262,6 +292,9 @@ func readQueue(c Context, lane Lane) (v queueView, unread string, err error) {
 	var a struct {
 		gqlAnswer
 		Data struct {
+			Viewer struct {
+				Login string `json:"login"`
+			} `json:"viewer"`
 			Repository *struct {
 				PullRequest *queueView `json:"pullRequest"`
 			} `json:"repository"`
@@ -276,13 +309,20 @@ func readQueue(c Context, lane Lane) (v queueView, unread string, err error) {
 	if a.Data.Repository == nil || a.Data.Repository.PullRequest == nil {
 		return v, "the forge reports no such pull request", nil
 	}
-	return *a.Data.Repository.PullRequest, "", nil
+	v = *a.Data.Repository.PullRequest
+	v.Viewer = a.Data.Viewer.Login
+	return v, "", nil
 }
 
 // fenceQueue is the land fence's act before the watch queues or toggles an
 // armed pull request.
 var fenceQueue = fenceAct{not: "queue its pull request", none: "the pull request is not queued",
 	stays: "the pull request stays armed outside the queue"}
+
+// fenceRequeue is the land fence's act before the watch takes a stuck entry
+// out of the merge queue to queue it again.
+var fenceRequeue = fenceAct{not: "queue its stuck pull request again", none: "the pull request is not taken out of the queue",
+	stays: "the pull request stays in the queue"}
 
 // fenceRearm is the land fence's act before the watch arms again a pull
 // request the merge queue removed.
@@ -305,6 +345,14 @@ func watchQueue(c Context, lane *Lane, def string, rule landing.MergeRule) (*Out
 	ld := lane.Landing
 	n := strconv.Itoa(lane.PR)
 	v, unread, err := readQueue(c, *lane)
+	if err == nil && unread == "" && !v.queued() {
+		// The mark goes with the entry. Kept by whatever this step records;
+		// a mark that outlives its entry names another one, and counts for
+		// nothing.
+		if m := ld.QueueStuck; m != nil && m.Since != nil {
+			ld.QueueStuck = &QueueStuck{Head: m.Head, Tries: m.Tries}
+		}
+	}
 	switch {
 	case err != nil:
 		return nil, "", err
@@ -320,7 +368,7 @@ func watchQueue(c Context, lane *Lane, def string, rule landing.MergeRule) (*Out
 		}
 		return nil, "", movedHeadRefusal(c, *lane, v)
 	case v.queued():
-		return nil, "; it is in " + def + "'s merge queue" + entryText(v), nil
+		return watchEntry(c, lane, def, v)
 	case v.AutoMergeRequest == nil:
 		return rearmDropped(c, lane, def, rule, v)
 	case v.MergeStateStatus != "CLEAN":
@@ -385,6 +433,179 @@ func watchQueue(c Context, lane *Lane, def string, rule landing.MergeRule) (*Out
 		return nil, fmt.Sprintf("; it is armed and CLEAN outside the merge queue, and the forge refused to queue it (%s); the loop toggled its auto-merge %d times at this head and no longer toggles it, so the forge queues it by itself or a person settles it", why, ld.Toggles), nil
 	}
 	return toggleArming(c, lane, def, rule, why, d.Method)
+}
+
+// watchEntry is the watch of a pull request the forge holds in the merge
+// queue: its entry is waited on, its place named. One UNMERGEABLE that this
+// account queued, at the pushed head, is marked on the lane when first seen
+// and, still so past stuckGrace, queued again (requeueEntry) or, with
+// maxRequeues tries counted, refused for a person. An entry another account queued is that
+// account's, and is only waited on.
+func watchEntry(c Context, lane *Lane, def string, v queueView) (*Outcome, string, error) {
+	ld := lane.Landing
+	in := "; it is in " + def + "'s merge queue" + entryText(v)
+	e := v.MergeQueueEntry
+	if e == nil {
+		return nil, in, nil
+	}
+	n := strconv.Itoa(lane.PR)
+	// A mark counted at another head reads as none.
+	mark := QueueStuck{Head: ld.Pushed}
+	if m := ld.QueueStuck; m != nil && m.Head == ld.Pushed {
+		mark = *m
+	}
+	if e.State != entryUnmergeable {
+		if mark.Since == nil {
+			return nil, in, nil
+		}
+		mark.Entry, mark.Since = "", nil
+		ld.QueueStuck = &mark
+		return &Outcome{Stay: true, Note: "pull request #" + n + "'s entry in " + def + "'s merge queue is no longer UNMERGEABLE"}, "", nil
+	}
+	if !v.ownEntry(ld.Pushed) {
+		return nil, in, nil
+	}
+	then := "dequeues it and queues it anew"
+	if mark.Tries >= maxRequeues {
+		then = "hands it back"
+	}
+	entry, now := bounded(e.ID, maxQueueReason), c.Now
+	if mark.Since == nil || mark.Entry != entry {
+		mark.Entry, mark.Since = entry, &now
+		ld.QueueStuck = &mark
+		return &Outcome{Stay: true, Note: fmt.Sprintf("pull request #%s's entry in %s's merge queue is UNMERGEABLE; the loop %s if it still is after %s",
+			n, def, then, now.Add(stuckGrace).UTC().Format("15:04 UTC"))}, "", nil
+	}
+	if due := mark.Since.Add(stuckGrace); now.Before(due) {
+		return nil, in + ", and the loop " + then + " if it still is after " + due.UTC().Format("15:04 UTC"), nil
+	}
+	if mark.Tries >= maxRequeues {
+		r := refuse(string(StageLand), "", lane.ID,
+			fmt.Sprintf("pull request #%s's entry in %s's merge queue is still UNMERGEABLE, and %d tries to queue it again are counted at this head, the count at which the loop stops",
+				n, def, mark.Tries),
+			"take it out of the merge queue on its page and settle why the queue cannot merge it, then queue it again or close it, and run `abcd implement step` again")
+		// It is still in the queue: a drain says this to a person, and reads the
+		// lane as waiting.
+		r.sayWaiting = true
+		return nil, "", r
+	}
+	return requeueEntry(c, lane, def, mark, in)
+}
+
+// ownEntry reports whether v holds an entry the account asking queued, at the
+// pushed head, with the ids taking it out and queuing it again need.
+func (v queueView) ownEntry(pushed string) bool {
+	e := v.MergeQueueEntry
+	return e != nil && e.Enqueuer != nil && v.Viewer != "" && strings.EqualFold(e.Enqueuer.Login, v.Viewer) &&
+		e.ID != "" && v.ID != "" && v.HeadRefOid == pushed && gitutil.IsFullSHA(pushed)
+}
+
+// requeueEntry dequeues a stuck entry and then queues its pull request anew,
+// pinned to the pushed head, past the fence and the merge gate,
+// by the withdrawal's own dequeue (landing.WithdrawArming) and the watch's
+// enqueue. A pull request the forge then refuses to queue is armed instead,
+// as a toggle arms it, so the forge queues it by itself. The try goes on mark,
+// and is saved only by a step that ends in a recorded line, never by a refusal.
+// Where a refusal has left the pull request dequeued, no further try can come
+// until a person has armed it.
+func requeueEntry(c Context, lane *Lane, def string, mark QueueStuck, in string) (*Outcome, string, error) {
+	ld := lane.Landing
+	n := strconv.Itoa(lane.PR)
+	stays := in + ", and the loop does not queue it again yet: "
+	if _, _, err := fence(c, *lane, fenceLease, fenceRequeue); err != nil {
+		return nil, "", err
+	}
+	d, err := askMergeGate(c, *lane, def)
+	if r, ok := AsRefusal(err); ok && r.modeUnread {
+		return nil, stays + "facilitator.mode could not be read at " + Remote + "/" + def, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if d.Unread {
+		return nil, stays + "the merge gate could not be read (" + d.Why + ")", nil
+	}
+	if !d.Arm {
+		return nil, stays + "the merge gate would not arm this head now (" + d.Why + ")", nil
+	}
+	// The asking takes time, in which the entry can recover, be replaced or go:
+	// the queue is read once more, and only the entry judged stuck is taken out.
+	v, unread, err := readQueue(c, *lane)
+	if err != nil {
+		return nil, "", err
+	}
+	// The first read's place may no longer hold, so what is said of it is that
+	// it was so then.
+	then := "; the step's first read found its entry in " + def + "'s merge queue, and "
+	if unread != "" {
+		return nil, then + "its place could not be read again (" + unread + "), so nothing is taken out and no try is counted", nil
+	}
+	if !v.ownEntry(ld.Pushed) || v.MergeQueueEntry.State != entryUnmergeable || bounded(v.MergeQueueEntry.ID, maxQueueReason) != mark.Entry {
+		return nil, then + "that entry changed while the loop asked, so nothing is taken out and no try is counted", nil
+	}
+	mark.Tries++
+	ld.QueueStuck = &mark
+	tries := fmt.Sprintf("%d of %d at this head", mark.Tries, maxRequeues)
+	args := rearmArgs(n, d.Method, ld.Pushed)
+	byHand := "`gh " + strings.Join(args, " ") + "`"
+	if err := landing.WithdrawArming(gateForge(c, *lane), n, v.ID, v.AutoMergeRequest != nil, true); err != nil {
+		if r := netFailure(StageLand, lane.ID, "gh api graphql", err); r != nil {
+			r.Reason = "pull request #" + n + " might now be OUT OF THE QUEUE; the network dropped during the loop's dequeue: " + r.Reason
+			r.Remedy = "look on its page whether it is still in the queue; where it is not, arm it with " + byHand + ", then run `abcd implement step` again"
+			r.sayWaiting = true
+			return nil, "", r
+		}
+		now := c.Now
+		mark.Since = &now
+		return &Outcome{Stay: true, Note: "pull request #" + n + "'s entry is stuck in " + def + "'s merge queue, and the forge refused to take it out, or its answer was lost (" +
+			forgeWhy(err) + "), try " + tries + "; if its page shows it out of the queue, arm it with " + byHand}, "", nil
+	}
+	mark.Entry, mark.Since = "", nil
+	why, err := enqueue(c, *lane, v.ID)
+	if err != nil {
+		return nil, "", outOfTheQueue(err, n, byHand)
+	}
+	took := "pull request #" + n + "'s entry stayed UNMERGEABLE past the " + strconv.Itoa(int(stuckGrace/time.Minute)) +
+		"-minute grace, so the loop took it out of " + def + "'s merge queue"
+	if why == "" {
+		return &Outcome{Stay: true, Note: took + " and queued it again, pinned to " + shortSHA(ld.Pushed) + ", " + tries}, "", nil
+	}
+	if _, err := landing.GH(c.RepoRoot, args...); err != nil {
+		if r := netFailure(StageLand, lane.ID, "gh pr merge", err); r != nil {
+			return nil, "", outOfTheQueue(r, n, byHand)
+		}
+		r := refuse(string(StageLand), "", lane.ID,
+			"pull request #"+n+" is now OUT OF THE QUEUE and not armed: the loop took it out to queue it again, and the forge refused to queue it ("+why+
+				") and to arm it ("+forgeWhy(err)+")",
+			"arm it again yourself with "+byHand+", then run `abcd implement step` again")
+		r.outOfQueue = true
+		return nil, "", r
+	}
+	now := c.Now
+	ld.ArmedAt = &now
+	return &Outcome{Stay: true, Note: took + "; the forge refused to queue it again (" + why + "), so the loop armed its auto-merge, pinned to " +
+		shortSHA(ld.Pushed) + ", " + tries}, "", nil
+}
+
+// outOfTheQueue says of a call's refusal, made after the watch took a pull
+// request out of the merge queue, where the pull request is and how to arm it.
+// A network lost at the call leaves unknown whether the forge took it, so the
+// pull request is only said to be possibly out or unarmed, and is not reported
+// as out of the queue.
+func outOfTheQueue(err error, n, byHand string) error {
+	r, ok := AsRefusal(err)
+	switch {
+	case !ok:
+	case r.outage != nil:
+		r.Reason = "pull request #" + n + " might now be unarmed or OUT OF THE QUEUE; the network dropped while the loop was putting it back: " + r.Reason
+		r.Remedy = "look on its page whether it is in the queue or has auto-merge on; where it has neither, arm it with " + byHand + ", then run `abcd implement step` again"
+		r.sayWaiting = true
+	default:
+		r.Reason = "pull request #" + n + " is now OUT OF THE QUEUE and not armed: " + r.Reason
+		r.Remedy = "the loop does not arm it again by itself: arm it with " + byHand + " once the forge answers, then run `abcd implement step` again"
+		r.outOfQueue = true
+	}
+	return err
 }
 
 // watchAutoMerge is the same watch where no queue gates the default branch: the

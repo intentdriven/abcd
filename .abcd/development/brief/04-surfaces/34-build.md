@@ -416,7 +416,11 @@ repository abcd manages has one, so a run is managed-only by construction. Each
 run directory is created one level at a time and proved real, the state file is
 replaced atomically inside an `os.Root`, and the reader decodes strictly,
 refusing an unknown field, a schema version it does not know, or a file stored
-under a run id it does not name. The state is schema version 35. Version 35
+under a run id it does not name. The state is schema version 36. Version 36
+let a landing keep the merge-queue watch's mark of an `UNMERGEABLE` entry
+(iss-2612250957397912): a landing's `queue_stuck`; a file of version 35 reads
+as a run whose landings marked nothing, and one of version 35 or lower carrying
+it is refused. Version 35
 let a landing be a pull request opened outside the loop and adopted as the
 lane's (iss-2610261739363732): a landing's `adopted_from`, the adopted pull request's head branch; a file of version 34
 reads as a run whose landings adopted nothing, and one of version 34 or lower
@@ -1499,7 +1503,13 @@ mode is `auto`, back at `validate`, and a sync.
    Each wait of an armed lane whose default branch a merge queue gates also
    reads the pull request's place in the queue, since the forge can leave one
    there unseen (spc-2609212015054359 step 5, iss-2610090642376032). In the
-   queue, the wait names its place. Armed and `CLEAN` outside it, the land fence
+   queue, the wait names its place. A stuck entry, one the loop's account queued
+   at the pushed head that is still `UNMERGEABLE` 30 minutes after a step first
+   saw it, goes past the same fence and merge gate and only then is dequeued and
+   queued anew. Once three tries are counted at one head, a person is handed the
+   lane, its entry left in the queue. Only a step that ends in a recorded line
+   counts its try, so one cut off by a lost network, say, does not, and a head
+   can see more than three. Armed and `CLEAN` outside it, the land fence
    is asked as at the arming and the pull request is queued, pinned to the
    pushed head; where the forge refuses that, auto-merge is toggled once the
    arming is thirty minutes old, since the forge may queue it by itself

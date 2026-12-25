@@ -87,8 +87,11 @@ const (
 	// LandingQueued: its pull request is armed to merge, in the merge queue
 	// or waiting on its checks.
 	LandingQueued = "queued"
-	// LandingDropped: the merge queue dropped its pull request and the watch
-	// did not arm it again (ParkedDropped).
+	// LandingDropped: its pull request is not in the merge queue and will not
+	// merge unaided (ParkedDropped): the queue dropped it and the watch did not
+	// arm it again, its head moved, or the watch's toggle or its requeue of a
+	// stuck entry left it disarmed. A stuck entry handed back, still in the
+	// queue, is not, nor is a requeue that lost the network.
 	LandingDropped = "dropped"
 )
 
