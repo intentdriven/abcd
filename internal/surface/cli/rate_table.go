@@ -55,21 +55,26 @@ func rateTablePreflight(repoRoot string, now time.Time) *launch.RateTablePreflig
 	return pre
 }
 
-// pricesView is what the screens say of the rate table for a Vertex account: the
-// day it was read, and until when it prices each model of the account.
+// pricesView is what the screens say of the rate table for a Vertex account: for
+// each of its models, the day its price was read and until when that prices it.
+// The table's own date is no model's, so it is not said.
 type pricesView struct {
-	Read   string       `json:"read"`
 	Models []modelPrice `json:"models"`
 }
 
 type modelPrice struct {
 	Model   string `json:"model"`
 	Preview bool   `json:"preview"`
+	// Read is the day the oldest page of the model's own entry was read.
+	Read string `json:"read,omitempty"`
 	// LastDay is the last UTC day the model's entry prices it, and NoPrice why
 	// there is none.
 	LastDay string `json:"last_day,omitempty"`
 	NoPrice string `json:"no_price,omitempty"`
 }
+
+// screenRates is the table the screens read; a test gives them a made-up one.
+var screenRates = spendlimit.ShippedRates
 
 // pricesOf is p's models in the rate table, nil for an account that is not Vertex:
 // the table holds no price for any other.
@@ -77,18 +82,18 @@ func pricesOf(p oracle.Provider) *pricesView {
 	if p.Kind() != oracle.KindVertex {
 		return nil
 	}
-	table, err := spendlimit.ShippedRates()
+	table, err := screenRates()
 	if err != nil {
 		// A test holds the shipped table, so this is a build nobody tested.
 		return &pricesView{Models: []modelPrice{{Model: strings.Join(p.Models, ", "), NoPrice: err.Error()}}}
 	}
-	v := &pricesView{Read: table.Read.Format(time.DateOnly), Models: []modelPrice{}}
+	v := &pricesView{Models: []modelPrice{}}
 	for _, model := range p.Models {
 		m := modelPrice{Model: model}
 		if r, none := table.Entry(model); none != "" {
 			m.NoPrice = none
 		} else {
-			m.Preview, m.LastDay = r.Preview, r.LastDay().Format(time.DateOnly)
+			m.Preview, m.Read, m.LastDay = r.Preview, r.Read.Format(time.DateOnly), r.LastDay().Format(time.DateOnly)
 		}
 		v.Models = append(v.Models, m)
 	}
@@ -100,7 +105,7 @@ func (v *pricesView) lines() []string {
 	if v == nil {
 		return nil
 	}
-	out := []string{"abcd's prices were read on " + v.Read}
+	var out []string
 	for _, m := range v.Models {
 		kind := "a fixed version"
 		if m.Preview {
@@ -110,7 +115,7 @@ func (v *pricesView) lines() []string {
 			out = append(out, m.Model+" has no price in abcd's table")
 			continue
 		}
-		out = append(out, m.Model+" is "+kind+", priced through "+m.LastDay)
+		out = append(out, m.Model+" is "+kind+", priced through "+m.LastDay, m.Model+"'s price was read on "+m.Read)
 	}
 	return out
 }

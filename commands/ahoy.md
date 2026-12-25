@@ -2063,14 +2063,15 @@ is refused, and `default`, which is no figure, is not.
 month figure says beside it that it is kept and not yet enforced, and beside the
 figure for one run that it is read and no call is held by it yet. A Vertex
 account's screens have the line for one run whether or not a figure is set, and
-also give the day abcd's prices were read and, for each of the account's models,
-whether it is a fixed version or a preview and the last day abcd has a price for
-it. Where the key is kept in an environment variable the screens name the
-variable, never its value. A figure is shown with every decimal it has, and two at
-least. The JSON says the same: `weekly_limit` (`usd`, absent where no weekly limit
-is set, and `setting`), `daily_limit_usd`, `monthly_limit_usd` and
-`run_limit_usd` where set, `limits_note`, `key_variable`, and `prices` (`read`, and `models`, each with
-its `model`, `preview` and `last_day`, or `no_price` with the reason). A run that
+also give, for each of the account's models, whether it is a fixed version or a
+preview, the day its own price was read (the oldest day one of its entry's pages
+was read) and the last day abcd has a price for it. Where the key is kept in an
+environment variable the screens name the variable, never its value. A figure is
+shown with every decimal it has, and two at least. The JSON says the same:
+`weekly_limit` (`usd`, absent where no weekly limit is set, and `setting`),
+`daily_limit_usd`, `monthly_limit_usd` and `run_limit_usd` where set,
+`limits_note`, `key_variable`, and `prices` (`models`, each with its `model`,
+`preview`, `read` and `last_day`, or `no_price` with the reason). A run that
 only changes limits gives `provider` and `weekly_limit_usd` (null where none is
 set) in place of `weekly_limit`, and `wrote`, the files it changed, empty
 where nothing did.
@@ -2092,8 +2093,11 @@ only changes limits gives.
 
 A new provider set up under such a name does not take the limits over unseen. At
 a terminal, `--json` included, the figures are shown, with what each limit flag
-given then changes, and the person is asked whether they hold for it, before the
-key is read or any call made; a no ends the setup. Off a terminal the setup is refused. Both are exit 2 with nothing written,
+given then changes, the environment variable the setup takes the key from, and,
+for each model already named on a Vertex account, the lines on its price given
+above; the person is then asked whether the figures hold for it, before the key is
+read or any call made; a no ends the setup. Off a terminal the setup is refused.
+Both are exit 2 with nothing written,
 naming the entry and the two flags above.
 
 What a provider may spend is the person's own choice, so every one of these flags

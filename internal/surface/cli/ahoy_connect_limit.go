@@ -237,8 +237,26 @@ func limitLines(p oracle.Provider) []string {
 // accountLines are the lines beneath p's limits that say what they rest on: the
 // environment variable its key is kept in, and the prices of its models.
 func (r *connectRun) accountLines(p oracle.Provider) []string {
+	return linesOfAccount(p, keyVariable(r.req.Roots.Home, p.Key))
+}
+
+// newAccountLines are accountLines for p, a provider this run has yet to set up.
+// The credential store holds its variable only once the setup has run, so the
+// variable is the one the request takes the key from, and there is none where
+// the setup is to keep the key itself.
+func (r *connectRun) newAccountLines(p oracle.Provider) []string {
+	env := ""
+	if r.req.Home == oracle.KeyHomeExternal {
+		env = r.req.Pointer.Env
+	}
+	return linesOfAccount(p, env)
+}
+
+// linesOfAccount is accountLines with the key kept in the variable env, "" for
+// none.
+func linesOfAccount(p oracle.Provider, env string) []string {
 	var out []string
-	if env := keyVariable(r.req.Roots.Home, p.Key); env != "" {
+	if env != "" {
 		out = append(out, "the key is kept in the environment variable "+env)
 	}
 	return append(out, pricesOf(p).lines()...)
@@ -490,6 +508,9 @@ func (r *connectRun) agreeToKept(p oracle.Provider, kept json.RawMessage) error 
 			says += " then sets " + usdSpelled(*usd)
 		}
 		fmt.Fprintf(errOut, "    %s\n", f.Mode.Paint(term.RoleHint, wholeField(f, says)))
+	}
+	for _, l := range r.newAccountLines(p) {
+		fmt.Fprintf(errOut, "    %s\n", f.Mode.Paint(term.RoleHint, wholeField(f, l)))
 	}
 	yes, err := connectConfirm(r.cmd, "Use these limits for the new "+name+"?")
 	if err != nil {

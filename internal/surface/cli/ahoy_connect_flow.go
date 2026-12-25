@@ -197,6 +197,8 @@ func (r *connectRun) runSetup() error {
 			}
 		}
 		if req.KeptLimits != nil && r.req.KeptLimits == nil {
+			// The screen says of each model named what its price rests on.
+			kept.Models = models
 			return r.agreeToKept(kept, req.KeptLimits)
 		}
 		return nil

@@ -630,27 +630,184 @@ func pricedGem(entry, key string) string {
 		`"models":["gemini-3.8-flash","gemini-3.1-pro-preview","gemini-3-flash-preview"]`).Replace(gemWith("", entry))
 }
 
+// datedRates puts a made-up table behind the screens, so that no two dates in it
+// are one day. gemini-3.8-flash was read on 3 December and the preview on
+// 7 December, each the older of the two pages its entry rests on, and the newest
+// page of all, which dates the table, belongs to a model pricedGem has not.
+func datedRates(t *testing.T) {
+	t.Helper()
+	entry := func(model, kind, pricing, own string) string {
+		return `{"model":"` + model + `","kind":"` + kind + `","prices":{"input":"1","cached_input":"1","output":"1"},` +
+			`"input_window":1000000,"largest_output":60000,"by_location":{"several":false},"thinking":false,` +
+			`"read":{"pricing":"` + pricing + `","` + model + `":"` + own + `"}}`
+	}
+	table, err := spendlimit.ParseRates([]byte(`{"schema_version":1,"pages":{"pricing":"https://cloud.google.com/p",` +
+		`"gemini-3.8-flash":"https://docs.cloud.google.com/8","gemini-3.1-pro-preview":"https://docs.cloud.google.com/1",` +
+		`"gemini-3.5-flash":"https://docs.cloud.google.com/5"},"entries":[` +
+		entry("gemini-3.8-flash", "fixed", "2026-12-10", "2026-12-03") + "," +
+		entry("gemini-3.1-pro-preview", "preview", "2026-12-07", "2026-12-10") + "," +
+		entry("gemini-3.5-flash", "fixed", "2026-12-10", "2026-12-20") + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := screenRates
+	t.Cleanup(func() { screenRates = old })
+	screenRates = func() (*spendlimit.RateTable, error) { return table, nil }
+}
+
+// Wherever a Vertex account's figures are drawn or written out, each priced model
+// carries the day its own price was read, and the table's date is nowhere.
+func TestEveryScreenNamesEachModelsOwnReadDate(t *testing.T) {
+	const fixed, preview, tables = "2026-12-03", "2026-12-07", "2026-12-20"
+	lines := []string{"gemini-3.8-flash's price was read on " + fixed, "gemini-3.1-pro-preview's price was read on " + preview}
+	says := func(t *testing.T, what, screen string, wants []string) {
+		t.Helper()
+		for _, want := range wants {
+			if !strings.Contains(screen, want) {
+				t.Errorf("%s does not say %q:\n%s", what, want, screen)
+			}
+		}
+		if strings.Contains(screen, tables) {
+			t.Errorf("%s names the table's date:\n%s", what, screen)
+		}
+	}
+	dated := func(t *testing.T, what string, v *pricesView) {
+		t.Helper()
+		if v == nil || len(v.Models) != 3 || v.Models[0].Read != fixed || v.Models[1].Read != preview || v.Models[2].Read != "" {
+			t.Errorf("%s: prices = %+v, want %s and %s on the priced models alone", what, v, fixed, preview)
+		}
+	}
+	start := func(t *testing.T) {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		atTerminal(t, vertexConnectKey, nil)
+		fakeConnectSeams(t, nil)
+		datedRates(t)
+		writeLimitMachineConfig(t, pricedGem(`{"weekly_limit_usd":5}`, "gem"))
+	}
+
+	start(t)
+	text, stderr, err, _ := runConnect(t, "", "gem", "--daily-limit", "2")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	says(t, "a figure set", text, lines)
+
+	jout, stderr, err, _ := runConnect(t, "", "gem", "--daily-limit", "3", "--json")
+	var out struct {
+		Prices map[string]json.RawMessage `json:"prices"`
+	}
+	var view struct {
+		Prices *pricesView `json:"prices"`
+	}
+	if err != nil || json.Unmarshal([]byte(jout), &out) != nil || json.Unmarshal([]byte(jout), &view) != nil {
+		t.Fatalf("%v\n%s\n%s", err, jout, stderr)
+	}
+	says(t, "the JSON", jout, nil)
+	dated(t, "the JSON", view.Prices)
+	if _, ok := out.Prices["read"]; ok {
+		t.Errorf("the JSON dates the prices as a whole:\n%s", jout)
+	}
+
+	var above string
+	connectAskLimit = func(_ *cobra.Command, l []string, _ limitQuestion) (limitAnswer, error) {
+		above = strings.Join(l, "\n")
+		return limitAnswer{Keep: true}, nil
+	}
+	text, stderr, err, _ = runConnect(t, "", "gem")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	says(t, "the re-run's question", above, lines)
+	says(t, "the re-run's end", text, lines)
+
+	board, err := runCLIErr(t, "ahoy", "--providers", "--json")
+	var b struct {
+		Providers []struct {
+			Prices *pricesView `json:"prices"`
+		} `json:"providers"`
+	}
+	if err != nil || json.Unmarshal(board, &b) != nil || len(b.Providers) != 1 {
+		t.Fatalf("%v\n%s", err, board)
+	}
+	says(t, "the board", string(board), nil)
+	dated(t, "the board", b.Providers[0].Prices)
+
+	start(t)
+	v := newModelVertex(t, vertexConnectKey)
+	connectAskLimit = func(_ *cobra.Command, l []string, _ limitQuestion) (limitAnswer, error) {
+		above = strings.Join(l, "\n")
+		return limitAnswer{USD: usd(4)}, nil
+	}
+	text, stderr, err, _ = runConnect(t, "", "work-gemini", "--api", "vertex", "--base-url", v.base(), "--model", "gemini-3.8-flash", "--home", "abcd")
+	if err != nil {
+		t.Fatalf("connect: %v\n%s", err, stderr)
+	}
+	says(t, "a setup's question", above, lines[:1])
+	says(t, "a setup's end", text, lines[:1])
+}
+
+// Limits found under a new Vertex account's name are drawn with what every other
+// screen of a limit says of the account: each model named, the day its price was
+// read and the day it stops, and the variable the setup takes the key from. A
+// setup that keeps the key itself names no variable.
+func TestTheKeptLimitsConfirmScreenNamesTheModelsAndTheKeysVariable(t *testing.T) {
+	const variable, value = "ABCD_TEST_PROVIDER_KEY", "invented-value-0123456789"
+	for _, tc := range []struct {
+		home  []string
+		named bool
+	}{{[]string{"--home", "external", "--env", variable}, true}, {[]string{"--home", "abcd"}, false}} {
+		hermeticEnv(t)
+		t.Chdir(t.TempDir())
+		atTerminal(t, vertexConnectKey, nil)
+		fakeConnectSeams(t, nil)
+		datedRates(t)
+		t.Setenv(variable, value)
+		const stood = `{"spending":{"work-gemini":{"weekly_limit_usd":20}}}`
+		writeLimitMachineConfig(t, stood)
+		c := fakeConfirm(t, false)
+		v := newModelVertex(t, vertexConnectKey)
+		args := append([]string{"work-gemini", "--api", "vertex", "--base-url", v.base(), "--model", "gemini-3.8-flash"}, tc.home...)
+		stdout, stderr, err, code := runConnect(t, "", args...)
+		if err == nil || code != 2 || len(c.asked) != 1 || v.calls.Load() != 0 || machineConfig(t) != stood {
+			t.Fatalf("%v: %v (code %d), asked %q\n%s", tc.home, err, code, c.asked, stderr)
+		}
+		for _, want := range []string{"weekly limit $20.00 (kept for now, not yet enforced)",
+			"gemini-3.8-flash is a fixed version, priced through 2027-03-03", "gemini-3.8-flash's price was read on 2026-12-03"} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("%v: the screen does not say %q:\n%s", tc.home, want, stderr)
+			}
+		}
+		if got := strings.Contains(stderr, "the key is kept in the environment variable "+variable); got != tc.named {
+			t.Errorf("%v: the variable named = %v, want %v:\n%s", tc.home, got, tc.named, stderr)
+		}
+		if strings.Contains(stdout+stderr, value) {
+			t.Error("a screen shows the key")
+		}
+	}
+}
+
 // claims are the words of a call that a limit holds, and of an account that is
 // refused or will be, which no screen says while nothing holds or refuses one.
 var claims = regexp.MustCompile(`(?i)set aside|sets aside|charged|counted|reserved|spent|week_starts|refus|will be|nothing is (sent|started)|until (one|a limit|you set)`)
 
 // Wherever a limit is set, shown or cleared, the text and the JSON say what a
-// limit does today, when abcd's prices were read, until when each model of the
-// account is priced and whether it is a preview, and no more than that.
+// limit does today, when each model of the account had its price read, until when
+// it is priced and whether it is a preview, and no more than that.
 func TestEveryScreenOfALimitSaysWhatIsTrueToday(t *testing.T) {
 	table, err := spendlimit.ShippedRates()
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := table.Read.Format(time.DateOnly)
-	lastDay := func(model string) string {
+	dates := func(model string) (read, last string) {
 		r, none := table.Entry(model)
 		if none != "" {
 			t.Fatal(none)
 		}
-		return r.LastDay().Format(time.DateOnly)
+		return r.Read.Format(time.DateOnly), r.LastDay().Format(time.DateOnly)
 	}
-	fixed, preview := lastDay("gemini-3.8-flash"), lastDay("gemini-3.1-pro-preview")
+	fixedRead, fixed := dates("gemini-3.8-flash")
+	previewRead, preview := dates("gemini-3.1-pro-preview")
 	const kept, notHeld = "(kept for now, not yet enforced)", "(read, and no call is held by it yet)"
 	for _, tc := range []struct {
 		name, config string
@@ -687,7 +844,9 @@ func TestEveryScreenOfALimitSaysWhatIsTrueToday(t *testing.T) {
 				t.Errorf("%s: a screen says %q, and nothing holds a call yet:\n%s%s", tc.name, said, stdout, stderr)
 			}
 			if !asJSON {
-				for _, want := range append(tc.says, notHeld, "abcd's prices were read on "+read,
+				for _, want := range append(tc.says, notHeld,
+					"gemini-3.8-flash's price was read on "+fixedRead,
+					"gemini-3.1-pro-preview's price was read on "+previewRead,
 					"gemini-3.8-flash is a fixed version, priced through "+fixed,
 					"gemini-3.1-pro-preview is a preview, priced through "+preview, "gemini-3-flash-preview has no price in abcd's table") {
 					if !strings.Contains(stdout, want) {
@@ -718,8 +877,8 @@ func TestEveryScreenOfALimitSaysWhatIsTrueToday(t *testing.T) {
 				t.Errorf("%s: --json does not say what a limit does today:\n%s", tc.name, stdout)
 			}
 			m := out.Prices.Models
-			if out.Prices.Read != read || len(m) != 3 || m[0] != (modelPrice{Model: "gemini-3.8-flash", LastDay: fixed}) ||
-				m[1] != (modelPrice{Model: "gemini-3.1-pro-preview", Preview: true, LastDay: preview}) || m[2].LastDay != "" || !strings.Contains(m[2].NoPrice, "standard output price") {
+			if len(m) != 3 || m[0] != (modelPrice{Model: "gemini-3.8-flash", Read: fixedRead, LastDay: fixed}) ||
+				m[1] != (modelPrice{Model: "gemini-3.1-pro-preview", Preview: true, Read: previewRead, LastDay: preview}) || m[2].LastDay != "" || !strings.Contains(m[2].NoPrice, "standard output price") {
 				t.Errorf("%s: --json's prices = %+v", tc.name, out.Prices)
 			}
 		}
@@ -1014,7 +1173,7 @@ func TestASetupAndItsQuestionSayWhatALimitDoesToday(t *testing.T) {
 		if said := claims.FindString(stdout + above); said != "" {
 			t.Errorf("a screen says %q, and nothing holds a call yet:\n%s\n%s", said, above, stdout)
 		}
-		wants := []string{"weekly limit $4.00 (kept for now, not yet enforced)", "(read, and no call is held by it yet)", "abcd's prices were read on ", "gemini-3-flash-preview has no price"}
+		wants := []string{"weekly limit $4.00 (kept for now, not yet enforced)", "(read, and no call is held by it yet)", "gemini-3-flash-preview has no price"}
 		if asJSON {
 			wants = []string{`"limits_note"`, `"prices"`, `"setting": "spending.work-gemini.weekly_limit_usd"`, "not yet enforced", "standard output price"}
 		}
@@ -1106,7 +1265,7 @@ func TestTheProvidersBoardCarriesThePricesAndTheKeysVariable(t *testing.T) {
 		}
 		p, _ := cfg.Provider("gem")
 		want := pricesOf(p)
-		if got.Variable == nil || *got.Variable != variable || !reflect.DeepEqual(got.Prices, want) || len(want.Models) != 3 || want.Read == "" || !want.Models[1].Preview || want.Models[0].LastDay == "" {
+		if got.Variable == nil || *got.Variable != variable || !reflect.DeepEqual(got.Prices, want) || len(want.Models) != 3 || want.Models[0].Read == "" || !want.Models[1].Preview || want.Models[0].LastDay == "" {
 			t.Errorf("the board carries %+v, want the variable %s and %+v", got, variable, want)
 		}
 	}
