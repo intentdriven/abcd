@@ -90,8 +90,8 @@ smoke:
 # precisely the paths these evals read. A record-only change is the diff MOST
 # able to introduce warm content into material the assembler includes, so
 # standing the eval down there is anti-correlated with the risk, and a stood-down
-# job still reports its check context green. Same reasoning `.github/workflows/ci.yml`
-# already documents for the ubuntu unit lane, which never stands down because its
+# job still reports its check context green. The same reasoning is why the merge
+# queue runs every Linux test before a change lands, whatever it touches: the
 # tests read the live tree under the allowlist.
 #
 # The selection is a BUILD TAG, not a list of test names: every file carrying
@@ -623,7 +623,7 @@ endif
 # that runs it reads this file afresh, without preflight among its goals.
 preflight-records: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	@scripts/records-only.sh
-	@echo "preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; CI's unit lane still runs every test"
+	@echo "preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; the merge queue runs every Linux test before it lands"
 	go build ./...
 	go vet ./...
 	go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'

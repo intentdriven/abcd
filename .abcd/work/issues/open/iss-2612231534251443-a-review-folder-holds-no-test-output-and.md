@@ -24,3 +24,7 @@ Seen again on 24 December, in two ways. Two reviewers of one branch found that t
 ## Note, 24 December 2026, fourteenth round
 
 Also asked for: the review folder lists the files unchanged since the reader's last head, so a second reading does not read them again. Today nothing says which records a reader has read at an earlier head.
+
+## Note, 24 December 2026, fifteenth round
+
+Asked for as well: proof that a saved diff is the commit it stands for. `abcd land --review-brief` prints the return to fill in and writes no diff (only `abcd land review <provider>` composes its own), so a session saves the diff itself and a reader compares checksums by hand. A diff that abcd writes into the review folder names both full commit ids, and a check says whether the file still is that diff. Test, failing first: a saved diff with one line changed is refused.

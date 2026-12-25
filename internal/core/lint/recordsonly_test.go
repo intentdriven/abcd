@@ -442,6 +442,11 @@ func TestPreflightRecordsRuleRunsPrechecksTests(t *testing.T) {
 	if body[0] != "@scripts/records-only.sh" || !strings.HasPrefix(body[1], `@echo "preflight: a records-only change, so the unit and race stages are skipped`) {
 		t.Errorf("the records-only recipe does not check the verdict and say what it skips before it runs anything: %q", body[:2])
 	}
+	// A change of records alone skips the unit and race stages here and on its
+	// pull request: the merge queue is the first to run them over it.
+	if !strings.Contains(body[1], "the merge queue runs every Linux test before it lands") {
+		t.Errorf("the records-only line does not say where the tests run: %q", body[1])
+	}
 	if got := body[2:]; !slices.Equal(got, want) {
 		t.Errorf("the records-only recipe runs %q; want precheck's lines, %q", got, want)
 	}

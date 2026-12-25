@@ -35,3 +35,7 @@ In another session one branch's test list was queued at about 18:47 and first st
 ## Figures 2026-12-23, fifth round
 
 A background run was again reported as passed although 2 of its 23 tests had failed: the command ended with a line that writes the exit code into the log, and that line succeeded. It was seen only by counting the results. Asked for: the load gate writes the log and a one-line result itself (passed, failed, skipped, exit code), so that no command has to be wrapped around it.
+
+## Note, 24 December 2026, fifteenth round
+
+Seen again: a background run was reported as finished with exit 0 although its log ended with exit=2, because the last command of its line was `tail`. It was seen in time, by reading the log. Asked for as well: a gated run's own last line says passed or failed. Test, failing first: a run with a failing test ends in a line that says failed.
