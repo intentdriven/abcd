@@ -386,9 +386,12 @@ func TestDeleteProofProvesEachTargetOnce(t *testing.T) {
 	counting := viewing(func(string, ...string) (string, error) { asked++; return `[]`, nil })
 	p := NewDeleteProver(DeleteProofOptions{Forge: counting})
 	target := guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
-	first, second := p.ProveDelete(target), p.ProveDelete(target)
-	if asked != 1 || first != second {
-		t.Errorf("the forge was asked %d times, proofs %+v and %+v; want one ask and one proof", asked, first, second)
+	first := p.ProveDelete(target)
+	once := asked
+	second := p.ProveDelete(target)
+	if once == 0 || asked != once || first != second {
+		t.Errorf("the forge was asked %d times for the first proof and %d for the second, proofs %+v and %+v; want none for the second and one proof",
+			once, asked-once, first, second)
 	}
 }
 

@@ -22,7 +22,8 @@ package sweep
 // that a branch has work the default branch is missing.
 //
 // A branch is safe to delete when it is merged into origin's default branch,
-// no open pull request is on it, no worktree has it checked out, and it is
+// no open pull request is on it, and for origin's branch none has it as base,
+// no worktree has it checked out, and it is
 // not one of abcd's own coordination branches (a reservation, or a status
 // branch). A remote branch is judged at the tip origin holds now, read with
 // a time-bounded ls-remote, since `git push --delete` deletes whatever that tip
@@ -357,7 +358,7 @@ func branchHazard(def string, wts []gitutil.Worktree, held gitutil.Held, branch 
 }
 
 // remoteBranch proves a branch delete on origin: at the tip origin holds
-// now, merged, with no open pull request. The ref judged is the one of
+// now, merged, with no open pull request from it or into it. The ref judged is the one of
 // origin's the push's destination names by git's rules (pushDestinations):
 // one branch, whose name the branch hazards are checked against too; a
 // destination naming a tag, a remote-tracking ref or more than one ref is not
@@ -432,13 +433,19 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 		return unproven("the forge could not be asked whether a pull request is open on it ("+firstLine(err.Error())+")",
 			"Run the delete again once gh answers here.")
 	}
-	open, err := openPullRequests(prs, t.Branch)
-	if err != nil {
+	heads, _, n, err := openByBranch(prs)
+	switch open := heads[t.Branch]; {
+	case err != nil:
 		return unproven("the forge's listing of its pull requests does not parse", "")
-	}
-	if len(open) > 0 {
+	case len(open) > 0:
 		return unproven("pull request #"+strings.Join(open, ", #")+" is open on it",
 			"Merge or close the pull request first.")
+	case n >= proofPRLimit:
+		return unproven("the forge listed "+strconv.Itoa(n)+" pull requests from it, its limit, so an open one may be left out",
+			"Leave it in place.")
+	}
+	if pr, bad := p.basedOn(gh, root, t.Branch); bad {
+		return pr
 	}
 	if kept, why := p.keptBy(root, def, "refs/remotes/"+claim.Remote+"/"+t.Branch, tip, []byte(prs)); !kept {
 		return notShownMerged(why, "its tip "+short(tip), displayRef(def),
@@ -446,6 +453,32 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 			"Merge it first, or keep it.")
 	}
 	return guard.DeleteProof{Safe: true}
+}
+
+// basedOn refuses a branch an open pull request has as its base: the branch
+// is still needed though its own work has landed, as the sweep judges it
+// (iss-2612230851450421). A listing that fails, does not parse or reaches its
+// limit cannot show that none does.
+func (p deleteProver) basedOn(gh store.GH, root, branch string) (guard.DeleteProof, bool) {
+	// The branch is passed as one argument, so a name is never read as a flag.
+	out, err := p.forge(gh, root, "pr", "list", "--base="+branch, "--state", "open",
+		"--limit", strconv.Itoa(proofPRLimit), "--json", "number,headRefName,baseRefName,state")
+	if err != nil {
+		return unproven("the forge could not be asked whether an open pull request has it as base ("+firstLine(err.Error())+")",
+			"Run the delete again once gh answers here."), true
+	}
+	_, bases, n, err := openByBranch(out)
+	switch {
+	case err != nil:
+		return unproven("the forge's listing of the pull requests that have it as base does not parse", ""), true
+	case n >= proofPRLimit:
+		return unproven("the forge listed "+strconv.Itoa(n)+" open pull requests that have it as base, its limit, so more may be open",
+			"Merge or close them, or change their base, first."), true
+	case len(bases[branch]) > 0:
+		return unproven("pull request #"+strings.Join(bases[branch], ", #")+" is open with it as base",
+			"Merge or close that pull request, or change its base, first."), true
+	}
+	return guard.DeleteProof{}, false
 }
 
 // localBranch proves a forced local branch delete, offline: merged into

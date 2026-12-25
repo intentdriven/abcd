@@ -926,7 +926,11 @@ answer:
   where origin's fetch and push addresses, as git resolves them, name the one
   repository by an address the forge answers to; elsewhere the person deletes
   the branch on the forge, or lets the one line through with `allow` below.
-- **No open pull request**, asked of the forge, for a branch on origin. A local
+- **No open pull request** from the branch and none that has it as its base,
+  asked of the forge, for a branch on origin: a branch another pull request is
+  stacked on is still needed, as `abcd sweep` judges it. A question the forge
+  does not answer, answers unreadably or answers with as many pull requests as
+  were asked for (100) refuses the delete. A local
   `git branch -D` is judged offline against `origin/<default>` as last
   fetched; only a delete that touches origin asks the network, and a tip origin
   holds that this checkout has not fetched is refused until it is.
@@ -977,9 +981,9 @@ and not a dry run, since the line names none of the branches it deletes
 (`--mirror` is also refused outright, under history below). A
 pushed delete of a tag or another non-branch ref (`:refs/tags/v1`) is outside
 the proof and keeps its warning. The refusal names the check that failed and
-what settles it: merge the branch, close the pull request, fetch, remove the
-worktree first, clear a file's flag, or leave a worktree with a submodule to a
-person.
+what settles it: merge the branch, close the pull request or change its base,
+fetch, remove the worktree first, clear a file's flag, or leave a worktree with
+a submodule to a person.
 
 ### Recursive deletes of tracked paths
 

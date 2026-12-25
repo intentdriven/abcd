@@ -1508,12 +1508,14 @@ a patch id nominates, must give that commit's tree, and a squash's commit must
 also already hold, from each earlier state of the branch, the net change from
 that state to the tip, so it need not have had what the branch added and itself
 took back again),
-with no open pull request, checked out in no worktree, held by no reservation,
-and, for a worktree, clean, unlocked, in use by nothing and holding no work no
-status lists: no file marked skip-worktree or assume-unchanged that stands on
-disk (iss-2612230851448905), no submodule checked out in it, and no `modules`
-folder in its git directory, where git keeps a submodule's repository. A local
-branch
+with no open pull request from it or, on origin, into it, checked out in no
+worktree, held by no reservation, and, for a worktree, clean, unlocked, in use
+by nothing and holding no work no status lists: no file marked skip-worktree or
+assume-unchanged that stands on disk (iss-2612230851448905), no submodule
+checked out in it, and no `modules` folder in its git directory, where git keeps
+a submodule's repository. On origin the pull requests are two listings, by head
+and by base, within the proof's own time, and one that fails, does not parse or
+comes back at its limit refuses (iss-2612230851450421). A local branch
 delete is judged offline; only a delete that touches origin asks the network
 and the forge. Every check refuses when it cannot answer, and so does a line
 whose targets the guard cannot read. The refusal names the check that failed
