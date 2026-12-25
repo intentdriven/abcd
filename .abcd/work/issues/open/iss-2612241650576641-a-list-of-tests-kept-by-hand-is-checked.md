@@ -18,3 +18,7 @@ A list of tests kept by hand is checked only by the full run, so a branch learns
 ## Note, 24 December 2026, fourteenth round
 
 A further case on 24 December: a test of the chapters' prose (TestSurfaceChapterProseStatesNoShape) skips under -race and stood in no small run of the branch that broke it, so the fault was found on the joined branch, one hour before the full run. Asked for: the generated list runs such tests first.
+
+## Note, 24 December 2026, sixteenth round
+
+`make precheck-gates` runs no test, so a stale entry in a list that a test of internal/core/lint holds is found only by `make precheck` or the full run. The second way the remedy names, running the tests that hold the lists among the quick gates, covers it.
