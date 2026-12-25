@@ -1527,6 +1527,11 @@ is told not to look at (skip-worktree or assume-unchanged). A tree in git's own
 store is never safe, nor is one holding a working tree of the repository the
 command runs in or of the one the tree is in, or a checked-out working tree of
 another repository git records in it (a submodule or an embedded repository).
+Nor, judged by path alone before git is asked anything, is abcd's worktree
+store, a folder that holds it, or a repository's folder directly in it unless
+that folder is empty; a plain file there is judged as any other. Where a folder
+lies in no checkout, the proof does not search it for clones or for another
+repository's worktrees.
 An operand is proven as the path it names, one ending in a slash as where a
 symbolic link at its end leads, a pattern's match with more of the path after
 it followed as the walk goes through each link (a later pattern the walk

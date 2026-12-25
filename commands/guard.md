@@ -966,11 +966,22 @@ remote or forge is asked. A tree is safe when:
 
 A tree in git's own store (`.git`, or anything under it) is never safe, nor is
 one that holds a working tree: the checkout the command runs in or the one the
-tree is in (`rm -rf ..` from the repository root), a linked worktree, which
-`git worktree remove` removes under the proof above, or a working tree of
+tree is in (`rm -rf ..` from the repository root), a linked worktree of either,
+which `git worktree remove` removes under the proof above, or a working tree of
 another repository git records in it (a submodule or an added embedded
 repository) that is checked out, whose own changes git does not read from the
 outer checkout.
+
+Nor is abcd's worktree store (`~/.abcd.noindex/worktrees`) ever safe, a folder
+that holds it, or a repository's folder directly in it, unless that folder is
+empty. These are judged by path alone, wherever the line is run. To clear the
+store or a repository's folder in it, remove each worktree in the repository
+that owns it, with `git worktree remove` or `abcd ahoy worktree prune` after
+its dry run; where no worktree is left, delete what stands in the folder by its
+own path, then the empty folder. Where a folder only holds the store, name what
+is to go inside it, path by path. The proof does not search a folder that lies
+in no checkout for clones or for another repository's worktrees, so list what
+it holds before deleting it.
 
 Each operand is proven as the absolute path it names, `~/` read as the home
 folder, and a `..` is taken from where a symbolic link before it leads, as the

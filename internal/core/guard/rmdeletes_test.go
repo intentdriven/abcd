@@ -1224,3 +1224,18 @@ func TestGuardNamesALinkItCannotWalkThrough(t *testing.T) {
 		}
 	}
 }
+
+// The rule sent to agents names the worktree store and whose worktrees are
+// looked for.
+func TestTreeDeleteLessonNamesTheWorktreeStore(t *testing.T) {
+	lesson := Defaults().TreeDeleteLesson()
+	for _, want := range []string{
+		"abcd's worktree store or a repository's folder in it",
+		"a worktree of the repository you are in or of the one the path is in",
+		"for clones or for another repository's worktrees, so list what it holds first",
+	} {
+		if !strings.Contains(lesson, want) {
+			t.Errorf("the lesson does not say %q: %s", want, lesson)
+		}
+	}
+}
