@@ -534,10 +534,11 @@ A quiet worktree is an unmerged one whose last activity (the tip's commit time,
 the worktree's `.git` file and its changed files, whichever is latest) is older
 than `worktrees.quiet_days`, 14 by default and read through the layered
 configuration, with no pull request open for its branch; a detached HEAD is
-never quiet, and where the forge answered but its open pull requests could not
-all be read, no worktree is. Its row carries a dossier, uncommitted changes first, so the person
-can decide whether to name it. A name the lane does not hold refuses the run
-before anything is removed.
+never quiet. A forge that gives any reply, while its list of open pull requests
+fails, does not parse or is filled to its limit, leaves every worktree out:
+abcd cannot then tell which branches are free of one. A quiet row carries a
+dossier, uncommitted changes first, so the person can decide whether to name it.
+A name the lane does not hold refuses the run before anything is removed.
 
 Merged is judged once for listing and pruning alike, and the first of these
 that holds decides. The forge records the branch's pull request merged into the

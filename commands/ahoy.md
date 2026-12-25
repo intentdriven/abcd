@@ -2317,10 +2317,11 @@ below does, and a trim that fails never fails the prune.
 
 An unmerged worktree is `quiet` when its last activity is older than the quiet
 window and no pull request for its branch is open; one on a detached HEAD never
-is, and where the forge answered but its open pull requests could not all be
-read, none is. The window is `worktrees.quiet_days` in the repository's `.abcd/config.json`
-or in `~/.abcd.noindex/config.json`, 14 days by default, and a misspelt key or a
-value below 1 is refused. A quiet row carries a dossier: its uncommitted changes
+is. If the forge replied at all but the open ones are not known for certain
+(that call failed, its answer does not parse, or its list is full), no worktree
+counts as quiet. The window is `worktrees.quiet_days` in the repository's
+`.abcd/config.json` or in `~/.abcd.noindex/config.json`, 14 days by default, and
+a misspelt key or a value below 1 is refused. A quiet row carries a dossier: its uncommitted changes
 first, then the ignored paths outside the local tier that a removal would
 delete, the branch's commits not on the default branch, the diff summary, the
 record ids they cite, the last activity and a next step. A quiet worktree stays
