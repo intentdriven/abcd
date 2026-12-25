@@ -365,8 +365,10 @@ func TestALaneTakenBeforeTheUnseenReadIsCalledFenced(t *testing.T) {
 	})
 	t.Run("delete proof", func(t *testing.T) {
 		repo, _ := proofRepo(t)
-		p := mergedAdd(t, repo, "done")
-		publish(repo)
+		// A plain worktree: the store's add leaves a local tier in it, which
+		// the proof refuses before it reaches the read.
+		p := filepath.Join(t.TempDir(), "plain")
+		repo.Git("worktree", "add", "-q", "-b", "plain", p, "main")
 		takenAtTheRead(t, p)
 		pr := prove(t, DeleteProofOptions{Probe: idleProbe()},
 			guard.DeleteTarget{Kind: guard.DeleteWorktree, Dir: repo.Root(), Path: p})
