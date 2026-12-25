@@ -57,3 +57,7 @@ On 24 December two full runs stopped on tests of 1.4 and 2 seconds that hold a l
 ## Note, 24 December 2026, fourteenth round
 
 On 24 December a change of two comment lines cost 6 minutes of package tests. Asked for: a change of comments alone, build directives and example outputs not counted, runs only the tests that read the source.
+
+## Note, 25 December 2026, eighteenth round
+
+A real audit that precheck does not run: `TestEveryReadOfHomeInTheTestsIsKnown` (internal/core/implement/loop) reads its own package's test files, which the audit search does not see as reaching the tree, and the package is a long one. Two more cases of 24 December: `TestOnlySingleQuotesForTheShell`, 0.4 seconds, stopped a full run after 59 minutes (reported), so ./internal/shellquote belongs among the whole-tree tests; and `TestNoNewWallClockBound` stopped one after 12 minutes (reported), with `make precheck-gates` leaving out internal/core/lint.
