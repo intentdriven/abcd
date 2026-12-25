@@ -108,8 +108,8 @@ type obj = map[string]any
 
 func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 	good := obj{"input": "1", "cached_input": "1", "output": "1"}
-	// named is a member that says several and lists the first entry's prices, but
-	// for the kinds changed here; nil takes a kind out.
+	// named is by_location with several true over the made-up prices of the first
+	// entry (listed), each kind in changes replaced or, given nil, left out.
 	named := func(changes obj) obj { return obj{"several": true, "prices": listed(changes)} }
 	for name, tc := range map[string]struct {
 		edit func(doc, entry map[string]any)
@@ -147,7 +147,7 @@ func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 		"an unknown member":                          {set("price", "1"), "price"},
 		"no word on location":                        {set("by_location", nil), "several by location"},
 		"a member that says neither one nor several": {set("by_location", obj{}), "several by location"},
-		"one price that lists some":                  {set("by_location", obj{"several": false, "prices": listed(nil)}), "lists some"},
+		"several false beside a list of prices":      {set("by_location", obj{"several": false, "prices": listed(nil)}), "has several false"},
 		"several that lists none":                    {set("by_location", obj{"several": true}), "fewer than two"},
 		"several with one price of a kind":           {set("by_location", named(obj{"output": []any{"10.00"}})), "fewer than two output"},
 		"several with a kind unnamed":                {set("by_location", named(obj{"cached_input": nil})), "fewer than two cached_input"},
@@ -155,9 +155,9 @@ func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 		"a named price that is none":                 {set("by_location", named(obj{"input": []any{"2.00", "1/3"}})), "1/3"},
 		"a named price of nothing":                   {set("by_location", named(obj{"input": []any{"2.00", "0"}})), "not a price"},
 		"a kind the tier does not hold":              {set("by_location", named(obj{"cache_write": []any{"2.25", "2.50"}})), "does not hold"},
-		"a long-prompt tier the entry does not hold": {set("by_location", obj{"several": true, "prices": listed(nil), "long_prompt_prices": listed(nil)}), "does not hold"},
-		"a change the entry does not announce":       {set("by_location", obj{"several": true, "prices": listed(nil), "change_prices": listed(nil)}), "does not hold"},
-		"a long prompt after no change":              {set("by_location", obj{"several": true, "prices": listed(nil), "change_long_prompt_prices": listed(nil)}), "does not hold"},
+		"long-prompt prices listed, none held":       {set("by_location", obj{"several": true, "prices": listed(nil), "long_prompt_prices": listed(nil)}), "no prices of that tier"},
+		"a change the entry does not announce":       {set("by_location", obj{"several": true, "prices": listed(nil), "change_prices": listed(nil)}), "no prices of that tier"},
+		"a long prompt after no change":              {set("by_location", obj{"several": true, "prices": listed(nil), "change_long_prompt_prices": listed(nil)}), "no prices of that tier"},
 		"a kind that is none":                        {set("by_location", named(obj{"batch": []any{"1", "2"}})), "batch"},
 		"another site":                               {func(doc, _ map[string]any) { doc["pages"].(map[string]any)["pricing"] = "https://example.com/prices" }, "provider's own"},
 		"another version":                            {func(doc, _ map[string]any) { doc["schema_version"] = 2 }, "schema_version"},
@@ -198,9 +198,9 @@ func listed(changes obj) obj {
 	return l
 }
 
-// Where the page gives several prices by location, every tier the entry holds is
-// held to the highest of each kind: today's, a long prompt's, an announced
-// change's and a long prompt's after that change.
+// With several true, no kind in any tier the entry holds may be priced below the
+// highest listed for it. There are four such tiers: the current prices and the
+// long-prompt ones, each before and after an announced change.
 func TestEveryTierIsHeldToTheHighestPriceNamedByLocation(t *testing.T) {
 	held := obj{"input": "3.00", "cached_input": "0.30", "cache_write": "3.75", "output": "15.00"}
 	tier := func() obj {
@@ -244,7 +244,8 @@ func TestEveryTierIsHeldToTheHighestPriceNamedByLocation(t *testing.T) {
 	}
 }
 
-// The shipped table as it stands says of every entry what the page gives.
+// Every entry built into this abcd carries by_location with several set, and the
+// whole table parses.
 func TestTheShippedTableSaysWhatThePageGivesByLocation(t *testing.T) {
 	if _, err := ParseRates(ratesFile); err != nil {
 		t.Fatal(err)

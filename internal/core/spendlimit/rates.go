@@ -377,9 +377,9 @@ func (d rateDoc) checkByLocation() error {
 		{"change_prices", change, l.Change}, {"change_long_prompt_prices", changeLong, l.ChangeLongPrompt}} {
 		switch {
 		case !*l.Several && tier.named != nil:
-			return fmt.Errorf("by_location says the page gives one price, and lists some in %s", tier.name)
+			return fmt.Errorf("by_location has several false, yet gives prices under %s", tier.name)
 		case tier.held == nil && tier.named != nil:
-			return fmt.Errorf("by_location names %s, a tier the entry does not hold", tier.name)
+			return fmt.Errorf("by_location gives prices under %s, and the entry has no prices of that tier", tier.name)
 		case !*l.Several || tier.held == nil:
 			continue
 		}
@@ -399,7 +399,7 @@ func (d rateDoc) checkByLocation() error {
 				continue
 			}
 			if len(k.named) < 2 {
-				return fmt.Errorf("by_location says several and names fewer than two %s prices in %s", k.kind, tier.name)
+				return fmt.Errorf("with several true, by_location gives fewer than two %s prices in %s", k.kind, tier.name)
 			}
 			held, err := readPrice(k.kind, k.held)
 			if err != nil {
