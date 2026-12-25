@@ -48,8 +48,11 @@ makes a live call or is handed a key.
     gate on a block at one of Google's own addresses writes to its key's file alone and
     still reads its block's older one.
   - *A gateway's address* is any host that is not one of Google's own for Vertex, global,
-    regional or multi-region. This spec settles that. The function that tells them apart
-    stands beside the host rules in `internal/adapter/vertexai/client.go`.
+    regional or multi-region. An address counts as Google's own only where its host, after
+    the clean-up `ValidateBaseURL` already does, matches the global, a regional or a
+    multi-region form exactly; every other host is a gateway's. This spec settles that. The
+    function that tells them apart stands beside the host rules in
+    `internal/adapter/vertexai/client.go`.
   - *A block at a gateway's address* that names a key has its entries in the file under its
     own name. They hold what a key's file holds but for the digest, and nothing made from
     its key is written for a call on it, with a test (dcn-2612241345353899). Such an entry says that it
@@ -102,6 +105,8 @@ makes a live call or is handed a key.
   entry was read; an entry's own age runs from its oldest page. The newest read date any abcd has priced with is kept in
   `spend/`, under a name that does not end in `.jsonl`; one that cannot be read refuses,
   as the random value does. The guard already refuses an agent's writes to that folder.
+  Where the pricing page lists more than one price for a model by location, the entry
+  takes the higher for each kind (dcn-2612250452019061).
 - **`internal/core/oracle`, the settings.** A top-level `spending` block, keyed by the
   provider block's name, holds `daily_limit_usd`, `weekly_limit_usd`,
   `monthly_limit_usd` and `run_limit_usd`.
@@ -127,14 +132,18 @@ makes a live call or is handed a key.
     was given. With none, a call on a Vertex block that names a key is refused before
     the adapter is opened.
   - The order is: reserve, record the key as released, open the adapter, send, settle.
-    Recording the release fails where the ledger no longer holds the reservation open, and
-    then nothing is sent. A settlement that finds it closed is refused, and the charge
-    stands as the ledger has it.
+    The record of the key's release is written through the ledger's own synced writer
+    before the adapter is opened. Recording the release fails where the ledger no longer holds
+    the reservation open, and then nothing is sent. A settlement that finds it closed is
+    refused, and the charge stands as the ledger has it.
   - `pickModel` in `internal/core/oracle/connect.go` opens a client with the key today, to
     learn whether its kind lists models. The kind says so itself instead, so a first
     connect that names no model opens none for a Vertex block. `ProbeLocal` in
-    `internal/core/oracle/localpin.go` opens one too, for a block of any kind, before it learns
-    that the kind has no local probe; it refuses the kind first instead.
+    `internal/core/oracle/localpin.go` opens a client for a pinned block before it learns
+    whether the kind has a local probe. A Vertex block can hold no pin today
+    (`internal/core/oracle/kinds.go`), so none is opened for one now; the order would open
+    one if it could, so the kind is refused first and the boundary test holds by
+    construction.
 - **Blocks that share a key.** Two credential names can hold one key, so names are not
   compared. For each other Vertex block that names a key and either sets a figure
   or is at a gateway's address, the gate resolves the key in this process and compares. Where they match, that
@@ -177,7 +186,7 @@ The criteria are numbered by their place in the intent.
 | 11 the first connect | | whole |
 | 12 two blocks on one key, a renamed block, a replaced key | the entries that count | the caps of sharing blocks |
 | 13 a block that names no key | | whole |
-| 14 what the screens state | the figures, the table's dates, the variable's name | what is set aside, charged and counted; the words "not yet enforced" come out |
+| 14 what the screens state | the figures, each named model's dates, the variable's name | what is set aside, charged and counted; the words "not yet enforced" come out |
 | 15 a reservation whose process is gone | how it is charged | the key recorded as released |
 | 16 the rate table | the table and its refusals | a reply that names another model |
 | 17 pricing a reply | the pricing | the counts it is handed |
@@ -185,7 +194,7 @@ The criteria are numbered by their place in the intent.
 | 19 two accounts | their entries and torn lines | calls on both |
 | 20 the pause | | whole |
 | 21 the release's check of the table | whole | |
-| 22 the `spending` block | the reader and the command | the refusal for an entry no block has |
+| 22 the `spending` block | the reader and the command | the refusal for an entry no block has, and the screens that name such an entry |
 | 23 the weekly figure's move | whole | |
 
 ## Footprint
@@ -207,7 +216,7 @@ The criteria are numbered by their place in the intent.
      - a record dated more than five minutes ahead refuses, naming it, where the week's sum skips it today; so does a clock earlier than the table's read date;
      - amounts round up to a whole micro-dollar, where `micro` rounds to the nearest;
      - a reservation that would fit but for others still open is refused as held by them, a message apart from a cap reached;
-     - an abandoned reservation is charged whole, or nothing where it was made for a key that was never recorded as released; one made by block alone is always charged whole;
+     - an abandoned reservation is charged whole, or nothing where it was made for a key that was never recorded as released, a record written through the ledger's own synced writer before the adapter is opened; one made by block alone is always charged whole;
      - two reservations at one moment, from two processes, never pass what is left;
      - no file name, refusal, screen, JSON or receipt holds a key's bare digest or the account's random value, and nothing made from its key is written for a call on a block at a gateway's address, tested with no block of Google's own on that key;
      - a key's file that cannot be read refuses calls on its own key and only warns on another's, and refuses both where the random value is newer than the file;
@@ -217,6 +226,7 @@ The criteria are numbered by their place in the intent.
    - Rewritten, since they pin the old rules: `TestFutureEntriesDoNotCountThisWeek` (renamed `TestAnEntryAheadOfTheClockRefusesAndCountsOnceTheClockPassesIt`, since its old name states the old rule), `TestAnOpenReservationOfACrashedRunStillCountsAtItsCeiling`, `TestAReservationFoldsWithTheWeekOnceSettledAndStaysBounded`, `TestSpendOfAnEarlierWeekDoesNotCount`, `TestEachBlockHasItsOwnLedger` and `TestOldEntriesAreDroppedOnRecord`; and, since a refusal in each names the setting's old place, `TestReserveFitsAgainstWhatIsLeftOfTheWeek` and `TestCheckPassesBelowTheLimitAndRefusesAtIt`. `TestOnlyAVertexBlockHasTheDefault` becomes a test that an account with no weekly limit is refused whatever its kind; `TestLimitDefaultsToOneDollar` and `TestCheckWithTheDefaultNamesTheDefault`, which only pin the default, are removed. `TestTheRefusalForNoWeeklyLimitNamesAStepThatHelps` is new.
    - The rate table:
      - every price comes from Google Cloud's public pricing page for generative AI on Vertex AI, the page the intent's SOTA section links under pricing, and from nowhere else. That page gives no model id, input window, largest output, kind of name or thinking rule, so those come from the provider's own pages for each model, its page of model versions and its guide to thinking, and from nothing else (dcn-2612240948288905). The lane reads them on the day it builds. Each entry names every page it rests on with the day it was read, and its age runs from the oldest of those days. The reading is an ordinary page read: no paid call, no key and no project;
+     - where the pricing page lists more than one price for a model by location, the entry takes the higher for each kind. Every entry says, in a member of its own, whether the pricing page gives one price for the model or several by location, and, where several, names each of them for each kind, in every tier the entry holds and, where the entry carries an announced change, for the prices before and after it. The table's test refuses an entry without that member, and one whose price for a kind is below the highest it names, holding the prices before and after an announced change alike, each against the highest named for it; that the page was read right rests on the second reader (dcn-2612250452019061);
      - a second reader checks every entry before the step lands: a separate reader, started fresh, who has not seen the builder's figures. It reads the same pages on the same day, writes down its own figures for the named models, and only then are the two sets compared, field by field. Any difference is settled from the pages and never by taking one side's figure, and the reader's list is kept with the run's reviews;
      - a lane or a reader that cannot read one of the pages hands back, and never fills an entry from memory;
      - each entry says whether its name is a fixed version or a preview: a preview where the provider labels it one, a fixed version where the page of model versions lists it as generally available, and no entry where it is neither; an alias or a latest name is refused, and a class equivalent of dcn-2612181505265063 so refused is named with the name that replaces it;
@@ -239,7 +249,7 @@ The criteria are numbered by their place in the intent.
      - test of the lower of two: with 20 in one place and 5 in the other, the figure the question offers, the figure the screen confirms and the figure the ledger holds a reservation to are all 5. With a figure that cannot be used in either place and 5 in the other, the week's figure is unusable and the ledger refuses a reservation against it, a row for each place;
      - `SettingKey` in `internal/core/spendlimit/spendlimit.go` names the new place, for every refusal that prints it and for the screens' own setting field;
      - the same change resolves iss-2612232204479969, unless a smaller change has moved the figure first under the same rule.
-   - The screens say, wherever a limit is set, shown or said to be none, in text and JSON alike, only what is true with no gate: the figures; the rate table's read date; the day each named model's entry stops and whether it is a preview; and, where the key is kept in an environment variable, that variable by name and never its value. Each says that the day, week and month figures are kept and not yet enforced, with a test. The run figure's line says that it is read and that no call is held by it yet, and stays until itd-2612161413391767 replaces it. No screen of this step says that a call is set aside, charged or counted, with a test.
+   - The screens say, wherever a limit is set, shown or said to be none, in text and JSON alike, only what is true with no gate: the figures; each named model's own read date, the oldest day one of its entry's pages was read; the day its entry stops and whether it is a preview; and, where the key is kept in an environment variable, that variable by name and never its value. Each says that the day, week and month figures are kept and not yet enforced, with a test. The run figure's line says that it is read and that no call is held by it yet, and stays until itd-2612161413391767 replaces it. No screen of this step says that a call is set aside, charged or counted, with a test.
    - The change carries `Refs:` for iss-2612181504252516 and no `Resolves:` for it.
    - The weekly default goes (criteria 1 and 18; dcn-2612241345359580): `DefaultWeeklyUSD`, its use in `internal/core/spendlimit`, and every line that states it in connect's screens, its JSON, its flags' help, `commands/ahoy.md` and the brief's two chapters on connect and on configuration (`04-surfaces/01-ahoy.md`, `05-internals/03-configuration.md`). A Vertex block with no weekly limit is shown as having none, as any other metered block is, and the ledger refuses a reservation on it, naming the command that sets one. `--weekly-limit default` still clears the figure and says that it leaves the account with none. Connect's question offers no figure of abcd's.
    - The release check:
@@ -257,16 +267,16 @@ The criteria are numbered by their place in the intent.
    - abcd adds no field to what it sends: a test compares the request the stub receives before and after the change (dcn-2612232204498047, which took the output limit of dcn-2612230204242482 off the wire).
    - Each request that reaches the adapter has its own reservation, a retry and connect's second check included, and is settled before the next one is made.
    - What a call is charged, with a test of each row (dcn-2612232234116051):
-     - nothing, the reservation being released: no connection was made (`modelapi.ErrUnreachable`; `ErrNoAnswer` alone is not enough, since a check before the call may have connected), or a whole 4xx or 5xx reply with no usage;
+     - nothing, the reservation being released: no connection was made (`modelapi.ErrUnreachable`; `ErrNoAnswer` alone is not enough, since a check before the call may have connected), or a whole 4xx or 5xx reply with no usage, or abcd refused the call itself, the adapter refusing it before any request was made, a setting it cannot send among such refusals, with a test (dcn-2612232234116051, dcn-2612232301502450 and dcn-2612250452019061);
      - its own counts: an answer that arrived whole and names the model asked for, or that name followed only by a dated or numbered version, even where the caller's contract or an empty text then rejects it;
      - the whole reservation: every other ending, among them a call sent with no reply, a failed handshake, a redirect, a cancel or a deadline while connecting, a refusal or a stream cut off, no model or another one named, and no input count, or neither an output count nor a total.
-   - What the adapters hand over as values: on a refusal, whether it came whole and whether it reported usage, where `failedStatus` in `internal/adapter/vertexai/client.go` puts the status back on a cut one today; and on an answer it rejects, the counts, the model named and whether a finish reason was read, where `admit` in `internal/adapter/vertexai/stream.go` returns an empty result today.
+   - What the adapters hand over as values: on a refusal, whether it came whole and whether it reported usage, where `failedStatus` in `internal/adapter/vertexai/client.go` puts the status back on a cut one today; and on an answer it rejects, the counts, the model named and whether a finish reason was read, where `admit` in `internal/adapter/vertexai/stream.go` returns an empty result today. And, as a value of its own, that the adapter refused a call before any request was made (dcn-2612250452019061).
    - Where the front door passes the gate in: its own steps (`internal/surface/cli/dispatch.go`), the provider reviewer (`internal/surface/cli/land_review.go`), embark's lessons (`internal/surface/cli/embark_lessons.go`), the drain, through the loop's options, since `loadDrainRouter` reads the configuration itself, connect, and the credential check, whose service the oracle package builds. `internal/core/credential` does not change in this step.
    - Where the provider reviewer has gained a ledger call of its own on a Vertex block before this step lands, this step removes it for a block that names a key, so one call is reserved once, and keeps it for a block that names none (dcn-2612230423138639).
    - The first connect hands the gate the block as it will be written, with the weekly figure given on the command, typed at connect's question, which moves before the check, or already kept under that name, so the call is held before any block exists. With none of these, and no block sharing the key that sets one, it sends nothing, writes no block and names the command that sets one, with a test of each, at a terminal and off one (dcn-2612241345359580). A block that names no key is checked as it is today. Connect refuses a model the table lacks before any call. A failed check keeps what it was charged and writes no block.
-   - Blocks that share a key are found as the approach says, with tests of one key under two credential names, of two blocks at a gateway's address that share a key, whose spend adds up, of one at a gateway's address and one at Google's own, a call on each counting what the other spent, also where the one at Google's own sets no figure, was renamed, or has a credential that is not set, of a sharing block with no figure, of a sharing block's file that is torn and of one that cannot be read, each of which refuses, of an entry that passed the gate and one made by block alone in one file, both left by a process that is gone, of an address that spells one of Google's own hosts, of a sharing block that never made a call, of a credential that is not set, of one that cannot be read, of a lookup that outlasts the call's time, which refuses, of a matching block whose own figure cannot be used, which refuses, and of a block of another api kind, whose key is never read. The lowest cap set for a period applies, a call is refused for want of a weekly limit only where none of the sharing blocks sets one, and a refusal names the block whose cap it is.
-   - An entry of `spending` that names no block refuses every call on a keyed Vertex block with no entry of its own, naming the entry and the command that moves or clears it. A block with its own entry goes on (dcn-2612232234121708).
-   - The receipt of a keyed call records its cost in US dollars, not pinned for the reason `abcd_estimated`, a new reason in `internal/core/oracle/sides.go`, beside the table's read date. A block that names no key keeps `not_reported`.
+   - Blocks that share a key are found as the approach says, with tests of one key under two credential names, of two blocks at a gateway's address that share a key, whose spend adds up, of one at a gateway's address and one at Google's own, a call on each counting what the other spent, also where the one at Google's own sets no figure, was renamed, or has a credential that is not set, of a sharing block with no figure, of a sharing block's file that is torn and of one that cannot be read, each of which refuses, of an entry that passed the gate and one made by block alone in one file, both left by a process that is gone, of an address that spells one of Google's own hosts, of a host that merely contains one of Google's own forms, which is a gateway's, of a sharing block that never made a call, of a credential that is not set, of one that cannot be read, of a lookup that outlasts the call's time, which refuses, of a matching block whose own figure cannot be used, which refuses, and of a block of another api kind, whose key is never read. The lowest cap set for a period applies, a call is refused for want of a weekly limit only where none of the sharing blocks sets one, and a refusal names the block whose cap it is.
+   - An entry of `spending` that names no block refuses every call on a keyed Vertex block with no entry of its own, naming the entry and the command that moves or clears it. A block with its own entry goes on (dcn-2612232234121708). For a block with no entry of its own, this refusal comes before the one for want of a weekly limit, with a test. Every screen that shows a limit, or says there is none, also names each such entry (dcn-2612250452019061).
+   - The receipt of a keyed call records its cost in US dollars, not pinned for the reason `abcd_estimated`, a new reason in `internal/core/oracle/sides.go`, beside the priced model's own read date, the oldest day one of its entry's pages was read. A block that names no key keeps `not_reported`.
    - The pause, at every refusal of the gate (dcn-2612232204519727, dcn-2612232234140431). At a cap it is the rule in force when this lands (adr-2611011231015519), and no text promises that capped work never moves.
      - The judgement router returns the refusal and does not ask the host, and its receipt says paused, with the reason. A provider that was asked and did not answer still leaves the host to decide.
      - In shadow the host's judgement stands, and the pair is kept as not asked, a mark of its own in `internal/core/lab` beside the window's and the failed call's. Embark's shadow pass stops there, as it does at a failed call.
@@ -277,8 +287,8 @@ The criteria are numbered by their place in the intent.
    - Words that go in, wherever a limit is set, shown or said to be none, in text and JSON alike:
      - for a block that names no key, what criterion 13 lists: no limit holds its single calls, and nothing beside that reads as the limit holding them;
      - for a block that names a key and has no weekly limit, that its paid calls are refused until one is set, unless a block that shares its key sets one, which then holds it, and the command that sets it; connect's own line and what `--weekly-limit default` says take the same words;
-     - for a block that names a key, the rest of criterion 14: what a call with no output limit of its own sets aside on each named model, what a reply with neither a reasoning count nor a total is charged there, and what is not counted, a price changed since the read date, spending on the key outside this ledger, a block of another api kind that names the same credential and the children that inherit the variable among them;
-     - for a block at a gateway's address that names a key, the under-count, and that what it spent stays with its name, so a renamed block starts with none counted, even where it is given a figure of its own, and what it spent on a key counts for no other block once that key is replaced, in the store or for one process, or the block is removed. What a gateway bills for a call it refused is not counted, and they say that too. Each kind of address, as the approach settles them, has its test.
+     - for a block that names a key, the rest of criterion 14: what a call with no output limit of its own sets aside on each named model, what a reply with neither a reasoning count nor a total is charged there, and what is not counted, a price changed since a named model's own read date, the oldest day one of its entry's pages was read, spending on the key outside this ledger, a block of another api kind that names the same credential and the children that inherit the variable among them;
+     - for a block at a gateway's address that names a key, the under-count, and that what it spent stays with its name, so a renamed block starts with none counted, even where it is given a figure of its own, and what it spent on a key counts for no other block once that key is replaced, in the store or for one process, or the block is removed. What a gateway bills for a call it refused is not counted, and they say that too. Each kind of address, as the approach settles them, has its test, one among them that a host merely containing one of Google's own forms is a gateway's.
    - Words that come out for a Vertex block that names a key, and stay for every other metered block with a test of both: that its figures are kept and not yet enforced (`notEnforced` in `internal/surface/cli/ahoy_connect_limit.go`). Corrected with them: the help of `--weekly-limit`, the package comment of `internal/core/spendlimit`, and the guard's reason for refusing a write to the ledger, in `internal/core/guard/spendstore.go` and on its two pages.
    - This is the change that first limits a shipped call. It captures an issue that names it, the under-count at a gateway and the block that names no key, and resolves it in the same change with impact breaking. It carries `Refs:` for iss-2612181504252516 and no `Resolves:` for it.
 
