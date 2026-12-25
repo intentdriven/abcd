@@ -562,6 +562,13 @@ func TestTheRefreshStepNamesEveryPageAnEntryReads(t *testing.T) {
 	if shared == 0 || !strings.Contains(step, "every page") {
 		t.Errorf("the step asks for no page beyond the models' own (%d shared)", shared)
 	}
+	// And the member that holds what the pricing page gives by location, with
+	// each of its own members.
+	for _, member := range []string{"by_location", "several", "prices", "long_prompt_prices", "change_prices", "change_long_prompt_prices"} {
+		if !strings.Contains(step, "`"+member+"`") {
+			t.Errorf("the step does not name the member %s", member)
+		}
+	}
 }
 
 // A reply that does not count its reasoning is priced at the output limit, and at

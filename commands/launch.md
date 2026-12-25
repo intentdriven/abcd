@@ -235,7 +235,19 @@ its thinking guide (`thinking`) and each model's own page. An entry's age runs
 from the oldest page it reads, so one page left out keeps it as old as it was.
 Update every price, window and limit
 that differs, and set the day under `read` of each page you read, by its UTC
-date. Then have a second reader, who has not seen your figures, read the same
+date.
+
+Fill each entry's `by_location` from the pricing page too. Where the page gives
+the model one price, `several` is `false` and nothing is listed. Where it gives
+several by location, `several` is `true` and they are listed by kind: under
+`prices`; under `long_prompt_prices` where the entry has a long-prompt price; and
+under `change_prices` and `change_long_prompt_prices` for the prices after an
+announced change. A tier lists at least two figures for every kind the entry
+prices in it, one that costs the same in two places written twice, and none for a
+kind it does not price there. The entry's own price is at least the highest
+listed. abcd refuses a table that leaves `by_location` out or breaks one of these.
+
+Then have a second reader, who has not seen your figures, read the same
 pages the same day and write down their own; compare the two field by field, and
 settle a difference from the page, never by taking one side's figure. A page that
 cannot be read, or a figure that is not on it, stops the refresh: never fill an
