@@ -464,6 +464,12 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 			Cause: note, Quiet: true, Sentence: fmt.Sprintf("%s %s: %s", runID, lane.ID, said)})
 	}}
 	if perr := t.preflight(ctx, c.dir, lane.HeadSHA, gate); perr != nil {
+		var low *PreflightDiskLow
+		if errors.As(perr, &low) && ctx.Err() == nil && !t.stopped() {
+			// The disk was short as it ended: what that says of the head is
+			// the caller's to judge (terminal_disk.go).
+			return "", false, perr
+		}
 		var after *PreflightPassedCheckFailed
 		if errors.As(perr, &after) && ctx.Err() == nil && !t.stopped() {
 			// The preflight passed and a check after it stopped the lane, which is
@@ -481,8 +487,7 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 		if ctx.Err() == nil && !t.stopped() {
 			// What the drive started for the preflight it ends: a stop ends it
 			// with the drive's own outcome instead.
-			t.emit(DriveEvent{Kind: EventRoundFailed, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
-				Cause: "the preflight failed", Quiet: true, Sentence: fmt.Sprintf("%s %s: the preflight failed in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
+			t.sayPreflightFailed(runID, lane)
 		}
 		return "", false, perr
 	}
@@ -495,6 +500,22 @@ func (t *terminal) ownPreflight(ctx context.Context, runID string, lane Lane, lo
 		return "its preflight exited 0 in the drive's own checkout, and left no receipt for the head " + shortSHA(lane.HeadSHA) + " that could be taken: " + fsutil.RedactHome(err.Error()), true, nil
 	}
 	return "", true, nil
+}
+
+// sayPreflightWaitsForDisk says that a preflight which ended with the disk
+// short is not counted as it stands: the screen's preflight waits, as one held
+// at the load gate does.
+func (t *terminal) sayPreflightWaitsForDisk(runID string, lane Lane) {
+	t.emit(DriveEvent{Kind: EventStillRunning, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Cause: "waiting for free disk space", Quiet: true})
+	t.emit(DriveEvent{Kind: EventNote, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Sentence: fmt.Sprintf("%s %s: the preflight ended with the disk low in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
+}
+
+// sayPreflightFailed says, quietly, that the lane's preflight failed.
+func (t *terminal) sayPreflightFailed(runID string, lane Lane) {
+	t.emit(DriveEvent{Kind: EventRoundFailed, Issue: lane.Key, Run: runID, Lane: lane.ID, Stage: DriveStagePreflight,
+		Cause: "the preflight failed", Quiet: true, Sentence: fmt.Sprintf("%s %s: the preflight failed in the drive's own checkout of %s", runID, lane.ID, shortSHA(lane.HeadSHA))})
 }
 
 // heldWhy is an error's reason as a hold says it: a refusal's reason alone,

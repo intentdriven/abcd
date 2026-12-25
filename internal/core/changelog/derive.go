@@ -401,7 +401,9 @@ func releaseInFlight(root string, base launch.Semver) (bool, string, error) {
 		return false, "", err
 	}
 	if hasHeading && launch.CoreGreater(heading, base) {
-		return true, "release " + heading.Tag() + " in flight — tag pending (the newest CHANGELOG heading is ahead of " + base.Tag() + ")", nil
+		step := inFlightStep(ReadAfterMerge(root, heading.String()), heading.Tag())
+		return true, "release " + heading.Tag() + " in flight — tag pending (the newest CHANGELOG heading is ahead of " +
+			base.Tag() + ")\n" + step, nil
 	}
 	return false, "", nil
 }

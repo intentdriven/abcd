@@ -65,6 +65,7 @@ var writeFuncs = map[string]map[string]bool{
 	"rules": {
 		"WriteFillRecord": true, "WriteFillForTest": true, "ResetFill": true,
 		"SaveState": true, "ResetState": true, "PruneState": true,
+		"MarkAwaySent": true, "NoteAwayGiven": true,
 	},
 }
 

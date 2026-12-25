@@ -1,9 +1,11 @@
 package scaffold
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // maxWorkflowBytes caps a guarded read of an existing scaffolded file. A
@@ -74,6 +77,21 @@ type Report struct {
 	// call the gate; present only when such a workflow was left alone.
 	CallStanza    string `json:"call_stanza,omitempty"`
 	DefaultBranch string `json:"default_branch"`
+	// BranchNote says that the forge did not name DefaultBranch, and how to set
+	// it right; empty where the forge named it.
+	BranchNote string `json:"branch_note,omitempty"`
+	// NotStartedWorkflows names the repository's own workflows that run on a
+	// published release or a pushed tag, which a release made by
+	// auto-release.yml does not start. Empty where there is no auto-release.yml,
+	// and where one abcd did not write stands beside the repository's own
+	// release workflow.
+	NotStartedWorkflows []string `json:"not_started_workflows,omitempty"`
+	// LeftoverAutoRelease names the repository's own release workflow where
+	// an auto-release.yml an earlier scaffold wrote still stands beside it.
+	LeftoverAutoRelease string `json:"leftover_auto_release,omitempty"`
+	// EmptyBuildJob is the release workflow or gate this run wrote, or found as
+	// written, whose build job builds nothing until it is filled.
+	EmptyBuildJob string `json:"empty_build_job,omitempty"`
 	// GoVersion is what the scaffolded workflows will RESOLVE, not a value written
 	// into them: they point setup-go at go.mod, so this reports the go directive
 	// the run read. It is reported because an adopter should see which toolchain
@@ -119,6 +137,11 @@ type Request struct {
 	// is opted in whether or not this is set, so a later plain run keeps the
 	// workflow current; one with neither receives none of it.
 	DependencyReauthor bool
+	// Forge names the repository's default branch; nil where the checkout
+	// names no forge, and origin/HEAD or the checked-out branch stands in, as
+	// they do when the forge fails. GitHub's forge ends `gh` after
+	// github.Timeout.
+	Forge BranchForge
 }
 
 // Scaffold writes the changelog-driven release machinery into RepoRoot: a
@@ -143,7 +166,8 @@ func Scaffold(req Request) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	branch, goVersion := DeriveRepoFacts(req.RepoRoot)
+	branch, guessed, why := ResolveDefaultBranch(context.Background(), req.RepoRoot, req.Forge)
+	goVersion := deriveGoVersion(req.RepoRoot)
 	own := ""
 	subs := BareSubstitutions(branch)
 	if !art.IsPlugin() {
@@ -165,6 +189,9 @@ func Scaffold(req Request) (Report, error) {
 
 	report := Report{Substitutions: subs, Kind: art.Kind, CallStanza: subs.CallStanza,
 		DefaultBranch: branch, GoVersion: goVersion, CIChecks: subs.CIChecks, UnreadWorkflows: subs.UnreadWorkflows}
+	if why != "" {
+		report.BranchNote = branchNote(req.RepoRoot, branch, guessed, why)
+	}
 	var planned []PlannedFile
 	var kept []FileOutcome
 	if art.IsPlugin() {
@@ -224,6 +251,24 @@ func Scaffold(req Request) (Report, error) {
 	}
 	outcomes, wrote, refused, err := WriteFiles(req.RepoRoot, planned, req.Confirm)
 	report.Files, report.Wrote, report.Refused = append(outcomes, kept...), wrote, refused
+	// Read after the writes: what an auto-release.yml this run overwrote
+	// called, it calls no longer.
+	ours := changelog.IsScaffoldedAutoRelease(req.RepoRoot)
+	if own == "" || ours {
+		report.NotStartedWorkflows = notStartedByAutoRelease(req.RepoRoot, art.IsPlugin())
+	}
+	if own != "" && ours {
+		report.LeftoverAutoRelease = path.Base(own)
+	}
+	gate := ReleaseYMLPath
+	if !art.IsPlugin() {
+		gate = GateWorkflowPath
+	}
+	for _, o := range outcomes {
+		if o.Path == gate && (o.Status == StatusWritten || o.Status == StatusCurrent) {
+			report.EmptyBuildJob = gate
+		}
+	}
 	if err != nil {
 		return report, err
 	}
@@ -401,24 +446,14 @@ const defaultGoVersion = "1.25"
 // defaultBranch is the fallback default branch when the repo does not name one.
 const defaultBranch = "main"
 
-// DeriveRepoFacts reads the target repo's own default branch and Go version, both
-// validated against an injection-safe allowlist. Anything malformed or absent
-// falls back to a safe default, so a hostile ref name can never inject workflow
-// content.
-//
-// Only the branch reaches the rendered YAML. The Go version is reported to the
-// adopter — it is the toolchain their scaffolded workflows will resolve, since
-// those point setup-go at go.mod — and is validated on the same terms anyway,
-// because a report line is a place a hostile go.mod could otherwise write.
-func DeriveRepoFacts(repoRoot string) (branch, goVersion string) {
-	return deriveBranch(repoRoot), deriveGoVersion(repoRoot)
-}
-
-// SafeBranchName reports whether name is a default-branch name the rendered
-// workflows may carry: the allowlist deriveBranch holds a local ref to, for a
+// safeBranchName reports whether name is a default-branch name the rendered
+// workflows may carry: the allowlist localBranch holds a local ref to, for a
 // name read from elsewhere (the forge).
-func SafeBranchName(name string) bool { return branchNameRe.MatchString(name) }
+func safeBranchName(name string) bool { return branchNameRe.MatchString(name) }
 
+// deriveGoVersion is go.mod's go directive, held to an allowlist. It reaches
+// the report alone, never the rendered YAML, which points setup-go at go.mod;
+// a hostile go.mod could still write into a report line.
 func deriveGoVersion(repoRoot string) string {
 	data, err := fsutil.ReadGuarded(filepath.Join(repoRoot, "go.mod"), maxWorkflowBytes)
 	if err != nil {
@@ -431,84 +466,29 @@ func deriveGoVersion(repoRoot string) string {
 	return string(m[1])
 }
 
-// deriveBranch resolves the repo's default branch from its committed git config
-// (the symref origin/HEAD points at, or the checked-out HEAD), validated to the
-// injection-safe allowlist. It reads git's plaintext refs directly rather than
-// shelling out, so it stays dependency-free and works on a bare checkout.
-func deriveBranch(repoRoot string) string {
-	gitDir, commonDir := resolveGitDir(repoRoot)
-	// origin/HEAD, when set, names the remote default branch: a line
-	// "ref: refs/remotes/origin/<branch>". It lives in the SHARED (common) git
-	// dir, which for a linked worktree is not the worktree's own gitdir.
-	if data, err := os.ReadFile(filepath.Join(commonDir, "refs", "remotes", "origin", "HEAD")); err == nil {
-		if b := branchFromSymref(string(data), "refs/remotes/origin/"); b != "" {
-			return b
+// localBranch is what this checkout says the default branch is: the branch
+// origin/HEAD names, else the one checked out, else main, each held to the
+// injection-safe allowlist. git is asked, since a reftable repository keeps
+// neither name in a file. recorded reports that origin/HEAD named it, which is
+// what tells a default branch from a guess at one.
+func localBranch(repoRoot string) (name string, recorded bool) {
+	// A root that is no checkout takes no answer from a repository above it.
+	if fileAt(repoRoot, ".git") {
+		if b := symbolicBranch(repoRoot, "refs/remotes/origin/HEAD", "refs/remotes/origin/"); b != "" {
+			return b, true
+		}
+		if b := symbolicBranch(repoRoot, "HEAD", "refs/heads/"); b != "" {
+			return b, false
 		}
 	}
-	// Fall back to the checked-out branch (HEAD → "ref: refs/heads/<branch>"). HEAD
-	// is per-worktree, so it is read from the worktree's own gitdir.
-	if data, err := os.ReadFile(filepath.Join(gitDir, "HEAD")); err == nil {
-		if b := branchFromSymref(string(data), "refs/heads/"); b != "" {
-			return b
-		}
-	}
-	return defaultBranch
+	return defaultBranch, false
 }
 
-// resolveGitDir returns the repo's git directory and its shared (common) git
-// directory. In an ordinary checkout ".git" is a directory and the two coincide.
-// In a linked worktree or a submodule ".git" is instead a FILE holding
-// "gitdir: <path>": HEAD lives at that path, while refs/remotes lives in the
-// shared dir named by the worktree's "commondir" file. Treating ".git" as always
-// a directory (the pre-fix behaviour) made both ref reads fail in a worktree, so
-// deriveBranch silently fell back to "main".
-func resolveGitDir(repoRoot string) (gitDir, commonDir string) {
-	dotGit := filepath.Join(repoRoot, ".git")
-	info, err := os.Lstat(dotGit)
-	if err != nil || info.IsDir() {
-		return dotGit, dotGit
-	}
-	data, err := os.ReadFile(dotGit)
-	if err != nil {
-		return dotGit, dotGit
-	}
-	line := strings.TrimSpace(string(data))
-	if !strings.HasPrefix(line, "gitdir:") {
-		return dotGit, dotGit
-	}
-	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
-	if target == "" {
-		return dotGit, dotGit
-	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(repoRoot, target)
-	}
-	gitDir = filepath.Clean(target)
-	commonDir = gitDir
-	// A linked worktree's gitdir carries a "commondir" file pointing at the shared
-	// git dir that holds refs/remotes.
-	if cd, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-		if c := strings.TrimSpace(string(cd)); c != "" {
-			if !filepath.IsAbs(c) {
-				c = filepath.Join(gitDir, c)
-			}
-			commonDir = filepath.Clean(c)
-		}
-	}
-	return gitDir, commonDir
-}
-
-// branchFromSymref extracts and validates a branch name from a "ref: <prefix><branch>"
-// symbolic-ref line. An unvalidated name yields "" so the caller falls back.
-func branchFromSymref(content, prefix string) string {
-	line := strings.TrimSpace(content)
-	line = strings.TrimPrefix(line, "ref:")
-	line = strings.TrimSpace(line)
-	if !strings.HasPrefix(line, prefix) {
-		return ""
-	}
-	name := strings.TrimPrefix(line, prefix)
-	if name == "" || !branchNameRe.MatchString(name) {
+// symbolicBranch is the branch the symbolic ref points at under prefix, or "".
+func symbolicBranch(repoRoot, ref, prefix string) string {
+	out, err := gitutil.Run(repoRoot, "symbolic-ref", "--quiet", ref)
+	name, ok := strings.CutPrefix(out, prefix)
+	if err != nil || !ok || !safeBranchName(name) {
 		return ""
 	}
 	return name

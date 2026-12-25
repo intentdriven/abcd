@@ -13,6 +13,10 @@ package scaffold
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/intentdriven/abcd/internal/core/changelog"
 )
 
 // The non-plugin kind's files.
@@ -32,7 +36,7 @@ const (
 // ownReleaseWorkflows are the paths a repository's own release workflow is
 // found at. A non-plugin kind is never written one of them, so a file there is
 // the repository's, not abcd's.
-var ownReleaseWorkflows = []string{".github/workflows/release.yml", ".github/workflows/release.yaml"}
+var ownReleaseWorkflows = changelog.ReleaseWorkflowPaths
 
 // gateCallStanza is the job a repository's own release workflow adds to call
 // the gate before it builds. The gate's tag and release jobs declare
@@ -76,6 +80,85 @@ func findOwnReleaseWorkflow(repoRoot string) string {
 		}
 	}
 	return ""
+}
+
+// fileAt reports that something stands at rel. Lstat: a link there counts.
+func fileAt(repoRoot, rel string) bool {
+	_, err := os.Lstat(filepath.Join(repoRoot, filepath.FromSlash(rel)))
+	return err == nil
+}
+
+// notStartedByAutoRelease names the repository's own workflows that run on a
+// published release or a pushed tag. auto-release.yml makes both with the
+// built-in token, and such an event starts no workflow, so each of them stays
+// still after a release and no run is red. A workflow auto-release.yml calls
+// itself does run, and is not named. The files abcd writes are left out;
+// release.yml is one of them for a plugin alone. A file that cannot be read is
+// left to UnreadWorkflows.
+func notStartedByAutoRelease(repoRoot string, plugin bool) []string {
+	var found []string
+	called := map[string]bool{}
+	judge := func(name, src string) {
+		if startsOnReleaseOrTag(src) {
+			found = append(found, name)
+		}
+	}
+	forEachWorkflow(repoRoot, judge, func(string, string) {}, func(name, src string, err error) {
+		if err != nil {
+			return
+		}
+		switch workflowsDir + "/" + name {
+		case AutoReleaseYMLPath:
+			wf, err := readWorkflow(src)
+			if err != nil {
+				return
+			}
+			for _, job := range wf.jobs {
+				if file, ok := strings.CutPrefix(job.calls, "./"+workflowsDir+"/"); ok {
+					called[file] = true
+				}
+			}
+		case ReleaseYMLPath:
+			if !plugin {
+				judge(name, src)
+			}
+		}
+	})
+	var names []string
+	for _, name := range found {
+		if !called[name] {
+			names = append(names, writableWorkflowName(name))
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// startsOnReleaseOrTag reports that a workflow runs on a release event or on a
+// pushed tag, and does not follow auto-release by `workflow_run`. A push with
+// no branch or tag filter runs on tags too, and so does every such CI
+// workflow, so it counts only where the file speaks of a tag ref.
+func startsOnReleaseOrTag(src string) bool {
+	wf, err := readWorkflow(src)
+	if err != nil {
+		return false
+	}
+	if run, ok := wf.on.events["workflow_run"]; ok && slices.Contains(run.filters["workflows"], "auto-release") {
+		return false
+	}
+	if _, ok := wf.on.events["release"]; ok {
+		return true
+	}
+	push, ok := wf.on.events["push"]
+	switch {
+	case !ok:
+		return false
+	case push.has("tags") || push.has("tags-ignore"):
+		return true
+	case push.has("branches") || push.has("branches-ignore"):
+		return false
+	}
+	return strings.Contains(src, "refs/tags") || strings.Contains(src, "ref_type")
 }
 
 // isGoModule reports whether the repository carries a go.mod.

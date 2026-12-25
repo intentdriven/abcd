@@ -590,13 +590,25 @@ and not to commit, but to stop and end its hand-back with one
 was left uncommitted (staged, unstaged or untracked) is saved aside under the
 lane's directory, `aside/<UTC stamp>/` with `changes.patch`, `aside.json` and any
 partial receipt, once the patch is proved to apply to that commit; the lane's
-worktree is reset and cleaned as your own git resets and cleans it (the
-repository's hooks run on the reset, which, since its time scales with the
+worktree is reset as your own git resets it, and the new files the patch
+holds are removed (the repository's hooks run on the reset, which, since its time scales with the
 tree as a checkout's does, is bounded at sixty minutes, a reset stopped there
 refusing the restart naming the reset); the run record
 names the aside for review; and
-the implementer await is re-told. The brief never names the aside, so no agent
-builds on it. When a rate limit stops an agent and what it left cannot be saved
+the implementer await is re-told. A file git ignores is saved only where it
+was staged by hand (`git add -f`), and a submodule's own uncommitted work is
+not saved; what is not saved stays on the disk. So a file ignored only by a
+rule the gone agent had not committed is there afterwards, untracked, and the
+fresh agent has to ignore or remove it before its work can land. Every
+implementer's brief says how to treat what already stands in the worktree: none of
+it is to be committed unread. The brief never names the aside, so no agent
+builds on it. An aside can hold a secret the agent left, and the loop deletes
+none: it stays in the run's directory until the person deletes it. A run started
+in a linked worktree goes with that worktree, its asides and bundles included,
+when `git worktree remove` takes it. `ahoy worktree prune` archives a redacted
+copy of its text files under `~/.abcd.noindex/notes/` first, and keeps the
+worktree where a file cannot be archived, as a bundle never can. When a rate
+limit stops an agent and what it left cannot be saved
 aside, its await is kept and marked in the run state, and the run record says
 so; once you have settled what refused the save, `--restart` re-tells that await
 the same way, a validator's included. A validator edits nothing, so only its
@@ -606,6 +618,34 @@ changing nothing, while the run has an outage (open, or given up until
 `implement outage clear` closes it once the connection is back), for a blank
 `--yielded`, for a lane with neither an implementer out nor an await a rate
 limit kept, and for a worktree that is not the one the loop derives.
+
+It is refused as well, with nothing saved or reset, where the saved copy would
+miss some of the uncommitted work:
+
+- git leaves a changed tracked file out of what it stages, as it does outside a
+  sparse checkout's set;
+- in a sparse checkout, only the lane's own index holds a change and its file is
+  not on the disk;
+- a folder has taken the place of a tracked file or link and holds a git
+  repository of its own or files git ignores;
+- a file git ignores stands in the place of a tracked folder;
+- a file was staged where the last commit has a folder that is not on the disk;
+- files were staged in a folder that git holds as one entry: a submodule, a git
+  repository of its own now, or a folder in a tracked file's place;
+- the lane's own index holds a name that is no path inside its worktree;
+- the patch would pass 64 MiB.
+
+The refusal says what to do and names the paths, except for a patch that is too
+large. One case is not noticed: a new file staged outside a sparse checkout's
+set and on no disk.
+
+Just before the reset abcd looks again. When the worktree's branch, its last
+commit, its uncommitted work or the partial receipt differs from what was saved,
+everything stays as it is and the refusal names the copy just made. A change made
+after that look to a tracked file or to a new file already saved is still
+removed, and so is a change git would store as the same content. Where
+several awaits are restarted and a later one is refused, the copies made before
+it stay, and the refusal says where.
 
 The lane's stages are `worktree` (the lane's worktree in
 `~/.abcd.noindex/worktrees/<root-sha>/<run-id>-<lane-id>`, on a branch
@@ -1098,7 +1138,8 @@ exception is the lane's own bundle of the same commit, which a discard cut off
 part-way left there: it is written afresh. A discard
 checks the repository's configuration as it starts and again just before it
 removes the worktree, a worktree already gone from the lane's path being no
-change. Where that check or the removal refuses, the bundle goes with the
+change; one given `--accept-config-change` makes neither check. Where that
+check or the removal refuses, the bundle goes with the
 refusal, unless the branch moved in the meantime. The branch is deleted only
 at the tip that was saved, so a branch that moved since is refused rather than
 deleted. A discard that leaves nothing of
@@ -1237,7 +1278,11 @@ over each of the run's lanes' own diff.
    check as before. Any other refusal inside the preflight's own recipes
    still exits as a failure and opens a fix round: a recipe's child killed
    for memory, a receipt check over a tree that moved, a merge check that
-   refuses, or a repository with no `preflight` target. A records commit
+   refuses, or a repository with no `preflight` target.
+   A preflight that fails while the disk is below the load gate's floor is not noted at once:
+   the drive waits for room and runs it again, and notes a failure of make only where it is
+   the second in a row on one head with the disk short, or the fourth or a later ending in
+   that row (`commands/drain.md`). A records commit
    whose own round did not pass, or that went to a person, takes no note: the
    lane is that person's. The cap counts per lane: a lane's landing opens at most
    two such rounds, across a resync too, and a third failure is refused for
@@ -2167,7 +2212,8 @@ two such keys keep different ids. Every name a refusal or an accept reports
 also passes through the secret scanner's redaction.
 
 The fingerprint is checked again at the start of every `step`, `--discard` and
-`--restart`, again before a discard removes the lane's worktree, before a
+`--restart`, again before a discard removes the lane's worktree (unless it is
+given `--accept-config-change`), before a
 hand-back's receipt reads that worktree, before the shared network probe (a step's and
 `implement outage probe`'s), and before a rate-limit checkpoint saves a lane
 aside. A change refuses the call at the stage `config` (exit 2) before the call
@@ -2251,7 +2297,8 @@ too, and the check never fails for either. It reads the memory pressure too
 
 `make preflight` gates itself: it waits at `implement load --wait` once, as one
 whole run, before any of its stages (a records-only change takes a shorter
-rule whose tests wait only at the narrow gate), so run it plain, with no wrapper and no
+rule, which holds no whole run's place and whose tests wait only at the narrow
+gate), so run it plain, with no wrapper and no
 waiter loop of your own. Beside that wait it runs `make precheck`'s audit
 tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
@@ -2269,13 +2316,23 @@ write a waiter loop: a hand-written
 `pgrep -f "go test -race"` loop matched its own shell, whose command line
 carries that string, and never opened. `--wait` blocks until the one-minute
 load average is below the wait limit (`wait-load`, by default twice the online
-core count), no other `go test -race` run is live, no other `make preflight`
-is running, and no other waiter is ahead of it in the queue (one that started
-earlier, whatever its pid, or within two seconds of it with the lower pid) or
-running its command, under any account. All of that is read from the process
-table, which shows every account's processes, judged from each process's
-arguments with the waiter's own process and ancestors excluded: no file another
-account can write is read; the gate reads only the process table. A plain
+core count), no other `go test -race` run is live, no other full `make
+preflight` is running, and no other waiter is ahead of it in the queue (one that
+started earlier, whatever its pid, or within two seconds of it with the lower
+pid) or running its command, under any account. All of that is read from the
+process table, which shows every account's processes, judged from each
+process's arguments with the waiter's own process and ancestors excluded: no
+file another account can write is read; the gate reads only the process table.
+A waiter is running its command when it has a child other than its own errands:
+its reads of the table, the git and gh that renew its reservations, and `go env
+GOCACHE` or `go env GOFLAGS`, told by its arguments, so a waiter that is only asking something for
+itself reads as queued (iss-2612042056121798). A records-only `make preflight`,
+`preflight` its only goal, is told by the `make preflight-records` directly
+beneath it, and is no running preflight to any gate; a waiter whose only command
+it is (`--wait -- make preflight`) counts at no gate of whole runs either,
+running or queued, though before that command starts it waits its turn like any
+other. The waiting line says which of the waiters ahead are
+queued and which run their command. A plain
 `go test` that no waiter and no preflight started never waits at the gate, so
 it adds to the load the gate waits on: while the load holds the gate shut, the
 waiting line names each such run by pid ("with 2 go test runs outside the gate
@@ -2383,6 +2440,8 @@ and the floor, and, when the cache's own volume is low, the cache's path and
 size and three ways to free it: `abcd ahoy worktree trim-cache` and a `find` line
 deleting the build entries unused for two days (each offered only for a directory
 with a Go build cache's shape, and keeping the fuzz corpora) and `go clean -cache`.
+`abcd drain --drive` reads the disk itself and waits for room before it starts a preflight or
+an agent; `commands/drain.md` says what can still be counted against a lane.
 
 Before it refuses, a waiter whose low volume holds the Go build cache runs the
 cache trim once: the trim of each toolchain its checkout uses, told by a file
@@ -2614,7 +2673,7 @@ itself included, so the same command without the mark is a whole run, as it alwa
 was. An abcd built before the mark reads a marked waiter as a waiter like any other.
 
 The command is `go` by that exact name, with no shell in between: `go test` (or `go
--C <dir> test`), at most three packages named outright (`./internal/foo`, `.`, or a
+-C <dir> test`, or `go test -C <dir>` with `-C` first after `test`), at most three packages named outright (`./internal/foo`, `.`, or a
 path that still holds a slash once cleaned, never a `...` wildcard or a bare word
 such as `all`), and no flag but `-v`, `-short`, `-failfast`, `-json`, `-trimpath`,
 `-run`, `-skip`, `-timeout`, `-tags` and `-count=1`. Three is a change's usual reach: its package,
@@ -2727,7 +2786,8 @@ waiter behind the hold says so in one more `waiting for capacity:` line, as a
 fact: `the holder (pid N, <checkout>) has held the test slot for M using little
 CPU (under 10% of a core for the last 10m0s); if it is yours and stuck, stop it
 by its own pid`. The holder says the same on its own standard error while
-others queue at any gate it holds. That notice speaks of a command hold, which
+others queue at any gate it holds, unless its only command is a records-only
+preflight, whose hold shuts no whole run. That notice speaks of a command hold, which
 a command that is not a race run takes only at one preflight at a time; above
 one such a run holds its slot under the two-minute settle hold, so no notice
 names it, and a stalled one is shown after `holding:` (below) with its CPU and,

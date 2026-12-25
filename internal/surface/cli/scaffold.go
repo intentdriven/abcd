@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/launch/scaffold"
+	"github.com/intentdriven/abcd/internal/core/site"
 	"github.com/intentdriven/abcd/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -44,8 +46,13 @@ func newLaunchScaffoldCommand(asJSON *bool) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rep, err := scaffold.Scaffold(scaffold.Request{RepoRoot: cwd, Confirm: confirm,
-				DependencyReauthor: reauthor})
+			req := scaffold.Request{RepoRoot: cwd, Confirm: confirm, DependencyReauthor: reauthor}
+			// The forge names the default branch, as site setup reads it; a
+			// checkout naming no GitHub repository is not asked.
+			if forge, ferr := site.GitHubForge(cwd); ferr == nil {
+				req.Forge = forge
+			}
+			rep, err := scaffold.Scaffold(req)
 			if err != nil && !errors.Is(err, scaffold.ErrScaffoldBlocked) {
 				// A structural fault (unreadable repo/template, failed write): exit 2,
 				// scrubbed to one line so no absolute path leaks (iss-81). A mid-write
@@ -98,6 +105,9 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 	}
 	fmt.Fprintf(w, "abcd launch scaffold — %s (kind %s, branch %s%s)\n",
 		verdict, termsafe.Sanitize(string(rep.Kind)), termsafe.Sanitize(rep.DefaultBranch), toolchain)
+	if rep.BranchNote != "" {
+		fmt.Fprintf(w, "  %s\n", wholeField(summaryFrame(w, false), rep.BranchNote))
+	}
 	if len(rep.UnreadWorkflows) > 0 {
 		fmt.Fprintf(w, "  merge gate: could not read %s, so any check those report is missing below (the runbook says what to do)\n",
 			termsafe.Sanitize(strings.Join(rep.UnreadWorkflows, ", ")))
@@ -133,6 +143,41 @@ func renderScaffold(w io.Writer, rep scaffold.Report, blocked bool) {
 		for _, line := range strings.Split(strings.TrimRight(rep.CallStanza, "\n"), "\n") {
 			fmt.Fprintf(w, "    %s\n", line)
 		}
+	}
+	// The release workflow or gate as abcd writes it builds nothing. Beside a
+	// release workflow of the repository's own, its build job does not run.
+	switch {
+	case rep.EmptyBuildJob == "":
+	case rep.CallStanza != "":
+		fmt.Fprintf(w, "  %s: its build job is empty; with publish: false it does not run, and your own release workflow builds\n",
+			rep.EmptyBuildJob)
+	default:
+		fmt.Fprintf(w, "  %s: its build job is empty, so a release carries no files until this project's build is in it\n",
+			rep.EmptyBuildJob)
+	}
+	// A job calls a workflow only as a whole, which the build job cannot do, so
+	// a workflow of the repository's own follows auto-release instead. A
+	// left-over release workflow is given the two choices below alone.
+	follow := slices.DeleteFunc(slices.Clone(rep.NotStartedWorkflows),
+		func(name string) bool { return name == rep.LeftoverAutoRelease })
+	if len(follow) > 0 {
+		fmt.Fprintf(w, "  releases made by auto-release.yml do not start %s\n",
+			wholeField(summaryFrame(w, false), strings.Join(follow, ", ")))
+		fmt.Fprintln(w, "    have it also run on `workflow_run` of `auto-release`, `types: [completed]`, and there go on only when that run")
+		fmt.Fprintln(w, "    succeeded, was started by a push (`github.event.workflow_run.event == 'push'`)")
+		fmt.Fprintf(w, "    on the default branch (`github.event.workflow_run.head_branch == '%s'`) and a new release exists\n",
+			wholeField(summaryFrame(w, false), rep.DefaultBranch))
+		fmt.Fprintln(w, "    (auto-release also ends on ordinary pushes); check out the new tag, since such a run starts on the default")
+		fmt.Fprintln(w, "    branch, and never check out that run's own commit")
+		fmt.Fprintln(w, "    a job with `if: startsWith(github.ref, 'refs/tags/')` is skipped on such a start")
+	}
+	if rep.LeftoverAutoRelease != "" {
+		own := wholeField(summaryFrame(w, false), rep.LeftoverAutoRelease)
+		fmt.Fprintf(w, "  auto-release.yml is left over from an earlier scaffold beside your own %s: choose one, so that only one of them makes the release\n", own)
+		fmt.Fprintln(w, "    either delete auto-release.yml, and from then on tag each merged version yourself,")
+		fmt.Fprintf(w, "    or move your build out of %s, delete that file and run `abcd launch scaffold --confirm`, which writes\n", own)
+		fmt.Fprintln(w, "    auto-release.yml anew and overwrites every other file of abcd's edited by hand; then put your build in")
+		fmt.Fprintf(w, "    the build job of %s\n", scaffold.GateWorkflowPath)
 	}
 	if rep.DependencyReauthor {
 		fmt.Fprintf(w, "  dependency re-authoring: opted in; the owner in %s and the Dependabot secrets\n", scaffold.ReauthorConfPath)
