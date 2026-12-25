@@ -804,10 +804,21 @@ func mergeGate(f gateFacts) gateDecision {
 			why += " (" + f.reviewNote + ")"
 		}
 	}
-	if f.rule.Method == "" {
-		return gateDecision{arm: true, method: "--merge", why: why + "; auto-merge armed (merge commit): no merge queue gates " + f.def + " (per the ruleset mirror)"}
+	method := "--merge"
+	if f.rule.Method != "" {
+		method = MergeMethods[f.rule.Method]
 	}
-	return gateDecision{arm: true, method: MergeMethods[f.rule.Method], why: why + "; auto-merge armed through " + f.def + "'s merge queue (" + strings.ToLower(f.rule.Method) + ")"}
+	return gateDecision{arm: true, method: method, why: why + armClause(f.rule, f.def)}
+}
+
+// armClause is how the gate's reason ends where it arms: how the merge is
+// armed. land takes it off a reason it reports where the forge shows no
+// arming.
+func armClause(rule MergeRule, def string) string {
+	if rule.Method == "" {
+		return "; auto-merge armed (merge commit): no merge queue gates " + def + " (per the ruleset mirror)"
+	}
+	return "; auto-merge armed through " + def + "'s merge queue (" + strings.ToLower(rule.Method) + ")"
 }
 
 // MergeQuery is what the merge gate is asked about one pull request.

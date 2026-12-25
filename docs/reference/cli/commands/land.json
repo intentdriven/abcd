@@ -23,6 +23,10 @@
           "type": "list"
         },
         {
+          "name": "ignore-checks",
+          "type": "bool"
+        },
+        {
           "name": "new-sheet",
           "type": "bool"
         },
