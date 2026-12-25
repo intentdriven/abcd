@@ -126,11 +126,14 @@ item, and `--json` gives one row per item, in this order:
   merged, clean one holding work no status lists is `keep`: a file marked
   skip-worktree or assume-unchanged, a submodule checked out in it, or a
   submodule's repository still in its git directory (`abcd ahoy worktree prune`
-  in [ahoy](ahoy.md) keeps the same ones and says how each is settled). The row
-  names what was found and the way past; the report of the sweep abcd runs on
-  its own cuts rows short, so there it opens with how many and the first, and
-  `abcd sweep` gives the rest. The worktree is read again immediately before a
-  removal. A run stopped while judging worktrees says it was stopped.
+  in [ahoy](ahoy.md) keeps the same ones and says how each is settled). The
+  `--json` row's reason names what was found and the way past. The report of the
+  sweep abcd runs on its own cuts rows short, so there the row opens with a few
+  words on what was found. Plain `abcd sweep` prints counts, and
+  `--show worktrees` a name and `kept`; for the file names and the way past run
+  `abcd sweep --json` or `abcd ahoy worktree prune --dry-run`. The worktree is
+  read again immediately before a removal. A run stopped while judging worktrees
+  says it was stopped.
 - **Local branches** with no worktree. A merged one is `delete`, with
   `git branch -d`, so git checks the merge again.
 - **Branches on origin.** A merged one that nothing still needs is `delete`,
@@ -212,8 +215,11 @@ refused too. If it runs out after the judging, during the removals or the
 deletes, that half keeps its rows: what is done stands, what was not yet
 reached is kept, and the refusal says
 `the run was stopped before every worktree was acted on` or
-`the run was stopped before every delete was made`. Before the store's prune
-removes a worktree it judges it once more, on a ten-minute limit of its own.
+`the run was stopped before every delete was made`. Where it runs out while a
+delete on origin is being pushed, whether origin took that one is not known: the
+row still reads kept, its reason saying so, the refusal says
+`the run was stopped while the delete of <branch> was pushed`, and the next
+`abcd sweep` reads origin again. Before the store's prune removes a worktree it judges it once more, on a ten-minute limit of its own.
 Reading a worktree's changes and its ignored files carries no deadline, and in
 a large repository it can be slow. What the sweep did not reach waits for the
 next landing's sweep, the drain's end or your own `abcd sweep`.
