@@ -4,7 +4,10 @@ name: external-review
 # ladder): a pull request whose author is not an invited collaborator goes
 # green only once at least TWO invited collaborators (role triage or above)
 # have approved it. A collaborator's own pull request passes trivially — the
-# rule prices outside submissions, not the maintainers' flow.
+# rule prices outside submissions, not the maintainers' flow. A head commit a
+# merge-queue entry holds, or one that also heads an invited author's open pull
+# request from a branch of this repository, one that is no draft and goes into
+# the default branch, is judged there, so the check stands aside for it.
 #
 # pull_request_target, DELIBERATELY, and with no checkout of any code: those
 # runs are the BASE repository's version of this workflow. The ruleset
@@ -15,9 +18,9 @@ name: external-review
 # policy, recorded in
 # .abcd/work/rulesets/repo-settings.json by `abcd ahoy remote apply`, decides
 # whose pull-request workflows wait for a maintainer before they run.
-# The job reads only the GitHub API (reviews, collaborator roles) — the PR's
-# code is never checked out, never built, never executed, which is what makes
-# the trigger safe to use here.
+# The job reads only the GitHub API (reviews, collaborator roles, the merge
+# queue's refs, open pull requests) — the PR's code is never checked out, never
+# built, never executed, which is what makes the trigger safe to use here.
 on:
   # No checkout, and no PR-controlled input reaches a shell unquoted; the
   # trigger is the point (see the header comment).
@@ -31,8 +34,8 @@ on:
   merge_group:
 
 concurrency:
-  group: external-review-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  # Each run has a concurrency group of its own.
+  group: external-review-${{ github.run_id }}
 
 permissions:
   contents: read
@@ -53,6 +56,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
 
@@ -130,6 +135,48 @@ jobs:
             echo "external-review: $count invited-collaborator approvals — rule satisfied."
             exit 0
           fi
+
+          # The check passes, with a notice, where the head commit is judged
+          # elsewhere. Both lists are read to their last page, and one that
+          # cannot be read fails the check.
+          stand_aside() {
+            echo "::notice title=external-review stands aside::the head commit $1 and is judged there, so no approval is asked for here."
+            exit 0
+          }
+          if [ -z "$PR_HEAD_SHA" ]; then
+            echo "external-review: the event names no head commit; refusing." >&2
+            exit 1
+          fi
+
+          # The tips of the merge queue's own refs.
+          if ! queued="$(gh api "repos/$REPO/git/matching-refs/heads/gh-readonly-queue/?per_page=100" --paginate \
+            --jq '.[] | .object.sha')"; then
+            echo "external-review: could not read the merge queue's refs; refusing." >&2
+            exit 1
+          fi
+          if grep -qxF -- "$PR_HEAD_SHA" <<<"$queued"; then
+            stand_aside "is held by a merge-queue entry"
+          fi
+
+          # Other open pull requests with this head, from a branch of this
+          # repository, that are no draft and go into the default branch. A bot
+          # is not an invited collaborator.
+          if ! sharing="$(gh api "repos/$REPO/pulls?state=open&per_page=100" --paginate \
+            --jq '.[] | select(.head.sha == env.PR_HEAD_SHA and .head.repo.full_name == env.REPO
+                  and .number != (env.PR_NUMBER | tonumber) and .user.type != "Bot"
+                  and .draft == false and .base.ref == env.DEFAULT_BRANCH)
+                  | [.number, .user.login] | @tsv')"; then
+            echo "external-review: could not read the open pull requests; refusing." >&2
+            exit 1
+          fi
+          while IFS=$'\t' read -r number login <&3; do
+            [ -n "$number" ] || continue
+            r="$(role_of "$login")" || exit 1
+            if is_invited "$r"; then
+              stand_aside "also heads #$number, an open pull request by an invited collaborator from a branch of this repository into the default branch,"
+            fi
+          done 3<<<"$sharing"
+
           echo "external-review: $count of 2 required invited-collaborator approvals." >&2
           echo "  An externally submitted pull request needs approvals from at least two" >&2
           echo "  invited collaborators (role triage or above) before it can merge." >&2

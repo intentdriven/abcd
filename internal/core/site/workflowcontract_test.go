@@ -18,7 +18,7 @@ import (
 // contains those: the Release is already published and a red site job cannot touch it.
 // This coupling is different in kind, because a parse failure means no job runs at
 // all — there is nothing for a job dependency to isolate. So it is pinned here
-// instead, and a drifted contract fails CI on the pull request rather than on release
+// instead, and a drifted contract fails CI in the merge queue rather than on release
 // day, which is the only day anyone would otherwise find out.
 //
 // Hand-parsed deliberately. This repository carries no YAML dependency and adds none
