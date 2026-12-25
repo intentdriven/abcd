@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // The ledger's growth follows time, not steps; what it cannot read it refuses
@@ -118,6 +119,50 @@ func TestNoRefusalSuggestsDeletingTheLedger(t *testing.T) {
 			t.Errorf("%s: the refusal does not point at the person: %v", name, err)
 		}
 	}
+}
+
+// A ledger whose lock another holds, or whose folder takes no new file, refuses
+// the reservation, and what it holds is left as it was (criterion 3).
+func TestALedgerThatCannotBeLockedOrWrittenRefusesTheReservation(t *testing.T) {
+	l := fixture(t, "", wed)
+	if _, err := l.Reserve("gem", 0.1); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(ledgerPath(l, "gem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(what, says string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v, want a refusal saying %q", what, err, says)
+		}
+		if after, rerr := os.ReadFile(ledgerPath(l, "gem")); rerr != nil || string(after) != string(before) {
+			t.Errorf("%s: the ledger now holds %q, %v", what, after, rerr)
+		}
+	}
+	root, err := l.open(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	if err := fsutil.WithFileLockIn(root, lockName, time.Second, func() error {
+		_, err := l.Reserve("gem", 0.1)
+		refused("the lock held", "could not acquire lock", err)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("this account writes into a folder whatever its mode")
+	}
+	dir := filepath.Dir(ledgerPath(l, "gem"))
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	_, err = l.Reserve("gem", 0.1)
+	refused("the folder closed to writes", "could not be written", err)
 }
 
 // A hard link to the ledger is a second name for the file: emptying the file
