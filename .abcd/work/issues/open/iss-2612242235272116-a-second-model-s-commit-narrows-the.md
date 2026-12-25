@@ -8,7 +8,7 @@ source: "agent-finding"
 found_during: "landing the token plans, 24 December 2026"
 origin: researcher-authored
 production_mode: hand-written
-decision_needed: "Today no model that wrote any part of a change may review it. May the rule instead judge by commit, so that a model that wrote one commit may review the commits another model wrote? The warning needs no ruling."
+decision_needed: "For the product thinker, whose accepted wording it would change (itd-2610301750162657): today no model that wrote any part of a change may review it. May the rule instead judge by commit, so that a model that wrote one commit may review the commits another model wrote? The warning needs no ruling."
 found_at: "internal/core/landing/prbody.go"
 remedy: "Say, before a commit whose Assisted-by names a model the branch does not hold yet, which reviewer models remain; or have the review rule judge by commit, so that each commit is read by a model that did not write it"
 ---

@@ -7,7 +7,7 @@ suggested_kind: null
 reclassification_history: []
 builds_on: [itd-3, itd-2610301346085246]
 related_intents: [itd-2612181357425636]
-related_issues: [iss-2612091915563299, iss-2612241039112255, iss-2610010618373016, iss-2610020700529281]
+related_issues: [iss-2612091915563299, iss-2612241039112255]
 refines: [itd-2610030810350727]
 severity: minor
 impact: additive
@@ -55,7 +55,7 @@ By the count's own model of a 200-prompt session, the five together save about 2
 - iss-2612170206216925 (open): the stop hook also keeps a session going that can only wait, and each such stop costs a whole turn. Step 2 shortens what the hook says and does not change when it stops; that issue does.
 - dcn-2612181357376227: the product thinker ruled on 18 Dec 2026 that command pages are split by sub-verb under a byte budget and carry procedure only, with behaviour left to the binary and reasons to the record (prn-a-page-carries-procedure). itd-2612181357425636 (draft) carries that ruling for all 45 pages together with each role's own verbs, and iss-2612181406377027 (open) names the pages. Step 3 is its first part, for the five pages the measured sessions paid for most, in the shape the principle sets; the other pages, the roles and the one verb list stay with that draft (D11).
 - iss-2612181426599758 (open): nothing ties what `abcd explain` says to what the binary does. A topic is written by hand like a page and can drift the same way; the checks in step 3 hold its commands and flags, and that issue holds the rest.
-- iss-2610010618373016 and iss-2610020700529281 (both open): two earlier reports on the same block from repositories that carry it. Step 1 takes from them the short text, no path and no record id that only abcd's own repository has, and plain characters. It leaves where the block stands in the file, that it is written into two conventions files, and the pointers in the memory folder's README; those stay with the two records, which step 1 therefore does not resolve. iss-2612241039112255 repeats a part of the first.
+- iss-2610010618373016 and iss-2610020700529281 (both open): two earlier reports on the same block from repositories that carry it. Step 1 takes from them the short text, no path and no record id that only abcd's own repository has, and plain characters. It leaves where the block stands in the file and the pointers in the memory folder's README; those stay with the two records, which step 1 therefore does not resolve and which are not linked as this intent's own, so that a drain may still take them. That the block was written into two conventions files is settled: abcd writes AGENTS.md alone (itd-2610030814013772). iss-2612241039112255 repeats a part of the first.
 - Found nothing on the size of the stop note: searched the intents, issues and decisions.
 
 ## SOTA
