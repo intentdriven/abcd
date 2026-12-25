@@ -396,7 +396,46 @@ func TestAForeignHookThatRunsTheCheckIsNotReported(t *testing.T) {
 		{"only echoes a braced expansion", "#!/bin/sh\necho ${bin} lint outbound\nexit 0\n", true},
 		{"runs another program under a braced directory", "#!/bin/sh\n${tools}/other lint outbound \"$1\"\n", true},
 		{"runs another program named after a braced expansion", "#!/bin/sh\n${prefix}other lint outbound \"$1\"\n", true},
-		{"runs a braced expansion with an operator", "#!/bin/sh\n${bin:-abcd} lint outbound \"$1\"\n", true},
+		{"runs a braced expansion with an operator", "#!/bin/sh\n${bin:-abcd} lint outbound \"$1\"\n", false},
+		{"runs a braced expansion with an operator as an if condition", "#!/bin/sh\nif ! ${ABCD_BIN:-abcd} lint outbound \"$1\"; then exit 1; fi\n", false},
+		{"only echoes a braced expansion with an operator", "#!/bin/sh\necho ${bin:-abcd} lint outbound\nexit 0\n", true},
+		// A trailing comment runs nothing.
+		{"only names it in a trailing comment after a separator", "#!/bin/sh\nexit 0 # later; abcd lint outbound\n", true},
+		{"only names abcd's copy in a trailing comment", "#!/bin/sh\nexit 0 # was: hooks/abcd-commit-msg\n", true},
+		{"only names it in a comment against a separator", "#!/bin/sh\nexit 0;# then; abcd lint outbound\n", true},
+		{"only names it in a comment after a quoted hash", "#!/bin/sh\necho \"a # b\" # or; abcd lint outbound\n", true},
+		// A # that starts no comment hides nothing after it.
+		{"runs it after a hash in double quotes", "#!/bin/sh\necho \"a # b\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in single quotes", "#!/bin/sh\necho 'a # b'; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash behind an escaped quote", "#!/bin/sh\necho \"a \\\" # b\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a prefix-stripping expansion", "#!/bin/sh\nx=${1#prefix}; abcd lint outbound \"$x\"\n", false},
+		{"runs it after a length expansion", "#!/bin/sh\nn=${#1}; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in an expansion's default", "#!/bin/sh\nx=${1:-a # b}; abcd lint outbound \"$x\"\n", false},
+		{"runs it after the argument count", "#!/bin/sh\n[ $# -gt 0 ] && abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in the middle of a word", "#!/bin/sh\necho a#b; abcd lint outbound \"$1\"\n", false},
+		{"runs it after an escaped hash", "#!/bin/sh\necho \\# ; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a string of two lines", "#!/bin/sh\necho \"one\ntwo # three\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a string inside a quoted substitution", "#!/bin/sh\nif [ -n \"$(grep -v \" # \" \"$1\")\" ] && ! abcd lint outbound \"$1\"; then exit 1; fi\n", false},
+		{"runs it after a hash in a string inside quoted backticks", "#!/bin/sh\nm=\"`grep -v \" # \" \"$1\"`\"; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash behind an escaped blank", "#!/bin/sh\necho a\\ #b; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a test pattern", "#!/bin/bash\n[[ $first =~ ^(#|$) ]] || abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash joined to a substitution", "#!/bin/sh\necho $(date)#b; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in a comment inside backticks", "#!/bin/sh\nx=`foo # bar`; abcd lint outbound \"$1\"\n", false},
+		{"runs it after a hash in an ANSI-C string", "#!/bin/bash\necho $'a\\' # b' \\'; abcd lint outbound $1\n", false},
+		// A backtick inside the comment itself does not keep it.
+		{"only names it in a comment holding backticks", "#!/bin/sh\nexit 0 # see `docs`; abcd lint outbound\n", true},
+		{"only names abcd's copy in a comment holding backticks", "#!/bin/sh\nexit 0 # was: `hooks/abcd-commit-msg`\n", true},
+		// A quoted expansion or backslash does not keep a comment.
+		{"only names it in a comment after a quoted expansion", "#!/bin/sh\necho \"${x}\" # later; abcd lint outbound\n", true},
+		{"only names it in a comment after a single-quoted backslash", "#!/bin/sh\necho 'a\\' # later; abcd lint outbound\n", true},
+		{"only names it in a comment after a single-quoted brace", "#!/bin/sh\necho '${' # later; abcd lint outbound\n", true},
+		// Text that is not a command can read as running it: known limits.
+		{"only echoes two braced expansions", "#!/bin/sh\necho ${a} ${b} lint outbound\nexit 0\n", false},
+		{"only echoes a braced expansion after a keyword", "#!/bin/sh\necho \"hint: if ${ABCD} lint outbound fails\"\nexit 0\n", false},
+		{"only echoes a braced expansion after a substitution", "#!/bin/sh\necho $(date) ${b} lint outbound\nexit 0\n", false},
+		{"only echoes it where the cut uncovers a reading", "#!/bin/sh\necho \"A ; \"B if $x lint outbound ; # C\" lint outbound \"\n", false},
+		// A line that ends with a quote open is left as it is: a known limit.
+		{"names it in a trailing comment holding a lone apostrophe", "#!/bin/sh\nexit 0 # don't; abcd lint outbound\n", false},
 		{"chains abcd's copy of the check", "#!/bin/sh\n" + outboundShimChainLine + "\nexit 0\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
