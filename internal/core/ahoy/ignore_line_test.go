@@ -23,11 +23,16 @@ type ignorePrompter struct {
 	terminal, replace bool
 	// lineAsked are the questions about the /.abcd/ line, as they were put.
 	lineAsked []string
+	// onLine runs as the question about the line is put.
+	onLine func()
 }
 
 func (p *ignorePrompter) Confirm(q string) bool {
 	if strings.Contains(q, "Replace the line /.abcd/") {
 		p.lineAsked = append(p.lineAsked, q)
+		if p.onLine != nil {
+			p.onLine()
+		}
 		return p.replace
 	}
 	id := setupConfirmID(q)
@@ -169,7 +174,7 @@ func TestTheIgnoreLineStaysWithoutItsOwnYes(t *testing.T) {
 				t.Error("git no longer ignores the record")
 			}
 			said := slices.ContainsFunc(res.Report.NeedsYou, func(s ReportStep) bool {
-				return strings.Contains(s.Why, "left its .gitignore block as it is")
+				return strings.Contains(s.Why, "left the lines of its block")
 			})
 			if said != c.reported {
 				t.Errorf("the report says the line was kept = %v, want %v: %+v", said, c.reported, res.Report)
@@ -195,7 +200,7 @@ func TestAYesReplacesTheIgnoreLineAndNamesWhatItUncovers(t *testing.T) {
 	}
 	// .abcd/config.json and .abcd/rules.json are uncovered beside the record;
 	// the tracked file was already listed, and is not one of them.
-	for _, want := range []string{" files", untrackedRecord, "everybody who pulls"} {
+	for _, want := range []string{" files", untrackedRecord, "everybody who pulls", "A no keeps the line."} {
 		if !strings.Contains(p.lineAsked[0], want) {
 			t.Errorf("the question lacks %q:\n%s", want, p.lineAsked[0])
 		}
@@ -227,7 +232,7 @@ func TestChangingToPrivateKeepsTheIgnoreLineUntilAYes(t *testing.T) {
 	}
 	wantBlock(t, repo, "/.abcd/", "/memory/")
 	if !slices.ContainsFunc(res.Report.NeedsYou, func(s ReportStep) bool {
-		return strings.Contains(s.Why, "left its .gitignore block as it is")
+		return strings.Contains(s.Why, "left the lines of its block")
 	}) {
 		t.Errorf("the report does not say the line was kept: %+v", res.Report)
 	}

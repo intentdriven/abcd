@@ -324,9 +324,9 @@ var declinedCategoryHelp = map[GapCategory]SummaryItem{
 // optionalSkippedHelp explains each optional step an unattended run left alone.
 var optionalSkippedHelp = map[string]SummaryItem{
 	IgnoreLineGapID: {
-		What:   "abcd left its .gitignore block as it is.",
-		Why:    "Replacing it would let records abcd kept on this machine be committed, so only your own answer at a terminal does it.",
-		Action: "To commit those records, run abcd ahoy install at a terminal, without --yes, and answer the question about the /.abcd/ line; to keep them out of git, leave it.",
+		What:   "abcd left the lines of its block in .gitignore as they are.",
+		Why:    "Replacing the /.abcd/ line there would let records abcd kept on this machine be committed, so only your own answer at a terminal does it.",
+		Action: "To commit those records, run abcd ahoy install at a terminal, without --yes, and answer the question about the /.abcd/ line; to keep them out of git, leave the line.",
 	},
 	UnrecordedGapID: {
 		What:   "Recording who you commit as on this machine was left for you to confirm.",

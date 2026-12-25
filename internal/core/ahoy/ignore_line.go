@@ -42,8 +42,7 @@ const visibilityDefault = "private"
 // tracked settings file beside them says nothing of the kind.
 var recordTiers = []string{".abcd/development", ".abcd/work", ".abcd/memory"}
 
-// ignoreLineNamed is how many files the question and the report name; the rest
-// are counted.
+// ignoreLineNamed is how many files are named; the rest are counted.
 const ignoreLineNamed = 3
 
 // ignoreListMax caps the listing of the files below the ignored folders.
@@ -69,9 +68,7 @@ func planIgnoreBlock(cwd, visibility, was string) ignorePlan {
 	others := ignorePatterns(outside)
 	rules, _ := effectiveVisibilityEntries(cwd, visibility, was)
 	plan := ignorePlan{entries: rules, held: inside}
-	coveredOutside := slices.ContainsFunc(others, isFullLine) &&
-		!slices.ContainsFunc(others, isNegation)
-	if rules == nil || coveredOutside || !slices.ContainsFunc(inside, isFullLine) || slices.ContainsFunc(rules, isFullLine) {
+	if rules == nil || covers(others, "/.abcd/") || !slices.ContainsFunc(inside, isFullLine) || slices.ContainsFunc(rules, isFullLine) {
 		return plan
 	}
 	// Every line of the block stays as written, so git ignores no less.
@@ -112,8 +109,8 @@ func isFullLine(p string) bool {
 	return false
 }
 
-func isMemoryLine(p string) bool { return bare(p) == "memory" }
-func isNegation(p string) bool   { return strings.HasPrefix(p, "!") }
+func isMemoryLine(p string) bool    { return bare(p) == "memory" }
+func isLocalTierLine(p string) bool { return bare(p) == ".abcd/.work.local" }
 
 // ownPath is the folder a line abcd itself writes keeps out of git, or "" for
 // any other line. Only these are given to git as paths, so a line added by hand
@@ -162,21 +159,6 @@ func readIgnoreFile(cwd string) (block bool, inside []string, outside string) {
 		inside = append(inside, p)
 	}
 	return count > 0, inside, outside
-}
-
-// droppedPatterns is each ignoring line of held that nothing in now
-// covers: the same path, or a folder above it.
-func droppedPatterns(held, now []string) []string {
-	var out []string
-	for _, h := range held {
-		covered := slices.ContainsFunc(now, func(n string) bool {
-			return !isNegation(n) && (isFullLine(h) && isFullLine(n) || bare(h) == bare(n) || strings.HasPrefix(bare(h), bare(n)+"/"))
-		})
-		if !covered && !isNegation(h) && !slices.Contains(out, h) {
-			out = append(out, h)
-		}
-	}
-	return out
 }
 
 // untrackedBelow lists the untracked files below the folders patterns keep out,
@@ -283,7 +265,7 @@ func ignoreLineEffect(files []string, known bool) string {
 	case !known:
 		return "git did not list the files that uncovers."
 	case len(files) == 0:
-		return "It uncovers no file today; each new record then shows in git status."
+		return "It uncovers no file today."
 	}
 	return "It uncovers " + countOf(len(files), "file") + ": " + fileNames(files, ignoreLineWidth) + "."
 }
@@ -306,7 +288,8 @@ func ignoreLineQuestion(cwd, visibility string, plan ignorePlan, files []string)
 		added = plan.replace
 	}
 	return why + " A yes puts " + planJoin(added) + " in place of " + planJoin(gone) + ". " +
-		ignoreLineEffect(files, true) + " .gitignore is shared: after a push it holds for everybody who pulls." +
+		ignoreLineEffect(files, true) +
+		" A no keeps the line. .gitignore is shared: after a push a yes holds for everybody who pulls." +
 		"\n" + ignoreLineAsk
 }
 
@@ -428,6 +411,23 @@ func belowOwn(pattern string, held []string) bool {
 	})
 }
 
+// reInclusionsGone is the report's line for the ! lines of held, the block's
+// patterns before the write, that a rewrite took out, or "" where it took none.
+func reInclusionsGone(cwd string, held []string) string {
+	_, inside, outside := readIgnoreFile(cwd)
+	now := append(ignorePatterns(outside), inside...)
+	var gone []string
+	for _, p := range held {
+		if isNegation(p) && !slices.Contains(now, p) {
+			gone = append(gone, termsafe.SanitizeLine(p))
+		}
+	}
+	if len(gone) == 0 {
+		return ""
+	}
+	return "took " + planJoin(gone) + " out of abcd's block in .gitignore"
+}
+
 // ignoresNoMore is the report's line for a rewrite of abcd's block that left
 // git ignoring less: every pattern gone, a line added by hand included, and the
 // files among hidden (ignored before the write) that git now lists. held is the
@@ -451,7 +451,7 @@ func ignoresNoMore(cwd string, held, hidden []string, known bool) string {
 		// what another line kept out.
 		return line + "git status shows the files that uncovers"
 	case len(files) == 0:
-		return line + "it uncovers no file today, and each new one shows in git status"
+		return line + "it uncovers no file today"
 	}
 	verb := " now show"
 	if len(files) == 1 {

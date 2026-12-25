@@ -1298,7 +1298,7 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 	// Read before the write: what git ignores now is what the report compares.
 	held := planIgnoreBlock(a.cwd, cfg.Visibility, a.visibilityWas).held
 	hidden, known := ignoredBelow(a.cwd, held)
-	wrote, err := writeVisibilityBlock(a.cwd, cfg.Visibility, a.visibilityWas, replace)
+	wrote, entries, err := writeVisibilityBlock(a.cwd, cfg.Visibility, a.visibilityWas, replace)
 	if err != nil {
 		// Said, not dropped (iss-2609260057127611): without the block git is not
 		// told which abcd files stay on this machine.
@@ -1309,6 +1309,12 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 		}
 		return
 	}
+	// The plan is made again under the file's lock, and may no longer find the
+	// line to replace.
+	if replace && slices.ContainsFunc(entries, isFullLine) {
+		a.needYou("Run abcd ahoy install again and answer the question about the /.abcd/ line",
+			"you said yes, but the line was not replaced: there was nothing to replace by then, or git did not answer.")
+	}
 	if wrote {
 		path := filepath.Join(a.cwd, ".gitignore")
 		if opened := ignoresNoMore(a.cwd, held, hidden, known); opened != "" {
@@ -1316,6 +1322,9 @@ func (a *applyCtx) stepVisibility(cfg *InstallConfig) {
 			a.changes = append(a.changes, opened)
 		} else {
 			a.note(writeGitignore, path)
+		}
+		if taken := reInclusionsGone(a.cwd, held); taken != "" {
+			a.changes = append(a.changes, taken)
 		}
 	}
 	// A narrowed public fence is said out loud (iss-255): the reader must learn

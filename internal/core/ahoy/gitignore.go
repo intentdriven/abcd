@@ -55,8 +55,8 @@ var visibilityEntries = map[string][]string{
 // entry — narrows to the local-ephemeral tier; every other declared entry (the
 // /memory/ snapshot fence) is kept, because its justification is untouched by
 // the tracked-tier argument. A tracked settings file narrows nothing, but a
-// block already narrow (it holds /memory/ and no full line) stays narrow while
-// git tracks any file below .abcd/, unless was, the visibility saved before the
+// block already narrow (it holds the local tier's line and /memory/, and no full
+// line) stays narrow while git tracks any file below .abcd/, unless was, the visibility saved before the
 // run, is private: a change to public writes the declared set. Narrowing needs
 // positive evidence: a repo whose git cannot be asked keeps the declared set —
 // the fence is the public setting's whole purpose — and so does a directory
@@ -80,7 +80,7 @@ func effectiveVisibilityEntries(cwd, visibility, was string) (entries []string, 
 	// Only the block's own lines say what abcd wrote there.
 	block, inside, _ := readIgnoreFile(cwd)
 	alreadyNarrow := was != "private" && block && !slices.ContainsFunc(inside, isFullLine) &&
-		slices.ContainsFunc(inside, isMemoryLine)
+		slices.ContainsFunc(inside, isLocalTierLine) && slices.ContainsFunc(inside, isMemoryLine)
 	if !records && !alreadyNarrow {
 		return declared, false
 	}
@@ -188,16 +188,12 @@ func extractGitignoreBlock(raw []byte) (inner []byte, count int) {
 	return raw[lineEnd+1 : ei], 1
 }
 
-// parseGitignoreEntries returns the entry set inside a block body, stripping
-// comments and blank lines and preserving a trailing slash.
+// parseGitignoreEntries returns the entry set inside a block body, each line
+// read as git reads it (ignorePatterns), as the plan's own lines are.
 func parseGitignoreEntries(block []byte) map[string]bool {
 	entries := map[string]bool{}
-	for _, line := range strings.Split(string(block), "\n") {
-		s := strings.TrimSpace(line)
-		if s == "" || strings.HasPrefix(s, "#") {
-			continue
-		}
-		entries[s] = true
+	for _, p := range ignorePatterns(string(block)) {
+		entries[p] = true
 	}
 	return entries
 }
@@ -211,21 +207,21 @@ func parseGitignoreEntries(block []byte) map[string]bool {
 // (ignore_line.go). Returns (wrote, err). Fail-closed on unsafe files: an error
 // is returned and the user's file is preserved.
 func applyVisibilityBlock(cwd, visibility string) (bool, error) {
-	return writeVisibilityBlock(cwd, visibility, visibility, false)
+	wrote, _, err := writeVisibilityBlock(cwd, visibility, visibility, false)
+	return wrote, err
 }
 
 // writeVisibilityBlock is applyVisibilityBlock for a run whose saved visibility
 // was was: it takes the /.abcd/ line away only where replace says the person
-// said yes to it.
-func writeVisibilityBlock(cwd, visibility, was string, replace bool) (bool, error) {
+// said yes to it. entries is what the block was given.
+func writeVisibilityBlock(cwd, visibility, was string, replace bool) (wrote bool, entries []string, err error) {
 	if _, ok := visibilityEntries[visibility]; !ok {
-		return false, &ahoyError{"unknown visibility: " + visibility}
+		return false, nil, &ahoyError{"unknown visibility: " + visibility}
 	}
 	path := filepath.Join(cwd, ".gitignore")
-	var wrote bool
-	err := withRewriteLock(path, func() error {
+	err = withRewriteLock(path, func() error {
 		plan := planIgnoreBlock(cwd, visibility, was)
-		entries := plan.entries
+		entries = plan.entries
 		if replace && plan.replace != nil {
 			entries = plan.replace
 		}
@@ -233,7 +229,7 @@ func writeVisibilityBlock(cwd, visibility, was string, replace bool) (bool, erro
 		wrote, err = rewriteVisibilityBlock(path, entries)
 		return err
 	})
-	return wrote, err
+	return wrote, entries, err
 }
 
 // rewriteVisibilityBlock is applyVisibilityBlock's read, change and write of
