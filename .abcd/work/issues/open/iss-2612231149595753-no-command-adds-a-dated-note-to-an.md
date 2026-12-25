@@ -24,3 +24,7 @@ On 23 December 47 dated notes were placed by a script (counted).
 ## Note, 24 December 2026, fourteenth round
 
 Asked for beside notes: one command that edits part of a remedy and the typed links (related_issues, refines) and shows the difference. `capture remedy` replaces the whole line and `capture link` sets blocked_by alone. On 24 December two rounds of corrections to records each used a script written for it. Test, failing first: an edit of one phrase of a remedy changes that phrase alone and prints it before and after, and an edit naming text that is not there is refused.
+
+## Note, 25 December 2026
+
+Asked for with the command: it reads the note from standard input with `-`; a second form renames an issue together with its text, title, slug and file name; and both say when a live reservation holds the issue, since a note on a record that a branch is about to close ends in a closed record with nobody to build it (seen twice on 24 December in one batch, reported). Three rounds of records used a script written by hand for these.
