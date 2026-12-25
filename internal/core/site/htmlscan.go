@@ -148,8 +148,8 @@ func parseHTML(file, src string) (*htmlNode, error) {
 	return p.parse()
 }
 
-// maxHTMLDepth bounds how deep a page's elements nest, far past what the
-// generator writes: every walk of the tree calls itself once a level.
+// maxHTMLDepth bounds how deep a page's elements nest, far past what a page
+// written to be read does: every walk of the tree calls itself once a level.
 const maxHTMLDepth = 1000
 
 type htmlParser struct {

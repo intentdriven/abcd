@@ -593,23 +593,25 @@ func TestCheckRefusesAGrownBaseline(t *testing.T) {
 // is refused (iss-2612231845443500). Spaces after the document make up the size,
 // and the ratchet's finding shows that the check read on to its end.
 func TestCheckReadsFilesThatGrowWithTheRecord(t *testing.T) {
-	r := newCheckRepo(t)
-	r.write(".abcd/site-baseline.json", `{"schema_version": 1, "unresolved_references": []}`)
 	for _, rel := range []string{"record.json", "record/index.html"} {
-		r.build()
-		path := filepath.Join(r.out, filepath.FromSlash(rel))
-		body := readFile(t, path) + strings.Repeat(" ", 32<<20)
-		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		wantFinding(t, r.check(), CheckBaseline, "adr-2")
+		t.Run(rel, func(t *testing.T) {
+			r := newCheckRepo(t)
+			r.write(".abcd/site-baseline.json", `{"schema_version": 1, "unresolved_references": []}`)
+			r.build()
+			path := filepath.Join(r.out, filepath.FromSlash(rel))
+			body := readFile(t, path) + strings.Repeat(" ", 32<<20)
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			wantFinding(t, r.check(), CheckBaseline, "adr-2")
 
-		if err := os.Truncate(path, maxOutputPageBytes+1); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := Check(CheckRequest{RepoRoot: r.root, OutDir: r.out}); !errors.Is(err, fsutil.ErrTooBig) {
-			t.Errorf("%s one byte past the limit: %v, want %v", rel, err, fsutil.ErrTooBig)
-		}
+			if err := os.Truncate(path, maxOutputPageBytes+1); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Check(CheckRequest{RepoRoot: r.root, OutDir: r.out}); !errors.Is(err, fsutil.ErrTooBig) {
+				t.Errorf("one byte past the limit: %v, want %v", err, fsutil.ErrTooBig)
+			}
+		})
 	}
 }
 
