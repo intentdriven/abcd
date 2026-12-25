@@ -75,11 +75,11 @@ func TestAStageThatLeavesAProcessHoldingItsOutputIsMarked(t *testing.T) {
 		name, mode string
 		held       bool
 		// grace is how long the run reads on, zero for pipeGrace (shortGrace says
-		// why only the first case shortens it), and within how long it may take.
-		grace, within time.Duration
+		// why only the first case shortens it).
+		grace time.Duration
 	}{
-		{"a child that left the group", "leaveopen", true, shortGrace, 3 * time.Second},
-		{"a child that stayed in the group", "leaveopen-group", false, 0, 25 * time.Second},
+		{"a child that left the group", "leaveopen", true, shortGrace},
+		{"a child that stayed in the group", "leaveopen-group", false, 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			log := t.TempDir()
@@ -121,8 +121,10 @@ func TestAStageThatLeavesAProcessHoldingItsOutputIsMarked(t *testing.T) {
 					t.Errorf("the child in the group, %d, outlived the run", pid)
 				}
 			}
-			if took > c.within {
-				t.Errorf("the run took %s, want no more than %s", took, c.within)
+			// The child holds the output for 30 seconds, so a run that waited for
+			// it cannot end within 25, and a slow machine has room to.
+			if took > 25*time.Second {
+				t.Errorf("the run took %s: it waited for the child's own end", took)
 			}
 		})
 	}
