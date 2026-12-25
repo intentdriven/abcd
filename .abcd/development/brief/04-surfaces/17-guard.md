@@ -1501,9 +1501,13 @@ target holds any that is kept nowhere else, and whether it does is a fact about
 the repository rather than about the command's words (iss-2610241239492159).
 So the registry's delete entries only warn, and in a repository the check and
 the hook refuse every such delete whose target is not proven safe: merged into
-origin's default branch as last fetched (by ancestry, by patch id for a
-rebased or squashed branch as the worktree store judges it, or by a pull
-request merged at the tip),
+origin's default branch as last fetched (by ancestry, by a pull request merged
+at the tip, or by a rebase or squash that the worktree store's judgement
+confirms by content: the branch's change, replayed on the parent of the commit
+a patch id nominates, must give that commit's tree, and a squash's commit must
+also already hold, from each earlier state of the branch, the net change from
+that state to the tip, so it need not have had what the branch added and itself
+took back again),
 with no open pull request, checked out in no worktree, held by no reservation,
 and, for a worktree, clean, unlocked and in use by nothing. A local branch
 delete is judged offline; only a delete that touches origin asks the network

@@ -209,7 +209,7 @@ func prune(repoRoot, only string, opts PruneOptions) (Pruned, error) {
 	if only != "" {
 		pick = func(e entry) bool { return inLane(lane, only, e) }
 	}
-	es, note, err := scan(repoRoot, lane, opts.Forge, pick)
+	es, note, err := scan(repoRoot, lane, opts.Forge, pick, nil)
 	if err != nil {
 		return Pruned{}, err
 	}

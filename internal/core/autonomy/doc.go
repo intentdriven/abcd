@@ -448,11 +448,11 @@
 // through `r.git`. A reservations read the context
 // ended uses none of what it read: no reservation reads as live from it, and
 // none counts as this copy's. The pull-request listing and the landing
-// check's merge-driver, merge-tree and cherry reads are marked when the
-// reading runs out. Four of the reads owe nothing on their own account once
-// the context has ended: no preflight for a receipt it could not read, no
-// merge for an ancestry it could not ask, and no merge or arming for a merge
-// queue's rules or armed set it could not read. A branch with no upstream
+// check's merge-driver, merge-tree, cherry and worktree.Rebased reads are
+// marked when the reading runs out. Four of the reads owe nothing on their
+// own account once the context has ended: no preflight for a receipt it could
+// not read, no merge for an ancestry it could not ask, and no merge or arming
+// for a merge queue's rules or armed set it could not read. A branch with no upstream
 // and no commit in any remote branch is owed only when merging it into the
 // last-fetched default branch would change it; one squash- or rebase-merged
 // already is not, and one that cannot be told is a note. A listing at its
