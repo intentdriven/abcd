@@ -73,23 +73,24 @@ func forgetOccupancy(in hookInput) {
 	}
 }
 
-// refuseSharedMainCheckout refuses a record write into root when root is a
-// main working tree and either an agent's session runs the writer
-// (iss-2612111035265445), whatever the count of live sessions there, or two
-// or more live sessions started in it (iss-2610240859590333): a record written
-// there lands under every one of them, in the tree, the index and the indexes
-// a peer regenerates, and agents and drains do all record writing in a linked
-// worktree (dcn-2612111200395493). A linked worktree is never refused. A
-// person's own hand use at a terminal, with no agent host's session marker and
-// no stage of a run set, is refused only where two or more live sessions
-// share the checkout, so a person working alone is not held up; no flag or
-// setting clears the refusal for a cooperating agent. An agent that clears its
-// own session markers is not told from a person (iss-2612111810450785). Exit 3 is abcd's "back off", as a
-// held reservation is. A count that cannot be made (no process table on this
-// platform) refuses nothing on its own and says so. Before either rule, a
-// write git would ignore is refused (refuseIgnoredRecords), and where a
-// refusal here would send its reader to a worktree that could not take the
-// record, it names the person's way out instead (record_folders.go).
+// refuseSharedMainCheckout refuses a record write into root when root is a main
+// working tree and either an agent's session runs the writer
+// (iss-2612111035265445), whatever the count of live sessions there, or two or
+// more live sessions started in it (iss-2610240859590333): a record written
+// there lands under every one of them, in the tree, the index and the indexes a
+// peer regenerates, and agents and drains do all record writing in a linked
+// worktree (dcn-2612111200395493). Neither of these two rules touches a linked
+// worktree. A person's own hand use at a terminal, with no agent host's session
+// marker and no stage of a run set, is refused only where two or more live
+// sessions share the checkout, so a person working alone is not held up; no
+// flag or setting clears the refusal for a cooperating agent. An agent that
+// clears its own session markers is not told from a person
+// (iss-2612111810450785). Exit 3 is abcd's "back off", as a held reservation
+// is. A count that cannot be made (no process table on this platform) refuses
+// nothing on its own and says so. Before either rule, a write git would ignore
+// is refused (refuseIgnoredRecords), and where a refusal here would send its
+// reader to a worktree that could not take the record, it says instead what a
+// person can still do (record_folders.go).
 func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
 	if err := refuseIgnoredRecords(cmd, verb, root, 3); err != nil {
 		return err

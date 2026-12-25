@@ -256,7 +256,7 @@ func TestAnAgentRefusedInAMainCheckoutWhoseRecordsGitIgnoresIsGivenTheWayOut(t *
 	t.Chdir(repo)
 	_, err := runCLIErr(t, captureArgs...)
 	msg := wantIgnoredRefusal(t, err, 3, "an agent's session runs this", "git ignores", ".gitignore line 1",
-		"The person types `abcd capture` with the same arguments", repo, "at most one session", "Nothing was written")
+		"The person types `abcd capture` with the same arguments", repo, "fewer than two live sessions are working in it", "Nothing was written")
 	if strings.Contains(msg, "ahoy worktree add") {
 		t.Errorf("the refusal sends the agent to a worktree, which would be refused too: %q", msg)
 	}
