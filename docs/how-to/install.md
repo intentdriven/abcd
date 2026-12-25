@@ -816,13 +816,16 @@ tracks, such as `.abcd/config.json`, does not count.
 
 Once the fence holds `/.abcd/`, abcd replaces that line only on your own yes,
 typed at a terminal. It asks where your repository has since come to commit
-records, or where you change the visibility to private, and the question counts
-the files git would stop ignoring, names the first three and lists them all
-behind `?`. On a no the line stays. `.gitignore` is shared, so after you push,
+records, or where you change the visibility to private. The question names the
+lines a yes takes out, lines you added inside the fence included, counts the
+files git would stop ignoring and names the first few; `?` lists every line and
+file. Where the count cannot be the whole, it says "at least". On a no the line
+stays. `.gitignore` is shared, so after you push,
 a yes holds for everybody who pulls. With `--yes`, or with no terminal, or where git cannot list
 the files, the line stays and the report says so. After a yes, the report says
-which lines are gone and which files now show in `git status`. Read that list
-before your next `git add`.
+which lines are gone and which files now show in `git status`, or tells you to
+look there where it cannot count them. Read `git status` before your next
+`git add`.
 
 `README.md` is not among those three files. abcd writes in it only after you answer yes to
 the README question below, and only the parts you choose; the marks around
