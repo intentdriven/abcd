@@ -535,8 +535,9 @@ the worktree's `.git` file and its changed files, whichever is latest) is older
 than `worktrees.quiet_days`, 14 by default and read through the layered
 configuration, with no pull request open for its branch; a detached HEAD is
 never quiet. A forge that gives any reply, while its call for the open pull
-requests fails, does not parse or comes back filled to its limit, leaves no
-worktree quiet: abcd cannot then tell which branches are free of one. A quiet
+requests errs, returns what cannot be parsed or returns as many as it was asked
+for, leaves no worktree quiet: abcd cannot then tell which branches are free of
+one. A quiet
 row carries a dossier, uncommitted changes first, so the person can decide
 whether to name it. A name the lane does not hold refuses the run before
 anything is removed.

@@ -2282,10 +2282,10 @@ unmerged.
 
 A repository with `core.ignoreStat` set has git mark the files it writes
 assume-unchanged, so every new worktree there is kept. Whether to turn the
-setting off is for the repository's owner to decide, since in the repository's
-shared settings it changes every checkout: an agent asks them and leaves the
-setting as it is. With it off, those flags clear together with `git ls-files -z
-| git update-index -z --no-assume-unchanged --stdin`.
+setting off is for the repository's owner to decide, because one value in the
+repository's own config governs all its checkouts at once: an agent puts the
+question to them and changes nothing. With it off, those flags clear together
+with `git ls-files -z | git update-index -z --no-assume-unchanged --stdin`.
 
 For a submodule, the reason names each working tree (the first five, and counts
 the rest) and the `modules` folder, whichever are there. Copy the worktree's

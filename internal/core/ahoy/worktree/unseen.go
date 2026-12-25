@@ -144,8 +144,8 @@ func flaggedHold(entries []gitutil.IndexEntry, flagged []string) UnseenHold {
 		if named[e.Name] && e.AssumedUnchanged() {
 			settle += " Where `git config core.ignoreStat` answers true, git sets assume-unchanged on the files it " +
 				"writes, so every new worktree is kept. Whether to turn it off is for the repository's owner to " +
-				"decide, since in the repository's shared settings it changes every checkout: an agent asks them and " +
-				"leaves the setting as it is. With it off, those flags clear together with " +
+				"decide, because one value in the repository's own config governs all its checkouts at once: an " +
+				"agent puts the question to them and changes nothing. With it off, those flags clear together with " +
 				"`git ls-files -z | git update-index -z --no-assume-unchanged --stdin`."
 			break
 		}

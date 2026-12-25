@@ -326,7 +326,7 @@ func TestSweepReportsAKeepForFlagsWhoseArchiveEntryStands(t *testing.T) {
 // TestALaneTakenBeforeTheUnseenReadIsCalledFenced: a launch that takes a lane
 // after it was judged, and before it is read for unseen work, is what the dry
 // run, the apply and the delete proof report, in the words each has for a
-// fenced lane. None of the three sends the reader to run git there, and the
+// fenced lane. None of the three asks for a git command in the lane, and the
 // apply counts no fault.
 func TestALaneTakenBeforeTheUnseenReadIsCalledFenced(t *testing.T) {
 	const fenced = "in a fenced launch; its state is unknown until the launch ends"
