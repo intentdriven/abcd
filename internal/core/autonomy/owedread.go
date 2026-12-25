@@ -422,8 +422,8 @@ type owedReader struct {
 	storeHomes []string                  // the homes whose worktree store a worktree may stand in
 	unclaimed  []string                  // own branches left out as possibly a peer's, for their note
 	heldRes    map[string]string         // a reservation -> the live session or drive whose run it is for
-	driveHeld  map[string][]string       // a live drive's process -> the items it holds, for its note
-	held       map[string]*holding       // by session: what another live session holds
+	driveHeld  map[string]bool           // the processes of the live drives that hold an item, for their count
+	held       map[string]bool           // the other live sessions that hold an item, for their count
 
 	// procTable reads the process table for the live work (livework.go) and
 	// for a drive's hold on its lanes (holders.go), once a check (readProcs).
@@ -1881,7 +1881,7 @@ func (r *owedReader) unpushedBy(b *localBranch, count bool) int {
 			r.ranOut("whether " + shownName(b.name) + " has landed")
 			return 0
 		}
-		r.note("%s has commits in no remote branch and no upstream, and could not be told landed in %s or not (there is no default branch to compare with, or its change conflicts with it and its commits' patches are not all there), so it is not counted as unpushed",
+		r.note("%s is not counted as unpushed: it could not be told whether it has landed in %s.",
 			shownName(b.name), r.defLabel())
 		return 0
 	}

@@ -616,3 +616,78 @@ func TestDiskTrimOnlyForACache(t *testing.T) {
 		}
 	}
 }
+
+// TestShortageNamesEachLowVolume: a wait's act carries each low volume's free
+// space and the floor, and its reason the volume and the floor alone, so the
+// reason stays the same while the free figure moves. A volume with room, or
+// one that could not be read, is not named, and a disk that could not be read
+// is room.
+func TestShortageNamesEachLowVolume(t *testing.T) {
+	data := DiskVolume{Holds: []string{DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: 11 * gib, Low: true}
+	cache := DiskVolume{Holds: []string{DiskHoldsGoCache}, FreeBytes: 3 * gib, Low: true}
+	roomy := DiskVolume{Holds: []string{DiskHoldsGoCache}, Mount: "/roomy", FreeBytes: 100 * gib}
+	for _, c := range []struct {
+		name      string
+		check     DiskCheck
+		act, need string
+	}{
+		{"one of two is low", DiskCheck{Status: DiskLow, FloorBytes: 12 * gib, Volumes: []DiskVolume{data, roomy}},
+			"free space on /data: 11.0 GiB free, 12.0 GiB needed", "free space on /data: 12.0 GiB needed"},
+		{"both are low, one unnamed", DiskCheck{Status: DiskLow, FloorBytes: 12 * gib, Volumes: []DiskVolume{cache, data}},
+			"free space on the volume holding the Go build cache: 3.0 GiB free, 12.0 GiB needed and free space on /data: 11.0 GiB free, 12.0 GiB needed",
+			"free space on the volume holding the Go build cache: 12.0 GiB needed and free space on /data: 12.0 GiB needed"},
+		{"one low, one unread", DiskCheck{Status: DiskLow, FloorBytes: 12 * gib, Volumes: []DiskVolume{data}, Reason: "the other volume could not be read"},
+			"free space on /data: 11.0 GiB free, 12.0 GiB needed", "free space on /data: 12.0 GiB needed"},
+		{"room", DiskCheck{Status: DiskOK, FloorBytes: 12 * gib, Volumes: []DiskVolume{roomy}}, "", ""},
+		{"not read", DiskCheck{Status: DiskUnknown, FloorBytes: 12 * gib, Reason: "no volume could be read"}, "", ""},
+	} {
+		if act, need := c.check.Shortage(); act != c.act || need != c.need {
+			t.Errorf("%s: act %q, need %q", c.name, act, need)
+		}
+	}
+}
+
+// TestDiskFloorFromConfigIgnoresTheEnvironment: a lane's preflight is not
+// handed the environment's count, so the floor it is judged by comes from the
+// person's config.json alone.
+func TestDiskFloorFromConfigIgnoresTheEnvironment(t *testing.T) {
+	home := t.TempDir()
+	writeMachineConfig(t, home, `{"load": {"preflights": 3}}`)
+	t.Setenv(PreflightSlotsEnv, "1")
+	if got := DiskFloorFromConfig(home); got != 3*DiskPerPreflight {
+		t.Fatalf("floor %d, want three runs' worth", got)
+	}
+}
+
+// TestAShortVolumesFreeSpaceIsRoundedDown: a volume just under the floor never
+// reads as holding it.
+func TestAShortVolumesFreeSpaceIsRoundedDown(t *testing.T) {
+	d := DiskCheck{Status: DiskLow, FloorBytes: 12 << 30, Volumes: []DiskVolume{
+		{Holds: []string{DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: 12<<30 - 1, Low: true}}}
+	if act, _ := d.Shortage(); act != "free space on /data: 11.9 GiB free, 12.0 GiB needed" {
+		t.Fatalf("act %q", act)
+	}
+}
+
+// TestAtHomeJudgesTheVolumeOfAbcdsHomeAlone: the volume holding the worktree
+// store, whatever else was read, and unknown where that one was not.
+func TestAtHomeJudgesTheVolumeOfAbcdsHomeAlone(t *testing.T) {
+	cache := DiskVolume{Holds: []string{DiskHoldsGoCache}, Mount: "/cache", FreeBytes: 1 << 30, Low: true}
+	home := DiskVolume{Holds: []string{DiskHoldsWorktreeStore}, Mount: "/data", FreeBytes: 100 << 30}
+	low := home
+	low.FreeBytes, low.Low = 1<<30, true
+	for name, c := range map[string]struct {
+		volumes []DiskVolume
+		status  string
+		read    int
+	}{
+		"home with room": {[]DiskVolume{cache, home}, DiskOK, 1},
+		"home low":       {[]DiskVolume{cache, low}, DiskLow, 1},
+		"home not read":  {[]DiskVolume{cache}, DiskUnknown, 0},
+	} {
+		d := DiskCheck{Status: DiskLow, FloorBytes: 8 << 30, Volumes: c.volumes}.AtHome()
+		if d.Status != c.status || len(d.Volumes) != c.read {
+			t.Errorf("%s: %s over %d volumes, want %s over %d", name, d.Status, len(d.Volumes), c.status, c.read)
+		}
+	}
+}

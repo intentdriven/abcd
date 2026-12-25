@@ -1,0 +1,56 @@
+# The `on:` block of the release.yml that abcd v0.8.0 scaffolded, the file its
+# auto-release.yml calls; the jobs are cut to one.
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # Called by auto-release.yml after it tags the newest dated CHANGELOG version
+  # (adr-37). `tag` and `ref` are an unenforced caller CONTRACT — --verify-tag
+  # checks only that the tag exists, not that it points at `ref`; the sole
+  # caller (auto-release) binds them: ref = `git rev-parse "$tag^{commit}"` on
+  # the re-release path, empty (-> github.sha, the just-tagged commit) on the
+  # fresh-tag path. A resolved commit SHA, never a tag name, keeps the
+  # anti-tag-move property.
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      ref:
+        required: false
+        type: string
+        default: ''
+  # Manual rehearsal. A workflow_dispatch runs the `rehearsal` job below alongside
+  # `verify`, and nothing that publishes: the publish job (`release`) is gated off
+  # this event, and the rehearsal arms the gate's resolution path against a
+  # simulated changelog roll and reviewed-content commit, proves the deterministic
+  # gates admit it, and creates no tag, Release, or attestation. Run it green
+  # once before the first real release (see
+  # the release-gate runbook) — it closes the private->public activation gap that
+  # otherwise surfaces only when the gate first meets a real tag.
+  workflow_dispatch:
+
+# The released tag name. workflow_call: inputs.tag (the tag auto-release just
+# made). push-tag: inputs is empty, so this falls through to github.ref_name
+# (the vX.Y.Z ref that triggered the run). Only the NAME — no job ever checks
+# out this name; both check out the immutable commit SHA below.
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+# Never run two releases of the same tag concurrently, and never cancel a release
+# mid-flight — a half-published release is worse than a queued one.
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+# Floor for the workflow: read-only. The release job elevates itself to
+# contents: write only to create the Release and upload its assets; verify stays
+# read-only. No job pushes to any branch.
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make release

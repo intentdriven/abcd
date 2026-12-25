@@ -54,7 +54,7 @@ func RunTreeCommand(cmd *exec.Cmd, args []string) (string, error) {
 		return "", fmt.Errorf("git %s: %w (%s)", sub, err, msg)
 	}
 	if stdout.Len() > maxTreeOutput {
-		return "", fmt.Errorf("git %s wrote more than %d bytes", sub, maxTreeOutput)
+		return "", &OutputCapError{What: "git " + sub, Cap: maxTreeOutput}
 	}
 	return stdout.String(), nil
 }

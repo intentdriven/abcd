@@ -39,7 +39,7 @@ We expect Codex to serve as a reviewer on a ChatGPT sign-in because `codex exec`
 - A tree whose root is a git working tree's root and which holds no `.agents/` or `.codex/` folder at any depth, in any case or through a link; `AGENTS.md` and `AGENTS.override.md` are read by Codex and named in the run's record as repository rules read (dcn-2612161407330198).
 - A machine where `/etc/codex` or Codex's managed-preferences domain holds configuration, requirements, hooks, rules or skills, and a sign-in whose plan fetches a cloud-managed configuration bundle, are refused naming the path, until a decision reads what that layer loads (dcn-2612161513494061).
 - The product thinker's ruling on OpenAI's terms for automated use of a ChatGPT plan is recorded before the first live launch.
-- adr-2612100728177286, adr-2612100728170293 and adr-2612090323109607 are proposed. The criteria below bind only once the person accepts them.
+- adr-2612100728177286 and adr-2612100728170293 are accepted. adr-2612090323109607 is proposed, and the criteria below bind only once the person accepts it.
 - Proof runs against a fake codex that records its argv and environment, a rendered profile and a stream shaped on the documented events, except what only Codex itself shows: the items of Step 0 below, and, for a builder, what a failing seam does. Those are shown by a committed probe script per version; `codex sandbox macos` needs no account for the sandbox probes, but the live `codex exec` run on the launch's own profile is what admits a version.
 - The plugin half waits on itd-22's parity machinery and on the person's ruling on degradations for Codex.
 
