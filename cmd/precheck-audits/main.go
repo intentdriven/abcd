@@ -875,6 +875,8 @@ func isAuditName(name string) bool {
 // notAudits are the tests coverageGaps would name that are not audits of the
 // committed tree, each with what it does instead. A key is package and name.
 var notAudits = map[string]string{
+	"./internal/core/implement/loop.TestEveryLaunchedWriterIsAWriter":        "checks in a fixture run that each model a runner was started on counts as a writer of the lane",
+	"./internal/core/implement/loop.TestNoOtherModelHandsBack":               "hands back a lane of a fixture run whose class map holds only the writer's model",
 	"./internal/core/landing.TestEveryWorktreesReceiptIsRead":                "reads the receipts of worktrees it adds to a fixture repository",
 	"./internal/core/mode.TestEveryMarkerClearRemovesTheSessionFile":         "clears a question marker in a fixture checkout and checks its session file goes with it",
 	"./internal/testreuse.TestNoListMeansNoReuse":                            "runs the check against a fixture repository with no list",

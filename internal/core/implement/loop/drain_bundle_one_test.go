@@ -125,7 +125,7 @@ func TestABundleOfOneIsTodaysDrain(t *testing.T) {
 			// is a bug: no candidate joins it whatever the cap.
 			repo, _ := reservingDrainRepo(t, "commands/drain.md")
 			if c.config != "" {
-				writeConfigAt(t, abcdhome.Path(os.Getenv("HOME"), "config.json"), c.config)
+				writeConfigAt(t, abcdhome.Path(testHome(t), "config.json"), c.config)
 			}
 			first, err := Drain(repo.Root(), Options{}, DrainOptions{})
 			if err != nil {
