@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -85,8 +86,14 @@ func forgetOccupancy(in hookInput) {
 // setting clears the refusal for a cooperating agent. An agent that clears its
 // own session markers is not told from a person (iss-2612111810450785). Exit 3 is abcd's "back off", as a
 // held reservation is. A count that cannot be made (no process table on this
-// platform) refuses nothing on its own and says so.
+// platform) refuses nothing on its own and says so. Before either rule, a
+// write git would ignore is refused (refuseIgnoredRecords), and where a
+// refusal here would send its reader to a worktree that could not take the
+// record, it names the person's way out instead (record_folders.go).
 func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
+	if err := refuseIgnoredRecords(cmd, verb, root, 3); err != nil {
+		return err
+	}
 	if err := RefuseAgentMainCheckout(root); err != nil {
 		return &exitError{Code: 3, Msg: verb + ": " + err.Error()}
 	}
@@ -100,6 +107,9 @@ func refuseSharedMainCheckout(cmd *cobra.Command, verb, root string) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &shared):
+		if ignored := sharedIgnoredRecords(cmd, verb, root, shared); ignored != nil {
+			return ignored
+		}
 		return &exitError{Code: 3, Msg: verb + ": " + shared.Error()}
 	}
 	w := cmd.ErrOrStderr()
@@ -637,7 +647,7 @@ func fileWritePathGate(cmd *cobra.Command, tool, cwd, path string, budget *readi
 	// as the record verbs refuse an agent's session (iss-2612111035265445).
 	if err := occupancy.CheckRecordPath(path); err != nil && !interviewerOwnRecord(path) {
 		return denyCall("Blocked by the abcd guard (" + termsafe.Sanitize(tool) + " into a record in a main checkout): " +
-			termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+			termsafe.Sanitize(fsutil.RedactHome(recordDenial(err))))
 	}
 	m, ok := sessionNameMachine()
 	if !ok || m.Home == "" {
@@ -653,4 +663,28 @@ func fileWritePathGate(cmd *cobra.Command, tool, cwd, path string, budget *readi
 	}
 	return fileWriteFailOpen(cmd.ErrOrStderr(), "could not count the sessions working in the checkout this file is in (%s)",
 		termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+}
+
+// recordDenial words what the hook says when it stops a record from being
+// written in a main checkout. Normally that is the record writers' own text.
+// If git ignores the record's path, a linked worktree would lose the file, so
+// the text tells what the person can do instead. git is consulted nowhere but
+// here, once the write has been denied, so an allowed write costs no git call;
+// a git that fails leaves the writers' text as it was.
+func recordDenial(err error) string {
+	var agent *occupancy.AgentError
+	if !errors.As(err, &agent) || agent.Root == "" {
+		return err.Error()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), recordIgnoreDeadline)
+	defer cancel()
+	rules, gerr := gitutil.IgnoreRules(ctx, agent.Root, []string{agent.Record})
+	rule, ignored := rules[agent.Record]
+	if gerr != nil || !ignored {
+		return err.Error()
+	}
+	return "an agent's session makes this write, and an agent writes records only in a linked worktree, never in a repository's " +
+		"main checkout (dcn-2612111200395493); git ignores " + shownText(agent.Record) + " (" + ruleText(rule) + "), so a linked worktree " +
+		"cannot carry it either. The person writes this record at their own terminal in this checkout, " + shownText(agent.Root) +
+		", provided fewer than two live sessions are working in it. Nothing was written."
 }
