@@ -84,6 +84,8 @@ type rateDoc struct {
 	InputWindow   int64 `json:"input_window"`
 	LargestOutput int64 `json:"largest_output"`
 	Thinking      *bool `json:"thinking"`
+	// ByLocation is what the pricing page gives for the model by location.
+	ByLocation *locationDoc `json:"by_location"`
 	// ThinkingInside is whether thinking counts inside the output limit, and
 	// MostThinking the most it allows where it does not.
 	ThinkingInside *bool `json:"thinking_inside_output_limit"`
@@ -92,6 +94,24 @@ type rateDoc struct {
 	// pages.
 	Read  map[string]string `json:"read"`
 	Notes []string          `json:"notes"`
+}
+
+// locationDoc is what the pricing page gives for a model by location: one price,
+// or several, and then each of them by kind in every tier the entry holds.
+type locationDoc struct {
+	Several          *bool    `json:"several"`
+	Prices           *listDoc `json:"prices"`
+	LongPrompt       *listDoc `json:"long_prompt_prices"`
+	Change           *listDoc `json:"change_prices"`
+	ChangeLongPrompt *listDoc `json:"change_long_prompt_prices"`
+}
+
+// listDoc is the prices the page gives for one tier, by kind.
+type listDoc struct {
+	Input       []string `json:"input"`
+	CachedInput []string `json:"cached_input"`
+	CacheWrite  []string `json:"cache_write"`
+	Output      []string `json:"output"`
 }
 
 type longDoc struct {
@@ -120,13 +140,22 @@ func (p priceDoc) read() (prices, error) {
 		name, text string
 		into       *int64
 	}{{"input", p.Input, &out.input}, {"cached_input", p.CachedInput, &out.cachedInput}, {"cache_write", p.CacheWrite, &out.cacheWrite}, {"output", p.Output, &out.output}} {
-		r, ok := new(big.Rat).SetString(f.text)
-		if !ok || !priceRe.MatchString(f.text) || r.Sign() <= 0 {
-			return out, fmt.Errorf("%s %q is not a price in US dollars", f.name, layered.BoundKey(f.text))
+		var err error
+		if *f.into, err = readPrice(f.name, f.text); err != nil {
+			return out, err
 		}
-		*f.into = r.Mul(r, big.NewRat(microPerUSD, 1)).Num().Int64()
 	}
 	return out, nil
+}
+
+// readPrice is a price of one kind as the page prints it, exact, in
+// micro-dollars per million tokens.
+func readPrice(kind, text string) (int64, error) {
+	r, ok := new(big.Rat).SetString(text)
+	if !ok || !priceRe.MatchString(text) || r.Sign() <= 0 {
+		return 0, fmt.Errorf("%s %q is not a price in US dollars", kind, layered.BoundKey(text))
+	}
+	return r.Mul(r, big.NewRat(microPerUSD, 1)).Num().Int64(), nil
 }
 
 // higher is the higher of p and q for each kind.
@@ -321,7 +350,73 @@ func (d rateDoc) rate(pages map[string]string) (r Rate, newest time.Time, err er
 			}
 		}
 	}
-	return r, newest, nil
+	return r, newest, d.checkByLocation()
+}
+
+// checkByLocation holds the entry to what it says the pricing page gives by
+// location. The ledger does not choose a price by address, so where the page
+// gives several, every tier of the entry holds at least the highest of each kind
+// named for it.
+func (d rateDoc) checkByLocation() error {
+	l := d.ByLocation
+	if l == nil || l.Several == nil {
+		return errors.New("it does not say, in by_location, whether the page gives one price or several by location")
+	}
+	var long, change, changeLong *priceDoc
+	if d.LongPrompt != nil {
+		long = &d.LongPrompt.Prices
+	}
+	if c := d.PriceChange; c != nil {
+		change, changeLong = &c.Prices, c.LongPrompt
+	}
+	for _, tier := range []struct {
+		name  string
+		held  *priceDoc
+		named *listDoc
+	}{{"prices", &d.Prices, l.Prices}, {"long_prompt_prices", long, l.LongPrompt},
+		{"change_prices", change, l.Change}, {"change_long_prompt_prices", changeLong, l.ChangeLongPrompt}} {
+		switch {
+		case !*l.Several && tier.named != nil:
+			return fmt.Errorf("by_location says the page gives one price, and lists some in %s", tier.name)
+		case tier.held == nil && tier.named != nil:
+			return fmt.Errorf("by_location names %s, a tier the entry does not hold", tier.name)
+		case !*l.Several || tier.held == nil:
+			continue
+		}
+		var named listDoc
+		if tier.named != nil {
+			named = *tier.named
+		}
+		for _, k := range []struct {
+			kind, held string
+			named      []string
+		}{{"input", tier.held.Input, named.Input}, {"cached_input", tier.held.CachedInput, named.CachedInput},
+			{"cache_write", tier.held.CacheWrite, named.CacheWrite}, {"output", tier.held.Output, named.Output}} {
+			if k.held == "" {
+				if len(k.named) > 0 {
+					return fmt.Errorf("by_location names a %s price in %s, which the entry does not hold there", k.kind, tier.name)
+				}
+				continue
+			}
+			if len(k.named) < 2 {
+				return fmt.Errorf("by_location says several and names fewer than two %s prices in %s", k.kind, tier.name)
+			}
+			held, err := readPrice(k.kind, k.held)
+			if err != nil {
+				return err
+			}
+			for _, text := range k.named {
+				price, err := readPrice(k.kind, text)
+				if err != nil {
+					return fmt.Errorf("by_location, %s: %w", tier.name, err)
+				}
+				if held < price {
+					return fmt.Errorf("its %s price in %s is %s, below the %s by_location names", k.kind, tier.name, k.held, text)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // Days is how many days after Read the entry still prices.

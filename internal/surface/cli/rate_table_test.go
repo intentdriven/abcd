@@ -57,7 +57,7 @@ func writeRateTable(t *testing.T, root, body string) {
 
 const madeUpRates = `{"schema_version":1,"pages":{"pricing":"https://cloud.google.com/p","gemini-9-fixed":"https://docs.cloud.google.com/9"},"entries":[
 {"model":"gemini-9-fixed","kind":"fixed","prices":{"input":"1","cached_input":"1","output":"1"},"input_window":1000000,"largest_output":60000,
-"thinking":false,"read":{"pricing":"2026-12-02","gemini-9-fixed":"2026-12-01"}}]}`
+"by_location":{"several":false},"thinking":false,"read":{"pricing":"2026-12-02","gemini-9-fixed":"2026-12-01"}}]}`
 
 // ratesRead is a rate table of two fixed versions, every page read days before
 // today.
@@ -65,7 +65,7 @@ func ratesRead(days int) string {
 	read := time.Now().UTC().AddDate(0, 0, -days).Format(time.DateOnly)
 	entry := func(model string) string {
 		return fmt.Sprintf(`{"model":%q,"kind":"fixed","prices":{"input":"1","cached_input":"1","output":"1"},"input_window":1000000,`+
-			`"largest_output":60000,"thinking":false,"read":{"pricing":%q,%q:%q}}`, model, read, model, read)
+			`"largest_output":60000,"by_location":{"several":false},"thinking":false,"read":{"pricing":%q,%q:%q}}`, model, read, model, read)
 	}
 	return `{"schema_version":1,"pages":{"pricing":"https://cloud.google.com/p","gemini-9-fixed":"https://docs.cloud.google.com/9",` +
 		`"gemini-8-fixed":"https://docs.cloud.google.com/8"},"entries":[` + entry("gemini-9-fixed") + "," + entry("gemini-8-fixed") + `]}`

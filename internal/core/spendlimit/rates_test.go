@@ -66,10 +66,10 @@ func table(t *testing.T, edits ...func(doc map[string]any, entry map[string]any)
 	t.Helper()
 	const whole = `{"schema_version":1,"about":"made up","pages":{"pricing":"https://cloud.google.com/pricing","gemini-9-fixed":"https://docs.cloud.google.com/9","gemini-9-pro-preview":"https://docs.cloud.google.com/9p"},
 	"entries":[{"model":"gemini-9-fixed","kind":"fixed","prices":{"input":"2.00","cached_input":"0.20","output":"10.00"},
-	"input_window":1000000,"largest_output":60000,"thinking":true,"thinking_inside_output_limit":true,"read":{"pricing":"2026-12-02","gemini-9-fixed":"2026-12-01"}},
+	"input_window":1000000,"largest_output":60000,"by_location":{"several":false},"thinking":true,"thinking_inside_output_limit":true,"read":{"pricing":"2026-12-02","gemini-9-fixed":"2026-12-01"}},
 	{"model":"gemini-9-pro-preview","kind":"preview","prices":{"input":"1.00","cached_input":"0.10","cache_write":"1.25","output":"4.00"},
 	"long_prompt":{"over_tokens":200000,"prices":{"input":"2.00","cached_input":"0.20","cache_write":"2.50","output":"6.00"}},
-	"input_window":1000000,"largest_output":60000,"thinking":false,"read":{"pricing":"2026-12-01","gemini-9-pro-preview":"2026-12-01"}}],
+	"input_window":1000000,"largest_output":60000,"by_location":{"several":false},"thinking":false,"read":{"pricing":"2026-12-01","gemini-9-pro-preview":"2026-12-01"}}],
 	"no_entry":[{"model":"gemini-9-mini","reason":"the page gives it no price","read":{"pricing":"2026-12-01"}}]}`
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(whole), &doc); err != nil {
@@ -108,43 +108,60 @@ type obj = map[string]any
 
 func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 	good := obj{"input": "1", "cached_input": "1", "output": "1"}
+	// named is a member that says several and lists the first entry's prices, but
+	// for the kinds changed here; nil takes a kind out.
+	named := func(changes obj) obj { return obj{"several": true, "prices": listed(changes)} }
 	for name, tc := range map[string]struct {
 		edit func(doc, entry map[string]any)
 		says string
 	}{
-		"an alias":               {set("model", "gemini-flash"), "alias"},
-		"a latest name":          {set("model", "gemini-9-flash-latest"), "alias"},
-		"no model of its kind":   {set("model", "other-9-flash"), "alias"},
-		"a preview called fixed": {set("model", "gemini-9-flash-preview"), "kind"},
-		"no kind":                {set("kind", ""), "kind"},
-		"an alias kind":          {set("kind", "alias"), "kind"},
-		"no input price":         {set("prices", obj{"cached_input": "1", "output": "1"}), "input"},
-		"a price of nothing":     {set("prices", obj{"input": "0.00", "cached_input": "1", "output": "1"}), "input"},
-		"a negative price":       {set("prices", obj{"input": "1", "cached_input": "1", "output": "-1"}), "output"},
-		"a fraction":             {set("prices", obj{"input": "1/3", "cached_input": "1", "output": "1"}), "input"},
-		"an exponent":            {set("prices", obj{"input": "1e2", "cached_input": "1", "output": "1"}), "input"},
-		"an unknown price":       {set("prices", obj{"input": "1", "cached_input": "1", "output": "1", "batch": "1"}), "batch"},
-		"a short long prompt":    {set("long_prompt", obj{"over_tokens": 127999, "prices": good}), "127999"},
-		"a long prompt too long": {set("long_prompt", obj{"over_tokens": 1000000, "prices": good}), "window of 1000000"},
-		"no input window":        {set("input_window", nil), "input window"},
-		"no largest output":      {set("largest_output", 0), "largest output"},
-		"too large a window":     {set("input_window", maxCount+1), "more tokens"},
-		"too large an output":    {set("largest_output", maxCount+1), "more tokens"},
-		"too much thinking":      {set("most_thinking", maxCount+1), "more tokens"},
-		"no word on thinking":    {set("thinking", nil), "thinks"},
-		"no word on the limit":   {set("thinking_inside_output_limit", nil), "inside the output limit"},
-		"thinking with no most":  {set("thinking_inside_output_limit", false), "no most"},
-		"no day read":            {set("read", nil), "own page"},
-		"no pricing page":        {set("read", obj{"gemini-9-fixed": "2026-12-01"}), "pricing page"},
-		"no page of the model":   {set("read", obj{"pricing": "2026-12-01"}), "own page"},
-		"a page not given":       {set("read", obj{"pricing": "2026-12-01", "gemini-9-fixed": "2026-12-01", "blog": "2026-12-01"}), "blog"},
-		"a day that is none":     {set("read", obj{"pricing": "2026-13-01", "gemini-9-fixed": "2026-12-01"}), "date"},
-		"a change with no day":   {set("price_change", obj{"date": "soon", "prices": good}), "date"},
-		"a change for one tier":  {set("price_change", obj{"date": "2027-01-12", "prices": good, "long_prompt_prices": good}), "long-prompt"},
-		"an unknown member":      {set("price", "1"), "price"},
-		"another site":           {func(doc, _ map[string]any) { doc["pages"].(map[string]any)["pricing"] = "https://example.com/prices" }, "provider's own"},
-		"another version":        {func(doc, _ map[string]any) { doc["schema_version"] = 2 }, "schema_version"},
-		"no entries":             {func(doc, _ map[string]any) { doc["entries"] = []any{} }, "no entry"},
+		"an alias":                                   {set("model", "gemini-flash"), "alias"},
+		"a latest name":                              {set("model", "gemini-9-flash-latest"), "alias"},
+		"no model of its kind":                       {set("model", "other-9-flash"), "alias"},
+		"a preview called fixed":                     {set("model", "gemini-9-flash-preview"), "kind"},
+		"no kind":                                    {set("kind", ""), "kind"},
+		"an alias kind":                              {set("kind", "alias"), "kind"},
+		"no input price":                             {set("prices", obj{"cached_input": "1", "output": "1"}), "input"},
+		"a price of nothing":                         {set("prices", obj{"input": "0.00", "cached_input": "1", "output": "1"}), "input"},
+		"a negative price":                           {set("prices", obj{"input": "1", "cached_input": "1", "output": "-1"}), "output"},
+		"a fraction":                                 {set("prices", obj{"input": "1/3", "cached_input": "1", "output": "1"}), "input"},
+		"an exponent":                                {set("prices", obj{"input": "1e2", "cached_input": "1", "output": "1"}), "input"},
+		"an unknown price":                           {set("prices", obj{"input": "1", "cached_input": "1", "output": "1", "batch": "1"}), "batch"},
+		"a short long prompt":                        {set("long_prompt", obj{"over_tokens": 127999, "prices": good}), "127999"},
+		"a long prompt too long":                     {set("long_prompt", obj{"over_tokens": 1000000, "prices": good}), "window of 1000000"},
+		"no input window":                            {set("input_window", nil), "input window"},
+		"no largest output":                          {set("largest_output", 0), "largest output"},
+		"too large a window":                         {set("input_window", maxCount+1), "more tokens"},
+		"too large an output":                        {set("largest_output", maxCount+1), "more tokens"},
+		"too much thinking":                          {set("most_thinking", maxCount+1), "more tokens"},
+		"no word on thinking":                        {set("thinking", nil), "thinks"},
+		"no word on the limit":                       {set("thinking_inside_output_limit", nil), "inside the output limit"},
+		"thinking with no most":                      {set("thinking_inside_output_limit", false), "no most"},
+		"no day read":                                {set("read", nil), "own page"},
+		"no pricing page":                            {set("read", obj{"gemini-9-fixed": "2026-12-01"}), "pricing page"},
+		"no page of the model":                       {set("read", obj{"pricing": "2026-12-01"}), "own page"},
+		"a page not given":                           {set("read", obj{"pricing": "2026-12-01", "gemini-9-fixed": "2026-12-01", "blog": "2026-12-01"}), "blog"},
+		"a day that is none":                         {set("read", obj{"pricing": "2026-13-01", "gemini-9-fixed": "2026-12-01"}), "date"},
+		"a change with no day":                       {set("price_change", obj{"date": "soon", "prices": good}), "date"},
+		"a change for one tier":                      {set("price_change", obj{"date": "2027-01-12", "prices": good, "long_prompt_prices": good}), "long-prompt"},
+		"an unknown member":                          {set("price", "1"), "price"},
+		"no word on location":                        {set("by_location", nil), "several by location"},
+		"a member that says neither one nor several": {set("by_location", obj{}), "several by location"},
+		"one price that lists some":                  {set("by_location", obj{"several": false, "prices": listed(nil)}), "lists some"},
+		"several that lists none":                    {set("by_location", obj{"several": true}), "fewer than two"},
+		"several with one price of a kind":           {set("by_location", named(obj{"output": []any{"10.00"}})), "fewer than two output"},
+		"several with a kind unnamed":                {set("by_location", named(obj{"cached_input": nil})), "fewer than two cached_input"},
+		"a price held below the highest named":       {set("by_location", named(obj{"input": []any{"2.20", "1.80"}})), "below the 2.20"},
+		"a named price that is none":                 {set("by_location", named(obj{"input": []any{"2.00", "1/3"}})), "1/3"},
+		"a named price of nothing":                   {set("by_location", named(obj{"input": []any{"2.00", "0"}})), "not a price"},
+		"a kind the tier does not hold":              {set("by_location", named(obj{"cache_write": []any{"2.25", "2.50"}})), "does not hold"},
+		"a long-prompt tier the entry does not hold": {set("by_location", obj{"several": true, "prices": listed(nil), "long_prompt_prices": listed(nil)}), "does not hold"},
+		"a change the entry does not announce":       {set("by_location", obj{"several": true, "prices": listed(nil), "change_prices": listed(nil)}), "does not hold"},
+		"a long prompt after no change":              {set("by_location", obj{"several": true, "prices": listed(nil), "change_long_prompt_prices": listed(nil)}), "does not hold"},
+		"a kind that is none":                        {set("by_location", named(obj{"batch": []any{"1", "2"}})), "batch"},
+		"another site":                               {func(doc, _ map[string]any) { doc["pages"].(map[string]any)["pricing"] = "https://example.com/prices" }, "provider's own"},
+		"another version":                            {func(doc, _ map[string]any) { doc["schema_version"] = 2 }, "schema_version"},
+		"no entries":                                 {func(doc, _ map[string]any) { doc["entries"] = []any{} }, "no entry"},
 		"a model listed twice": {func(doc, _ map[string]any) {
 			es := doc["entries"].([]any)
 			doc["entries"] = append(es, es[0])
@@ -165,6 +182,82 @@ func TestARateTableThatCouldPriceTooLowIsRefused(t *testing.T) {
 	}
 	parsed(t)
 	parsed(t, set("long_prompt", obj{"over_tokens": 999999, "prices": good}))
+}
+
+// listed is the first made-up entry's prices as the page would give them by
+// location, the entry's own being the higher, with changes; nil takes a kind out.
+func listed(changes obj) obj {
+	l := obj{"input": []any{"1.80", "2.00"}, "cached_input": []any{"0.18", "0.20"}, "output": []any{"9.00", "10.00"}}
+	for kind, v := range changes {
+		if v == nil {
+			delete(l, kind)
+			continue
+		}
+		l[kind] = v
+	}
+	return l
+}
+
+// Where the page gives several prices by location, every tier the entry holds is
+// held to the highest of each kind: today's, a long prompt's, an announced
+// change's and a long prompt's after that change.
+func TestEveryTierIsHeldToTheHighestPriceNamedByLocation(t *testing.T) {
+	held := obj{"input": "3.00", "cached_input": "0.30", "cache_write": "3.75", "output": "15.00"}
+	tier := func() obj {
+		return obj{"input": []any{"2.70", "3.00"}, "cached_input": []any{"0.27", "0.30"}, "cache_write": []any{"3.40", "3.75"}, "output": []any{"13.50", "15.00"}}
+	}
+	over := map[string]string{"input": "3.01", "cached_input": "0.31", "cache_write": "3.76", "output": "15.01"}
+	tiers := []string{"prices", "long_prompt_prices", "change_prices", "change_long_prompt_prices"}
+	whole := func(change func(location obj)) []byte {
+		location := obj{"several": true}
+		for _, name := range tiers {
+			location[name] = tier()
+		}
+		change(location)
+		return []byte(table(t,
+			set("prices", held),
+			set("long_prompt", obj{"over_tokens": 200000, "prices": held}),
+			set("price_change", obj{"date": "2027-01-12", "prices": held, "long_prompt_prices": held}),
+			set("by_location", location)))
+	}
+	if _, err := ParseRates(whole(func(obj) {})); err != nil {
+		t.Fatalf("an entry that holds the highest of each: %v", err)
+	}
+	// Holding more than the page's highest is no fault: it counts too much.
+	if _, err := ParseRates(whole(func(l obj) { l["prices"].(obj)["cached_input"] = []any{"0.10", "0.15"} })); err != nil {
+		t.Errorf("an entry that holds more than the highest named: %v", err)
+	}
+	for _, name := range tiers {
+		if _, err := ParseRates(whole(func(l obj) { delete(l, name) })); err == nil || !strings.Contains(err.Error(), "fewer than two") || !strings.Contains(err.Error(), " "+name) {
+			t.Errorf("%s not named: %v", name, err)
+		}
+		for kind, price := range over {
+			_, err := ParseRates(whole(func(l obj) { l[name].(obj)[kind] = []any{price, "0.01"} }))
+			if err == nil || !strings.Contains(err.Error(), "its "+kind+" price in "+name+" is") || !strings.Contains(err.Error(), "below the "+price) {
+				t.Errorf("%s of %s above what is held: %v", kind, name, err)
+			}
+			_, err = ParseRates(whole(func(l obj) { l[name].(obj)[kind] = []any{"0.01"} }))
+			if err == nil || !strings.Contains(err.Error(), "fewer than two "+kind+" prices in "+name) {
+				t.Errorf("%s of %s named once: %v", kind, name, err)
+			}
+		}
+	}
+}
+
+// The shipped table as it stands says of every entry what the page gives.
+func TestTheShippedTableSaysWhatThePageGivesByLocation(t *testing.T) {
+	if _, err := ParseRates(ratesFile); err != nil {
+		t.Fatal(err)
+	}
+	var doc ratesDoc
+	if err := json.Unmarshal(ratesFile, &doc); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range doc.Entries {
+		if e.ByLocation == nil || e.ByLocation.Several == nil {
+			t.Errorf("%s does not say whether the page gives one price for it or several", e.Model)
+		}
+	}
 }
 
 func TestAnEntryPricesUntilItsAgeAndNoLonger(t *testing.T) {
