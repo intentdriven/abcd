@@ -690,8 +690,10 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 	}
 	if flagged := gitutil.Unlooked(root, tracked); len(flagged) > 0 {
 		return unproven(store.FlaggedFailed(flagged),
-			store.ClearFlags+". Copy elsewhere what is worth keeping and put the file back with `git restore -- <file>`, "+
-				"or commit a change that belongs in the repository, first; or delete only the paths you mean.")
+			store.ClearFlags+". Then copy elsewhere what is worth keeping from every file `git status` shows, and only "+
+				"after that put each back with "+store.RestoreFile+" (without that option git reads a name as a "+
+				"pattern, and can restore a file not yet copied), or commit a change that belongs in the repository, "+
+				"first; or delete only the paths you mean.")
 	}
 	st, err := gitutil.StatusContext(ctx, root, changesCap, gitutil.StatusOptions{Ignored: true, Pathspecs: []string{spec}})
 	if err != nil {

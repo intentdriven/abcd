@@ -31,8 +31,10 @@ func keptForFlags(t *testing.T, got worktree.Pruned, name, p, rel, outcome strin
 	r := pruneRow(t, got, name)
 	if r.Outcome != outcome || r.Unseen != `1 file(s) git is told not to look at, first "`+rel+`"` ||
 		!strings.Contains(r.Reason, "told not to look at") || !strings.Contains(r.Reason, `"`+rel+`"`) ||
-		!strings.Contains(r.Reason, "git update-index --no-") || !strings.Contains(r.Reason, "git restore -- <file>") ||
-		!strings.Contains(r.Reason, "Do not commit one only to get past this") {
+		!strings.Contains(r.Reason, "git update-index --no-") || !strings.Contains(r.Reason, "Do not commit one only to get past this") ||
+		// Every copy is made before any file is put back, by a command that
+		// reads a name as a name.
+		!strings.Contains(r.Reason, "Once all those copies are made, put each file back with `git --literal-pathspecs restore -- '<file>'`") {
 		t.Fatalf("the worktree with a flagged file: %+v", r)
 	}
 	if b, err := os.ReadFile(filepath.Join(p, rel)); err != nil || !strings.HasPrefix(string(b), "edited") {
@@ -176,13 +178,14 @@ func TestPruneReadsTheFlagsOnlyOfAWorktreeAboutToGo(t *testing.T) {
 
 // TestPruneSaysWhereIgnoreStatSetTheFlags: with core.ignoreStat set, git flags
 // the files it writes itself, so a new worktree is kept; the reason names the
-// setting and how the flags are cleared together.
+// setting, whose decision it is, and how the flags are cleared together.
 func TestPruneSaysWhereIgnoreStatSetTheFlags(t *testing.T) {
 	repo, _ := pruneFixture(t)
 	repo.Git("config", "core.ignoreStat", "true")
 	p := mergedWorktree(t, repo, "ignorestat")
 	r := pruneRow(t, prune(t, repo, worktree.PruneOptions{DryRun: true}), "ignorestat")
 	if r.Outcome != "kept" || !strings.Contains(r.Reason, "core.ignoreStat") ||
+		!strings.Contains(r.Reason, "is for the repository's owner to decide") ||
 		!strings.Contains(r.Reason, "git ls-files -z | git update-index -z --no-assume-unchanged --stdin") || !exists(p) {
 		t.Fatalf("flags git set itself: %+v", r)
 	}

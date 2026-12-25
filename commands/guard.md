@@ -958,9 +958,11 @@ answer:
   edit and does not count. The refusal names the first of the files and counts
   the rest: `git ls-files -v` in that worktree marks each `S` or with a
   lower-case letter. Clear each flag with its own command (`git update-index
-  --no-skip-worktree -- <file>`, `git update-index --no-assume-unchanged --
-  <file>`), then copy what `git status` shows and is worth keeping to a place
-  outside the worktree, and put each file back with `git restore -- <file>`. Do
+  --no-skip-worktree -- '<file>'`, `git update-index --no-assume-unchanged --
+  '<file>'`), then copy what is worth keeping, from every file `git status`
+  shows, to a place outside the worktree. Once all those copies are made, put
+  each file back with `git --literal-pathspecs restore -- '<file>'`: without
+  that option git reads the name as a pattern and can restore another file. Do
   not commit one only to get past this: it may be flagged so that it is never
   committed, and a new commit leaves the branch unmerged. Where
   `core.ignoreStat` is set, git marks the files it writes itself, and the

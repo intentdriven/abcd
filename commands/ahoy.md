@@ -2271,15 +2271,21 @@ git can read such a file as unchanged while the change is still in it, and
 For flagged files the reason names the first five, quoted, and counts the rest;
 `git ls-files -v` in the worktree marks all of them, `S` for skip-worktree and a
 lower-case letter for assume-unchanged. Clear each flag with its own command
-(`git update-index --no-skip-worktree -- <file>`, `git update-index
---no-assume-unchanged -- <file>`). Then, for each file `git status` shows, copy
-what is worth keeping to a place outside the worktree and put the file back with
-`git restore -- <file>`. Do not commit one only to get past this: it may be
+(`git update-index --no-skip-worktree -- '<file>'`, `git update-index
+--no-assume-unchanged -- '<file>'`). Then, from every file `git status` shows,
+copy what is worth keeping to a place outside the worktree. Once all those
+copies are made, put each file back with `git --literal-pathspecs restore --
+'<file>'`: without that option git reads a name such as `[a].ts` as a pattern
+and restores `a.ts` too. Do not commit one only to get past this: it may be
 flagged so that it is never committed, and a new commit leaves the branch
-unmerged. A repository with `core.ignoreStat` set has git mark the files it
-writes assume-unchanged, so every new worktree there is kept: turn the setting
-off, then clear those flags together with `git ls-files -z | git update-index -z
---no-assume-unchanged --stdin`.
+unmerged.
+
+A repository with `core.ignoreStat` set has git mark the files it writes
+assume-unchanged, so every new worktree there is kept. Whether to turn the
+setting off is for the repository's owner to decide, since in the repository's
+shared settings it changes every checkout: an agent asks them and leaves the
+setting as it is. With it off, those flags clear together with `git ls-files -z
+| git update-index -z --no-assume-unchanged --stdin`.
 
 For a submodule, the reason names each working tree (the first five, and counts
 the rest) and the `modules` folder, whichever are there. Copy the worktree's

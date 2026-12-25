@@ -126,7 +126,8 @@ func TestDeleteProofRefusesATreeHoldingAFileGitIsToldNotToLookAt(t *testing.T) {
 	write(t, in("conf/y.md"), "y, edited\n")
 	pr := prove(t, o, tree("conf"))
 	proofRefused(t, pr, "not to look at")
-	if !strings.Contains(pr.Settle, "git restore -- <file>") || !strings.Contains(pr.Settle, "a change that belongs in the repository") {
+	if !strings.Contains(pr.Settle, "only after that put each back with `git --literal-pathspecs restore -- '<file>'`") ||
+		!strings.Contains(pr.Settle, "a change that belongs in the repository") {
 		t.Errorf("the way past asks for a commit of a file that may be hidden on purpose: %q", pr.Settle)
 	}
 }

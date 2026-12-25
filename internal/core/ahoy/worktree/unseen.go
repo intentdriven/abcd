@@ -132,9 +132,10 @@ func unread(err error) UnseenHold {
 // among the entries listed there.
 func flaggedHold(entries []gitutil.IndexEntry, flagged []string) UnseenHold {
 	settle := "In that worktree, `git ls-files -v` marks each S (skip-worktree) or with a lower-case letter (assume-unchanged). " +
-		ClearFlags + ". For each file `git status` then shows, copy what is worth keeping to a place outside the " +
-		"worktree, then put the file back with `git restore -- <file>`. Do not commit one only to get past this: it " +
-		"may be flagged so that it is never committed, and a new commit leaves the branch unmerged."
+		ClearFlags + ". Then, from every file `git status` shows, copy what is worth keeping to a place outside " +
+		"the worktree. Once all those copies are made, put each file back with " + RestoreFile + ": without that " +
+		"option git reads a name such as `[a].ts` as a pattern and restores `a.ts` too. Do not commit one only to " +
+		"get past this: it may be flagged so that it is never committed, and a new commit leaves the branch unmerged."
 	named := map[string]bool{}
 	for _, name := range flagged {
 		named[name] = true
@@ -142,7 +143,9 @@ func flaggedHold(entries []gitutil.IndexEntry, flagged []string) UnseenHold {
 	for _, e := range entries {
 		if named[e.Name] && e.AssumedUnchanged() {
 			settle += " Where `git config core.ignoreStat` answers true, git sets assume-unchanged on the files it " +
-				"writes, so every new worktree is kept: turn the setting off, then clear those flags together with " +
+				"writes, so every new worktree is kept. Whether to turn it off is for the repository's owner to " +
+				"decide, since in the repository's shared settings it changes every checkout: an agent asks them and " +
+				"leaves the setting as it is. With it off, those flags clear together with " +
 				"`git ls-files -z | git update-index -z --no-assume-unchanged --stdin`."
 			break
 		}
@@ -156,8 +159,13 @@ func flaggedHold(entries []gitutil.IndexEntry, flagged []string) UnseenHold {
 
 // ClearFlags says how a flag is cleared. One `git update-index` call clears
 // only one of the two on a file that carries both, so they are two commands.
-const ClearFlags = "Clear each flag with its own command (`git update-index --no-skip-worktree -- <file>`, " +
-	"`git update-index --no-assume-unchanged -- <file>`)"
+const ClearFlags = "Clear each flag with its own command (`git update-index --no-skip-worktree -- '<file>'`, " +
+	"`git update-index --no-assume-unchanged -- '<file>'`)"
+
+// RestoreFile is the command that puts one file back. git reads what follows
+// restore's -- as a pattern unless it is told otherwise, so a file's own name
+// can match other files and restore them over an edit not yet copied.
+const RestoreFile = "`git --literal-pathspecs restore -- '<file>'`"
 
 // FlaggedFailed is the check a tree holding flagged files fails: how many, and
 // the first of them.
