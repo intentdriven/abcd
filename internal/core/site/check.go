@@ -187,9 +187,10 @@ func composedCheckNames() []string {
 }
 
 // maxOutputPageBytes bounds one emitted file's read: a page, or record.json. It
-// stops a runaway file and is not a size to stay under, since record.json, the
-// decision log and the graph's list hold an entry for every record and grow with
-// them, at about 600 to 1,400 bytes each (iss-2612231845443500).
+// stops a runaway file and is not a size to stay under, since some files grow
+// with the record, by about 600 to 1,400 bytes an entry: record.json holds every
+// record, the decision log every decision, and the graph's list every other
+// record (iss-2612231845443500).
 const maxOutputPageBytes = 256 << 20
 
 // maxStylesheetBytes bounds one linked stylesheet read.
