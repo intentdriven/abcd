@@ -1,7 +1,9 @@
 ---
 id: adr-2612100728170293
 slug: only-the-person-s-own-configuration
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-23T18:59:42Z
 date: 2026-12-10
 supersedes: null
 superseded_by: null
