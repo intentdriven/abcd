@@ -86,9 +86,10 @@ func mayEndUnheld(c Context, root *os.Root, lane Lane, g *outageGate, o Options)
 // agent of any lane still at work that is running or may still be in its call
 // (judgeAgent). The caller's own session is judged as no driver, so its own
 // agents go by their runner claims and the lease. A process table that cannot
-// be read is refused too: nothing then says the run is not live. A run a stop
-// holds, or halted and no take-over has cleared, is refused as well: the stop
-// settles its lanes, and its take-over is how the run moves on.
+// be read is refused too, saying what the read failed with: nothing then says
+// the run is not live. A run a stop holds, or halted and no take-over has
+// cleared, is refused as well: the stop settles its lanes, and its take-over
+// is how the run moves on.
 func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options, now time.Time) error {
 	return runLiveFor(repoRoot, root, st, laneID, string(StageHeld), "run `abcd implement step --run "+st.RunID+" --discard "+laneID+"` again", o, now)
 }
@@ -98,7 +99,7 @@ func runLive(repoRoot string, root *os.Root, st State, laneID string, o Options,
 func runLiveFor(repoRoot string, root *os.Root, st State, laneID, stage, again string, o Options, now time.Time) error {
 	tab, err := readProcs()
 	if err != nil {
-		return contend(stage, "", laneID, "the process table cannot be read, so whether anything still drives "+st.RunID+" cannot be told",
+		return contend(stage, "", laneID, "the process table cannot be read, so whether anything still drives "+st.RunID+" cannot be told"+tableSaid(err),
 			again+" once it can be read; nothing was changed")
 	}
 	c, err := readControl(root, st.RunID)

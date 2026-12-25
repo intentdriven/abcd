@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +35,10 @@ func TestAKilledRunNamesAProcessThatLeftItsGroup(t *testing.T) {
 		t.Run(map[bool]string{true: "a child that left the group", false: "a child that stayed in the group"}[left], func(t *testing.T) {
 			dir := t.TempDir()
 			l := defaultLauncher()
-			l.gateWaiting, l.grace = nil, 300*time.Millisecond
+			l.gateWaiting = nil
+			if left {
+				l.grace = shortGrace
+			}
 			// The harness is this test binary run again as the helper below, which
 			// starts the child by a system call: no shell, so no job control.
 			var err error
@@ -111,10 +115,16 @@ func asSupervised(t *testing.T, gate func(int) bool, timeout time.Duration, bin 
 // failure to start, and the environment it is handed, are the same with abcd's
 // supervisor round it as with none.
 func TestASupervisedHarnessIsReadAsAnyOther(t *testing.T) {
+	const limitCase = "its limit passes"
 	broken := filepath.Join(t.TempDir(), "harness")
 	if err := os.WriteFile(broken, []byte("#!/no/such/interpreter\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	// The two launches of the case whose limit passes each say in heard that they
+	// wrote their output, the first by one and the second, only after a first
+	// that did, by fakeSpoke.
+	heard := t.TempDir()
+	one, both := filepath.Join(heard, "one"), filepath.Join(heard, fakeSpoke)
 	for _, tc := range []struct {
 		name, bin, script string
 		timeout           time.Duration
@@ -124,7 +134,7 @@ func TestASupervisedHarnessIsReadAsAnyOther(t *testing.T) {
 		{"it exits as a signal's number would read", "/bin/sh", "exit 143", time.Minute},
 		{"it exits as a shell that found no program does", "/bin/sh", "exit 127", time.Minute},
 		{"a signal ends it", "/bin/sh", "kill -9 $$", time.Minute},
-		{"its limit passes", "/bin/sh", "echo out; sleep 60", time.Second},
+		{limitCase, "/bin/sh", "echo out; if [ -e '" + one + "' ]; then : > '" + both + "'; else : > '" + one + "'; fi; sleep 60", time.Second},
 		{"it cannot be started", broken, "", time.Minute},
 		{"it reads its environment", "/usr/bin/env", "", time.Minute},
 		{"it holds no pipe of abcd's", "/bin/sh", "(: <&3) 2>/dev/null && echo held; echo none", time.Minute},
@@ -134,7 +144,23 @@ func TestASupervisedHarnessIsReadAsAnyOther(t *testing.T) {
 			if tc.script != "" {
 				args = []string{"-c", tc.script}
 			}
-			res, err := asSupervised(t, nil, tc.timeout, tc.bin, args...)
+			var res [2]procResult
+			var err [2]error
+			launch := func(bound time.Duration) error {
+				if e := os.Remove(one); e != nil && !errors.Is(e, fs.ErrNotExist) {
+					t.Fatal(e)
+				}
+				res, err = asSupervised(t, nil, bound, tc.bin, args...)
+				return errors.Join(err[0], err[1])
+			}
+			if tc.name == limitCase {
+				// A shell killed before it wrote says nothing of how a run's
+				// output is read: both are launched again under a longer limit,
+				// the same for the two (iss-2612230236268866).
+				launchUntilSpoken(t, heard, fakeSpoke, tc.timeout, launch)
+			} else {
+				_ = launch(tc.timeout)
+			}
 			if res[0].exit != res[1].exit || !bytes.Equal(res[0].stdout, res[1].stdout) || !bytes.Equal(res[0].stderr, res[1].stderr) {
 				t.Errorf("without a supervisor %d %q %q, with one %d %q %q", res[0].exit, res[0].stdout, res[0].stderr, res[1].exit, res[1].stdout, res[1].stderr)
 			}

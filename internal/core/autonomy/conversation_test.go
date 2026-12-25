@@ -23,7 +23,7 @@ func TestConversationWindowStop(t *testing.T) {
 	now := at(t, "2026-11-26 06:00")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	seen := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: 2}
+	seen := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: 2}
 	wake := crons("*/10 * * * *")
 
 	for _, c := range []struct {
