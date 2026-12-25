@@ -214,7 +214,7 @@ func view(root string, now time.Time, derive bool) (Snapshot, error) {
 // tip, and origin's default branch only when a record is there to derive.
 // It reads the generated files only when generated is true (ViewHolds and
 // MergeHoldsContext pass false). Its git runs through g: viewGit{} for every
-// reader but ViewContext and MergeHoldsContext.
+// reader but ViewContext, ViewHoldsContext and MergeHoldsContext.
 func viewOf(g viewGit, root string, now time.Time, derive, generated bool, only func(subject string) bool) (Snapshot, error) {
 	now = now.UTC().Truncate(time.Second)
 	// The fetch stamp says when this copy last read origin; one git tracks

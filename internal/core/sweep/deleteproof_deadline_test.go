@@ -1,0 +1,103 @@
+package sweep
+
+import (
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/guard"
+)
+
+// shortBudget is the deadline a test here waits out.
+const shortBudget = 500 * time.Millisecond
+
+// refsProver is a prover of a branch delete on origin that proves safe, its
+// read of origin's refs running seam first.
+func refsProver(t *testing.T, seam func()) (deleteProver, guard.DeleteTarget) {
+	t.Helper()
+	repo, _ := proofRepo(t)
+	p := NewDeleteProver(DeleteProofOptions{Forge: forgeSaying(`[]`),
+		RemoteRefs: func(string, string, []string) (map[string]string, error) {
+			seam()
+			return map[string]string{}, nil
+		}}).(deleteProver)
+	return p, guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
+}
+
+// A safe answer is given only after one more look at the deadline.
+func TestTheProofChecksItsDeadlineBeforeItAnswersSafe(t *testing.T) {
+	ranOut := guard.DeleteProof{Failed: errOutOfTime.Error(), Settle: settleTime}
+
+	// pastDeadline asks a proof whose seam runs wait, and answers it once the
+	// seam has returned. A budget the reads before the seam outran is doubled.
+	pastDeadline := func(t *testing.T, wait func(deadline time.Time, answered <-chan struct{})) (guard.DeleteProof, deleteProver, *atomic.Int32) {
+		t.Helper()
+		for budget := shortBudget; budget <= 8*shortBudget; budget *= 2 {
+			var deadline time.Time
+			var calls atomic.Int32
+			answered, entered, returned := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			p, target := refsProver(t, func() {
+				if calls.Add(1) > 1 {
+					return
+				}
+				close(entered)
+				defer close(returned)
+				wait(deadline, answered)
+			})
+			deadline = time.Now().Add(budget)
+			p.deadline = deadline
+			got := p.ProveDelete(target)
+			other := target
+			other.Branch = "other"
+			if again := p.ProveDelete(other); again != ranOut {
+				t.Errorf("a proof asked after the deadline = %+v, want %+v", again, ranOut)
+			}
+			close(answered)
+			select {
+			case <-entered:
+				<-returned
+				return got, p, &calls
+			default:
+			}
+		}
+		t.Fatal("the reads before the seam outran every budget, so this test proves nothing")
+		return guard.DeleteProof{}, deleteProver{}, nil
+	}
+
+	t.Run("still running at the deadline", func(t *testing.T) {
+		got, _, calls := pastDeadline(t, func(_ time.Time, answered <-chan struct{}) {
+			select {
+			case <-answered:
+			case <-time.After(20 * shortBudget):
+				t.Error("the proof is still running past its deadline")
+			}
+		})
+		if got != ranOut {
+			t.Errorf("the proof = %+v, want %+v", got, ranOut)
+		}
+		if n := calls.Load(); n != 1 {
+			t.Errorf("the seam ran %d times, want once", n)
+		}
+	})
+	t.Run("reads that pass and end after the deadline", func(t *testing.T) {
+		got, _, _ := pastDeadline(t, func(deadline time.Time, _ <-chan struct{}) {
+			time.Sleep(time.Until(deadline) + 10*time.Millisecond)
+		})
+		if got != ranOut {
+			t.Errorf("the proof = %+v, want %+v", got, ranOut)
+		}
+	})
+	t.Run("in time, then asked again after the deadline", func(t *testing.T) {
+		p, target := refsProver(t, func() {})
+		if got := p.ProveDelete(target); !got.Safe {
+			t.Fatalf("within its deadline the proof = %+v, want safe", got)
+		}
+		if got := p.ProveDelete(target); !got.Safe {
+			t.Fatalf("the kept answer within the deadline = %+v, want safe", got)
+		}
+		p.deadline = time.Now().Add(-time.Millisecond)
+		if got := p.ProveDelete(target); got != ranOut {
+			t.Errorf("the kept answer past the deadline = %+v, want %+v", got, ranOut)
+		}
+	})
+}
