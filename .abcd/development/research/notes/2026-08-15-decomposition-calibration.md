@@ -3376,6 +3376,6 @@ The proposal: reviews on abcd's own model adapters while building stays on the s
 | a runner table that refuses a name it does not know | plumbing | iss-2612241133342921 |
 | blanking and refusals shared with `abcd land review` | plumbing | the spec of itd-2612241131523235 |
 
-Verdict: SPLIT. Typed links: refines itd-2612100728152309; builds on itd-2609081951381895, itd-2612081243126597 and itd-6. Reversals flagged: one, held for the person: sending a review's files to a provider off the computer in a plain request goes against dcn-2612162157128120 (its open question 1). Its open question 3 names another that a different draft already owes.
+Verdict: SPLIT. Typed links: refines itd-2612100728152309; builds on itd-2609081951381895, itd-2612081243126597 and itd-6. Reversals flagged: one, held for the person: sending a review's files to a provider off the computer, or to one on it that needs a key, in a plain request goes against dcn-2612162157128120 (its open question 1). Its open question 3 names another that a different draft already owes.
 
 Grade: not yet graded; the person has not confirmed the routing.
