@@ -86,7 +86,7 @@ func mayEndUnheld(c Context, root *os.Root, lane Lane, g *outageGate, o Options)
 // agent of any lane still at work that is running or may still be in its call
 // (judgeAgent). The caller's own session is judged as no driver, so its own
 // agents go by their runner claims and the lease. A process table that cannot
-// be read is refused too, saying what the read failed with: nothing then says
+// be read is refused too, giving the read's error: nothing then says
 // the run is not live. A run a stop holds, or halted and no take-over has
 // cleared, is refused as well: the stop settles its lanes, and its take-over
 // is how the run moves on.

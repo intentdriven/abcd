@@ -201,7 +201,7 @@ keep refusing a subscription cell: that part stays with itd-2612131718202044.
   and step 5's tests check that. Lifting the rule is itd-2610161621364075's under
   dcn-2612170850460975, and no step here builds or waits on it.
 - **Criterion one's wording.** The build reads "one separate login" as at least one;
-  several are criterion three's case: they grey the rows only while none is chosen. It reads "where any of
+  more than one falls under criterion three, where the rows are grey only until one is chosen. It reads "where any of
   the three is missing" as "where any of the three conditions does not hold". For the
   key, that means a key is present (a variable of `credentialVars` is set), and the
   row's reason says so in those words. For the login, a profile the harness reports

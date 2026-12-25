@@ -192,7 +192,7 @@ func TestDiscardRefusesALaneWhoseRunAnotherLiveProcessDrives(t *testing.T) {
 // TestDiscardRefusesOverAProcessTableItCannotRead: the same lane, past its
 // lease, with a process table that cannot be read: nothing then says the run is
 // not live, so the discard is refused as contention, its reason ending with
-// what the read failed with, and nothing is removed or written.
+// the read's error, and nothing is removed or written.
 func TestDiscardRefusesOverAProcessTableItCannotRead(t *testing.T) {
 	repo, runID, l, _ := issueAwaiting(t)
 	o := pastTheLease(t, repo, runID)
@@ -204,7 +204,7 @@ func TestDiscardRefusesOverAProcessTableItCannotRead(t *testing.T) {
 		t.Fatalf("the discard backs off from a run it cannot judge: %+v", r)
 	}
 	if want := "; the read of the process table failed with: /proc/7/stat: permission denied"; !strings.HasSuffix(r.Reason, want) {
-		t.Fatalf("the reason does not end with what the read failed with, %q: %s", want, r.Reason)
+		t.Fatalf("the reason does not end with the read's error, %q: %s", want, r.Reason)
 	}
 	if !bytes.Equal(before, stateBytes(t, repo.Root(), runID)) {
 		t.Fatal("a refused discard changed the run's state")

@@ -14,7 +14,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-held: "Waits for the spending ledger of itd-2612232132490271 and the Codex reviewer on the default branch; its writing steps also for the new plan of the Antigravity route, for the person's acceptance of dcn-2612241412591208 and dcn-2612241549285141, and, where a switch or turning a service on or off has to reach a drive, for iss-2612241614173264; the steps that write or use a class's fallback also for the person's acceptance of dcn-2612241550434830"
+held: "Waits for the spending ledger of itd-2612232132490271 and the Codex reviewer on the default branch; its writing steps also for the new plan of the Antigravity route, for the person's acceptance of dcn-2612241412591208 and dcn-2612241549285141, and, where a switch or turning a service on or off has to reach a drive, for iss-2612241614173264; any step that sets or takes a class's fallback waits as well, until the person accepts dcn-2612241550434830"
 ---
 
 # One terminal screen shows and sets up the services and tools abcd can use
@@ -42,7 +42,7 @@ We expect a person to sort out a service that stops their work without opening a
 - At a terminal, on macOS and Linux. In a host session, or where the output is not a terminal, the same facts come as plain text or JSON and the screen changes nothing; what `abcd ahoy connect` does today with a provider's name, its flags and a piped key stays as it is.
 - Services a person holds on this computer account. The screen reads what this account can see and never another account's.
 - The kinds of service abcd has a runner or an adapter for. One that abcd cannot use yet is listed only when it is set up, and says what it cannot do.
-- The parts of the vendors' terms read so far do not settle whether a person may go on with another subscription at a limit (dcn-2612241412591208). abcd does not judge that; the switch is the person's act, and so is knowing the terms.
+- What has been read of the vendors' terms so far leaves open whether a person who reaches a limit may carry on with a second subscription (dcn-2612241412591208). abcd does not judge that; the switch is the person's act, and so is knowing the terms.
 - Subscriptions whose tool can be given a separate sign-in for each, as the profiles of itd-2611040344170206 need. To abcd a subscription is such a profile: it reads no account identity, so it cannot tell two profiles signed in to one subscription apart, and the person tells profiles apart by a label they type, shown on their own screen alone: no JSON form, host session or run record holds it.
 - How much of a subscription is used is known only for one that a run or a session has used, from what its tool last reported. For any other the screen says that it does not know.
 
@@ -52,11 +52,11 @@ The first step, which reads and changes no setting:
 
 - **Given** services and tools set up on this computer, **when** a person types `abcd ahoy connect` at a terminal, **then** the screen lists servers, API keys and subscriptions in that order, a heading only where it has an entry, each row with its name, its vendor or place, its status (ready, in use, standby, used up, off, or what is missing) and one short fact, a subscription with the label the person gave it, and, where one vendor has several subscriptions, one of them in use and the others that work on standby, and a second view lists the tools with the version installed and the latest known.
 - **Given** a service whose key is stored, **when** any view, the JSON form or an error shows it, **then** it says that a key is there and where it is kept, and never any part of the key or who a sign-in belongs to; the JSON form and a host session leave out a project's id too.
-- **Given** a Vertex account, **when** its limit is shown or set, in a view or in the JSON form, **then** the screen also says what that limit does not hold, as itd-2612232132490271 asks of every place that shows one; **given** such an account whose block names a key that no weekly limit holds, **then** it is not called ready, and the line says that its paid calls are refused until the person sets one.
+- **Given** a Vertex account, **when** its limit is shown or set, in a view or in the JSON form, **then** the screen also says what falls outside that limit, as itd-2612232132490271 asks of every place that shows one; **given** such an account with a key in its block that no weekly limit holds, **then** it is not called ready, and the line says that its paid calls are refused until the person sets one.
 - **Given** a service that rests on a tool that is missing or too old, **when** it is listed, **then** it is not called ready, and the line names the tool and what cannot run until that is sorted; **given** a tool at a version abcd has not tested, **then** the line says exactly that and does not call it newer.
 - **Given** a subscription's page, **when** it is opened, **then** it names the models it serves and says what happens at its limit: work waits, and only the person chooses another subscription; **given** a tool's page, **then** it lists the services that use it, each with its kind (server, API key or subscription); **given** a tool that is missing, **then** its page says what still works without it only once every service that uses it has answered a check.
 - **Given** at least one service or tool that cannot be used until the person signs in, replaces a key, sets a weekly limit, or installs or updates a tool, **when** the screen opens, **then** its first row counts them, and choosing it lists each with the act that sorts it; **given** none, **then** the row is not there.
-- **Given** a drive that is running, **when** the screen or its JSON form is read, **then** it names the subscription or key each role is on, and says what the drive does at its limit, which today is to wait.
+- **Given** a drive that is running, **when** the screen or its JSON form is read, **then** it names the subscription or key each role is on, and says how the drive behaves once that limit is reached, which today is to wait.
 - **Given** a drive that waits at a limit or for a service that is off, **when** the screen is open, **then** it says which drive waits, for what, and until when where the service reports a time.
 - **Given** the screen is opened, **when** nothing else is pressed, **then** abcd makes no network connection and starts no vendor's tool; sign-ins, versions, models and use are shown as last read, with when that was, and one key in the screen, or a flag without it, reads them again.
 - **Given** a host session, **when** `/abcd:ahoy` is asked about services, **then** the page relays the same facts from the JSON form and names the command to type in a terminal; it changes nothing.
@@ -83,7 +83,7 @@ The later steps, which write:
 
 ## Decomposition
 
-Hand-run table, 2026-12-24, for this intent and itd-2612241549300419 together. The routing was made by the technical facilitator on auto and waits for the person's confirmation.
+Hand-run table, 2026-12-24, for this intent and itd-2612241549300419 together. The technical facilitator made the routing on auto, and the person has yet to confirm it.
 
 | Part | Type | Home |
 | --- | --- | --- |
@@ -120,7 +120,7 @@ Verdict: SPLIT. Typed links: refines itd-2610030821294016, whose questions becom
 
 ## Open Questions
 
-_All resolved on 2026-12-24, by dcn-2612241549285141 and dcn-2612241550434830. The shape of the fallback is a proposal there and waits for the person. How a switch, or turning a service on or off, reaches work that waits is not settled here: it has its own record, iss-2612241614173264, and the steps that need it wait for that._
+_All resolved on 2026-12-24, by dcn-2612241549285141 and dcn-2612241550434830. How the fallback is shaped is only proposed in dcn-2612241550434830, until the person rules on it. How a switch, or turning a service on or off, reaches work that waits is not settled here: it has its own record, iss-2612241614173264, and the steps that need it wait for that._
 
 ## Audit Notes
 

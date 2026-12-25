@@ -14,4 +14,4 @@ resolution: "Both passes of TestAStageThatLeavesAProcessHoldingItsOutputIsMarked
 impact: internal
 ---
 
-Unconfirmed by a run, found by reading: the pass of TestAStageThatLeavesAProcessHoldingItsOutputIsMarked whose child leaves the group (internal/core/runner/proc_held_test.go) fails if the run takes more than 3 seconds. The run starts the test binary again as the stage, which starts a sleeping child, before its 300ms grace begins, so a loaded machine can spend the 3 seconds with the product right. iss-2612230236247331 mended the other pass of the same test, whose bound is 25 seconds.
+Seen in the code, not yet in a run: the pass of TestAStageThatLeavesAProcessHoldingItsOutputIsMarked whose child leaves the group (internal/core/runner/proc_held_test.go) fails if the run takes more than 3 seconds. The run starts the test binary again as the stage, which starts a sleeping child, before its 300ms grace begins, so under load the 3 seconds can run out with nothing wrong in the product. iss-2612230236247331 mended the other pass of the same test, whose bound is 25 seconds.

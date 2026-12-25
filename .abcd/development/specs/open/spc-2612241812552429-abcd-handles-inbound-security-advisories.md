@@ -123,10 +123,10 @@ Decision 6). This spec is then corrected before step 3 starts.
   earlier rule.
 - **An older abcd on the same computer** keeps its own intake. The build settles
   what this step does about a report that one took in, and the page says it.
-- **After a person takes a report in**, abcd holds its title and CVE id as they
+- **Once a person has taken a report in**, abcd holds its title and CVE id as they
   stood then. An intake a person runs brings both up to date; an agent's does
-  not. Once a person has judged the report a vulnerability, the check covers
-  whatever CVE id the forge reports for it.
+  not. Once a person has judged the report a vulnerability, its CVE id is
+  covered as the forge gives it, one reserved later included.
 - **The acts refused to an agent**: every triage verdict given as the technical
   facilitator's, always; and `embargo close`, `capture resolve` and `capture
   wontfix` on the private record until a person's judgement is on record, and
@@ -152,8 +152,8 @@ Cases to test: each refused act by name; a close and a resolve that follow a
 person's judgement go through, and one that goes against it does not; the store
 holds no title, text or CVE id of an outsider's report, or of one whose reporter
 cannot be placed, before a person takes it in; what the store already held is
-still covered; a title changed later is held once a person runs the intake
-again, and not after an agent's; a CVE id reserved after a person judged it a vulnerability is covered; the limits stop replies and never what
+still covered; a later change of title is held after the next intake by a
+person, and not after an agent's; where a person has judged it a vulnerability, a CVE id reserved later is covered; the limits stop replies and never what
 is held, and an author's private reports do not use up their public limit; a
 crash between pick-up and post; a forged marker; two passes on one computer; a message one computer sent,
 met by the pass and the list of a second, which count it as no reply and send

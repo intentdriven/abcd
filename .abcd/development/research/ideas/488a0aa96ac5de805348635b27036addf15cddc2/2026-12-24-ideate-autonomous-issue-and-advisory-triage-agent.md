@@ -36,7 +36,7 @@ source the idea came from, which proves the quotation and not the claim.
 | One vendor's npm release was compromised by prompt injection through its issue-triage agent. Finding: the agent was exposed and a rogue release followed, but the vendor's post-mortem does not confirm injection as the vector. | https://cline.bot/blog/post-mortem-unauthorized-cline-cli-npm | unverifiable |
 | A platform feature already does the public-issue half. Finding: GitHub Agentic Workflows is generally available since 2026-10-28, with a read-only agent job and capped outputs applied by a separate job. | https://blog.github.com/changelog/2026-10-28-github-agentic-workflows-generally-available/ | verified |
 | That feature is offered for strangers' issues with no review. Finding: no. Public repositories filter unknown authors by default, and with the filter off the docs say not to apply outputs without review. | https://github.github.com/gh-aw/reference/integrity/ | falsified |
-| A model can safely dismiss a security report. Finding: no. On a test set drawn from 9,942 disclosed reports GPT-5 kept 91.2% of the valid ones and rejected 27.5% of the invalid ones, so it would dismiss about 9% of real reports; the best system tested, a fine-tuned RoBERTa, kept 95.6%, so about 4%. | https://arxiv.org/html/2511.18608v1 | falsified |
+| A model can safely dismiss a security report. Finding: no. The study took its test reports from 9,942 disclosed ones: GPT-5 kept 91.2% of the valid ones and rejected 27.5% of the invalid ones, so it would dismiss about 9% of real reports; the best system tested, a fine-tuned RoBERTa, kept 95.6%, so about 4%. | https://arxiv.org/html/2511.18608v1 | falsified |
 | A model can set severity. Finding: the best prompted model matched the level 49.58% of the time and every configuration overestimated at least 45% of reports. | https://arxiv.org/pdf/2610.24623 | falsified |
 | Running a proof settles validity. Finding: only one way. 102 of 124 exploitable bugs were confirmed by running a proof, so a failed reproduction does not show a report is wrong. Adjacent task: smart contracts. | https://arxiv.org/html/2604.13611v1 | verified |
 | Asking for missing information quickly helps. Finding: asking within an hour got replies in a median 0.52 h against 9.76 h after four hours, and models covered 35 to 52% of the questions people had asked. Correlational. | https://arxiv.org/abs/2610.15903 | verified |
@@ -132,27 +132,29 @@ Sources consulted: https://arxiv.org/html/2506.08837, https://ai.meta.com/blog/p
 
 ### Reviewer reviewer-b (claude-sonnet-5-6) — reframed
 
-- **fatal** — One agent cannot safely do this unattended: it reads hostile text, holds private advisory text and code, and posts outward. Filters do not rescue it.
-- **fatal** — abcd would be adding the hole. A route that exists only because of abcd is abcd's to fix, and this puts one in every repository that accepts the offer. Fatal to any installed model that holds credentials or writes free text.
+The coordinating session put this reviewer's points into other words on 25 December 2026. Their number, outcomes and sources are as the reviewer gave them.
+
+- **fatal** — The idea joins three things in an agent nobody watches: a stranger's text, private advisories beside the code, and a way to post publicly. Known filters do not make that safe.
+- **fatal** — The danger would be of abcd's own making, and abcd has to fix what it brings: every repository that takes the offer would gain the route. This rules out each design whose installed model has a login or writes sentences of its own.
 - **partial** — Bringing outsiders' reports into the ledger touches the work abcd does and releases on its own, so it needs a ruling of its own first.
-- **fatal** — The model is not good enough to say no: GPT-5 discarded about 1 in 11 valid reports (this reviewer called it the best tested; the study's best system discarded about 1 in 23). The reason in dcn-2612111730178396, that an agent is better placed, fails for outsiders' reports, where errors are silent. Fatal to automated rejection.
-- **partial** — The need is thin: about one private report per enabled repository every nine years, though the platform's backlog is real. The recorded pain (iss-2612230855470543) needs a plain listing, not an agent.
-- **partial** — The platform covers much of it: a sample workflow that classifies, flags duplicates and asks for details; private report forms that require fields; advisory comments in Agentic Workflows. Not covered: recall against the repository's own record, and refuting a claim against the current code.
-- **partial** — Anyone could spend the owner's money. The reason behind the typed start and cap in adr-2610222222326104 holds against event triggers, so it needs a standing, capped consent given on the person's machine.
-- **partial** — Wording: the idea leaves open whether the reports are about abcd itself or about the projects it manages; it lets the reader of hostile text decide whether a person looks; and on auto nobody technical is there to receive the assessment.
-- **survived** — adr-44 bars uninvited remote writes. Its reason is consent, and opting in to a listed set of fixed messages is consent. Free prose is not.
-- **survived** — An event trigger needs a standing process. A scheduled pull is enough.
+- **fatal** — Turning reports down is beyond the model. GPT-5 lost about one valid report in 11 (this reviewer called it the best tested; the study's best system lost about one in 23). dcn-2612111730178396 rests on an agent being better placed, which does not hold for outsiders' reports, since nobody notices a mistake there. This rules out automated rejection.
+- **partial** — Few would need it. An enabled repository gets a private report about once in nine years, though the platform as a whole has a real backlog. A simple list would answer the pain on record (iss-2612230855470543), with no agent at all.
+- **partial** — The platform covers much of it: a sample workflow that classifies, flags duplicates and asks for details; private report forms that require fields; advisory comments in Agentic Workflows. What it lacks is a search of the project's earlier records and a test of the claim on today's code.
+- **partial** — Outsiders could run up the owner's bill. What adr-2610222222326104 gives as its reason for the cap and for a start typed by hand also speaks against event triggers. It would take a lasting yes with a limit, from the person at their own computer.
+- **partial** — Wording: the idea leaves open whether the reports are about abcd itself or about the projects it manages; the model that has read hostile text would choose what reaches a person; and on auto nobody technical is there to receive the assessment.
+- **survived** — adr-44 bars uninvited remote writes. Its reason is consent. A person who turns on a fixed list of messages has given it, and nobody has given it for free prose.
+- **survived** — Reacting to events would take a process that always runs. Looking on a schedule does the job.
 
 What the idea implies building:
 
-- Forge issue import (itd-116) and scheduled advisory intake.
+- Taking in issues from the forge (itd-116), and advisories on a schedule.
 - A mark of outside origin on a record.
-- A reader with no tools, network or secrets, and a closed output format.
-- Templated comments and their credential.
-- A reproduction sandbox (itd-2610161621364075 is nearest).
-- Per-author and daily caps.
-- An offer to install report forms.
-- A listing of published advisories with no fix.
+- A reading model without tool, network or secret access, whose answers fit a closed format.
+- Fixed templates for comments, and a login to post them.
+- A sandbox where a report can be reproduced (closest today: itd-2610161621364075).
+- Limits for each author and each day.
+- An offer to set up the forms for reports.
+- A list of the advisories that are public but not fixed.
 
 Sources consulted: https://ai.meta.com/blog/practical-ai-agent-security/, https://arxiv.org/html/2506.08837, https://arxiv.org/abs/2510.09023, https://arxiv.org/html/2511.18608, https://arxiv.org/abs/2610.24623, https://arxiv.org/abs/2602.14345, https://raw.githubusercontent.com/githubnext/agentics/main/workflows/issue-triage.md, https://github.github.com/gh-aw/reference/integrity/, https://github.com/github/gh-aw/pull/76711, https://blog.github.com/changelog/2026-10-01-structured-forms-for-private-vulnerability-reports/, https://github.com/apache/magpie/pull/1964, https://securitylab.github.com/resources/open-source/private-vulnerability-reporting-open-source-security/, itd-149, adr-2610281718537125.
 
@@ -161,15 +163,15 @@ The reviewers agree on the verdict, so no ruling was needed; where they differ o
 ## Rejected alternatives
 
 - **Install the agent as described and let it act alone on auto.** — It joins untrusted text, private data and an outward reply in one agent, which guidance says not to run unsupervised, and no known filter makes that safe.
-- **Kill the idea because no outsider has ever filed an issue here.** — abcd is meant for other people's repositories too, the platform's backlog is real and growing, and itd-149 already places inbound handling in the ambition. The thin need sets the order of the steps, not the verdict.
-- **Let a second model review the first in place of the person.** — A second model is advice, not a gate. Only a failing test or a person settles whether a report is valid.
+- **Kill the idea because no outsider has ever filed an issue here.** — abcd is meant for other people's repositories too, the platform's backlog is real and growing, and handling reports from outside is part of the ambition through itd-149. The thin need sets the order of the steps, not the verdict.
+- **Let a second model review the first in place of the person.** — A second opinion from a model can inform the person; it decides nothing. Only a failing test or a person settles whether a report is valid.
 - **Close reports automatically when the model is confident.** — Between about 4% and 9% of real reports would be dismissed, and at this volume leaving them open costs almost nothing.
 - **Use GitHub Agentic Workflows as it stands.** — It filters out strangers by default on public repositories and advises review when that is off. It can be an optional runner for public issues; it does not check against abcd's record, reproduce a claim or carry a fix to release.
 - **Run one abcd-hosted service for every repository.** — It would hold everyone's unpublished security reports in one place.
 
 ## The reframing
 
-abcd offers an opt-in intake, not an autonomous agent, and no model that has read a stranger's text ever holds a token, sees private records or writes free text outward. In order of value: (1) required fields on the forge's own issue and private report forms; (2) a scheduled, capped pull of issues and advisories into abcd's private and public records, marked as coming from outside; (3) a reader with no tools, network or secrets that returns only choices from fixed lists, and plain code that sends one templated, AI-labelled reply; (4) a sealed sandbox that marks a report reproduced or unconfirmed. With the technical facilitator on auto, for reports from outside the project: abcd acknowledges, labels an issue, asks once from fixed questions, links public duplicates to each other, tries to reproduce, and records its assessment privately with a provisional severity. Only a test that fails on the current code counts as valid. Nothing is judged invalid, declined, closed on judgement, or called a duplicate of a private report: it stays open as unconfirmed, and waits for the person without holding other work. A reproduced report goes on as abcd's own failing test to a fix lane that never sees the report. The reviewers differ on whether that fix may land alone. The coordinating session's proposal, to be settled when an intent is planned: it lands on auto only through the ordinary gates and only when it touches nothing on the publish surface list (.abcd/work/publish-surface.txt); otherwise it waits for the person. The advisory is published once the fix is released, in abcd's own words. Reports by members keep today's auto rules. abcd's own repository needs only step 1 and a list of published advisories with no fix until an outsider files something.
+abcd offers an opt-in intake, not an autonomous agent, and no model that has read a stranger's text ever holds a token, sees private records or writes free text outward. In order of value: (1) required fields on the forge's own issue and private report forms; (2) a scheduled, capped pull of issues and advisories into abcd's private and public records, marked as coming from outside; (3) a reading model that has no tools, no network and no secrets and returns only choices from fixed lists, and plain code that sends one templated, AI-labelled reply; (4) a sealed sandbox that marks a report reproduced or unconfirmed. With the technical facilitator on auto, for reports from outside the project: abcd acknowledges, labels an issue, asks once from fixed questions, links public duplicates to each other, tries to reproduce, and records its assessment privately with a provisional severity. Only a test that fails on the current code counts as valid. Nothing is judged invalid, declined, closed on judgement, or called a duplicate of a private report: it stays open as unconfirmed, and waits for the person without holding other work. A reproduced report goes on as abcd's own failing test to a fix lane that never sees the report. The reviewers differ on whether that fix may land alone. The coordinating session's proposal, to be settled when an intent is planned: it lands on auto only through the ordinary gates and only when it touches nothing on the publish surface list (.abcd/work/publish-surface.txt); otherwise it waits for the person. The advisory is published once the fix is released, in abcd's own words. Reports by members keep today's auto rules. abcd's own repository needs only step 1 and a list of the advisories published without a fix until an outsider files something.
 
 ## What follows
 

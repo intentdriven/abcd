@@ -143,7 +143,7 @@ func TestTheJudgeOfAWholeSave(t *testing.T) {
 				t.Fatalf("the refusal does not say %q with %q:\n%s", tc.why, tc.remedy, r.Error())
 			}
 			if !strings.HasSuffix(r.Reason, tc.ends) {
-				t.Fatalf("the reason does not end with what the read failed with, %q:\n%s", tc.ends, r.Reason)
+				t.Fatalf("the reason does not end with the read's error, %q:\n%s", tc.ends, r.Reason)
 			}
 		})
 	}

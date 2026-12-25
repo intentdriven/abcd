@@ -155,8 +155,8 @@ func TestASupervisedHarnessIsReadAsAnyOther(t *testing.T) {
 			}
 			if tc.name == limitCase {
 				// A shell killed before it wrote says nothing of how a run's
-				// output is read: both are launched again under a longer limit,
-				// the same for the two (iss-2612230236268866).
+				// output is read: the pair is started anew with a longer limit
+				// that both share (iss-2612230236268866).
 				launchUntilSpoken(t, heard, fakeSpoke, tc.timeout, launch)
 			} else {
 				_ = launch(tc.timeout)

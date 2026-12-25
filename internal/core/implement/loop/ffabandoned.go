@@ -80,7 +80,7 @@ func judgeFFRuns(repoRoot string, runs []State, now time.Time) []ffRun {
 // judgeFFRun judges run: held while its control record cannot be read, while
 // the driver it names, or the process that recorded an agent's launch, is
 // alive or cannot be judged because the process table cannot be read (why
-// then says what the read failed with, ahead of the act that frees the run),
+// then gives the read's error, ahead of the act that frees the run),
 // and while it last moved within ffRunLease of now (a movement dated ahead of
 // now included); let go otherwise.
 func judgeFFRun(repoRoot string, run State, now time.Time, procs func() (sessionname.Table, error)) ffRun {

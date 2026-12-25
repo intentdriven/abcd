@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/runner/supervised_test.go"
 remedy: "Give that case a longer limit."
-resolution: "Confirmed: with the second launch's shell held back two seconds, its output was missing and the test failed. The two launches say when they have written, and both are launched again under a longer limit, the same for the two, until they have. A longer fixed limit would have cost twice its length on every run and could still be missed."
+resolution: "Confirmed: with the second launch's shell held back two seconds, its output was missing and the test failed. The two launches say when they have written, and until they have, the pair is started anew with a longer limit that both share. A longer fixed limit would have cost twice its length on every run and could still be missed."
 impact: internal
 ---
 

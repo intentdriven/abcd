@@ -217,7 +217,7 @@ func TestAnUnreadableControlRecordHoldsTheFastForward(t *testing.T) {
 
 // TestAProcessTableThatCannotBeReadHoldsTheFastForward: a run whose recorded
 // driver cannot be judged, the process table unread, is held however long ago
-// it moved, and what holds it says what the read failed with before the act
+// it moved, and what holds it gives the read's error before the act
 // that frees it; the start's refusal carries both to the person, the read's own
 // words outside the remedy's steps, and lets no run go.
 func TestAProcessTableThatCannotBeReadHoldsTheFastForward(t *testing.T) {

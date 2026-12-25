@@ -15,7 +15,7 @@ severity: minor
 impact: additive
 origin: researcher-authored
 production_mode: hand-written
-held: "Waits for the table of itd-2612100728152309, which it draws, and for the spending ledger of itd-2612232132490271 and the Codex reviewer on the default branch; its writing steps also for a key for one exact model for an agent and one for a class's fallback, which no intent has yet; the steps that write or use a class's fallback also for the person's acceptance of dcn-2612241550434830"
+held: "Waits for the table of itd-2612100728152309, which it draws, and for the spending ledger of itd-2612232132490271 and the Codex reviewer on the default branch; its writing steps also for a key for one exact model for an agent and one for a class's fallback, which no intent has yet; any step that sets or takes a class's fallback waits as well, until the person accepts dcn-2612241550434830"
 ---
 
 # One terminal screen shows and sets which model each agent runs on
@@ -93,7 +93,7 @@ See the table in itd-2612241549284040, which covers both screens. Verdict: SPLIT
 
 ## Open Questions
 
-_All resolved on 2026-12-24, by dcn-2612241550434830. The shape of the fallback is a proposal there and waits for the person._
+_All resolved on 2026-12-24, by dcn-2612241550434830. How the fallback is shaped is only proposed in dcn-2612241550434830, until the person rules on it._
 
 ## Audit Notes
 

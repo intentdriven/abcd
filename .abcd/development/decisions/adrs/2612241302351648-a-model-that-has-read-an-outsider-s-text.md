@@ -31,8 +31,9 @@ away has nobody to confirm it, so the confirmation has to be given beforehand,
 and this record says what it may cover.
 
 An outsider here is an author the forge does not report as a collaborator of the
-repository, which counts its owners and the members with access. An author the
-forge gives no answer for is treated as one, and is sent nothing. This record is
+repository, which counts its owners and the members with access. If the
+forge does not answer for an author, abcd counts that author as an outsider too,
+and sends them nothing. This record is
 about the text of outsiders' issues and private reports that abcd takes in.
 Reviewing an outsider's pull request (.abcd/work/intake.md) and reading web pages
 for research are outside it and keep their own rules.
@@ -42,7 +43,7 @@ for research are outside it and keep their own rules.
 1. **A model that has read an outsider's text holds nothing worth taking.** It
    is started with no tools, no network of its own beyond the model's route, no
    forge login and no private record. It binds every model abcd
-   gives such a report to, and the sessions abcd's own pages instruct: a page never tells an unattended agent,
+   gives such a report to, and every session that works from abcd's pages: a page never tells an unattended agent,
    which holds the login and the private store, to open an outsider's report.
 2. **Its answer is a choice, never words.** abcd accepts from it only values on
    closed lists, checks each in plain code, and drops an answer holding anything
@@ -55,10 +56,10 @@ for research are outside it and keep their own rules.
    and caps; the yes is kept in their own abcd home, bound to a digest of that
    set, for one repository. A changed set needs a new yes. A repository's own
    files can withdraw it and never grant it. This refines adr-44's first rule
-   for replies to outsiders and labels on their public issues only, whether the
-   person, a schedule they set up or a session starts the pass. It covers nothing
-   else. adr-2610222222326104 asks for a yes that is never remembered before abcd
-   starts an agent with no host session; a pass starts none, so that rule stands
+   for replies to outsiders and labels on their public issues only, whoever starts
+   the pass: the person, their schedule or a session. No other act falls under
+   it. adr-2610222222326104 asks for a yes to each single drive, kept
+   for no later one, before abcd starts an agent with no host session; a pass starts none, so that rule stands
    untouched. Publishing and
    closing an advisory stay under adr-2610120558328615 and the later rulings on
    who approves them (dcn-2612111025096591, dcn-2612161202217130); declining one
@@ -107,8 +108,8 @@ for research are outside it and keep their own rules.
   cover a private advisory's id, reserved CVE id and title. For an outsider's
   report it covers the id the forge assigned from the first pass, and the title
   and the CVE id once a person has taken the report in. An intake a person runs
-  later brings both up to date, an agent's does not, and a CVE id reserved after
-  a person judged the report a vulnerability is covered too. The check's page
+  later brings both up to date, an agent's does not, and once a person has
+  judged the report a vulnerability, a CVE id reserved later falls under the check too. The check's page
   states that limit. What a store already holds when this is built stays covered
   as it is. Fixed wording the person approved is not refused for
   sharing words with a title, whenever they approved it. Both narrow that
