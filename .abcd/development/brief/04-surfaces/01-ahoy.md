@@ -530,15 +530,31 @@ never quiet. Its row carries a dossier, uncommitted changes first, so the person
 can decide whether to name it. A name the lane does not hold refuses the run
 before anything is removed.
 
-Merged is judged once for listing and pruning alike, in this order: the forge
-records the branch's pull request merged into the default branch with the local
-tip as its head; the tip is an ancestor of the default branch and the branch
-holds a commit of its own, counted from the start the add recorded or, with
-none recorded, from its reflog; every commit has an equivalent on the default
-branch; or the branch's whole diff matches one commit there by stable patch id.
-Listing this repository and pruning each ask the forge once a run with one
-read-only `gh pr list`, and listing every lane asks once for each checkout its
-lanes' worktrees name: a fetch their documented meaning includes under
+Merged is judged once for listing and pruning alike, and the first of these
+that holds decides. The forge records the branch's pull request merged into the
+default branch with the local tip as its head. The default branch has the tip
+as an ancestor, and the branch made a commit of its own that its tip still
+holds, counted from the start the add recorded or, with none, from its reflog.
+Each commit has landed there as a commit of its own, which a branch with a
+merge commit cannot show. Or the whole diff has landed there as one commit.
+
+The last two go by content. A patch id nominates the landed commit; a replay of
+the change on that commit's parent decides, and only that commit's exact tree
+is a yes. A squash must pass one test more: from each earlier state of the
+branch in turn, the commit has to hold the net change from that state to the
+tip already, because the change since the common ancestor hides what was added
+and then removed. What the branch added and itself took back again, and that
+commit never had, is not asked for, so it can go with the branch. Content says
+nothing in a shallow repository, where the two branches have more than one best
+common ancestor, or with a git older than 2.40, which has no replay; the branch
+is then not shown merged, and stays. The forge's record and ancestry work on
+any of these. The replay runs none of the repository's merge drivers, so a
+landing that needed one is not shown either. Judging stops after ten minutes,
+and a worktree not reached is listed as not judged and kept.
+Listing this repository and pruning each ask the forge once a run with a
+read-only `gh pr list`, and a second for the open ones; listing every lane asks
+so for each checkout its worktrees name:
+a fetch their documented meaning includes under
 [invariant 7](../02-constraints/03-invariants.md). With no forge answering they
 judge from git alone and say so once. The `/abcd` board's worktrees line never
 asks the forge: it counts the lane's worktrees from the peers scan the board

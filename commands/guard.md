@@ -892,9 +892,28 @@ checkout is every one.
 A target is safe when every check holds, and each check refuses when it cannot
 answer:
 
-- **Merged** into origin's default branch as last fetched: its tip is an
-  ancestor of it, or, for a rebased or squashed branch, its patches are there
-  (the worktree store's own judgement), or a pull request merged at that tip.
+- **Merged** into origin's default branch as last fetched. Any one of three
+  things shows it. The default branch already has the tip. Or, for a branch on
+  origin, a pull request merged with that tip as its head. Or the worktree
+  store's own judgement finds the branch rebased or squashed onto the default
+  branch. That last one goes by content. A matching patch id only picks the
+  commit to try: the branch's change is replayed on that commit's parent, and it
+  counts only when the result is exactly that commit's tree. A squash's commit
+  meets one more test. Taking each earlier state of the branch in turn, it must
+  already hold the net change from that state to the tip. So an addition the
+  default branch took, without the branch's later removal of it, keeps the
+  branch. But work the branch added and itself took back again, which that
+  commit never had, can go with the branch. The replay takes git 2.40 or later.
+  Content also needs the whole history and one best common ancestor, so it
+  proves nothing in a shallow repository (cloned or fetched with a depth) or
+  where the two branches have several. A refusal here says which of five things
+  happened. No check showed the tip merged. Time ran out (put one target in
+  each delete, or leave it). A commit there has the same patch id, but this git is
+  too old to replay the change (make the delete with a newer one, from
+  2.40, or leave it). The
+  repository is shallow, so a rebase or squash cannot be checked (run
+  `git fetch --unshallow` and try again, or keep it). Or the check could not be
+  finished, at a limit or a read that failed (keep it).
 - **Origin is one repository, matched to the forge by name**, for a branch on
   origin, checked before anything else about it. Origin has one fetch address,
   and every push address names the same repository; the forge is asked for

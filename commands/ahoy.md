@@ -2192,15 +2192,36 @@ every worktree names a checkout that is gone shows as "checkout not found".
 `--json` gives `store` and `lanes`, each lane with `key`, `label`, `path`,
 `reason` and `worktrees`.
 
-**The forge read.** `list` and `prune` each ask the forge once a run, through
-the person's own `gh`, for the repository's pull requests: one read-only
-`gh pr list`. `list --all` asks once for each checkout its lanes' worktrees
-name. That read is part of what both verbs do. A branch counts as merged
-when its pull request merged into the default branch with the local tip as its
-head commit, when its tip is an ancestor of the default branch and it holds a
-commit of its own, when every commit on it has an equivalent on the default
-branch (a rebase merge), or when its whole change matches one commit there by
-patch id (a squash merge). Each of these reads history as git stores it, with
+**The forge read.** `list` and `prune` each go to the forge through the person's
+own `gh`, with two read-only `gh pr list` calls a run: one for pull requests in
+every state, one for the open ones. `list --all` does the same for each
+checkout that the worktrees of its lanes name. Both verbs include those reads by
+design. `list` and `prune` spend at most ten minutes judging; a worktree they
+do not get to is marked not judged, and kept.
+
+A branch is merged on any one of four grounds. Its pull request merged into the
+default branch with the local tip as its head commit. Or its tip is an ancestor
+of the default branch, and it holds a commit of its own. Or each of its commits
+has landed there as a commit of its own (a rebase merge), which a branch with a
+merge commit cannot show. Or its whole change has landed as one commit there (a
+squash merge).
+
+The last two are judged by content. A patch id only picks the commit to try.
+abcd replays the change on that commit's parent and counts it as landed only
+when the result is exactly that commit's tree, so white space counts, and so
+does the place in a file where an edit was made. For a squash, that commit meets
+one more test. Taking each earlier state of the branch in turn, it must already
+hold the net change from that state to the tip. So a branch that added something
+and later took it out stays, where the default branch took only the addition.
+Where that commit never had the addition, work the branch added and itself took
+back again can go with the branch. The replay ignores
+the repository's merge drivers, so a change that needed one to land is kept. It
+takes git 2.40 or later; an older git calls nothing merged by content, and the
+forge's record and ancestry work as before. Content also needs the whole history
+and one best common ancestor: in a shallow repository, or where the two branches
+have several, it shows nothing and the branch is kept.
+
+Each of these reads history as git stores it, with
 no replace ref, graft file or commit-graph in force. A branch that was cut and
 never committed to is not merged, so a worktree just added is never reclaimed.
 When no forge answers (no `gh`, no login, no GitHub remote, or no answer in
