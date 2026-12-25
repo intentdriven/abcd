@@ -69,6 +69,7 @@ func (r Registry) spendStoreSignal(command string, rc *readCtx, v verdicts) (pay
 		named:     namesHomeFile(folded, spendHomeDir),
 		words:     lineWords(lineText(decodeANSICQuotes(folded))),
 		assigns:   assignedValues(folded),
+		atHome:    namesHomeItself(folded, spendHomeDir),
 	}
 	sig := payloadSignal{
 		id:        spendStoreEntryID,
@@ -82,8 +83,9 @@ func (r Registry) spendStoreSignal(command string, rc *readCtx, v verdicts) (pay
 			return sig, true
 		}
 		for _, st := range p.states {
+			home, _ := st.home(rc)
 			for _, u := range pathUses(rc, p.seg, st) {
-				if ctx.use(u) {
+				if ctx.use(u, home) || ctx.atHome && linksUnplacedFolder(u) {
 					return sig, true
 				}
 			}
@@ -100,6 +102,8 @@ type spendLine struct {
 	homeNamed, cd, named bool
 	words                []string
 	assigns              map[string]string
+	// atHome: a word is the home folder or the ledger's folder itself.
+	atHome bool
 }
 
 // changesBelow reports whether a segment is a find over a path it lists that
@@ -165,7 +169,7 @@ func variablesIn(text string) []string {
 // folder or a file in it. A target the line leaves to a variable it does not
 // bind to the folder (`"$DEST"`), and a relative name elsewhere, land wherever
 // that is and are not refused.
-func (c spendLine) use(u pathUse) bool {
+func (c spendLine) use(u pathUse, home string) bool {
 	switch {
 	case u.glob != "" && (u.rel || u.ok):
 		glob := fsutil.FoldPath(u.glob, true)
@@ -174,7 +178,7 @@ func (c spendLine) use(u pathUse) bool {
 		}
 		return namesHomeFile(glob, spendHomeDir) || ((u.rel && c.homeNamed) || (u.ok && isHomeFolder(u.path))) && shellGlobMatch(glob, spendHomeDir)
 	case u.ok:
-		return ((u.remove || u.bound) && isHomeFolder(u.path)) || SpendStorePath(u.path)
+		return ((u.remove || u.bound) && isHomeFolder(u.path)) || treeInHome(u, spendHomeDir, home) || (u.linked && isHomeFolder(u.path)) || SpendStorePath(u.path)
 	case u.rel:
 		w := fsutil.FoldPath(filepath.ToSlash(filepath.Clean(u.written)), true)
 		return c.cd || c.homeNamed && (w == spendHomeDir || strings.HasPrefix(w, spendHomeDir+"/"))

@@ -517,6 +517,11 @@ func TestACheckNameSkipsTheWrappersOfASubMake(t *testing.T) {
 	if got != "fmt-check" {
 		t.Fatalf("read %q", got)
 	}
+	// a records-only run's sub-make is a wrapper too
+	got = checkName(write("make[1]: *** [Makefile:50: docs-lint] Error 2\nmake[1]: *** [preflight-records] Error 2\nmake: *** [preflight] Error 2\n"))
+	if got != "docs-lint" {
+		t.Fatalf("read %q", got)
+	}
 	// a log naming only the wrappers names no gate
 	if got := checkName(write("make[1]: *** [preflight-stages] Error 1\nmake: *** [preflight] Error 1\n")); got != "unknown" {
 		t.Fatalf("read %q", got)

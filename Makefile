@@ -30,7 +30,7 @@ GO_TOOLCHAIN_VERSION := $(shell sed -n 's/^go \([0-9][0-9.]*\)$$/\1/p' go.mod)
 # code may read its own source path, which -trimpath breaks (sourcepath_test.go).
 export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 
-.PHONY: build test vet clean preflight preflight-stages precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
+.PHONY: build test vet clean preflight preflight-stages preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
@@ -90,8 +90,8 @@ smoke:
 # precisely the paths these evals read. A record-only change is the diff MOST
 # able to introduce warm content into material the assembler includes, so
 # standing the eval down there is anti-correlated with the risk, and a stood-down
-# job still reports its check context green. Same reasoning `.github/workflows/ci.yml`
-# already documents for the ubuntu unit lane, which never stands down because its
+# job still reports its check context green. The same reasoning is why the merge
+# queue runs every Linux test before a change lands, whatever it touches: the
 # tests read the live tree under the allowlist.
 #
 # The selection is a BUILD TAG, not a list of test names: every file carrying
@@ -374,10 +374,11 @@ endif
 # again, so a verdict that no longer holds fails the run rather than skipping
 # its tests. `make preflight PREFLIGHT_RECORDS_ONLY=` takes the full rule
 # whatever the change. TestPreflightRecordsRuleRunsPrechecksTests holds the
-# second rule's gates to every gate the full run runs (preflight-stages's) and
-# its test lines to precheck's. The records rule waits at no whole-run gate:
-# its test lines, precheck's, and its eval lanes wait at the narrow gate, as
-# precheck's do.
+# gates of what the second rule runs (preflight-records) to every gate the full
+# run runs (preflight-stages's) and its test lines to precheck's. The records
+# rule waits at no whole-run gate and holds no whole run's place: its test
+# lines, precheck's, and its eval lanes wait at the narrow gate, as precheck's
+# do.
 ifneq ($(filter preflight,$(MAKECMDGOALS)),)
 PREFLIGHT_RECORDS_ONLY := $(if $(PREFLIGHT_FRESH),,$(shell scripts/records-only.sh >/dev/null 2>&1 && echo yes))
 endif
@@ -577,8 +578,8 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # is ungated and mints no receipt; run `make preflight`. The variables exported
 # for `preflight` below reach it through the environment. It is the full
 # rule's alone: the records-only rule below waits at no whole-run gate (its
-# tests wait at the narrow gate) and runs no stages make, and
-# TestPreflightRecordsRuleRunsPrechecksTests holds its gates to these.
+# tests wait at the narrow gate) and runs preflight-records, whose gates
+# TestPreflightRecordsRuleRunsPrechecksTests holds to these.
 #
 # A run whose checkout's HEAD moved, or whose tree went dirty, since it began
 # can mint no receipt (scripts/preflight-receipt.sh), so it stops before its
@@ -606,14 +607,26 @@ preflight-stages: load-check fmt-check lint-reviews lint-issues record-lint issu
 	go run ./cmd/check-tests $(CHECK_TESTS_FLAGS) race go test -race -p "$$p" -timeout "$$t" ./internal/surface/cli ./internal/core/reading ./internal/core/launch ./internal/core/lifeboat ./internal/core/lint ./internal/adapter/scanner ./internal/core/implement/loop ./internal/core/interview ./internal/core/capture ./internal/core/ahoy ./internal/core/site ./internal/...
 
 else
-preflight: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+# The make of preflight-records directly beneath this one is what every
+# account's load gate reads from the process table to know that this run holds
+# no whole-run place (iss-2612042056121798, machineload.PreflightRecordsGoal):
+# the line names MAKE itself and holds nothing a shell reads, so make starts it
+# with no shell between, and `make -n preflight` shows its lines.
+preflight:
+	$(MAKE) --no-print-directory preflight-records
+	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only
+endif
+
+# A records-only preflight's gates, build, vet and test lines: the second
+# preflight rule's sub-make. Run alone it mints no receipt; run `make
+# preflight`. It is declared outside the conditional above because the make
+# that runs it reads this file afresh, without preflight among its goals.
+preflight-records: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	@scripts/records-only.sh
-	@echo "preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; CI's unit lane still runs every test"
+	@echo "preflight: a records-only change, so the unit and race stages are skipped and precheck's tests run in their place; the merge queue runs every Linux test before it lands"
 	go build ./...
 	go vet ./...
 	go run ./cmd/precheck-audits -gated -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -long '$(PRECHECK_LONG_PACKAGES)'
-	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" records-only
-endif
 
 # The precheck (iss-2610230016523625): the pass run before queuing a preflight,
 # so a test that reads the whole tree fails before the queue rather than after
@@ -687,11 +700,11 @@ precheck: precheck-gates smoke evals-cold-reading
 precheck: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)
 
 # The eval lanes' gate (PRECHECK_GATE, above smoke) for precheck and for the
-# records-only preflight, which runs precheck's lines. A target's variable reaches
+# records-only preflight's preflight-records, which runs precheck's lines. A target's variable reaches
 # its prerequisites and not the make the full preflight rule's gate starts, which
 # reads the Makefile afresh, so the full rule's eval lanes, inside its turn, are
 # left as written.
-precheck preflight: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --
+precheck preflight preflight-records: PRECHECK_GATE = go run ./cmd/precheck-audits -gated --
 
 # One sequence token for every gated command of one run of either target, drawn
 # once (simply expanded) and exported, so the eval lanes' runs and the audit lines

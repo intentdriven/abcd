@@ -13,3 +13,7 @@ remedy: "Have keepFirstFetched collect the branches that pass its filter and rea
 ---
 
 abcd status, abcd peers and abcd sweep get slower with every reservation branch the checkout holds, because each fetch is followed by a loop that reads the branches one at a time. keepFirstFetched in firstseen.go calls readSeen for each branch, which starts git for-each-ref once and git cat-file twice. abcd land, a build and a drain fetch through the same loop. With the 229 branches of one checkout that is about 690 git processes, and two measurements put the loop at about 4 and about 6 seconds for each full fetch. On git older than 2.44 each object read also reads the configuration first. The view already reads the same tips in one batch through readSeenTips (iss-2610180545134593), and this loop does not use it.
+
+## Figures 2026-12-24, eighth round
+
+On 24 December `abcd status` took 18.8 and 20.7 seconds with 249 reservations on origin. One traced run started 1,130 git processes, 519 of them `cat-file` and 271 `for-each-ref` (measured).

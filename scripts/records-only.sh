@@ -5,8 +5,8 @@
 # its path, its file name or its record id, and the working tree matches HEAD. Such a
 # change can fail only a Go test that reads the committed record, so `make
 # preflight` runs precheck's tests, which read it, in place of the full unit and
-# race stages, says so, and the receipt it mints says so too. CI's unit lane
-# still runs every test on the pull request.
+# race stages, says so, and the receipt it mints says so too. The merge queue
+# runs every Linux test before the change lands.
 #
 # It classifies fail-closed, as CI's inert-path classifier does: only a diff
 # proven to lie in the tiers is records-only, and every other outcome (a path
@@ -19,7 +19,7 @@
 # for a records-only change only when precheck runs it: precheck runs the
 # packages known to read the committed record tree whole, and the command and
 # site packages' audit tests by name. One elsewhere, or added without joining
-# precheck, runs only in CI's unit lane, which runs every test before the merge.
+# precheck, runs only in CI, in the merge queue, before the change lands.
 #
 # Usage:
 #   records-only.sh    print "records-only: <reason>" and exit 0, or

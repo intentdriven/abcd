@@ -146,6 +146,7 @@ _All resolved; the rulings are in the Decisions section._
 - 2026-11-24, the technical facilitator: no scarce platform returns to every landing here. What is added is the early warning: a failed scheduled run is reported before a release is started.
 - 2026-11-24, the technical facilitator: the queue's build concurrency in abcd's own repository is two (dcn-2611241459375562). It is raised only after the pull-request run has shrunk, by the person on the forge and a new decision.
 - Most of the earlier text's plumbing is already built in abcd's own repository and is no longer promised here: no platform's suite on pull requests but the first, no run after every merge, one test pass per platform, and the sweep of superseded queue runs (iss-2610110938282654, iss-2610110938294826, iss-2610110938293273, iss-2610110613372021, all resolved).
+- 2026-12-23, the person (dcn-2612231250260013): in abcd's own repository every pull request runs the quick checks only, one from outside the project included. There this replaces the third criterion and cond-2611241502259564, which keep the full check on such a pull request.
 
 ## Decomposition
 
