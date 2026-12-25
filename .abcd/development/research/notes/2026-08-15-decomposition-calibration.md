@@ -3361,21 +3361,3 @@ The proposal: the person's ruling on the review and builder models, an effort in
 Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.
-
-## 2026-12-24: a review on a connected model, with no coding tool (a scoping task, routed by the technical facilitator)
-
-The proposal: reviews on abcd's own model adapters while building stays on the subscription, filed as itd-2612241131523235.
-
-| Part | Type | Home |
-| --- | --- | --- |
-| one reviewer role answered by a connected provider in one request | capability | itd-2612241131523235 |
-| only the person's own settings choose a provider that spends | trust rule | adr-2612100728170293, already |
-| a review by another family counts only through the person's review classes | trust rule | dcn-2612181440277656, already |
-| a spending limit on hosted providers of the OpenAI-compatible kind | capability | iss-2612181504252516, already |
-| a reviewer with tools on a model that has no coding tool | capability | itd-2612100707088457, already |
-| a runner table that refuses a name it does not know | plumbing | iss-2612241133342921 |
-| blanking and refusals shared with `abcd land review` | plumbing | the spec of itd-2612241131523235 |
-
-Verdict: SPLIT. Typed links: refines itd-2612100728152309; builds on itd-2609081951381895, itd-2612081243126597 and itd-6. Reversals flagged: one, held for the person: sending a review's files to a provider off the computer, or to one on it that needs a key, in a plain request goes against dcn-2612162157128120 (its open question 1). Its open question 3 names another that a different draft already owes.
-
-Grade: not yet graded; the person has not confirmed the routing.
