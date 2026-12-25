@@ -23,7 +23,7 @@ The four outputs:
 
 One other place is not meant. While a person runs the setup of `abcd ahoy connect`, it keeps a list of the answers given, the project id among them. That list shows the person what they have just typed so that they can check it, and it stays as it is.
 
-The person chose the names of a provider block and of its key, and these outputs print them. A name is not a secret and stays visible. A project id that sits inside such a name is still masked in JSON and in whatever is read anywhere but the terminal the person types at. A terminal does not count as theirs when the process writing to it is marked as run by an agent host or as a stage of a run: the caller there is an agent or a stage, so the id is masked.
+These outputs also print the names of a provider block and of its key. The person usually chose them; the guided setup of `abcd ahoy connect`, given no name, makes one from the server's host. A name is not a secret and stays visible here, and no host or address is masked: `abcd ahoy --providers` goes on showing them, less the project id. A project id that sits inside such a name is still masked in JSON and in whatever is read anywhere but the terminal the person types at. A terminal does not count as theirs when the process writing to it is marked as run by an agent host or as a stage of a run: the caller there is an agent or a stage, so the id is masked.
 
 The person ruled on 25 December that `abcd ahoy connect` is to stay as it is today. The technical facilitator, on auto, takes that to mean its questions, its flags and what it does, and holds that masking an id in what it prints is allowed. The reading about the list of answers is theirs too.
 
