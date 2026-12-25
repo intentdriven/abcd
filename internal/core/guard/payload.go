@@ -72,10 +72,28 @@ type payloadSignal struct {
 	// guard cannot place, a file it cannot read, a spent budget — which a
 	// script's reading carries out whatever its tier (script.go).
 	fromRead bool
+	// guessed marks a verdict that rests on a guess at a program nothing
+	// fixes, for scriptSignals to read.
+	guessed bool
+	// deeper is the string a guessed reading did not follow, which a
+	// script's reading matches once (spellsHazard).
+	deeper string
+	// unreadProgram marks the hold on a program that is unread output.
+	unreadProgram bool
 	// last marks a hold on what the guard did not read at all, which speaks
 	// for its pool only where no other entry-less verdict does: one that names
 	// what it read tells more.
 	last bool
+}
+
+// guess marks a signal raised for ref's string as resting on a guess where
+// the reading of ref does, and keeps the string for a script's reading to
+// match.
+func (s *payloadSignal) guess(ref payloadRef) {
+	if ref.guessed {
+		s.guessed = true
+		s.deeper = strings.Join(append([]string{ref.payload}, ref.trailing...), " ")
+	}
 }
 
 // entryID is the id this signal is reported under.
@@ -130,9 +148,17 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 	}
 	queue := []work{{segs: segs, depth: depth}}
 	budget := &carriedBudget{}
+	var names *nameTable
+	if len(segs) > 0 {
+		names = segs[0].names
+	}
 	for len(queue) > 0 {
 		item := queue[0]
 		queue = queue[1:]
+		if names != nil && item.base > 0 {
+			bindNames(item.segs, names)
+			names.collect(item.segs)
+		}
 		// A value the text assigns before it uses it is read in place
 		// (carried.go): each such command is read once more with the value
 		// in its words, as another reading of it, and a command whose words
@@ -155,10 +181,12 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 		for k := range item.segs {
 			s := item.segs[k]
 			out[item.base+k].carries, out[item.base+k].processSearch = s.carries, s.processSearch
-			out[item.base+k].runsFetched = s.runsFetched
+			out[item.base+k].fetched = s.fetched
+			out[item.base+k].runsFetched, out[item.base+k].fetchedByGuess = s.runsFetched, s.fetchedByGuess
 			if s.home != nil && s.at < len(s.home.segs) {
 				h := &s.home.segs[s.at]
-				h.carries, h.processSearch, h.runsFetched = s.carries, s.processSearch, s.runsFetched
+				h.carries, h.processSearch, h.fetched = s.carries, s.processSearch, s.fetched
+				h.runsFetched, h.fetchedByGuess = s.runsFetched, s.fetchedByGuess
 			}
 		}
 		for k, s := range item.segs {
@@ -174,6 +202,7 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 			}
 			for _, d := range carried[k] {
 				d.carrier, d.depth, d.end = item.base+k+1, item.depth, s.end
+				d.fetchedIn, d.names = s.before, names
 				out = append(out, d)
 				queue = append(queue, work{segs: []segment{d}, depth: item.depth, base: len(out) - 1})
 			}
@@ -188,7 +217,9 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 				// Past the depth budget the guard cannot follow the nesting, so a
 				// family member here is fail-closed regardless of family.
 				if item.depth+1 > maxPayloadDepth {
-					signals = append(signals, depthBlockSignal(fam))
+					sig := depthBlockSignal(fam)
+					sig.guess(ref)
+					signals = append(signals, sig)
 					continue
 				}
 
@@ -197,7 +228,9 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 				case kindEnvS:
 					toks, inspectable := envInspect(payload, trailing)
 					if !inspectable {
-						signals = append(signals, envSpecialBlockSignal())
+						sig := envSpecialBlockSignal()
+						sig.guess(ref)
+						signals = append(signals, sig)
 						continue
 					}
 					psegs = []segment{{tokens: toks}}
@@ -289,7 +322,9 @@ func expandPayloads(segs []segment, depth int) ([]segment, []payloadSignal) {
 	// The holds on a program or a command string the guard did not read
 	// (payloadSignal.last).
 	if budget.programHeld {
-		signals = append(signals, unreadProgramSignal())
+		sig := unreadProgramSignal()
+		sig.guessed = !budget.programUnquoted && !budget.programFetched
+		signals = append(signals, sig)
 	}
 	if budget.suppliedHeld {
 		signals = append(signals, suppliedStringSignal())
@@ -1054,6 +1089,18 @@ func isBlank(c byte) bool {
 	return c == ' ' || c == '\t' || c == '\n'
 }
 
+// splitWords is the entries of spelled that splits marks.
+func splitWords(spelled map[int][]string, splits map[int]bool) map[int][]string {
+	if len(splits) == 0 {
+		return nil
+	}
+	out := make(map[int][]string, len(splits))
+	for i := range splits {
+		out[i] = spelled[i]
+	}
+	return out
+}
+
 // capIFSSplits reads each word of segs whose fields rest on the default IFS
 // (segment.ifsSplit) as a spelling past its bound (spellCapped), which the
 // arg_values compare reads as every value (review-guardSet MAJOR-2). It runs
@@ -1430,10 +1477,17 @@ func payloadsOf(s segment) []payloadRef {
 			if !nameCouldBeAny(tok, names) {
 				continue
 			}
-			if isUnknown(tok) {
-				guessed = append(guessed, a.idx+1)
-			} else {
+			// A script's table may say which program the word is.
+			some, none := false, false
+			if isUnknown(tok) && s.names != nil {
+				some, none = s.namesOneOf(a.idx, names)
+			}
+			switch {
+			case none:
+			case some || !isUnknown(tok):
 				known = append(known, a.idx+1)
+			default:
+				guessed = append(guessed, a.idx+1)
 			}
 		}
 		return known, guessed
@@ -2330,19 +2384,27 @@ func pipesIntoInterpreter(psegs []segment) bool {
 // prints can be any shell. A script operand that is a variable's value is
 // not read as a stream: a stream path in a variable is data an earlier
 // command carried (variableCarried).
-func readsScriptStream(s segment) bool {
+//
+// guessed reports that s reads one only at a program nothing fixes, with no
+// download reaching it.
+func readsScriptStream(s segment) (reads, guessed bool) {
 	for _, a := range commandSites(s) {
 		tok := s.tokens[a.idx]
 		args := s.tokens[a.idx+1:]
 		carried := func(i int) bool { return variableCarried(s, a.idx+1+i) }
-		if nameCouldBeAny(tok, shellFamily) && shellReadsStream(cStringDialects(tok), args, s.stdinStream, carried, noFile) {
-			return true
-		}
-		if nameCouldBeAny(tok, sourceBuiltins) && sourceReadsStream(args, s.stdinStream, carried, noFile) {
-			return true
+		if nameCouldBeAny(tok, shellFamily) && shellReadsStream(cStringDialects(tok), args, s.stdinStream, carried, noFile) ||
+			nameCouldBeAny(tok, sourceBuiltins) && sourceReadsStream(args, s.stdinStream, carried, noFile) {
+			some, none := s.namesOneOf(a.idx, readerNames)
+			if none {
+				continue
+			}
+			if some || fetchFed(s) {
+				return true, false
+			}
+			reads = true
 		}
 	}
-	return false
+	return reads, reads
 }
 
 // noFile is the file predicate of a reading that names no file a stream.

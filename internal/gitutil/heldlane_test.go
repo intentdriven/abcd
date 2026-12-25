@@ -357,6 +357,9 @@ func TestALaneIsHeldHoweverItsFolderIsReached(t *testing.T) {
 		t.Fatal(err)
 	}
 	planted := filepath.Join(lane, "planted")
+	if err := os.MkdirAll(planted, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	gittest.NewRepoAt(t, planted)
 	starts := gittest.RecordGit(t)
 	ask := func(what, dir string, args ...string) {

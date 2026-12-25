@@ -116,11 +116,11 @@ func TestAReserveThatReplacesOnesOwnTipNamesThePathsItDrops(t *testing.T) {
 // TestTheOwnOverlapWarningNamesTheOtherCopy (iss-2610290507526253): a
 // person's own reserve over their other copy's footprint still goes ahead
 // (itd-2610161016394967), and the warning names that copy: a sibling worktree
-// here by name, or a copy on another computer.
+// here by name, each worktree its own, or a copy on another computer.
 func TestTheOwnOverlapWarningNamesTheOtherCopy(t *testing.T) {
 	w := newWorld(t)
 	p := w.clone("1234+octo@users.noreply.github.com", "")
-	sib := p.worktree("lane-b")
+	sib, second := p.worktree("lane-b"), p.worktree("lane-c")
 	far := w.clone("1234+octo@users.noreply.github.com", "")
 	if _, err := sib.reserve("iss-1", "a.go"); err != nil {
 		t.Fatal(err)
@@ -128,9 +128,12 @@ func TestTheOwnOverlapWarningNamesTheOtherCopy(t *testing.T) {
 	if _, err := far.reserve("iss-2", "b.go"); err != nil {
 		t.Fatal(err)
 	}
-	res, err := p.do(Request{Record: "iss-3", Footprint: []string{"a.go", "b.go"}, WarnOwnOverlap: true})
-	if err != nil || res.Act != ActReserved || len(res.OwnOverlap) != 2 {
-		t.Fatalf("one's own reserve over both other copies = %+v, %v; want it reserved, naming both", res, err)
+	if _, err := second.reserve("iss-4", "c.go"); err != nil {
+		t.Fatal(err)
+	}
+	res, err := p.do(Request{Record: "iss-3", Footprint: []string{"a.go", "b.go", "c.go"}, WarnOwnOverlap: true})
+	if err != nil || res.Act != ActReserved || len(res.OwnOverlap) != 3 {
+		t.Fatalf("one's own reserve over all three other copies = %+v, %v; want it reserved, naming each", res, err)
 	}
 	// The worktree is named by its path, as every other words naming one's
 	// own copy do (yourCopyAt); the test's sits in a temporary folder.
@@ -141,6 +144,10 @@ func TestTheOwnOverlapWarningNamesTheOtherCopy(t *testing.T) {
 			want := `"a.go" is also in the footprint of iss-1, which you hold from ` + o.Copy + ` until 2026-10-03T16:00:00Z; reserved anyway, since both are yours`
 			if !strings.HasPrefix(o.Copy, "your worktree ") || !strings.HasSuffix(o.Copy, "/lane-b on this machine") || got != want {
 				t.Errorf("the warning over iss-1 = %q (copy %q); want it to name the worktree lane-b", got, o.Copy)
+			}
+		case "iss-4":
+			if !strings.HasPrefix(o.Copy, "your worktree ") || !strings.HasSuffix(o.Copy, "/lane-c on this machine") {
+				t.Errorf("the warning over iss-4 = %q (copy %q); want it to name the worktree lane-c", got, o.Copy)
 			}
 		case "iss-2":
 			if want := `"b.go" is also in the footprint of iss-2, which you hold from your copy on another computer until 2026-10-03T16:00:00Z; reserved anyway, since both are yours`; got != want || o.Copy != "your copy on another computer" || o.CopyUnread != "" {

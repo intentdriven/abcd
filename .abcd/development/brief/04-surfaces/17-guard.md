@@ -90,7 +90,7 @@ and gives a safer way on: a command to run instead, a change to the line or the
 script, or leaving the act to the person. That successor is what makes the guard
 worth having rather than merely obstructive. For some generated scripts and the
 start scripts of installed tools the advice cannot be followed
-(iss-2612232037339598, iss-2612232037319399, iss-2612232058019949).
+(iss-2612232037319399, iss-2612232058019949).
 
 The exit codes and the hook's stdout are the contract, and the asymmetry in them
 is deliberate. On the hook, only the host's deny stops anything: exit 0 and one
@@ -1670,7 +1670,9 @@ its standard input, a path run directly that its first bytes show is a shell
 script, and the startup files the line selects (`BASH_ENV`, `ENV`,
 `--rcfile`/`--init-file`, and the zsh and bash startup files under an assigned
 `ZDOTDIR` or `HOME`). It is judged by the registry's command-position matches,
-which are carried out naming the script, the line and the entry; a script
+which are carried out naming the script, the line and the entry (a project's
+own wrapper runs, and a script that spells out a dangerous command is still
+refused); a script
 written earlier on the same line is refused, because the file read at check
 time is not the one that runs, and a write the guard cannot place before it
 warns, every `git -C <dir>` among them, whatever its subcommand

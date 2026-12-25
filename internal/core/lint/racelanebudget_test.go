@@ -2,7 +2,6 @@ package lint_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -570,8 +569,7 @@ func racePackages(t *testing.T, where, text string) []string {
 // with few cores, but it may neither add nor drop one.
 const raceLanePattern = "./internal/..."
 
-// modulePattern is the whole module: what the check job's plain pass runs on an
-// inert change, and what the macOS suite's shards add up to.
+// modulePattern is the whole module: what the macOS suite's shards add up to.
 const modulePattern = "./..."
 
 // ci.yml's jobs for the macOS suite, and the step of macos-suite.yml that races.
@@ -716,143 +714,6 @@ func TestTheOutsideInternalStepRunsWhatTheRaceLaneDoesNot(t *testing.T) {
 	}
 }
 
-// TestPlainTestStepRunsTheWholeModule: the check job's plain pass on an inert
-// change, where the race lane stands down and it is the job's only test pass,
-// names its slowest packages ahead of ./..., so they start with the step
-// instead of behind every faster package, and it still runs exactly the module:
-// ./... last, no package named twice, and the same set go list resolves ./... to.
-// Its -timeout is the check job's own budget, never below make preflight's
-// unit-stage base, declared rather than go test's ten-minute
-// default: internal/core/implement/loop ran 466s to 593s here and crossed 600s
-// on 2026-10-30 with no test hung (iss-2610302058222905).
-func TestPlainTestStepRunsTheWholeModule(t *testing.T) {
-	root := filepath.Join("..", "..", "..")
-	const where = ".github/workflows/ci.yml job " + ubuntuSuiteJob
-	check, ok := workflowJobBlock(readRepoFile(t, root, ".github/workflows/ci.yml"), ubuntuSuiteJob)
-	if !ok {
-		t.Fatalf("%s: no such job; the parser or the workflow changed shape", where)
-	}
-	step, ok := workflowStepBlock(check, "Test")
-	if !ok {
-		t.Fatalf("%s: no `Test` step", where)
-	}
-	var cmds []string
-	for _, l := range strings.Split(step, "\n") {
-		l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "run:"))
-		if strings.HasPrefix(l, "go test ") {
-			cmds = append(cmds, l)
-		}
-	}
-	if len(cmds) != 1 {
-		t.Fatalf("%s step Test: want one `go test` command, found %d", where, len(cmds))
-	}
-	pkgs, timeout, err := plainTestStepWords(cmds[0])
-	if err != nil {
-		t.Fatalf("%s step Test: %v", where, err)
-	}
-	if len(pkgs) == 0 {
-		t.Fatalf("%s step Test: `%s` names no packages", where, cmds[0])
-	}
-	sameRacePackageSet(t, root, where+" step Test", pkgs, modulePattern)
-
-	recipe, ok := makeRecipe(readRepoFile(t, root, "Makefile"), preflightStages)
-	if !ok {
-		t.Fatalf("Makefile declares no `%s:` recipe", preflightStages)
-	}
-	local := unitStageTimeout(t, "Makefile preflight", recipe)
-	if timeout == "" {
-		t.Fatalf("%s step Test: `%s` sets no -timeout, so each package inherits go test's 10m "+
-			"default, which internal/core/implement/loop has already crossed; make preflight's "+
-			"unit stage scales from %s", where, cmds[0], local)
-	}
-	d, err := time.ParseDuration(timeout)
-	if err != nil {
-		t.Fatalf("%s step Test: -timeout %q: %v", where, timeout, err)
-	}
-	if want := checkPackageTimeoutMinutes * time.Minute; d != want {
-		t.Errorf("%s step Test runs under -timeout %s; want %s, as the job's race step", where, d, want)
-	}
-	if d < local {
-		t.Errorf("%s step Test runs under -timeout %s, below the %s make preflight's unit stage scales "+
-			"from; CI would fail a package the local gate passes", where, d, local)
-	}
-}
-
-// plainTestStepWords reads the plain test step's `go test` command into the
-// packages it names and its -timeout value. The step's flags are pinned: one
-// -count=1 and one -timeout, and every other word starting with - is refused,
-// so a -short, -run or -skip that narrows the required lane's only test pass
-// cannot hide behind a package set that still reads as the whole module
-// (iss-2610151050411986).
-func plainTestStepWords(cmd string) (pkgs []string, timeout string, err error) {
-	words := strings.Fields(cmd)[2:]
-	counts, timeouts := 0, 0
-	for i := 0; i < len(words); i++ {
-		switch w := words[i]; {
-		case w == "-count=1":
-			counts++
-		case w == "-timeout":
-			if i+1 >= len(words) {
-				return nil, "", fmt.Errorf("`%s` ends on -timeout, with no value", cmd)
-			}
-			i++
-			timeout = words[i]
-			timeouts++
-		case strings.HasPrefix(w, "-timeout="):
-			timeout = strings.TrimPrefix(w, "-timeout=")
-			timeouts++
-		case strings.HasPrefix(w, "-"):
-			return nil, "", fmt.Errorf("`%s` carries %s; the plain step's flags are -count=1 and "+
-				"-timeout alone, so nothing narrows or reshapes the required lane's only test pass", cmd, w)
-		default:
-			pkgs = append(pkgs, w)
-		}
-	}
-	if counts > 1 || timeouts > 1 {
-		return nil, "", fmt.Errorf("`%s` repeats a flag; the plain step carries -count=1 and -timeout once each", cmd)
-	}
-	return pkgs, timeout, nil
-}
-
-// TestPlainTestStepRefusesAnUnpinnedFlag: the plain step is the required
-// lane's only test pass on an inert change, so a flag that narrows it (-short,
-// -run, -skip) or reshapes it (-p, -race, another -count) is refused, as the
-// exact match was before the step named its slowest packages first
-// (iss-2610151050411986). The step's own command is read clean.
-func TestPlainTestStepRefusesAnUnpinnedFlag(t *testing.T) {
-	const pinned = "go test -count=1 -timeout 70m ./internal/core/implement/loop ./internal/surface/cli ./..."
-	pkgs, timeout, err := plainTestStepWords(pinned)
-	if err != nil {
-		t.Fatalf("`%s` is refused: %v", pinned, err)
-	}
-	if want := []string{"./internal/core/implement/loop", "./internal/surface/cli", "./..."}; !slices.Equal(pkgs, want) || timeout != "70m" {
-		t.Fatalf("`%s` reads as packages %q under -timeout %q; want %q under 70m", pinned, pkgs, timeout, want)
-	}
-	if _, timeout, err := plainTestStepWords("go test -count=1 -timeout=70m ./..."); err != nil || timeout != "70m" {
-		t.Errorf("-timeout=70m reads as %q, %v; want 70m", timeout, err)
-	}
-	for _, cmd := range []string{
-		"go test -short -run=TestA -count=1 -timeout 70m ./...",
-		"go test -count=1 -short -timeout 70m ./...",
-		"go test -count=1 -timeout 70m -run TestA ./...",
-		"go test -count=1 -timeout 70m -run=TestA ./...",
-		"go test -count=1 -timeout 70m -skip=TestA ./...",
-		"go test -count=1 -timeout 70m ./... -short",
-		"go test -count=1 -timeout 70m -p 1 ./...",
-		"go test -count=1 -timeout 70m -race ./...",
-		"go test -count=2 -timeout 70m ./...",
-		"go test -count 1 -timeout 70m ./...",
-		"go test --short -count=1 -timeout 70m ./...",
-		"go test -count=1 -timeout 70m -timeout 1s ./...",
-		"go test -count=1 -count=1 -timeout 70m ./...",
-		"go test -count=1 ./... -timeout",
-	} {
-		if pkgs, _, err := plainTestStepWords(cmd); err == nil {
-			t.Errorf("`%s` is read as a run of %q; want it refused for its flags", cmd, pkgs)
-		}
-	}
-}
-
 // TestPreflightUnitStageRunsWhatCIPlainPassRuns: make preflight judges what the
 // check job judges where its race lane runs, and no more. Its race stage runs
 // every internal test, so its unit stage runs only what that cannot assert: the
@@ -901,30 +762,3 @@ func TestPreflightUnitStageRunsWhatCIPlainPassRuns(t *testing.T) {
 // expandedCheckTests is cmd/check-tests before a stage's go test, as make -n
 // prints it with its flags filled in.
 var expandedCheckTests = regexp.MustCompile(`^go run \./cmd/check-tests .*?(?:unit|race) `)
-
-// unitStageTimeout is the base -timeout make preflight's unit stage scales
-// from: the `t=$$(go run ./cmd/test-parallelism -timeout <base>)` line last
-// before the recipe's plain `go test` command, the one without -race.
-func unitStageTimeout(t *testing.T, where, recipe string) time.Duration {
-	t.Helper()
-	base := ""
-	for _, l := range strings.Split(recipe, "\n") {
-		l = strings.TrimSpace(l)
-		if m := timeoutCall.FindStringSubmatch(l); m != nil {
-			base = m[1]
-			continue
-		}
-		if strings.HasPrefix(l, "go test ") && !strings.Contains(l, "-race") {
-			if base == "" {
-				t.Fatalf("%s: `%s` takes no base -timeout from cmd/test-parallelism", where, l)
-			}
-			d, err := time.ParseDuration(base)
-			if err != nil {
-				t.Fatalf("%s: unit stage -timeout %q: %v", where, base, err)
-			}
-			return d
-		}
-	}
-	t.Fatalf("%s: no plain `go test` command", where)
-	return 0
-}

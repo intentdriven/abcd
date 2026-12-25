@@ -103,7 +103,7 @@ its load gate's wait (`cmd/merge-check`), warning and going on when offline.
    checkout itself), and `origin`'s URLs exactly as they were checked (the
    branch's own preflight could add a push URL or a `pushInsteadOf`). A
    repository whose make file declares no `preflight` target gets no push. The receipt is a convenience check, not a security
-   boundary: CI re-runs every gate on the pushed commit. Once the gate
+   boundary: CI runs every gate before the change lands. Once the gate
    passes, `origin`'s URLs included, land keeps a copy of the receipt it
    counted, with its reuse counts and times, as the landing's report in
    `~/.abcd.noindex/landing-reports/<root-sha>/<head>`, and a landing the gate

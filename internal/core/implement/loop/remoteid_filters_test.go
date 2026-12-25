@@ -27,7 +27,7 @@ import (
 func filteredRecordRepo(t *testing.T, filtersOn bool) (repo *gittest.Repo, id *remoteIdentity, mark string) {
 	t.Helper()
 	repo = briefRepo(t, agentsMarked)
-	home := os.Getenv("HOME")
+	home := testHome(t)
 	repo.Write("commands/other.md", "# other\n")
 	fileIssueAt(t, repo, secondIssue, capture.SeverityMinor, capture.Category("documentation"), issueRemedy, "commands/other.md")
 	repo.Commit("the issue")

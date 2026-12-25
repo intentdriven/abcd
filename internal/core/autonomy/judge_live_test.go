@@ -135,7 +135,7 @@ func TestLiveWorkPastTheBound(t *testing.T) {
 	rec := awayRec(now, false)
 	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
 	young := owedOf(running(unpushedBr, now.Add(-time.Minute)))
-	seen := SessionState{Fingerprint: young.Fingerprint(), WakeFingerprint: young.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+	seen := SessionState{Fingerprint: young.Fingerprint(), WholeSaid: young.Fingerprint(), WakeFingerprint: young.CappedFingerprint(), Wakes: MaxWakesUnchanged}
 
 	st := seen
 	st.WaitingSince = now.Add(-LiveWorkBound + time.Minute)
@@ -185,7 +185,7 @@ func TestLiveWorkClockSteppedBack(t *testing.T) {
 	rec := awayRec(now, false)
 	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
 	owed := owedOf(running(unpushedBr, now))
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), WaitingSince: now.Add(3 * time.Hour)}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), WaitingSince: now.Add(3 * time.Hour)}
 	if v := judgeAt(t, rec, owed, wake, st, now); !v.State.WaitingSince.Equal(now) {
 		t.Fatalf("a span stored after now is %s, want now (%s)", v.State.WaitingSince, now)
 	}
@@ -200,7 +200,7 @@ func TestLiveWorkReasonsNameTheBranch(t *testing.T) {
 	// The unpushed item comes first in the set, the stacked one first in the
 	// order the next item is chosen by.
 	owed := owedOf(running(unpushedBr, now), running(stackedBr, now))
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	v := judgeAt(t, rec, owed, StopInput{}, st, now)
 	if v.Row != 5 || !strings.Contains(v.Reason, "feat/stacked is waiting on a whole test run (abcd process 4242) of dddd") || strings.Contains(v.Reason, "It is waiting") {
 		t.Errorf("the waiting reason does not name the branch handed on with its run: %q", v.Reason)
@@ -220,7 +220,7 @@ func TestLiveWorkWithoutAWakeNamesIt(t *testing.T) {
 	rec := awayRec(now, false)
 	since := at(t, "2026-10-18 20:31")
 	owed := owedOf(running(unpushedBr, since))
-	st := SessionState{Fingerprint: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
+	st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint()}
 	v := judgeAt(t, rec, owed, StopInput{}, st, now)
 	if !v.Block || v.Row != 5 {
 		t.Fatalf("no wake: block %v row %d, want row 5", v.Block, v.Row)

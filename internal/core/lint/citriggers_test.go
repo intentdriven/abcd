@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/intentdriven/abcd/internal/actionsexpr"
 	"github.com/intentdriven/abcd/internal/gittest"
 )
 
@@ -104,6 +105,93 @@ func TestCIClassifierRunsTheFullMatrixOffPullRequests(t *testing.T) {
 					event, got, want, log)
 			}
 		})
+	}
+}
+
+// TestOnlyAPullRequestStandsALaneDown evaluates every job's and every step's
+// `if:` in ci.yml on each event that carries the merged result or checks the
+// default branch: the merge queue's, the nightly schedule's and a dispatched
+// run's. The check of the merged result runs every declared check for every
+// change (adr-2611241456284353), so a lane a pull request stands down still runs
+// there. Two jobs and one step stand down on one of them, each named with its
+// events: a lane added to these tables is a lane the landing no longer runs.
+func TestOnlyAPullRequestStandsALaneDown(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	const rel = ".github/workflows/ci.yml"
+	workflow := readRepoFile(t, root, rel)
+	standsDown := map[string][]string{
+		// The queue tests on Linux; the nightly run and each release cut run macOS.
+		macOSSuiteJob: {"merge_group"},
+		// The action reads a pull request's diff, which no other event carries.
+		"dependency-review": {"merge_group", "schedule", "workflow_dispatch"},
+	}
+	// The step leaves a queue entry's commit to the queue's run, so it is a
+	// question only a pull request asks.
+	pullRequestOnly := map[string]bool{
+		ubuntuCheckJob + "/Leave a queue entry's commit to the queue's run": true,
+	}
+
+	_, jobsPart, ok := strings.Cut(workflow, "\njobs:\n")
+	if !ok {
+		t.Fatalf("%s: no `jobs:` key", rel)
+	}
+	var jobs []string
+	for _, m := range regexp.MustCompile(`(?m)^  ([A-Za-z0-9_-]+):\s*$`).FindAllStringSubmatch(jobsPart, -1) {
+		jobs = append(jobs, m[1])
+	}
+	for _, want := range []string{ubuntuSuiteJob, ubuntuLoopJob, "smoke", "cold-reading-evals"} {
+		if !slices.Contains(jobs, want) {
+			t.Fatalf("%s: the job parser found %q and not %s; the parser or the workflow changed shape", rel, jobs, want)
+		}
+	}
+
+	for _, event := range workflowTriggers(workflow) {
+		if event == "pull_request" {
+			continue
+		}
+		// "" is a classifier that wrote no output.
+		for _, inert := range []string{"false", ""} {
+			ctx := map[string]any{
+				"github.event_name":           event,
+				"needs.changes.outputs.inert": inert,
+				"success()":                   true,
+				"failure()":                   false,
+				"cancelled()":                 false,
+				"always()":                    true,
+			}
+			runs := func(where, cond string) bool {
+				if cond == "" {
+					return true
+				}
+				run, err := actionsexpr.EvalIf(cond, ctx)
+				if err != nil {
+					t.Fatalf("%s: cannot evaluate if %q: %v", where, cond, err)
+				}
+				return run
+			}
+			for _, id := range jobs {
+				block, ok := workflowJobBlock(workflow, id)
+				if !ok {
+					t.Fatalf("%s: no block for job %s", rel, id)
+				}
+				where := rel + " job " + id
+				cond, _ := jobKey(block, "if")
+				want := !slices.Contains(standsDown[id], event)
+				if got := runs(where, cond); got != want {
+					t.Errorf("%s runs=%v on a %s event (inert=%q, if %q); want %v", where, got, event, inert, cond, want)
+					continue
+				}
+				if !want {
+					continue
+				}
+				for _, step := range jobSteps(block) {
+					if !pullRequestOnly[id+"/"+step.label] && !runs(where+" step "+step.label, step.cond) {
+						t.Errorf("%s step %q does not run on a %s event (inert=%q, if %q); only a pull "+
+							"request may stand a step down", where, step.label, event, inert, step.cond)
+					}
+				}
+			}
+		}
 	}
 }
 

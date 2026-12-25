@@ -156,9 +156,9 @@ func TestOwnWorkStaysOwedBesidePeer(t *testing.T) {
 // share, the lane of the run the peer drives, that run's reservation due for
 // renewal and the branch the peer recorded creating are the peer's, and a
 // branch checked out in the worktree a third live session started in is that
-// session's: none is owed to this session, each holder is named once, and the
-// shared copy is named as a breach of one session per checkout. The holder is
-// told: read as the peer, the same items are owed; read from the third
+// session's: none is owed to this session, the holders are counted once, and
+// the shared copy is named as a breach of one session per checkout. The work
+// stays the holder's: read as the peer, the same items are owed; read from the third
 // session's worktree, its branch is.
 func TestPeerSessionWorkNamedNotOwed(t *testing.T) {
 	f := newFx(t)
@@ -195,13 +195,13 @@ func TestPeerSessionWorkNamedNotOwed(t *testing.T) {
 		t.Errorf("the live sessions were read %d times; once a check", reads)
 	}
 	notes := strings.Join(mine.Notes, "\n")
-	for _, want := range []string{sessPeer, "build/peer-lane", "feat/peer-made", "itd-9", sessWT, "feat/in-their-worktree"} {
-		if !strings.Contains(notes, want) {
-			t.Errorf("the notes do not name %q:\n%s", want, notes)
-		}
+	if n := strings.Count(notes, "2 other live sessions hold work that is not owed here"); n != 1 {
+		t.Errorf("the two holders are counted %d times; once:\n%s", n, notes)
 	}
-	if n := strings.Count(notes, "session "+sessPeer+" "); n != 1 {
-		t.Errorf("the peer is named %d times; once, with every item it holds:\n%s", n, notes)
+	for _, bad := range []string{sessPeer, "build/peer-lane", "feat/peer-made", "itd-9", sessWT, "feat/in-their-worktree"} {
+		if strings.Contains(notes, bad) {
+			t.Errorf("the notes name %q, another session's:\n%s", bad, notes)
+		}
 	}
 	if n := strings.Count(notes, "one session per checkout"); n != 1 {
 		t.Errorf("the copy two live sessions share is named as a breach %d times; once:\n%s", n, notes)
@@ -328,7 +328,7 @@ func TestRecreatedBranchIsItsNewCreators(t *testing.T) {
 	if !has(owed, OwedUnpushed, "fix/x") {
 		t.Fatalf("this session's recreated branch must stay owed to it: %s", describe(owed))
 	}
-	if strings.Contains(strings.Join(owed.Notes, "\n"), "fix/x (it created)") {
+	if strings.Contains(strings.Join(owed.Notes, "\n"), "not owed here") {
 		t.Errorf("the peer that made the name first is named as its creator: %s", describe(owed))
 	}
 }
@@ -475,7 +475,7 @@ func TestKeylessBranchInAPeersStoreWorktreeIsNotOwed(t *testing.T) {
 		t.Fatalf("this session's own branch must stay owed: %s", describe(owed))
 	}
 	notes := strings.Join(owed.Notes, "\n")
-	for _, want := range []string{"leave it unless this session made it", "with no recorded session, or a pull-request head never recorded"} {
+	for _, want := range []string{"Possibly another session's, so not owed: ", "leave it unless this session made it"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("the notes do not say %q:\n%s", want, notes)
 		}

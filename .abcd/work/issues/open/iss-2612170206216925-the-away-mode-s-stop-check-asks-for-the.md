@@ -38,3 +38,7 @@ One more case of the stacked shape: the reminder named a full run as the next th
 ## Figures 2026-12-23, fifth round
 
 Between 22:01 and 22:18 the reminder came nine times and named the same full run, while the two branches waited for a release bundle, one of them was being reviewed or changed by a sub-agent and a check was scheduled; five of the nine turns did nothing but answer it (counted), the other four led to work brought forward. Asked for: a sub-agent that works on the branch counts as movement, and a checklist item can name what it waits for, such as a commit on the default branch, so that the check looks it up. Another report the same evening: one branch whose change lands inside a later one was named on every turn for about five hours, in well over a hundred turns with no change.
+
+## Figures 2026-12-24, morning
+
+From about 11:07 to 11:20 GMT the check held one session about twenty times in a row for the push of a branch whose reviews had both passed and whose full run waited its agreed turn behind four other sessions. The checklist item said waiting on slot:preflight and a wake was set. After the build preparation that could be done was done, most of those turns only repeated that nothing had changed, and each read the whole context again, so the repeated stop costs more than the text it sends.

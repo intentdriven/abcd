@@ -42,22 +42,27 @@ const (
 // recognised as abcd's and can be healed).
 var outboundHookMarkerRe = regexp.MustCompile(`(?m)^[ \t]*` + regexp.QuoteMeta(outboundHookMarkerPrefix) + `[ \t]*v[0-9]+[ \t\r]*$`)
 
-// outboundHookRunsCheckRe matches `lint outbound` invoked as a command, outside
-// a comment: after the start of a line or a shell separator, the word in front
-// of it is the program run (group 1), and outboundHookRunsCheck holds that word
-// to an abcd binary. A commit-msg hook abcd did not write but that runs the
-// check itself (abcd's own repository carries one) leaves nothing for the
-// foreign-hook advisory to say. It is a reading of the text, not a proof the
-// hook works. It never decides a write to a hook git runs, or what runs: a
-// match silences the advisory and withholds the copy of the check abcd would
-// otherwise save beside the hook (outboundShimChainLine). A separator inside a
-// quoted string can still read as one. An unquoted ${name} standing alone as the
-// word is read; one with an operator, such as ${name:-abcd}, standing alone is
-// not.
-var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[A-Za-z_][A-Za-z0-9_]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
+// outboundHookRunsCheckRe matches `lint outbound` invoked as a command in a
+// hook's text without its comments (hookCode): after the start of a line or a
+// shell separator, the word in front of it is the program run (group 1), and
+// outboundHookRunsCheck holds that word to an abcd binary. A commit-msg hook
+// abcd did not write but that runs the check itself (abcd's own repository
+// carries one) leaves nothing for the foreign-hook advisory to say. It is a
+// reading of the text, not a proof the hook works. It never decides a write to
+// a hook git runs, or what runs: a match silences the advisory and withholds
+// the copy of the check abcd would otherwise save beside the hook
+// (outboundShimChainLine). The pattern does not know command position, so text
+// that is not a command can read as running the check: an argument, a quoted
+// sentence or a here-document line, for example echo ${a} ${b} lint outbound.
+// An unquoted braced expansion standing alone as the word is read, with or
+// without an operator (${name}, ${name:-abcd}): what stands between the braces
+// is taken as an expansion and not judged. One that nests another braced
+// expansion is not read.
+var outboundHookRunsCheckRe = regexp.MustCompile(`(?m)(?:^|[;&|(){}!]|\b(?:if|elif|then|do|else|while|until|exec))[ \t]*("[^"\n]*"|'[^'\n]*'|\$\{[^}\n]*\}|[^\s;&|(){}#"'\x60]+)[ \t]+lint[ \t]+outbound\b`)
 
-// outboundHookChainsCopyRe matches, outside a comment, the chain line's
-// reference to abcd's own copy of the check (outboundShimChainLine).
+// outboundHookChainsCopyRe matches, in a hook's text without its comments
+// (hookCode), the chain line's reference to abcd's own copy of the check
+// (outboundShimChainLine).
 var outboundHookChainsCopyRe = regexp.MustCompile(`(?m)^[ \t]*[^#\s].*` + regexp.QuoteMeta(shimChainRel))
 
 // outboundHookRunsCheck reports whether a hook's text runs `abcd lint
@@ -85,16 +90,69 @@ func outboundHookChainsCopy(data []byte) bool {
 	return outboundHookChainsCopyRe.Match(hookCode(data))
 }
 
-// hookCode is a hook's text without its comment lines.
+// hookCode is a hook's text without its comments: the lines that start with #,
+// and on any other line the tail that trailingComment finds. Cutting a tail
+// can also uncover a reading: a match that ran into the tail may have covered
+// an earlier one.
 func hookCode(data []byte) []byte {
 	var code []byte
 	for _, line := range bytes.SplitAfter(data, []byte("\n")) {
 		if t := bytes.TrimLeft(line, " \t"); len(t) > 0 && t[0] == '#' {
 			continue
 		}
+		if at := trailingComment(line); at >= 0 {
+			line = append(line[:at:at], '\n')
+		}
 		code = append(code, line...)
 	}
 	return code
+}
+
+// trailingComment is where a line's trailing comment starts, or -1: the first
+// # that follows a blank, ; or &, itself not escaped, outside quotes and
+// ${...}. The whole line is left, comment and all, when it ends with a quote
+// or brace open (a string may span lines; a lone apostrophe in a comment does
+// the same), and when ahead of any such # it has a backtick outside single
+// quotes, $( inside double quotes or the start of a $'...' string, none of
+// which is followed. Each line is read alone, so nested or multi-line quoting
+// or substitution, or a # the shell keeps inside a word for another reason (in
+// a bash test pattern, say), can be misread: a check is missed or a comment
+// kept.
+func trailingComment(line []byte) int {
+	at, braces, escaped := -1, 0, -1
+	var quote byte
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\' && quote != '\'':
+			i++
+			escaped = i
+		case c == '$' && quote != '\'' && i+1 < len(line) && line[i+1] == '{':
+			braces++
+			i++
+		// Shell this reading does not follow, ahead of any comment: the line
+		// is left whole.
+		case at < 0 && (c == '`' && quote != '\'' ||
+			c == '$' && quote == '"' && i+1 < len(line) && line[i+1] == '(' ||
+			c == '$' && quote == 0 && i+1 < len(line) && line[i+1] == '\''):
+			return -1
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else if c == '}' && quote == '"' && braces > 0 {
+				braces--
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '}' && braces > 0:
+			braces--
+		case c == '#' && at < 0 && braces == 0 && i > 0 && i-1 != escaped && strings.IndexByte(" \t;&", line[i-1]) >= 0:
+			at = i
+		}
+	}
+	if quote != 0 || braces > 0 {
+		return -1
+	}
+	return at
 }
 
 // classifyOutboundHook is classifyHook against the outbound marker, with

@@ -533,6 +533,7 @@ func writeSyncBriefFor(c Context, lane Lane, n int, def string, s *Sync, generat
 	p("rebase), resolve each conflict keeping both lanes' intent, and commit the merge. The merged sha must be an\n")
 	p("ancestor of your head; a fresh round of validators judges it.\n\n")
 	p("Your brief as the lane's implementer: `%s`\n\n", at(lane.Brief))
+	p("%s", standingFilesRule)
 	p("## What you hand back\n\n")
 	p("- your report, at `%s` (in the receipt: `%s/%s`)\n", at(dir+"/"+ReportFileName), inLane, ReportFileName)
 	p("- the definition of done's whole output, at `%s` (in the receipt: `%s/%s`)\n", at(dir+"/"+DoDFileName), inLane, DoDFileName)

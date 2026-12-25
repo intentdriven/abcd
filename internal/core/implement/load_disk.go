@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -95,6 +96,13 @@ func diskFloorAt(getenv func(string) string, home string) uint64 {
 // whose home is home ("" is the machine home): the heartbeat reports the free
 // space against it (iss-2611220942554289), so both read one floor.
 func DiskFloor(home string) uint64 { return diskFloorAt(os.Getenv, home) }
+
+// DiskFloorFromConfig is the floor as a run judges it that is handed no count
+// in its environment, a lane's preflight a drive starts among them: from the
+// person's config.json alone, never PreflightSlotsEnv.
+func DiskFloorFromConfig(home string) uint64 {
+	return diskFloorAt(func(string) string { return "" }, home)
+}
 
 // The disk statuses.
 const (
@@ -386,6 +394,53 @@ func (d DiskCheck) Line() string {
 	return "not checked: " + orUnread(d.Reason)
 }
 
+// AtHome is the check judged on the volume holding abcd's home alone, which is
+// where a preflight builds: unknown where that volume was not read.
+func (d DiskCheck) AtHome() DiskCheck {
+	var home []DiskVolume
+	status := DiskUnknown
+	for _, v := range d.Volumes {
+		if !slices.Contains(v.Holds, DiskHoldsWorktreeStore) {
+			continue
+		}
+		home = append(home, v)
+		if v.Low {
+			status = DiskLow
+		} else if status != DiskLow {
+			status = DiskOK
+		}
+	}
+	d.Volumes, d.Status = home, status
+	return d
+}
+
+// Shortage is the check's short volumes as a wait names them: act carries each
+// one's free space and the floor, and need the volume and the floor alone,
+// which stay the same from one look to the next. The free space is rounded
+// down, so a volume just short of the floor never reads as holding it. Both are
+// "" unless a volume is low.
+func (d DiskCheck) Shortage() (act, need string) {
+	if d.Status != DiskLow {
+		return "", ""
+	}
+	var acts, needs []string
+	for _, v := range d.Volumes {
+		if !v.Low {
+			continue
+		}
+		where := v.Mount
+		if where == "" {
+			where = "the volume holding the worktree store"
+			if slices.Contains(v.Holds, DiskHoldsGoCache) {
+				where = "the volume holding the Go build cache"
+			}
+		}
+		acts = append(acts, fmt.Sprintf("free space on %s: %s free, %s needed", where, bytesTextDown(v.FreeBytes), bytesText(d.FloorBytes)))
+		needs = append(needs, fmt.Sprintf("free space on %s: %s needed", where, bytesText(d.FloorBytes)))
+	}
+	return strings.Join(acts, " and "), strings.Join(needs, " and ")
+}
+
 // orUnread is reason, or a stand-in when there is none.
 func orUnread(reason string) string {
 	if reason == "" {
@@ -493,6 +548,15 @@ func bytesText(n uint64) string {
 		return fmt.Sprintf("%d MiB", n>>20)
 	}
 	return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+}
+
+// bytesTextDown is bytesText rounded down.
+func bytesTextDown(n uint64) string {
+	if n < 1<<30 {
+		return bytesText(n)
+	}
+	tenths := n>>30*10 + (n&(1<<30-1))*10>>30
+	return fmt.Sprintf("%d.%d GiB", tenths/10, tenths%10)
 }
 
 // displayPath is p as a message names it: home-relative under home, and

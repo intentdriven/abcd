@@ -12,7 +12,7 @@ found_at: "internal/core/recordid/resolve.go"
 remedy: "Raise `maxScanEntries` to 200,000. Its comment should say that it stops a runaway tree, is not a size to stay under, and that the 8 MiB listings behind `NewResolverFromPaths` end near 60,000 records. Add to the refusal that this is abcd's own limit, not a fault in a record. No warning. Correct the comment in `internal/core/peers/read.go` that calls its 20,000 the resolver's ceiling; raising that copy is a change of its own, since `drain_unreadable_test.go` must change first. Test, failing first: 20,001 empty record-named files over two families; `NewResolver` returns no error and finds the last. Test the refusal through an inner function that takes the limit."
 deferred_after: v0.19.1
 deferral_reason: "The limit of 20,000 records is reached between about 25 April and 2 June 2027 at the earliest, so nothing stops in this release or in the months after it. The repair is small and lands through the gate it repairs. It was found on the evening of the release and is built for the next one."
-resolution: "abcd now reads up to 200,000 records in one scan instead of 20,000, so landing a record goes on working as the record grows, and a refusal past that says that the limit is abcd's own and not a fault in a record."
+resolution: "abcd's lookup of a record by its id now reads up to 200,000 records in one scan instead of 20,000, and the check of the built site reads a page, or the record export, of up to 256 MiB instead of 32. A lookup refused past its limit says that the limit is abcd's own and not a fault in a record."
 impact: fix
 ---
 

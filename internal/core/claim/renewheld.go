@@ -14,7 +14,8 @@ import (
 // HeldRenewal is one of the person's own reservations RenewHeld found held
 // from this checkout: Record, the worktree holding it (HeldFrom, "" for this
 // one), whether it is live or lapsed (State), whether this pass renewed it,
-// the lease's end after the pass (Until), and why a renewal failed (Err).
+// the lease's end after the pass (Until), and why a renewal failed, or why
+// the worktree holding it could not be looked for (Err).
 type HeldRenewal struct {
 	Record   string
 	HeldFrom string
@@ -49,8 +50,11 @@ type LiveWork func(branch string) (ok bool, why string)
 // out; a lapsed one is listed, never revived. Like RenewDue it renews only a
 // tip the holding worktree itself last pushed (pushedHere), answering
 // errNotPushedHere for any other, and holds this copy's renewal lock over the
-// pass. The error is a view that could not be read, or ErrRenewalBusy; each
-// renewal's own failure is in its HeldRenewal. They come in record order.
+// pass. Where the worktrees could not be listed, a reservation held from
+// another copy is listed with that reason in its Err and left alone, since it
+// cannot be told from one held on another computer. The error is a view that
+// could not be read, or ErrRenewalBusy; each renewal's own failure is in its
+// HeldRenewal. They come in record order.
 func RenewHeld(root string, live LiveWork, o Options) ([]HeldRenewal, error) {
 	r, err := os.OpenRoot(root)
 	if err == nil {
@@ -85,18 +89,41 @@ func renewHeld(root string, live LiveWork, o Options) ([]HeldRenewal, error) {
 		return nil, err
 	}
 	self := readerSelf(root, o)
+	held := func(res Reservation) bool {
+		return !isRelease(res.Record) && self.Owns(res.Holder) && (res.State == StateLive || res.State == StateExpired)
+	}
+	// The worktrees are read once, for every reservation held from another of
+	// them; a renewal itself reads them afresh (renewsForSibling).
+	var wanted []string
+	for _, res := range snap.Reservations {
+		if held(res) && res.Copy != CopyThis && validCopyKey(res.key) {
+			wanted = append(wanted, res.key)
+		}
+	}
+	var sibs map[string]siblingAt
+	var unread string
+	if len(wanted) > 0 {
+		sibs, unread = siblingCopies(root, ownCopyKey(root), wanted...)
+	}
 	var out []HeldRenewal
 	for _, res := range snap.Reservations {
-		if isRelease(res.Record) || !self.Owns(res.Holder) || res.State != StateLive && res.State != StateExpired {
+		if !held(res) {
 			continue
 		}
 		at := []string{root}
 		h := HeldRenewal{Record: res.Record, State: res.State, Until: res.EffectiveExpiry}
 		if res.Copy != CopyThis {
-			if at = siblingRoots(root, res.key); len(at) == 0 {
+			sib := sibs[res.key]
+			if at = sib.roots; len(at) == 0 {
+				// A listing that failed found nobody: say so rather than drop
+				// a reservation a worktree here may hold.
+				if unread != "" && validCopyKey(res.key) {
+					h.Err = errors.New(unread)
+					out = append(out, h)
+				}
 				continue
 			}
-			h.HeldFrom = yourCopyAt(siblingCopy(root, res.key))
+			h.HeldFrom = yourCopyAt(sib.Path)
 		}
 		if res.State == StateLive {
 			h.Unbacked = unbacked(at, live)
