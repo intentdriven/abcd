@@ -2321,8 +2321,8 @@ is. If the forge replied at all but the open ones are not known for certain
 (that call failed, its answer does not parse, or its list is full), no worktree
 counts as quiet. The window is `worktrees.quiet_days` in the repository's
 `.abcd/config.json` or in `~/.abcd.noindex/config.json`, 14 days by default, and
-a misspelt key or a value below 1 is refused. A quiet row carries a dossier: its uncommitted changes
-first, then the ignored paths outside the local tier that a removal would
+a misspelt key or a value below 1 is refused. A quiet row carries a dossier:
+its uncommitted changes first, then the ignored paths outside the local tier that a removal would
 delete, the branch's commits not on the default branch, the diff summary, the
 record ids they cite, the last activity and a next step. A quiet worktree stays
 unless it is named with `--yes <name>` (repeatable), and a named one goes

@@ -219,9 +219,10 @@ reached is kept, and the refusal says
 delete on origin is being pushed, whether origin took that one is not known: the
 row still reads kept, its reason saying so, the refusal says
 `the run was stopped while the delete of <branch> was pushed`, and the next
-`abcd sweep` reads origin again. Before the store's prune removes a worktree it judges it once more, on a ten-minute limit of its own.
-Reading a worktree's changes and its ignored files carries no deadline, and in
-a large repository it can be slow. What the sweep did not reach waits for the
+`abcd sweep` reads origin again. Before the store's prune removes a worktree it
+judges it once more, on a ten-minute limit of its own. Reading a worktree's
+changes and its ignored files carries no deadline, and in a large repository it
+can be slow. What the sweep did not reach waits for the
 next landing's sweep, the drain's end or your own `abcd sweep`.
 The act it follows reports it on one line: how many items it removed or
 deleted, saved and left, the first few rows in this page's row wording (a
