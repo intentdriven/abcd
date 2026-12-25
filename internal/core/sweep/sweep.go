@@ -110,12 +110,26 @@ type Options struct {
 	// no row to a dry run.
 	shown map[string]string
 
+	// run is one store.Run shared by the merged judgements of every half, so that
+	// they spend one time limit and read the default branch's patch ids once. The
+	// check made just before a delete does not use it, and reads everything again.
+	run *store.Run
+
 	// forgeChecked says Forge was pinned to origin's repository already
 	// (pinnedForge), forgeKey is that repository's key, and forgeUnmatched
 	// is why it could not be, when Forge was given and now is nil.
 	forgeChecked   bool
 	forgeKey       string
 	forgeUnmatched string
+}
+
+// judgedIn is o with the run its merged judgements are made in, one for
+// every half of a sweep, ending with ctx.
+func (o Options) judgedIn(ctx context.Context, repoRoot string) Options {
+	if o.run == nil {
+		o.run = store.NewRun(ctx, repoRoot)
+	}
+	return o
 }
 
 // runDry judges every worktree of the repository at repoRoot and every entry
@@ -155,7 +169,8 @@ func judgeRepo(ctx context.Context, repoRoot string, o Options, retain bool) (Re
 		o.ignored = store.IgnoredForRemoval
 	}
 	o = o.pinnedForge(ctx, repoRoot)
-	listing, err := store.List(repoRoot, store.ListOptions{Forge: o.Forge})
+	o = o.judgedIn(ctx, repoRoot)
+	listing, err := store.List(repoRoot, store.ListOptions{Forge: o.Forge, Run: o.run})
 	if err != nil {
 		return fail(err)
 	}
@@ -448,6 +463,7 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 	// One pin serves every half: origin's repository is asked of the forge
 	// once a run.
 	o = o.pinnedForge(ctx, repoRoot)
+	o = o.judgedIn(ctx, repoRoot)
 	halves := []struct {
 		name string
 		run  func() (Result, error)
@@ -458,7 +474,7 @@ func runHalves(ctx context.Context, repoRoot string, o Options, apply, automatic
 			}
 			return runDry(ctx, repoRoot, o)
 		}},
-		{"local branches", func() (Result, error) { return sweepBranches(ctx, repoRoot, apply, o.ours, o.shown) }},
+		{"local branches", func() (Result, error) { return sweepBranches(ctx, repoRoot, o.run, apply, o.ours, o.shown) }},
 		{"origin's branches", func() (Result, error) { return sweepRemote(ctx, repoRoot, o, apply) }},
 		{"reservations", func() (Result, error) { return sweepReservations(ctx, repoRoot, o, apply) }},
 		{"inbox", func() (Result, error) { return sweepInbox(ctx, repoRoot, o, apply) }},

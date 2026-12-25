@@ -74,3 +74,18 @@ func TrimForFloorToForTest(limit uint64, home, dir string, now time.Time, before
 		return TrimGoCacheToForTest(limit, dryRun, now)
 	})})
 }
+
+// SwapSingleTimeForTest replaces, for one test, the time limit Merged gives
+// itself. Zero means the limit has passed before anything is read.
+func SwapSingleTimeForTest(d time.Duration) (restore func()) {
+	prev := singleLimit
+	singleLimit = d
+	return func() { singleLimit = prev }
+}
+
+// SwapListingTimeForTest is SwapSingleTimeForTest for a listing's time.
+func SwapListingTimeForTest(d time.Duration) (restore func()) {
+	prev := listingLimit
+	listingLimit = d
+	return func() { listingLimit = prev }
+}

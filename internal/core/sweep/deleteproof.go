@@ -1,12 +1,24 @@
 package sweep
 
-// deleteproof.go is the shell guard's delete proof (iss-2610241239492159):
-// the guard reads a branch delete or a worktree removal off a command line,
-// and this proves its target safe with the judgements the sweep already
-// makes: the store's merged judgement (ancestry, rebase or squash by patch
-// id, or a pull request merged at the tip) and the liveness probe. It never
-// re-makes either. Every check that cannot answer fails the proof, and every
-// failure says what would settle it.
+// deleteproof.go is the shell guard's delete proof (iss-2610241239492159).
+// The guard finds a branch delete or a worktree removal on a command line, and
+// this file decides whether the target can go without loss. It has no
+// judgement of its own for that: whether a branch is merged comes from the
+// store's merged judgement, and whether a worktree is in use from the liveness
+// probe, the same two the sweep uses.
+//
+// Merged covers a tip the default branch already has, a pull request merged at
+// that tip (asked for a branch on origin), and a rebase or squash. The last is
+// settled by content. A matching patch id only says which commit to look at;
+// the proof holds when replaying the branch's change on that commit's parent
+// produces its tree exactly, which takes git 2.40. For a squash the commit
+// must also already hold, from each earlier state of the branch, the net change
+// from that state to the tip. So it need not have had what the branch added and
+// itself took back again. Content is no proof at all in a shallow repository,
+// or when the two branches have several best common ancestors.
+//
+// Every check that cannot answer fails the proof, and every failure says what
+// would settle it.
 //
 // A branch is safe to delete when it is merged into origin's default branch,
 // no open pull request is on it, no worktree has it checked out, and it is
@@ -161,16 +173,17 @@ func unproven(failed, settle string) guard.DeleteProof {
 
 // keptBy reports whether every commit tip holds is kept by def: tip is an
 // ancestor of def, or the store's merged judgement (a rebase, a squash, or a
-// pull request merged at tip) finds it merged. Ancestry alone suffices here,
-// unlike the store's reclaim, which also asks for a commit of the branch's own:
-// a branch that never left def deletes nothing def lacks. Ancestry is read
-// from the commits as stored, as the store's judgement reads it.
-func keptBy(root, def, ref, tip string, prs []byte) bool {
-	if ok, err := gitutil.IsAncestorAsStored(root, tip, def); err == nil && ok {
-		return true
-	}
-	ok, _ := store.Merged(root, def, ref, tip, prs)
-	return ok
+// pull request merged at tip) finds it merged. Ancestry alone suffices here
+// (store.AncestryKeeps), unlike the store's reclaim, which also asks for a
+// commit of the branch's own: a branch that never left def deletes nothing def
+// lacks. The one judgement makes both, of one commit of def's, from the
+// commits as stored, and ends with the prover's deadline. why is the store's
+// reason where tip is not shown kept.
+func (p deleteProver) keptBy(root, def, ref, tip string, prs []byte) (kept bool, why store.Unshown) {
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	kept, _, why = store.Merged(ctx, root, def, ref, tip, prs, store.AncestryKeeps)
+	return kept, why
 }
 
 // ProveDelete proves one target safe, or names the check that failed.
@@ -397,7 +410,7 @@ func (p deleteProver) remoteBranch(root, def string, wts []gitutil.Worktree, wtH
 		return unproven("pull request #"+strings.Join(open, ", #")+" is open on it",
 			"Merge or close the pull request first.")
 	}
-	if !keptBy(root, def, "refs/remotes/"+claim.Remote+"/"+t.Branch, tip, []byte(prs)) {
+	if kept, _ := p.keptBy(root, def, "refs/remotes/"+claim.Remote+"/"+t.Branch, tip, []byte(prs)); !kept {
 		return unproven("its tip "+short(tip)+" holds work "+displayRef(def)+" does not "+
 			"(it is merged neither by ancestry, nor by a rebase or squash, nor by a pull request merged at that tip)",
 			"Merge it first, or keep it.")
@@ -436,7 +449,7 @@ func (p deleteProver) localBranch(root, def string, wts []gitutil.Worktree, held
 		// No such branch: the delete removes nothing.
 		return guard.DeleteProof{Safe: true}
 	}
-	if !keptBy(root, def, ref, tip, nil) {
+	if kept, _ := p.keptBy(root, def, ref, tip, nil); !kept {
 		return unproven("its tip "+short(tip)+" holds work "+displayRef(def)+" does not, as last fetched "+
 			"(it is merged neither by ancestry nor by a rebase or squash)",
 			"Merge it first, or fetch origin if it was merged since, or keep it.")
@@ -488,7 +501,7 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 		return unproven("its HEAD is detached, so the commits it made are on no branch that can be shown merged",
 			"Put its commits on a branch and merge them, or keep it.")
 	}
-	if !keptBy(root, def, wt.Branch, wt.Head, nil) {
+	if kept, _ := p.keptBy(root, def, wt.Branch, wt.Head, nil); !kept {
 		return unproven("its branch "+strings.TrimPrefix(wt.Branch, "refs/heads/")+" holds work "+displayRef(def)+
 			" does not, as last fetched", "Merge its branch first, or keep it.")
 	}
