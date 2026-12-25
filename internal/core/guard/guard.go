@@ -698,6 +698,9 @@ type verdicts struct {
 	blockers, unnamedBlockers, warns, unnamedWarns []string
 	hitSeg                                         map[string]int
 	signals                                        []payloadSignal
+	// reached is the blockers a script's reading holds only because a
+	// download reaches the command.
+	reached map[string]bool
 }
 
 // judge reads one text: the command line itself (run nil), or a script the
@@ -727,6 +730,12 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	// it is taken once per segment (walkSegments), here and again after each
 	// pass that adds segments.
 	walkSegments(segs)
+	// A script's commands ask its own table which program a word can name.
+	if run != nil {
+		names := &nameTable{}
+		names.collect(segs)
+		bindNames(segs, names)
+	}
 	// Expand every execute-a-string payload ONCE, here, before the entry loop —
 	// never inside a per-entry callee (that path went quadratic). Every entry then
 	// sees the payload segments for free, and any payload the guard cannot read
@@ -736,6 +745,24 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	own := append([]segment(nil), segs...)
 	segs, signals := expandPayloads(segs, depth)
 	walkSegments(segs)
+	// A string a guessed reading did not follow is asked once what it spells.
+	if run != nil {
+		asked := map[string]bool{}
+		for i := range signals {
+			text := signals[i].deeper
+			if !signals[i].guessed || text == "" {
+				continue
+			}
+			hazard, ok := asked[text]
+			if !ok {
+				hazard = r.spellsHazard(text, rc, run)
+				asked[text] = hazard
+			}
+			if hazard {
+				signals[i].guessed = false
+			}
+		}
+	}
 	// A shape the host's own command checker cannot read is looked for in the
 	// line, its substitutions and its payloads, before any script file the
 	// line runs is read in: the host never reads that file, and writing the
@@ -784,6 +811,25 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 		// file's text in its place, where the command stands.
 		if len(readings) > 0 {
 			segs = append(segs, readings...)
+			walkSegments(segs)
+		}
+	}
+
+	// A script's command named through a variable is judged as each program the
+	// script's table gives it.
+	if run != nil {
+		var named []segment
+		for i := range segs {
+			if v := segs[i].readings(); len(v) > 1 {
+				segs[i].readOf = i + 1
+				for _, r := range v[1:] {
+					r.readOf = i + 1
+					named = append(named, r)
+				}
+			}
+		}
+		if len(named) > 0 {
+			segs = append(segs, named...)
 			walkSegments(segs)
 		}
 	}
@@ -851,19 +897,45 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	// runs text the guard read as data (iss-2609251640462464), and so does one
 	// handed a process substitution or the stdin device as its script. After the
 	// payload expansion, so a payload's own pipe into a shell is read too.
+	// Every segment is asked: one that names its shell speaks over one that
+	// only guesses it.
+	streams, streamNamed, streamPassed := false, false, false
 	for _, s := range segs {
-		if readsScriptStream(s) {
-			signals = append(signals, interpreterStreamSignal())
-			break
+		reads, guessed := readsScriptStream(s)
+		streams = streams || reads
+		streamNamed = streamNamed || reads && !guessed
+		streamPassed = streamPassed || reads && passedIn(s)
+	}
+	if streams {
+		sig := interpreterStreamSignal()
+		// A download anywhere in a script can reach what one of its commands
+		// passes into a stream, through a file or a function.
+		sig.guessed = !streamNamed && !(run != nil && streamPassed && holdsDownload(segs))
+		if sig.guessed && run != nil {
+			sig.guessed = !r.streamSpellsHazard(segs, run.asked)
+		}
+		signals = append(signals, sig)
+	}
+	if run != nil {
+		if name, ok, over := r.writtenSpellsHazard(segs, run.asked); ok {
+			signals = append(signals, scriptWrittenSignal(name))
+		} else if over {
+			signals = append(signals, scriptBudgetSignal())
 		}
 	}
 	// So does one that runs a script the same text downloaded to a file
 	// (fileCarries).
+	fetchedRun, fetchedNamed := false, false
 	for _, s := range segs {
 		if s.runsFetched {
-			signals = append(signals, fetchedScriptSignal())
-			break
+			fetchedRun = true
+			fetchedNamed = fetchedNamed || !s.fetchedByGuess || namesReader(s)
 		}
+	}
+	if fetchedRun {
+		sig := fetchedScriptSignal()
+		sig.guessed = !fetchedNamed
+		signals = append(signals, sig)
 	}
 
 	ids := make([]string, 0, len(r.Entries))
@@ -880,18 +952,33 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	if namesTableText(command) {
 		signals = append(signals, functionFormSignal())
 	} else {
+		unread, written := false, false
 		for _, s := range segs {
-			if s.functionUnread || s.functionQuoted || s.namesUnread || namesRedefined(s) {
-				signals = append(signals, functionFormSignal())
-				break
+			switch {
+			case s.functionUnread || s.functionQuoted || s.namesUnread:
+				unread, written = true, true
+			case namesRedefined(s):
+				unread = true
+				written = written || !redefinesByGuess(s)
 			}
 		}
+		if unread {
+			sig := functionFormSignal()
+			sig.guessed = !written
+			signals = append(signals, sig)
+		}
 	}
+	capped, cappedSpelled := false, false
 	for _, s := range segs {
 		if s.walkCapped {
-			signals = append(signals, unknownSitesBlockSignal())
-			break
+			capped = true
+			cappedSpelled = cappedSpelled || run != nil && r.cappedSpellsHazard(s)
 		}
+	}
+	if capped {
+		sig := unknownSitesBlockSignal()
+		sig.guessed = !cappedSpelled
+		signals = append(signals, sig)
 	}
 	// A call held unread comes after the line's other signals, so a refusal
 	// that names what it found speaks for the line first.
@@ -919,8 +1006,22 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	for i, s := range segs {
 		supplied[i] = suppliedReadings(s)
 	}
+	// Whether a download reaches a command is asked once per command, not
+	// once per entry.
+	fed := map[int]bool{}
+	downloadReaches := func(i int) bool {
+		v, ok := fed[i]
+		if !ok {
+			v = fetchFed(segs[i])
+			fed[i] = v
+		}
+		return v
+	}
 	hitSeg := map[string]int{}
 	matchedSeg := make([]bool, len(segs))
+	// The blockers a script itself spells, and those a download holds.
+	spelledIDs, reached := map[string]bool{}, map[string]bool{}
+	at := places(segs)
 	for _, id := range ids {
 		p := r.Entries[id].Pattern
 		hit, named := false, false
@@ -931,6 +1032,9 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 		// starts with what the walk carried into it (scriptStart): a variable
 		// its environment already holds is in every command's.
 		var exported []bool
+		// spelledExport records that a script spells the variable it
+		// exports, or starts with it in its environment.
+		spelledExport := false
 		if len(p.Env) > 0 {
 			st := exportState{names: p.Env}
 			inherited := false
@@ -941,12 +1045,13 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 				}
 			}
 			exported, _, _ = exportsBefore(segs, st)
+			spelledExport = inherited || run != nil && spellsNameAnywhere(segs, p.Env)
 			for i := range exported {
 				exported[i] = exported[i] || inherited
 			}
 		}
 		for i, s := range segs {
-			segHit, segNamed := matchSegmentEnv(p, s, exported != nil && exported[i])
+			segHit, segNamed := matchSegmentEnv(p, s, exported != nil && exported[at[i]])
 			if !segNamed && len(supplied[i]) > 0 && readsSupplied(id) {
 				if h, n := suppliedMatch(p, supplied[i]); h {
 					segHit, segNamed = true, n
@@ -955,13 +1060,29 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 			if !segHit || !segNamed && readsFixedProgram(id) && fixed.program(i) {
 				continue
 			}
-			if p.AfterCD != nil && *p.AfterCD && !precededByCD(segs[:i], s.chain) {
+			if p.AfterCD != nil && *p.AfterCD && !precededByCD(segs[:at[i]], s.chain) {
 				continue
 			}
 			// The shared stash list's conditions the Pattern language
 			// cannot say (stash.go).
 			if !r.stashEntryStands(id, s) {
 				continue
+			}
+			// In a script, a hit on a program nothing fixes is asked what
+			// the script spells (scriptguess.go).
+			if run != nil && !segNamed && r.Entries[id].Tier == TierBlocker {
+				has := exported != nil && exported[at[i]]
+				switch {
+				case segNamed || runsUnreadArgs(s) || heldByScript(p, s, has && spelledExport):
+					spelledIDs[id] = true
+				case !downloadReaches(i):
+					continue
+				default:
+					reached[id] = true
+				}
+			}
+			if segNamed {
+				spelledIDs[id] = true
 			}
 			matchedSeg[i] = true
 			if !hit {
@@ -993,8 +1114,11 @@ func (r Registry) judgeCalls(command string, rc *readCtx, run *scriptRun, readCa
 	if run == nil {
 		signals = append(signals, r.speculate(segs, matchedSeg, ids)...)
 	}
+	for id := range spelledIDs {
+		delete(reached, id)
+	}
 	v := verdicts{segs: segs, blockers: blockers, unnamedBlockers: unnamedBlockers,
-		warns: warns, unnamedWarns: unnamedWarns, hitSeg: hitSeg, signals: signals}
+		warns: warns, unnamedWarns: unnamedWarns, hitSeg: hitSeg, signals: signals, reached: reached}
 	for _, c := range calls {
 		v.merge(c)
 	}
@@ -1124,6 +1248,16 @@ func (r Registry) decide(v verdicts) Decision {
 		return unknownProgramDecision(VerdictWarn, unnamedWarns[0], matches)
 	}
 	return syntheticDecision(VerdictWarn, *synWarn, matches)
+}
+
+// namesReader reports whether a command of s names a shell or `source`.
+func namesReader(s segment) bool {
+	for _, a := range commandSites(s) {
+		if some, _ := s.namesOneOf(a.idx, readerNames); some {
+			return true
+		}
+	}
+	return false
 }
 
 // unknownProgramDecision is the verdict for a command whose program name a

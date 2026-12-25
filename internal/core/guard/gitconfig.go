@@ -128,6 +128,7 @@ func (r Registry) expandGitAliasesAt(segs []segment, valueFlags []string, depth 
 				next := segment{
 					tokens: append(append([]string(nil), s.tokens[:ci+1]...), args...),
 					chain:  s.chain,
+					readOf: s.readOf,
 				}
 				if lead := globAtRange(s.globbed, 0, ci+1); globs != nil || anyGlob(lead) {
 					next.globbed = append(lead, globs...)

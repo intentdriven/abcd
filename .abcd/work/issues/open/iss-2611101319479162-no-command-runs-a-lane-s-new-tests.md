@@ -21,7 +21,18 @@ Every builder that reported on 23 December does this by hand. Two sessions made 
 ## Figures 2026-12-23, evening
 
 The order matters: the run on the old code belongs before the fix is built and reviewed. Twice on 23 December a claim read from a manual or from code was built on and reviewed before the run on the old code showed what was so. In one, a fix was built on a reading of a tool's manual and reviewed twice, and the run then showed that the fault exists only in a narrower case, so a smaller fix replaced it (about 30 minutes of building and two review rounds, measured from the messages). In the other, a review's prediction was accepted and the test written for it passed on the old code, because the state the fault needs never arose in the test (about 20 minutes and one more pair of queued runs, estimate). Asked for: the short run on the old code early, with its own place in the queue.
-
 ## Figures 2026-12-23, fifth round
 
 The old code is only one case of what has to be shown. A test that says something must not happen passes on the old code too, so a copy of the new code with one condition removed is made to show that the test can fail: three such copies beside the old one for one change, four copies in all with two made again after the code changed, 576 MB on disk (measured), and about half an hour to write the scripts (estimate). Asked for: the command takes a small patch and reports that with it exactly these tests fail.
+
+## Figures 2026-12-24, seventh round
+
+Five conditions were taken out of one copy of the code at once, and two of them hid each other from a test, which passed. A second copy and a second run were needed to prove the test; taking out one condition at a time shows it (about 15 minutes, estimate).
+
+## Figures 2026-12-24, eighth round
+
+On 24 December the claim that every new test had been seen failing first was proved by hand for one branch of 25 repairs, after a reviewer found eight tests without a failing run: about 25 minutes (estimate) and three gated runs. Asked for: one command that runs each new test on the commit before the one that added it, and keeps the answer: failed, passed, or does not build there.
+
+## Note, 24 December 2026, eleventh round
+
+Four builders made the copy of the old code with the new tests by hand on 24 December, one for each branch under way.

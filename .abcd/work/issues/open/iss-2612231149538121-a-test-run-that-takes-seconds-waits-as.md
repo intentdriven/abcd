@@ -23,7 +23,6 @@ Read from many logs on 23 December: narrow runs waited 16 to 45 minutes for test
 Named tests of a few seconds waited 40, 28 and 20 minutes on 23 December (measured). A reviewer's one small test waited about 40 minutes and gave its verdict only once a limit was set; another reviewer gave up after 9 minutes and calculated the figures instead; one session waited 28 minutes for two five-second tests, and another about 20 minutes for each of two runs on the old code.
 
 Five runs of one or two named tests each waited their turn at the narrow gate one after the other: 94 minutes of waiting for 14 seconds of testing (measured from their logs). Asked for: one turn runs a list of short tests, each checked as today, together under a short limit.
-
 ## Figures 2026-12-23, fourth round
 
 A run of 12 tests that takes 11 seconds was queued at 17:41, queued again at about 17:45 after a change and started at about 17:56; its repeat for two tests, 4 seconds long, was queued at 17:56 and done at 18:05. That is about 11 and 9 minutes of waiting for 15 seconds of tests, compiling included (measured from the logs' times). Both waited in one row with runs of 5 to 20 minutes. Asked for: a run says how long it may last at most, and runs under a minute pass ahead or take a place of their own.
@@ -31,3 +30,11 @@ A run of 12 tests that takes 11 seconds was queued at 17:41, queued again at abo
 ## Figures 2026-12-23, fifth round
 
 Asked again the same evening, after a change went through five review rounds with none of its tests run: let a run of a few named tests with a limit of about a minute start during another run's race stage, while memory and load allow.
+
+## Note, 24 December 2026, eleventh round
+
+Small runs still wait far longer than they run: on 24 December between 09:30 and 11:30 three builders waited 10 to 25 minutes for about 4 minutes of testing, with six places for small runs and memory pressure at warn for part of the time (reported). A second session: three runs of 12, 48 and 0.8 seconds of tests went into the queue at 10:34 and were through at 11:05, behind up to ten small runs, while the limit for small runs fell from 6 to 1; its `make precheck` then waited twelve minutes for the smoke stage and was ended so that the full run could go (measured, GMT).
+
+## Note, 24 December 2026, twelfth round
+
+On 24 December the narrow queue was 7 to 24 long from 13:57 to 14:37. One builder lost about 3 hours of a round of small word changes to waiting, and one reviewer gave up on one package after 6 minutes, so that review rests on reading. Openings of 10, 10 and 19 minutes came before runs of 22, 21 and 0.2 seconds, and waits of 43, 30, 26 and 20 minutes before packages that ran for under 20 seconds, twice over for each part seen failing and then passing. One test of 5.5 seconds, for one reworded sentence, waited 50 minutes. A list of small runs that takes one place and reports each exit would save the repeat openings; so would giving a waiting run a way to follow another or to give up its place, both done by hand with scripts that day.

@@ -27,6 +27,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/capture"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/dogfood"
+	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/implement/loop"
 	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
@@ -1414,6 +1415,8 @@ func driveRun(sig *driveSignals, cmd *cobra.Command, asJSON bool, repoRoot strin
 		Review:           review,
 		Preflight:        drivePreflight(detail, p, repoRoot, f.tools),
 		PreflightAllowed: driveGateCheck(repoRoot),
+		Disk:             driveDiskLook(detail, p),
+		OutputLog:        lg.path,
 		Say:              say,
 		Event:            scr.event,
 		State:            func(st loop.DriveState) { f.step.from(st); scr.state(st) },
@@ -1862,6 +1865,117 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 	}, detail
 }
 
+// driveDisk is the drive's own reading of the disk
+// (loop.TerminalOptions.Disk): what is short of the floor a lane's preflight is
+// judged by and above bytes more, the zero value for room, and for a disk that
+// cannot be read. A preflight is not handed the environment's count of runs,
+// so the floor is the config's (implement.DiskFloorFromConfig).
+func driveDisk(look loop.DiskLook) loop.DiskShort {
+	act, need := driveDiskCheck(look).Shortage()
+	return loop.DiskShort{Act: act, Need: need}
+}
+
+// driveDiskCheck is the reading behind driveDisk. A preflight builds into a
+// cache made under abcd's home, so every look but the one before an agent
+// judges that volume alone. A reading that does not answer reads as unknown,
+// which holds nothing up.
+func driveDiskCheck(look loop.DiskLook) implement.DiskCheck {
+	floor := implement.DiskFloorFromConfig("") + look.Above
+	read := implement.ReadDisk
+	d, answered := driveWithin(driveDiskLimit, &driveDiskReading, func() implement.DiskCheck { return read("", floor) })
+	if !answered {
+		d = implement.DiskCheck{Status: implement.DiskUnknown, FloorBytes: floor}
+	}
+	if !look.Agent {
+		d = d.AtHome()
+	}
+	return d
+}
+
+// driveDiskLimit is the longest one reading of the disk is waited for, and
+// driveTmpLimit the question about the temporary folder; driveDiskReading and
+// driveTmpAsking hold while one of each is out.
+var (
+	driveDiskLimit   = time.Minute
+	driveTmpLimit    = time.Minute
+	driveDiskReading atomic.Bool
+	driveTmpAsking   atomic.Bool
+)
+
+// driveWithin is ask's answer waited for at most limit, since it runs on the
+// drive's loop. answered is false where none came in time, and while an
+// earlier one is still out, which out says, ask is not asked again.
+func driveWithin[T any](limit time.Duration, out *atomic.Bool, ask func() T) (answer T, answered bool) {
+	if !out.CompareAndSwap(false, true) {
+		return answer, false
+	}
+	got := make(chan T, 1)
+	go func() {
+		defer driveRecoverRestoring()
+		a := ask()
+		out.Store(false)
+		got <- a
+	}()
+	late := time.NewTimer(limit)
+	defer late.Stop()
+	select {
+	case a := <-got:
+		return a, true
+	case <-late.C:
+		return answer, false
+	}
+}
+
+// driveDiskLook is the drive's reading as its loop asks it before a preflight
+// or an agent. Where it finds the disk short, what the drive itself left under
+// its stage root is cleared, the Go folders of earlier preflights and then
+// everything in the stage's home but its git configuration, and the disk is
+// read once more: the next start clears both before it runs, so a short disk
+// that kept that start back would leave the drive waiting on its own leftovers.
+// The clearing writes nothing, since there may be no space to write into.
+// Nothing of the drive runs at a look, and a checkout's stage root is one
+// drive's at a time. Where the volume of abcd's home stays short and also holds
+// the person's temporary folder, where the drive removes nothing, the act says
+// to look there.
+func driveDiskLook(w io.Writer, p runner.Profile) func(loop.DiskLook) loop.DiskShort {
+	return func(look loop.DiskLook) loop.DiskShort {
+		if driveDisk(look) == (loop.DiskShort{}) {
+			return loop.DiskShort{}
+		}
+		for _, err := range []error{runner.RemoveLeftPreflightGo(p), runner.EmptyStageHome(p)} {
+			if err != nil {
+				// Errors joined into one stand on one line.
+				said := strings.ReplaceAll(fsutil.RedactHome(err.Error()), "\n", "; ")
+				fmt.Fprintln(w, "clearing what the drive left, the disk being short: "+wholeField(summaryFrame(w, false), said))
+			}
+		}
+		d := driveDiskCheck(look)
+		act, need := d.Shortage()
+		if d.AtHome().Status == implement.DiskLow {
+			tmp, same := filepath.Clean(os.TempDir()), driveSameVolume
+			if shared, _ := driveWithin(driveTmpLimit, &driveTmpAsking, func() bool { return same(tmp, p.StageRoot) }); shared {
+				act += "; look under " + fsutil.RedactHome(tmp) + " too, which the drive does not clear"
+			}
+		}
+		return loop.DiskShort{Act: act, Need: need}
+	}
+}
+
+// driveSameVolume is sameVolume, for a test to stand in for.
+var driveSameVolume = sameVolume
+
+// sameVolume reports whether a and b are both there and on one device.
+func sameVolume(a, b string) bool {
+	ai, aerr := os.Stat(a)
+	bi, berr := os.Stat(b)
+	if aerr != nil || berr != nil {
+		return false
+	}
+	as, aok := ai.Sys().(*syscall.Stat_t)
+	bs, bok := bi.Sys().(*syscall.Stat_t)
+	return aok && bok && as.Dev == bs.Dev
+}
+
 // drivePreflight runs the repository's preflight in checkout, the drive's own
 // checkout of a lane's head, whose full commit id is head, behind the load gate, as a process group of its
 // own, so the terminal's interrupt does not reach it, and with only what a
@@ -1901,6 +2015,11 @@ func driveLogWriters(log *os.File, w io.Writer) (say func(string), detail io.Wri
 // lane's go.mod, a Makefile's own GOTOOLCHAIN), a tool installed by version,
 // what a link under that Go root reaches outside it, or anything a program
 // loads from outside PATH and that Go root.
+//
+// A run that failed has the disk read before its Go folder is removed, and a
+// short disk is returned as a loop.PreflightDiskLow wrapping what the run would
+// otherwise return: the drive waits on it rather than count it against the
+// lane. It rests on the drive's own reading, never on a line the run prints.
 func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *driveTools) func(ctx context.Context, checkout, head string, log io.Writer) error {
 	return func(ctx context.Context, checkout, head string, log io.Writer) error {
 		program, args, err := drivePreflightProgram()
@@ -1956,7 +2075,15 @@ func drivePreflight(w io.Writer, p runner.Profile, repoRoot string, tools *drive
 				// log; the refusal gives one reason whichever gate words it read.
 				fmt.Fprintln(w, "abcd drain --drive: the preflight's own gate gave up: "+wholeField(summaryFrame(w, false), fsutil.RedactHome(line)))
 			}
-			return preflightRunError(ctx, err, kept)
+			failed := preflightRunError(ctx, err, kept)
+			// Read here, before the deferred removal of the run's folder frees
+			// what it took.
+			if ctx.Err() == nil {
+				if short := driveDisk(loop.DiskLook{}); short != (loop.DiskShort{}) {
+					return &loop.PreflightDiskLow{Short: short, Err: failed}
+				}
+			}
+			return failed
 		}
 		// A preflight that passed is held to the reading and the pins once more, so
 		// a change made while it ran, and left in place, refuses it. What refuses
@@ -2047,10 +2174,9 @@ func (w *preflightTail) bytes() []byte {
 // start. A forged line sends a failing preflight to the stuck check, which
 // hands the lane back after its count of refusals, where a failing preflight
 // went before fix rounds existed; so the stuck path is the safe side of a
-// forgery, and a fix round is never opened by one. Every gate that gave up
-// gives one reason (gateGaveUpReason), so a forged line, whichever words it
-// prints, counts toward the stuck check and hands the lane back after its
-// count of refusals.
+// forgery, and a fix round is never opened by one. Every refusal at a
+// preflight counts toward the stuck check alike, so a forged line, whichever
+// words it prints, hands the lane back after its count of refusals.
 func gateGaveUpIn(tail []byte) string {
 	for line := range strings.SplitSeq(string(tail), "\n") {
 		if strings.HasPrefix(line, loadGateTimedOutMark) || strings.HasPrefix(line, loadGateGaveUpMark) {
@@ -2062,10 +2188,8 @@ func gateGaveUpIn(tail []byte) string {
 
 // gateGaveUpReason is the one refusal text for a gate inside the preflight
 // that gave up. It names neither the line nor which gate words it read: the
-// line carries the load, pids and seconds of its run, the branch chooses which
-// words it prints, and the stuck check counts a refusal only when its reason
-// repeats, so any difference would let a run reset the count. The drive's log
-// says which line was read.
+// line carries the load, pids and seconds of its run, and the branch chooses
+// which words it prints. The drive's log says which line was read.
 const gateGaveUpReason = "its preflight's load gate gave up, with nothing it gated run"
 
 // preflightRunError is the error of a lane's preflight program that was started
@@ -2079,7 +2203,9 @@ const gateGaveUpReason = "its preflight's load gate gave up, with nothing it gat
 // or a signal has no exit status. Other refusals inside make's recipes still
 // exit 2 and open a fix round, not told apart here: a recipe's child killed for
 // memory, a receipt check over a tree that moved, a merge check that refuses,
-// and a missing preflight target (dcn-2612091934560186).
+// and a missing preflight target (dcn-2612091934560186). Where the drive finds
+// the disk short after the run, drivePreflight wraps the error either way, and
+// the loop waits before it reads what is wrapped.
 func preflightRunError(ctx context.Context, err error, tail []byte) error {
 	var ee *exec.ExitError
 	if ctx.Err() != nil || !errors.As(err, &ee) || ee.ExitCode() != preflightMakeFailed {
