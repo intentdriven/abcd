@@ -74,6 +74,20 @@ func TestHTMLScannerRefusesWhatItCannotVouchFor(t *testing.T) {
 	}
 }
 
+// TestHTMLScannerBoundsNesting: elements nest up to the limit, and one more is
+// refused by name (iss-2612231845443500).
+func TestHTMLScannerBoundsNesting(t *testing.T) {
+	page := func(deep int) string {
+		return "<!doctype html>\n" + strings.Repeat("<div>", deep) + "x" + strings.Repeat("</div>", deep)
+	}
+	if _, err := parseHTML("page.html", page(maxHTMLDepth)); err != nil {
+		t.Errorf("%d deep: %v", maxHTMLDepth, err)
+	}
+	if _, err := parseHTML("page.html", page(maxHTMLDepth+1)); err == nil || !strings.Contains(err.Error(), "nested more than 1000 deep") {
+		t.Errorf("%d deep: %v, want a refusal naming the nesting", maxHTMLDepth+1, err)
+	}
+}
+
 // TestHTMLScannerFindsARawTextCloseTagInTheOriginalBytes is the bug a
 // lower-cased haystack causes: case folding is not length-preserving, so an
 // index taken from a folded copy lands in the wrong place in the original — and

@@ -402,6 +402,12 @@ The one exception is the drive (itd-2610222215485265,
 [adr-2610222222326104](../../decisions/adrs/2610222222326104-abcd-drives-agents-with-no-host-session.md)):
 typed in a plain terminal, on the person's own yes, it makes these moves itself, on
 one separate login under `~/.abcd.noindex/profiles/`, one subscription and no other.
+Where usage credits are switched on in the provider's account, work past the
+subscription plan's limit is billed to them, and abcd does not yet read whether they
+are in use (iss-2612240537541421). The start's last row says that they may be
+billed (dcn-2612241110225004), and the full plan, the verb's help and its page tell
+the person to switch them off or cap them there. A re-executed drive, which has no
+plan, writes the credits line to its log.
 On that separate login the harness takes a model of its own vendor by name,
 with no provider block, when it is one the machine's class map resolves
 (iss-2611080057001367) or the one `runner.claude.model` names, which is how the
@@ -455,8 +461,9 @@ the command in bold with the abcd that runs beside it in grey
 (iss-2612111525367881), and five rows under it, each a grey label, its value and why in
 grey: the lanes, with the cap and the estimate of agent runs; when the drive ends; what it
 runs on; the review, its count and its reviewers' names (that intent's decision 4); and
-the first check. `drivescreen.StartLines` masks every value and cuts each row to the
-window at a terminal; output that is no terminal, and a window narrower than 50 columns,
+that usage credits may be billed (dcn-2612241110225004), in the place where the mock had
+the first check, which the full plan names. `drivescreen.StartLines` masks every value
+and cuts each row to the window at a terminal; output that is no terminal, and a window narrower than 50 columns,
 gets the rows whole, so no fact the yes covers is cut there. Where key mode can be
 entered, the question is one key line under the plan (`drivescreen.LaunchKeys`,
 `ESC cancel  y start  ? plan`), read a key at a time by `driveAskKeys`: `y` starts, ESC
@@ -465,7 +472,7 @@ that came together (a paste) and any key but ESC read within 300 ms of the key l
 appearing do nothing (`ask.KeyGate`). What the terminal held unread as key mode began is discarded
 (`term.FlushInput`), a terminal that cannot discard it declines with a line saying so, and the first interrupt or termination cancels, with the key line
 gone and the terminal restored. Where key mode cannot be entered the question is typed,
-`Start? y start, anything else cancels` (`drivescreen.Question`): `?` prints the full
+`Start? y start, ? plan, anything else cancels` (`drivescreen.Question`): `?` prints the full
 plan (`drivescreen.PlanLines`), every labelled line the start used to show, the review's
 models and efforts among them, each wrapped at word breaks to the window, and asks again
 from the same reader (`ask.Lines`), which at a terminal drops what was typed before the
