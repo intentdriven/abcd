@@ -583,6 +583,9 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 		if ctx.Err() != nil {
 			return unproven(errOutOfTime.Error(), settleOutOfTime)
 		}
+		if pr, fenced := heldLane("it", hold.Err); fenced {
+			return pr
+		}
 		return unproven(hold.Failed, hold.Settle)
 	}
 	return guard.DeleteProof{Safe: true}

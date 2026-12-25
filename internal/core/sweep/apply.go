@@ -182,9 +182,11 @@ const archiveFailed = "the notes could not be archived: "
 // unmerged, work no status lists) or the check before removal (asked, held: whether PreRemove was
 // asked, and whether it held the worktree). A failure is:
 //
-//   - git refusing the removal: the check was asked and let it go, the read
-//     for unseen work after it held nothing (a hold is the first case below,
-//     pr.Unseen), so what failed is `git worktree remove`;
+//   - no removal by `git worktree remove`: the check was asked and let it go,
+//     and the read for unseen work after it held nothing (a hold, a lane a
+//     fenced launch took before that read among them, is the first case
+//     below, pr.Unseen). git refused, or was never started because a launch
+//     took the lane after that read;
 //   - the archive entry written for a worktree the check held not taken
 //     back: the row still names the entry;
 //   - the notes not archived, before the check is asked: by its reason.

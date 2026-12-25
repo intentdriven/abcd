@@ -32,6 +32,18 @@ type UnseenHold struct {
 	// Unread marks a hold made because the worktree could not be read, with
 	// nothing found in it.
 	Unread bool
+	// Err is the read that failed, nil for a hold on something found. A
+	// caller asks it whether a fenced launch stopped the read.
+	Err error
+}
+
+// Reason is what a kept row says: the failed check, and what settles it where
+// there is anything to say.
+func (h UnseenHold) Reason() string {
+	if h.Settle == "" {
+		return h.Failed
+	}
+	return h.Failed + ". " + h.Settle
 }
 
 // HoldsUnseen judges the worktree at dir, immediately before it would go: held
@@ -99,7 +111,12 @@ func submoduleHold(subs []string, modules string) UnseenHold {
 }
 
 // unread is the hold of a worktree that could not be read for unseen work.
+// Where no git was started because a fenced launch holds the worktree, or may,
+// it says what a listing says of one, and names no git to run there.
 func unread(err error) UnseenHold {
+	if why := notAsked(err, ""); why != "" {
+		return UnseenHold{Failed: why, Short: why, Unread: true, Err: err}
+	}
 	return UnseenHold{
 		Failed: "whether it holds work no status lists (a flagged file or a submodule) could not be checked (" +
 			firstLine(fsutil.RedactHome(err.Error())) + ")",
@@ -107,6 +124,7 @@ func unread(err error) UnseenHold {
 			"its `.git` file names.",
 		Short:  "its flagged files and submodules could not be checked",
 		Unread: true,
+		Err:    err,
 	}
 }
 

@@ -322,3 +322,57 @@ func TestSweepReportsAKeepForFlagsWhoseArchiveEntryStands(t *testing.T) {
 		t.Fatalf("an entry that stands: %v, %+v", err, r)
 	}
 }
+
+// TestALaneTakenBeforeTheUnseenReadIsCalledFenced: a launch that takes a lane
+// after it was judged, and before it is read for unseen work, is what the dry
+// run, the apply and the delete proof report, in the words each has for a
+// fenced lane. None of the three sends the reader to run git there, and the
+// apply counts no fault.
+func TestALaneTakenBeforeTheUnseenReadIsCalledFenced(t *testing.T) {
+	const fenced = "in a fenced launch; its state is unknown until the launch ends"
+	takenAtTheRead := func(t *testing.T, p string) {
+		t.Helper()
+		swapHoldsUnseen(t, func(ctx context.Context, dir string) (store.UnseenHold, bool) {
+			gittest.HoldLane(t, p)
+			return store.HoldsUnseen(ctx, dir)
+		})
+	}
+	t.Run("dry run", func(t *testing.T) {
+		repo, _ := sweepRepo(t)
+		takenAtTheRead(t, mergedAdd(t, repo, "done"))
+		r := rowFor(t, dryRun(t, repo, sweepOpts()), "done")
+		if r.Action != ActionKeep || r.Reason != fenced || !hasEvidence(r, KindState, Hint) {
+			t.Fatalf("the row: %+v", r)
+		}
+	})
+	t.Run("apply", func(t *testing.T) {
+		repo, _ := sweepRepo(t)
+		p := mergedAdd(t, repo, "done")
+		o := sweepOpts()
+		o.pruneOne = func(root, name string, opts store.PruneOptions) (store.Pruned, error) {
+			check := opts.PreRemove
+			opts.PreRemove = func(abs string) (bool, string) {
+				keep, why := check(abs)
+				gittest.HoldLane(t, p)
+				return keep, why
+			}
+			return store.PruneOne(root, name, opts)
+		}
+		r := rowFor(t, apply(t, repo, o), "done")
+		if r.Outcome != OutcomeKept || r.Reason != "kept by the store's prune: "+fenced || !exists(p) {
+			t.Fatalf("the row: %+v", r)
+		}
+	})
+	t.Run("delete proof", func(t *testing.T) {
+		repo, _ := proofRepo(t)
+		p := mergedAdd(t, repo, "done")
+		publish(repo)
+		takenAtTheRead(t, p)
+		pr := prove(t, DeleteProofOptions{Probe: idleProbe()},
+			guard.DeleteTarget{Kind: guard.DeleteWorktree, Dir: repo.Root(), Path: p})
+		if pr.Safe || pr.Failed != "it is in a fenced launch, so abcd reads nothing of it until the launch ends" ||
+			pr.Settle != "Let the launch end first." {
+			t.Fatalf("the proof: %+v", pr)
+		}
+	})
+}

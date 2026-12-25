@@ -455,7 +455,7 @@ func keptForUnseen(e entry, row *PruneRow) bool {
 		return false
 	}
 	row.Notes, row.Ignored, row.Unseen = "", nil, hold.Short
-	row.Reason = hold.Failed + ". " + hold.Settle
+	row.Reason = hold.Reason()
 	return true
 }
 

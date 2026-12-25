@@ -2255,11 +2255,14 @@ only there goes with the worktree; git refuses to remove such a worktree unless
 it is forced. Immediately before each removal, and in the dry run for each
 worktree it would reclaim, `prune` reads that worktree (one git call; none for a
 worktree it only lists) and keeps it, the row's `kept_for_unseen_work` saying
-in a few words what was found, when a flagged file stands on disk, when a submodule is checked out in it, when
-its git directory still holds a `modules` folder (a submodule that was checked
-out there and no longer is), or when this cannot be read in full within two
-minutes. A file a sparse checkout leaves off the disk holds no edit, and a
-submodule never checked out holds nothing; neither keeps a worktree.
+in a few words what was found, when a flagged file stands on disk, when a
+submodule is checked out in it, when its git directory still holds a `modules`
+folder (a submodule that was checked out there and no longer is), or when this
+cannot be read in full within two minutes. A file a sparse checkout leaves off
+the disk holds no edit, and a submodule never checked out holds nothing; neither
+keeps a worktree. A fenced launch that takes the worktree before this read keeps
+it too, the reason and `kept_for_unseen_work` then saying what a listing says of
+such a worktree.
 
 It does not check for a change that the repository's own clean filter takes away.
 git can read such a file as unchanged while the change is still in it, and

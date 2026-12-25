@@ -325,10 +325,10 @@ func autoRowLine(r Row) string {
 	return lead
 }
 
-// autoLead is what a removal of r's kept worktree would have taken unseen, in
-// a few words: work no status lists (Row.Unseen), or ignored files
-// (Row.Ignored), how many and the first of them, or that they could not be
-// listed. "" for any other row.
+// autoLead is, in a few words, what kept r's worktree from a removal: what the
+// read for work no status lists said (Row.Unseen), or the ignored files the
+// removal would have taken (Row.Ignored), how many and the first of them, or
+// that they could not be listed. "" for any other row.
 func autoLead(r Row) string {
 	switch {
 	case r.Unseen != "":

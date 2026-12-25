@@ -285,7 +285,7 @@ func keptForUnseen(ctx context.Context, row Row, abs string) Row {
 	}
 	row.Action = ActionKeep
 	row.Unseen = clean(hold.Short)
-	row.Reason = clean(hold.Failed + ". " + hold.Settle)
+	row.Reason = clean(hold.Reason())
 	strength := Proven
 	if hold.Unread {
 		strength = Hint
