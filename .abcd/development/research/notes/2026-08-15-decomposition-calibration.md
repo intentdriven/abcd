@@ -3361,21 +3361,3 @@ The proposal: the person's ruling on the review and builder models, an effort in
 Verdict: FILE-AS-IS. Typed links: builds on itd-2611101419006280 and itd-2610240922461281; refines itd-2612161234177016 (takes its rename) and itd-2612092118041024.
 
 Grade: not yet graded. The routing was made by the technical facilitator on auto and waits for a person's confirmation.
-
-## 2026-12-24: terminal screens for services, tools, agents and models (the person's request, routed by the technical facilitator)
-
-The proposal: the person asked for a terminal way to set up several subscriptions, API keys, local servers and the tools they need, and to choose which model each agent runs on, tried a mock of it, and asked for it to be planned while they were away.
-
-| Part | Type | Home |
-| --- | --- | --- |
-| see and set up services and tools | capability | itd-2612241549284040 |
-| see and set which model each agent runs on | capability | itd-2612241549300419 |
-| a class for each role and kind of run | capability | itd-2612100728152309, already |
-| several sign-ins of one vendor, and how a run waits and goes on | capability | itd-2611040344170206, already, amended under iss-2612241404268898 |
-| what a key may spend, and the key named for a move | capability | itd-2611011230226453, and itd-2612232132490271 for a Vertex account, already |
-| only the person moves work between subscriptions | trust rule | dcn-2612241412591208 and dcn-2612241549285141; the ADR and the invariant are owed, iss-2612241550456363 |
-| one look for every screen | stance | itd-2612141858405723, with iss-2612241550446637 |
-
-Verdict: SPLIT. Typed links: itd-2612241549284040 refines itd-2610030821294016 and builds on itd-2611011230226453, itd-2612232132490271 and itd-2611040344170206; itd-2612241549300419 refines itd-2612161516090811, builds on itd-2612092118041024, is blocked by itd-2612100728152309 and is related to itd-2612230820598786.
-
-Grade: the first routing called the settings that say when work moves plumbing, and took the reading step for agents to stand alone. The two draft reviewers found that the first are part of the trust rule and that the second needs the table of another draft first. The routing waits for the person's confirmation.
