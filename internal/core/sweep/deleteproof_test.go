@@ -76,6 +76,14 @@ func proofRefused(t *testing.T, p guard.DeleteProof, want string) {
 	}
 }
 
+// refusedNotShown checks that p is the refusal that found no proof, and that it
+// names into as the default branch the target was compared with.
+func refusedNotShown(t *testing.T, p guard.DeleteProof, into string) {
+	t.Helper()
+	proofRefused(t, p, "found no proof that")
+	proofRefused(t, p, " is merged into "+into+" (")
+}
+
 // TestDeleteProofJudgesALocalBranchOffline pins the local branch's proof: a
 // branch merged into origin's default branch as last fetched, by a
 // fast-forward or a squash, is safe; one holding work it lacks, the default
@@ -107,7 +115,7 @@ func TestDeleteProofJudgesALocalBranchOffline(t *testing.T) {
 			t.Errorf("%s: refused (%s), want safe", b, p.Failed)
 		}
 	}
-	proofRefused(t, prove(t, o, local("open-work")), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, o, local("open-work")), "origin/main, as last fetched")
 	proofRefused(t, prove(t, o, local("main")), "the default branch")
 	proofRefused(t, prove(t, o, local("checked-out")), "checked out in the worktree")
 	p := prove(t, o, local("abcd-reserved/iss-1"))
@@ -157,7 +165,7 @@ func TestDeleteProofJudgesARemoteBranchAtOriginsTip(t *testing.T) {
 	tip := repo.Git("rev-parse", "feat")
 
 	none := forgeSaying(`[]`)
-	proofRefused(t, prove(t, DeleteProofOptions{Forge: none}, remote("feat")), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, DeleteProofOptions{Forge: none}, remote("feat")), "origin/main")
 	proofRefused(t, prove(t, DeleteProofOptions{}, remote("feat")), "no forge was asked")
 	failing := viewing(func(string, ...string) (string, error) { return "", errors.New("gh: not signed in") })
 	proofRefused(t, prove(t, DeleteProofOptions{Forge: failing}, remote("feat")), "could not be asked")
@@ -181,7 +189,7 @@ func TestDeleteProofJudgesARemoteBranchAtOriginsTip(t *testing.T) {
 	repo.Git("-C", other, "push", "-q", "origin", "feat")
 	proofRefused(t, prove(t, DeleteProofOptions{Forge: merged}, remote("feat")), "has not fetched")
 	repo.Git("fetch", "-q", "origin")
-	proofRefused(t, prove(t, DeleteProofOptions{Forge: merged}, remote("feat")), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, DeleteProofOptions{Forge: merged}, remote("feat")), "origin/main")
 
 	unreachable := func(string, string, []string) (map[string]string, error) { return nil, errors.New("no route") }
 	proofRefused(t, prove(t, DeleteProofOptions{Forge: merged, RemoteRefs: unreachable}, remote("feat")), "could not be read")
@@ -229,7 +237,7 @@ func TestDeleteProofJudgesAWorktreeRemoval(t *testing.T) {
 	proofRefused(t, prove(t, idle, wt(done)), "git has not committed")
 
 	unmerged := add("unmerged")
-	proofRefused(t, prove(t, idle, wt(unmerged)), "holds work origin/main does not")
+	refusedNotShown(t, prove(t, idle, wt(unmerged)), "origin/main, as last fetched")
 	untracked := add("untracked")
 	repo.Git("merge", "-q", "--ff-only", "untracked")
 	publish(repo)
@@ -342,8 +350,8 @@ func TestDeleteProofKeepsABranchItsDefaultHolds(t *testing.T) {
 			t.Errorf("%s: refused (%s), want safe", target, p.Failed)
 		}
 	}
-	proofRefused(t, prove(t, none, guard.DeleteTarget{Kind: guard.DeleteLocalBranch, Dir: repo.Root(), Branch: "nest/sub"}),
-		"holds work origin/main does not")
+	refusedNotShown(t, prove(t, none, guard.DeleteTarget{Kind: guard.DeleteLocalBranch, Dir: repo.Root(), Branch: "nest/sub"}),
+		"origin/main, as last fetched")
 }
 
 // TestDeleteProofRefusesOnceItsTimeRunsOut pins the budget: a forge slower
