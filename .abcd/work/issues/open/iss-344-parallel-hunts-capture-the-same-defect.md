@@ -16,3 +16,7 @@ Parallel hunts capture the same defect twice: iss-306 (hunt A round 1, landed la
 ## Remedy grounds (2026-09-29)
 
 Why: abcd peers already enumerates what sibling worktrees hold, so the match needs a second input, not a new registry. Rejected: a shared mint registry through the forge, which ruling J12 (2026-09-29) parks as decide later for forge-backed numbering.
+
+## Seen again 2026-12-24
+
+One fault, a checklist field that older releases refuse, was filed twice within about a day: on 23 December, in a record that stood only on branches that had not landed, and on 24 December as iss-2612241552008275. So the match at filing did not name it. `abcd peers --list` did, three times, in a list of about 3,500 lines. The double came to light before a second fix was built. This speaks for the first answer to the question this record waits on: the match at filing also reads the records peers hold. iss-2612231150006766 asks for a search over the same branches, and one reader of those records could serve both.
