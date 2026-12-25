@@ -8,7 +8,7 @@ reclassification_history: []
 blocked_by: [itd-2612100728152309]
 builds_on: [itd-2612100728152309, itd-2612092118041024, itd-2612241549284040]
 refines: [itd-2612161516090811]
-related_intents: [itd-2612161516090811, itd-2612141858405723, itd-2612161234177016, itd-2611150636483483]
+related_intents: [itd-2612161516090811, itd-2612141858405723, itd-2612161234177016, itd-2611150636483483, itd-2612230820598786]
 related_adrs: [adr-2612100728170293, adr-2612100728177286]
 related_issues: [iss-2612241550446637]
 severity: minor
@@ -42,13 +42,13 @@ We expect a person to say which model an agent runs on, and to change it, withou
 - A manual model is one exact model chosen for a category or an agent in place of a class.
 - The agents abcd ships and the roles it starts itself. An agent a repository or a person adds is listed only once abcd starts it.
 - In a session the host starts the agents. There the class is what abcd asks for, and the screen says asked, not confirmed, as itd-2612100728152309 has it.
-- The settings are those of itd-2612100728152309 and itd-2612092118041024, but for two that neither has: one exact model for an agent, whose key goes into the first, and a class's fallback, whose key goes into the second. Each gets it by an amendment before the step that writes it is planned (dcn-2612241550434830). No step of this screen is built before the first can say what every role runs on in every kind of run, since today only the two code reviewers and the judge have a class.
+- The settings are those of itd-2612100728152309 and itd-2612092118041024, but for two that neither has: one exact model for an agent, whose key goes into the first, and a class's fallback, whose key goes into the second. Each gets it by an amendment before the step that writes it is planned (dcn-2612241550434830). The effort of a review on its own is the setting of itd-2612230820598786, another draft. No step of this screen is built before the first can say what every role runs on in every kind of run, since today only the two code reviewers and the judge have a class.
 
 ## Acceptance Criteria
 
 The first step, which only reads:
 
-- **Given** any settings, **when** a person types `abcd ahoy agents` at a terminal, **then** they see the agents of one kind of run under their category names, each with its class, model and effort, and the answer for each is the one the table of itd-2612100728152309 gives.
+- **Given** any settings, **when** a person types `abcd ahoy agents` at a terminal, **then** they see the agents of one kind of run under their category names, each with its class, model and effort, and the answer for each is the one the table of itd-2612100728152309 gives; a review whose effort is set apart from its class shows that effort, and a model that takes no effort shows none.
 - **Given** the three kinds of run, **when** the person moves from one to another, **then** their names keep their places and one line says what the chosen kind of run is.
 - **Given** more agents than the window can hold, **when** the screen is drawn, **then** the categories are folded and say how many agents each holds, and one key opens a category; **given** they fit, **then** every agent is shown and nothing folds.
 - **Given** an agent's page, **when** it is opened, **then** it shows what the agent does, what starts it, where it is used, how many tools it may use and which in that kind of run, the size of its prompt in words, its version, and, from abcd's own record of its launches and for as long as that record goes back, how many runs there were, how long they took, how many tokens they used and how many failed.
@@ -61,9 +61,9 @@ The later steps, which write:
 - **Given** an agent's session, or a process a run of abcd started, **when** it tries to save from the screen, **then** the checks that guard the person's review mark (`abcd decide --reviewed`) refuse it, nothing is written, and the refusal says that the person does this, whatever the technical facilitator's mode; like those checks it stops a mistake and is no wall (adr-42).
 - **Given** a category, **when** the person picks another class or model for it, **then** abcd first shows what each of its agents runs on now and asks; an agent with a setting of its own keeps it unless the person chooses to replace it, and going back changes nothing.
 - **Given** one agent, **when** the person gives it a class or a model of its own, **then** its row is marked as differing from its category, and one choice makes it follow the category again.
-- **Given** a manual model, **when** it is picked, **then** the list shows models from connected services only, says what stands in the way of each that cannot be used, and asks for the effort next, unless the server sets its own.
+- **Given** a manual model, **when** it is picked, **then** the list shows models from connected services only, says what stands in the way of each that cannot be used, and asks for the effort next, unless the server sets its own or the model takes none.
 - **Given** at least one manual model, **when** the first view opens, **then** its first row counts the agents that use one and opens a list of them.
-- **Given** the second view, **when** the person changes a class's model or effort, **then** every agent of that class follows, and an agent with a manual model does not.
+- **Given** the second view, **when** the person changes a class's model or effort, **then** every agent of that class follows, but for an agent with a manual model, and a review with an effort of its own keeps that effort.
 - **Given** a class on a subscription, **when** the person opens it, **then** they can name a connected key and a model as its fallback; there is none until they do, the screen says that it spends money within that key's limit, a running drive holds it as it holds the other settings about money, and whether work moves there without asking is set in `abcd ahoy connect` alone.
 - **Given** a role that a runner can start, the drain's judge apart, whose time abcd bounds itself, **when** the person opens its page, **then** they can set how long one run may take, between five minutes and twelve hours; **given** a code reviewer, **then** they can also have a second review of each change by another class.
 - **Given** a setting that a repository's file sets as well, **when** its row is shown, **then** it names that file, and before a save the screen says that the change does not apply in that repository.
@@ -72,7 +72,7 @@ The later steps, which write:
 
 ## Decomposition
 
-See the table in itd-2612241549284040, which covers both screens. Verdict: SPLIT. Typed links: builds on itd-2612100728152309, whose table and keys this screen draws; builds on itd-2612092118041024 for the vendor row that fills the classes; refines itd-2612161516090811, whose criteria for a person's own class map on the command line this screen meets: they move here when this intent is planned, and that one keeps the discovery of what a machine can reach. The planned `abcd ahoy models` of itd-2612092118041024 stays the plain listing of the class map; this screen's second view draws the same answer.
+See the table in itd-2612241549284040, which covers both screens. Verdict: SPLIT. Typed links: builds on itd-2612100728152309, whose table and keys this screen draws; builds on itd-2612092118041024 for the vendor row that fills the classes; refines itd-2612161516090811, whose criteria for a person's own class map on the command line this screen meets: they move here when this intent is planned, and that one keeps the discovery of what a machine can reach; related to itd-2612230820598786, whose effort for a review this screen shows. The planned `abcd ahoy models` of itd-2612092118041024 stays the plain listing of the class map; this screen's second view draws the same answer.
 
 ## Decisions
 
