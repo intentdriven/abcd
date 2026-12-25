@@ -35,9 +35,13 @@ const (
 // The bounds of the judgement's reads. A read past its bound is no answer,
 // and no answer is unmerged.
 const (
-	// prListLimit is how many pull requests the one forge listing asks for,
-	// newest first.
+	// prListLimit is how many pull requests of any state the forge is asked
+	// for, newest first: the proof that one merged.
 	prListLimit = 500
+	// openPRLimit is how many open pull requests the forge is asked for. A
+	// listing that holds this many is not whole, and shows no branch free of
+	// one.
+	openPRLimit = 1000
 	// reflogCap bounds a branch's reflog, an object name and a subject a
 	// line.
 	reflogCap = 1 << 20
@@ -67,42 +71,81 @@ type pullRequest struct {
 	State             string `json:"state"`
 }
 
-// askForge asks the forge, once, for the repository's pull requests, by head
-// branch. A forge that does not answer is nil and a note saying so.
-func askForge(forge GH, dir string) (map[string][]pullRequest, string) {
-	if forge == nil {
-		return nil, "no forge answered (none was asked); merged is judged from git alone"
-	}
-	out, err := forge(dir, "pr", "list", "--state=all", fmt.Sprintf("--limit=%d", prListLimit),
-		"--json=headRefName,headRefOid,baseRefName,isCrossRepository,state")
-	if err != nil {
-		return nil, "no forge answered (" + termsafe.Sanitize(fsutil.RedactHome(firstLine(err.Error()))) + "); merged is judged from git alone"
-	}
-	var prs []pullRequest
-	if json.Unmarshal([]byte(out), &prs) != nil {
-		return nil, "no forge answered (its listing of pull requests does not parse); merged is judged from git alone"
-	}
-	by := map[string][]pullRequest{}
-	for _, pr := range prs {
-		by[pr.HeadRefName] = append(by[pr.HeadRefName], pr)
-	}
-	return by, ""
+// openPulls is what the forge said is open: the head branches of the open pull
+// requests, and unread when it was asked and its answer shows no branch free of
+// one.
+type openPulls struct {
+	heads  map[string]bool
+	unread bool
 }
 
-// openFrom reports whether the forge listed an open pull request from wt's
-// branch. A pull request from a fork's branch of the same name counts too:
-// this errs towards an active worktree, which is kept.
-func openFrom(prs map[string][]pullRequest, wt gitutil.Worktree) bool {
-	branch, ok := strings.CutPrefix(wt.Branch, "refs/heads/")
-	if !ok {
-		return false
+// askForge reads the forge's pull requests once for a run, in two calls. The
+// first takes the newest pull requests in every state and groups them by head
+// branch; a merge is found there. The second takes only the open ones
+// (iss-2612230020203792), since an open one older than all that the first call
+// returns would otherwise seem not to exist. The second is made even if the
+// first fails, and its answer counts. If neither call gives any output, no
+// listings are returned and the note says that no forge answered. Short of
+// that, a first listing that cannot be read means the forge proves no merge,
+// and an open listing that fails, cannot be parsed or is full to its limit
+// means no branch can be called free of an open pull request. The note says
+// which of the two it was.
+func askForge(forge GH, dir string) (map[string][]pullRequest, openPulls, string) {
+	noForge := func(why string) (map[string][]pullRequest, openPulls, string) {
+		return nil, openPulls{}, "no forge answered (" + why + "); merged is judged from git alone, and open pull requests were not read"
 	}
-	for _, pr := range prs[branch] {
-		if pr.State == "OPEN" {
-			return true
+	if forge == nil {
+		return noForge("none was asked")
+	}
+	// answered is whether the forge gave any output, whether or not it parses.
+	list := func(state string, limit int, fields string) (prs []pullRequest, why string, answered bool) {
+		out, err := forge(dir, "pr", "list", "--state="+state, fmt.Sprintf("--limit=%d", limit), "--json="+fields)
+		if err != nil {
+			return nil, termsafe.Sanitize(fsutil.RedactHome(firstLine(err.Error()))), false
+		}
+		if json.Unmarshal([]byte(out), &prs) != nil {
+			return nil, "its listing of pull requests does not parse", true
+		}
+		return prs, "", true
+	}
+	prs, why, answered := list("all", prListLimit, "headRefName,headRefOid,baseRefName,isCrossRepository,state")
+	open, openWhy, openAnswered := list("open", openPRLimit, "headRefName,state")
+	if openWhy == "" && len(open) >= openPRLimit {
+		openWhy = fmt.Sprintf("the forge listed %d, its limit, so more may be open", len(open))
+	}
+	if why != "" && openWhy != "" && !answered && !openAnswered {
+		return noForge(why)
+	}
+	var notes []string
+	var by map[string][]pullRequest
+	if why != "" {
+		notes = append(notes, "the forge's listing of pull requests of every state could not be read ("+why+"), so merged is judged from git alone")
+	} else {
+		by = map[string][]pullRequest{}
+		for _, pr := range prs {
+			by[pr.HeadRefName] = append(by[pr.HeadRefName], pr)
 		}
 	}
-	return false
+	pulls := openPulls{heads: map[string]bool{}}
+	if openWhy != "" {
+		pulls = openPulls{unread: true}
+		notes = append(notes, "open pull requests could not be read ("+openWhy+"), so no worktree is judged quiet")
+	} else {
+		for _, pr := range open {
+			if pr.State == "OPEN" {
+				pulls.heads[pr.HeadRefName] = true
+			}
+		}
+	}
+	return by, pulls, strings.Join(notes, "; ")
+}
+
+// from reports whether the forge listed an open pull request from wt's branch.
+// A pull request from a fork's branch of the same name counts too: this errs
+// towards an active worktree, which is kept.
+func (o openPulls) from(wt gitutil.Worktree) bool {
+	branch, ok := strings.CutPrefix(wt.Branch, "refs/heads/")
+	return ok && o.heads[branch]
 }
 
 // judge is the merged judgement of wt's branch against the default branch

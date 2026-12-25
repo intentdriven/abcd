@@ -130,8 +130,9 @@ type entry struct {
 	// reads for the last activity and the dossier's dirty state.
 	status []gitutil.StatusEntry
 	// openPR is whether the forge lists an open pull request from the
-	// branch; false when no forge answered.
-	openPR bool
+	// branch; false when no forge answered. openUnread says the forge did
+	// answer, but not so that the branch can be shown free of one.
+	openPR, openUnread bool
 }
 
 // row renders e for display.
@@ -357,7 +358,7 @@ func judgeAll(dir string, lane Lane, judged []*entry, forge GH) string {
 	if len(judged) == 0 {
 		return ""
 	}
-	prs, note := askForge(forge, dir)
+	prs, open, note := askForge(forge, dir)
 	def := gitutil.DefaultRef(dir)
 	for _, e := range judged {
 		st, err := gitutil.Status(e.path, statusCap, gitutil.StatusOptions{})
@@ -366,7 +367,7 @@ func judgeAll(dir string, lane Lane, judged []*entry, forge GH) string {
 			continue
 		}
 		e.clean, e.status = len(st) == 0, st
-		e.openPR = openFrom(prs, e.wt)
+		e.openPR, e.openUnread = open.from(e.wt), open.unread
 		start := ""
 		if e.where == WhereStore {
 			if rec, ok := readStart(lane, e.name); ok && rec.Branch == e.wt.Branch {

@@ -184,7 +184,7 @@ func judgeRepo(ctx context.Context, repoRoot string, o Options, retain bool) (Re
 	j.cwd = fsutil.RealExistingPath(o.Cwd)
 	if o.forgeUnmatched != "" {
 		// The store asked no forge, and would say none was given.
-		listing.ForgeNote = clean(o.forgeUnmatched + "; merged is judged from git alone")
+		listing.ForgeNote = clean(o.forgeUnmatched + "; merged is judged from git alone, and open pull requests were not read")
 	}
 	res := Result{
 		Lane:                    listing.Lane,
