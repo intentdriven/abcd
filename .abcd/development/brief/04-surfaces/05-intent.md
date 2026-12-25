@@ -48,10 +48,11 @@ agent host's session marker or a stage of a run set), whatever the count
 (iss-2612111035265445); the caller works from a worktree of its own in the
 machine-scoped store instead, made with the worktree command it names. A
 person's own hand use in a checkout one session or none works in, and every
-read, are never refused. A linked worktree is refused only over git's answer on
-what the verb writes: that it is ignored, or that git cannot say. The refusal
-for an ignored file tells what a person can still do (a bare repository has no
-checkout to send them to), and the other carries git's reason
+read, are never refused. A linked worktree is refused over git's answer on what
+the verb writes: that it is ignored, or that git cannot say (the one other case
+is a fault in abcd, a verb missing from its table of what each writes, exit 1).
+The refusal for an ignored file tells what a person can still do (a bare
+repository has no checkout to send them to), and the other carries git's reason
 ([`06-capture.md`](06-capture.md)); a consistency pass a provider answers is
 held to both rules before anything is sent.
 

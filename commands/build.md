@@ -43,10 +43,12 @@ that had begun is refused on its next start too. The message gives the ignore
 file and line, adds the pattern if short and plain, and offers one thing only,
 `build <id> --release`, to drop a reservation; pass it on unchanged. The
 exception is `--auto-plan` on a draft, which writes into the checkout it runs
-from and is judged as `/abcd:capture` is judged. For it the main checkout,
-where the repository has one, stays open to a person working by hand, while
-fewer than two live sessions work there, and to no agent's session: hand the
-command the refusal names to that person.
+from and is judged only on the planned intent and spec it writes. Where those
+are ignored, its start turns away a linked worktree, and an agent's session in
+the main checkout, again with exit 2. The main checkout, where the repository
+has one, is left to a person working by hand: the start lets them through
+however many live sessions work there, and with two or more the planning step
+refuses them, exit 3. Hand the command a refusal names to that person.
 
 Pass `--session` with the host session's id when it has joined the shared run
 (`implement join`): a new run then claims the intent there for that session,

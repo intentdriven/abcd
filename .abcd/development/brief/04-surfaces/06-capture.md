@@ -364,41 +364,41 @@ down through the record writers' guard: exit 3, no file touched. (Not every
 writer of records passes that guard yet. The reflect verb stands outside it, as
 do the launch receipts verb, both writing and carrying, the launch verb's ship
 step, the embark verb's write into a target, the docs fidelity verb applying
-drafted edits and the drain rule that setup offers: iss-2612250406442929.) A
-build's auto-plan is turned away too,
-though with exit 2. The message gives the ignore file, the line and (if short
-and plain) the pattern, then the main checkout of the repository, with its path
-where one can be named, and what a person is to type there from their own
-terminal. An ingest is told to begin its work over in that checkout. A build's
-planning step is given nothing to type, because the state of its run lives in
-the worktree. A linked worktree also gets nothing written when git fails to say
-whether the path is ignored; the message then quotes why git could not. An
-agent's session in the main checkout, like anyone in a main checkout shared by
-two or more live sessions, would normally be pointed at a worktree; here that
-would only fail again, so the message offers the person's own command instead.
-Nor do the host's file tools earn a different answer there, since the guard, in
-denying an agent such a write to a record, names that same route for the person.
-With a bare repository there is nowhere to send anyone: it lacks a main
-checkout, so the caller learns that whichever of its worktrees is used, the
-record will not stay. The same refusal meets a practice run where the verb
-resolves an issue, marks one wontfix, closes a spec, or takes in consistency
-findings or an audit verdict. Practice runs that record a public idea, or take
-in what a reading or a scribe returned, put nothing on disk and are let through.
-Only what a verb writes counts, so a rule that keeps the ledger alone out of git
-leaves intents writable. Such a rule stops the build even of an intent git
-carries: findings a lane has left at its round cap are filed as open issues,
-and landing a lane resolves whichever issues that lane names, so with either
-the open or the resolved issues ignored the build never starts. A drain is
-stopped at its start too. A build or a drain stopped there exits 2, not 3, and
-the only command its message offers drops a reservation
-([`35-drain.md`](35-drain.md)). One exception: an
-auto-plan of an intent not yet planned is judged only by the planned intent and
-open spec it writes. A folder it creates a record in or moves one to refuses it
-on its own; where it changes records where they stand, it is refused only when
-git ignores every folder they may lie in. A rule for the files alone counts as
-one for their folder, and the refusal then names the file. The question is asked
-of the person's own git, their own ignore file included, and only in a linked
-worktree or on a refusal.
+drafted edits, the identity verb when it records the identity block and the
+drain rule that setup offers: iss-2612250406442929.) A build's auto-plan is
+turned away too, though with exit 2. The message gives the ignore file, the
+line and (if short and plain) the pattern, then the main checkout of the
+repository, with its path where one can be named, and what a person is to type
+there from their own terminal. An ingest is told to begin its work over in that
+checkout. A build's planning step is given nothing to type, because the state
+of its run lives in the worktree. A linked worktree also gets nothing written
+when git fails to say whether the path is ignored; the message then quotes why
+git could not. An agent's session in the main checkout, like anyone in a main
+checkout shared by two or more live sessions, would normally be pointed at a
+worktree; here that would only fail again, so the message offers the person's
+own command instead. Nor do the host's file tools earn a different answer
+there, since the guard, in denying an agent such a write to a record, names
+that same route for the person. With a bare repository there is nowhere to send
+anyone: it lacks a main checkout, so the caller learns that whichever of its
+worktrees is used, the record will not stay. The same refusal meets a practice
+run where the verb resolves an issue, marks one wontfix, closes a spec, or
+takes in consistency findings or an audit verdict. Practice runs that record a
+public idea, or take in what a reading or a scribe returned, put nothing on
+disk and are let through. Only what a verb writes counts, so a rule that keeps
+the ledger alone out of git leaves intents writable. Such a rule stops the
+build even of an intent git carries: findings a lane has left at its round cap
+are filed as open issues, and landing a lane resolves whichever issues that
+lane names, so with either the open or the resolved issues ignored the build
+never starts. A drain is stopped at its start too. A build or a drain stopped
+there exits 2, not 3, and the only command its message offers drops a
+reservation ([`35-drain.md`](35-drain.md)). One exception: an auto-plan of an
+intent not yet planned is judged only by the planned intent and open spec it
+writes. A folder it creates a record in or moves one to refuses it on its own;
+where it changes records where they stand, it is refused only when git ignores
+every folder they may lie in. A rule for the files alone counts as one for
+their folder, and the refusal then names the file. The question is asked of the
+person's own git, their own ignore file included, and only in a linked worktree
+or on a refusal.
 
 **Resolving** marks an issue resolved and moves it to
 `resolved/`. Impact is required, and resolving without it is refused with

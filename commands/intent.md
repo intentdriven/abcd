@@ -99,15 +99,16 @@ worktree of your own in the machine-scoped store
 add <name>`, and run the verb from the path it prints. An agent's session is
 refused naming that command; the refusal in a checkout two or more live
 sessions share names the `git worktree add` line that makes one in that store.
-A linked worktree meets a refusal on one ground only, git's answer about the
-files the verb writes: it says they are ignored, or it gives none (below). A
-person typing at a terminal, with no agent host's session marker set, is refused
-only in a checkout two or more live sessions share, so a person working alone is
-not held up; no flag or setting clears the refusal for a cooperating agent. An
-agent that clears its own session markers (`env -u`) is not told from a person:
-that limit is known (iss-2612111810450785). The session-start hook records which
-checkout each session starts in, and a session stops counting when its host
-process ends. Reads are never refused.
+A linked worktree meets a refusal over git's answer about the files the verb
+writes: it says they are ignored, or it gives none (below). The one other case
+is a fault in abcd, a verb missing from its table of what each writes, which
+exits 1. A person typing at a terminal, with no agent host's session marker
+set, is refused only in a checkout two or more live sessions share, so a person
+working alone is not held up; no flag or setting clears the refusal for a
+cooperating agent. An agent that clears its own session markers (`env -u`) is
+not told from a person: that limit is known (iss-2612111810450785). The
+session-start hook records which checkout each session starts in, and a session
+stops counting when its host process ends. Reads are never refused.
 
 **Where git ignores the records.** A repository set up with public visibility
 ignores `/.abcd/`, so a record written in a linked worktree there reaches no
