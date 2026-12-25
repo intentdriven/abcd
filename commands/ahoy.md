@@ -2210,11 +2210,17 @@ The last two are judged by content. A patch id only picks the commit to try.
 abcd replays the change on that commit's parent and counts it as landed only
 when the result is exactly that commit's tree, so white space counts, and so
 does the place in a file where an edit was made. For a squash, that commit meets
-one more test. Taking each earlier state of the branch in turn, it must already
-hold the net change from that state to the tip. So a branch that added something
-and later took it out stays, where the default branch took only the addition.
-Where that commit never had the addition, work the branch added and itself took
-back again can go with the branch. The replay ignores
+one more test. From each earlier state in turn it must already hold the net
+change from that state to the tip, the states being the branch's own commits the
+default branch lacks and the default branch's commits it began at or merged. So a
+branch that added something and later took it out stays, where the default
+branch took only the addition. Where taking a change back leaves that commit as
+it is, what was taken back need not be on the default branch at all, and can go
+with the branch: work the branch added and itself took back again, and work it
+merged from another branch and did not keep (a merge that kept only its own
+side). Where it touches lines the default branch has since changed in its own
+way, the replay conflicts and the branch is kept, although everything it ends
+with has landed. The replay ignores
 the repository's merge drivers, so a change that needed one to land is kept. It
 takes git 2.40 or later; an older git calls nothing merged by content, and the
 forge's record and ancestry work as before. Content also needs the whole history

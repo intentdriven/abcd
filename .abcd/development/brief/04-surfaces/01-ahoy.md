@@ -551,8 +551,14 @@ the change on that commit's parent decides, and only that commit's exact tree
 is a yes. A squash must pass one test more: from each earlier state of the
 branch in turn, the commit has to hold the net change from that state to the
 tip already, because the change since the common ancestor hides what was added
-and then removed. What the branch added and itself took back again, and that
-commit never had, is not asked for, so it can go with the branch. Content says
+and then removed. The states are the branch's own commits the default branch
+lacks and the default branch's commits it began at or merged. So what the branch
+added and itself took back again, and work it merged from another branch and did
+not keep, need not be on the default branch and can go with the branch. The test
+asks for each net change all the same: where taking a change back touches lines
+the default branch has since changed its own way, that replay conflicts and the
+branch is kept, although everything it ends with has landed
+(iss-2612251828580021). Content says
 nothing in a shallow repository, where the two branches have more than one best
 common ancestor, or with a git older than 2.40, which has no replay; the branch
 is then not shown merged, and stays. The forge's record and ancestry work on

@@ -30,9 +30,13 @@ package worktree
 // another holds. And work the branch added and later removed does not appear
 // in the change since the ancestor, while the default branch may have taken
 // only the addition. The squash rule asks about net changes, not about what
-// each commit did: where the commit found never had what the branch added and
-// itself took back, nothing asks for it, and it can go with the branch. Any
-// squash leaves such a draft behind. Separately, a commit the branch itself
+// each commit did: each is replayed on the commit found, and must change
+// nothing there. Taking out what that commit never had changes nothing, so it
+// can go with the branch: what the branch added and itself took back, a draft
+// any squash leaves behind, and work it merged from another branch and did not
+// keep. But a change taken back on lines the default branch has since changed
+// its own way conflicts, and the branch stays although everything it ends with
+// has landed (iss-2612251828580021). Separately, a commit the branch itself
 // holds never confirms a landing: git orders its listing by commit date, so
 // with dates out of order such a commit can turn up among the default branch's
 // own.

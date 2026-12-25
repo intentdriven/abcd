@@ -12,9 +12,13 @@ package sweep
 // settled by content. A matching patch id only says which commit to look at;
 // the proof holds when replaying the branch's change on that commit's parent
 // produces its tree exactly, which takes git 2.40. For a squash the commit
-// must also already hold, from each earlier state of the branch, the net change
-// from that state to the tip. So it need not have had what the branch added and
-// itself took back again. Content is no proof at all in a shallow repository,
+// must also already hold the net change to the tip from each earlier state: the
+// branch's own commits the default branch lacks, and the default branch's
+// commits it began at or merged. So what the branch added and itself took back,
+// and work it merged from another branch and did not keep, need not be on the
+// default branch and can go with it; a change taken back on lines the default
+// branch has since changed its own way conflicts instead, and the branch stays
+// (iss-2612251828580021). Content is no proof at all in a shallow repository,
 // or when the two branches have several best common ancestors.
 //
 // A check that gets no answer fails the proof, and the refusal says what would
@@ -179,9 +183,11 @@ func unproven(failed, settle string) guard.DeleteProof {
 	return guard.DeleteProof{Failed: clean(failed), Settle: clean(settle)}
 }
 
-// keptBy reports whether every commit tip holds is kept by def: tip is an
-// ancestor of def, or the store's merged judgement (a rebase, a squash, or a
-// pull request merged at tip) finds it merged. Ancestry alone suffices here
+// keptBy reports whether def keeps what the branch at tip has to keep: tip is
+// an ancestor of def, so def holds its commits themselves, or the store's
+// merged judgement (a rebase, a squash, or a pull request merged at tip) takes
+// its content as landed. After those the branch's own commits need not be on
+// def, and what the tip no longer holds may be nowhere else. Ancestry alone suffices here
 // (store.AncestryKeeps), unlike the store's reclaim, which also asks for a
 // commit of the branch's own: a branch that never left def deletes nothing def
 // lacks. The one judgement makes both, of one commit of def's, from the

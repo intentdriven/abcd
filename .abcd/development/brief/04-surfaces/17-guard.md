@@ -1505,9 +1505,13 @@ origin's default branch as last fetched (by ancestry, by a pull request merged
 at the tip, or by a rebase or squash that the worktree store's judgement
 confirms by content: the branch's change, replayed on the parent of the commit
 a patch id nominates, must give that commit's tree, and a squash's commit must
-also already hold, from each earlier state of the branch, the net change from
-that state to the tip, so it need not have had what the branch added and itself
-took back again),
+also already hold, from each earlier state, the net change from that state to
+the tip, the states being the branch's own commits the default branch lacks and
+the default branch's commits it began at or merged, so what the branch added and
+itself took back again, and work it merged from another branch and did not keep,
+need not be on the default branch and can go with it, though a change taken back
+on lines the default branch has since changed its own way makes that replay
+conflict and keeps the branch, iss-2612251828580021),
 with no open pull request from it or, on origin, into it, checked out in no
 worktree, held by no reservation, and, for a worktree, clean, unlocked, in use
 by nothing and holding no work no status lists: no file marked skip-worktree or

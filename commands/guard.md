@@ -899,11 +899,17 @@ answer:
   branch. That last one goes by content. A matching patch id only picks the
   commit to try: the branch's change is replayed on that commit's parent, and it
   counts only when the result is exactly that commit's tree. A squash's commit
-  meets one more test. Taking each earlier state of the branch in turn, it must
-  already hold the net change from that state to the tip. So an addition the
-  default branch took, without the branch's later removal of it, keeps the
-  branch. But work the branch added and itself took back again, which that
-  commit never had, can go with the branch. The replay takes git 2.40 or later.
+  meets one more test. From each earlier state in turn it must already hold the
+  net change from that state to the tip, the states being the branch's own
+  commits the default branch lacks and the default branch's commits it began at
+  or merged. So an addition the default branch took, without the branch's later
+  removal of it, keeps the branch. Where taking a change back leaves that commit
+  as it is, what was taken back need not be on the default branch at all, and
+  can go with the branch: work the branch added and itself took back again, and
+  work it merged from another branch and did not keep (a merge that kept only
+  its own side). Where it touches lines the default branch has since changed in
+  its own way, the replay conflicts and the branch is kept, although everything
+  it ends with has landed. The replay takes git 2.40 or later.
   Content also needs the whole history and one best common ancestor, so it
   proves nothing in a shallow repository (cloned or fetched with a depth) or
   where the two branches have several. A refusal here says which of five things
