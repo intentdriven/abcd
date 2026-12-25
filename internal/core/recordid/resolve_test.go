@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -94,6 +95,102 @@ func TestResolverEmptyRepo(t *testing.T) {
 	}
 	if n := r.Len(); n != 0 {
 		t.Errorf("Len() = %d over an empty repo, want 0", n)
+	}
+}
+
+// TestResolverReadsPastTwentyThousandRecords: a record that has only grown is
+// read whole (iss-2612231845443500). The files are spread over two families,
+// because the scan's budget is one for all of them, and every number has five
+// digits, so the last id is also the last file read.
+func TestResolverReadsPastTwentyThousandRecords(t *testing.T) {
+	root := t.TempDir()
+	const intents, issues = 10_000, 10_001
+	seed := func(relDir, prefix string, n int) {
+		t.Helper()
+		dir := filepath.Join(root, filepath.FromSlash(relDir))
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for i := range n {
+			name := prefix + "-" + strconv.Itoa(10_000+i) + "-x.md"
+			if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	seed(".abcd/development/intents/shipped", "itd", intents)
+	seed(IssuesRelDir+"/resolved", "iss", issues)
+
+	r, err := NewResolver(root)
+	if err != nil {
+		t.Fatalf("NewResolver over %d records: %v", intents+issues, err)
+	}
+	if n := r.Len(); n != intents+issues {
+		t.Errorf("Len() = %d, want %d", n, intents+issues)
+	}
+	want := IssuesRelDir + "/resolved/iss-20000-x.md"
+	if got, ok, err := r.Lookup("iss-20000"); err != nil || !ok || got != want {
+		t.Errorf("Lookup(iss-20000) = %q, %v, %v; want %q", got, ok, err, want)
+	}
+}
+
+// TestResolverRefusesPastItsLimit: each reader refuses a record one entry past
+// the limit and reads one exactly at it, and the refusal says that the limit is
+// abcd's own, so nobody goes looking for a broken record
+// (iss-2612231845443500). The scan can run out in two places, in a family's
+// root and in a bucket below it, and the listing in a third.
+func TestResolverRefusesPastItsLimit(t *testing.T) {
+	scan := func(paths ...string) func(*testing.T, int) (*Resolver, error) {
+		return func(t *testing.T, limit int) (*Resolver, error) {
+			t.Helper()
+			root := t.TempDir()
+			for _, rel := range paths {
+				abs := filepath.Join(root, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(abs, nil, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return newResolver(root, limit)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		entries int // what the reader counts: a scan counts the bucket too
+		ids     int
+		read    func(*testing.T, int) (*Resolver, error)
+	}{
+		{"the scan, in a family root", 3, 3, scan(
+			DecisionsRelDir+"/dcn-1-a.md", DecisionsRelDir+"/dcn-2-b.md", DecisionsRelDir+"/dcn-3-c.md")},
+		{"the scan, in a bucket", 3, 2, scan(
+			IssuesRelDir+"/open/iss-1-a.md", IssuesRelDir+"/open/iss-2-b.md")},
+		{"the listing", 3, 3, func(_ *testing.T, limit int) (*Resolver, error) {
+			return newResolverFromPaths([]string{
+				IssuesRelDir + "/open/iss-1-a.md", IssuesRelDir + "/open/iss-2-b.md", DecisionsRelDir + "/dcn-1-a.md"}, limit)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, err := tc.read(t, tc.entries)
+			if err != nil {
+				t.Fatalf("at the limit: %v", err)
+			}
+			if n := r.Len(); n != tc.ids {
+				t.Errorf("at the limit: Len() = %d, want %d", n, tc.ids)
+			}
+			limit := tc.entries - 1
+			_, err = tc.read(t, limit)
+			if err == nil {
+				t.Fatal("one entry past the limit: no refusal")
+			}
+			for _, want := range []string{
+				"more than " + strconv.Itoa(limit) + " record files", "abcd's own limit", "not a fault in a record"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal must say %q: %v", want, err)
+				}
+			}
+		})
 	}
 }
 

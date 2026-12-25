@@ -562,6 +562,8 @@ func narrowArgs(cmd ...string) []string {
 // opens past a live race run, which holds a whole run at one slot shut, runs bound to
 // its share of the machine, and passes its exit code on.
 func TestImplementLoadWaitANarrowCommandWaitsAtItsOwnGate(t *testing.T) {
+	// As `make test` has it: the fixture clears it, or the stub go is asked for go env.
+	t.Setenv(implement.TestHomeEnv, standInPath)
 	waitFixture(t, machine(3, 3, 3, liveRace))
 	ran := fakeGo(t, "", 7)
 	code, out, errOut := implementCLI(t, narrowArgs("go", "test", "-count=1", "./internal/core/spec")...)

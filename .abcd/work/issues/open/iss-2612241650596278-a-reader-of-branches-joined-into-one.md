@@ -17,3 +17,7 @@ A reader of branches joined into one works out by hand facts a command could pri
 ## Note, 24 December 2026, fourteenth round
 
 Asked for again in one evening by six more readers of joined branches: each side's own changed lines before and after the join (in one case ten lines instead of 2,164), the hunks resolved by hand, names declared twice, and phrases that one side removed and the other still uses.
+
+## Note, 25 December 2026
+
+Asked for as well: the list is the branch's own files, without what the default branch already holds. On 24 December a diff taken from an older base showed both readers 280 record files beside the branch's own 63 (reported). Test, failing first: a branch with two merge bases lists its own files alone.

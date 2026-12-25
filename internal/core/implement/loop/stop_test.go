@@ -847,6 +847,8 @@ func TestADrainIsHeldWhenARunsSettingHasGone(t *testing.T) {
 // TestTheStopHomeIsTheAccounts: a step under another HOME reads this account's
 // stop, not one from wherever the variable points.
 func TestTheStopHomeIsTheAccounts(t *testing.T) {
+	// The real home is what this proves; it only reads.
+	t.Cleanup(abcdhome.AllowRealHomeForTest())
 	want, err := runstop.AccountHome()
 	if err != nil {
 		t.Fatal(err)

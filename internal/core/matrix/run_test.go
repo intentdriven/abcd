@@ -21,8 +21,10 @@ import (
 	"github.com/intentdriven/abcd/internal/testsecret"
 )
 
-// The machine's own home, user and host name, read before TestMain repoints
-// HOME, so the leak checks below look for the values a record would leak.
+// The machine's own home, user and host name, so the leak checks below look for
+// the values a record would leak. The home and the user are the system's account
+// list's: the HOME a test run is started with may be a stand-in
+// (iss-2612232316506102).
 var realHome, realUser, realHost string
 
 // TestMain points HOME at a throwaway directory, so no test here reaches the
@@ -32,16 +34,17 @@ var realHome, realUser, realHost string
 // a home this package does not hold, so the tests run as they do where none is
 // installed. A test that puts a fake opencode on PATH sets PATH itself.
 func TestMain(m *testing.M) {
-	realHome, _ = os.UserHomeDir()
 	realHost, _ = os.Hostname()
 	if u, err := user.Current(); err == nil {
-		realUser = u.Username
+		realUser, realHome = u.Username, u.HomeDir
 	}
 	dir, err := os.MkdirTemp("", "abcd-matrix-home-")
 	if err != nil {
 		panic(err)
 	}
 	os.Setenv("HOME", dir)
+	// The stand-in home has no cache of the account's.
+	os.Unsetenv("XDG_CACHE_HOME")
 	os.Setenv("PATH", withoutProgram(os.Getenv("PATH"), "opencode"))
 	code := m.Run()
 	os.RemoveAll(dir)

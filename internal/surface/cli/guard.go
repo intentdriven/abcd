@@ -99,6 +99,8 @@ func newGuardCommand(asJSON *bool) *cobra.Command {
 			"A parameter expansion (`$VAR`, `${VAR:-git}`) is read by the same rule,\n" +
 			"as the program's name, as a flag (`--$VAR`) and in a string handed to a\n" +
 			"shell, and a value the line assigns before it uses it is read in place.\n" +
+			"A project's own wrapper runs, and a script that spells out a dangerous\n" +
+			"command is still refused.\n" +
 			"Text beside one in the same word is also read as bash\n" +
 			"leaves it when the output is empty. One nested more than eight\n" +
 			"double-quoted substitutions deep, holding a case command, or more than\n" +

@@ -195,11 +195,21 @@ func canonADRNum(re *regexp.Regexp, s string) string {
 	return "adr-" + trimmed
 }
 
-// maxScanEntries bounds how many directory entries one resolver may read across
-// every family. A repository with more records than this is pathological or
-// hostile; the scan refuses rather than growing unboundedly, and refusing is safe
-// because the caller fails closed on the error.
-const maxScanEntries = 20000
+// maxScanEntries bounds how many directory entries one scan may take in: over
+// every family for NewResolver, over the paths given for NewResolverFromPaths,
+// over one family elsewhere. It stops a runaway tree and is not a size to stay
+// under; refusing is safe because the caller fails closed on the error. A folder
+// is listed whole before its entries are counted. The listings behind
+// NewResolverFromPaths end sooner: git's answer is capped at 8 MiB (pendingref's
+// maxTreeListing, findings' maxListing), which is near 60,000 records at about
+// 140 bytes each.
+const maxScanEntries = 200_000
+
+// overLimit is the one refusal for a record past limit. It says whose limit it
+// is, because a record that has only grown has nothing in it to repair.
+func overLimit(limit int) error {
+	return fmt.Errorf("recordid: more than %d record files; refusing to scan further (this is abcd's own limit, not a fault in a record)", limit)
+}
 
 // IssuesRelDir is the issue ledger's root under a repository, repo-relative and
 // slash-separated. It is the one spelling: every package that reaches the ledger
@@ -269,10 +279,16 @@ func (e *AmbiguousIDError) Error() string {
 // not be read" would refuse a correct citation, so the scan fails closed and lets
 // the caller say what actually happened.
 func NewResolver(repoRoot string) (*Resolver, error) {
+	return newResolver(repoRoot, maxScanEntries)
+}
+
+// newResolver is NewResolver with the limit given, so a test can reach the
+// refusal with a handful of files.
+func newResolver(repoRoot string, limit int) (*Resolver, error) {
 	r := &Resolver{ids: map[string][]string{}}
-	budget := maxScanEntries
+	budget := limit
 	for _, fam := range familyRoots {
-		if err := r.scanFamily(repoRoot, fam.prefix, fam.dir, &budget); err != nil {
+		if err := r.scanFamily(repoRoot, fam.prefix, fam.dir, limit, &budget); err != nil {
 			return nil, err
 		}
 	}
@@ -308,7 +324,7 @@ func NewFamilyResolver(repoRoot, prefix string) (*Resolver, error) {
 			continue
 		}
 		budget := maxScanEntries
-		if err := r.scanFamily(repoRoot, fam.prefix, fam.dir, &budget); err != nil {
+		if err := r.scanFamily(repoRoot, fam.prefix, fam.dir, maxScanEntries, &budget); err != nil {
 			return nil, err
 		}
 		break
@@ -347,7 +363,7 @@ func (r *Resolver) Has(id string) bool { return len(r.ids[id]) > 0 }
 func ADRFiles(repoRoot string) ([]string, error) {
 	r := &Resolver{ids: map[string][]string{}}
 	budget := maxScanEntries
-	if err := r.scanFamily(repoRoot, "adr", ADRsRelDir, &budget); err != nil {
+	if err := r.scanFamily(repoRoot, "adr", ADRsRelDir, maxScanEntries, &budget); err != nil {
 		return nil, err
 	}
 	var out []string
@@ -382,9 +398,15 @@ func FamilyRootDirs() []string {
 // a record (iss-2611031731385043). A deeper path, or one outside every family,
 // is ignored as the scan ignores it, and the scan's entry budget holds here too.
 func NewResolverFromPaths(paths []string) (*Resolver, error) {
+	return newResolverFromPaths(paths, maxScanEntries)
+}
+
+// newResolverFromPaths is NewResolverFromPaths with the limit given, as
+// newResolver is NewResolver.
+func newResolverFromPaths(paths []string, limit int) (*Resolver, error) {
 	r := &Resolver{ids: map[string][]string{}}
-	if len(paths) > maxScanEntries {
-		return nil, fmt.Errorf("recordid: more than %d record files; refusing to scan further", maxScanEntries)
+	if len(paths) > limit {
+		return nil, overLimit(limit)
 	}
 	sorted := append([]string(nil), paths...)
 	sort.Strings(sorted)
@@ -410,15 +432,15 @@ func NewResolverFromPaths(paths []string) (*Resolver, error) {
 
 // scanFamily reads one family root and, one level down, each of its buckets. It
 // decrements the shared entry budget so the ceiling is over the whole scan rather
-// than per family.
-func (r *Resolver) scanFamily(repoRoot, prefix, relDir string, budget *int) error {
+// than per family; limit is what the budget began at, for the refusal to name.
+func (r *Resolver) scanFamily(repoRoot, prefix, relDir string, limit int, budget *int) error {
 	entries, err := readDirIfPresent(filepath.Join(repoRoot, filepath.FromSlash(relDir)))
 	if err != nil {
 		return fmt.Errorf("recordid: reading %s: %w", relDir, err)
 	}
 	for _, e := range entries {
 		if *budget--; *budget < 0 {
-			return fmt.Errorf("recordid: more than %d record files; refusing to scan further", maxScanEntries)
+			return overLimit(limit)
 		}
 		// Never follow a link: a symlinked file could make a record appear to
 		// exist, and a symlinked directory could walk the scan out of the repo.
@@ -436,7 +458,7 @@ func (r *Resolver) scanFamily(repoRoot, prefix, relDir string, budget *int) erro
 		}
 		for _, f := range inner {
 			if *budget--; *budget < 0 {
-				return fmt.Errorf("recordid: more than %d record files; refusing to scan further", maxScanEntries)
+				return overLimit(limit)
 			}
 			if f.IsDir() || f.Type()&os.ModeSymlink != 0 {
 				continue

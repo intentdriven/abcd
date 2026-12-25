@@ -13,3 +13,7 @@ remedy: "When only the stored content of a file differs between the two looks, c
 ---
 
 A restart, a take-over or a stop can be refused while the lane holds a file under a git filter that gives a different result each time it runs, for example one that encrypts with a random part. Before the reset abcd looks a second time at what the lane holds. Such a filter gives another result at every look, so abcd finds a change nobody made and refuses. The refusal names this cause, and nothing in the lane changes. It works again once the filter is off in the git settings. A filter that gives the same result for the same file is not affected. Known and accepted when the second look was added: an earlier attempt to let such a file pass compared times, and could let a real change through.
+
+## Note, 25 December 2026
+
+A save that is refused at its second look writes another copy at each retry, and the drive does not look at the disk on that path: it takes the run over (`takeUp` in internal/core/implement/loop/terminal.go, through `settleStop` in stop.go) before its disk look. Read in the code. Asked for: the drive looks at the disk before the take-over. Test, failing first: with the disk below its floor and a lane whose save is refused, the drive waits and writes no further copy.

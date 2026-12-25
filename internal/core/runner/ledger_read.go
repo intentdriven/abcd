@@ -28,7 +28,8 @@ const TokenBasis = "every count the harness reports: prompt, completion, cache r
 
 // CostNote is said wherever a cost is shown (the fourth scope condition).
 const CostNote = "a cost is the harness's own estimate at its price table, and the provider's invoice is the final figure; " +
-	"only a key's cost counts as spend"
+	"only a key's cost is counted as spend here; any other may still be billed: a subscription's as usage credits " +
+	"past the plan's limit, an unplaced launch's to a key abcd did not hand over"
 
 // maxLedgerEntry bounds one entry's read; an entry is well under a kilobyte.
 const maxLedgerEntry = 64 << 10
@@ -57,7 +58,8 @@ type AwaitRepeat struct {
 }
 
 // LedgerTotals adds a listing up. SpendByKey is money, in USD, per key;
-// EstimateUSD is what the rest would have cost, which is no money spent.
+// EstimateUSD is the estimated cost of the rest, work abcd did not bill to a
+// key it named; it may still be billed.
 type LedgerTotals struct {
 	Launches    int                `json:"launches"`
 	Running     int                `json:"running"`

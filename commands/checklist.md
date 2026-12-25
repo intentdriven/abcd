@@ -148,7 +148,8 @@ many (for example `vertex4-1210 (3 commits not on any remote)`, or `not on its
 upstream` where the branch has one), and the rest as a count. Some stops name
 none: one blocked because the last message ends on a question, one let go past
 the limit on blocks after such a question with nothing owed and a look
-scheduled, and one where the check cannot finish its reading.
+scheduled, one where the check cannot finish its reading, and a hold that gives
+the short text of a set given before.
 
 The hooks read the list within their own deadlines: finding the checkout, the
 read's check that git does not track the list, and the secret scanner's

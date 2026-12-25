@@ -146,7 +146,7 @@ repository pays for each macOS minute.
 
 `verify` reads two of the merge gate's checks and does not repeat them, and the
 rest of what CI enforces at merge it does not re-check at all: the
-merge gate additionally runs the issue-resolution gate (RS001-RS003 plus its
+merge gate additionally runs the issue-resolution gate (RS001-RS007 plus its
 cases), the site-render gate, secret scanning, the workflow audit, dependency
 review, `govulncheck`, the attribution gate and the external review. The macOS
 suite is not among them: `ci.yml` runs it nightly on the default branch and on

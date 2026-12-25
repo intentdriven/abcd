@@ -1,16 +1,22 @@
 package implement
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // A narrow run (machineload.IsNarrowCommand) waits at a gate of its own. On
@@ -253,4 +259,91 @@ func (w *holderWatch) standAside(t time.Time) bool {
 	}
 	w.asideLast = t
 	return w.asideSpent < WaitNarrowYieldCap
+}
+
+// TestHomeEnv names the stand-in home a gated go test runs under: an absolute
+// path nobody can make, so that a test which has set no home of its own finds
+// none (iss-2612232316506102). Unset or empty, nothing changes. A repository
+// whose tests may have it sets it, in its scripts and its Makefile; abcd sets
+// it for no other.
+const TestHomeEnv = "ABCD_TEST_HOME"
+
+// TestHome is env's TestHomeEnv.
+func TestHome(env []string) string {
+	home := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, TestHomeEnv+"="); ok {
+			home = v
+		}
+	}
+	return home
+}
+
+// CheckTestHome refuses a stand-in home that is none: a relative path, one that
+// exists, and one that can be made. The last is tried, and what was made is
+// removed at once.
+func CheckTestHome(home string) error {
+	refused := func(why string) error {
+		return fmt.Errorf("%s=%s %s, so it is no stand-in home for a test run; name an absolute path nobody can make, its first part the one that is missing",
+			TestHomeEnv, fsutil.RedactHome(home), why)
+	}
+	if !filepath.IsAbs(home) {
+		return refused("is not an absolute path")
+	}
+	if _, err := os.Lstat(home); err == nil {
+		return refused("exists")
+	}
+	first := filepath.Clean(home)
+	for parent := filepath.Dir(first); parent != first; parent = filepath.Dir(first) {
+		if _, err := os.Lstat(parent); err == nil {
+			break
+		}
+		first = parent
+	}
+	switch err := os.Mkdir(first, 0o700); {
+	case err == nil:
+		_ = os.Remove(first)
+		return refused("can be made")
+	case errors.Is(err, fs.ErrExist):
+		return refused("exists")
+	}
+	return nil
+}
+
+// TestEnv is env, the environment of a go test started with the go program
+// goBin, as that test is to run under it: env itself where TestHomeEnv names
+// nothing, and otherwise with the stand-in as HOME (abcdhome.StandInEnv, Go's
+// folders asked under env's own HOME) and git told to make up no name or
+// address from the account and the machine. It is for go test alone: a gate, a
+// preflight and a program that runs one keep the real home, which their own
+// state is under.
+func TestEnv(env []string, goBin string) ([]string, error) {
+	home := TestHome(env)
+	if home == "" {
+		return env, nil
+	}
+	if err := CheckTestHome(home); err != nil {
+		return nil, err
+	}
+	folders, err := abcdhome.GoFolders(goBin, env)
+	if err != nil {
+		return nil, err
+	}
+	n := 0
+	var out []string
+	for _, kv := range abcdhome.StandInEnv(env, home, folders) {
+		if v, ok := strings.CutPrefix(kv, "GIT_CONFIG_COUNT="); ok {
+			n, _ = strconv.Atoi(v)
+			continue
+		}
+		// The variable has done its work: a test is to see the same environment
+		// wherever it runs.
+		if !strings.HasPrefix(kv, TestHomeEnv+"=") {
+			out = append(out, kv)
+		}
+	}
+	// git reads these after every config file, as entries of its own command line.
+	key := strconv.Itoa(n)
+	return append(out, "GIT_CONFIG_KEY_"+key+"=user.useConfigOnly", "GIT_CONFIG_VALUE_"+key+"=true",
+		"GIT_CONFIG_COUNT="+strconv.Itoa(n+1)), nil
 }

@@ -19,3 +19,7 @@ Already fixed, and not part of this record: the past deadlines named on 7 Nov at
 ## Note, 24 December 2026, thirteenth round
 
 Seen again on 24 December. Just after a turn ended, a recurring look every half hour counted as too late, and the check stopped five short turns in ten minutes; a one-shot look was set by hand to end it. The line names the limit and neither the wake it looked at nor why that wake is not enough; it could say that the look at 16:26 may come as late as 16:41.
+
+## Sighting 2026-12-23
+
+The check's deadline did not count an hourly recurring wake, whose start the host shifts by up to half its period, so extra one-off wakes were set to meet it, and those went stale when the work they were set for moved.

@@ -17,3 +17,7 @@ Every change that mints or edits an ADR takes the full, gated preflight instead 
 ## Note, 24 December 2026, twelfth round
 
 Figures on 24 December: of 10,389 files under the record tiers on the default branch, a test names 525 (301 by file name, 224 by record id). 49 of them are README.md files, and 92 are the two receipts of a release review under `.abcd/work/reviews/`, which tests name by their bare file names, so a records-only change that adds a release's reviews takes the full run.
+
+## Figures 2026-12-25, eighteenth round
+
+Two more cases on 24 December: two branches each took the full run because a test names a file of the same bare name, README.md in one and 03-invariants.md in the other (reported).

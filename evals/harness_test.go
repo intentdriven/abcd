@@ -37,6 +37,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
 )
 
@@ -66,6 +67,12 @@ func TestMain(m *testing.M) {
 	check := exec.CommandContext(ctx, abcdBin, "implement", "load", "--site", "eval-harness")
 	check.Dir = ".."
 	check.Stdout, check.Stderr = out, out
+	// Under a test run's stand-in home (iss-2612232316506102) this one call
+	// reads the limits of the home the stand-in replaced; the lanes' own runs
+	// of the binary keep the stand-in.
+	if home := os.Getenv(abcdhome.LoadCheckHomeEnv); home != "" {
+		check.Env = append(os.Environ(), "HOME="+home)
+	}
 	_ = check.Run()
 	cancel()
 	closeOut()

@@ -89,7 +89,7 @@ func TestStartLinesAreThePlanAsATree(t *testing.T) {
 		planRow("├─", "Ends", "Wed 9 Dec 15:30", "default"),
 		planRow("├─", "Runs on", "claude", "login second"),
 		planRow("├─", "Review", "2 reviewers", "ruthless and security reviewers"),
-		planRow("└─", "First", "login check", "one short live check of the login"),
+		planRow("└─", "Credits", "may be billed", "past plan limit"),
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the start reads:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -368,5 +368,26 @@ func TestTheHeaderSaysTheCountIsOfTheEligible(t *testing.T) {
 	got := HeaderLine(Frame{Cols: 80, UTF8: true}, "", 988, at)
 	if want := "abcd drain --drive · 988 eligible · started 15:50"; got != want {
 		t.Errorf("the header reads %q, want %q", got, want)
+	}
+}
+
+// The start says, before the yes, that usage credits may be billed, in a label
+// and a value that are whole at 50 columns, at 80 and in plain output, and the
+// start stays at most seven lines, the question among them
+// (iss-2612240537541421).
+func TestTheStartNamesUsageCredits(t *testing.T) {
+	for _, f := range []Frame{{Cols: 50, UTF8: true}, {Cols: 50}, {Cols: 80, UTF8: true}, {UTF8: true}} {
+		for _, p := range []Plan{shortPlan(), longestPlan()} {
+			lines := startStrings(p, f)
+			if len(lines)+1 > 7 {
+				t.Errorf("frame %+v: the start and its question are %d lines", f, len(lines)+1)
+			}
+			text := strings.Join(lines, "\n")
+			for _, want := range []string{" Credits ", " may be billed ", " past plan limit"} {
+				if !strings.Contains(text, want) {
+					t.Errorf("frame %+v: the start does not hold %q:\n%s", f, want, text)
+				}
+			}
+		}
 	}
 }

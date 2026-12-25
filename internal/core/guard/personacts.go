@@ -590,12 +590,14 @@ func personActSignals(fixed *fixedReader, segs []segment) []payloadSignal {
 			exported[j], _, _ = exportsBefore(segs, exportState{names: a.env})
 		}
 	}
+	at, in := places(segs), make([]bool, len(segs))
 	for k, s := range segs {
-		inAbcd := entered[s.chain]
-		entered[s.chain] = inAbcd || entersAbcd(s)
+		in[k] = entered[s.chain]
+		entered[s.chain] = in[k] || entersAbcd(s)
+		inAbcd := in[at[k]]
 		supplied := suppliedReadings(s)
 		for j, a := range personActs {
-			exp := k < len(exported[j]) && exported[j][k]
+			exp := at[k] < len(exported[j]) && exported[j][at[k]]
 			acts := a.actOf(s, inAbcd, exp)
 			for i := 0; i < len(supplied) && !acts && (a.adjacent || a.tag); i++ {
 				acts = a.actOf(supplied[i], inAbcd, exp)

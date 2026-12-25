@@ -54,12 +54,18 @@ const StageHomeEnv = "ABCD_STAGE_HOME"
 // read alike. It is the person's own while the process's home is the stage's that
 // StageHomeEnv names and PersonHomeEnv names one, else the process's: a process
 // that moved its home since, as a test's fixture does, keeps to the one it chose.
+//
+// A test binary is not led back to the account's real home: there the answer is
+// the process's own with an error (RealHomeRefusal).
 func MachineHome() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return home, err
 	}
 	if person := os.Getenv(PersonHomeEnv); filepath.IsAbs(person) && os.Getenv(StageHomeEnv) == home {
+		if err := RealHomeRefusal(); err != nil && isAccountHome(person) {
+			return home, err
+		}
 		return filepath.Clean(person), nil
 	}
 	return home, nil

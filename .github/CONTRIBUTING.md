@@ -24,7 +24,7 @@ inbound = outbound statement is the whole of it.
   - **On your pull request, the quick checks.** The `make fmt-check` format
     gate, build, vet, the record-lint, issue-drift and docs-lint steps and the
     site-render gate; separate jobs run the reviews-charter and
-    issue-resolution checks (RS001–RS006), `gitleaks`, `zizmor`, dependency
+    issue-resolution checks (RS001–RS007), `gitleaks`, `zizmor`, dependency
     review, `govulncheck`, the smoke harness and the cold-reading evals
     (`make evals-cold-reading`, which runs on every event). No unit or race
     test runs here: `ubuntu loop race` shows as skipped, and a passing

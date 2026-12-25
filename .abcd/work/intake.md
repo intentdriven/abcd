@@ -15,7 +15,7 @@ never convert "could not tell" into "fine".
 | **S1 Fit** | **HUMAN** | judgement against the accepted issue | `accept` \| `refuse:<reason>` \| `defer` |
 | **S2 Fence** | auto | `scripts/intake.sh fence` | `0` clean / `1` touches publish surface → auto-refuse at S1 / `2` |
 | **S3 Volume** | auto | count the author's open PRs | `0` ≤ 3 / `1` over |
-| **S4 Review** | auto (delegated) | `scripts/intake.sh review`, then reviewer agents, **in CI or a container** | `SHIP` \| `NEEDS_WORK` \| `MAJOR_RETHINK` (adr-40 family 1) |
+| **S4 Review** | auto (delegated) | `scripts/intake.sh review`, then reviewer agents, **in a container** | `SHIP` \| `NEEDS_WORK` \| `MAJOR_RETHINK` (adr-40 family 1) |
 | **S5 Test-reality** | auto | `scripts/intake.sh reality` | `0` tests failed as they should / `1` tests are decoration / `2` inconclusive |
 | **S6 Gate** | **HUMAN** | approve / refuse the commit the three stages named | pass/fail + remedy |
 
@@ -79,11 +79,11 @@ it and run no command in it.
 
 `go test` executes contributor Go via `init()` and `TestMain`; a bare run on a
 maintainer machine puts `~/.config/gh/hosts.yml` (a token with write on this
-repo), `~/.ssh/`, and the private banlist within reach. CI is equally
-acceptable — the point is that contributor code never executes with the
+repo), `~/.ssh/`, and the private banlist within reach. Use the container for
+this stage: the point is that contributor code never executes with the
 maintainer's ambient credentials. A pull request's own checks run no unit or
 race test, so a green pull request is no result for this stage; the merge queue
-runs the tests.
+runs the tests, and only after S6.
 
 **Calibration:** LLM reviewers measured 21–71% false-negative rates on
 execution-validated malicious PRs, worsening sharply when PRs are reviewed

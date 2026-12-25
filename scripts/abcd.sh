@@ -39,6 +39,10 @@ set -euo pipefail
 # The mark below vouches for the build this run makes and starts, and for
 # nothing an earlier run left in the environment.
 unset ABCD_CHECKOUT_BUILD
+# A go test this checkout's gate starts finds no home folder of the person's:
+# the gate gives it this path, which nobody can make, as HOME (itself and every
+# other command keep the real one). It is set for this repository alone.
+export ABCD_TEST_HOME=/a-test-must-set-its-own-HOME
 
 src="${BASH_SOURCE[0]}"
 while [ -L "$src" ]; do

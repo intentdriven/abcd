@@ -274,3 +274,8 @@ absent, or a program, at check time.
 - Tilde and path expansion gain one home in `internal/fsutil`.
 - The class (2) ruling owed on iss-2609281134544802 now also decides how an
   unresolved script operand is judged.
+
+## Amendment of 2026-12-24: a project's own wrapper runs
+
+Amended by dcn-2612240114450264. A project's own wrapper runs, and a script that
+spells out a dangerous command is still refused. Decision 5 is read with this.

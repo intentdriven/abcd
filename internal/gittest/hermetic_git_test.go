@@ -38,6 +38,11 @@ var allowlist = map[string]string{
 	// test's purpose. File-precise entry (matches only this one file), not the
 	// whole gitutil package.
 	"internal/gitutil/fsmonitor_exec_test.go": "plants a hostile repo-local core.fsmonitor to verify the isolatedGit exec-pins (GHSA-h2gm); gittest.Env would strip it",
+	// The stand-in home probe asks git what the go test's own environment tells
+	// it (user.useConfigOnly, in the GIT_CONFIG_COUNT form), which
+	// gittest.Env would strip; it reads one setting and writes nothing. It
+	// cannot import gittest either: gittest imports abcdhome through gitutil.
+	"internal/abcdhome/probe_test.go": "reads the one git setting the go test's own environment carries, which gittest.Env would strip",
 }
 
 // TestTestGitCallsAreHermetic is the enforcement half of iss-28. It walks every

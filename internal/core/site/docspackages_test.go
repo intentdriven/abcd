@@ -33,17 +33,22 @@ type docsStep struct {
 	Uses string         `yaml:"uses"`
 	Run  string         `yaml:"run"`
 	With map[string]any `yaml:"with"`
+	Env  map[string]any `yaml:"env"`
 }
 
 type docsJob struct {
-	If      string     `yaml:"if"`
-	Timeout any        `yaml:"timeout-minutes"`
-	Steps   []docsStep `yaml:"steps"`
+	If          string     `yaml:"if"`
+	Needs       any        `yaml:"needs"`
+	Environment any        `yaml:"environment"`
+	Permissions any        `yaml:"permissions"`
+	Timeout     any        `yaml:"timeout-minutes"`
+	Steps       []docsStep `yaml:"steps"`
 }
 
 type docsFlow struct {
-	On   any                `yaml:"on"`
-	Jobs map[string]docsJob `yaml:"jobs"`
+	On          any                `yaml:"on"`
+	Permissions any                `yaml:"permissions"`
+	Jobs        map[string]docsJob `yaml:"jobs"`
 }
 
 func readDocsFile(t *testing.T, rel string) string {
@@ -142,9 +147,8 @@ func TestOnlyTheHashedListIsInstalledByTheWorkflows(t *testing.T) {
 	}
 	fromMain := `pip install --require-hashes --only-binary=:all: -r "$list"`
 	want := map[string]string{
-		siteWorkflowRel + " render":       fromMain,
-		siteWorkflowRel + " preview":      fromMain,
-		docsCheckRel + " " + docsCheckJob: "pip install --require-hashes --only-binary=:all: -r " + docsListRel,
+		siteWorkflowRel + " " + docsJobName: fromMain,
+		docsCheckRel + " " + docsCheckJob:   "pip install --require-hashes --only-binary=:all: -r " + docsListRel,
 	}
 	got := map[string][]string{}
 	for _, p := range paths {
@@ -191,7 +195,7 @@ func docsRepo(t *testing.T) *gittest.Repo {
 	return gittest.NewRepo(t)
 }
 
-// The site jobs check out a release tag or the pushed commit, and take the list
+// The docs job checks out a release tag or the pushed commit, and takes the list
 // from the run's own commit either way. A list that is missing or empty there
 // stops the step before anything is installed.
 func TestTheSiteDocsBuildInstallsTheListOfTheRunsCommit(t *testing.T) {
@@ -202,7 +206,7 @@ while [ $# -gt 1 ]; do [ "$1" = -r ] && cat "$2" > "$FAKE_DIR/pip.list"; shift; 
 	const mkdocs = `#!/bin/sh
 mkdir -p site/docs && : > site/docs/index.html
 `
-	for _, job := range []string{"render", "preview"} {
+	for _, job := range []string{docsJobName} {
 		script := docsRunOf(t, siteWorkflowRel, job, docsStepName)
 		for _, c := range []struct {
 			name, list string
@@ -324,8 +328,8 @@ func TestTheDocsBuildCheckLooksAtTheRightChanges(t *testing.T) {
 	}
 }
 
-// The check is one job that reports on every pull request, is not a required
-// check, and runs the Python the site jobs run.
+// The check is one job that reports on every pull request, reads the repository
+// only, is not a required check, and runs the Python site.yml's docs job runs.
 func TestTheDocsBuildCheckReportsOnEveryProposal(t *testing.T) {
 	flow := parseDocsFlow(t, docsCheckRel)
 	job, ok := flow.Jobs[docsCheckJob]
@@ -336,8 +340,18 @@ func TestTheDocsBuildCheckReportsOnEveryProposal(t *testing.T) {
 	if got := fmt.Sprint(flow.On); got != "map[pull_request:<nil>]" {
 		t.Errorf("%s runs on %s; want pull_request alone, unfiltered", docsCheckRel, got)
 	}
-	if job.If != "" || job.Timeout == nil {
-		t.Errorf("if %q, timeout %v; want no job condition and a limit", job.If, job.Timeout)
+	if got := fmt.Sprint(job.Permissions); got != "map[contents:read]" {
+		t.Errorf("permissions are %s; want contents: read alone", got)
+	}
+	if job.Environment != nil || job.If != "" || job.Timeout == nil {
+		t.Errorf("environment %v, if %q, timeout %v; want no environment, no job condition and a limit",
+			job.Environment, job.If, job.Timeout)
+	}
+	raw := readDocsFile(t, docsCheckRel)
+	for _, banned := range []string{"secrets.", "github.token", ": write"} {
+		if strings.Contains(raw, banned) {
+			t.Errorf("%s holds %q", docsCheckRel, banned)
+		}
 	}
 	python := func(f docsFlow, name string) string {
 		for _, s := range f.Jobs[name].Steps {
@@ -348,10 +362,8 @@ func TestTheDocsBuildCheckReportsOnEveryProposal(t *testing.T) {
 		return ""
 	}
 	site := parseDocsFlow(t, siteWorkflowRel)
-	for _, name := range []string{"render", "preview"} {
-		if a, b := python(flow, docsCheckJob), python(site, name); a == "" || a != b {
-			t.Errorf("the check sets up Python as %q and site.yml's %s job as %q", a, name, b)
-		}
+	if a, b := python(flow, docsCheckJob), python(site, docsJobName); a == "" || a != b {
+		t.Errorf("the check sets up Python as %q and site.yml's %s job as %q", a, docsJobName, b)
 	}
 	built := false
 	for _, s := range job.Steps {
@@ -362,7 +374,7 @@ func TestTheDocsBuildCheckReportsOnEveryProposal(t *testing.T) {
 		}
 	}
 	if !built {
-		t.Errorf("the check does not require the page mkdocs writes, as the site jobs do")
+		t.Errorf("the check does not require the page mkdocs writes, as the docs job does")
 	}
 	if strings.Contains(readDocsFile(t, ".abcd/work/rulesets/main-protection.json"), `"`+docsCheckJob+`"`) {
 		t.Errorf("%s is listed as a required check", docsCheckJob)

@@ -112,8 +112,8 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"one no route on this machine can launch (naming the role, the model and what to set), and when it is started from inside an\n" +
 			"agent's own session. Its start is a short tree under the command and the abcd that runs, each row cut to the\n" +
 			"window, and whole in one narrower than 50 columns, which wraps them: the lanes (no cap unless --max names one) with an estimate of the agent\n" +
-			"runs (a lane's, with no cap), when it ends, what it runs on, the review and the first\n" +
-			"check, then the question: a line of keys where keys are read (y starts, ESC or n cancels),\n" +
+			"runs (a lane's, with no cap), when it ends, what it runs on, the review and that usage\n" +
+			"credits may be billed, then the question: a line of keys where keys are read (y starts, ESC or n cancels),\n" +
 			"and a typed y elsewhere. ? there shows the full plan, wrapped at word breaks to the\n" +
 			"window, with the drain it finds, when that began and last moved, the runner and the\n" +
 			"route, and the models and efforts the review runs, and asks again; --yes is the\n" +
@@ -126,7 +126,10 @@ func newDrainCommand(asJSON *bool) *cobra.Command {
 			"the question names it. A run keeps the profile it\n" +
 			"started on: a drive on another refuses before it takes that run's lane up, since that is\n" +
 			"another subscription, and a limit waits for that profile's reset. Nothing moves a drive\n" +
-			"from one profile to another. It then judges each eligible issue,\n" +
+			"from one profile to another. Where usage credits are switched on in the provider's\n" +
+			"account (Settings > Usage), work the plan does not cover, such as work past its limit,\n" +
+			"is billed to them; switch them off or cap them there, or ask whoever manages the\n" +
+			"account, before an unattended drive. The drive then judges each eligible issue,\n" +
 			"drives each lane to its landing, every role on that separate login, and runs each\n" +
 			"landing's preflight behind the load gate, in a checkout of the lane's head the drive\n" +
 			"makes itself and removes after, never in the lane's worktree, printing one line per\n" +

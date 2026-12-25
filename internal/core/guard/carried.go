@@ -96,6 +96,10 @@ type carriedBudget struct {
 	// programOutput records a command whose program is a value holding
 	// output the guard did not read (carriedSegments).
 	programOutput, programHeld bool
+	// programUnquoted and programFetched record that one such program is
+	// unquoted, so its output is a whole command, or is a download's output
+	// or a name a download wrote.
+	programUnquoted, programFetched bool
 	// suppliedHeld records an xargs that runs words it reads from its input
 	// as commands (xargsRunsInput).
 	suppliedHeld bool
@@ -149,17 +153,22 @@ func carriedReadings(segs []segment, budget *carriedBudget) (map[int][]segment, 
 	var signals []payloadSignal
 	ends := loopEnds(segs)
 	var args *[]string
+	var argsSpelled [][]string
+	// argsUnread records that the `set` behind args handed it an unquoted
+	// word the line does not fix.
+	argsUnread := false
 	budget.ifsNamed = budget.ifsNamed || assignsIFS(segs)
 	for k, s := range segs {
 		readings := []segment{s}
 		// The words a `set` gives the positional parameters are the arguments
 		// a later `"$@"` or `"$1"` hands its command.
 		if args != nil && !budget.unread {
-			d, ok, unread := positionalReading(s, *args, budget.ifsNamed)
+			d, ok, unread := positionalReading(s, *args, argsSpelled, budget.ifsNamed)
 			if unread {
 				budget.unread = true
 				signals = append(signals, carriedUnreadSignal())
 			} else if ok {
+				d.unreadArgs = argsUnread
 				if out == nil {
 					out = map[int][]segment{}
 				}
@@ -168,6 +177,12 @@ func carriedReadings(segs []segment, budget *carriedBudget) (map[int][]segment, 
 		}
 		if a, ok := setsPositionals(s, args); ok {
 			args = a
+			if s.names != nil {
+				argsSpelled = positionalSpellings(s, argsSpelled, len(*a))
+			}
+			if s.tokens[0] != "shift" {
+				argsUnread = unquotedUnfixed(s)
+			}
 		}
 		if len(vals) > 0 && len(s.variable) > 0 && !budget.unread {
 			ds, held, runsOutput, unread := carriedSegments(s, vals, budget)
@@ -186,11 +201,17 @@ func carriedReadings(segs []segment, budget *carriedBudget) (map[int][]segment, 
 				out[k] = append(out[k], ds...)
 				readings = ds
 			}
-			if runsOutput {
-				signals = append(signals, carriedOutputSignal())
+			if runsOutput != outputUnrun {
+				sig := carriedOutputSignal()
+				sig.guessed = runsOutput == outputRunByGuess
+				signals = append(signals, sig)
 			}
 		}
-		if budget.programOutput || unreadProgram(s) {
+		unreadAt := unreadProgram(s)
+		for _, i := range unreadAt {
+			budget.noteProgram(s, i, nil)
+		}
+		if budget.programOutput || len(unreadAt) > 0 {
 			budget.programHeld = true
 		}
 		var loopIn []feed
@@ -258,14 +279,44 @@ func setsPositionals(s segment, args *[]string) (*[]string, bool) {
 	return nil, false
 }
 
+// positionalSpellings is how the n words a `set` or `shift` s leaves as the
+// positional parameters are spelled, from before for a `shift`.
+func positionalSpellings(s segment, before [][]string, n int) [][]string {
+	if len(s.tokens) > 0 && s.tokens[0] == "shift" {
+		if len(before) < n {
+			return nil
+		}
+		return before[len(before)-n:]
+	}
+	from := len(s.tokens) - n
+	if from < 1 || s.tokens[0] != "set" {
+		return nil
+	}
+	out := make([][]string, n)
+	for j := range out {
+		out[j] = s.written(from + j)
+	}
+	return out
+}
+
 // positionalReading is s read with the words args holds in place of each word
 // that is a positional parameter whole: `$@` and `$*` as every word, `$N` as the
 // Nth. ok is false where s holds none. A word the shell splits is the words each
 // value splits into, and unread where the line names IFS (ifs), which splits it
 // where the guard does not read.
-func positionalReading(s segment, args []string, ifs bool) (d segment, ok, unread bool) {
+func positionalReading(s segment, args []string, spelled [][]string, ifs bool) (d segment, ok, unread bool) {
 	d = segment{chain: s.chain, fromFixedOutput: true, valuesPlaced: true}
-	found := false
+	found, placed := false, false
+	// spell keeps how the word placed at j is spelled.
+	spell := func(j int, texts []string) {
+		if len(texts) == 0 {
+			return
+		}
+		if d.spelled == nil {
+			d.spelled = map[int][]string{}
+		}
+		d.spelled[j] = texts
+	}
 	for i, t := range s.tokens {
 		sp := s.spelled[i]
 		if len(sp) == 0 || !isUnknown(t) {
@@ -282,6 +333,11 @@ func positionalReading(s segment, args []string, ifs bool) (d segment, ok, unrea
 		case !strings.HasPrefix(sp[0], "$") || name == "":
 			d.tokens = append(d.tokens, t)
 		case name == "@" || name == "*":
+			for j := range spelled {
+				if j < len(args) {
+					spell(at+j, spelled[j])
+				}
+			}
 			d.tokens = append(d.tokens, args...)
 			found = true
 		case allDigits(name) && len(name) <= 4 && strings.Trim(name, "0") != "":
@@ -290,6 +346,9 @@ func positionalReading(s segment, args []string, ifs bool) (d segment, ok, unrea
 				n = n*10 + int(c-'0')
 			}
 			if n >= 1 && n <= len(args) {
+				if n <= len(spelled) {
+					spell(at, spelled[n-1])
+				}
 				d.tokens = append(d.tokens, args[n-1])
 			}
 			found = true
@@ -302,6 +361,9 @@ func positionalReading(s segment, args []string, ifs bool) (d segment, ok, unrea
 				fields = append(fields, strings.FieldsFunc(w, func(r rune) bool { return strings.ContainsRune(blanks, r) })...)
 			}
 			d.tokens = append(d.tokens[:at], fields...)
+		}
+		if found && !placed {
+			placed, d.placedFrom, d.placedTo = true, at, len(d.tokens)
 		}
 	}
 	return d, found, false
@@ -558,7 +620,7 @@ type carriedUse struct {
 // combination of the values its names hold, the commands whose output those
 // values hold, and whether a value holding output the guard did not read
 // reaches a string s runs.
-func carriedSegments(s segment, vals map[string][]carriedValue, budget *carriedBudget) (out []segment, held []feed, runsOutput, unread bool) {
+func carriedSegments(s segment, vals map[string][]carriedValue, budget *carriedBudget) (out []segment, held []feed, runsOutput outputUse, unread bool) {
 	idx := make([]int, 0, len(s.variable))
 	for i := range s.variable {
 		idx = append(idx, i)
@@ -595,6 +657,9 @@ func carriedSegments(s segment, vals map[string][]carriedValue, budget *carriedB
 	}
 	if len(opaque) > 0 {
 		runsOutput = outputRunAsString(s, opaque)
+		if runsOutput == outputRunByGuess && (fetchFed(s) || holdsFetched(s, opaque, vals)) {
+			runsOutput = outputRun
+		}
 	}
 	if len(uses) == 0 {
 		return nil, nil, runsOutput, false
@@ -682,6 +747,7 @@ func carriedSegments(s segment, vals map[string][]carriedValue, budget *carriedB
 				}
 				if runsAt[u.i] && !s.casePattern && s.arrayOf == "" && isUnknown(path.Base(d.tokens[u.i])) {
 					budget.programOutput = true
+					budget.noteProgram(s, u.i, held)
 				}
 			}
 		}
@@ -693,8 +759,12 @@ func carriedSegments(s segment, vals map[string][]carriedValue, budget *carriedB
 			return out, held, runsOutput, true
 		}
 		out = append(out, d)
-		if len(outputAt) > 0 && !runsOutput {
-			runsOutput = outputRunAsString(s, outputAt)
+		if len(outputAt) > 0 && runsOutput != outputRun {
+			use := outputRunAsString(s, outputAt)
+			if use == outputRunByGuess && (fetchFed(s) || spelledFetch(held) || readsDownloadedFile(held, s.fetched)) {
+				use = outputRun
+			}
+			runsOutput = max(runsOutput, use)
 		}
 	}
 	return out, held, runsOutput, false
@@ -738,23 +808,24 @@ func runningPrograms(s segment) map[int]bool {
 	return out
 }
 
-// unreadProgram reports whether a command of s runs, as its program, the output
-// of a command substitution: a word whose name nothing on the line spells.
-func unreadProgram(s segment) bool {
+// unreadProgram is the words of s that run, as its program, the output of a
+// command substitution: a word whose name nothing on the line spells.
+func unreadProgram(s segment) []int {
 	if s.carrier != 0 || s.valuesPlaced || s.speculative || s.casePattern || s.arrayOf != "" {
-		return false
+		return nil
 	}
 	if _, ok := fixedOutputSegment(s); ok {
-		return false
+		return nil
 	}
+	var out []int
 	for i := range runningPrograms(s) {
 		_, isVar := s.variable[i]
 		_, joined := s.literal[i]
 		if isUnknown(path.Base(s.tokens[i])) && !isVar && !joined && !emptyOutput(s, i) && !lookupOutput(s.tokens[i], s.feeds[i]) {
-			return true
+			out = append(out, i)
 		}
 	}
-	return false
+	return out
 }
 
 // emptyOutput reports whether word i is wholly the output of substitutions
@@ -968,10 +1039,11 @@ func reboundSignal() payloadSignal {
 // set from one.
 func unreadProgramSignal() payloadSignal {
 	return payloadSignal{
-		id:      unknownProgramEntryID,
-		verdict: VerdictBlock,
-		family:  familySubstitution,
-		last:    true,
+		id:            unknownProgramEntryID,
+		verdict:       VerdictBlock,
+		family:        familySubstitution,
+		last:          true,
+		unreadProgram: true,
 		reason: "This command runs, as its program, the output of a command substitution, directly or through a variable " +
 			"the line set from one, so which program runs is not something the guard has checked.",
 		successor: "Name the program the command runs, so the guard checks the command that actually runs.",
@@ -1294,23 +1366,80 @@ func placeValues(d *segment, i int, tmpl string, names []string, vs []carriedVal
 // command string s hands a shell, eval or another runner: read with only those
 // words spelled as their variables, a string some runner takes holds a
 // variable's mark.
-func outputRunAsString(s segment, at []int) bool {
+func outputRunAsString(s segment, at []int) outputUse {
 	v := s
 	v.tokens = append([]string(nil), s.tokens...)
 	for _, i := range at {
 		v.tokens[i] = s.variable[i]
 	}
+	use := outputUnrun
 	for _, ref := range payloadsOf(v) {
-		if strings.IndexByte(ref.payload, varMark) >= 0 {
-			return true
-		}
+		holds := strings.IndexByte(ref.payload, varMark) >= 0
 		for _, t := range ref.trailing {
-			if strings.IndexByte(t, varMark) >= 0 {
-				return true
+			holds = holds || strings.IndexByte(t, varMark) >= 0
+		}
+		switch {
+		case !holds:
+		case !ref.guessed:
+			return outputRun
+		default:
+			use = outputRunByGuess
+		}
+	}
+	return use
+}
+
+// outputUse is how a command runs, as a command string, a value holding
+// output the guard did not read.
+type outputUse int
+
+const (
+	outputUnrun outputUse = iota
+	// outputRunByGuess is a string only a program nothing fixes is read to
+	// run.
+	outputRunByGuess
+	outputRun
+)
+
+// holdsFetched reports whether a variable the words of s at `at` spell holds a
+// download's output.
+func holdsFetched(s segment, at []int, vals map[string][]carriedValue) bool {
+	for _, i := range at {
+		for _, spell := range s.spelled[i] {
+			for j := 0; j < len(spell); j++ {
+				if spell[j] != '$' {
+					continue
+				}
+				from := j + 1
+				if from < len(spell) && spell[from] == '{' {
+					from++
+				}
+				to := from
+				for to < len(spell) && nameByte(spell[to]) {
+					to++
+				}
+				for _, v := range vals[spell[from:to]] {
+					if spelledFetch(v.feeds) {
+						return true
+					}
+				}
 			}
 		}
 	}
 	return false
+}
+
+// noteProgram records what word i of s, a program that is unread output,
+// says about the hold on it. held is the runs its value came from. A derived
+// reading's words are not read for quoting: the command it was derived from
+// was.
+func (b *carriedBudget) noteProgram(s segment, i int, held []feed) {
+	if !s.valuesPlaced && s.canSplit[i] {
+		b.programUnquoted = true
+	}
+	if fetchFed(s) || spelledFetch(held) || spellsFetched(s, i, s.fetched) {
+		b.programFetched = true
+	}
 }
 
 // Output carried through a file (iss-2610112214257996, in the spirit of ruling
@@ -1353,31 +1482,50 @@ func fileCarries(segs []segment) {
 	if len(segs) > 0 {
 		fetched = segs[0].fetchedIn
 	}
-	fetch := func(name string, wildName bool) {
-		n := &fetchedSet{names: map[string]bool{}}
-		if fetched != nil {
-			for k := range fetched.names {
-				n.names[k] = true
-			}
-			n.wild = fetched.wild
-		}
-		if wildName {
-			n.wild = true
-		} else {
-			n.names[path.Clean(name)] = true
-		}
-		fetched = n
+	fetchSpelled := func(text string) {
+		fetched = fetched.with(fetchKey{spelled: true, name: spelledFile(text)})
 	}
+	fetch := func(name string, wildName bool) {
+		if wildName {
+			fetched = fetched.anyName()
+		} else {
+			fetched = fetched.with(fetchKey{name: path.Clean(name)})
+		}
+	}
+	// What a script adds to the downloads a command sees: the functions and
+	// groups that write them, and the other names they go by.
+	script := len(segs) > 0 && segs[0].names != nil
+	var functions map[string][]int
+	if script {
+		var names, spellings []string
+		functions, names, spellings = functionWrites(segs)
+		// A function can fetch a file that a function above it runs.
+		for _, n := range names {
+			fetch(n, false)
+		}
+		for _, n := range spellings {
+			fetchSpelled(n)
+		}
+	}
+	// groups records, per brace group open here, whether a command in it
+	// fetches.
+	var groups []bool
 	isFetched := func(w string) bool {
 		if isUnknown(w) || strings.ContainsRune(w, varMark) {
 			return fetched.wild
 		}
-		return fetched.names[path.Clean(w)]
+		return fetched.hasName(w) || strings.Contains(w, "/") && fetched.hasMoved(w)
 	}
 	for k := range segs {
 		s := &segs[k]
+		if script {
+			s.before = fetched
+		}
 		if fetched != nil {
-			s.runsFetched = s.runsFetched || runsFetchedFile(*s, isFetched)
+			if ran, guessed := runsFetchedFile(*s, isFetched, fetched); ran {
+				s.fetchedByGuess = guessed && (!s.runsFetched || s.fetchedByGuess)
+				s.runsFetched = true
+			}
 		}
 		names, wildName := fetchWrites(*s)
 		for _, n := range names {
@@ -1385,6 +1533,46 @@ func fileCarries(segs []segment) {
 		}
 		if wildName && (fetched == nil || !fetched.wild) {
 			fetch("", true)
+		}
+		if script {
+			for _, n := range fetchSpellings(*s) {
+				fetchSpelled(n)
+			}
+			for _, n := range movedFetches(*s, isFetched, fetched) {
+				fetched = fetched.with(movedKey(n))
+			}
+		}
+		// A call of a function that fetches into its own argument writes
+		// the word handed to it.
+		for _, a := range commandSites(*s) {
+			for _, n := range functions[s.tokens[a.idx]] {
+				i := a.idx + n
+				if n == 0 || i >= len(s.tokens) {
+					continue
+				}
+				if !unfixed(s.tokens[i]) {
+					fetch(s.tokens[i], false)
+					continue
+				}
+				fetch("", true)
+				for _, t := range s.spelled[i] {
+					fetchSpelled(t)
+				}
+			}
+		}
+		// A second name for a fetched file is the file.
+		if fetched != nil && script {
+			for i, t := range s.tokens {
+				if _, _, _, _, ok := splitAssignment(t); !ok {
+					continue
+				}
+				for _, sp := range s.spelled[i] {
+					name, value, found := strings.Cut(sp, "=")
+					if found && isName(name) && value != "" && fetched.hasSpelled(value) {
+						fetchSpelled("$" + name)
+					}
+				}
+			}
 		}
 		if len(all) > 0 {
 			if assigned == nil {
@@ -1425,15 +1613,39 @@ func fileCarries(segs []segment) {
 			s.carries = append(s.carries, mergeRuns(got)...)
 		}
 		s.processSearch = filtersProcessList(*s)
+		grouped := false
+		for _, t := range s.tokens {
+			if !script {
+				break
+			}
+			if t == "{" {
+				groups = append(groups, false)
+				continue
+			}
+			if t == "}" && len(groups) > 0 {
+				grouped = groups[len(groups)-1]
+				groups = groups[:len(groups)-1]
+				if grouped && len(groups) > 0 {
+					groups[len(groups)-1] = true
+				}
+			}
+			break
+		}
+		if len(groups) > 0 && !groups[len(groups)-1] && fetches(*s) {
+			groups[len(groups)-1] = true
+		}
 		for _, r := range s.redirects {
 			if !writesOutput(r) {
 				continue
 			}
 			fs := outputOf(*s)
-			if fetches(*s) || runsFetch(fs) {
+			if grouped || fetches(*s) || runsFetch(fs) {
 				switch {
 				case !r.target.ok:
 					fetch("", true)
+					if script {
+						fetchSpelled(r.target.raw)
+					}
 				case r.target.text != "/dev/null":
 					fetch(r.target.text, false)
 				}
@@ -1535,25 +1747,46 @@ var operandAssigners = []string{"read", "mapfile", "readarray", "getopts", "prin
 // run directly. Names are matched as the line writes them, as the pid-list
 // carry matches them; a name the line does not fix can be any file.
 
-// fetchedSet is the names the line's fetches wrote, and whether one wrote a
-// name the line does not fix, which can be any file. It is never changed
-// once a command holds it.
-type fetchedSet struct {
-	names map[string]bool
-	wild  bool
-}
-
 // fetchers are the programs that write what a network fetch returns.
 var fetchers = []string{"curl", "wget"}
 
 // fetches reports whether s itself runs a fetch.
 func fetches(s segment) bool {
-	for _, a := range commandSites(s) {
-		if nameCouldBeAny(s.tokens[a.idx], fetchers) {
-			return true
+	for _, v := range s.readings() {
+		for _, a := range commandSites(v) {
+			if nameCouldBeAny(v.tokens[a.idx], fetchers) {
+				return true
+			}
 		}
 	}
 	return false
+}
+
+// movers are the commands that give a file another name.
+var movers = []string{"mv", "cp", "ln", "link", "install"}
+
+// movedFetches is the last operand of a command of s that moves or copies a
+// fetched file, which is then that file.
+func movedFetches(s segment, isFetched func(string) bool, fetched *fetchedSet) []string {
+	if fetched == nil {
+		return nil
+	}
+	for _, a := range commandSites(s) {
+		last := len(s.tokens) - 1
+		if !slices.Contains(movers, writerName(s.tokens[a.idx])) || last <= a.idx+1 || unfixed(s.tokens[last]) {
+			continue
+		}
+		// A folder is no file: `cp a.json .` names none.
+		if to := path.Clean(s.tokens[last]); to == "." || to == ".." {
+			continue
+		}
+		for i := a.idx + 1; i < last; i++ {
+			if spellsFetched(s, i, fetched) || !unfixed(s.tokens[i]) && (isFetched(s.tokens[i]) || fetched.hasMoved(s.tokens[i])) {
+				return []string{s.tokens[last]}
+			}
+		}
+	}
+	return nil
 }
 
 // runsFetch reports whether any command of runs is a fetch.
@@ -1575,6 +1808,15 @@ func runsFetch(runs []feed) bool {
 // under its -P directory; and every operand of a tee a fetch feeds. wild
 // reports a name the line does not fix. A value of `-` is standard output.
 func fetchWrites(s segment) (names []string, wild bool) {
+	for _, v := range s.readings() {
+		n, w := writesOfReading(v)
+		names, wild = append(names, n...), wild || w
+	}
+	return names, wild
+}
+
+// writesOfReading is fetchWrites for one reading of a command.
+func writesOfReading(s segment) (names []string, wild bool) {
 	add := func(w string) {
 		switch {
 		case isUnknown(w) || strings.ContainsRune(w, varMark):
@@ -1613,7 +1855,7 @@ func fetchWrites(s segment) (names []string, wild bool) {
 					}
 				}
 			}
-		case nameCouldBe(tok, "tee"):
+		case nameCouldBe(tok, "tee") || writerName(tok) == "tee":
 			runs := append([]feed(nil), s.stdinIn...)
 			if s.piped.list != nil {
 				runs = append(runs, s.piped)
@@ -1712,28 +1954,65 @@ func urlBase(u string) string {
 
 // runsFetchedFile reports whether s runs a file isFetched names as a script:
 // a shell's script operand, `--rcfile`/`--init-file` value or standard
-// input, a `source` or `.` operand, or a path run directly.
-func runsFetchedFile(s segment, isFetched func(string) bool) bool {
-	stdin := false
+// input, a `source` or `.` operand, or a path run directly. guessed reports
+// that it does so only at a program nothing fixes, the file standing neither
+// as its first operand nor on its input. fetched is the set isFetched reads.
+func runsFetchedFile(s segment, isFetched func(string) bool, fetched *fetchedSet) (ran, guessed bool) {
+	stdin, spelledIn := false, false
 	for _, r := range s.redirects {
 		if (r.op == "<" || r.op == "<>") && (r.fd == -1 || r.fd == 0) && isFetched(r.target.text) {
 			stdin = true
+			spelledIn = spelledIn || r.target.ok || fetched.hasSpelled(r.target.raw)
 		}
 	}
 	for _, a := range commandSites(s) {
 		tok := s.tokens[a.idx]
 		args := s.tokens[a.idx+1:]
 		carried := func(i int) bool { return variableCarried(s, a.idx+1+i) }
+		// A wrapper the script names by a variable can take words of its own
+		// before the file it starts.
+		if s.names != nil && anyProgram(tok) && startsFetched(s, a.idx, fetched) {
+			return true, false
+		}
 		switch {
-		case nameCouldBeAny(tok, shellFamily) && shellReadsStream(cStringDialects(tok), args, stdin, carried, isFetched):
-			return true
-		case nameCouldBeAny(tok, sourceBuiltins) && sourceReadsStream(args, stdin, carried, isFetched):
-			return true
+		case nameCouldBeAny(tok, shellFamily) && shellReadsStream(cStringDialects(tok), args, stdin, carried, isFetched),
+			nameCouldBeAny(tok, sourceBuiltins) && sourceReadsStream(args, stdin, carried, isFetched):
+			some, none := s.namesOneOf(a.idx, readerNames)
+			if none {
+				continue
+			}
+			first := firstShellOperand(s, a.idx, fetched)
+			operand := first < len(s.tokens) && (spellsFetched(s, first, fetched) ||
+				!unfixed(s.tokens[first]) && isFetched(s.tokens[first]))
+			// A program the script names is no shell by its operand alone.
+			held, _ := s.programs(a.idx)
+			if some || spelledIn || operand && len(held) == 0 && standsAsProgram(s, a.idx) || fetchFed(s) {
+				return true, false
+			}
+			ran = true
 		case !isUnknown(tok) && strings.Contains(tok, "/") && isFetched(tok):
-			return true
+			// A path holding a variable is the downloaded file only where
+			// it is spelled as one.
+			if !strings.ContainsRune(tok, varMark) || spellsFetched(s, a.idx, fetched) {
+				return true, false
+			}
+			ran = true
 		}
 	}
-	return false
+	// A program word spelled as the downloaded file is that file, whatever
+	// else it might be read as.
+	if ran {
+		first := -1
+		for _, a := range commandSites(s) {
+			if first < 0 || a.idx < first {
+				first = a.idx
+			}
+		}
+		if first >= 0 && spellsFetched(s, first, fetched) {
+			return true, false
+		}
+	}
+	return ran, ran
 }
 
 // joinFeeds returns the feeds of a and then those of b that a does not hold.

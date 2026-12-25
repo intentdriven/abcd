@@ -25,7 +25,7 @@ func (r Registry) expandDashedGit(segs []segment, minArgs int) []segment {
 				continue
 			}
 			for _, sub := range r.dashedGitSubcommands(s, a) {
-				next := segment{tokens: make([]string, 0, len(s.tokens)+1), chain: s.chain}
+				next := segment{tokens: make([]string, 0, len(s.tokens)+1), chain: s.chain, readOf: s.readOf}
 				next.tokens = append(next.tokens, s.tokens[:a.idx]...)
 				next.tokens = append(next.tokens, "git", sub.name)
 				next.tokens = append(next.tokens, s.tokens[a.idx+1:]...)

@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -145,5 +146,90 @@ func TestClosedOverDocumentsStayLinear(t *testing.T) {
 	t.Logf("%d -> %d bytes allocated; growth %.2fx (bar %.1fx)", small, large, growth, linearWorkBar)
 	if growth > linearWorkBar {
 		t.Errorf("quadrupling the nest multiplied the bytes allocated by %.2fx, want at most %.1fx", growth, linearWorkBar)
+	}
+}
+
+// TestLongScriptsOfFetchesStayLinear: a script's downloads and process
+// listings are each noted once, however many commands could read them.
+func TestLongScriptsOfFetchesStayLinear(t *testing.T) {
+	if raceEnabled {
+		t.Skip("a deterministic count gains nothing under -race; the uninstrumented run asserts it")
+	}
+	lines := func(n int, line func(int) string) string {
+		var b strings.Builder
+		for i := range n {
+			b.WriteString(line(i) + "\n")
+		}
+		return b.String()
+	}
+	for name, build := range map[string]func(int) string{
+		"downloads": func(n int) string {
+			return lines(n, func(i int) string { return fmt.Sprintf(`curl u >"$f%d"`, i) })
+		},
+		"downloads, each read back": func(n int) string {
+			return lines(n, func(i int) string { return fmt.Sprintf("curl u >\"$f%d\"\n\"$P\" \"$(cat a)\"", i) })
+		},
+		"process listings, each searched": func(n int) string {
+			return lines(n, func(int) string { return "\"$Q\" aux > \"$f\"\ngrep x \"$f\" | xargs \"$K\"" })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			work := func(n int) (size, units int) {
+				script := build(n)
+				r := readingRegistry(scriptTree(t, map[string]string{"s.sh": script}), "")
+				_, units = checkWorkOn(t, r, "bash s.sh")
+				return len(script), units
+			}
+			sLen, lo := work(1 << 8)
+			lLen, hi := work(1 << 10)
+			if lo == 0 {
+				t.Fatalf("the %d-byte script counted no work; it pins nothing", sLen)
+			}
+			growth := float64(hi) / float64(lo)
+			t.Logf("%d -> %d bytes of script; %d -> %d units of work; growth %.2fx (bar %.1fx)", sLen, lLen, lo, hi, growth, linearWorkBar)
+			if growth > linearWorkBar {
+				t.Errorf("quadrupling the script multiplied the guard's work by %.2fx (%d -> %d), want at most %.1fx", growth, lo, hi, linearWorkBar)
+			}
+		})
+	}
+}
+
+// growingCopies is a script of rounds that add a line to a file and copy it,
+// each followed by then, and ending by last.
+func growingCopies(rounds int, then, last string) string {
+	var b strings.Builder
+	for i := range rounds {
+		fmt.Fprintf(&b, "echo line%d >> a\ncp a ./b\n%s", i, then)
+	}
+	return b.String() + last
+}
+
+// TestAScriptThatCopiesAGrowingFile: twice the rounds of copies cost at most
+// about four times the steps; where each copy is also started, the text judged
+// stops at what one command's scripts may hold.
+func TestAScriptThatCopiesAGrowingFile(t *testing.T) {
+	if raceEnabled {
+		t.Skip("a deterministic count gains nothing under -race; the uninstrumented run asserts it")
+	}
+	for name, c := range map[string]struct {
+		rounds     int
+		then, last string
+		bar        float64
+	}{
+		"the copies":        {rounds: 1 << 9, last: "\"$X\" ./b\n", bar: 4.5},
+		"each copy started": {rounds: 500, then: "\"$X\" ./b\n", bar: 2.5},
+	} {
+		t.Run(name, func(t *testing.T) {
+			work := func(rounds int) int {
+				dir := scriptTree(t, map[string]string{"s.sh": growingCopies(rounds, c.then, c.last)})
+				_, units := checkWorkOn(t, readingRegistry(dir, ""), "bash s.sh")
+				return units
+			}
+			lo, hi := work(c.rounds), work(2*c.rounds)
+			t.Logf("%d -> %d steps", lo, hi)
+			if lo == 0 || float64(hi) > c.bar*float64(lo) {
+				t.Errorf("twice the rounds took the guard from %d steps to %d, want at most %.1f times", lo, hi, c.bar)
+			}
+		})
 	}
 }

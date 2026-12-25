@@ -592,6 +592,12 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 			return &exitError{Code: 127, Msg: "abcd implement load " + waitFlag(race) + ": the command could not be started: " + err.Error()}
 		}
 	}
+	// A stand-in home that is none is refused before the wait, too.
+	if home := standInFor(command); home != "" {
+		if err := implement.CheckTestHome(home); err != nil {
+			return &exitError{Code: 2, Msg: "abcd implement load " + waitFlag(race) + ": " + err.Error() + " (nothing waited for, nothing ran)"}
+		}
+	}
 	// The same judgement every other reader of this waiter's argv makes, so a mark
 	// it cannot honour comes off the argv before it waits.
 	narrow := marked && machineload.IsNarrowCommand(command)
@@ -706,7 +712,7 @@ func runLoadWait(cmd *cobra.Command, asJSON bool, timeout time.Duration, race, m
 	if narrow {
 		env = implement.NarrowEnv(os.Environ())
 	}
-	code, runErr := runGated(cmd, command, env, errOut, unmark)
+	code, runErr := runGatedTest(cmd, command, env, errOut, unmark)
 	unmark()
 	// The whole run's marker goes with its command, whatever the hold's form:
 	// above one slot the hold is a settle hold, never released here.

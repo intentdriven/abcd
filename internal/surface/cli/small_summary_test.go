@@ -51,7 +51,7 @@ func TestAgentsSummaryLayout(t *testing.T) {
 		"  $3.20 spent",
 		"  key build-key",
 		"  $1.10 estimated",
-		"  no money spent",
+		"  may still be billed",
 		"  48,210 tokens",
 		"  prompt, completion and cache",
 		"  4m12s API time",

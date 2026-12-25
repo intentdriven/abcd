@@ -151,11 +151,13 @@ func (r Registry) mergeSignals(segs []segment) []payloadSignal {
 	// elsewhere is a line that, before this segment, changed directory or
 	// set GH_REPO, so gh may resolve a repository other than this checkout's.
 	elsewhere := false
-	for _, s := range segs {
+	at, moved := places(segs), make([]bool, len(segs))
+	for i, s := range segs {
+		moved[i] = elsewhere
 		hits := mergeCommands(s)
 		for _, hit := range hits {
-			hit.moved = !hit.named && elsewhere
-			hit.named = hit.named || elsewhere
+			hit.moved = !hit.named && moved[at[i]]
+			hit.named = hit.named || moved[at[i]]
 			human, reading := r.merge.mode()
 			if !human && !hit.named {
 				continue

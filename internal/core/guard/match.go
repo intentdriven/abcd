@@ -1362,6 +1362,12 @@ func namesTableText(text string) bool {
 // (`functions -c`, `functions -M`), or zsh's `-` modifier as the program.
 // Check holds the line (functionFormSignal).
 func namesRedefined(s segment) bool {
+	return writesNameTable(s) || len(redefiningWords(s)) > 0
+}
+
+// writesNameTable reports whether a word of s assigns into one of zsh's
+// tables of names.
+func writesNameTable(s segment) bool {
 	for _, t := range s.tokens {
 		for _, table := range zshNameTables {
 			if rest, ok := strings.CutPrefix(t, table); ok && (strings.HasPrefix(rest, "[") || strings.HasPrefix(rest, "=") || strings.HasPrefix(rest, "+=")) {
@@ -1369,11 +1375,18 @@ func namesRedefined(s segment) bool {
 			}
 		}
 	}
+	return false
+}
+
+// redefiningWords is the words of s, at command position, that redefine names:
+// a `-`, or a `functions` that copies or makes them.
+func redefiningWords(s segment) []int {
+	var out []int
 	for _, a := range arrivalsOf(s) {
 		switch s.tokens[a.idx] {
 		case "-":
 			if !s.afterGroup {
-				return true
+				out = append(out, a.idx)
 			}
 		case "functions":
 			for _, t := range s.tokens[a.idx+1:] {
@@ -1381,12 +1394,37 @@ func namesRedefined(s segment) bool {
 					break
 				}
 				if len(t) > 1 && (t[0] == '-' || t[0] == '+') && strings.ContainsAny(t[1:], "cM") {
-					return true
+					out = append(out, a.idx)
+					break
 				}
 			}
 		}
 	}
-	return false
+	return out
+}
+
+// redefinesByGuess reports whether every word of s that redefines a name
+// stands behind a program nothing fixes, so it is a command only where that
+// program runs none of its own: a quoted value or a word with text of its own,
+// which leaves a word behind whatever it prints.
+func redefinesByGuess(s segment) bool {
+	if writesNameTable(s) {
+		return false
+	}
+	program := -1
+	for _, a := range arrivalsOf(s) {
+		tok := s.tokens[a.idx]
+		if anyProgram(tok) && !(vanishable(tok) && s.canSplit[a.idx]) && (program < 0 || a.idx < program) {
+			program = a.idx
+		}
+	}
+	words := redefiningWords(s)
+	for _, i := range words {
+		if program < 0 || i < program {
+			return false
+		}
+	}
+	return len(words) > 0
 }
 
 // plainFunctionName reports whether name is the one plain NAME of the
@@ -2311,27 +2349,36 @@ func matchSegmentEnv(p Pattern, s segment, exported bool) (hit, named bool) {
 // runs the shell, and the shell's own standard input, which an xargs inside
 // the string reads.
 func argsFed(p Pattern, s segment, site int) bool {
+	return argsFedBy(p, s, site, feed.hits)
+}
+
+// argsFedBy is argsFed with hits as the question asked of each run that
+// reaches the command.
+func argsFedBy(p Pattern, s segment, site int, hits func(feed, []Pattern) bool) bool {
 	if len(p.ArgsFrom) == 0 {
 		return true
 	}
-	if anyHits(s.argsIn, p.ArgsFrom) {
+	reaches := func(fs []feed) bool {
+		for _, f := range fs {
+			if hits(f, p.ArgsFrom) {
+				return true
+			}
+		}
+		return false
+	}
+	if reaches(s.argsIn) {
 		return true
 	}
 	from := site + 1
 	if x, ok := xargsBefore(s, site); ok {
-		if s.piped.hits(p.ArgsFrom) || anyHits(s.stdinIn, p.ArgsFrom) || anyHits(s.carries, p.ArgsFrom) {
+		if hits(s.piped, p.ArgsFrom) || reaches(s.stdinIn) || reaches(s.carries) {
 			return true
 		}
 		from = x + 1
 	}
 	for i, fs := range s.feeds {
-		if i < from {
-			continue
-		}
-		for _, f := range fs {
-			if f.hits(p.ArgsFrom) {
-				return true
-			}
+		if i >= from && reaches(fs) {
+			return true
 		}
 	}
 	return false
@@ -2432,9 +2479,12 @@ func anyHits(fs []feed, srcs []Pattern) bool {
 // a command string it runs does (segList.payloads), however deep they nest, or
 // any command whose output reaches it otherwise does (segment.carries).
 func segmentHits(s segment, srcs []Pattern) bool {
-	for _, src := range srcs {
-		if matchSegment(src, s) {
-			return true
+	// A program word the script gives a name is read as that name.
+	for _, v := range s.readings() {
+		for _, src := range srcs {
+			if matchSegment(src, v) {
+				return true
+			}
 		}
 	}
 	if anyHits(s.carries, srcs) {

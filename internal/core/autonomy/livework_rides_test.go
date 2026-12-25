@@ -199,7 +199,7 @@ func TestRideInAPeersWorktree(t *testing.T) {
 	f, wt := peerRideFx(t)
 	tb, start := f.preflightLive(wt)
 	owed := f.peerRead(tb, wt)
-	if has(owed, OwedUnpushed, "feat/bundle") || !strings.Contains(strings.Join(owed.Notes, "\n"), "feat/bundle") {
+	if has(owed, OwedUnpushed, "feat/bundle") || !strings.Contains(strings.Join(owed.Notes, "\n"), "1 other live session holds work") {
 		t.Fatalf("the fixture must leave feat/bundle to the peer: %s", describe(owed))
 	}
 	wantRide(t, owed, OwedUnpushed, "feat/inner", "feat/bundle", start)

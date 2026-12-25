@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -35,10 +36,11 @@ const heldTempStale = 24 * time.Hour
 // filesystem root is owned by this account or root and writable by neither its
 // group nor others, when the host's are not: the hook shims run a PATH abcd
 // only through such directories, and the fixtures put the binaries the shims
-// run in those folders. The new folder goes in the first of the account's
-// cache folder and home that reads so and lies in no git work tree: the
-// fixtures that must not be inside a repository would otherwise be inside
-// that one, which git finds by walking up. The caller removes the folder it
+// run in those folders. The new folder goes in the first of XDG_CACHE_HOME
+// (when it is an absolute path, on every system), the account's cache folder
+// and home that reads so and lies in no git work tree: the fixtures that must
+// not be inside a repository would otherwise be inside that one, which git
+// finds by walking up. The caller removes the folder it
 // returns when the suite ends, whether or not its tests passed. A run that
 // never reaches its end — a test that panics, or one the -timeout stops —
 // leaves its folder, so each run first removes the folders of this name there
@@ -53,7 +55,11 @@ func useHeldTempBase() (made string, err error) {
 		}
 	}
 	var bases []string
-	if d, err := os.UserCacheDir(); err == nil {
+	// os.UserCacheDir reads XDG_CACHE_HOME on Linux, not on macOS.
+	if d := os.Getenv("XDG_CACHE_HOME"); filepath.IsAbs(d) {
+		bases = append(bases, d)
+	}
+	if d, err := os.UserCacheDir(); err == nil && !slices.Contains(bases, d) {
 		bases = append(bases, d)
 	}
 	if d, err := os.UserHomeDir(); err == nil {
@@ -265,6 +271,41 @@ func TestUseHeldTempBasePassesOverAGitWorkTree(t *testing.T) {
 			t.Fatalf("useHeldTempBase made %s, not under %s", made, home)
 		}
 	})
+}
+
+// TestUseHeldTempBaseTriesXDGCacheHomeFirst: an absolute XDG_CACHE_HOME is a
+// base on every system, also under a HOME no folder can be made in, where
+// os.UserCacheDir answers a folder below that HOME on macOS.
+func TestUseHeldTempBaseTriesXDGCacheHomeFirst(t *testing.T) {
+	open := filepath.Join(t.TempDir(), "open")
+	if err := os.Mkdir(open, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(open, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(t.TempDir(), "cache")
+	if tree := enclosingWorkTree(cache); tree != "" {
+		t.Skipf("the test's own temporary folder lies in the git work tree at %s", tree)
+	}
+	t.Setenv("HOME", filepath.Join(file, "home"))
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("TMPDIR", open)
+	t.Setenv("GOTMPDIR", "")
+	made, err := useHeldTempBase()
+	if made != "" {
+		defer os.RemoveAll(made)
+	}
+	if err != nil || made == "" {
+		t.Fatalf("useHeldTempBase = %q, %v; want a folder under %s", made, err, cache)
+	}
+	if !strings.HasPrefix(physicalOrSelf(made), physicalOrSelf(cache)+string(filepath.Separator)) {
+		t.Fatalf("useHeldTempBase made %s, not under %s", made, cache)
+	}
 }
 
 // physicalOrSelf is p with its links resolved, or p when they cannot be.

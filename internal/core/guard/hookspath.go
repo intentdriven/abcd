@@ -64,7 +64,7 @@ func hooksPathRewrite(s segment, valueFlags []string) (segment, bool) {
 		if s.globbed != nil {
 			g = globAtRange(s.globbed, 0, len(s.tokens))
 		}
-		next := segment{tokens: make([]string, 0, len(s.tokens)+len(firsts)), chain: s.chain}
+		next := segment{tokens: make([]string, 0, len(s.tokens)+len(firsts)), chain: s.chain, readOf: s.readOf}
 		if g != nil {
 			next.globbed = make([]bool, 0, len(s.tokens)+len(firsts))
 		}

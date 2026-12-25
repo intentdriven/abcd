@@ -12,10 +12,13 @@ package site
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // checkRepo is a minimal repository the site can be rendered from.
@@ -583,6 +586,33 @@ func TestCheckRefusesAGrownBaseline(t *testing.T) {
 	r.write(".abcd/site-baseline.json", `{"schema_version": 1, "unresolved_references": []}`)
 	r.build()
 	wantFinding(t, r.check(), CheckBaseline, "adr-2")
+}
+
+// TestCheckReadsFilesThatGrowWithTheRecord: the export and the pages that hold
+// an entry for every record are read whole past 32 MiB, and a file past the limit
+// is refused (iss-2612231845443500). Spaces after the document make up the size,
+// and the ratchet's finding shows that the check read on to its end.
+func TestCheckReadsFilesThatGrowWithTheRecord(t *testing.T) {
+	for _, rel := range []string{"record.json", "record/index.html"} {
+		t.Run(rel, func(t *testing.T) {
+			r := newCheckRepo(t)
+			r.write(".abcd/site-baseline.json", `{"schema_version": 1, "unresolved_references": []}`)
+			r.build()
+			path := filepath.Join(r.out, filepath.FromSlash(rel))
+			body := readFile(t, path) + strings.Repeat(" ", 32<<20)
+			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			wantFinding(t, r.check(), CheckBaseline, "adr-2")
+
+			if err := os.Truncate(path, maxOutputPageBytes+1); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Check(CheckRequest{RepoRoot: r.root, OutDir: r.out}); !errors.Is(err, fsutil.ErrTooBig) {
+				t.Errorf("one byte past the limit: %v, want %v", err, fsutil.ErrTooBig)
+			}
+		})
+	}
 }
 
 // TestCheckInvitesAShrinkingBaseline asserts the other direction: a baseline

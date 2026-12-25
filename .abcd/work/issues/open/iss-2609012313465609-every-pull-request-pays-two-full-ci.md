@@ -62,3 +62,7 @@ On 24 December a pull request of three files of the plugin catalogue (#2222) was
 ## Note, 24 December 2026, twelfth round
 
 On 24 December one pull request opened at 12:45, finished its own checks at 13:47 and was still in the merge queue at 14:38, where the same code is tested again on top of the default branch.
+
+## Note, 25 December 2026
+
+The first pull request opened after the unit and race runs left a pull request's own checks (#2235) was opened at 02:45:26, passed its checks at 02:48:32, entered the queue at 02:48:34 and merged at 03:50:30 UTC on 25 December 2026: 3 minutes on the pull request and 62 in the queue. Before, each took about an hour (reported).

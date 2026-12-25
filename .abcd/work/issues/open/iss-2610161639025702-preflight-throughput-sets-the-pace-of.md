@@ -93,3 +93,7 @@ Waiting is most of a full run. On the other account on 23 December, five measure
 ## Figures 2026-12-23, afternoon
 
 The work around several waiting branches is still hand work: rebasing or merging them on a new base was done by hand four times on 23 December (counted). A throwaway merge of all of them before the bundle showed two conflicts and no failing test early. Moving one open record between two unlanded branches, so that it would not stand in two status folders, took three messages and a rewritten commit, and a second one three messages and a merge undone: about twenty minutes over two sessions (estimate). Asked for: one command that rebases or merges all the waiting branches on a new base, shows the conflicts, names a record held in two status folders, corrects the resolved_by stamps and runs the quick checks once over all.
+
+## Note, 25 December 2026
+
+Where several finished branches wait, plan the order of landings from the files they share before the first is joined: what shares files lands last and is joined once. On 24 December one batch would otherwise have been joined, read and run three times. Test, failing first: of three branches, two sharing a file, the plan lands the third first.

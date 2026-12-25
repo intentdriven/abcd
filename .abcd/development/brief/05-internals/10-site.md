@@ -139,15 +139,17 @@ trigger are adr-48's as amended: production is a reusable workflow the
 release chain calls after the release job, which leaves the Release a draft
 (a `release:` event never fires for releases the chain's own token creates).
 The site's `render` attaches `site.tar.gz`, `publish` verifies every asset
-and publishes the Release, and `deploy` moves abcdev.app, so a failed render
-leaves the Release unpublished. Production is
+and publishes the Release, and `deploy` moves abcdev.app, so a failed docs build
+or render leaves the Release unpublished. Production is
 checked out by resolved commit, rendered by the released, checksum-verified
-and attestation-verified binary in a credential-free job, and deployed from
-the attested artifact by a job that runs no build code; every push to main
+and attestation-verified binary in a job with no deploy credential, and deployed
+from the attested artifact by a job that runs no build code; every push to main
 deploys a source-built preview stamped `unreleased · <commit>`; emergencies
 redeploy by a `workflow_dispatch` run from `main` that names the release tag
 to deploy (empty for the latest published release), so the site's bytes
-always come from a tag, never from main's source. The build order
-is fixed: `abcd site build` writes `site/` first and `mkdocs build` renders
+always come from a tag, never from main's source. One job builds the docs
+pages with `mkdocs build`, for the release and the preview alike; it reads the
+repository only, and each takes its finished pages as an archive. The order
+is fixed: `abcd site build` writes `site/` first and the docs pages are unpacked
 into `site/docs/` second — the site build rewrites its output tree, so
 reversing the order loses the docs render to the purge.

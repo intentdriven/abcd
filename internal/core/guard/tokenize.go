@@ -134,6 +134,24 @@ type segment struct {
 	// speculate on it: the command's own reading was speculated on, and a
 	// value in place only spells out more text for a guess to fire on.
 	valuesPlaced bool
+	// heredocs is the lines of the here-documents the command opens, their
+	// delimiters included.
+	heredocs string
+	// names is the table of the script the command stands in, nil on the
+	// typed line; unsplit is spelled for the words ifsSplit marks, as written.
+	names   *nameTable
+	unsplit map[int][]string
+	// readOf is one more than the index a command had when readings were made
+	// of it; the command, its readings and their rewrites carry it (places).
+	readOf int
+	// before is the names fetches had written when a script's command
+	// started.
+	before *fetchedSet
+	// unreadArgs records a positional reading whose words a `set` took from
+	// an unquoted word the line does not fix, and tokens[placedFrom:placedTo]
+	// are the first words it placed.
+	unreadArgs           bool
+	placedFrom, placedTo int
 	// programSupplied records a reading xargsSupplied built whose program is
 	// xargs's -J string, so the program and the words after it are all input
 	// xargs reads: any of them can be a verb.
@@ -296,6 +314,10 @@ type segment struct {
 	// stream a pipe from the fetch would be, behind a file name
 	// (fileCarries, iss-2610120916248850).
 	runsFetched bool
+	// fetchedByGuess records that every reading in which the command runs a
+	// fetched file is at a program nothing fixes, handed the file elsewhere
+	// than as its first operand (scriptguess.go).
+	fetchedByGuess bool
 	// fetched is the names fetches wrote by the end of this command, its
 	// own call's earlier commands and what its carrier was handed included,
 	// and fetchedIn what the command whose string this is was handed: a
@@ -516,8 +538,19 @@ type feed struct {
 // segment runs (expandPayloads), so a run that holds `sh -c 'pgrep make'`
 // holds the pgrep too: `kill $(sh -c 'pgrep make')` is a kill by name.
 type segList struct {
-	segs     []segment
-	hits     map[*Pattern][]int
+	segs []segment
+	hits map[*Pattern][]int
+	// named is hits counted over the searches the text spells (namedHits).
+	named map[*Pattern][]int
+	// printed counts the downloads that print what they fetch, without and
+	// with one an unnamed program makes (printsFetch), listing the commands
+	// that name a process listing, and reading holds which commands read
+	// which fetched name.
+	printed [2][]int
+	listing []int
+	reading *listReads
+	// fetching is fetchPrograms.
+	fetching map[string][][]string
 	payloads map[int][]segment
 	// defs caches what segs define (defines).
 	defs *definitions
@@ -1568,7 +1601,7 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 				nest: nest, braceOdd: braceOdd, anonymousFunction: anonymous, begin: segBegin,
 				stdinStream: curStdin || pipeNext || len(groupIn) > 0, literal: lits, feeds: feeds, piped: piped,
 				stdinIn: groupIn, home: list, at: len(segs), variable: vars, transformed: transforms, spelled: spells,
-				ifsSplit: splits, fieldSplit: fieldSplits, canSplit: manySplits, nameSplit: nameSplits, varLead: leads, leadFrom: leadFrom, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, redirects: curRedirs, afterAnd: andNext, end: pos,
+				ifsSplit: splits, unsplit: splitWords(spells, splits), fieldSplit: fieldSplits, canSplit: manySplits, nameSplit: nameSplits, varLead: leads, leadFrom: leadFrom, parenWord: parenNext, qualifierCode: qualNext, qualifierUnfixed: qualUnfixedNext, qualifierPositional: qualPositionalNext, redirects: curRedirs, afterAnd: andNext, end: pos,
 				shells: shellsNow(),
 			})
 			flushedAt = len(segs) - 1
@@ -2412,6 +2445,11 @@ func tokenizeAt(line string, depth int, budget *int) ([]segment, error) {
 					}
 				}
 				handOnDocs(segs[:emitted], list, docs)
+				for _, o := range docOwners[docFloor:] {
+					if o >= 0 && o < emitted {
+						segs[o].heredocs = line[i:next]
+					}
+				}
 				if !ok {
 					// The delimiter line never came. bash RUNS this (it recovers
 					// silently, taking input-to-EOF as the body), so an error is
