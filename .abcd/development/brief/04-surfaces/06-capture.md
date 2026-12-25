@@ -360,9 +360,12 @@ repository can keep its records out of git, as setup with public visibility does
 by ignoring `/.abcd/`. A record has no way into a commit from a linked worktree
 there, and removing the worktree removes it. Each write listed above is
 therefore turned away in that place, and so is any other verb that puts a record
-down through the record writers' guard: exit 3, no file touched. (The reflect
-verb, the launch receipts verb and the drain rule that setup offers do not pass
-that guard yet: iss-2612250406442929.) A build's auto-plan is turned away too,
+down through the record writers' guard: exit 3, no file touched. (Not every
+writer of records passes that guard yet. The reflect verb stands outside it, as
+do the launch receipts verb, both writing and carrying, the launch verb's ship
+step, the embark verb's write into a target, the docs fidelity verb applying
+drafted edits and the drain rule that setup offers: iss-2612250406442929.) A
+build's auto-plan is turned away too,
 though with exit 2. The message gives the ignore file, the line and (if short
 and plain) the pattern, then the main checkout of the repository, with its path
 where one can be named, and what a person is to type there from their own
@@ -383,9 +386,12 @@ findings or an audit verdict. Practice runs that record a public idea, or take
 in what a reading or a scribe returned, put nothing on disk and are let through.
 Only what a verb writes counts, so a rule that keeps the ledger alone out of git
 leaves intents writable. Such a rule stops the build even of an intent git
-carries: findings a lane has left at its round cap are filed as open issues, and
-landing a lane resolves whichever issues that lane names, so with either the
-open or the resolved issues ignored the build never starts. One exception: an
+carries: findings a lane has left at its round cap are filed as open issues,
+and landing a lane resolves whichever issues that lane names, so with either
+the open or the resolved issues ignored the build never starts. A drain is
+stopped at its start too. A build or a drain stopped there exits 2, not 3, and
+the only command its message offers drops a reservation
+([`35-drain.md`](35-drain.md)). One exception: an
 auto-plan of an intent not yet planned is judged only by the planned intent and
 open spec it writes. A folder it creates a record in or moves one to refuses it
 on its own; where it changes records where they stand, it is refused only when

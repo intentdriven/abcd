@@ -42,9 +42,11 @@ carries, because findings left at a lane's round cap become open issues. A run
 that had begun is refused on its next start too. The message gives the ignore
 file and line, adds the pattern if short and plain, and offers one thing only,
 `build <id> --release`, to drop a reservation; pass it on unchanged. The
-exception is `--auto-plan` on a draft: it writes into the checkout it runs from
-and gets the judgement `/abcd:capture` gets, so someone working by hand may
-still run it from the main checkout.
+exception is `--auto-plan` on a draft, which writes into the checkout it runs
+from and is judged as `/abcd:capture` is judged. For it the main checkout,
+where the repository has one, stays open to a person working by hand, while
+fewer than two live sessions work there, and to no agent's session: hand the
+command the refusal names to that person.
 
 Pass `--session` with the host session's id when it has joined the shared run
 (`implement join`): a new run then claims the intent there for that session,

@@ -110,8 +110,9 @@ worktree of your own in the machine-scoped store
 add <name>`, and run the verb from the path it prints. An agent's session is
 refused naming that command; the refusal in a checkout two or more live
 sessions share names the `git worktree add` line that makes one in that store.
-A linked worktree is refused only where git ignores the
-records (below). A person typing at a terminal,
+What turns a linked worktree down is git's answer on the files to be written
+and nothing else: that they are ignored, or none at all (below). A person
+typing at a terminal,
 with no agent host's session marker set, is refused only in a checkout two or
 more live sessions share, so a person working alone is not held up; no flag or
 setting clears the refusal for a cooperating agent. An agent that clears its own
@@ -339,9 +340,10 @@ Exit codes:
 - **3**: Backed off in a main checkout, run by an agent's session or shared by
   two or more live sessions, and **nothing was written**. Run the verb from a
   worktree of your own, as the refusal names. That code is also the answer to a
-  linked worktree when git ignores what the verb would write; in place of the
-  advice to use a worktree, the message then tells what a person can still do,
-  if anything.
+  linked worktree when git ignores what the verb would write, with a message
+  that tells what a person can still do, if anything, where it would otherwise
+  advise a worktree, and when git gives no answer, with a message that carries
+  its reason.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a
