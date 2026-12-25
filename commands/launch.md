@@ -442,8 +442,8 @@ These failures are worth recognising, because each looks like something else.
 - **The run says `Waiting` for a long time and nothing happens.** With a
   reviewer on the `release` environment, that is the approval gate, not a
   hang. Approve it.
-- **`site / render` or `site / publish` failed.** The Release is still an
-  unpublished draft, so nothing new is public and installs stay on the
+- **`site / docs`, `site / render` or `site / publish` failed.** The Release is
+  still an unpublished draft, so nothing new is public and installs stay on the
   previous release. Re-run the failed jobs of the same run (**Re-run failed
   jobs** on its page, or `gh run rerun <run-id> --failed`): the render attaches
   the website's archive to the draft and `publish` publishes it. The dispatch
