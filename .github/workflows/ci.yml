@@ -24,7 +24,7 @@ name: ci
 # same reusable workflow, macos-suite.yml.
 # Separate jobs run full-history
 # secret scanning, a workflow audit, the reviews-charter and issue-resolution
-# gates (RS001-RS003), dependency review, govulncheck, the smoke harness, the
+# gates (RS001-RS007), dependency review, govulncheck, the smoke harness, the
 # cold-reading evals, and the work-in-progress guard.
 #
 # The `changes` job classifies the diff, and the lanes a change cannot move stand
@@ -459,6 +459,18 @@ jobs:
             go run ./cmd/record-lint
           fi
 
+      # The steps below start go test without the load gate, which is what gives
+      # a gated go test a stand-in HOME, so each sets it itself. Go's own
+      # folders follow HOME, so they are pinned here, where HOME is still the
+      # runner's.
+      - name: Pin Go's folders for the test steps
+        shell: bash
+        run: |
+          for name in GOCACHE GOMODCACHE GOPATH GOENV; do
+            echo "${name}=$(go env "$name")" >>"$GITHUB_ENV"
+          done
+          echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}" >>"$GITHUB_ENV"
+
       # ABCD_TEST_SKIP_FLUSH lets the test binaries skip the flush to stable
       # storage (internal/fsutil/flush.go), an F_FULLFSYNC of about 8.8 ms per
       # synced write on macOS that no test asserts anything about. It needs a
@@ -484,6 +496,10 @@ jobs:
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -count=1 ./cmd/...
 
       # The tests that assert only without the race detector: cost guards that
@@ -500,6 +516,10 @@ jobs:
         shell: go run ./cmd/ci-watchdog bash --noprofile --norc -eo pipefail {0}
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -count=1 -run '^(TestAHereDocBodyFeedStaysLinear|TestAPatternPastTheStepBudgetIsNotGenerated|TestAScriptThatCopiesAGrowingFile|TestAVeryDeepPathIsJudgedQuickly|TestAdjacencyProbeStaysLinearOnLongLines|TestAdjacencyProbeWindowIsBounded|TestBacktickPrePassStaysLinear|TestBraceScanStaysLinear|TestCarriedValuesCostWhatTheLineHolds|TestClosedOverDocumentsStayLinear|TestClosingScansAreLinear|TestDoubleQuotedBraceExpansionStaysLinear|TestExpandedHeredocBodyStaysLinear|TestForgeTextWorkIsLinear|TestFunctionCallReadingStaysWithinItsBudget|TestFunctionFormStaysLinear|TestGallopingProbeCostIsLinearInLineLength|TestGallopingProbeStaysBoundedOnLongLines|TestGluedFixedOutputStaysLinear|TestGluedSweepWorkIsLinear|TestHeadingTextStaysLinear|TestHereDocumentPayloadStaysLinear|TestHistoryCaptureAcceptsWhatTheHooksAccept|TestHomeSpellingsStayLinear|TestHookGitCallsMatchBaseline|TestIFSSplitCheckStaysLinear|TestJunctionBacktrackIsBounded|TestKillFeedGroupsAndStringsStayLinear|TestKillFeedReadingStaysLinear|TestLongScriptsOfFetchesStayLinear|TestMakerNoteWorkIsLinear|TestMetadataViewsWorkIsLinear|TestNestedHereDocumentPayloadStaysLinear|TestParameterExpansionReadingStaysLinear|TestPatternShapesStayLinear|TestQuotedSubstitutionStaysLinear|TestRawHeadingScanStaysLinearInTheOpenerCount|TestRedirectionTargetSubstitutionStaysLinear|TestScanLineWorkIsLinear|TestScriptReadingStaysLinearOnAdversarialLines|TestSpeculationIsBoundedAtTheStdinCap|TestSpellingSetsStayLinear|TestSurfaceChapterProseStatesNoShape|TestSweepCallerHomeWorkIsLinear|TestSynopsisScanIsLinearInThePage|TestTheBudgetBoundsWallTimeOverLongLiterals|TestTheBudgetBoundsWallTimeOverManyLines|TestTheHiddenHTMLReadersStayLinear|TestTheScrubIsLinearOnAdversarialText|TestTheTagWalksStayLinear|TestUTF16ViewWorkIsLinear|TestUnknownWordWalksStayLinear)$' ./internal/adapter/scanner ./internal/core/ahoy ./internal/core/claim ./internal/core/guard ./internal/core/matrix ./internal/core/reading ./internal/surface/cli
 
       # The race lane, on every event but pull_request.
@@ -553,6 +573,10 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: |
           loop=$(go list ./internal/core/implement/loop)
           rest=$(go list ./internal/... | grep -vxF "$loop")
@@ -671,6 +695,18 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The steps below start go test without the load gate, which is what gives
+      # a gated go test a stand-in HOME, so each sets it itself. Go's own
+      # folders follow HOME, so they are pinned here, where HOME is still the
+      # runner's.
+      - name: Pin Go's folders for the test steps
+        shell: bash
+        run: |
+          for name in GOCACHE GOMODCACHE GOPATH GOENV; do
+            echo "${name}=$(go env "$name")" >>"$GITHUB_ENV"
+          done
+          echo "XDG_CACHE_HOME=${XDG_CACHE_HOME:-$HOME/.cache}" >>"$GITHUB_ENV"
+
       # ABCD_TEST_SHARDS runs the package as three test processes through
       # internal/testshard, as preflight and ubuntu-suite's race step do;
       # TestCIRacePassesShardLikePreflight holds the count.
@@ -679,6 +715,10 @@ jobs:
         env:
           ABCD_TEST_SKIP_FLUSH: "1"
           ABCD_TEST_SHARDS: "3"
+          HOME: /a-test-must-set-its-own-HOME
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: user.useConfigOnly
+          GIT_CONFIG_VALUE_0: "true"
         run: go test -race -count=1 -timeout 70m ./internal/core/implement/loop
 
       # ubuntu-suite's warning, against this job's ceiling.
@@ -1034,7 +1074,7 @@ jobs:
             --persona regular /profiles
 
   # The working-tier ledger gates: the .abcd/work/reviews/ charter (RD001-RD004)
-  # and the issue-resolution gate (RS001-RS006), each after the cases that prove
+  # and the issue-resolution gate (RS001-RS007), each after the cases that prove
   # it can fail. The design-record
   # drift gate, cmd/record-lint, is NOT here: it is a step of the `ubuntu-suite` job.
   # The job keeps the id `record-lint` because that id is the required status
@@ -1072,8 +1112,8 @@ jobs:
       - name: Issue-resolution stamps are reachable (RS003)
         run: bash scripts/check-issue-resolution.sh ledger HEAD
 
-      # RS001/RS002/RS004/RS005 over the pull request's own range. RS005 is
-      # RS001's twin for the intent store: a `Delivers: itd-N` trailer must see
+      # RS001/RS002/RS004/RS005/RS006/RS007 over the pull request's own range.
+      # RS005 is RS001's twin for the intent store: a `Delivers: itd-N` trailer must see
       # that intent enter shipped/ in the same range. RS004 is the
       # commit half of the record-mention rule (iss-2609100507421759): a message
       # that names an iss-N declares `Resolves:` or `Refs:`. Its pull-request
@@ -1087,7 +1127,7 @@ jobs:
       # competitor made terminal while it waited, because the only run that
       # could have seen the collision was the one where the check skipped
       # itself. The chain's order is argued at the record-lint step above.
-      - name: Declared resolutions and deliveries move the record, mentions declare themselves (RS001/RS002/RS004/RS005)
+      - name: Declared resolutions and deliveries move the record, mentions declare themselves (RS001/RS002/RS004/RS005/RS006/RS007)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         run: |
@@ -1096,7 +1136,7 @@ jobs:
               pull_request | merge_group) level=warning ;;
               *) level=notice ;;
             esac
-            echo "::${level} title=issue-resolution range checks skipped::the ${GITHUB_EVENT_NAME:-unnamed} event names no usable base ref, so RS001/RS002/RS004/RS005 did not run; RS003 above still ran."
+            echo "::${level} title=issue-resolution range checks skipped::the ${GITHUB_EVENT_NAME:-unnamed} event names no usable base ref, so RS001/RS002/RS004/RS005/RS006/RS007 did not run; RS003 above still ran."
             exit 0
           fi
           bash scripts/check-issue-resolution.sh commits "$BASE_SHA" HEAD

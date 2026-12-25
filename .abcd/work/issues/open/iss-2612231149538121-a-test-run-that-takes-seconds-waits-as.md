@@ -38,3 +38,7 @@ Small runs still wait far longer than they run: on 24 December between 09:30 and
 ## Note, 24 December 2026, twelfth round
 
 On 24 December the narrow queue was 7 to 24 long from 13:57 to 14:37. One builder lost about 3 hours of a round of small word changes to waiting, and one reviewer gave up on one package after 6 minutes, so that review rests on reading. Openings of 10, 10 and 19 minutes came before runs of 22, 21 and 0.2 seconds, and waits of 43, 30, 26 and 20 minutes before packages that ran for under 20 seconds, twice over for each part seen failing and then passing. One test of 5.5 seconds, for one reworded sentence, waited 50 minutes. A list of small runs that takes one place and reports each exit would save the repeat openings; so would giving a waiting run a way to follow another or to give up its place, both done by hand with scripts that day.
+
+## Note, 25 December 2026
+
+Asked for as well: one command takes a list of small runs, each with its own environment or sandbox, and prints for each its exit, the head it ran on and its failures. Test, failing first: a list of two runs, one of them failing, takes one place and reports both, with the failure's name.

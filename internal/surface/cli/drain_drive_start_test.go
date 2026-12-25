@@ -94,7 +94,7 @@ func startShown(t *testing.T, out string) []string {
 }
 
 // planLabels are the labels of the full plan every typed start has.
-var planLabels = []string{"cap", "estimate", "bound", "drain", "restart", "holds", "review", "runner", "route",
+var planLabels = []string{"cap", "estimate", "bound", "drain", "restart", "holds", "review", "runner", "route", "credits",
 	"profile", "gates", "first", "settings", "updates", "releases", "stop", "keys"}
 
 func TestDriveStartIsAtMostEightLinesAndNoneWraps(t *testing.T) {
@@ -157,6 +157,10 @@ func TestDriveStartQuestionMarkShowsTheFullPlanAndAsksAgain(t *testing.T) {
 					t.Errorf("the full plan has no %q line:\n%s", label, plan)
 				}
 			}
+			// The plan's own line on its keys says what a typed `?` does.
+			if want := "where the answer is typed, y starts, ? shows this plan and anything else cancels"; !strings.Contains(strings.Join(strings.Fields(plan), " "), want) {
+				t.Errorf("the full plan does not say %q:\n%s", want, plan)
+			}
 			for _, l := range strings.Split(plan, "\n") {
 				if driveCols(l) >= cols {
 					t.Errorf("a plan line of %d columns at %d: %q", driveCols(l), cols, l)
@@ -179,7 +183,7 @@ func TestDriveStartDashYesPrintsThePlanAndNoQuestion(t *testing.T) {
 		t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
 	}
 	lines := strings.Split(driveEscape.ReplaceAllString(out.String(), ""), "\n")
-	for i, want := range []string{"  abcd drain --drive", "  ├─ Lanes  ", "  ├─ Ends   ", "  ├─ Runs on", "  ├─ Review ", "  └─ First  "} {
+	for i, want := range []string{"  abcd drain --drive", "  ├─ Lanes  ", "  ├─ Ends   ", "  ├─ Runs on", "  ├─ Review ", "  └─ Credits"} {
 		if i >= len(lines) || !strings.HasPrefix(lines[i], want) {
 			t.Fatalf("line %d of the start is not %q:\n%s", i+1, want, out.String())
 		}
@@ -575,6 +579,11 @@ func TestDriveLogIsOneThroughAResumingDrivesTriesAndTheWayBack(t *testing.T) {
 			// interrupt does in both cases.
 			if !strings.Contains(logged, drivescreen.StopPlanLabel+": "+drivescreen.StopPlanText) {
 				t.Errorf("a resuming start's log has no stop line:\n%s", logged)
+			}
+			// Nor has it the plan's credits line, so its log says it too
+			// (iss-2612240537541421).
+			if want := "credits: where usage credits are switched on in the provider's account (Settings > Usage), work the plan does not cover, such as work past its limit, is billed to them; switch them off or cap them there, or ask whoever manages the account"; !strings.Contains(logged, want) {
+				t.Errorf("a resuming start's log does not say %q:\n%s", want, logged)
 			}
 		})
 	}
