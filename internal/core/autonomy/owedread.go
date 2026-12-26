@@ -286,6 +286,9 @@ func (r *owedReader) dropChecklisted() {
 	if res.Unread {
 		r.note("the checklist could not be read, so any branch it dropped counts as owed again")
 	}
+	if res.TipsPassedOver {
+		r.note("the checklist's drop tips were passed over, so any branch it dropped counts as owed again")
+	}
 	dropped, kept := map[string]bool{}, map[string]bool{}
 	for _, it := range res.Checklist.Items {
 		for _, ref := range it.OwnerRefs {

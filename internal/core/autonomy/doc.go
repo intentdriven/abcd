@@ -379,7 +379,8 @@
 // neither owed nor in Owed.Owned, and when it still holds commits not pushed it
 // is in Owed.Dropped with their count, which the stop names once whether or not
 // anything else is owed. The checklist read is kept in Owed.Checklist for the
-// stop hook's behind check.
+// stop hook's behind check. A list that could not be read, or whose drop tips
+// were passed over, retires nothing, and a note in Owed.Notes says which.
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the

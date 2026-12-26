@@ -117,6 +117,8 @@ before the list and scanned for secrets after it, so a scanner run that fails
 on them does not hide the list. Where there is a list, the reader's reason
 says the file was passed over, and a terminal listing, an item shown and a
 session start say it in one line; with no list yet they say nothing of it. A
+stop check that reads the list notes it too, since no branch is then retired:
+the note goes with the reading's other notes into the text for owed work. A
 write refuses with `checklist/unreadable`, its refusal carrying the reason,
 and changes nothing. Where git tracks the tips' file and neither list file, a
 write's refusal is the tracked one instead: exit 2, naming the tips' file and

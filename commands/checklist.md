@@ -209,7 +209,9 @@ The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries
 included, and where there is a list the `reason` says why, so tell the user
 that `reason`. The bare verb and `--list` warn that the drop tips were passed
-over, and `show`, `render` and the session-start text say it in one line. With
+over, and `show`, `render` and the session-start text say it in one line. A
+stop that holds for owed work notes it as well, among its other notes and where
+they fit, since a branch dropped on the list counts as owed again. With
 no list yet none of them says anything of it, and only the refusal of `add` or
 `set` names the fault. `add` and `set` then refuse at exit 2
 (`checklist/unreadable`) and change nothing, rather than replace a file they
