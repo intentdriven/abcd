@@ -4,7 +4,7 @@ slug: two-kinds-of-build-from-source-carry-a
 date: 2026-12-26
 door: two-way
 risk: low
-reverse: "Give both cases the count and the commit in the version stamp and drop the scope condition; for a build with no public remote, decide first which commit may be named."
+reverse: "In the version stamp, give a clean build at the tag its count and commit. For a build with no public remote, first settle which commit may be named, and for a shallow clone that cannot count, which figure may be printed. Then drop the scope condition."
 files: [".abcd/development/intents/planned/itd-2612161516007424-every-commit-and-pull-request-abcd.md", ".abcd/development/specs/open/spc-2612251258288381-every-commit-and-pull-request-abcd.md"]
 on_auto: true
 ---
