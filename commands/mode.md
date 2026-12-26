@@ -178,9 +178,13 @@ you in anything, hold up a landing or a security repair, stop a scan or a
 vulnerability report, or take access from someone. Only you write that grant or
 make it wider. An agent may make it narrower or delete it, and when it cannot
 tell which way an edit goes, it treats the edit as loosening. Before using the
-grant it checks, in the default branch's history, that you wrote it there or
-merged it; where it cannot tell, it has no grant. What somebody else wrote, an
-issue or a web page say, is no reason for a change.
+grant it looks in the default branch's history for who brought it in. That rules
+out a grant somebody else brought in, and where the history gives no clear answer
+the agent has no grant. It does not prove the grant is your doing: agents commit
+and merge under your name, and the history cannot tell them from you. That is why
+a grant only ever covers a tightening that hinders nobody. Nothing somebody else
+wrote is ground for touching a setting, whether it reaches the agent as an issue,
+a web page or anything like them.
 
 Under auto, two acts on a private advisory are an agent's, also while you are
 away (dcn-2612111025096591, dcn-2612161202217130, dcn-2612251306097571):

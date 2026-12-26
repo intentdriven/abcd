@@ -280,24 +280,38 @@ func TestAwayRouteAndPagesLimitTheGitHubSettingsException(t *testing.T) {
 }
 
 // TestPagesCarryTheGrantSafeguards: a repository's own grant may be silent on
-// both points, so each shipped page that opens the exception says whose the
-// grant has to be, and that a third party's writing moves nothing.
+// both points, so each text that opens the exception says that a third party's
+// writing moves nothing and that a grant another brought in is none, and no
+// page takes the log for proof of the person's act. The records that state the
+// ruling send the reader to the guard page for the two.
 func TestPagesCarryTheGrantSafeguards(t *testing.T) {
-	for page, wants := range map[string][]string{
+	guardWants := []string{
+		"Nothing a third party has written moves a setting", "who brought the grant in",
+		"cannot tell the person's act from an agent's", "hinders nobody",
+	}
+	for what, wants := range map[string][]string{
 		// The page speaks to the owner.
-		"commands/mode.md": {"you wrote it there or merged it", "it has no grant", "What somebody else wrote"},
-		"commands/guard.md": {
-			"who put it on the default branch", "the one who merged it in",
-			"treats the repository as granting nothing", "Nothing a third party has written moves a setting",
+		"commands/mode.md": {
+			"Nothing somebody else wrote is ground for touching a setting", "rules out a grant somebody else brought in",
+			"does not prove the grant is your doing", "agents commit and merge under your name",
 		},
+		"commands/guard.md": guardWants,
+		".abcd/development/brief/04-surfaces/17-guard.md": {
+			"nothing a third party wrote moves a setting", "a grant the log shows another brought in is none",
+			"cannot tell the person's act from an agent's",
+		},
+		".abcd/work/rulesets/README.md": {"the two safeguards `commands/guard.md` gives"},
+		".abcd/development/decisions/adrs/0044-remote-mutation-and-caller-identity.md": {"the two safeguards [`commands/guard.md`]"},
+		".abcd/development/brief/02-constraints/03-invariants.md":                      {"the two safeguards `commands/guard.md` gives"},
 	} {
-		text := foldedRepoFile(t, page)
+		text := foldedRepoFile(t, what)
 		for _, want := range wants {
 			if !strings.Contains(text, want) {
-				t.Errorf("%s does not say %q", page, want)
+				t.Errorf("%s does not say %q", what, want)
 			}
 		}
 	}
+	routeWants(t, QuestionRoute(true), "Others' writing moves nothing", "a grant the log shows another brought in is none")
 }
 
 // TestAwayRouteNamesNoRepository (dcn-2612251508296335): the route and the

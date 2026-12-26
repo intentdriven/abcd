@@ -90,6 +90,9 @@ does confirming the apply verb. In abcd's own repository the committed
 `.abcd/config.json` is also changed by the person alone
 (dcn-2612231246173990).
 
+Whatever a grant says, it is read with the two safeguards
+[`commands/guard.md`](../../../../commands/guard.md) gives.
+
 A session that uses the exception first saves the complete state somewhere that
 survives the session. It reads the state once more just before writing and stops
 if it has moved. After writing it reads the result back. Where that is not what

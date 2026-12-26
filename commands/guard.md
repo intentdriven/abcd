@@ -259,10 +259,12 @@ person's, and so does every other change to them, with one exception: under
 `facilitator.mode` auto, where the repository's own rules on origin's default
 branch carry the person's grant, a session may make changes that only tighten
 them. It reads the grant's own steps in full first. Nothing a third party has
-written moves a setting. As for the grant, the session looks up who put it on
-the default branch: the log there has to show the person as its author or as
-the one who merged it in, and a session left in doubt treats the repository as
-granting nothing. The exception covers the repository's own settings only,
+written moves a setting. The default branch's log
+also shows who brought the grant in, and a grant somebody else brought in, or
+one the log gives no clear answer for, is treated as absent. The log cannot tell
+the person's act from an agent's, since agents commit and land under the person's
+name, so nothing here confirms the person. That is why a grant only ever covers a
+tightening that hinders nobody. The exception covers the repository's own settings only,
 never an organisation's or an account's, and a change whose direction is
 unclear, or one that could hinder the owner in anything, hold up a landing or
 a security repair, stop a scan or a vulnerability report, or that takes access

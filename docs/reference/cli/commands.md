@@ -3538,10 +3538,12 @@ grant from the person, written among the repository's own rules where
 origin's default branch has them, and facilitator.mode at auto. A session
 may then tighten those settings by hand; loosening them stays shut to it. It
 reads the grant's own steps in full first. Nothing a third party has
-written moves a setting. As for the grant, the session looks up who put it
-on the default branch: the log there has to show the person as its author
-or as the one who merged it in, and a session left in doubt treats the
-repository as granting nothing. The exception covers the repository's own
+written moves a setting. The default branch's log also shows who brought the
+grant in, and a grant somebody else brought in, or one the log gives no
+clear answer for, is treated as absent. The log cannot tell the person's act
+from an agent's, since agents commit and land under the person's name, so
+nothing here confirms the person. That is why a grant only ever covers a
+tightening that hinders nobody. The exception covers the repository's own
 settings only, never an organisation's or an account's,
 and a change whose direction is unclear, or one that could hinder the owner
 in anything, hold up a landing or a security repair, stop a scan or a

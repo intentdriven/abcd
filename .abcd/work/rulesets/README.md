@@ -147,7 +147,8 @@ A session may tighten this repository's GitHub settings by hand while
 this repository's own settings, not an organisation's or an account's, and
 only changes that make them stricter. The person alone adds to the grant or
 widens it. A session may cut it back or take it out, and an edit it cannot
-judge counts as loosening. Off auto, and for any other change, the person
+judge counts as loosening. It reads the grant with the two safeguards
+`commands/guard.md` gives. Off auto, and for any other change, the person
 acts. In every mode the person's own machine settings and whatever concerns
 secrets, spending, visibility or a choice are theirs, and only they change the
 committed `.abcd/config.json` (dcn-2612231246173990).

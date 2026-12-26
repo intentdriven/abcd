@@ -101,10 +101,12 @@ func newGuardSettingsCommand(asJSON *bool) *cobra.Command {
 			"origin's default branch has them, and facilitator.mode at auto. A session\n" +
 			"may then tighten those settings by hand; loosening them stays shut to it. It\n" +
 			"reads the grant's own steps in full first. Nothing a third party has\n" +
-			"written moves a setting. As for the grant, the session looks up who put it\n" +
-			"on the default branch: the log there has to show the person as its author\n" +
-			"or as the one who merged it in, and a session left in doubt treats the\n" +
-			"repository as granting nothing. The exception covers the repository's own\n" +
+			"written moves a setting. The default branch's log also shows who brought the\n" +
+			"grant in, and a grant somebody else brought in, or one the log gives no\n" +
+			"clear answer for, is treated as absent. The log cannot tell the person's act\n" +
+			"from an agent's, since agents commit and land under the person's name, so\n" +
+			"nothing here confirms the person. That is why a grant only ever covers a\n" +
+			"tightening that hinders nobody. The exception covers the repository's own\n" +
 			"settings only, never an organisation's or an account's,\n" +
 			"and a change whose direction is unclear, or one that could hinder the owner\n" +
 			"in anything, hold up a landing or a security repair, stop a scan or a\n" +
