@@ -73,26 +73,37 @@ func folderOf(path string) string {
 const hostDir = ".claude/"
 
 // The list, relative to a home. Each is here only where a test run has no need
-// to write it.
+// to write it. A tool is given what holds its settings, its sign-in, what it
+// runs as it starts and what it takes as instructions; what a build or the tool
+// fills as it works is left writable.
 var listedFiles = []string{
 	".gitconfig", ".gitconfig.lock",
 	// The shell guard's own start-up files (internal/core/guard), which a test
 	// holds these to.
 	".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zlogout",
 	".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".bash_aliases", ".profile",
+	// zsh reads a compiled file in place of an older one it was made from, and
+	// sources what compinit keeps.
+	".zshenv.zwc", ".zprofile.zwc", ".zshrc.zwc", ".zlogin.zwc", ".zlogout.zwc", ".zcompdump", ".zcompdump.zwc",
+	// readline's bindings, bash-completion's start-up file and curl's settings.
+	".inputrc", ".bash_completion", ".curlrc", ".config/curlrc",
 	".netrc", ".git-credentials", ".npmrc", ".pypirc",
-	".cargo/credentials.toml",
+	// pip's settings, which may name the index it installs from.
+	".pip/pip.conf", ".config/pip/pip.conf", ".local/share/pip/pip.conf", "Library/Application Support/pip/pip.conf",
+	// cargo's sign-in under either name, and its env files, which a shell's
+	// start-up file reads in.
+	".cargo/credentials.toml", ".cargo/credentials", ".cargo/env", ".cargo/env.fish",
 	".aws/config", ".aws/credentials",
-	".docker/config.json",
-	".local/share/opencode/auth.json",
-	".claude.json", hostDir + ".credentials.json", hostDir + "settings.json", hostDir + "settings.local.json",
+	".docker/config.json", ".docker/daemon.json",
+	".local/share/opencode/auth.json", ".opencode/opencode.json", ".opencode/opencode.jsonc",
+	".claude.json", ".claude.json.backup", hostDir + ".credentials.json", hostDir + "settings.json", hostDir + "settings.local.json",
 	// Its instructions, and its records of what it installed.
 	hostDir + "CLAUDE.md", hostDir + copies.HostRecordRel, hostDir + "plugins/known_marketplaces.json",
 	// The name abcd's own folder had before: anything there stops every abcd
 	// hook (abcdhome.Check).
 	strings.TrimSuffix(abcdhome.Rel(), ".noindex"),
 	".codex/config.toml", ".codex/auth.json",
-	"Library/Application Support/go/env",
+	"Library/Application Support/go/env", "Library/Application Support/go/telemetry/mode",
 	// The other files the shell guard protects by name (internal/core/guard),
 	// which a test holds these to.
 	".envrc", ".gitmodules", ".mcp.json", ".ripgreprc", "pyrightconfig.json", ".devcontainer.json",
@@ -101,24 +112,54 @@ var listedFiles = []string{
 	".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml",
 	// Cargo's settings, whose folder is its cache too.
 	".cargo/config.toml", ".cargo/config",
+	// The home's own settings for bun, gradle, maven, husky, direnv, the IDEs'
+	// vim plugin and gsutil.
+	".config/.bunfig.toml", ".gradle/gradle.properties", ".gradle/init.gradle", ".gradle/init.gradle.kts",
+	".mavenrc", ".m2/settings.xml", ".m2/settings-security.xml", ".m2/toolchains.xml", ".m2/extensions.xml",
+	".huskyrc", ".direnvrc", ".ideavimrc", ".boto",
 	// Instructions a tool reads from a folder above the one it works in.
 	"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md",
 }
 
 var listedFolders = []string{
 	".config/git", ".config/gh", ".config/fish", ".config/opencode", ".config/gcloud",
-	".ssh", ".gnupg", ".kube",
+	".config/anthropic", ".config/direnv", ".config/pnpm", ".config/husky",
+	".ssh", ".gnupg", ".kube", ".aws",
 	"Library/LaunchAgents", "Library/Keychains",
 	hostDir + "agents", hostDir + "commands", hostDir + "skills", hostDir + "hooks",
 	hostDir + "output-styles", hostDir + "rules",
+	// What shells source beyond their named files, and what Apple's Terminal
+	// restores a session from.
+	".local/share/bash-completion", ".local/share/fish/vendor_conf.d", ".local/share/fish/vendor_functions.d",
+	".local/share/fish/vendor_completions.d", ".local/share/fish/generated_completions",
+	".zsh_sessions", ".bash_sessions",
+	// Code and state that gh, docker, gradle and node run or go by, and what
+	// direnv has been told to trust.
+	".local/share/gh", ".docker/cli-plugins", ".docker/contexts", ".gradle/init.d",
+	".node_modules", ".node_libraries", ".local/share/direnv",
+	// pnpm's settings and sign-in, and those of the editors.
+	"Library/Preferences/pnpm", "Library/Application Support/JetBrains",
+	"Library/Application Support/Code/User", "Library/Application Support/Code - Insiders/User",
 }
 
 // unlessWorkedIn are folders below a home that are refused whole, but for one
-// the run works in, or that holds what it works in: the host's and codex's own,
+// the run works in, or that holds what it works in: those of the agent tools,
 // with what each keeps, remembers and installs; the git folder of a home kept
 // in git; and the folders of editors and build tools whose names the shell
 // guard protects.
-var unlessWorkedIn = []string{".claude", ".codex", ".git", ".vscode", ".idea", ".husky", ".devcontainer", ".mvn"}
+var unlessWorkedIn = []string{".claude", ".codex", ".agents",
+	".opencode", ".local/share/opencode", ".local/state/opencode", ".cache/opencode",
+	".git", ".vscode", ".idea", ".husky", ".devcontainer", ".mvn"}
+
+// xdgFolders are the variables that move a folder of a home, each with that
+// folder's usual place there: a listed name below the usual place is protected
+// below what the variable names as well.
+var xdgFolders = []struct{ variable, usual string }{
+	{"XDG_CONFIG_HOME", ".config/"},
+	{"XDG_DATA_HOME", ".local/share/"},
+	{"XDG_STATE_HOME", ".local/state/"},
+	{"XDG_CACHE_HOME", ".cache/"},
+}
 
 // labStore is the lab store's name below abcd's home, and labRecordsDir where a
 // lab, two folders down, records the matrix runs the person approved
@@ -185,32 +226,79 @@ func embargoStores(home string) ([]string, error) {
 	return out, err
 }
 
-// movedBy is a variable that moves a listed path. What it names is protected as
-// well as the usual place: each of below under the folder it names, or, with no
-// below, the value itself, every path of it where the value is a list.
+// movedBy is a variable that moves a listed path, or names one more place a
+// tool reads as it starts. What it names is protected as well as the usual
+// place: each of below under the folder it names, or, with no below, the value
+// itself, every path of it where the value is a list. A workedIn folder that
+// meets the run's checkout or git folder is left writable, as one looked up is.
 var movedBy = []struct {
 	variable string
 	kind     Kind
 	below    []string
 	list     bool
+	workedIn bool
 }{
 	{variable: "GIT_CONFIG_GLOBAL", kind: File},
+	{variable: "GIT_TEMPLATE_DIR", kind: Folder, workedIn: true},
 	{variable: "GOENV", kind: File},
-	{variable: "XDG_DATA_HOME", kind: File, below: []string{"opencode/auth.json"}},
 	// The rest of the host's folder moves with it (hostDir).
-	{variable: "CLAUDE_CONFIG_DIR", kind: File, below: []string{".claude.json"}},
+	{variable: "CLAUDE_CONFIG_DIR", kind: File, below: []string{".claude.json", ".claude.json.backup"}},
+	{variable: "CLAUDE_ENV_FILE", kind: File},
+	{variable: "CLAUDE_CODE_PLUGIN_CACHE_DIR", kind: Folder, workedIn: true},
+	{variable: "CLAUDE_CODE_PLUGIN_SEED_DIR", kind: Folder, list: true, workedIn: true},
+	{variable: "CLAUDE_CODE_PLUGIN_DIRS", kind: Folder, list: true, workedIn: true},
+	{variable: "CLAUDE_CODE_CLIENT_CERT", kind: File},
+	{variable: "CLAUDE_CODE_CLIENT_KEY", kind: File},
+	{variable: "ANTHROPIC_CONFIG_DIR", kind: Folder},
+	{variable: "ANTHROPIC_IDENTITY_TOKEN_FILE", kind: File},
 	{variable: "CODEX_HOME", kind: File, below: []string{"config.toml", "auth.json"}},
-	{variable: "CARGO_HOME", kind: File, below: []string{"credentials.toml", "config.toml", "config"}},
-	{variable: "DOCKER_CONFIG", kind: File, below: []string{"config.json"}},
+	{variable: "CODEX_SQLITE_HOME", kind: Folder, workedIn: true},
+	{variable: "OPENCODE_CONFIG", kind: File},
+	{variable: "OPENCODE_CONFIG_DIR", kind: Folder, workedIn: true},
+	{variable: "OPENCODE_DB", kind: File},
+	{variable: "OPENCODE_MODELS_PATH", kind: File},
+	{variable: "OPENCODE_TUI_CONFIG", kind: File},
+	{variable: "OPENCODE_PLUGIN_META_FILE", kind: File},
+	{variable: "OPENCODE_TEST_HOME", kind: Folder, below: []string{".opencode", ".config/opencode"}, workedIn: true},
+	{variable: "OPENCODE_TEST_MANAGED_CONFIG_DIR", kind: Folder, workedIn: true},
+	{variable: "CARGO_HOME", kind: File, below: []string{"credentials.toml", "credentials", "config.toml", "config", "env", "env.fish"}},
+	{variable: "DOCKER_CONFIG", kind: File, below: []string{"config.json", "daemon.json"}},
+	{variable: "DOCKER_CONFIG", kind: Folder, below: []string{"cli-plugins", "contexts"}},
+	{variable: "DOCKER_CERT_PATH", kind: Folder, workedIn: true},
 	{variable: "GH_CONFIG_DIR", kind: Folder},
 	{variable: "GNUPGHOME", kind: Folder},
 	{variable: "CLOUDSDK_CONFIG", kind: Folder},
+	{variable: "BOTO_CONFIG", kind: File},
 	{variable: "AWS_CONFIG_FILE", kind: File},
 	{variable: "AWS_SHARED_CREDENTIALS_FILE", kind: File},
+	{variable: "AWS_DATA_PATH", kind: Folder, list: true, workedIn: true},
+	{variable: "AWS_LOGIN_CACHE_DIRECTORY", kind: Folder},
 	{variable: "NETRC", kind: File},
+	{variable: "CURL_HOME", kind: File, below: []string{".curlrc"}},
 	{variable: "NPM_CONFIG_USERCONFIG", kind: File},
 	{variable: "npm_config_userconfig", kind: File},
+	{variable: "NPM_CONFIG_GLOBALCONFIG", kind: File},
+	{variable: "npm_config_globalconfig", kind: File},
+	{variable: "NPM_CONFIG_PREFIX", kind: File, below: []string{"etc/npmrc"}},
+	{variable: "npm_config_prefix", kind: File, below: []string{"etc/npmrc"}},
+	{variable: "PNPM_CONFIG_HOME", kind: Folder, workedIn: true},
 	{variable: "KUBECONFIG", kind: File, list: true},
+	{variable: "BASH_ENV", kind: File},
+	{variable: "ENV", kind: File},
+	{variable: "INPUTRC", kind: File},
+	{variable: "BASH_COMPLETION_USER_FILE", kind: File},
+	{variable: "BASH_COMPLETION_USER_DIR", kind: Folder, workedIn: true},
+	{variable: "RIPGREP_CONFIG_PATH", kind: File},
+	{variable: "DIRENV_CONFIG", kind: Folder},
+	{variable: "GRADLE_USER_HOME", kind: File, below: []string{"gradle.properties", "init.gradle", "init.gradle.kts"}},
+	{variable: "GRADLE_USER_HOME", kind: Folder, below: []string{"init.d"}},
+	{variable: "LEFTHOOK_CONFIG", kind: File},
+	{variable: "PIP_CONFIG_FILE", kind: File},
+	{variable: "VSCODE_APPDATA", kind: Folder, below: []string{"Code/User", "Code - Insiders/User"}},
+	{variable: "VSCODE_EXTENSIONS", kind: Folder, workedIn: true},
+	{variable: "VSCODE_PORTABLE", kind: Folder, workedIn: true},
+	{variable: "IDEA_PROPERTIES", kind: File},
+	{variable: "IDEA_VM_OPTIONS", kind: File},
 }
 
 // Request is what a Protection is built from.
@@ -230,9 +318,9 @@ type Request struct {
 	// Also are further folders let through the same way: the checkout the
 	// command is told to work in, where that is another, and its git folders.
 	Also []string
-	// Getenv reads the variables that move a listed path: XDG_CONFIG_HOME (the
-	// folders under .config), ZDOTDIR (zsh's start files), those of movedBy,
-	// and GIT_CONFIG_SYSTEM. nil reads none.
+	// Getenv reads the variables that move a listed path: those of xdgFolders,
+	// ZDOTDIR (the names beginning .z), those of movedBy, and
+	// GIT_CONFIG_SYSTEM. nil reads none.
 	Getenv func(string) string
 	// Note is told what the list leaves off that it should hold, unread for
 	// what could not be read at all. nil is told nothing.
@@ -496,17 +584,32 @@ func protectedList(r Request) []Listed {
 			looked(f, Folder)
 		}
 	}
-	if x := r.getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
-		for _, rel := range listedFolders {
-			if name, ok := strings.CutPrefix(rel, ".config/"); ok {
-				add(join(x, name), Folder)
+	for _, x := range xdgFolders {
+		base := r.getenv(x.variable)
+		if !filepath.IsAbs(base) {
+			continue
+		}
+		for _, moved := range []struct {
+			names []string
+			add   func(string, Kind)
+			kind  Kind
+		}{{listedFiles, add, File}, {listedFolders, add, Folder}, {unlessWorkedIn, looked, Folder}} {
+			for _, rel := range moved.names {
+				if name, ok := strings.CutPrefix(rel, x.usual); ok {
+					moved.add(join(base, name), moved.kind)
+				}
 			}
 		}
 	}
 	if z := r.getenv("ZDOTDIR"); filepath.IsAbs(z) {
-		for _, name := range listedFiles {
-			if strings.HasPrefix(name, ".z") {
-				add(join(z, name), File)
+		for _, moved := range []struct {
+			names []string
+			kind  Kind
+		}{{listedFiles, File}, {listedFolders, Folder}} {
+			for _, name := range moved.names {
+				if strings.HasPrefix(name, ".z") {
+					add(join(z, name), moved.kind)
+				}
 			}
 		}
 	}
@@ -517,15 +620,19 @@ func protectedList(r Request) []Listed {
 		if m.list {
 			values = filepath.SplitList(value)
 		}
+		list := add
+		if m.workedIn {
+			list = looked
+		}
 		for _, v := range values {
 			if !filepath.IsAbs(v) {
 				continue
 			}
 			if m.below == nil {
-				add(v, m.kind)
+				list(v, m.kind)
 			}
 			for _, rel := range m.below {
-				add(join(v, rel), m.kind)
+				list(join(v, rel), m.kind)
 			}
 		}
 	}
@@ -559,8 +666,7 @@ var userHome = func(name string) (string, error) {
 
 // gitNamed is what home's global and system git settings name: the files they
 // are read from and include, the ignore, attributes, commit template, signers
-// and revocation files, and the hooks and template folders. Of the system
-// settings, only what this account can write (systemNamed).
+// and revocation files, and the hooks and template folders.
 //
 // Each global file is read by name, since git asked for its global settings
 // lists one of the two alone where both are there. A file that cannot be read

@@ -348,6 +348,137 @@ func TestTheListFollowsEveryVariableThatMovesAListedPath(t *testing.T) {
 	}
 }
 
+// TestTheListHoldsWhatEachToolReads: for each tool the list names something
+// of, and each abcd starts, what holds its settings, sign-in, start-up code or
+// instructions below a home, under every name it still reads.
+func TestTheListHoldsWhatEachToolReads(t *testing.T) {
+	home := standIn(t)
+	files, folders := listedByKind(Request{Homes: []string{home}})
+	under := func(rels ...string) (out []string) {
+		for _, rel := range rels {
+			out = append(out, filepath.Join(home, filepath.FromSlash(rel)))
+		}
+		return out
+	}
+	wantAll(t, "files", files, under(".opencode/opencode.json", ".opencode/opencode.jsonc",
+		".cargo/credentials", ".cargo/env", ".cargo/env.fish",
+		".zshenv.zwc", ".zprofile.zwc", ".zshrc.zwc", ".zlogin.zwc", ".zlogout.zwc", ".zcompdump", ".zcompdump.zwc",
+		".inputrc", ".bash_completion", ".curlrc", ".config/curlrc", ".claude.json.backup", ".docker/daemon.json",
+		".pip/pip.conf", ".config/pip/pip.conf", "Library/Application Support/pip/pip.conf",
+		".config/.bunfig.toml", ".gradle/gradle.properties", ".gradle/init.gradle", ".gradle/init.gradle.kts",
+		".mavenrc", ".m2/settings.xml", ".m2/settings-security.xml", ".m2/toolchains.xml", ".m2/extensions.xml",
+		".huskyrc", ".direnvrc", ".ideavimrc", ".boto", "Library/Application Support/go/telemetry/mode")...)
+	wantAll(t, "folders", folders, under(".opencode", ".agents", ".local/share/opencode", ".local/state/opencode",
+		".cache/opencode", ".config/anthropic", ".config/direnv", ".local/share/direnv", ".config/pnpm",
+		"Library/Preferences/pnpm", ".config/husky", ".aws", ".docker/cli-plugins", ".docker/contexts", ".gradle/init.d",
+		".local/share/gh", ".local/share/bash-completion", ".local/share/fish/vendor_conf.d",
+		".local/share/fish/vendor_functions.d", ".local/share/fish/vendor_completions.d",
+		".local/share/fish/generated_completions", ".zsh_sessions", ".bash_sessions", ".node_modules", ".node_libraries",
+		"Library/Application Support/Code/User", "Library/Application Support/Code - Insiders/User",
+		"Library/Application Support/JetBrains")...)
+}
+
+// TestTheListFollowsEachToolsVariables: each variable that moves what a tool
+// reads, or names one more place it reads.
+func TestTheListFollowsEachToolsVariables(t *testing.T) {
+	home := standIn(t)
+	moved := filepath.Join(filepath.Dir(home), "moved")
+	at := func(leaf ...string) string { return filepath.Join(append([]string{moved}, leaf...)...) }
+	// Each variable with what it must add, a folder where it ends in a slash.
+	for name, want := range map[string][]string{
+		"XDG_CONFIG_HOME":                  {"anthropic/", "direnv/", "pnpm/", "husky/", "curlrc", ".bunfig.toml", "pip/pip.conf"},
+		"XDG_DATA_HOME":                    {"opencode/", "gh/", "direnv/", "bash-completion/", "fish/vendor_conf.d/", "pip/pip.conf"},
+		"XDG_STATE_HOME":                   {"opencode/"},
+		"XDG_CACHE_HOME":                   {"opencode/"},
+		"ZDOTDIR":                          {".zshrc", ".zshrc.zwc", ".zcompdump", ".zsh_sessions/"},
+		"CLAUDE_CONFIG_DIR":                {".claude.json", ".claude.json.backup"},
+		"CARGO_HOME":                       {"credentials", "env", "env.fish"},
+		"DOCKER_CONFIG":                    {"daemon.json", "cli-plugins/", "contexts/"},
+		"CURL_HOME":                        {".curlrc"},
+		"GRADLE_USER_HOME":                 {"gradle.properties", "init.gradle", "init.gradle.kts", "init.d/"},
+		"NPM_CONFIG_PREFIX":                {"etc/npmrc"},
+		"npm_config_prefix":                {"etc/npmrc"},
+		"OPENCODE_TEST_HOME":               {".opencode/", ".config/opencode/"},
+		"VSCODE_APPDATA":                   {"Code/User/", "Code - Insiders/User/"},
+		"OPENCODE_CONFIG":                  {""},
+		"OPENCODE_CONFIG_DIR":              {"/"},
+		"OPENCODE_DB":                      {""},
+		"OPENCODE_MODELS_PATH":             {""},
+		"OPENCODE_TUI_CONFIG":              {""},
+		"OPENCODE_PLUGIN_META_FILE":        {""},
+		"OPENCODE_TEST_MANAGED_CONFIG_DIR": {"/"},
+		"CLAUDE_ENV_FILE":                  {""},
+		"CLAUDE_CODE_PLUGIN_CACHE_DIR":     {"/"},
+		"CLAUDE_CODE_PLUGIN_SEED_DIR":      {"/"},
+		"CLAUDE_CODE_PLUGIN_DIRS":          {"/"},
+		"CLAUDE_CODE_CLIENT_CERT":          {""},
+		"CLAUDE_CODE_CLIENT_KEY":           {""},
+		"ANTHROPIC_CONFIG_DIR":             {"/"},
+		"ANTHROPIC_IDENTITY_TOKEN_FILE":    {""},
+		"CODEX_SQLITE_HOME":                {"/"},
+		"DOCKER_CERT_PATH":                 {"/"},
+		"AWS_DATA_PATH":                    {"/"},
+		"AWS_LOGIN_CACHE_DIRECTORY":        {"/"},
+		"BOTO_CONFIG":                      {""},
+		"NPM_CONFIG_GLOBALCONFIG":          {""},
+		"npm_config_globalconfig":          {""},
+		"PNPM_CONFIG_HOME":                 {"/"},
+		"BASH_ENV":                         {""},
+		"ENV":                              {""},
+		"INPUTRC":                          {""},
+		"BASH_COMPLETION_USER_FILE":        {""},
+		"BASH_COMPLETION_USER_DIR":         {"/"},
+		"RIPGREP_CONFIG_PATH":              {""},
+		"DIRENV_CONFIG":                    {"/"},
+		"LEFTHOOK_CONFIG":                  {""},
+		"PIP_CONFIG_FILE":                  {""},
+		"GIT_TEMPLATE_DIR":                 {"/"},
+		"VSCODE_EXTENSIONS":                {"/"},
+		"VSCODE_PORTABLE":                  {"/"},
+		"IDEA_PROPERTIES":                  {""},
+		"IDEA_VM_OPTIONS":                  {""},
+	} {
+		files, folders := listedByKind(Request{Homes: []string{home}, Getenv: vars(map[string]string{name: moved})})
+		for _, leaf := range want {
+			if rel, folder := strings.CutSuffix(leaf, "/"); folder {
+				if !slices.Contains(folders, at(rel)) {
+					t.Errorf("%s: the folder %s is not listed", name, at(rel))
+				}
+			} else if !slices.Contains(files, at(rel)) {
+				t.Errorf("%s: the file %s is not listed", name, at(rel))
+			}
+		}
+	}
+	// Each entry of a list, and a relative one followed nowhere.
+	two := at("one") + string(filepath.ListSeparator) + "relative" + string(filepath.ListSeparator) + at("two")
+	for _, name := range []string{"CLAUDE_CODE_PLUGIN_SEED_DIR", "CLAUDE_CODE_PLUGIN_DIRS", "AWS_DATA_PATH"} {
+		_, folders := listedByKind(Request{Homes: []string{home}, Getenv: vars(map[string]string{name: two})})
+		wantAll(t, name+" folders", folders, at("one"), at("two"))
+		if slices.ContainsFunc(folders, func(f string) bool { return strings.HasSuffix(f, "relative") }) {
+			t.Errorf("%s: a relative entry was listed: %q", name, folders)
+		}
+	}
+}
+
+// TestAVariableNamingAFolderTheRunWorksInLeavesItWritableAndSaid: a plugin,
+// settings or code folder a variable names may be the checkout itself.
+func TestAVariableNamingAFolderTheRunWorksInLeavesItWritableAndSaid(t *testing.T) {
+	home := standIn(t)
+	checkout := filepath.Join(filepath.Dir(home), "work", "repo")
+	mkdir(t, checkout)
+	for _, name := range []string{"CLAUDE_CODE_PLUGIN_DIRS", "OPENCODE_CONFIG_DIR", "GIT_TEMPLATE_DIR", "CODEX_HOME"} {
+		plugin := filepath.Join(checkout, "plugin")
+		_, folders, notes, unread := listedWith(Request{Homes: []string{home}, Checkout: checkout,
+			Getenv: vars(map[string]string{name: plugin})})
+		if slices.Contains(folders, plugin) {
+			t.Errorf("%s: a folder in the checkout is refused", name)
+		}
+		if unread || !strings.Contains(notes, plugin+" lies inside, or holds, the checkout") {
+			t.Errorf("%s: unread %v, said %q", name, unread, notes)
+		}
+	}
+}
+
 // TestTheListHoldsEachEmbargoStore: the worktree store stays writable, and an
 // embargo store below it holds what git keeps no second copy of, so each one
 // that is there is listed, under whatever key, and nothing beside it is.
@@ -429,6 +560,33 @@ func TestAConditionalFileThatCannotBeReadIsSaid(t *testing.T) {
 		t.Errorf("told %q, want one note", said)
 	}
 	wantAll(t, "files", files, filepath.Join(home, "broken"), filepath.Join(home, "kept"))
+}
+
+// TestTheCommandPageNamesEveryVariableTheListFollows: a person who moves a
+// tool's files reads on the page whether the list goes with them.
+func TestTheCommandPageNamesEveryVariableTheListFollows(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "commands", "implement.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, said, found := strings.Cut(string(raw), "\nA variable in the run's environment")
+	if !found {
+		t.Fatal("the page has no paragraph on the variables")
+	}
+	said, _, _ = strings.Cut(said, "\n\n")
+	names := []string{"ZDOTDIR", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GIT_CONFIG_SYSTEM"}
+	for _, x := range xdgFolders {
+		names = append(names, x.variable)
+	}
+	for _, m := range movedBy {
+		// The page says once that npm's are read in lower case too.
+		names = append(names, strings.ToUpper(m.variable))
+	}
+	for _, name := range names {
+		if !strings.Contains(said, "`"+name+"`") {
+			t.Errorf("the page does not name %s", name)
+		}
+	}
 }
 
 // TestTheCommandPageGivesTheListNameByName: a person reads what is protected on

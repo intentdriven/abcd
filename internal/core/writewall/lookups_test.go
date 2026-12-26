@@ -529,9 +529,17 @@ func TestTheListAndTheShellGuardsStartUpFilesDoNotDrift(t *testing.T) {
 			t.Errorf("the guard takes %s for a start-up file, and it is not refused in a home", name)
 		}
 	}
+	// The guard's list names no compiled form, completion dump or completion
+	// file, so those are not held against it.
+	beside := []string{".bash_completion", ".zcompdump", ".zcompdump.zwc"}
+	for _, name := range shell {
+		if strings.HasPrefix(name, ".z") {
+			beside = append(beside, name+".zwc")
+		}
+	}
 	for _, name := range listedFiles {
 		startUp := strings.HasPrefix(name, ".z") || strings.HasPrefix(name, ".bash") || name == ".profile"
-		if startUp && !slices.Contains(shell, name) {
+		if startUp && !slices.Contains(shell, name) && !slices.Contains(beside, name) {
 			t.Errorf("the list takes %s for a shell's start-up file, and the guard's does not hold it", name)
 		}
 	}

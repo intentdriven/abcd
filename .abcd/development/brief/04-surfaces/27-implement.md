@@ -652,49 +652,50 @@ so the process id, the arguments the gate and every other run read, the signals
 and the exit status are the command's. Linux has none yet. The list is fixed and
 abcd's own, and the command page gives it name by name, held to the code's by a
 test, with the places looked up on the computer and what stays writable. It
-holds settings, sign-in and start-up files of the tools it names; the host's
-folder and codex's whole, since neither tool is under the wall, only the gate's
-command; the person's own folders (the run's checkout and git folder let through
-inside them, and those of the folder the command is told to move to); the
-program and the plugin folders that records on the computer give; the run
-stop's folders in the shared folders; and, in abcd's own folder, the names the
-command page gives, with the embargo stores and each lab's records of approved
-matrix runs. Everything else stays writable, working copies with their git
-folders, the programs on `PATH` and what abcd writes as it works among it, some
-of which abcd reads back to decide what to do next. A test holds to one side or
-the other every name this brief spells below abcd's folder, and every name in
-its two lists of what the folder holds. Other tests hold the list to the shell
-guard: each file and folder it protects by name, and each store it keeps from an
-agent, is refused in a home or named there with why. The variables that move a
-listed path are followed where the run has them, the XDG settings and data
-folders, zsh's, git's, Go's and each listed tool's own among them; a file moved
-any other way is not covered. git's system settings file is asked of git, and it
-and what it names are listed whoever owns them. A folder listed whole, or a
-place looked up, that lies inside a checkout the run works in, or holds one, is
-left writable and said, and a lookup that fails is said and keeps the proof from
-passing. A file git includes only under
-a condition is read on its own, so that what it names is listed too. Both of
-git's global files are read, and of the settings that name a path only the keys
-the command page gives are followed, their values in every form git's manual
-gives a path. Paths are
-resolved as far as they exist, a link refused both as itself and as what it leads
-to, and every folder above a listed path kept from a rename or a removal, though
-not from being made where it is missing. A
-device and a folder holding a home, or leading to one, are never refused: the
-gate and the proof both leave such a folder off and say so. Where git cannot read
-its settings, not every file they name is listed, and that is said. Where the
-account database names no home for the account, only what `HOME` and the
-variables give is listed, that is said too, and the proof does not pass. The worktree
-store stays writable, since a run works in it, but each embargo store in it that
-is there when the list is built is refused whole
-([`37-embargo.md`](37-embargo.md)); one first made after that is not. The lab
-store stays writable too, since labs are worked in: under each lab's
-`state/matrix/`, where the runs the person approved are recorded
-([`31-lab.md`](31-lab.md)), a rule refuses every write, in a lab made later as
-well, and no folder or link on the way there can be made, moved or removed, so a
-run under the wall makes no lab. The profile
-leaves setuid programs unable to run, all but `/bin/ps`, which it lets out
-because the gate reads processes with it.
+holds the settings, sign-ins, start-up code and instructions of the tools it
+names and the agent tools abcd starts; the folders of agent tools whole, since
+no agent tool is under the wall, only the gate's command; the person's own
+folders (the run's checkout and git folder let through inside them, and those of
+the folder the command is told to move to); the program and the plugin folders
+that records on the computer give; the run stop's folders in the shared folders;
+and, in abcd's own folder, the names the command page gives, with the embargo
+stores and each lab's records of approved matrix runs. Everything else stays
+writable, working copies with their git folders, the programs on `PATH` and what
+abcd writes as it works among it, some of which abcd reads back to decide what
+to do next. A test holds to one side or the other every name this brief spells
+below abcd's folder, and every name in its two lists of what the folder holds.
+Other tests hold the list to the shell guard: each file and folder it protects
+by name, and each store it keeps from an agent, is refused in a home or named
+there with why. The variables the command page lists, each moving a listed path
+or naming one more place a tool reads, are followed where the run has them; a
+file moved any other way is not covered. A test holds the list to abcd's own
+source: each place below a home, and each variable, that it names of a tool abcd
+starts is refused, or is named in that test with why not. git's system settings
+file is asked of git, and it and what it names are listed whoever owns them. A
+folder listed whole or named by a variable, or a place looked up, that lies
+inside a checkout the run works in, or holds one, is left writable and said, and
+a lookup that fails is said and keeps the proof from passing. A file git
+includes only under a condition is read on its own, so that what it names is
+listed too. git's global files, the two in a home or the one `GIT_CONFIG_GLOBAL`
+names, are read, and of the settings that name a path only the keys the command
+page gives are followed, their values in every form git's manual gives a path.
+Paths are resolved as far as they exist, a link refused both as itself and as
+what it leads to, and every folder above a listed path kept from a rename or a
+removal, though not from being made where it is missing. A device and a folder
+holding a home, or leading to one, are never refused: the gate and the proof
+both leave such a folder off and say so. Where git cannot read its settings, not
+every file they name is listed, and that is said. Where the account database
+names no home for the account, only what `HOME` and the variables give is
+listed, that is said too, and the proof does not pass. The worktree store stays
+writable, since a run works in it, but each embargo store in it that is there
+when the list is built is refused whole ([`37-embargo.md`](37-embargo.md)); one
+first made after that is not. The lab store stays writable too, since labs are
+worked in: under each lab's `state/matrix/`, where the runs the person approved
+are recorded ([`31-lab.md`](31-lab.md)), a rule refuses every write, in a lab
+made later as well, and no folder or link on the way there can be made, moved or
+removed, so a run under the wall makes no lab. The profile leaves setuid
+programs unable to run, all but `/bin/ps`, which it lets out because the gate
+reads processes with it.
 
 Every run tries whether a sandbox can be started before it starts one, so no
 mark in an environment can claim one is there. Only the sandbox program's own

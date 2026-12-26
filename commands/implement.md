@@ -2884,31 +2884,53 @@ settings or sign-in file of a tool or provider not here among it.
 
 - Files: `.gitconfig`, `.gitconfig.lock`, `.zshenv`, `.zprofile`, `.zshrc`,
   `.zlogin`, `.zlogout`, `.bashrc`, `.bash_profile`, `.bash_login`,
-  `.bash_logout`, `.bash_aliases`, `.profile`, `.netrc`, `.git-credentials`,
-  `.npmrc`, `.pypirc`, `.cargo/credentials.toml`, `.aws/config`,
-  `.aws/credentials`, `.docker/config.json`,
-  `.local/share/opencode/auth.json`, `.claude.json`,
+  `.bash_logout`, `.bash_aliases`, `.profile`, `.zshenv.zwc`, `.zprofile.zwc`,
+  `.zshrc.zwc`, `.zlogin.zwc`, `.zlogout.zwc`, `.zcompdump`, `.zcompdump.zwc`,
+  `.inputrc`, `.bash_completion`, `.curlrc`, `.config/curlrc`, `.netrc`,
+  `.git-credentials`, `.npmrc`, `.pypirc`, `.pip/pip.conf`,
+  `.config/pip/pip.conf`, `.local/share/pip/pip.conf`,
+  `Library/Application Support/pip/pip.conf`, `.cargo/credentials.toml`,
+  `.cargo/credentials`, `.cargo/env`, `.cargo/env.fish`, `.aws/config`,
+  `.aws/credentials`, `.docker/config.json`, `.docker/daemon.json`,
+  `.local/share/opencode/auth.json`, `.opencode/opencode.json`,
+  `.opencode/opencode.jsonc`, `.claude.json`, `.claude.json.backup`,
   `.claude/.credentials.json`, `.claude/settings.json`,
   `.claude/settings.local.json`, `.claude/CLAUDE.md`,
   `.claude/plugins/installed_plugins.json`,
-  `.claude/plugins/known_marketplaces.json`, `.abcd` (the name abcd's own
-  folder had before, which stops every abcd hook where it exists),
+  `.claude/plugins/known_marketplaces.json`, `.abcd` (the name abcd's own folder
+  had before, which stops every abcd hook where it exists),
   `.codex/config.toml`, `.codex/auth.json`,
-  `Library/Application Support/go/env`, `.envrc`, `.gitmodules`, `.mcp.json`,
-  `.ripgreprc`, `pyrightconfig.json`, `.devcontainer.json`, `.yarnrc`,
-  `.yarnrc.yml`, `.pnp.cjs`, `.pnp.loader.mjs`, `.pnpmfile.cjs`, `bunfig.toml`,
-  `.bunfig.toml`, `.bazelrc`, `.bazelversion`, `.bazeliskrc`,
+  `Library/Application Support/go/env`,
+  `Library/Application Support/go/telemetry/mode`, `.envrc`, `.gitmodules`,
+  `.mcp.json`, `.ripgreprc`, `pyrightconfig.json`, `.devcontainer.json`,
+  `.yarnrc`, `.yarnrc.yml`, `.pnp.cjs`, `.pnp.loader.mjs`, `.pnpmfile.cjs`,
+  `bunfig.toml`, `.bunfig.toml`, `.bazelrc`, `.bazelversion`, `.bazeliskrc`,
   `gradle-wrapper.properties`, `maven-wrapper.properties`,
   `.pre-commit-config.yaml`, `lefthook.yml`, `lefthook.yaml`, `.lefthook.yml`,
-  `.lefthook.yaml`, `.cargo/config.toml`, `.cargo/config`, `CLAUDE.md`,
+  `.lefthook.yaml`, `.cargo/config.toml`, `.cargo/config`,
+  `.config/.bunfig.toml`, `.gradle/gradle.properties`, `.gradle/init.gradle`,
+  `.gradle/init.gradle.kts`, `.mavenrc`, `.m2/settings.xml`,
+  `.m2/settings-security.xml`, `.m2/toolchains.xml`, `.m2/extensions.xml`,
+  `.huskyrc`, `.direnvrc`, `.ideavimrc`, `.boto`, `CLAUDE.md`,
   `CLAUDE.local.md`, `AGENTS.md`.
 - Folders, with everything below them: `.config/git`, `.config/gh`,
-  `.config/fish`, `.config/opencode`, `.config/gcloud`, `.ssh`, `.gnupg`,
-  `.kube`, `Library/LaunchAgents`, `Library/Keychains`, `.claude/agents`,
+  `.config/fish`, `.config/opencode`, `.config/gcloud`, `.config/anthropic`,
+  `.config/direnv`, `.config/pnpm`, `.config/husky`, `.ssh`, `.gnupg`, `.kube`,
+  `.aws`, `Library/LaunchAgents`, `Library/Keychains`, `.claude/agents`,
   `.claude/commands`, `.claude/skills`, `.claude/hooks`,
-  `.claude/output-styles`, `.claude/rules`.
+  `.claude/output-styles`, `.claude/rules`, `.local/share/bash-completion`,
+  `.local/share/fish/vendor_conf.d`, `.local/share/fish/vendor_functions.d`,
+  `.local/share/fish/vendor_completions.d`,
+  `.local/share/fish/generated_completions`, `.zsh_sessions`, `.bash_sessions`,
+  `.local/share/gh`, `.docker/cli-plugins`, `.docker/contexts`,
+  `.gradle/init.d`, `.node_modules`, `.node_libraries`, `.local/share/direnv`,
+  `Library/Preferences/pnpm`, `Library/Application Support/JetBrains`,
+  `Library/Application Support/Code/User`,
+  `Library/Application Support/Code - Insiders/User`.
 - Folders refused whole but for one the run works in: `.claude`, `.codex`,
-  `.git`, `.vscode`, `.idea`, `.husky`, `.devcontainer`, `.mvn`.
+  `.agents`, `.opencode`, `.local/share/opencode`, `.local/state/opencode`,
+  `.cache/opencode`, `.git`, `.vscode`, `.idea`, `.husky`, `.devcontainer`,
+  `.mvn`.
 - Your own folders, with everything below them: `Desktop`, `Documents`,
   `Downloads`, `Music`, `Pictures`, `Movies`, `Library/Mail`,
   `Library/Messages`, `Library/Calendars`, `Library/Mobile Documents`,
@@ -2924,17 +2946,24 @@ settings or sign-in file of a tool or provider not here among it.
   `backups`, `away`, `away-sentinels`, `guard-allow`, `dogfood`, `session-bin`,
   `session-conventions`, `run`, `drive-stops`, `spend`.
 
-The host's folder and codex's are refused whole because neither tool is under
+The folders of the agent tools are refused whole because none of them is under
 the protection, only the gate's command is. So what the host remembers for a
 project, what it installs or updates while the run goes on, its copies of
 marketplaces and what plugins keep for themselves, abcd's downloaded program
-among it, are refused with the rest. A folder of that line that holds the
-checkout the run works in or its git folder, or lies inside one, is left
-writable and the gate says so; the names listed below `.claude` and `.codex`
-stay refused there. Of opencode, its settings folder and sign-in file are listed,
-and its data and caches stay writable. In your home, the files the shell guard
-protects by name in a checkout are refused too, and so are its folders, but for
-`.cargo` and `.yarn`, which builds fill: their settings files are listed.
+among it, are refused with the rest, and so are opencode's data, cache and state
+folders and `.agents`. A folder of that line that holds the checkout the run
+works in or its git folder, or lies inside one, is left writable and the gate
+says so; the names listed below `.claude` and `.codex` stay refused there. In
+your home, the files the shell guard protects by name in a checkout are refused
+too, and so are its folders, but for `.cargo` and `.yarn`, which builds fill:
+their settings files are listed.
+
+The list is of what holds a tool's settings, its sign-in, what it runs as it
+starts and what it takes as instructions, below a home, for the tools it names
+and the agent tools abcd starts. What a build or a tool fills as it works or
+installs stays writable, the rest of `.cargo`, `.m2`, `.gradle`, `.docker` and
+`.cache` among it, as do Go's usage counters. A tool that none of this names has
+nothing of its own refused.
 
 Git's settings add to it. Both global files git uses are read (`~/.gitconfig`,
 and `git/config` in the XDG settings folder), or the one `GIT_CONFIG_GLOBAL`
@@ -3009,16 +3038,34 @@ it holds private advisory records that git keeps no second copy of. Every store
 that is there when the gate builds its list is covered, whichever repository it
 belongs to. A store first made after that is not refused to that run.
 
-A variable in the run's environment that moves a listed path is followed, where
-it names an absolute path: `XDG_CONFIG_HOME` (the listed folders under
-`.config`), `ZDOTDIR` (zsh's start files), `XDG_DATA_HOME`, `CLAUDE_CONFIG_DIR`,
-`CODEX_HOME`, `CARGO_HOME`, `DOCKER_CONFIG`, `GH_CONFIG_DIR`, `GNUPGHOME`,
-`CLOUDSDK_CONFIG`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `NETRC`,
-`NPM_CONFIG_USERCONFIG`, `KUBECONFIG`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`
-and `GOENV`. The folder `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names is refused
-whole, as the one in a home is. A file
-moved any other way is not covered: by another variable, by a tool's flag or its
-own settings, or by a variable a start file sets without exporting it to the run.
+A variable in the run's environment that moves a listed path, or names one more
+place a tool reads, is followed where it names an absolute path. The usual place
+stays refused. `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and
+`XDG_CACHE_HOME` move what is listed below `.config`, `.local/share`,
+`.local/state` and `.cache`; `ZDOTDIR` moves the listed names beginning `.z`.
+For agent tools: `CLAUDE_CONFIG_DIR`, `CLAUDE_ENV_FILE`,
+`CLAUDE_CODE_PLUGIN_CACHE_DIR`, `CLAUDE_CODE_PLUGIN_SEED_DIR`,
+`CLAUDE_CODE_PLUGIN_DIRS`, `CLAUDE_CODE_CLIENT_CERT`, `CLAUDE_CODE_CLIENT_KEY`,
+`ANTHROPIC_CONFIG_DIR`, `ANTHROPIC_IDENTITY_TOKEN_FILE`, `CODEX_HOME`,
+`CODEX_SQLITE_HOME`, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_DB`,
+`OPENCODE_MODELS_PATH`, `OPENCODE_TUI_CONFIG`, `OPENCODE_PLUGIN_META_FILE`,
+`OPENCODE_TEST_HOME` and `OPENCODE_TEST_MANAGED_CONFIG_DIR`. For git, Go and
+shells: `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `GIT_TEMPLATE_DIR`, `GOENV`,
+`BASH_ENV`, `ENV`, `INPUTRC`, `BASH_COMPLETION_USER_FILE` and
+`BASH_COMPLETION_USER_DIR`. For the other tools: `CARGO_HOME`, `DOCKER_CONFIG`,
+`DOCKER_CERT_PATH`, `GH_CONFIG_DIR`, `GNUPGHOME`, `CLOUDSDK_CONFIG`,
+`BOTO_CONFIG`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`,
+`AWS_DATA_PATH`, `AWS_LOGIN_CACHE_DIRECTORY`, `NETRC`, `CURL_HOME`,
+`NPM_CONFIG_USERCONFIG`, `NPM_CONFIG_GLOBALCONFIG` and `NPM_CONFIG_PREFIX`
+(each in lower case too), `PNPM_CONFIG_HOME`, `PIP_CONFIG_FILE`, `KUBECONFIG`,
+`RIPGREP_CONFIG_PATH`, `DIRENV_CONFIG`, `GRADLE_USER_HOME`, `LEFTHOOK_CONFIG`,
+`VSCODE_APPDATA`, `VSCODE_EXTENSIONS`, `VSCODE_PORTABLE`, `IDEA_PROPERTIES` and
+`IDEA_VM_OPTIONS`. The folder `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names is
+refused whole, as the one in a home is. A plugin, settings or code folder a
+variable names that holds the checkout the run works in, or lies inside it, is
+left writable and said. A file moved any other way is not covered: by another
+variable, by a tool's flag or its own settings, or by a variable a start file
+sets without exporting it to the run.
 
 Never refused: a device, so that a setting naming `/dev/null` stays writable,
 and a folder that holds a home, or a link that leads to one, which the gate says
