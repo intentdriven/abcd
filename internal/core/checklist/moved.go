@@ -56,9 +56,11 @@ type Beside struct {
 	// Files is the copies of the files whose version of an entry the write did
 	// not take.
 	Files []string
-	// IDs is the entries two files held differently, and those under which the
-	// write took a recorded commit out of the drop tips' file.
+	// IDs is the entries two files held differently.
 	IDs []string
+	// Taken is the entries under which the write took a recorded commit out of
+	// the drop tips' file, and TipCopies the copies of that file as it was.
+	Taken, TipCopies []string
 	// Secrets is the names, of those set aside, whose file the reader passed
 	// over for a secret it carries.
 	Secrets []string
@@ -85,19 +87,30 @@ func idList(ids []string) string {
 	return fmt.Sprintf("%s and %d more", strings.Join(ids[:namedIDs], ", "), len(ids)-namedIDs)
 }
 
-// Differed is the sentences that say which entries the files held differently,
-// where the losing files are kept, and "" when none differed. The ids passed
-// the reader's checks, and the names are abcd's own.
+// Differed is the sentences that say what a write kept copies of and why, and
+// "" when it has none to say. The ids passed the reader's checks, and the names
+// are abcd's own.
 func (b Beside) Differed() string {
-	if len(b.IDs) == 0 {
-		return ""
+	var says []string
+	if len(b.IDs) > 0 {
+		says = append(says, "The checklist files differed on "+idList(b.IDs)+
+			"; what the list did not take is kept as "+copyList(b.Files)+".")
 	}
-	files, more := b.Files, ""
+	if len(b.Taken) > 0 {
+		says = append(says, "Drop tips recorded in checklist.dropped-heads.json under "+idList(b.Taken)+
+			" no longer apply, since other work has that id now; the file as it was is kept as "+
+			copyList(b.TipCopies)+".")
+	}
+	return strings.Join(says, " ")
+}
+
+// copyList is the newest of the copies by name, and how many older there are.
+func copyList(files []string) string {
+	more := ""
 	if len(files) > namedIDs {
 		files, more = files[len(files)-namedIDs:], fmt.Sprintf(" and %d older copies beside them", len(files)-namedIDs)
 	}
-	return "The checklist files differed on " + idList(b.IDs) +
-		"; what the list did not take is kept as " + strings.Join(files, " and ") + more + "."
+	return strings.Join(files, " and ") + more
 }
 
 // step runs before each change a write makes on disk, so a test can stop a
@@ -212,11 +225,12 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	}
 	// What an earlier write could not say is said with this one's.
 	pending := pendingFor(root, all.list)
-	differed := union(all.differed, tips.replaced)
-	beside.IDs = union(pending.IDs, differed)
+	beside.IDs = union(pending.IDs, all.differed)
 	beside.Files = union(pending.Files, beside.Files)
+	beside.Taken = union(pending.Taken, tips.replaced)
+	beside.TipCopies = union(pending.TipCopies, beside.TipCopies)
 	var copied Beside
-	keep := func(data []byte) error {
+	keep := func(data []byte, to ...*[]string) error {
 		if err := step("keep"); err != nil {
 			return err
 		}
@@ -228,8 +242,9 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		if m != nil {
 			m.did(func() error { return removeIfThere(root, name) })
 		}
-		beside.Files = append(beside.Files, name)
-		copied.Files = append(copied.Files, name)
+		for _, names := range to {
+			*names = append(*names, name)
+		}
 		return nil
 	}
 	for _, rel := range all.losing {
@@ -237,19 +252,19 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		if why != "" {
 			return kept, m, nil, changed, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
 		}
-		if err := keep(data); err != nil {
+		if err := keep(data, &beside.Files, &copied.Files); err != nil {
 			return kept, m, nil, changed, err
 		}
 	}
 	// The tips' file is copied too where the write takes an entry out of it.
 	if len(tips.replaced) > 0 {
-		if err := keep(tips.was); err != nil {
+		if err := keep(tips.was, &beside.TipCopies, &copied.TipCopies); err != nil {
 			return kept, m, nil, changed, err
 		}
 	}
 	// On record before any version is replaced, so it outlasts this process.
-	if len(copied.Files) > 0 {
-		copied.IDs = differed
+	if len(copied.Files)+len(copied.TipCopies) > 0 {
+		copied.IDs, copied.Taken = all.differed, tips.replaced
 		if err := recordUntold(root, copied, m); err != nil {
 			return kept, m, nil, changed, err
 		}

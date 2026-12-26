@@ -474,10 +474,10 @@ func TestACommitTakenOutOfTheTipsFileIsCopiedAndNamed(t *testing.T) {
 	if _, err := checklist.UpdateKept(root, keepAsItIs, &beside); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(beside.IDs, "x-2") {
-		t.Errorf("the write names the entries %v, want x-2 among them", beside.IDs)
+	if !slices.Contains(beside.Taken, "x-2") {
+		t.Errorf("the write names the entries %v, want x-2 among them", beside.Taken)
 	}
-	for _, rel := range beside.Files {
+	for _, rel := range beside.TipCopies {
 		if bytes.Equal(readFile(t, abs(root, rel)), orphan) {
 			if !strings.Contains(beside.Differed(), rel) {
 				t.Errorf("the copy %s is not named: %s", rel, beside.Differed())
@@ -485,7 +485,7 @@ func TestACommitTakenOutOfTheTipsFileIsCopiedAndNamed(t *testing.T) {
 			return
 		}
 	}
-	t.Errorf("no file kept beside is the tips file as it was: %v", beside.Files)
+	t.Errorf("no file kept beside is the tips file as it was: %v", beside.TipCopies)
 }
 
 // TestARefusedMoveLeavesTheTipsFileAsItWas: stopped before any of its steps and

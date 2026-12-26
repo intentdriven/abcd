@@ -25,9 +25,11 @@ const UntoldRelPath = TierRelPath + "/checklist.untold.json"
 const untoldSchema = "abcd/checklist-untold/v1"
 
 type untoldRecord struct {
-	Schema string   `json:"schema"`
-	IDs    []string `json:"ids"`
-	Files  []string `json:"files"`
+	Schema    string   `json:"schema"`
+	IDs       []string `json:"ids"`
+	Files     []string `json:"files"`
+	Taken     []string `json:"taken,omitempty"`
+	TipCopies []string `json:"tip_copies,omitempty"`
 }
 
 // keptName is the name keepCopy gives a copy.
@@ -45,18 +47,23 @@ func readUntold(root *os.Root) Beside {
 	if err := jsonstrict.Decode(data, &r); err != nil || r.Schema != untoldSchema {
 		return Beside{}
 	}
-	var b Beside
-	for _, id := range r.IDs {
-		if len(id) <= maxIDLen && slugRe.MatchString(id) {
-			b.IDs = append(b.IDs, id)
+	ids := func(from []string) (out []string) {
+		for _, id := range from {
+			if len(id) <= maxIDLen && slugRe.MatchString(id) {
+				out = append(out, id)
+			}
 		}
+		return out
 	}
-	for _, f := range r.Files {
-		if path.Dir(f) == TierRelPath && keptName.MatchString(path.Base(f)) && present(root, f) {
-			b.Files = append(b.Files, f)
+	copies := func(from []string) (out []string) {
+		for _, f := range from {
+			if path.Dir(f) == TierRelPath && keptName.MatchString(path.Base(f)) && present(root, f) {
+				out = append(out, f)
+			}
 		}
+		return out
 	}
-	return b
+	return Beside{IDs: ids(r.IDs), Files: copies(r.Files), Taken: ids(r.Taken), TipCopies: copies(r.TipCopies)}
 }
 
 // pendingFor is what of the record c can be said about: the ids c holds, so
@@ -64,9 +71,13 @@ func readUntold(root *os.Root) Beside {
 func pendingFor(root *os.Root, c Checklist) Beside {
 	b := readUntold(root)
 	held := idSet(c)
-	b.IDs = slices.DeleteFunc(b.IDs, func(id string) bool { return !held[id] })
+	gone := func(id string) bool { return !held[id] }
+	b.IDs, b.Taken = slices.DeleteFunc(b.IDs, gone), slices.DeleteFunc(b.Taken, gone)
 	if len(b.IDs) == 0 || len(b.Files) == 0 {
-		return Beside{}
+		b.IDs, b.Files = nil, nil
+	}
+	if len(b.Taken) == 0 || len(b.TipCopies) == 0 {
+		b.Taken, b.TipCopies = nil, nil
 	}
 	return b
 }
@@ -87,7 +98,13 @@ func union(a, b []string) []string {
 // And is b with what o names as well.
 func (b Beside) And(o Beside) Beside {
 	b.IDs, b.Files = union(b.IDs, o.IDs), union(b.Files, o.Files)
+	b.Taken, b.TipCopies = union(b.Taken, o.Taken), union(b.TipCopies, o.TipCopies)
 	return b
+}
+
+// named is every file b names, which is what telling b tells of.
+func (b Beside) named() []string {
+	return union(b.Files, b.TipCopies)
 }
 
 // recordUntold adds b to the record, before anything is replaced. Where m is a
@@ -95,7 +112,8 @@ func (b Beside) And(o Beside) Beside {
 func recordUntold(root *os.Root, b Beside, m *moving) error {
 	prev, why := readKept(root, UntoldRelPath)
 	all := readUntold(root).And(b)
-	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, IDs: all.IDs, Files: all.Files})
+	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, IDs: all.IDs, Files: all.Files,
+		Taken: all.Taken, TipCopies: all.TipCopies})
 	if err != nil {
 		return fmt.Errorf("checklist: encoding: %w", err)
 	}
@@ -114,10 +132,11 @@ func recordUntold(root *os.Root, b Beside, m *moving) error {
 }
 
 // Told records that b has been said to someone, so no later read says it again.
-// The record stays where it names a copy b does not, and where it cannot be
+// The record stays where it names a file b does not, and where it cannot be
 // removed now: saying it twice costs a line.
 func Told(repoRoot string, b Beside) {
-	if len(b.Files) == 0 {
+	told := b.named()
+	if len(told) == 0 {
 		return
 	}
 	root, err := os.OpenRoot(repoRoot)
@@ -129,8 +148,8 @@ func Told(repoRoot string, b Beside) {
 		return
 	}
 	_ = fsutil.WithFileLockIn(root, LockRelPath, protectWait, func() error {
-		for _, f := range readUntold(root).Files {
-			if !slices.Contains(b.Files, f) {
+		for _, f := range readUntold(root).named() {
+			if !slices.Contains(told, f) {
 				return nil
 			}
 		}

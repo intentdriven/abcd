@@ -161,6 +161,9 @@ func (m *moving) stands() string {
 	for _, rel := range m.beside.Files {
 		say(rel, "is a copy of a list that differed")
 	}
+	for _, rel := range m.beside.TipCopies {
+		say(rel, "is a copy of the drop tips as they were")
+	}
 	say(UntoldRelPath, "records the entries still to be told of")
 	return strings.Join(at, "; ")
 }
