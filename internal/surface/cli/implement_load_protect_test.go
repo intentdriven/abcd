@@ -266,6 +266,14 @@ func TestTheGateLeavesACommandThatStartsItsOwnSandbox(t *testing.T) {
 		{[]string{"env", "echo", "sandbox-exec"}, false},
 		{[]string{"env", "A=sandbox-exec", "true"}, false},
 		{[]string{"env", "-u", "sandbox-exec", "true"}, false},
+		// The words after -args are the test binary's, not go's.
+		{[]string{"go", "test", "./a", "-args", "-exec", "sandbox-exec"}, false},
+		{[]string{"go", "test", "./a", "--args", "-exec=sandbox-exec"}, false},
+		{[]string{"go", "test", "--exec", "sandbox-exec -f p.sb", "./a"}, true},
+		{[]string{"go", "test", "--exec=sandbox-exec -f p.sb", "./a"}, true},
+		{[]string{"env", "-S", "sandbox-exec -f p.sb", "true"}, true},
+		{[]string{"env", "--split-string", "A=1 sandbox-exec -f p.sb", "true"}, true},
+		{[]string{"env", "-S", "A=1 sh", "-c", "sandbox-exec"}, false},
 	} {
 		if got := startsASandbox(c.argv); got != c.own {
 			t.Errorf("startsASandbox(%q) = %v, want %v", c.argv, got, c.own)
