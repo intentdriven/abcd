@@ -118,11 +118,11 @@ func NewChain(st SessionState, stopHookActive bool) (next SessionState, changed 
 	return st, true
 }
 
-// Unmade is next with the marks of a block that was not made after all put
+// unmade is next with the marks of a block that was not made after all put
 // back as prev had them in this stop's chain, since what it said reached no
 // session: the owed text, the question and the checklist set. A checklist set
 // next cleared, the list having caught up, stays cleared.
-func Unmade(next, prev SessionState, stopHookActive bool) SessionState {
+func unmade(next, prev SessionState, stopHookActive bool) SessionState {
 	before, _ := NewChain(prev, stopHookActive)
 	next.OwedSaid, next.WholeSaid, next.Under = before.OwedSaid, before.WholeSaid, before.Under
 	next.QuestionHash = before.QuestionHash

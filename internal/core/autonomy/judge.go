@@ -109,12 +109,12 @@ type Verdict struct {
 // Replaced is the state to save where the host is given another answer in v's
 // place, prev being the session's state before this check and held whether that
 // answer holds the stop. The marks of what a block of v said are put back
-// (Unmade). A wake v released the stop on is counted if the stop is let go and
+// (unmade). A wake v released the stop on is counted if the stop is let go and
 // not if it is held.
 func (v Verdict) Replaced(prev SessionState, stopHookActive, held bool) SessionState {
 	next := v.State
 	if v.Block {
-		next = Unmade(next, prev, stopHookActive)
+		next = unmade(next, prev, stopHookActive)
 	}
 	switch {
 	case held && v.wokeCounted:
