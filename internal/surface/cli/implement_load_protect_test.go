@@ -189,6 +189,9 @@ func TestTheGateRunsNothingUnderABrokenWall(t *testing.T) {
 func TestAProtectedCommandThatFailsSaysItWasProtected(t *testing.T) {
 	protectedGate(t, &fakeWall{})
 	code, out, errOut := gate(t, nil, "/bin/sh", "-c", "exit 3")
+	if !strings.Contains(protectedFailureNote, "setuid") {
+		t.Error("the closing line does not name a program the wall will not start")
+	}
 	if code != 3 || !strings.Contains(errOut, protectedFailureNote) {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
 	}
