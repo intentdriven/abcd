@@ -57,7 +57,7 @@ func TestProductAndFileNamesPassForTheProductThinker(t *testing.T) {
 		"Open report.pdf and my_report.pdf again.",
 		"The file holiday_photos.zip is large.",
 		`The button reads "add_to_basket" today.`,
-		"The button reads “goToCheckoutNow” today.",
+		"The button reads \u201cgoToCheckoutNow\u201d today.",
 		"The label 'save()' is on the button.",
 		"> The receipt says order_total.",
 		"Choose the file(s) and/or the folder(s).",

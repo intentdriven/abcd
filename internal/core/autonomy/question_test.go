@@ -495,7 +495,7 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 		"only after this comparison",
 		"A verdict a person recorded",
 		"to make it closable",
-		"not be published yet",
+		"that report is not ready to be public",
 		"While the mode is not auto, run it once the fix lands",
 		"While the mode is not auto, resolve it there once the fix has landed",
 	} {
