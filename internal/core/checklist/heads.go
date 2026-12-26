@@ -54,6 +54,9 @@ import (
 // list, so a test can kill a writer there.
 var afterDroppedHeads = func() {}
 
+// betweenReads runs between a read's two files, so a test can write there.
+var betweenReads = func() {}
+
 // DroppedHeadsRelPath is the drop tips' file, beside the list.
 const DroppedHeadsRelPath = TierRelPath + "/checklist.dropped-heads.json"
 
@@ -109,18 +112,27 @@ func trackedTips(tracked map[string]bool) error {
 	return nil
 }
 
-// withDroppedHeads joins the drop tips onto the list res answers. A result
-// with no list is left as it is, so its reason still tells a list that could
-// not be read from one never written. A tips' file that is there and fails
-// leaves no tip on any item, and res says so.
-func withDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked bool, res *Result) {
-	if res.Source == FromNothing {
-		return
-	}
+// readDroppedHeads reads the drop tips and answers the join of them onto a
+// result. A read takes them before the list, and holds no lock: a write puts the
+// tips down first, so what lands between the two reads can leave a branch owed,
+// or retired at a commit it was dropped at, and does not retire one no drop
+// recorded. The join leaves a result with no list as it is, so its reason still
+// tells a list that could not be read from one never written. A tips' file that
+// is there and fails leaves no tip on any item, and the result says so.
+func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked bool) func(res *Result) {
 	var tips map[string]map[string]string
 	why := trackedClause
 	if !tracked {
 		tips, why = loadHeads(root, sc, scanErr)
+	}
+	betweenReads()
+	return func(res *Result) { joinRead(tips, why, res) }
+}
+
+// joinRead is readDroppedHeads's join: tips and why as the file was read.
+func joinRead(tips map[string]map[string]string, why string, res *Result) {
+	if res.Source == FromNothing {
+		return
 	}
 	switch why {
 	case "":

@@ -45,6 +45,14 @@ func SetAfterDroppedHeadsForTest(fn func()) (restore func()) {
 	return func() { afterDroppedHeads = was }
 }
 
+// SetBetweenReadsForTest substitutes what a read runs between the drop tips and
+// the list, so a test can write there, and returns the restore.
+func SetBetweenReadsForTest(fn func()) (restore func()) {
+	was := betweenReads
+	betweenReads = fn
+	return func() { betweenReads = was }
+}
+
 // SetReadCapForTest lowers the read cap, so a file over it can be provoked,
 // and returns the restore.
 func SetReadCapForTest(n int64) (restore func()) {

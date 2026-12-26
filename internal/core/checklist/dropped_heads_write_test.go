@@ -83,3 +83,41 @@ func TestAFailedListWriteLeavesTheEarlierCommitInForce(t *testing.T) {
 		}
 	})
 }
+
+// TestWritesLandingInsideAReadRetireNothing: the item is dropped with no commit
+// recorded, so its branch is owed. A drop that records one and a write that
+// takes the item out of dropped both land between the read's two files.
+// Neither state retires the branch, so neither may the read.
+func TestWritesLandingInsideAReadRetireNothing(t *testing.T) {
+	root := newRepo(t)
+	if err := checklist.WriteForTest(root, droppedList(checklist.Dropped, "")); err != nil {
+		t.Fatal(err)
+	}
+	leave := func(res checklist.Result) (checklist.Checklist, error) {
+		res.Checklist.Items[0].State = checklist.Working
+		res.Checklist.Items[0].DroppedHeads = nil
+		return res.Checklist, nil
+	}
+	written := false
+	t.Cleanup(checklist.SetBetweenReadsForTest(func() {
+		// The writes below read too, so the flag is set first.
+		if written {
+			return
+		}
+		written = true
+		for _, change := range []func(checklist.Result) (checklist.Checklist, error){dropAt(tipA), leave} {
+			if err := checklist.Update(root, change); err != nil {
+				t.Error(err)
+			}
+		}
+	}))
+	res := checklist.Read(root)
+	if !written {
+		t.Fatal("nothing was written inside the read")
+	}
+	for _, it := range res.Checklist.Items {
+		if it.State == checklist.Dropped && it.DroppedHeads["feat/held"] != "" {
+			t.Errorf("the read retires the branch at %s", it.DroppedHeads["feat/held"])
+		}
+	}
+}

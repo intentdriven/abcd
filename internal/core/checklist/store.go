@@ -353,8 +353,10 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 		return Result{Source: FromNothing, Reason: "No checklist to show: " + why}
 	}
 	sc, scanErr := newScannerContext(ctx, repoRoot)
-	// Every answer that holds a list is joined with its drop tips (heads.go).
-	defer func() { withDroppedHeads(root, sc, scanErr, tracked[DroppedHeadsRelPath], &answered) }()
+	// Every answer that holds a list is joined with its drop tips, which are read
+	// before the list (heads.go).
+	join := readDroppedHeads(root, sc, scanErr, tracked[DroppedHeadsRelPath])
+	defer func() { join(&answered) }()
 	judge := func(rel string) (Checklist, string) {
 		if tracked[rel] {
 			return Checklist{}, trackedClause
