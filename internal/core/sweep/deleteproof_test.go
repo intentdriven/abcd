@@ -356,6 +356,21 @@ func TestDeleteProofKeepsABranchItsDefaultHolds(t *testing.T) {
 		"origin/main, as last fetched")
 }
 
+// pinHere has p match the forge to origin now, on the test's own goroutine. A
+// proof finds that match kept and reads no originAddresses, so one left behind
+// at its deadline is reading nothing the test's cleanup sets back.
+func pinHere(t *testing.T, p deleteProver, dir string) {
+	t.Helper()
+	root, err := gitutil.Toplevel(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.deadline = time.Now().Add(time.Minute)
+	if _, why := p.pinned(root); why != "" {
+		t.Fatal(why)
+	}
+}
+
 // TestDeleteProofRefusesOnceItsTimeRunsOut pins the budget: a forge slower
 // than what is left of it is no answer, and a target asked after it lapsed is
 // refused unread, since a host that times out the hook would run the delete.
@@ -365,33 +380,38 @@ func TestDeleteProofRefusesOnceItsTimeRunsOut(t *testing.T) {
 	repo.Git("push", "-q", "origin", "feat")
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
-	asked := make(chan struct{}, 1)
-	slow := viewing(func(string, ...string) (string, error) {
-		select {
-		case asked <- struct{}{}:
-		default:
-		}
-		<-release
-		return `[]`, nil
-	})
-	// The budget leaves time for origin's addresses to be read and the
-	// forge's repository matched, and none for the slow listing.
-	p := NewDeleteProver(DeleteProofOptions{Forge: slow, Budget: 2 * time.Second})
 	target := guard.DeleteTarget{Kind: guard.DeleteRemoteBranch, Dir: repo.Root(), Remote: "origin", Branch: "feat"}
-	// The words whole: the time's own, with no read's around them.
-	if got := p.ProveDelete(target); got.Safe || got.Failed != errOutOfTime.Error() {
-		t.Errorf("the proof past its time = %+v, want refused as %q", got, errOutOfTime)
+	// The budget is for the reads before the slow listing. One they outran
+	// never asked for it and proves nothing about it, so it is doubled.
+	for budget := 2 * time.Second; budget <= 16*time.Second; budget *= 2 {
+		asked := make(chan struct{}, 1)
+		slow := viewing(func(string, ...string) (string, error) {
+			select {
+			case asked <- struct{}{}:
+			default:
+			}
+			<-release
+			return `[]`, nil
+		})
+		p := NewDeleteProver(DeleteProofOptions{Forge: slow}).(deleteProver)
+		pinHere(t, p, target.Dir)
+		p.deadline = time.Now().Add(budget)
+		// The words whole: the time's own, with no read's around them.
+		if got := p.ProveDelete(target); got.Safe || got.Failed != errOutOfTime.Error() {
+			t.Fatalf("the proof past its time = %+v, want refused as %q", got, errOutOfTime)
+		}
+		later := target
+		later.Branch = "later"
+		proofRefused(t, p.ProveDelete(later), "ran out")
+		// The call to the forge runs on a goroutine of its own, which may
+		// not have started when the proof answers.
+		select {
+		case <-asked:
+			return
+		case <-time.After(time.Second):
+		}
 	}
-	later := target
-	later.Branch = "later"
-	proofRefused(t, p.ProveDelete(later), "ran out")
-	// The proof is left behind, and it read originAddresses before it asked the
-	// forge. Hearing of the listing puts that read before this test's cleanup
-	// sets the variable back.
-	select {
-	case <-asked:
-	default:
-	}
+	t.Fatal("the reads before the listing outran every budget, so this test proves nothing")
 }
 
 // TestDeleteProofProvesEachTargetOnce pins the memo: the hook judges a line
