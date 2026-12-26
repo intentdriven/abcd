@@ -16,15 +16,27 @@ package site
 // path's directory last changed", and only `-M` can see that.
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
-// maxLogBytes bounds the history read. The walk is one process over the whole
-// history, so it is bounded rather than trusted: a repository large enough to
-// exceed this deserves a refusal it can see, not an unbounded allocation.
-const maxLogBytes = 64 << 20
+// maxLogLine is the line length at which the history read gives up. It is the
+// only limit on that read: git's log is taken one line at a time and no line is
+// kept, so the log may grow for as long as the repository does.
+//
+// The longest line git writes here is a rename: a status such as R100, then a
+// tab and a path, twice over. core.quotePath=false leaves bytes above ASCII
+// alone, but git still puts double quotes round a path holding a control byte,
+// a quote or a backslash, and then writes a control byte as up to four
+// characters (\001). A path of 4096 bytes, Linux's PATH_MAX, can so take
+// 2 + 4*4096 = 16386 characters, and its rename line 4 + 2*(1+16386) = 32778.
+// 64 KiB is about twice that.
+//
+// A variable so a test can reach the limit with a short path.
+var maxLogLine = 64 << 10
 
 // FileDates is one file's biography, each date as YYYY-MM-DD.
 type FileDates struct {
@@ -76,34 +88,41 @@ func LoadHistory(repoRoot string) (History, error) {
 	// written on a branch keeps the day it was WRITTEN as its creation date; the
 	// merge then reads as the day it last changed, which is what landing on the
 	// trunk is.
-	out, err := gitutil.RunCapped(repoRoot, maxLogBytes,
-		"log", "--reverse", "--name-status", "-M", "--diff-merges=first-parent",
-		"--date=short", "--pretty=format:%x00%ad")
-	if err != nil {
-		return History{}, err
-	}
-
+	// The read is as stored: a replace ref, a graft or a commit-graph file
+	// does not change which commits and trees the dates come from.
 	live := map[string]*fileHist{}
 	date := ""
-	for _, line := range strings.Split(out, "\n") {
+	var tooLong error
+	err := gitutil.EachAsStoredContext(context.Background(), repoRoot, maxLogLine, func(line string) {
+		// git cannot be stopped from here, so after the first refusal the rest
+		// of its answer is read and ignored.
+		if tooLong != nil {
+			return
+		}
+		// A longer line arrives cut to the limit with nothing to say so, which
+		// makes a line of exactly that length one that cannot be trusted.
+		if len(line) >= maxLogLine {
+			tooLong = overlongLine(line)
+			return
+		}
 		if strings.HasPrefix(line, "\x00") {
 			date = strings.TrimSpace(line[1:])
 			if date == "" {
-				continue
+				return
 			}
 			if h.First == "" {
 				h.First = date
 			}
 			h.Last = date
 			h.Commits++
-			continue
+			return
 		}
 		if line == "" || date == "" {
-			continue
+			return
 		}
 		fields := strings.Split(line, "\t")
 		if len(fields) < 2 {
-			continue
+			return
 		}
 		status := fields[0]
 		switch {
@@ -117,6 +136,16 @@ func LoadHistory(repoRoot string) (History, error) {
 		default:
 			touch(live, fields[1], date)
 		}
+	},
+		"log", "--reverse", "--name-status", "-M", "--diff-merges=first-parent",
+		"--date=short", "--pretty=format:%x00%ad")
+	// A failed run comes first: what it handed over before failing is part of
+	// an answer, and so is anything refused in it.
+	if err != nil {
+		return History{}, err
+	}
+	if tooLong != nil {
+		return History{}, tooLong
 	}
 
 	for path, f := range live {
@@ -126,6 +155,15 @@ func LoadHistory(repoRoot string) (History, error) {
 		h.Files[path] = FileDates{Created: f.created, Entered: f.entered, Touched: f.touched}
 	}
 	return h, nil
+}
+
+// overlongLine is the refusal of a log line at the limit. It shows where the
+// line's path begins, quoted with %q because the path is the repository's own
+// text and may hold bytes a terminal would act on.
+func overlongLine(line string) error {
+	_, path, _ := strings.Cut(line, "\t")
+	return fmt.Errorf("a line of git's history log reaches the %d-byte line limit, so its path may be cut short and no dates are given; the path begins %q",
+		maxLogLine, path[:min(len(path), 120)])
 }
 
 // touch records an add or a modification.
