@@ -61,3 +61,7 @@ On 24 December a change of two comment lines cost 6 minutes of package tests. As
 ## Note, 25 December 2026, eighteenth round
 
 A real audit that precheck does not run: `TestEveryReadOfHomeInTheTestsIsKnown` (internal/core/implement/loop) reads its own package's test files, which the audit search does not see as reaching the tree, and the package is a long one. Two more cases of 24 December: `TestOnlySingleQuotesForTheShell`, 0.4 seconds, stopped a full run after 59 minutes (reported), so ./internal/shellquote belongs among the whole-tree tests; and `TestNoNewWallClockBound` stopped one after 12 minutes (reported), with `make precheck-gates` leaving out internal/core/lint.
+
+## Note, 25 December 2026, twenty-third round
+
+Three faults in one branch first showed when the audit tests of `internal/surface/cli` were run by name, after the other checks and three review rounds by pairs had all passed. The correction cost some 40 minutes (estimate). `make precheck` runs the audit tests, but the brief given to the builder did not ask for them and nobody ran it early. Asked for: the brief a build starts from names the project's whole-tree checks as a step before the first review. Test, failing first: the brief of a lane in a project with such a check names its command before the validators are asked.

@@ -19,6 +19,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/gitutil"
 )
@@ -485,11 +486,12 @@ func recordVerbCases() map[string][]verbCase {
 			{refusedBy: each(tOpen)},
 			{args: []string{"--fixed", "the change at hand"}, refusedBy: each(tResolved)},
 		},
-		"abcd capture resolve": one(each(tResolved)),
-		"abcd capture wontfix": one(each(tWontfix)),
-		"abcd capture link":    one([][]string{statuses}),
-		"abcd capture defer":   one(each(tOpen)),
-		"abcd capture remedy":  one(each(tOpen)),
+		"abcd capture resolve":  one(each(tResolved)),
+		"abcd capture wontfix":  one(each(tWontfix)),
+		"abcd capture link":     one([][]string{statuses}),
+		"abcd capture defer":    one(each(tOpen)),
+		"abcd capture remedy":   one(each(tOpen)),
+		"abcd capture reported": one(each(tOpen)),
 		"abcd capture promote": {
 			{args: []string{"iss-1"}, refusedBy: with(each(tDrafts), statuses)},
 			{args: []string{"iss-1", "--intent", "itd-1"}, refusedBy: [][]string{statuses, intents}},
@@ -860,5 +862,72 @@ func TestEveryPlannedWriteLiesInItsVerbsScope(t *testing.T) {
 				t.Fatalf("the practice run plans no write in the tree:\n%s", stdout)
 			}
 		})
+	}
+}
+
+// TestAReportAddressIsAddedInALinkedWorktreeOnlyWhereGitKeepsTheIssue: the
+// write goes through where git keeps the open issues, and where it ignores them
+// the record is left as it was.
+func TestAReportAddressIsAddedInALinkedWorktreeOnlyWhereGitKeepsTheIssue(t *testing.T) {
+	_, wt, _ := ignoredRecordsRepo(t, ".abcd/.work.local/\n")
+	gitCmd(t, wt, "remote", "add", "origin", "https://github.com/o/r.git")
+	t.Chdir(wt)
+	id := captureWithRemedy(t, "the parser drops a whole record", "--remedy", "keep it")
+	record := func() string {
+		t.Helper()
+		recs := issueRecords(t, wt)
+		if len(recs) != 1 {
+			t.Fatalf("want one record, got %v", recs)
+		}
+		raw, err := os.ReadFile(recs[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	runCLI(t, "capture", "reported", id, cliReport7)
+	kept := record()
+	if !strings.Contains(kept, cliReport7) {
+		t.Fatalf("the address is not in the record:\n%s", kept)
+	}
+
+	writeRepoFile(t, wt, ".gitignore", ignoreLines([]string{tOpen}))
+	_, err := runCLIErr(t, "capture", "reported", id, cliReport9)
+	wantIgnoredRefusal(t, err, 3, "git ignores .abcd/"+tOpen+"/", "`abcd capture reported` with the same arguments", "Nothing was written")
+	if after := record(); after != kept {
+		t.Errorf("a refused write changed the record:\n%s", after)
+	}
+}
+
+// TestTheIgnoredRecordCodesNameEveryRecordVerb: the two refusal codes list the
+// commands that raise them, so each verb whose row writes in the tree stands in
+// the list, and the list names no other.
+func TestTheIgnoredRecordCodesNameEveryRecordVerb(t *testing.T) {
+	var want []string
+	for _, verb := range verbsInSource(t) {
+		if row, ok := recordFolders[verb]; ok && len(row.all()) == 0 {
+			continue
+		}
+		// The list names a command once, whatever its flags.
+		name, _, _ := strings.Cut(verb, " --")
+		want = append(want, "abcd "+strings.TrimPrefix(name, "abcd "))
+	}
+	slices.Sort(want)
+	want = slices.Compact(want)
+	for _, code := range []refusal.Code{refusal.RecordsIgnored, refusal.RecordsIgnoreUnreadable} {
+		entry, ok := refusal.Lookup(code)
+		if !ok {
+			t.Fatalf("no entry for %s", code)
+		}
+		for _, name := range want {
+			if !slices.Contains(entry.RaisedBy, name) {
+				t.Errorf("%s does not name %q as a command that raises it", code, name)
+			}
+		}
+		for _, name := range entry.RaisedBy {
+			if !slices.Contains(want, name) {
+				t.Errorf("%s names %q, which no record verb is", code, name)
+			}
+		}
 	}
 }

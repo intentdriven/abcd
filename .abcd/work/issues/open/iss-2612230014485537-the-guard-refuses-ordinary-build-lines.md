@@ -19,3 +19,7 @@ The guard refuses ordinary build lines in any repository as a write into a lab's
 ## Deferral 2026-12-23
 
 Deferred past v0.19.1: Can wait one release: the refusal is rare (7 of about 35,000 shell lines read in another repository, none of about 88,000 in abcd's own), it stops a command and lets none through, and the same command with a full path for the file gets past it. The repair makes a guard rule less strict, so it is made as a change of its own, with a review of its own and every table of refused lines run, not in the last hours before a cut.
+
+## Note, 25 December 2026
+
+A default given on the line brings the same refusal. Tried as text only, never executed, by `abcd guard check --command` on the tree of f1ee053869, `GO="${GO:-go}"; "$GO" build ./... && touch built` is refused as `lab-matrix-store-write`, as is the line without its assignment, while `GO=go; "$GO" build ./... && touch built` is allowed. Scripts often let their caller choose a tool this way, and the guard does not take the default as fixing the name. The lines that the remedy wants allowed should include this one.
