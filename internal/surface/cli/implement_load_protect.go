@@ -141,7 +141,9 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 	// A make target that asks a gate of its own for the protection is left to
 	// it: under this one, the tests that gate runs first could start no sandbox.
 	if target := selfGatedTarget(argv); target != "" {
-		say("not protected by this gate: make %s asks a gate of its own for the protection, which it could not start inside one from here", target)
+		say("not protected by this gate: make %s has a rule that asks a gate of its own for the protection, which that gate could not set up from inside this one's, "+
+			"so this gate leaves the target to it. It does not read a Makefile's conditions: where the rule make takes asks none, "+
+			"the gates its recipe starts decide for themselves, and a step outside them runs unprotected", target)
 		return argv, env, false, nil
 	}
 	req := writewall.Request{Homes: loadHomes(), Getenv: os.Getenv, Note: func(note string, _ bool) {
@@ -168,7 +170,7 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 			// that failed (gateGaveUpIn), so it opens no fix round for it.
 			fmt.Fprintf(stderr, "%s: %v, so the command was not run\n", loadGateGaveUpMark, err)
 		}
-		return nil, nil, false, fmt.Errorf("%w (nothing ran; --%s runs it without the protection)", err, unprotectedFlag)
+		return nil, nil, false, fmt.Errorf("%w (the command was not run; %s)", err, howToRunWithout)
 	}
 	return wrapped, env, true, nil
 }
@@ -357,9 +359,14 @@ func setVar(env []string, name, value string) []string {
 	return out
 }
 
+// howToRunWithout is how one run is made without the protection. The gate's flag
+// is no flag of make's, so abcd's own targets are named.
+const howToRunWithout = "for one run without it, give --" + unprotectedFlag + " to the gate itself; make takes no such flag: " +
+	"abcd's make preflight takes UNPROTECTED=1, and its make precheck has no switch for one run"
+
 // protectedFailureNote is the one line a protected run that failed ends with:
 // the gate cannot see a refused write happen.
-const protectedFailureNote = "abcd implement load --wait: the command ran under write protection for your settings and personal folders; a write it refused, a sandbox it tried to start inside, and any setuid program it tried to run read as \"Operation not permitted\" (--" + unprotectedFlag + " runs it without)"
+const protectedFailureNote = "abcd implement load --wait: the command ran under write protection for your settings and personal folders; a write it refused, a sandbox it tried to start inside, and any setuid program it tried to run read as \"Operation not permitted\" (" + howToRunWithout + ")"
 
 // releaseUnprotected is why a release cut is refused: this run's environment
 // asks for protection, this system has a wall, and the person has it off. ""

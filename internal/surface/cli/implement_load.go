@@ -542,7 +542,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 					return &exitError{Code: 2, Msg: "abcd implement load: --" + unprotectedFlag + " goes with --wait and a command after `--` (nothing waited for)"}
 				}
 				if target := selfGatedTarget(args); target != "" {
-					return &exitError{Code: 2, Msg: "abcd implement load: make " + target + " asks a gate of its own for the protection, so --" + unprotectedFlag + " here reaches nothing; hand it to that gate, as abcd's own `make preflight UNPROTECTED=1` does (nothing waited for)"}
+					return &exitError{Code: 2, Msg: "abcd implement load: make " + target + " has a rule that asks a gate of its own for the protection, so --" + unprotectedFlag + " here reaches nothing; hand it to that gate, as abcd's own `make preflight UNPROTECTED=1` does (nothing waited for)"}
 				}
 			}
 			if wait || race {

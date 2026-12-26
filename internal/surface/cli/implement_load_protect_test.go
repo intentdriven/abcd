@@ -187,8 +187,11 @@ func TestTheGateRunsNothingUnderABrokenWall(t *testing.T) {
 	home := protectedGate(t, &fakeWall{err: errors.New("the write protection's rules do not load")})
 	made := filepath.Join(home, "ran")
 	code, out, errOut := gate(t, nil, "/bin/sh", "-c", `: > "$1"`, "sh", made)
-	if code != 127 || !strings.Contains(errOut, "nothing ran") {
+	if code != 127 || !strings.Contains(errOut, "the command was not run") || !strings.Contains(errOut, "UNPROTECTED=1") {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+	if gateGaveUpIn([]byte(errOut)) != "" {
+		t.Errorf("a broken wall reads as a gate that gave up:\n%s", errOut)
 	}
 	if _, err := os.Lstat(made); err == nil {
 		t.Error("the command ran")
@@ -203,6 +206,9 @@ func TestAProtectedCommandThatFailsSaysItWasProtected(t *testing.T) {
 	}
 	if code != 3 || !strings.Contains(errOut, protectedFailureNote) {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "UNPROTECTED=1") {
+		t.Errorf("the closing line names no switch that make takes:\n%s", errOut)
 	}
 }
 
@@ -603,6 +609,17 @@ func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
 				t.Errorf("stderr says so %v, want %v:\n%s", said, !c.walled, errOut)
 			}
 		})
+	}
+}
+
+// TestTheReasonForLeavingATargetHoldsUnderAConditional: the Makefile is read
+// without its conditions, and the line says so.
+func TestTheReasonForLeavingATargetHoldsUnderAConditional(t *testing.T) {
+	protectedGate(t, &fakeWall{})
+	makefileHere(t, "ifeq (1,1)\npreflight:\n\t@echo records\nelse\npreflight:\n\t@: --before-the-wall=x\nendif\n")
+	code, out, errOut := gate(t, nil, "make", "preflight")
+	if code != 0 || !strings.Contains(errOut, "does not read a Makefile's conditions") {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
 	}
 }
 
