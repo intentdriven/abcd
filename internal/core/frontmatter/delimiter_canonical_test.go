@@ -31,6 +31,7 @@ var delimiterSites = map[string]delimiterSite{
 	"internal/core/decide/decide.go":             {2, "a WRITER: the ADR skeleton's two delimiters"},
 	"internal/core/implement/loop/land.go":       {2, "a WRITER: the stand-in spec record a close compares against; it judges no delimiter"},
 	"internal/core/decisions/record.go":          {2, "a WRITER: a decision record's two delimiters"},
+	"internal/core/decisions/fields.go":          {2, "a WRITER: dropMarkLines sets one line of a record between the two so that Fields can name the key it declares; the block's own end comes from Close"},
 	"internal/core/intent/create.go":             {2, "a WRITER: the minted intent's two delimiters"},
 	"internal/core/intent/consistency.go":        {2, "a WRITER: the review record's two delimiters"},
 	"internal/core/spec/spec.go":                 {2, "a WRITER: the minted spec's two delimiters"},
