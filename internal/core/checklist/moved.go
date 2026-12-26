@@ -325,24 +325,38 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		list *[]string
 	}
 	var copies []keep
+	// keepCopy plans a copy of data, or takes the one that already holds it,
+	// which goes on record again so a stopped write still has it said.
+	keepCopy := func(kind string, ids []string, data []byte, list *[]string) error {
+		have, err := keptAlready(ctx, root, data)
+		if err != nil {
+			return trackedRefusal(err)
+		}
+		if have == "" {
+			to, err := record(keptPrefix, kind, ids)
+			copies = append(copies, keep{to, data, list})
+			return err
+		}
+		if !slices.ContainsFunc(rec.files, func(f keptFile) bool { return f.rel() == have }) {
+			rec.files = append(rec.files, keptFile{Name: path.Base(have), Kind: kind, IDs: ids})
+		}
+		*list = union(*list, []string{have})
+		return nil
+	}
 	for _, rel := range all.losing {
 		data, why := readKept(root, rel)
 		if why != "" {
 			return kept, m, nil, changed, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
 		}
-		to, err := record(keptPrefix, kindDiffered, all.differed)
-		if err != nil {
+		if err := keepCopy(kindDiffered, all.differed, data, &beside.Files); err != nil {
 			return kept, m, nil, changed, err
 		}
-		copies = append(copies, keep{to, data, &beside.Files})
 	}
 	// The tips' file is copied too where the write takes an entry out of it.
 	if len(tips.replaced) > 0 {
-		to, err := record(keptPrefix, kindTips, tips.replaced)
-		if err != nil {
+		if err := keepCopy(kindTips, tips.replaced, tips.was, &beside.TipCopies); err != nil {
 			return kept, m, nil, changed, err
 		}
-		copies = append(copies, keep{to, tips.was, &beside.TipCopies})
 	}
 	if m != nil && !l.old.failed() {
 		if fi, err := root.Lstat(OldFileRelPath); err == nil && fi.Mode().IsRegular() {

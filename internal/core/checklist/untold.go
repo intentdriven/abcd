@@ -1,6 +1,7 @@
 package checklist
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -146,6 +147,26 @@ func oursThere(ctx context.Context, root *os.Root, from []keptFile) ([]keptFile,
 		return nil, err
 	}
 	return slices.DeleteFunc(out, func(f keptFile) bool { return len(tracked[f.rel()]) > 0 }), nil
+}
+
+// keptAlready is a copy beside that already holds data, or "": a write tried
+// again over files nobody changed uses the copy its last try made.
+func keptAlready(ctx context.Context, root *os.Root, data []byte) (string, error) {
+	var same []keptFile
+	for _, name := range namesLike(root, kindName[kindDiffered]) {
+		rel := TierRelPath + "/" + name
+		if fi, err := root.Lstat(rel); err != nil || fi.Size() != int64(len(data)) {
+			continue
+		}
+		if held, why := readKept(root, rel); why == "" && bytes.Equal(held, data) {
+			same = append(same, keptFile{Name: name, Kind: kindDiffered})
+		}
+	}
+	ours, err := oursThere(ctx, root, same)
+	if err != nil || len(ours) == 0 {
+		return "", err
+	}
+	return ours[len(ours)-1].rel(), nil
 }
 
 // besideOf is what files on record say, the entries among them that c holds, so

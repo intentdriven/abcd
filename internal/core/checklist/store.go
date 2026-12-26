@@ -272,8 +272,10 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 			err = fmt.Errorf("%w (the unreadable %s was set aside as %s%s)", err, path.Base(now.Replaced), kept, also)
 		}
 		err = secretsSaid(root, err, now)
-		// A version replaced is named in the failure too.
-		if d := now.Differed(); wrote && d != "" {
+		// A copy kept or a version replaced is named in the failure too, whether
+		// or not the list reached the disk.
+		copied := len(now.Files) > 0 || len(now.TipCopies) > 0
+		if d := now.Differed(); (wrote || copied) && d != "" {
 			err = fmt.Errorf("%w. %s", err, strings.TrimSuffix(d, "."))
 		}
 		if wrote || changed {
