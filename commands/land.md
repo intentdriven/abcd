@@ -576,11 +576,12 @@ checkout's branch in one call, and writes the answer as a review return for
 (iss-2612181439175637). The head is the branch's head; the base is its merge base
 with origin's default branch. The material is the commit messages, the full diff
 (a text file is diffed as text whatever `.gitattributes` says of it, so no removed line goes unseen)
-and the current text of every file the diff touches (a deleted file is not sent; a binary file
-refuses the review), with a fixed instruction asking for a
-demanding review of correctness, error handling, security and tests, each finding
-naming `file:line` and a failure scenario, ending in a `### Verdict` section whose
-next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`.
+and the current text of every file the diff touches. A deleted file has no current text: what
+is sent of it is its part of the diff, which shows every line removed where the file is text and
+none where it is binary. A binary file the change adds or keeps refuses the review. The request
+also holds a fixed instruction asking for a demanding review of correctness, error handling,
+security and tests, each finding naming `file:line` and a failure scenario, ending in a
+`### Verdict` section whose next line is `**SHIP** <full sha>` or `**FIX FIRST** <full sha>`.
 
 Not every file travels in full. Where one is larger than 200 KB, or carries
 `linguist-generated` in the `.gitattributes` of the base commit (a mark the branch
@@ -609,8 +610,9 @@ place, how many findings the scanner had there, which is not a count of marks: a
 key's block is one finding that leaves two. A scan can
 report something that the masked request still shows, at a spot where the scanner would not
 know it unaided; the run then ends and names the text it was reported in (exit 1). That
-search covers a reported value of 8 characters or more and a line of 16 or more from a
-private key's body, and nothing shorter. So a change that edits only the inside of a key
+search covers secrets and private key lines, not names, addresses or logins: a reported value
+of 8 characters or more and a line of 16 or more from a private key's body, and nothing
+shorter. So a change that edits only the inside of a key
 block, and so shows its lines without the line that opens it, is not reviewed here; nor is
 one where any of those texts holds a private key's opening line whose block does not run to
 its END line, a line of prose or code that only names the marker included.

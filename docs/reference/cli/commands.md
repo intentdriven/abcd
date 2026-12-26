@@ -6569,8 +6569,8 @@ for review, in one call, and write its answer as a review return for
 `abcd land --record-review`.
 
 The material is the commit messages since the merge base with origin's default branch,
-the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;
-a binary file refuses the review), with a fixed instruction asking for
+the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (of a deleted file only the diff
+is sent; a binary file the change adds or keeps refuses the review), with a fixed instruction asking for
 a demanding review that ends in a ### Verdict section naming the head.
 
 A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes

@@ -17,9 +17,16 @@ func init() {
 				"default branch or in a repository that tracks none, with uncommitted changes, or\n" +
 				"with nothing beyond the default branch to review; the provider is unknown on this\n" +
 				"machine or declared by the repository, the model is not one its block lists, or\n" +
-				"its key is not stored or cannot be read; the --out path already exists; the\n" +
-				"material is over the cap; or the secret scanner cannot run. Nothing was sent and\n" +
-				"no return was written. Fix what it names and run it again.",
+				"its key is not stored or cannot be read; the --out path already exists, or\n" +
+				"--first-byte-wait is outside its bounds; a file of the change cannot be sent as\n" +
+				"text, or is named like one that holds a secret; the material is over the cap or\n" +
+				"holds the run's section marker; a scan setting on disk is not what the branch's\n" +
+				"base commit holds, or a folder above one is a symbolic link; the secret scanner\n" +
+				"cannot run, or finds what masking cannot clear or a secret in a part that is not\n" +
+				"sent; a private key's block does not run to its END line; the private names list\n" +
+				"or the embargo check refuses the change or cannot run; the record of the call\n" +
+				"cannot be written; or the run was stopped. Nothing was sent and no return was\n" +
+				"written. Fix what it names and run it again.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd land review"},
 		},
