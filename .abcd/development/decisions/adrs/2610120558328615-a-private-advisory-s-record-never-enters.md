@@ -108,3 +108,17 @@ caller's own identity ([adr-44](0044-remote-mutation-and-caller-identity.md)).
 - The brief carries the rule as invariant 22 in
   [`02-constraints/03-invariants.md`](../../brief/02-constraints/03-invariants.md),
   in force once this record is accepted.
+
+## Amendment — 2026-12-25: on auto the session gives two of the approvals
+
+The person ruled it (dcn-2612111025096591, dcn-2612161202217130,
+dcn-2612251306097571). Decision 4's last-but-one sentence holds while
+`facilitator.mode` is not auto. Under auto the session passes the approval
+itself to publish an advisory whose fix is in a published release, and to
+close one judged not-a-vulnerability and no other, also while the person is
+away. Before publishing it checks in the released code that everything the
+report describes is fixed, records the fix commits only after that check and
+only where none are recorded, and compares the text with every other advisory
+still open, so that none of them is described or pointed at; afterwards it
+reads each published advisory back. The digest still binds each act to exactly
+what was shown. Every other decision here stands.

@@ -12,7 +12,8 @@ Before you fill in an input for this command, run `"${CLAUDE_PLUGIN_ROOT}/abcd" 
 <!-- /generated -->
 
 When someone reports a security hole privately, `embargo` keeps it private
-until its fix ships, then closes or publishes it with the person. Each
+until its fix ships, then closes or publishes it. Who approves each of those
+acts depends on `facilitator.mode`, under Close and Publish below. Each
 advisory becomes a private record in the **embargo store**, a worktree in the
 machine's worktree store (`~/.abcd.noindex/worktrees/<root-sha>/embargo/`),
 created detached and never committed. The record never enters this
@@ -65,10 +66,13 @@ each state with the command that moves it on, and names no advisory or record;
 state, with its publish command or its reason.
 
 The listing writes nothing and publishes nothing, while the person is away as
-while they are present. Ready means the person can publish now, never that
-abcd will: show the user each ready advisory and its `publish_with`, and run
-the publish only as Publish below says. While the person is away, queue the
-publish steps for their return with Queue below.
+while they are present. Ready means the publish can be run now, never that abcd
+will run it. While `facilitator.mode` is not auto, show the user each ready
+advisory and its `publish_with`, and run the publish only as Publish below says.
+While it is not auto and the person is away, queue the publish steps for their
+return with Queue below. Under auto the session does the publishing, as Publish
+below says. The one publish step it still queues is for a report that is not yet
+fit to publish, in the way that section gives.
 
 ## Queue
 
@@ -83,7 +87,11 @@ advisory's id or title. A step already queued is not queued again: the check
 and the append are one write under the away store's lock, so two runs at once
 queue it once. `ready` lists the ready records, `queued` those this call
 queued for, and `already_queued` those queued before; `abcd mode back` prints
-the steps. It writes nothing in the embargo store and publishes nothing.
+the steps. It writes nothing in the embargo store and publishes nothing. The
+mode does not stop the verb. Under `facilitator.mode` auto, though, a ready
+advisory needs no step for the person, since the session publishes it as
+Publish below says. The exception is a report whose publication has to wait:
+put it in the queue with `abcd mode queue "<why>" --act publish`.
 
 While the person is present, or when the away record cannot be read, it
 refuses with exit 2 and queues nothing: tell the person instead. A step that
@@ -106,10 +114,16 @@ recorded twice, and `--replace` swaps the recorded list for the commits named.
 `fix_commits` is the list now recorded and `added` each commit this call
 added. Every refusal writes nothing.
 
-Run it once the fix lands, with the commit or commits that make it: the bare
+While the mode is not auto, run it once the fix lands, with the commit or
+commits that make it: the bare
 listing then names the advisory ready to publish as soon as a published
 release holds every one, and the publication plan takes them as its fix (see
 Publish below).
+
+While `facilitator.mode` is not auto, the person records them. Under auto the
+session checks first, as Publish below says, that a published release fixes the
+whole report, and only then, where none are recorded yet, records the fix commits
+(dcn-2612111025096591).
 
 ## Intake
 
@@ -181,7 +195,14 @@ spellings (any case, spaces or underscores for the hyphen; not the initials,
 which may be a person's), never a
 verdict recorded under a person's name they did not give.
 
-**While the mode is not auto, the verdict is the person's decision**, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.
+A verdict a person recorded stays theirs under auto: replace it only with them
+(a question to the technical facilitator about it carries the line
+`Only you: other-reserved, commands/embargo.md keeps your verdict yours`).
+Nor is a report that fits one verdict given another to make it closable. If you
+doubt a person's verdict, say so to them, and while they are away put the step
+in the queue.
+
+**While the mode is not auto, the verdict is the person's decision**, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. While it is not auto, run triage with `--by` naming them only on their yes.
 
 | Verdict | Needs | What happens |
 | --- | --- | --- |
@@ -210,9 +231,9 @@ text has its text drafted at close time from the reason the store keeps, with
 the same checks and the same approval. GitHub
 offers no comment on a repository advisory, so the explanation is posted at the
 head of the advisory's description, with the reporter's own text kept whole
-below a separator line. Without `--approve` it sends nothing but a read: show
-the user `text` exactly as returned, then `approve_with`. The reporter reads
-that text, so it is refused before it is shown when it carries a secret, a
+below a separator line. Without `--approve` it sends nothing but a read, and
+returns `text` and `approve_with`. The reporter reads that text, so it is
+refused before it is shown when it carries a secret, a
 name the private-names layer bans, another advisory still under embargo
 (its id, reserved CVE id or title, a closed advisory's title included), the
 embargo store's location on this machine (absolute, home-relative or its
@@ -220,12 +241,30 @@ worktree-store form), or any private record id the store holds, this
 advisory's own included; the refusal names the kind and the line, never the match, and the remedy is to
 record the verdict again with a reason that does not carry it.
 
-**Approval, one per act.** Pass `--approve <digest>` only after the person, in
-this session, has read that text and said yes to it. Never supply the digest on
-your own, and never reuse an approval for another advisory or another text:
-the digest binds the text and the advisory as read, so an edited draft or an
-advisory changed on GitHub sends nothing, and the remedy is to show the text
-again. With the approval abcd closes the advisory, reads it back to confirm it
+**Approval, one per act.** Who passes `--approve <digest>` depends on
+`facilitator.mode`, read as Triage above reads it: a read that fails counts as
+not auto. The close verb does not check the mode, so this rule is yours to keep.
+
+- While the mode is not auto, pass it only after the person, in this session,
+  has been shown `text` exactly as returned, then `approve_with`, and has read
+  that text and said yes to it; while it is not auto, never supply the digest
+  on your own.
+- Under `facilitator.mode` auto, for an advisory whose verdict is
+  `not-a-vulnerability` (the report is no real problem), read `text` yourself
+  and pass its digest yourself, also while the person is away
+  (dcn-2612161202217130, dcn-2612251306097571). This grant is no way round the
+  verdict rules under Triage: what a person decided stands unless they agree to a
+  change, and `not-a-vulnerability` is never picked for a report that fits a
+  different verdict, just to get it closed.
+- A close on `not-abcds` or `public-track` is not granted by auto: it takes the
+  person's yes, as above. Where the question goes to the technical facilitator
+  under auto, it carries this line:
+  `Only you: embargo-approve, only you may approve this close`.
+
+Never reuse an approval for another advisory or another text: the digest binds
+the text and the advisory as read, so an edited draft or an advisory changed on
+GitHub sends nothing, and the remedy is to read the text again, and to show it
+again where the yes is the person's. With the approval abcd closes the advisory, reads it back to confirm it
 is closed with that text, and records `closed_at`. A read-back that does not
 confirm it exits 1 naming which half did not hold. An advisory GitHub already
 reports closed (a close whose read-back or record failed, or one closed by
@@ -356,8 +395,8 @@ intake refuses it.
 The security rule keeps a security record out of every committed tree until
 its advisory is published, so the release usually carries no public record of
 it. Then the fix itself is the evidence: the private record resolved in the
-store's own ledger, naming its fix commit. Resolve it there once the fix has
-landed, from the store's folder, naming the commit by its full id:
+store's own ledger, naming its fix commit. While the mode is not auto, resolve
+it there once the fix has landed, from the store's folder, naming the commit by its full id:
 
 ```bash
 cd ~/.abcd.noindex/worktrees/<root-sha>/embargo
@@ -385,13 +424,44 @@ is resolved neither in the release nor in the store with a fix commit the plan
 accepts, and no fix commit it accepts is recorded for it, its fix is in no published release up to the release, its package is not set on GitHub, or its
 summary, description, or any affected package's name or vulnerable functions
 carry a secret, a private name, or another advisory still under embargo
-(a closed one's title included: it stays private on GitHub). Show the user the
-whole plan, then `approve_with`.
+(a closed one's title included: it stays private on GitHub).
 
-**Approval, one per act.** Pass `--approve <digest>` only after the person, in
-this session, has read that plan and said yes to it, and never on your own. A
-digest for any other plan sends nothing. With it abcd publishes one advisory
-first as a canary and reads it back, then the rest the same way, stopping at
+**Approval, one per act.** As for a close, who passes `--approve <digest>`
+depends on `facilitator.mode`, and the publish verb does not check it.
+
+- While the mode is not auto, show the user the whole plan, then
+  `approve_with`, and pass the digest only after the person, in this session,
+  has read that plan and said yes to it; while it is not auto, never supply it
+  on your own.
+- Under `facilitator.mode` auto, an advisory whose fix a published release
+  holds is yours to publish: read its plan and give the digest. The person need
+  not be there for it (dcn-2612111025096591, dcn-2612161202217130,
+  dcn-2612251306097571). There is no taking a published advisory back, so
+  first:
+  - pass no digest while anything is `unread`, whether the plan says so or
+    the intake does, and to learn that, run `abcd embargo intake` first: there
+    is no comparing with an open report that nobody could read;
+  - read the released code and set it against the whole report. Each fault the
+    report describes has to be fixed in that code, a second fault as much as the
+    first. Someone writing in a report, an issue or a comment that it is fixed
+    proves nothing. Fix commits already on record have to be the ones that made
+    this fix. Where the record has none, add them (`abcd embargo fixed`), and
+    only after this comparison;
+  - compare the text of each advisory in the plan with every other advisory
+    still open. That set is wider than the plan: it takes in the ones the plan
+    leaves out, the ones awaiting judgement and the ones intake puts under
+    `needs_severity` (read these on GitHub), besides the rest of the plan. A
+    text passes when it describes or points at none of them.
+
+  Pass no digest when part of a report is unfixed, when you are in doubt, or
+  when one advisory's text describes or points at another: that report is not
+  ready to be public. With the person there, tell them. With the person away,
+  queue it with `abcd mode queue "<why>" --act publish`, where `<why>` names the
+  private record, never the advisory's id or title. After publishing, read the
+  published advisory back on GitHub, each one of them.
+
+A digest for any other plan sends nothing. With the approval abcd publishes one
+advisory first as a canary and reads it back, then the rest the same way, stopping at
 the first mismatch, and confirms none is left in draft. A stopped run exits 1
 naming what is published and what is not; running publish again plans only
 what is still unpublished.
@@ -438,24 +508,31 @@ see. The person then lands the record in a change of its own.
 `embargo` does not fix, land or announce anything. These stay with the person:
 
 - fixing each vulnerability, landing the fixes so they are in the release
-  that publishes the advisories, and recording each fix with `abcd embargo
-  fixed` or resolving each private record in the store with its fix commit;
-- publishing an advisory the bare listing names ready to publish: the
-  listing, and the step `abcd embargo queue` queues while the person is away,
-  only say so;
+  that publishes the advisories, and, while the technical facilitator is not on
+  auto, recording each fix with `abcd embargo fixed` or resolving each private
+  record in the store with its fix commit (under auto the session records them,
+  after the checks under Publish);
+- publishing an advisory the bare listing names ready to publish, while the
+  technical facilitator is not on auto: the listing, and the step `abcd embargo
+  queue` queues while the person is away, only say so;
 - restoring each record into the public ledger once its advisory is
   published, with the command a plan or an intake names, after comparing its
   body with the published advisory;
 - requesting a CVE for an advisory, on GitHub;
+- editing an advisory already public, on GitHub;
 - putting back any record details they redacted to land a fix, once the
   advisory is published;
 - every verdict while the technical facilitator is not on auto (under auto
   the triage verdict is an agent's, recorded with `--by
-  technical-facilitator`), and every yes that lets abcd close or publish an
-  advisory.
+  technical-facilitator`), every yes that lets abcd close or publish an
+  advisory while it is not on auto, and, under auto, the yes to close one on
+  `not-abcds` or `public-track`.
 
-abcd closes or publishes an advisory only on the person's own approval of what
-it showed them.
+While the technical facilitator is not on auto, abcd closes or publishes an
+advisory only on the person's own approval of what it showed them. Under auto
+the session gives that approval itself for two acts and no other: publishing
+an advisory whose fix a published release holds, after the checks under
+Publish, and closing one judged `not-a-vulnerability`.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

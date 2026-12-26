@@ -10,8 +10,9 @@ import (
 // fixes.go links a cut release to the advisories it fixes. `abcd embargo
 // fixed` records the commits that fix an advisory in the store's state, and
 // bare `abcd embargo` (Status) lists each advisory whose fix is in a
-// published release as ready to publish, naming the release. Publishing
-// stays the person's act: Status changes nothing in the store or on GitHub.
+// published release as ready to publish, naming the release. Status publishes
+// nothing: it changes nothing in the store or on GitHub, and who publishes
+// depends on facilitator.mode (commands/embargo.md, Publish).
 
 // FixRequest records the commits that fix one advisory the store holds.
 // Target is the private record's iss-N or the advisory's GHSA id; Commits
