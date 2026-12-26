@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/core/autonomy"
 	"github.com/intentdriven/abcd/internal/core/decisions"
 	"github.com/intentdriven/abcd/internal/core/lint"
 )
@@ -487,5 +489,37 @@ func TestDecideSaysHowToLetGitLook(t *testing.T) {
 	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath)
 	if !d.RuleTextsEdited {
 		t.Errorf("with the flag off: %+v", d)
+	}
+}
+
+// A decide command another screen or message shows is one an armed repository
+// accepts.
+func TestDecideCommandsShownElsewhereAreAccepted(t *testing.T) {
+	ruleRepo(t, ruleArmed)
+	var shown []string
+	for _, g := range drainGroups(false) {
+		if g.key == drainRuling {
+			shown = append(shown, g.command)
+		}
+	}
+	quoted := regexp.MustCompile("`(abcd decide \"<[^`]+)`")
+	for _, auto := range []bool{false, true} {
+		for _, m := range quoted.FindAllStringSubmatch(autonomy.QuestionRoute(auto), -1) {
+			shown = append(shown, m[1])
+		}
+	}
+	if len(shown) < 4 {
+		t.Fatalf("want the drain's command and the route's, got %q", shown)
+	}
+	command := regexp.MustCompile(`^abcd decide "<[a-z]+>"(.*)$`)
+	for i, c := range shown {
+		m := command.FindStringSubmatch(c)
+		if m == nil {
+			t.Fatalf("not a recording: %q", c)
+		}
+		args := append([]string{"decide", fmt.Sprintf("The ruling stands, number %d", i)}, strings.Fields(m[1])...)
+		if code, out, errOut := reviewRun(t, "", args...); code != 0 {
+			t.Errorf("%q: exit %d:\n%s%s", c, code, out, errOut)
+		}
 	}
 }

@@ -58,7 +58,7 @@ const (
 	triageAct          = "the embargo triage verdict, which is the person's decision while the technical facilitator is not on auto"
 	handBackAct        = "the drain's hand-back, which is a person's decision while the technical facilitator is not on auto"
 	autoJudgementGrant = "The technical facilitator is on auto, and auto grants the embargo triage verdict and the drain's hand-back"
-	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, and answer a hand-back's question with `abcd decide \"<text>\"`, then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (it advises: nothing at land runs it, so the classifying is yours), and lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
+	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, and answer a hand-back's question with `abcd decide \"<text>\" --no-rule-text` (`--rule-text <path>` in place of that flag for a text it changes on who approves or does an act), then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (it advises: nothing at land runs it, so the classifying is yours), and lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
 )
 
 // humanLandingAct is the person-only list's landing line while the technical
@@ -104,7 +104,7 @@ func QuestionRoute(auto bool) string {
 		b.WriteString(autoJudgementGrant + autoJudgementLine + "\n")
 	}
 	b.WriteString("The --act classes, in the list's order: embargo-approve (the close), own-settings (settings and choices), ruleset (remote configuration), release-signoff, publish and outward (publishing, a visibility change, a comment or message), dependency, secret, browser, delete (a destructive act), money, decision-review, held-push (a push the person said waits, or a landing the guard refuses) and other-reserved (any other act a command page or a brief invariant names as the person's: the step's words name that page or invariant). While facilitator.mode is auto `abcd mode queue` refuses a step with no class, exit 2.\n")
-	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\"`, with its grounds and how to reverse it; then carry on.\n")
+	b.WriteString("Decide every other question yourself, product and technical alike, and record it with `abcd decide \"<text>\" --no-rule-text` (in place of that flag, `--rule-text <path>` for each text on who approves or does an act that it changes, with `--rule-issue <iss-N>` for one it leaves as it was), with its grounds and how to reverse it; then carry on.\n")
 	b.WriteString("Nothing detects the act for you: classify your own question from this list. The away mode grants no rights, so it never allows an act on the list.")
 	return b.String()
 }
