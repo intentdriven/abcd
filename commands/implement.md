@@ -3014,10 +3014,14 @@ scripts set it: an installed `abcd`, or the plugin's binary, run by hand. The
 gate reads no repository for the request.
 
 `make preflight` proves the protection first among its stages, after their load
-check (`go run ./cmd/write-proof`). Two sets of tests run before the proof: the
-audit runs beside the wait at the gate, each under its own gate's protection,
-and `make preflight-wall-tests`, with no protection around it. The proof tries
-to open for writing each listed file that is there, writing nothing, then to
+check (`go run ./cmd/write-proof`). `make preflight-wall-tests`, with no
+protection around it, is done by then. The audit runs start beside the wait at
+the gate, each under its own gate's protection, and are not held to that: some
+may still be waiting or running when the proof runs. Those stages started by
+hand, as `make preflight-stages`, have no gate around them, so on macOS they
+stop at the proof, right after the load check. `UNPROTECTED=1` does not change
+that, and `protect.off` does. `scripts/abcd.sh implement load --wait -- make
+preflight-stages` runs them protected, with no receipt. The proof tries to open for writing each listed file that is there, writing nothing, then to
 make a file of its own random name in each listed folder. It fails at the first
 write that gets through, and passes only where the system refused at least one
 try and none got through. It makes nothing under a listed name and names each

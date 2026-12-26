@@ -700,11 +700,14 @@ repository's own script sets it; an installed abcd started by hand does not. It
 goes on where only part of the list is protected.
 
 The preflight proves the protection from inside the tree it runs in, first among
-its stages after their load check (`cmd/write-proof`, iss-2612241040255608). Two
-sets of tests run before it: the audit runs beside the wait, each under its own
-gate's protection, and the tests of the protection itself, outside any. The
-stages' make runs its prerequisites one at a time, whatever jobs it was asked
-for, so that order holds. The proof never wraps itself: it opens each listed
+its stages after their load check (`cmd/write-proof`, iss-2612241040255608). The
+tests of the protection itself, outside any, are done by then. The audit runs
+start beside the wait, each under its own gate's protection, and may still be
+waiting or running. The stages' make runs its prerequisites one at a time,
+whatever jobs it was asked for, so the proof comes before every stage that runs a
+test. Those stages started by hand have no gate around them, so on macOS they end
+at the proof unless the person's `protect.off` is set. The proof never wraps
+itself: it opens each listed
 file that is there for writing without writing, makes only a file of a random
 name of its own in each listed folder, counts only the system's own refusal, and
 stops at the first write that gets through, so it is safe where nothing refuses

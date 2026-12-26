@@ -626,10 +626,13 @@ preflight-wall-tests:
 
 # The proof that the run cannot write the listed files (cmd/write-proof). It is
 # the stages' first step after the load check, before any other prerequisite of
-# theirs. Two sets of tests run before it: the audit runs beside the wait, each
-# under its own gate's protection, and preflight-wall-tests, outside any. Run
-# without a clock, as `make preflight-stages` alone is, it keeps no
-# record.
+# theirs. preflight-wall-tests, outside any protection, is done by then. The
+# audit runs started beside the wait, each under its own gate's protection, are
+# not held to that: some may still be waiting or running. Run without a clock,
+# as `make preflight-stages` typed by hand is, the proof keeps no record. That
+# run on macOS has no gate around it, so the proof finds that a write gets
+# through and the stages stop here; with the person's protect.off, or on another
+# system, they go on.
 preflight-write-proof:
 	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
 
@@ -638,9 +641,12 @@ preflight-write-proof:
 # gave the whole run, so it waits at no first gate of its own: a second waiter
 # inside a held turn waited out its two hours behind a run queued meanwhile,
 # each shut by the other (TestPreflightStagesHaveNoGateOfTheirOwn). Run alone it
-# is ungated and mints no receipt; run `make preflight`. The variables exported
-# for `preflight` below reach it through the environment. It is the full
-# rule's alone: the records-only rule below waits at no whole-run gate (its
+# is ungated and mints no receipt, and on macOS it goes no further than the
+# proof (preflight-write-proof, above). UNPROTECTED=1 does not change that: only
+# `preflight` reads it. Run `make preflight`, or, for these stages under
+# protection and with no receipt, `scripts/abcd.sh implement load --wait -- make
+# preflight-stages`. The variables exported for `preflight` below reach it
+# through the environment. It is the full rule's alone: the records-only rule below waits at no whole-run gate (its
 # tests wait at the narrow gate) and runs preflight-records, whose gates
 # TestPreflightRecordsRuleRunsPrechecksTests holds to these.
 #
@@ -650,8 +656,8 @@ preflight-write-proof:
 # (iss-2612050806308979): the `still` lines before the build and before the
 # unit stage compare the checkout with the state `make preflight` recorded
 # (ABCD_PREFLIGHT_BEGAN, exported below), and the race gate gives up on the
-# same comparison at every look (--preflight-state). Run alone, with no state
-# recorded, the stages check nothing. The race stage takes its -p from
+# same comparison at every look (--preflight-state). Where no state was
+# recorded, those lines compare nothing. The race stage takes its -p from
 # `test-parallelism -race`, which above one race run at a time
 # (load.race_runs) divides the cores among the live race runs.
 #
