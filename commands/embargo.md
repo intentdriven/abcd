@@ -490,8 +490,8 @@ depends on `facilitator.mode`, and the publish verb does not check it.
   holds is yours to publish: read its plan and give the digest. The person need
   not be there for it (dcn-2612111025096591, dcn-2612161202217130,
   dcn-2612251306097571). One case is shut to you. While any advisory still open
-  is from outside the project, or may be (Triage above), publish nothing on your
-  own: the checks below mean reading reports, that one is not yours to open, and
+  is from outside the project, or may be (Triage above), publish nothing by
+  yourself: the checks below mean reading reports, that one is not yours to open, and
   one digest covers every advisory in a plan. Run no plan then, since a plan
   prints what a reporter filled in about the affected packages. Tell the person,
   or queue the step as below; the yes is theirs, as it is off auto. Otherwise,
