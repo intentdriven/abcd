@@ -247,6 +247,11 @@ func trackedError(tracked map[string][]string) error {
 
 // trackedRefusal is a write's refusal when trackedFiles failed with err.
 func trackedRefusal(err error) error {
+	// A failed look at a kept file says itself.
+	var look *lookError
+	if errors.As(err, &look) {
+		return err
+	}
 	if errors.Is(err, gitutil.ErrLaneHeld) {
 		return fmt.Errorf("%w: %w", ErrLaneHeld, err)
 	}
@@ -254,11 +259,12 @@ func trackedRefusal(err error) error {
 }
 
 // underGit is whether repoRoot or a directory above it holds a .git entry,
-// a directory or a gitfile alike.
+// a directory or a gitfile alike. One that cannot be looked at may be there,
+// and counts.
 func underGit(repoRoot string) bool {
 	dir := filepath.Clean(repoRoot)
 	for {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil || !noSuchName(err) {
 			return true
 		}
 		parent := filepath.Dir(dir)

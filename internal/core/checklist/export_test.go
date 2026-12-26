@@ -37,6 +37,25 @@ func SwapOpenForTest(fn func(*os.Root, string, int, os.FileMode) (*os.File, erro
 	return func() { openKept = was }
 }
 
+// SwapLookForTest substitutes the look at a file kept beside, so a test can
+// fail one, and returns the restore.
+func SwapLookForTest(fn func(*os.Root, string) (os.FileInfo, error)) (restore func()) {
+	was := lookKept
+	lookKept = fn
+	return func() { lookKept = was }
+}
+
+// SwapListForTest substitutes the listing of the tier, so a test can fail it,
+// and returns the restore.
+func SwapListForTest(fn func(*os.Root) ([]os.DirEntry, error)) (restore func()) {
+	was := listKept
+	listKept = fn
+	return func() { listKept = was }
+}
+
+// UnderGitForTest is underGit.
+func UnderGitForTest(dir string) bool { return underGit(dir) }
+
 // SwapGitForTest substitutes the git runner the tracked check uses, so a git
 // that fails inside a checkout can be provoked, and returns the restore.
 func SwapGitForTest(fn func(string, ...string) (string, error)) (restore func()) {

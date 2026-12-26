@@ -113,7 +113,7 @@ func idList(ids []string, more int) string {
 // secretsSaid is err naming each file the write set aside that holds a secret
 // and is still there: no later read mentions one.
 func secretsSaid(root *os.Root, err error, b Beside) error {
-	b.Secrets = slices.DeleteFunc(slices.Clone(b.Secrets), func(name string) bool { return !there(root, name) })
+	b.Secrets = slices.DeleteFunc(slices.Clone(b.Secrets), func(name string) bool { return gone(root, name) })
 	if said := b.SecretHeld(); said != "" {
 		return fmt.Errorf("%w. %s", err, strings.TrimSuffix(said, "."))
 	}

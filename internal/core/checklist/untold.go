@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -89,11 +90,57 @@ type untoldRecord struct {
 	Older  bool       `json:"older,omitempty"`
 }
 
-// there says a file is known to be at rel: an answer other than the file itself
-// is not.
-func there(root *os.Root, rel string) bool {
-	fi, err := root.Lstat(rel)
-	return err == nil && !fi.IsDir()
+// lookKept is the look at a file kept beside, held as a var so a test can
+// fail one.
+var lookKept = (*os.Root).Lstat
+
+// there says whether a file is at rel. Only the answer that nothing is at the
+// name counts as no: a look that errs otherwise says neither, and its error
+// comes back.
+func there(root *os.Root, rel string) (bool, error) {
+	fi, err := lookKept(root, rel)
+	switch {
+	case err == nil:
+		return !fi.IsDir(), nil
+	case noSuchName(err):
+		return false, nil
+	}
+	return false, err
+}
+
+// gone says rel is known to hold no file, which is what takes its name out of
+// what is said or recorded.
+func gone(root *os.Root, rel string) bool {
+	here, err := there(root, rel)
+	return err == nil && !here
+}
+
+// lookError refuses a write that cannot tell what is kept beside the list,
+// since it would rewrite the record without what it could not see. It is
+// ErrChanged: it passes when the command is run again, unless its cause lasts,
+// and then says what to do.
+type lookError struct {
+	found, then string
+	cause       error
+}
+
+func (e *lookError) Error() string {
+	return fmt.Sprintf("checklist: %s, so what is kept beside the list cannot be told and nothing was written. "+
+		"Run the command again; if it is refused again, %s", e.found, e.then)
+}
+
+// Is matches ErrChanged, as a write's other passing refusals do.
+func (e *lookError) Is(target error) bool { return target == ErrChanged }
+
+func (e *lookError) Unwrap() error { return e.cause }
+
+// unseen is the lookError for a look or a listing that failed with err.
+func unseen(err error) error {
+	return &lookError{
+		found: fmt.Sprintf("a look in %s/ failed (%v)", TierRelPath, err),
+		then:  "make sure this account can list and search that folder",
+		cause: err,
+	}
 }
 
 // loadUntold is the record, its bytes, and why the reader will not take it:
@@ -119,14 +166,22 @@ func loadUntold(root *os.Root) (untoldRecord, []byte, string) {
 // whole name abcd gives that kind, there now, and not one git tracks, which came
 // with the checkout. A session's context may be given what the record holds, so
 // only ids of the schema's shape are taken from it. Where git cannot say, none
-// is known to be ours, and the error says so.
+// is known to be ours, and the error says so; so it does where a file cannot be
+// looked at.
 func oursThere(ctx context.Context, root *os.Root, from []keptFile) ([]keptFile, error) {
 	var out []keptFile
 	var rels []string
 	seen := map[string]bool{}
 	for _, f := range from {
 		shape, known := kindName[f.Kind]
-		if !known || !shape.MatchString(f.Name) || seen[f.Name] || !there(root, f.rel()) {
+		if !known || !shape.MatchString(f.Name) || seen[f.Name] {
+			continue
+		}
+		here, err := there(root, f.rel())
+		if err != nil {
+			return nil, unseen(err)
+		}
+		if !here {
 			continue
 		}
 		seen[f.Name] = true
@@ -153,7 +208,9 @@ func oursThere(ctx context.Context, root *os.Root, from []keptFile) ([]keptFile,
 // again over files nobody changed uses the copy its last try made.
 func keptAlready(ctx context.Context, root *os.Root, data []byte) (string, error) {
 	var same []keptFile
-	for _, name := range namesLike(root, kindName[kindDiffered]) {
+	// A tier that cannot be listed costs a second copy at worst.
+	names, _ := namesLike(root, kindName[kindDiffered])
+	for _, name := range names {
 		rel := TierRelPath + "/" + name
 		if fi, err := root.Lstat(rel); err != nil || fi.Size() != int64(len(data)) {
 			continue
@@ -262,10 +319,10 @@ func (b Beside) And(o Beside) Beside {
 // onlyThere is b without the names that have no file under them. An undo takes
 // away copies and renames set-aside files, so what follows one is filtered.
 func (b Beside) onlyThere(root *os.Root) Beside {
-	gone := func(name string) bool { return !there(root, name) }
+	none := func(name string) bool { return gone(root, name) }
 	for _, names := range []*[]string{&b.Aside, &b.Files, &b.TipCopies, &b.Held, &b.Records,
 		&b.Secrets, &b.Earlier, &b.EarlierSecrets, &b.asided} {
-		*names = slices.DeleteFunc(slices.Clone(*names), gone)
+		*names = slices.DeleteFunc(slices.Clone(*names), none)
 	}
 	return b
 }
@@ -286,10 +343,11 @@ type ledger struct {
 }
 
 // openLedger reads the record for a write. It leaves behind a name with no file
-// and a file git tracks; where git cannot say which files those are, the write
-// is not to go on, since it would rewrite the record without them. Where there
-// is a record the reader will not take, what a move may still have to judge is
-// looked for in the tier, and held to the same conditions.
+// and a file git tracks; where git cannot say which files those are, or a look
+// fails, the write is not to go on, since it would rewrite the record without
+// them. So it is where the record itself went unread over something passing.
+// Where there is a record the reader will not take, what a move may still have
+// to judge is looked for in the tier, and held to the same conditions.
 func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
 	r, prev, why := loadUntold(root)
 	l := ledger{prev: prev, why: why}
@@ -297,32 +355,45 @@ func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
 	switch {
 	case why == absent:
 		return l, nil
+	case why == clauseUnread || why == clauseSwapped:
+		return l, &lookError{found: path.Base(UntoldRelPath) + " " + why, then: "move that one file aside yourself"}
 	case why != "":
-		from, older = takenThere(root)
+		var err error
+		if from, older, err = takenThere(root); err != nil {
+			return l, unseen(err)
+		}
 	}
 	files, err := oursThere(ctx, root, from)
 	l.files, l.older = files, older
 	return l, err
 }
 
+// listKept is the listing of the tier, held as a var so a test can fail it.
+var listKept = func(root *os.Root) ([]fs.DirEntry, error) { return fs.ReadDir(root.FS(), TierRelPath) }
+
 // namesLike is the names in the tier of the shape given, in order.
-func namesLike(root *os.Root, shape *regexp.Regexp) []string {
-	// A tier that cannot be listed shows no file.
-	entries, _ := fs.ReadDir(root.FS(), TierRelPath)
+func namesLike(root *os.Root, shape *regexp.Regexp) ([]string, error) {
+	entries, err := listKept(root)
+	if err != nil {
+		return nil, err
+	}
 	var names []string
 	for _, e := range entries {
 		if shape.MatchString(e.Name()) {
 			names = append(names, e.Name())
 		}
 	}
-	return names
+	return names, nil
 }
 
 // takenThere is the files under a name a move gives what it takes, the latest
 // of them up to the record's bound, each as not yet judged, and whether there
 // were more.
-func takenThere(root *os.Root) ([]keptFile, bool) {
-	names := namesLike(root, kindName[kindTaken])
+func takenThere(root *os.Root) ([]keptFile, bool, error) {
+	names, err := namesLike(root, kindName[kindTaken])
+	if err != nil {
+		return nil, false, err
+	}
 	older := len(names) > maxRecordFiles
 	if older {
 		names = names[len(names)-maxRecordFiles:]
@@ -331,7 +402,7 @@ func takenThere(root *os.Root) ([]keptFile, bool) {
 	for _, name := range names {
 		files = append(files, keptFile{Name: name, Kind: kindTaken, found: true})
 	}
-	return files, older
+	return files, older, nil
 }
 
 // spoiled says something is at the record's name that is not a record.
@@ -503,7 +574,7 @@ func Told(repoRoot string, b Beside) {
 		return
 	}
 	defer root.Close()
-	if tierState(root) != tierPlain || !there(root, UntoldRelPath) {
+	if tierState(root) != tierPlain || gone(root, UntoldRelPath) {
 		return
 	}
 	_ = fsutil.WithFileLockIn(root, LockRelPath, protectWait, func() error {
@@ -514,7 +585,7 @@ func Told(repoRoot string, b Beside) {
 		}
 		rest := slices.DeleteFunc(slices.Clone(r.Files), func(f keptFile) bool {
 			shape, known := kindName[f.Kind]
-			return !known || !shape.MatchString(f.Name) || told[f.rel()] || !there(root, f.rel())
+			return !known || !shape.MatchString(f.Name) || told[f.rel()] || gone(root, f.rel())
 		})
 		older := r.Older && !b.Older
 		if len(rest) == len(r.Files) && older == r.Older {

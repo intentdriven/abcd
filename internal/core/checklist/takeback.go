@@ -219,19 +219,25 @@ func (m *moving) stands() string {
 	var at []string
 	said := map[string]bool{}
 	say := func(rel, what string) {
-		if _, err := m.root.Lstat(rel); err == nil && !said[rel] {
-			said[rel] = true
-			at = append(at, path.Base(rel)+" "+what)
+		_, err := lookKept(m.root, rel)
+		if said[rel] || err != nil && noSuchName(err) {
+			return
 		}
+		// A name the look failed on is said too: its file may be there.
+		if err != nil {
+			what += " (not confirmed: the look at it failed)"
+		}
+		said[rel] = true
+		at = append(at, path.Base(rel)+" "+what)
 	}
 	say(FileRelPath, "holds the list")
 	switch _, err := m.root.Lstat(OldFileRelPath); {
 	case isDir(m.root, OldFileRelPath):
 		say(OldFileRelPath, "is the folder that keeps an earlier abcd off the list")
-	case err == nil:
-		say(OldFileRelPath, "holds the list as an earlier abcd reads it")
 	case errors.Is(err, fs.ErrNotExist):
 		at = append(at, "nothing at "+path.Base(OldFileRelPath)+", where an earlier abcd could write until the next write")
+	default:
+		say(OldFileRelPath, "holds the list as an earlier abcd reads it")
 	}
 	say(LastGoodRelPath, "is the last good copy")
 	say(DroppedHeadsRelPath, "holds the drop tips")

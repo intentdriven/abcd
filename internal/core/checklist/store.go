@@ -265,7 +265,7 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	fail := func(err error, wrote bool) error {
 		// A file put back since it was set aside is not named as set aside.
 		now := beside.onlyThere(root)
-		if kept != "" && there(root, kept) {
+		if kept != "" && !gone(root, kept) {
 			also := ""
 			for _, name := range now.Aside {
 				also += ", and another file as " + name
