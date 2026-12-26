@@ -393,7 +393,8 @@ list is given nothing, and the list never fails a start. The start sets a
 deadline of one minute at its own start, and these reads of the list's part
 run within it: finding the checkout, the checklist read's tracked check and
 the secret scanner's reading of the person's git identity, and every scan and
-merge of the files, whether to read the list or to move it. The start's other
+merge of the files, whether to read the list or to move it, and before a move
+the questions to git and the reading of the files on record. The start's other
 reads are not yet bound to it (iss-2611100548341325). A deadline spent before
 the list's part runs none of those reads; one spent during it ends the part
 there. Either way nothing is added and no file is moved after it. Where the

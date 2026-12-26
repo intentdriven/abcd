@@ -221,6 +221,67 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 	return now, nil
 }
 
+// prepared is what settle reads before it changes anything.
+type prepared struct {
+	all    merged
+	rec    ledger
+	copies []wanted
+	// redundant is the taken files the list holds all of.
+	redundant []string
+}
+
+// wanted is a copy the write is to have beside the list: of these bytes, about
+// these ids, and already there as have where an earlier write made it.
+type wanted struct {
+	kind string
+	ids  []string
+	data []byte
+	have string
+}
+
+// prepare merges l, reads the record and judges what an earlier move took, and
+// reads each file to be copied. It changes nothing that is kept, since settle
+// may have stopped waiting for it.
+func prepare(ctx context.Context, root *os.Root, l lists, tips tipsPlan) (prepared, error) {
+	p := prepared{all: merge(l)}
+	var err error
+	if p.rec, err = openLedger(ctx, root); err != nil {
+		return p, trackedRefusal(err)
+	}
+	// What a move that stopped took from the old name is judged now.
+	p.rec.files = slices.DeleteFunc(p.rec.files, func(f keptFile) bool {
+		if f.Kind != kindTaken || !listsAll(root, f.rel(), p.all) {
+			return false
+		}
+		p.redundant = append(p.redundant, f.rel())
+		return true
+	})
+	want := func(kind string, ids []string, data []byte) error {
+		have, err := keptAlready(ctx, root, data)
+		if err != nil {
+			return trackedRefusal(err)
+		}
+		p.copies = append(p.copies, wanted{kind, ids, data, have})
+		return nil
+	}
+	for _, rel := range p.all.losing {
+		data, why := readKept(root, rel)
+		if why != "" {
+			return p, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
+		}
+		if err := want(kindDiffered, p.all.differed, data); err != nil {
+			return p, err
+		}
+	}
+	// The tips' file is copied too where the write takes an entry out of it.
+	if len(tips.replaced) > 0 {
+		if err := want(kindTips, tips.replaced, tips.was); err != nil {
+			return p, err
+		}
+	}
+	return p, nil
+}
+
 // settle makes way for a write of the list, under the lock and after every
 // refusal, acting on l, the files as they were last judged: a file the write
 // replaces and the reader could not use is set aside, a file whose version of
@@ -252,28 +313,18 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			m = nil
 		}()
 	}
-	all := merge(l)
-	// The last look before the disk is changed.
-	if err := ctx.Err(); err != nil {
+	// Everything read before the first change is read within ctx, git's
+	// answers among it. Once ctx ends the answer is its error, so no change
+	// follows, however long what is still running takes.
+	p, err := within(ctx, func() (prepared, error) { return prepare(ctx, root, l, tips) })
+	if err != nil {
 		return kept, m, nil, changed, err
 	}
-	rec, err := openLedger(ctx, root)
-	if err != nil {
-		return kept, m, nil, changed, trackedRefusal(err)
-	}
+	all, rec := p.all, p.rec
 	// What an earlier write could not say is said with this one's.
 	*beside = besideOf(rec.files, all.list, rec.older).And(*beside)
 	beside.IDs, beside.Taken = union(beside.IDs, all.differed), union(beside.Taken, tips.replaced)
 
-	// What a move that stopped took from the old name is judged now.
-	var redundant []string
-	rec.files = slices.DeleteFunc(rec.files, func(f keptFile) bool {
-		if f.Kind != kindTaken || !listsAll(root, f.rel(), all) {
-			return false
-		}
-		redundant = append(redundant, f.rel())
-		return true
-	})
 	for i, f := range rec.files {
 		if f.Kind == kindTaken {
 			rec.files[i].Kind = kindSaved
@@ -325,38 +376,25 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		list *[]string
 	}
 	var copies []keep
-	// keepCopy plans a copy of data, or takes the one that already holds it,
-	// which goes on record again so a stopped write still has it said.
-	keepCopy := func(kind string, ids []string, data []byte, list *[]string) error {
-		have, err := keptAlready(ctx, root, data)
-		if err != nil {
-			return trackedRefusal(err)
+	for _, c := range p.copies {
+		list := &beside.Files
+		if c.kind == kindTips {
+			list = &beside.TipCopies
 		}
-		if have == "" {
-			to, err := record(keptPrefix, kind, ids)
-			copies = append(copies, keep{to, data, list})
-			return err
+		if c.have == "" {
+			to, err := record(keptPrefix, c.kind, c.ids)
+			if err != nil {
+				return kept, m, nil, changed, err
+			}
+			copies = append(copies, keep{to, c.data, list})
+			continue
 		}
-		if !slices.ContainsFunc(rec.files, func(f keptFile) bool { return f.rel() == have }) {
-			rec.files = append(rec.files, keptFile{Name: path.Base(have), Kind: kind, IDs: ids})
+		// A copy used again goes on record again, so a stopped write still
+		// has it said.
+		if !slices.ContainsFunc(rec.files, func(f keptFile) bool { return f.rel() == c.have }) {
+			rec.files = append(rec.files, keptFile{Name: path.Base(c.have), Kind: c.kind, IDs: c.ids})
 		}
-		*list = union(*list, []string{have})
-		return nil
-	}
-	for _, rel := range all.losing {
-		data, why := readKept(root, rel)
-		if why != "" {
-			return kept, m, nil, changed, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
-		}
-		if err := keepCopy(kindDiffered, all.differed, data, &beside.Files); err != nil {
-			return kept, m, nil, changed, err
-		}
-	}
-	// The tips' file is copied too where the write takes an entry out of it.
-	if len(tips.replaced) > 0 {
-		if err := keepCopy(kindTips, tips.replaced, tips.was, &beside.TipCopies); err != nil {
-			return kept, m, nil, changed, err
-		}
+		*list = union(*list, []string{c.have})
 	}
 	if m != nil && !l.old.failed() {
 		if fi, err := root.Lstat(OldFileRelPath); err == nil && fi.Mode().IsRegular() {
@@ -420,7 +458,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		}()
 	}
 
-	for _, rel := range redundant {
+	for _, rel := range p.redundant {
 		if err := removeIfThere(root, rel); err != nil {
 			return kept, m, nil, changed, fmt.Errorf("checklist: removing %s: %w", rel, err)
 		}
@@ -606,9 +644,10 @@ func (e *changedError) Is(target error) bool { return target == ErrChanged }
 // list: a list not yet moved, or a block taken away. A session start calls it.
 // It moves an intact list only: where any file fails its checks, whatever the
 // cause, it changes nothing and answers an *OpenError naming the file. Where
-// there is no checklist it makes nothing. It is answered within ctx's
-// deadline, its scans and its merge included, and moves nothing after it: a
-// move it did not make for that reason is ErrLate.
+// there is no checklist it makes nothing. Its scans, its merges, its questions
+// to git and its reading of what an earlier move took stop being waited for at
+// ctx's deadline, and no move is begun after it: a move not made for that
+// reason is ErrLate. A move already begun is finished or taken back.
 func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
