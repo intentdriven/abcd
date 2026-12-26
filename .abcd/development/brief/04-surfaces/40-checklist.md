@@ -117,6 +117,9 @@ the two, since v0.19.2 writes a tip into the list without a drop, so where the
 file holds the tip of the real drop, using the list's would retire the commits
 made since. The tips are taken from disk before the list and scanned for
 secrets after it, so a scanner run that fails on them does not hide the list.
+Where the file has been written again by the time the list is read, both are
+read again, so a move that hands an id to other work never has the older
+commit joined onto it; a file written again at every attempt is passed over.
 Where there is a list, the reader's reason says the file was passed over, and
 a terminal listing, an item shown and a session start say it in one line; with
 no list yet they say nothing of it. A write refuses with

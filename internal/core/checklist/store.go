@@ -420,18 +420,29 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 		if entries := tracked[DroppedHeadsRelPath]; len(entries) > 0 {
 			tipsTracked = trackedReason(DroppedHeadsRelPath, entries)
 		}
-		join := readDroppedHeads(root, sc, scanErr, tipsTracked)
 		judge := func(rel string) (Checklist, string) {
 			if entries := tracked[rel]; len(entries) > 0 {
 				return Checklist{}, trackedReason(rel, entries)
 			}
 			return load(root, sc, scanErr, rel)
 		}
-		l := readLists(root, judge)
-		res := answer(l)
-		join(&res)
-		res.read = &l
-		return res, nil
+		// A move writes the tips' file before the lists, so tips and lists
+		// that straddle one are read again.
+		for attempt := 1; ; attempt++ {
+			join, replaced := readDroppedHeads(root, sc, scanErr, tipsTracked)
+			l := readLists(root, judge)
+			res := answer(l)
+			switch {
+			case !replaced():
+				join(&res)
+			case attempt < readAttempts && ctx.Err() == nil:
+				continue
+			case res.Source != FromNothing:
+				joinRead(nil, replacedClause, &res)
+			}
+			res.read = &l
+			return res, nil
+		}
 	})
 	if err != nil {
 		return Result{Source: FromNothing, Reason: "No checklist to show: the time given ran out before it was read."}

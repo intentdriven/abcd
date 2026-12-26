@@ -129,15 +129,26 @@ func trackedTips(tracked map[string][]string) error {
 // Both files share one scanner, and once an augmenter run has errored it vouches
 // for no further text: trouble met on the tips first would turn a good list into
 // one that cannot be checked.
-func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked string) func(res *Result) {
+// replaced says the file has been written since it was read here: what was
+// taken from it may then name an id that other work has in a list read later.
+func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked string) (join func(res *Result), replaced func() bool) {
 	var tips map[string]map[string]string
 	var fields []field
 	why := tracked
+	replaced = func() bool { return false }
 	if why == "" {
+		before, beforeErr := root.Lstat(DroppedHeadsRelPath)
+		replaced = func() bool {
+			now, err := root.Lstat(DroppedHeadsRelPath)
+			if err != nil || beforeErr != nil {
+				return (err == nil) != (beforeErr == nil)
+			}
+			return !os.SameFile(before, now) || !before.ModTime().Equal(now.ModTime()) || before.Size() != now.Size()
+		}
 		tips, fields, _, why = readHeads(root)
 	}
 	betweenReads()
-	return func(res *Result) {
+	join = func(res *Result) {
 		if res.Source == FromNothing {
 			return
 		}
@@ -146,7 +157,12 @@ func readDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked
 		}
 		joinRead(tips, why, res)
 	}
+	return join, replaced
 }
+
+// replacedClause is why a tips' file written between every read of it and of
+// the lists is passed over.
+const replacedClause = "was written again each time it was read"
 
 // joinRead is readDroppedHeads's join onto a result that holds a list: tips,
 // and why the file was passed over, if it was.
