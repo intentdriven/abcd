@@ -1277,7 +1277,7 @@ abcd checklist
 
 #### `abcd checklist add`
 
-Add one item to the checklist under a new stable id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret, naming the field.
+Add an item under a new stable id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.
 
 **Usage:** `abcd checklist add "<title>" [flags]`
 
@@ -1324,7 +1324,7 @@ abcd checklist render
 
 #### `abcd checklist set`
 
-Change one checklist item's state or owner refs by its id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.
+Change an item's state or owner refs by its id: Writes the list, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.
 
 **Usage:** `abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]`
 
