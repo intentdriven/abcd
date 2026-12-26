@@ -70,8 +70,9 @@ var listedPersonal = []string{
 // holds, the logs and the worktrees a run writes, so it is never listed whole,
 // and what abcd writes as it works is left off. The embargo stores among the
 // worktrees are listed one by one (embargoStores).
-// TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut holds each name the
-// record gives the folder to one side or the other.
+// TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut holds to one side or
+// the other each name the brief spells below the folder, and each name in its
+// two lists of what the folder holds.
 var (
 	abcdFiles = []string{
 		// Settings and choices.

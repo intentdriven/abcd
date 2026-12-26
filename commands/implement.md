@@ -2924,7 +2924,8 @@ there inside a folder from elsewhere, as said under Not covered below.
 abcd's own folder is never refused whole. What abcd writes as it works stays
 writable there, and it reads some of that back to decide what to do next: the
 load gate's holds and state, a run's state and claims, a drive's hand-back
-notes, session markers, worktrees, logs, caches, and abcd's records of its own
+notes, session markers, worktrees, the folders of fenced launches, logs, caches,
+and abcd's records of its own
 work (findings, review sheets, ideas, worktree notes, labs, inbox, history). A
 test can still damage these. Two other folders stay writable: `gate-tools/`,
 where the secrets check downloads its scanner and checks it against a pinned sum

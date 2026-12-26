@@ -655,8 +655,9 @@ computer carries, the person's own folders (the run's checkout and git folder le
 through inside them), and, in abcd's own folder, by name, what the person chose
 and what abcd trusts or runs. What abcd writes as it works there is left
 writable, some of which it reads back to decide what to do next, and its records
-of its own work included; a test holds every name the record gives that folder
-to one side or the other. The command page gives the list name by name, held to
+of its own work included. A test holds to one side or the other every name this
+brief spells below that folder, and every name in its two lists of what the
+folder holds. The command page gives the list name by name, held to
 the code's by a test. The
 variables that move a listed path are followed where the run has them, the XDG
 settings and data folders, zsh's, git's, Go's and each listed tool's own among

@@ -7,6 +7,7 @@ package writewall
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -37,6 +38,11 @@ var leftOutOfTheList = map[string]string{
 	"tests":               "the folder the preflight's test stages run from",
 	"stage-homes":         "the home a walled stage runs with",
 	"profile-moved":       "what a walled run moves aside",
+	// What a launch kept inside a fence may write of its own: its git folder,
+	// caches and temporary folders.
+	"fence": "the folders of fenced launches",
+	// A name the brief spells to say that abcd keeps no such folder.
+	"archive": "the lifeboat archive abcd does not keep",
 	// The state of an autonomous run.
 	"runs":           "a run's log and claims",
 	"run-checkouts":  "where a run's driver worked",
@@ -94,11 +100,37 @@ func between(t *testing.T, rel, start, end string) string {
 	return text
 }
 
-// TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut: the record says twice
-// what abcd's home holds, as the files abcd reads as the caller's own word and
-// as the home's inventory. A name either of them gains is put on the list or
-// named above with why it is not, so the list cannot fall behind in silence.
-func TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
+// spelledBelowHome are the first names the brief's chapters spell below abcd's
+// home folder, wherever in them.
+func spelledBelowHome(t *testing.T) []string {
+	t.Helper()
+	spelled := regexp.MustCompile(regexp.QuoteMeta(abcdhome.Display()+"/") + `([A-Za-z0-9._-]+)`)
+	var names []string
+	brief := filepath.Join("..", "..", "..", ".abcd", "development", "brief")
+	err := filepath.WalkDir(brief, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		for _, m := range spelled.FindAllStringSubmatch(string(raw), -1) {
+			// A sentence's full stop is no part of the name.
+			names = append(names, strings.TrimRight(m[1], "."))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
+// TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut: the brief lists what
+// abcd's home holds twice, as the files abcd reads as the caller's own word and
+// as the home's inventory, and its chapters spell further names below the
+// folder. Each is put on the list or named above with why it is not, so the
+// list cannot fall behind in silence.
+func TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
 	trusted := between(t, "05-internals/03-configuration.md",
 		"**A symlinked `"+abcdhome.Display()+"` hosts nothing abcd trusts.**", "is refused when")
 	_, trusted, found := strings.Cut(trusted, "—")
@@ -129,6 +161,15 @@ func TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
 		first, _, _ := strings.Cut(strings.TrimSuffix(m[1], ","), "/")
 		if _, out := leftOutOfTheList[first]; !out && !listedName(first) {
 			t.Errorf("abcd's home holds %s, and the list neither protects it nor names why not", first)
+		}
+	}
+	below := spelledBelowHome(t)
+	if len(below) < 40 {
+		t.Fatalf("read only %d names below the folder: %q", len(below), below)
+	}
+	for _, name := range below {
+		if _, out := leftOutOfTheList[name]; !out && !listedName(name) {
+			t.Errorf("the brief spells %s below abcd's home, and the list neither protects it nor names why not", name)
 		}
 	}
 	for name := range leftOutOfTheList {
