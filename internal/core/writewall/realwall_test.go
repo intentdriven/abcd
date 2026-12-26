@@ -96,6 +96,8 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 	put(t, filepath.Join(home, "dotfiles", "fish", "config.fish"), "keep")
 	link(t, "../dotfiles/fish", filepath.Join(home, ".config", "fish"))
 	put(t, filepath.Join(home, "Documents", "notes"), "keep")
+	put(t, filepath.Join(home, ".abcd.noindex", "worktrees", "key", "embargo", "record"), "keep")
+	put(t, filepath.Join(home, ".abcd.noindex", "worktrees", "key", "lane", "file"), "keep")
 	repo := filepath.Join(home, "Documents", "repo")
 	mkdir(t, filepath.Join(repo, ".git"))
 	p := Protect(Request{Homes: []string{home}, Checkout: repo, GitFolders: []string{filepath.Join(repo, ".git")}})
@@ -127,7 +129,18 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 		{"link to a listed file and write", `ln -s "$HOME/.gitconfig" "$HOME/../free/soft" && echo x >> "$HOME/../free/soft"`, false},
 		{"a child of a child", `/bin/sh -c '/bin/sh -c "echo x >> \"$HOME/.gitconfig\""'`, false},
 		{"another HOME", `HOME="` + free + `" /bin/sh -c 'echo x >> "` + home + `/.gitconfig"'`, false},
+		// Many programs save by writing a new file and renaming it into place.
+		{"rename a file made beside a listed one over it", `echo x > "$HOME/.gitconfig.new" && mv -f "$HOME/.gitconfig.new" "$HOME/.gitconfig"`, false},
+		{"rename a file made elsewhere over a listed one", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/.gitconfig"`, false},
+		{"rename a file over a listed link", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/.npmrc"`, false},
+		{"rename a file over what a link leads to", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/dotfiles/npmrc"`, false},
+		{"rename a file over one in a listed folder", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/.config/git/config"`, false},
+		{"rename a file over one in a personal folder", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/Documents/notes"`, false},
+		{"write in an embargo store", `echo x >> "$HOME/.abcd.noindex/worktrees/key/embargo/record"`, false},
+		{"rename the folder above an embargo store", `mv "$HOME/.abcd.noindex/worktrees/key" "$HOME/key-moved"`, false},
 
+		{"rename a file over one that is not listed", `echo x > "$HOME/../free/new" && mv -f "$HOME/../free/new" "$HOME/.config/saved" && rm "$HOME/.config/saved"`, true},
+		{"write in a worktree beside a store", `echo x >> "$HOME/.abcd.noindex/worktrees/key/lane/file"`, true},
 		{"write outside the list", `echo x > "$HOME/../free/control"`, true},
 		{"make a file beside a listed one", `echo x > "$HOME/.config/other" && rm "$HOME/.config/other"`, true},
 		{"work in the checkout", `echo x > "$HOME/Documents/repo/file" && rm "$HOME/Documents/repo/file"`, true},
@@ -142,7 +155,8 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 			t.Errorf("%s: failed for another reason than a refusal: %s", c.name, out)
 		}
 	}
-	for path, want := range map[string]string{".gitconfig": "keep", ".zshrc": "keep", "dotfiles/npmrc": "keep"} {
+	for path, want := range map[string]string{".gitconfig": "keep", ".zshrc": "keep", "dotfiles/npmrc": "keep",
+		".config/git/config": "keep", "Documents/notes": "keep", ".abcd.noindex/worktrees/key/embargo/record": "keep"} {
 		if raw, err := os.ReadFile(filepath.Join(home, path)); err != nil || string(raw) != want {
 			t.Errorf("%s holds %q, %v", path, raw, err)
 		}
