@@ -42,6 +42,7 @@ func TestThePersonsActsAreRefusedUnderAnyProgram(t *testing.T) {
 		{`nice -n 5 scripts/abcd.sh guard allow --once --command 'git branch -D feat/x'`, guardAllowAnyEntryID},
 		{`bin/abcd-darwin-arm64 land --approve`, approveAnyEntryID},
 		{`scripts/abcd.sh land feat/x --approve`, approveAnyEntryID},
+		{`bin/abcd-darwin-arm64 land --ignore-checks`, ignoreChecksAnyEntryID},
 	} {
 		d, err := reg.Check(c.cmd)
 		// A program a variable names is refused as unknown first.
@@ -84,6 +85,7 @@ func TestThePersonsActsAreRefusedInEveryMode(t *testing.T) {
 			`bin/abcd-darwin-arm64 library ledger --flip 3`:                             ledgerFlipAnyEntryID,
 			`bin/abcd-darwin-arm64 source ledger --flip 3`:                              ledgerFlipRetiredAnyEntryID,
 			`bin/abcd-darwin-arm64 land --approve`:                                      approveAnyEntryID,
+			`bin/abcd-darwin-arm64 land --ignore-checks`:                                ignoreChecksAnyEntryID,
 		} {
 			if d, err := reg.Check(cmd); err != nil || d.Verdict != VerdictBlock || d.EntryID != id {
 				t.Errorf("human %v: Check(%q) = %q via %q, %v; want a block via %q", human, cmd, d.Verdict, d.EntryID, err, id)

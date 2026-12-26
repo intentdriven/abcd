@@ -6,7 +6,7 @@ kind: standalone
 suggested_kind: null
 reclassification_history: []
 builds_on: [itd-2609091014076309]
-related_intents: [itd-148, itd-2609221017023290]
+related_intents: [itd-148, itd-2609221017023290, itd-2612241302336614]
 related_adrs: [adr-2610161621415708, adr-42, adr-2609091248200336]
 severity: major
 impact: additive

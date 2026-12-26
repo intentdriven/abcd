@@ -484,6 +484,7 @@ func TestARecordChangedBetweenDrivesDropsTheLane(t *testing.T) {
 // TestARecordChangedBeforeATakeOverDropsTheLane: a signal halted the run during the wait,
 // so the next drive takes it over rather than up, and compares the record all the same.
 func TestARecordChangedBeforeATakeOverDropsTheLane(t *testing.T) {
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "limited")
 	w.realWorktree()
 	o := w.bounded(t, 30*24*time.Hour)
@@ -519,9 +520,7 @@ func TestARecordChangedBeforeATakeOverDropsTheLane(t *testing.T) {
 // on a limit, so the stop's own release is the one that notes the record, and the next
 // drive's take-over compares against it.
 func TestARecordChangedAfterASignalDropsTheLane(t *testing.T) {
-	// A stand-in process table, the same for both drives, as in claimSaveFails: the next
-	// drive must not pass the run over on a runner that cannot read the real one.
-	claimProcs(t, claimShell, claimFirst, claimLogin, claimShell, claimFirst)
+	claimSameTable(t)
 	w := newTerminalWorld(t, append([]string{"shape"}, repeated("none", 3)...)...)
 	w.realWorktree()
 	o := w.bounded(t, 30*24*time.Hour)
@@ -620,6 +619,7 @@ func TestADrainResumingALaneLetGoComparesTheRecord(t *testing.T) {
 // a hand-back, and is told, since the brief reads the record at the lane's base and the
 // agent restarted could otherwise work to the old text.
 func TestAPersonsTakeOverSaysTheRecordChanged(t *testing.T) {
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "limited")
 	w.realWorktree()
 	o := w.bounded(t, 30*24*time.Hour)
@@ -1651,6 +1651,7 @@ func TestWorkThatCannotBeSavedKeepsTheHold(t *testing.T) {
 // at once and halts the run; nothing is reserved after the lift, a new drive names it
 // and passes over it, and the take-over it waits for reserves again and re-tells it.
 func TestAStopDuringTheWaitHolds(t *testing.T) {
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "limited")
 	w.realWorktree()
 	o := w.bounded(t, 30*24*time.Hour)
@@ -1711,9 +1712,7 @@ func TestAStopDuringTheWaitHolds(t *testing.T) {
 // TestASignalDuringTheWaitIsTakenOverByTheNextDrive: a signal is that terminal's
 // person's, so a later drive takes the run over, reserves it and lands it.
 func TestASignalDuringTheWaitIsTakenOverByTheNextDrive(t *testing.T) {
-	// A stand-in process table, the same for both drives, as in claimSaveFails: the next
-	// drive must not pass the run over on a runner that cannot read the real one.
-	claimProcs(t, claimShell, claimFirst, claimLogin, claimShell, claimFirst)
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape", "limited")
 	w.realWorktree()
 	o := w.bounded(t, 30*24*time.Hour)

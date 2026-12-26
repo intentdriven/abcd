@@ -1,0 +1,227 @@
+diff --git a/internal/core/copies/apply_declared_test.go b/internal/core/copies/apply_declared_test.go
+new file mode 100644
+index 0000000..cd7f56a
+--- /dev/null
++++ b/internal/core/copies/apply_declared_test.go
+@@ -0,0 +1,27 @@
++package copies
++
++import (
++	"slices"
++	"testing"
++)
++
++// TestApplyRunsOnlyThePersonsOwnCopies: a step for a copy its project declares
++// keeps its command, for the receipt to name, and is not run; the user-scope
++// step beside it is.
++func TestApplyRunsOnlyThePersonsOwnCopies(t *testing.T) {
++	argv := func(scope string) []string {
++		return []string{HostCommand, "plugin", "update", MarketplaceID, "--scope", scope}
++	}
++	steps := []Step{
++		{Scope: "user", PluginID: MarketplaceID, To: "v0.19.0", Argv: argv("user")},
++		{Scope: "project", PluginID: MarketplaceID, To: "v0.19.0", Argv: argv("project"), Declared: true},
++	}
++	var ran []string
++	res := Apply(steps, func(s Step) error { ran = append(ran, s.Command()); return nil }, func() Inventory { return Inventory{} })
++	if !slices.Equal(ran, []string{steps[0].Command()}) {
++		t.Fatalf("ran = %q, want the user-scope update alone", ran)
++	}
++	if !res.Ran[0].Ran || res.Ran[1].Ran || res.Ran[1].Err != "" {
++		t.Errorf("results = %+v, want the first run and the second left alone", res.Ran)
++	}
++}
+diff --git a/internal/core/copies/level.go b/internal/core/copies/level.go
+index 63f4249..7271767 100644
+--- a/internal/core/copies/level.go
++++ b/internal/core/copies/level.go
+@@ -47,26 +47,33 @@ type Step struct {
+ 	// Folder is Dir as --json carries it, the home shown as ~.
+ 	Folder string `json:"dir,omitempty"`
+ 	// Argv is the host command, nil when the host's help showed no update
+ 	// command that takes a scope, and the step is said in Words alone.
+ 	Argv []string `json:"argv,omitempty"`
+ 	// Refresh is the host command that refreshes the host's copy of the
+ 	// step's marketplace, run before Argv; set with Argv for a copy from
+ 	// abcd's own marketplace. Without it the host's update reads a stale
+ 	// copy of the catalogue and calls the stale release the latest
+ 	// (iss-2612131308578377).
+ 	Refresh []string `json:"refresh,omitempty"`
+ 	Words   string   `json:"words"`
++	// Declared: the project's own committed settings enable the copy, so its
++	// command is named for whoever keeps the project and Apply does not run it.
++	Declared bool `json:"declared,omitempty"`
+ }
+ 
++// Runs reports whether Apply runs the step's command: it has one, and the copy
++// is the person's own to move.
++func (s Step) Runs() bool { return len(s.Argv) > 0 && !s.Declared }
++
+ // RefreshCommand renders the step's marketplace refresh for a person, "" when
+ // it has none.
+ func (s Step) RefreshCommand() string {
+ 	if len(s.Refresh) == 0 || len(s.Argv) == 0 {
+ 		return ""
+ 	}
+ 	return strings.Join(s.Refresh, " ")
+ }
+ 
+ // Command renders the step's command for a person, "" when it has none.
+ func (s Step) Command() string {
+ 	if len(s.Argv) == 0 {
+@@ -93,25 +100,25 @@ func Level(inv Inventory, target string, help HostHelp) []Step {
+ 	}
+ 	var steps []Step
+ 	for _, c := range inv.Copies {
+ 		if !c.Kind.Plugin() || c.Version == "" || !older(c.Version, target) {
+ 			continue
+ 		}
+ 		steps = append(steps, stepFor(c, target, help))
+ 	}
+ 	return steps
+ }
+ 
+ func stepFor(c Copy, target string, help HostHelp) Step {
+-	s := Step{Scope: c.Scope, PluginID: c.PluginID, From: c.Version, To: target, Dir: c.project}
++	s := Step{Scope: c.Scope, PluginID: c.PluginID, From: c.Version, To: target, Dir: c.project, Declared: declaredByProject(c)}
+ 	if c.project != "" {
+ 		s.Folder = gitutil.ShownTree(c.project)
+ 	}
+ 	if help.Scoped && c.PluginID == MarketplaceID {
+ 		s.Argv = []string{HostCommand, "plugin", "update", c.PluginID, "--scope", c.Scope}
+ 		_, marketplace, _ := strings.Cut(c.PluginID, "@")
+ 		s.Refresh = []string{HostCommand, "plugin", "marketplace", "update", marketplace}
+ 	}
+ 	s.Words = "update the abcd plugin at " + c.Scope + " scope with the host's plugin manager, then start a new session to load it"
+ 	if c.PluginID != MarketplaceID {
+ 		s.Words = "this copy came from another marketplace than abcd's; " + s.Words
+ 	}
+@@ -205,36 +212,37 @@ type Ran struct {
+ 	Err string `json:"error,omitempty"`
+ }
+ 
+ // Applied is a leveling's outcome: each step, then each scope as a second
+ // read of the host's record shows it, and that read's verdict.
+ type Applied struct {
+ 	Ran     []Ran     `json:"ran"`
+ 	Leveled []Leveled `json:"leveled"`
+ 	After   Inventory `json:"after"`
+ }
+ 
+ // Apply runs each step that has a command through run, in order, and then
+-// reads the copies again through read. A step said in words is not run. run
++// reads the copies again through read. A step said in words is not run, and
++// neither is one for a copy its project declares (Step.Runs). run
+ // is the front door's: it attaches the person's terminal, so the host can ask
+ // what it asks, and passes the host no yes of its own. A failed run does not
+ // stop the next. A step's marketplace refresh runs first, once for each
+ // marketplace, as a step of its own with the step's scope and no folder; a
+ // step whose refresh failed is not run, and says why.
+ func Apply(steps []Step, run func(Step) error, read func() Inventory) Applied {
+ 	var out Applied
+ 	refreshed := map[string]error{}
+ 	for _, s := range steps {
+ 		r := Ran{Step: s}
+-		if len(s.Argv) > 0 {
++		if s.Runs() {
+ 			if cmd := s.RefreshCommand(); cmd != "" {
+ 				err, done := refreshed[cmd]
+ 				if !done {
+ 					err = run(Step{Scope: s.Scope, PluginID: s.PluginID, To: s.To, Argv: s.Refresh, Words: "refresh the host's copy of the marketplace"})
+ 					refreshed[cmd] = err
+ 				}
+ 				if err != nil {
+ 					r.Err = "the host could not refresh its copy of abcd's marketplace, so the plugin update was not run: " + err.Error()
+ 					out.Ran = append(out.Ran, r)
+ 					continue
+ 				}
+ 			}
+@@ -251,29 +259,36 @@ func Apply(steps []Step, run func(Step) error, read func() Inventory) Applied {
+ }
+ 
+ // Gap is a plugin copy abcd's install does not keep: one copy per computer,
+ // at user scope (dcn-2612041814302005). Its removal is printed, never run.
+ type Gap struct {
+ 	What string `json:"what"`
+ 	// Command removes the copy, run in Dir; its data folder, which the
+ 	// user-scope copy shares, is kept.
+ 	Command string `json:"command"`
+ 	Dir     string `json:"dir,omitempty"`
+ }
+ 
++// declaredByProject reports whether c is a project or local scope copy that its
++// project's committed settings enable: the repository put it there, for
++// everyone who works in it.
++func declaredByProject(c Copy) bool {
++	return (c.Kind == KindPluginProject || c.Kind == KindPluginLocal) && c.Declared
++}
++
+ // Gaps names this project's project or local scope copies, but for one its
+ // project's committed settings declare (dcn-2612071544547822): the host
+ // recreates that copy, and its removal would edit a tracked file.
+ func Gaps(inv Inventory) []Gap {
+ 	var gaps []Gap
+ 	for _, c := range inv.Copies {
+-		if (c.Kind != KindPluginProject && c.Kind != KindPluginLocal) || c.Declared {
++		if (c.Kind != KindPluginProject && c.Kind != KindPluginLocal) || declaredByProject(c) {
+ 			continue
+ 		}
+ 		gaps = append(gaps, Gap{
+ 			What:    "a second abcd plugin copy at " + c.Scope + " scope; abcd keeps one, at user scope",
+ 			Command: HostCommand + " plugin uninstall " + c.PluginID + " --scope " + c.Scope + " --keep-data",
+ 			Dir:     fsutil.DisplayPath(c.project),
+ 		})
+ 	}
+ 	return gaps
+ }
+diff --git a/internal/surface/cli/update_level.go b/internal/surface/cli/update_level.go
+index 9eb3400..072ca3a 100644
+--- a/internal/surface/cli/update_level.go
++++ b/internal/surface/cli/update_level.go
+@@ -201,42 +201,45 @@ func levelForUpdate(cmd interface {
+ 	// host's plugin update, which a catalogue ahead of tag or behind it
+ 	// defeats as surely as the command would.
+ 	h := levelHold(steps, hold)
+ 	if catalogueAhead(h, tag) {
+ 		uc.Steps = stranded(steps)
+ 		return uc
+ 	}
+ 	if uc.Hold = h; h != nil {
+ 		return uc
+ 	}
+ 	var scopes []string
+ 	for _, s := range steps {
+-		if len(s.Argv) > 0 {
++		if s.Runs() {
+ 			scopes = append(scopes, s.Scope)
+ 		}
+ 	}
+ 	if len(scopes) == 0 {
+ 		return uc
+ 	}
+ 	ok, asked := yes, false
+ 	if !ok && !asJSON && isTTY(os.Stdin) && isTTY(os.Stderr) {
+ 		asked = true
+ 		head.done()
+ 		errw := cmd.ErrOrStderr()
+ 		st := updateStyleFor(errw)
+ 		// Each command is named whole before the question, so the yes is to
+ 		// what runs: a marketplace's refresh once, before the first update
+ 		// that reads it.
+ 		refreshes := map[string]bool{}
+ 		for _, s := range steps {
++			if !s.Runs() {
++				continue
++			}
+ 			if r := s.RefreshCommand(); r != "" && !refreshes[r] {
+ 				refreshes[r] = true
+ 				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(r)))
+ 			}
+ 			if c := s.Command(); c != "" {
+ 				fmt.Fprintln(errw, updateMargin+st.grey(termsafe.Sanitize(c)))
+ 			}
+ 		}
+ 		q, bold := levelQuestion(scopes, termsafe.Sanitize(tag))
+ 		if bold != "" {
+ 			q = strings.Replace(q, bold, st.bold(bold), 1)
+ 		}

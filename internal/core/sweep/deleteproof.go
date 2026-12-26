@@ -24,12 +24,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/intentdriven/abcd/internal/abcdhome"
 	store "github.com/intentdriven/abcd/internal/core/ahoy/worktree"
 	"github.com/intentdriven/abcd/internal/core/claim"
 	"github.com/intentdriven/abcd/internal/core/guard"
@@ -541,12 +543,14 @@ const settleTree = "Commit or stash what is worth keeping, and delete untracked 
 // holds nothing git tracks, or is in no checkout, is no concern of the proof;
 // one that holds a tracked path is safe when git lists nothing under it that
 // is not committed, ignored files included (the local tier lives under
-// .abcd/). A path in git's own store, or one holding a working tree of the
-// repository the command runs in or of the one the path is in, is never
-// safe: its removal takes history, or a worktree git still lists. Nothing
-// here asks a remote, and every git read is bound to the prover's deadline,
-// since the guard's hook runs on the host's clock; a read cut off by it
-// leaves the tree unproven.
+// .abcd/). A path in git's own store, abcd's worktree store or a
+// repository's folder in it (worktreeStoreHeld), or one holding a working
+// tree of the repository the command runs in or of the one the path is in, is
+// never safe: its removal takes history, or a worktree git still lists. In a
+// folder in no checkout, other repositories' clones and worktrees are not
+// looked for. Nothing here asks a remote, and every git read is bound to the
+// prover's deadline, since the guard's hook runs on the host's clock; a read
+// cut off by it leaves the tree unproven.
 func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
 	defer cancel()
@@ -578,6 +582,9 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 		}
 	}
 	fold := fsutil.CaseFoldingFS()
+	if pr, bad := worktreeStoreHeld(path, real, fold); bad {
+		return pr
+	}
 	if root, err := gitutil.ToplevelContext(ctx, t.Dir); err == nil && root != "" {
 		if pr, bad := holdsWorktree(ctx, root, real, fold); bad {
 			return pr
@@ -656,6 +663,84 @@ func treeProof(ctx context.Context, t guard.DeleteTarget) guard.DeleteProof {
 			" (changed, staged, untracked or ignored)", settleTree)
 	}
 	return guard.DeleteProof{Safe: true}
+}
+
+// settleStore is what settles a delete of abcd's worktree store or of a
+// folder in it.
+const settleStore = "In the repository that owns a worktree, remove it with `git worktree remove`, or `abcd ahoy worktree prune` after its dry run. " +
+	"Where no worktree is left in a folder, delete what stands in it by its own path, then the empty folder."
+
+// worktreeStoreHeld refuses, by path alone, abcd's worktree store, a folder
+// that holds it, and a folder directly in it, one repository's, that is not
+// empty or cannot be read: the worktrees of repositories this line is not run
+// in stand there. An empty folder or a plain file in the store is no concern
+// of it, nor is anything where no store stands. path is the target as named
+// and real where its links lead. Folders are compared by name and as the file
+// system has them, since macOS names a data volume's folder a second time
+// under /System/Volumes/Data, which is no link; neither git nor a walk is
+// used.
+func worktreeStoreHeld(path, real string, fold bool) (guard.DeleteProof, bool) {
+	// Where MachineHome errs it still answers with the process's own home,
+	// whose store is judged like any other.
+	home, _ := abcdhome.MachineHome()
+	if !filepath.IsAbs(home) {
+		return guard.DeleteProof{}, false
+	}
+	at := filepath.Join(home, filepath.FromSlash(store.StoreRel))
+	if _, err := os.Lstat(at); errors.Is(err, os.ErrNotExist) {
+		return guard.DeleteProof{}, false
+	}
+	for _, p := range []string{path, real} {
+		for _, s := range []string{at, fsutil.RealExistingPath(at)} {
+			if sameFolder(p, s, fold) {
+				return unproven("it is abcd's worktree store, where the worktrees of every repository stand", settleStore), true
+			}
+			if holdsFolder(p, s, fold) {
+				return unproven("it holds abcd's worktree store, where the worktrees of every repository stand", "Delete only the paths you mean inside it."), true
+			}
+			if sameFolder(filepath.Dir(p), s, fold) && holdsAnEntry(p) {
+				return unproven("it is a repository's folder in abcd's worktree store, where that repository's worktrees stand", settleStore), true
+			}
+		}
+	}
+	return guard.DeleteProof{}, false
+}
+
+// sameFolder reports whether a and b name one folder.
+func sameFolder(a, b string, fold bool) bool {
+	return fsutil.FoldPath(a, fold) == fsutil.FoldPath(b, fold) || fsutil.SameFile(a, b)
+}
+
+// holdsFolder reports whether s stands in p.
+func holdsFolder(p, s string, fold bool) bool {
+	if fsutil.PathWithin(s, p, fold) {
+		return true
+	}
+	for above := filepath.Dir(s); above != s; above, s = filepath.Dir(above), above {
+		if fsutil.SameFile(above, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdsAnEntry reports whether p is a folder that is not shown empty: one
+// with an entry, or one that cannot be read. A link and a file are no folder.
+func holdsAnEntry(p string) bool {
+	fi, err := os.Lstat(p)
+	if err != nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	if !fi.IsDir() {
+		return false
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	_, err = f.Readdirnames(1)
+	return !errors.Is(err, io.EOF)
 }
 
 // holdsWorktree refuses a tree at real that holds a working tree of the

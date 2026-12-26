@@ -591,14 +591,19 @@ func CheckPath(home, path string, readTable func() (sessionname.Table, error)) e
 }
 
 // worktreeCommand is the command that makes a worktree of one's own for the
-// repository whose working tree root is: abcd's own script in a source
-// checkout of abcd, whose plugin binary is stale by construction, and the
-// installed abcd anywhere else.
+// repository whose working tree root is (Command).
 func worktreeCommand(root string) string {
+	return Command(root) + " ahoy worktree add <name>"
+}
+
+// Command is how abcd is run in the repository whose working tree root is: its
+// own script in a source checkout of abcd, whose plugin binary is stale by
+// construction, and the installed abcd anywhere else.
+func Command(root string) string {
 	if abcdrepo.LooksLikeSourceTree(root) {
-		return "scripts/abcd.sh ahoy worktree add <name>"
+		return "scripts/abcd.sh"
 	}
-	return "abcd ahoy worktree add <name>"
+	return "abcd"
 }
 
 // AgentSessionMarkers are the variables whose presence says an agent's session
@@ -617,10 +622,12 @@ var AgentSessionMarkers = []string{"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAU
 // record writing in a linked worktree. Marker names the variable that says an
 // agent's session runs the writer, "" for a write through the host's own file
 // tools, which only an agent makes; Record is the record's path under the
-// working tree, "" for a verb, which names no one file before it writes.
+// working tree, "" for a verb, which names no one file before it writes, and
+// Root that working tree, set with Record.
 type AgentError struct {
 	Marker  string
 	Record  string
+	Root    string
 	Command string
 }
 
@@ -704,7 +711,7 @@ func CheckRecordPath(path string) error {
 		parts := strings.Split(filepath.ToSlash(rel), "/")
 		for _, dir := range recordid.FamilyRootDirs() {
 			if underFamily(root, parts, dir) {
-				return &AgentError{Record: filepath.ToSlash(rel), Command: worktreeCommand(root)}
+				return &AgentError{Record: filepath.ToSlash(rel), Root: root, Command: worktreeCommand(root)}
 			}
 		}
 	}

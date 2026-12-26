@@ -160,7 +160,9 @@ A promotion writes records into the checkout, so it keeps the record writers' ru
 (iss-2612111035265445): in a repository's main checkout run by an agent's
 session, or one two or more live sessions started in, it backs off with exit
 **3** and nothing written, naming the command that makes a worktree to run it
-from.
+from. Nor will a linked worktree do where git ignores what would be written: the
+write is refused there as well, and the message says what a person can still do,
+if anything ([`06-capture.md`](06-capture.md)).
 
 ## Exit codes
 

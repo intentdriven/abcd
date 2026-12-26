@@ -177,7 +177,7 @@ title is hidden from the line and the body was read whole,
 iss-2612152303037818), the warn
 `forge-text-comment` (an HTML comment in a pull request's body, which the
 rendered page hides and every gate reads, iss-2612052215175468), and the merge rule below
-(all but its `abcd-land-approve` entry), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
+(all but its `abcd-land-approve` and `abcd-land-ignore-checks` entries), are enforced but not listed; the scripts the guard reads, the variable-built `bash -c` or `sh -c`
 script that deletes, which the guard refuses as `shell-c-variable-delete`
 (iss-2610161612200864), and a shape the host's own command checker cannot read,
 which it refuses as `host-unreadable-shape` (iss-2612010917136757, below), are
@@ -387,7 +387,17 @@ flag, in either order, as the command parser reads them),
 not what the program is called, so `go run .`, a cross-compiled build, a
 wrapper script and a renamed copy are all refused (`go run ./cmd/abcd` is read
 as abcd, and the entry refuses it). A flag word a
-substitution prints is not read. The person's other acts are refused under any
+substitution prints is not read.
+
+The land verb's flag for merging while a check is unfinished, has failed or
+cannot be read ([`38-land.md`](38-land.md)) is refused to an agent in every mode
+too. Where no required check stops it, the forge goes ahead and merges, so only a
+person may make that choice. Run through the binary it is
+refused by the registry entry `abcd-land-ignore-checks`, which the `SHELL`
+domain lists, and under any other program name in code as
+`abcd-land-ignore-checks-any-program`, the words read as for the approval act.
+
+The person's other acts are refused under any
 program name the same way: allowing one delete (`abcd-guard-allow-any-program`),
 flipping a sources ledger line (`abcd-source-ledger-flip-any-program`, and
 `abcd-source-ledger-flip-retired-any-program` in the retired spelling), setting
@@ -1527,6 +1537,11 @@ is told not to look at (skip-worktree or assume-unchanged). A tree in git's own
 store is never safe, nor is one holding a working tree of the repository the
 command runs in or of the one the tree is in, or a checked-out working tree of
 another repository git records in it (a submodule or an embedded repository).
+Nor, judged by path alone before git is asked anything, is abcd's worktree
+store, a folder that holds it, or a repository's folder directly in it unless
+that folder is empty; a plain file there is judged as any other. Where a folder
+lies in no checkout, the proof does not search it for clones or for another
+repository's worktrees.
 An operand is proven as the path it names, one ending in a slash as where a
 symbolic link at its end leads, a pattern's match with more of the path after
 it followed as the walk goes through each link (a later pattern the walk
@@ -1705,7 +1720,22 @@ guess, over-blocking is the direction the guard takes.
 A recursive delete is read by what it deletes. Of the filesystem root or the
 home directory (`/`, `/*`, `~`, `$HOME`, `${HOME}`, each also with a trailing
 `/`, `/*` or `/*/`, and the home's dotfiles `~/.*`, `$HOME/.*`, `${HOME}/.*`,
-each also with a trailing `/`) it is a block wherever it stands, with or without `-f`. Of the directory the shell is
+each also with a trailing `/`) it is a block wherever it stands, with or without `-f`.
+The home's own path is read as `~`: an absolute path that names where the home
+stands, as `HOME` gives it and as its links resolve it (both homes in a walled
+stage), is compared as the `~` path it names. Its parts are matched one by
+one, a glob meeting a part it can match, in any letters where the file system
+folds them, and a path that ends above the home holds it and is read as `~`.
+So `/home/name`, `/home/name/*`, `/home/name/.*`, `/home` and `/home/*` are a
+block, and `/home/name/scratch/build` is not. With `HOME` empty or relative no
+path is read so. This entry does not read `find -delete` on the home, `mv` or
+`chmod -R` of it, the home reached through a second link to it, the
+home's path under `/System/Volumes/Data`, another account's home, a variable
+the line does not set, or `$HOME/..` followed by the home's name. Nor does it
+read a relative path that names the home (`../..` from a folder inside it):
+typed, such a path goes to the delete proof, and in a script nothing judges it
+as the home.
+Of the directory the shell is
 in or the one above it (`*`, `*/`, `.`, `..`, `./*`, `./*/`, `../*`, `../*/`, `.*`,
 `./.*`, and `$PWD` or `${PWD}`, each also with `/*` or `/*/`) it is a warn, graded like
 `git clean`, because that directory is usually the repository and emptying a
@@ -1820,7 +1850,8 @@ where a flag would be, which is read as an operand because that is how a commit
 message or a branch name is spelled every day; a delete target printed whole by a
 substitution (`rm -rf $(echo /)`), which is read by its known text because that
 is how an everyday delete names what it removes (`rm -rf $(find . -name
-'*.pyc')`); a target spelled any other way than the words above (`rm -rf
+'*.pyc')`); a target spelled any other way than the words above and the
+home's own path (`rm -rf
 "$DIR"/*` with `DIR` unset, `rm -rf /?*`), a `..` after a symlink, which is
 read past lexically (a link to the root under a named directory), or after a
 segment holding a variable, which is not folded (`/tmp/$X/../../*` is the root

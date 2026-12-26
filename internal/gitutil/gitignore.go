@@ -3,16 +3,24 @@
 //
 // Every git invocation here neutralises global and system config, so a
 // developer's ~/.gitconfig or ~/.gitignore can never change what abcd reports
-// about a repository. Queries fail open — when git is unavailable or the
+// about a repository. IgnoreRules is the exception on purpose: it asks what the
+// person's own git would commit. Queries fail open — when git is unavailable or the
 // directory is not a repository, nothing is claimed rather than an error
 // raised, so a convention check degrades to "cannot tell" instead of asserting
 // a violation it has no evidence for.
 package gitutil
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"os/exec"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+
+	"github.com/intentdriven/abcd/internal/procgroup"
 )
 
 // CheckIgnored returns the subset of repo-relative candidates that git actually
@@ -62,6 +70,117 @@ func CheckIgnored(root string, candidates []string) map[string]struct{} {
 		out[pathname] = struct{}{}
 	}
 	return out
+}
+
+// IgnoreRule is the rule that makes git ignore a path: the ignore file as git
+// names it, the line in it and the pattern.
+type IgnoreRule struct {
+	File    string
+	Line    int
+	Pattern string
+}
+
+// fenceIgnoreFile is what IgnoreRules answers for an ignore file that lies in
+// a launch's own folder of the fence store, whose path is never shown.
+const fenceIgnoreFile = "an ignore file of this lane's own git directory"
+
+// maxIgnoreAnswer caps what IgnoreRules reads of git's answers: a few paths
+// with a file and a pattern each.
+const maxIgnoreAnswer = 64 << 10
+
+// IgnoreRules answers, for each of the repo-relative paths git ignores in the
+// working tree at root, the rule that decides it. A path no rule matches, and
+// one a `!` pattern takes back, is absent. The paths need not exist.
+//
+// Unlike CheckIgnored it answers what the person's own git does, their ignore
+// file included (core.excludesFile, else git's default global file), since a
+// record that file matches reaches no commit either; and a git that cannot
+// answer is an error, never read as nothing ignored. Like CheckIgnored it
+// consults the index, so a tracked path is not ignored. Every git it starts is
+// killed when ctx ends.
+func IgnoreRules(ctx context.Context, root string, paths []string) (map[string]IgnoreRule, error) {
+	out := map[string]IgnoreRule{}
+	if len(paths) == 0 {
+		return out, nil
+	}
+	args, err := ownExcludesFile(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, "check-ignore", "-z", "-v", "--stdin")
+	cmd := isolatedGitContext(ctx, root, args...)
+	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
+	data, overflowed, err := runBoundedCmd(ctx, cmd, maxIgnoreAnswer)
+	var ee *exec.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return nil, fmt.Errorf("git check-ignore: %w", ctx.Err())
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		return out, nil // no path is ignored
+	case err != nil && fencedTree(root):
+		return nil, errors.New("git check-ignore failed in this lane")
+	case err != nil:
+		return nil, fmt.Errorf("git check-ignore: %w", err)
+	case overflowed:
+		return nil, errors.New("git check-ignore: its answer is longer than abcd reads")
+	}
+	// -v -z emits four fields per record: source, linenum, pattern, pathname.
+	fields := strings.Split(string(data), "\x00")
+	for i := 0; i+3 < len(fields); i += 4 {
+		file, pattern, path := fields[i], fields[i+2], fields[i+3]
+		if strings.HasPrefix(pattern, "!") {
+			continue
+		}
+		line, err := strconv.Atoi(fields[i+1])
+		if err != nil {
+			return nil, fmt.Errorf("git check-ignore: a line number that is not one: %w", err)
+		}
+		if filepath.IsAbs(file) && inFence(file) {
+			file = fenceIgnoreFile
+		}
+		out[path] = IgnoreRule{File: file, Line: line, Pattern: pattern}
+	}
+	return out, nil
+}
+
+// ownExcludesFile is the command-line setting that gives an isolated git the
+// person's core.excludesFile, which gitEnv's blanked global and system
+// configuration hides: nil where it is unset, so git's default global ignore
+// file still applies. It is read as AliasDefinedContext reads an alias, with
+// every variable that selects another repository or injects configuration
+// scrubbed; `git config --get` runs nothing. The value is handed on as the
+// configuration holds it, for git to expand (`~/`, `:(optional)`): asked to
+// expand it, `git config` aborts on an optional file that is not there.
+func ownExcludesFile(ctx context.Context, root string) ([]string, error) {
+	const verb = "git config --get core.excludesFile"
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", verb, err)
+	}
+	root, err := RefuseHeldLane(root, []string{"config"})
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", root, "config", "--get", "core.excludesFile")
+	cmd.Env = ScrubbedEnv()
+	cmd.WaitDelay = contextWaitDelay
+	out := &capWriter{remaining: maxIgnoreAnswer}
+	errOut := &capWriter{remaining: 4096}
+	err = procgroup.RunToEOF(ctx, cmd, out, errOut)
+	var ee *exec.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return nil, fmt.Errorf("%s: %w", verb, ctx.Err())
+	case errors.As(err, &ee) && ee.ExitCode() == 1 && len(out.buf) == 0 && len(errOut.buf) == 0:
+		return nil, nil
+	case err != nil && fencedTree(root):
+		// Git's own words name the launch's folder.
+		return nil, fmt.Errorf("%s: %w", verb, err)
+	case err != nil:
+		return nil, fmt.Errorf("%s: %w (stderr: %q)", verb, err, strings.TrimSpace(string(errOut.buf)))
+	case out.overflowed:
+		return nil, fmt.Errorf("%s: its answer is longer than abcd reads", verb)
+	}
+	return []string{"-c", "core.excludesFile=" + strings.TrimSuffix(string(out.buf), "\n")}, nil
 }
 
 // IsIgnored reports whether a single repo-relative path is ignored by git. It is

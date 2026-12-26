@@ -144,6 +144,16 @@ This page always calls the drain one move at a time, and an agent never drives
 it any other way. `abcd drain --drive` is the person's own form of the verb, typed
 in a plain terminal with no host session; it refuses inside an agent's own session.
 
+No commit can pick up a lane's records where git ignores them; setting a
+repository up with public visibility is one way they come to be ignored. With
+either the open or the resolved issues ignored, neither form gets under way, not
+the drive and not the bare `abcd drain` that a host session calls: each exits 2,
+reserving and starting nothing (iss-2612232149566399). The message gives the
+ignore file and line, adds the pattern if short and plain, and offers one thing
+only, `abcd build <id> --release`, to drop a reservation. A drain that had begun
+meets the same refusal, while `--dry-run`, `--list` and `--show` go on
+answering.
+
 Before you start one, have more free disk space than the load gate's floor: 8 GiB, or 4 GiB
 for each preflight `load.preflights` admits where that is more (`commands/implement.md`).
 Under the floor the drive waits rather than lose a finished lane or pay a lane's agents. It
@@ -2165,7 +2175,9 @@ facilitator's, never the drain's.
   marked issues), and agents and drains do all record writing in a linked worktree
   (iss-2612111035265445). Run the move from a worktree of your own, made with
   the command the refusal names; a drive, which a person types, is not judged
-  by it. `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
+  by it. Where git ignores the open or resolved issues, the move exits 2
+  instead, whoever runs it and wherever it stands (iss-2612232149566399).
+  `--dry-run` refuses `--max`, `--in-work`, `--pace`, `--sub-agents`,
   `--fix-rounds`, `--judgement`, `--take-over`, `--skip`, `--reason` and
   `--unskip`, and so do `--list` and `--show`.
 - `--list` with `--show`, a `--show` naming no kind (the refusal lists the

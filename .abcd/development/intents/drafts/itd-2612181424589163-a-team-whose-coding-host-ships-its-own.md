@@ -31,7 +31,7 @@ We expect a review that receives a host reviewer's findings to catch more seeded
 - Hosts whose reviewer runs headless and returns findings a program can read (Claude Code, Codex, OpenCode as of 2026-12-18); a host with none (Antigravity, Gemini CLI without its extension) runs abcd's reviewer alone, with the same gate.
 - The host review runs at a level counted against the session's plan; a billed tier (Claude Code's cloud review) is never a default, and runs only under a budget of the person's own (adr-2611011231015519).
 - The roles that gate nothing are those with no verdict contract (explore, plan); every verdict-bearing role keeps abcd's charter.
-- The build waits until the Vertex route works (dcn-2612181340221872), since it extends the same runner seam.
+- The build waited until the Vertex route worked, since it extends the same runner seam. The opencode route to Vertex is held (dcn-2612241135066951), and what this build waits for in its place is the person's to say.
 
 ## Acceptance Criteria
 

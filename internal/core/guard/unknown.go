@@ -1156,16 +1156,16 @@ func isNameByte(c byte) bool {
 // root as its default's word does (iss-2609290426544292). A spelling past its
 // bound (spellCapped) names every value: the guard stopped reading it, and a
 // bound refuses rather than passes.
-func writtenMatches(values []string, tokens []string, spelled map[int][]string, i int) bool {
+func writtenMatches(values []string, homes []homeSpelling, tokens []string, spelled map[int][]string, i int) bool {
 	texts, ok := spelled[i]
 	if !ok {
-		return argValueMatches(values, knownText(tokens[i]))
+		return argValueMatches(values, homes, knownText(tokens[i]))
 	}
 	if capped(texts) {
 		return true
 	}
 	for _, w := range texts {
-		if argValueMatches(values, w) {
+		if argValueMatches(values, homes, w) {
 			return true
 		}
 	}
@@ -1874,7 +1874,9 @@ type operandWant struct {
 	prefixes []string
 	paths    []PathArg
 	values   []string
-	shapes   []string
+	// homes is where the home stands, read by the values (argValueMatches).
+	homes  []homeSpelling
+	shapes []string
 	// prefixLiteral reads each prefix from the operand's text before its
 	// first substitution (knownLead) instead of its known text
 	// (Pattern.ArgPrefixesLiteral).
@@ -1929,7 +1931,7 @@ func operandAcceptance(tokens []string, spelled map[int][]string, varLead map[in
 					hits |= 1 << (len(want.prefixes) + j)
 				}
 			}
-			if nv > 0 && writtenMatches(want.values, tokens, spelled, i) {
+			if nv > 0 && writtenMatches(want.values, want.homes, tokens, spelled, i) {
 				hits |= 1 << (len(want.prefixes) + len(want.paths))
 			}
 			for j, shape := range want.shapes {

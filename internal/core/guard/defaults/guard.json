@@ -46,7 +46,7 @@
         "flags": ["-r|-R|--recursive"],
         "arg_values": ["/", "/*", "/*/", "~", "~/", "~/*", "~/*/", "~/.*", "~/.*/", "$HOME", "$HOME/", "$HOME/*", "$HOME/*/", "$HOME/.*", "$HOME/.*/", "${HOME}", "${HOME}/", "${HOME}/*", "${HOME}/*/", "${HOME}/.*", "${HOME}/.*/"]
       },
-      "why": "A recursive delete of `/` or of the home directory destroys the whole machine or every file the account owns — other projects, keys, settings — and nothing brings any of it back.",
+      "why": "A recursive delete of `/` or of the home directory (written `~`, `$HOME` or by its own path, such as `/home/name`) destroys the whole machine or every file the account owns — other projects, keys, settings — and nothing brings any of it back.",
       "successor": "Name the one directory you mean, by its full path (`rm -rf -- /absolute/path/to/target`), and never the root or the home directory itself.",
       "fixtures": {
         "known_bad": [
@@ -1414,6 +1414,28 @@
           "abcd land",
           "abcd land --record-review a.md --record-review b.md",
           "abcd capture \"an agent ran abcd land --approve\""
+        ]
+      }
+    },
+    "abcd-land-ignore-checks": {
+      "tier": "blocker",
+      "pattern": {
+        "command": "abcd",
+        "subcommand": "land",
+        "flags": ["--ignore-checks"]
+      },
+      "why": "Only a person may choose to merge while a check is unfinished, has failed or cannot be read, in any facilitator.mode: where no required check stops it, the forge goes ahead and merges.",
+      "successor": "Leave this one to the person: tell them what `abcd land` named and why you believe the head is ready, and let them run `abcd land --ignore-checks` themselves.",
+      "fixtures": {
+        "known_bad": [
+          "abcd land --ignore-checks",
+          "abcd land feat/x --ignore-checks",
+          "abcd land --ignore-checks=true"
+        ],
+        "known_good": [
+          "abcd land",
+          "abcd land --no-enqueue",
+          "abcd capture \"an agent ran abcd land --ignore-checks\""
         ]
       }
     },

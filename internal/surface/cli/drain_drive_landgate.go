@@ -50,16 +50,22 @@ var (
 		`|\$[({]eval\b`)
 )
 
-// driveLandGate refuses a drive only where the make file lanes start from cannot
-// hold a preflight target: the root of the default branch as this checkout last
-// fetched it, never the working folder. A lane is cut from the tip origin reports
-// as it opens, which may be ahead of that, so the refusal names git fetch. Anything it cannot
-// read or cannot tell lets the start go on, and unchecked then says why, for the
-// plan; it is "" where a make file holds the word. Make itself is not asked,
-// since make runs shell calls while it reads a file. Where ctx ends, a read
-// under way ends with it and nothing is refused: the start says itself that it
-// was interrupted.
+// driveLandGate answers two questions of a start. First, whether git ignores
+// the records the drive's lanes would write: such a drive is refused
+// (ignoredStart). Then whether a lane can land: for that it refuses a drive only
+// where the make file lanes start from cannot hold a preflight target: the root
+// of the default branch as this checkout last fetched it, never the working
+// folder. A lane is cut from the tip origin reports as it opens, which may be
+// ahead of that, so the refusal names git fetch. Anything it cannot read or
+// cannot tell lets the start go on, and unchecked then says why, for the plan;
+// it is "" where a make file holds the word. Make itself is not asked, since
+// make runs shell calls while it reads a file. Where ctx ends, a read under way
+// ends with it and nothing is refused: the start says itself that it was
+// interrupted.
 func driveLandGate(ctx context.Context, repoRoot string) (unchecked string, err error) {
+	if why := ignoredStart(ctx, repoRoot, issueRun); why != "" && ctx.Err() == nil {
+		return "", driveRefusal("%s", why)
+	}
 	ref := gitutil.DefaultRefContext(ctx, repoRoot)
 	if ref == "" {
 		return "there is no default branch to read, or git did not answer", nil
