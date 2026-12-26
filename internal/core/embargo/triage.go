@@ -21,6 +21,11 @@ import (
 // the name is refused, waiting on the person (embargo/not-on-auto): the
 // verdict stays theirs. A person's own name is taken in either mode.
 //
+// A report from outside the project is the person's to judge in either mode
+// (adr-2612241302351648, rule 5). Nothing here tells one apart yet, so the
+// name is taken on it under auto; spc-2612241812552429 step 3 builds that
+// refusal, and until then the command page holds the rule.
+//
 // The refusal is a mistake filter, not a boundary: --by is free text, so an
 // agent that writes a person's name is not stopped by it. It catches the
 // obvious spellings of the name (IsFacilitatorName), never every one.

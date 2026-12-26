@@ -90,13 +90,16 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   checkout; the triage refuses under `dry-run/required` unless that receipt is
   from within the last 30 minutes and what it read is unchanged. The dry run
   only shows what recording it would do. The verdict is the person's while the
-  technical facilitator is not on auto; under auto it is the technical
-  facilitator's, an agent recording it under the technical facilitator's
-  name, which the verb refuses with exit 3 (`embargo/not-on-auto`) off auto
-  (dcn-2612111730178396). The mode is read as the merge gate reads it, from
-  origin's default branch fetched at the time, and the refusal is a mistake
-  filter, catching the name's obvious spellings, since who decided is free
-  text (dcn-2612112016378189).
+  technical facilitator is not on auto. A report from outside the project
+  stays theirs on auto too (adr-2612241302351648, rules 1 and 5); only the
+  command page holds that until step 3 of spc-2612241812552429 builds the
+  refusal. Under auto the verdict on a report of the project's own is the
+  technical facilitator's, an agent recording it under the technical
+  facilitator's name, which the verb refuses with exit 3
+  (`embargo/not-on-auto`) off auto (dcn-2612111730178396). The mode is read as
+  the merge gate reads it, from origin's default branch fetched at the time,
+  and the refusal is a mistake filter, catching the name's obvious spellings,
+  since who decided is free text (dcn-2612112016378189).
 - **fixed** records the commits that fix an advisory judged a vulnerability
   and neither closed nor published, in the store's state and nowhere else, so
   the link from a fix to its advisory never reaches the public ledger or the
@@ -187,15 +190,17 @@ account's alone. `abcd peers` skips the store, counting it without its path.
 
 ## What stays the person's
 
-Every verdict while the technical facilitator is not on auto (under auto an
-agent records the triage verdict under the technical facilitator's name,
-which the verb refuses off auto), every approval, fixing and landing the fixes, recording each
-fix or resolving each private record in the store with it, publishing an
-advisory the bare listing names ready, requesting a CVE, restoring each
-record into the public ledger after publication, and putting back any record
-details redacted to land a fix, once the advisory is published. The command
-page, [`commands/embargo.md`](../../../../commands/embargo.md), says so to the
-host and to the person.
+Every verdict on a report from outside the project, in either mode, and every
+verdict while the technical facilitator is not on auto (under auto an agent
+records the triage verdict on the project's own report under the technical
+facilitator's name, which the verb refuses off auto), every approval, fixing
+and landing the fixes, recording each fix or resolving each private record in
+the store with it, publishing an advisory the bare listing names ready,
+requesting a CVE, restoring each record into the public ledger after
+publication, and putting back any record details redacted to land a fix, once
+the advisory is published. The command page,
+[`commands/embargo.md`](../../../../commands/embargo.md), says so to the host
+and to the person.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
 

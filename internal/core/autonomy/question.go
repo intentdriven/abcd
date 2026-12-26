@@ -53,12 +53,14 @@ const (
 // carries only while the technical facilitator is not on auto: under auto an
 // agent takes both, recorded as the technical facilitator's
 // (dcn-2612111730178396), and autoJudgementGrant with autoJudgementLine is
-// the line that replaces them.
+// the line that replaces them. The verdict on a report from outside the
+// project is not among what auto grants (adr-2612241302351648), and the line
+// itself says so.
 const (
 	triageAct          = "the embargo triage verdict, which is the person's decision while the technical facilitator is not on auto"
 	handBackAct        = "the drain's hand-back, which is a person's decision while the technical facilitator is not on auto"
 	autoJudgementGrant = "The technical facilitator is on auto, and auto grants the embargo triage verdict and the drain's hand-back"
-	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, and answer a hand-back's question with `abcd decide \"<text>\"`, then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (it advises: nothing at land runs it, so the classifying is yours), and lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
+	autoJudgementLine  = " (dcn-2612111730178396): record a triage verdict with `abcd embargo triage <iss-N|GHSA-id> <verdict> --by technical-facilitator`, its dry run first, but never on a report from outside the project, which is the person's to judge on auto too (adr-2612241302351648): leave it unopened and queue the step as other-reserved, naming commands/embargo.md and no advisory; and answer a hand-back's question with `abcd decide \"<text>\"`, then take its decision_needed: field out or rewrite the remedy that waits on the ruling. Commit a change to .abcd/config.json only when `abcd guard settings` passes it as stricter (it advises: nothing at land runs it, so the classifying is yours), and lowering a machine limit for this run with `abcd implement load limit` is open in either mode: it moves only the safer way; a ruleset, a GitHub setting, every choice and the person's own settings file stay the person's."
 )
 
 // humanLandingAct is the person-only list's landing line while the technical

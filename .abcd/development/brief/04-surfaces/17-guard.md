@@ -831,12 +831,14 @@ technical, is decided and recorded with `abcd decide`, with its grounds and
 how to reverse it. With `facilitator.mode` on auto, the list drops the embargo
 triage verdict and the drain's hand-back, which auto grants an agent as the
 technical facilitator's (dcn-2612111730178396), beside the landing line it
-drops for the same mode. **Nothing detects the act mechanically:** the agent
+drops for the same mode. The verdict on a report from outside the project is
+not part of that grant and stays the person's, which the auto line says
+(adr-2612241302351648). **Nothing detects the act mechanically:** the agent
 classifies its own question from the reason's list, and the guard's registry
 entries enforce only what they name, a force push and a skipped hook among
 them. An away record or lock the store refuses reads as not away: the question
-is checked as if the person were present, and the hook says so on stderr,
-with exit 1 where it would otherwise admit the question silently.
+is checked as if the person were present, and the hook says so on stderr, with
+exit 1 where it would otherwise admit the question silently.
 
 ## The created-branch recorder
 

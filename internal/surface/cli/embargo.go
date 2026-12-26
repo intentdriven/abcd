@@ -346,7 +346,9 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			"facilitator.mode is auto, as origin's default branch holds it when fetched: then an agent records\n" +
 			"it with --by " + embargo.TechnicalFacilitator + ", a name refused (exit 3) while the mode is not auto.\n" +
 			"That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious\n" +
-			"spellings (any case, spaces or underscores for the hyphen) are caught.",
+			"spellings (any case, spaces or underscores for the hyphen) are caught.\n\n" +
+			"A report from outside the project is yours to judge on auto too, and no agent is to open one.\n" +
+			"abcd does not refuse an agent's verdict on such a report yet.",
 		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo triage"
@@ -399,7 +401,7 @@ func newEmbargoTriageCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderEmbargoTriage(w, res) })
 		},
 	}
-	cmd.Flags().StringVar(&by, "by", "", "who decided the verdict (required); "+embargo.TechnicalFacilitator+" for an agent's under facilitator.mode auto")
+	cmd.Flags().StringVar(&by, "by", "", "who decided the verdict (required); "+embargo.TechnicalFacilitator+" for an agent's under facilitator.mode auto, never on a report from outside the project")
 	cmd.Flags().StringVar(&reason, "reason", "", "why: required for not-a-vulnerability and public-track")
 	cmd.Flags().StringVar(&existsWithout, "exists-without", "", "not-abcds: why the problem would exist without abcd")
 	cmd.Flags().StringVar(&cannotHelp, "cannot-help", "", "not-abcds: why abcd cannot help without changing how the repository works")

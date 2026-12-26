@@ -165,23 +165,35 @@ nothing written) unless a dry run of the same call ran within the last 30
 minutes over the same files; `--json` is not part of the call. The dry run
 decides nothing: the verdict stays whoever's it is, as below.
 
-**Under `facilitator.mode` auto the verdict is the technical facilitator's**
-(dcn-2612111730178396): judge the advisory yourself from its evidence, record
-the verdict with `--by technical-facilitator`, its dry run first, and say in
-`--reason` (or the two halves of `not-abcds`) why the record supports it. The
-store records it under that name, so it never reads as a person's. The mode is
-read as the merge gate reads it (dcn-2612112016378189): from the
-`.abcd/config.json` origin's default branch holds, fetched at the time, with the
-machine's settings, never from a ref this checkout holds, and a read that
-fails counts as not auto; the dry run and the triage read it alike. While it is
-not auto, `--by technical-facilitator` is refused with exit 3
-(`embargo/not-on-auto`), nothing written. That refusal is a mistake filter, not
-a boundary: `--by` is free text, so it catches only the name's obvious
-spellings (any case, spaces or underscores for the hyphen; not the initials,
-which may be a person's), never a
-verdict recorded under a person's name they did not give.
+**A report from outside the project is the person's to judge, whatever the
+facilitator's mode** (adr-2612241302351648, rules 1 and 5). It is from outside
+when GitHub does not list its author as a collaborator of the repository, and
+an author GitHub gives no answer for counts as outside too. `intake` does not
+say who wrote an advisory, so unless something other than the report's own
+text tells you that a collaborator wrote it, treat it as an outsider's. Open
+neither the advisory nor its private record, record no verdict on it, and tell
+the person it waits for them. Close or resolve nothing on it before their
+verdict is on record, and nothing against that verdict afterwards. No refusal
+in abcd stops an agent's verdict on such a report yet (step 3 of
+spc-2612241812552429 builds one), so this page is what holds the rule.
 
-**While the mode is not auto, the verdict is the person's decision**, recorded under their name, so never record one they have not given. Do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.
+**Under `facilitator.mode` auto the verdict on any other report is the
+technical facilitator's** (dcn-2612111730178396): judge an advisory the
+project's own people reported from its evidence, record the verdict with `--by
+technical-facilitator`, its dry run first, and say in `--reason` (or the two
+halves of `not-abcds`) why the record supports it. The store records it under
+that name, so it never reads as a person's. The mode is read as the merge gate
+reads it (dcn-2612112016378189): from the `.abcd/config.json` origin's default
+branch holds, fetched at the time, with the machine's settings, never from a
+ref this checkout holds, and a read that fails counts as not auto; the dry run
+and the triage read it alike. While it is not auto, `--by
+technical-facilitator` is refused with exit 3 (`embargo/not-on-auto`), nothing
+written. That refusal is a mistake filter, not a boundary: `--by` is free
+text, so it catches only the name's obvious spellings (any case, spaces or
+underscores for the hyphen; not the initials, which may be a person's), never
+a verdict recorded under a person's name they did not give.
+
+**While the mode is not auto, the verdict is the person's decision**, recorded under their name, so never record one they have not given. For a report of the project's own, do not hand the choice back bare either: ask the product thinker to confirm, under a `Product` chip, with the question text itself carrying, one advisory per tab, the advisory's title, in outcome terms throughout, with no record ids, no code and no verb's verdict words: its evidence (what someone could do with it and who is exposed), the verdict the record supports, and one line on why each other verdict does not fit. Where two verdicts are each defensible, ask between them neutrally instead. Run triage with `--by` naming them only on their yes.
 
 | Verdict | Needs | What happens |
 | --- | --- | --- |
@@ -449,10 +461,11 @@ see. The person then lands the record in a change of its own.
 - requesting a CVE for an advisory, on GitHub;
 - putting back any record details they redacted to land a fix, once the
   advisory is published;
-- every verdict while the technical facilitator is not on auto (under auto
-  the triage verdict is an agent's, recorded with `--by
-  technical-facilitator`), and every yes that lets abcd close or publish an
-  advisory.
+- every verdict on a report from outside the project, in either mode, and
+  every verdict while the technical facilitator is not on auto (under auto the
+  triage verdict on the project's own report is an agent's, recorded with
+  `--by technical-facilitator`), and every yes that lets abcd close or publish
+  an advisory.
 
 abcd closes or publishes an advisory only on the person's own approval of what
 it showed them.

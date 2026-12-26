@@ -398,15 +398,17 @@ branch's committed `.abcd/config.json` and the machine layer resolve it, the
 list drops the landing line and says that auto grants landing the agent's own
 finished work (push, open, arm and merge) once the landing gates pass: the
 review receipts and a passing preflight. It drops the embargo triage verdict
-and the drain's hand-back too, and says auto grants both: the triage verdict is
-recorded with `--by technical-facilitator` and a hand-back's question answered
-with `/abcd:decide` (dcn-2612111730178396). The list is chosen from this copy's
-last fetch, while the guard and `abcd land` judge the mode as origin's default
+and the drain's hand-back too, and says auto grants both: the triage verdict
+is recorded with `--by technical-facilitator` and a hand-back's question
+answered with `/abcd:decide` (dcn-2612111730178396). The verdict on a report
+from outside the project is not granted: it stays the person's, and the same
+line says so (adr-2612241302351648). The list is chosen from this copy's last
+fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,
-their reading stands and the step is queued. Nothing detects the act: the agent classifies its own
-question from the reason's list. An away record that cannot be read safely
-reads as not away, and the hook says so on stderr, with the warning status
-only where it would otherwise admit the question silently.
+their reading stands and the step is queued. Nothing detects the act: the
+agent classifies its own question from the reason's list. An away record that
+cannot be read safely reads as not away, and the hook says so on stderr, with
+the warning status only where it would otherwise admit the question silently.
 
 A session the person is talking to is the exception: for 15 minutes after a
 prompt they typed in it, its questions are checked as when they are present
