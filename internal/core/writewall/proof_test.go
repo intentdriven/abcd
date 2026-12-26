@@ -264,7 +264,9 @@ func TestAWriteThroughAGatesShorterListSaysSo(t *testing.T) {
 	if code != int(GotThrough) {
 		t.Fatalf("exit %d:\n%s", code, out.String())
 	}
-	for _, want := range []string{"a write got through at ~/ignored", "git's settings", "make preflight-stages"} {
+	for _, want := range []string{"a write got through at ~/ignored", "git's settings", "make preflight-stages",
+		// One made after the gate built its list: nothing above it says so.
+		"an embargo store first appeared once the gate had listed"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the failure lacks %q:\n%s", want, out.String())
 		}
