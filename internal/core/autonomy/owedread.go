@@ -522,6 +522,20 @@ func (r *owedReader) unreadNote(format string, a ...any) {
 	r.unread = append(r.unread, r.notes[len(r.notes)-1])
 }
 
+// readWhy is the reason a note gives where a read that goes through git has
+// failed: one of three fixed phrases, picked by the kind of failure, with none
+// of the error's own text in it.
+func readWhy(err error) string {
+	var refused *localtier.Refused
+	switch {
+	case !errors.As(err, &refused):
+		return "the read failed"
+	case refused.Cause != nil:
+		return "git could not say what it tracks"
+	}
+	return "git tracks something where abcd keeps local state"
+}
+
 // git runs one git command bound to the check's context: past its deadline
 // git is killed and the call fails.
 // A failure once the deadline has passed is marked, so a reader that treats
@@ -788,7 +802,7 @@ func (r *owedReader) readLanes() {
 	}
 	if err := localtier.UntrackedEach(r.ctx, r.root, runs...); err != nil {
 		r.cutShort(true)
-		r.unreadNote("the runs' lanes were not read: %v", err)
+		r.unreadNote("the runs' lanes were not read: %s", readWhy(err))
 		return
 	}
 	for _, e := range entries {
@@ -1722,7 +1736,7 @@ func (r *owedReader) sharedWith(nums []int, head, tracking string) (on []int, un
 			if r.cutShort(true) {
 				return nil, nil, true
 			}
-			unread = append(unread, fmt.Sprintf("what it shares with #%d (%s)", n, termsafe.CleanProseLine(fsutil.RedactHome(err.Error()), 160)))
+			unread = append(unread, fmt.Sprintf("what it shares with #%d, which git could not say", n))
 			continue
 		}
 		if shared {
@@ -2292,8 +2306,7 @@ func (r *owedReader) waitForCut() {
 	refs, err := r.git("for-each-ref", "--count="+strconv.Itoa(holdRefCap+1), "--format=%(refname)", claim.ReleaseTracking, claim.LegacyReleaseTracking)
 	if err != nil {
 		if !r.cutShort(true) {
-			r.note("the release reservations as last fetched could not be listed (%s), so the arming of %s is owed as before",
-				termsafe.Sanitize(fsutil.RedactHome(err.Error())), prList(armed))
+			r.note("the release reservations as last fetched could not be listed, so the arming of %s is owed as before", prList(armed))
 		}
 		return
 	}
@@ -2316,7 +2329,7 @@ func (r *owedReader) waitForCut() {
 			r.noteSightingsUntrusted("", armed)
 		default:
 			r.note("the release holds as last fetched could not be read (%s), so the arming of %s is owed as before",
-				termsafe.Sanitize(fsutil.RedactHome(err.Error())), prList(armed))
+				readWhy(err), prList(armed))
 		}
 		return
 	}
@@ -2343,7 +2356,7 @@ func (r *owedReader) waitForCut() {
 					r.noteSightingsUntrusted(wt, armed)
 				case err != nil:
 					r.note("the release holds as last fetched could not be read for the worktree %s (%s), so the arming of each pull request whose branch is checked out there is owed as before",
-						termsafe.Sanitize(fsutil.RedactHome(wt)), termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+						termsafe.Sanitize(fsutil.RedactHome(wt)), readWhy(err))
 				case !wm.Held():
 					r.noteUnsighted(wm, wt, armed)
 				}
