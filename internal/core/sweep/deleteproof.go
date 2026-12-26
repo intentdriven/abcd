@@ -634,7 +634,9 @@ const settleTree = "Commit or stash what is worth keeping, and delete untracked 
 // holds nothing git tracks, or is in no checkout, is no concern of the proof;
 // one that holds a tracked path is safe when git lists nothing under it that
 // is not committed, ignored files included (the local tier lives under
-// .abcd/). A path in git's own store, abcd's worktree store or a
+// .abcd/), and it holds neither a tracked file git is told not to look at nor
+// another repository's working tree recorded by it, whose edits that listing
+// leaves out. A path in git's own store, abcd's worktree store or a
 // repository's folder in it (worktreeStoreHeld), or one holding a working
 // tree of the repository the command runs in or of the one the path is in, is
 // never safe: its removal takes history, or a worktree git still lists. In a
