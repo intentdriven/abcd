@@ -591,8 +591,7 @@ teaching it.
 
 abcd's question is held to the field limits (`question.CheckLimits`) wherever
 the hook runs, managed or not: the setup interview asks before a repository is
-managed, and the limits need no managed checkout: where neither file sets them
-they are abcd's defaults. The limits are the resolver's
+managed, and the limits need no managed checkout: where neither file sets them they are abcd's defaults. The limits are the resolver's
 (`layered.QuestionLimits`, itd-2610301914350541): `question.Default` with the
 rows, label words and description sentences the repository's
 `.abcd/config.json` sets as `question.rows`, `question.label_words` and
@@ -610,10 +609,7 @@ question limit in this repository's configuration is refused, so abcd asks no
 question until it is fixed.", the resolver's refusal naming the file, the key,
 the value and the bounds (or the limit in force and the file that set it), and
 one line stating every key's bounds from `question.Bounds`. It names no asking
-rule, so the agent fixes the file rather than redrafting the question. Where
-the badge shows and the mode names somebody, the question is marked open under
-that mode and no mode is written, so the next message's reset returns the mode
-to managed; elsewhere nothing is marked open. A layer the resolver could not
+rule, so the agent fixes the file rather than redrafting the question. Where the badge shows and the mode names somebody, the question is marked open under that mode and no mode is written, so the next message's reset returns the mode to managed; elsewhere nothing is marked open. A layer the resolver could not
 read (a `.abcd/config.json` that is a symlink, not a regular file, not one
 JSON object, holds a key twice or is over the resolver's size cap, a
 `~/.abcd.noindex/config.json` the account cannot vouch for, or an unresolved
