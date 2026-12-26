@@ -518,6 +518,29 @@ func repairs(blocked bool, sources ...source) string {
 	return b.String()
 }
 
+// ReasonAfter is r's reason as it stands once the write b tells of is made.
+// The remedy for a file this account was not permitted to read names it as the
+// read found it, and the write has renamed it since, so that remedy is said
+// again of the name the file has now.
+func (r Result) ReasonAfter(b Beside) string {
+	reason := r.Reason
+	if r.read == nil {
+		return reason
+	}
+	for _, s := range []source{r.read.live, r.read.old, r.read.mirror} {
+		to, renamed := b.renamed[s.rel]
+		if !renamed {
+			continue
+		}
+		name, now := path.Base(s.rel), path.Base(to)
+		reason = strings.Replace(reason, " For "+name+": "+repair(s)+".",
+			" For "+name+": it is now "+now+", unchanged, and an entry or a later state only it holds is not "+
+				"in the list: as its owner, chmod u+r "+now+" to read it, and check against it what the list "+
+				"shows as done or dropped.", 1)
+	}
+	return reason
+}
+
 // repair is what puts one failed file right, by the clause load gave.
 func repair(s source) string {
 	name := path.Base(s.rel)
@@ -535,14 +558,18 @@ func repair(s source) string {
 	case s.why == scannerDown:
 		return "repair what `abcd lint` names"
 	case s.why == clauseDenied:
-		how := "as its owner, chmod 600 " + name
+		// The remedy adds a bit and takes none, so it is harmless on whatever
+		// is at the name when a person gets to it: a write puts the folder at
+		// the old name, and a folder set to 600 cannot be entered.
+		how := "as its owner, chmod u+r " + name
 		// No write sets the drop tips' file aside.
 		if s.rel == DroppedHeadsRelPath {
 			return how
 		}
-		return how + " so that it is read. A write made before that sets it aside, unchanged, as a " +
-			"checklist.unreadable- file, and an entry or a later state only it holds is then not in the list: " +
-			"chmod 600 that file to read it, and check against it what the list shows as done or dropped"
+		return how + " so that it is read. A write made before that renames it, unchanged, to a " +
+			"checklist.unreadable- file beside it, and says which; an entry or a later state only it holds " +
+			"is then not in the list: chmod u+r that file instead, and check against it what the list shows " +
+			"as done or dropped"
 	case strings.HasPrefix(s.why, trackedRespelt):
 		return respeltRepair
 	case strings.HasPrefix(s.why, "is tracked"):

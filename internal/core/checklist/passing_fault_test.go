@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -346,7 +347,7 @@ func TestAWriteUnderALastingCauseSaysWhatTheListLacks(t *testing.T) {
 			if fi, err := os.Lstat(abs(root, oldRel)); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
 				t.Errorf("the old name after the write = %v, %v; want the folder at mode 0700", fi, err)
 			}
-			for _, want := range []string{"is one this account is not permitted to read", "chmod 600 that file",
+			for _, want := range []string{"is one this account is not permitted to read", "chmod u+r that file instead",
 				"a later state only it holds is then not in the list", "done or dropped"} {
 				if !strings.Contains(reason, want) {
 					t.Errorf("the reason does not say %q: %s", want, reason)
@@ -363,6 +364,118 @@ func TestAWriteUnderALastingCauseSaysWhatTheListLacks(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantIDs(t, "the file set aside", held, "first", "only-here")
+		})
+	}
+}
+
+// chmodNamed is a chmod a reader's text gives with a file of the tier named.
+var chmodNamed = regexp.MustCompile(`chmod (\S+) (checklist[A-Za-z0-9.-]*\.json)`)
+
+// follow does each chmod text names a file for, as it is written, on whatever
+// the tier has at that name.
+func follow(t *testing.T, root, text string) {
+	t.Helper()
+	found := chmodNamed.FindAllStringSubmatch(text, -1)
+	if len(found) == 0 {
+		t.Fatalf("no chmod to follow in: %s", text)
+	}
+	for _, m := range found {
+		p := abs(root, checklist.TierRelPath+"/"+m[2])
+		fi, err := os.Lstat(p)
+		if err != nil {
+			t.Fatalf("%s: %v", m[0], err)
+		}
+		mode := fi.Mode().Perm()
+		switch m[1] {
+		case "u+r":
+			mode |= 0o400
+		case "600":
+			mode = 0o600
+		default:
+			t.Fatalf("a mode this test cannot apply: %s", m[0])
+		}
+		if err := os.Chmod(p, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestAPermissionRemedyIsSafeToFollowAfterTheWrite: a remedy read before a
+// write can be acted on after it, when the file has another name and the
+// folder stands at the old one. Doing what each text says, to the letter,
+// leaves the folder as it was, and the write's own text opens the renamed file.
+func TestAPermissionRemedyIsSafeToFollowAfterTheWrite(t *testing.T) {
+	first := entry("first", "First", checklist.Working)
+	older := listAt("10", first)
+	newer := listAt("30", first, entry("only-here", "Only here", checklist.Working))
+	for name, moved := range map[string]bool{"list still at the old name": false, "list already moved": true} {
+		t.Run(name, func(t *testing.T) {
+			var root, denied string
+			if moved {
+				root, denied = newRepo(t), liveRel
+				if err := checklist.WriteForTest(root, older); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				root, denied = unmoved(t, older), oldRel
+			}
+			p, folder := abs(root, denied), abs(root, oldRel)
+			plant(t, p, marshal(t, newer))
+			if err := os.Chmod(p, 0); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.ReadFile(p); err == nil {
+				t.Skip("this account reads a mode-000 file (root)")
+			}
+			// So the temporary directory can be removed where a step below
+			// took the folder's search bit.
+			t.Cleanup(func() {
+				if fi, err := os.Lstat(folder); err == nil && fi.IsDir() {
+					_ = os.Chmod(folder, 0o700)
+				}
+			})
+
+			// What a read and, before a move, a session start tell a person.
+			before := []string{checklist.Read(root).Reason}
+			if !moved {
+				_, err := checklist.Protect(context.Background(), root)
+				var open *checklist.OpenError
+				if !errors.As(err, &open) {
+					t.Fatalf("Protect = %v, want the list left where it is", err)
+				}
+				before = append(before, open.Sentence())
+			}
+			var read checklist.Result
+			var beside checklist.Beside
+			kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
+				read = res
+				return res.Checklist, nil
+			}, &beside)
+			if err != nil {
+				t.Fatalf("the write: %v", err)
+			}
+
+			untouched := func(after string) {
+				t.Helper()
+				fi, err := os.Lstat(folder)
+				if err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+					t.Errorf("after %s the old name = %v, %v; want the folder at mode 0700", after, fi, err)
+				}
+				if _, err := os.ReadFile(filepath.Join(folder, "the-list-has-moved.txt")); err != nil {
+					t.Errorf("after %s the folder cannot be entered: %v", after, err)
+				}
+			}
+			for _, text := range before {
+				follow(t, root, text)
+				untouched("the advice given before the write")
+			}
+			follow(t, root, read.ReasonAfter(beside))
+			untouched("the advice the write gives")
+			held, err := checklist.Decode(readFile(t, abs(root, kept)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantIDs(t, "the file the advice opened", held, "first", "only-here")
 		})
 	}
 }

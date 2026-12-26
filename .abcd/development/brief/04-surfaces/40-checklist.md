@@ -333,9 +333,12 @@ entry only it holds is then not in the list, and a later state only it holds
 does not count: an entry the other files show as `done` or `dropped` counts so,
 and a dropped branch still at its recorded commit is retired. A read answers
 from those files before any change does, and abcd cannot know what the unread
-file holds. The reason the reader gives, which the change's notice repeats, says
-to chmod 600 the file and to check against it what the list shows as done or
-dropped.
+file holds. The reader's reason says to chmod u+r the file. That remedy only
+adds the owner's read bit, because a person may act on it after a change has put
+the folder at the old name, and the folder has to stay one that can be entered
+([the old name](#the-old-name)). The change's notice says the remedy again of
+the name the file has been given, so that it opens the content, and both say to
+check against it what the list shows as done or dropped.
 
 The reader takes only a file this working copy's own write could have made:
 it refuses a file git tracks, staged or committed, since that came with the

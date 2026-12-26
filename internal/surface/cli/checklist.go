@@ -401,14 +401,16 @@ func checklistWrite(cmd *cobra.Command, asJSON bool, verb string, change func(ro
 func checklistWriteNotice(read checklist.Result, kept string, beside checklist.Beside) string {
 	// What the read still had to tell is among what beside names.
 	read, _ = read.Apart()
+	// A remedy the read gave for a file this write renamed is said anew.
+	reason := read.ReasonAfter(beside)
 	var says []string
 	switch {
 	case read.Source == checklist.FromLastGood:
-		says = append(says, read.Reason+" The write builds on that copy.")
+		says = append(says, reason+" The write builds on that copy.")
 	case kept != "":
-		says = append(says, read.Reason)
+		says = append(says, reason)
 	case read.Source == checklist.FromNothing && !checklistNeverWritten(read):
-		says = append(says, read.Reason+" A new list was started.")
+		says = append(says, reason+" A new list was started.")
 	}
 	if kept != "" {
 		says = append(says, "The "+path.Base(beside.Replaced)+" it replaced was set aside, unchanged, as "+kept+".")

@@ -255,9 +255,10 @@ program that keeps writing the file, or fix what `abcd lint` reports. Only the
 person decides to take the named file elsewhere, and its own entries and states
 stop counting if they do. A lasting cause is handled the other way, as no rerun
 gets past it: the file is set aside. Any entry or newer state found only there
-is then missing from the list, and the notice says to chmod 600 the renamed
-file: relay that, and help the person compare what is marked `done` or `dropped`
-with it. If a directory occupies the path of `checklist.live.json` or of
+is then missing from the list, and the notice says to chmod u+r the renamed
+file: relay that with the name it gives, and help the person compare what is
+marked `done` or `dropped` with it. Do not turn the remedy into a mode set
+outright, or run it on the old name, where the folder now stands. If a directory occupies the path of `checklist.live.json` or of
 `checklist.last-good.json`, not a byte is written: abcd turns the change down
 and asks for the directory to be moved elsewhere. When a file cannot be set
 aside, or the folder at `checklist.json` cannot be made, the change is not
