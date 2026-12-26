@@ -2906,10 +2906,14 @@ names. Refused are those files, every file they include, one included only under
 a condition among them, and what these keys name: `core.hooksPath` and
 `init.templateDir` (folders), `core.excludesFile`, `core.attributesFile`,
 `commit.template`, `gpg.ssh.allowedSignersFile` and `gpg.ssh.revocationFile`. A
-value beginning `~` or `~name` is read as git reads it, and a relative one other
-than an include's belongs to a repository and is not listed. No other key is
-followed: a file named inside a command a setting runs, a credential helper's
-store file among them, and the programs settings name are not covered.
+value is read in the forms git's manual gives a path: one beginning `~`, `~name`
+or `%(prefix)/` (the folder git is installed in) is expanded as git expands it,
+and one marked `:(optional)` is listed whether or not its path is there, the
+mark being part of the name in an include, as git takes it there. A relative
+value other than an include's belongs to a repository and is not listed. No
+other key is followed: a file named inside a command a setting runs, a
+credential helper's store file among them, and the programs settings name are
+not covered.
 
 A checkout and its git folder lying inside a personal folder are let through. A
 link is refused both as itself and as what it leads to, a folder above a listed

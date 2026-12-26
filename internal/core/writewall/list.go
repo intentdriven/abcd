@@ -319,6 +319,14 @@ var gitTimeout = 10 * time.Second
 // condition.
 const maxConditional = 64
 
+// The two forms git's manual gives a path value beside a leading ~: under the
+// mark the setting counts only while its path is there, and a value beginning
+// with the prefix lies below the folder git is installed in.
+const (
+	optionalMark  = ":(optional)"
+	runtimePrefix = "%(prefix)/"
+)
+
 // userHome is the home of the account name, where git reads a value beginning
 // ~name; a test stands in its own.
 var userHome = func(name string) (string, error) {
@@ -410,15 +418,31 @@ func globalSettings(home string, getenv func(string) string) []string {
 // files they include under a condition. An error may come with what the rest of
 // the file names.
 func gitSettings(ctx context.Context, env []string, home, file string) (listed []Listed, conditional []string, unknown error) {
-	cmd := exec.CommandContext(ctx, "git", "config", "--file", file, "--includes", "--show-origin", "--null", "--list")
-	cmd.Dir = "/"
-	cmd.Env = env
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
-	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	git := func(args ...string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "git", args...)
+		cmd.Dir = "/"
+		cmd.Env = env
+		cmd.WaitDelay = time.Second
+		out, err := cmd.Output()
+		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = fmt.Errorf("git did not answer within %s", gitTimeout)
 		}
+		return out, err
+	}
+	// expand is value as git reads it. Only git knows where it is installed, so
+	// it is asked about a value below that folder.
+	expand := func(value string) (string, error) {
+		if !strings.HasPrefix(value, runtimePrefix) {
+			return expandHome(value, home)
+		}
+		out, err := git("-c", "abcd.path="+value, "config", "--null", "--type=path", "--get", "abcd.path")
+		if err != nil {
+			return "", fmt.Errorf("a value begins %s, and git did not say where that is: %w", runtimePrefix, err)
+		}
+		return strings.TrimSuffix(string(out), "\x00"), nil
+	}
+	out, err := git("config", "--file", file, "--includes", "--show-origin", "--null", "--list")
+	if err != nil {
 		return nil, nil, err
 	}
 	fields := strings.Split(string(out), "\x00")
@@ -442,7 +466,12 @@ func gitSettings(ctx context.Context, env []string, home, file string) (listed [
 		default:
 			continue
 		}
-		value, err := expandHome(value, home)
+		if !include {
+			// What a marked value names is listed there or not, since git uses
+			// it once it is there. git reads the mark in no include.
+			value = strings.TrimPrefix(value, optionalMark)
+		}
+		value, err := expand(value)
 		if err != nil {
 			unknown = err
 			continue

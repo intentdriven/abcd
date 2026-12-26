@@ -663,7 +663,8 @@ settings and data folders, zsh's, git's, Go's and each listed tool's own among
 them; a file moved any other way is not covered. A file git includes only under
 a condition is read on its own, so that what it names is listed too. Both of
 git's global files are read, and of the settings that name a path only the keys
-the command page gives are followed. Paths are
+the command page gives are followed, their values in every form git's manual
+gives a path. Paths are
 resolved as far as they exist, a link refused both as itself and as what it leads
 to, and every folder above a listed path kept from a rename or a removal. A
 device and a folder holding a home, or leading to one, are never refused: the
