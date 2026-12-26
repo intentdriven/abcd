@@ -94,6 +94,12 @@ in the tree rather than only a web console.
   against the commit its tag names, so a tag that could be moved would let an
   older genuine build pass as a newer release. Creating a tag stays open, so a
   cut still pushes its new tag.
+- `no-capital-v-tags.json` — no tag that begins with a capital `V`, and has no
+  slash in its name, can be created; **no bypass actors**. Release tags begin
+  with a small `v` and GitHub tells the two letters apart, so
+  `release-tags.json` does not reach the capital. It has been in force since
+  2026-12-25 as ruleset 30498305, and GitHub's copy, read the same day, agreed
+  with this file.
 - `repo-settings.json` — the repository-object settings, which the rulesets above
   do not cover: a ruleset is not a repository setting, and these live behind
   `GET /repos/{owner}/{repo}`. Three sections, deliberately apart. `managed` is what
@@ -132,7 +138,7 @@ in the tree rather than only a web console.
   new names with their history first, and the reservations drain as their
   holds end.
 
-Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534, 28567016):
+Refresh the rulesets after any settings change (ids: 19969675, 21045110, 24921633, 24933439, 25302453, 26544534, 28567016, 30498305):
 
 ```sh
 gh api repos/intentdriven/abcd/rulesets/<id> \
