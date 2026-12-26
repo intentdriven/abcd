@@ -744,7 +744,7 @@ func encodeJSON(v any) ([]byte, error) {
 
 // removeTorn removes, best effort, every temp file in the tier a killed writer
 // left behind: the atomic writer's prefix, a regular file, and older than
-// tornAfter. A younger one may belong to a write still running. The tier is
+// tornAfter, save what a move took from the old name (held.go). A younger one may belong to a write still running. The tier is
 // opened as a root of its own and must be the plain directory its Lstat saw,
 // and each removal goes through that opened tier, so it is the judged
 // directory's files that are listed and removed.
@@ -771,7 +771,7 @@ func removeTorn(root *os.Root, now time.Time) {
 		return
 	}
 	for _, e := range entries {
-		if !strings.HasPrefix(e.Name(), tempPrefix) {
+		if !strings.HasPrefix(e.Name(), tempPrefix) || e.Name() == path.Base(heldOld) {
 			continue
 		}
 		info, err := e.Info()

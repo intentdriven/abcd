@@ -30,6 +30,7 @@ type untoldRecord struct {
 	Files     []string `json:"files"`
 	Taken     []string `json:"taken,omitempty"`
 	TipCopies []string `json:"tip_copies,omitempty"`
+	Held      []string `json:"held,omitempty"`
 }
 
 // keptName is the name keepCopy gives a copy.
@@ -63,7 +64,8 @@ func readUntold(root *os.Root) Beside {
 		}
 		return out
 	}
-	return Beside{IDs: ids(r.IDs), Files: copies(r.Files), Taken: ids(r.Taken), TipCopies: copies(r.TipCopies)}
+	return Beside{IDs: ids(r.IDs), Files: copies(r.Files), Taken: ids(r.Taken), TipCopies: copies(r.TipCopies),
+		Held: copies(r.Held)}
 }
 
 // pendingFor is what of the record c can be said about: the ids c holds, so
@@ -99,12 +101,13 @@ func union(a, b []string) []string {
 func (b Beside) And(o Beside) Beside {
 	b.IDs, b.Files = union(b.IDs, o.IDs), union(b.Files, o.Files)
 	b.Taken, b.TipCopies = union(b.Taken, o.Taken), union(b.TipCopies, o.TipCopies)
+	b.Held = union(b.Held, o.Held)
 	return b
 }
 
 // named is every file b names, which is what telling b tells of.
 func (b Beside) named() []string {
-	return union(b.Files, b.TipCopies)
+	return union(union(b.Files, b.TipCopies), b.Held)
 }
 
 // recordUntold adds b to the record, before anything is replaced. Where m is a
@@ -113,7 +116,7 @@ func recordUntold(root *os.Root, b Beside, m *moving) error {
 	prev, why := readKept(root, UntoldRelPath)
 	all := readUntold(root).And(b)
 	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, IDs: all.IDs, Files: all.Files,
-		Taken: all.Taken, TipCopies: all.TipCopies})
+		Taken: all.Taken, TipCopies: all.TipCopies, Held: all.Held})
 	if err != nil {
 		return fmt.Errorf("checklist: encoding: %w", err)
 	}

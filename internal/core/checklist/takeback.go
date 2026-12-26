@@ -1,12 +1,14 @@
 package checklist
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
@@ -18,7 +20,8 @@ import (
 // nothing, keeps every entry where the reader looks.
 
 // The names the move holds a file under until the change is written. They carry
-// the atomic writer's temp prefix, so a later write removes one left behind.
+// the atomic writer's temp prefix, so a later write removes a copy left behind;
+// the file taken from the old name goes only as held.go says.
 const (
 	heldOld    = TierRelPath + "/" + tempPrefix + "held-checklist"
 	heldLive   = TierRelPath + "/" + tempPrefix + "held-list"
@@ -33,6 +36,8 @@ type moving struct {
 	beside *Beside
 	aside  []string
 	back   []func() error
+	// took is the file taken from the old name, as the last look read it.
+	took []byte
 }
 
 func (m *moving) did(undo func() error) { m.back = append(m.back, undo) }
@@ -97,13 +102,26 @@ func removeIfThere(root *os.Root, rel string) error {
 }
 
 // done drops the held files once the change is written. One that cannot be
-// removed now is removed by a later write.
+// removed now is removed by a later write. The file taken from the old name is
+// read once more: what was written to it since the last look is kept beside.
 func (m *moving) done() {
 	if m == nil {
 		return
 	}
-	for _, rel := range []string{heldOld, heldLive, heldMirror, heldTips} {
+	for _, rel := range []string{heldLive, heldMirror, heldTips} {
 		_ = m.root.Remove(rel)
+	}
+	if m.took == nil {
+		return
+	}
+	if data, why := readKept(m.root, heldOld); why == absent || why == "" && bytes.Equal(data, m.took) {
+		_ = m.root.Remove(heldOld)
+		return
+	}
+	// Where it cannot be kept now it stays, and the next write keeps it.
+	if name, err := keepHeld(m.root, time.Now()); err == nil {
+		m.beside.Held = append(m.beside.Held, name)
+		_ = recordUntold(m.root, Beside{Held: []string{name}}, nil)
 	}
 }
 
@@ -151,7 +169,7 @@ func (m *moving) stands() string {
 	}
 	say(LastGoodRelPath, "is the last good copy")
 	say(DroppedHeadsRelPath, "holds the drop tips")
-	say(heldOld, "is "+path.Base(OldFileRelPath)+" as it was")
+	say(heldOld, "is what was taken from "+path.Base(OldFileRelPath)+", which the next write keeps where the list lacks any of it")
 	say(heldLive, "is "+path.Base(FileRelPath)+" as it was")
 	say(heldMirror, "is "+path.Base(LastGoodRelPath)+" as it was")
 	say(heldTips, "is "+path.Base(DroppedHeadsRelPath)+" as it was")
@@ -163,6 +181,9 @@ func (m *moving) stands() string {
 	}
 	for _, rel := range m.beside.TipCopies {
 		say(rel, "is a copy of the drop tips as they were")
+	}
+	for _, rel := range m.beside.Held {
+		say(rel, "is what an earlier move left behind")
 	}
 	say(UntoldRelPath, "records the entries still to be told of")
 	return strings.Join(at, "; ")

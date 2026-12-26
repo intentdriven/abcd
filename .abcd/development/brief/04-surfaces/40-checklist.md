@@ -164,13 +164,17 @@ copy hold what they held, and `checklist.json` is a file again. Taking it back
 writes no bytes, since each file the move replaces is copied under a temporary
 name first, with its permissions. The old file is read once more after it is
 taken, so a save that landed since the last look refuses the move and is put
-back, and a file saved at the old name after that is never written over. A save
-through a handle opened before the file was taken can still land unread. Where
-taking it back fails too, the refusal names what is at each
-name and says to give this account write access, on a disk with room, and to
-run the command again, which finishes the move. A process killed part way takes
-nothing back, and each entry is still in at least one file the reader takes. A
-session start does the same where an earlier release could still write (a list
+back, and a file saved at the old name after that is never written over. Where
+taking it back fails too, the refusal names what is at each name and says to
+give this account write access, on a disk with room, and to run the command
+again, which finishes the move. A process killed part way takes nothing back.
+Each entry is then in a file the reader takes, save one in a late save the move
+had already taken in hand, which the reader does not look at. So that file is
+removed only where the list holds every entry and commit of it. Otherwise the
+next write keeps it under the name of a kept copy and says so, as it does for
+one written through a handle opened before the file was taken and found changed
+once the change is written. A write through such a handle after that last read
+is lost. A session start does the same where an earlier release could still write (a list
 not yet moved, or a folder taken away), and only where every file passes the
 reader's checks: a fault, passing or not, moves nothing. The lists it moves are
 the ones that check judged: each is read again just before the move, and where

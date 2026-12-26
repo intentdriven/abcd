@@ -61,6 +61,9 @@ type Beside struct {
 	// Taken is the entries under which the write took a recorded commit out of
 	// the drop tips' file, and TipCopies the copies of that file as it was.
 	Taken, TipCopies []string
+	// Held is the kept names of what a move took from the old name and the list
+	// does not hold all of.
+	Held []string
 	// Secrets is the names, of those set aside, whose file the reader passed
 	// over for a secret it carries.
 	Secrets []string
@@ -100,6 +103,10 @@ func (b Beside) Differed() string {
 		says = append(says, "Drop tips recorded in checklist.dropped-heads.json under "+idList(b.Taken)+
 			" no longer apply, since other work has that id now; the file as it was is kept as "+
 			copyList(b.TipCopies)+".")
+	}
+	if len(b.Held) > 0 {
+		says = append(says, "A move of the list left behind what it had taken from checklist.json, and the list "+
+			"does not hold all of it; it is kept as "+copyList(b.Held)+".")
 	}
 	return strings.Join(says, " ")
 }
@@ -229,7 +236,30 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	beside.Files = union(pending.Files, beside.Files)
 	beside.Taken = union(pending.Taken, tips.replaced)
 	beside.TipCopies = union(pending.TipCopies, beside.TipCopies)
+	beside.Held = union(pending.Held, beside.Held)
 	var copied Beside
+	// What an earlier move left in its hand makes way for this one's.
+	if present(root, heldOld) {
+		if listsAll(root, all) {
+			if err := removeIfThere(root, heldOld); err != nil {
+				return kept, m, nil, changed, fmt.Errorf("checklist: removing %s: %w", heldOld, err)
+			}
+		} else {
+			err := step("keep-held")
+			var name string
+			if err == nil {
+				name, err = keepHeld(root, now)
+			}
+			if err != nil {
+				return kept, m, nil, changed, err
+			}
+			changed = true
+			if m != nil {
+				m.did(func() error { return root.Rename(name, heldOld) })
+			}
+			beside.Held, copied.Held = append(beside.Held, name), append(copied.Held, name)
+		}
+	}
 	keep := func(data []byte, to ...*[]string) error {
 		if err := step("keep"); err != nil {
 			return err
@@ -263,7 +293,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		}
 	}
 	// On record before any version is replaced, so it outlasts this process.
-	if len(copied.Files)+len(copied.TipCopies) > 0 {
+	if len(copied.named()) > 0 {
 		copied.IDs, copied.Taken = all.differed, tips.replaced
 		if err := recordUntold(root, copied, m); err != nil {
 			return kept, m, nil, changed, err
@@ -315,11 +345,14 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		// A save that landed since the last look is in the file just taken,
 		// which done removes: it is read there, and a change refuses the move,
 		// which puts the file back.
-		if data, why := readKept(root, heldOld); why != "" {
-			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
-		} else if now, err := decode(data); err != nil || !reflect.DeepEqual(now, l.old.list) {
+		data, why := readKept(root, heldOld)
+		if why != "" {
 			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 		}
+		if now, err := decode(data); err != nil || !reflect.DeepEqual(now, l.old.list) {
+			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
+		}
+		m.took = data
 	}
 	if err := block(root); err != nil {
 		return kept, m, nil, changed, err
