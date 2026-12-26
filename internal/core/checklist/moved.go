@@ -426,6 +426,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		}
 	}
 	for _, a := range asides {
+		was, _ := root.Lstat(a.from.rel)
 		err := step("set-aside")
 		if err == nil {
 			err = asideTo(root, a.from.rel, a.to)
@@ -447,6 +448,11 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			beside.Secrets = append(beside.Secrets, a.to)
 		}
 		beside.asided = append(beside.asided, a.to)
+		// Another file than the one looked at was saved there meanwhile: the
+		// move is refused, which puts it back.
+		if now, err := root.Lstat(a.to); a.from.rel == OldFileRelPath && (err != nil || !os.SameFile(was, now)) {
+			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
+		}
 	}
 	for _, c := range copies {
 		err := step("keep")

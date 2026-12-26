@@ -973,14 +973,27 @@ func settable(root *os.Root, from string) (bool, error) {
 // where a rename would replace it. Should the process die between the link
 // and the unlink, the file is left with two names and nothing is lost; the
 // next write refuses it as a hard link and says how to clear that.
+//
+// The old name is the one a program without the lock may save to at any
+// moment, and an unlink there would delete such a save. So once the link has
+// shown that rel is free and that the volume can set a file aside, rel is given
+// up again and the old name renamed to it, which keeps whatever is there.
 func asideTo(root *os.Root, from, rel string) error {
 	if err := linkIn(root, from, rel); err != nil {
 		return asideError(from, err)
 	}
-	if err := root.Remove(from); err != nil {
+	var err error
+	if from == OldFileRelPath {
+		if err = root.Remove(rel); err == nil {
+			err = root.Rename(from, rel)
+		}
+	} else {
+		err = root.Remove(from)
+	}
+	if err != nil {
 		// Take the new name back, so the file is left with the one name it
 		// had and the next read judges it as before.
-		if uerr := root.Remove(rel); uerr != nil {
+		if uerr := removeIfThere(root, rel); uerr != nil {
 			return fmt.Errorf("checklist: %s was linked as %s but neither name could be removed, so nothing was written: %w; "+
 				"the two names hold one file, so remove %s and add again", from, rel, err, rel)
 		}

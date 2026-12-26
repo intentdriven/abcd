@@ -173,7 +173,9 @@ permissions, and a file that no longer reads as it was judged refuses the move
 instead. Taking it back removes and replaces at `checklist.json` only what the
 move itself placed there. The old file is read once more after it is taken,
 so a save that landed since the last look refuses the move and is put back, and
-a file saved at the old name after that is never written over. Where taking it
+a file saved at the old name after that is never written over, save on a
+filesystem with no hard links, where one landing as the old file goes back can
+be. Where taking it
 back fails too, the refusal names what is at each name and says to give this
 account write access, on a disk with room, and to run the command again, which
 finishes the move. A process killed part way takes nothing back. Each entry is
@@ -324,7 +326,10 @@ name removed), says when the files were already written, and never says to
 delete the list. A write builds on the last good copy when the list
 fails, first setting the file it replaces aside, unchanged, as
 `checklist.unreadable-<UTC stamp>.json`: the name is moved by a hard link and
-an unlink, not the bytes copied, so nothing is read, no space is needed, no
+an unlink, not the bytes copied (at the old name, where a program without the
+lock may be saving, the link only shows the new name is free, and the file is
+then renamed to it; one saved there in that moment is put back and refuses the
+change), so nothing is read, no space is needed, no
 partial file is left, a name already there is never replaced, and a retry
 after a failed write finds nothing left to set aside, except that a write still
 moving the list puts the file back with the rest

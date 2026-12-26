@@ -113,8 +113,8 @@ func (m *moving) remember(rel, held string, same func([]byte) bool) error {
 	return nil
 }
 
-// take moves what is at the old name to the name it is on record under, and puts
-// it back with a rename.
+// take moves what is at the old name to the name it is on record under; putBack
+// reverses it.
 func (m *moving) take() error {
 	if _, err := m.root.Lstat(m.takenAs); !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("checklist: %s is in the way of what is taken from %s", m.takenAs, path.Base(OldFileRelPath))
@@ -129,10 +129,22 @@ func (m *moving) take() error {
 	return nil
 }
 
-// putBack renames from back to rel. A file saved at the old name since is newer
-// than the one that left it, so it is left as it is.
+// putBack moves from back to rel. A file saved at the old name since is newer
+// than the one that left it, so it is left as it is: the name is taken back by
+// a link, which fails where anything has it, and from is then removed. A process
+// killed between the two leaves one file under both names, which the next write
+// refuses, as after setting a file aside (asideTo). On a volume with no hard
+// links the name is looked at and then renamed to, and a save landing between
+// those two steps is not seen.
 func (m *moving) putBack(from, rel string) error {
-	if rel == OldFileRelPath && present(m.root, rel) {
+	if rel != OldFileRelPath {
+		return m.root.Rename(from, rel)
+	}
+	err := linkIn(m.root, from, rel)
+	switch {
+	case err == nil:
+		return m.root.Remove(from)
+	case errors.Is(err, fs.ErrExist) || present(m.root, rel):
 		return fmt.Errorf("a new file was saved at %s meanwhile", path.Base(rel))
 	}
 	return m.root.Rename(from, rel)
