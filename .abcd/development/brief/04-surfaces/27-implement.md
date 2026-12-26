@@ -708,7 +708,11 @@ whatever jobs it was asked for, so the proof comes before every stage that runs 
 test. Those stages started by hand have no gate around them, so on macOS they
 fail at the proof unless the person's `protect.off` is set. A make stopped by that
 failure goes no further; one told to keep going past a failure, or to ignore it,
-runs steps after it, some of which test under no gate. The proof never wraps
+runs steps after it, some of which test under no gate. A whole preflight told to
+keep going, whose proof fails inside the gate, also runs on further than it
+should: the smoke and cold-reading lanes still run their tests, under the
+protection the proof has just found wanting, while the build, vet, unit and race
+steps do not start, and the run fails with no receipt. The proof never wraps
 itself: it opens each listed
 file that is there for writing without writing, makes only a file of a random
 name of its own in each listed folder, counts only the system's own refusal, and

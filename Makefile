@@ -635,7 +635,11 @@ preflight-wall-tests:
 # keep going (-k) runs the other prerequisites all the same, smoke and
 # evals-cold-reading starting tests under no gate, and one told to ignore errors
 # (-i) runs the recipe too. With the person's protect.off, or on another system,
-# the stages go on.
+# the stages go on. Keeping going matters inside the gate as well: under
+# `make -k preflight` with a failing proof, the smoke and evals-cold-reading
+# prerequisites go ahead and test, under the protection just found wanting. The
+# recipe of preflight-stages, its unit and race runs included, does not start,
+# and the run fails with no receipt.
 preflight-write-proof:
 	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
 

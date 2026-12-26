@@ -3025,8 +3025,11 @@ fail at the proof, right after the load check. `UNPROTECTED=1` does not change
 that, and `protect.off` does. A make stopped by that failure goes no further.
 One told to keep going (`-k`) runs the other steps all the same, `smoke` and
 `evals-cold-reading` starting tests under no gate, and one told to ignore errors
-(`-i`) runs every stage. `scripts/abcd.sh implement load --wait -- make
-preflight-stages` runs them protected, with no receipt. What the Makefile sets
+(`-i`) runs every stage. `make -k preflight` goes on too where the proof fails
+under its own gate: `smoke` and `evals-cold-reading` run their tests, under the
+protection just found wanting, the build, vet, unit and race steps do not start,
+and the run fails and mints no receipt. `scripts/abcd.sh implement load --wait
+-- make preflight-stages` runs the stages protected, with no receipt. What the Makefile sets
 for `preflight` alone is not set by that command: the Go steps run on whatever
 `go` is on `PATH`, and each of the three longest packages runs as one test
 process. The proof tries to open for writing each listed file that is there,
