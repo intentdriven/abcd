@@ -215,7 +215,7 @@ var entries = []Entry{
 			"capture/unknown-reading-record instead.",
 		Next: "abcd capture list --all",
 		RaisedBy: []string{"abcd capture defer", "abcd capture link", "abcd capture owed", "abcd capture promote",
-			"abcd capture remedy", "abcd capture resolve", "abcd capture wontfix"},
+			"abcd capture remedy", "abcd capture reported", "abcd capture resolve", "abcd capture wontfix"},
 	},
 	{
 		Code:    CaptureUnknownReadingRecord,
@@ -234,8 +234,9 @@ var entries = []Entry{
 		Explanation: "The issue was found but not in open/: it was already resolved or wontfixed, or\n" +
 			"another run moved it while this one worked. Nothing was written. List the ledger\n" +
 			"to see where it stands.",
-		Next:     "abcd capture list --all",
-		RaisedBy: []string{"abcd capture resolve", "abcd capture wontfix", "abcd capture defer", "abcd capture remedy"},
+		Next: "abcd capture list --all",
+		RaisedBy: []string{"abcd capture resolve", "abcd capture wontfix", "abcd capture defer", "abcd capture remedy",
+			"abcd capture reported"},
 	},
 	{
 		Code:    CaptureInsufficientGrounds,
@@ -256,7 +257,8 @@ var entries = []Entry{
 		Next: explainCommand,
 		RaisedBy: []string{"abcd capture", "abcd capture admit", "abcd capture defer",
 			"abcd capture disposition", "abcd capture link", "abcd capture mentions",
-			"abcd capture owed", "abcd capture reframe", "abcd capture remedy", "abcd capture resolve",
+			"abcd capture owed", "abcd capture reframe", "abcd capture remedy", "abcd capture reported",
+			"abcd capture resolve",
 			"abcd capture surprise"},
 	},
 	{

@@ -1,0 +1,216 @@
+diff --git a/internal/core/heldcall/heldcall.go b/internal/core/heldcall/heldcall.go
+index 71164cb..3e6cd8c 100644
+--- a/internal/core/heldcall/heldcall.go
++++ b/internal/core/heldcall/heldcall.go
+@@ -1,28 +1,28 @@
+ // Package heldcall finds a host session's sub-agent tool calls that are
+ // waiting on a person (iss-2612011407194598, dcn-2612141233545122).
+ //
+ // The host runs a foreground shell call for at most its own limit, ten
+-// minutes by default, and then writes the call's result; a file edit finishes
+-// in seconds. A call of either kind that has had no result for longer than
+-// that never started: the host is holding it for a person to confirm. In an
+-// unattended session nobody answers, and the sub-agent, and the lane it
++// minutes by default, and then writes the call's result; a file is read or
++// edited in seconds. A call of either kind that has had no result for longer
++// than that never started: the host is holding it for a person to confirm. In
++// an unattended session nobody answers, and the sub-agent, and the lane it
+ // works, stands still with nothing to say so.
+ //
+ // Scan reads each sub-agent transcript in a session's subagents directory, one
+ // JSON line at a time, and keeps every tracked call (a Bash call that does not
+-// ask to run in the background, an Edit, a Write or a NotebookEdit) until a
+-// tool_result with its id appears. The agent tool and a server's tools are not
+-// tracked: they can run for a long time and still be working, but they are
+-// kept for ordering. The host runs one turn's calls one after another, so a
++// ask to run in the background, a Read, an Edit, a Write or a NotebookEdit)
++// until a tool_result with its id appears. The agent tool and a server's tools
++// are not tracked: they can run for a long time and still be working, but they
++// are kept for ordering. The host runs one turn's calls one after another, so a
+ // call queued behind a sibling of its turn still open has not begun and is
+ // not aged, and a call's start is the later of its own line's time and the
+ // time of the last result written after it. What is left, older than the
+ // threshold, is held. It reads only, and the clock is the caller's.
+ //
+ // The reading is bounded: a transcript is read from the complete lines of its
+ // last MaxBytes only, since the sub-agent writes nothing while it waits. One
+ // not written to in the last day, which is what a transcript held that long
+ // looks like, is read from its last StaleTailBytes, doubled back until the
+ // read is settled, holding the start of the turn of its first unanswered call
+ // (a held Write's line carries its whole content, and can be longer than the
+ // tail) or, with every call answered, the end of a turn, and never past
+@@ -81,26 +81,32 @@ const (
+ 	MaxHolds = 50
+ 	// CommandMax bounds the command a hold carries, in bytes of valid text.
+ 	CommandMax = 600
+ 	// SubagentsDir is the session directory's folder of sub-agent transcripts.
+ 	SubagentsDir = "subagents"
+ 	// transcriptExt is a sub-agent transcript's extension.
+ 	transcriptExt = ".jsonl"
+ 	// shellTool is the host's shell tool.
+ 	shellTool = "Bash"
+ )
+ 
+ // fileTools are the host's file tools a permission question can hold, each
+-// with the input field naming its file.
+-var fileTools = map[string]string{"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
++// with the input field naming its file. Read is among them: the host asks
++// before it opens a file outside the folders the session was given.
++var fileTools = map[string]string{
++	"Read":         "file_path",
++	"Edit":         "file_path",
++	"Write":        "file_path",
++	"NotebookEdit": "notebook_path",
++}
+ 
+ // ErrBelowFloor is a threshold at or under the host's own limit.
+ var ErrBelowFloor = fmt.Errorf("a threshold under %v could report a call the host is still running, since it runs a foreground call for up to %v", Floor, HostForegroundLimit)
+ 
+ // Options is one scan.
+ type Options struct {
+ 	// SessionDir is the host session's transcript directory, the one holding
+ 	// subagents/.
+ 	SessionDir string
+ 	// Now is the clock the ages are read against.
+ 	Now time.Time
+ 	// After is the threshold; under Floor is refused.
+@@ -108,25 +114,25 @@ type Options struct {
+ 	// MaxBytes is how much of each fresh transcript is read; 0 is
+ 	// DefaultMaxBytes.
+ 	MaxBytes int64
+ 	// Skip names calls, by tool_use id, left out of the report: holds a
+ 	// caller has already reported.
+ 	Skip []string
+ }
+ 
+ // Hold is one tracked call with no result past the threshold.
+ type Hold struct {
+ 	// Agent is the transcript's file name.
+ 	Agent string `json:"agent"`
+-	// Tool is the host's tool the call is to: Bash, Edit, Write or
++	// Tool is the host's tool the call is to: Bash, Read, Edit, Write or
+ 	// NotebookEdit.
+ 	Tool string `json:"tool"`
+ 	// ToolUseID is the call's id in its printed form (printedID), the form
+ 	// Options.Skip matches.
+ 	ToolUseID string `json:"tool_use_id"`
+ 	// Started is when the call began, in UTC: its own line's time, or the
+ 	// last result written after it, whichever is later.
+ 	Started time.Time `json:"started"`
+ 	// Age is Now less Started; AgeSeconds is the same in whole seconds.
+ 	Age        time.Duration `json:"-"`
+ 	AgeSeconds int64         `json:"age_seconds"`
+ 	// Command is a shell call's command, or a file tool's file, as the
+diff --git a/internal/core/heldcall/heldcall_test.go b/internal/core/heldcall/heldcall_test.go
+index 4da6b60..f678833 100644
+--- a/internal/core/heldcall/heldcall_test.go
++++ b/internal/core/heldcall/heldcall_test.go
+@@ -304,24 +304,43 @@ func TestHeldFileToolsAreTrackedAndLongRunnersAreNot(t *testing.T) {
+ 	}
+ 	want := map[string]string{"toolu_e": "Edit /w/a.go", "toolu_w": "Write /w/b.go", "toolu_n": "NotebookEdit /w/c.ipynb"}
+ 	if len(got) != len(want) {
+ 		t.Fatalf("held %v, want %v", got, want)
+ 	}
+ 	for id, w := range want {
+ 		if got[id] != w {
+ 			t.Errorf("%s: got %q, want %q", id, got[id], w)
+ 		}
+ 	}
+ }
+ 
++// A read waiting on a permission question is reported with its file, and one
++// the host answered is not.
++func TestHeldReadIsReportedWithItsFile(t *testing.T) {
++	at := now.Add(-time.Hour)
++	dir := session(t, map[string][]string{"agent-a1.jsonl": {
++		turn(at, use("toolu_1", "Read", map[string]any{"file_path": "/w/a.go"})),
++		result("toolu_1", at.Add(time.Second)),
++		turn(at.Add(2*time.Second), use("toolu_2", "Read", map[string]any{"file_path": "/etc/hosts", "limit": 40})),
++	}})
++	r := scan(t, dir)
++	if len(r.Holds) != 1 {
++		t.Fatalf("want the second read alone, got %+v", r.Holds)
++	}
++	h := r.Holds[0]
++	if h.ToolUseID != "toolu_2" || h.Tool != "Read" || h.Command != "/etc/hosts" {
++		t.Errorf("the hold is %s %s %q, want toolu_2 Read /etc/hosts", h.ToolUseID, h.Tool, h.Command)
++	}
++}
++
+ // A call the host copies into a later line before its result is one call,
+ // not two.
+ func TestHeldCallCopiedBeforeItsResultIsOneHold(t *testing.T) {
+ 	at := now.Add(-time.Hour)
+ 	dir := session(t, map[string][]string{"agent-a1.jsonl": {
+ 		call("toolu_1", "make build", at, false),
+ 		call("toolu_1", "make build", at.Add(time.Minute), false),
+ 	}})
+ 	r := scan(t, dir)
+ 	if len(r.Holds) != 1 || !r.Holds[0].Started.Equal(at) {
+ 		t.Fatalf("want one hold from the first line, got %+v", r.Holds)
+ 	}
+@@ -574,25 +593,25 @@ func TestHeldStaleReadStopsWhenTheTurnStartIsProven(t *testing.T) {
+ 		turnID("msg_l", at, use("toolu_l", "Bash", map[string]any{"command": "true"})),
+ 		result("toolu_l", at),
+ 	}, heldTurnM(at)...)})
+ 	r := scan(t, dir)
+ 	if len(r.Holds) != 1 || r.Holds[0].ToolUseID != "toolu_a" {
+ 		t.Fatalf("want the held shell call named alone, got %+v", r.Holds)
+ 	}
+ 	if r.MalformedLines != 0 {
+ 		t.Fatalf("the read widened past turn L, a proven turn start: %d malformed", r.MalformedLines)
+ 	}
+ }
+ 
+-// heldTurnM is one turn as the host writes it: an untracked Read, a held
++// heldTurnM is one turn as the host writes it: an answered Read, a held
+ // shell call, an 80 KiB queued Write, the Read's result written while the
+ // turn's later calls still are, then a server call.
+ func heldTurnM(at time.Time) []string {
+ 	return []string{
+ 		turnID("msg_m", at, use("toolu_x", "Read", map[string]any{"file_path": "/w/a.go"})),
+ 		turnID("msg_m", at, use("toolu_a", "Bash", map[string]any{"command": "make preflight"})),
+ 		turnID("msg_m", at, use("toolu_bw", "Write", map[string]any{"file_path": "/w/big.txt", "content": strings.Repeat("x", 80<<10)})),
+ 		result("toolu_x", at),
+ 		turnID("msg_m", at, use("toolu_c", "mcp__x__y", map[string]any{})),
+ 	}
+ }
+ 
+diff --git a/internal/surface/cli/agents_held.go b/internal/surface/cli/agents_held.go
+index 7569a26..b2dab68 100644
+--- a/internal/surface/cli/agents_held.go
++++ b/internal/surface/cli/agents_held.go
+@@ -56,30 +56,30 @@ type heldOutput struct {
+ 	heldcall.Report
+ }
+ 
+ func newAgentsHeldCommand(asJSON *bool) *cobra.Command {
+ 	var sessionDir string
+ 	var after, poll time.Duration
+ 	var watch bool
+ 	var skip []string
+ 	cmd := &cobra.Command{
+ 		Use: "held",
+ 		Long: "Name each sub-agent tool call that is waiting on a person. The host runs a foreground\n" +
+ 			"shell call for at most " + heldDuration(heldcall.HostForegroundLimit) + " by default and then writes its result, and a file\n" +
+-			"edit takes seconds, so a call with no result for longer than that never started: the\n" +
++			"read or edit takes seconds, so a call with no result for longer than that never started: the\n" +
+ 			"host is holding it for a confirmation, and in a session nobody is watching, the\n" +
+ 			"sub-agent stands still until someone answers.\n\n" +
+ 			"It reads the transcripts in --session-dir's subagents folder, the host session's\n" +
+-			"transcript path without its .jsonl, and reports each foreground shell call, edit, write\n" +
+-			"or notebook edit with no result for --after (default " + heldDuration(heldcall.DefaultAfter) + ", at least " + heldDuration(heldcall.Floor) + "): the\n" +
++			"transcript path without its .jsonl, and reports each foreground shell call, read, edit,\n" +
++			"write or notebook edit with no result for --after (default " + heldDuration(heldcall.DefaultAfter) + ", at least " + heldDuration(heldcall.Floor) + "): the\n" +
+ 			"agent's transcript, the call's id, how long it has waited, when it started and the\n" +
+ 			"command or file; the id keeps letters, digits and _ . : - and shows every other\n" +
+ 			"character as _. A call queued behind another of the same turn, of any tool, starts\n" +
+ 			"when that one ends. A call run in the background, the agent tool and a server's tools\n" +
+ 			"can run long and are never held, so a stall behind one of them is silent. The floor\n" +
+ 			"follows the host's default shell limit: on a machine that raises that limit, raise\n" +
+ 			"--after to match. Each transcript is read from its last 64 MiB; one untouched for a\n" +
+ 			"day from its last 64 KiB, read further back until it holds the start of the turn of\n" +
+ 			"its first unanswered call; at most " + fmt.Sprint(heldcall.MaxHolds) + " holds are listed, and no link is followed.\n" +
+ 			"With --watch it reads again every --poll (default " + heldDuration(heldDefaultPoll) + ", at least " + heldDuration(heldMinPoll) + ") and\n" +
+ 			"exits on the first hold not skipped, so a session running it in the background is\n" +
+ 			"woken; --skip <id>, repeated, leaves out calls already reported, by the id as\n" +

@@ -2591,7 +2591,7 @@ func newEntryMatcher(p Pattern, tokens []string, spelled map[int][]string, varLe
 	want := operandWant{
 		sub: p.Subcommand, sub2: p.Subcommand2, min: p.MinOperands,
 		subNamed: p.SubcommandNamed != nil && *p.SubcommandNamed,
-		prefixes: p.ArgPrefixes, paths: p.ArgPaths, values: p.ArgValues, shapes: p.ArgShapes,
+		prefixes: p.ArgPrefixes, paths: p.ArgPaths, values: p.ArgValues, homes: p.homes, shapes: p.ArgShapes,
 		prefixLiteral: p.ArgPrefixesLiteral != nil && *p.ArgPrefixesLiteral,
 	}
 	m := entryMatcher{accept: operandAcceptance(tokens, spelled, varLead, p.ValueFlags, want, glob), nextStop: make([]int, n+1)}
@@ -2823,8 +2823,10 @@ func argPrefixMatches(prefix string, ops []string) bool {
 // space a quoted word keeps. Each field is also compared with its redundant
 // separators taken out (cleanSeparators), as the kernel reads the path, and
 // with a leading run of `..` segments written once (parentRun), since a chain
-// of parents holds the one parent.
-func argValueMatches(values []string, written string) bool {
+// of parents holds the one parent. An absolute path is also read as the `~`
+// path it names where it stands at homes, the home's own path, or above it
+// (homeSpelling.homeForm).
+func argValueMatches(values []string, homes []homeSpelling, written string) bool {
 	written = strings.ReplaceAll(written, quotedFieldText, " ")
 	for _, field := range strings.Split(written, fieldText) {
 		if field == "" || isUnknown(field) {
@@ -2837,8 +2839,15 @@ func argValueMatches(values []string, written string) bool {
 				return true
 			}
 		}
-		if lead := strings.TrimLeft(field, "/"); lead != field && absoluteName(lead) && argValueMatches(values, lead) {
+		if lead := strings.TrimLeft(field, "/"); lead != field && absoluteName(lead) && argValueMatches(values, homes, lead) {
 			return true
+		}
+		for _, h := range homes {
+			for _, p := range []string{clean, glob} {
+				if form, ok := h.homeForm(p); ok && containsString(values, form) {
+					return true
+				}
+			}
 		}
 	}
 	return false

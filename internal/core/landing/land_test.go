@@ -63,6 +63,10 @@ type fakeForge struct {
 	merged    string
 	mergedErr error
 	views     []string
+	// checks are whole answers to the checks query, one a call, the last
+	// repeated, each @HEAD@ replaced; none is a pull request the forge holds
+	// itself, which land arms as it did before it looked (checksAnswered).
+	checks []string
 	// answer, when set, is the whole answer to the state query, its @HEAD@
 	// replaced as a view's is.
 	answer string
@@ -197,7 +201,7 @@ func (m *forgeModel) answer() (string, error) {
 	if m.queuedBy != "" {
 		entry = `{"state":"QUEUED","position":1,"enqueuer":` + actor(m.queuedBy) + `}`
 	}
-	a := fmt.Sprintf(`{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"id":"PR_7","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":%t,"mergeQueueEntry":%s,"autoMergeRequest":%s,"headRefOid":"@HEAD@"}}}}`,
+	a := fmt.Sprintf(`{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{"id":"PR_7","state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":%t,"mergeQueueEntry":%s,"autoMergeRequest":%s,"headRefOid":"@HEAD@"}}}}`,
 		m.queuedBy != "", entry, arm)
 	if m.reads == m.queueAfter {
 		m.queuedBy = m.queuer
@@ -432,6 +436,9 @@ func (f *fakeForge) run(_ string, args ...string) (string, error) {
 		}
 		return f.prs, nil
 	case "api graphql":
+		if isChecksQuery(args) {
+			return f.checksAnswered(args)
+		}
 		if slices.Contains(args, "query="+ViewerQuery) {
 			return f.viewerAnswered(args)
 		}
@@ -941,13 +948,13 @@ func TestAPullRequestAtAnotherHeadIsNotArmed(t *testing.T) {
 }
 
 const (
-	viewBlocked = `{"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":null,"headRefOid":"@HEAD@"}`
-	viewQueued  = `{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":true,"autoMergeRequest":{"mergeMethod":"MERGE"},"headRefOid":"@HEAD@"}`
-	viewCleanUn = `{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE"},"headRefOid":"@HEAD@"}`
-	viewDirty   = `{"mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":null,"headRefOid":"@HEAD@"}`
+	viewBlocked = `{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":null,"headRefOid":"@HEAD@"}`
+	viewQueued  = `{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":true,"autoMergeRequest":{"mergeMethod":"MERGE"},"headRefOid":"@HEAD@"}`
+	viewCleanUn = `{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE"},"headRefOid":"@HEAD@"}`
+	viewDirty   = `{"state":"OPEN","mergeable":"CONFLICTING","mergeStateStatus":"DIRTY","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":null,"headRefOid":"@HEAD@"}`
 	// viewArmedByOther is a pull request someone else armed (squash), CLEAN
 	// and outside the queue.
-	viewArmedByOther = `{"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"SQUASH"},"headRefOid":"@HEAD@"}`
+	viewArmedByOther = `{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"SQUASH"},"headRefOid":"@HEAD@"}`
 )
 
 func TestAQueueBehindApprovalIsArmedAndConfirmed(t *testing.T) {
@@ -970,7 +977,7 @@ func TestAQueueBehindApprovalIsArmedAndConfirmed(t *testing.T) {
 func TestAnArmedPullRequestStillOutOfTheQueueSaysWhatHoldsIt(t *testing.T) {
 	f := newFixture(t, queueRuleset)
 	f.forge.prs = f.prFor(f.head())
-	f.forge.views = []string{viewBlocked, viewBlocked}
+	f.forge.views = []string{viewBlocked, viewArmed}
 	res, err := f.land(f.options())
 	if err != nil {
 		t.Fatal(err)
@@ -1000,14 +1007,15 @@ func TestAConflictingPullRequestIsRefusedUnarmed(t *testing.T) {
 func TestNoQueueArmsAutoMerge(t *testing.T) {
 	f := newFixture(t, noQueueRuleset)
 	f.forge.prs = f.prFor(f.head())
-	f.forge.views = []string{viewBlocked}
+	f.forge.views = []string{viewBlocked, viewArmed}
 	res, err := f.land(f.options())
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := step(t, res, "enqueue")
 	if f.forge.called("pr", "merge", "7", "--auto", "--merge", "--match-head-commit="+f.head()) != 1 || s.Status != StatusDone ||
-		!strings.Contains(s.Note, "no merge queue gates main") || strings.Contains(s.Note, "merge queue yet") {
+		!strings.Contains(s.Note, "no merge queue gates main") || strings.Contains(s.Note, "merge queue yet") ||
+		!strings.Contains(s.Note, "the forge merges it once its required checks pass") {
 		t.Fatalf("enqueue step %+v, calls %v: want auto-merge armed with no queue to wait on", s, f.forge.calls)
 	}
 }
@@ -1102,7 +1110,7 @@ func TestARulesetOnTheBranchTipDoesNotDecideTheMerge(t *testing.T) {
 	f.repo.Write(".abcd/work/rulesets/main-protection.json", strings.Replace(queueRuleset, `"MERGE"`, `"SQUASH"`, 1))
 	f.repo.Commit("a ruleset the branch adds")
 	f.forge.prs = f.prFor(f.head())
-	f.forge.views = []string{viewBlocked}
+	f.forge.views = []string{viewBlocked, viewArmed}
 	res, err := f.land(f.options())
 	if err != nil {
 		t.Fatal(err)
@@ -1261,7 +1269,7 @@ func TestAForgeThatCannotBeAskedGetsNoPush(t *testing.T) {
 func TestAHeadThatMovesOnTheForgeAfterArmingIsRefused(t *testing.T) {
 	f := newFixture(t, queueRuleset)
 	f.forge.prs = f.prFor(f.head())
-	moved := `{"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE"},"headRefOid":"` + strings.Repeat("b", 40) + `"}`
+	moved := `{"state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","isInMergeQueue":false,"mergeQueueEntry":null,"autoMergeRequest":{"mergeMethod":"MERGE"},"headRefOid":"` + strings.Repeat("b", 40) + `"}`
 	f.forge.views = []string{viewBlocked, moved}
 	_, err := f.land(f.options())
 	wantRefusal(t, err, "--disable-auto")

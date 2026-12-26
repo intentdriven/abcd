@@ -21,3 +21,7 @@ Figures on 24 December: of 10,389 files under the record tiers on the default br
 ## Figures 2026-12-25, eighteenth round
 
 Two more cases on 24 December: two branches each took the full run because a test names a file of the same bare name, README.md in one and 03-invariants.md in the other (reported).
+
+## Figures 2026-12-25, twentieth round
+
+More changes of records alone took the full run on 25 December, each because a test names a file it changes. One changed a single link in an ADR. One changed a record that the command line's tests use as sample text. One held 43 records and no code, three of whose files tests or evals name (iss-2612181504252516, adr-2611011231015519 and a `README.md`), and it cost 1 h 09 min of work and 2 h 38 min of waiting (reported). One changed the intake runbook, `.abcd/work/intake.md`. For one of them the log gave neither the form of the run nor the reason for it: the Makefile throws the classifier's reason away when it chooses. Asked for: a records-only run that also runs the tests naming the file, in place of every stage; sample ids in tests that belong to no real record; and the form of the run, with its reason, on the first line of the log.

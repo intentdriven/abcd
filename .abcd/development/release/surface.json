@@ -938,6 +938,13 @@
           "hidden": false
         },
         {
+          "name": "reported-in",
+          "shorthand": "",
+          "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
           "name": "severity",
           "shorthand": "",
           "type": "string",
@@ -1328,6 +1335,12 @@
       "path": "abcd capture remedy",
       "hidden": false,
       "sentence": "Write or replace the fix an open issue proposes: Writes the issue's remedy; refuses an empty text, the automatic filers' value or an issue that is not open.",
+      "flags": []
+    },
+    {
+      "path": "abcd capture reported",
+      "hidden": false,
+      "sentence": "Add an outside report's address to an open issue: Writes the issue's reported_in; refuses an address outside origin's repository or an issue that is not open.",
       "flags": []
     },
     {
@@ -4161,6 +4174,13 @@
           "name": "disposition",
           "shorthand": "",
           "type": "stringArray",
+          "required": false,
+          "hidden": false
+        },
+        {
+          "name": "ignore-checks",
+          "shorthand": "",
+          "type": "bool",
           "required": false,
           "hidden": false
         },

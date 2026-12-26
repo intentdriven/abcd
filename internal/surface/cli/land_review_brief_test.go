@@ -35,11 +35,21 @@ func TestLandReviewBriefPrintsTheReturnShapeAndWritesNothing(t *testing.T) {
 }
 
 // --review-brief=<commit> names the commit to review, and with --rests-on the
-// brief is a delta's, its first line naming base..head.
+// brief is a delta's, its first line naming base..head, once the base's full
+// pair is recorded.
 func TestLandReviewBriefNamesACommitAndADelta(t *testing.T) {
 	dir, _ := landWorld(t)
-	base := strings.TrimSpace(gitCmd(t, dir, "rev-parse", "HEAD"))
 	writeRel(t, dir, "docs/how-to/change.md", "a change\n")
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "a page")
+	base := strings.TrimSpace(gitCmd(t, dir, "rev-parse", "HEAD"))
+	if err := os.MkdirAll(filepath.Join(dir, filepath.FromSlash(landing.TierRelDir)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(t.TempDir(), "ruthless.md"), filepath.Join(t.TempDir(), "security.md")
+	writeReturn(t, a, base, "SHIP")
+	writeReturn(t, b, base, "APPROVE")
+	writeRel(t, dir, "docs/how-to/change.md", "a change, reworded\n")
 	gitCmd(t, dir, "add", "-A")
 	gitCommit(t, dir, "commit", "-q", "-m", "the fix")
 	head := strings.TrimSpace(gitCmd(t, dir, "rev-parse", "HEAD"))
@@ -48,6 +58,17 @@ func TestLandReviewBriefNamesACommitAndADelta(t *testing.T) {
 	if code != 0 || !strings.HasPrefix(stdout, "Reviewed head: "+base+"\n") || !strings.Contains(stdout, "** "+base+"\n") {
 		t.Fatalf("exit %d, stderr %q: want the brief for %s:\n%s", code, stderr, base, stdout)
 	}
+
+	code, stdout, stderr = reserveRun(t, dir, "land", "--review-brief", "--rests-on", base)
+	if code != 2 || !strings.Contains(stderr, "no full review pair recorded") {
+		t.Fatalf("exit %d, stderr %q: want 2 while the base has no pair on record:\n%s", code, stderr, stdout)
+	}
+	// A pair is recorded for the branch's head, so from a branch at the base.
+	gitCmd(t, dir, "checkout", "-q", "-b", "at-base", base)
+	if code, _, stderr := reserveRun(t, dir, "land", "--record-review", a, "--record-review", b); code != 0 {
+		t.Fatalf("recording the base's pair: exit %d, stderr %q", code, stderr)
+	}
+	gitCmd(t, dir, "checkout", "-q", "feat/x")
 
 	code, stdout, stderr = reserveRun(t, dir, "land", "--review-brief", "--rests-on", base, "--json")
 	if code != 0 {

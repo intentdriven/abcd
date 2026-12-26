@@ -730,6 +730,7 @@ func TestTheFenceRefusesOnAnUnreadableControlRecord(t *testing.T) {
 // signalAtTheArmingStep ends a drive on a signal the moment its first lane arms.
 func signalAtTheArmingStep(t *testing.T) (*terminalWorld, TerminalResult) {
 	t.Helper()
+	claimSameTable(t)
 	w := newTerminalWorld(t, "shape")
 	w.realWorktree()
 	armed := false

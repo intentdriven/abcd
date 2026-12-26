@@ -237,3 +237,29 @@ func TestIntentConsistencySaysTheHomeIsNotReadUnderOnePrefix(t *testing.T) {
 		t.Fatalf("stderr does not name the unread home once under one prefix:\n%s", stderr)
 	}
 }
+
+// TestAProviderPassWhoseReportGitWouldIgnoreSendsNothing: the guard is asked
+// before the request is sent and paid for (iss-2612232149566399).
+func TestAProviderPassWhoseReportGitWouldIgnoreSendsNothing(t *testing.T) {
+	srcRoot := repoRootFromTest(t)
+	repo := consistencyCLIRepo(t)
+	t.Setenv("ABCD_PLUGIN_ROOT", srcRoot)
+	asPerson(t)
+	writeRepoFile(t, repo, ".gitignore", publicIgnore)
+	gitCmd(t, repo, "add", ".gitignore")
+	gitCommit(t, repo, "commit", "-q", "-m", "records kept out")
+	wt := linkedTreeOf(t, repo)
+	// Keyless, so the pass would be sent: a keyed provider takes no
+	// file-reading agent.
+	p := newChatFake(t, "local-model", func(string) string { return "{}" })
+	pointMachine(t, os.Getenv("HOME"), p.srv.URL, false, "", "intent-auditor")
+	t.Chdir(wt)
+	_, err := runCLIErr(t, "intent", "consistency", "--json")
+	wantIgnoredRefusal(t, err, 3, "git ignores", "`abcd intent consistency` with the same arguments", "Nothing was written")
+	if got, _ := filepath.Glob(filepath.Join(wt, ".abcd", ".work.local", "*", "*")); len(got) != 0 {
+		t.Errorf("a refusal that says nothing was written left %v", got)
+	}
+	if n := p.calls.Load(); n != 0 {
+		t.Errorf("the provider was sent %d request(s) before the refusal", n)
+	}
+}

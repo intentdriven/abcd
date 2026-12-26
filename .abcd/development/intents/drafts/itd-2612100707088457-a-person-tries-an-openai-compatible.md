@@ -58,7 +58,8 @@ production_mode: hand-written
 ## Decisions
 
 - dcn-2612131637023499: Gemini on Vertex reaches the builder and reviewers by a direct Vertex key through this loop, beside the Antigravity route.
-- dcn-2612161407042520: the product thinker ruled on 16 December that the opencode route comes first: Gemini on Vertex reaches the builders and reviewers first through the opencode runner on opencode's own Vertex provider, under abcd's command check (itd-2612161413391767), and this loop stays the later route. It changes the order only; this draft's scope and criteria stand.
+- dcn-2612161407042520: the product thinker ruled on 16 December that the opencode route comes first: Gemini on Vertex reaches the builders and reviewers first through the opencode runner on opencode's own Vertex provider, under abcd's command check (itd-2612161413391767), and this loop stays the later route. It changes the order only; this draft's scope and criteria stand. That order no longer stands; the next entry says what replaced it.
+- dcn-2612241135066951: the person replaced that order on 24 December. The opencode route is held, and the harnesses that follow are Codex, then Gemini on Vertex through Antigravity. This loop keeps the place dcn-2612131637296665 gave it, ahead of this account's own fixes. Whether Gemini on Vertex still comes through this loop waits for the probe that decision names and a further decision made on it; this draft's scope and criteria stand until then.
 
 ## Open Questions
 

@@ -17,3 +17,7 @@ A load-gate waiter is told neither its place in the queue nor when it may start,
 ## Figures 2026-12-23, fourth round
 
 On 23 December a waiting run was stopped and queued again after each of four changes to its code, and whether that lost its place could not be seen, since the waiting line does not name the run's position.
+
+## Note, 25 December 2026
+
+The waiting line should say what stands ahead, not only the position: for each run ahead, the branch, the stage it is on and the parts left, by name for runs of the reader's own account and by count for others. On 25 December 2026 three sessions reported that the line does not say whose run is ahead or what remains of it. One found that out by tracing processes and their folders, and its estimate of its start was wrong twice (reported). Test, failing first: a waiter behind one run of its own account and one of another reads the first by branch, stage and parts left, and the second only as a count.

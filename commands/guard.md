@@ -966,11 +966,22 @@ remote or forge is asked. A tree is safe when:
 
 A tree in git's own store (`.git`, or anything under it) is never safe, nor is
 one that holds a working tree: the checkout the command runs in or the one the
-tree is in (`rm -rf ..` from the repository root), a linked worktree, which
-`git worktree remove` removes under the proof above, or a working tree of
+tree is in (`rm -rf ..` from the repository root), a linked worktree of either,
+which `git worktree remove` removes under the proof above, or a working tree of
 another repository git records in it (a submodule or an added embedded
 repository) that is checked out, whose own changes git does not read from the
 outer checkout.
+
+Nor is abcd's worktree store (`~/.abcd.noindex/worktrees`) ever safe, a folder
+that holds it, or a repository's folder directly in it, unless that folder is
+empty. These are judged by path alone, wherever the line is run. To clear the
+store or a repository's folder in it, remove each worktree in the repository
+that owns it, with `git worktree remove` or `abcd ahoy worktree prune` after
+its dry run; where no worktree is left, delete what stands in the folder by its
+own path, then the empty folder. Where a folder only holds the store, name what
+is to go inside it, path by path. The proof does not search a folder that lies
+in no checkout for clones or for another repository's worktrees, so list what
+it holds before deleting it.
 
 Each operand is proven as the absolute path it names, `~/` read as the home
 folder, and a `..` is taken from where a symbolic link before it leads, as the
@@ -1955,6 +1966,20 @@ with its redundant separators taken out (`//*`, `$HOME//`, `/./*`, `/../*`),
 and one that begins at the root or the home with each `..` folded into the
 directory before it, as the path reads: `/tmp/../*` is `/*`, and `~/../*`
 globs the home's parent, which holds the home, so it is a **block** as `~` is.
+The home's own path is read as `~`: an absolute path that names where the home
+stands, as `HOME` gives it and as its links resolve it (both homes in a walled
+stage), is compared as the `~` path it names. Its parts are matched one by
+one, a glob meeting a part it can match, in any letters where the file system
+folds them, and a path that ends above the home holds it and is read as `~`.
+So `/home/name`, `/home/name/*`, `/home/name/.*`, `/home` and `/home/*` are a
+**block**, and `/home/name/scratch/build` is not. With `HOME` empty or
+relative no path is read so. This entry does not read `find -delete` on the
+home, `mv` or `chmod -R` of it, the home reached through a second link to it,
+the home's path under `/System/Volumes/Data`, another account's home, a
+variable the line does not set, or `$HOME/..` followed by the home's name. Nor
+does it read a relative path that names the home (`../..` from a folder inside
+it): typed, such a path goes to the delete proof, and in a script nothing judges
+it as the home.
 A `..` past `$PWD` or past the start of a relative path is the directory above
 the working directory, so `$PWD/../*` and `x/../../*` are a **warn** as `../*`
 is, while `x/../*`, which stays inside it, is compared as written. A target is
@@ -1992,8 +2017,8 @@ one exception, its definition being held to ledger content alone.
 What an allow still does not see is a hazard that never reaches command position
 at all: a delete target printed whole by a substitution (`rm -rf $(echo /)`),
 read by its known text the way `rm -rf $(find …)` names its targets every day,
-or spelled any other way than the words above, as is a `..` after a symlink,
-which the path is read past lexically, or after a segment holding a variable (`/tmp/$X/../*`) or a
+or spelled any other way than the words above and the home's own path, as is
+a `..` after a symlink, which the path is read past lexically, or after a segment holding a variable (`/tmp/$X/../*`) or a
 `~user` home (`~root/../../*`); one launched through a known wrapper carrying a value-taking flag the
 guard does not name (`sudo -u bob <hazard>` is seen; the bundled short form
 `sudo -Hu bob <hazard>` reaches only the warn, not the entry that names it), one
@@ -2100,6 +2125,16 @@ run any of them; tell the person which head you believe is ready and let them
 approve it. These blocks stop an agent merging or approving by mistake; they
 are not a wall against a determined one, which holds the person's own
 credentials.
+
+Arming a merge past the checks, `abcd land --ignore-checks`, is a **block** in
+every mode: where no required check stops it, the forge goes ahead and merges,
+so only a person may make that choice. The binary's spelling is the registry entry
+`abcd-land-ignore-checks`, which also matches `go run ./cmd/abcd` in a
+source checkout; under any other program name the land verb with
+`--ignore-checks` is refused as `abcd-land-ignore-checks-any-program`,
+whatever the program is called. A plain `abcd land` is allowed. Never run it;
+tell the person what `abcd land` named and why you believe the head is ready,
+and let them decide.
 
 A `bash -c` or `sh -c` script built from variables that runs `rm`, `rmdir`,
 `shred` or `unlink` is a **block** (`shell-c-variable-delete`): what it deletes
