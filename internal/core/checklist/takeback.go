@@ -121,7 +121,9 @@ func (m *moving) done() {
 	// Where it cannot be kept now it stays, and the next write keeps it.
 	if name, err := keepHeld(m.root, time.Now()); err == nil {
 		m.beside.Held = append(m.beside.Held, name)
-		_ = recordUntold(m.root, Beside{Held: []string{name}}, nil)
+		if record, err := recordUntold(m.root, Beside{Held: []string{name}}, nil); err == nil && record != "" {
+			m.beside.Records = append(m.beside.Records, record)
+		}
 	}
 }
 
@@ -184,6 +186,9 @@ func (m *moving) stands() string {
 	}
 	for _, rel := range m.beside.Held {
 		say(rel, "is what an earlier move left behind")
+	}
+	for _, rel := range m.beside.Records {
+		say(rel, "is an earlier record of what was still to be told, which could not be read")
 	}
 	say(UntoldRelPath, "records the entries still to be told of")
 	return strings.Join(at, "; ")

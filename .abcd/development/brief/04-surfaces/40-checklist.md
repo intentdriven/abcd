@@ -200,7 +200,10 @@ the list was written names them itself; every read ends its reason with them;
 and the next write or session start says them. The record is removed once a
 write's notice or a session start's context has carried it, and a line that
 reached stderr alone leaves it. It is read through the same gate as the list,
-and only ids the list holds and copies that are there are said from it. One id
+and only ids the list holds and copies that are there are said from it. A
+record that fails that gate, or does not decode, is not written over: the next
+write with something to record sets it aside, unchanged, under the kind of name
+an unreadable list gets, and says so, and no telling removes it. One id
 under two titles is two entries: where the list is one of the two files, its
 entry keeps the id, whichever was written later, since the tips' file is keyed
 by id and holds what was recorded for that list's work. The other goes under

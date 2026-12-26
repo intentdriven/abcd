@@ -64,6 +64,9 @@ type Beside struct {
 	// Held is the kept names of what a move took from the old name and the list
 	// does not hold all of.
 	Held []string
+	// Records is the names a record of what was still to be told was set aside
+	// under, where the reader would not take it.
+	Records []string
 	// Secrets is the names, of those set aside, whose file the reader passed
 	// over for a secret it carries.
 	Secrets []string
@@ -107,6 +110,10 @@ func (b Beside) Differed() string {
 	if len(b.Held) > 0 {
 		says = append(says, "A move of the list left behind what it had taken from checklist.json, and the list "+
 			"does not hold all of it; it is kept as "+copyList(b.Held)+".")
+	}
+	if len(b.Records) > 0 {
+		says = append(says, "What was on record as still to be told could not be read; it is kept as "+
+			copyList(b.Records)+".")
 	}
 	return strings.Join(says, " ")
 }
@@ -237,6 +244,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	beside.Taken = union(pending.Taken, tips.replaced)
 	beside.TipCopies = union(pending.TipCopies, beside.TipCopies)
 	beside.Held = union(pending.Held, beside.Held)
+	beside.Records = union(pending.Records, beside.Records)
 	var copied Beside
 	// What an earlier move left in its hand makes way for this one's.
 	if present(root, heldOld) {
@@ -295,8 +303,12 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	// On record before any version is replaced, so it outlasts this process.
 	if len(copied.named()) > 0 {
 		copied.IDs, copied.Taken = all.differed, tips.replaced
-		if err := recordUntold(root, copied, m); err != nil {
+		name, err := recordUntold(root, copied, m)
+		if err != nil {
 			return kept, m, nil, changed, err
+		}
+		if name != "" {
+			beside.Records = append(beside.Records, name)
 		}
 	}
 	untip, err = saveTips(root, m, tips)

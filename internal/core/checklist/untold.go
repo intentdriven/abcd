@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
 	"github.com/intentdriven/abcd/internal/fsutil"
@@ -31,21 +32,21 @@ type untoldRecord struct {
 	Taken     []string `json:"taken,omitempty"`
 	TipCopies []string `json:"tip_copies,omitempty"`
 	Held      []string `json:"held,omitempty"`
+	Records   []string `json:"records,omitempty"`
 }
 
 // keptName is the name keepCopy gives a copy.
 var keptName = regexp.MustCompile(`^` + regexp.QuoteMeta(keptPrefix) + `[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?\.json$`)
 
+// unreadableName is the name keepUnreadable gives a file set aside.
+var unreadableName = regexp.MustCompile(`^` + regexp.QuoteMeta(unreadablePrefix) + `[0-9]{8}T[0-9]{6}Z(-[0-9]{1,3})?\.json$`)
+
 // readUntold is what is on record. The file is read through the reader's own
 // gate, and a session's context may be given what it holds, so only ids of the
 // schema's shape and names of the copies there now are taken from it.
 func readUntold(root *os.Root) Beside {
-	data, why := readKept(root, UntoldRelPath)
+	r, _, why := loadUntold(root)
 	if why != "" {
-		return Beside{}
-	}
-	var r untoldRecord
-	if err := jsonstrict.Decode(data, &r); err != nil || r.Schema != untoldSchema {
 		return Beside{}
 	}
 	ids := func(from []string) (out []string) {
@@ -56,16 +57,31 @@ func readUntold(root *os.Root) Beside {
 		}
 		return out
 	}
-	copies := func(from []string) (out []string) {
+	names := func(shape *regexp.Regexp, from []string) (out []string) {
 		for _, f := range from {
-			if path.Dir(f) == TierRelPath && keptName.MatchString(path.Base(f)) && present(root, f) {
+			if path.Dir(f) == TierRelPath && shape.MatchString(path.Base(f)) && present(root, f) {
 				out = append(out, f)
 			}
 		}
 		return out
 	}
-	return Beside{IDs: ids(r.IDs), Files: copies(r.Files), Taken: ids(r.Taken), TipCopies: copies(r.TipCopies),
-		Held: copies(r.Held)}
+	return Beside{IDs: ids(r.IDs), Files: names(keptName, r.Files), Taken: ids(r.Taken),
+		TipCopies: names(keptName, r.TipCopies), Held: names(keptName, r.Held),
+		Records: names(unreadableName, r.Records)}
+}
+
+// loadUntold is the record, its bytes, and why the reader will not take it:
+// absent where there is none.
+func loadUntold(root *os.Root) (untoldRecord, []byte, string) {
+	data, why := readKept(root, UntoldRelPath)
+	if why != "" {
+		return untoldRecord{}, nil, why
+	}
+	var r untoldRecord
+	if err := jsonstrict.Decode(data, &r); err != nil || r.Schema != untoldSchema {
+		return untoldRecord{}, nil, "does not decode as one v1 record"
+	}
+	return r, data, ""
 }
 
 // pendingFor is what of the record c can be said about: the ids c holds, so
@@ -101,27 +117,44 @@ func union(a, b []string) []string {
 func (b Beside) And(o Beside) Beside {
 	b.IDs, b.Files = union(b.IDs, o.IDs), union(b.Files, o.Files)
 	b.Taken, b.TipCopies = union(b.Taken, o.Taken), union(b.TipCopies, o.TipCopies)
-	b.Held = union(b.Held, o.Held)
+	b.Held, b.Records = union(b.Held, o.Held), union(b.Records, o.Records)
 	return b
 }
 
 // named is every file b names, which is what telling b tells of.
 func (b Beside) named() []string {
-	return union(union(b.Files, b.TipCopies), b.Held)
+	return union(union(b.Files, b.TipCopies), union(b.Held, b.Records))
 }
 
-// recordUntold adds b to the record, before anything is replaced. Where m is a
-// move, taking the move back puts the record back as it was.
-func recordUntold(root *os.Root, b Beside, m *moving) error {
-	prev, why := readKept(root, UntoldRelPath)
+// recordUntold adds b to the record, before anything is replaced. A record the
+// reader will not take is set aside first, as an unreadable list is, and listed
+// in the new one; the answer is the name it went to, or "". Where m is a move,
+// taking the move back puts the record back as it was.
+func recordUntold(root *os.Root, b Beside, m *moving) (aside string, err error) {
+	_, prev, why := loadUntold(root)
+	if why != "" && why != absent {
+		if aside, err = keepUnreadable(root, UntoldRelPath, time.Now()); err != nil {
+			return "", err
+		}
+		if aside != "" {
+			name := aside
+			if m != nil {
+				m.did(func() error { return root.Rename(name, UntoldRelPath) })
+			}
+			b.Records = append(b.Records, name)
+		}
+	}
 	all := readUntold(root).And(b)
 	data, err := json.Marshal(untoldRecord{Schema: untoldSchema, IDs: all.IDs, Files: all.Files,
-		Taken: all.Taken, TipCopies: all.TipCopies, Held: all.Held})
+		Taken: all.Taken, TipCopies: all.TipCopies, Held: all.Held, Records: all.Records})
 	if err != nil {
-		return fmt.Errorf("checklist: encoding: %w", err)
+		return "", fmt.Errorf("checklist: encoding: %w", err)
 	}
 	if err := writeFile(root, "write-untold", UntoldRelPath, append(data, '\n')); err != nil {
-		return err
+		if aside != "" && m == nil {
+			_ = root.Rename(aside, UntoldRelPath)
+		}
+		return "", err
 	}
 	if m != nil {
 		m.did(func() error {
@@ -131,7 +164,7 @@ func recordUntold(root *os.Root, b Beside, m *moving) error {
 			return fsutil.WriteFileAtomicInRoot(root, UntoldRelPath, prev, storePerm)
 		})
 	}
-	return nil
+	return aside, nil
 }
 
 // Told records that b has been said to someone, so no later read says it again.
@@ -151,6 +184,10 @@ func Told(repoRoot string, b Beside) {
 		return
 	}
 	_ = fsutil.WithFileLockIn(root, LockRelPath, protectWait, func() error {
+		// What a record the reader will not take holds has not been told.
+		if _, _, why := loadUntold(root); why != "" {
+			return nil
+		}
 		for _, f := range readUntold(root).named() {
 			if !slices.Contains(told, f) {
 				return nil

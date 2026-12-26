@@ -936,7 +936,7 @@ func keepUnreadable(root *os.Root, from string, now time.Time) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("checklist: setting the unreadable %s aside: %w", from, err)
 	}
-	if fi.IsDir() || (!fi.Mode().IsRegular() && from != OldFileRelPath) {
+	if fi.IsDir() || (!fi.Mode().IsRegular() && from != OldFileRelPath && from != UntoldRelPath) {
 		return "", nil
 	}
 	stamp := now.UTC().Format("20060102T150405Z")
