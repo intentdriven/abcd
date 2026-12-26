@@ -430,3 +430,28 @@ func TestRulingTextsKeepsAskingUntilThePersonMarks(t *testing.T) {
 		})
 	}
 }
+
+// An issue folder that leads out of the checkout is refused, as the decisions
+// folder is.
+func TestRulingTextsRefusesAnIssueFolderOutsideTheCheckout(t *testing.T) {
+	cfg, err := ParseConfig([]byte(rulingTextsRuleArmed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, body := decisionFile(promisedDecision, promisedDecisionDate, promisedFields)
+	issRel, issBody := issueAt("open")
+	for _, linked := range []string{".abcd/work/issues", ".abcd/work/issues/open"} {
+		root := rulingTextsRepo(t, map[string]string{rel: body, issRel: issBody})
+		outside := filepath.Join(t.TempDir(), "moved")
+		abs := filepath.Join(root, filepath.FromSlash(linked))
+		if err := os.Rename(abs, outside); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, abs); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := checkRulingTexts(root, cfg.Rules["ruling_texts"], time.Now()); err == nil || !strings.Contains(err.Error(), linked) {
+			t.Errorf("%s: got %v, want it refused by name", linked, err)
+		}
+	}
+}

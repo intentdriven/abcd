@@ -56,8 +56,15 @@ func RulingTextsAsked(repoRoot string, at time.Time) (bool, error) {
 // overdue_severity, a warning unless the configuration says otherwise; a
 // declaration missing or incomplete is reported at the rule's severity.
 func checkRulingTexts(repoRoot string, cfg RuleConfig, now time.Time) ([]Finding, error) {
-	if err := resolvedInsideRoot(repoRoot, filepath.Join(repoRoot, filepath.FromSlash(decisions.RelDir))); err != nil {
-		return nil, &configError{ruleRulingTexts + ": " + decisions.RelDir + " " + err.Error()}
+	ledger := filepath.ToSlash(issuesDirOf(cfg))
+	folders := []string{decisions.RelDir, ledger}
+	for _, status := range issueStatusDirs {
+		folders = append(folders, path.Join(ledger, status))
+	}
+	for _, dir := range folders {
+		if err := resolvedInsideRoot(repoRoot, filepath.Join(repoRoot, filepath.FromSlash(dir))); err != nil {
+			return nil, &configError{ruleRulingTexts + ": " + dir + " " + err.Error()}
+		}
 	}
 	records, skipped, err := decisions.List(repoRoot)
 	if err != nil {
