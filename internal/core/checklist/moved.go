@@ -213,7 +213,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		changed = true
 		if m != nil {
 			m.aside = append(m.aside, name)
-			m.did(func() error { return root.Rename(name, s.rel) })
+			m.did(func() error { return m.putBack(name, s.rel) })
 		}
 		if kept == "" {
 			kept, beside.Replaced = name, s.rel
@@ -362,6 +362,9 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			return kept, m, nil, changed, err
 		}
 		if err := m.hold(OldFileRelPath, heldOld); err != nil {
+			if errors.Is(err, ErrChanged) {
+				return kept, m, nil, changed, err
+			}
 			return kept, m, nil, changed, blockRefusal(err)
 		}
 		changed = true
@@ -381,6 +384,10 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		return kept, m, nil, changed, err
 	}
 	m.did(func() error {
+		// Only the folder this move made is taken away.
+		if !isDir(root, OldFileRelPath) {
+			return fmt.Errorf("something else was put at %s meanwhile", path.Base(OldFileRelPath))
+		}
 		if err := removeIfThere(root, OldFileRelPath+"/"+noteName); err != nil {
 			return err
 		}

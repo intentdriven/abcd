@@ -43,11 +43,14 @@ type moving struct {
 func (m *moving) did(undo func() error) { m.back = append(m.back, undo) }
 
 // hold moves rel out of the way under held, and puts it back with a rename,
-// which needs no room on the disk. Where nothing is at rel, what is written
-// there later is removed.
+// which needs no room on the disk. Where nothing is at rel, what the move
+// writes there later is removed; the move writes no file at the old name, so
+// one gone from there changed under the move, and nothing there is removed.
 func (m *moving) hold(rel, held string) error {
 	fi, err := m.root.Lstat(rel)
 	switch {
+	case errors.Is(err, fs.ErrNotExist) && rel == OldFileRelPath:
+		return &changedError{file: path.Base(rel)}
 	case errors.Is(err, fs.ErrNotExist):
 		m.did(func() error { return removeIfThere(m.root, rel) })
 		return nil
@@ -59,15 +62,17 @@ func (m *moving) hold(rel, held string) error {
 	if err := m.root.Rename(rel, held); err != nil {
 		return fmt.Errorf("checklist: moving %s aside: %w", rel, err)
 	}
-	m.did(func() error {
-		// A file saved at the old name since it was taken is newer than the
-		// one held, so it is left as it is.
-		if rel == OldFileRelPath && present(m.root, rel) {
-			return fmt.Errorf("a new file was saved at %s meanwhile", path.Base(rel))
-		}
-		return m.root.Rename(held, rel)
-	})
+	m.did(func() error { return m.putBack(held, rel) })
 	return nil
+}
+
+// putBack renames from back to rel. A file saved at the old name since is newer
+// than the one that left it, so it is left as it is.
+func (m *moving) putBack(from, rel string) error {
+	if rel == OldFileRelPath && present(m.root, rel) {
+		return fmt.Errorf("a new file was saved at %s meanwhile", path.Base(rel))
+	}
+	return m.root.Rename(from, rel)
 }
 
 // remember is hold for a file the move writes over. It copies the file to held,
