@@ -186,7 +186,8 @@ type FindingGuard struct {
 // captured AFTER the anchor and deleted before HEAD appears in neither tree, so
 // no set-difference between two trees can see it. The alternative is a git-log
 // walk of the range, which this package already refuses for deciding what a
-// cycle produced (see WHAT COUNTS AS THIS CYCLE'S above) and for the same reason
+// cycle produced (see the second of the two ways of dating a finding rejected
+// above) and for the same reason
 // — squash and rebase merges rewrite when a file appeared and vanished, so a
 // capture-and-delete inside one squashed branch leaves no add and no delete to
 // find. The sibling gate covers part of that window and not all of it: RS001
@@ -582,8 +583,16 @@ func openRecordFieldsAt(ctx context.Context, root, ref string, want map[string]b
 				"every one the clone left out", p, ref, words[2], words[2])
 		}
 		if size > maxRecordBytes {
-			return nil, fmt.Errorf("reading %s at %s: the record is past the %d-byte cap; the cut reads only open records, "+
-				"so resolving or closing this one clears the refusal", p, ref, maxRecordBytes)
+			// Every other reader takes the records open at HEAD, or those among
+			// them, so closing this one takes it out of the read. NewCutHold
+			// takes all the tag's tree holds, which the checkout cannot change.
+			clears := "the cut reads only open records, so resolving or closing this one clears the refusal"
+			if want == nil && ref != "HEAD" {
+				clears = "every open record is read here as the release tag holds it, so nothing changed in the " +
+					"checkout clears this: it lasts until a newer release tag, cut after this record was resolved, " +
+					"closed or brought under the cap"
+			}
+			return nil, fmt.Errorf("reading %s at %s: the record is past the %d-byte cap; %s", p, ref, maxRecordBytes, clears)
 		}
 		// The answer's header line and newline are within 32 bytes of the name.
 		total += size + len(words[2]) + 32

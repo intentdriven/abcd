@@ -250,6 +250,37 @@ func TestAnOversizedRecordAtTheAnchorClearsWhenClosed(t *testing.T) {
 	}
 }
 
+// The hold reads every open record as the release tag holds it, so closing one
+// past the cap changes nothing it reads. Its refusal does not say otherwise,
+// and what it does say clears it: a newer release tag.
+func TestAnOversizedRecordAtTheAnchorTellsTheHoldWhatClearsIt(t *testing.T) {
+	r := findingsRepo(t)
+	r.issue(openDir+found, "iss-2", "major", "note: \""+strings.Repeat("x", maxRecordBytes)+"\"")
+	r.commit("a record past the cap")
+	r.git("tag", "v0.2.0")
+	r.remove(openDir + found)
+	r.issue(resolvedDir+found, "iss-2", "major", "impact: fix")
+	r.commit("resolve it")
+
+	_, err := NewCutHold(context.Background(), r.root)
+	if err == nil {
+		t.Fatal("the hold read a tag's tree holding a record past the cap")
+	}
+	if strings.Contains(err.Error(), "closing this one clears") {
+		t.Errorf("the refusal says closing the record clears it, and it has been closed: %v", err)
+	}
+	for _, want := range []string{"nothing changed in the checkout", "a newer release tag"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not say %q: %v", want, err)
+		}
+	}
+
+	r.git("tag", "v0.3.0")
+	if _, err := NewCutHold(context.Background(), r.root); err != nil {
+		t.Fatalf("after a newer release tag: %v", err)
+	}
+}
+
 // A record past the read cap is an error, never a verdict on part of it.
 func TestAnOversizedOpenRecordIsAnError(t *testing.T) {
 	r := findingsRepo(t)
