@@ -298,7 +298,7 @@ func (p ProofRun) Run() int {
 		fmt.Fprintf(p.Out, "write proof: FAILED: a write got through at %s, so this run is not protected there. "+
 			"Stages that no load gate started, as with make preflight-stages typed by hand, have no protection. "+
 			"Under a gate, read what it printed above: one that could not read git's settings whole protects fewer paths than this proof tries. "+
-			"A try also gets through where an embargo store first appeared once the gate had listed what to refuse, and no line above tells of that.\n", short(r.Through))
+			"A try also gets through at a place that was not there, or not yet named, when the gate built its list, as an embargo store made since, a plugin installed or updated outside the host's folder, or a file a setting names only now, and no line above tells of that.\n", short(r.Through))
 		if r.Left != "" {
 			fmt.Fprintf(p.Out, "write proof: an empty file of the proof's own is left at %s; remove it\n", short(r.Left))
 		}
