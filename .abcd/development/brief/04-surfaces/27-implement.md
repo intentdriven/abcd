@@ -752,9 +752,8 @@ those tests need start none. Their stand-in homes are made outside the person's
 home, wherever `TMPDIR` points, since the wall they run under also refuses that
 home whole.
 
-Whether abcd may use macOS's protection for test runs at all is the product
-thinker's question, and it is still open. All of the above waits on the answer:
-it does not land before a yes, and after a no it does not land. Not covered: a
+The product thinker has agreed to abcd putting its own test runs under the
+protection macOS offers (dcn-2612261003387205). Not covered: a
 second hard link a listed file already had, a link standing inside a listed
 folder, a folder or a link put where a listed file's own folder was missing,
 what a program already running outside the run writes when asked,
