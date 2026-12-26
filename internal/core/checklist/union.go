@@ -9,6 +9,7 @@ import (
 	"path"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -100,9 +101,6 @@ func sameBesidesCommits(a, b Item) bool {
 	return reflect.DeepEqual(a, b)
 }
 
-// work is one piece of work as a file names it: an id and the title under it.
-type work struct{ id, title string }
-
 // merge makes one list of the files that read, holding every id any of them
 // holds. Where the new name and the old hold one id differently, the file
 // written later wins, the new name on a tie: a released abcd writes the old one
@@ -138,8 +136,24 @@ func merge(l lists) merged {
 		at[it.ID] = len(m.list.Items)
 		m.list.Items = append(m.list.Items, it)
 	}
-	// second is the entries under another title than the one their id has, and
-	// copied the same as the copy holds them.
+	// One entry of the result stands for at most one entry of any one file, or a
+	// file with two entries of one title would have both taken for one and the
+	// other left out. byOld and byCopy are the places that stand for an entry of
+	// the old name and of the copy already.
+	byOld, byCopy := map[int]bool{}, map[int]bool{}
+	claim := func(rel string, i int) {
+		switch rel {
+		case OldFileRelPath:
+			byOld[i] = true
+		case LastGoodRelPath:
+			byCopy[i] = true
+		}
+	}
+	for i := range m.list.Items {
+		claim(ranked[0].rel, i)
+	}
+	// second is the old name's entries under another title than the one their id
+	// has, and copied the same as the copy holds them.
 	var second, copied []Item
 	// A list may hold any number of entries, so every lookup below is by key.
 	differed := map[string]bool{}
@@ -159,62 +173,84 @@ func merge(l lists) merged {
 			switch {
 			case !held:
 				add(it)
+				claim(s.rel, at[it.ID])
 			case sameBesidesCommits(m.list.Items[i], it):
+				claim(s.rel, i)
 			case s.rel == LastGoodRelPath:
 				if m.list.Items[i].Title != it.Title {
 					copied = append(copied, it)
+				} else {
+					claim(s.rel, i)
 				}
 			case m.list.Items[i].Title != it.Title && s.rel == FileRelPath:
 				// Only the old name ranks above the new, so it is its entry
 				// that moves to another id.
 				differ(it.ID, OldFileRelPath)
 				second = append(second, m.list.Items[i])
+				delete(byOld, i)
 				m.list.Items[i] = it
 			default:
 				differ(it.ID, s.rel)
 				if m.list.Items[i].Title != it.Title {
 					second = append(second, it)
+				} else {
+					claim(s.rel, i)
 				}
 			}
 		}
 	}
 	// Another title is another piece of work under one id, so both are listed,
 	// the second under an id of its own. Every id any file holds is in the list
-	// by now, so the one chosen is free in all of them.
-	spare := spares{at: at, walked: map[spareKey]*walk{}}
-	moved, given := map[work]string{}, map[string]bool{}
+	// by now, so the one chosen is free in all of them. An entry a join before
+	// this one listed under such an id, unchanged in all but that id, is this
+	// one, so reading the same files again adds nothing.
+	listed := indexSpares(m.list.Items, fingerprint)
+	spare := spares{at: at, next: map[spareKey]int{}}
+	oldAt, given := map[string]string{}, map[string]bool{}
 	for _, it := range second {
-		id, free := spare.id(m.list.Items, it)
-		moved[work{it.ID, it.Title}] = id
-		if free {
-			it.ID, given[id] = id, true
+		was := it.ID
+		i, ok := listed.take(was, fingerprint(it), byOld, func(i int) bool { return agree(m.list.Items[i], it) })
+		if !ok {
+			it.ID = spare.free(was)
+			given[it.ID] = true
 			add(it)
+			i = at[it.ID]
 		}
+		byOld[i] = true
+		oldAt[was] = m.list.Items[i].ID
 	}
-	// The copy's other title is never added from the copy. Where no entry of
-	// the result has that title, the copy is kept beside before it is written
-	// over.
-	titles := make(map[string]bool, len(m.list.Items))
-	for _, it := range m.list.Items {
-		titles[it.Title] = true
-	}
+	// The copy's other title is never added from the copy. Where no entry of the
+	// result under such an id has that title and stands for no other entry of the
+	// copy, the copy is kept beside before it is written over.
+	titled := indexSpares(m.list.Items, func(it Item) string { return it.Title })
+	copyAt := map[string]string{}
 	for _, it := range copied {
-		if !titles[it.Title] {
+		i, ok := titled.take(it.ID, it.Title, byCopy, func(int) bool { return true })
+		if !ok {
 			differ(it.ID, LastGoodRelPath)
+			continue
 		}
+		byCopy[i] = true
+		copyAt[it.ID] = m.list.Items[i].ID
 	}
-	// Each file's commits go with the work that file holds them on.
+	// Each file's commits go with the entry that file's entry is listed as.
 	for _, s := range ranked {
 		for _, it := range s.list.Items {
 			if len(it.DroppedHeads) == 0 {
 				continue
 			}
-			id, renamed := moved[work{it.ID, it.Title}]
-			if !renamed {
-				if m.list.Items[at[it.ID]].Title != it.Title {
+			id := it.ID
+			switch {
+			case s.rel == OldFileRelPath:
+				if to, moved := oldAt[id]; moved {
+					id = to
+				}
+			case s.rel == LastGoodRelPath && m.list.Items[at[id]].Title != it.Title:
+				to, ok := copyAt[id]
+				if !ok {
 					continue
 				}
-				id = it.ID
+				id = to
 			}
 			m.record(id, it.DroppedHeads)
 		}
@@ -250,10 +286,24 @@ func (m *merged) record(id string, heads map[string]string) {
 		return
 	}
 	for name, sha := range heads {
-		if _, held := m.commits[id][name]; !held && !respells(m.commits[id], name) {
+		if _, held := commitFor(m.commits[id], name); !held {
 			m.commits[id][name] = sha
 		}
 	}
+}
+
+// commitFor is the commit heads holds for the branch name, under its own
+// spelling or another.
+func commitFor(heads map[string]string, name string) (string, bool) {
+	if sha, held := heads[name]; held {
+		return sha, true
+	}
+	for other, sha := range heads {
+		if strings.EqualFold(other, name) {
+			return sha, true
+		}
+	}
+	return "", false
 }
 
 // stamped is when c says it was written. Validate takes any RFC 3339 spelling,
@@ -271,13 +321,22 @@ func appendNew(to []string, s string) []string {
 	return append(to, s)
 }
 
+// spareBase is what stands before the dash in a second id for id whose number
+// has so many digits, within the length bound.
+func spareBase(id string, digits int) string {
+	if len(id)+1+digits > maxIDLen {
+		return strings.TrimRight(id[:maxIDLen-1-digits], "-")
+	}
+	return id
+}
+
 // spares hands out ids to entries listed a second time. Ids are only ever
 // added to the list, so what one search passed stays taken, and the next one
 // for the same base starts after it: long ids that are alike once cut to the
 // length bound cost no more than ids that differ.
 type spares struct {
-	at     map[string]int
-	walked map[spareKey]*walk
+	at   map[string]int
+	next map[spareKey]int
 }
 
 // spareKey is a base and how many digits follow it.
@@ -286,43 +345,89 @@ type spareKey struct {
 	digits int
 }
 
-// walk is one key's search so far: every number below next is taken, under one
-// of titles, which maps each to an id that has it.
-type walk struct {
-	next   int
-	titles map[string]string
+// free is the first of id-2, -3, ... that no entry holds.
+func (s spares) free(id string) string {
+	for digits, low, high := 1, 2, 10; ; digits, low, high = digits+1, high, high*10 {
+		key := spareKey{spareBase(id, digits), digits}
+		n, begun := s.next[key]
+		if !begun {
+			n = low
+		}
+		for ; n < high; n++ {
+			candidate := fmt.Sprintf("%s-%d", key.base, n)
+			if _, taken := s.at[candidate]; !taken {
+				s.next[key] = n
+				return candidate
+			}
+		}
+		s.next[key] = n
+	}
 }
 
-// id is the first of it.ID-2, -3, … that no item holds, and true; or, where
-// one of them already holds it's title, that id and false, so reading the same
-// files again adds nothing.
-func (s spares) id(items []Item, it Item) (string, bool) {
-	for digits, low, high := 1, 2, 10; ; digits, low, high = digits+1, high, high*10 {
-		base := it.ID
-		if len(base)+1+digits > maxIDLen {
-			base = strings.TrimRight(base[:maxIDLen-1-digits], "-")
+// spareIndex is the places of the entries whose id has the shape of a second
+// id, by that id's base and digits and by what the caller matches them on.
+type spareIndex map[spareMatch][]int
+
+type spareMatch struct {
+	spareKey
+	what string
+}
+
+func indexSpares(items []Item, what func(Item) string) spareIndex {
+	x := spareIndex{}
+	for i, it := range items {
+		cut := strings.LastIndexByte(it.ID, '-')
+		if cut < 0 {
+			continue
 		}
-		key := spareKey{base, digits}
-		w := s.walked[key]
-		if w == nil {
-			w = &walk{next: low, titles: map[string]string{}}
-			s.walked[key] = w
+		digits := it.ID[cut+1:]
+		if n, err := strconv.Atoi(digits); err != nil || n < 2 || digits[0] == '0' {
+			continue
 		}
-		if id, held := w.titles[it.Title]; held {
-			return id, false
+		k := spareMatch{spareKey{it.ID[:cut], len(digits)}, what(it)}
+		x[k] = append(x[k], i)
+	}
+	return x
+}
+
+// take is a place holding what under a second id for id that taken does not
+// hold and ok accepts. A place once taken stays so, so it is passed only once.
+func (x spareIndex) take(id, what string, taken map[int]bool, ok func(int) bool) (int, bool) {
+	for digits := 1; digits < maxIDLen-1; digits++ {
+		k := spareMatch{spareKey{spareBase(id, digits), digits}, what}
+		at := x[k]
+		for len(at) > 0 && taken[at[0]] {
+			at = at[1:]
 		}
-		for ; w.next < high; w.next++ {
-			id := fmt.Sprintf("%s-%d", base, w.next)
-			i, taken := s.at[id]
-			if !taken {
-				return id, true
+		x[k] = at
+		for _, i := range at {
+			if !taken[i] && ok(i) {
+				return i, true
 			}
-			if items[i].Title == it.Title {
-				return id, false
-			}
-			w.titles[items[i].Title] = id
 		}
 	}
+	return 0, false
+}
+
+// fingerprint is an entry but for its id and its drop commits.
+func fingerprint(it Item) string {
+	it.ID, it.DroppedHeads = "", nil
+	data, err := encodeJSON(it)
+	if err != nil {
+		// An Item holds only text, which always encodes.
+		panic(err)
+	}
+	return string(data)
+}
+
+// agree says a and b record no two commits for one branch.
+func agree(a, b Item) bool {
+	for name, sha := range a.DroppedHeads {
+		if other, held := commitFor(b.DroppedHeads, name); held && other != sha {
+			return false
+		}
+	}
+	return true
 }
 
 // answer is the Read result for one read of the files.
