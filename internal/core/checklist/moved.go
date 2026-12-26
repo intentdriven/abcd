@@ -195,11 +195,11 @@ var protectWait = time.Second
 // built on. A file that read then must read the same now. One the read could
 // not use keeps that verdict, so it is set aside whatever it reads as now, and
 // refuses the write where it now holds an entry c lacks; where this look finds
-// a secret in it, that finding is the verdict, so it is said. One the read
-// could not check for secrets (scannerDown), or got nothing from for a cause
-// that may pass (clauseUnread, clauseSwapped), has no verdict to keep, so it
-// refuses the write, whatever it reads as now. With no seen, the files are
-// judged and nothing is compared.
+// a secret in it, that finding is the verdict, so it is said. A transient
+// cause (scannerDown, clauseUnread, clauseSwapped) left the read without any
+// verdict on the file, so there is none to hold it to: the write is refused
+// even if the file is sound by now. With no seen, the files are judged and
+// nothing is compared.
 func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (lists, error) {
 	now := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
 	if seen == nil {
@@ -655,8 +655,9 @@ func (e *changedError) Error() string {
 // Is matches ErrChanged, so a caller tests for that.
 func (e *changedError) Is(target error) bool { return target == ErrChanged }
 
-// unreadError is ErrChanged for a list file the read got nothing from, for a
-// cause that may pass: what it holds is not known, so it stays where it is.
+// unreadError is ErrChanged for a list file that a transient cause hid from
+// the read: abcd does not know its content, so it neither moves nor replaces
+// it.
 type unreadError struct{ file, why string }
 
 func (e *unreadError) Error() string {

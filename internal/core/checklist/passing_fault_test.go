@@ -170,11 +170,11 @@ func refusedUnchecked(t *testing.T, root string, before map[string]string, err e
 	}
 }
 
-// TestAWriteActsOnNoFileItsReadCouldNotCheck: the scanner errors once, on the
-// copy's text. The write is refused, and run again it goes through with the
-// copy's commit kept.
-func TestAWriteActsOnNoFileItsReadCouldNotCheck(t *testing.T) {
-	for name, moved := range map[string]bool{"a write that moves the list": false, "a write to a moved list": true} {
+// TestAWriteUnderATransientScanFaultChangesNothing: the scanner errors once,
+// on the copy's text. The write is refused, and run again it goes through with
+// the copy's commit kept.
+func TestAWriteUnderATransientScanFaultChangesNothing(t *testing.T) {
+	for name, moved := range map[string]bool{"list still at the old name": false, "list already moved": true} {
 		t.Run(name, func(t *testing.T) {
 			root := onlyTheCopyRecords(t, moved)
 			before := tierFiles(t, root)
@@ -238,15 +238,15 @@ func TestASessionStartMovesNothingOverAFileItCouldNotCheck(t *testing.T) {
 	}
 }
 
-// TestAWriteActsOnNoFileItsReadNeverSaw: the read of the copy gets nothing
-// for a cause that passes. The write is refused with every file where it was,
-// and run again it goes through with the copy's commit kept.
-func TestAWriteActsOnNoFileItsReadNeverSaw(t *testing.T) {
+// TestAWriteUnderATransientReadFaultChangesNothing: one transient cause costs
+// the read the copy. No file of the tier changes, and a rerun saves the
+// change with the copy's commit still recorded.
+func TestAWriteUnderATransientReadFaultChangesNothing(t *testing.T) {
 	causes := map[string]struct {
 		says string
 		lay  func(t *testing.T, root string)
 	}{
-		"an open that fails for the moment": {"could not be read", func(t *testing.T, root string) {
+		"one failed open": {"could not be read", func(t *testing.T, root string) {
 			failed := false
 			t.Cleanup(checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm os.FileMode) (*os.File, error) {
 				if rel == mirrorRel && !failed {
@@ -256,7 +256,7 @@ func TestAWriteActsOnNoFileItsReadNeverSaw(t *testing.T) {
 				return r.OpenFile(rel, flag, perm)
 			}))
 		}},
-		"a file replaced at each look": {"was replaced each time it was read", func(t *testing.T, root string) {
+		"a file swapped on every attempt": {"was replaced each time it was read", func(t *testing.T, root string) {
 			data := readFile(t, abs(root, mirrorRel))
 			// As many replacements as one read makes attempts.
 			left := 8
@@ -273,7 +273,7 @@ func TestAWriteActsOnNoFileItsReadNeverSaw(t *testing.T) {
 		}},
 	}
 	for cause, tc := range causes {
-		for write, moved := range map[string]bool{"a write that moves the list": false, "a write to a moved list": true} {
+		for write, moved := range map[string]bool{"list still at the old name": false, "list already moved": true} {
 			t.Run(cause+", "+write, func(t *testing.T) {
 				root := onlyTheCopyRecords(t, moved)
 				before := tierFiles(t, root)
@@ -297,11 +297,11 @@ func TestAWriteActsOnNoFileItsReadNeverSaw(t *testing.T) {
 	}
 }
 
-// TestAWriteOverAFileThisAccountMayNotReadSaysWhatItLeavesOut: the newer list
-// is at mode 000, which no second try clears, so the write builds on the older
-// copy and sets the list aside. The reader's reason, which the write's notice
-// repeats, says the entry only that file holds is missing and how to reach it.
-func TestAWriteOverAFileThisAccountMayNotReadSaysWhatItLeavesOut(t *testing.T) {
+// TestAWriteUnderALastingCauseSaysWhatTheListLacks: the newer list is at mode
+// 000, a lasting cause, so the write goes on from the older copy and renames
+// the list. Its notice, in the reader's words, has to name the loss of what
+// that file alone had and the way to open it.
+func TestAWriteUnderALastingCauseSaysWhatTheListLacks(t *testing.T) {
 	first := entry("first", "First", checklist.Working)
 	older := listAt("10", first)
 	newer := listAt("30", first, entry("only-here", "Only here", checklist.Working))
@@ -309,12 +309,12 @@ func TestAWriteOverAFileThisAccountMayNotReadSaysWhatItLeavesOut(t *testing.T) {
 		denied string
 		lay    func(t *testing.T) string
 	}{
-		"a write that moves the list": {oldRel, func(t *testing.T) string {
+		"list still at the old name": {oldRel, func(t *testing.T) string {
 			root := unmoved(t, older)
 			plant(t, abs(root, oldRel), marshal(t, newer))
 			return root
 		}},
-		"a write to a moved list": {liveRel, func(t *testing.T) string {
+		"list already moved": {liveRel, func(t *testing.T) string {
 			root := newRepo(t)
 			if err := checklist.WriteForTest(root, older); err != nil {
 				t.Fatal(err)

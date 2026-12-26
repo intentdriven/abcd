@@ -157,8 +157,8 @@ func (e *SecretError) Error() string {
 
 // ErrChanged is a write's refusal when a list file is not what the change was
 // built on: it was altered since the read, or the read could not use it and it
-// now holds an entry the change lacks, or the read got nothing from it for a
-// cause that may pass. The next run reads it as it is.
+// now holds an entry the change lacks, or a transient cause hid it from the
+// read. The next run reads it as it is.
 var ErrChanged = errors.New("checklist: a list file is not as the change read it")
 
 // ErrFolder is a write's refusal while a folder stands where the list or its
@@ -552,9 +552,9 @@ func linkCount(fi os.FileInfo) (uint64, bool) {
 // refused.
 const readAttempts = 8
 
-// readKept's clauses for a file it got nothing from. The first two can pass by
-// themselves, so a write refuses over them (confirm). A permission does not
-// pass, so a write sets that file aside, as it does one found bad.
+// readKept's clauses for a file that gave it no content. The first two are
+// transient causes, over which confirm refuses a write; the third is lasting,
+// and a write renames such a file as it does a bad one.
 const (
 	clauseUnread  = "could not be read"
 	clauseSwapped = "was replaced each time it was read"
@@ -875,9 +875,9 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // with no trace (iss-2612210147010741). So before the replacing rename the file
 // is set aside, unchanged, as checklist.unreadable-<UTC stamp>.json beside it
 // (asideTo), never over a name already there; a file that cannot be set
-// aside refuses the write. A file the read never saw, or could not check for
-// secrets, for a cause that may pass has not failed in this sense: the write is
-// refused and it stays where it is (confirm).
+// aside refuses the write. A transient cause is no failure of the file: where
+// one cost the read its content or its secret check, confirm refuses the
+// write and the file is left in place.
 func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside ...*Beside) (string, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
