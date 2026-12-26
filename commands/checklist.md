@@ -200,32 +200,30 @@ deliberate choice to start a new list.
 The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries
 included, and the `reason` says why, so tell the user that `reason`. The bare
-verb and `--list` warn that the
-drop tips were passed over, and `show`, `render` and the session-start text say
-it in one line. `add` and `set` then refuse at exit 2 (`checklist/unreadable`)
-and change nothing, rather than replace a file they cannot read. One that git tracks is
-refused differently while neither list file is tracked: exit 2 names the tips
-file and says to untrack it with `git rm --cached`. Fix what the
-reason names, or update abcd if a newer one wrote it, and leave the two list
-files where they are. Moving the tips file aside comes last: the list stays; a
-tip the list itself still carries, as an older release writes one, then counts,
-and every other dropped branch counts as owed until its item is set to
-`dropped` again. A tip whose item is no longer dropped, or no longer names the
-branch, counts for nothing, and a write removes it once the list on disk has
-let the branch go under every spelling: the very write that moves an item's
-state away from `dropped`, or removes a branch from it, leaves the entry in
-place; should that write die before saving the list, the drop is unharmed. A write
-that starts from anything but `checklist.json`, or from a list that lacks an
-item the tips file holds commits for, first keeps that file as it was, as
-`checklist.dropped-heads.replaced-<UTC stamp>.json`, when it would take a
-commit out. The notice names the copy: relay that line, and if the person puts
-the earlier list back, rename the copy over the tips file. A
-drop under a new spelling of a branch records its tip in the old entry's place.
-Two branches of one item that differ only in case, named at once with no tip
-recorded, get none, so both count as owed. Releases that store the tip inside
-the item ignore this file. To them your dropped branch is owed work once more,
-and they may store a tip in the item again. The next write by this release
-carries it over to the file, unless the file already has one for that branch.
+verb and `--list` warn that the drop tips were passed over, and `show`,
+`render` and the session-start text say it in one line. `add` and `set` then
+refuse at exit 2 (`checklist/unreadable`) and change nothing, rather than
+replace a file they cannot read. One that git tracks is refused differently
+while neither list file is tracked: exit 2 names the tips file and says to
+untrack it with `git rm --cached`. Fix what the reason names, or update abcd
+if a newer one wrote it, and leave the two list files where they are. Moving
+the tips file aside comes last: the list stays; a tip the list itself still
+carries, as an older release writes one, then counts, and every other dropped
+branch counts as owed until its item is set to `dropped` again. A tip whose
+item is no longer dropped, or no longer names the branch, counts for nothing
+and stays in the file: no write takes one out, so a list that is put back
+finds its drops. A new item that takes the id of an earlier one, the same
+title in a new list for one, can find that item's tip there. Dropping it reads
+the branch afresh. Where the branch is gone, or an older release made the
+drop, the earlier tip stands, so the branch counts as dropped only while it is
+at that commit; drop the item again with this release to record where it is
+now. A drop under a new spelling of a branch records its tip in the old
+entry's place. Two branches of one item that differ only in case, named at
+once with no tip recorded, get none, so both count as owed. Releases that
+store the tip inside the item ignore this file. To them your dropped branch is
+owed work once more, and they may store a tip in the item again. The next
+write by this release carries it over to the file, unless the file already has
+one for that branch.
 
 `updated_by` records the host's session id where the host exports one, and
 otherwise the name the away record would give the writer. No verb makes a
