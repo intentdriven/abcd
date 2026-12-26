@@ -418,7 +418,8 @@ func (n *namer) next(prefix string) (string, error) {
 // cannot be rewritten now: saying it twice costs a line.
 func Told(repoRoot string, b Beside) {
 	named := b.named()
-	if len(named) == 0 {
+	// The note that more was kept is told too, and may be all there is.
+	if len(named) == 0 && !b.Older {
 		return
 	}
 	told := map[string]bool{}

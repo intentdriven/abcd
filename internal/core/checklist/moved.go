@@ -389,6 +389,11 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	case spoiledAs != "":
 		beside.Records = append(beside.Records, spoiledAs)
 	}
+	// Past its bound the record names fewer files than this write has to say.
+	// The write says that too, so that telling it clears the note with the rest.
+	if len(rec.files) > maxRecordFiles {
+		beside.Older = true
+	}
 	if m != nil {
 		m.did(undoRecord)
 	} else {
