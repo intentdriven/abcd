@@ -30,6 +30,9 @@ const renderIntro = "This working copy's checklist (`abcd checklist` lists every
 //
 // Every field the reader passed is one line with no control character
 // (Validate), so each prints as it stands.
+//
+// Where the drop tips were passed over and the reason, which says so, is not
+// shown, TipsPassedOverLine stands before the items.
 func Render(res Result, budget int) string {
 	var head []string
 	if res.Source != FromFile {
@@ -37,6 +40,9 @@ func Render(res Result, budget int) string {
 	}
 	if res.Source == FromNothing {
 		return fit(budget, head)
+	}
+	if res.TipsPassedOver && len(head) == 0 {
+		head = append(head, TipsPassedOverLine)
 	}
 	head = append(head, renderIntro)
 	if len(res.Checklist.Items) == 0 {

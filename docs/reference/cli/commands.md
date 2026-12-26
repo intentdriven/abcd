@@ -1256,6 +1256,9 @@ last copy a checked write produced, and the first line says why. `add`, `set`
 and the bare list are the session's verbs; edit the file by hand and the reader
 refuses what it cannot vouch for.
 
+The branch tips its drops record are kept beside the list, in
+checklist.dropped-heads.json, which is held to the same checks.
+
 Every write validates the whole checklist against its schema and scans every
 field for secrets. A refusal names the field and the rule or the pattern kind,
 never the value, exits 2 and writes nothing. updated_by is the host's session
@@ -1277,7 +1280,7 @@ abcd checklist
 
 #### `abcd checklist add`
 
-Add one item to the checklist under a new stable id: Writes checklist.json and its last-good copy; refuses a schema violation or a secret, naming the field.
+Add an item under a new stable id: Writes checklist.json, its last-good copy and checklist.dropped-heads.json; refuses a schema violation or a secret.
 
 **Usage:** `abcd checklist add "<title>" [flags]`
 
@@ -1324,7 +1327,7 @@ abcd checklist render
 
 #### `abcd checklist set`
 
-Change one checklist item's state or owner refs by its id: Writes checklist.json and its last-good copy; refuses an unknown id, state or ref.
+Change an item's state or owner refs by its id: Writes checklist.json, its last-good copy and checklist.dropped-heads.json; refuses an unknown id, state or ref.
 
 **Usage:** `abcd checklist set <id> [--state <state>] [--owner-ref <ref>]... [--clear-owner-refs] [flags]`
 
@@ -1337,8 +1340,11 @@ at least one of the three is required. An unknown id, state or reference is
 refused (exit 2).
 
 --state dropped records the tip of each branch:<name> the item names
-(dropped_heads): the stop check leaves a dropped branch out of the owed work
-only while its tip is still that one.
+(dropped_heads), beside the list and never in it: the stop check leaves a
+dropped branch out of the owed work only while its tip is still that one.
+Changing a dropped item's references leaves the tip of a branch it still
+names as it is. Removing a branch and naming it again in a later change
+makes abcd note where it points by then.
 
 **Flags:**
 

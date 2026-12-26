@@ -464,7 +464,10 @@ whatever the count of live sessions there: only an agent writes through these
 tools, and an agent writes records only in a linked worktree, so the deny names
 `abcd ahoy worktree add <name>` (iss-2612111035265445); and when it lands in a
 main checkout two or more live sessions started in, with the refusal the record
-verbs give, naming the worktree store (iss-2610280051498465).
+verbs give, naming the worktree store (iss-2610280051498465). A working copy's
+drop tips, `.abcd/.work.local/checklist.dropped-heads.json`, are denied
+wherever they stand too, and of abcd's verbs only `abcd checklist add` and
+`abcd checklist set` write that file.
 The file's working tree is found by walking up to its `.git`, with no git
 subprocess, so otherwise a linked worktree, another file in a checkout one
 session or none works in, a path in no checkout, and the rest of a checkout's own local tier

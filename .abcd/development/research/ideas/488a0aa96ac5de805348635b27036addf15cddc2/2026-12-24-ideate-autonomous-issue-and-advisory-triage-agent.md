@@ -132,10 +132,10 @@ Sources consulted: https://arxiv.org/html/2506.08837, https://ai.meta.com/blog/p
 
 ### Reviewer reviewer-b (claude-sonnet-5-6) — reframed
 
-The coordinating session put this reviewer's points into other words on 25 December 2026. Their number, outcomes and sources are as the reviewer gave them.
+The coordinating session put this reviewer's points into other words on 25 December 2026, and the first two were corrected on 26 December 2026. Their number, outcomes and sources are as the reviewer gave them.
 
-- **fatal** — The idea joins three things in an agent nobody watches: a stranger's text, private advisories beside the code, and a way to post publicly. Known filters do not make that safe.
-- **fatal** — The danger would be of abcd's own making, and abcd has to fix what it brings: every repository that takes the offer would gain the route. This rules out each design whose installed model has a login or writes sentences of its own.
+- **fatal** — The idea joins three things in an agent nobody watches: a stranger's text, private advisories beside the code, and a way to post publicly. No known filter against injected instructions makes that safe.
+- **fatal** — The danger would be of abcd's own making, and abcd has to fix what it brings: every repository that takes the offer would gain the route. This rules out each design whose installed model holds a credential of any kind or writes sentences of its own.
 - **partial** — Bringing outsiders' reports into the ledger touches the work abcd does and releases on its own, so it needs a ruling of its own first.
 - **fatal** — Turning reports down is beyond the model. GPT-5 lost about one valid report in 11 (this reviewer called it the best tested; the study's best system lost about one in 23). dcn-2612111730178396 rests on an agent being better placed, which does not hold for outsiders' reports, since nobody notices a mistake there. This rules out automated rejection.
 - **partial** — Few would need it. An enabled repository gets a private report about once in nine years, though the platform as a whole has a real backlog. A simple list would answer the pain on record (iss-2612230855470543), with no agent at all.

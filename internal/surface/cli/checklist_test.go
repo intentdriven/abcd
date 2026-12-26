@@ -439,11 +439,75 @@ func TestChecklistSetDroppedRecordsTheBranchTips(t *testing.T) {
 		t.Errorf("set --state dropped recorded dropped_heads %v, want feat/superseded at %s alone", h, tip)
 	}
 	onDisk(t, root)
-	if raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(checklist.FileRelPath))); err != nil || !strings.Contains(string(raw), tip) {
-		t.Errorf("the tip recorded at the drop is not on disk (%v):\n%s", err, raw)
+	// The tip is kept beside the list, never in it (iss-2612241552008275).
+	onFile := func(rel string) string {
+		t.Helper()
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
 	}
+	const headsRel = checklist.TierRelPath + "/checklist.dropped-heads.json"
+	if raw := onFile(headsRel); !strings.Contains(raw, tip) {
+		t.Errorf("the tip recorded at the drop is not on disk:\n%s", raw)
+	}
+	for _, rel := range []string{checklist.FileRelPath, checklist.LastGoodRelPath} {
+		if raw := onFile(rel); strings.Contains(raw, "dropped_heads") || strings.Contains(raw, tip) {
+			t.Errorf("%s carries the tip, which older releases refuse:\n%s", rel, raw)
+		}
+	}
+
+	// A change of references after the branch moved leaves the tip as it was.
+	moved := gitAt(t, root, "-c", "user.email=t@example.com", "-c", "user.name=t",
+		"commit-tree", "-p", tip, "-m", "after the drop", tip+"^{tree}")
+	gitAt(t, root, "update-ref", "refs/heads/feat/superseded", moved)
+	if h := heads("--owner-ref", "pr:9"); len(h) != 1 || h["feat/superseded"] != tip {
+		t.Errorf("a change of references moved the tip: %v, want %s", h, tip)
+	}
+	if raw := onFile(headsRel); !strings.Contains(raw, tip) || strings.Contains(raw, moved) {
+		t.Errorf("after a change of references the tips file holds:\n%s", raw)
+	}
+
 	if h := heads("--state", "working"); len(h) != 0 {
 		t.Errorf("an item set back to working keeps dropped_heads %v", h)
+	}
+	// No later write takes the entry out.
+	mustChecklist(t, "add", "Another item")
+	if raw := onFile(headsRel); !strings.Contains(raw, tip) {
+		t.Errorf("the write after leaving dropped took the entry out:\n%s", raw)
+	}
+}
+
+// TestChecklistRefusesToReplaceATipsFileItCannotRead: the write refuses as it
+// does over a list it cannot read, and leaves every file as it was.
+func TestChecklistRefusesToReplaceATipsFileItCannotRead(t *testing.T) {
+	root := checklistCheckout(t)
+	mustChecklist(t, "add", "Build the verbs")
+	heads := filepath.Join(root, filepath.FromSlash(checklist.TierRelPath+"/checklist.dropped-heads.json"))
+	const newer = `{"schema":"abcd/checklist-dropped-heads/v1","items":{},"from_a_newer_abcd":true}`
+	if err := os.WriteFile(heads, []byte(newer), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(checklist.FileRelPath)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, errOut, code := runChecklist(t, "add", "Another item")
+	if code != 2 {
+		t.Fatalf("add over a tips file it cannot read: exit %d, want 2 (%s)", code, errOut)
+	}
+	for _, want := range []string{"checklist.dropped-heads.json does not decode", "nothing was changed", "newer abcd",
+		"a tip the list itself still carries"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("refusal %q does not say %q", errOut, want)
+		}
+	}
+	if after, _ := os.ReadFile(heads); string(after) != newer {
+		t.Errorf("the refused write changed the tips file:\n%s", after)
+	}
+	if after, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(checklist.FileRelPath))); !bytes.Equal(after, before) {
+		t.Errorf("the refused write changed the list:\n%s", after)
 	}
 }
 

@@ -19,10 +19,11 @@ their home in the embargo store.
 
 The intent's Decision 1 names three steps, and its criteria use those numbers.
 Here the second is split in two, so its third is step 4 below. The split is
-there because everything in the second waits for a person to accept
-[adr-2612241302351648](../../decisions/adrs/2612241302351648-a-model-that-has-read-an-outsider-s-text.md):
-step 2 is that acceptance written into the brief, and a lane that reaches it
-without the acceptance hands back, so no later step starts. The choices the
+there because everything in the second needs a person's acceptance of
+[adr-2612241302351648](../../decisions/adrs/2612241302351648-a-model-that-has-read-an-outsider-s-text.md),
+given on 26 December 2026: step 2 is that acceptance written into the brief, and
+a lane that reaches it without what step 2 asks for hands back, so no later step
+starts. The choices the
 plan reviews left to this spec are settled in [dcn-2612241815188248](../../../work/decisions/dcn-2612241815188248-the-spec-of-itd-149-spc-2612241812552429.md).
 
 ## Footprint
@@ -100,10 +101,10 @@ person's yes. The lane looks for a decision that states it and that the person
 marked at their own terminal with `abcd decide --reviewed`, without `--keep`,
 which would mean the opposite. The verb refuses that mark to a session.
 
-If the person keeps the wider rule for agents' verdicts, the ADR is amended
-before it is accepted, C8's second part and the part of C9 on title, text and
-CVE id fall away, and C13 takes an agent's judgement as enough (the intent's
-Decision 6). This spec is then corrected before step 3 starts.
+The person accepted the ADR, its rule 5 included, on 26 December 2026
+(dcn-2612260935373700), so C8's second part, C9 and C13 stand as written (the
+intent's Decision 6). That decision states the yes. The lane needs the person's
+own mark on it, as above, which no session can give.
 
 ### Step 3
 

@@ -1101,7 +1101,8 @@ question tool and the host's file-writing tools (`Write`, `Edit`, `MultiEdit`,
 the conventions ("The hold on a sub-agent's writes"); past that, a file those
 tools write is judged by what it is and where it lands: The stop's files and
 the setting naming where a stop is read, `~/.abcd.noindex/config.json`, and a
-working copy's checklist and its last good copy are denied wherever they stand;
+working copy's checklist, its last good copy and its file of drop tips,
+`checklist.dropped-heads.json`, are denied wherever they stand;
 on a drive's walled stage, a file outside what the stage may write is denied,
 its path judged collapsed and as the kernel walks it, a `..` after a link
 stepping up from where the link leads, and denied too where the two forms name
