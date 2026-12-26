@@ -10,6 +10,10 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/intents/planned/itd-2611150636498012-the-autonomous-run-gets-a-refreshed.md"
 remedy: "Ask the product thinker whether the interrupt is enough where a drive reads no key, given their ruling of 2 December that the plain look keeps the keys and the amendment of 11 December that took them away, or what else gives an accessible stop (keys in the plain look again, or a web control, which needs a new dashboard write that adr-2610032150581128 and D30 do not allow today); record the answer in decision 5 of itd-2611150636498012; then bring that intent's press release and scope lines, spc-2612111607105776 and the native-app question and lines of itd-2612161516090811 into line with dcn-2612251401449816."
+resolution: "Settled on 2026-12-26: the product thinker wants a halt button on the web page, to be built in time, and plain output keeps only the interrupt meanwhile (dcn-2612260937165533). Decision 5 of itd-2611150636498012 holds the ruling. That intent, spc-2612111607105776 and itd-2612161516090811 no longer treat a native app as an aim, as dcn-2612251401449816 requires, and the draft itd-2610040740122709 asks for the button."
+impact: internal
+resolved_by:
+  commit: "b2a5f5c3be63c110a99409fd1900971acaa061cf"
 ---
 
 No record plans a native app, yet records still assume one. The product thinker ruled on 2026-12-25 that abcd records no aim to have one: work goes to the web first, and the matter is raised again if the web proves to lack something (dcn-2612251401449816).
