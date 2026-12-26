@@ -16,4 +16,4 @@ Nothing says that an armed pull request will conflict with branches that wait on
 
 ## Note, 25 December 2026, twenty-fourth round
 
-Before a joint landing one session test-merged nine pairs from among five branches that the forge was still showing as open, about 10 minutes (estimate); a builder wrote a script to show that the merge held each side's changes and nothing else, and another to join four records changed on both sides, about 15 minutes (estimate). The command asked for here should also name a record that would stand in two status folders, and what a merge commit changes beyond its two sides.
+Before a joint landing one session test-merged nine pairs among five branches to see that no merge brought an already closed issue back as open, about 10 minutes (estimate); a builder wrote a script to show that the merge held each side's changes and nothing else, and another to join four records changed on both sides, about 15 minutes (estimate). The command asked for here should also name a record that would stand in two status folders, and what a merge commit changes beyond its two sides.
