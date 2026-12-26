@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // landByPatch pushes branch without -u, lets land put its work on main, then
@@ -25,7 +27,7 @@ func (f *fx) landByPatch(branch string, land func()) {
 func (f *fx) cherrySaysLanded(branch string) {
 	f.t.Helper()
 	cmd := exec.Command("git", "-C", f.root, "merge-tree", "--write-tree", "origin/main", branch)
-	cmd.Env = f.repo.Env()
+	cmd.Env = gittest.Env(f.t)
 	if err := cmd.Run(); err == nil {
 		f.t.Fatalf("merging %s into origin/main does not conflict", branch)
 	}
