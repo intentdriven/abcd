@@ -56,6 +56,21 @@ func TestGuardSettingsHelpLimitsTheGitHubSettingsException(t *testing.T) {
 	}
 }
 
+// TestGuardSettingsHelpCarriesTheGrantSafeguards: the help opens the same
+// exception as the pages, so it carries the same two safeguards.
+func TestGuardSettingsHelpCarriesTheGrantSafeguards(t *testing.T) {
+	cmd, _, err := NewRootCommand().Find([]string{"guard", "settings"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(cmd.Long), " ")
+	for _, want := range []string{"default branch's history", "or merged it", "it cannot tell", "is no reason for a change"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("guard settings help does not say %q", want)
+		}
+	}
+}
+
 // TestEmbargoHelpLeavesPublishingToTheModeItIs: no help text may keep
 // publishing for the person while the technical facilitator is on auto; under
 // any other mode it is theirs.

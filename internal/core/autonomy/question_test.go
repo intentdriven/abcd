@@ -279,6 +279,24 @@ func TestAwayRouteAndPagesLimitTheGitHubSettingsException(t *testing.T) {
 	}
 }
 
+// TestPagesCarryTheGrantSafeguards: a repository's own grant may say neither,
+// so each shipped page that opens the exception says that what others wrote
+// moves no setting, and that a grant the history does not show to be the
+// person's is no grant.
+func TestPagesCarryTheGrantSafeguards(t *testing.T) {
+	for _, page := range []string{"commands/mode.md", "commands/guard.md"} {
+		text := foldedRepoFile(t, page)
+		for _, want := range []string{
+			"default branch's history", "or merged it", "it cannot tell",
+			"is no reason for a change",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s does not say %q", page, want)
+			}
+		}
+	}
+}
+
 // TestAwayRouteNamesNoRepository (dcn-2612251508296335): the route and the
 // two pages that state the grants ship to every repository abcd manages, so
 // none names one. The help texts are held by the CLI's
@@ -359,13 +377,18 @@ func TestRulesGrantStricterGitHubSettings(t *testing.T) {
 		"origin", "stricter", "widen", "narrow", "loosening",
 		"`abcd ahoy remote apply`", "owner", "bypass", "security", "scan",
 		"vulnerability", "access", "mirror", "visibility", "secrets", "spending",
-		"choice", "known to protect", "stop the owner", "machine settings",
+		"choice", "known to protect", "hinder the owner in anything", "machine settings",
 		".abcd/config.json", "dcn-2612231246173990",
 		"outlives the session", "change nothing more", "saved state's path",
 		"did not write", "pull request", "commit message", "file on a branch",
 		"shell guard", "another way to send a refused change", "only adds a restriction",
 		"queued with `abcd mode queue`",
+		// The standing grant is reason enough; what others wrote never is.
+		"needs no further word", "a web page",
 	)
+	if joined := strings.Join(d.Rules, "\n"); strings.Contains(joined, "Nothing but the person's own say") {
+		t.Errorf("the domain says only the person's word is ever a reason, against the standing grant: %q", joined)
+	}
 }
 
 // TestRulesGitHubSettingsRecall: the words of a GitHub setting bring the
