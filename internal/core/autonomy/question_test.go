@@ -545,11 +545,14 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 			{"the other open reports are compared", "hold `text` against each other advisory that is still open"},
 			{"the text points at none of them", "it passes only when it neither describes nor points at any of them"},
 			{"doubt stops the close", "or you are in doubt, keep the digest back"},
-			{"a person there learns of each close", "A person in the session hears of each close there, after it is made: which private record, and why"},
+			{"a person there learns of each close", "a person in the session hears of each close there, after it is made: which private record, and why"},
+			{"the record adds duties and takes none away", "The away record only ever adds a duty"},
+			{"a typed message is answered in the session", "No away record, and this turn answers a message the person typed in this session."},
+			{"with nobody known to be there, nothing closes", "No away record, and anything else: it ran out, it was never set, the turn comes from a wake, a notice or another session, or you cannot tell. Do not close."},
+			{"a digest kept back waits for its hearer", "a digest you kept back is said at the next chance"},
 			{"a person away is told first", "Before you give the digest, queue a step with that same command"},
-			{"the away record decides, not an impression", "goes by the away record, which `abcd mode` shows, and never by whether someone seems to be there"},
-			{"while it holds, the step goes first", "While an away record holds, queue first, every time"},
-			{"with no record, the session says it", "With no away record the queue refuses the step, so say it in the session"},
+			{"the away record decides, not an impression", "turns first on the away record, which `abcd mode` shows. Your sense that someone is there counts for nothing"},
+			{"while it holds, the step goes first", "An away record holds. Queue first, every time"},
 			{"nothing queued, nothing closed", "A step the queue does not take, whatever stopped it, means no close"},
 			{"the record is named, not the advisory", "the report goes by its private record; leave out the advisory's id and its title"},
 		} {
@@ -561,17 +564,17 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 }
 
 // closeStepsNamed is whether a passage that gives a session the lone close
-// binds it to the command page's Close steps: it names that section, and the
-// page it is on.
-func closeStepsNamed(passage string) bool {
+// binds it to the command page's Close steps: it names that section and, when
+// it stands on any other page (own false), the page the section is on.
+func closeStepsNamed(passage string, own bool) bool {
 	section := regexp.MustCompile(`\bPublish or Close\b|\bClose section\b|\bunder Close\b|\bClose steps\b`)
-	return section.MatchString(passage) && strings.Contains(passage, "embargo.md")
+	return section.MatchString(passage) && (own || strings.Contains(passage, "embargo.md"))
 }
 
 // TestEveryTextThatGivesALoneCloseBindsItToTheCloseSteps
-// (dcn-2612251306097571): neither embargo verb reads the mode, so these texts
-// are all that holds a session to the duties of a close made alone. None of
-// them gives the right without them.
+// (dcn-2612251306097571): the verbs close whatever the mode says, so what a
+// session owes before a close of its own rests on wording alone. Each sentence
+// that hands it such a close therefore sends it to those steps.
 func TestEveryTextThatGivesALoneCloseBindsItToTheCloseSteps(t *testing.T) {
 	for _, bare := range []string{
 		"closing one whose verdict is `not-a-vulnerability`, each under the checks in `commands/embargo.md`",
@@ -579,11 +582,14 @@ func TestEveryTextThatGivesALoneCloseBindsItToTheCloseSteps(t *testing.T) {
 		"Before publishing follow every step of Publish in commands/embargo.md",
 		"Under auto the session closes one judged not-a-vulnerability.",
 	} {
-		if closeStepsNamed(bare) {
+		if closeStepsNamed(bare, false) {
 			t.Errorf("the rule passes a right with no close steps: %q", bare)
 		}
 	}
-	if !closeStepsNamed(QuestionRoute(true)) {
+	if closeStepsNamed("Under auto the session closes one judged not-a-vulnerability.", true) {
+		t.Error("the rule passes a right with no close steps on the embargo page itself")
+	}
+	if !closeStepsNamed(QuestionRoute(true), false) {
 		t.Errorf("the route under auto gives the lone close without its steps:\n%s", QuestionRoute(true))
 	}
 	blocks := regexp.MustCompile("\n\\s*\n|\n- ")
@@ -607,7 +613,7 @@ func TestEveryTextThatGivesALoneCloseBindsItToTheCloseSteps(t *testing.T) {
 				continue
 			}
 			found++
-			if !closeStepsNamed(passage) {
+			if !closeStepsNamed(passage, c.rel == "commands/embargo.md") {
 				t.Errorf("%s gives the lone close without its steps: %q", c.rel, passage)
 			}
 		}

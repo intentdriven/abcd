@@ -262,23 +262,31 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   still open, the same set as under Publish: it passes only when it neither
   describes nor points at any of them. Where it does, or you are in doubt, keep
   the digest back.
-- How the person learns of a close, or of a digest kept back, goes by the away
-  record, which `abcd mode` shows, and never by whether someone seems to be
-  there: a wake you set yourself can read like a person typing. While an away
-  record holds, queue first, every time, even when you take the person to be in
-  the session. A digest kept back is queued with `abcd mode queue "<why>" --act
-  embargo-approve`. Before you give the digest, queue a step with that same
-  command that names the record and the reason, says the close is about to be
-  made and asks them to check that it went through. A step the queue does not
-  take, whatever stopped it, means no close: the advisory stays open until they
-  are back or the queue accepts one. A close that then fails or is refused is
-  followed by a second step putting the first one right, where the queue takes
-  it. In each queued `<why>` the report goes by its private record; leave out
-  the advisory's id and its title.
-- With no away record the queue refuses the step, so say it in the session
-  instead: that you keep a digest back, and why. Whether or not a step was
-  queued, a person in the session hears of each close there, after it is made:
-  which private record, and why. Nothing of this is made public.
+- How the person learns of a close, or of a digest kept back, turns first on the
+  away record, which `abcd mode` shows. Your sense that someone is there counts
+  for nothing: a wake you set yourself can read like a person typing. The away
+  record only ever adds a duty, and its absence does not show that anyone is
+  there. Whether or not a step was queued, a person in the session hears of each
+  close there, after it is made: which private record, and why. Nothing of this
+  is made public. Three cases:
+  - An away record holds. Queue first, every time, even when you take the person
+    to be in the session. A digest kept back is queued with
+    `abcd mode queue "<why>" --act embargo-approve`. Before you give the digest,
+    queue a step with that same command that names the record and the reason,
+    says the close is about to be made and asks them to check that it went
+    through. A step the queue does not take, whatever stopped it, means no
+    close: the advisory stays open until they are back or the queue accepts one.
+    A close that then fails or is refused is followed by a second step putting
+    the first one right, where the queue takes it. In each queued `<why>` the
+    report goes by its private record; leave out the advisory's id and its
+    title.
+  - No away record, and this turn answers a message the person typed in this
+    session. Say it to them there: that you keep a digest back, and why.
+  - No away record, and anything else: it ran out, it was never set, the turn
+    comes from a wake, a notice or another session, or you cannot tell. Do not
+    close. The advisory stays open, and a digest you kept back is said at the
+    next chance: in answer to a message they type, or in the queue once an away
+    record holds.
 - A close on `not-abcds` or `public-track` is not granted by auto: it takes the
   person's yes, as above. Where the question goes to the technical facilitator
   under auto, it carries this line:
