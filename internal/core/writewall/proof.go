@@ -52,6 +52,9 @@ type Report struct {
 	Left string
 	// Untried names each listed path the proof could not try, with why.
 	Untried []string
+	// Unshown counts the tries that were made and failed for a reason that is
+	// not a refusal, so nothing shows the path is refused.
+	Unshown int
 	// Unread is true where part of the list could not be read at all, so what
 	// was tried is not the whole of it.
 	Unread bool
@@ -100,6 +103,7 @@ func prove(list []Listed) Report {
 			r.Refused++
 			return
 		}
+		r.Unshown++
 		untried(path, "the try failed for another reason ("+reason(err)+"), which proves nothing")
 	}
 	for _, l := range list {
@@ -196,8 +200,9 @@ func reason(err error) string {
 // What the preflight's record of a proof says.
 const (
 	RecordProven = "proven"
-	// RecordPartial is a proof that passed over a list with a folder left off
-	// for holding a home, so not every listed folder is protected.
+	// RecordPartial is a proof that passed without showing every listed path
+	// refused: a folder is left off for holding a home, or a try failed for a
+	// reason that is not a refusal.
 	RecordPartial     = "partial"
 	RecordUnprotected = "unprotected"
 	RecordSkipped     = "skipped"
@@ -284,8 +289,8 @@ func (p ProofRun) Run() int {
 		return int(NotProved)
 	}
 	fmt.Fprintf(p.Out, "write proof: %d tries, every one refused by the system\n", r.Refused)
-	if leftOut {
-		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: a listed folder is left off, as said above; the receipt says so")
+	if leftOut || r.Unshown > 0 {
+		fmt.Fprintln(p.Out, "write proof: PARTLY PROTECTED: not every listed path was shown to be refused, as said above; the receipt says so")
 		return p.record(RecordPartial)
 	}
 	return p.record(RecordProven)

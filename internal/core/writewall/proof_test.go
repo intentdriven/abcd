@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -209,5 +210,33 @@ func TestTheProofRunRecordsWhatHappened(t *testing.T) {
 	code, kept, out = run(func(*ProofRun) {})
 	if code != int(GotThrough) || kept != "" || !strings.Contains(out, "a write got through at ~/.gitconfig") {
 		t.Errorf("nothing refusing: exit %d, record %q\n%s", code, kept, out)
+	}
+}
+
+// TestATryThatFailsForAnotherReasonRecordsPartly: a listed file its own mode
+// keeps from being opened shows nothing about the wall, so the run is not
+// recorded as proven.
+func TestATryThatFailsForAnotherReasonRecordsPartly(t *testing.T) {
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "keep")
+	put(t, filepath.Join(home, ".zshrc"), "keep")
+	prev := open
+	// Nothing is opened: each try is answered as a wall, or a mode, would.
+	open = func(name string, _ int, _ fs.FileMode) (*os.File, error) {
+		answer := syscall.EPERM
+		if filepath.Base(name) == ".zshrc" {
+			answer = syscall.EACCES
+		}
+		return nil, &fs.PathError{Op: "open", Path: name, Err: answer}
+	}
+	t.Cleanup(func() { open = prev })
+	record := filepath.Join(filepath.Dir(home), "record")
+	var out bytes.Buffer
+	code := ProofRun{Request: Request{Homes: []string{home}}, Wall: seatbelt{}, Record: record, Head: "abc", Out: &out}.Run()
+	if got := Recorded(record, "abc"); code != 0 || got != RecordPartial {
+		t.Errorf("exit %d, recorded %q, want %q:\n%s", code, got, RecordPartial, out.String())
+	}
+	if got := Recorded(record, "def"); got != "" {
+		t.Errorf("a record of another commit reads as %q", got)
 	}
 }
