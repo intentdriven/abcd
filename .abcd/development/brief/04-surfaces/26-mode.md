@@ -79,7 +79,14 @@ worktree store is. Setting it also lays a sentinel,
 `~/.abcd.noindex/away-sentinels/<root-sha>`, and while the record holds, or a
 close by an agent's session waits for the person's acknowledgement, each stop
 check looks for it and, when it has gone, says in every answer it gives that
-part of the home folder may have been deleted (iss-2612170710530084). A delete
+part of the home folder may have been deleted (iss-2612170710530084). With the
+record holding, a raised alarm takes over the stop check. A session is blocked
+once for it, and the block's reason is the alarm alone. Its stops after that are
+not blocked: each is recorded, and the person's line carries the alarm. No owed
+work, question or checklist is weighed or marked as given. Findings in a closing
+text still go on the list, and the person is told of one that could not be
+written (iss-2612222340007263). After an agent's close the alarm
+is put ahead of the ordinary answer. A delete
 stopped before it reaches abcd's
 folder leaves the sentinel in place, so setting the mode also records in the
 away record the home folder's top-level real directories, judged by `Lstat` so
@@ -117,7 +124,8 @@ false alarm needs a program or the person to remove, rename or make again one
 of those directories while the check runs, the person at their desk included
 after an agent's close they have not acknowledged; the device number is never
 compared, so a mount point, watched by its name alone, and a restart that
-numbers the volume anew raise nothing (iss-2612201912320408).
+numbers the volume anew raise nothing (iss-2612201912320408). While an alarm
+stands on a record that holds, a false one too, no owed work is checked.
 
 **Set on the person's word.** The person runs it, or tells a session they
 are leaving and the session runs it on that word, in that session. The bundled
@@ -158,7 +166,9 @@ questions go to the person and are checked as when they are present, and its
 turn ends are allowed as a present session's when nothing is owed or the
 session holds a scheduled wake that fires soon enough. With work owed and no
 wake, the turn's end is held, naming the window, so a session the person spoke
-to is still read again once the window ends (dcn-2611262057069959). The prompt
+to is still read again once the window ends (dcn-2611262057069959). While
+pushes are held, a branch that a queued step hands back is not owed inside the
+window either, and a stop there records the hand-back. The prompt
 hook tells the session so in one line. A prompt is the person's unless it is
 one of the session's wakes, as every stop the check reads, present or away,
 has kept them (one the host lists cut short at 1000 characters is known by the
@@ -209,11 +219,17 @@ person, not a boundary against the agent.
 owed item that can move, where there is one, then the others by the state each
 is in: what can move, what is owed only if this session made the branch, and
 what waits and for what. That text is kept within 2000 bytes. A later hold over
-that set names only the count, the next item and what to do about it. While a
+that set names only the count, the next item and what to do about it, until
+another set is given whole. After a compaction, or under a new away record,
+the next hold gives the whole text again (iss-2612242131400579). While a
 scheduled wake fires soon enough, two wakes let the set go after that first
 hold, and from then it is held once after each wake that fires; while live work
 stands for every item the session can do itself, wakes release it for up to 18
-hours (iss-2612231207304103). A branch
+hours (iss-2612231207304103). A stop another check then holds is no release and
+counts no wake (iss-2612230851374779). An unread source of owed work is named in
+the answer when the check finds nothing owed. Two answers differ: a block for a
+question leaves it out, and after a reading that ran out of time only what it
+never reached is named (iss-2612230851399298). A branch
 inside the commit of another branch's queued or running preflight waits for that
 run and is asked for none of its own; once the wait has lasted 18 hours, the
 first such branch is named and may run its own (iss-2612200214065900,

@@ -165,6 +165,9 @@ const (
 	// ran out before it had read the owed work; Detail says what was not
 	// read.
 	StopCheckIncomplete StopKind = "check-incomplete"
+	// StopAlarm is a stop let go while the home-folder alarm stands on a
+	// record that holds (JudgeAlarm).
+	StopAlarm StopKind = "home-folder-alarm"
 )
 
 // Stop is one recorded stop. Count, First and Last are kept by AddStop: a stop
@@ -704,6 +707,8 @@ func stopLine(s Stop) string {
 		b.WriteString("stopped with no next look")
 	case StopCheckIncomplete:
 		b.WriteString("allowed to stop, the check out of time")
+	case StopAlarm:
+		b.WriteString("stopped under the home-folder alarm")
 	case StopAPIError:
 		b.WriteString("stopped on an API error")
 		if s.ErrorType != "" {

@@ -352,7 +352,7 @@ func TestAnArmingTheReleaseHoldForbidsIsNotOwed(t *testing.T) {
 		owed := f.readWith(o)
 		wantOwed(t, owed, true)
 		notes := strings.Join(owed.Notes, " | ")
-		if !strings.Contains(notes, "the release holds as last fetched could not be read (reading the reservations: exit status 128)") ||
+		if !strings.Contains(notes, "the release holds as last fetched could not be read (the read failed)") ||
 			!strings.Contains(notes, "#2 (feat/a) is owed as before") {
 			t.Errorf("a hold that cannot be read is said, and the arming stays owed: %s", describe(owed))
 		}
@@ -734,14 +734,21 @@ func TestAnUntrustedSightingsFolderInAWorktreeJudgesNoHoldThere(t *testing.T) {
 // (gitutil.TrackedInTreeContext keys what it keeps on the git it ran).
 func gitFailingListings(t *testing.T) (arm func(on bool), failed func() int) {
 	t.Helper()
+	return gitFailing(t, "*ls-files*", "fatal: the index could not be read")
+}
+
+// gitFailing is gitFailingListings for the calls whose argv matches the shell
+// pattern match, each failing with said on stderr.
+func gitFailing(t *testing.T, match, said string) (arm func(on bool), failed func() int) {
+	t.Helper()
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("git not on PATH")
 	}
 	bin, dir := t.TempDir(), t.TempDir()
 	mark, log := filepath.Join(dir, "armed"), filepath.Join(dir, "failed")
-	script := "#!/bin/sh\ncase \"$*\" in\n*ls-files*) if [ -e '" + mark + "' ]; then printf 'x\\n' >> '" + log +
-		"'; echo 'fatal: the index could not be read' >&2; exit 128; fi ;;\nesac\nexec '" + real + "' \"$@\"\n"
+	script := "#!/bin/sh\ncase \"$*\" in\n" + match + ") if [ -e '" + mark + "' ]; then printf 'x\\n' >> '" + log +
+		"'; echo '" + said + "' >&2; exit 128; fi ;;\nesac\nexec '" + real + "' \"$@\"\n"
 	shim := filepath.Join(bin, "git")
 	if err := os.WriteFile(shim, []byte(script), 0o755); err != nil {
 		t.Fatal(err)

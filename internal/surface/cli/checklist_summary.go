@@ -39,7 +39,7 @@ func checklistWarnings(res checklist.Result) []summary.Warning {
 // checklistNeverWritten reports whether the reader found no checklist because
 // none was ever written, which is no fault.
 func checklistNeverWritten(res checklist.Result) bool {
-	return res.Source == checklist.FromNothing && res.Reason == "No checklist has been written in this working copy yet."
+	return res.Source == checklist.FromNothing && !res.Unread
 }
 
 // checklistSummary is bare `abcd checklist`.

@@ -86,7 +86,7 @@ func TestChecklistSummaryOnNothing(t *testing.T) {
 	if got[3] != "  ! Showing the last good copy" || got[4] != "    abcd checklist --json" || got[6] != "  4 open items" {
 		t.Errorf("the last good copy:\n%s", strings.Join(got, "\n"))
 	}
-	failed := checklist.Result{Source: checklist.FromNothing, Reason: "No checklist to show: checklist.json failed its checks."}
+	failed := checklist.Result{Source: checklist.FromNothing, Unread: true, Reason: "No checklist to show: checklist.json failed its checks."}
 	if got := summary.Render(checklistSummary(failed, checklistLabNow), summary.Frame{Width: 52, Mode: term.Mono}); got[3] != "  ! No checklist to show" {
 		t.Errorf("nothing to show:\n%s", strings.Join(got, "\n"))
 	}

@@ -58,7 +58,7 @@ func TestOwedTextOncePerChain(t *testing.T) {
 		{"past the live bound", owedOf(past), now.Add(-LiveWorkBound - time.Minute)},
 	} {
 		s := newSequence(t, awayRec(now, false), now)
-		st := SessionState{Fingerprint: c.owed.Fingerprint(), WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Wakes: MaxWakesUnchanged, WaitingSince: c.since}
+		st := SessionState{Fingerprint: c.owed.Fingerprint(), Under: awayRec(now, false).Start, WholeSaid: c.owed.Fingerprint(), WakeFingerprint: c.owed.CappedFingerprint(), Wakes: MaxWakesUnchanged, WaitingSince: c.since}
 		if err := SaveSession(s.root, s.id, st); err != nil {
 			t.Fatal(err)
 		}
@@ -117,7 +117,7 @@ func TestChainOpenedByAnotherHoldGetsTheOwedText(t *testing.T) {
 	now := at(t, "2026-10-18 21:01")
 	rec := awayRec(now, false)
 	owed := owedOf(behindPR)
-	spentState := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+	spentState := SessionState{Fingerprint: owed.Fingerprint(), Under: rec.Start, WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
 	wake := func(active bool) StopInput { return StopInput{StopHookActive: active, SessionCrons: wakeTen} }
 	wantOwed := func(name string, v Verdict) {
 		t.Helper()
@@ -137,10 +137,15 @@ func TestChainOpenedByAnotherHoldGetsTheOwedText(t *testing.T) {
 	if !first.Block {
 		t.Fatal("the fixture's findings hold did not hold")
 	}
+	// The held stop counted no wake, so the wake still lets the set go once.
 	second := judgeAt(t, rec, owed, wake(true), first.State, now)
-	wantOwed("after the findings hold", second)
-	if third := judgeAt(t, rec, owed, wake(true), second.State, now); third.Block {
-		t.Errorf("the text given, the chain's next stop is still blocked: %s", third.Reason)
+	if second.Block || second.Row != 3 {
+		t.Errorf("after the findings hold: block %v row %d reason %q; want let go, the held stop having counted no wake", second.Block, second.Row, second.Reason)
+	}
+	third := judgeAt(t, rec, owed, wake(true), second.State, now)
+	wantOwed("the wakes spent, in the chain the findings hold opened", third)
+	if fourth := judgeAt(t, rec, owed, wake(true), third.State, now); fourth.Block {
+		t.Errorf("the text given, the chain's next stop is still blocked: %s", fourth.Reason)
 	}
 
 	// An earlier chain gave the text; a new one opens on a question.
@@ -181,7 +186,7 @@ func TestRepeatTextIsShort(t *testing.T) {
 		{"row 4", StopInput{SessionCrons: wakeTen}, 4, "two wakes"},
 		{"row 5", StopInput{}, 5, "schedule a look before"},
 	} {
-		st := SessionState{Fingerprint: owed.Fingerprint(), WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+		st := SessionState{Fingerprint: owed.Fingerprint(), Under: rec.Start, WholeSaid: owed.Fingerprint(), WakeFingerprint: owed.CappedFingerprint(), Wakes: MaxWakesUnchanged}
 		v := judgeAt(t, rec, owed, c.in, st, now)
 		if !v.Block || v.Row != c.row {
 			t.Fatalf("%s: block %v row %d", c.name, v.Block, v.Row)
