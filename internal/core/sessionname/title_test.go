@@ -27,3 +27,23 @@ func TestBareTitleLeavesOnlyTheName(t *testing.T) {
 		t.Fatalf("Titled of no name = %q, want none", got)
 	}
 }
+
+// TestSuffixedSplitsAtTheVersion: what stands in front of the version is
+// returned as it is, so only a title abcd could have written names a session.
+func TestSuffixedSplitsAtTheVersion(t *testing.T) {
+	for in, want := range map[string]string{
+		"Alice (v0.18.1)":           "Alice",
+		"Alice (v0.17.1, outdated)": "Alice",
+		"Alice (dev)":               "Alice",
+		"Alice  (v0.18.1)":          "Alice ",
+	} {
+		if got, ok := Suffixed(in); !ok || got != want {
+			t.Errorf("Suffixed(%q) = %q, %v, want %q", in, got, ok, want)
+		}
+	}
+	for _, in := range []string{"", "Alice", "Alice ", "Fix the parser (v2 plan)", "Alice (v0.18.1) notes"} {
+		if got, ok := Suffixed(in); ok {
+			t.Errorf("Suffixed(%q) = %q, want no version", in, got)
+		}
+	}
+}

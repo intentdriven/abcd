@@ -53,7 +53,7 @@ const (
 	// proofPRLimit is how many pull requests from the branch the forge is
 	// asked for.
 	proofPRLimit = 100
-	// proofBudget bounds the forge's answers across one prover, which proves
+	// proofBudget bounds the proof across one prover, which proves
 	// one command line: a host that times out a hook runs the command, so a
 	// proof that outlasts the host would let the delete through unproven.
 	proofBudget = 30 * time.Second
@@ -75,7 +75,7 @@ type DeleteProofOptions struct {
 	// Probe is what the liveness probe reads for a worktree removal; its
 	// Reservations and Runs are read from the repository when left zero.
 	Probe ProbeOptions
-	// Budget bounds the forge's answers across the prover's life; zero is
+	// Budget bounds the proof across the prover's life; zero is
 	// proofBudget.
 	Budget time.Duration
 }
@@ -111,7 +111,7 @@ func NewDeleteProver(o DeleteProofOptions) guard.DeleteProver {
 	return deleteProver{o: o, deadline: time.Now().Add(o.Budget), proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
 }
 
-// errOutOfTime is a forge call the prover's budget did not wait for.
+// errOutOfTime is an answer the prover's budget did not wait for.
 var errOutOfTime = errors.New("the guard's time for proving this line ran out")
 
 // pinned is the forge pinned to the origin of the checkout at root, or why it
@@ -175,19 +175,44 @@ func keptBy(root, def, ref, tip string, prs []byte) bool {
 	return ok
 }
 
-// ProveDelete proves one target safe, or names the check that failed.
+// ProveDelete proves one target safe, or names the check that failed. The
+// deadline is checked once more before a safe answer is given or kept.
 func (p deleteProver) ProveDelete(t guard.DeleteTarget) guard.DeleteProof {
-	if pr, ok := p.proved[t]; ok {
-		return pr
+	pr, kept := p.proved[t]
+	if !kept {
+		pr = p.proveInTime(t)
 	}
-	pr := p.prove(t)
+	if pr.Safe && !time.Now().Before(p.deadline) {
+		return unproven(errOutOfTime.Error(), settleTime)
+	}
 	p.proved[t] = pr
 	return pr
 }
 
+// proveInTime runs prove on what is left of the budget. When the deadline comes
+// with the proof unfinished, the proof is left behind, and no answer that arrives
+// after the deadline is used. Nothing is started past the deadline, so no later proof runs beside an
+// abandoned one, and pins has one writer at a time.
+func (p deleteProver) proveInTime(t guard.DeleteTarget) guard.DeleteProof {
+	if left := time.Until(p.deadline); left > 0 {
+		ch := make(chan guard.DeleteProof, 1)
+		go func() { ch <- p.prove(t) }()
+		timer := time.NewTimer(left)
+		defer timer.Stop()
+		select {
+		case pr := <-ch:
+			if time.Now().Before(p.deadline) {
+				return pr
+			}
+		case <-timer.C:
+		}
+	}
+	return unproven(errOutOfTime.Error(), settleTime)
+}
+
 func (p deleteProver) prove(t guard.DeleteTarget) guard.DeleteProof {
 	if !time.Now().Before(p.deadline) {
-		return unproven(errOutOfTime.Error(), "Run the delete again, or one target at a time.")
+		return unproven(errOutOfTime.Error(), settleTime)
 	}
 	if t.Kind == guard.DeleteTree {
 		// A recursive rm needs no remote: what it loses is in the working
@@ -467,9 +492,14 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 	case wt.Locked:
 		return unproven("git has it locked", "Leave it to whatever locked it.")
 	}
-	st, err := gitutil.Status(wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	st, err := gitutil.StatusContext(ctx, wt.Path, changesCap, gitutil.StatusOptions{Ignored: true})
 	if pr, held := heldLane("it", err); held {
 		return pr
+	}
+	if ctx.Err() != nil {
+		return unproven(errOutOfTime.Error(), settleTime)
 	}
 	if err != nil {
 		return unproven("its files could not be read ("+firstLine(err.Error())+")", "")
@@ -480,10 +510,16 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 			"Commit what belongs in the repository, move what is worth keeping to the main checkout's .abcd/.work.local/, and delete the rest, first.")
 	}
 	if !p.reservationsRead(root) {
+		if !time.Now().Before(p.deadline) {
+			return unproven(errOutOfTime.Error(), settleTime)
+		}
 		return unproven("the reservations on origin have never been fetched here, so none can be shown not to hold it",
 			"Fetch them (`abcd peers`) and run the removal again.")
 	}
 	if live, held := p.held(root, def, wt.Path); held {
+		if live == errOutOfTime.Error() {
+			return unproven(live, settleTime)
+		}
 		return unproven("it may be in use: "+live, "Let whatever holds it finish, or end it, first.")
 	}
 	if wt.Branch == "" {
@@ -496,6 +532,9 @@ func (p deleteProver) worktree(root, def string, wts []gitutil.Worktree, t guard
 	}
 	return guard.DeleteProof{Safe: true}
 }
+
+// settleTime is what settles a proof its time ran out on.
+const settleTime = "Run the delete again, or one target at a time."
 
 // settleTree is what settles a tree holding what no commit holds.
 const settleTree = "Commit or stash what is worth keeping, and delete untracked and ignored files by their own paths, first; or delete only the paths you mean."
@@ -517,7 +556,7 @@ func (p deleteProver) tree(t guard.DeleteTarget) guard.DeleteProof {
 	defer cancel()
 	pr := treeProof(ctx, t)
 	if ctx.Err() != nil && !pr.Safe {
-		return unproven(errOutOfTime.Error(), "Run the delete again, or one target at a time.")
+		return unproven(errOutOfTime.Error(), settleTime)
 	}
 	return pr
 }
@@ -784,27 +823,36 @@ func gitAbove(dir string) bool {
 
 // reservationsRead reports whether the liveness probe has reservations to
 // read: the options' snapshot, or one this checkout fetched. It reads them
-// through claim.ViewHolds, as held does: the proof judges the holds and when
-// they were fetched, never the generated files, which claim.View would also
-// keep in the local tier, so `guard check` and the guard hook, which prove a
-// `git worktree remove` line here, would write there (iss-2612020755476787).
+// with the proof's own deadline, through claim.ViewHoldsContext, as held
+// does: the proof judges the holds and when they were fetched, never the
+// generated files, which claim.View would also keep in the local tier, so
+// `guard check` and the guard hook, which prove a `git worktree remove` line
+// here, would write there (iss-2612020755476787).
 func (p deleteProver) reservationsRead(root string) bool {
 	if !p.o.Probe.Reservations.FetchedAt.IsZero() {
 		return true
 	}
-	snap, err := claim.ViewHolds(root, time.Now())
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline)
+	defer cancel()
+	snap, err := claim.ViewHoldsContext(ctx, root, time.Now())
 	return err == nil && !snap.FetchedAt.IsZero()
 }
 
 // held asks the liveness probe whether anything holds the worktree. Every
 // proof and every failed check holds it; the recent-write hint alone does
 // not, since it proves no holder, and a worktree is most often removed soon
-// after its last write. The reservations are read through claim.ViewHolds,
-// which writes nothing (reservationsRead).
+// after its last write. The reservations are read with the proof's own
+// deadline, through claim.ViewHoldsContext, which writes nothing
+// (reservationsRead).
 func (p deleteProver) held(root, def, path string) (string, bool) {
 	o := p.o.Probe
+	records, done := context.WithDeadline(context.Background(), p.deadline)
+	defer done()
+	if o.CopyView == nil {
+		o.CopyView = worktreeViewContext(records)
+	}
 	if o.Reservations.FetchedAt.IsZero() {
-		if snap, err := claim.ViewHolds(root, time.Now()); err == nil {
+		if snap, err := claim.ViewHoldsContext(records, root, time.Now()); err == nil {
 			o.Reservations = snap
 		}
 	}
@@ -823,6 +871,9 @@ func (p deleteProver) held(root, def, path string) (string, bool) {
 		w.Changed = changedPaths(path, def)
 	}
 	l := probe.Judge(w)
+	if records.Err() != nil {
+		return errOutOfTime.Error(), true
+	}
 	if !l.Held {
 		return "", false
 	}

@@ -14,10 +14,11 @@ import (
 
 // viewGit is the git the view's readers run through (iss-2611100548341325).
 // Its zero value runs the calls they made before it existed, with no deadline,
-// for View and every reader that keeps state; ViewContext and
-// MergeHoldsContext alone build one holding a context, under which each git
-// it starts is bound to that context and none starts once it has ended. The readers keep one body either way, so
-// the view and the stop check read every tip identically.
+// for View and every reader that keeps state; ViewContext, ViewHoldsContext
+// and MergeHoldsContext alone build one holding a context, under which each
+// git it starts is bound to that context and none starts once it has ended.
+// The readers keep one body either way, so the view and the stop check read
+// every tip identically.
 type viewGit struct {
 	ctx context.Context
 	// sightings, set by MergeHoldsContext alone, asks git once whether the
@@ -134,6 +135,19 @@ func ViewContext(ctx context.Context, root string, now time.Time) (Snapshot, err
 		return Snapshot{}, fmt.Errorf("reading the reservations: %w", err)
 	}
 	snap, err := viewOf(viewGit{ctx: ctx}, root, now, true, true, nil)
+	if cerr := ctx.Err(); cerr != nil {
+		return Snapshot{}, fmt.Errorf("reading the reservations: %w", cerr)
+	}
+	return snap, err
+}
+
+// ViewHoldsContext is ViewHolds bound to ctx, in ViewContext's shape, for the
+// delete proof: reservation records are read under that proof's deadline.
+func ViewHoldsContext(ctx context.Context, root string, now time.Time) (Snapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return Snapshot{}, fmt.Errorf("reading the reservations: %w", err)
+	}
+	snap, err := viewOf(viewGit{ctx: ctx}, root, now, true, false, nil)
 	if cerr := ctx.Err(); cerr != nil {
 		return Snapshot{}, fmt.Errorf("reading the reservations: %w", cerr)
 	}
