@@ -175,9 +175,9 @@ that was there before the move: that needs room on the disk, and without it the
 move is left part way, as below. Taking it back removes and replaces at `checklist.json` only what the
 move itself placed there. The old file is read once more after it is taken,
 so a save that landed since the last look refuses the move and is put back, and
-a file saved at the old name after that is never written over, save on a
-filesystem with no hard links, where one landing as the old file goes back can
-be. Where taking it
+a file saved at the old name after that is left as it is, save one landing in
+the instant between the last look there and the rename that puts the old file
+back, which that rename writes over. Where taking it
 back fails too, the refusal names what is at each name and says to give this
 account write access, on a disk with room, and to run the command again, which
 finishes the move. A process killed part way takes nothing back. Each entry is

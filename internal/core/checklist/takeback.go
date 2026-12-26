@@ -129,22 +129,14 @@ func (m *moving) take() error {
 	return nil
 }
 
-// putBack moves from back to rel. A file saved at the old name since is newer
-// than the one that left it, so it is left as it is: the name is taken back by
-// a link, which fails where anything has it, and from is then removed. A process
-// killed between the two leaves one file under both names, which the next write
-// refuses, as after setting a file aside (asideTo). On a volume with no hard
-// links the name is looked at and then renamed to, and a save landing between
-// those two steps is not seen.
+// putBack renames from back to rel. A file saved at the old name since is newer
+// than the one that left it, so it is left as it is. The look and the rename
+// are two steps, and a save landing at the old name between them is written
+// over: a link would refuse it, but a process killed between that link and the
+// unlink would leave the old name a file with two names, which every later
+// write refuses until a person clears it.
 func (m *moving) putBack(from, rel string) error {
-	if rel != OldFileRelPath {
-		return m.root.Rename(from, rel)
-	}
-	err := linkIn(m.root, from, rel)
-	switch {
-	case err == nil:
-		return m.root.Remove(from)
-	case errors.Is(err, fs.ErrExist) || present(m.root, rel):
+	if rel == OldFileRelPath && present(m.root, rel) {
 		return fmt.Errorf("a new file was saved at %s meanwhile", path.Base(rel))
 	}
 	return m.root.Rename(from, rel)
