@@ -2304,10 +2304,12 @@ func closeOf(s string, open int) int {
 		case '}', ')':
 			depth--
 			if depth == 0 {
+				tally(k + 1 - open)
 				return k + 1
 			}
 		}
 	}
+	tally(len(s) - open)
 	return len(s)
 }
 
@@ -2330,6 +2332,7 @@ func valueSlashesHidden(text string) string {
 			if k := strings.IndexByte(text[i+1:], '`'); k >= 0 {
 				end = i + k + 2
 			}
+			tally(end - i)
 		default:
 			continue
 		}
