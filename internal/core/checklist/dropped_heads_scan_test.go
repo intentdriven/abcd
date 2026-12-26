@@ -73,21 +73,21 @@ func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
 	}
 }
 
-// TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit: the last good
-// copy holds a commit that neither the list nor the tips' file holds. The
-// scanner errors a single time, on that copy, and then vouches for no later
-// text, so the read does without the copy and the tips' file both. A write
-// holds each file to what its read found: it would set the copy aside and take
-// no commit from it, though the copy reads by then. The refusal of a write
-// whose read passed the tips' file over is all that keeps the commit in force.
+// TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit: only
+// checklist.last-good.json records tipA. The augmenter errors once, on that
+// file's text. One scanner serves a whole read and is unusable after an error,
+// so the read gets nothing from the copy or from the drop tips file. At the
+// write the copy loads, but confirm keeps the first verdict on it: going ahead
+// would set it aside with tipA never entered in the tips file. UpdateKept
+// prevents that by returning early when TipsPassedOver is set.
 func TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit(t *testing.T) {
 	for name, lay := range map[string]func(t *testing.T) string{
-		"a write that moves the list": func(t *testing.T) string {
+		"list at the old name": func(t *testing.T) string {
 			root := newRepo(t)
 			plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
 			return root
 		},
-		"a list already moved": func(t *testing.T) string {
+		"list at the new name": func(t *testing.T) string {
 			root := newRepo(t)
 			if err := checklist.WriteForTest(root, droppedList(checklist.Dropped, "")); err != nil {
 				t.Fatal(err)
