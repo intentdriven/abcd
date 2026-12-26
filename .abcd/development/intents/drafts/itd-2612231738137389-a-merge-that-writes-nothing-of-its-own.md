@@ -82,9 +82,9 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 **Heads that do not**
 
 - **Given** `merge.directoryRenames` set to `true` and a merge in which git placed one side's new file in a folder the other side renamed, **when** the head is landed, **then** nothing is armed and the output names the merge and the path.
-- **Given** a path that differs from the base on both sides, identical changes included, **when** the head is landed, **then** nothing is armed, and the output names the path and says that the new head needs reviews of its own.
-- **Given** a merge whose tree is not the one abcd builds, or with more than two parents, or with no single merge base, or whose second parent is neither held by the newly fetched default branch of origin nor the tip of a reviewed branch, or an ordinary commit made after the review, **when** the head is landed, **then** nothing is armed and the output names the commit and which of these it is.
-- **Given** a file on one side and a folder of the same name on the other, **when** the head is landed, **then** nothing is armed and the output names both.
+- **Given** that each side of a merge altered one and the same file, even in the same way, **when** `abcd land` reaches that head, **then** it declines to carry, prints which file the two sides share, and tells the person that this commit has to be reviewed in its own right.
+- **Given** an ordinary commit on top of the reviewed one, or a merge abcd cannot account for (its tree differs from the one abcd builds, it has three or more parents, it has several bases or none, or what it merged in is neither a reviewed tip nor part of origin's default branch as this landing fetched it), **when** `abcd land` comes to it, **then** the merge stays unarmed and the refusal points at that commit and at which of those faults it has.
+- **Given** two sides that use one name differently, as a file in one and as a directory in the other, **when** their merge is judged, **then** the person is shown both paths and nothing is armed.
 - **Given** a replace ref or a graft that would give git another tree or other parents, **when** the head is judged, **then** the stored objects decide; **and given** a shallow checkout, **then** nothing is armed and the output gives the command that completes the history.
 - **Given** a branch meant as records that changes anything off the list, a file with the wrong prefix or a mode other than 100644, one in a subfolder, or one whose folder is spelt with other capitals among them, **when** it is joined to a code branch, **then** nothing is armed and the output names the path that made it code.
 - **Given** two branches that hold code, among them a branch meant for records but started from the code branch, **when** their merge is landed, **then** nothing is armed and the output names both.
@@ -93,9 +93,9 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 - **Given** a branch in the merge with no counting pair at its reviewed head, **when** the head is landed, **then** nothing is pushed or armed, and the output names the branch, that commit and the models that wrote it, and both ways on: record the pair there and run `abcd land` again, or have the new head itself reviewed.
 - **Given** adr-2612231300046742 in force and a review under one of the parts that is not traced or whose reviewer was altered, **when** the head is landed, **then** it does not carry; **and given** an installed plugin that record sets aside, **then** nothing carries and the output says why.
-- **Given** a failing review, in a receipt or in the store of refusals, on a reviewed head, on the merged head or on a merge between, **when** the head is landed, **then** nothing is armed and the output names the review, its verdict and the commit.
+- **Given** that a reviewer refused any commit from a reviewed tip up to the one being landed, whether a receipt or the refusal store holds that answer, **when** `abcd land` judges the head, **then** it arms nothing and reports who refused what: the review, the verdict it gave and the commit it gave it on.
 - **Given** a merge that a review failed, **when** it is made again, amended, made against a later tip of the default branch or buried under further merges, **then** it is still refused.
-- **Given** such a refusal, **when** a full pair stands on another commit of the history that has every parent of the refused merge among its ancestors, **then** the refusal no longer stops the carry; **and given** no pair but one filed under the refused merge, **then** it still does.
+- **Given** a refused merge and, elsewhere in the history, a different commit descending from all of that merge's parents, **when** that commit holds a standing full pair, **then** `abcd land` may carry again; **and given** no pair but one filed under the refused merge, **then** it may not.
 - **Given** a receipt, a stored refusal or an answer from git that cannot be read, a store that cannot be listed, or a refusal that records no parents, **when** the head is judged, **then** nothing is armed; the offending file is identified on the terminal and nowhere else, while anything written or posted states no more than that a stored refusal went unmatched.
 - **Given** a stored refusal that names its parents and does not match this merge, another repository's among them, **when** the head is judged, **then** nothing in any output mentions it.
 - **Given** the facilitator on human, or a default branch with no merge queue, **when** a merged head is landed, **then** nothing carries and `abcd land` answers as it does today.
@@ -103,16 +103,16 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 **Unchanged**
 
-- **Given** a head the delta rule accepts today, **when** it is landed, **then** it is armed on the same receipt with the same note.
+- **Given** that the delta rule would arm some head before this ships, **when** the same head is landed afterwards, **then** neither the receipt relied on nor the note printed differs.
 - **Given** a carried receipt, **when** the build loop arms, the release hold re-arms or a drive's lane lands, **then** each treats the head as having no receipt, a held pull request is armed again by running `abcd land`, and an arming that another account made is not pushed over on the strength of it.
 
 **Said and kept**
 
-- **Given** a head about to be armed by a carry, **when** its pull request is opened or read, **then** it holds one line that gives the head, states that no reviewer saw this commit, and lists the commits they did see; **and given** an open pull request without that line for this head, **then** `abcd land` prints the line and arms nothing until it is there.
+- **Given** an arming that would rest on a carry, **when** abcd writes the body of the pull request, **then** one of its lines records which commit is being armed, which commits reviewers actually read, and that this one was read by none; **and given** a request already open whose body has no such line for the current commit, **then** arming waits, and `abcd land` prints the line to be added.
 - **Given** a carried receipt, **when** the gate reads it again, **then** it is honoured only if every step of the proof still succeeds with the very receipts whose digests it lists; where the loop has since added its reviews to one of them, abcd works the proof out again.
 - **Given** a carried receipt, **then** no delta and no further carry rests on it, writing it overwrites no recorded review result, a later pair replaces it, and a head that already has a pair gets none.
 - **Given** an arming made by a carry, **when** the gate's record and the printed reason are read, **then** both say it was carried and on which commits' reviews.
-- **Given** a merged head, **when** `abcd land` reports on it, **then** it lists for each branch the writers its commit trailers name and the models that reviewed it, reading `None` as a person, `abcd:` as abcd and a commit with no trailer as unknown, and says that it compared neither list with the other.
+- **Given** that `abcd land` has judged a head made of several branches, **when** it reports, **then** each branch is shown with who wrote it according to its commit trailers (`None` meaning a person, `abcd:` meaning abcd, a missing trailer meaning unknown) and with the models that reviewed it, under a sentence saying that neither was checked against the other.
 - **Given** the check `abcd land` makes before it pushes, **when** it asks whether a head would carry, **then** it writes nothing beyond what its fetch brings, no receipt, gate record or announcement among them; the carried receipt is written only once that check has passed.
 
 ## What's Out of Scope
@@ -124,7 +124,7 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 ## Decisions
 
-- The person, 23 December 2026: accepted the rule from a short summary. On 26 December, told what the summary had left out, they confirmed it and chose to rely on the tests (dcn-2612261032232007). Both instants and what was said are in adr-2612261029461163.
+- The person, 23 December 2026: accepted the rule from a short summary. On 26 December, asked again with what the summary had left out, they confirmed it and chose to rely on the tests. One thing said to them about the guard was wrong and was corrected afterwards (dcn-2612261032232007); adr-2612261029461163 sets out the sequence.
 - The technical facilitator on auto, 26 December 2026: only `abcd land` uses a carry, it is built after itd-2612231258056955 ships, and this intent builds the listing of stored failing reviews (dcn-2612261032232883).
 - The technical facilitator on auto, 26 December 2026: abcd builds each merge's tree itself, and a failing review is not shaken off by making the merge again (dcn-2612261032258758).
 - The technical facilitator on auto, 26 December 2026: where itd-2612100550191217's self-review rule is on, whoever wrote a portion of a joined head reviews none of it; `abcd land` shows the writers and reviewers and checks neither (dcn-2612261032264373).
