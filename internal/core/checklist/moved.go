@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,6 +92,16 @@ func idList(ids []string) string {
 		return strings.Join(ids, ", ")
 	}
 	return fmt.Sprintf("%s and %d more", strings.Join(ids[:namedIDs], ", "), len(ids)-namedIDs)
+}
+
+// secretsSaid is err naming each file the write set aside that holds a secret
+// and is still there: no later read mentions one.
+func secretsSaid(root *os.Root, err error, b Beside) error {
+	b.Secrets = slices.DeleteFunc(slices.Clone(b.Secrets), func(name string) bool { return !present(root, name) })
+	if said := b.SecretHeld(); said != "" {
+		return fmt.Errorf("%w. %s", err, strings.TrimSuffix(said, "."))
+	}
+	return err
 }
 
 // Differed is the sentences that say what a write kept copies of and why, and
@@ -515,10 +526,11 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 		if errors.As(err, &saved) && !Wrote(err) {
 			return &OpenError{File: saved.file, Why: "did not read the same a second time"}
 		}
-		if err == nil {
-			m.done()
+		if err != nil {
+			return secretsSaid(root, err, beside)
 		}
-		return err
+		m.done()
+		return nil
 	})
 	// A writer holding the lock blocks the old name itself.
 	if errors.Is(err, fsutil.ErrLockContention) {

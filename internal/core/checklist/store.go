@@ -269,6 +269,7 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 			}
 			err = fmt.Errorf("%w (the unreadable %s was set aside as %s%s)", err, path.Base(beside.Replaced), kept, also)
 		}
+		err = secretsSaid(root, err, *beside)
 		// A version replaced is named in the failure too.
 		if d := beside.Differed(); wrote && d != "" {
 			err = fmt.Errorf("%w. %s", err, strings.TrimSuffix(d, "."))
@@ -284,7 +285,7 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	if err := writeFile(root, "write-list", FileRelPath, data); err != nil {
 		// A move made for this change is reversed with it, the tips included.
 		if move != nil {
-			return "", move.refused(err)
+			return "", secretsSaid(root, move.refused(err), *beside)
 		}
 		tipsStay, err := unsaveTips(untip, err)
 		return "", fail(err, tipsStay)
