@@ -4,7 +4,7 @@
   "domains": {
     "COMMITTING": {
       "state": "active",
-      "recall": ["commit", "push", "branch", "merge", "rebase"],
+      "recall": ["commit", "push", "branch", "merge", "rebase", "worktree"],
       "aliases": ["pull request", "pr", "git add", "conventional commit"],
       "rules": [
         "Conventional prefix (feat/fix/chore/refactor/docs/test, no scopes); small atomic commits, one purpose each.",
@@ -12,6 +12,7 @@
         "Commit as the human: an agent or autonomous run sets its git identity to the person responsible, never the tool's name or a bot address.",
         "Outward text (a pull-request body, an issue, a comment) carries no agent-session URL and no tool 'generated with' footer: after creating one, re-read what was posted and strip either shape the harness appended.",
         "Substantive work goes on a branch + PR; never force-push, never --no-verify.",
+        "Name the tree in every command, by absolute path or `git -C <path>`: a shell may have dropped back into the main checkout with nothing said, and a relative command then reads or writes the wrong tree.",
         "Never commit or push unless asked."
       ]
     },

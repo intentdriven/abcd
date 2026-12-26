@@ -371,7 +371,7 @@ func TestRecallStemmingNoOverMatch(t *testing.T) {
 // alone cannot round-trip: an "-ing"/"-ed" form whose base keyword either dropped
 // a final "e" (merge->merging, rebase->rebasing) or doubled its final consonant
 // (commit->committing). Each of these prompts must inject COMMITTING, whose recall
-// keywords are [commit, push, branch, merge, rebase].
+// keywords are [commit, push, branch, merge, rebase, worktree].
 func TestRecallStemmingEDropAndDoubledConsonant(t *testing.T) {
 	rs := Defaults()
 	cases := []string{
