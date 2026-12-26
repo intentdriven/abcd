@@ -21,3 +21,7 @@ That issue owns the rewording. This one is about the pattern: nothing links a ru
 ## Note, 25 December 2026, twenty-third round
 
 The same gap is not confined to rulings on who may act. On two branches that day a change of a rule left other pages stating the rule as it was before, and on each branch this was the one major fault the reviewers found (reported). So any change of a rule, in code or by ruling, should bring up the pages that still state it before a review is asked for. The search that iss-2612241043268743 asks for, over the pages that name the same command, is one way to find them.
+
+## Note, 25 December 2026, twenty-fourth round
+
+A further count, on wording and not on who may act: a single line of one rule was carried by 4 pages, and reviewers caught one of them still holding the old text. One branch went through three rounds of review over this. Such a miss is put at about 10 minutes of a branch's time (an estimate). A search made by hand for the replaced words also turned up a code comment that nobody had spotted by reading.
