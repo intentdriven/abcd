@@ -2421,8 +2421,9 @@ auto a host passes it only after the person, in that session, has seen it and
 said yes. Under auto the session passes it itself to publish, and to close an
 advisory judged not-a-vulnerability, each only after every step
 commands/embargo.md gives for that act, under Publish or Close; a close on
-any other verdict still takes that yes. The session passes none where a
-step would mean opening a report from outside the project.
+any other verdict still takes that yes. The session passes none by itself
+where a step would mean opening a report from outside the project, and the
+person's yes is then what it takes.
 
 Bare, it counts each advisory judged a vulnerability and not yet closed or
 published by its state, and --list lists each by its record and advisory id:
@@ -2513,7 +2514,8 @@ only after the person, in that session, has seen the text and said yes to it.
 Under auto the session passes it itself for an advisory judged
 not-a-vulnerability, only after every step in the Close section of
 commands/embargo.md; on any other verdict it still takes that yes. It passes
-none where a step would mean opening a report from outside the project.
+none by itself where a step would mean opening a report from outside the
+project; that close takes the person's yes too.
 
 **Flags:**
 
@@ -2642,7 +2644,8 @@ the plan and said yes to it. Under auto the session passes it itself once
 intake leaves nothing unread, the recorded commits are checked in the released
 code to fix the whole report, and the text describes or points at no other
 advisory still open; then it reads each published advisory back. It passes none
-where a check would mean opening a report from outside the project.
+by itself where a check would mean opening a report from outside the project.
+There it takes the person's yes, given as while the mode is not auto.
 
 **Flags:**
 

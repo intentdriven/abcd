@@ -126,7 +126,8 @@ report describes is fixed, records the fix commits only after that check and
 only where none are recorded, and compares the text with every other advisory
 still open, so that none of them is described or pointed at; afterwards it
 reads each published advisory back. The digest still binds each act to exactly
-what was shown. Neither approval is given where a step of its act would mean opening a
-report from outside the project
+what was shown. The session gives neither approval where a step of its act would have
+it open a report from outside the project unattended
 ([adr-2612241302351648](2612241302351648-a-model-that-has-read-an-outsider-s-text.md),
-rule 1). Every other decision here stands.
+rule 1); there the approval is the person's to give. Every other decision here
+stands.

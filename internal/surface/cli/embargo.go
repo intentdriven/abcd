@@ -44,8 +44,9 @@ func newEmbargoCommand(asJSON *bool) *cobra.Command {
 			"said yes. Under auto the session passes it itself to publish, and to close an\n" +
 			"advisory judged not-a-vulnerability, each only after every step\n" +
 			"commands/embargo.md gives for that act, under Publish or Close; a close on\n" +
-			"any other verdict still takes that yes. The session passes none where a\n" +
-			"step would mean opening a report from outside the project.\n\n" +
+			"any other verdict still takes that yes. The session passes none by itself\n" +
+			"where a step would mean opening a report from outside the project, and the\n" +
+			"person's yes is then what it takes.\n\n" +
 			"Bare, it counts each advisory judged a vulnerability and not yet closed or\n" +
 			"published by its state, and --list lists each by its record and advisory id:\n" +
 			"ready to publish when a published release holds every fix commit recorded for\n" +
@@ -450,7 +451,8 @@ func newEmbargoCloseCommand(asJSON *bool) *cobra.Command {
 			"Under auto the session passes it itself for an advisory judged\n" +
 			"not-a-vulnerability, only after every step in the Close section of\n" +
 			"commands/embargo.md; on any other verdict it still takes that yes. It passes\n" +
-			"none where a step would mean opening a report from outside the project.",
+			"none by itself where a step would mean opening a report from outside the\n" +
+			"project; that close takes the person's yes too.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo close"
@@ -647,7 +649,8 @@ func newEmbargoPublishCommand(asJSON *bool) *cobra.Command {
 			"intake leaves nothing unread, the recorded commits are checked in the released\n" +
 			"code to fix the whole report, and the text describes or points at no other\n" +
 			"advisory still open; then it reads each published advisory back. It passes none\n" +
-			"where a check would mean opening a report from outside the project.",
+			"by itself where a check would mean opening a report from outside the project.\n" +
+			"There it takes the person's yes, given as while the mode is not auto.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd embargo publish"

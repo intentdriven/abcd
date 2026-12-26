@@ -190,7 +190,8 @@ neither the advisory nor its private record, record no verdict on it, and tell
 the person it waits for them, or queue that step while they are away. Close or
 resolve nothing on it before their verdict is on record, and nothing against
 that verdict afterwards. Where a step under Publish or Close below would need
-the report read, the step is not yours to take. No refusal
+the report read, do not take that step unattended; both sections say what a
+session with the person in it can still do. No refusal
 in abcd stops an agent's verdict on such a report yet (step 3 of
 spc-2612241812552429 builds one), so this page is what holds the rule.
 
@@ -282,7 +283,10 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   the digest back. Holding `text` against an advisory means reading it, and one
   from outside the project is not yours to open (Triage above). So while any
   other advisory still open is from outside, or may be, the comparison cannot
-  be made: keep the digest back.
+  be made: keep the digest back. The close can still be approved from a
+  session: when no away record holds and a message the person typed there asks
+  for it, show `text` and take the steps of the first bullet, as while it is
+  not auto.
 - How the person learns of a close, or of a digest kept back, turns first on the
   away record, which `abcd mode` shows. Your sense that someone is there counts
   for nothing: a wake you set yourself can read like a person typing. The away
@@ -491,11 +495,15 @@ depends on `facilitator.mode`, and the publish verb does not check it.
   not be there for it (dcn-2612111025096591, dcn-2612161202217130,
   dcn-2612251306097571). One case is shut to you. While any advisory still open
   is from outside the project, or may be (Triage above), publish nothing by
-  yourself: the checks below mean reading reports, that one is not yours to open, and
-  one digest covers every advisory in a plan. Run no plan then, since a plan
-  prints what a reporter filled in about the affected packages. Tell the person,
-  or queue the step as below; the yes is theirs, as it is off auto. Otherwise,
-  there is no taking a published advisory back, so first:
+  yourself: the checks below mean reading reports, that one is not yours to
+  open, and one digest covers every advisory in a plan. A plan also prints what
+  a reporter filled in about the affected packages, so make none unattended.
+  Tell the person, or queue the step as below. They can still publish from a
+  session: when no away record holds (`abcd mode` shows it) and you are
+  answering a message they typed there that asks for the publication, make the
+  plan and take the steps of the bullet above, as while it is not auto. A turn
+  that a timer, a notification or a peer set going is no such message.
+  Otherwise, there is no taking a published advisory back, so first:
   - pass no digest while anything is `unread`, whether the plan says so or
     the intake does, and to learn that, run `abcd embargo intake` first: there
     is no comparing with an open report that nobody could read;
@@ -596,8 +604,8 @@ advisory only on the person's own approval of what it showed them. Under auto
 the session gives that approval itself for two acts and no other: publishing
 an advisory whose fix a published release holds, after the checks under
 Publish, and closing one judged `not-a-vulnerability`, after every step under
-Close. Neither is given where it would take opening a report from outside the
-project.
+Close. The session gives neither where that would take opening a report from
+outside the project: there the approval is the person's to give.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

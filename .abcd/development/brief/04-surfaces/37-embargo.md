@@ -237,13 +237,16 @@ and why. None of this is public.
 The duties above meet the rule on outsiders' text
 (adr-2612241302351648), which wins where both cannot be kept, as ruled in
 [dcn-2612261914214273](../../../work/decisions/dcn-2612261914214273-ruling-of-the-technical-facilitator-made.md). A step that
-would mean opening a report from outside the project is not taken, and an
-author the forge does not place counts as outside. So while any advisory still
-open may be an outsider's, the session publishes nothing on its own, and it
-closes another one only by the person's approval; an outsider's advisory
-judged not a vulnerability by the person can still be closed on that verdict,
-once nothing else stands in the way, since the closing text comes from the
-reason on record.
+would have an unattended agent open a report from outside the project is not
+taken, and an author the forge does not place counts as outside. So while any
+advisory still open may be an outsider's, the session publishes nothing on its
+own, and it closes another one only by the person's approval; an outsider's
+advisory judged not a vulnerability by the person can still be closed on that
+verdict, once nothing else stands in the way, since the closing text comes from
+the reason on record. What is held back from the session alone stays open to
+the person: while no away record holds, a message they type asking for the act
+gets them the plan or the closing text, approved as while the mode is not auto.
+Unattended, no such plan is made.
 
 A person's verdict is not replaced without them, and no report is relabelled so
 that it can be closed. Neither the close nor the publish verb reads the mode, so
