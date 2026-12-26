@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/ahoy/outbound_hook.go"
 remedy: "Have hookCode cut trailing comments too (a # that starts a word outside quotes and outside a braced expansion) before either reading, with table cases for the separator form and the chained-copy form"
-resolution: "A trailing comment that follows a blank, ; or & is cut before a commit-msg hook's text is read, so naming the check or its saved copy there no longer counts as running it. The reading does not follow nested or multi-line quoting or substitution, so a check can be missed or a comment kept."
+resolution: "A trailing comment that follows a blank, ; or & is cut before a commit-msg hook's text is read, so naming the check or its saved copy there no longer counts as running it. The cut is not made, and the line stays as written, in these cases: a quote of either kind, or a ${ brace, is still open at its end (one apostrophe inside the comment is enough to leave that so); or, ahead of the comment, the line holds a backtick that no single quotes enclose, a $( between double quotes, or a $'...' string. The reading does not follow nested or multi-line quoting or substitution, so a check can be missed or a comment kept."
 impact: fix
 resolved_by:
   commit: "8fa041addb5f65bc62ac7dcc13b97e7bc4b2b8ac"
