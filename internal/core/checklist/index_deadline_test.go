@@ -1,0 +1,68 @@
+package checklist_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/intentdriven/abcd/internal/core/checklist"
+)
+
+// index_deadline_test.go — the caller's deadline over the comparison of index entries
+// (iss-2612241040232726).
+
+// manySpellings stands in an index of n entries, each of which the volume has to
+// be asked about, and a volume slow to answer.
+func manySpellings(t *testing.T, n int) {
+	t.Helper()
+	entries := make([]string, n)
+	for i := range entries {
+		entries[i] = fmt.Sprintf("é%d/file", i)
+	}
+	t.Cleanup(checklist.SwapGitForTest(func(_ string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "ls-files" {
+			return strings.Join(entries, "\x00"), nil
+		}
+		return "", nil
+	}))
+	t.Cleanup(checklist.SwapSameNameForTest(func(string, string) bool {
+		time.Sleep(20 * time.Millisecond)
+		return false
+	}))
+}
+
+func TestTheIndexComparisonEndsWithinTheDeadline(t *testing.T) {
+	const bound = 5 * time.Second
+	for name, run := range map[string]func(ctx context.Context, t *testing.T, root string){
+		"a read": func(ctx context.Context, t *testing.T, root string) {
+			if res := checklist.ReadContext(ctx, root); res.Source != checklist.FromNothing {
+				t.Errorf("an unfinished answer was taken for untracked: read from %q (%s)", res.Source, res.Reason)
+			}
+		},
+		"a move": func(ctx context.Context, t *testing.T, root string) {
+			before := tierFiles(t, root)
+			if _, err := checklist.Protect(ctx, root); !errors.Is(err, checklist.ErrLate) {
+				t.Errorf("Protect = %v, want ErrLate", err)
+			}
+			if after := tierFiles(t, root); !maps.Equal(before, after) {
+				t.Errorf("files changed: %q", after)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := unmoved(t, sample())
+			manySpellings(t, 500)
+			ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+			defer cancel()
+			started := time.Now()
+			run(ctx, t, root)
+			if took := time.Since(started); took > bound {
+				t.Errorf("answered after %s, past the %s bound", took, bound)
+			}
+		})
+	}
+}

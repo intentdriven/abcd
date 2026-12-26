@@ -58,6 +58,12 @@ func trackedFiles(ctx context.Context, repoRoot string) (map[string][]string, er
 	for _, rel := range askedPaths {
 		want := strings.Split(above+rel, "/")
 		for _, entry := range entries {
+			// An index may be long and each question to the volume slow, so
+			// the caller's time is looked at as it goes. What is found by
+			// then is not an answer: the rest may hold one of the files.
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			if v.holds(entry, want) {
 				tracked[rel] = append(tracked[rel], entry)
 			}

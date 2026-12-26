@@ -406,6 +406,8 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 	if trackedErr != nil {
 		why := "git could not say whether the checklist files are tracked."
 		switch {
+		case ctx.Err() != nil:
+			why = "the time given ran out before it was read."
 		case errors.Is(trackedErr, gitutil.ErrLaneHeld):
 			why = "this working copy is in a fenced launch, so abcd asks git nothing in it until the launch ends."
 		case errors.Is(trackedErr, gitutil.ErrGitFileUnread):
