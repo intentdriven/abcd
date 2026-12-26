@@ -85,6 +85,8 @@ func newChecklistCommand(asJSON *bool) *cobra.Command {
 			"last copy a checked write produced, and the first line says why. `add`, `set`\n" +
 			"and the bare list are the session's verbs; edit the file by hand and the reader\n" +
 			"refuses what it cannot vouch for.\n\n" +
+			"The branch tips its drops record are kept beside the list, in\n" +
+			"checklist.dropped-heads.json, which is held to the same checks.\n\n" +
 			"Every write validates the whole checklist against its schema and scans every\n" +
 			"field for secrets. A refusal names the field and the rule or the pattern kind,\n" +
 			"never the value, exits 2 and writes nothing. updated_by is the host's session\n" +
@@ -174,8 +176,9 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 			"at least one of the three is required. An unknown id, state or reference is\n" +
 			"refused (exit 2).\n\n" +
 			"--state dropped records the tip of each branch:<name> the item names\n" +
-			"(dropped_heads): the stop check leaves a dropped branch out of the owed work\n" +
-			"only while its tip is still that one.",
+			"(dropped_heads), beside the list and never in it: the stop check leaves a\n" +
+			"dropped branch out of the owed work only while its tip is still that one.\n" +
+			"Changing a dropped item's references leaves a recorded tip as it is.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if state == "" && len(ownerRefs) == 0 && !clearOwnerRefs {
@@ -188,6 +191,7 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 					return 0, errChecklistNoItem
 				}
 				it := &c.Items[i]
+				refsBefore := slices.Clone(it.OwnerRefs)
 				if state != "" {
 					it.State = checklist.State(state)
 				}
@@ -199,7 +203,7 @@ func newChecklistSetCommand(asJSON *bool) *cobra.Command {
 				// retires the branch only while it stays there
 				// (iss-2612162309243963); a state set to dropped again reads
 				// the tips afresh.
-				checklist.RecordDroppedHeads(context.Background(), root, it, state == string(checklist.Dropped))
+				checklist.RecordDroppedHeads(context.Background(), root, it, refsBefore, state == string(checklist.Dropped))
 				return i, nil
 			})
 		},
@@ -246,6 +250,9 @@ func newChecklistShowCommand(asJSON *bool) *cobra.Command {
 			out := checklistItemOutput{ID: res.Checklist.Items[i].ID, Item: res.Checklist.Items[i]}
 			if res.Source != checklist.FromFile {
 				out.Notice = res.Reason
+			}
+			if res.TipsPassedOver && out.Notice == "" {
+				out.Notice = checklist.TipsPassedOverLine
 			}
 			return render(cmd.OutOrStdout(), *asJSON, out, func(w io.Writer) {
 				if out.Notice != "" {
@@ -407,6 +414,15 @@ func checklistRefusal(verb string, err error) error {
 	}
 	if ue := (*checklistUnreadableError)(nil); errors.As(err, &ue) {
 		return refused(2, refusal.ChecklistUnreadable, prefix+": "+ue.Error())
+	}
+	if de := (*checklist.DroppedHeadsError)(nil); errors.As(err, &de) {
+		return refused(2, refusal.ChecklistUnreadable, prefix+": checklist.dropped-heads.json "+de.Why+
+			", so nothing was changed. It holds the branch tips the dropped items record. "+
+			"A newer abcd that wrote a field this one does not know is one possible cause, not the only one. "+
+			"First fix what the reason names, or update abcd if a newer one wrote the file. "+
+			"Moving the file aside comes last: the list stays; a tip the list itself still carries, "+
+			"as an older release writes one, then counts, and every other dropped branch counts as owed "+
+			"until its item is set to dropped again.")
 	}
 	var fe *checklist.FieldError
 	var se *checklist.SecretError

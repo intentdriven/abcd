@@ -28,7 +28,8 @@ const TierRelPath = ".abcd/.work.local"
 
 // FileRelPath is the checklist, one per working copy (dcn-2610180913444971),
 // and LastGoodRelPath the copy only a checked write produces
-// (spc-2610230805429429, "The write").
+// (spc-2610230805429429, "The write"). The drop tips are kept beside them
+// (DroppedHeadsRelPath, heads.go).
 const (
 	FileRelPath     = TierRelPath + "/checklist.json"
 	LastGoodRelPath = TierRelPath + "/checklist.last-good.json"
@@ -42,7 +43,8 @@ const storePerm fs.FileMode = 0o600
 // which the spec refuses to set ("A write is never refused for the file's
 // total size"); it only keeps a device or a runaway file planted at the path
 // from being read into memory, and sits far above any list a session writes.
-const maxReadBytes = 64 << 20
+// A var only so a test can lower it.
+var maxReadBytes int64 = 64 << 20
 
 // tempPrefix is the name fsutil.WriteFileAtomicInRoot gives its temp file, so a
 // writer killed before its rename leaves a file of this name in the tier.
@@ -146,14 +148,16 @@ func (e *SecretError) Error() string {
 }
 
 // write validates c, scans every string field with the native secret scanner,
-// and writes it atomically to FileRelPath under an already-resolved checkout
-// root; then it writes the same bytes as LastGoodRelPath (spc-2610230805429429
+// and writes it atomically under an already-resolved checkout root: first the
+// drop tips to DroppedHeadsRelPath (heads.go), then the list, which holds none,
+// to FileRelPath, and the same bytes to LastGoodRelPath (spc-2610230805429429
 // step 1, "The write").
 //
 // Every refusal comes before any byte is written: a schema violation (a
 // *FieldError), an absent tier (ErrNoLocalTier), a scanner that cannot vouch
-// for the text (ErrScannerUnavailable), and a secret (a *SecretError). A
-// refused write leaves both files as they were.
+// for the text (ErrScannerUnavailable), a secret (a *SecretError), and a tips'
+// file that is there and fails the reader's checks (a *DroppedHeadsError). A
+// refused write leaves every file as it was.
 //
 // write takes no lock: a read-change-write goes through UpdateKept, which holds
 // the checklist's lock across the read, the change and this write. A caller that
@@ -164,14 +168,16 @@ func (e *SecretError) Error() string {
 // anything other than this verb, and promoting it would let an unchecked edit
 // become the copy the reader falls back to.
 func write(repoRoot string, c Checklist) error {
-	_, err := writeKeeping(repoRoot, c, false)
+	_, err := writeKeeping(repoRoot, c, false, nil)
 	return err
 }
 
 // writeKeeping is write, setting aside first, when keep is set, the
 // checklist.json the write replaces (keepUnreadable), after every refusal and
 // before the replacing rename; it answers the name it was set aside as, or "".
-func writeKeeping(repoRoot string, c Checklist, keep bool) (string, error) {
+// onDisk is the branches the list on disk names on its dropped items, whose
+// tips stay in the file through this write (keepNamed).
+func writeKeeping(repoRoot string, c Checklist, keep bool, onDisk map[string][]string) (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
 	}
@@ -200,6 +206,10 @@ func writeKeeping(repoRoot string, c Checklist, keep bool) (string, error) {
 	} else if field != "" {
 		return "", &SecretError{Field: field, Kind: kind}
 	}
+	c, saveTips, err := planDroppedHeads(root, sc, c, onDisk)
+	if err != nil {
+		return "", err
+	}
 	data, err := encode(c)
 	if err != nil {
 		return "", fmt.Errorf("checklist: encoding: %w", err)
@@ -224,8 +234,12 @@ func writeKeeping(repoRoot string, c Checklist, keep bool) (string, error) {
 		}
 		return err
 	}
+	wroteTips, err := saveTips()
+	if err != nil {
+		return "", fail(err, false)
+	}
 	if err := fsutil.WriteFileAtomicInRoot(root, FileRelPath, data, storePerm); err != nil {
-		return "", fail(fmt.Errorf("checklist: writing %s: %w", FileRelPath, err), false)
+		return "", fail(fmt.Errorf("checklist: writing %s: %w", FileRelPath, err), wroteTips)
 	}
 	if err := fsutil.WriteFileAtomicInRoot(root, LastGoodRelPath, data, storePerm); err != nil {
 		return "", fail(fmt.Errorf("checklist: %s was written, but %s was not updated: %w", FileRelPath, LastGoodRelPath, err), true)
@@ -274,13 +288,22 @@ const (
 // names a file abcd defines and a cause in abcd's own words.
 type Result struct {
 	Checklist Checklist
-	Source    Source
-	Reason    string
+	// TipsPassedOver says the drop tips' file is there and failed the checks,
+	// so no tip holds. Reason says why; a terminal and a session start say it
+	// happened in TipsPassedOverLine.
+	TipsPassedOver bool
+	Source         Source
+	Reason         string
 	// FileSecret says checklist.json was passed over because it carries a
 	// secret, so a write that sets it aside keeps that secret on disk and
 	// must say so.
 	FileSecret bool
 }
+
+// TipsPassedOverLine is the sentence for the terminal and the session-start
+// notice when the tips' file fails its checks. It is constant text, with nothing
+// from the repository in it.
+const TipsPassedOverLine = "The drop tips in checklist.dropped-heads.json were passed over; `abcd checklist --json` says why."
 
 // secretClause starts load's answer for a file that carries a secret.
 const secretClause = "carries a secret in "
@@ -289,16 +312,19 @@ const secretClause = "carries a secret in "
 // is the enforcement (the spec's "Settled here"): a file written past the verb,
 // by a shell or an editor, reaches it unchecked, so it validates and scans
 // FileRelPath, and on any failure validates and scans LastGoodRelPath, and on
-// a second failure answers FromNothing. It never writes, so a read never
-// promotes a file to last-good. A temp file a killed writer left is never
-// read: only the two named paths are.
+// a second failure answers FromNothing. A list that read is then joined with
+// the drop tips (heads.go), from DroppedHeadsRelPath judged the same way; a
+// tips' file that is there and fails leaves no tip on any item, one the list
+// carries included, and the result says so. It never writes, so a read never promotes a file to last-good. A
+// temp file a killed writer left is never read: only the three named paths
+// are.
 func Read(repoRoot string) Result { return ReadContext(context.Background(), repoRoot) }
 
 // ReadContext is Read with its git calls bound to ctx, the tracked check and
 // the scanner's identity probe: when ctx ends, git is killed and the read
 // answers as for a git that could not say, or a scanner that could not run,
 // FromNothing. A hook reads under its own deadline through it.
-func ReadContext(ctx context.Context, repoRoot string) Result {
+func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
 		return Result{Source: FromNothing, Reason: "No checklist to show: the checkout could not be opened."}
@@ -322,9 +348,11 @@ func ReadContext(ctx context.Context, repoRoot string) Result {
 		return Result{Source: FromNothing, Reason: "No checklist to show: " + why}
 	}
 	sc, scanErr := newScannerContext(ctx, repoRoot)
+	// Every answer that holds a list is joined with its drop tips (heads.go).
+	defer func() { withDroppedHeads(root, sc, scanErr, tracked[DroppedHeadsRelPath], &answered) }()
 	judge := func(rel string) (Checklist, string) {
 		if tracked[rel] {
-			return Checklist{}, "is tracked by git, so it came with the checkout rather than from a checked write in it"
+			return Checklist{}, trackedClause
 		}
 		return load(root, sc, scanErr, rel)
 	}
@@ -488,7 +516,7 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 	return data, "", false
 }
 
-// trackedFiles is which of the two files git's index holds, staged or
+// trackedFiles is which of the three files git's index holds, staged or
 // committed, as paths relative to repoRoot. A file git tracks came with the
 // clone, written by whoever committed it, and Read injects nothing a
 // repository supplies. A directory with no .git at or above it has no index,
@@ -496,7 +524,7 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 // refusing a checkout another account owns) is an error, since the files
 // cannot then be vouched for.
 func trackedFiles(ctx context.Context, repoRoot string) (map[string]bool, error) {
-	out, err := gitRun(ctx, repoRoot, "ls-files", "-z", "--cached", "--", FileRelPath, LastGoodRelPath)
+	out, err := gitRun(ctx, repoRoot, "ls-files", "-z", "--cached", "--", FileRelPath, LastGoodRelPath, DroppedHeadsRelPath)
 	if err != nil {
 		if !underGit(repoRoot) {
 			return nil, nil
@@ -561,19 +589,28 @@ func load(root *os.Root, sc *scanner.Scanner, scanErr error, rel string) (Checkl
 		}
 		return Checklist{}, "fails the schema"
 	}
-	if scanErr != nil {
-		return Checklist{}, scannerDown
-	}
-	field, kind, err := scan(sc, c)
-	switch {
-	case err != nil:
-		return Checklist{}, scannerDown
-	case field != "" && bundledKinds()[kind]:
-		return Checklist{}, secretClause + field + " (" + kind + ")"
-	case field != "":
-		return Checklist{}, secretClause + field + " (a pattern abcd does not ship)"
+	if clause := scanClause(sc, scanErr, c.stringFields()); clause != "" {
+		return Checklist{}, clause
 	}
 	return c, ""
+}
+
+// scanClause is the secret scan of a file's fields as a reader's clause, ""
+// when they are clean.
+func scanClause(sc *scanner.Scanner, scanErr error, fields []field) string {
+	if scanErr != nil {
+		return scannerDown
+	}
+	name, kind, err := scanFields(sc, fields)
+	switch {
+	case err != nil:
+		return scannerDown
+	case name != "" && bundledKinds()[kind]:
+		return secretClause + name + " (" + kind + ")"
+	case name != "":
+		return secretClause + name + " (a pattern abcd does not ship)"
+	}
+	return ""
 }
 
 // scannerDown is load's clause for a scanner that cannot vouch for the text.
@@ -614,15 +651,19 @@ func newScannerContext(ctx context.Context, repoRoot string) (*scanner.Scanner, 
 	return sc, nil
 }
 
-// scan runs every string field through the scanner and answers the first
+// scan is scanFields over the list's own string fields.
+func scan(sc *scanner.Scanner, c Checklist) (field, kind string, err error) {
+	return scanFields(sc, c.stringFields())
+}
+
+// scanFields runs every field through the scanner and answers the first
 // field a secret pattern matched, with the pattern's kind, or "" when none did.
 //
 // The fields are scanned as one text, one field to a line, so a repository's
-// opt-in augmenter runs once per checklist rather than once per field; a
-// finding's line names its field. That mapping holds because Validate, which
-// both callers run first, refuses a line break in every field.
-func scan(sc *scanner.Scanner, c Checklist) (field, kind string, err error) {
-	fields := c.stringFields()
+// opt-in augmenter runs once per file rather than once per field; a
+// finding's line names its field. That mapping holds because each caller
+// validates first, which refuses a line break in every field.
+func scanFields(sc *scanner.Scanner, fields []field) (name, kind string, err error) {
 	lines := make([]string, len(fields))
 	for i, f := range fields {
 		lines[i] = f.value
@@ -636,7 +677,7 @@ func scan(sc *scanner.Scanner, c Checklist) (field, kind string, err error) {
 		if !isSecret(f) {
 			continue
 		}
-		name := "a field"
+		name = "a field"
 		if f.Line >= 1 && f.Line <= len(fields) {
 			name = fields[f.Line-1].name
 		}
@@ -654,18 +695,23 @@ func isSecret(f scanner.Finding) bool {
 	return (f.Severity == scanner.SeverityHardFail || scanner.IsTokenKind(f.Kind)) && !scanner.IsIdentityKind(f.Kind)
 }
 
-// encode is the file's one spelling: indented, with a trailing newline, and
-// without encoding/json's HTML escaping, which would turn a promise's "=>"
-// into "=>" in a file a person may read.
+// encode is the list's one spelling (encodeJSON), with no items as [].
 func encode(c Checklist) ([]byte, error) {
 	if c.Items == nil {
 		c.Items = []Item{}
 	}
+	return encodeJSON(c)
+}
+
+// encodeJSON is a file's one spelling: indented, with a trailing newline, and
+// without encoding/json's HTML escaping, which would turn a promise's "=>"
+// into "=>" in a file a person may read.
+func encodeJSON(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(c); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
@@ -775,11 +821,13 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error)) (string
 			return &NotKeptError{Clause: why}
 		}
 		res := Read(repoRoot)
+		// Taken before change, which edits the items in place.
+		onDisk := droppedNames(res.Checklist)
 		c, err := change(res)
 		if err != nil {
 			return err
 		}
-		kept, err = writeKeeping(repoRoot, c, res.Source == FromLastGood)
+		kept, err = writeKeeping(repoRoot, c, res.Source == FromLastGood, onDisk)
 		return err
 	})
 	// fn's own error comes back unwrapped, so only an error before fn ran is
