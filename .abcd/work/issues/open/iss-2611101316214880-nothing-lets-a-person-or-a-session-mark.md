@@ -17,3 +17,7 @@ Nothing lets a person or a session mark a run, lane or pull request as held unti
 ## Note, 24 December 2026, twelfth round
 
 Seen again on 24 December, for a held run. While every full run was held on another session's word, the stop check named one of them as needing its preflight five times between 10:12 and 10:16, each time costing a turn; a checklist item in the state `waiting` did not change that. The hold asked for reads as `held by a session until an event`. A later report of the same day counts eight more turn ends that named the run.
+
+## Note, 25 December 2026, twenty-third round
+
+Seen again on an away run. The stop check asked three times for the push of a branch whose checklist item said that it waited for another branch and two reviews (reported). The check should name such a branch as waiting, and on what.

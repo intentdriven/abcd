@@ -19,3 +19,7 @@ With the technical facilitator on auto, the embargo verbs still reserve two acts
 ## Deferral 2026-12-05
 
 Deferred past v0.18.1: Carried past this cut: the remedy changes which advisory acts belong to the person under auto, a trust-boundary redesign of the embargo verbs that needs its own planned change and review. Until then every advisory waits on the person, which delays it but never publishes or closes one wrongly. Ruled for this cycle on 5 December.
+
+## Note, 25 December 2026: later rulings settle part of this
+
+The person has since ruled on three of the acts for which the remedy above asks one yes per release. Marking an advisory fixed, and publishing it when a release carries the repair, are a session's on auto (dcn-2612111025096591, 11 December; dcn-2612161202217130, 16 December). So is closing one that turns out to be no real problem (dcn-2612251306097571, which settles a difference between those two). Triage needs no further work: under auto `abcd embargo triage` takes `--by technical-facilitator` (dcn-2612111730178396). For the acts not named here the remedy still holds, pending a ruling. Rewording the texts that lag behind is iss-2612111025302103.

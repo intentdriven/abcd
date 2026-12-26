@@ -97,3 +97,11 @@ The work around several waiting branches is still hand work: rebasing or merging
 ## Note, 25 December 2026
 
 Where several finished branches wait, plan the order of landings from the files they share before the first is joined: what shares files lands last and is joined once. On 24 December one batch would otherwise have been joined, read and run three times. Test, failing first: of three branches, two sharing a file, the plan lands the third first.
+
+## Note, 25 December 2026
+
+dcn-2612230902306984 records the bundling rule, yet a long queue shows no reminder of it: at 07:12 on 25 December 2026 six full runs were queued for a single race place, the last of them facing 4 to 6 hours (estimate). Asked for: when more than two full runs wait, the gate's waiting line says how many are waiting, and that finished branches can be bundled into one run. One account put four waiting runs into one bundle that morning. Test, failing first: with three full runs waiting the line names the count and bundling, and with two it does not.
+
+## Note, 25 December 2026, twenty-third round
+
+Whole runs still wait far longer than they work. A branch of seven files waited for the race stage from about 12:43 to past 16:55, against reviews of about three minutes each (measured from the run's log). A second run shows the same shape, with 236 minutes of waiting against 77 of work. Its pull request was open for an hour, and all but three minutes of that hour were in the merge queue (reported). Asked for: a change that touches one Go package takes a short race stage of that package and those that import it.

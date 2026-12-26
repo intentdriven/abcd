@@ -22,3 +22,7 @@ In one full run 2 of the 27 groups passed in 38 minutes while small runs queued,
 ## Figures 2026-12-25, eighteenth round
 
 Seen again: in one full run the audit groups passed the gate 26 times, some after 3 to 7 minutes; 2 minutes of tests were held 17 to 21 minutes; one run spent 15 minutes at the load gate and 67 at the race gate; six groups took 6 to 22 minutes each after 38 minutes at the load gate (reported).
+
+## Figures 2026-12-25, twenty-second round
+
+At 14:10 GMT two accounts had nine full runs open between them. Each sends its audit test groups, one at a time, into the same row in which builders' small runs wait. One run had passed 7 of its 28 groups after about two hours, and two runs showed single waits of 18 and 36 minutes, figures taken from logs (two of them) and from the process list. A full run that is merely waiting for a later stage therefore still delays what builders want to test.

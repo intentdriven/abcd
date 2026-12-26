@@ -21,3 +21,7 @@ A second shape, a run that names many tests: 565 tests of the loop package and 2
 ## Figures 2026-12-23, fifth round
 
 Seen again the same evening: what a cut-off run had not reached was worked out by hand from the order of the tests in the source, and a script was written that prints them as a `-run` pattern.
+
+## Note, 25 December 2026
+
+Seen on 25 December 2026 with `internal/surface/cli` under a 25-minute limit: the run was cut off with no result and then split by hand into five (reported). Asked for as well: the cut-off run names what had passed, so that only the rest is run again.

@@ -13,3 +13,7 @@ remedy: "Let the session mark a branch it created as superseded by another branc
 ---
 
 The away-mode stop check keeps a branch the session created on its owed list until the branch is deleted, and has no way to let go of one a later branch superseded: keepauto-1217, replaced by keepanswer-1217 on 17 Dec, held the stop for every wake while its deletion was queued for the person, whose act a delete of a worktree with local-tier files is, and the check then refused to release a wake because the set had not moved.
+
+## Figures 2026-12-25
+
+Further cases, reported on 25 December. The check named a branch that a newer one had already superseded, while the live run used the same worktree, and from 02:40 UTC it was answered by hand about every ten minutes. It named a retired branch after nearly every turn until the default branch held that branch's content. It also names a branch that is kept on purpose, or that waits for other branches. A superseded branch can be marked: setting its checklist item to `dropped` retires it (`commands/checklist.md`, from iss-2612162309243963), and whether these sessions used that was not checked. No mark says that a branch is kept or waiting, and one was asked for. Counting a running full run as work under way is iss-2612022354372361.
