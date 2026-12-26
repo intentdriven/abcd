@@ -2406,8 +2406,9 @@ token. close and publish each act on GitHub only with --approve naming the
 digest of exactly the text or plan they showed. While facilitator.mode is not
 auto a host passes it only after the person, in that session, has seen it and
 said yes. Under auto the session passes it itself to publish, and to close an
-advisory judged not-a-vulnerability; a close on any other verdict still takes
-that yes.
+advisory judged not-a-vulnerability, each only after every step
+commands/embargo.md gives for that act, under Publish or Close; a close on
+any other verdict still takes that yes.
 
 Bare, it counts each advisory judged a vulnerability and not yet closed or
 published by its state, and --list lists each by its record and advisory id:
@@ -2496,12 +2497,13 @@ advisory back to confirm it is closed with the text. A digest for any other
 text sends nothing. While facilitator.mode is not auto a host passes --approve
 only after the person, in that session, has seen the text and said yes to it.
 Under auto the session passes it itself for an advisory judged
-not-a-vulnerability, and on any other verdict still takes that yes.
+not-a-vulnerability, only after every step in the Close section of
+commands/embargo.md; on any other verdict it still takes that yes.
 
 **Flags:**
 
 ```
-      --approve string   the digest shown for the text; only on the person's yes to exactly that text, save where facilitator.mode auto lets the session pass it
+      --approve string   the digest shown for the text; only on the person's yes to exactly that text, save where facilitator.mode auto lets the session pass it after the Close steps of commands/embargo.md
 ```
 
 **Example:**

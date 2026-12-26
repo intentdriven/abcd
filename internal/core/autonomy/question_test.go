@@ -204,7 +204,7 @@ func TestAwayRouteUnderAutoGrantsTheAdvisoryActs(t *testing.T) {
 		"and closing one triaged `not-a-vulnerability`",
 		"passing the digest yourself (dcn-2612251306097571)",
 		"Read facilitator.mode on origin's default branch, fetched now, or this machine's settings if it commits none (a failed read is not auto)",
-		"Before publishing follow every step of Publish in commands/embargo.md",
+		"each only after every step of Publish or Close in commands/embargo.md",
 		"released code fixes the whole report",
 		"Unread, unfixed or unclear: no digest, queue it",
 		"Never replace a person's verdict",
@@ -521,6 +521,9 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 			{"doubt stops the close", "or you are in doubt, keep the digest back"},
 			{"a person there learns of each close", "A person in the session hears of each close there, after it is made: which private record, and why"},
 			{"a person away is told first", "Before you give the digest, queue a step with that same command"},
+			{"the away record decides, not an impression", "goes by the away record, which `abcd mode` shows, and never by whether someone seems to be there"},
+			{"while it holds, the step goes first", "While an away record holds, queue first, every time"},
+			{"with no record, the session says it", "With no away record the queue refuses the step, so say it in the session"},
 			{"nothing queued, nothing closed", "A step the queue does not take, whatever stopped it, means no close"},
 			{"the record is named, not the advisory", "the report goes by its private record; leave out the advisory's id and its title"},
 		} {
@@ -529,6 +532,63 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 			}
 		}
 	})
+}
+
+// closeStepsNamed is whether a passage that gives a session the lone close
+// binds it to the command page's Close steps: it names that section, and the
+// page it is on.
+func closeStepsNamed(passage string) bool {
+	section := regexp.MustCompile(`\bPublish or Close\b|\bClose section\b|\bunder Close\b|\bClose steps\b`)
+	return section.MatchString(passage) && strings.Contains(passage, "embargo.md")
+}
+
+// TestEveryTextThatGivesALoneCloseBindsItToTheCloseSteps
+// (dcn-2612251306097571): neither embargo verb reads the mode, so these texts
+// are all that holds a session to the duties of a close made alone. None of
+// them gives the right without them.
+func TestEveryTextThatGivesALoneCloseBindsItToTheCloseSteps(t *testing.T) {
+	for _, bare := range []string{
+		"closing one whose verdict is `not-a-vulnerability`, each under the checks in `commands/embargo.md`",
+		"The agent passes the digest itself, once it has made the checks [`/abcd:embargo`](embargo.md) names.",
+		"Before publishing follow every step of Publish in commands/embargo.md",
+		"Under auto the session closes one judged not-a-vulnerability.",
+	} {
+		if closeStepsNamed(bare) {
+			t.Errorf("the rule passes a right with no close steps: %q", bare)
+		}
+	}
+	if !closeStepsNamed(QuestionRoute(true)) {
+		t.Errorf("the route under auto gives the lone close without its steps:\n%s", QuestionRoute(true))
+	}
+	blocks := regexp.MustCompile("\n\\s*\n|\n- ")
+	for _, c := range []struct{ rel, gives string }{
+		{"commands/embargo.md", "the session gives that approval itself for two acts"},
+		{"commands/mode.md", "two acts on a private advisory are an agent's"},
+		{"commands/guard.md", "grants two acts on a private advisory"},
+		{".abcd/development/brief/04-surfaces/17-guard.md", "closing one whose verdict is `not-a-vulnerability`"},
+		{".abcd/development/brief/04-surfaces/37-embargo.md", "the session gives the approval itself for two acts"},
+		{".abcd/development/brief/02-constraints/03-invariants.md", "and to close one judged not-a-vulnerability"},
+		{".abcd/development/decisions/adrs/2610120558328615-a-private-advisory-s-record-never-enters.md", "close one judged not-a-vulnerability and no other"},
+	} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", filepath.FromSlash(c.rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		for _, block := range blocks.Split(string(raw), -1) {
+			passage := strings.Join(strings.Fields(block), " ")
+			if !strings.Contains(passage, c.gives) {
+				continue
+			}
+			found++
+			if !closeStepsNamed(passage) {
+				t.Errorf("%s gives the lone close without its steps: %q", c.rel, passage)
+			}
+		}
+		if found != 1 {
+			t.Errorf("%s: %d passages say %q, want one", c.rel, found, c.gives)
+		}
+	}
 }
 
 // foldedRepoFile is a file of this repository with its white space folded.

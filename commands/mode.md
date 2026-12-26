@@ -183,7 +183,8 @@ Under auto, two acts on a private advisory are an agent's, also while you are
 away (dcn-2612111025096591, dcn-2612161202217130, dcn-2612251306097571):
 publishing one whose fix a published release holds, and closing one whose
 triage verdict is `not-a-vulnerability`. The agent passes the digest itself,
-once it has made the checks [`/abcd:embargo`](embargo.md) names. No fix commit
+and only once it has taken every step [`/abcd:embargo`](embargo.md) sets for
+that act, under Publish or Close there. No fix commit
 goes on record until the released code has been compared with everything the
 report describes. Restoring a record to the public ledger, editing a published
 advisory, asking for a CVE, a close on any other verdict, any other outward

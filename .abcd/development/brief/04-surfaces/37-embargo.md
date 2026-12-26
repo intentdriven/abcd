@@ -205,7 +205,9 @@ Under auto the session gives the approval itself for two acts and no other,
 whether the person is there or away (dcn-2612111025096591,
 dcn-2612161202217130, dcn-2612251306097571): publishing an advisory once a
 release carrying its fix has been published, and closing one judged not a
-vulnerability. Before publishing, intake has left nothing unread; the released
+vulnerability. Neither is granted apart from the steps the command page,
+[`commands/embargo.md`](../../../../commands/embargo.md), lays down for it,
+under Publish or Close there. Before publishing, intake has left nothing unread; the released
 code is checked for a fix of each thing the report describes, and where no fix
 commit is on record yet, the entry is made after that check and never ahead of
 it; the text is also set against every other advisory still open, so that it

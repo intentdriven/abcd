@@ -116,7 +116,12 @@ dcn-2612251306097571). Decision 4's last-but-one sentence holds while
 `facilitator.mode` is not auto. Under auto the session passes the approval
 itself to publish an advisory whose fix is in a published release, and to
 close one judged not-a-vulnerability and no other, also while the person is
-away. Before publishing it checks in the released code that everything the
+away. Neither approval is the session's to give without the steps of its act:
+those under Publish for a publication, and for a close all that the Close
+section of [`commands/embargo.md`](../../../../commands/embargo.md) sets out,
+among them that intake has nothing unread, that the closing text is held
+against every other advisory still open, and that the person is told. Before
+publishing it checks in the released code that everything the
 report describes is fixed, records the fix commits only after that check and
 only where none are recorded, and compares the text with every other advisory
 still open, so that none of them is described or pointed at; afterwards it

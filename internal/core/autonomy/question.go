@@ -66,14 +66,15 @@ const (
 // autoPublishAct replaces the second, and autoAdvisoryLine grants publishing
 // an advisory whose fix is released and closing one that is no real problem
 // (dcn-2612111025096591, dcn-2612161202217130, dcn-2612251306097571), with
-// what stays the person's. The checks before a publication live on the command
-// page, which the line sends the session to. The line names
+// what stays the person's. The steps before a publication and before a lone
+// close live on the command page, and the line grants neither act without
+// them, since no verb reads the mode. The line names
 // no repository, as nothing this route says may (dcn-2612251508296335).
 const (
 	closeApprovalAct = "an embargo close's `--approve <digest>`, passed only after the person has read the text and said yes in their own session: never supply it on your own"
 	publishAct       = "publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work as this route allows"
 	autoPublishAct   = "publishing anything, changing a repository's visibility, or posting a comment or message outward, other than landing your own finished work, and publishing or closing an advisory as this route allows"
-	autoAdvisoryLine = "Auto also grants publishing an advisory once a published release holds its fix and closing one triaged `not-a-vulnerability`, passing the digest yourself (dcn-2612251306097571). Read facilitator.mode on origin's default branch, fetched now, or this machine's settings if it commits none (a failed read is not auto). Before publishing follow every step of Publish in commands/embargo.md; record no fix until released code fixes the whole report. Unread, unfixed or unclear: no digest, queue it. Never replace a person's verdict. Still the person's: restoring a record to the public ledger, editing a public advisory, requesting a CVE, any other close."
+	autoAdvisoryLine = "Auto also grants publishing an advisory once a published release holds its fix and closing one triaged `not-a-vulnerability`, passing the digest yourself (dcn-2612251306097571), each only after every step of Publish or Close in commands/embargo.md. Read facilitator.mode on origin's default branch, fetched now, or this machine's settings if it commits none (a failed read is not auto). Record no fix until released code fixes the whole report. Unread, unfixed or unclear: no digest, queue it. Never replace a person's verdict. Still the person's: restoring a record to the public ledger, editing a public advisory, requesting a CVE, any other close."
 )
 
 // humanLandingAct is the person-only list's landing line while the technical

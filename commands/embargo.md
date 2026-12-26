@@ -261,18 +261,24 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   anything is `unread`. Then hold `text` against each other advisory that is
   still open, the same set as under Publish: it passes only when it neither
   describes nor points at any of them. Where it does, or you are in doubt, keep
-  the digest back. A person who is there hears it from you; for one who is away,
-  queue it with `abcd mode queue "<why>" --act embargo-approve`. A person in
-  the session hears of each close there, after it is made: which private record,
-  and why. For a person who is away the word goes first. Before you give the
-  digest, queue a step with that same command that names the record and the
-  reason, says the close is about to be made and asks them to check that it went
-  through. A step the queue does not take, whatever stopped it, means no close:
-  the advisory stays open until they are back or the queue accepts one. A close
-  that then fails or is refused is followed by a second step putting the first
-  one right, where the queue takes it. In each queued `<why>` the report goes by
-  its private record; leave out the advisory's id and its title. Nothing of this
-  is made public.
+  the digest back.
+- How the person learns of a close, or of a digest kept back, goes by the away
+  record, which `abcd mode` shows, and never by whether someone seems to be
+  there: a wake you set yourself can read like a person typing. While an away
+  record holds, queue first, every time, even when you take the person to be in
+  the session. A digest kept back is queued with `abcd mode queue "<why>" --act
+  embargo-approve`. Before you give the digest, queue a step with that same
+  command that names the record and the reason, says the close is about to be
+  made and asks them to check that it went through. A step the queue does not
+  take, whatever stopped it, means no close: the advisory stays open until they
+  are back or the queue accepts one. A close that then fails or is refused is
+  followed by a second step putting the first one right, where the queue takes
+  it. In each queued `<why>` the report goes by its private record; leave out
+  the advisory's id and its title.
+- With no away record the queue refuses the step, so say it in the session
+  instead: that you keep a digest back, and why. Whether or not a step was
+  queued, a person in the session hears of each close there, after it is made:
+  which private record, and why. Nothing of this is made public.
 - A close on `not-abcds` or `public-track` is not granted by auto: it takes the
   person's yes, as above. Where the question goes to the technical facilitator
   under auto, it carries this line:
@@ -549,7 +555,8 @@ While the technical facilitator is not on auto, abcd closes or publishes an
 advisory only on the person's own approval of what it showed them. Under auto
 the session gives that approval itself for two acts and no other: publishing
 an advisory whose fix a published release holds, after the checks under
-Publish, and closing one judged `not-a-vulnerability`.
+Publish, and closing one judged `not-a-vulnerability`, after every step under
+Close.
 
 **Binary resolution.** Run `"${CLAUDE_PLUGIN_ROOT}/abcd"` — a plugin install
 provisions the binary into the plugin root, so this is the rung that fires for a

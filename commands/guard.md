@@ -439,8 +439,9 @@ recorded with `--by technical-facilitator` and a hand-back's question answered
 with `/abcd:decide` (dcn-2612111730178396). It drops the embargo close's
 `--approve` digest as well, and says auto grants two acts on a private
 advisory: publishing one once a published release holds its fix, and closing
-one whose verdict is `not-a-vulnerability`, each under the checks in
-`commands/embargo.md` (dcn-2612251306097571). It grants no other publication or
+one whose verdict is `not-a-vulnerability`, each only with every step
+`commands/embargo.md` gives for it, under Publish or Close there
+(dcn-2612251306097571). It grants no other publication or
 outward message. The list is chosen from this copy's
 last fetch, while the guard and `abcd land` judge the mode as origin's default
 branch holds it, and the grant line says so: where they refuse a landing,

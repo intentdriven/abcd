@@ -42,8 +42,9 @@ func newEmbargoCommand(asJSON *bool) *cobra.Command {
 			"digest of exactly the text or plan they showed. While facilitator.mode is not\n" +
 			"auto a host passes it only after the person, in that session, has seen it and\n" +
 			"said yes. Under auto the session passes it itself to publish, and to close an\n" +
-			"advisory judged not-a-vulnerability; a close on any other verdict still takes\n" +
-			"that yes.\n\n" +
+			"advisory judged not-a-vulnerability, each only after every step\n" +
+			"commands/embargo.md gives for that act, under Publish or Close; a close on\n" +
+			"any other verdict still takes that yes.\n\n" +
 			"Bare, it counts each advisory judged a vulnerability and not yet closed or\n" +
 			"published by its state, and --list lists each by its record and advisory id:\n" +
 			"ready to publish when a published release holds every fix commit recorded for\n" +
@@ -444,7 +445,8 @@ func newEmbargoCloseCommand(asJSON *bool) *cobra.Command {
 			"text sends nothing. While facilitator.mode is not auto a host passes --approve\n" +
 			"only after the person, in that session, has seen the text and said yes to it.\n" +
 			"Under auto the session passes it itself for an advisory judged\n" +
-			"not-a-vulnerability, and on any other verdict still takes that yes.",
+			"not-a-vulnerability, only after every step in the Close section of\n" +
+			"commands/embargo.md; on any other verdict it still takes that yes.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			const verb = "abcd embargo close"
@@ -459,7 +461,7 @@ func newEmbargoCloseCommand(asJSON *bool) *cobra.Command {
 			return render(cmd.OutOrStdout(), *asJSON, res, func(w io.Writer) { renderEmbargoClose(w, res) })
 		},
 	}
-	cmd.Flags().StringVar(&approve, "approve", "", "the digest shown for the text; only on the person's yes to exactly that text, save where facilitator.mode auto lets the session pass it")
+	cmd.Flags().StringVar(&approve, "approve", "", "the digest shown for the text; only on the person's yes to exactly that text, save where facilitator.mode auto lets the session pass it after the Close steps of commands/embargo.md")
 	return cmd
 }
 

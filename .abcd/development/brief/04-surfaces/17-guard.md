@@ -845,8 +845,8 @@ triage verdict and the drain's hand-back, which auto grants an agent as the
 technical facilitator's (dcn-2612111730178396), beside the landing line it
 drops for the same mode. It drops the embargo close's approval digest too, and
 auto grants publishing an advisory once a published release holds its fix and
-closing one whose verdict is `not-a-vulnerability`, each under the checks in
-`commands/embargo.md`; it grants no other publication or outward message
+closing one whose verdict is `not-a-vulnerability`, each only with every step
+`commands/embargo.md` gives for it, under Publish or Close there; it grants no other publication or outward message
 (dcn-2612251306097571). **Nothing detects the act mechanically:** the agent
 classifies its own question from the reason's list, and the guard's registry
 entries enforce only what they name, a force push and a skipped hook among

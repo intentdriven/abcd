@@ -20,7 +20,8 @@ import (
 // that session, has seen the text and said yes to it (adr-2610120558328615,
 // decision 4). Under auto the session passes it itself for an advisory judged
 // not-a-vulnerability, and no other (dcn-2612161202217130,
-// dcn-2612251306097571). Nothing here reads the mode. Now is the clock; nil is
+// dcn-2612251306097571), after the steps of the Close section of
+// commands/embargo.md. Nothing here reads the mode. Now is the clock; nil is
 // the system clock.
 type CloseRequest struct {
 	Home     string
