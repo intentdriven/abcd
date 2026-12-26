@@ -108,6 +108,9 @@ type DeleteProofOptions struct {
 type deleteProver struct {
 	o        DeleteProofOptions
 	deadline time.Time
+	// tidy is how long before deadline a merged judgement ends: judgementTidy,
+	// held here so that a test can give a slow computer longer.
+	tidy time.Duration
 	// proved holds each target's proof, so a line the hook judges against
 	// two registries (the session's and the workdir's) is proved once.
 	proved map[guard.DeleteTarget]guard.DeleteProof
@@ -132,7 +135,7 @@ func NewDeleteProver(o DeleteProofOptions) guard.DeleteProver {
 	if o.Budget <= 0 {
 		o.Budget = proofBudget
 	}
-	return deleteProver{o: o, deadline: time.Now().Add(o.Budget), proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
+	return deleteProver{o: o, deadline: time.Now().Add(o.Budget), tidy: judgementTidy, proved: map[guard.DeleteTarget]guard.DeleteProof{}, pins: map[string]proverPin{}}
 }
 
 // errOutOfTime is an answer the prover's budget did not wait for.
@@ -201,7 +204,7 @@ func unproven(failed, settle string) guard.DeleteProof {
 // commits as stored, and ends judgementTidy before the prover's deadline. why
 // is the store's reason where tip is not shown kept.
 func (p deleteProver) keptBy(root, def, ref, tip string, prs []byte) (kept bool, why store.Unshown) {
-	ctx, cancel := context.WithDeadline(context.Background(), p.deadline.Add(-judgementTidy))
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline.Add(-p.tidy))
 	defer cancel()
 	kept, _, why = store.Merged(ctx, root, def, ref, tip, prs, store.AncestryKeeps)
 	return kept, why

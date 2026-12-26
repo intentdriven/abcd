@@ -2,6 +2,7 @@ package sweep
 
 import (
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -106,30 +107,45 @@ func TestTheProofChecksItsDeadlineBeforeItAnswersSafe(t *testing.T) {
 }
 
 // The hook exits soon after it answers, and nothing of the proof runs after
-// that. So a judgement the prover's time cuts has removed its replay folder by
-// the time the answer is given, and the answer says which merge could not be
+// that. So a judgement the prover's time cuts ends early enough to stop its git
+// and remove its replay folder, and the answer says which merge could not be
 // told.
+//
+// How long the reads and the stop take is the computer's to say, so both have
+// seconds here, not the one second a prover keeps: the judgement is to end after
+// a window for the reads, well before the answer is due, and a longer window is
+// tried where the reads outran it. Only the judgement's own refusal settles an
+// attempt. The answer is due sooner than the ten seconds a judgement has of its
+// own, so one that ends only at the prover's deadline never gives that refusal.
 func TestADeleteProofOutOfTimeLeavesNoReplayFolder(t *testing.T) {
 	repo, _ := proofRepo(t)
 	branchWith(repo, "squashed", "s.txt")
 	squashOnto(repo, "squashed")
-	temp := t.TempDir()
-	t.Setenv("TMPDIR", temp)
 	stalled, release := stallGit(t, `*' merge-tree '*`)
+	if tidy := NewDeleteProver(DeleteProofOptions{}).(deleteProver).tidy; tidy < time.Second {
+		t.Errorf("a prover leaves its judgement %s to remove its folder, want a second or more", tidy)
+	}
 
+	var got guard.DeleteProof
 	var left []string
-	got := reaching(t, func(deadline time.Time) guard.DeleteProof {
+	const due = 9 * time.Second
+	for _, reads := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 6 * time.Second} {
+		temp := t.TempDir()
+		t.Setenv("TMPDIR", temp)
 		p := NewDeleteProver(DeleteProofOptions{}).(deleteProver)
-		p.deadline = deadline
-		return answerPast(t, release, func() guard.DeleteProof {
+		p.deadline, p.tidy = time.Now().Add(due), due-reads
+		got = answerPast(t, release, func() guard.DeleteProof {
 			pr := p.ProveDelete(localTarget(repo, "squashed"))
 			left, _ = filepath.Glob(filepath.Join(temp, "abcd-replay-*"))
 			return pr
 		})
-	}, stalled)
-
-	refusedAs(t, got, "time ran out before abcd could tell whether its tip", settleOutOfTime)
-	if len(left) != 0 {
-		t.Errorf("the proof answered with its replay folder still there: %v", left)
+		if stalled() && strings.HasPrefix(got.Failed, "time ran out before abcd could tell whether its tip") {
+			refusedAs(t, got, "is merged into origin/main", settleOutOfTime)
+			if len(left) != 0 {
+				t.Errorf("the proof answered with its replay folder still there: %v", left)
+			}
+			return
+		}
 	}
+	t.Fatalf("no judgement stopped in its git gave its own refusal: the last proof said %q, leaving %v", got.Failed, left)
 }
