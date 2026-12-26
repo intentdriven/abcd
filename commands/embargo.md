@@ -263,11 +263,17 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   still open, the same set as under Publish: it passes only when it neither
   describes nor points at any of them. Where it does, or you are in doubt, keep
   the digest back. A person who is there hears it from you; for one who is away,
-  queue it with `abcd mode queue "<why>" --act embargo-approve`. Once an
-  advisory is closed, the person learns which private record it was and why it
-  was closed, told in the session or, in their absence, queued the same way. In
-  each queued `<why>` the report goes by its private record; leave out the
-  advisory's id and its title. Nothing of this is made public.
+  queue it with `abcd mode queue "<why>" --act embargo-approve`. A person in
+  the session hears of each close there, after it is made: which private record,
+  and why. For a person who is away the word goes first. Before you give the
+  digest, queue a step with that same command that names the record and the
+  reason, says the close is about to be made and asks them to check that it went
+  through. A step the queue does not take, whatever stopped it, means no close:
+  the advisory stays open until they are back or the queue accepts one. A close
+  that then fails or is refused is followed by a second step putting the first
+  one right, where the queue takes it. In each queued `<why>` the report goes by
+  its private record; leave out the advisory's id and its title. Nothing of this
+  is made public.
 - A close on `not-abcds` or `public-track` is not granted by auto: it takes the
   person's yes, as above. Where the question goes to the technical facilitator
   under auto, it carries this line:

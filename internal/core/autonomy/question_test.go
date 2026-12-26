@@ -519,7 +519,9 @@ func TestEmbargoPageAsksNoYesUnderAuto(t *testing.T) {
 			{"the other open reports are compared", "hold `text` against each other advisory that is still open"},
 			{"the text points at none of them", "it passes only when it neither describes nor points at any of them"},
 			{"doubt stops the close", "or you are in doubt, keep the digest back"},
-			{"the person learns of each close", "Once an advisory is closed, the person learns which private record it was and why it was closed"},
+			{"a person there learns of each close", "A person in the session hears of each close there, after it is made: which private record, and why"},
+			{"a person away is told first", "Before you give the digest, queue a step with that same command"},
+			{"nothing queued, nothing closed", "A step the queue does not take, whatever stopped it, means no close"},
 			{"the record is named, not the advisory", "the report goes by its private record; leave out the advisory's id and its title"},
 		} {
 			if !strings.Contains(closing, duty.want) {

@@ -217,9 +217,12 @@ session more tightly than the person's ruling and grant it nothing further.
 Intake has again left nothing unread, and the closing text, which the reporter
 reads, is compared with each other advisory still open so that it neither
 describes nor points at one. A doubt means no approval, and the matter goes to
-the person, queued for them if they are away. Every close is reported to them,
-by private record and reason, in the session or through that queue, and never in
-public.
+the person, queued for them if they are away. A person in the session is told of
+each close there, by private record and reason. For one who is away the notice
+is queued ahead of the approval and asks them to check that the close happened;
+a notice the queue does not take leaves the advisory open. Where an announced
+close then fails, a second notice corrects the first if the queue allows. None
+of this is public.
 
 A person's verdict is not replaced without them, and no report is relabelled so
 that it can be closed. Neither the close nor the publish verb reads the mode, so
