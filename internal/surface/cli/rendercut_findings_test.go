@@ -68,6 +68,19 @@ func TestLaunchShipNamesAnUncommittedRecordOnceBesideAnUnfixedFinding(t *testing
 	}
 }
 
+// TestFindingsLineDoesNotCallARaisedFindingCaptured: the count takes in records
+// the tag's ledger already held, so the line must not say each was captured
+// since.
+func TestFindingsLineDoesNotCallARaisedFindingCaptured(t *testing.T) {
+	line := findingsLineOf(t, release.Cut{BaseTag: "v0.7.0", Findings: changelog.FindingGuard{
+		BaseTag: "v0.7.0", Status: changelog.FindingGuardFailed,
+		Unfixed: []changelog.Finding{{ID: "iss-3"}},
+	}})
+	if !strings.Contains(line, "1 unfixed finding(s) recorded, raised or reopened since v0.7.0") {
+		t.Errorf("findings line %q does not say what the count takes in", line)
+	}
+}
+
 // TestFindingsLineCountsUncommittedRecordsAlone: with no other half present the
 // line still counts them, so the line reads the same whatever sits beside them.
 func TestFindingsLineCountsUncommittedRecordsAlone(t *testing.T) {

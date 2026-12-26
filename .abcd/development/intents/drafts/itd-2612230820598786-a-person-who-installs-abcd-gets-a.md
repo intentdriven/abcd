@@ -73,7 +73,7 @@ effort.
 - An effort reaches a model only where abcd launches a role through a runner that passes it, or asks a host session for it. A reviewer started by hand gets nothing from abcd. A harness setting can override a level abcd passed or asked for.
 - A higher effort spends more of the person's budget, and a subscription's classes may share one usage window.
 - A repository that uses the new words cannot be read by an earlier abcd.
-- abcd's `xhigh`, for the security review and plan reviews, holds at class `top` (`strong` after step 4) alone. So until step 4 an unconfigured security review stays at `research` at `high`, and abcd's own repository, once it names `top` as ruled (dcn-2612230812482298), is asked at `xhigh` from step 2 where the person sets no effort.
+- abcd's `xhigh`, for the security review and plan reviews, holds at class `top` (`strong` after step 4) alone. So until step 4 an unconfigured security review stays at `research` at `high`, and abcd's own repository, once it names `top` as ruled (dcn-2612230812482298), is asked at `xhigh` from step 2 where the person sets no effort. *(Note, 2026-12-25: this repository is to name `research` alone, not `top` (dcn-2612251011320627). While it does, a security reviewer that stays at `research` is not asked at `xhigh`. Plan reviews do not follow. Step 3 holds them at class `top` whatever `review.reviewers` names, and abcd would ask `xhigh` there unless the person sets an effort, while that record rules `high`. Step 3 is not built. Whoever builds it has to settle this clash with the ruling first.)*
 - A repository never sets an effort.
 - Step 2 is released with or after the part of step 2 of itd-2612100728152309 that reads `review.reviewers` through brief invariant 33: which class a repository may name is that rule's, and an effort follows the class.
 - A plan review's hand-off asks for a model that did not write the draft, where the person has one. abcd records no writer.
@@ -164,7 +164,7 @@ efforts and classes the person ruled.
 - **Given** a repository's `review.reviewers` or `review.judge` naming an old class word, **when** a run starts, **then** it is refused in the same way.
 - **Given** a file that names `middle`, `below` or `smallest`, or a class map that sets `top` and not `research`, **when** it is refused, **then** the refusal maps by the older names: `top` to `hardest`, `middle` to `strong`, `below` to `everyday`, `smallest` to `light`.
 - **Given** nothing configured, **when** a run resolves its reviews, **then** each code and security reviewer is at `strong`, the security review at `xhigh`.
-- **Given** abcd's own `.abcd/config.json`, **when** it is read, **then** it holds no `review.reviewers` key.
+- **Given** abcd's own `.abcd/config.json`, **when** it is read, **then** it holds no `review.reviewers` key. *(Note, 2026-12-25: dcn-2612251011320627 rules that the key here is to hold one class, `research`. It leaves this deletion undecided, so step 4 compares the deletion with that record before the key goes.)*
 - **Given** an update to a release holding this step, **when** abcd reports what changed, **then** it says the class words and the default reviewers changed.
 - **Given** the same update, **when** a configuration file still holds an old word, **then** the report names the file.
 - **Given** the same update, **when** abcd reports what changed, **then** it says which class reviews a change the `strong` class's model wrote.

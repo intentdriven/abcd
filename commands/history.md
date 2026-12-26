@@ -338,7 +338,8 @@ quarantined transcripts. A pending transcript belongs to no repository, so
 `--root-sha` cannot go with `--pending`.
 
 **Never run this on the user's behalf.** Run `history staged` first, show the
-user what the file is, and let them say the word; the verb refuses without
+user what the file is, and let them say the word (to the technical facilitator
+on auto, with the line `Only you: delete, the transcript is gone for good`); the verb refuses without
 `--yes` for the same reason. Never guess a filename.
 
 ## Capture

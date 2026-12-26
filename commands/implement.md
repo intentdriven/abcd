@@ -1079,7 +1079,8 @@ or whose pushed head the tip origin itself reports for its default branch holds
 recorded as landed. Once nothing is left to move,
 every `step` refuses at the `handed-back` stage naming the hand-back and each
 held lane. The person decides each held lane, one per invocation, once no lane
-has work left:
+has work left (a question to the technical facilitator on auto carries the line
+`Only you: other-reserved, commands/implement.md asks you about each lane`):
 
 - `step --release <lane-id>` lands it as it is: its stage returns to `land` and
   its landing resumes at the step it stopped before.
@@ -1358,7 +1359,14 @@ over each of the run's lanes' own diff.
    never merges on its own, unless it is an issue lane's and takes one of those
    two routes. While an armed pull request waits where a merge
    queue gates the default branch, each step reads its place in the queue
-   (`gh api graphql`, as `abcd land` does) and names it. One the forge
+   (`gh api graphql`, as `abcd land` does) and names it. An entry this account
+   queued at the pushed head that is still `UNMERGEABLE` 30 minutes after a
+   step first saw it goes past the same fence and merge gate and only then is
+   dequeued and queued anew. Once three tries are counted at one pushed head the
+   step is instead refused at exit 2 saying what to do, and a drain, the entry
+   being in the queue still, reads its lane as waiting, the refusal its note. A
+   try is counted only where its step ends in a recorded line, not in a refusal
+   such as a lost network, so one head can see more than three. One the forge
    reports `CLEAN` yet outside the queue is queued, pinned to the pushed head,
    after the land fence holds as at the arming; where the forge refuses that,
    its auto-merge is withdrawn and armed again by the queue's method once the
@@ -2227,7 +2235,9 @@ started before the tripwire existed records its fingerprint at its next check
 and moves on.
 
 Look at what changed (`git config --local --list --show-origin`, the hooks
-directory, `info/attributes`), then relay the refusal to the person. Accept a
+directory, `info/attributes`), then relay the refusal to the person (a question
+to the technical facilitator on auto carries the line `Only you: own-settings,
+these git settings are yours`). Accept a
 change only on their word: `step --accept-config-change` records the settings
 as they now stand, names what it accepted on stderr, in the result's
 `accepted_config_change` under `--json` and in the run record, and takes the

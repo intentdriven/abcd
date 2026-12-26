@@ -296,29 +296,26 @@ func rowLine(r Row, applied bool) string {
 	return line
 }
 
-// autoIgnoredCap bounds the ignored-files lead a kept worktree's row opens
-// with in the automatic sweep's report, in bytes; the first path in it is a
-// name the worktree's writer chose.
-const autoIgnoredCap = 160
+// autoLeadCap bounds the lead a kept worktree's row opens with in the
+// automatic sweep's report, in bytes; the first path in it is a name the
+// worktree's writer chose.
+const autoLeadCap = 160
 
 // autoRowLine is r as the automatic sweep's report shows it, bounded by
-// autoRowCap: rowLine, except that a worktree kept for its ignored files
-// (Row.Ignored) opens, after its verb, kind and name, with how many and the
-// first of them, or that they could not be listed, ahead of its long store
-// path, so the clip never takes the warning.
+// autoRowCap: rowLine, except that a worktree kept for what a removal would
+// take unseen opens, after its verb, kind and name, with what that is
+// (autoLead), ahead of its long store path, so the clip never takes the
+// warning.
 func autoRowLine(r Row) string {
-	if r.Ignored == nil || r.Action != ActionKeep {
+	lead := autoLead(r)
+	if lead == "" {
 		return clip(rowLine(r, true), autoRowCap)
 	}
 	verb := string(r.Action)
 	if r.Outcome != "" {
 		verb = string(r.Outcome)
 	}
-	lead := "its ignored files could not be listed"
-	if !r.Ignored.Unread {
-		lead = fmt.Sprintf("%d ignored path(s) outside its local tier, first %s", r.Ignored.Count, firstOr(r.Ignored.Paths))
-	}
-	lead = clip(strings.Join([]string{verb, string(r.Kind), r.Name}, "  ")+": "+lead, autoIgnoredCap)
+	lead = clip(strings.Join([]string{verb, string(r.Kind), r.Name}, "  ")+": "+lead, autoLeadCap)
 	rest := r
 	rest.Action, rest.Outcome, rest.Kind, rest.Name = "", "", "", ""
 	tail := strings.TrimLeft(rowLine(rest, false), " ")
@@ -326,6 +323,22 @@ func autoRowLine(r Row) string {
 		return lead + "; " + clip(tail, room)
 	}
 	return lead
+}
+
+// autoLead is, in a few words, what kept r's worktree from a removal: what the
+// read for work no status lists said (Row.Unseen), or the ignored files the
+// removal would have taken (Row.Ignored), how many and the first of them, or
+// that they could not be listed. "" for any other row.
+func autoLead(r Row) string {
+	switch {
+	case r.Unseen != "":
+		return r.Unseen
+	case r.Ignored == nil || r.Action != ActionKeep:
+		return ""
+	case r.Ignored.Unread:
+		return "its ignored files could not be listed"
+	}
+	return fmt.Sprintf("%d ignored path(s) outside its local tier, first %s", r.Ignored.Count, firstOr(r.Ignored.Paths))
 }
 
 // firstOr is paths' first, or "" when there is none.

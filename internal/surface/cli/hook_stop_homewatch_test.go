@@ -85,10 +85,14 @@ func TestHookStopHomeDirsAlarm(t *testing.T) {
 	if _, err := os.Lstat(awayStore(t, root).SentinelPath()); err != nil {
 		t.Fatalf("the sentinel is not in place: %v", err)
 	}
-	out, so, se := runStop(t, stopHookPayload(t, "s1", root, false, "Done.", "*/30 * * * *"))
+	held, so, _ := runStop(t, stopHookPayload(t, "s1", root, false, "Done.", "*/30 * * * *"))
+	if held.Decision != "block" || !strings.Contains(held.Reason, watchedGone) {
+		t.Errorf("directories gone, the first stop: %s; want it held with the alarm", so)
+	}
+	out, so, se := runStop(t, stopHookPayload(t, "s1", root, true, "Done.", "*/30 * * * *"))
 	for _, w := range []string{watchedGone, `"~/go" (no longer a directory)`, "home folder may have been deleted"} {
 		if out.Decision != "" || !strings.Contains(out.SystemMessage, w) {
-			t.Errorf("directories gone, stop allowed: stdout %q; want a systemMessage saying %q", so, w)
+			t.Errorf("directories gone, the next stop: stdout %q; want a systemMessage saying %q", so, w)
 		}
 		if !strings.Contains(se, w) {
 			t.Errorf("directories gone: stderr %q; want %q there too", se, w)
@@ -98,12 +102,12 @@ func TestHookStopHomeDirsAlarm(t *testing.T) {
 		t.Errorf("the alarm names a directory still in place: %q", out.SystemMessage)
 	}
 
-	// Work owed: the held stop puts the alarm first in the agent's reason.
+	// Work owed: the held stop gives the agent the alarm alone.
 	owed = autonomy.Owed{Items: []autonomy.OwedItem{behindItem}}
 	out, so, _ = runStop(t, stopHookPayload(t, "s2", root, false, "Done.", "*/10 * * * *"))
 	if out.Decision != "block" || !strings.HasPrefix(out.Reason, "abcd: ") ||
-		!strings.Contains(out.Reason, watchedGone) || !strings.Contains(out.Reason, "feat/behind") {
-		t.Errorf("directories gone, stop held: %s; want the alarm first, then the owed work", so)
+		!strings.Contains(out.Reason, watchedGone) || strings.Contains(out.Reason, "feat/behind") {
+		t.Errorf("directories gone, stop held: %s; want the alarm alone", so)
 	}
 
 	// The check wrote nothing in the home folder: the watched folder is still gone.

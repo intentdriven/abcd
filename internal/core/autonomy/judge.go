@@ -81,6 +81,10 @@ type Verdict struct {
 	// present with work owed (stopped, flagged), or on a stop let go past
 	// the cap while away.
 	SystemMessage string
+	// Beside is a line shown to the person beside a held stop's reason: a
+	// closing text's findings not put while the home-folder alarm holds the
+	// stop (JudgeAlarm), which no other line would say.
+	Beside string
 	// Row is the away row that decided (1 to 7), or 0 while present.
 	Row int
 	// State is the session's state to save, when Save is set (while away).
@@ -96,6 +100,29 @@ type Verdict struct {
 	// (owedShort): the person's line past the cap is made from it, since the
 	// person, unlike the agent, has not been given it turn after turn.
 	whole string
+	// wokeCounted is that State.Wakes holds a wake this check added for a
+	// stop it let go (row 3); wakeTaken is that a later hold took that wake
+	// back out (heldAfterAll).
+	wokeCounted, wakeTaken bool
+}
+
+// Replaced is the state to save where the host is given another answer in v's
+// place, prev being the session's state before this check and held whether that
+// answer holds the stop. The marks of what a block of v said are put back
+// (unmade). A wake v released the stop on is counted if the stop is let go and
+// not if it is held.
+func (v Verdict) Replaced(prev SessionState, stopHookActive, held bool) SessionState {
+	next := v.State
+	if v.Block {
+		next = unmade(next, prev, stopHookActive)
+	}
+	switch {
+	case held && v.wokeCounted:
+		next.Wakes--
+	case !held && v.wakeTaken:
+		next.Wakes++
+	}
+	return next
 }
 
 // Judge is the stop verdict, pure over the away record, the owed set, the
@@ -135,6 +162,9 @@ type Verdict struct {
 // owed or the session holds a qualifying wake, and otherwise blocked as row 5,
 // naming the window, so a session the person spoke to is still read again once
 // the window ends (dcn-2611262057069959); that block gives the repeat's text.
+// A handed-back branch (settleHandBacks) is owed there no more than outside it,
+// so every verdict of the window carries it in HandBacks to be recorded, as an
+// away one does.
 //
 // stop_hook_active false opens a new chain of held stops, so rows 3 and 4 never
 // read a text given in an earlier one (NewChain). It also drives the count of
@@ -145,7 +175,8 @@ type Verdict struct {
 // cap, with the owed reason as the person's line (iss-2611291415429473). The
 // one exception is a question past the cap with nothing owed and a qualifying
 // wake: it is allowed as row 6 allows a stop, waiting on that look, with no
-// line and no stop recorded.
+// stop recorded and a line only where the reading has something to say of
+// itself (readingWords).
 func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time) Verdict {
 	away := rec.Holds(now)
 	// Every check that reads the payload keeps the session's wakes, present or
@@ -156,6 +187,12 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 	// earlier one gave is not this one's.
 	if fresh, ended := NewChain(kept, in.StopHookActive); ended {
 		kept, keptChanged = fresh, true
+	}
+	// A text given whole under another away record is given again: that
+	// absence has ended since (iss-2612242131400579).
+	if away && !kept.Under.Equal(rec.Start) {
+		keptChanged = keptChanged || kept.WholeSaid != ""
+		kept.WholeSaid, kept.Under = "", rec.Start
 	}
 	if owed.Incomplete {
 		// The check ran out of its time budget: it fails open, allowing the
@@ -181,10 +218,13 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		// they stood once the window ends.
 		next := kept
 		next.SchemaVersion = SchemaVersion
-		owed, _ = settleHandBacks(rec, owed, false)
-		v := Verdict{Save: true, State: next}
+		// The owed set is the away check's: a handed-back branch is not owed
+		// here either, so the mark of the text given whole means one set. The
+		// verdict carries the hand-back, since the session may not stop again.
+		owed, handBacks := settleHandBacks(rec, owed, true)
+		v := Verdict{Save: true, State: next, HandBacks: handBacks}
 		if owed.Empty() {
-			v.SystemMessage = droppedLine(owed)
+			v.SystemMessage = allowedLine(owed)
 			return v
 		}
 		deadline := wakeDeadline(owed, now)
@@ -279,6 +319,7 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		v.Row = 3
 		if owed.HasCapped() && !live && !said {
 			next.Wakes++
+			v.wokeCounted = true
 		}
 	case !owed.Empty() && wake:
 		tail := "The set has not moved over two wakes: move the item, or take another."
@@ -305,15 +346,20 @@ func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time)
 		v.Row = 7
 		v.Reason = fmt.Sprintf("abcd: the person is away and nothing is owed: take the next ready item first (reserve it with `abcd reserve <id>`); only if none can be taken alone, schedule a look before %s (a cron that fires by then, the host's lateness included).",
 			clock(deadline, in.Location))
-		if n := droppedNote(owed); n != "" {
+		n := droppedNote(owed)
+		if u := readingWords(owed, maxOwedReason-len(v.Reason)-len(n)-2); u != "" {
+			v.Reason += " " + u
+		}
+		if n != "" {
 			v.Reason += " " + n
 		}
 	}
 
 	if v.Reason == "" {
 		// Rows 3 and 6 allow the stop; the branches the checklist dropped
-		// are still named, to the person (iss-2612162309243963).
-		v.SystemMessage = droppedLine(owed)
+		// are still named, to the person (iss-2612162309243963), and what was
+		// not read with them.
+		v.SystemMessage = allowedLine(owed)
 		v.Block = false
 		next.State, next.NextLook, next.Blocks = StateWaiting, look, 0
 		v.State = next
@@ -365,6 +411,9 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 			v.Block = false
 			next.State, next.NextLook, next.Blocks = StateWaiting, look, 0
 			v.State = next
+			if u := readingWords(owed, maxStopLine-len("abcd: ")); u != "" {
+				v.SystemMessage = "abcd: " + u
+			}
 			return v
 		}
 		if row == 1 {
@@ -375,6 +424,8 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 			row, body = 7, "the person is away, nothing is owed and no look is scheduled."
 			if !owed.Empty() {
 				row, body = 2, fmt.Sprintf("the person is away and work is owed (%s). Next: %s.", count(len(owed.Items), "item", "items"), describeItem(nextMovable(owed)))
+			} else if u := readingWords(owed, maxStopLine/2); u != "" {
+				body += " " + u
 			}
 			if n := droppedNote(owed); n != "" {
 				body += " " + n
@@ -408,6 +459,32 @@ func holdStop(v Verdict, next SessionState, in StopInput, owed Owed, restart, wa
 // maxStopLine bounds the person's line on a stop the cap let go, as the stop
 // hook bounds every systemMessage it writes.
 const maxStopLine = 1024
+
+// heldAfterAll is v held after all, by a hold that comes once Judge has let the
+// stop go: one block more, counted from st, the session's state before this
+// check, and false, with v as it was, where that block would pass the host's
+// cap. A held stop is no stop, so none is recorded, and a wake this check
+// counted for the release is taken back (iss-2612230851374779).
+func heldAfterAll(v Verdict, in StopInput, st SessionState) (Verdict, bool) {
+	blocks := 1
+	if in.StopHookActive {
+		blocks = st.Blocks + 1
+	}
+	limit := in.Cap
+	if limit <= 0 {
+		limit = DefaultBlockCap
+	}
+	if blocks > limit {
+		return v, false
+	}
+	v.State.State, v.State.NextLook, v.State.Blocks = StateWorking, time.Time{}, blocks
+	if v.wokeCounted {
+		v.State.Wakes--
+		v.wokeCounted, v.wakeTaken = false, true
+	}
+	v.Block, v.Stop = true, nil
+	return v, true
+}
 
 // settleHandBacks applies the hand-back rule at the verdict (F1,
 // dcn-2610181035355741): only while away and only under --hold-pushes is an
@@ -845,6 +922,68 @@ func droppedPerson(owed Owed) string {
 		return ""
 	}
 	return "the session's checklist dropped " + w + ", so the stop does not count it as owed; deleting a branch is yours to decide"
+}
+
+// unreadWords names the sources of owed work a reading did not read
+// (Owed.Unread), for the texts that would otherwise say only that nothing is
+// owed: within room bytes, each note cut to maxReasonNote, those that do not
+// fit counted, the first always said; "" where all were read. It is taken from
+// Owed.Unread, never from the reason's text, which leaves notes out for length
+// (iss-2612230851399298).
+func unreadWords(owed Owed, room int) string {
+	if len(owed.Unread) == 0 {
+		return ""
+	}
+	const lead = "Not all was read, so more may be owed than the check counted:"
+	spare := len("; and 9999 more not said here.")
+	var b strings.Builder
+	b.WriteString(lead)
+	for i, n := range owed.Unread {
+		sep := " "
+		if i > 0 {
+			sep = "; "
+		}
+		note := strings.TrimSuffix(termsafe.CleanProseLine(n, min(maxReasonNote, room-len(lead)-spare)), ".")
+		if i > 0 && b.Len()+len(sep)+len(note)+spare > room {
+			fmt.Fprintf(&b, "; and %d more not said here", len(owed.Unread)-i)
+			break
+		}
+		b.WriteString(sep + note)
+	}
+	return b.String() + "."
+}
+
+// readingWords reports on the reading for a text that has no owed work to name.
+// Unread sources come first, in unreadWords' form, and the lines of
+// Owed.NotOwed, work that was looked at and left out, follow unchanged but for
+// being cut to fit room. It returns "" when there is nothing of either kind.
+func readingWords(owed Owed, room int) string {
+	words := unreadWords(owed, room)
+	for _, n := range owed.NotOwed {
+		sep := ""
+		if words != "" {
+			sep = " "
+		}
+		if left := min(maxReasonNote, room-len(words)-len(sep)); left > 0 {
+			words += sep + termsafe.CleanProseLine(n, left)
+		}
+	}
+	return words
+}
+
+// allowedLine is the person's line on a stop allowed with nothing owed to name,
+// by rows 3 and 6 and inside the conversation window: the branches the checklist
+// dropped, then what the reading says of itself (readingWords); "" with neither.
+func allowedLine(owed Owed) string {
+	line, lead := droppedLine(owed), "abcd: "
+	if line != "" {
+		lead = line + " "
+	}
+	u := readingWords(owed, maxStopLine-len(lead))
+	if u == "" {
+		return line
+	}
+	return lead + u
 }
 
 // droppedLine is the person's line on a stop allowed with nothing else to

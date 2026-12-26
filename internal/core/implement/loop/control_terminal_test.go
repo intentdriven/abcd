@@ -641,9 +641,10 @@ func TestADrivesPassingClaimLeavesTheTerminalsClaim(t *testing.T) {
 // TestADriveJudgesTheTableReadUnderTheLock: the table read outside the run's lock shows
 // nothing beneath the terminal but the drive; the one read under the lock shows a step
 // started meanwhile, and the drive waits on it. A reading under the lock that fails makes
-// the drive wait too, giving the read's error and that its next look reads the
-// table again, and that next look, with the table read, takes the run. The stand-in answers by whether the run's lock is
-// held, so the test does not depend on how many readings the claim makes on either side.
+// the drive wait too, with a refusal that gives the read's error and says that the
+// drive reads the table again at its next look; at that look the read succeeds and the
+// drive takes the run. The stand-in answers by whether the run's lock is held, so the
+// test does not depend on how many readings the claim makes on either side.
 func TestADriveJudgesTheTableReadUnderTheLock(t *testing.T) {
 	const step = 5150
 	for _, tc := range []struct {

@@ -226,6 +226,34 @@ base; the report carries the reason. A pull request still open at the freeze
 waits for the next release rather than holding this one
 (iss-2612022218224985).
 
+### Before step 1 — refresh the rate table
+
+In abcd's own repository alone. Before each cut, and at least every 14 days, read
+again every page named under `pages` in `internal/core/spendlimit/rates.json`:
+the provider's pricing page (`pricing`), its model versions page (`versions`),
+its thinking guide (`thinking`) and each model's own page. An entry's age runs
+from the oldest page it reads, so one page left out keeps it as old as it was.
+Update every price, window and limit
+that differs, and set the day under `read` of each page you read, by its UTC
+date.
+
+Fill each entry's `by_location` from the pricing page too. Where the page gives
+the model one price, `several` is `false` and nothing is listed. Where it gives
+several by location, `several` is `true` and they are listed by kind: under
+`prices`; under `long_prompt_prices` where the entry has a long-prompt price; and
+under `change_prices` and `change_long_prompt_prices` for the prices after an
+announced change. A tier lists at least two figures for every kind the entry
+prices in it, one that costs the same in two places written twice, and none for a
+kind it does not price there. The entry's own price is at least the highest
+listed. abcd refuses a table that leaves `by_location` out or breaks one of these.
+
+Then have a second reader, who has not seen your figures, read the same
+pages the same day and write down their own; compare the two field by field, and
+settle a difference from the page, never by taking one side's figure. A page that
+cannot be read, or a figure that is not on it, stops the refresh: never fill an
+entry from memory. The check holds the dates in the table and cannot tell that a
+page was read, so the dates are the reader's word.
+
 ### Before step 1 — learn the macOS suite's verdict
 
 In a repository whose release workflow runs a macOS suite (abcd's own does, in
@@ -735,7 +763,16 @@ Then summarise the JSON for the user:
   where the repository names no scheduled workflow, or the latest run succeeded
   with no job on a macOS runner. Relay a
   `macos-suite` warning as plainly as a refusal: it means nobody knows whether the
-  suite passes on what is about to ship. `semantic-receipts` (`host-run`) reports which
+  suite passes on what is about to ship. `rate-table` is the table of model
+  prices built into abcd, read from the tree being cut
+  (`internal/core/spendlimit/rates.json`) by the UTC day each entry was read. It
+  refuses in `would_refuse_on`, as `rate-table: …`, a preview's entry read more
+  than 16 days before the cut and a fixed version's read more than 76, each of
+  which stops pricing within 14 days, naming the entry, its read date and the
+  refresh above; an entry whose read date is after the day of the cut; and a
+  table that cannot be read or holds no entry. It is
+  `not_armed` in a tree that holds no table, which is every repository but abcd's
+  own. `semantic-receipts` (`host-run`) reports which
   semantic receipts are recorded for the candidate commit. That row is the one a
   release fails on most expensively, so never omit it.
 - `would_publish` — **always `false`** in a dry-run: this command previews and
@@ -757,7 +794,11 @@ Then summarise the JSON for the user:
   with `--payload-dir`, and then a dirty tree is refused unless it is passed
   `--allow-dirty`). Where it is `false` the cut does not check these, the preview
   prints `the cut does not check these; settle them before you cut`, and you
-  relay that with the list.
+  relay that with the list. The rate table is the exception: `launch ship`
+  judges it whatever this field says, refusing with exit 2 and nothing written,
+  and on a provider route before the composer there is paid. Where it alone
+  refuses the preview prints no such line, and beside other refusals it prints
+  `the cut checks only the rate table; settle the rest before you cut`.
 - `warnings` — the warn-tier concerns. They refuse nothing, unless the
   repository's `.abcd/config/launch-payload.json` sets `"strict_warnings": true`,
   in which case each also appears in `would_refuse_on`.
@@ -978,7 +1019,7 @@ Exit codes gate the flow:
   release in flight, a record move left uncommitted (`uncommitted-records`), a
   merged feature whose intent still sits in `planned/`, a missing surface
   baseline, a surface break with no `breaking` record, a
-  consequential finding this cycle captured and never answered, or an open
+  consequential finding outside the standing backlog left unanswered, or an open
   issue record left uncommitted (see *The findings gate* below), or a record
   citing a record the tree being cut does not hold (`unlanded-reference`, see
   *The references gate* below), or a refusal code the last release carried and
@@ -1045,13 +1086,13 @@ Both renders of the cut — in `abcd launch --dry-run` and in `abcd launch ship`
 skipped lines in the report:
 
 ```
-  findings:   failed (2 unfixed finding(s) captured since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
+  findings:   failed (2 unfixed finding(s) recorded, raised or reopened since v0.7.0) (1 record(s) deleted from the ledger since v0.7.0)
     deferred: iss-2609012313465609 [major] — the CI split lands next cycle
 ```
 
-**What refuses.** An issue record that entered the ledger *since the anchor tag*,
-is graded `major` or `critical`, and is still in `open/`, refuses the cut under
-the refusal kind `unfixed-finding`. That kind is not about grades alone: an open
+**What refuses.** An issue record that is in `open/`, is graded `major` or
+`critical`, and is not part of the standing backlog refuses the cut under the
+refusal kind `unfixed-finding`. That kind is not about grades alone: an open
 issue record that differs from HEAD refuses under it too, at any severity (see
 *An uncommitted open record* below). A refused cut carries **no derived version**,
 so nothing downstream has a release to make. A record whose `severity` is
@@ -1066,7 +1107,8 @@ to read. Every other route leaves a trace the next reader can follow; this one
 leaves nothing to audit, which is why it is named separately: the record has to
 come back before it can be resolved, wontfixed or deferred. A first cut has no
 earlier tag to compare with, so it cannot see a finding that was deleted before
-it.
+it. Nor is every later deletion seen: a finding the tag held closed, or open
+under a lower grade, that was reopened or raised and then deleted passes.
 
 **An uncommitted open record refuses too**, under `unfixed-finding`. The gate
 reads the ledger at HEAD, so it cannot judge a finding captured, regraded,
@@ -1079,10 +1121,16 @@ finding's when either is present too, so one run names every reason, each
 once. `--allow-dirty` never waives it, because the gate
 would still read HEAD. Commit the records (or discard the change) and run again.
 
-The anchor is what bounds it. Records that already existed at the last tag are
-the standing backlog and are never this cut's to answer; only what this cycle
-itself captured is in scope. "It was already there when I started" is therefore
-not available as a defence for anything the gate names.
+The anchor is what bounds it. The standing backlog is what the last tag already
+held in `open/` under a grade that holds a cut (`major`, `critical`, or one that
+cannot be read). Those records are never this cut's to answer, whatever has been
+edited in them since, unless one that was `major` at the tag is `critical` now.
+That one, and any other open record under such a grade, is in scope: one
+first recorded since the tag, one raised to that grade since, and one that was
+closed at the tag and has been reopened. The refusal marks the last two beside
+the path, as `(raised from minor since v0.7.0)` or `(reopened since v0.7.0)`.
+"It was already there when I started" is therefore not available as a defence
+for anything the gate names.
 
 **What the render shows.** The `findings:` line gives the verdict, the count of
 unfixed findings and the anchor they were counted from, the count of deleted
@@ -1326,7 +1374,7 @@ gate's refusal of an uncommitted record under `.abcd/work/issues/open/`
 (`unfixed-finding`; see *The findings gate*). On a ship
 that renders nothing it is an operand error, because there is no gate to
 waive. Relay the refusal and let the user decide; do not add `--allow-dirty` on
-their behalf. The ship's report, its `--json` (`parity`, `deep_smoke`) and its
+their behalf (to the technical facilitator on auto, ask with the line `Only you: other-reserved, commands/launch.md leaves this to you`). The ship's report, its `--json` (`parity`, `deep_smoke`) and its
 pre-flight report carry the parity diff and the deep tier's verdict. A page that
 would not load, or an anchor tag whose payload cannot be read, refuses the cut
 before anything is written. `--fetch-baseline` reads the anchor tag's published

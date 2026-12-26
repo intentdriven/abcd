@@ -62,3 +62,41 @@ precedents. One of them already binds shipped code.
   landed with this record's acceptance.
 - Rule 2 is already enforced in the launch scanner; any new probe (the doctor)
   inherits it as a requirement, not a suggestion.
+
+## Amendment — 2026-12-25: a hand-made tightening of GitHub settings on auto
+
+This amendment follows the person's ruling in dcn-2612251256027518 and makes
+one exception to the confirmed verb of rule 1. It applies only while origin's
+default branch holds `facilitator.mode` as auto. A session may then edit, by
+hand, the GitHub settings of a repository itself, never those of an
+organisation or an account, on two conditions. The person has granted this in
+that repository's rules, in the copy that very branch holds. And the edit only
+makes the settings stricter (dcn-2612251508296335). The grant is the person's
+to make and to widen; all a session may do to it is narrow it or remove it. In
+abcd's own repository, `.abcd/rules.json` carries a grant for
+`intentdriven/abcd` and nothing else, bounded by the person's ruling. Where a
+repository's rules grant nothing, and everywhere off auto, rule 1 applies
+unchanged.
+
+abcd cannot yet judge which way a change goes. Until it can, stricter means a
+restriction newly added or a switch known to protect newly turned on, and
+whatever is unclear is treated as loosening. A human keeps every loosening,
+the undoing of a change made under this exception, and, however strict, any
+change that could hinder the owner in anything, hold up a landing or a
+security repair, stop a scan or a vulnerability report, or that removes
+someone's access. The person's own machine configuration, secrets, money,
+visibility and every choice belong to the person whatever the mode, and so
+does confirming the apply verb. In abcd's own repository the committed
+`.abcd/config.json` is also changed by the person alone
+(dcn-2612231246173990).
+
+Whatever a grant says, it is read with the two safeguards
+[`commands/guard.md`](../../../../commands/guard.md) gives.
+
+A session that uses the exception first saves the complete state somewhere that
+survives the session. It reads the state once more just before writing and stops
+if it has moved. After writing it reads the result back. Where that is not what
+was meant, it stops, changes nothing more and tells the person at once, with the
+path of the saved state. Otherwise it brings the committed mirror up to date
+where one exists, and tells the person what it changed and where the saved state
+is.

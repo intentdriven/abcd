@@ -150,7 +150,7 @@ func SetUses(roots layered.Roots, provider string, names []string) (UsesResult, 
 	model := p.Models[0]
 	target := provider + "/" + model
 	res := UsesResult{Provider: provider, Model: model, Keyed: keyed(p), Uses: append([]string{}, names...), Routes: []string{}, Cleared: []string{}}
-	err = editMachineOracle(roots.Home, func(origin string, oracleObj map[string]json.RawMessage) error {
+	err = editMachineOracle(roots.Home, func(origin string, oracleObj, _ map[string]json.RawMessage) error {
 		roles, err := routeTable(oracleObj, "roles", origin)
 		if err != nil {
 			return err
@@ -277,13 +277,20 @@ func KeyUsedBy(roots layered.Roots, keyName string) string {
 // block again. A route the run did not write stays, even one that points
 // at the provider, and so does a route it wrote that now points elsewhere.
 // The key the setup kept stays where it is, and the same value is no change
-// the next time. A provider that is not configured is no change.
-func UndoConnect(roots layered.Roots, provider string, routes []string) error {
-	return editMachineOracle(roots.Home, func(origin string, oracleObj map[string]json.RawMessage) error {
+// the next time. The provider's entry of spending goes back, in the same write,
+// to limitsBefore, as the run found it (ConnectResult.LimitsBefore), nil for
+// none. A provider that is not configured is no change.
+func UndoConnect(roots layered.Roots, provider string, routes []string, limitsBefore json.RawMessage) error {
+	return editMachineOracle(roots.Home, func(origin string, oracleObj, spending map[string]json.RawMessage) error {
 		api := map[string]json.RawMessage{}
 		if v, ok := oracleObj["api"]; ok {
 			if err := json.Unmarshal(v, &api); err != nil || api == nil {
 				return fmt.Errorf("oracle adapter: %s: oracle.api is not an object, so the provider block was not removed", origin)
+			}
+		}
+		if _, configured := api[provider]; configured {
+			if delete(spending, provider); limitsBefore != nil {
+				spending[provider] = limitsBefore
 			}
 		}
 		delete(api, provider)

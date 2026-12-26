@@ -183,8 +183,13 @@
 // whole text for a set, held to maxOwedReason bytes, until a block that was
 // made has given it (SessionState.WholeSaid, kept across chains), and from
 // then only the count, the next item with its act and the row's tail, until
-// another set is given whole. A set no made block gave whole is held, a look
-// scheduled or not. While a qualifying wake stands, that text is given once in a chain
+// another set is given whole, the session is compacted (ForgetWhole) or the
+// away record is another (SessionState.Under). A set no made block gave whole
+// is held, a look scheduled or not, save where a hold earlier in the chain
+// gave the set's text (OwedSaid), which a compaction in mid-chain leaves
+// standing: with a qualifying wake that stop is let go, and the next chain's
+// first hold gives the whole text. While
+// a qualifying wake stands, that text is given once in a chain
 // of held stops (SessionState.OwedSaid, forgotten by NewChain when
 // stop_hook_active is false): the chain's next stops are let go and count as no
 // wake. A set whose every capped item
@@ -195,7 +200,18 @@
 // does not hold against a set that keeps changing, as the wake count does
 // not); past it the two-wake rule holds again, and its block says the wait on
 // the named branch is past the bound. Without a wake, the block names the
-// branch, the live work and since when. A block for owed work hands on the
+// branch, the live work and since when. A hold that comes after the verdict (the
+// checklist's, the findings list's) on a stop Judge let go counts one block,
+// records no stop and takes back the wake that release counted (heldAfterAll).
+// While the record holds, where nothing is found to be owed, or rows 3 and 6
+// let a stop go, the text names the sources of owed work that were not read
+// (Owed.Unread), then the notes on work read and judged not owed
+// (Owed.NotOwed). A question's own block names neither, a reading cut short
+// names only what its time left unread, and where a later hold turns such a
+// release into a block the person's line that named them is not written. While
+// the home-folder alarm stands on a record that holds, the stop is judged by
+// JudgeAlarm alone:
+// held once for the alarm, then let go and recorded. A block for owed work hands on the
 // first item that can move, one this session is known to own before one it may
 // not, the first of all when none can, and its whole text ends by naming the
 // others by the
@@ -358,11 +374,13 @@
 //
 // An own branch this copy's checklist has dropped is then taken out again
 // (dropChecklisted): a dropped item names it as `branch:<name>` with the tip
-// it recorded at the drop still its tip (checklist.Item.DroppedHeads), and no
-// working or waiting item names it. It is neither owed nor in Owed.Owned, and
-// when it still holds commits not pushed it is in Owed.Dropped with their
-// count, which the stop names once whether or not anything else is owed. The
-// checklist read is kept in Owed.Checklist for the stop hook's behind check.
+// it recorded (at the drop, or as the branch was added) still its tip
+// (checklist.Item.DroppedHeads), and no working or waiting item names it. It is
+// neither owed nor in Owed.Owned, and when it still holds commits not pushed it
+// is in Owed.Dropped with their count, which the stop names once whether or not
+// anything else is owed. The checklist read is kept in Owed.Checklist for the
+// stop hook's behind check. A list that could not be read, or whose drop tips
+// were passed over, retires nothing, and a note in Owed.Notes says which.
 //
 // Several sessions can work from one copy, or from the worktrees beside it.
 // With o.SessionID set, what another live session holds is left out of the
@@ -448,11 +466,11 @@
 // through `r.git`. A reservations read the context
 // ended uses none of what it read: no reservation reads as live from it, and
 // none counts as this copy's. The pull-request listing and the landing
-// check's merge-driver, merge-tree and cherry reads are marked when the
-// reading runs out. Four of the reads owe nothing on their own account once
-// the context has ended: no preflight for a receipt it could not read, no
-// merge for an ancestry it could not ask, and no merge or arming for a merge
-// queue's rules or armed set it could not read. A branch with no upstream
+// check's merge-driver, merge-tree, cherry and worktree.Rebased reads are
+// marked when the reading runs out. Four of the reads owe nothing on their
+// own account once the context has ended: no preflight for a receipt it could
+// not read, no merge for an ancestry it could not ask, and no merge or arming
+// for a merge queue's rules or armed set it could not read. A branch with no upstream
 // and no commit in any remote branch is owed only when merging it into the
 // last-fetched default branch would change it; one squash- or rebase-merged
 // already is not, and one that cannot be told is a note. A listing at its

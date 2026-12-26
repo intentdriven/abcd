@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// A file read from git is read whole: one just over the cap whose byte at the
-// cap is whitespace is refused, not sent cut short, and a sent file keeps its
-// trailing newline.
+// A file read from git is read whole: an added file just over the per-file
+// limit whose byte at the limit is whitespace reaches the provider entire, in
+// the diff and not repeated, and a file sent whole keeps its trailing newline.
 func TestLandReviewReadsAFileWholeOrNotAtAll(t *testing.T) {
 	dir, _ := landWorld(t)
 	over := strings.Repeat("x", 204800) + "\n" + strings.Repeat("y", 5000) + "\n"
@@ -18,11 +18,12 @@ func TestLandReviewReadsAFileWholeOrNotAtAll(t *testing.T) {
 	f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) })
 	reviewHome(t, f, false)
 	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
-	if code != 1 || !strings.Contains(stderr, "over.txt") {
+	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
 	}
-	if f.calls.Load() != 0 {
-		t.Fatalf("a cut-short file reached the provider")
+	sent := sentText(t, f)
+	if !strings.Contains(sent, "+"+strings.Repeat("y", 5000)+"\n") || !strings.Contains(sent, "FILE NOT REPEATED over.txt") {
+		t.Fatal("the added file did not reach the provider whole, in the diff alone")
 	}
 
 	gitCmd(t, dir, "rm", "-q", "over.txt")

@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "about": "What each Gemini model costs on Vertex AI, in US dollars per million tokens, copied from the provider's public pages. Prices come from the pricing page alone; a model's id, input window, largest output, kind of name and thinking rule come from the provider's own model page, model versions page and thinking guide. Standard prices only: no batch, flex or priority rate is used. Where the page gives a global and a non-global price, an entry holds the higher one for each kind, since the ledger does not choose by address: by_location says whether the page gives one price for a model or several, and names each of several. Where the page lists no cache-write price the entry gives none, and a cache write is priced at the input rate. An entry's age runs from the oldest day under read.",
+  "pages": {
+    "pricing": "https://cloud.google.com/vertex-ai/generative-ai/pricing",
+    "versions": "https://docs.cloud.google.com/gemini/platform/models/model-versions",
+    "thinking": "https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking",
+    "gemini-4-neon": "https://docs.cloud.google.com/gemini/platform/models/gemini/4-neon",
+    "gemini-3.1-pro-preview": "https://docs.cloud.google.com/gemini/platform/models/gemini/3-1-pro",
+    "gemini-3.5-flash": "https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-flash",
+    "gemini-3.8-flash": "https://docs.cloud.google.com/gemini/platform/models/gemini/3-8-flash",
+    "gemini-3-flash-preview": "https://docs.cloud.google.com/gemini/platform/models/gemini/3-flash"
+  },
+  "entries": [
+    {
+      "model": "gemini-4-neon",
+      "kind": "fixed",
+      "prices": {"input": "3.30", "cached_input": "0.33", "output": "16.50"},
+      "price_change": {"date": "2027-01-12", "prices": {"input": "3.30", "cached_input": "0.33", "cache_write": "4.125", "output": "16.50"}},
+      "input_window": 1048576,
+      "largest_output": 1048576,
+      "thinking": true,
+      "thinking_inside_output_limit": true,
+      "by_location": {"several": true,
+        "prices": {"input": ["3.00", "3.30"], "cached_input": ["0.15", "0.165"], "output": ["15.00", "16.50"]},
+        "change_prices": {"input": ["3.00", "3.30"], "cached_input": ["0.15", "0.165"], "cache_write": ["3.75", "4.125"], "output": ["15.00", "16.50"]}},
+      "read": {"pricing": "2026-12-24", "versions": "2026-12-24", "thinking": "2026-12-24", "gemini-4-neon": "2026-12-24"},
+      "notes": [
+        "Cached input: the page prints 0.165 under a heading marked as a price given through 50% credits back. Whether the credits reach this figure cannot be told, so it is treated as reached, and the page prints no figure without them: the entry holds 0.165 / (1 - 0.5) = 0.33.",
+        "Cache write: the page lists 4.125, effective January 12, 2027. Until the day before that date a cache write is priced at the input rate."
+      ]
+    },
+    {
+      "model": "gemini-3.1-pro-preview",
+      "kind": "preview",
+      "prices": {"input": "2.00", "cached_input": "0.20", "output": "12.00"},
+      "long_prompt": {"over_tokens": 200000, "prices": {"input": "4.00", "cached_input": "0.40", "output": "18.00"}},
+      "input_window": 1048576,
+      "largest_output": 65536,
+      "thinking": true,
+      "thinking_inside_output_limit": true,
+      "by_location": {"several": false},
+      "read": {"pricing": "2026-12-24", "thinking": "2026-12-24", "gemini-3.1-pro-preview": "2026-12-24"},
+      "notes": [
+        "Over 200,000 prompt tokens, every token of the call, input and output, is charged at the long-prompt prices.",
+        "The page lists no cache-write price."
+      ]
+    },
+    {
+      "model": "gemini-3.5-flash",
+      "kind": "fixed",
+      "prices": {"input": "1.65", "cached_input": "0.165", "output": "9.90"},
+      "input_window": 1048576,
+      "largest_output": 65536,
+      "thinking": true,
+      "thinking_inside_output_limit": true,
+      "by_location": {"several": true,
+        "prices": {"input": ["1.50", "1.65"], "cached_input": ["0.15", "0.165"], "output": ["9.00", "9.90"]}},
+      "read": {"pricing": "2026-12-24", "versions": "2026-12-24", "thinking": "2026-12-24", "gemini-3.5-flash": "2026-12-24"},
+      "notes": [
+        "The mark beside the word non-global is the page's note on when regional prices begin, not the one on credits, so the figures are held as printed.",
+        "The page prints one price for prompts up to and over 200,000 tokens, so there is no long-prompt price, and lists no cache-write price."
+      ]
+    },
+    {
+      "model": "gemini-3.8-flash",
+      "kind": "fixed",
+      "prices": {"input": "1.65", "cached_input": "0.165", "output": "8.25"},
+      "input_window": 1048576,
+      "largest_output": 65536,
+      "thinking": true,
+      "thinking_inside_output_limit": true,
+      "by_location": {"several": true,
+        "prices": {"input": ["1.50", "1.65"], "cached_input": ["0.15", "0.165"], "output": ["7.50", "8.25"]}},
+      "read": {"pricing": "2026-12-24", "versions": "2026-12-24", "thinking": "2026-12-24", "gemini-3.8-flash": "2026-12-24"},
+      "notes": [
+        "Through December 31, 2026 the page marks this model's prices as given through 50% credits back, and it prints the price without them itself, as the one that starts on January 1, 2027. The entry holds that price from the first day, so the change on that date changes nothing here.",
+        "The page prints one price for prompts up to and over 200,000 tokens, so there is no long-prompt price, and lists no cache-write price."
+      ]
+    }
+  ],
+  "no_entry": [
+    {
+      "model": "gemini-3-flash-preview",
+      "reason": "the pricing page lists no standard output price for it",
+      "read": {"pricing": "2026-12-24", "gemini-3-flash-preview": "2026-12-24"}
+    }
+  ]
+}

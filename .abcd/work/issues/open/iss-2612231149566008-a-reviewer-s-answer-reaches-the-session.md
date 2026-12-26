@@ -25,3 +25,7 @@ On 25 December five sessions of one account each named saving a reviewer's retur
 ## Note, 25 December 2026, twenty-third round
 
 Where the coordinating session types a short file for each verdict instead of saving the reviewer's answer, the receipt holds the coordinator's summary and nothing shows the difference (four such files in three hours, reported). The review of a plan has the same hand step: a script of one session writes an agent's last message to a file. Asked for as well: the file is written by the reviewer itself or taken from its own transcript, and the receipt says which.
+
+## Note, 25 December 2026, twenty-fourth round
+
+One coordinating session wrote 20 such scripts in a day, 398 lines together (measured), about 2 minutes each (estimate).

@@ -3,6 +3,8 @@ package landing
 import (
 	"fmt"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -16,7 +18,61 @@ const (
 	ModelAskedLabel = "Model asked: "
 	// ReportedLabel is the line for the model the provider said served.
 	ReportedLabel = "Model reported: "
+	// inPartLabel is the line naming the touched files the reviewer was sent
+	// in part, each path quoted. Its words put a path's own too far into the
+	// line to read as a verdict.
+	inPartLabel = "Files sent to the reviewer in part: "
 )
+
+// InPartLine is that header line for paths, with its line break.
+func InPartLine(paths []string) string {
+	if len(paths) == 0 {
+		return inPartLabel + "none\n"
+	}
+	quoted := make([]string, len(paths))
+	for i, p := range paths {
+		quoted[i] = strconv.Quote(p)
+	}
+	return inPartLabel + strings.Join(quoted, ", ") + "\n"
+}
+
+// inPartOf is the paths a return's abcd-written header names as sent in part,
+// nil where it names none.
+func inPartOf(text string) []string {
+	for _, ln := range headerOf(text) {
+		rest, ok := strings.CutPrefix(ln, inPartLabel)
+		if !ok {
+			continue
+		}
+		var paths []string
+		for {
+			q, err := strconv.QuotedPrefix(rest)
+			if err != nil {
+				return paths
+			}
+			p, err := strconv.Unquote(q)
+			if err != nil {
+				return paths
+			}
+			paths = append(paths, p)
+			rest = strings.TrimPrefix(rest[len(q):], ", ")
+		}
+	}
+	return nil
+}
+
+// headerOf is a return's header: the block of lines directly under the first
+// line and its blank, up to the next blank line.
+func headerOf(text string) []string {
+	lines := strings.Split(NormalizeLineBreaks(text), "\n")
+	if len(lines) < 3 || lines[1] != "" {
+		return nil
+	}
+	if end := slices.Index(lines[2:], ""); end >= 0 {
+		return lines[2 : 2+end]
+	}
+	return lines[2:]
+}
 
 // reviewersOf is the models a return's abcd-written header names, as
 // normalised ids: the model asked, and the model reported when it has one. It
@@ -27,15 +83,8 @@ const (
 // answer further down is never read. A return carries no proof of origin: one
 // written by hand without the header is an agent's return.
 func reviewersOf(text string) []string {
-	lines := strings.Split(NormalizeLineBreaks(text), "\n")
-	if len(lines) < 3 || lines[1] != "" {
-		return nil
-	}
 	var who, model, reported string
-	for _, ln := range lines[2:] {
-		if ln == "" {
-			break
-		}
+	for _, ln := range headerOf(text) {
 		if v, ok := strings.CutPrefix(ln, ReviewerLabel); ok && who == "" {
 			who = strings.TrimSpace(v)
 		}

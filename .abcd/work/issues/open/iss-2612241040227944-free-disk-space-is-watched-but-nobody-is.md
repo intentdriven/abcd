@@ -17,3 +17,7 @@ Free disk space is watched, but nobody is told on the way down. The load gate kn
 ## Note, 25 December 2026, twenty-third round
 
 On 25 December free space fell by about 30 GB an hour in one afternoon. One account's Go build cache stood at 112 GB and grew by about 14 GB within an hour (reported). Nothing said that the floor for a full run was coming closer.
+
+## Note, 25 December 2026, twenty-fourth round
+
+Finding what was filling a shared disk took two accounts from 17:26 to 19:31 GMT, about ten messages, a watcher script and three wrong figures. Counting files by their changed date overstated the Go build cache, because Go renews that date on entries it only reads; counting by creation date gave figures that added up. What the warning names as written in the last hour should be counted by creation date, and should cover each account's build cache, worktrees and temporary files as far as the account reading them may see them.

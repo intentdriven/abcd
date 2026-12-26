@@ -39,12 +39,12 @@ func checklistWarnings(res checklist.Result) []summary.Warning {
 // checklistNeverWritten reports whether the reader found no checklist because
 // none was ever written, which is no fault.
 func checklistNeverWritten(res checklist.Result) bool {
-	return res.Source == checklist.FromNothing && res.Reason == "No checklist has been written in this working copy yet."
+	return res.Source == checklist.FromNothing && !res.Unread
 }
 
 // checklistSummary is bare `abcd checklist`.
 func checklistSummary(res checklist.Result, now time.Time) summary.Model {
-	m := summary.Model{Title: summary.Title{Name: "abcd checklist"}, Warnings: checklistWarnings(res)}
+	m := summary.Model{Title: summary.Title{Name: "abcd checklist"}, Warnings: checklistNotices(res)}
 	items := res.Checklist.Items
 	if res.Source == checklist.FromNothing {
 		items = nil
@@ -139,7 +139,7 @@ func checklistRowsSummary(res checklist.Result, state string) summary.Model {
 	if state != "" {
 		mode = state
 	}
-	m := summary.Model{Title: summary.Title{Name: "abcd checklist", Mode: mode}, Warnings: checklistWarnings(res)}
+	m := summary.Model{Title: summary.Title{Name: "abcd checklist", Mode: mode}, Warnings: checklistNotices(res)}
 	if res.Source != checklist.FromNothing {
 		for _, it := range res.Checklist.Items {
 			if state != "" && string(it.State) != state {
@@ -162,4 +162,14 @@ func checklistRowsSummary(res checklist.Result, state string) summary.Model {
 		return m
 	}
 	return m
+}
+
+// checklistNotices is checklistWarnings, and a warning of its own for drop tips
+// that were passed over, which a list read clean would not otherwise show.
+func checklistNotices(res checklist.Result) []summary.Warning {
+	out := checklistWarnings(res)
+	if res.TipsPassedOver {
+		out = append(out, summary.Warning{Text: "Drop tips passed over", Sub: "abcd checklist --json"})
+	}
+	return out
 }

@@ -128,6 +128,9 @@ names:
   material; AI-generated content (never citable); a private repository's
   documentation. These are signals for the question you put, never an answer in
   its place: the class is the person's (see [Register a source](#register-a-source)).
+  A question to the technical facilitator on auto about the class, the aliases
+  or the permission carries the line
+  `Only you: other-reserved, commands/library.md says this is yours to give`.
   For a private source, ask the same person for every identifying name variant
   (aliases — repository names, codenames, domains) and the `--permission`:
   `no-public-citation`, `internal-never-cite`, `ai-generated-never-cite`, or
@@ -161,7 +164,9 @@ names:
   through the host's question tool under the chip naming their role, unless the
   person already said, and pass the answer as `--private` or `--public`. The
   question follows the asking rules, and the guard's question check applies to
-  it as to any question. Given neither flag, the binary asks at a terminal and,
+  it as to any question; to the technical facilitator on auto it carries the
+  line `Only you: other-reserved, commands/library.md says the class is yours`.
+  Given neither flag, the binary asks at a terminal and,
   everywhere else (your shell included), refuses with exit 2 and writes
   nothing.
 - For a private source, put the title, aliases and authors in a `--meta`

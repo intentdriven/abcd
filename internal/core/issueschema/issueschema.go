@@ -123,7 +123,7 @@ var Known = map[string]bool{
 	// anchor tag a still-open finding was consciously deferred past, and the
 	// stated reason. The unfixed-findings guardrail
 	// (core/changelog.GuardFindings) refuses a cut that carries a consequential
-	// finding captured since the anchor and still open, and this pair is the one
+	// open finding outside the standing backlog, and this pair is the one
 	// way past it — a deferral that is recorded and reviewable rather than
 	// silent. Optional, and rare: only a finding a maintainer has decided to
 	// hold over has anything to say here. Both must be KNOWN properties, or the

@@ -126,6 +126,35 @@ func awayWords(rec *Record, now time.Time, found ...string) string {
 	return strings.Join(append(said, alarmAdvice), " ")
 }
 
+// JudgeAlarm is the stop's verdict while the away record holds and the
+// home-folder alarm is raised, in place of every other judgement
+// (iss-2612222340007263). The stop is held once for a session, the alarm the
+// whole reason. After that, or where the block would pass the host's cap, it
+// lets the stop go, giving the person the alarm and recording the stop.
+// Nothing but the alarm is judged or marked as shown: AlarmHeldFor, the alarm
+// under this record, is set only where the hold is made. The session's wakes
+// are kept.
+func JudgeAlarm(alarm string, rec *Record, in StopInput, st SessionState, now time.Time) Verdict {
+	next, _ := KeepWakes(st, in.SessionCrons, now)
+	next, _ = NewChain(next, in.StopHookActive)
+	next.SchemaVersion = SchemaVersion
+	line := "abcd: " + alarm
+	held := hashText(rec.Start.UTC().Format(time.RFC3339Nano) + "\x00" + alarm)
+	v := Verdict{Save: true, State: next}
+	forced := false
+	if next.AlarmHeldFor != held {
+		if h, ok := heldAfterAll(v, in, st); ok {
+			h.Reason, h.State.AlarmHeldFor = line, held
+			return h
+		}
+		forced = true
+	}
+	v.SystemMessage = line
+	v.State.State, v.State.NextLook, v.State.Blocks = StateStopped, time.Time{}, 0
+	v.Stop = &Stop{Kind: StopAlarm, PossiblyForcedByCap: forced}
+	return v
+}
+
 // FoldSentinelAlarm puts the alarm, headed "abcd: ", ahead of everything
 // else the verdict says: first in the agent's reason on a held stop,
 // otherwise as the person's line, ahead of any line already there.

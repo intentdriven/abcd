@@ -371,3 +371,50 @@ func TestALandedBranchTakenFromAMergeSubjectIsCleaned(t *testing.T) {
 		t.Fatalf("branch %q", l.Branch)
 	}
 }
+
+// TestARebaseJoinKeepsWhiteSpace (iss-2612240357493007): a landing that
+// differs from the lane's head in indentation alone is not the lane's.
+func TestARebaseJoinKeepsWhiteSpace(t *testing.T) {
+	f := newFx(t)
+	f.r.Write("f.py", "if x:\n    a()\n")
+	f.r.Commit("chore: a condition")
+	f.start("rb")
+	f.r.Write("f.py", "if x:\n    a()\n    b()\n")
+	f.r.Commit("feat: inside")
+	a := f.head()
+	f.handRound("rb", a, first, pass())
+	f.r.Git("checkout", "-q", "main")
+	f.r.Write("f.py", "if x:\n    a()\nb()\n")
+	f.r.Commit("feat: outside")
+	row := f.row(f.head(), 0)
+	row.Class = landings.ClassPersonPush
+	if j := f.join(row); j.Landings[0].Join != JoinNone || len(j.Unlanded) != 1 {
+		t.Fatalf("another change joined as this lane's: %+v %+v", j.Landings[0], j.Unlanded)
+	}
+}
+
+// TestARebaseJoinNeedsTheSameContent: the patch of an edit reads the same in
+// either of two equal blocks, and a landing of the edit in the other block is
+// not this lane's.
+func TestARebaseJoinNeedsTheSameContent(t *testing.T) {
+	const (
+		block = "job:\n  a\n  b\n  c\n  d\n  e\n  f\n"
+		added = "job:\n  a\n  b\n  c\n  new\n  d\n  e\n  f\n"
+	)
+	f := newFx(t)
+	f.r.Write("j.txt", block+block+"end\n")
+	f.r.Commit("chore: two jobs")
+	f.start("rb")
+	f.r.Write("j.txt", block+added+"end\n")
+	f.r.Commit("feat: the second job")
+	a := f.head()
+	f.handRound("rb", a, first, pass())
+	f.r.Git("checkout", "-q", "main")
+	f.r.Write("j.txt", added+block+"end\n")
+	f.r.Commit("feat: the first job")
+	row := f.row(f.head(), 0)
+	row.Class = landings.ClassPersonPush
+	if j := f.join(row); j.Landings[0].Join != JoinNone || len(j.Unlanded) != 1 {
+		t.Fatalf("another change joined as this lane's: %+v %+v", j.Landings[0], j.Unlanded)
+	}
+}

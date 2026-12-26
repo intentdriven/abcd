@@ -283,3 +283,48 @@ func (r *TextRedactor) RedactCounted(text string) (string, int, error) {
 	}
 	return out, len(findings), nil
 }
+
+// Secrets is what one text holds that must not leave this machine, read without
+// rewriting it, for abcd land review.
+type Secrets struct {
+	// Found is the line, 1-based, of every finding, secret or identity, one
+	// entry each. At is the lines that carry a secret: a hard-fail or token
+	// finding that is not this machine's own identity.
+	Found, At []int
+	// KeyBlock is the first line marking a private-key block and Open the
+	// first whose block is not taken through to its END, each 0 where there
+	// is none.
+	KeyBlock, Open int
+	// Values is the secrets' matched bytes. KeyLines is the lines below a
+	// private-key header, which no finding's match names, trimmed.
+	Values, KeyLines []string
+}
+
+// Secrets reads text as it stands.
+func (r *TextRedactor) Secrets(text string) (Secrets, error) {
+	findings := r.sc.ScanText(text, "issue")
+	if unavailable, reason := r.sc.Unavailable(); unavailable {
+		return Secrets{}, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+	}
+	var s Secrets
+	var blocks []scanner.Finding
+	for _, f := range findings {
+		s.Found = append(s.Found, f.Line)
+		if scanner.IsKeyBlockKind(f.Kind) {
+			blocks = append(blocks, f)
+			if s.KeyBlock == 0 || f.Line < s.KeyBlock {
+				s.KeyBlock = f.Line
+			}
+		}
+		if scanner.IsIdentityKind(f.Kind) || (f.Severity != scanner.SeverityHardFail && !scanner.IsTokenKind(f.Kind)) {
+			continue
+		}
+		s.At = append(s.At, f.Line)
+		if !scanner.IsKeyBlockKind(f.Kind) {
+			s.Values = append(s.Values, f.Matched)
+		}
+	}
+	inline, body, open := scanner.KeyBlockBytes(text, blocks)
+	s.Values, s.KeyLines, s.Open = append(s.Values, inline...), body, open
+	return s, nil
+}

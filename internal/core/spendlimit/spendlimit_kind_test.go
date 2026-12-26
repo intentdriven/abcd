@@ -6,43 +6,43 @@ import (
 	"testing"
 )
 
-// The shipped default of one US dollar a week is the person's ruling for
-// Vertex accounts alone (dcn-2612181503259527); every other metered route has
-// no default figure and is refused until a limit is set (adr-2611011231015519).
+// No kind of account has a weekly limit the person did not set: one that charges
+// and has none is refused with a *NoLimit naming the command that sets it.
 
 const perTokenBlock = `{"oracle":{"api":{"router":{"base_url":"https://openrouter.ai/api/v1","key":"router","models":["m-1"]LIMIT},"desk":{"base_url":"http://localhost:11434/v1","models":["m-1"]}}}}`
 
 func perToken(limit string) string { return strings.Replace(perTokenBlock, "LIMIT", limit, 1) }
 
-func TestOnlyAVertexBlockHasTheDefault(t *testing.T) {
-	v := fixture(t, block(``), wed)
-	if got, set, err := v.Limit("gem"); err != nil || set || got != 1_000_000 {
-		t.Fatalf("vertex Limit = %d, %v, %v; want the default of one dollar, not set", got, set, err)
-	}
-	if err := v.Check("gem"); err != nil {
-		t.Fatalf("a vertex block with no limit: %v", err)
-	}
-
-	o := fixture(t, perToken(``), wed)
-	if got, set, err := o.Limit("router"); err != nil || set || got != 0 {
-		t.Fatalf("per-token Limit = %d, %v, %v; want no default and not set", got, set, err)
-	}
-	err := o.Check("router")
-	var none *NoLimit
-	if !errors.As(err, &none) || none.Block != "router" {
-		t.Fatalf("Check = %v, want a *NoLimit for the block", err)
-	}
-	for _, want := range []string{"router", "oracle.api.router.weekly_limit_usd", "abcd ahoy connect router --weekly-limit"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal %q does not say %q", err, want)
+func TestAnAccountWithNoWeeklyLimitIsRefusedWhateverItsKind(t *testing.T) {
+	for name, config := range map[string]string{"gem": spending(`{"daily_limit_usd":5}`), "router": perToken(``)} {
+		l := fixture(t, config, wed)
+		if got, set, err := l.Limit(name); err != nil || set || got != 0 {
+			t.Errorf("%s: Limit = %d, %v, %v; want none", name, got, set, err)
 		}
-	}
-	// Spend recorded changes nothing: the route stays refused until a limit is set.
-	if err := o.Record("router", 0.01); err != nil {
-		t.Fatal(err)
-	}
-	if !errors.As(o.Check("router"), &none) {
-		t.Fatal("a per-token block with no limit passed after a spend")
+		refused := func(what string, err error) {
+			t.Helper()
+			var none *NoLimit
+			if !errors.As(err, &none) || none.Block != name {
+				t.Errorf("%s: %s = %v, want a *NoLimit for the block", name, what, err)
+				return
+			}
+			for _, want := range []string{name, "spending." + name + ".weekly_limit_usd", "abcd ahoy connect " + name + " --weekly-limit"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s: the refusal %q does not say %q", name, err, want)
+				}
+			}
+			if strings.Contains(err.Error(), "default") {
+				t.Errorf("%s: the refusal speaks of a default: %q", name, err)
+			}
+		}
+		refused("Check", l.Check(name))
+		_, err := l.Reserve(name, 0.01)
+		refused("Reserve", err)
+		// Spend recorded changes nothing.
+		if err := l.Record(name, 0.01); err != nil {
+			t.Fatal(err)
+		}
+		refused("Check after a spend", l.Check(name))
 	}
 }
 
@@ -55,8 +55,8 @@ func TestAPerTokenBlockWithALimitIsHeldToIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	var reached *LimitReached
-	if err := o.Check("router"); !errors.As(err, &reached) || reached.FromDefault {
-		t.Fatalf("at the limit: %v, want a *LimitReached set by the person", err)
+	if err := o.Check("router"); !errors.As(err, &reached) {
+		t.Fatalf("at the limit: %v, want a *LimitReached", err)
 	}
 }
 
@@ -68,5 +68,21 @@ func TestAKeylessBlockSpendsNothingAndAnUnknownOneIsRefused(t *testing.T) {
 	var none *NoLimit
 	if err := o.Check("nobody"); !errors.As(err, &none) {
 		t.Fatalf("a block that is not configured: %v, want a *NoLimit", err)
+	}
+}
+
+// The refusal names a step that helps: no command sets a limit on a block that
+// holds no key, and a name nobody configured has no limit to set.
+func TestTheRefusalForNoWeeklyLimitNamesAStepThatHelps(t *testing.T) {
+	desk := strings.TrimSuffix(perToken(``), "}") + `,"spending":{"desk":{"daily_limit_usd":5}}}`
+	for name, c := range map[string]struct{ config, says, never string }{
+		"desk":   {desk, "spending.desk.weekly_limit_usd", "abcd ahoy connect"},
+		"nobody": {perToken(``), "not configured", "weekly"},
+	} {
+		err := fixture(t, c.config, wed).Check(name)
+		var none *NoLimit
+		if !errors.As(err, &none) || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), c.never) {
+			t.Errorf("%s: %v, want a *NoLimit that says %q and not %q", name, err, c.says, c.never)
+		}
 	}
 }
