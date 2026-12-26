@@ -1987,9 +1987,9 @@ layer too, but under the home the account database names and never under `HOME`
 (`writewall.AccountHome`), so a drive's stage home and a `HOME` pointed elsewhere
 neither hide the person's setting nor stand in for it; a file it cannot read, a
 key under `protect` that nothing reads or a value that is not true or false
-leaves the protection on, with a note. Its only
-writer is `ahoy connect` (the provider block, its uses' routes and its
-limits), and every other config read
+leaves the protection on, with a note. The only
+writer of `config.json` is `ahoy connect` (the provider block, its uses' routes
+and its limits), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
 repository's `.abcd/config/oracle-routing.json`, and written owner-only on the
