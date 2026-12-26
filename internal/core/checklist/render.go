@@ -139,8 +139,8 @@ func cut(s string, n int) string {
 
 // RenderWith is Render with line, which ends in a line break, after it, where
 // that takes nothing but done and dropped items from what Render alone says:
-// no open item, not the count of those left out, and not the reason. placed
-// says whether the line is in the text.
+// no open item, not the count of those left out, not the reason, and not the
+// line on passed-over drop tips. placed says whether the line is in the text.
 func RenderWith(res Result, budget int, line string) (text string, placed bool) {
 	text = Render(res, budget)
 	if len(text)+len(line) <= budget {
@@ -148,10 +148,15 @@ func RenderWith(res Result, budget int, line string) (text string, placed bool) 
 	}
 	with := Render(res, budget-len(line))
 	if with == "" || openLines(with) != openLines(text) ||
-		(strings.Contains(text, res.Reason) && !strings.Contains(with, res.Reason)) {
+		lost(text, with, res.Reason) || lost(text, with, TipsPassedOverLine) {
 		return text, false
 	}
 	return with + line, true
+}
+
+// lost says said is in was and not in now.
+func lost(was, now, said string) bool {
+	return strings.Contains(was, said) && !strings.Contains(now, said)
 }
 
 // openLines is how many open items a render shows.

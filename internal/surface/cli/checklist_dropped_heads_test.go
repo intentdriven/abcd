@@ -142,3 +142,31 @@ func TestChecklistSetAnswersTheCommitsTheFileHolds(t *testing.T) {
 		t.Errorf("set answered %v and show gives %v", set, show)
 	}
 }
+
+// TestASessionStartSaysTheTipsFileWasPassedOverWhateverElseFits: at every size
+// of the checklist's part, the sentence is in the context or on stderr.
+func TestASessionStartSaysTheTipsFileWasPassedOverWhateverElseFits(t *testing.T) {
+	const inReason = "so no tip holds, one the list itself carries included."
+	for name, lay := range map[string]func(t *testing.T) string{
+		"one clean list": func(t *testing.T) string {
+			root := checklistCheckout(t)
+			mustChecklist(t, "add", "Build the verbs")
+			return root
+		},
+		"two lists and a move not made": func(t *testing.T) string { return differing(t, 8, 8) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := lay(t)
+			if err := os.WriteFile(checklistPath(root, ".abcd/.work.local/checklist.dropped-heads.json"), []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			full, _ := startPart(root, 1<<20)
+			for budget := 0; budget <= len(full)+10; budget += 7 {
+				text, errs := startPart(root, budget)
+				if !strings.Contains(text, inReason) && !strings.Contains(text+errs, checklist.TipsPassedOverLine) {
+					t.Fatalf("within %d bytes nothing says the drop tips were passed over\ncontext: %q\nstderr: %q", budget, text, errs)
+				}
+			}
+		})
+	}
+}

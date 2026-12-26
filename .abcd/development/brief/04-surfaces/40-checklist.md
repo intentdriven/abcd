@@ -122,7 +122,8 @@ read again, so a move that hands an id to other work never has the older
 commit joined onto it; a file written again at every attempt is passed over.
 Where there is a list, the reader's reason says the file was passed over, and
 a terminal listing, an item shown and a session start say it in one line; with
-no list yet they say nothing of it. A write refuses with
+no list yet they say nothing of it. Where a session start's output has no room
+for that line or the reason, the line goes to stderr. A write refuses with
 `checklist/unreadable`, its refusal carrying the reason, and changes nothing.
 Where git tracks the tips' file and no other checklist file, a write's refusal
 is the tracked one instead: exit 2, naming the tips' file and saying to
