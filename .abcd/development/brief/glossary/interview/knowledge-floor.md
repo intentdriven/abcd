@@ -54,9 +54,11 @@ equal: a word is added to or taken from both, and from the paragraph, in one cha
 A gate, a queue and an advisory are on the list only in their two-word forms: each word alone is
 ordinary English. The check also refuses a code name in a question to the product thinker: a
 snake_case word, a camelCase word with at least two inner capitals, a name written as a call, or
-a source path. A product's name (iPhone, macOS, GitHub), a camera's file name without its
-ending (IMG_4032), a web address, a file that is not source (report.pdf) and words in quotation
-marks pass.
+a source path. A product's name (iPhone, macOS, GitHub), a file name a common camera or
+phone writes, without its ending (IMG_4032), a web address, a file that is not source
+(report.pdf) and words in quotation marks pass. A bracket run straight on after a word that
+opens small and has a capital inside makes a call of it, unless the word opens on i or e and
+then a capital (iPad, eBay).
 
 | Word | Also written | Short form | Plain words |
 |---|---|---|---|

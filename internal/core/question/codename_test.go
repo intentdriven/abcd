@@ -83,12 +83,15 @@ func TestProductAndFileNamesPassForTheProductThinker(t *testing.T) {
 
 // TestACameraFileAndABracketedProductNamePass: a camera's file name written
 // without its ending, and a product's name run into a bracket, are the person's
-// own words. Each shape is narrow, so the names beside it are refused as before.
+// own words. Only a known camera's first letters and only a name opening on i or
+// e are let through, so every other name of those shapes is refused as before.
 func TestACameraFileAndABracketedProductNamePass(t *testing.T) {
 	for _, text := range []string{
 		"The photo IMG_4032 is blurred.",
 		"Keep DSC_00417 and MVI_1234 for the listing.",
 		"Your iPhone(the older one) shows it.",
+		"The iPad(mini) and the iMac(old one) do too.",
+		"Put the eSIM(card) back.",
 		"The listing on eBay(UK shop) is out of date.",
 	} {
 		if fs := asksOfProductThinker(text); len(fs) != 0 {
@@ -101,6 +104,9 @@ func TestACameraFileAndABracketedProductNamePass(t *testing.T) {
 		"The LIMIT_ROWS_5000 is reached.": "LIMIT_ROWS_5000",
 		"The step isReady(user) fails.":   "isReady",
 		"The step iPhoneName() fails.":    "iPhoneName()",
+		"Open PORT_8080 for it.":          "PORT_8080",
+		"It stops with ERR_1234.":         "ERR_1234",
+		"The step xPos(value) fails.":     "xPos",
 	} {
 		if got := valuesOf(asksOfProductThinker(text)); !slices.Equal(got, []string{want}) {
 			t.Errorf("%q: words named %q, want %q", text, got, want)
