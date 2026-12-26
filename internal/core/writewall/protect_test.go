@@ -384,3 +384,65 @@ func TestASettingsReadThatFailsIsSaid(t *testing.T) {
 		})
 	}
 }
+
+// TestAListedPathIsReadAsTheSystemReadsIt: each place a path comes from, spelt
+// here by way of a link and back again.
+func TestAListedPathIsReadAsTheSystemReadsIt(t *testing.T) {
+	home := standIn(t)
+	far := filepath.Join(filepath.Dir(home), "far")
+	mkdir(t, filepath.Join(far, "tool"))
+	link(t, filepath.Join(far, "tool"), filepath.Join(home, "tool"))
+	link(t, "/dev", filepath.Join(home, "devices"))
+	// Put together by hand, since filepath.Join would respell it.
+	by := home + "/tool/.."
+	put(t, filepath.Join(home, ".gitconfig"), "[core]\n\thooksPath = ~/tool/../hooks\n"+
+		"[init]\n\ttemplateDir = ~/unmade/../tool/templates\n"+
+		"[gpg \"ssh\"]\n\trevocationFile = ~/devices/../dev/null\n"+
+		"[includeIf \"gitdir:/nowhere/\"]\n\tpath = ~/tool/../first\n")
+	put(t, filepath.Join(far, "first"), "[core]\n\texcludesfile = "+by+"/ignore\n"+
+		"[includeIf \"gitdir:/nowhere/\"]\n\tpath = second\n")
+	// Includes itself by another spelling each time round: it is read once.
+	put(t, filepath.Join(far, "second"), "[core]\n\tattributesfile = ~/tool/../attributes\n"+
+		"[includeIf \"gitdir:/nowhere/\"]\n\tpath = ../far/second\n")
+	put(t, filepath.Join(far, "xdg", "git", "config"), "[commit]\n\ttemplate = ~/tool/../template\n")
+	mkdir(t, abcdhome.Path(filepath.Join(far, "other"), "worktrees", "key", "embargo"))
+	put(t, filepath.Join(far, "other", ".gitconfig"), "[core]\n\texcludesfile = ~/mine\n")
+
+	noNote := func(n string, _ bool) { t.Errorf("told %q", n) }
+	own := func(name string) string { return "other/" + abcdhome.Rel(name) }
+	for name, c := range map[string]struct {
+		request        Request
+		files, folders []string
+	}{
+		"what git's settings and the variables name": {
+			Request{Homes: []string{home}, Note: noNote, Getenv: vars(map[string]string{
+				"GH_CONFIG_DIR": by + "/gh", "CLAUDE_CONFIG_DIR": by + "/claude",
+				"XDG_CONFIG_HOME": by + "/xdg", "ZDOTDIR": by + "/zsh",
+			})},
+			[]string{"first", "second", "ignore", "attributes", "template", "claude/settings.json", "zsh/.zshrc"},
+			[]string{"hooks", "tool/templates", "gh", "xdg/git"},
+		},
+		"the home itself": {
+			Request{Homes: []string{by + "/other"}, Note: noNote},
+			[]string{"other/.npmrc", "other/mine", own("config.json")},
+			[]string{"other/.ssh", own("transcripts"), own("worktrees/key/embargo")},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := Protect(c.request)
+			for _, rel := range c.files {
+				wantAll(t, "files", p.Files, filepath.Join(far, rel))
+			}
+			for _, rel := range c.folders {
+				wantAll(t, "folders", p.Folders, filepath.Join(far, rel))
+			}
+			// The link the path goes by is kept where it is.
+			wantAll(t, "anchors", p.Anchors, filepath.Join(home, "tool"))
+			for _, l := range protectedList(c.request) {
+				if end, _ := follow(l.Path); device(end) {
+					t.Errorf("a device is listed, as %s", l.Path)
+				}
+			}
+		})
+	}
+}

@@ -127,11 +127,11 @@ const maxLinks = 40
 
 // follow walks path one name at a time and returns where it leads, with the
 // links met. What is not there is kept as spelt below the last thing that is.
-// A `..` in a link's target is taken as the walk meets it, never by spelling,
-// since after a second link it names the parent of what that one leads to.
+// A `..`, in path or in a link's target, is taken as the walk meets it, never by
+// spelling, since after a link it names the parent of what that one leads to.
 func follow(path string) (string, []metLink) {
 	sep := string(filepath.Separator)
-	parts := names(filepath.Clean(path))
+	parts := names(path)
 	at := sep
 	var links []metLink
 	for i := 0; i < len(parts); i++ {
@@ -141,18 +141,16 @@ func follow(path string) (string, []metLink) {
 			continue
 		}
 		next := filepath.Join(at, parts[i])
-		rest := filepath.Join(append([]string{next}, parts[i+1:]...)...)
 		info, err := os.Lstat(next)
-		if err != nil {
-			return rest, links
-		}
-		if info.Mode()&os.ModeSymlink == 0 {
+		// What is not there is walked as the folder it would be made as, so
+		// that a link met after a later `..` is still followed.
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
 			at = next
 			continue
 		}
 		to, err := os.Readlink(next)
 		if err != nil || len(links) >= maxLinks {
-			return rest, links
+			return filepath.Join(append([]string{next}, parts[i+1:]...)...), links
 		}
 		links = append(links, metLink{path: next, last: i == len(parts)-1})
 		if filepath.IsAbs(to) {

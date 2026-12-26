@@ -323,3 +323,23 @@ func TestAListedPathThatIsThereAndNotTriedRecordsPartly(t *testing.T) {
 		})
 	}
 }
+
+// TestTheProofMakesItsFileInTheFolderThePathNames: the folder the system opens
+// for the path, spelt here by way of a link and back again.
+func TestTheProofMakesItsFileInTheFolderThePathNames(t *testing.T) {
+	home := standIn(t)
+	far := filepath.Join(filepath.Dir(home), "far")
+	mkdir(t, filepath.Join(far, "tool"))
+	mkdir(t, filepath.Join(far, "hooks"))
+	link(t, filepath.Join(far, "tool"), filepath.Join(home, "tool"))
+	there := false
+	made = func(path string) {
+		_, err := os.Lstat(filepath.Join(far, "hooks", filepath.Base(path)))
+		there = err == nil
+	}
+	t.Cleanup(func() { made = func(string) {} })
+	r := prove([]Listed{{Path: home + "/tool/../hooks", Kind: Folder}})
+	if !there || r.Through == "" || r.Left != "" {
+		t.Errorf("made there %v, through %q, left %q, not tried %q", there, r.Through, r.Left, r.Untried)
+	}
+}

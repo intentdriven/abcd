@@ -31,10 +31,32 @@ const (
 	Personal
 )
 
-// Listed is one protected path, as spelt under its home.
+// Listed is one protected path, as spelt under its home. It is put together
+// with join and tidy, which leave a `..` for follow to walk.
 type Listed struct {
 	Path string
 	Kind Kind
+}
+
+// tidy is path without its empty and `.` names.
+func tidy(path string) string {
+	sep := string(filepath.Separator)
+	out := strings.Join(names(path), sep)
+	if filepath.IsAbs(path) {
+		return sep + out
+	}
+	return out
+}
+
+// join is parts as one path, tidied; an empty part adds nothing.
+func join(parts ...string) string {
+	parts = slices.DeleteFunc(parts, func(p string) bool { return p == "" })
+	return tidy(strings.Join(parts, string(filepath.Separator)))
+}
+
+// folderOf is path up to its last name.
+func folderOf(path string) string {
+	return path[:strings.LastIndex(path, string(filepath.Separator))+1]
 }
 
 // The list, relative to a home. Each is here only where a test run has no need
@@ -100,14 +122,14 @@ var (
 // not there yet is not among them. An error comes with the stores that were
 // found.
 func embargoStores(home string) ([]string, error) {
-	worktrees := abcdhome.Path(home, "worktrees")
+	worktrees := join(home, abcdhome.Rel("worktrees"))
 	keys, err := os.ReadDir(worktrees)
 	if notThere(err) {
 		return nil, nil
 	}
 	var out []string
 	for _, key := range keys {
-		store := filepath.Join(worktrees, key.Name(), storepath.Name)
+		store := join(worktrees, key.Name(), storepath.Name)
 		// One that cannot be looked at is listed, so that the proof says so.
 		if _, look := os.Lstat(store); !notThere(look) {
 			out = append(out, store)
@@ -189,7 +211,7 @@ func distinct(paths ...string) []string {
 		if p == "" || !filepath.IsAbs(p) {
 			continue
 		}
-		p = filepath.Clean(p)
+		p = tidy(p)
 		if p != "/" && !seen[p] {
 			seen[p] = true
 			out = append(out, p)
@@ -233,11 +255,16 @@ func protectedList(r Request) []Listed {
 		if path == "" || !filepath.IsAbs(path) {
 			return
 		}
-		l := Listed{Path: filepath.Clean(path), Kind: kind}
-		if device(l.Path) {
+		l := Listed{Path: tidy(path), Kind: kind}
+		// A `..` leaves the spelling no guide to where the path is.
+		at := l.Path
+		if slices.Contains(names(at), "..") {
+			at, _ = follow(at)
+		}
+		if device(at) {
 			return
 		}
-		if kind != File && holdsAHome(l.Path, homes) {
+		if kind != File && holdsAHome(at, homes) {
 			r.note(false, leftOff, l.Path)
 			return
 		}
@@ -248,16 +275,16 @@ func protectedList(r Request) []Listed {
 	}
 	for _, home := range homes {
 		for _, rel := range listedFiles {
-			add(filepath.Join(home, rel), File)
+			add(join(home, rel), File)
 		}
 		for _, rel := range listedFolders {
-			add(filepath.Join(home, rel), Folder)
+			add(join(home, rel), Folder)
 		}
 		for _, name := range abcdFiles {
-			add(abcdhome.Path(home, name), File)
+			add(join(home, abcdhome.Rel(name)), File)
 		}
 		for _, name := range abcdFolders {
-			add(abcdhome.Path(home, name), Folder)
+			add(join(home, abcdhome.Rel(name)), Folder)
 		}
 		stores, err := embargoStores(home)
 		if err != nil {
@@ -267,7 +294,7 @@ func protectedList(r Request) []Listed {
 			add(store, Folder)
 		}
 		for _, rel := range listedPersonal {
-			add(filepath.Join(home, rel), Personal)
+			add(join(home, rel), Personal)
 		}
 		named, err := gitNamed(home, r.getenv)
 		if err != nil {
@@ -280,14 +307,14 @@ func protectedList(r Request) []Listed {
 	if x := r.getenv("XDG_CONFIG_HOME"); filepath.IsAbs(x) {
 		for _, rel := range listedFolders {
 			if name, ok := strings.CutPrefix(rel, ".config/"); ok {
-				add(filepath.Join(x, name), Folder)
+				add(join(x, name), Folder)
 			}
 		}
 	}
 	if z := r.getenv("ZDOTDIR"); filepath.IsAbs(z) {
 		for _, name := range listedFiles {
 			if strings.HasPrefix(name, ".z") {
-				add(filepath.Join(z, name), File)
+				add(join(z, name), File)
 			}
 		}
 	}
@@ -306,7 +333,7 @@ func protectedList(r Request) []Listed {
 				add(v, m.kind)
 			}
 			for _, rel := range m.below {
-				add(filepath.Join(v, rel), m.kind)
+				add(join(v, rel), m.kind)
 			}
 		}
 	}
@@ -364,8 +391,12 @@ func gitNamed(home string, getenv func(string) string) ([]Listed, error) {
 	read := map[string]bool{}
 	conditionals := 0
 	for i := 0; i < len(files); i++ {
-		file := filepath.Clean(files[i])
-		if read[file] {
+		file := tidy(files[i])
+		// The same file by two spellings of its folder, from which its relative
+		// includes are read, is read once.
+		folder, _ := follow(folderOf(file))
+		same := join(folder, filepath.Base(file))
+		if read[same] {
 			continue
 		}
 		if i >= global {
@@ -384,7 +415,7 @@ func gitNamed(home string, getenv func(string) string) ([]Listed, error) {
 			}
 			conditionals++
 		}
-		read[file] = true
+		read[same] = true
 		more, under, err := gitSettings(ctx, env, home, file)
 		if err != nil {
 			fail(fmt.Errorf("%s: %w", file, err))
@@ -402,9 +433,9 @@ func globalSettings(home string, getenv func(string) string) []string {
 	if files[0] == "" {
 		xdg := getenv("XDG_CONFIG_HOME")
 		if xdg == "" {
-			xdg = filepath.Join(home, ".config")
+			xdg = join(home, ".config")
 		}
-		files = []string{filepath.Join(home, ".gitconfig"), filepath.Join(xdg, "git", "config")}
+		files = []string{join(home, ".gitconfig"), join(xdg, "git", "config")}
 	}
 	return slices.DeleteFunc(files, func(f string) bool {
 		if !filepath.IsAbs(f) {
@@ -483,7 +514,7 @@ func gitSettings(ctx context.Context, env []string, home, file string) (listed [
 			if !include || !isFile || value == "" {
 				continue
 			}
-			value = filepath.Join(filepath.Dir(origin), value)
+			value = join(folderOf(origin), value)
 		}
 		listed = append(listed, Listed{Path: value, Kind: kind})
 		if onCondition {
@@ -508,7 +539,7 @@ func expandHome(value, home string) (string, error) {
 		}
 		home = other
 	}
-	return filepath.Join(home, below), nil
+	return join(home, below), nil
 }
 
 // gitEnv is env for reading home's global git settings and no other account's.

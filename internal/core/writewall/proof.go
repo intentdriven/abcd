@@ -152,7 +152,7 @@ func prove(list []Listed) Report {
 				unshown(l.Path, reason(err))
 				continue
 			}
-			path := filepath.Join(l.Path, name)
+			path := join(l.Path, name)
 			f, err := open(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 			if err != nil {
 				count(l.Path, err)
