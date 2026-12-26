@@ -25,6 +25,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -43,10 +44,12 @@ import (
 
 const (
 	// MaxMaterialBytes caps the whole request (instructions and input) before
-	// redaction. Over it nothing is sent.
+	// redaction. Excerpts bring a request under it where they can; where they
+	// cannot, nothing is sent.
 	MaxMaterialBytes = 900_000
-	// MaxFileBytes caps one touched file's text. A deleted file is not sent;
-	// a binary file, or one over this cap, refuses the review.
+	// MaxFileBytes is the largest text of a touched file printed in full; a
+	// larger one appears as excerpts. A deleted file is not sent, and a binary
+	// one refuses the review.
 	MaxFileBytes = 200 * 1024
 	// MaxAnswerBytes caps the answer written to a return, below the bound
 	// --record-review reads a return by.
@@ -84,27 +87,35 @@ type Options struct {
 	// Allow names advisory ids of other projects, already public, that may
 	// appear in the material, as the embargo check reads them.
 	Allow []string
+	// FirstByteWait is how long to wait for the answer's first byte, over 0
+	// and at most MaxFirstByteWait.
+	FirstByteWait time.Duration
 	// Creds resolves the key by name; nil is the person's own store.
 	Creds credential.Source
 }
 
 // Result is what a run did.
 type Result struct {
-	Head          string        `json:"head"`
-	Base          string        `json:"base"`
-	Provider      string        `json:"provider"`
-	Model         string        `json:"model"`
-	ModelReported string        `json:"model_reported,omitempty"`
-	Path          string        `json:"path"`
-	Redacted      int           `json:"redacted"`
-	Verdict       string        `json:"verdict"`
-	Tokens        *oracle.Usage `json:"tokens"`
+	Head          string `json:"head"`
+	Base          string `json:"base"`
+	Provider      string `json:"provider"`
+	Model         string `json:"model"`
+	ModelReported string `json:"model_reported,omitempty"`
+	Path          string `json:"path"`
+	Redacted      int    `json:"redacted"`
+	// InPart is the touched files sent in part.
+	InPart  []string      `json:"in_part,omitempty"`
+	Verdict string        `json:"verdict"`
+	Tokens  *oracle.Usage `json:"tokens"`
 }
 
 // Run assembles the review material for the checkout's branch, sends it to the
 // provider and writes the return.
 func Run(ctx context.Context, o Options) (Result, error) {
 	var res Result
+	if o.FirstByteWait <= 0 || o.FirstByteWait > MaxFirstByteWait {
+		return res, refuse(2, "--first-byte-wait must be over 0 and at most %s, the limit of one whole call; nothing was sent", MaxFirstByteWait)
+	}
 	root, err := gitutil.CheckoutRoot(o.Cwd, "the review return")
 	if err != nil {
 		return res, refuse(2, "%s", termsafe.Sanitize(err.Error()))
@@ -158,23 +169,53 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if err != nil {
 		return res, refuse(2, "no random token could be made for the section markers (%s); nothing was sent", termsafe.Sanitize(err.Error()))
 	}
-	input, err := assemble(ctx, root, base, head, tok)
+	mat, err := assemble(ctx, root, base, head, tok)
 	if err != nil {
 		return res, err
 	}
 	instr := instructions(head, tok)
-	if n := len(instr) + len(input); n > MaxMaterialBytes {
-		return res, refuse(2, "the review material is %d bytes, over the cap of %d; nothing was sent", n, MaxMaterialBytes)
-	}
 	red, err := capture.NewTextRedactor(ctx, root)
 	if err != nil {
 		return res, refuse(2, "the scanner that clears what leaves this machine cannot run (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
-	clean, n, err := red.RedactCounted(input)
+	unclear := func(err error) *Refusal {
+		return refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+	}
+	clean, n, err := red.RedactCounted(mat.sent)
 	if err != nil {
-		return res, refuse(2, "the material could not be cleared of secrets (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, unclear(err)
 	}
 	res.Redacted = n
+	// Omitted lines are inspected too. A secret on one cannot be masked, being
+	// absent from the request, so the run stops. A private key stops it
+	// wherever it sits: the scanner masks a key's body from its opening line,
+	// and the diff's short context need not reach that line.
+	for _, p := range mat.parts {
+		lines, keyBlock, err := red.SecretLines(p.text)
+		if err != nil {
+			return res, unclear(err)
+		}
+		if keyBlock > 0 {
+			return res, refuse(1, "the scanner finds a secret, a private key, at line %d of %s, a file sent in part; "+
+				"nothing was sent; the matched text is not shown", keyBlock, termsafe.Sanitize(strconv.Quote(p.path)))
+		}
+		if i := slices.IndexFunc(lines, func(n int) bool { return !p.sends(n) }); i >= 0 {
+			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
+				"nothing was sent; the matched text is not shown", lines[i], termsafe.Sanitize(strconv.Quote(p.path)))
+		}
+		res.InPart = append(res.InPart, p.path)
+	}
+	// The private names and the embargo check read every touched file whole,
+	// then what is sent.
+	if mat.full != mat.sent {
+		full, _, err := red.RedactCounted(mat.full)
+		if err != nil {
+			return res, unclear(err)
+		}
+		if err := withheld(ctx, root, tok, full, o.Allow); err != nil {
+			return res, err
+		}
+	}
 	if err := withheld(ctx, root, tok, clean, o.Allow); err != nil {
 		return res, err
 	}
@@ -183,20 +224,39 @@ func Run(ctx context.Context, o Options) (Result, error) {
 	if creds == nil {
 		creds = credential.UserStore()
 	}
-	payload, rec, err := cfg.Call(ctx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}})
+	trace, err := openTrace(mainCheckout(root), res, len(instr)+len(clean))
 	if err != nil {
-		return res, refuse(1, "%s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
+		return res, refuse(2, "the record a given-up call leaves cannot be written (%s); nothing was sent", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
 	}
+	payload, rec, err := cfg.Call(ctx, creds, oracle.CallRequest{Target: target, Brief: modelapi.Brief{Instructions: instr, Input: clean}},
+		modelapi.WithFirstByteTimeout(o.FirstByteWait))
+	if err != nil {
+		why := termsafe.Sanitize(fsutil.RedactHome(err.Error()))
+		kept := trace.close(err, why)
+		if errors.Is(err, modelapi.ErrFirstByteLimit) {
+			why += fmt.Sprintf("; --first-byte-wait <duration> raises the wait, to at most %s", MaxFirstByteWait)
+		}
+		if !kept {
+			return res, refuse(1, "%s", why)
+		}
+		at := termsafe.Sanitize(fsutil.RedactHome(trace.path()))
+		r := refuse(1, "%s; the call is recorded at %s", why, at)
+		r.Own = []string{at}
+		return res, r
+	}
+	trace.close(nil, "")
 	res.ModelReported, res.Tokens = rec.ModelReported, rec.Usage
 
 	answer := strings.TrimSpace(termsafe.SanitizeBlock(string(payload)))
+	// The header names each file sent in part, and the answer gets the rest.
+	limit := MaxAnswerBytes - len(landing.InPartLine(res.InPart))
 	over := len(answer)
-	if over > MaxAnswerBytes {
-		answer = cutAt(answer, MaxAnswerBytes)
+	if over > limit {
+		answer = cutAt(answer, limit)
 	}
 	verdict, err := checkReturn(returnText(res, "", answer), head)
-	if over > MaxAnswerBytes {
-		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, MaxAnswerBytes)
+	if over > limit {
+		err = fmt.Errorf("the answer is %d bytes, over the %d a return may hold, and is cut there", over, limit)
 	}
 	if err != nil {
 		why := termsafe.Sanitize(err.Error())
@@ -422,7 +482,11 @@ func newMarkerToken() (string, error) {
 // section markers of this run carry.
 func instructions(head, tok string) string {
 	return "You are a demanding senior reviewer. Review the change below: its commit messages, its full diff and the " +
-		"current full text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
+		"current text of every file it touches. Be thorough and skeptical; do not praise.\n\n" +
+		"A file whose section is headed PART OF FILE is shown in part: only the lines around its changes, each run " +
+		"under a --- lines a-b --- heading that gives its line numbers. The rest of that file exists, is unchanged and " +
+		"was not sent, so never report it as missing; say so where a judgement would need it. A file headed FILE NOT " +
+		"REPEATED has its whole text in the diff.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +
 		"security (trust boundaries, secrets, input parsing, subprocesses, file access); and tests (what the change adds, " +
 		"what would still pass if the change were wrong).\n\n" +
@@ -438,119 +502,6 @@ func instructions(head, tok string) string {
 		"Write the heading once only, and write nothing after the verdict line. Before that last section, write no " +
 		"heading or emphasised label that ends in SHIP or FIX FIRST, and do not repeat a line that opens with " +
 		"Reviewed head.\n"
-}
-
-// assemble builds the review input: commit messages, the full diff and the
-// current text of each touched file. Past MaxMaterialBytes it stops reading and
-// says so. Every read is of history as stored, as the landing's own checks read
-// it, so a replace ref cannot send the reviewer other text than a push carries.
-func assemble(ctx context.Context, root, base, head, tok string) (string, error) {
-	// A read that ran past the cap is told by git's own overflow, never by the
-	// length of what was kept: a cut inside a run of blanks leaves text that
-	// looks small enough.
-	gitRead := func(root string, args ...string) (string, error) {
-		out, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxMaterialBytes, args...)
-		if err != nil && strings.Contains(err.Error(), "exceeded the") {
-			return "", refuse(2, "the review material is over the cap of %d bytes; nothing was sent", MaxMaterialBytes)
-		}
-		return string(out), err
-	}
-	// The token is made for this run; material that already holds it was made
-	// to forge a marker, so none of it is sent.
-	forged := func() *Refusal {
-		return refuse(1, "the change holds this run's section-marker token, so its text cannot be told from the markers; nothing was sent; run the review again")
-	}
-	var b strings.Builder
-	over := func() *Refusal {
-		return refuse(2, "the review material is at least %d bytes, over the cap of %d; nothing was sent", b.Len(), MaxMaterialBytes)
-	}
-	logOut, err := gitRead(root, "log", "--reverse", "--no-color", "--format=commit %H%n%n%B%n", base+".."+head)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the commit messages cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	if strings.Contains(logOut, tok) {
-		return "", forged()
-	}
-	fmt.Fprintf(&b, "=== %s COMMIT MESSAGES (%s..%s) ===\n%s\n\n", tok, base, head, logOut)
-	if b.Len() > MaxMaterialBytes {
-		return "", over()
-	}
-	diff, err := changeDiff(root, base, head, gitRead)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the diff cannot be read: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	if strings.Contains(diff, tok) {
-		return "", forged()
-	}
-	fmt.Fprintf(&b, "=== %s DIFF (%s..%s) ===\n%s\n\n", tok, base, head, diff)
-	if b.Len() > MaxMaterialBytes {
-		return "", over()
-	}
-	// Every path the change touches, deleted ones included (a deleted file's
-	// whole text travels in the diff), is judged by its name before anything
-	// is read for sending.
-	touched, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "-z", "--no-renames", base+".."+head)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	var secret []string
-	fixtures := declaredFixtures(ctx, root, base)
-	for _, path := range strings.Split(touched, "\x00") {
-		if path != "" && secretName(path, fixtures) {
-			secret = append(secret, strconv.Quote(path))
-		}
-	}
-	if len(secret) > 0 {
-		return "", refuse(1, "the change touches %s, named like a file that holds a secret; nothing was sent; "+
-			"a scanner catches only vendor-shaped tokens, so split it out of this branch or review it by hand; "+
-			"a test key passes only where the repository's base .abcd/config.json lists it under land_review.fixture_paths",
-			termsafe.Sanitize(strings.Join(secret, ", ")))
-	}
-	names, err := gitRead(root, "diff", "--name-only", "--ignore-submodules=none", "--diff-filter=d", "-z", "--no-renames", base+".."+head)
-	if r, ok := err.(*Refusal); ok {
-		return "", r
-	}
-	if err != nil {
-		return "", refuse(2, "the touched files cannot be listed: %s", termsafe.Sanitize(fsutil.RedactHome(err.Error())))
-	}
-	fmt.Fprintf(&b, "=== %s TOUCHED FILES, CURRENT TEXT AT THE HEAD ===\n", tok)
-	var unsent []string
-	for _, path := range strings.Split(names, "\x00") {
-		if path == "" {
-			continue
-		}
-		if b.Len() > MaxMaterialBytes {
-			return "", over()
-		}
-		text, skip := fileText(ctx, root, head, path)
-		if skip != "" {
-			unsent = append(unsent, fmt.Sprintf("%q (%s)", path, skip))
-			continue
-		}
-		shown := markName(path)
-		if strings.Contains(text, tok) || strings.Contains(shown, tok) {
-			return "", forged()
-		}
-		fmt.Fprintf(&b, "=== %s FILE %s ===\n%s\n=== %s END FILE %s ===\n", tok, shown, text, tok, shown)
-	}
-	if len(unsent) > 0 {
-		return "", refuse(1, "the review would judge less than the change: %s not sent as text; nothing was sent; "+
-			"a file the model cannot be given is a file no review covers, so split it out of this branch or review it by hand",
-			strings.Join(unsent, ", "))
-	}
-	if b.Len() > MaxMaterialBytes {
-		return "", over()
-	}
-	return b.String(), nil
 }
 
 // binarySniff is how many of a blob's first bytes git reads to call it binary:
@@ -571,12 +522,14 @@ func (s *sniffer) Write(p []byte) (int, error) {
 // as text whatever .gitattributes says of it, so a removed line is never
 // hidden behind "Binary files differ". A file with a binary side, or a
 // submodule, is diffed as git does it. A side that cannot be read to tell
-// refuses the review.
-func changeDiff(root, base, head string, gitRead func(string, ...string) (string, error)) (string, error) {
+// refuses the review. binary is the paths diffed as git does them, whose lines
+// the diff may not hold.
+func changeDiff(root, base, head string, gitRead func(string, ...string) (string, error)) (diff string, binaryPaths map[string]bool, err error) {
+	binaryPaths = map[string]bool{}
 	span := base + ".." + head
 	raw, err := gitRead(root, "diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--ignore-submodules=none", span)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	var text, other []string
 	fields := strings.Split(raw, "\x00")
@@ -584,7 +537,7 @@ func changeDiff(root, base, head string, gitRead func(string, ...string) (string
 		// ":<old mode> <new mode> <old object> <new object> <status>", then the path.
 		meta, path := strings.Fields(strings.TrimPrefix(fields[i], ":")), fields[i+1]
 		if len(meta) != 5 {
-			return "", errors.New("git listed the change in a form this abcd does not read")
+			return "", nil, errors.New("git listed the change in a form this abcd does not read")
 		}
 		binary := false
 		for side := 0; side < 2 && !binary; side++ {
@@ -595,32 +548,34 @@ func changeDiff(root, base, head string, gitRead func(string, ...string) (string
 			default:
 				var s sniffer
 				if err := gitutil.StreamAsStored(root, &s, "cat-file", "blob", meta[2+side]); err != nil {
-					return "", refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", termsafe.Sanitize(strconv.Quote(path)))
+					return "", nil, refuse(1, "whether %s is text cannot be read, so its removed lines cannot be sent; nothing was sent", termsafe.Sanitize(strconv.Quote(path)))
 				}
 				binary = bytes.IndexByte(s.b, 0) >= 0
 			}
 		}
 		if binary {
 			other = append(other, ":(literal)"+path)
+			binaryPaths[path] = true
 		} else {
 			text = append(text, ":(literal)"+path)
 		}
 	}
 	args := []string{"diff", "--no-color", "--ignore-submodules=none", "--no-ext-diff", "--no-textconv"}
 	if len(other) == 0 {
-		return gitRead(root, append(args, "--text", span)...)
+		diff, err = gitRead(root, append(args, "--text", span)...)
+		return diff, binaryPaths, err
 	}
 	var out string
 	if len(text) > 0 {
 		if out, err = gitRead(root, slices.Concat(args, []string{"--text", span, "--"}, text)...); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
 	rest, err := gitRead(root, slices.Concat(args, []string{span, "--"}, other)...)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return out + rest, nil
+	return out + rest, binaryPaths, nil
 }
 
 // secretNames are the base-name patterns of files that hold secrets, matched
@@ -754,10 +709,10 @@ func markName(path string) string {
 func fileText(ctx context.Context, root, head, path string) (text, skip string) {
 	// The blob is read exactly as stored and whole: a read that ran past the
 	// cap is an error, never a cut-short text, and no whitespace is trimmed.
-	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxFileBytes, "cat-file", "blob", head+":"+path)
+	raw, err := gitutil.RunCappedBytesAsStoredContext(ctx, root, "", MaxReadBytes, "cat-file", "blob", head+":"+path)
 	switch {
 	case err != nil && strings.Contains(err.Error(), "exceeded the"):
-		return "", fmt.Sprintf("over %d KB", MaxFileBytes/1024)
+		return "", fmt.Sprintf("over %d KB, too large to check", MaxReadBytes/1024)
 	case err != nil:
 		return "", "not a readable file at the head"
 	case bytes.IndexByte(raw, 0) >= 0 || !utf8.Valid(raw):
@@ -790,7 +745,9 @@ func returnText(res Result, unusable, answer string) string {
 	}
 	fmt.Fprintf(&b, "Range: %s..%s\n", res.Base, res.Head)
 	fmt.Fprintf(&b, "Redacted spans: %d\n", res.Redacted)
-	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n\n")
+	b.WriteString("Files not sent as text: none (a branch with one is refused, so none stands here)\n")
+	b.WriteString(landing.InPartLine(res.InPart))
+	b.WriteString("\n")
 	b.WriteString(answer)
 	b.WriteString("\n")
 	return b.String()

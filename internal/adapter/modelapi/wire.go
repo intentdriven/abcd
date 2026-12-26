@@ -255,6 +255,15 @@ func (e *noAnswerError) Unwrap() []error {
 	return []error{ErrNoAnswer}
 }
 
+// ErrFirstByteLimit is what a call's error wraps when its first-byte limit
+// ended it, for a caller that says how that limit is raised.
+var ErrFirstByteLimit = errors.New("modelapi: no first byte within the limit")
+
+// firstByteError is such a refusal, its wording kept.
+type firstByteError struct{ error }
+
+func (firstByteError) Is(target error) bool { return target == ErrFirstByteLimit }
+
 // CallError is a call that ended without an answer: refused, cancelled,
 // never connected, or ended by one of its limits, each said in its own words.
 // A limit is read from the cause it cancelled the call with, never from the
@@ -277,7 +286,7 @@ func (w Wire) CallError(l *Limits, err error) error {
 	}
 	switch context.Cause(l.ctx) {
 	case errFirstByte:
-		return w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.FirstByte, w.Host))
+		return firstByteError{w.Fail(fmt.Sprintf("no answer within %s from %s, so the call is abandoned", w.FirstByte, w.Host))}
 	case errIdle:
 		return w.Fail(fmt.Sprintf("%s sent nothing for %s in the middle of its answer, so the call is abandoned", w.Host, w.Idle))
 	case errEvents:

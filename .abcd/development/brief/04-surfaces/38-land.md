@@ -315,7 +315,18 @@ for the review act. It asks the first model the block lists unless another of
 them is named. It sends a fixed instruction, the commit messages since the
 merge base, the full diff and the current text of each touched file that is not
 deleted, 900,000 bytes at most, with what the secret scanner finds redacted
-first. abcd writes the
+first. A file too big to travel in full (over 200 KB), or one
+the base commit flags as generated, is excerpted: the changed stretches and their
+neighbouring lines go in its place. Should the request still top the cap, more
+files are excerpted, biggest first; the diff is never shortened, and a flag the
+branch adds is ignored. Excerpted files are named to the model, on the return and
+in the receipt. Being left out of the request exempts no line from inspection: the
+checks cover those files from top to bottom, and a secret on an omitted line, or a
+private key anywhere in such a file, stops the review. Where the diff already
+carries a file line for line, it is named and not printed again. An answer has ten
+minutes to start, which one run may change within the thirty that any call gets.
+A request that went out unanswered is noted in the local tier with its provider,
+model, byte count and duration, as it may be charged for regardless. abcd writes the
 return's first line, which names the head, and the answer must end in one
 verdict section naming that head. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never
@@ -323,9 +334,10 @@ replaced.
 
 It exits 2, with nothing sent, on the default branch, a detached HEAD,
 uncommitted changes, a branch with no commits of its own, a provider, model or
-key this machine lacks, a return that cannot be written, material over the cap,
-and a scanner or embargo check that cannot run. It exits 1 on a touched file
-that is binary, over 200 KB or named like a secret (save a path the base
+key this machine lacks, a return that cannot be written, a wait out of bounds,
+material that sending files in part cannot bring under the cap, and a scanner or
+embargo check that cannot run. It exits 1 on a touched file
+that is binary, over 4 MB or named like a secret (save a path the base
 commit's `land_review.fixture_paths` lists), a private name or embargoed text,
 a provider failure, an answer with no usable verdict and a return that cannot
 be written after the call. An unusable answer is kept beside the return's path
@@ -818,6 +830,7 @@ Sub-verbs: none.
 | Flag | Type |
 |---|---|
 | `--allow` | stringArray |
+| `--first-byte-wait` | duration |
 | `--model` | string |
 | `--out` | string |
 

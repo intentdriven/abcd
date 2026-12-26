@@ -183,21 +183,43 @@ func TestLandReviewRefusesAnAnswerThatDoesNotJudgeTheHead(t *testing.T) {
 	}
 }
 
-// Material over the cap is refused, exit 2, before any request.
+// Material over the cap is refused, exit 2, before any request: where the diff
+// alone is over it, and where it is still over it with every touched file that
+// can be cut sent in part.
 func TestLandReviewRefusesMaterialOverTheCap(t *testing.T) {
 	dir, _ := landWorld(t)
-	line := strings.Repeat("0123456789abcdef ", 12) + "\n"
-	big := strings.Repeat(line, 190*1024/len(line))
-	for _, n := range []string{"a.txt", "b.txt", "c.txt"} {
-		writeRel(t, dir, n, big)
+	line := strings.Repeat("0123456789abcdef ", 12)
+	n := 190 * 1024 / (len(line) + 1)
+	lines := make([]string, n)
+	for i := range lines {
+		lines[i] = line
 	}
-	gitCmd(t, dir, "add", "-A")
-	gitCommit(t, dir, "commit", "-q", "-m", "big")
+	base, change := map[string]string{}, map[string]string{}
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		base[name] = joined(lines)
+		every := append([]string(nil), lines...)
+		for i := 0; i < n; i += 7 {
+			every[i] = "changed"
+		}
+		change[name] = joined(every)
+	}
+	onMain(t, dir, base)
+	onBranch(t, dir, change)
 	f := newReviewFake(t, func() string { return "" })
 	reviewHome(t, f, false)
 	code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
-	if code != 2 || !strings.Contains(stderr, "over the cap of 900000") || !strings.Contains(stderr, "nothing was sent") {
+	if code != 2 || !strings.Contains(stderr, "over the cap of 900000, even with every touched file") || !strings.Contains(stderr, "nothing was sent") {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
+	}
+
+	for _, name := range []string{"d.txt", "e.txt"} {
+		writeRel(t, dir, name, joined(lines))
+	}
+	gitCmd(t, dir, "add", "-A")
+	gitCommit(t, dir, "commit", "-q", "-m", "more")
+	code, _, stderr = reserveRun(t, dir, "land", "review", "work-gemini")
+	if code != 2 || !strings.Contains(stderr, "over the cap of 900000") || !strings.Contains(stderr, "nothing was sent") {
+		t.Fatalf("a diff over the cap: exit %d, stderr %q", code, stderr)
 	}
 	if f.calls.Load() != 0 {
 		t.Fatalf("%d requests reached the provider", f.calls.Load())

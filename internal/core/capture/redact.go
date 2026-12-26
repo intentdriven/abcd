@@ -262,6 +262,27 @@ func (r *TextRedactor) Redact(text string) (string, error) {
 	return out, err
 }
 
+// SecretLines is the 1-based lines of text where the scanner finds a secret: a
+// hard-fail or token finding that is not this machine's own identity. keyBlock
+// is the first line marking a private-key block, 0 where there is none. It is
+// for text that is checked and not sent (abcd land review), where a span
+// cannot be blanked. A scan that degraded refuses as Redact does.
+func (r *TextRedactor) SecretLines(text string) (lines []int, keyBlock int, err error) {
+	findings := r.sc.ScanText(text, "issue")
+	if unavailable, reason := r.sc.Unavailable(); unavailable {
+		return nil, 0, fmt.Errorf("%w: %s", ErrScannerUnavailable, reason)
+	}
+	for _, f := range findings {
+		if !scanner.IsIdentityKind(f.Kind) && (f.Severity == scanner.SeverityHardFail || scanner.IsTokenKind(f.Kind)) {
+			lines = append(lines, f.Line)
+		}
+		if scanner.IsKeyBlockKind(f.Kind) && (keyBlock == 0 || f.Line < keyBlock) {
+			keyBlock = f.Line
+		}
+	}
+	return lines, keyBlock, nil
+}
+
 // RedactCounted is Redact that also says how many spans it found and
 // rewrote, for a caller that reports the count (abcd land review).
 func (r *TextRedactor) RedactCounted(text string) (string, int, error) {

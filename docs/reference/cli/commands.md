@@ -6497,7 +6497,7 @@ Have a provider review the branch, writing a return: Writes the return file; ref
 
 **Usage:** `abcd land review <provider> [flags]`
 
-abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>]
+abcd land review <provider> [--model <model>] [--out <path>] [--allow <GHSA-id>] [--first-byte-wait <duration>]
 
 Send the checkout's branch to a provider block declared in this machine's configuration
 for review, in one call, and write its answer as a review return for
@@ -6505,9 +6505,15 @@ for review, in one call, and write its answer as a review return for
 
 The material is the commit messages since the merge base with origin's default branch,
 the full diff (a text file is diffed as text whatever .gitattributes says of it), and the current text of every file the diff touches (a deleted file is not sent;
-a binary file, or one over 200 KB, refuses the review), with a fixed instruction asking for
-a demanding review that ends in a ### Verdict section naming the head. The whole
-material is capped at 900000 bytes: over it, exit 2 and nothing is sent. Before anything leaves the
+a binary file refuses the review), with a fixed instruction asking for
+a demanding review that ends in a ### Verdict section naming the head.
+
+A file larger than 200 KB, or marked linguist-generated in the base commit's .gitattributes, goes
+as excerpts: its changed stretches and their neighbouring lines. A request stops at 900000 bytes:
+to get under that, further files are excerpted from the biggest down, and where no excerpting is
+enough the command exits 2 having sent nothing. Text the diff already carries line for line is not
+printed again. Excerpted files are listed in the input and in the return's header. The checks still
+read each from end to end, and a secret on a line left out ends the review, exit 1. Before anything leaves the
 machine it passes the secret scanner abcd capture uses, and the count of redacted spans
 is reported.
 
@@ -6527,14 +6533,19 @@ in the local tier and names the path. The default path is
 <main checkout>/.abcd/.work.local/reviews/<branch>/return-<provider>-<sha12>.md.
 A review return records no one's identity beyond its file name.
 
+--first-byte-wait sets how long this one run gives the answer to start, never beyond 30m0s,
+which is all any call gets. A request that went out and drew no answer is noted in a file under
+<main checkout>/.abcd/.work.local/logs/land-review/ (provider, model, bytes, time held), since it
+can be charged for all the same.
+
 A return already there is never replaced: a second review of the head is written beside it.
 A pair whose returns name the same model is refused by --record-review.
 
 Refused, exit 2, before anything is sent: on the default branch, a detached HEAD, a tree
 with uncommitted changes, a branch with no commits beyond the default, an unknown or
 repository-declared provider, a model the block does not list, a key not stored, an --out
-that exists or a return that cannot be written where it would go, and material over the cap. Exit 1: a touched file whose text cannot be sent
-(binary, not UTF-8, over 200 KB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
+that exists or a return that cannot be written where it would go, a --first-byte-wait outside its bounds, and material over the cap. Exit 1: a touched file whose text cannot be sent
+(binary, not UTF-8, over 4 MB), a touched path named like a secret (.env, .env.* but not .example, .sample, .template, .dist, .env-*, .env_*, *.env, .envrc, *.env.*, *.pem, *.key,
 *.ppk, *.p8, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa* (a *.pub is sent only as id_*, *.key.pub or *.pem.pub), ssh_host_*_key, *_key, *.p12, *.pfx, *.jks, *.keystore, .netrc, _netrc, .npmrc, .pgpass,
 .pypirc, .dockercfg, .htpasswd, .git-credentials, .vault-token, .yarnrc.yml, kubeconfig*, credentials, credentials.*, secrets.* and secret.* ending in .yml .yaml .json .toml .ini .env .txt .properties or .xml, accessKeys.csv, *.tfvars, *.tfvars.json, *.tfstate, *.tfstate.*,
 credentials*.json, client_secret*.json, application_default_credentials.json, service-account*.json, service_account*.json, serviceaccount*.json
@@ -6552,9 +6563,10 @@ A branch named review is the subcommand's name: check it out and run abcd land w
 **Flags:**
 
 ```
-      --allow stringArray   an advisory id of another project, already public, that may appear (repeatable)
-      --model string        the model to ask, one the provider block lists (default: its first)
-      --out string          write the return here instead of under the main checkout's .abcd/.work.local/reviews/
+      --allow stringArray          an advisory id of another project, already public, that may appear (repeatable)
+      --first-byte-wait duration   how long to wait for the answer's first byte, at most 30m (default 10m0s)
+      --model string               the model to ask, one the provider block lists (default: its first)
+      --out string                 write the return here instead of under the main checkout's .abcd/.work.local/reviews/
 ```
 
 **Example:**
