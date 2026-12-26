@@ -198,7 +198,8 @@ verdict while the technical facilitator is not on auto (under auto an agent
 records the triage verdict on the project's own report under the technical
 facilitator's name, which the verb refuses off auto), every approval while it
 is not on auto and, under auto, the approval to close an advisory judged not
-abcd's or public track, fixing and landing the fixes, recording each fix or
+abcd's or public track, each approval a report from outside the project holds
+back from the session, fixing and landing the fixes, recording each fix or
 resolving each private record in the store with it while it is not on auto or
 for a report from outside the project, publishing an advisory the bare listing
 names ready while it is not on auto, requesting a CVE, editing an advisory
@@ -246,7 +247,9 @@ verdict, once nothing else stands in the way, since the closing text comes from
 the reason on record. What is held back from the session alone stays open to
 the person: while no away record holds, a message they type asking for the act
 gets them the plan or the closing text, approved as while the mode is not auto.
-Unattended, no such plan is made.
+Unattended, in either mode, no such plan is made. The person's verdict on an
+outsider's report is recorded in either mode too, from a message they type in the
+session while no away record holds, and from nothing else.
 
 A person's verdict is not replaced without them, and no report is relabelled so
 that it can be closed. Neither the close nor the publish verb reads the mode, so

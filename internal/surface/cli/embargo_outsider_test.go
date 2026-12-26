@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/embargo"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/rules"
+	"github.com/intentdriven/abcd/internal/core/surface"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -47,6 +50,31 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 	} {
 		if !strings.Contains(strings.Join(strings.Fields(text), " "), "from outside the project") {
 			t.Errorf("%s does not leave out a report from outside the project", name)
+		}
+	}
+	// The usual case is that nobody has said who wrote a report, so each text
+	// also says on which side that falls; so do the hint after an intake and
+	// the next step named for it.
+	var hint strings.Builder
+	renderEmbargoIntake(&hint, embargo.IntakeResult{Minted: []embargo.MintedRecord{{}}})
+	next, _ := surface.NextFor("abcd embargo intake")
+	steps, err := json.Marshal(next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown := regexp.MustCompile(`(?i)unknown author|author is not known|author you do not know|author GitHub gives no answer|until its author is known`)
+	for name, text := range map[string]string{
+		"the away route on auto":  autonomy.QuestionRoute(true),
+		"the triage account":      said("explain", "embargo", "triage"),
+		"the refusal's account":   said("explain", "embargo/not-on-auto"),
+		"the embargo page":        page("embargo.md"),
+		"the mode page":           page("mode.md"),
+		"the guard page's reason": page("guard.md"),
+		"the hint after intake":   hint.String(),
+		"the step after intake":   string(steps),
+	} {
+		if !unknown.MatchString(strings.Join(strings.Fields(text), " ")) {
+			t.Errorf("%s does not say where a report of unknown author falls", name)
 		}
 	}
 	// The embargo page tells no session to open such a report.

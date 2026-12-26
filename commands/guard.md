@@ -446,8 +446,9 @@ review receipts and a passing preflight. It drops the embargo triage verdict
 and the drain's hand-back too, and says auto grants both: the triage verdict
 is recorded with `--by technical-facilitator` and a hand-back's question
 answered with `/abcd:decide` (dcn-2612111730178396). The verdict on a report
-from outside the project is not granted: it stays the person's, and the same
-line says so (adr-2612241302351648). It drops the embargo close's `--approve`
+from outside the project is not granted, and a report whose author is not known
+counts as outside: it stays the person's, and the same line says so
+(adr-2612241302351648). It drops the embargo close's `--approve`
 digest as well, and says auto grants two acts on a private advisory:
 publishing one once a published release holds its fix, and closing one whose
 verdict is `not-a-vulnerability`, each only with every step

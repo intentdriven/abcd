@@ -2714,13 +2714,14 @@ it with --by technical-facilitator, a name refused (exit 3) while the mode is no
 That refusal is a mistake filter, not a boundary: --by is free text, and only the name's obvious
 spellings (any case, spaces or underscores for the hyphen) are caught.
 
-A report from outside the project is yours to judge on auto too, and no agent is to open one.
-abcd does not refuse an agent's verdict on such a report yet.
+A report from outside the project is yours to judge on auto too, and no agent is to open one. One
+whose author is not known counts as outside, and intake does not say who wrote a report. abcd does
+not refuse an agent's verdict on such a report yet.
 
 **Flags:**
 
 ```
-      --by string               who decided the verdict (required); technical-facilitator for an agent's under facilitator.mode auto, never on a report from outside the project
+      --by string               who decided the verdict (required); technical-facilitator for an agent's under facilitator.mode auto, never on a report from outside the project or of unknown author
       --cannot-help string      not-abcds: why abcd cannot help without changing how the repository works
       --dry-run[=true|false]    say exactly what the run would move, write and delete, and change nothing; the real run needs this dry run of the same call from within the last 30 minutes
       --exists-without string   not-abcds: why the problem would exist without abcd

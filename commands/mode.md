@@ -155,8 +155,8 @@ push and open, and the person arms it.
 Auto also grants an agent the judgement calls the person once kept
 (dcn-2612111730178396): the embargo triage verdict, recorded with `abcd
 embargo triage ... --by technical-facilitator` (refused, exit 3, off auto) and
-never given on a report from outside the project, which stays yours to judge
-(adr-2612241302351648), and the drain's hand-back, a `decision-needed` or
+never given on a report from outside the project, an unknown author included,
+which stays yours to judge (adr-2612241302351648), and the drain's hand-back, a `decision-needed` or
 `waits-on-ruling` issue answered with `abcd decide`. These read the mode as
 the merge gate does, from origin's default branch fetched at the time. A
 change to the committed `.abcd/config.json` is an agent's only when every

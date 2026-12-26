@@ -108,7 +108,7 @@
       "next": [
         {
           "command": "abcd embargo triage <GHSA-id> <verdict> --dry-run",
-          "when": "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"
+          "when": "to see what a verdict would move and write, for an agent only on a report known to be the project's own; an outsider's or unknown author's is the person's"
         }
       ]
     },

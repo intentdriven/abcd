@@ -314,7 +314,7 @@ var nextSteps = map[string]Next{
 		step("abcd embargo publish", "to see the publication plan the fix makes ready"),
 	),
 	"abcd embargo intake": steps(
-		step("abcd embargo triage <GHSA-id> <verdict> --dry-run", "to see what recording a verdict on an advisory taken in would move and write; then the same call without --dry-run"),
+		step("abcd embargo triage <GHSA-id> <verdict> --dry-run", "to see what a verdict would move and write, for an agent only on a report known to be the project's own; an outsider's or unknown author's is the person's"),
 	),
 	"abcd embargo publish": steps(
 		step("abcd embargo close <GHSA-id>", "to close an advisory once it is published"),

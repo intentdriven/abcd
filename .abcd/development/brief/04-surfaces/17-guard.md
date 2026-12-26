@@ -848,8 +848,8 @@ how to reverse it. With `facilitator.mode` on auto, the list drops the embargo
 triage verdict and the drain's hand-back, which auto grants an agent as the
 technical facilitator's (dcn-2612111730178396), beside the landing line it
 drops for the same mode. The verdict on a report from outside the project is
-not part of that grant and stays the person's, which the auto line says
-(adr-2612241302351648). It drops the embargo close's approval digest too, and
+not part of that grant and stays the person's, an author who is not known
+counting as outside, which the auto line says (adr-2612241302351648). It drops the embargo close's approval digest too, and
 auto grants publishing an advisory once a published release holds its fix and
 closing one whose verdict is `not-a-vulnerability`, each only with every step
 `commands/embargo.md` gives for it, under Publish or Close there, and neither
