@@ -46,8 +46,10 @@ import (
 //
 // A closed block may carry other lines among its body, a note say. Where its
 // END marker leads its own line and key material stands somewhere above it,
-// everything up to that line goes too (pemReaches), on top of what the rule
-// above takes.
+// everything up to that line goes too (pemReaches). The same holds inside a
+// single line: key material followed by an END marker belongs to the marker
+// that opened it (pemLine). Neither takes anything away from the rules above,
+// and the pattern's match alone still settles whether later lines are read.
 //
 // Residuals, stated rather than hidden. A body line the shape rule declines —
 // a frame this list does not know — ends the block early and survives, and
@@ -402,6 +404,45 @@ func pemReaches(lines []string, headers []int) []int {
 	return ends
 }
 
+// pemLine is where the armour markers of one line stand, found once for it.
+type pemLine struct {
+	line        string
+	opens, ends [][]int
+}
+
+func newPEMLine(line string) *pemLine {
+	scanMeter.charge(stagePEM, len(line))
+	return &pemLine{line, pemOpeningRe.FindAllStringIndex(line, -1), pemEndRe.FindAllStringIndex(line, -1)}
+}
+
+// reach returns how far the match [start,end) extends. Only the stretch from
+// the marker at start up to the line's next opening marker is examined: key
+// material there, followed by an END marker, carries the finding past that
+// marker. Failing that the match stays as it is.
+func (p *pemLine) reach(start, end int) int {
+	i := sort.Search(len(p.opens), func(i int) bool { return p.opens[i][0] >= start })
+	if i == len(p.opens) || p.opens[i][0] != start {
+		return end
+	}
+	from, stop := p.opens[i][1], len(p.line)
+	if i+1 < len(p.opens) {
+		stop = p.opens[i+1][0]
+	}
+	scanMeter.charge(stagePEM, stop-from)
+	run := pemKeyRunEnd(p.line[from:stop])
+	k := sort.Search(len(p.ends), func(k int) bool { return p.ends[k][0] >= from+run })
+	if run < 0 || k == len(p.ends) || p.ends[k][0] >= stop {
+		return end
+	}
+	return max(end, p.ends[k][1])
+}
+
+// pemClosedByPattern reports whether the pattern's own match of f reaches an
+// END marker, so that the lines below its line are no part of its block.
+func pemClosedByPattern(f Finding) bool {
+	return !f.lengthened && pemEndRe.MatchString(f.Matched)
+}
+
 // pemBlock is the lines one block takes below its header: lines[head+1:end].
 type pemBlock struct{ head, end int }
 
@@ -413,7 +454,7 @@ func pemBlocks(lines []string, findings []Finding) []pemBlock {
 	var headers []int
 	seen := map[int]bool{}
 	for _, f := range findings {
-		if f.Kind != kindPEMPrivateKey || pemEndRe.MatchString(f.Matched) {
+		if f.Kind != kindPEMPrivateKey || pemClosedByPattern(f) {
 			continue
 		}
 		idx := f.Line - 1

@@ -1,0 +1,89 @@
+package scanner
+
+import (
+	"strings"
+	"testing"
+)
+
+// pem_cost_test.go — the work of reading private-key blocks grows in
+// proportion to the text. It counts what the scan meter is charged, not time,
+// so it asserts the same under the race detector.
+
+// pemDoublingBar is the most that doubling a text may multiply the work of
+// reading its blocks: two, with room for what does not scale.
+const pemDoublingBar = 2.5
+
+func TestPEMBlockWorkIsLinear(t *testing.T) {
+	begin, end, wide, _, _ := pemKeyFixture()
+	named := "the fixture names " + begin + " here"
+	words := func(n int) string { return strings.Repeat("word ", n) }
+	// Each of these puts hundreds of brief mentions of the opening ahead of a
+	// single oversized tail that begins or ends with a marker, once with real
+	// line breaks and once with written ones.
+	long := func(line func(n int) string, br string) func(n int) string {
+		return func(n int) string { return strings.Repeat("see "+begin+br, n) + line(n) }
+	}
+	tails := map[string]func(n int) string{
+		"a closing marker after words":      func(n int) string { return words(n) + end },
+		"a closing marker before a comment": func(n int) string { return end + "  # " + words(n) },
+		"an opening marker after words":     func(n int) string { return words(n) + begin },
+		"an opening marker before words":    func(n int) string { return begin + " " + words(n) },
+	}
+	shapes := map[string]func(n int) string{
+		"openings over lines sharing a closing line": func(n int) string {
+			return strings.Repeat(named+"\n", n) + words(n) + end
+		},
+		"markers on one line": func(n int) string {
+			return strings.Repeat(begin+" x ", n) + wide + " " + end
+		},
+		"markers on one line and no closing one": func(n int) string {
+			return strings.Repeat(begin+" x ", n) + strings.Repeat(wide+" ", n)
+		},
+		"closing markers on one line under one opening": func(n int) string {
+			return begin + " " + strings.Repeat(end+" x ", n) + wide
+		},
+		"comments naming the opening inside one body": func(n int) string {
+			return begin + "\n" + strings.Repeat("    # see "+begin+"\n    "+wide+"\n", n) + end
+		},
+		"openings in header values that run on": func(n int) string {
+			return strings.Repeat("Comment: "+begin+" \\\n", n) + wide
+		},
+		"bare openings over a long run of blanks": func(n int) string {
+			return strings.Repeat(begin+"\n", n) + strings.Repeat("\n", n) + words(n) + end
+		},
+		"one opening over a long body and a note": func(n int) string {
+			return begin + "\n" + strings.Repeat(wide+"\n", n) + "a note\n" + end
+		},
+	}
+	for name, tail := range tails {
+		shapes["short lines, then "+name] = long(tail, "\n")
+		shapes["one line of short pieces, then "+name] = long(tail, `\n`)
+	}
+	// work is what reading every block of text is charged, by each caller.
+	work := func(text string) int {
+		total := 0
+		scanMeter.tally = func(stage string, n int) {
+			if stage == stagePEM {
+				total += n
+			}
+		}
+		defer func() { scanMeter.tally = nil }()
+		findings := ScanText(text, Identity{}, pemPatterns(), DefaultIdentitySeverities(), "t")
+		Redact(text, findings)
+		KeyBlockBytes(text, findings)
+		return total
+	}
+	for name, build := range shapes {
+		t.Run(name, func(t *testing.T) {
+			small, large := build(200), build(400)
+			lo, hi := work(small), work(large)
+			if lo == 0 {
+				t.Fatal("the shape charged nothing; it pins nothing")
+			}
+			if growth := float64(hi) / float64(lo); growth > pemDoublingBar {
+				t.Errorf("doubling the text (%d -> %d bytes) took the charge %d -> %d (%.1fx), want at most %.1fx",
+					len(small), len(large), lo, hi, growth, pemDoublingBar)
+			}
+		})
+	}
+}

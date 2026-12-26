@@ -7,9 +7,10 @@ import (
 )
 
 // pem_reach_test.go — how far a private key block reaches past the pattern's
-// own match and the run of body lines. Markers are assembled from halves at
-// run time and every body is a repeated pattern, so nothing in this file is,
-// or scans as, a private key.
+// own match and the run of body lines: to the END line over other lines, and
+// to the END marker on the marker's own line. Markers are assembled
+// from halves at run time and every body is a repeated pattern, so nothing in
+// this file is, or scans as, a private key.
 
 // pemLabelled is the two markers of a block with the given label before
 // "PRIVATE KEY".
@@ -79,7 +80,8 @@ func TestPEMUsualKeyForms(t *testing.T) {
 	}
 	for name, br := range writtenBreaks {
 		for place, parts := range map[string][]string{
-			"one line": {begin, wide, other, short, end},
+			"one line":         {begin, wide, other, short, end},
+			"one line, a note": {begin, "# a note", wide, "a note", other, short, end},
 		} {
 			t.Run(place+", "+name, func(t *testing.T) {
 				head, tail := `const k = "`, `"; rotate()`
@@ -105,6 +107,7 @@ func TestPEMNothingLessThanTheRunOfBodyLines(t *testing.T) {
 		"both markers and a path":  "see " + begin + " in " + path + " " + end,
 		"a body variable":          `s := "` + begin + `\n" + body + "\n` + end + `\n"`,
 		"a long body variable":     `s := "` + begin + `\n" + ` + name + ` + "\n` + end + `\n"`,
+		"a name joined between":    `s := "` + begin + `" + ` + name + ` + "` + end + `"`,
 		"two sed expressions":      `sed -e 's/` + begin + `\n//' -e 's/\n` + end + `//'`,
 		"a sed with a long path":   `sed -e 's/` + begin + `\n//' ` + path + ` -e 's/\n` + end + `//'`,
 		"dots between the markers": "A key reads " + begin + `\n...\n` + end + ":",
