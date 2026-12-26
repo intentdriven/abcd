@@ -216,7 +216,7 @@ hold several entries of one title, and each stays an entry of its own: one
 already listed under such an id counts as that one only where the two differ
 in nothing but the id and the commits, and each listed entry counts for one
 entry of a file. So an entry changed since it was listed is listed again under
-a further number, and reading unchanged files again adds nothing. The copy
+a further number, while unchanged files join to the same list every time. The copy
 gives only
 the entries neither file holds, so a copy a stopped write left behind brings
 no finished entry back. Where the copy holds a title under an id that the list

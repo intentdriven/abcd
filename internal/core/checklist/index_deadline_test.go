@@ -12,7 +12,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// index_deadline_test.go — the caller's deadline over the comparison of index entries
+// index_deadline_test.go — how long matching a large git index may hold its caller
 // (iss-2612241040232726).
 
 // manySpellings stands in an index of n entries, each of which the volume has to

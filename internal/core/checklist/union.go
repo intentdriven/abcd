@@ -203,7 +203,7 @@ func merge(l lists) merged {
 	// the second under an id of its own. Every id any file holds is in the list
 	// by now, so the one chosen is free in all of them. An entry a join before
 	// this one listed under such an id, unchanged in all but that id, is this
-	// one, so reading the same files again adds nothing.
+	// one, which keeps a second join of unchanged files from growing the list.
 	listed := indexSpares(m.list.Items, fingerprint)
 	spare := spares{at: at, next: map[spareKey]int{}}
 	oldAt, given := map[string]string{}, map[string]bool{}

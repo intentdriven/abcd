@@ -8,7 +8,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
 
-// tips_line_test.go — the sentence on passed-over drop tips beside an added line
+// tips_line_test.go — what a line added after the list may displace
 // (iss-2612241552008275).
 
 // TestALineAfterTheListNeverTakesTheTipsSentence.

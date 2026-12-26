@@ -14,4 +14,4 @@ remedy: "On each write, keep the version it replaces outside the checkout (the l
 
 The checklist is held as one list and one copy of it, with no earlier versions, so there is nothing to go back to and no command that would. The change for iss-2612241040232726 moved the list to a new name and left keeping and restoring versions for later.
 
-That record was graded major and asked for both. What is left of it here is graded minor on one ground: each loss seen so far was an earlier release writing over the list, the move to the new name stops that, and no way is known in which a current abcd would replace the list with less than it held. A loss a current abcd can cause would be a reason to grade this again.
+That record was graded major and asked for both. The part left here ranks as minor for this reason: what has destroyed entries to date is an old binary saving over the shared file name, and after the move that save has nowhere to land. Nothing found in the present code puts a shorter list in place of a longer one. Should such a path turn up, grade this again.
