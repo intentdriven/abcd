@@ -13,9 +13,10 @@ func init() {
 	register(
 		Entry{
 			Code:    AhoyUseOutsideATerminal,
-			Summary: "--use and --weekly-limit choose what a provider does and spends, and only a person at a terminal makes that choice",
-			Explanation: "Which work a provider takes, and what it may spend in a week, are the person's own choice, so ahoy connect refuses\n" +
-				"--use and --weekly-limit when standard input, output or error is not a terminal. That is all it reads:\n" +
+			Summary: "--use and the limit flags choose what a provider does and spends, and only a person at a terminal makes that choice",
+			Explanation: "Which work a provider takes, and what it may spend, are the person's own choice, so ahoy connect refuses\n" +
+				"--use, --daily-limit, --weekly-limit, --monthly-limit, --run-limit, --limits-to and --clear-limits\n" +
+				"when standard input, output or error is not a terminal. That is all it reads:\n" +
 				"it catches a choice made by mistake and proves nothing about who typed it. A person\n" +
 				"runs the command in their own terminal. Nothing was written.",
 			Next:     NoNext,
@@ -29,7 +30,9 @@ func init() {
 				"the key was not pasted or could not be read, the service refused the verification,\n" +
 				"the saved key was kept, or the configuration could not be written or taken back.\n" +
 				"The refusal names which, and says whether the provider was set up and whether its\n" +
-				"uses were written. Fix what it names and run the setup again.",
+				"uses were written. An --env that is not a variable's name, or a --file that is not a\n" +
+				"plain path written from ~/, an empty one among them, ends the call before anything\n" +
+				"is asked, sent or written, with exit code 2. Fix what it names and run the setup again.",
 			Next:     explainCommand,
 			RaisedBy: []string{"abcd ahoy connect"},
 		},

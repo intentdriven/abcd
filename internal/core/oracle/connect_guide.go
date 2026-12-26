@@ -582,7 +582,7 @@ func (g *guide) walk() (GuideTurn, *stop) {
 		}
 		v, s := g.put(q, options(q, func(t string) (string, string, error) {
 			if !credential.ValidEnvName(t) {
-				return "", "That is not a variable's name: letters, digits and _, not starting with a digit.", nil
+				return "", "That is not a variable's name: letters, digits and _, not starting with a digit, at most 128.", nil
 			}
 			return t, "", nil
 		}))

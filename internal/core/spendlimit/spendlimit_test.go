@@ -24,7 +24,7 @@ func fixture(t *testing.T, config string, now time.Time) *Ledger {
 		}
 	}
 	if config == "" {
-		config = block("")
+		config = block(`,"weekly_limit_usd":1`)
 	}
 	p := abcdhome.Path(roots.Home, "config.json")
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
@@ -33,19 +33,28 @@ func fixture(t *testing.T, config string, now time.Time) *Ledger {
 	if err := os.WriteFile(p, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return &Ledger{Roots: roots, Now: func() time.Time { return now }}
+	return &Ledger{Roots: roots, Now: func() time.Time { return now }, rates: longAgo}
 }
 
-// block is two Vertex accounts, gem with the given extra members and other
-// with none: Vertex is the one kind with a shipped default limit.
+// block is two Vertex accounts, gem with the given extra members and other held
+// to one US dollar a week, as gem is where a test gives fixture no config.
 func block(limit string) string {
 	const addr = `"base_url":"https://aiplatform.googleapis.com/v1/projects/proj-abcdef/locations/global"`
 	return `{"oracle":{"api":{"gem":{"api":"vertex",` + addr + `,"key":"gem","models":["m-1"]` + limit + `},` +
-		`"other":{"api":"vertex",` + addr + `,"key":"other","models":["m-1"]}}}}`
+		`"other":{"api":"vertex",` + addr + `,"key":"other","models":["m-1"],"weekly_limit_usd":1}}}}`
+}
+
+// spending is block with entry as gem's entry of the spending block.
+func spending(entry string) string {
+	return strings.TrimSuffix(block(""), "}") + `,"spending":{"gem":` + entry + `}}`
 }
 
 // 2026-12-16 is a Wednesday.
 var wed = time.Date(2026, 12, 16, 10, 30, 0, 0, time.UTC)
+
+// longAgo is a rate table read before every clock of these tests, whose dates are
+// their own and not those of the table abcd ships.
+var longAgo = &RateTable{Read: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)}
 
 func TestWeekStartIsMondayMidnightUTC(t *testing.T) {
 	want := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
@@ -56,23 +65,12 @@ func TestWeekStartIsMondayMidnightUTC(t *testing.T) {
 		// 01:00 Tuesday in Berlin is still Monday in UTC.
 		time.Date(2026, 12, 15, 1, 0, 0, 0, time.FixedZone("CET", 3600)),
 	} {
-		if got := WeekStart(in); !got.Equal(want) {
-			t.Errorf("WeekStart(%v) = %v, want %v", in, got, want)
+		if got := Week.start(in); !got.Equal(want) {
+			t.Errorf("Week.start(%v) = %v, want %v", in, got, want)
 		}
 	}
-	if got := WeekStart(time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)); !got.Equal(want.AddDate(0, 0, 7)) {
+	if got := Week.start(time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)); !got.Equal(want.AddDate(0, 0, 7)) {
 		t.Errorf("the next Monday starts a new week, got %v", got)
-	}
-}
-
-func TestLimitDefaultsToOneDollar(t *testing.T) {
-	l := fixture(t, "", wed)
-	got, set, err := l.Limit("gem")
-	if err != nil || set || got != 1_000_000 {
-		t.Fatalf("Limit = %d, %v, %v; want the shipped default of one dollar", got, set, err)
-	}
-	if DefaultWeeklyUSD != 1 {
-		t.Fatalf("DefaultWeeklyUSD = %v", DefaultWeeklyUSD)
 	}
 }
 
@@ -103,29 +101,18 @@ func TestCheckPassesBelowTheLimitAndRefusesAtIt(t *testing.T) {
 	if !errors.As(err, &reached) {
 		t.Fatalf("at the limit: err = %v, want a *LimitReached", err)
 	}
-	if reached.Block != "gem" || reached.SpentMicro != 500_000 || reached.LimitMicro != 500_000 {
+	if reached.Block != "gem" || reached.ChargedMicro != 500_000 || reached.LimitMicro != 500_000 {
 		t.Fatalf("reached = %+v", reached)
 	}
-	for _, want := range []string{"gem", "oracle.api.gem.weekly_limit_usd", "$0.50", "Monday 00:00 UTC"} {
+	for _, want := range []string{"gem", "spending.gem.weekly_limit_usd", "$0.50", "Monday 00:00 UTC"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal %q does not say %q", err, want)
 		}
 	}
 }
 
-func TestCheckWithTheDefaultNamesTheDefault(t *testing.T) {
-	l := fixture(t, block(``), wed)
-	if err := l.Record("gem", 1); err != nil {
-		t.Fatal(err)
-	}
-	err := l.Check("gem")
-	if err == nil || !strings.Contains(err.Error(), "shipped default") {
-		t.Fatalf("err = %v, want the refusal to say the default applies", err)
-	}
-}
-
 func TestSpendOfAnEarlierWeekDoesNotCount(t *testing.T) {
-	l := fixture(t, block(``), wed)
+	l := fixture(t, "", wed)
 	// Sunday 23:59 UTC of the week before, then this Monday's first second.
 	l.Now = func() time.Time { return time.Date(2026, 12, 13, 23, 59, 0, 0, time.UTC) }
 	if err := l.Record("gem", 5); err != nil {
@@ -144,15 +131,38 @@ func TestSpendOfAnEarlierWeekDoesNotCount(t *testing.T) {
 	if got, _ := l.Spent("gem"); got != 400_000 {
 		t.Fatalf("Spent = %d", got)
 	}
+	// A run that was still going when the week turned is this week's too.
+	o := fixture(t, "", time.Date(2026, 12, 13, 23, 59, 0, 0, time.UTC))
+	r, err := o.Reserve("gem", 0.9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.l = at(o, time.Date(2026, 12, 14, 0, 1, 0, 0, time.UTC))
+	if err := r.Settle(0.9, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := r.l.Spent("gem"); err != nil || got != 900_000 {
+		t.Fatalf("Spent = %d, %v; want the run that crossed into this week", got, err)
+	}
 }
 
 func TestEachBlockHasItsOwnLedger(t *testing.T) {
-	l := fixture(t, block(``), wed)
+	l := fixture(t, "", wed)
 	if err := l.Record("gem", 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Check("other"); err != nil {
 		t.Fatalf("another block's spend counted: %v", err)
+	}
+	// So has each key: one account at its limit leaves the other's calls going.
+	if _, err := l.ReserveCall(keyed("gem", keyA, 0.1)); err == nil {
+		t.Error("a key's call passed its block's spent week")
+	}
+	if _, err := l.ReserveCall(keyed("other", keyB, 0.5)); err != nil {
+		t.Errorf("the other account: %v", err)
+	}
+	if es := lines(t, l, "gem.jsonl"); len(es) != 1 {
+		t.Errorf("the first account's file holds %+v", es)
 	}
 }
 
@@ -216,6 +226,18 @@ func TestOldEntriesAreDroppedOnRecord(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(abcdhome.Path(l.Roots.Home, "spend"), "gem.jsonl"))
 	if n := strings.Count(string(raw), "\n"); n != 1 {
 		t.Fatalf("ledger holds %d entries, want only this week's:\n%s", n, raw)
+	}
+	// An open one is never dropped, however old: its call can still settle.
+	l.Now = func() time.Time { return time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC) }
+	if _, err := l.ReserveCall(keyed("other", keyB, 0.3)); err != nil {
+		t.Fatal(err)
+	}
+	l.Now = func() time.Time { return wed }
+	if _, err := l.ReserveCall(keyed("other", keyB, 0.3)); err != nil {
+		t.Fatal(err)
+	}
+	if es := lines(t, l, firstKeyFile(t, l)); len(es) != 2 {
+		t.Fatalf("the key's ledger holds %+v, want both open entries", es)
 	}
 }
 

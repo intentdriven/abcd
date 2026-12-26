@@ -26,6 +26,9 @@ type DryRunRequest struct {
 	// rather than this package reaching back. Nil means the repo has not armed
 	// the citation gate.
 	Citations *CitationPreflight
+	// RateTable is the state of the rate table the tree carries, MEASURED by the
+	// caller for the reason Citations is. Nil means the tree holds none.
+	RateTable *RateTablePreflight
 	// Receipts is the semantic-pass receipts' state, MEASURED by the caller for
 	// the same reason as Citations: it needs a git rev-parse and a directory
 	// read, and this package does not reach back through the front door. Nil
@@ -93,7 +96,8 @@ type DryRunReport struct {
 	// GatesRunInCut reports whether `launch ship` runs the pre-flight checks by
 	// itself here, which it does only where it renders the payload for a
 	// published plugin archive. Where it is false, nothing in the cut refuses
-	// on what WouldRefuseOn lists.
+	// on what WouldRefuseOn lists but the rate table's lines, which `launch
+	// ship` judges whatever it renders (RateTableRefusals).
 	GatesRunInCut bool `json:"gates_run_in_cut"`
 	// Warnings are the warn-tier concerns: surfaced, refusing nothing unless
 	// the repository configures the suite strict.
@@ -182,6 +186,7 @@ func DryRun(req DryRunRequest) (DryRunReport, error) {
 	}, suite.Gates...)
 	report.Gates = append(report.Gates,
 		citationGate(req.Citations),
+		rateTableGate(req.RateTable),
 		// Reporting-only: the semantic passes are host-run and release.yml owns
 		// the required-gates list, so this row never feeds WouldRefuseOn.
 		receiptGate(req.Receipts),
@@ -209,6 +214,7 @@ func DryRun(req DryRunRequest) (DryRunReport, error) {
 	report.WouldRefuseOn = append(report.WouldRefuseOn, parityRefusals(report.Parity)...)
 	report.WouldRefuseOn = append(report.WouldRefuseOn, suite.Refusals...)
 	report.WouldRefuseOn = append(report.WouldRefuseOn, citationRefusals(req.Citations)...)
+	report.WouldRefuseOn = append(report.WouldRefuseOn, RateTableRefusals(req.RateTable)...)
 	report.Warnings = suite.Warnings
 	scanWarnings := exclusionWarnings(scan)
 	report.Warnings = append(report.Warnings, scanWarnings...)

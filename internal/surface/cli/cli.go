@@ -633,6 +633,8 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				// imports launch for its semver — so the measurement is taken
 				// HERE, where both are already in scope, and handed in as data.
 				Citations: citationPreflight(cwd),
+				// The rate table's reader sits above launch too.
+				RateTable: rateTablePreflight(cwd, time.Now()),
 				// Same reason, same shape: measured here, handed in as data.
 				Receipts: receiptPreflight(cwd),
 				// The documentation audit is the docs-lint engine, which also

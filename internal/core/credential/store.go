@@ -146,6 +146,19 @@ func ResolveIn(home, name string) (value, env string, err error) {
 	return value, env, err
 }
 
+// EnvName is the environment variable name's external home points at, "" where
+// it lives anywhere else. It reads the index and never the value.
+func EnvName(home, name string) string {
+	if home == "" || !nameRe.MatchString(name) {
+		return ""
+	}
+	idx, err := readIndex(home)
+	if err != nil {
+		return ""
+	}
+	return idx[name].Env
+}
+
 // resolveIndexed is name's value in the home idx, the index, gives it.
 func resolveIndexed(home, name string, idx map[string]indexEntry) (string, error) {
 	v, err := Machine(home).Resolve(name)

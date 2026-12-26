@@ -415,12 +415,6 @@ rather than skipped:
         "models": ["typesafe/jev-1.13"], // the allowlist: the only models it may serve
         "stream_usage": false,           // optional, default true: false stops asking for
                                          //   usage in the stream, for a server that refuses it
-        "weekly_limit_usd": 2.5,         // optional: the most it may spend in a week (UTC, Monday
-                                         //   00:00), a positive amount in US dollars; machine layer
-                                         //   only, set by `abcd ahoy connect`. Default 1 for a
-                                         //   Vertex block alone; any other metered block with none
-                                         //   is to be refused until one is set (adr-2611011231015519);
-                                         //   kept now, and no launch is refused on it yet
         "pins": {                        // optional, OpenRouter's base URL only: one per listed model
           "typesafe/jev-1.13": {
             "order": ["deepinfra"],      // exactly one provider
@@ -453,16 +447,38 @@ rather than skipped:
     "roles": { "scribe": "openrouter/typesafe/jev-1.13" },            // an agent in the roster; a keyed
     "judgements": { "duplicate-match": "shadow:openrouter/typesafe/jev-1.13" } // provider's routes: machine only;
                                          //   host | shadow:<provider>/<model> | <provider>/<model>
+  },
+  "spending": {                          // MACHINE LAYER ONLY, by provider block name; each figure
+    "openrouter": {                      //   optional, a positive amount in US dollars
+      "daily_limit_usd": 1,              // the most it may spend in a UTC day
+      "weekly_limit_usd": 2.5,           // in a UTC week from Monday; no default for any block
+      "monthly_limit_usd": 8,            // in a UTC month
+      "run_limit_usd": 1                 // the most one run may spend
+    }
   }
 }
 ```
+
+- **What a provider may spend stands outside its block.** A provider block admits
+  only the members abcd knows, so a figure inside it would make an abcd that does
+  not know the figure refuse every provider on the machine; a top-level block it
+  does not know it passes over. The adapter reads `spending` with `oracle.api`,
+  from the machine's file alone, and a repository's configuration that carries
+  the block refuses the read. A `weekly_limit_usd` that stands in a provider block
+  is read too: the lower of the two applies, and every write of the weekly figure
+  takes it out in the same locked write. A figure that is no positive amount, or an
+  entry with a member abcd does not know, is named as unusable in its place and
+  fails nothing else; such an entry is written to by nothing, and what the person
+  takes out by hand is named. `abcd ahoy connect` writes the figures, and sets a
+  new provider up over an entry of its name only once the person has seen it and
+  agreed. They are kept and no call is held to one yet.
 
 - **A provider block sits on the machine alone.** It names the address a key is
   sent to, so a repository's `.abcd/config.json` declaring `oracle.api` is
   refused: a checkout must never be able to aim the person's key at a server of
   its choosing. `abcd ahoy connect` writes the block once its verification
   succeeds (asked at most twice, below). It also writes the uses' routes and the
-  weekly limit, and is the one command that writes `~/.abcd.noindex/config.json`.
+  limits, and is the one command that writes `~/.abcd.noindex/config.json`.
 - **A block names its API kind** (adr-2612081302311943). With no `api` member a
   block is `openai`, the chat-completions kind above, and reads exactly as
   before; `"api": "openai"` is the same block. `"api": "vertex"` is Gemini on
@@ -491,7 +507,7 @@ rather than skipped:
   form, since the dialler maps any other form before it connects) and ends in
   at most one dot, so the read judges the host the call reaches.
   A model id is one path segment: letters, digits, `.`, `_` and `-`, at most
-  128. A vertex block reads `api`, `base_url`, `key`, `models` and `weekly_limit_usd` alone, and
+  128. A vertex block reads `api`, `base_url`, `key`, `models` and a `weekly_limit_usd` that stands there, and
   refuses each OpenAI-compatible member, naming it and why: `pins` (OpenRouter
   routing and local pins are chat-completions only), `read_generation`
   (OpenRouter's generation record), `stream_usage` (Vertex reports usage in
@@ -1958,8 +1974,8 @@ machine figure lowers the reservation cap, which is the repository's
 line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
 a home outright, before it creates anything under it, since a hold kept there
 would queue apart from the machine's. Its only
-writer is `ahoy connect` (the provider block, its uses' routes and its weekly
-limit), and every other config read
+writer is `ahoy connect` (the provider block, its uses' routes and its
+limits), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the
 model-tier routing table in `oracle-routing.json` (read beneath the
 repository's `.abcd/config/oracle-routing.json`, and written owner-only on the

@@ -72,7 +72,7 @@ func TestProviderBlockIsNotWrittenThroughAnAbcdHomeSwappedForALink(t *testing.T)
 			t.Fatalf("swap: %v", err)
 		}
 	}))
-	err := writeProviderBlock(home, "desk", map[string]any{"base_url": "http://127.0.0.1:1"})
+	_, err := writeProviderBlock(home, "desk", map[string]any{"base_url": "http://127.0.0.1:1"}, nil, nil)
 	if !swapped {
 		t.Fatal("the writer never judged ~/.abcd.noindex, so the race was not staged")
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
 // The ledger's growth follows time, not steps; what it cannot read it refuses
@@ -62,7 +63,7 @@ func TestALedgerStaysBoundedWhateverTheStepCount(t *testing.T) {
 	var want int64 = 600
 	for h := 0; h < 6*7*24; h += 6 {
 		at := start.Add(time.Duration(h) * time.Hour)
-		if !at.Before(WeekStart(wed)) && !at.After(wed) {
+		if !at.Before(Week.start(wed)) && !at.After(wed) {
 			want += 3
 		}
 	}
@@ -74,7 +75,7 @@ func TestALedgerStaysBoundedWhateverTheStepCount(t *testing.T) {
 func TestALongLineIsRefusedNotUndercounted(t *testing.T) {
 	l := fixture(t, "", wed)
 	pad := strings.Repeat(" ", 70_000)
-	writeLedger(t, l, "gem", `{"at":"2026-12-16T10:00:00Z","micro_usd":900000,"pad":"`+pad+`"}`+"\n")
+	writeLedger(t, l, "gem", `{"at":"2026-12-16T10:00:00Z","micro_usd":900000`+pad+"}\n")
 	if err := l.Check("gem"); err == nil || !strings.Contains(err.Error(), "gem.jsonl") {
 		t.Fatalf("Check = %v, want a refusal naming the ledger", err)
 	}
@@ -83,12 +84,17 @@ func TestALongLineIsRefusedNotUndercounted(t *testing.T) {
 	}
 }
 
-func TestFutureEntriesDoNotCountThisWeek(t *testing.T) {
+func TestAnEntryAheadOfTheClockRefusesAndCountsOnceTheClockPassesIt(t *testing.T) {
 	l := fixture(t, "", wed)
 	writeLedger(t, l, "gem", `{"at":"2027-02-01T10:00:00Z","micro_usd":9000000}`+"\n"+
 		`{"at":"2026-12-16T09:00:00Z","micro_usd":100000}`+"\n")
-	if got, err := l.Spent("gem"); err != nil || got != 100_000 {
-		t.Fatalf("Spent = %d, %v; want only this week's 100000", got, err)
+	// It is not skipped: the clock is wrong, or the line is.
+	if got, err := l.Spent("gem"); err == nil || !strings.Contains(err.Error(), "2027-02-01") {
+		t.Fatalf("Spent = %d, %v; want a refusal naming the record", got, err)
+	}
+	l.Now = func() time.Time { return time.Date(2027, 2, 1, 10, 0, 0, 0, time.UTC) }
+	if got, err := l.Spent("gem"); err != nil || got != 9_000_000 {
+		t.Fatalf("Spent = %d, %v once the clock passed it; want that week's 9000000", got, err)
 	}
 }
 
@@ -113,6 +119,50 @@ func TestNoRefusalSuggestsDeletingTheLedger(t *testing.T) {
 			t.Errorf("%s: the refusal does not point at the person: %v", name, err)
 		}
 	}
+}
+
+// A ledger whose lock another holds, or whose folder takes no new file, refuses
+// the reservation, and what it holds is left as it was (criterion 3).
+func TestALedgerThatCannotBeLockedOrWrittenRefusesTheReservation(t *testing.T) {
+	l := fixture(t, "", wed)
+	if _, err := l.Reserve("gem", 0.1); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(ledgerPath(l, "gem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(what, says string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v, want a refusal saying %q", what, err, says)
+		}
+		if after, rerr := os.ReadFile(ledgerPath(l, "gem")); rerr != nil || string(after) != string(before) {
+			t.Errorf("%s: the ledger now holds %q, %v", what, after, rerr)
+		}
+	}
+	root, err := l.open(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	if err := fsutil.WithFileLockIn(root, lockName, time.Second, func() error {
+		_, err := l.Reserve("gem", 0.1)
+		refused("the lock held", "could not acquire lock", err)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if os.Geteuid() == 0 {
+		t.Skip("this account writes into a folder whatever its mode")
+	}
+	dir := filepath.Dir(ledgerPath(l, "gem"))
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	_, err = l.Reserve("gem", 0.1)
+	refused("the folder closed to writes", "could not be written", err)
 }
 
 // A hard link to the ledger is a second name for the file: emptying the file

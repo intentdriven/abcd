@@ -2,6 +2,7 @@ package ask
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -105,6 +106,27 @@ type Picker struct {
 	// explain is AllowExplain: ? as the first key asks for the explanation.
 	explain bool
 	back    bool
+	// withhold is Terminal.Withhold.
+	withhold func(typed string) bool
+	// resting is set once the question has ended or while it is paused: a
+	// typed value withhold refuses is then not drawn.
+	resting bool
+}
+
+// refused reports whether what is typed in pt is a value withhold refuses.
+func (p *Picker) refused(pt *part) bool {
+	return p.withhold != nil && pt.typed != "" && p.withhold(strings.TrimSpace(pt.typed))
+}
+
+// forget drops from pt a typed value withhold refuses, once ENTER on it has
+// not been taken.
+func (p *Picker) forget(pt *part) {
+	if p.refused(pt) {
+		note := pt.note
+		pt.typed = ""
+		pt.refilter(false)
+		pt.note = note
+	}
 }
 
 // AllowExplain makes ? typed as the first key of a part, or at any time at an
@@ -273,6 +295,16 @@ func (p *Picker) Apply(k Key) Outcome {
 	return Pending
 }
 
+// noSuchNumber is the note for a typed number that is not on a list of n;
+// withhold is Terminal.Withhold.
+func noSuchNumber(withhold func(string) bool, typed string, n int) string {
+	which := "number " + typed
+	if withhold != nil && withhold(typed) {
+		which = "such number"
+	}
+	return fmt.Sprintf("there is no %s; the numbers run 1 to %d", which, n)
+}
+
 // enter chooses for the part shown: the typed number's entry, or the current
 // one. A number out of range chooses nothing and says so.
 func (p *Picker) enter(pt *part) Outcome {
@@ -280,7 +312,8 @@ func (p *Picker) enter(pt *part) Outcome {
 	if isNumber(pt.typed) {
 		n, ok := pt.number()
 		if !ok {
-			pt.note = fmt.Sprintf("there is no number %s; the numbers run 1 to %d", pt.typed, len(pt.all)+1)
+			pt.note = noSuchNumber(p.withhold, pt.typed, len(pt.all)+1)
+			p.forget(pt)
 			return Pending
 		}
 		choice = n - 1
@@ -451,16 +484,20 @@ func (p *Picker) Lines(f Frame) (head, live []string) {
 
 	all := entries(q)
 	pad := strings.Repeat(" ", indent)
+	typed := pt.typed
+	if p.resting && p.refused(pt) {
+		typed = ""
+	}
 	switch {
-	case isNumber(pt.typed):
-		live = append(live, pad+"number: "+pt.typed)
-	case pt.typed != "":
-		live = append(live, pad+"filter: "+termsafe.Sanitize(pt.typed))
+	case isNumber(typed):
+		live = append(live, pad+"number: "+typed)
+	case typed != "":
+		live = append(live, pad+"filter: "+termsafe.Sanitize(typed))
 	}
 	if pt.note != "" {
 		live = append(live, pad+pt.note)
 	}
-	if len(pt.shown) == 0 && !namesLater(pt.typed, q) {
+	if len(pt.shown) == 0 && typed == pt.typed && !namesLater(pt.typed, q) {
 		live = append(live, pad+fmt.Sprintf("nothing matches %q", termsafe.Sanitize(pt.typed)))
 	}
 	if pt.top > 0 {
@@ -484,7 +521,13 @@ func (p *Picker) Lines(f Frame) (head, live []string) {
 func (p *Picker) takes() pace { return paceOf(p.ask.Questions[p.tab]) }
 
 // dropped notes that keys of a read were not used.
-func (p *Picker) dropped(_, _ []Key) { p.cur().note = droppedNote }
+func (p *Picker) dropped(keys, acts []Key) {
+	p.cur().note = droppedNote
+	enter := func(k Key) bool { return k.Kind == KeyEnter }
+	if slices.ContainsFunc(keys, enter) && !slices.ContainsFunc(acts, enter) {
+		p.forget(p.cur())
+	}
+}
 
 // draw is the list's lines in a window of rows rows: the window of entries is
 // the rows left beneath the head and what is above it, less the filter, note,
@@ -522,6 +565,8 @@ func (p *Picker) Collapsed(f Frame) []string {
 		label := termsafe.Sanitize(strings.TrimSpace(pt.typed))
 		if pt.chosen != pt.typedChoice() {
 			label = entries(q)[pt.chosen].Label
+		} else if p.refused(pt) {
+			continue
 		}
 		out = append(out, d.glyph+" "+q.Chip+": "+label)
 	}

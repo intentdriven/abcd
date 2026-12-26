@@ -35,6 +35,12 @@ func TestMain(m *testing.M) {
 // 130 on an interrupt, as the front door does. The "panic" case panics inside
 // the loop on the key '!'; the "linger" case lives on after its choice.
 func ptyChild(c string) int {
+	if strings.HasPrefix(c, "withhold") {
+		return withholdChild(c)
+	}
+	if strings.HasPrefix(c, "drawing:") {
+		return drawingChild(c)
+	}
 	if c == "panic" {
 		keyHook = func(k Key) {
 			if k.Kind == KeyRune && k.Rune == '!' {
@@ -87,6 +93,20 @@ func startChild(t *testing.T, c string) *child {
 // the test binary, which inherits the ignored disposition.
 func startChildWith(t *testing.T, c string, hupIgnored bool) *child {
 	t.Helper()
+	ch := spawnChild(t, c, hupIgnored)
+	// The list is drawn after raw mode is entered and takes ENTER a moment
+	// later, so every key typed from here reaches it.
+	last := "301. Decide later"
+	if strings.HasPrefix(c, "withhold") {
+		last = "Another variable"
+	}
+	ch.pty.WaitFor(t, ch.pty.WaitFor(t, 0, last, wait), enterReady, wait)
+	return ch
+}
+
+// spawnChild is startChildWith without the wait for a list.
+func spawnChild(t *testing.T, c string, hupIgnored bool) *child {
+	t.Helper()
 	p := ptytest.Open(t, 80, 24)
 	before, err := ptytest.Attrs(p.Terminal)
 	if err != nil {
@@ -115,9 +135,6 @@ func startChildWith(t *testing.T, c string, hupIgnored bool) *child {
 			_ = cmd.Wait()
 		}
 	})
-	// The list is drawn after raw mode is entered and takes ENTER a moment
-	// later, so every key typed from here reaches it.
-	p.WaitFor(t, p.WaitFor(t, 0, "301. Decide later", wait), enterReady, wait)
 	return ch
 }
 
@@ -468,4 +485,96 @@ func TestSessionLeavesNoSignalHandlingBehind(t *testing.T) {
 			t.Errorf("wait status %v, want exit 3", ws)
 		}
 	})
+}
+
+// drawingList is a list that only draws, its nth drawing doing what do says.
+type drawingList struct {
+	n  int
+	do func(n int)
+}
+
+func (d *drawingList) Apply(Key) Outcome                      { return Pending }
+func (d *drawingList) takes() pace                            { return typing }
+func (d *drawingList) dropped(_, _ []Key)                     {}
+func (d *drawingList) leaves(Outcome, Frame) ([]string, bool) { return nil, false }
+func (d *drawingList) draw(Frame, int, int) []string {
+	d.n++
+	d.do(d.n)
+	return []string{fmt.Sprintf("  drawing %d", d.n)}
+}
+
+const forcedPanic = "forced in a drawing"
+
+// drawingChild holds one drawingList on the terminal: "panic first" panics in
+// its first drawing, "panic later" in the one a key asks for, and "stuck" never
+// returns from its first.
+func drawingChild(c string) int {
+	l := &drawingList{do: func(n int) {
+		switch {
+		case c == "drawing:panic first", c == "drawing:panic later" && n > 1:
+			panic(forcedPanic)
+		case c == "drawing:stuck":
+			fmt.Fprint(os.Stderr, "STUCK\r\n")
+			time.Sleep(time.Hour)
+		}
+	}}
+	term.EnterReadyHook = func() { fmt.Fprint(os.Stderr, enterReady) }
+	idleHook = func() { fmt.Fprint(os.Stderr, "WAITING\r\n") }
+	_, err := Terminal{In: os.Stdin, Out: os.Stderr, Getenv: os.Getenv, Mode: term.Mono}.run(l)
+	fmt.Fprintf(os.Stderr, "RETURNED %v\r\n", err)
+	return 0
+}
+
+// TestADrawingThatPanicsEndsTheProgram: the program ends with the panic
+// reported, once, and the terminal given back.
+func TestADrawingThatPanicsEndsTheProgram(t *testing.T) {
+	for _, c := range []string{"drawing:panic first", "drawing:panic later"} {
+		t.Run(c, func(t *testing.T) {
+			ch := spawnChild(t, c, false)
+			if c == "drawing:panic later" {
+				ch.pty.WaitFor(t, 0, "WAITING", wait)
+				ch.pty.Type(t, "x")
+			}
+			if ws := ch.exit(t); !ws.Exited() || ws.ExitStatus() != 2 {
+				t.Errorf("wait status %v, want the panic's exit 2", ws)
+			}
+			ch.restored(t, "after the panic")
+			if out := ch.pty.Output(); strings.Count(out, "panic: ") != 1 || !strings.Contains(out, "panic: "+forcedPanic) {
+				t.Errorf("want the one panic reported:\n%q", out)
+			}
+		})
+	}
+}
+
+// TestASignalEndsTheProgramWhileADrawingDoesNot: a drawing that never returns
+// holds no signal's way out, a resize before it included.
+func TestASignalEndsTheProgramWhileADrawingDoesNot(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		resized bool
+		sig     syscall.Signal
+	}{
+		{name: "interrupted", sig: syscall.SIGINT},
+		{name: "terminated", sig: syscall.SIGTERM},
+		{name: "hung up", sig: syscall.SIGHUP},
+		{name: "resized, then terminated", resized: true, sig: syscall.SIGTERM},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ch := spawnChild(t, "drawing:stuck", false)
+			ch.pty.WaitFor(t, 0, "STUCK", wait)
+			if tc.resized {
+				if err := ch.cmd.Process.Signal(syscall.SIGWINCH); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(200 * time.Millisecond)
+			}
+			if err := ch.cmd.Process.Signal(tc.sig); err != nil {
+				t.Fatal(err)
+			}
+			if ws := ch.exit(t); !ws.Signaled() || ws.Signal() != tc.sig {
+				t.Errorf("wait status %v, want the process ended by %v", ws, tc.sig)
+			}
+			ch.restored(t, "after the signal")
+		})
+	}
 }
