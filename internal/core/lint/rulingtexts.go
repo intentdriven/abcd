@@ -22,8 +22,8 @@ import (
 // It judges what stands in the record. Whether a text was edited in the change
 // that recorded the decision is asked once, by `abcd decide`, which writes the
 // answer down (rule_texts_edited): the merged tree no longer says which change
-// edited what. Nothing checks a `none`, a hand-written edited mark, or a date a
-// hand-written id chooses before the start.
+// edited what. A record is taken on trust: its declaration, marks and date are
+// judged by their form, not by whether what they say is so.
 const ruleRulingTexts = "ruling_texts"
 
 // rulingTextsDays is how long past a decision's date its named issue may stay

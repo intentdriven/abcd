@@ -126,11 +126,11 @@ neither is refused at exit 2, naming both flags, with nothing recorded.
 - The answer on each text is one of three: this branch edits it, leaves it as
   it was, or it cannot be told, because git names no default branch, the branch
   shows no commit in common with it, a read of git fails, or git ignores the
-  file or is told not to look at it. What the working tree shows as changed is edited all the same. A text
-  that cannot be told is not marked edited and asks for the rule-issue flag, and
-  the refusal says which answer each text got, why, and what to do. A removed
-  file is looked for at the branch point, so where that is not known the refusal
-  of its path says so.
+  file or is told not to look at it. What the working tree shows as changed is
+  edited all the same. A text that cannot be told is not marked edited and asks
+  for the rule-issue flag, and the refusal says which answer each text got, why,
+  and what to do. A removed file is looked for at the branch point, so where
+  that is not known the refusal of its path says so.
 - A named text is one of the repository's own files. A path inside git's own
   folder, in any letter case, is refused, and so is one that a link, at a
   folder or at the name itself, takes out of the checkout or through that
@@ -155,10 +155,9 @@ neither is refused at exit 2, naming both flags, with nothing recorded.
   nothing: the decision is recorded and the fault is said on standard error.
 - A verdict's pointer, the one decision abcd composes itself
   ([`18-ideate.md`](18-ideate.md)), carries `rule_texts: none`.
-- Nothing checks later that a `none` was true, that a text marked edited was
-  committed with the decision, that the issue a hand-written record names lists
-  its texts, that a held or withdrawn decision's texts were left or put back, or
-  the date a hand-written id chooses.
+- A record is taken on trust: its declaration, edited mark, named issue, review
+  mark and date are judged by their form, and nothing checks later that what
+  they say is so, or what became of a held or withdrawn decision's texts.
 
 **The review mark** (D39). The reviewed flag, given a decision's id, writes
 `reviewed_by`, the fixed words `the person` (never a name or login), and `reviewed_at`, the instant in

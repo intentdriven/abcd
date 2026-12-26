@@ -113,8 +113,9 @@ recorded, and standard error says so.
 
 Git cannot always say whether a text differs: it may name no default branch,
 the branch may show no commit in common with it, a read may fail, or git may
-ignore the file or be told not to look at it. Such a text needs `--rule-issue` as an unchanged one does, and
-the refusal says that it cannot be told, why, and what to do.
+ignore the file or be told not to look at it. Such a text needs `--rule-issue`
+as an unchanged one does, and the refusal says that it cannot be told, why, and
+what to do.
 
 **A held decision changes no text.** For a one-way door on auto, do not edit a
 named text: give `--rule-issue`. While the branch changes a named text the
@@ -132,11 +133,10 @@ and its issue, to be put back to the earlier rule.
 The `ruling_texts` rule then reads the record. It reports the named issue still
 open from the eighth day after the decision; resolving it, or setting it
 `wontfix`, ends that report, and a decision the person has withdrawn is not
-chased. **Nothing checks later** that `--no-rule-text` was true, that a text the
-record marks as edited was committed with the decision, that the issue a
-hand-written record names lists its texts, that a held or withdrawn decision's
-texts were left or put back, or the date a hand-written id chooses: commit the
-edit with the decision.
+chased. **A record is taken on trust**: its declaration, edited mark, named
+issue, review mark and date are judged by their form, and nothing checks later
+that what they say is so, or what became of a held or withdrawn decision's
+texts. Commit the edit with the decision.
 
 A decision recorded while a run is in progress in the checkout is stamped with
 the run, the intent it delivers and the agent (in a lane's worktree, the lane);
@@ -232,8 +232,9 @@ shown, and `abcd decide --list --all` is the command to run next:
 and `--all` take no operand, no `--adr`, no `--reviewed` and none of a
 recording's flags (exit 2). `--json` returns `[{id, date, slug, path, text}]`,
 every decision, with or without `--list` or `--all`, each with whichever of `door`, `risk`, `reverse`, `files`, `run`,
-`agent`, `intent`, `on_auto`, `held_for`, `reviewed_by`, `reviewed_at` and
-`verdict` the record carries; a record written before those fields existed
+`agent`, `intent`, `on_auto`, `held_for`, `no_rule_text`, `rule_texts`,
+`rule_texts_edited`, `rule_issue`, `reviewed_by`, `reviewed_at` and `verdict`
+the record carries; a record written before those fields existed
 reads with none of them. A reviewed decision's row ends `[accepted]` or
 `[kept]`, and the bare summary counts the decisions kept, when there are any,
 under a grey "Earlier rules stand". A repository that kept a single `.abcd/work/DECISIONS.md`, now frozen,
