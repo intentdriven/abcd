@@ -1,6 +1,9 @@
 package checklist
 
-import "time"
+import (
+	"os"
+	"time"
+)
 
 // SwapStepForTest replaces the step run before each change a write makes, and
 // returns the restore.
@@ -16,4 +19,12 @@ func SwapProtectWaitForTest(d time.Duration) (restore func()) {
 	prev := protectWait
 	protectWait = d
 	return func() { protectWait = prev }
+}
+
+// SwapLinkForTest replaces how a file is given a second name, and returns the
+// restore.
+func SwapLinkForTest(fn func(*os.Root, string, string) error) (restore func()) {
+	prev := linkIn
+	linkIn = fn
+	return func() { linkIn = prev }
 }

@@ -925,6 +925,10 @@ func Wrote(err error) bool {
 	return errors.As(err, &w)
 }
 
+// linkIn gives a file a second name inside root, held as a var so a test can
+// stand in a volume that has no hard links.
+var linkIn = (*os.Root).Link
+
 // keepUnreadable sets from, a list the reader could not use, aside as
 // checklist.unreadable-<UTC stamp>.json beside it and answers the new name's
 // repo-relative path. An absent file, or one that is not a regular
@@ -962,7 +966,7 @@ func keepUnreadable(root *os.Root, from string, now time.Time) (string, error) {
 			name += fmt.Sprintf("-%d", n)
 		}
 		rel := TierRelPath + "/" + name + ".json"
-		err := root.Link(from, rel)
+		err := linkIn(root, from, rel)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}

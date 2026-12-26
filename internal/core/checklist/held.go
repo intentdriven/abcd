@@ -72,7 +72,7 @@ func keepHeld(root *os.Root, now time.Time) (string, error) {
 			name += fmt.Sprintf("-%d", n)
 		}
 		rel := TierRelPath + "/" + name + ".json"
-		err := root.Link(heldOld, rel)
+		err := linkIn(root, heldOld, rel)
 		if errors.Is(err, fs.ErrExist) {
 			continue
 		}
