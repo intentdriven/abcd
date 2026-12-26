@@ -84,7 +84,9 @@ type Config struct {
 	// absolute or under the worktree, "" for none. Go's test cache holds nothing
 	// of whether a test ran under a write refusal, so a run the record calls
 	// proven, or partly so, keeps its reused results under a -timeout of its own
-	// and takes over no pass made any other way.
+	// and takes over no pass of a run recorded otherwise. The record says nothing
+	// of which paths were listed: a pass made under a shorter list is taken over,
+	// and, running no test, writes nothing.
 	ProofRecord string
 	// LockWait bounds the wait for another check on this directory.
 	LockWait time.Duration

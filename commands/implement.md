@@ -3021,19 +3021,25 @@ name starting `.abcd-write-proof-`; it is safe to remove.
 Each run's proof leaves a record of its own, and a full preflight mints its
 receipt only with that record: `protection proven`, `protection partial` where a
 listed folder was left off for holding a home or a listed path that is there was
-not shown refused, or `protection unprotected` under `protect.off`. The test stages
-read the same record. Go's test cache holds nothing of whether a test ran under
-the protection, so a run recorded `proven` or `partial` reuses only results of a
-run recorded the same, and its first such preflight takes over no pass made any
-other way. `make preflight UNPROTECTED=1` mints none; it reaches the stages
-and the tests of the protection, not the audit runs beside the wait, which stay
-protected. A records-only preflight runs no proof, and its receipt says nothing
-of the protection. A full preflight started inside a sandbox the gate did not
-start fails at `make preflight-wall-tests`, whatever that sandbox refuses; with
-`UNPROTECTED=1` or `protect.off` those tests need start no sandbox there, and it
-goes on. Where `TMPDIR` lies inside your home, the tests of the protection make
-their stand-in homes in the system's own temporary folder instead; a `TMPDIR`
-inside one of your own folders is refused to the stages like the rest of it.
+not shown refused, or `protection unprotected` under `protect.off`. The test
+stages read the same record. Go's test cache holds nothing of whether a test ran
+under the protection, so the test stages of a run recorded `proven` or `partial`
+reuse only results of a run recorded the same, and in the first such preflight
+they take over no pass made any other way. The record says which of the two a
+run was, not which paths were listed: after the list grows they still take over
+a pass made under the shorter one. A pass taken over runs no test, so it writes
+nothing, and `make preflight PREFLIGHT_FRESH=1` runs every test of those stages
+again. The audit runs beside the wait are not kept apart: they may reuse a pass
+Go's test cache holds from any run. `make preflight UNPROTECTED=1` mints none;
+it reaches the stages and the tests of the protection, not the audit runs beside
+the wait, which stay protected. A records-only preflight runs no proof, and its
+receipt says nothing of the protection. A full preflight started inside a
+sandbox the gate did not start fails at `make preflight-wall-tests`, whatever
+that sandbox refuses; with `UNPROTECTED=1` or `protect.off` those tests need
+start no sandbox there, and it goes on. Where `TMPDIR` lies inside your home,
+the tests of the protection make their stand-in homes in the system's own
+temporary folder instead; a `TMPDIR` inside one of your own folders is refused
+to the stages like the rest of it.
 
 `--before-the-wall <target>` has the gate run `make <target>` first, with no
 protection around it, in the place the run already holds; the command is run

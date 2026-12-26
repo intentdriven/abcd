@@ -589,8 +589,10 @@ preflight:
 # receipt says `tests cut`. No cut requires it; the hosted release run reuses nothing.
 # Nothing in go test's cache key says whether a test ran under the write
 # protection, so a run whose proof recorded `proven` or `partial` reads that
-# record (-protection-record) and keeps its reused results apart from every other
-# run's: its first preflight takes over nothing an unprotected run passed.
+# record (-protection-record) and keeps its test stages' reused results apart from
+# those of a run recorded otherwise: in its first such preflight those stages
+# take over nothing an unprotected run passed. The record says which of the two,
+# not which list applied, and the audit runs beside the wait are not kept apart.
 #
 # The results to be reused run under one fixed -timeout, the larger of the two the
 # budget below takes, because go test's cache key holds the timeout and a result must
