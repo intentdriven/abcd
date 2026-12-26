@@ -658,7 +658,7 @@ func newEmbargoPublishCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&release, "release", "", "the release tag vMAJOR.MINOR.PATCH to publish from (default the highest published release)")
-	cmd.Flags().StringVar(&approve, "approve", "", "the plan's digest; only on the person's yes to exactly that plan, save where facilitator.mode auto lets the session pass it")
+	cmd.Flags().StringVar(&approve, "approve", "", "the plan's digest; only on the person's yes to exactly that plan, save where facilitator.mode auto lets the session pass it after the Publish steps of commands/embargo.md")
 	return cmd
 }
 

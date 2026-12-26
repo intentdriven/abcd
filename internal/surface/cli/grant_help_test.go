@@ -92,11 +92,11 @@ func TestEmbargoHelpLeavesPublishingToTheModeItIs(t *testing.T) {
 // TestEmbargoHelpBindsALoneCloseToTheCloseSteps (dcn-2612251306097571):
 // neither verb reads the mode, so each help that lets a session pass the
 // close's digest also names the steps the close takes, beside those of a
-// publication.
+// publication, whose own flag points to them too.
 func TestEmbargoHelpBindsALoneCloseToTheCloseSteps(t *testing.T) {
 	root := NewRootCommand()
 	long := map[string]string{}
-	for _, name := range []string{"", "close"} {
+	for _, name := range []string{"", "close", "publish"} {
 		path := []string{"embargo"}
 		if name != "" {
 			path = append(path, name)
@@ -106,14 +106,15 @@ func TestEmbargoHelpBindsALoneCloseToTheCloseSteps(t *testing.T) {
 			t.Fatal(err)
 		}
 		long[cmd.CommandPath()] = strings.Join(strings.Fields(cmd.Long), " ")
-		if name == "close" {
+		if name != "" {
 			long[cmd.CommandPath()+" --approve"] = cmd.Flags().Lookup("approve").Usage
 		}
 	}
 	for what, want := range map[string]string{
-		"abcd embargo":                 "only after every step commands/embargo.md gives for that act, under Publish or Close",
-		"abcd embargo close":           "only after every step in the Close section of commands/embargo.md",
-		"abcd embargo close --approve": "after the Close steps of commands/embargo.md",
+		"abcd embargo":                   "only after every step commands/embargo.md gives for that act, under Publish or Close",
+		"abcd embargo close":             "only after every step in the Close section of commands/embargo.md",
+		"abcd embargo close --approve":   "after the Close steps of commands/embargo.md",
+		"abcd embargo publish --approve": "after the Publish steps of commands/embargo.md",
 	} {
 		if !strings.Contains(long[what], want) {
 			t.Errorf("%s gives the lone close without its steps: the help does not say %q", what, want)

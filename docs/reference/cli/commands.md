@@ -2631,7 +2631,7 @@ advisory still open; then it reads each published advisory back.
 **Flags:**
 
 ```
-      --approve string   the plan's digest; only on the person's yes to exactly that plan, save where facilitator.mode auto lets the session pass it
+      --approve string   the plan's digest; only on the person's yes to exactly that plan, save where facilitator.mode auto lets the session pass it after the Publish steps of commands/embargo.md
       --release string   the release tag vMAJOR.MINOR.PATCH to publish from (default the highest published release)
 ```
 
