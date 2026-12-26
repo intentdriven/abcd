@@ -173,7 +173,9 @@ on a drive's walled stage, nothing is recorded.
 ## When the list is behind
 
 The list is behind when the work the session owns holds something no item
-names, or moved after the list was last written. The stop check reads that
+names, or moved after the list was last written; a list that could not be read
+counts every owned reference as behind, and its note says that it could not be
+read and why, and asks for no write to it (iss-2612230853262038). The stop check reads that
 work as it reads owed work: each branch of the session's own, each live
 reservation under this working copy's key that no other live session's run
 holds, and, while the person is away and the forge is read, each own

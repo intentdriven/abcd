@@ -125,13 +125,16 @@ not record goes ahead, with one line on stderr saying so.
 
 Name the work an item is about in its owner_refs, with `--owner-ref` on
 `add` or `set`: a branch as `branch:<name>`, a pull request as
-`pr:<number>`, a reservation by its record id. When a turn ends with a branch or reservation of this session's that no
+`pr:<number>`, a reservation by its record id. A list that could not be read
+(neither file passes the reader) is not an empty one: the note then says so and
+why, names the work the session owns, and asks for no write to it until it is
+mended. When a turn ends with a branch or reservation of this session's that no
 item names, or one that moved after the list was last written, the list is
 behind: while the person is away the stop is blocked once per consecutive
 set naming them, and
-while they are present the next prompt carries the same note. Bring the list
-up to date when it does, naming each reference the note lists with
-`--owner-ref` on `add` or `set`.
+while they are present the next prompt carries the same note. Where the list
+can be read, bring it up to date when it is behind, naming each reference the
+note lists with `--owner-ref` on `add` or `set`.
 
 A branch of this session's that is superseded, which only the person may
 delete, is retired by setting the item that names it as `branch:<name>` to
