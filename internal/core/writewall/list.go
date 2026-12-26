@@ -275,59 +275,98 @@ var gitTimeout = 10 * time.Second
 // condition.
 const maxConditional = 64
 
+// userHome is the home of the account name, where git reads a value beginning
+// ~name; a test stands in its own.
+var userHome = func(name string) (string, error) {
+	u, err := user.Lookup(name)
+	if err != nil {
+		return "", err
+	}
+	return u.HomeDir, nil
+}
+
 // gitNamed is what home's global git settings name: the files they are read
-// from and include, the ignore, attributes and template files, and the hooks
-// folder.
+// from and include, the ignore, attributes, commit template, signers and
+// revocation files, and the hooks and template folders.
 //
-// git reads a file included under a condition only where the condition holds,
-// which it does not here, so each such file is read on its own, and what it
-// names is listed as if it did. A git that cannot answer while there is a
-// settings file for it to read is an error, returned with what was listed
-// before it.
+// Each global file is read by name, since git asked for its global settings
+// lists one of the two alone where both are there. git reads a file included
+// under a condition only where the condition holds, which it does not here, so
+// each such file is read on its own, and what it names is listed as if it did.
+// A file that cannot be read is an error, returned with what was listed from the
+// others.
 func gitNamed(home string, getenv func(string) string) ([]Listed, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
 	env := gitEnv(os.Environ(), home, getenv)
-	listed, conditional, err := gitSettings(ctx, env, home, "--global")
-	if err != nil {
-		if !hasGitSettings(home, getenv) {
-			return nil, nil
+	var listed []Listed
+	var failed error
+	fail := func(err error) {
+		if failed == nil {
+			failed = err
 		}
-		return nil, err
 	}
+	files := globalSettings(home, getenv)
+	global := len(files)
 	read := map[string]bool{}
-	for i := 0; i < len(conditional); i++ {
-		file := filepath.Clean(conditional[i])
+	conditionals := 0
+	for i := 0; i < len(files); i++ {
+		file := filepath.Clean(files[i])
 		if read[file] {
 			continue
 		}
-		// One that is not there names nothing, and only a plain file is read.
-		if info, err := os.Stat(file); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
+		if i >= global {
+			// One that is not there names nothing, and only a plain file is read.
+			if info, err := os.Stat(file); err != nil {
+				if !errors.Is(err, fs.ErrNotExist) {
+					fail(err)
+				}
+				continue
+			} else if !info.Mode().IsRegular() {
 				continue
 			}
-			return listed, err
-		} else if !info.Mode().IsRegular() {
-			continue
-		}
-		if len(read) == maxConditional {
-			return listed, fmt.Errorf("they include more than %d files under a condition", maxConditional)
+			if conditionals == maxConditional {
+				fail(fmt.Errorf("they include more than %d files under a condition", maxConditional))
+				break
+			}
+			conditionals++
 		}
 		read[file] = true
-		more, under, err := gitSettings(ctx, env, home, "--file", file)
+		more, under, err := gitSettings(ctx, env, home, file)
 		if err != nil {
-			return listed, fmt.Errorf("%s, included under a condition: %w", file, err)
+			fail(fmt.Errorf("%s: %w", file, err))
 		}
-		listed, conditional = append(listed, more...), append(conditional, under...)
+		listed, files = append(listed, more...), append(files, under...)
 	}
-	return listed, nil
+	return listed, failed
 }
 
-// gitSettings reads the settings that from names to git: what they name, and
-// the files they include under a condition.
-func gitSettings(ctx context.Context, env []string, home string, from ...string) (listed []Listed, conditional []string, _ error) {
-	args := append([]string{"config"}, from...)
-	cmd := exec.CommandContext(ctx, "git", append(args, "--includes", "--show-origin", "--null", "--list")...)
+// globalSettings are the global settings files git reads for home that are
+// there: the one GIT_CONFIG_GLOBAL names, or else .gitconfig and git/config in
+// the XDG folder, both of which git uses.
+func globalSettings(home string, getenv func(string) string) []string {
+	files := []string{getenv("GIT_CONFIG_GLOBAL")}
+	if files[0] == "" {
+		xdg := getenv("XDG_CONFIG_HOME")
+		if xdg == "" {
+			xdg = filepath.Join(home, ".config")
+		}
+		files = []string{filepath.Join(home, ".gitconfig"), filepath.Join(xdg, "git", "config")}
+	}
+	return slices.DeleteFunc(files, func(f string) bool {
+		if !filepath.IsAbs(f) {
+			return true
+		}
+		_, err := os.Stat(f)
+		return errors.Is(err, fs.ErrNotExist)
+	})
+}
+
+// gitSettings reads the settings file: what it and its includes name, and the
+// files they include under a condition. An error may come with what the rest of
+// the file names.
+func gitSettings(ctx context.Context, env []string, home, file string) (listed []Listed, conditional []string, unknown error) {
+	cmd := exec.CommandContext(ctx, "git", "config", "--file", file, "--includes", "--show-origin", "--null", "--list")
 	cmd.Dir = "/"
 	cmd.Env = env
 	cmd.WaitDelay = time.Second
@@ -352,14 +391,17 @@ func gitSettings(ctx context.Context, env []string, home string, from ...string)
 			include = true
 		case strings.HasPrefix(key, "includeif.") && strings.HasSuffix(key, ".path"):
 			include, onCondition = true, true
-		case key == "core.excludesfile", key == "core.attributesfile", key == "commit.template":
-		case key == "core.hookspath":
+		case key == "core.excludesfile", key == "core.attributesfile", key == "commit.template",
+			key == "gpg.ssh.allowedsignersfile", key == "gpg.ssh.revocationfile":
+		case key == "core.hookspath", key == "init.templatedir":
 			kind = Folder
 		default:
 			continue
 		}
-		if rest, ok := strings.CutPrefix(value, "~/"); ok {
-			value = filepath.Join(home, rest)
+		value, err := expandHome(value, home)
+		if err != nil {
+			unknown = err
+			continue
 		}
 		if !filepath.IsAbs(value) {
 			// An include is read from beside the file naming it; any other
@@ -374,24 +416,25 @@ func gitSettings(ctx context.Context, env []string, home string, from ...string)
 			conditional = append(conditional, value)
 		}
 	}
-	return listed, conditional, nil
+	return listed, conditional, unknown
 }
 
-// hasGitSettings reports whether there is a global settings file for git to
-// have failed on: with none, its failure hides no name.
-func hasGitSettings(home string, getenv func(string) string) bool {
-	files := []string{getenv("GIT_CONFIG_GLOBAL")}
-	if files[0] == "" {
-		xdg := getenv("XDG_CONFIG_HOME")
-		if xdg == "" {
-			xdg = filepath.Join(home, ".config")
-		}
-		files = []string{filepath.Join(home, ".gitconfig"), filepath.Join(xdg, "git", "config")}
+// expandHome is value with a leading ~ read as git reads it: home, or with a
+// name after it, that account's home.
+func expandHome(value, home string) (string, error) {
+	rest, tilde := strings.CutPrefix(value, "~")
+	if !tilde {
+		return value, nil
 	}
-	return slices.ContainsFunc(files, func(f string) bool {
-		_, err := os.Stat(f)
-		return !errors.Is(err, fs.ErrNotExist)
-	})
+	name, below, _ := strings.Cut(rest, "/")
+	if name != "" {
+		other, err := userHome(name)
+		if err != nil {
+			return "", fmt.Errorf("a value begins ~%s, and that account's home is not known", name)
+		}
+		home = other
+	}
+	return filepath.Join(home, below), nil
 }
 
 // gitEnv is env for reading home's global git settings and no other account's.
