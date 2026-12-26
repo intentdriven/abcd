@@ -11,6 +11,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // The two surfaces that must agree about one install. `ahoy` classifies the
@@ -103,23 +104,18 @@ func attestInstallShapeCache(t *testing.T, home, data string) {
 }
 
 // sandboxHome returns a HOME for a test that hands it to a process abcd does not
-// control, and it is deliberately NOT t.TempDir().
+// control, with Go's telemetry switched off in it (gittest.GoTelemetryOff), and
+// it is deliberately NOT t.TempDir().
 //
 // The dev shim rebuilds from source, so it runs the Go toolchain with this HOME
-// in its environment, and the toolchain writes telemetry counters under
-// HOME/<user-config>/go/telemetry/local on its own schedule rather than
-// synchronously with the command. t.TempDir() removes its directory at cleanup
-// and FAILS THE TEST if the removal does not succeed, so a counter file landing
-// during that removal fails a test whose body has already passed. It fails only
-// where the shim finds a `go` on the PATH the test grants it (`/usr/bin:/bin`),
-// which is why this reproduces on the Linux release runner and not on macOS.
-//
-// Neither documented knob prevents it from the environment: GOTELEMETRY=off and
-// GOTELEMETRYDIR were both measured against go1.27.1 and the counter files still
-// landed under HOME. So the directory cannot be kept clean, and the honest fix is
-// to stop treating its removal as an assertion. Removal stays best-effort: what
-// the test is entitled to assert is what abcd wrote, never what a foreign process
-// left behind.
+// in its environment, and in a fresh home the toolchain writes telemetry
+// counters under HOME on its own schedule. t.TempDir() FAILS THE TEST when its
+// removal does not succeed, so a counter file landing during that removal failed
+// a test whose body had passed (iss-2609092116378524). GOTELEMETRY and
+// GOTELEMETRYDIR do not stop it; the mode `go telemetry off` writes does.
+// Removal stays best-effort all the same: the hooks run here may leave a process
+// of their own writing, and what a test is entitled to assert is what abcd
+// wrote.
 func sandboxHome(t *testing.T) string {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "abcd-sandbox-home-")
@@ -127,6 +123,7 @@ func sandboxHome(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	gittest.GoTelemetryOff(t, append(os.Environ(), "HOME="+dir, "XDG_CONFIG_HOME="))
 	return dir
 }
 

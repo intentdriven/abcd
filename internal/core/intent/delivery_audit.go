@@ -90,6 +90,9 @@ func ComposeDeliveryAudit(intentID, plannedRel, content string, realised []strin
 	case len(realised) == 0:
 		return DeliveryAudit{}, fmt.Errorf("intent: %s's delivery names no spec", it.ID)
 	}
+	if err := refuseMalformedReports(it, "the review before a close"); err != nil {
+		return DeliveryAudit{}, err
+	}
 	k := countAcceptanceCriteria(content)
 	if k == 0 {
 		return DeliveryAudit{}, errors.New("intent: " + it.ID + " has no Acceptance Criteria bullets to audit")

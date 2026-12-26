@@ -1,0 +1,19 @@
+{
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "exclude": [],
+      "include": [
+        "refs/tags/V*"
+      ]
+    }
+  },
+  "enforcement": "active",
+  "name": "no capital V tags",
+  "rules": [
+    {
+      "type": "creation"
+    }
+  ],
+  "target": "tag"
+}

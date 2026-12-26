@@ -28,8 +28,10 @@ const (
 	StartCheckOpenQuestions = "open_questions"
 	StartCheckClaimSections = "claim_sections"
 	StartCheckHold          = "hold"
-	StartCheckBlocked       = "blocked"
-	StartCheckSteps         = "steps"
+	// StartCheckReported is reported only for a record that fails it.
+	StartCheckReported = "reported_in"
+	StartCheckBlocked  = "blocked"
+	StartCheckSteps    = "steps"
 	// StartCheckKeptDecisions (keptcite.go) is reported last.
 )
 
@@ -76,6 +78,7 @@ func StartChecksIn(repoRoot string, corpus Corpus, store spec.Store, r ReadyResu
 	res.Rows = append(res.Rows, startClaimSectionsRow(r, content))
 	it, _ := corpus.Lookup(r.IntentID)
 	res.Rows = append(res.Rows, startHoldRow(it))
+	res.Rows = appendReportedRow(res.Rows, it)
 	sp, specContent, err := linkedSpecContent(repoRoot, store, r)
 	if err != nil {
 		return res, err
@@ -186,6 +189,19 @@ func startHoldRow(it Intent) StartRow {
 		row.Detail = it.ID + " is not held"
 	}
 	return row
+}
+
+// appendReportedRow adds the refusal of a record whose reported_in the address
+// rule refuses; a record whose field reads, or that has none, adds no row.
+func appendReportedRow(rows []StartRow, it Intent) []StartRow {
+	if it.ReportedInMalformed == "" {
+		return rows
+	}
+	return append(rows, StartRow{
+		Name:   StartCheckReported,
+		Detail: it.ID + " carries a `reported_in:` the address rule refuses: " + it.ReportedInMalformed,
+		Remedy: "repair the line by hand (record-lint names it)",
+	})
 }
 
 // linkedSpecContent reads the spec the readiness gate judged for r, or nothing

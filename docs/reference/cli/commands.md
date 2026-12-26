@@ -920,6 +920,7 @@ a big, unproven idea? `abcd ideate` runs the optional admission gauntlet and rec
       --lapsed-at string             RFC 3339 instant a discipline gave way (the lapse, not the write-up)
       --production-mode string       how this record's text was produced: hand-written | dictated-and-formatted | scribe-transcribed (default: the repo's declared mode, else hand-written)
       --remedy abcd capture remedy   the proposed fix, one line (required); abcd capture remedy rewrites it later
+      --reported-in stringArray      the address of the outside report the issue came from, in origin's repository (a numbered issue, pull request or discussion); repeat for more; the release note acknowledges the reporter
       --severity string              severity: nitpick | minor | major | critical (default minor)
       --show string                  bare, list what the board counts: reading names each reading item nobody has answered, each held one and each tree not read
       --slug string                  override the slug derived from the text
@@ -1153,6 +1154,18 @@ Write or replace the fix an open issue proposes: Writes the issue's remedy; refu
 
 ```
 abcd capture remedy iss-2609010000000001 "make the map before the first write"
+```
+
+#### `abcd capture reported`
+
+Add an outside report's address to an open issue: Writes the issue's reported_in; refuses an address outside origin's repository or an issue that is not open.
+
+**Usage:** `abcd capture reported <iss-N> <address>`
+
+**Example:**
+
+```
+abcd capture reported iss-2609010000000001 https://github.com/owner/repo/issues/12
 ```
 
 #### `abcd capture resolve`

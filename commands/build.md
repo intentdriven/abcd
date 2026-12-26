@@ -269,6 +269,8 @@ pass:
 - `claim_sections` — the `## Mechanism` prompt is answered (or the section
   absent) and the scope conditions are recorded.
 - `hold` — the intent carries no `held:`.
+- `reported_in` — listed only where it fails: the intent's `reported_in:` is one
+  the address rule refuses, to be repaired by hand.
 - `blocked` — nothing the intent or its open spec names in `blocked_by` is
   unsettled; an edge the spec names is reported with the spec's id. An intent
   in `shipped/` or `disciplines/` is settled; one anywhere else, or one this
@@ -489,6 +491,7 @@ other work), and writes nothing:
   present and in the vocabulary. The row checks that they are stated and
   known, not that they are true.
 - `hold` and `blocked` — as above.
+- `reported_in` — as above.
 - `kept_decisions` — as above, read on the draft alone, since a draft has no
   spec.
 - `peers` — as above.

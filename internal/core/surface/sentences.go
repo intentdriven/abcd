@@ -95,6 +95,8 @@ var sentences = map[string]string{
 		"Writes the records only with --apply, after its report; refuses outside a checkout.",
 	"abcd capture remedy": "Write or replace the fix an open issue proposes: " +
 		"Writes the issue's remedy; refuses an empty text, the automatic filers' value or an issue that is not open.",
+	"abcd capture reported": "Add an outside report's address to an open issue: " +
+		"Writes the issue's reported_in; refuses an address outside origin's repository or an issue that is not open.",
 	"abcd capture promote": "Graduate an issue or an accepted reading item into an intent draft: " +
 		"Writes the draft and both back-links; refuses a promoted issue or an unaccepted item.",
 	"abcd capture reframe": "Record a reframe a reading occasioned: " +

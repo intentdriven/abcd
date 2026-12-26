@@ -108,6 +108,10 @@ var Known = map[string]bool{
 	// both flag it), so every repository running a default gitleaks would fail
 	// on the records the pass files. `finding_ref` is flagged by neither.
 	"finding_ref": true,
+	// reported_in is the address of each outside report the record came from
+	// (itd-2612251109551385): a list the reader holds to forgerepo's shape.
+	// Optional, but KNOWN, or the reader would drop every such record.
+	ReportedInKey: true,
 	// shipped_in names the release that already carried this record's work, so the
 	// derivation can leave it out of a later cut (iss-2608241612087533). Optional
 	// and rare — only a ledger-hygiene close, for a fix released long ago, has
@@ -184,6 +188,20 @@ func RemedyOf(fm map[string]any) string {
 	}
 	s, _ := fm["suggested_fix"].(string)
 	return s
+}
+
+// ReportedInKey is the frontmatter key, on issue and intent records, of the
+// addresses of the outside reports a record came from.
+const ReportedInKey = "reported_in"
+
+// ReporterSentence is the last body paragraph abcd writes beside reported_in.
+// The rule's one sentence, with no person named.
+const ReporterSentence = "Please credit whoever reported this in the same change that fixes it."
+
+// HasReporterSentence reports whether body already carries ReporterSentence,
+// its words compared with whitespace runs folded, so a wrapped line counts.
+func HasReporterSentence(body string) bool {
+	return strings.Contains(strings.Join(strings.Fields(body), " "), ReporterSentence)
 }
 
 // DecisionNeededKey is the decision-record marker's frontmatter key (itd-82

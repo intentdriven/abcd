@@ -79,6 +79,9 @@ type PromoteResult struct {
 	// than not recording it.
 	Redacted int    `json:"redacted,omitempty"`
 	Degraded string `json:"redaction_degraded,omitempty"`
+	// ReportedIn is the report addresses the issue holds, carried to the intent
+	// (itd-2612251109551385).
+	ReportedIn []string `json:"reported_in,omitempty"`
 	// Match is the minted draft's filing-time match, when one was asked for.
 	Match *match.Outcome `json:"match,omitempty"`
 }
@@ -204,6 +207,13 @@ func Promote(req PromoteRequest) (PromoteResult, error) {
 		}
 	}
 
+	// The addresses of the outside reports the issue holds go to the intent, on
+	// both routes, with the sentence (itd-2612251109551385).
+	reports, err := carriedReports(repoRoot, fm)
+	if err != nil {
+		return PromoteResult{}, err
+	}
+
 	var itdID, intentPath, backEdgeKept string
 	linked := req.LinkIntent != ""
 	if linked {
@@ -227,7 +237,7 @@ func Promote(req PromoteRequest) (PromoteResult, error) {
 		// the two is completed by re-running the same command. A draft filed by
 		// hand used to be linked from the issue side alone, which left a join that
 		// read from one end only (itd-4 AC3).
-		it, err := intent.AddRelatedIssue(repoRoot, req.LinkIntent, req.ID)
+		it, err := intent.AddRelatedIssue(repoRoot, req.LinkIntent, req.ID, reports...)
 		if err != nil {
 			return PromoteResult{}, err
 		}
@@ -247,6 +257,7 @@ func Promote(req PromoteRequest) (PromoteResult, error) {
 			Title:        title,
 			SeedBody:     seed,
 			RelatedIssue: req.ID,
+			ReportedIn:   reports,
 			// The one arrival path a command derives from what it did (itd-178).
 			// An issue is something a PERSON noticed, so promoting one keeps
 			// saying extracted-from-record; the reading route below is the one
@@ -335,6 +346,7 @@ func Promote(req PromoteRequest) (PromoteResult, error) {
 	}
 
 	return PromoteResult{
+		ReportedIn:   reports,
 		IssueID:      req.ID,
 		IssueStatus:  stamped.status,
 		IssuePath:    fsutil.RepoRel(repoRoot, stamped.path),
