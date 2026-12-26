@@ -26,6 +26,9 @@ type source struct {
 	rel  string
 	list Checklist
 	why  string
+	// seen is the look at the name before the file was read, nil where the
+	// look failed or found nothing.
+	seen os.FileInfo
 }
 
 func (s source) read() bool { return s.why == "" }
@@ -45,8 +48,9 @@ type lists struct {
 // it there finds it at the new one.
 func readLists(root *os.Root, judge func(rel string) (Checklist, string)) lists {
 	one := func(rel string) source {
+		seen, _ := root.Lstat(rel)
 		c, why := judge(rel)
-		return source{rel: rel, list: c, why: why}
+		return source{rel: rel, list: c, why: why, seen: seen}
 	}
 	l := lists{old: source{rel: OldFileRelPath, why: absent}, blocked: isDir(root, OldFileRelPath)}
 	if !l.blocked {
@@ -576,6 +580,11 @@ func repair(s source, ahead bool) string {
 	switch {
 	case s.why == clauseFolder:
 		return "move that folder away; nothing in it is touched"
+	// The next two can end by themselves, so another look comes first.
+	case s.why == clauseSwapped:
+		return "read it again, and if it stays so, stop whatever keeps writing it"
+	case s.why == clauseUnread:
+		return "read it again, and if it stays so, move that one file aside"
 	case s.why == clauseShared:
 		how := "as its owner, " + modeRemedy(s.why) + name
 		// A write refuses over a list or a tips' file with this cause, and

@@ -482,8 +482,13 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		}
 	}
 	for _, a := range asides {
-		was, _ := root.Lstat(a.from.rel)
 		err := step("set-aside")
+		// The verdict is on the file the read judged: one renamed over the
+		// name since has had none, so it is not set aside.
+		was, lerr := root.Lstat(a.from.rel)
+		if err == nil && (lerr != nil || !os.SameFile(a.from.seen, was)) {
+			return kept, m, nil, changed, &changedError{file: path.Base(a.from.rel)}
+		}
 		if err == nil {
 			err = asideTo(root, a.from.rel, a.to)
 		}

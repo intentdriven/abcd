@@ -507,13 +507,26 @@ func tierState(root *os.Root) int {
 
 // fileGate is why the file at rel is not one this working copy's own write
 // could have made, or "", judged on its Lstat. An absent or irregular file is
-// load's to judge.
+// load's to judge, and so is a name that gave a nameless file at every look.
 func fileGate(root *os.Root, rel string) string {
-	fi, err := root.Lstat(rel)
-	if err != nil || !fi.Mode().IsRegular() {
-		return ""
+	for attempt := 1; attempt <= readAttempts; attempt++ {
+		fi, err := root.Lstat(rel)
+		if err != nil || !fi.Mode().IsRegular() {
+			return ""
+		}
+		if !unnamed(fi) {
+			return fileVerdict(fi)
+		}
 	}
-	return fileVerdict(fi)
+	return ""
+}
+
+// unnamed says fi is of a file with no name left: another program renamed a new
+// one over the name, after it was opened or as it was looked at. That passes by
+// itself, and no verdict on such a file is one on what is at the name now.
+func unnamed(fi os.FileInfo) bool {
+	n, ok := linkCount(fi)
+	return ok && n == 0
 }
 
 // fileVerdict is why the file fi describes is not one this working copy's own
@@ -585,7 +598,8 @@ func readKept(root *os.Root, rel string) ([]byte, string) {
 }
 
 // readKeptOnce is one judging and one read of readKept; replaced reports a
-// handle that is not the file the Lstat judged.
+// handle that is not the file the Lstat judged, or a look at a file with no
+// name left.
 func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced bool) {
 	fi, err := root.Lstat(rel)
 	switch {
@@ -595,6 +609,8 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 		return nil, clauseUnread, false
 	case fi.IsDir():
 		return nil, clauseFolder, false
+	case unnamed(fi):
+		return nil, "", true
 	}
 	if why := fileVerdict(fi); why != "" {
 		return nil, why, false
@@ -613,7 +629,7 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 	if err != nil {
 		return nil, clauseUnread, false
 	}
-	if !os.SameFile(fi, st) {
+	if !os.SameFile(fi, st) || unnamed(st) {
 		return nil, "", true
 	}
 	if why := fileVerdict(st); why != "" {
@@ -992,33 +1008,29 @@ func settable(root *os.Root, from string) (bool, error) {
 // asideTo sets from, a list the reader could not use, aside under rel, never
 // over a name already there, and takes its own name away.
 //
-// WHY a hard link and an unlink rather than a copy: the write replaces
+// WHY the name is moved rather than the bytes copied: the write replaces
 // the file anyway, and moving the name keeps the exact bytes, needs no
 // disk space for a second copy, cannot leave a truncated file when the disk
 // is full, never opens the file (so a FIFO cannot hold the lock and a file
 // past the read cap is not read), and is safe to retry: once the file
 // is gone, a write that failed after it finds only the last good copy and
-// sets nothing aside again. The link, not a rename, is what creates the new
-// name: it fails on a name already there, a planted file or link included,
-// where a rename would replace it. Should the process die between the link
-// and the unlink, the file is left with two names and nothing is lost; the
-// next write refuses it as a hard link and says how to clear that.
+// sets nothing aside again. A hard link is made first because it fails on a
+// name already there, a planted file or link included, where a rename would
+// replace it. Should the process die between the link and its removal, the
+// file is left with two names and nothing is lost; the next write refuses it
+// as a hard link and says how to clear that.
 //
-// The old name is the one a program without the lock may save to at any
-// moment, and an unlink there would delete such a save. So once the link has
-// shown that rel is free and that the volume can set a file aside, rel is given
-// up again and the old name renamed to it, which keeps whatever is there.
+// A program without the lock may save to a name at any moment, and an unlink
+// there would delete such a save. So once the link has shown that rel is free
+// and that the volume can set a file aside, rel is given up again and the name
+// renamed to it, which keeps whatever is there.
 func asideTo(root *os.Root, from, rel string) error {
 	if err := linkIn(root, from, rel); err != nil {
 		return asideError(from, err)
 	}
-	var err error
-	if from == OldFileRelPath {
-		if err = root.Remove(rel); err == nil {
-			err = root.Rename(from, rel)
-		}
-	} else {
-		err = root.Remove(from)
+	err := root.Remove(rel)
+	if err == nil {
+		err = root.Rename(from, rel)
 	}
 	if err != nil {
 		// Take the new name back, so the file is left with the one name it

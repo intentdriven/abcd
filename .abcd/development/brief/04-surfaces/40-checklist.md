@@ -361,7 +361,11 @@ plain directory (a symlink, or a submodule's top, whose files the outer git
 does not list); and, inside a git checkout, every file when git cannot say
 whether they are tracked, as it cannot for a working copy in a fenced launch,
 where abcd starts no git and the reason says so. The file it opens is checked the same way, not only
-its path, and must be the file the path named. Otherwise it validates and
+its path, and must be the file the path named. A file that is not, or that has
+no name left, was renamed over while it was being looked at: that is no fault
+in the file now at the name, so the look is taken again, and only a name
+replaced at every one of eight looks is reported, as replaced each time, which
+refuses a change until it is run again. Otherwise it validates and
 scans the file. When the list fails, the reader judges the last good copy the
 same way and says why it fell back; when both fail, it reads nothing and says
 so. A reason names each file passed over, its cause and what puts it right,
@@ -379,16 +383,17 @@ the owning account's chown; a fresh copy renamed over the file, or the other
 name removed), says when the files were already written, and never says to
 delete the list. A write builds on the last good copy when the list is found bad
 or may not be read, first setting the file it replaces aside, unchanged, as
-`checklist.unreadable-<UTC stamp>.json`: the name is moved by a hard link and
-an unlink, not the bytes copied (at the old name, where a program without the
-lock may be saving, the link only shows the new name is free, and the file is
-then renamed to it; one saved there in that moment is put back and refuses the
-change), so nothing is read, no space is needed, no
-partial file is left, a name already there is never replaced, and a retry
-after a failed write finds nothing left to set aside, except that a write still
-moving the list puts the file back with the rest
-([the old name](#the-old-name)). The notice names the
-file, and names each one that still holds a secret the reader found; a file that
+`checklist.unreadable-<UTC stamp>.json`: the file is renamed, not its bytes
+copied (a hard link, made and taken away first, shows the new name is free), so
+a program without the lock that saves over the name meanwhile loses nothing. A
+file renamed over the name since it was read is not set aside: the change is
+refused, to be run again, and at the old name one saved there in the moment of
+the rename is put back and refuses the change too. So nothing is read, no space
+is needed, no partial file is left, a name already there is never replaced, and
+a retry after a failed write finds nothing left to set aside, except that a
+write still moving the list puts the file back with the rest ([the old
+name](#the-old-name)). The notice names the file, and names each one that still
+holds a secret the reader found; a file that
 cannot be set aside refuses the write with nothing written. A folder where the
 list or its last good copy goes refuses the write before anything is written,
 and both that refusal and the read say to move that folder away. A write starts a
