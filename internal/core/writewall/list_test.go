@@ -31,6 +31,9 @@ var leftOutOfTheList = map[string]string{
 	"load-memory-admit.json":      "the gates' memory admission",
 	"go-cache-trim.json":          "when the build cache was last trimmed, asked for by the gate",
 	"go-cache-trim.d":             "the folder a trim runs from",
+	".load-wait.lock":             "the lock the gates' holds are taken under",
+	"load-memory-admit.lock":      "the lock of the gates' memory admission",
+	"go-cache-trim.lock":          "the lock of a trim of the build cache",
 	// What a run works in or downloads.
 	// An embargo store below it is listed by itself (embargoStores).
 	"worktrees":           "the worktrees a run works in",
@@ -82,6 +85,55 @@ var leftOutOfTheList = map[string]string{
 	"gitignore-laid": "the marker of that lay",
 }
 
+// notNames is each word the user-scope paragraph spells as code that names
+// nothing below abcd's home: a setting's key or value, a sub-verb, a name in
+// the code. A new one is added here, a new name to the list or to
+// leftOutOfTheList.
+var notNames = strings.Fields(`
+	HOME RootsFor layered.MachineRoots writewall.AccountHome set_at * list prune
+	stray-minutes extreme-load wait-load --everywhere
+	consistency drain.bundle_max facilitator.mode false interview.list land
+	ledger.retention_count ledger.retention_days load.go_cache_limit_gib
+	load.memory_floor_linux load.memory_floor_macos load.narrow_runs
+	load.preflights load.race_runs match matrix.cost_per_copy matrix.spend_cap
+	models.classes models.effort oracle oracle.bundled_context_providers
+	oracle.review oracle.rp pace protect protect.off question
+	reservation.fork_origin reservation.github_username reservation.max_live
+	review.judge review.max_reviewers review.reviewers roles runner
+	runner.<name> runner.fallback_host runner.local_servers statusline
+	sweep.automatic worktrees.quiet_days
+`)
+
+// userScopeNames are the first names of what the configuration chapter's
+// user-scope paragraph spells as code, less what is plainly no name below the
+// folder (a command line, a link, a path of the repository) and notNames.
+func userScopeNames(t *testing.T) []string {
+	t.Helper()
+	text := between(t, "05-internals/03-configuration.md",
+		"**User scope, `"+abcdhome.Display()+"/`**", "**Never the design record.**")
+	var names []string
+	seen := map[string]bool{}
+	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(text, -1) {
+		word := m[1]
+		switch {
+		case len(strings.Fields(word)) > 1, strings.HasPrefix(word, "/"), strings.HasPrefix(word, "~/"),
+			strings.HasPrefix(word, "../"), strings.HasPrefix(word, ".abcd/"), strings.HasPrefix(word, "internal/"):
+		case slices.Contains(notNames, word):
+			seen[word] = true
+		default:
+			first, _, _ := strings.Cut(word, "/")
+			names = append(names, first)
+		}
+	}
+	// A word left here after the paragraph drops it could pass a later file.
+	for _, word := range notNames {
+		if !seen[word] {
+			t.Errorf("notNames holds %s, which the paragraph does not spell", word)
+		}
+	}
+	return names
+}
+
 // between is the text of a record page from start to end.
 func between(t *testing.T, rel, start, end string) string {
 	t.Helper()
@@ -126,10 +178,11 @@ func spelledBelowHome(t *testing.T) []string {
 }
 
 // TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut: the brief lists what
-// abcd's home holds twice, as the files abcd reads as the caller's own word and
-// as the home's inventory, and its chapters spell further names below the
-// folder. Each is put on the list or named above with why it is not, so the
-// list cannot fall behind in silence.
+// abcd's home holds in two lists, the configuration chapter's user-scope
+// paragraph and the tree the ahoy chapter draws, names apart the files abcd
+// reads as the caller's own word, and spells further names below the folder in
+// its chapters. Each is put on the list or named above with why it is not, so
+// the list cannot fall behind in silence.
 func TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
 	trusted := between(t, "05-internals/03-configuration.md",
 		"**A symlinked `"+abcdhome.Display()+"` hosts nothing abcd trusts.**", "is refused when")
@@ -161,6 +214,15 @@ func TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
 		first, _, _ := strings.Cut(strings.TrimSuffix(m[1], ","), "/")
 		if _, out := leftOutOfTheList[first]; !out && !listedName(first) {
 			t.Errorf("abcd's home holds %s, and the list neither protects it nor names why not", first)
+		}
+	}
+	inventory := userScopeNames(t)
+	if len(inventory) < 60 {
+		t.Fatalf("read only %d names from the user-scope paragraph: %q", len(inventory), inventory)
+	}
+	for _, name := range inventory {
+		if _, out := leftOutOfTheList[name]; !out && !listedName(name) {
+			t.Errorf("the user-scope paragraph names %s, and the list neither protects it nor names why not", name)
 		}
 	}
 	below := spelledBelowHome(t)
