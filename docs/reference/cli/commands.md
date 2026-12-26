@@ -6928,6 +6928,11 @@ None of these comparisons looks inside a checked-out submodule, so uncommitted c
 inside one does not make the tree dirty and no program the submodule's own
 configuration names runs; a submodule moved to a different commit still does.
 
+Where the environment asks for the write protection (ABCD_PROTECT_RUNS=1, which a repository's
+own scripts set) and the person's own protect.off is set, on a system abcd can protect (macOS),
+every form of the verb is refused before anything is read or written (exit 2): a release is not
+cut from a computer whose test runs are not protected. No repository is read for the request.
+
 With --changelog-json, --dry-run is a practice run: the composed changelog is judged against
 the cut exactly as the real ingest judges it, the pre-flight gates run when the ship renders a
 payload, and the report names every file the cut would write and the tag, push and release

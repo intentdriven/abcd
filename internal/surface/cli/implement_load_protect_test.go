@@ -255,6 +255,10 @@ func TestLaunchShipRefusesWhileTheProtectionIsOff(t *testing.T) {
 	home := protectedGate(t, &fakeWall{})
 	protectOff(t, home)
 	t.Chdir(t.TempDir())
+	asJSON := false
+	if help := newLaunchShipCommand(&asJSON).Long; !strings.Contains(help, "protect.off") || !strings.Contains(help, writewall.ProtectEnv+"=1") {
+		t.Errorf("the help does not say when the verb is refused for the protection:\n%s", help)
+	}
 	code, out, errOut := implementCLI(t, "launch", "ship")
 	if code != 2 || !strings.Contains(errOut, "protect.off") {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
