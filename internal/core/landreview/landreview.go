@@ -864,7 +864,9 @@ func returnText(res Result, unusable, answer string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Reviewed head: %s\n\n", res.Head)
 	if unusable != "" {
-		fmt.Fprintf(&b, "%s%s\n\n", landing.UnusableLabel, unusable)
+		// The label opens the header rather than standing apart from it, so the
+		// header is still read once a person takes the label's line out.
+		fmt.Fprintf(&b, "%s%s\n", landing.UnusableLabel, unusable)
 	}
 	fmt.Fprintf(&b, "%sprovider %s\n", landing.ReviewerLabel, res.Provider)
 	fmt.Fprintf(&b, "%s%s\n", landing.ModelAskedLabel, res.Model)
