@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -223,7 +224,7 @@ type ProofRun struct {
 func (p ProofRun) Run() int {
 	if p.Record != "" {
 		// A record from an earlier run must not speak for this one.
-		if err := os.Remove(p.Record); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := removeRecord(p.Record); err != nil {
 			fmt.Fprintf(p.Out, "write proof: the earlier record could not be removed: %v\n", err)
 			return int(NotProved)
 		}
@@ -288,6 +289,25 @@ func (p ProofRun) Run() int {
 		return p.record(RecordPartial)
 	}
 	return p.record(RecordProven)
+}
+
+// recordShape is what a record of the proof's holds, whole.
+var recordShape = regexp.MustCompile(`\Acommit [^\n]*\nprotection (` +
+	strings.Join([]string{RecordProven, RecordPartial, RecordUnprotected, RecordSkipped, RecordNone}, "|") + `)\n\z`)
+
+// removeRecord removes an earlier record at path, and nothing else: whoever
+// runs the proof names path, and another file there is left as it is.
+func removeRecord(path string) error {
+	raw, err := fsutil.ReadGuarded(path, 256)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%s cannot be read as a record of the proof's, so it is left as it is (%s)", path, reason(err))
+	case !recordShape.Match(raw):
+		return fmt.Errorf("%s is not a record of the proof's, so it is left as it is", path)
+	}
+	return os.Remove(path)
 }
 
 func (p ProofRun) record(state string) int {

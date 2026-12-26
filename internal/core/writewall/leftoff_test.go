@@ -77,3 +77,28 @@ func TestARunThatLeavesAFolderOffIsRecordedAsPartly(t *testing.T) {
 		t.Errorf("nothing left off: exit %d, record %q\n%s", code, kept, out)
 	}
 }
+
+// TestTheProofRunLeavesAFileThatIsNotItsRecord: whoever runs the proof names
+// the record's path, and a file there that is not a record is theirs.
+func TestTheProofRunLeavesAFileThatIsNotItsRecord(t *testing.T) {
+	home := standIn(t)
+	dir := filepath.Dir(home)
+	other := filepath.Join(dir, "notes")
+	put(t, other, "keep me\n")
+	linked := filepath.Join(dir, "linked")
+	put(t, filepath.Join(dir, "record"), "commit abc\nprotection proven\n")
+	link(t, filepath.Join(dir, "record"), linked)
+	for _, path := range []string{other, linked} {
+		var out bytes.Buffer
+		code := ProofRun{Request: Request{Homes: []string{home}}, Skipped: true, Head: "abc", Record: path, Out: &out}.Run()
+		if code != int(NotProved) || !strings.Contains(out.String(), "left as it is") {
+			t.Errorf("%s: exit %d\n%s", path, code, out.String())
+		}
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("%s is gone: %v", path, err)
+		}
+	}
+	if raw, err := os.ReadFile(other); err != nil || string(raw) != "keep me\n" {
+		t.Errorf("the file holds %q, %v", raw, err)
+	}
+}

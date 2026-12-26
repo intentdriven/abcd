@@ -17,7 +17,8 @@ import (
 )
 
 func main() {
-	record := flag.String("record", "", "the file the preflight receipt reads the verdict from")
+	record := flag.String("record", "", "the file the preflight receipt reads the verdict from; an earlier record there is deleted first, "+
+		"and any other file there is left as it is and fails the run")
 	flag.Parse()
 	head, err := gitutil.Run(".", "rev-parse", "HEAD")
 	if err != nil {
