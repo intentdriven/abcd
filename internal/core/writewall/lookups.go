@@ -10,13 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/copies"
@@ -129,8 +127,9 @@ func askGitForSystemSettings(ctx context.Context, env []string) (string, error) 
 }
 
 // systemNamed is git's system settings file, the one GIT_CONFIG_SYSTEM names as
-// well, and what either names, each only where this account can write it or
-// put it there: one that belongs to another, as root's does, needs no rule.
+// well, and what either names. Each is listed whoever owns it: a rule costs
+// nothing where the account cannot write, and owner and mode do not say that it
+// cannot.
 func systemNamed(ctx context.Context, env []string, home string, getenv func(string) string) ([]Listed, error) {
 	file, failed := systemSettings(ctx, env)
 	var listed []Listed
@@ -148,37 +147,5 @@ func systemNamed(ctx context.Context, env []string, home string, getenv func(str
 	if failed == nil && err != nil {
 		failed = fmt.Errorf("git's system settings: %w", err)
 	}
-	return slices.DeleteFunc(append(listed, named...), func(l Listed) bool { return !writable(l.Path) }), failed
-}
-
-// writable reports whether this account can write at path, or put something in
-// its place, going by the owner and mode of what is there and of the nearest
-// folder above it. access(2) is not asked: inside a wall it may answer for the
-// wall, and the proof builds its list there.
-func writable(path string) bool {
-	uid := os.Geteuid()
-	if uid == 0 {
-		return true
-	}
-	groups, _ := os.Getgroups()
-	groups = append(groups, os.Getegid())
-	may := func(info fs.FileInfo) bool {
-		st, ok := info.Sys().(*syscall.Stat_t)
-		if !ok {
-			return true
-		}
-		mode := info.Mode().Perm()
-		return int(st.Uid) == uid || mode&0o002 != 0 || mode&0o020 != 0 && slices.Contains(groups, int(st.Gid))
-	}
-	if info, err := os.Stat(path); err == nil && may(info) {
-		return true
-	}
-	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
-		if info, err := os.Stat(dir); err == nil {
-			return may(info)
-		}
-		if dir == filepath.Dir(dir) {
-			return true
-		}
-	}
+	return append(listed, named...), failed
 }

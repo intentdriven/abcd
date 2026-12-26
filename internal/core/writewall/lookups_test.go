@@ -92,23 +92,15 @@ func TestTheSystemFileAVariableNamesIsListedAsWell(t *testing.T) {
 	wantAll(t, "folders", folders, filepath.Join(dir, "other-hooks"))
 }
 
-// TestASystemSettingsFileAnotherOwnsNeedsNoRule: nothing is made or opened
-// there; the folder is only looked at.
-func TestASystemSettingsFileAnotherOwnsNeedsNoRule(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root can write everywhere")
-	}
+// TestASystemSettingsFileIsListedWhoeverOwnsIt: owner and mode do not say that
+// this account cannot write it, since an access list can allow it. Nothing is
+// made or opened there.
+func TestASystemSettingsFileIsListedWhoeverOwnsIt(t *testing.T) {
 	home := standIn(t)
 	const theirs = "/etc/abcd-test-no-such-folder/gitconfig"
 	gitKeepsItsSystemFile(t, answersVar(theirs))
 	files, _, _, _ := listedWith(Request{Homes: []string{home}})
-	if slices.Contains(files, theirs) {
-		t.Errorf("%s is listed", theirs)
-	}
-	if writable(theirs) || !writable(filepath.Join(home, "new", "deeper")) {
-		t.Errorf("writable(%s) = %v, writable below a folder of this account's = %v",
-			theirs, writable(theirs), writable(filepath.Join(home, "new", "deeper")))
-	}
+	wantAll(t, "files", files, theirs)
 }
 
 // TestAnOlderGitSaysWhereItsSystemFileIsWhenAskedToEditIt: it has no variable
