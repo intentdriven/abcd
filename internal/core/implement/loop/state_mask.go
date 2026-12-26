@@ -139,6 +139,10 @@ func (l Lane) masked(home *homeRedaction) Lane {
 			f.Head, f.Log = line(f.Head), line(f.Log)
 			return f
 		})
+		ld.QueueStuck = maskPtr(ld.QueueStuck, func(q QueueStuck) QueueStuck {
+			q.Head, q.Entry = line(q.Head), line(q.Entry)
+			return q
+		})
 		return ld
 	})
 	l.Refused = maskPtr(l.Refused, func(r LaneRefused) LaneRefused {

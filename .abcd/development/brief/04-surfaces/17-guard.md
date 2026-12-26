@@ -1511,11 +1511,25 @@ target holds any that is kept nowhere else, and whether it does is a fact about
 the repository rather than about the command's words (iss-2610241239492159).
 So the registry's delete entries only warn, and in a repository the check and
 the hook refuse every such delete whose target is not proven safe: merged into
-origin's default branch as last fetched (by ancestry, by patch id for a
-rebased or squashed branch as the worktree store judges it, or by a pull
-request merged at the tip),
-with no open pull request, checked out in no worktree, held by no reservation,
-and, for a worktree, clean, unlocked and in use by nothing. A local branch
+origin's default branch as last fetched (by ancestry, by a pull request merged
+at the tip, or by a rebase or squash that the worktree store's judgement
+confirms by content: the branch's change, replayed on the parent of the commit
+a patch id nominates, must give that commit's tree, and a squash's commit must
+also already hold, from each earlier state, the net change from that state to
+the tip, the states being the branch's own commits the default branch lacks and
+the default branch's commits it began at or merged, so what the branch added and
+itself took back again, and work it merged from another branch and did not keep,
+need not be on the default branch and can go with it, though a change taken back
+on lines the default branch has since changed its own way makes that replay
+conflict and keeps the branch, iss-2612251828580021),
+with no open pull request from it or, on origin, into it, checked out in no
+worktree, held by no reservation, and, for a worktree, clean, unlocked, in use
+by nothing and holding no work no status lists: no file marked skip-worktree or
+assume-unchanged that stands on disk (iss-2612230851448905), no submodule
+checked out in it, and no `modules` folder in its git directory, where git keeps
+a submodule's repository. On origin the pull requests are two listings, by head
+and by base, within the proof's own time, and one that fails, does not parse or
+comes back at its limit refuses (iss-2612230851450421). A local branch
 delete is judged offline; only a delete that touches origin asks the network
 and the forge. Every check refuses when it cannot answer, and so does a line
 whose targets the guard cannot read. The refusal names the check that failed

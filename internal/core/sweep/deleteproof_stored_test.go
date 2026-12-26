@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/gittest"
 )
@@ -34,7 +35,9 @@ func TestTheDeleteProofReadsAncestryAsStoredUnderAGraft(t *testing.T) {
 	}
 	r.Git("-c", "advice.graftFileDeprecated=false", "merge-base", "--is-ancestor", feat, "main")
 
-	if keptBy(r.Root(), "refs/heads/main", "refs/heads/feat", feat, nil) {
+	// A deadline far off: the answer is what is tried, not the time.
+	proof := deleteProver{deadline: time.Now().Add(time.Hour)}
+	if kept, _ := proof.keptBy(r.Root(), "refs/heads/main", "refs/heads/feat", feat, nil); kept {
 		t.Fatal("the proof finds feat kept by main; its commit is on no stored line of main")
 	}
 }

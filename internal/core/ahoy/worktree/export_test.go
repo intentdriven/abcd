@@ -1,6 +1,7 @@
 package worktree
 
 import (
+	"context"
 	"os"
 	"time"
 
@@ -73,4 +74,27 @@ func TrimForFloorToForTest(limit uint64, home, dir string, now time.Time, before
 	return trimForFloor(home, dir, now, before, []trimStep{goTrimStep(func(dryRun bool, now time.Time) CacheTrim {
 		return TrimGoCacheToForTest(limit, dryRun, now)
 	})})
+}
+
+// SwapSingleTimeForTest replaces, for one test, the time limit Merged gives
+// itself. Zero means the limit has passed before anything is read.
+func SwapSingleTimeForTest(d time.Duration) (restore func()) {
+	prev := singleLimit
+	singleLimit = d
+	return func() { singleLimit = prev }
+}
+
+// SwapListingTimeForTest is SwapSingleTimeForTest for a listing's time.
+func SwapListingTimeForTest(d time.Duration) (restore func()) {
+	prev := listingLimit
+	listingLimit = d
+	return func() { listingLimit = prev }
+}
+
+// SwapListIndexForTest replaces the read of a worktree's index flags for one
+// test, so a test can stand in for a git that fails or is cut short.
+func SwapListIndexForTest(fn func(ctx context.Context, dir string, maxBytes int, pathspecs ...string) ([]gitutil.IndexEntry, error)) (restore func()) {
+	prev := listIndex
+	listIndex = fn
+	return func() { listIndex = prev }
 }

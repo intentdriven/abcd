@@ -2192,15 +2192,44 @@ every worktree names a checkout that is gone shows as "checkout not found".
 `--json` gives `store` and `lanes`, each lane with `key`, `label`, `path`,
 `reason` and `worktrees`.
 
-**The forge read.** `list` and `prune` each ask the forge once a run, through
-the person's own `gh`, for the repository's pull requests: one read-only
-`gh pr list`. `list --all` asks once for each checkout its lanes' worktrees
-name. That read is part of what both verbs do. A branch counts as merged
-when its pull request merged into the default branch with the local tip as its
-head commit, when its tip is an ancestor of the default branch and it holds a
-commit of its own, when every commit on it has an equivalent on the default
-branch (a rebase merge), or when its whole change matches one commit there by
-patch id (a squash merge). Each of these reads history as git stores it, with
+**The forge read.** `list` and `prune` each go to the forge through the person's
+own `gh`, with two read-only `gh pr list` calls a run: one for pull requests in
+every state, one for the open ones. `list --all` does the same for each
+checkout that the worktrees of its lanes name. Both verbs include those reads by
+design. `list` and `prune` spend at most ten minutes judging which branches are
+merged; a worktree they do not get to is marked not judged, and kept. The ten
+minutes do not cut off the read of a worktree's status, which has no limit of
+its own, so in a large repository a run can take longer.
+
+A branch is merged on any one of four grounds. Its pull request merged into the
+default branch with the local tip as its head commit. Or its tip is an ancestor
+of the default branch, and it holds a commit of its own. Or each of its commits
+has landed there as a commit of its own (a rebase merge), which a branch with a
+merge commit cannot show. Or its whole change has landed as one commit there (a
+squash merge).
+
+The last two are judged by content. A patch id only picks the commit to try.
+abcd replays the change on that commit's parent and counts it as landed only
+when the result is exactly that commit's tree, so white space counts, and so
+does the place in a file where an edit was made. For a squash, that commit meets
+one more test. From each earlier state in turn it must already hold the net
+change from that state to the tip, the states being the branch's own commits the
+default branch lacks and the default branch's commits it began at or merged. So a
+branch that added something and later took it out stays, where the default
+branch took only the addition. Where taking a change back leaves that commit as
+it is, what was taken back need not be on the default branch at all, and can go
+with the branch: work the branch added and itself took back again, and work it
+merged from another branch and did not keep (a merge that kept only its own
+side). Where it touches lines the default branch has since changed in its own
+way, the replay conflicts and the branch is kept, although everything it ends
+with has landed. The replay ignores
+the repository's merge drivers, so a change that needed one to land is kept. It
+takes git 2.40 or later; an older git calls nothing merged by content, and the
+forge's record and ancestry work as before. Content also needs the whole history
+and one best common ancestor: in a shallow repository, or where the two branches
+have several, it shows nothing and the branch is kept.
+
+Each of these reads history as git stores it, with
 no replace ref, graft file or commit-graph in force. A branch that was cut and
 never committed to is not merged, so a worktree just added is never reclaimed.
 When no forge answers (no `gh`, no login, no GitHub remote, or no answer in
@@ -2214,8 +2243,59 @@ real path is directly inside this repository's lane, and its own common
 directory is this checkout's. It keeps, and says why, a worktree outside the
 store (never touched), one that fails the proof, one git has locked, the one
 prune runs from, one a build loop run that has not finished holds, one another
-account owns, a dirty one, an unmerged one, and one whose notes could not be
-archived. Before it removes a worktree it copies the worktree's
+account owns, a dirty one, an unmerged one, one whose notes could not be
+archived, and one holding work no status lists.
+
+`prune` checks for two kinds of work no status lists. A file marked
+skip-worktree or assume-unchanged is one git is told not to look at: its edits show in no status,
+so a worktree reads clean with them and `git worktree remove` deletes them. A
+submodule's own uncommitted files are not read either, and a linked worktree
+keeps each submodule's repository in its own git directory, so a commit held
+only there goes with the worktree; git refuses to remove such a worktree unless
+it is forced. Immediately before each removal, and in the dry run for each
+worktree it would reclaim, `prune` reads that worktree (one git call; none for a
+worktree it only lists) and keeps it, the row's `kept_for_unseen_work` saying
+in a few words what was found, when a flagged file stands on disk, when a
+submodule is checked out in it, when its git directory still holds a `modules`
+folder (a submodule that was checked out there and no longer is), or when this
+cannot be read in full within two minutes. A file a sparse checkout leaves off
+the disk holds no edit, and a submodule never checked out holds nothing; neither
+keeps a worktree. A fenced launch that takes the worktree before this read keeps
+it too, the reason and `kept_for_unseen_work` then saying what a listing says of
+such a worktree.
+
+It does not check for a change that the repository's own clean filter takes away.
+git can read such a file as unchanged while the change is still in it, and
+`git worktree remove` then deletes it, with or without abcd.
+
+For flagged files the reason names the first five, quoted, and counts the rest;
+`git ls-files -v` in the worktree marks all of them, `S` for skip-worktree and a
+lower-case letter for assume-unchanged. Clear each flag with its own command
+(`git update-index --no-skip-worktree -- '<file>'`, `git update-index
+--no-assume-unchanged -- '<file>'`). Then, from every file `git status` shows,
+copy what is worth keeping to a place outside the worktree. Once all those
+copies are made, put each file back with `git --literal-pathspecs restore --
+'<file>'`: without that option git reads a name such as `[a].ts` as a pattern
+and restores `a.ts` too. Do not commit one only to get past this: it may be
+flagged so that it is never committed, and a new commit leaves the branch
+unmerged.
+
+A repository with `core.ignoreStat` set has git mark the files it writes
+assume-unchanged, so every new worktree there is kept. Whether to turn the
+setting off is for the repository's owner to decide, because one value in the
+repository's own config governs all its checkouts at once: an agent puts the
+question to them and changes nothing. With it off, those flags clear together
+with `git ls-files -z | git update-index -z --no-assume-unchanged --stdin`.
+
+For a submodule, the reason names each working tree (the first five, and counts
+the rest) and the `modules` folder, whichever are there. Copy the worktree's
+folder, and that `modules` folder where one is named, whole, to a place outside
+the worktree and its git directory. Copy rather than list branches: a commit can
+be held by a reflog or an older stash entry alone, or in a nested submodule's
+repository. abcd leaves such a worktree to a person, who, once those copies are
+made, runs `git worktree remove --force` from their own terminal.
+
+Before it removes a worktree it copies the worktree's
 `.abcd/.work.local/`, redacted, to
 `~/.abcd.noindex/notes/<root-sha>/<UTC time>-<name>/` beside a `manifest.json`,
 and the row names that entry; a file the redaction cannot vouch for (not text,
@@ -2237,10 +2317,12 @@ below does, and a trim that fails never fails the prune.
 
 An unmerged worktree is `quiet` when its last activity is older than the quiet
 window and no pull request for its branch is open; one on a detached HEAD never
-is. The window is `worktrees.quiet_days` in the repository's `.abcd/config.json`
-or in `~/.abcd.noindex/config.json`, 14 days by default, and a misspelt key or a
-value below 1 is refused. A quiet row carries a dossier: its uncommitted changes
-first, then the ignored paths outside the local tier that a removal would
+is. If the forge replied at all but the open ones are not known for certain
+(that call failed, its answer does not parse, or its list is full), no worktree
+counts as quiet. The window is `worktrees.quiet_days` in the repository's
+`.abcd/config.json` or in `~/.abcd.noindex/config.json`, 14 days by default, and
+a misspelt key or a value below 1 is refused. A quiet row carries a dossier:
+its uncommitted changes first, then the ignored paths outside the local tier that a removal would
 delete, the branch's commits not on the default branch, the diff summary, the
 record ids they cite, the last activity and a next step. A quiet worktree stays
 unless it is named with `--yes <name>` (repeatable), and a named one goes
