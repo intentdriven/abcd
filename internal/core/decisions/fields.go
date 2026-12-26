@@ -31,7 +31,8 @@ package decisions
 //
 // A record takes two edits after it is written, each frontmatter lines added
 // before the block closes and nothing else moved: a declaration of rule texts
-// that record-lint reports as missing, and the review mark, three lines. The
+// that record-lint reports as missing, and the review mark, three lines. Lines
+// of a mark that record-lint reports as not the mark are taken out. The
 // verdict is the person's answer (iss-2612162232239900): accepted puts the
 // decision in force; kept withdraws it, so the earlier rule it would have
 // changed stands, and a plan that cites it owes rework (the kept_decisions row,
@@ -421,9 +422,12 @@ func readFields(d *Decision, fields map[string]frontmatter.Field) {
 	// Review writes both fields, the fixed words and its own form of instant,
 	// with a verdict of the closed set; a mark made before the verdict existed
 	// has none.
+	_, named := fields["reviewed_by"]
+	_, dated := fields["reviewed_at"]
 	_, answered := fields["verdict"]
 	d.verbMark = d.ReviewedBy == ReviewedByWords && reviewStamp(d.ReviewedAt) &&
 		(!answered || slices.Contains(verdicts(), scalar("verdict")))
+	d.strayMark = !d.verbMark && (named || dated || answered)
 }
 
 // MarkedVerdict is the answer of a review mark in the form Review writes, and
@@ -436,6 +440,11 @@ func (d Decision) MarkedVerdict() string {
 	}
 	return d.Verdict
 }
+
+// StrayMark reports whether the record carries lines of a review mark that are
+// not the mark: MarkedVerdict answers nothing for them, and Review writes over
+// none of them, so they are taken out before it writes one.
+func (d Decision) StrayMark() bool { return d.strayMark }
 
 // reviewStamp reports whether v is an instant as Review writes one: a real date
 // and time, in UTC.

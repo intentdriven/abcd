@@ -3,6 +3,7 @@ package lint
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -339,16 +340,14 @@ func TestRulingTextsCountsOnlyTheVerbsMark(t *testing.T) {
 			// Said to be kept, it is still judged.
 			rel, body := decisionFile(silentDecision, silentDecisionDate, mark+"verdict: kept\n")
 			root := rulingTextsRepo(t, map[string]string{rel: body})
-			if got := rulingTextsFindings(t, rulingTextsRuleArmed, root, silentDecisionDate); len(got) != 1 ||
-				!strings.Contains(got[0].Message, "declares no rule texts") {
+			if got := rulingTextsFindings(t, rulingTextsRuleArmed, root, silentDecisionDate); !reports(got, "declares no rule texts") {
 				t.Errorf("kept: want the missing declaration reported, got %+v", got)
 			}
 			// Held, it is still waiting.
 			rel, body = decisionFile(silentDecision, silentDecisionDate,
 				"rule_texts: [\"commands/act.md\"]\nrule_texts_edited: true\nheld_for: facilitator\n"+mark)
 			root = rulingTextsRepo(t, map[string]string{rel: body})
-			if got := rulingTextsFindings(t, rulingTextsRuleArmed, root, silentDecisionDate); len(got) != 1 ||
-				!strings.Contains(got[0].Message, "waits for the facilitator") {
+			if got := rulingTextsFindings(t, rulingTextsRuleArmed, root, silentDecisionDate); !reports(got, "waits for the facilitator") {
 				t.Errorf("held: want it reported as waiting, got %+v", got)
 			}
 		})
@@ -381,6 +380,45 @@ func TestRulingTextsLeavesAnUndatableRecordToRecordSchema(t *testing.T) {
 			}
 			if len(rules) != 1 || rules[0] != "record_schema" {
 				t.Errorf("want one record_schema finding, got %v: %+v", rules, all)
+			}
+		})
+	}
+}
+
+// reports reports whether one of findings says says.
+func reports(findings []Finding, says string) bool {
+	return slices.ContainsFunc(findings, func(f Finding) bool { return strings.Contains(f.Message, says) })
+}
+
+// `abcd decide --reviewed` writes no mark over lines of one, so a record whose
+// lines are no mark is told to take them out, though nothing else is owed.
+func TestRulingTextsAsksForLinesThatAreNoMarkToBeTakenOut(t *testing.T) {
+	const by, when = "reviewed_by: \"the person\"\n", "reviewed_at: 2026-12-17T10:00:00Z\n"
+	issRel, issBody := issueAt("open")
+	for name, tc := range map[string]struct {
+		lines string
+		want  int
+	}{
+		"no lines":      {"", 0},
+		"the mark":      {by + when + "verdict: accepted\n", 0},
+		"no instant":    {by, 1},
+		"no name":       {when, 1},
+		"a blank name":  {"reviewed_by:\n", 1},
+		"verdict alone": {"verdict: accepted\n", 1},
+		"another name":  {"reviewed_by: someone\n" + when, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, fields := range []string{promisedFields + "held_for: facilitator\n", "rule_texts: none\n"} {
+				rel, body := decisionFile(promisedDecision, promisedDecisionDate, fields+tc.lines)
+				root := rulingTextsRepo(t, map[string]string{rel: body, issRel: issBody})
+				got := rulingTextsFindings(t, rulingTextsRuleArmed, root, promisedDecisionDate)
+				if len(got) != tc.want {
+					t.Fatalf("%q: want %d findings, got %+v", fields, tc.want, got)
+				}
+				if tc.want == 1 && (got[0].Severity != "blocker" || !reports(got, "take those lines out") ||
+					!reports(got, "`abcd decide --reviewed "+promisedDecision+"`") || reports(got, "someone")) {
+					t.Errorf("%q: got %+v", fields, got)
+				}
 			}
 		})
 	}

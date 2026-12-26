@@ -394,3 +394,42 @@ func TestDecideSaysWhichAnswerEachTextGot(t *testing.T) {
 		[]string{"does not list docs/other.md, ign/x.md", "leaves docs/other.md as it was", "whether this branch edits ign/x.md cannot be told", "git ignores it"},
 		append(both, "--rule-issue", openRuleIss)...)
 }
+
+// What the finding asks for over lines that are no mark is what lets
+// `--reviewed` write the mark.
+func TestDecideReviewsOnceTheFindingIsActedOn(t *testing.T) {
+	root := heldRepo(t)
+	// Beside --json a held door is also said on stderr, so the two are read apart.
+	var stdout, stderr strings.Builder
+	if code := run(heldRecording(ruleTextPath, "--rule-issue", openRuleIss, "--json"), strings.NewReader(""), &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d:\n%s%s", code, stdout.String(), stderr.String())
+	}
+	var d decisions.Decision
+	if err := json.Unmarshal([]byte(stdout.String()), &d); err != nil {
+		t.Fatalf("not a record: %v\n%s", err, stdout.String())
+	}
+	abs := filepath.Join(root, filepath.FromSlash(d.Path))
+	written := recordedFile(t, root, d.Path)
+	const stray = "reviewed_by: someone\n"
+	if err := os.WriteFile(abs, []byte(strings.Replace(written, "held_for:", stray+"held_for:", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	atPersonsTerminal(t, true, true)
+	review := func() (int, string, string) { return reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID) }
+	if code, out, errOut := review(); code != 2 {
+		t.Fatalf("over lines of a mark: exit %d:\n%s%s", code, out, errOut)
+	}
+	got := lintRuling(t, root)
+	if len(got) != 1 || !strings.Contains(got[0].Message, "take those lines out") || !strings.Contains(got[0].Message, "abcd decide --reviewed "+d.ID) {
+		t.Fatalf("want the lines asked for, got %+v", got)
+	}
+	if err := os.WriteFile(abs, []byte(strings.Replace(recordedFile(t, root, d.Path), stray, "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := review(); code != 0 {
+		t.Fatalf("with the lines out: exit %d:\n%s%s", code, out, errOut)
+	}
+	if got := lintRuling(t, root); len(got) != 0 {
+		t.Errorf("once marked: %+v", got)
+	}
+}

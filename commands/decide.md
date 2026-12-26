@@ -62,9 +62,10 @@ with a did-you-mean. The text passes the secret scanner
 before anything is written.
 
 Report the `id` and the `path` from the JSON. A record is never edited, short
-of the person's review mark below and a declaration of rule texts that
-record-lint reports as missing or wrong: a correction is a new decision that
-says what it corrects.
+of the person's review mark below, a declaration of rule texts that
+record-lint reports as missing or wrong, and taking out `reviewed_by`,
+`reviewed_at` or `verdict` lines that record-lint reports as not that mark: a
+correction is a new decision that says what it corrects.
 
 ### What a decision keeps beside its line
 

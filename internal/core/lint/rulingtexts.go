@@ -110,6 +110,11 @@ func checkRulingTexts(repoRoot string, cfg RuleConfig, now time.Time) ([]Finding
 			add(d.Path, cfg.Severity, "the decision's `"+field+"` holds something that is not "+want+
 				", which is left out and not repeated here; correct it")
 		}
+		if d.StrayMark() {
+			add(d.Path, cfg.Severity, "the decision's `reviewed_by`, `reviewed_at` or `verdict` lines are not the review mark "+
+				"`abcd decide --reviewed` writes: take those lines out, then the person marks it at a terminal with "+
+				"`abcd decide --reviewed "+d.ID+"`, adding `--keep` to keep the earlier rule")
+		}
 		if d.NoRuleText {
 			continue
 		}

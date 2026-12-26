@@ -75,6 +75,7 @@ merge attribute or driver. A record's line is never edited; a correction is a
 new record. A record takes two edits after it is written, each frontmatter lines
 added before the block closes and nothing else moved: the review mark (below),
 and a declaration of rule texts that record-lint reports as missing or wrong.
+Lines of a review mark that record-lint reports as not the mark are taken out.
 
 **What a record keeps beside its line** (spc-2610040741034208, step 6). Every
 field is optional and sits in the frontmatter after the three required keys, in
