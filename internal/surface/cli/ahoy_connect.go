@@ -57,6 +57,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/oracle"
 	"github.com/intentdriven/abcd/internal/core/question"
+	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/fsutil"
 	"github.com/intentdriven/abcd/internal/surface/cli/ask"
 	"github.com/intentdriven/abcd/internal/term"
@@ -238,6 +239,18 @@ func newAhoyConnectCommand(asJSON *bool) *cobra.Command {
 		Use:  "connect [<provider>]",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// A --env or --file no pointer takes ends the call here.
+			for _, f := range []struct {
+				name, value string
+				check       func(string) error
+			}{{"env", ptr.Env, credential.CheckEnvName}, {"file", ptr.File, credential.CheckFilePath}} {
+				if !cmd.Flags().Changed(f.name) {
+					continue
+				}
+				if err := f.check(f.value); err != nil {
+					return refused(2, refusal.AhoyConnectRefused, "abcd ahoy connect: "+err.Error()+"; nothing was written")
+				}
+			}
 			if api != "" && !slices.Contains(oracle.Kinds(), api) {
 				return &exitError{Code: 2, Msg: fmt.Sprintf("abcd ahoy connect: --api %s is not one of %s",
 					termsafe.Sanitize(layered.BoundKey(api)), strings.Join(oracle.Kinds(), " | "))}

@@ -1830,7 +1830,10 @@ marking one: `external` takes `--env <VARIABLE>` or
 `--file ~/<file>.json --field <dotted.field>` (abcd keeps only where the key
 is); `abcd` and `keychain` take the key piped in on stdin from a file or a
 variable, or, when the person runs the command in a terminal, pasted on hidden
-input. The setup's key step is titled "Paste the key for <provider>" with the
+input. A `--env` that is not a variable's name (letters, digits and `_`, no
+leading digit, at most 128), or a `--file` that is not a plain path written from
+`~/`, an empty one among them, ends the call before anything is asked, sent or
+written, with exit code 2. The setup's key step is titled "Paste the key for <provider>" with the
 grey hint "Paste the key, then Enter. It is never shown."; with `--json` at a
 terminal, which runs no setup screens, abcd prints one line on stderr instead,
 "Paste the key for <provider>, then Enter. It is never shown.". Either way it

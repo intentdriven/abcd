@@ -30,7 +30,9 @@ func init() {
 				"the key was not pasted or could not be read, the service refused the verification,\n" +
 				"the saved key was kept, or the configuration could not be written or taken back.\n" +
 				"The refusal names which, and says whether the provider was set up and whether its\n" +
-				"uses were written. Fix what it names and run the setup again.",
+				"uses were written. An --env that is not a variable's name, or a --file that is not a\n" +
+				"plain path written from ~/, an empty one among them, ends the call before anything\n" +
+				"is asked, sent or written, with exit code 2. Fix what it names and run the setup again.",
 			Next:     explainCommand,
 			RaisedBy: []string{"abcd ahoy connect"},
 		},
