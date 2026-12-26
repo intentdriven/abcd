@@ -45,10 +45,54 @@ one block of text, open items first.
 The list is one JSON file per working copy, `.abcd/.work.local/checklist.json`,
 under the schema `abcd/checklist/v1`. Each item carries an id, a title of at
 most 200 characters, a state (working, waiting, done or dropped), what it waits
-on, when to look again, a promise, the references it is about, on a dropped
-item the tip each branch it names had at the drop, and an optional
+on, when to look again, a promise, the references it is about, and an optional
 credential named by kind, scope and expiry only (brief invariant 24,
 [adr-2610222026265719](../../decisions/adrs/2610222026265719-a-session-s-checklist-names-a-credential.md)).
+
+A second file next to the list, `.abcd/.work.local/checklist.dropped-heads.json`
+(schema `abcd/checklist-dropped-heads/v1`), holds the commit each branch of a
+dropped item pointed at when the item was dropped, or when the branch joined
+that item. The list itself holds none of these commits (iss-2612241552008275,
+dcn-2612241604318788). The list's readers are strict, and a release that does
+not know a key refuses the whole list, so a tip inside an item hid the list from
+every session on such a release. The tips' file passes the list's checks: git
+does not track it, it is 0600, this account's and under one name, its decode is
+strict, and it is validated and scanned for secrets. An older release can change
+an item's state and leave this file as it was. So an entry is honoured only when
+its item is in state `dropped` and still refers to that branch, and the reader
+skips every other one. A list that still holds a tip inside an item is read, and
+the next write moves the tip to the file; where the file and the list both have
+a tip for one branch, the file's stays. A write puts the tips on disk before the
+list, so a writer killed between the two never takes a tip out of the list
+before the file holds it. A write removes an entry only when the saved list it
+starts from no longer has that branch, however it is capitalised, on that item
+as a dropped one. So the write that changes the item's state, or removes the
+reference, leaves the entry in place and a following write deletes it. If that
+first write is killed, the drop still rests on the commit the file records, and
+a newer tip in the list does not take over. abcd asks git for a branch's commit
+in two cases: the change drops the item, or it gives the item a branch it lacked
+until then. No other change fills in a missing tip, so such a branch remains
+owed work until someone drops the item once more. The strict decoder treats two
+keys as a duplicate when only their capitals differ. So when the item still
+lists a branch with a recorded tip, another capitalisation of its name is given
+none, and the first keeps its tip. If neither spelling had a tip recorded,
+neither gets one, and both stay owed. A drop that names a branch only by a new
+spelling records its tip in the old entry's place, so a writer killed there
+leaves the branch owed, and a read passes over a list's tip for a branch the
+file holds under another spelling. Renaming a recorded branch to another
+spelling, by a change other than a drop, keeps the old entry. Restore the
+recorded spelling and the commit from the drop applies once more, for as long as
+the branch points at it. Before writing anything, a write checks its own encoded
+tips the way a read would: size limit, strict decoding and schema. A tips' file
+that fails its checks leaves the list readable with no tip at all, one the list
+itself still holds included. That one can be the later of the two, since v0.19.2
+writes a tip into the list without a drop, so where the file holds the tip of
+the real drop, using the list's would retire the commits made since. The
+reader's reason says the file was passed over, a terminal listing, an item shown
+and a session start say it in one line, and a write refuses with
+`checklist/unreadable` and changes nothing. Releases that store the tip inside
+the item ignore this file. For them a branch you dropped is owed work once more,
+and they may store a tip in the item again.
 
 The references are written by the verbs that add and change an item, once
 per reference: a branch as `branch:<name>`, a pull request as `pr:<number>`,
@@ -131,7 +175,9 @@ readings take longer than twenty seconds, which only a slow or busy machine
 reaches, and that refusal says to try the call again.
 That refusal only catches a mistake: a shell line still reaches the file, and the
 reader is what holds, since a file written past the verbs is judged like any
-other and a failing one gives way to the last good copy.
+other and a failing one gives way to the last good copy. The drop tips' file,
+`checklist.dropped-heads.json` in the same tier, is refused to those tools in
+the same way.
 
 ## At every session start
 
@@ -181,28 +227,31 @@ branch's open pull request, which an item may name in place of its branch.
 An item names work in its owner_refs, which the verbs write; a branch whose
 head was committed after the list's updated_at has moved.
 
-A dropped item retires the branches it names (iss-2612162309243963). A
-session that has recorded a branch as superseded cannot clear it from the
-owed work itself, since deleting a branch is the person's act, so the stop
-check reads the list as it reads the owed work: a branch of the session's own
-that an item in state `dropped` names as `branch:<name>`, whose tip is still
-the one the item recorded when it was dropped, and that no `working` or
-`waiting` item names, is neither owed nor counted as owned work; a `done` item
-or another dropped item naming it keeps nothing. Setting an item to
-`dropped` records the tip of each branch it names in the item's
-`dropped_heads`, and leaving that state clears it, so a commit made on the
-branch after the drop makes it owed again, and a dropped item with no tip
-recorded retires nothing. The stop names the retired branches that still hold
-commits not pushed, once, at most three by name with how many (`vertex4-1210 (3
-commits not on any remote)`, or `not on its upstream` for a branch that has
-one) and the rest as a count, whether or not anything else is owed: in the
-reason it gives the agent, except where it holds the stop for a question or
-gives the short text of a set given before; in
-the person's line on a stop it allows; and, where nothing is owed, in the
-recorded stop when the cap lets one go; never as the next item. The list is read through its own reader, within the stop check's
-deadline and only while an own branch remains; a read the deadline ends
-retires nothing, and the behind check uses the same read rather than reading
-the list again.
+A dropped item retires the branches it names (iss-2612162309243963). A session
+that has recorded a branch as superseded cannot clear it from the owed work
+itself, since deleting a branch is the person's act, so the stop check reads the
+list as it reads the owed work: a branch of the session's own that an item in
+state `dropped` names as `branch:<name>`, whose tip equals the commit noted for
+it (taken at the drop, or when a branch joined the item afterwards), and that no
+`working` or `waiting` item names, is neither owed nor counted as owned work; a
+`done` item or another dropped item naming it keeps nothing. Setting an item to
+`dropped` records the tip of each branch it names, in the drop tips' file. On
+leaving that state, or when a reference is taken off, the tip counts no longer,
+and a later write removes it; changing a dropped item's references leaves the
+tip of a branch it still names as it is, records one only for a branch newly
+named, and reads none for a name that had none. So a commit made on the branch
+after the drop makes it owed again, and a dropped item with no tip recorded
+retires nothing. The stop names the retired branches that still hold commits not
+pushed, once, at most three by name with how many
+(`vertex4-1210 (3 commits not on any remote)`, or `not on its upstream` for a
+branch that has one) and the rest as a count, whether or not anything else is
+owed: in the reason it gives the agent, except where it holds the stop for a
+question or gives the short text of a set given before; in the person's line on
+a stop it allows; and, where nothing is owed, in the recorded stop when the cap
+lets one go; never as the next item. The list is read through its own reader,
+within the stop check's deadline and only while an own branch remains; a read
+the deadline ends retires nothing, and the behind check uses the same read
+rather than reading the list again.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already

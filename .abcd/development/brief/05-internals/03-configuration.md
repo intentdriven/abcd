@@ -1805,6 +1805,9 @@ worktree keeps its own, and it is **never committed**:
   checklist.json             the list, written only by the checklist verbs
   checklist.last-good.json   the same checked bytes, kept as the fallback
   checklist.lock             held across each read-change-write cycle
+  checklist.dropped-heads.json
+                             the tip each dropped item's branch had at the drop,
+                             or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
 ```
 
@@ -1887,6 +1890,16 @@ Three properties are load-bearing:
   is lowered to match (dcn-2611100854404911). A line added to the file by hand
   is caught only by review of its diff. While the file lists any call, some
   hook git calls still run with no deadline.
+
+`checklist.dropped-heads.json` is one JSON document under the schema
+`abcd/checklist-dropped-heads/v1`: `schema` and `items`, which maps a dropped
+item's `id` to its branch names, each to the full object name of one commit:
+where the branch pointed at the drop, or, for a branch that joined a dropped
+item afterwards, at the moment it joined. It is
+decoded, validated and scanned as the list is. It is a file of its own because a
+release that does not know a key refuses the whole list (iss-2612241552008275);
+a list that still holds `dropped_heads` in an item is read, and the next write
+moves them here.
 
 ## The two `.abcd/` scopes
 
