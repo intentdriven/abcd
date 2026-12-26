@@ -43,9 +43,11 @@ func checklistWarnings(res checklist.Result) []summary.Warning {
 }
 
 // checklistNeverWritten reports whether the reader found no checklist because
-// none was ever written, which is no fault.
+// none was ever written, which is no fault. A sentence about kept files may
+// follow the reason, so it is judged without that one.
 func checklistNeverWritten(res checklist.Result) bool {
-	return res.Source == checklist.FromNothing && res.Reason == "No checklist has been written in this working copy yet."
+	read, _ := res.Apart()
+	return read.Source == checklist.FromNothing && read.Reason == "No checklist has been written in this working copy yet."
 }
 
 // checklistSummary is bare `abcd checklist`.
