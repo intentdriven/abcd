@@ -14,7 +14,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/guard"
 )
 
-// dropped_heads_kept_test.go — no write removes an entry from the tips' file
+// dropped_heads_kept_test.go — a write keeps the entries of the tips' file
 // (iss-2612241552008275). An entry that has stopped applying stays, for a list
 // that returns.
 
@@ -309,7 +309,7 @@ func TestAnItemThatTakesAnOldIDIsRetiredOnlyWhereThatIDWasDropped(t *testing.T) 
 	}
 }
 
-// TestAFullTipsFileRefusesOnlyAWriteThatWouldAddToIt: no write removes
+// TestAFullTipsFileRefusesOnlyAWriteThatWouldAddToIt: a write keeps the
 // entries, so a file at the read cap still has to let other writes through.
 func TestAFullTipsFileRefusesOnlyAWriteThatWouldAddToIt(t *testing.T) {
 	root := droppedRepo(t)

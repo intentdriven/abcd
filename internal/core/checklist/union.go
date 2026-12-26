@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"reflect"
@@ -66,11 +67,41 @@ func isDir(root *os.Root, rel string) bool {
 
 // merged is the lists that read, made one.
 type merged struct {
+	// list has no drop commit on any item: they are in commits.
 	list Checklist
+	// commits is the drop commits any file holds inside an item, by the id the
+	// result lists that work under and by branch name.
+	commits map[string]map[string]string
+	// other is the ids that in this result stand for another piece of work
+	// than the one the drop tips' file knows them by, so no entry of that file
+	// under them applies.
+	other map[string]bool
 	// differed is the ids two files hold differently, and losing the files
 	// whose version of one of them the result does not take.
 	differed, losing []string
 }
+
+// carrying is the list with each dropped item's commits back on it.
+func (m merged) carrying() Checklist {
+	c := m.list
+	c.Items = slices.Clone(c.Items)
+	for i := range c.Items {
+		if c.Items[i].State == Dropped {
+			c.Items[i].DroppedHeads = maps.Clone(m.commits[c.Items[i].ID])
+		}
+	}
+	return c
+}
+
+// sameBesidesCommits says a and b differ at most in their drop commits, which
+// the lists do not keep: every file's are carried to the drop tips' file.
+func sameBesidesCommits(a, b Item) bool {
+	a.DroppedHeads, b.DroppedHeads = nil, nil
+	return reflect.DeepEqual(a, b)
+}
+
+// work is one piece of work as a file names it: an id and the title under it.
+type work struct{ id, title string }
 
 // merge makes one list of the files that read, holding every id any of them
 // holds. Where the new name and the old hold one id differently, the file
@@ -78,6 +109,10 @@ type merged struct {
 // only while nothing blocks it. The copy ranks last: it gives the ids neither
 // has, and of an id they hold under its title nothing, so a copy left behind by
 // a stopped write brings no finished entry back.
+//
+// Where the two hold one id under two titles, the new name's keeps the id
+// whichever was written later: the drop tips' file is keyed by id, and what it
+// holds was recorded for that list's work.
 func merge(l lists) merged {
 	var ranked []source
 	for _, s := range []source{l.live, l.old} {
@@ -124,11 +159,17 @@ func merge(l lists) merged {
 			switch {
 			case !held:
 				add(it)
-			case reflect.DeepEqual(m.list.Items[i], it):
+			case sameBesidesCommits(m.list.Items[i], it):
 			case s.rel == LastGoodRelPath:
 				if m.list.Items[i].Title != it.Title {
 					copied = append(copied, it)
 				}
+			case m.list.Items[i].Title != it.Title && s.rel == FileRelPath:
+				// Only the old name ranks above the new, so it is its entry
+				// that moves to another id.
+				differ(it.ID, OldFileRelPath)
+				second = append(second, m.list.Items[i])
+				m.list.Items[i] = it
 			default:
 				differ(it.ID, s.rel)
 				if m.list.Items[i].Title != it.Title {
@@ -141,9 +182,12 @@ func merge(l lists) merged {
 	// the second under an id of its own. Every id any file holds is in the list
 	// by now, so the one chosen is free in all of them.
 	spare := spares{at: at, walked: map[spareKey]*walk{}}
+	moved, given := map[work]string{}, map[string]bool{}
 	for _, it := range second {
-		if id, free := spare.id(m.list.Items, it); free {
-			it.ID = id
+		id, free := spare.id(m.list.Items, it)
+		moved[work{it.ID, it.Title}] = id
+		if free {
+			it.ID, given[id] = id, true
 			add(it)
 		}
 	}
@@ -159,7 +203,57 @@ func merge(l lists) merged {
 			differ(it.ID, LastGoodRelPath)
 		}
 	}
+	// Each file's commits go with the work that file holds them on.
+	for _, s := range ranked {
+		for _, it := range s.list.Items {
+			if len(it.DroppedHeads) == 0 {
+				continue
+			}
+			id, renamed := moved[work{it.ID, it.Title}]
+			if !renamed {
+				if m.list.Items[at[it.ID]].Title != it.Title {
+					continue
+				}
+				id = it.ID
+			}
+			m.record(id, it.DroppedHeads)
+		}
+	}
+	// The drop tips' file knows an id by the work the new name has under it,
+	// or else the copy, or else the old name.
+	known := map[string]string{}
+	for _, s := range []source{l.old, l.mirror, l.live} {
+		if s.read() {
+			for _, it := range s.list.Items {
+				known[it.ID] = it.Title
+			}
+		}
+	}
+	m.other = map[string]bool{}
+	for i, it := range m.list.Items {
+		if given[it.ID] || known[it.ID] != it.Title {
+			m.other[it.ID] = true
+		}
+		m.list.Items[i].DroppedHeads = nil
+	}
 	return m
+}
+
+// record adds heads to the commits of id. A branch already there, under this
+// spelling or another, keeps the commit of the file that ranks above.
+func (m *merged) record(id string, heads map[string]string) {
+	if m.commits == nil {
+		m.commits = map[string]map[string]string{}
+	}
+	if m.commits[id] == nil {
+		m.commits[id] = maps.Clone(heads)
+		return
+	}
+	for name, sha := range heads {
+		if _, held := m.commits[id][name]; !held && !respells(m.commits[id], name) {
+			m.commits[id][name] = sha
+		}
+	}
 }
 
 // stamped is when c says it was written. Validate takes any RFC 3339 spelling,
@@ -193,14 +287,15 @@ type spareKey struct {
 }
 
 // walk is one key's search so far: every number below next is taken, under one
-// of titles.
+// of titles, which maps each to an id that has it.
 type walk struct {
 	next   int
-	titles map[string]bool
+	titles map[string]string
 }
 
-// id is the first of it.ID-2, -3, … that no item holds, or false when one of
-// them already holds it's title, so reading the same files again adds nothing.
+// id is the first of it.ID-2, -3, … that no item holds, and true; or, where
+// one of them already holds it's title, that id and false, so reading the same
+// files again adds nothing.
 func (s spares) id(items []Item, it Item) (string, bool) {
 	for digits, low, high := 1, 2, 10; ; digits, low, high = digits+1, high, high*10 {
 		base := it.ID
@@ -210,11 +305,11 @@ func (s spares) id(items []Item, it Item) (string, bool) {
 		key := spareKey{base, digits}
 		w := s.walked[key]
 		if w == nil {
-			w = &walk{next: low, titles: map[string]bool{}}
+			w = &walk{next: low, titles: map[string]string{}}
 			s.walked[key] = w
 		}
-		if w.titles[it.Title] {
-			return "", false
+		if id, held := w.titles[it.Title]; held {
+			return id, false
 		}
 		for ; w.next < high; w.next++ {
 			id := fmt.Sprintf("%s-%d", base, w.next)
@@ -223,9 +318,9 @@ func (s spares) id(items []Item, it Item) (string, bool) {
 				return id, true
 			}
 			if items[i].Title == it.Title {
-				return "", false
+				return id, false
 			}
-			w.titles[items[i].Title] = true
+			w.titles[items[i].Title] = id
 		}
 	}
 }
@@ -233,7 +328,7 @@ func (s spares) id(items []Item, it Item) (string, bool) {
 // answer is the Read result for one read of the files.
 func answer(l lists) Result {
 	m := merge(l)
-	res := Result{Checklist: m.list}
+	res := Result{Checklist: m.carrying(), otherWork: m.other}
 	primaries := []source{l.live, l.old}
 	var readNames, faults []string
 	for _, s := range primaries {

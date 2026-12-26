@@ -23,6 +23,7 @@ const (
 	heldOld    = TierRelPath + "/" + tempPrefix + "held-checklist"
 	heldLive   = TierRelPath + "/" + tempPrefix + "held-list"
 	heldMirror = TierRelPath + "/" + tempPrefix + "held-last-good"
+	heldTips   = TierRelPath + "/" + tempPrefix + "held-drop-tips"
 )
 
 // moving is one move of the list: what reverses each step taken, oldest first,
@@ -101,7 +102,7 @@ func (m *moving) done() {
 	if m == nil {
 		return
 	}
-	for _, rel := range []string{heldOld, heldLive, heldMirror} {
+	for _, rel := range []string{heldOld, heldLive, heldMirror, heldTips} {
 		_ = m.root.Remove(rel)
 	}
 }
@@ -149,9 +150,11 @@ func (m *moving) stands() string {
 		at = append(at, "nothing at "+path.Base(OldFileRelPath)+", where an earlier abcd could write until the next write")
 	}
 	say(LastGoodRelPath, "is the last good copy")
+	say(DroppedHeadsRelPath, "holds the drop tips")
 	say(heldOld, "is "+path.Base(OldFileRelPath)+" as it was")
 	say(heldLive, "is "+path.Base(FileRelPath)+" as it was")
 	say(heldMirror, "is "+path.Base(LastGoodRelPath)+" as it was")
+	say(heldTips, "is "+path.Base(DroppedHeadsRelPath)+" as it was")
 	for _, rel := range m.aside {
 		say(rel, "is a file that could not be read, set aside")
 	}

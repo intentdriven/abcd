@@ -144,11 +144,15 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 // kept is the name the replaced file was set aside as; changed says something
 // on disk stays changed, whatever err says.
 //
+// The drop tips (tips) are written here, before any list, so no commit leaves a
+// list before the tips' file holds it. A move takes them back with the rest;
+// with no move, untip takes them back should the caller's own write fail.
+//
 // Where the old name is not yet the folder this is a move, and every file is as
 // it was after an err that reverses (takeback.go). The move is returned so the
 // caller can reverse it when its own write fails, and call done once it has
 // written. Where ctx ends before the first change, nothing is changed.
-func settle(ctx context.Context, root *os.Root, l lists, beside *Beside) (kept string, m *moving, changed bool, err error) {
+func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips tipsPlan) (kept string, m *moving, untip func() error, changed bool, err error) {
 	now := time.Now()
 	aside := func(s source) error {
 		if !s.failed() {
@@ -195,30 +199,27 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside) (kept s
 	}
 	for _, s := range []source{l.live, l.old, l.mirror} {
 		if err := aside(s); err != nil {
-			return kept, m, changed, err
+			return kept, m, nil, changed, err
 		}
 	}
 	all := merge(l)
 	// The last look before the disk is changed.
 	if err := ctx.Err(); err != nil {
-		return kept, m, changed, err
+		return kept, m, nil, changed, err
 	}
 	// What an earlier write could not say is said with this one's.
 	pending := pendingFor(root, all.list)
-	beside.IDs = union(pending.IDs, all.differed)
+	differed := union(all.differed, tips.replaced)
+	beside.IDs = union(pending.IDs, differed)
 	beside.Files = union(pending.Files, beside.Files)
 	var copied Beside
-	for _, rel := range all.losing {
-		data, why := readKept(root, rel)
-		if why != "" {
-			return kept, m, changed, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
-		}
+	keep := func(data []byte) error {
 		if err := step("keep"); err != nil {
-			return kept, m, changed, err
+			return err
 		}
 		name, err := keepCopy(root, data, now)
 		if err != nil {
-			return kept, m, changed, err
+			return err
 		}
 		changed = true
 		if m != nil {
@@ -226,20 +227,40 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside) (kept s
 		}
 		beside.Files = append(beside.Files, name)
 		copied.Files = append(copied.Files, name)
+		return nil
+	}
+	for _, rel := range all.losing {
+		data, why := readKept(root, rel)
+		if why != "" {
+			return kept, m, nil, changed, fmt.Errorf("checklist: %s %s, so it could not be copied before the write", rel, why)
+		}
+		if err := keep(data); err != nil {
+			return kept, m, nil, changed, err
+		}
+	}
+	// The tips' file is copied too where the write takes an entry out of it.
+	if len(tips.replaced) > 0 {
+		if err := keep(tips.was); err != nil {
+			return kept, m, nil, changed, err
+		}
 	}
 	// On record before any version is replaced, so it outlasts this process.
 	if len(copied.Files) > 0 {
-		copied.IDs = all.differed
+		copied.IDs = differed
 		if err := recordUntold(root, copied, m); err != nil {
-			return kept, m, changed, err
+			return kept, m, nil, changed, err
 		}
 	}
+	untip, err = saveTips(root, m, tips)
+	if err != nil {
+		return kept, m, nil, changed, err
+	}
 	if l.blocked {
-		return kept, nil, changed, nil
+		return kept, nil, untip, changed, nil
 	}
 
 	if err := step("block"); err != nil {
-		return kept, m, changed, err
+		return kept, m, nil, changed, err
 	}
 	// A failed old name is set aside by now, so a regular file here reads.
 	if fi, err := root.Lstat(OldFileRelPath); err == nil {
@@ -247,43 +268,43 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside) (kept s
 			// The list holds every entry before the old name goes.
 			data, err := encode(all.list)
 			if err != nil {
-				return kept, m, changed, fmt.Errorf("checklist: encoding: %w", err)
+				return kept, m, nil, changed, fmt.Errorf("checklist: encoding: %w", err)
 			}
 			if err := m.remember(FileRelPath, heldLive); err != nil {
-				return kept, m, changed, err
+				return kept, m, nil, changed, err
 			}
 			if err := writeFile(root, "write-live", FileRelPath, data); err != nil {
-				return kept, m, changed, err
+				return kept, m, nil, changed, err
 			}
 			changed = true
 			if err := m.remember(LastGoodRelPath, heldMirror); err != nil {
-				return kept, m, changed, err
+				return kept, m, nil, changed, err
 			}
 			if err := writeFile(root, "write-mirror", LastGoodRelPath, data); err != nil {
-				return kept, m, changed, err
+				return kept, m, nil, changed, err
 			}
 			if why := fileGate(root, FileRelPath); why != "" {
-				return kept, m, changed, &NotKeptError{Clause: why, File: FileRelPath}
+				return kept, m, nil, changed, &NotKeptError{Clause: why, File: FileRelPath}
 			}
 		}
 		if err := step("remove-old"); err != nil {
-			return kept, m, changed, err
+			return kept, m, nil, changed, err
 		}
 		if err := m.hold(OldFileRelPath, heldOld); err != nil {
-			return kept, m, changed, blockRefusal(err)
+			return kept, m, nil, changed, blockRefusal(err)
 		}
 		changed = true
 		// A save that landed since the last look is in the file just taken,
 		// which done removes: it is read there, and a change refuses the move,
 		// which puts the file back.
 		if data, why := readKept(root, heldOld); why != "" {
-			return kept, m, changed, &changedError{file: path.Base(OldFileRelPath)}
+			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 		} else if now, err := decode(data); err != nil || !reflect.DeepEqual(now, l.old.list) {
-			return kept, m, changed, &changedError{file: path.Base(OldFileRelPath)}
+			return kept, m, nil, changed, &changedError{file: path.Base(OldFileRelPath)}
 		}
 	}
 	if err := block(root); err != nil {
-		return kept, m, changed, err
+		return kept, m, nil, changed, err
 	}
 	m.did(func() error {
 		if err := removeIfThere(root, OldFileRelPath+"/"+noteName); err != nil {
@@ -291,7 +312,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside) (kept s
 		}
 		return root.Remove(OldFileRelPath)
 	})
-	return kept, m, true, nil
+	return kept, m, nil, true, nil
 }
 
 func writeFile(root *os.Root, name, rel string, data []byte) error {
@@ -422,11 +443,11 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 		}
 		// Everything read before the move, under the deadline: the scans
 		// and the merge take as long as the lists are large.
-		judged, err := within(ctx, func() (lists, error) { return judgeForMove(ctx, root, repoRoot) })
+		judged, err := within(ctx, func() (judgement, error) { return judgeForMove(ctx, root, repoRoot) })
 		if err != nil {
 			return err
 		}
-		_, m, _, err := settle(ctx, root, judged, &beside)
+		_, m, _, _, err := settle(ctx, root, judged.lists, &beside, judged.tips)
 		var saved *changedError
 		if errors.As(err, &saved) && !Wrote(err) {
 			return &OpenError{File: saved.file, Why: "did not read the same a second time"}
@@ -443,28 +464,48 @@ func Protect(ctx context.Context, repoRoot string) (beside Beside, err error) {
 	return beside, err
 }
 
-// judgeForMove is the files as a move acts on them, read and scanned twice, or
-// why they are not to be moved. It changes nothing.
-func judgeForMove(ctx context.Context, root *os.Root, repoRoot string) (lists, error) {
+// judgement is what a move acts on: the lists as judged, and the drop tips it
+// writes.
+type judgement struct {
+	lists lists
+	tips  tipsPlan
+}
+
+// judgeForMove is the files as a move acts on them, the lists read and scanned
+// twice and the drop tips once, or why they are not to be moved. It changes
+// nothing.
+func judgeForMove(ctx context.Context, root *os.Root, repoRoot string) (judgement, error) {
+	none := judgement{}
 	sc, err := newScannerContext(ctx, repoRoot)
 	if err != nil {
-		return lists{}, err
+		return none, err
 	}
 	l := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
 	for _, s := range []source{l.old, l.live, l.mirror} {
 		if s.failed() {
-			return lists{}, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s)}
+			return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s)}
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return lists{}, err
+		return none, err
 	}
 	// The move acts on these judgements and no others: a file that no
 	// longer reads as it just did refuses it, before anything is touched.
 	judged, err := confirm(root, sc, &l, merge(l).list)
 	var moved *changedError
 	if errors.As(err, &moved) {
-		return lists{}, &OpenError{File: moved.file, Why: "did not read the same a second time"}
+		return none, &OpenError{File: moved.file, Why: "did not read the same a second time"}
 	}
-	return judged, err
+	if err != nil {
+		return none, err
+	}
+	// The move takes the commits out of an earlier abcd's list, so it needs a
+	// tips' file it can write them to.
+	_, tips, err := planDroppedHeads(root, sc, merge(judged), nil, nil)
+	var bad *DroppedHeadsError
+	if errors.As(err, &bad) {
+		s := source{rel: DroppedHeadsRelPath, why: bad.Why}
+		return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s)}
+	}
+	return judgement{lists: judged, tips: tips}, err
 }

@@ -234,23 +234,28 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	} else if field != "" {
 		return "", &SecretError{Field: field, Kind: kind}
 	}
-	c, saveTips, err := planDroppedHeads(root, sc, c, carried)
-	if err != nil {
-		return "", err
-	}
-	data, err := encode(c)
-	if err != nil {
-		return "", fmt.Errorf("checklist: encoding: %w", err)
-	}
 	judged, err := confirm(root, sc, seen, c)
 	if err != nil {
 		return "", err
+	}
+	// A write built on a read carries what the files that read held.
+	var held merged
+	if seen != nil {
+		held = merge(judged)
+	}
+	parted, tips, err := planDroppedHeads(root, sc, held, &c, carried)
+	if err != nil {
+		return "", err
+	}
+	data, err := encode(parted)
+	if err != nil {
+		return "", fmt.Errorf("checklist: encoding: %w", err)
 	}
 	removeTorn(root, time.Now())
 	if beside == nil {
 		beside = &Beside{}
 	}
-	kept, move, changed, err := settle(context.Background(), root, judged, beside)
+	kept, move, untip, changed, err := settle(context.Background(), root, judged, beside, tips)
 	// A refusal from here on names the file set aside, so it is not lost
 	// from sight, and is marked written when anything changed (Wrote), so a
 	// front door does not say nothing was written.
@@ -274,20 +279,13 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 	if err != nil {
 		return "", fail(err, false)
 	}
-	undoTips, err := saveTips()
-	if err != nil {
+	if err := writeFile(root, "write-list", FileRelPath, data); err != nil {
+		// A move made for this change is reversed with it, the tips included.
 		if move != nil {
 			return "", move.refused(err)
 		}
-		return "", fail(err, false)
-	}
-	if err := writeFile(root, "write-list", FileRelPath, data); err != nil {
-		changed, err := unsaveTips(undoTips, err)
-		// A move made for this change is reversed with it.
-		if move != nil && !changed {
-			return "", move.refused(err)
-		}
-		return "", fail(err, changed)
+		tipsStay, err := unsaveTips(untip, err)
+		return "", fail(err, tipsStay)
 	}
 	move.done()
 	if err := writeFile(root, "write-list-mirror", LastGoodRelPath, data); err != nil {
@@ -344,8 +342,11 @@ type Result struct {
 	// tipsWhy is the reader's clause for a tips' file it passed over, the
 	// verdict a write built on this answer keeps.
 	tipsWhy string
-	Source  Source
-	Reason  string
+	// otherWork is the ids whose entries in the tips' file are not applied
+	// (merged.other).
+	otherWork map[string]bool
+	Source    Source
+	Reason    string
 	// Warn says a file was passed over or two were read as one, so Reason is
 	// worth showing though a list was read.
 	Warn bool
