@@ -1627,10 +1627,11 @@ held for the technical facilitator rather than acted on.
 
 Where the repository arms record-lint's ruling_texts rule, a recording also says which texts on
 who approves or does an act the decision changes: --rule-text <path> for each (repeatable), or
---no-rule-text for none. A named text this branch leaves as it was needs --rule-issue <iss-N>,
-the open issue that lists it and will reword it. A decision held for the facilitator changes no
-text: it names the issue, and is refused while this branch changes a named text. Elsewhere the
-three flags may be given.
+--no-rule-text for none. A named text this branch leaves as it was, or one git cannot say it
+edits, needs --rule-issue <iss-N>, the open issue that lists it and will reword it. A decision
+held for the facilitator changes no text: it names the issue, and is refused while this branch
+changes a named text or git cannot say that it leaves one as it was. Elsewhere the three flags
+may be given.
 
 abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a
 terminal: it refuses while the away record holds or cannot be read, inside a run, an agent
@@ -1656,7 +1657,7 @@ abcd intent ready and the build refuse it until each mention is reworked or writ
       --reverse string              the steps that reverse the decision, in one line
       --reviewed string             mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's
       --risk string                 the decision's risk: high | low
-      --rule-issue string           the open issue that rewords the named rule texts, where this branch leaves one as it was
+      --rule-issue string           the open issue that rewords the named rule texts, where this branch is not shown to edit one
       --rule-text stringArray       a text on who approves or does an act that the decision changes, a path relative to the repository's root (repeatable)
 ```
 

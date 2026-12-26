@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -344,4 +345,51 @@ func TestDecideKeepNamesTheRuleTextsToPutBack(t *testing.T) {
 			t.Errorf("the keep answer does not name %q:\n%s", want, out)
 		}
 	}
+}
+
+// Where git cannot say whether a named text is changed, the refusal says that,
+// why, and what to do, and a held decision is not recorded.
+func TestDecideSaysItCannotTellWhetherATextIsChanged(t *testing.T) {
+	root := ruleRepo(t, ruleArmed)
+	gitCmd(t, root, "branch", "-m", "lone")
+	why := []string{"cannot be told", "git can name no default branch", "git remote set-head origin --auto", ruleTextPath}
+
+	msg := refusedNothing(t, root, "usage/missing-required-flag", append([]string{"--rule-issue <iss-N>"}, why...),
+		"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath)
+	if strings.Contains(msg, "not edited") {
+		t.Errorf("a text git cannot answer for is called unedited: %s", msg)
+	}
+	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath, "--rule-issue", openRuleIss)
+	if body := recordedFile(t, root, d.Path); strings.Contains(body, "rule_texts_edited") {
+		t.Errorf("marked edited:\n%s", body)
+	}
+
+	auto := decideFacilitatorAuto
+	decideFacilitatorAuto = func(context.Context, string) bool { return true }
+	t.Cleanup(func() { decideFacilitatorAuto = auto })
+	msg = refusedNothing(t, root, "usage/invalid-flag-value", append([]string{"held for the facilitator"}, why...),
+		heldRecording(ruleTextPath, "--rule-issue", openRuleIss)...)
+	if strings.Contains(msg, "edit") {
+		t.Errorf("a held decision is told to edit: %s", msg)
+	}
+}
+
+// Beside a text left as it was, one git cannot answer for is said apart.
+func TestDecideSaysWhichAnswerEachTextGot(t *testing.T) {
+	root := ruleRepo(t, ruleArmed)
+	for rel, body := range map[string]string{".gitignore": ".abcd/.work.local/\nign/\n", "ign/x.md": "An ignored text.\n"} {
+		abs := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(abs, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	both := []string{"decide", "The facilitator may approve the act", "--rule-text", "docs/other.md", "--rule-text", "ign/x.md"}
+	refusedNothing(t, root, "usage/missing-required-flag",
+		[]string{"not edited on this branch: docs/other.md;", "whether this branch edits ign/x.md cannot be told", "git ignores it"}, both...)
+	refusedNothing(t, root, "usage/invalid-flag-value",
+		[]string{"does not list docs/other.md, ign/x.md", "leaves docs/other.md as it was", "whether this branch edits ign/x.md cannot be told", "git ignores it"},
+		append(both, "--rule-issue", openRuleIss)...)
 }

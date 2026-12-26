@@ -4,11 +4,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
 // ruletexts_test.go: a rule text named by a path that is a symbolic link is
-// judged by where the link leads.
+// judged by where the link leads; and git's answer on a named text is changed,
+// unchanged or none at all.
 
 const linkIssue = "iss-2612111025302103"
 
@@ -433,5 +436,172 @@ func TestRuleTextNamesThatDifferInCaseAreTwoFiles(t *testing.T) {
 	put(t, root, "docs/Who-May.md", "A new text.\n")
 	if _, err := unasked(root, "", "docs/Who-May.md"); err != nil {
 		t.Error(err)
+	}
+}
+
+const whoMay = "docs/who-may.md"
+
+// reword changes the text at whoMay and commits it.
+func reword(t *testing.T, root string) {
+	t.Helper()
+	put(t, root, whoMay, "The facilitator approves the act.\n")
+	git(t, root, "commit", "-q", "-a", "-m", "reword")
+}
+
+// untoldRepos are checkouts where git cannot say whether a committed rewording
+// of whoMay is one this branch made, each with why.
+func untoldRepos() map[string]struct {
+	make func(t *testing.T) string
+	why  error
+} {
+	type repo = struct {
+		make func(t *testing.T) string
+		why  error
+	}
+	return map[string]repo{
+		"no default branch": {why: ErrNoDefaultBranch, make: func(t *testing.T) string {
+			root := linkRepo(t, nil)
+			reword(t, root)
+			git(t, root, "branch", "-q", "-m", "main", "base")
+			return root
+		}},
+		"an unrelated history": {why: ErrNoCommonCommit, make: func(t *testing.T) string {
+			root := linkRepo(t, nil)
+			put(t, root, whoMay, "The facilitator approves the act.\n")
+			git(t, root, "checkout", "-q", "--orphan", "lone")
+			git(t, root, "add", "-A")
+			git(t, root, "commit", "-q", "-m", "reword")
+			return root
+		}},
+		"a shallow clone": {why: ErrNoCommonCommit, make: func(t *testing.T) string {
+			src := linkRepo(t, nil)
+			reword(t, src)
+			git(t, src, "checkout", "-q", "main")
+			put(t, src, "docs/later.md", "Later work.\n")
+			git(t, src, "add", "-A")
+			git(t, src, "commit", "-q", "-m", "later")
+			root := filepath.Join(t.TempDir(), "shallow")
+			git(t, src, "clone", "-q", "--depth", "1", "--no-single-branch", "file://"+filepath.ToSlash(src), root)
+			git(t, root, "checkout", "-q", "work")
+			return root
+		}},
+		"an unread comparison": {why: ErrChangeUnread, make: func(t *testing.T) string {
+			root := linkRepo(t, nil)
+			reword(t, root)
+			tree := strings.TrimSpace(git(t, root, "rev-parse", "main^{tree}"))
+			if err := os.Remove(filepath.Join(root, ".git", "objects", tree[:2], tree[2:])); err != nil {
+				t.Fatal(err)
+			}
+			return root
+		}},
+	}
+}
+
+// refusal is err as a refusal about named texts, of the kind want.
+func refusal(t *testing.T, err, want error) *TextRefusal {
+	t.Helper()
+	var r *TextRefusal
+	if !errors.Is(err, want) || !errors.As(err, &r) {
+		t.Fatalf("got %v, want %v", err, want)
+	}
+	return r
+}
+
+func toldOf(t *testing.T, r *TextRefusal, why error, untold ...string) {
+	t.Helper()
+	if !slices.Equal(r.Untold, untold) || !errors.Is(r.Cause, why) {
+		t.Errorf("untold %q because %v, want %q because %v", r.Untold, r.Cause, untold, why)
+	}
+}
+
+// Where git cannot say, a text is neither edited nor left: a held decision is
+// not recorded, and another is told which of the answers it got.
+func TestRuleTextThatGitCannotAnswerFor(t *testing.T) {
+	for name, c := range untoldRepos() {
+		t.Run(name, func(t *testing.T) {
+			root := c.make(t)
+			_, err := declare(root, linkIssue, HeldForFacilitator, whoMay)
+			toldOf(t, refusal(t, err, ErrRuleTextHeldUntold), c.why, whoMay)
+
+			_, err = declare(root, "", "", whoMay)
+			toldOf(t, refusal(t, err, ErrRuleIssueNeeded), c.why, whoMay)
+			if marked(t, root, whoMay) {
+				t.Error("with an issue named: marked edited")
+			}
+			// What the working tree shows as changed needs no comparison.
+			put(t, root, whoMay, "Anyone approves the act.\n")
+			if !marked(t, root, whoMay) {
+				t.Error("uncommitted: not marked edited")
+			}
+			_, err = declare(root, linkIssue, HeldForFacilitator, whoMay)
+			refusal(t, err, ErrRuleTextHeld)
+		})
+	}
+}
+
+// A file git ignores has no history to compare, on a held decision and on
+// another.
+func TestRuleTextThatGitIgnores(t *testing.T) {
+	root := linkRepo(t, nil)
+	put(t, root, ".gitignore", "ign/\n*.local.md\n")
+	put(t, root, "ign/x.md", "An ignored text.\n")
+	put(t, root, "docs/mine.local.md", "Another.\n")
+	for _, path := range []string{"ign/x.md", "docs/mine.local.md"} {
+		_, err := unasked(root, HeldForFacilitator, path)
+		toldOf(t, refusal(t, err, ErrRuleTextHeldUntold), ErrTextIgnored, path)
+		_, err = declare(root, "", "", path)
+		toldOf(t, refusal(t, err, ErrRuleIssueNeeded), ErrTextIgnored, path)
+	}
+	// Beside a text left as it was, each is said as what it is.
+	_, err := declare(root, "", "", whoMay, "ign/x.md")
+	r := refusal(t, err, ErrRuleIssueNeeded)
+	toldOf(t, r, ErrTextIgnored, "ign/x.md")
+	if !slices.Equal(r.Paths, []string{whoMay, "ign/x.md"}) {
+		t.Errorf("paths %q", r.Paths)
+	}
+}
+
+// A removed file is looked for at the branch point, so where that is not known
+// the refusal says why.
+func TestRuleTextRemovedWithNoBranchPointSaysWhy(t *testing.T) {
+	root := linkRepo(t, nil)
+	git(t, root, "rm", "-q", "docs/other.md")
+	git(t, root, "commit", "-q", "-m", "remove")
+	git(t, root, "branch", "-q", "-m", "main", "base")
+	_, err := declare(root, linkIssue, "", "docs/other.md")
+	if r := refusal(t, err, ErrRuleTextAbsent); !errors.Is(r.Cause, ErrNoDefaultBranch) {
+		t.Errorf("cause %v, want %v", r.Cause, ErrNoDefaultBranch)
+	}
+}
+
+// A detached head, a linked worktree and a checkout that names its default
+// branch by origin/HEAD alone answer as any other: unchanged, then changed.
+func TestRuleTextAnswerInOtherShapesOfCheckout(t *testing.T) {
+	for name, shape := range map[string]func(t *testing.T, root string) string{
+		"detached head": func(t *testing.T, root string) string {
+			git(t, root, "checkout", "-q", "--detach")
+			return root
+		},
+		"linked worktree": func(t *testing.T, root string) string {
+			wt := filepath.Join(t.TempDir(), "wt")
+			git(t, root, "worktree", "add", "-q", "-b", "other", wt)
+			return wt
+		},
+		"origin/HEAD alone": func(t *testing.T, root string) string {
+			git(t, root, "update-ref", "refs/remotes/origin/line", "main")
+			git(t, root, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/line")
+			git(t, root, "branch", "-q", "-D", "main")
+			return root
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := shape(t, linkRepo(t, nil))
+			_, err := declare(root, "", "", whoMay)
+			toldOf(t, refusal(t, err, ErrRuleIssueNeeded), nil)
+			reword(t, root)
+			if !marked(t, root, whoMay) {
+				t.Error("not marked edited")
+			}
+		})
 	}
 }

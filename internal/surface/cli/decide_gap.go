@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -182,10 +183,22 @@ func ruleTextsRefusal(err error, held bool) error {
 	// The texts a refusal is about have passed the path checks and the secret
 	// scanner, so they are named. The pass at the error boundary still says a
 	// path that is not in the working directory by its argument's position.
-	named := ""
+	list := func(paths []string) string { return termsafe.Sanitize(strings.Join(paths, ", ")) }
+	// Of the texts named, told are those git answers for, untold the others,
+	// and cannot says so of them, with why and what to do.
+	named, untold, cannot := "", "", ""
+	var told []string
 	var about *decisions.TextRefusal
 	if errors.As(err, &about) {
-		named = termsafe.Sanitize(strings.Join(about.Paths, ", "))
+		named, untold = list(about.Paths), list(about.Untold)
+		for _, p := range about.Paths {
+			if !slices.Contains(about.Untold, p) {
+				told = append(told, p)
+			}
+		}
+		if about.Cause != nil {
+			cannot = untoldWhy(about.Cause)
+		}
 	}
 	switch {
 	case errors.Is(err, decisions.ErrUndeclared):
@@ -194,6 +207,9 @@ func ruleTextsRefusal(err error, held bool) error {
 	case errors.Is(err, decisions.ErrRuleTextHeld):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: this decision is held for the facilitator and this branch already changes "+named+
 			"; put each back as it was, or record from a branch that leaves it, with --rule-issue <iss-N> (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextHeldUntold):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: this decision is held for the facilitator, and whether this branch changes "+named+
+			" cannot be told, so it is not recorded: "+cannot+"; then record it with --rule-issue <iss-N> (nothing recorded)")
 	case held && errors.Is(err, decisions.ErrRuleIssueNeeded):
 		return refused(2, refusal.UsageMissingRequiredFlag, "decide: this decision is held for the facilitator, so "+named+
 			" stays as it is: add --rule-issue <iss-N> naming the open issue that lists each and will reword it once the decision is answered (`abcd capture` files one) (nothing recorded)")
@@ -201,11 +217,25 @@ func ruleTextsRefusal(err error, held bool) error {
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: the issue does not list "+named+
 			", which a held decision leaves as it is; name each path in the issue (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleIssueNeeded):
-		return refused(2, refusal.UsageMissingRequiredFlag, "decide: not edited on this branch: "+named+" — edit first, "+
-			"or add --rule-issue <iss-N> naming the open issue that lists each and will reword it (`abcd capture` files one) (nothing recorded)")
+		var said []string
+		or := "; or "
+		if len(told) > 0 {
+			said, or = append(said, "not edited on this branch: "+list(told)), " — edit first, or "
+		}
+		if untold != "" {
+			said = append(said, "whether this branch edits "+untold+" cannot be told: "+cannot)
+		}
+		return refused(2, refusal.UsageMissingRequiredFlag, "decide: "+strings.Join(said, "; ")+or+
+			"add --rule-issue <iss-N> naming the open issue that lists each and will reword it (`abcd capture` files one) (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleIssueSilent):
-		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: the issue does not list "+named+
-			", which this branch leaves as it was; name each path in the issue, or edit the text first (nothing recorded)")
+		why := ", which this branch leaves as it was; name each path in the issue, or edit the text first"
+		if untold != "" {
+			why = "; whether this branch edits " + untold + " cannot be told: " + cannot + "; name each path in the issue"
+			if len(told) > 0 {
+				why = "; this branch leaves " + list(told) + " as it was" + why
+			}
+		}
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: the issue does not list "+named+why+" (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleTextOutside):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes one of the repository's own files, not one reached through a link out of it or inside .git: "+
 			named+" (nothing recorded)")
@@ -219,14 +249,34 @@ func ruleTextsRefusal(err error, held bool) error {
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes a file, not a link this branch removes: "+named+
 			"; name the file it led to (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleTextAbsent):
+		point := ""
+		if cannot != "" {
+			point = "; a removed file is looked for where this branch left the default branch, which is not known here: " + cannot
+		}
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text names no file of this tree or of the branch point: "+
-			named+"; check the spelling, and where a link leads (nothing recorded)")
+			named+"; check the spelling, and where a link leads"+point+" (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleIssueNotOpen):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: "+termsafe.Sanitize(scrubPaths(err))+" (nothing recorded)")
 	case errors.Is(err, decisions.ErrInvalidField):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text (the path is not repeated here): "+scrubPaths(err)+" (nothing recorded)")
 	}
 	return exitWith(1, refusal.None, "decide: "+termsafe.Sanitize(scrubPaths(err)))
+}
+
+// untoldWhy says why git cannot say whether a named text is changed, and what
+// to do about it.
+func untoldWhy(cause error) string {
+	switch {
+	case errors.Is(cause, decisions.ErrNoDefaultBranch):
+		return "git can name no default branch to compare this one with: fetch origin and run `git remote set-head origin --auto`, " +
+			"or, with no remote, keep the default branch as a local main, master, trunk or develop"
+	case errors.Is(cause, decisions.ErrNoCommonCommit):
+		return "this branch shows no commit in common with the default branch: fetch the history the two share " +
+			"(`git fetch --unshallow` in a shallow clone), or record from a branch cut from it"
+	case errors.Is(cause, decisions.ErrTextIgnored):
+		return "git ignores it and keeps no history of it: have git track it on the default branch first"
+	}
+	return "git did not answer what is changed (" + termsafe.Sanitize(scrubPaths(cause)) + "): put that right first"
 }
 
 func containsString(set []string, v string) bool {

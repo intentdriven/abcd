@@ -12,6 +12,11 @@ package decisions
 // path that is a link is judged by where it leads: its text is the file there,
 // and is edited when that file is. Every name on the way is git's own, so that
 // what git reports as changed is found under it.
+//
+// Git's answer on a named text is one of three: the change under way edits it,
+// it leaves it as it was, or git cannot say (readChanges). A text git cannot
+// say about is never marked edited, and a held decision that names one is not
+// recorded.
 
 import (
 	"errors"
@@ -56,6 +61,18 @@ var (
 	// ErrRuleTextHeld: a held decision names a text the change under way has
 	// already changed.
 	ErrRuleTextHeld = errors.New("a held decision's rule text is already changed")
+	// ErrRuleTextHeldUntold: a held decision names a text git cannot say is
+	// left as it was.
+	ErrRuleTextHeldUntold = errors.New("whether a held decision's rule text is changed cannot be told")
+)
+
+// Why git cannot say whether a named text is changed. A TextRefusal carries one
+// as its Cause.
+var (
+	ErrNoDefaultBranch = errors.New("git names no default branch to compare with")
+	ErrNoCommonCommit  = errors.New("no commit in common with the default branch")
+	ErrChangeUnread    = errors.New("git did not answer what is changed")
+	ErrTextIgnored     = errors.New("git ignores the file and keeps no history of it")
 )
 
 // TextRefusal is a refusal about some of the named texts: Why is one of the
@@ -64,12 +81,34 @@ var (
 type TextRefusal struct {
 	Why   error
 	Paths []string
+	// Untold are those of Paths git cannot answer for, and Cause why it
+	// cannot.
+	Untold []string
+	Cause  error
 }
 
-func (r *TextRefusal) Error() string { return r.Why.Error() + ": " + strings.Join(r.Paths, ", ") }
+func (r *TextRefusal) Error() string {
+	s := r.Why.Error() + ": " + strings.Join(r.Paths, ", ")
+	if r.Cause != nil {
+		s += " (" + r.Cause.Error() + ")"
+	}
+	return s
+}
 
 // Unwrap is the sentinel, for errors.Is.
 func (r *TextRefusal) Unwrap() error { return r.Why }
+
+// textRefusal is the refusal why about paths, saying which of them are among
+// untold, the texts git cannot answer for.
+func textRefusal(why error, paths []string, untold map[string]error) *TextRefusal {
+	r := &TextRefusal{Why: why, Paths: paths}
+	for _, p := range paths {
+		if cause := untold[p]; cause != nil {
+			r.Untold, r.Cause = append(r.Untold, p), cause
+		}
+	}
+	return r
+}
 
 // ruleIssueRe is an issue id as a declaration names it.
 var ruleIssueRe = regexp.MustCompile(`^iss-[1-9][0-9]{0,31}$`)
@@ -81,10 +120,11 @@ const maxStatusBytes = 4 << 20
 // returns m as it is to be recorded. asked is whether the repository asks for
 // a declaration: where it does not, one that names nothing, or names texts left
 // as they were with no issue, is recorded as it stands. A named text or issue
-// that does not hold is refused either way. Where every named text is edited by
-// the change under way, m carries RuleTextsEdited. Where m is held for the
-// facilitator (HeldFor), a named text that is changed is refused, so a held
-// decision never carries the mark.
+// that does not hold is refused either way. Where git shows every named text as
+// edited by the change under way, m carries RuleTextsEdited. Where m is held
+// for the facilitator (HeldFor), a named text that is changed, or that git
+// cannot say is left as it was, is refused, so a held decision never carries
+// the mark.
 func DeclareRuleTexts(dir string, m Meta, asked bool) (Meta, error) {
 	root, err := gitutil.CheckoutRoot(dir, "the decisions folder")
 	if err != nil {
@@ -114,39 +154,63 @@ func DeclareRuleTexts(dir string, m Meta, asked bool) (Meta, error) {
 	for _, t := range texts {
 		read = append(read, ways[t]...)
 	}
-	edited := editedPaths(root, read)
-	var unedited, changed []string
+	answers := readChanges(root, read)
+	// left are the texts not shown as edited, and untold why git cannot say of
+	// one of them. changed and unsure judge every name on the way, for a held
+	// decision: unsure are those of onWay git cannot say are left.
+	var left, changed, unsure []string
+	untold, onWay := map[string]error{}, map[string]error{}
 	for _, t := range texts {
 		way := ways[t]
+		var moved bool
+		var why error
+		for _, n := range way {
+			edited, unknown := answers.of(n)
+			moved = moved || edited
+			if unknown != nil {
+				why = unknown
+			}
+		}
+		switch {
+		case moved:
+			changed = append(changed, t)
+		case why != nil:
+			unsure, onWay[t] = append(unsure, t), why
+		}
 		// The words are in the file the way ends at, so only a change there
 		// rewords them. A link changed on the way still changes what is read
 		// at the name, which a held decision may not do.
-		if !edited[way[len(way)-1]] {
-			unedited = append(unedited, t)
-		}
-		if slices.ContainsFunc(way, func(n string) bool { return edited[n] }) {
-			changed = append(changed, t)
+		if edited, unknown := answers.of(way[len(way)-1]); !edited {
+			left = append(left, t)
+			if unknown != nil {
+				untold[t] = unknown
+			}
 		}
 	}
-	if m.HeldFor != "" && len(changed) > 0 {
-		return Meta{}, &TextRefusal{Why: ErrRuleTextHeld, Paths: changed}
+	if m.HeldFor != "" {
+		if len(changed) > 0 {
+			return Meta{}, textRefusal(ErrRuleTextHeld, changed, nil)
+		}
+		if len(unsure) > 0 {
+			return Meta{}, textRefusal(ErrRuleTextHeldUntold, unsure, onWay)
+		}
 	}
-	m.RuleTextsEdited = len(unedited) == 0
+	m.RuleTextsEdited = len(left) == 0
 	switch {
 	case m.RuleTextsEdited:
 	case m.RuleIssue == "":
 		if asked {
-			return Meta{}, &TextRefusal{Why: ErrRuleIssueNeeded, Paths: unedited}
+			return Meta{}, textRefusal(ErrRuleIssueNeeded, left, untold)
 		}
 	default:
 		var unlisted []string
-		for _, t := range unedited {
+		for _, t := range left {
 			if !names(string(issue), t) {
 				unlisted = append(unlisted, t)
 			}
 		}
 		if len(unlisted) > 0 {
-			return Meta{}, &TextRefusal{Why: ErrRuleIssueSilent, Paths: unlisted}
+			return Meta{}, textRefusal(ErrRuleIssueSilent, unlisted, untold)
 		}
 	}
 	return m, nil
@@ -156,7 +220,7 @@ func DeclareRuleTexts(dir string, m Meta, asked bool) (Meta, error) {
 // a text the change under way removes, at the branch point. For each path it
 // takes, it answers the names reading it passes (route), the file last.
 func oneFileEach(root string, paths []string) (map[string][]string, error) {
-	point := branchPoint(root)
+	point, unknown := branchPoint(root)
 	ways := make(map[string][]string, len(paths))
 	var outside, patterns, folders, absent, removedLinks []string
 	for _, p := range paths {
@@ -220,7 +284,9 @@ func oneFileEach(root string, paths []string) (map[string][]string, error) {
 	case len(removedLinks) > 0:
 		return nil, &TextRefusal{Why: ErrRuleTextRemovedLink, Paths: removedLinks}
 	case len(absent) > 0:
-		return nil, &TextRefusal{Why: ErrRuleTextAbsent, Paths: absent}
+		// A removed file is found at the branch point, so say where that is
+		// not known.
+		return nil, &TextRefusal{Why: ErrRuleTextAbsent, Paths: absent, Cause: unknown}
 	}
 	return ways, nil
 }
@@ -361,15 +427,25 @@ func leadsAbove(abs, realRoot string) bool {
 	return above
 }
 
-// branchPoint is the commit this branch left the default branch at, or HEAD
-// where git names none.
-func branchPoint(root string) string {
-	if def := gitutil.DefaultRef(root); def != "" {
-		if base, err := gitutil.Run(root, "merge-base", def, "HEAD"); err == nil && base != "" {
-			return base
-		}
+// branchPoint is the commit this branch left the default branch at. Where git
+// names none, it is HEAD, and the error is why.
+func branchPoint(root string) (string, error) {
+	def := gitutil.DefaultRef(root)
+	if def == "" {
+		return "HEAD", ErrNoDefaultBranch
 	}
-	return "HEAD"
+	// git exits 1, saying nothing, where the two share no commit it holds.
+	out, none, err := gitutil.RunCappedExitOneAsStored(root, maxStatusBytes, "merge-base", def, "HEAD")
+	base := strings.TrimSpace(string(out))
+	switch {
+	case err != nil:
+		return "HEAD", fmt.Errorf("%w: %w", ErrChangeUnread, err)
+	case none:
+		return "HEAD", ErrNoCommonCommit
+	case base == "":
+		return "HEAD", ErrChangeUnread
+	}
+	return base, nil
 }
 
 // openIssue is the bytes of the open issue record id names; an id that names
@@ -438,29 +514,64 @@ func pathByte(c byte) bool {
 		('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z')
 }
 
-// editedPaths is which of paths the change under way edits: committed on this
-// branch since it left the default branch, or staged, unstaged or untracked in
-// the working tree. A read git cannot answer adds nothing, so a text it cannot
-// show as edited asks for an issue.
-func editedPaths(root string, paths []string) map[string]bool {
+// changes is git's answer on which names the change under way edits: committed
+// on this branch since it left the default branch, or staged, unstaged or
+// untracked in the working tree.
+type changes struct {
+	edited map[string]bool
+	// ignored are the paths git ignores, a folder's ending in "/".
+	ignored []string
+	// unknown is why a name not shown as edited cannot be called left.
+	unknown error
+}
+
+// readChanges asks git about paths. A read that fails leaves what the others
+// show as edited, and nothing else can then be called left.
+func readChanges(root string, paths []string) changes {
 	specs := make([]string, len(paths))
 	for i, p := range paths {
 		specs[i] = ":(top,literal)" + p
 	}
-	edited := map[string]bool{}
-	if def := gitutil.DefaultRef(root); def != "" {
-		args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", def + "...HEAD", "--"}, specs...)
-		if out, err := gitutil.RunCappedAsStored(root, maxStatusBytes, args...); err == nil {
-			for _, p := range strings.Split(out, "\x00") {
-				edited[p] = true
-			}
+	c := changes{edited: map[string]bool{}}
+	base, unknown := branchPoint(root)
+	if unknown == nil {
+		args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, "HEAD", "--"}, specs...)
+		out, err := gitutil.RunCappedAsStored(root, maxStatusBytes, args...)
+		if err != nil {
+			unknown = fmt.Errorf("%w: %w", ErrChangeUnread, err)
+		}
+		for _, p := range strings.Split(out, "\x00") {
+			c.edited[p] = true
 		}
 	}
-	if entries, err := gitutil.Status(root, maxStatusBytes, gitutil.StatusOptions{Pathspecs: specs}); err == nil {
-		for _, e := range entries {
-			edited[e.Path] = true
-			edited[e.Orig] = true
-		}
+	entries, err := gitutil.Status(root, maxStatusBytes, gitutil.StatusOptions{Ignored: true, Pathspecs: specs})
+	if err != nil && unknown == nil {
+		unknown = fmt.Errorf("%w: %w", ErrChangeUnread, err)
 	}
-	return edited
+	for _, e := range entries {
+		if e.XY == "!!" {
+			c.ignored = append(c.ignored, e.Path)
+			continue
+		}
+		c.edited[e.Path] = true
+		c.edited[e.Orig] = true
+	}
+	c.unknown = unknown
+	return c
+}
+
+// of is the answer on name: edited, or else left as it was where unknown is
+// nil, or else not to be told, for the reason unknown.
+func (c changes) of(name string) (edited bool, unknown error) {
+	switch {
+	case c.edited[name]:
+		return true, nil
+	case c.unknown != nil:
+		return false, c.unknown
+	case slices.ContainsFunc(c.ignored, func(i string) bool {
+		return i == name || strings.HasSuffix(i, "/") && strings.HasPrefix(name, i)
+	}):
+		return false, ErrTextIgnored
+	}
+	return false, nil
 }

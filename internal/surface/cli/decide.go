@@ -75,10 +75,11 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 			"held for the technical facilitator rather than acted on.\n\n" +
 			"Where the repository arms record-lint's ruling_texts rule, a recording also says which texts on\n" +
 			"who approves or does an act the decision changes: --rule-text <path> for each (repeatable), or\n" +
-			"--no-rule-text for none. A named text this branch leaves as it was needs --rule-issue <iss-N>,\n" +
-			"the open issue that lists it and will reword it. A decision held for the facilitator changes no\n" +
-			"text: it names the issue, and is refused while this branch changes a named text. Elsewhere the\n" +
-			"three flags may be given.\n\n" +
+			"--no-rule-text for none. A named text this branch leaves as it was, or one git cannot say it\n" +
+			"edits, needs --rule-issue <iss-N>, the open issue that lists it and will reword it. A decision\n" +
+			"held for the facilitator changes no text: it names the issue, and is refused while this branch\n" +
+			"changes a named text or git cannot say that it leaves one as it was. Elsewhere the three flags\n" +
+			"may be given.\n\n" +
 			"abcd decide --reviewed <dcn-id> marks a decision reviewed. It is a person's act, typed at a\n" +
 			"terminal: it refuses while the away record holds or cannot be read, inside a run, an agent\n" +
 			"abcd launched or an agent host's session, and when standard input or output is not a\n" +
@@ -169,7 +170,7 @@ func newDecideCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().StringArrayVar(&f.files, "file", nil, "a file the decision touched, a path relative to the repository's root (repeatable)")
 	cmd.Flags().StringArrayVar(&f.ruleTexts, "rule-text", nil, "a text on who approves or does an act that the decision changes, a path relative to the repository's root (repeatable)")
 	cmd.Flags().BoolVar(&f.noRuleText, "no-rule-text", false, "the decision changes no text on who approves or does an act")
-	cmd.Flags().StringVar(&f.ruleIssue, "rule-issue", "", "the open issue that rewords the named rule texts, where this branch leaves one as it was")
+	cmd.Flags().StringVar(&f.ruleIssue, "rule-issue", "", "the open issue that rewords the named rule texts, where this branch is not shown to edit one")
 	cmd.Flags().StringVar(&f.reviewed, "reviewed", "", "mark the decision this id names reviewed: a person's act, typed at a terminal, never an agent's")
 	cmd.Flags().BoolVar(&f.keep, "keep", false, "with --reviewed, answer keep: the decision is withdrawn and the earlier rule stands; plans citing it owe rework")
 	cmd.AddCommand(newDecideAcceptCommand(asJSON))
