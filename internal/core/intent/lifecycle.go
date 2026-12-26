@@ -857,6 +857,15 @@ func AddRelatedIssue(repoRoot, intentID, source string, reports ...string) (Inte
 		if len(updates) == 0 && !sentence {
 			return nil // already joined; the write would change no byte
 		}
+		// The reader accepts a key with blanks before its colon and the writer
+		// does not find it: it would add a second line for the key, and a
+		// `reported_in` standing twice is refused on every later load.
+		for _, key := range []string{RelatedIssuesKey, issueschema.ReportedInKey} {
+			if _, write := updates[key]; write && fields[key].SpacedKey {
+				return fmt.Errorf("intent: %s carries `%s` with blanks before its colon (line %d), a spelling no verb writes; repair it by hand to `%s: [...]` and re-run %s (nothing written)",
+					it.ID, key, fields[key].Line, key, promoting)
+			}
+		}
 		updated, err := setFrontmatterFields(string(data), updates)
 		if err != nil {
 			return err

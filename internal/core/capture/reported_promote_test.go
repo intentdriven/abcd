@@ -108,6 +108,47 @@ func TestPromoteIsRefusedWhereOriginCannotBeAsked(t *testing.T) {
 	}
 }
 
+// The reader accepts a key with blanks before its colon and the writer finds
+// only the plain spelling: a promotion that has to write such a key writes
+// nothing at all, and one that does not leaves the line as it stands.
+func TestPromoteOntoAHandSpelledKeyWritesNothingOrKeepsOneKey(t *testing.T) {
+	const issuePath = ".abcd/work/issues/open/iss-1-s.md"
+	for key, line := range map[string]string{
+		"reported_in":    "reported_in : [\"" + addresses(1)[0] + "\"]\n",
+		"related_issues": "related_issues\t: [iss-9]\n",
+	} {
+		t.Run(key, func(t *testing.T) {
+			repo, ir := reportedLedger(t)
+			writeReported(t, ir, "iss-1", "reported_in: [\""+report7+"\"]\n", "one\n")
+			rel := writeHandIntent(t, repo, line)
+			intentBefore := readReportedRecord(t, repo, rel)
+			issueBefore := readReportedRecord(t, repo, issuePath)
+			_, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"})
+			if err == nil || !strings.Contains(err.Error(), "blanks before its colon") || !strings.Contains(err.Error(), "`"+key+"`") {
+				t.Errorf("err = %v, want the refusal naming the key's spelling", err)
+			}
+			if got := readReportedRecord(t, repo, rel); got != intentBefore {
+				t.Errorf("the intent changed:\n%s", got)
+			}
+			if got := readReportedRecord(t, repo, issuePath); got != issueBefore {
+				t.Errorf("the issue changed:\n%s", got)
+			}
+		})
+	}
+	t.Run("nothing to write to the key", func(t *testing.T) {
+		repo, ir := reportedLedger(t)
+		writeReported(t, ir, "iss-1", "reported_in: [\""+report7+"\"]\n", "one\n")
+		rel := writeHandIntent(t, repo, "reported_in : [\""+report7+"\"]\n")
+		if _, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"}); err != nil {
+			t.Fatal(err)
+		}
+		got := readReportedRecord(t, repo, rel)
+		if strings.Count(got, "\nreported_in") != 1 || !strings.Contains(got, "\nreported_in : [\""+report7+"\"]\n") || !strings.Contains(got, "\nrelated_issues: [iss-1]\n") {
+			t.Errorf("the intent holds:\n%s", got)
+		}
+	})
+}
+
 // An origin whose host is a name from the ssh config cannot be compared with an address: a
 // write says so, and never that the address lies in another repository.
 func TestAnSSHAliasOriginIsItsOwnRefusal(t *testing.T) {
