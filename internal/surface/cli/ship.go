@@ -604,6 +604,14 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 				return err
 			}
 
+			// A composer on a provider is paid for its answer, so the refusal the
+			// ingest would give comes before it is called.
+			if route != nil && route.OnProvider() {
+				if err := refuseStaleRates(root); err != nil {
+					return err
+				}
+			}
+
 			// The emit step is timed once it reports a cut, a refused cut
 			// timed refused; a fault that reports none writes nothing.
 			clock := newCutClock(cmd, root)
@@ -713,6 +721,25 @@ func renderFreeze(w io.Writer, cf cutFreeze, roll bool) {
 	}
 }
 
+// refuseStaleRates refuses a cut of the tree at root where its rate table is not fit
+// to ship: its prices are about to run out, or it cannot be read. A release already in
+// flight keeps the cut's own refusal, which writes nothing either.
+func refuseStaleRates(root string) error {
+	stale := launch.RateTableRefusals(rateTablePreflight(root, time.Now()))
+	if len(stale) == 0 {
+		return nil
+	}
+	inFlight, _, err := changelog.ReleaseInFlight(root)
+	if err != nil {
+		return &exitError{Code: 2, Msg: "abcd launch ship: " + scrubPaths(err)}
+	}
+	if inFlight {
+		return nil
+	}
+	return &exitError{Code: 2, Msg: "abcd launch ship: this tree's rate table is not fit to ship, so nothing was written:\n  " +
+		termsafe.SanitizeBlock(strings.Join(stale, "\n  "))}
+}
+
 // runShipIngest is the ingest step of `abcd launch ship`: validate the composed
 // prose against the cut, write the dated heading, and — when the repository
 // declares that its release publishes the plugin archive — render that archive
@@ -753,6 +780,11 @@ func runShipIngest(cmd *cobra.Command, cwd string, raw []byte, payloadDir, refre
 	if fetchBaseline && !stage {
 		return &exitError{Code: 2, Msg: "abcd launch ship: --fetch-baseline reads the baseline a payload render's parity diff " +
 			"compares against, and this ship renders no payload (no --payload-dir, and the repository does not publish a plugin archive)"}
+	}
+
+	// Refused whatever the ship renders, and whether or not a preview was read first.
+	if err := refuseStaleRates(cwd); err != nil {
+		return err
 	}
 
 	// Every render refusal that does not need a version is made BEFORE the

@@ -425,6 +425,21 @@ func worktreeView(wt string, now time.Time) (claim.Snapshot, error) {
 	return claim.ViewHolds(wt, now)
 }
 
+// worktreeViewContext is worktreeView bound to ctx. The delete proof takes it as
+// its CopyView, so reservation records are read under that proof's deadline.
+func worktreeViewContext(ctx context.Context) CopyView {
+	return func(wt string, now time.Time) (claim.Snapshot, error) {
+		key := claim.OwnCopyKeyContext(ctx, wt)
+		if err := ctx.Err(); err != nil {
+			return claim.Snapshot{}, err
+		}
+		if key == "" {
+			return claim.Snapshot{}, nil
+		}
+		return claim.ViewHoldsContext(ctx, wt, now)
+	}
+}
+
 // foreignOwner is the default OwnerCheck: the owner of the worktree's top
 // directory, then of its .git (a file in a linked worktree, a directory in a
 // main one), read through fsutil.OwnerUID and compared with this process's

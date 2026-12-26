@@ -444,10 +444,12 @@ first prompt: in its prompt border and in the harness's session list, with the
 version of abcd the session runs after it, as `Alice (v0.18.1)`, or `Alice
 (v0.17.1, outdated)` when a newer copy of abcd is installed on the computer
 (run `abcd update` to level them), or `Alice (dev 4360bef39482)` for a build
-from source. The
-bundled status line hides it; a machine or repository
-`statusline.elements.session.visible: true` shows it there, directly after
-the badge.
+from source. Whenever the version abcd wrote in a title differs from the running
+one (restarting a session on an upgraded abcd brings that about), the session's
+next prompt retitles it: same name, current version. A session
+whose first title carried no version keeps it that way. The bundled status line
+hides it; a machine or repository `statusline.elements.session.visible: true`
+shows it there, directly after the badge.
 
 - **Your own name wins.** A session you name yourself, when you start it or
   at any point after, keeps your name, and abcd sets none. The one exception

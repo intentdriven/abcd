@@ -633,6 +633,8 @@ func newRootCommand(nextFor func(path string) (surface.Next, bool)) *cobra.Comma
 				// imports launch for its semver — so the measurement is taken
 				// HERE, where both are already in scope, and handed in as data.
 				Citations: citationPreflight(cwd),
+				// The rate table's reader sits above launch too.
+				RateTable: rateTablePreflight(cwd, time.Now()),
 				// Same reason, same shape: measured here, handed in as data.
 				Receipts: receiptPreflight(cwd),
 				// The documentation audit is the docs-lint engine, which also
@@ -2097,6 +2099,12 @@ alone, or empty, when the rules could not be loaded):
    "additionalContext": ..., "sessionTitle": ...}}
 
 and the --json envelope carries the name as session_title.
+
+A later prompt sets the title again the same way when the title is the session's
+name followed by a version of abcd, as "Alice (v0.18.1)", and the version of
+the abcd running differs: the same name, the version running, and no notice. A
+title without a version, one with another name, and a sub-agent's prompt are
+left as they are, as is a title whose version is not read within one second.
 
 While the away record holds (abcd mode autonomous), a session's prompt text
 ends with the "## AWAY" block the first time, outside the dedup ledger. Each

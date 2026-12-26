@@ -189,7 +189,9 @@ func (r *Reader) fileSet(ctx context.Context, ln *lane, cs []laneCommit) (map[st
 }
 
 // patchID is the stable patch id of one commit's change, "" where it cannot
-// be had (an empty change, a change past the bound, a missing commit).
+// be had (an empty change, a change past the bound, a missing commit). Two
+// changes can share an id, so joinRebased replays a match before it believes
+// it.
 func (r *Reader) patchID(ctx context.Context, sha string) string {
 	diff, err := r.git(ctx, maxDiffOut, "", "diff-tree", "-p", "--root", "--no-commit-id", sha, "--")
 	if err != nil || diff == "" {

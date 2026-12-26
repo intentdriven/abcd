@@ -200,22 +200,9 @@ func ValidateBaseURL(raw string) error {
 		return err
 	}
 	u, _ := url.Parse(raw)
-	// The host is judged in the form it is dialled in. A host outside ASCII
-	// is refused: net/http maps it (an ideographic full stop becomes a dot)
-	// before it dials, so the regional check below would read one host and
-	// the call reach another. A fully qualified host (one trailing dot) names
-	// the same host, and TLS verification trims the dot, so it is matched
-	// without it; a host still ending in a dot after that has an empty label,
-	// which no call can reach, and is refused here rather than at the call.
-	hostname := u.Hostname()
-	for i := 0; i < len(hostname); i++ {
-		if hostname[i] >= utf8.RuneSelf {
-			return errors.New("base_url's host is not plain ASCII; write an internationalised host in its xn-- form")
-		}
-	}
-	host := strings.TrimSuffix(strings.ToLower(hostname), ".")
-	if host == "" || strings.HasSuffix(host, ".") {
-		return errors.New("base_url's host ends in an empty label (more than one trailing dot)")
+	host, err := dialledHost(u)
+	if err != nil {
+		return err
 	}
 	p := strings.TrimSuffix(u.EscapedPath(), "/")
 	if p == "/v1" {
@@ -231,6 +218,42 @@ func ValidateBaseURL(raw string) error {
 		}
 	}
 	return nil
+}
+
+// dialledHost is the host u is dialled at, in lower case and without the one
+// trailing dot a fully qualified host may have.
+func dialledHost(u *url.URL) (string, error) {
+	// The host is judged in the form it is dialled in. A host outside ASCII
+	// is refused: net/http maps it (an ideographic full stop becomes a dot)
+	// before it dials, so the regional check below would read one host and
+	// the call reach another. A fully qualified host (one trailing dot) names
+	// the same host, and TLS verification trims the dot, so it is matched
+	// without it; a host still ending in a dot after that has an empty label,
+	// which no call can reach, and is refused here rather than at the call.
+	hostname := u.Hostname()
+	for i := 0; i < len(hostname); i++ {
+		if hostname[i] >= utf8.RuneSelf {
+			return "", errors.New("base_url's host is not plain ASCII; write an internationalised host in its xn-- form")
+		}
+	}
+	host := strings.TrimSuffix(strings.ToLower(hostname), ".")
+	if host == "" || strings.HasSuffix(host, ".") {
+		return "", errors.New("base_url's host ends in an empty label (more than one trailing dot)")
+	}
+	return host, nil
+}
+
+// GoogleHost reports whether raw, a vertex block's base URL, is at one of
+// Google's own hosts for Vertex: global, regional or multi-region. Any other host
+// is a gateway's, and so is one whose host ValidateBaseURL would
+// refuse.
+func GoogleHost(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host, err := dialledHost(u)
+	return err == nil && (host == globalHost || regionalHostRe.MatchString(host) || repHostRe.MatchString(host))
 }
 
 // Client is one vertex provider connection. It holds the key; it never

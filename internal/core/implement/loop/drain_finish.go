@@ -62,9 +62,11 @@ type DrainParked struct {
 	Note   string   `json:"note"`
 	// acted marks a Note that is the record's line of an act the move's watch
 	// made on the lane (watchParked): an arming made again, a queuing, a toggle,
-	// or an arming withdrawn at the merge gate's word. A drive says it once
-	// (terminal.sayParked), as it says a dropped lane's report, and never the
-	// listing's ordinary reading. It is not in the --json shape.
+	// or an arming withdrawn at the merge gate's word; or the watch's report of
+	// a lane that needs a person while its pull request is, or may still be, in
+	// the queue (Refusal.sayWaiting). A drive says it once (terminal.sayParked),
+	// as it says a dropped lane's report, and never the listing's ordinary
+	// reading. It is not in the --json shape.
 	acted bool
 	// check is the failed check a dropped lane's watch read, "" for none
 	// (Refusal.failedCheck). It is not in the --json shape.
@@ -91,12 +93,16 @@ const (
 	// withdrawn arming, or the queue's removal past maxRearms at one head; the
 	// failed check, the command that re-runs it and the one that arms it again
 	// are named in the note), or its head moved under it, or the loop's own
-	// toggle of its arming left it disarmed (the refusal, naming the command
-	// that re-arms it, is the note), so it will not merge on its own
-	// (iss-2610090642376032, itd-2611141610201875). A removal the watch armed
-	// again reads as waiting. It is still renewed: a person re-arms it, and a
-	// release's hold, which withdraws armed merges and re-arms them after,
-	// reads the same in the listing.
+	// toggle of its arming left it disarmed, or the loop took its stuck entry
+	// out of the queue and the forge then refused to queue and to arm it (the
+	// refusal, naming the command that re-arms it, is the note), so it will
+	// not merge on its own
+	// (iss-2610090642376032, itd-2611141610201875). Read as waiting instead: a
+	// removal the watch armed again, a stuck entry handed back once its tries
+	// are spent (its entry is in the queue yet), and a requeue cut off by the network
+	// (Refusal.sayWaiting). A dropped one is still renewed: a person re-arms it, and a
+	// release's hold, which withdraws armed merges and re-arms them after, reads
+	// the same in the listing.
 	ParkedDropped = "dropped"
 	// ParkedStopHolds: a stop's mark stands on the run, so the move did nothing for it,
 	// whatever its pull request says; the note says what takes it up.
@@ -674,6 +680,8 @@ func watchParkedLane(repoRoot, runID string, now time.Time, save saveFrame) (par
 		switch {
 		case r.outOfQueue:
 			return parkedWatch{note: fsutil.RedactHome(r.Reason + "; " + r.Remedy), dropped: true, check: r.failedCheck}, nil
+		case r.sayWaiting:
+			return parkedWatch{note: fsutil.RedactHome(r.Reason + "; " + r.Remedy), acted: true}, nil
 		case r.leftAtVersion:
 			return parkedWatch{note: fsutil.RedactHome(r.Reason + "; " + r.Remedy)}, nil
 		}

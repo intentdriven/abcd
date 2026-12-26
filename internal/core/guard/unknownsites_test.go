@@ -498,6 +498,13 @@ var wordReaders = map[string]string{
 	"heldShellUnread":  "exempt: steps a shell's option words as written only to find a -c string to refuse unattended; it approves no word",
 	"heldStringUnread": "exempt: reads find's -exec words and eval only to refuse a string the host cannot read unattended; it approves no word",
 	"heldWritesFile":   "exempt: reads a redirection or a writer's name (tee, sponge, dd of=) only to refuse an expanding body unattended; a writer it misses leaves Check's verdict",
+
+	// Readers of a line's raw text, for the case-pattern mark (casemark.go).
+	"redirect":         "exempt: reads raw shell text for the dash of a `<<-` here-document, only to confirm a mark; at a form it does not accept it stops, and nothing from there on is confirmed",
+	"setsOtherOptions": "exempt: reads raw shell text for the options `set` is written with, only to confirm no mark beside one it does not accept; a value among them counts as such an option",
+	"command":          "exempt: reads the dash a raw first word opens with, only to read the word after it as a first word too, which stops the reading sooner",
+	"argument":         "exempt: reads the dash or plus a raw option opens with, beside a builtin in setters, only to stop the reading at some forms of it",
+	"plainlyWritten":   "exempt: reads a raw first word's bytes, only to confirm a mark beside plainly written ones; a value holds other bytes, so the reading stops at it",
 }
 
 // TestEveryWordReaderGoesThroughUnknown is the grep the rule promises, run as a

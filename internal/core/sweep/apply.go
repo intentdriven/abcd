@@ -2,8 +2,9 @@ package sweep
 
 // apply.go is `--apply` for worktrees (spc-2610230730269295, step 2): the dry
 // run's judgement, then each row acted on. A remove row is reclaimed through
-// the store's PruneOne, the one reclaim primitive, whose last check before
-// `git worktree remove` is a fresh liveness probe of that one worktree. A
+// the store's PruneOne, the one reclaim primitive, which before `git worktree
+// remove` probes that one worktree's liveness afresh and then reads it for
+// work no status lists. A
 // save-patch row has the salvage the judgement collected written to the notes
 // archive, and the worktree kept. Every other row is kept. Nothing is forced,
 // no process is stopped, and the embargo store and a worktree outside the
@@ -24,7 +25,7 @@ import (
 // row, which carries its Outcome:
 //
 //   - a remove row is reclaimed through the store's PruneOne, whose PreRemove
-//     makes a fresh probe of that one worktree immediately before removal: a
+//     makes a fresh probe of that one worktree before its removal: a
 //     new process listing, the reservations the caller read, the build
 //     loop's runs and the owner check. Any hold keeps it, naming the hold;
 //   - a save-patch row has its salvage written (plan.save), its outcome
@@ -105,7 +106,10 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 		Cwd:   o.Cwd,
 		// The probe the dry run made read the process table once, before any
 		// removal; a process that started since is seen only by a new one, so
-		// each removal makes its own, last, immediately before git removes.
+		// each removal makes its own, inside the prune. What still comes before
+		// git's removal is, in the sweep abcd runs on its own, the listing of
+		// ignored files below, and then the prune's read for work no status
+		// lists.
 		PreRemove: func(abs string) (bool, string) {
 			asked = true
 			fresh := j
@@ -115,8 +119,8 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 				return last.Held, last.Reason
 			}
 			// The sweep abcd runs on its own reads the ignored files once
-			// more, last: one written since the judgement is deleted by a
-			// removal git does not refuse.
+			// more, with the probe: one written since the judgement is deleted
+			// by a removal git does not refuse.
 			if ignored = ignoredFor(abs, o.ignored); ignored != nil {
 				why, _ := ignoredKept(*ignored)
 				return true, why
@@ -134,6 +138,7 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 		return errors.New("sweep: the store's prune answered for no single worktree")
 	}
 	pr := got.Rows[0]
+	row.Unseen = pr.Unseen
 	if pr.Outcome == store.OutcomeReclaimed {
 		row.Outcome = OutcomeRemoved
 		if pr.Archive != "" {
@@ -144,7 +149,7 @@ func (j judge) remove(ctx context.Context, repoRoot string, src store.Row, o Opt
 	// Kept by the store, or by the fresh probe: the prune row's reason is
 	// already masked and home-redacted.
 	if ignored != nil && !last.Held {
-		// Kept by the last read of its ignored files: the row says so as the
+		// Kept by the second read of its ignored files: the row says so as the
 		// judgement's own keep would, with the paths found.
 		row.Ignored = ignored
 		*row = keptForIgnored(*row, *ignored)
@@ -174,16 +179,23 @@ const archiveFailed = "the notes could not be archived: "
 // failedReclaim reports whether the store's prune kept pr, a worktree it was
 // asked to reclaim, because the reclaim failed rather than by a keep of its
 // own (outside, unjudged, locked, its own directory, the loop's hold, dirty,
-// unmerged) or the check before removal (asked, held: whether PreRemove was
+// unmerged, work no status lists) or the check before removal (asked, held: whether PreRemove was
 // asked, and whether it held the worktree). A failure is:
 //
-//   - git refusing the removal: the check was asked and let it go, and the
-//     only step after it is `git worktree remove`;
+//   - no removal by `git worktree remove`: the check was asked and let it go,
+//     and the read for unseen work after it held nothing (a hold, a lane a
+//     fenced launch took before that read among them, is the first case
+//     below, pr.Unseen). git refused, or was never started because a launch
+//     took the lane after that read;
 //   - the archive entry written for a worktree the check held not taken
 //     back: the row still names the entry;
 //   - the notes not archived, before the check is asked: by its reason.
 func failedReclaim(pr store.PruneRow, asked, held bool) bool {
 	switch {
+	case pr.Unseen != "":
+		// Read after the check before removal let the worktree go. An archive
+		// entry the row still names is one the prune could not take back.
+		return pr.Archive != ""
 	case asked && !held:
 		return true
 	case asked:

@@ -60,7 +60,11 @@ One row per item, in this order:
   listed; the person decides, and the applying form removes it all the same
   (dcn-2611161805215819). A dirty worktree no live session holds has its uncommitted work
   saved as a patch in the notes archive, and is kept. One a fenced launch holds
-  is kept on the launch, and no git starts in it. The embargo store is
+  is kept on the launch, and no git starts in it. A spent one holding work no
+  status lists, a flagged file or a submodule's, is kept, read as the store's
+  prune reads it, in the judgement and again immediately before the removal
+  (iss-2612230851448905). A run whose context ends while worktrees are judged is
+  refused as stopped, never reported as a hold. The embargo store is
   never read, saved or removed, and a stray is listed and never touched.
 - **Local branches** with no worktree. A merged one is deleted the way git
   checks the merge again as it deletes.
@@ -158,10 +162,14 @@ origin end with that bound or with a person's stop, and it starts no removal
 past it. After a landing step, at a drain's end and at a drive's end it stops
 between removals and never inside one; as a build starts or resumes it stops
 only at the bound, and an interrupt there ends the process, perhaps during a
-removal. Its local reads,
-the merged judgement, the liveness probe's read of a worktree's changes and
-the read of the ignored files a worktree holds, are short and run with no deadline of their own. What it did not reach is judged again,
-with the same proofs, by the next landing's sweep or the drain's end. The act
+removal. The merged judgement obeys the same two minutes. If they run out while
+worktrees or branches are being judged, the half at work is refused whole as
+stopped: no rows, no removal, no delete. The store's prune judges a worktree
+once more before removing it, and that judgement gets ten minutes of its own.
+Reading a worktree's changes and the ignored files it holds carries no
+deadline, and in a large repository it can be slow. What the sweep did not
+reach is judged again, with the same proofs, by the next landing's sweep or the
+drain's end. The act
 it follows reports it on one line, bounded: what it removed and what it left,
 counted, the first few rows in the sweep's row wording, then where the full
 list is. At a drive's end the line carries the counts alone and the command

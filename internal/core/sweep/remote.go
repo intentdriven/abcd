@@ -63,10 +63,10 @@ package sweep
 // to the run's context and a deadline; the delete's push is bound to the
 // run's context and gitutil.NetTimeout, through the hooked runner
 // (gitutil.NetInputContext), so the repository's pre-push hook still judges
-// it; and the shared
-// merged judgement (store.Merged) and the liveness probe's changed-paths
-// read run their own git reads with no deadline. Every forge call is bounded
-// by forgeTimeout and the context.
+// it. The shared merged judgement is made in a run (store.Run), its git reads
+// ending with the run's context; the liveness probe's changed-paths read runs
+// its git reads with no deadline. Every forge call is bounded by forgeTimeout
+// and the context.
 //
 // sweepRemote is an entry point the surfaces (step 5) call, and so stays
 // unexported until then, as runDry does.
@@ -179,12 +179,13 @@ func sweepRemote(ctx context.Context, repoRoot string, o Options, apply bool) (R
 		res.ForgeNote = clean("no open pull request can be shown absent (" + rj.openUnread + "), so no branch on origin is deleted")
 	}
 	for _, b := range branches {
-		// A run whose context ended stops judging: a row judged after it
-		// could rest on reads git was killed for.
+		row := rj.row(b)
+		// A run whose context ended stops judging: a row judged as it ended,
+		// or after, could rest on reads git was killed for.
 		if err := ctx.Err(); err != nil {
 			return refused(fmt.Errorf("the run was stopped while judging origin's branches: %w", err))
 		}
-		res.Rows = append(res.Rows, heldToShown(leftForAPerson(rj.row(b), o.ours), o.shown))
+		res.Rows = append(res.Rows, heldToShown(leftForAPerson(row, o.ours), o.shown))
 	}
 	if !apply {
 		return res, nil
@@ -232,7 +233,7 @@ func sweepRemote(ctx context.Context, repoRoot string, o Options, apply bool) (R
 // newRemoteJudge reads what the branches on origin are judged against, and
 // the branches themselves.
 func newRemoteJudge(ctx context.Context, root string, o Options) (*remoteJudge, []remoteBranch, error) {
-	rj := &remoteJudge{ctx: ctx, root: root, o: o}
+	rj := &remoteJudge{ctx: ctx, root: root, o: o.judgedIn(ctx, root)}
 	if err := rj.readLocal(); err != nil {
 		return nil, nil, err
 	}
@@ -481,7 +482,7 @@ func (rj *remoteJudge) row(b remoteBranch) Row {
 	if !gitutil.IsFullSHA(b.tip) {
 		return keep("cannot classify: git named no commit for it", Evidence{Kind: KindMerged, Strength: Hint, Detail: "no commit"})
 	}
-	merged, by := store.Merged(rj.root, rj.def, b.tracking, b.tip, rj.merged)
+	merged, by := rj.o.run.Merged(rj.def, b.tracking, b.tip, rj.merged)
 	if !merged {
 		row.Why = WhyUnmerged
 		return keep("never deleted: the sweep cannot show it is merged into "+displayRef(rj.def),
@@ -704,7 +705,8 @@ func (rj *remoteJudge) delete(b remoteBranch, addrHold, head, headTip string, he
 	case n >= proofPRLimit:
 		return held(fmt.Sprintf("the forge listed %d open pull requests targeting it, its limit, so more may be open", n))
 	}
-	if merged, _ := store.Merged(rj.root, rj.def, b.tracking, b.tip, []byte(prs)); !merged {
+	// A run of its own reads afresh, and as much as the listing read.
+	if merged, _ := store.NewRun(rj.ctx, rj.root).Merged(rj.def, b.tracking, b.tip, []byte(prs)); !merged {
 		return held("it no longer reads as merged into " + displayRef(rj.def))
 	}
 	// The repository's own state is read last, closest to the push: the

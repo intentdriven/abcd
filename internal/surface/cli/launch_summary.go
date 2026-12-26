@@ -59,23 +59,37 @@ func launchScanRefused(scan scanner.ScanResult) bool {
 	return len(launchScanHits(scan)) > 0 || scan.Unavailable || len(scan.Unscanned) > 0
 }
 
-// launchRefusedGate reports whether a refusal names gate name: the suite
-// spells each of its refusals "<gate>: why", or "strict <gate>: why".
+// launchRefusedGate reports whether a refusal names gate name. A refusal opens with
+// its gate's name and a colon, after "strict " where a warning was raised to one, and
+// some spell the name in words: "installability smoke (deep): why".
 func launchRefusedGate(refusals []string, name string) bool {
+	hyphened := strings.NewReplacer(" ", "-", "(", "", ")", "")
 	for _, r := range refusals {
-		if strings.HasPrefix(r, name+":") || strings.HasPrefix(r, "strict "+name+":") {
+		opens, _, found := strings.Cut(r, ":")
+		if found && strings.TrimPrefix(hyphened.Replace(opens), "strict-") == name {
 			return true
 		}
 	}
 	return false
 }
 
-// launchUnchecked is what the preview says of its refusals where the cut runs
-// none of the checks that made them.
-const launchUnchecked = "the cut does not check these; settle them before you cut"
-
-func launchLeavesUnchecked(rep launch.DryRunReport) bool {
-	return !rep.GatesRunInCut && len(rep.WouldRefuseOn) > 0
+// launchUnchecked is what the preview says of its refusals where the cut does not
+// run the checks that made them, "" where it runs them all. The rate table's is one
+// every cut runs (refuseStaleRates).
+func launchUnchecked(rep launch.DryRunReport) string {
+	rates := 0
+	for _, r := range rep.WouldRefuseOn {
+		if strings.HasPrefix(r, "rate-table:") {
+			rates++
+		}
+	}
+	switch {
+	case rep.GatesRunInCut || rates == len(rep.WouldRefuseOn):
+		return ""
+	case rates > 0:
+		return "the cut checks only the rate table; settle the rest before you cut"
+	}
+	return "the cut does not check these; settle them before you cut"
 }
 
 // launchWarningOf reports whether a warning line is gate name's.
@@ -130,8 +144,8 @@ func launchSummary(p launchPreview) summary.Model {
 		m.Warnings = append(m.Warnings, summary.Warning{Text: "Command changes not checked", Sub: launchShowCmd("cut")})
 	}
 
-	if launchLeavesUnchecked(rep) {
-		m.Warnings = append(m.Warnings, summary.Warning{Text: "T" + launchUnchecked[1:], Sub: launchShowCmd("refusals")})
+	if note := launchUnchecked(rep); note != "" {
+		m.Warnings = append(m.Warnings, summary.Warning{Text: "T" + note[1:], Sub: launchShowCmd("refusals")})
 	}
 
 	hits := len(launchScanHits(rep.Scan))
@@ -238,8 +252,8 @@ func renderLaunchShow(w io.Writer, p launchPreview, part string) {
 			}
 			rows = append(rows, termsafe.SanitizeLine(r))
 		}
-		if launchLeavesUnchecked(p.DryRunReport) {
-			rows = append(rows, launchUnchecked)
+		if note := launchUnchecked(p.DryRunReport); note != "" {
+			rows = append(rows, note)
 		}
 	case "markers":
 		if p.Cut != nil {
@@ -319,8 +333,8 @@ func renderLaunchList(w io.Writer, preview launchPreview) {
 		// citation line above.
 		fmt.Fprintf(w, "  would refuse on: %s\n", wholeField(f, reason))
 	}
-	if launchLeavesUnchecked(rep) {
-		fmt.Fprintf(w, "  note:           %s\n", launchUnchecked)
+	if note := launchUnchecked(rep); note != "" {
+		fmt.Fprintf(w, "  note:           %s\n", wholeField(f, note))
 	}
 	// Warn-tier concerns refuse nothing, so they are printed apart
 	// from the refusals — but printed: a warning only --json shows is
