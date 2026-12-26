@@ -3020,9 +3020,16 @@ protection around it, is done by then. The audit runs start beside the wait at
 the gate, each under its own gate's protection, and are not held to that: some
 may still be waiting or running when the proof runs. Those stages started by
 hand, as `make preflight-stages`, have no gate around them, so on macOS they
-stop at the proof, right after the load check. `UNPROTECTED=1` does not change
-that, and `protect.off` does. `scripts/abcd.sh implement load --wait -- make
-preflight-stages` runs them protected, with no receipt. The proof tries to open for writing each listed file that is there, writing nothing, then to
+fail at the proof, right after the load check. `UNPROTECTED=1` does not change
+that, and `protect.off` does. A make stopped by that failure goes no further.
+One told to keep going (`-k`) runs the other steps all the same, `smoke` and
+`evals-cold-reading` starting tests under no gate, and one told to ignore errors
+(`-i`) runs every stage. `scripts/abcd.sh implement load --wait -- make
+preflight-stages` runs them protected, with no receipt. What the Makefile sets
+for `preflight` alone is not set by that command: the Go steps run on whatever
+`go` is on `PATH`, and each of the three longest packages runs as one test
+process. The proof tries to open for writing each listed file that is there,
+writing nothing, then to
 make a file of its own random name in each listed folder. It fails at the first
 write that gets through, and passes only where the system refused at least one
 try and none got through. It makes nothing under a listed name and names each

@@ -705,8 +705,10 @@ tests of the protection itself, outside any, are done by then. The audit runs
 start beside the wait, each under its own gate's protection, and may still be
 waiting or running. The stages' make runs its prerequisites one at a time,
 whatever jobs it was asked for, so the proof comes before every stage that runs a
-test. Those stages started by hand have no gate around them, so on macOS they end
-at the proof unless the person's `protect.off` is set. The proof never wraps
+test. Those stages started by hand have no gate around them, so on macOS they
+fail at the proof unless the person's `protect.off` is set. A make stopped by that
+failure goes no further; one told to keep going past a failure, or to ignore it,
+runs steps after it, some of which test under no gate. The proof never wraps
 itself: it opens each listed
 file that is there for writing without writing, makes only a file of a random
 name of its own in each listed folder, counts only the system's own refusal, and

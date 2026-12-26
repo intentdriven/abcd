@@ -631,8 +631,11 @@ preflight-wall-tests:
 # not held to that: some may still be waiting or running. Run without a clock,
 # as `make preflight-stages` typed by hand is, the proof keeps no record. That
 # run on macOS has no gate around it, so the proof finds that a write gets
-# through and the stages stop here; with the person's protect.off, or on another
-# system, they go on.
+# through and fails. A make stopped by that failure goes no further. One told to
+# keep going (-k) runs the other prerequisites all the same, smoke and
+# evals-cold-reading starting tests under no gate, and one told to ignore errors
+# (-i) runs the recipe too. With the person's protect.off, or on another system,
+# the stages go on.
 preflight-write-proof:
 	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
 
@@ -641,14 +644,18 @@ preflight-write-proof:
 # gave the whole run, so it waits at no first gate of its own: a second waiter
 # inside a held turn waited out its two hours behind a run queued meanwhile,
 # each shut by the other (TestPreflightStagesHaveNoGateOfTheirOwn). Run alone it
-# is ungated and mints no receipt, and on macOS it goes no further than the
-# proof (preflight-write-proof, above). UNPROTECTED=1 does not change that: only
-# `preflight` reads it. Run `make preflight`, or, for these stages under
-# protection and with no receipt, `scripts/abcd.sh implement load --wait -- make
-# preflight-stages`. The variables exported for `preflight` below reach it
-# through the environment. It is the full rule's alone: the records-only rule below waits at no whole-run gate (its
-# tests wait at the narrow gate) and runs preflight-records, whose gates
-# TestPreflightRecordsRuleRunsPrechecksTests holds to these.
+# is ungated and mints no receipt, and on macOS it fails at the proof
+# (preflight-write-proof, above, which says what make may still run then).
+# UNPROTECTED=1 does not change that: only `preflight` reads it. Run `make
+# preflight`, or, for these stages under protection and with no receipt,
+# `scripts/abcd.sh implement load --wait -- make preflight-stages`. The variables
+# exported for `preflight` alone below reach these stages through the environment
+# of the make its gate starts. That command sets none of them: its Go steps run
+# on whatever go is on PATH, and each of the three longest packages runs as one
+# test process. This rule is the full rule's alone: the records-only rule below
+# waits at no whole-run gate (its tests wait at the narrow gate) and runs
+# preflight-records, whose gates TestPreflightRecordsRuleRunsPrechecksTests holds
+# to these.
 #
 # A run whose checkout's HEAD moved, or whose tree went dirty, since it began
 # can mint no receipt (scripts/preflight-receipt.sh), so it stops before its
