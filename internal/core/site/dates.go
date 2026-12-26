@@ -50,9 +50,11 @@ var maxLogLine = 64 << 10
 // a sixth of it. In abcd's own repository the walk holds about 20,000 paths,
 // 1.4 MB of names, charged under 7 MB: less than a 300th of it.
 //
-// The charge is a count, somewhat below the memory used: a million paths of 100
-// bytes, charged 356 MB, took 414 MB of heap when measured. At the limit the
-// walk so holds about 2.5 GB.
+// The charge is a count, and the memory used is more. When measured, a million
+// paths of 100 bytes were charged 356 MB and held 414 MB of live heap, while the
+// process had taken 620 MB from the system, since Go's collector needs room
+// beyond what is live. At those ratios a history at the limit asks about 3.7 GB
+// of a machine, of which about 2.5 GB is live heap.
 //
 // A variable so a test can reach the limit with a few paths.
 var maxHeldCharge int64 = 2 << 30
