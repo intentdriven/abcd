@@ -210,8 +210,9 @@ file, the file a move takes, a file set aside) is named and recorded in
 `.abcd/.work.local/checklist.untold.json` before it is made, so a write that
 fails or is stopped part way still has it said: a failure names it itself,
 every read ends its reason with it, and the next write or session start says
-it. What a move has taken and not yet judged is the one thing on record that no
-read says. A file leaves the record once a write's notice or a session start's
+it. A copy already beside the list that holds the same bytes is used again, so
+a write tried again over unchanged files adds none. What a move has taken and
+not yet judged is the one thing on record that no read says. A file leaves the record once a write's notice or a session start's
 context has carried it, and a line that reached stderr alone leaves it there.
 The record is read through the same gate as the list, and git is asked about
 the files it names: only a whole name abcd gives, of a file that is there and
@@ -220,7 +221,9 @@ holds 64 files and 128 KiB at most: past 64 the oldest leave it, a sentence
 says that more is kept than is on record, and a larger file is not read. A
 record that fails the gate or does not decode is said by every read, and the
 next write gives it a set-aside name before writing a new one, and says so; no
-telling removes it. A folder at that name cannot be kept that way: reads say to
+telling removes it. While there is such a record, a write judges the files under
+a `checklist.taken-` name, the latest 64 of them, held to what a recorded file
+must meet. A folder at that name cannot be kept that way: reads say to
 move it away, and a write that has something to record refuses and says the
 same. A filesystem that keeps no hard links can set nothing aside, and the
 refusal says to move the file away. One id
