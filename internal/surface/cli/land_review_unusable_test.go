@@ -66,3 +66,22 @@ func TestRecordReviewRefusesAKeptUnusableAnswer(t *testing.T) {
 		}
 	}
 }
+
+// The verdict line is the last line of a usable answer.
+func TestLandReviewRefusesTextAfterTheVerdictLine(t *testing.T) {
+	for name, after := range map[string]string{
+		"a sentence":      "One more thing to check.\n",
+		"a closing fence": "\n```\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, _ := landWorld(t)
+			head := headOf(t, dir)
+			f := newReviewFake(t, func() string { return shipAnswer("SHIP", head) + after })
+			reviewHome(t, f, false)
+			code, _, stderr := reserveRun(t, dir, "land", "review", "work-gemini")
+			if code != 1 || !strings.Contains(stderr, "text after the verdict line") || !strings.Contains(stderr, ".unusable.md") {
+				t.Fatalf("exit %d, stderr %q", code, stderr)
+			}
+		})
+	}
+}

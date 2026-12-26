@@ -895,7 +895,8 @@ func clip(s string) string {
 }
 
 // checkReturn judges a whole return: the answer's ending names the head and
-// SHIP or FIX FIRST under one exact `### Verdict` heading, and the file reads
+// SHIP or FIX FIRST under one exact `### Verdict` heading, nothing but blank
+// lines follows that verdict line, and the file reads
 // as `abcd land --record-review` reads one (the first line, the one verdict
 // section, the head in full). It returns the verdict word.
 func checkReturn(text, head string) (string, error) {
@@ -912,10 +913,10 @@ func checkReturn(text, head string) (string, error) {
 	if heading < 0 {
 		return "", errors.New("it has no ### Verdict heading")
 	}
-	next := ""
-	for _, ln := range lines[heading+1:] {
+	next, after := "", []string(nil)
+	for i, ln := range lines[heading+1:] {
 		if t := strings.TrimSpace(ln); t != "" {
-			next = t
+			next, after = t, lines[heading+2+i:]
 			break
 		}
 	}
@@ -925,6 +926,9 @@ func checkReturn(text, head string) (string, error) {
 	}
 	if m[2] != head {
 		return "", fmt.Errorf("the verdict names %s, and the head is %s", m[2], head)
+	}
+	if strings.TrimSpace(strings.Join(after, "")) != "" {
+		return "", errors.New("it has text after the verdict line")
 	}
 	if err := landing.StatesFullPair(text, head); err != nil {
 		return "", err

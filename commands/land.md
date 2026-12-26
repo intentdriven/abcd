@@ -640,7 +640,7 @@ used (a repository's is refused). The model is the block's first listed one, or
 The return's first line, `Reviewed head: <full sha>`, is written by abcd, not taken
 from the model; a header names the provider, the model asked and the one reported,
 and the tokens. An answer without the verdict section, one whose verdict names
-another commit, or one the provider does not report as finished (any finish reason but
+another commit, one with text after its verdict line, or one the provider does not report as finished (any finish reason but
 `stop` on the chat protocol or `STOP` on Vertex, or none at all, whatever verdict it
 holds; the refusal gives the reason and the answer's token count where one is reported),
 exits 1 and writes no return; the answer is kept beside the target

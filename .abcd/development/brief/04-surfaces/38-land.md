@@ -349,7 +349,7 @@ request that went out unanswered and may be charged for is noted in the local ti
 with its provider, model, byte count, duration and kind of failure, and nothing the
 provider wrote. abcd writes the
 return's first line, which names the head, and the answer must end in one
-verdict section naming that head. An answer counts only where the provider says the
+verdict section naming that head, with nothing after the verdict line. An answer counts only where the provider says the
 model finished it: one cut at a limit, ended for another cause or given no cause at
 all is refused, whatever it holds. The return goes under the main checkout's
 local tier unless another path is named, and a return already there is never

@@ -62,8 +62,8 @@ func newLandReviewCommand(asJSON *bool) *cobra.Command {
 			"The return's first line, Reviewed head: <full sha>, is written by abcd, not taken from the\n" +
 			"model; a header names the provider, the model asked and reported, and tokens. The answer\n" +
 			"must end under one ### Verdict heading with **SHIP** <full sha> or **FIX FIRST** <full\n" +
-			"sha> naming the head, from a model the provider says finished (not cut at a token limit or ended\n" +
-			"for another cause); otherwise exit 1, no return is written and the answer is kept\n" +
+			"sha> naming the head, with nothing after that line, from a model the provider says finished\n" +
+			"(not cut at a token limit or ended for another cause); otherwise exit 1, no return is written and the answer is kept\n" +
 			"beside the target as <name>.unusable.md (then <name>-2.unusable.md), an answer over the\n" +
 			"size a return may hold cut there and saying so at its top. Where the return would go is\n" +
 			"proven writable before anything is sent; a write that fails after all keeps the answer\n" +
