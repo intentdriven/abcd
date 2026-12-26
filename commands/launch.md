@@ -1324,7 +1324,7 @@ gate's refusal of an uncommitted record under `.abcd/work/issues/open/`
 (`unfixed-finding`; see *The findings gate*). On a ship
 that renders nothing it is an operand error, because there is no gate to
 waive. Relay the refusal and let the user decide; do not add `--allow-dirty` on
-their behalf. The ship's report, its `--json` (`parity`, `deep_smoke`) and its
+their behalf (to the technical facilitator on auto, ask with the line `Only you: other-reserved, commands/launch.md leaves this to you`). The ship's report, its `--json` (`parity`, `deep_smoke`) and its
 pre-flight report carry the parity diff and the deep tier's verdict. A page that
 would not load, or an anchor tag whose payload cannot be read, refuses the cut
 before anything is written. `--fetch-baseline` reads the anchor tag's published

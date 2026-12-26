@@ -552,7 +552,8 @@ record from another worktree of this checkout, the refusal names that worktree
 ("you are already building … from your worktree … on this machine"), and a
 renewal is run from there; from another computer or another clone it says "you
 are already building … on another computer". Pass `--take-over` only when the
-user confirms the work moves here; it moves only the user's own reservation,
+user confirms the work moves here (a question to the technical facilitator on
+auto carries the line `Only you: other-reserved, commands/reserve.md needs your confirmation first`); it moves only the user's own reservation,
 and the output names the copy it replaced (`replaced.your_copy` in `--json`).
 It never moves another person's.
 

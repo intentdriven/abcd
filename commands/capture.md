@@ -231,7 +231,7 @@ Nothing is refused or dropped. The JSON's `match` object carries `matches`
 `threshold`, and `skipped` when nothing was compared: a text with fewer than
 eight distinct terms, a record set that could not be read, or a match
 configuration the reader refuses. Relay each match with its id and relation,
-and ask the technical facilitator to confirm it, under a `Tech` chip. A confirmed link is left as it is; a wrong one is removed by deleting its
+and ask the technical facilitator to confirm it, under a `Tech` chip; while `facilitator.mode` is auto, confirm or remove it yourself and ask no one. A confirmed link is left as it is; a wrong one is removed by deleting its
 line, which leaves an ordinary record. The match
 never proposes `reverses` or `supersedes`: a reversal is a person's judgement.
 
