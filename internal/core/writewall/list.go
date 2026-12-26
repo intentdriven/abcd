@@ -237,6 +237,9 @@ type Request struct {
 	// Note is told what the list leaves off that it should hold, unread for
 	// what could not be read at all. nil is told nothing.
 	Note func(note string, unread bool)
+	// met is given each path left off for meeting a checkout the run works
+	// in, in place of a note; the proof names them as not tried.
+	met func(path string)
 }
 
 func (r Request) getenv(name string) string {
@@ -435,7 +438,11 @@ func protectedList(r Request) []Listed {
 	checkouts := slices.Concat([]string{r.Checkout}, r.GitFolders, r.Also)
 	looked := func(path string, kind Kind) {
 		if meets(path, checkouts) {
-			r.note(false, "%s lies inside, or holds, the checkout this run works in, so it is not protected", path)
+			if r.met != nil {
+				r.met(path)
+			} else {
+				r.note(false, "%s lies inside, or holds, the checkout this run works in, so it is not protected", path)
+			}
 			return
 		}
 		add(path, kind)

@@ -14,6 +14,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/intentdriven/abcd/internal/abcdhome"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // entries are every path below home, with a file's content and time.
@@ -359,5 +362,89 @@ func TestAListedLinkToSomethingMissingIsThereAndNotShown(t *testing.T) {
 	}
 	if _, err := os.Lstat(nowhere); err == nil {
 		t.Error("the proof made something where a link leads")
+	}
+}
+
+// TestTheProofBuildsTheListItsGateDid: the gate lets through a second checkout
+// a make -C named, and the main checkout and git folder of a linked worktree
+// lie in a folder refused whole; the proof, started in the worktree with what
+// the gate carries in, leaves off neither more nor less.
+func TestTheProofBuildsTheListItsGateDid(t *testing.T) {
+	home := standIn(t)
+	homes := []string{home}
+	main := filepath.Join(home, ".claude", "main")
+	mkdir(t, main)
+	repo := gittest.NewRepoAt(t, main)
+	repo.Write("a", "a")
+	repo.Commit("a")
+	work := filepath.Join(filepath.Dir(home), "work")
+	repo.Git("worktree", "add", "--quiet", "--detach", work)
+	second := filepath.Join(home, ".codex", "second")
+	mkdir(t, second)
+	gittest.NewRepoAt(t, second)
+
+	// The gate is started in second, and make -C moves its command to work.
+	gate := Request{Homes: homes}
+	var err error
+	if gate.Checkout, gate.GitFolders, err = CheckoutOf(second); err != nil {
+		t.Fatal(err)
+	}
+	root, gitFolders, err := CheckoutOf(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate.Also = append([]string{root}, gitFolders...)
+
+	carried := vars(map[string]string{WorksEnv: gate.Works()})
+	got, want := protectedList(ProofRequest(work, homes, nil, carried)), protectedList(gate)
+	if !slices.Equal(got, want) {
+		t.Errorf("the proof's list is\n%v\nand the gate's\n%v", got, want)
+	}
+	for _, dir := range []string{".claude", ".codex"} {
+		if slices.Contains(want, Listed{filepath.Join(home, dir), Folder}) {
+			t.Errorf("the gate refuses %s, which holds a folder it lets through", dir)
+		}
+	}
+	// With nothing carried in, the proof's own checkout still has its git
+	// folders.
+	_, folders := listedByKind(ProofRequest(work, homes, nil, nil))
+	if slices.Contains(folders, filepath.Join(home, ".claude")) {
+		t.Error("the proof lists the folder that holds its own worktree's git folder")
+	}
+	wantAll(t, "folders", folders, filepath.Join(home, ".codex"))
+}
+
+// TestTheProofNamesWhatItDoesNotTry: a place left off for meeting a checkout,
+// which the gate may have refused, is named as not tried and the run recorded
+// partly; the lab store is named too, and leaves the run proven.
+func TestTheProofNamesWhatItDoesNotTry(t *testing.T) {
+	refuseEveryTry(t)
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "")
+	inside := filepath.Join(home, ".claude", "plugins", "mine")
+	mkdir(t, inside)
+	mkdir(t, abcdhome.Path(home, "lab"))
+	record := filepath.Join(filepath.Dir(home), "record")
+	for _, c := range []struct {
+		also   []string
+		want   string
+		passed bool
+	}{
+		{[]string{inside}, RecordPartial, true},
+		{nil, RecordProven, false},
+	} {
+		var out bytes.Buffer
+		request := Request{Homes: []string{home}, Also: c.also}
+		code := ProofRun{Request: request, Wall: seatbelt{}, Head: "abc", Record: record, Out: &out}.Run()
+		if got := Recorded(record, "abc"); code != 0 || got != c.want {
+			t.Errorf("exit %d, recorded %q, want %q:\n%s", code, got, c.want, out.String())
+		}
+		said := "not tried: ~/.claude: it lies inside, or holds, a checkout"
+		if strings.Contains(out.String(), said) != c.passed {
+			t.Errorf("says %q: %v, want %v\n%s", said, !c.passed, c.passed, out.String())
+		}
+		if lab := "not tried: ~/" + abcdhome.Rel("lab") + ": the lab store"; !strings.Contains(out.String(), lab) {
+			t.Errorf("the lab store is passed over unnamed:\n%s", out.String())
+		}
 	}
 }

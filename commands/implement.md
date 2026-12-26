@@ -3116,32 +3116,36 @@ One told to keep going (`-k`) runs the other steps all the same, `smoke` and
 under its own gate: `smoke` and `evals-cold-reading` run their tests, under the
 protection just found wanting, the build, vet, unit and race steps do not start,
 and the run fails and mints no receipt. `scripts/abcd.sh implement load --wait
--- make preflight-stages` runs the stages protected, with no receipt. What the Makefile sets
-for `preflight` alone is not set by that command: the Go steps run on whatever
-`go` is on `PATH`, and each of the three longest packages runs as one test
-process. The proof tries to open for writing each listed file that is there,
-writing nothing, then to
-make a file of its own random name in each listed folder. It fails at the first
-write that gets through, and passes only where the system refused at least one
-try and none got through. It makes nothing under a listed name and names each
-listed path it did not try or could not show refused. One that is not there
-does not count against `proven`: the verdict says nothing of it. Every other one
-does: a path that cannot be looked at, a link to something that is not there, a
-folder where a file is listed or a file where a folder is, and a try that failed for another reason, as on a file its
-own mode keeps shut. A proof makes a file only where nothing refuses it, and one
-killed between making the file and taking it away leaves it there, empty, its
-name starting `.abcd-write-proof-`; it is safe to remove.
+-- make preflight-stages` runs the stages protected, with no receipt. What the
+Makefile sets for `preflight` alone is not set by that command: the Go steps run
+on whatever `go` is on `PATH`, and each of the three longest packages runs as
+one test process. The proof tries to open for writing each listed file that is
+there, writing nothing, then to make a file of its own random name in each
+listed folder. It fails at the first write that gets through, and passes only
+where the system refused at least one try and none got through. It makes nothing
+under a listed name and names each listed path it did not try or could not show
+refused. The lab store is named so, its folders of records that are there being
+tried one by one, and so is each place it leaves off for meeting a checkout the
+run works in: it leaves off what the gate did, which the gate tells its command
+in `ABCD_PROTECT_WORKS`. One that is not there does not count against `proven`:
+the verdict says nothing of it. Every other one does: a path that cannot be
+looked at, a link to something that is not there, a folder where a file is
+listed or a file where a folder is, and a try that failed for another reason, as
+on a file its own mode keeps shut. A proof makes a file only where nothing
+refuses it, and one killed between making the file and taking it away leaves it
+there, empty, its name starting `.abcd-write-proof-`; it is safe to remove.
 
 Each run's proof leaves a record of its own, and a full preflight mints its
 receipt only with that record: `protection proven`, `protection partial` where a
-listed folder was left off for holding a home or a listed path that is there was
-not shown refused, or `protection unprotected` under `protect.off`. The test
-stages read the same record. Go's test cache holds nothing of whether a test ran
-under the protection, so the test stages of a run recorded `proven` or `partial`
-reuse only results of a run recorded the same, and in the first such preflight
-they take over no pass made any other way. The record says which of the two a
-run was, not which paths were listed: after the list grows they still take over
-a pass made under the shorter one. A pass taken over runs no test, so it writes
+listed folder was left off for holding a home, or a listed path for meeting a
+checkout the run works in, or a listed path that is there was not shown refused,
+or `protection unprotected` under `protect.off`. The test stages read the same
+record. Go's test cache holds nothing of whether a test ran under the
+protection, so the test stages of a run recorded `proven` or `partial` reuse
+only results of a run recorded the same, and in the first such preflight they
+take over no pass made any other way. The record says which of the two a run
+was, not which paths were listed: after the list grows they still take over a
+pass made under the shorter one. A pass taken over runs no test, so it writes
 nothing, and `make preflight PREFLIGHT_FRESH=1` runs every test of those stages
 again. The audit runs beside the wait are not kept apart: they may reuse a pass
 Go's test cache holds from any run. `make preflight UNPROTECTED=1` mints none;

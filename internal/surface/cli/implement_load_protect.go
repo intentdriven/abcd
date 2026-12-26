@@ -21,7 +21,6 @@ import (
 	"github.com/intentdriven/abcd/internal/core/implement"
 	"github.com/intentdriven/abcd/internal/core/writewall"
 	"github.com/intentdriven/abcd/internal/fsutil"
-	"github.com/intentdriven/abcd/internal/gitutil"
 )
 
 // loadWall is this system's wall and loadHomes the homes it protects; a test
@@ -182,7 +181,8 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 		}
 		return nil, nil, false, fmt.Errorf("%w (the command was not run; %s)", err, howToRunWithout)
 	}
-	return wrapped, env, true, nil
+	// The proof inside leaves off what this gate did.
+	return wrapped, setVar(env, writewall.WorksEnv, req.Works()), true, nil
 }
 
 // selfGatedTarget is the one make target argv runs whose recipe hands a gate
@@ -410,17 +410,13 @@ func letThrough(req *writewall.Request, argv []string) []workFolder {
 	}
 	var out []workFolder
 	for i, dir := range dirs {
-		root, err := gitutil.CheckoutRoot(dir, "the write protection")
-		if err == nil {
-			var folders []string
-			folders, err = gitFolders(root)
+		root, folders, err := writewall.CheckoutOf(dir)
+		if root != "" {
 			if i == 0 {
 				req.Checkout, req.GitFolders = root, folders
 			} else {
 				req.Also = append(append(req.Also, root), folders...)
 			}
-		} else if gitutil.RepoShapedRoot(dir) == "" {
-			err = nil // no checkout there is no failed lookup
 		}
 		out = append(out, workFolder{dir: dir, lost: err})
 	}
@@ -515,24 +511,6 @@ func makeDir(words []string) (dir string) {
 		}
 	}
 	return dir
-}
-
-// gitFolders are root's git folders: its own and the one its worktrees share.
-// An error comes with those that were found.
-func gitFolders(root string) ([]string, error) {
-	var out []string
-	own, err := gitutil.Run(root, "rev-parse", "--absolute-git-dir")
-	if err == nil && own != "" {
-		out = append(out, own)
-	}
-	common, lost := gitutil.CommonDir(root)
-	if lost == nil && common != "" {
-		if !filepath.IsAbs(common) {
-			common = filepath.Join(root, common)
-		}
-		out = append(out, common)
-	}
-	return out, errors.Join(err, lost)
 }
 
 // setVar is env (nil for this process's own) with name set to value, or without

@@ -137,7 +137,13 @@ func prove(list []Listed) Report {
 		}
 	}
 	for _, l := range list {
-		if l.Kind == File || l.Kind == Lab {
+		if l.Kind == File {
+			continue
+		}
+		if l.Kind == Lab {
+			// Named, and not counted against the run: the folders of records
+			// that are there are listed one by one and tried.
+			untried(l.Path, "the lab store, under whose rule the proof makes no file; each folder of records of an approved run there now is tried by itself")
 			continue
 		}
 		info, err := os.Stat(l.Path)
@@ -221,8 +227,9 @@ func reason(err error) string {
 const (
 	RecordProven = "proven"
 	// RecordPartial is a proof that passed without showing every listed path
-	// refused: a folder is left off for holding a home, or a path that is there
-	// was not shown refused. A path that is not there does not count.
+	// refused: a folder is left off for holding a home, or for meeting a
+	// checkout the run works in, or a path that is there was not shown refused.
+	// A path that is not there does not count.
 	RecordPartial     = "partial"
 	RecordUnprotected = "unprotected"
 	RecordSkipped     = "skipped"
@@ -288,8 +295,15 @@ func (p ProofRun) Run() int {
 		unread, leftOut = unread || u, leftOut || !u
 		fmt.Fprintln(p.Out, "write proof: "+short(note))
 	}
+	var met []string
+	request.met = func(path string) { met = append(met, path) }
 	r := prove(proofList(request))
 	r.Unread = unread
+	slices.Sort(met)
+	for _, path := range slices.Compact(met) {
+		leftOut = true
+		r.Untried = append(r.Untried, path+": it lies inside, or holds, a checkout this run works in, so it is left off the list")
+	}
 	for _, u := range r.Untried {
 		fmt.Fprintln(p.Out, "write proof: not tried: "+short(u))
 	}

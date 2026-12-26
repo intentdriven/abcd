@@ -728,43 +728,44 @@ its stages after their load check (`cmd/write-proof`, iss-2612241040255608). The
 tests of the protection itself, outside any, are done by then. The audit runs
 start beside the wait, each under its own gate's protection, and may still be
 waiting or running. The stages' make runs its prerequisites one at a time,
-whatever jobs it was asked for, so the proof comes before every stage that runs a
-test. Those stages started by hand have no gate around them, so on macOS they
-fail at the proof unless the person's `protect.off` is set. A make stopped by that
-failure goes no further; one told to keep going past a failure, or to ignore it,
-runs steps after it, some of which test under no gate. A whole preflight told to
-keep going, whose proof fails inside the gate, also runs on further than it
-should: the smoke and cold-reading lanes still run their tests, under the
-protection the proof has just found wanting, while the build, vet, unit and race
-steps do not start, and the run fails with no receipt. The proof never wraps
-itself: it opens each listed
-file that is there for writing without writing, makes only a file of a random
-name of its own in each listed folder, counts only the system's own refusal, and
-stops at the first write that gets through, so it is safe where nothing refuses
-it. A proof killed between making its file and taking it away leaves that empty
-file. It names each listed path it did not try or could not show refused, a link to
-something that is not there among the latter, and
-does not pass over a list it could not read whole. A path that is not there does
-not count against the verdict. One that is there and is not shown refused does,
-whether it cannot be looked at, is of another kind than listed or its try fails
-for a reason other than a refusal, so the run is not recorded as proven. Each
-run has a record of its own, named as its clock is, and the receipt `make
-preflight` mints needs it:
+whatever jobs it was asked for, so the proof comes before every stage that runs
+a test. Those stages started by hand have no gate around them, so on macOS they
+fail at the proof unless the person's `protect.off` is set. A make stopped by
+that failure goes no further; one told to keep going past a failure, or to
+ignore it, runs steps after it, some of which test under no gate. A whole
+preflight told to keep going, whose proof fails inside the gate, also runs on
+further than it should: the smoke and cold-reading lanes still run their tests,
+under the protection the proof has just found wanting, while the build, vet,
+unit and race steps do not start, and the run fails with no receipt. The proof
+never wraps itself: it opens each listed file that is there for writing without
+writing, makes only a file of a random name of its own in each listed folder,
+counts only the system's own refusal, and stops at the first write that gets
+through, so it is safe where nothing refuses it. A proof killed between making
+its file and taking it away leaves that empty file. It names each listed path it
+did not try or could not show refused, a link to something that is not there
+among the latter, the lab store and each place left off for meeting a checkout
+among the former. The gate tells its command what it let through, so that the
+proof leaves off what the gate did. The proof does not pass over a list it could
+not read whole. A path that is not there does not count against the verdict. One
+that is there and is not shown refused does, whether it cannot be looked at, is
+of another kind than listed or its try fails for a reason other than a refusal,
+so the run is not recorded as proven. Each run has a record of its own, named as
+its clock is, and the receipt `make preflight` mints needs it:
 `protection proven`, `protection partial` where a listed folder was left off for
-holding a home or a listed path that is there was not shown refused,
-`protection unprotected`, nothing on a system with no wall, and none is minted
-for a preflight left unprotected for that run. `scripts/preflight-receipt.sh`,
-run by itself, asks for no record, and its receipt says nothing of the
-protection, like that of a system with no wall: a receipt is no boundary
-against whoever writes it. The proof removes an earlier
-record at the path it is given and no other file. The test stages read the
-record too: Go's test cache keys nothing on whether a test ran under the
-protection, so a run recorded as proven, or partly so, puts a timeout of its own
-in the key and reuses only results of a run recorded the same. That timeout says
-which of the two, not which list applied, so a pass made under a shorter list is
-still taken over after the list grows; it runs no test, so it writes nothing.
-The audit runs beside the wait are not keyed so, and may reuse a pass from any
-run.
+holding a home, or a listed path for meeting a checkout the run works in, or a
+listed path that is there was not shown refused, `protection unprotected`,
+nothing on a system with no wall, and none is minted for a preflight left
+unprotected for that run. `scripts/preflight-receipt.sh`, run by itself, asks
+for no record, and its receipt says nothing of the protection, like that of a
+system with no wall: a receipt is no boundary against whoever writes it. The
+proof removes an earlier record at the path it is given and no other file. The
+test stages read the record too: Go's test cache keys nothing on whether a test
+ran under the protection, so a run recorded as proven, or partly so, puts a
+timeout of its own in the key and reuses only results of a run recorded the
+same. That timeout says which of the two, not which list applied, so a pass made
+under a shorter list is still taken over after the list grows; it runs no test,
+so it writes nothing. The audit runs beside the wait are not keyed so, and may
+reuse a pass from any run.
 
 The tests that use the true sandbox have to start one, and macOS starts none
 inside another, so in the stages, which run under the wall, they can only skip.

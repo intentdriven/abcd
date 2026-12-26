@@ -80,7 +80,12 @@ func protectedGate(t *testing.T, wall writewall.Wall, snap ...machineload.Snapsh
 	t.Setenv("ZDOTDIR", "")
 	for _, name := range []string{"XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "CARGO_HOME", "DOCKER_CONFIG",
 		"GH_CONFIG_DIR", "GNUPGHOME", "CLOUDSDK_CONFIG", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE", "NETRC",
-		"NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "KUBECONFIG"} {
+		"NPM_CONFIG_USERCONFIG", "npm_config_userconfig", "KUBECONFIG",
+		// A folder of these that lies in this checkout would be said.
+		"GIT_TEMPLATE_DIR", "CLAUDE_CODE_PLUGIN_CACHE_DIR", "CLAUDE_CODE_PLUGIN_SEED_DIR", "CLAUDE_CODE_PLUGIN_DIRS",
+		"CODEX_SQLITE_HOME", "OPENCODE_CONFIG_DIR", "OPENCODE_TEST_HOME", "OPENCODE_TEST_MANAGED_CONFIG_DIR",
+		"DOCKER_CERT_PATH", "AWS_DATA_PATH", "PNPM_CONFIG_HOME", "BASH_COMPLETION_USER_DIR", "VSCODE_EXTENSIONS",
+		"VSCODE_PORTABLE", writewall.WorksEnv} {
 		t.Setenv(name, "")
 	}
 	accountHomeIs(t, home)
@@ -983,6 +988,47 @@ func TestTheGateLetsThroughTheCheckoutTheCommandNames(t *testing.T) {
 				t.Errorf("stderr:\n%s", errOut)
 			}
 		})
+	}
+}
+
+// TestTheGateCarriesWhatItLetThroughToTheProof: started in a checkout in a
+// folder refused whole and moved by make -C to another, the proof the command
+// starts builds the gate's own list.
+func TestTheGateCarriesWhatItLetThroughToTheProof(t *testing.T) {
+	wall := &fakeWall{}
+	home := protectedGate(t, wall)
+	first := filepath.Join(home, ".claude", "first")
+	checkoutAt(t, first)
+	second, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkoutAt(t, second)
+	recipe := "works:\n\t@printf '%s' \"$$" + writewall.WorksEnv + "\" > works\n"
+	if err := os.WriteFile(filepath.Join(second, "Makefile"), []byte(recipe), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(first)
+	code, out, errOut := gate(t, nil, "make", "-C", second, "works")
+	if code != 0 || len(wall.got) != 1 {
+		t.Fatalf("exit %d, the wall asked %d times:\n%s%s", code, len(wall.got), out, errOut)
+	}
+	works, err := os.ReadFile(filepath.Join(second, "works"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := writewall.Protect(writewall.ProofRequest(second, []string{home}, nil, func(name string) string {
+		if name == writewall.WorksEnv {
+			return string(works)
+		}
+		return os.Getenv(name)
+	}))
+	if slices.Contains(wall.got[0].Folders, filepath.Join(home, ".claude")) {
+		t.Fatalf("the gate refuses the folder it was started in: %q", wall.got[0].Folders)
+	}
+	if !slices.Equal(proof.Folders, wall.got[0].Folders) || !slices.Equal(proof.Files, wall.got[0].Files) {
+		t.Errorf("the proof's list, carried %q:\n%q\n%q\nand the gate's:\n%q\n%q",
+			works, proof.Folders, proof.Files, wall.got[0].Folders, wall.got[0].Files)
 	}
 }
 

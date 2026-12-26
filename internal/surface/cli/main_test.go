@@ -81,6 +81,7 @@ func TestMain(m *testing.M) {
 	// with t.Setenv.
 	os.Unsetenv(writewall.ProtectEnv)
 	os.Unsetenv(writewall.SkippedEnv)
+	os.Unsetenv(writewall.WorksEnv)
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "ABCD_STAGE_") {
 			os.Unsetenv(k)
