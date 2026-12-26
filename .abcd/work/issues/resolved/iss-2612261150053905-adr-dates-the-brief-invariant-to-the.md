@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: ".abcd/development/decisions/adrs/2612241302351648-a-model-that-has-read-an-outsider-s-text.md"
 remedy: "Say in the record's consequences which step writes the invariant, and that the brief does not hold it yet"
-resolution: "The consequences now name the spec's second step and say the brief holds no such invariant yet; the decision is unchanged"
+resolution: "The consequences name the spec's second step as the one that writes the rule's own invariant, and say which piece of the rule invariant 22 covers already; the decision is unchanged"
 impact: internal
 ---
 

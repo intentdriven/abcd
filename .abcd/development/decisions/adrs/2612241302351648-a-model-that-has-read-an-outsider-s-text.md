@@ -118,10 +118,14 @@ for research are outside it and keep their own rules.
   decision. The brief's invariant 22 does not say so yet: step 2 of
   spc-2612241812552429 writes that.
 - A model route that cannot be started with no tools cannot serve as the reader.
-- Nothing among the brief's invariants covers the rule at present, since
-  acceptance put none there. Adding one falls to the second step of
-  spc-2612241812552429; while that is outstanding, the present record carries
-  the rule with no invariant behind it.
+- Acceptance put no invariant behind the rule. Invariant 22 now covers one
+  piece of it: under auto the session neither publishes nor closes an advisory
+  by itself where a step would mean opening a report from outside the project
+  (rule 1). No invariant covers the rest: what else a model that reads such a
+  report holds and answers (rules 1 to 3), the standing yes (rule 4), and the
+  verdicts and resolutions an agent may not reach (rule 5). Adding one falls to
+  the second step of spc-2612241812552429; while that is outstanding, the
+  present record carries those parts.
 - A real hole an outsider reports privately waits for a person to judge it, even
   with the technical facilitator on auto. Whether a test of abcd's own may change
   that is for the amendment itd-2612241302336614 needs.
