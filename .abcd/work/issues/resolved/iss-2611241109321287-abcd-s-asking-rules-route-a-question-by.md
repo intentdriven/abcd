@@ -2,7 +2,7 @@
 schema_version: 1
 id: "iss-2611241109321287"
 slug: "abcd-s-asking-rules-route-a-question-by"
-severity: "minor"
+severity: "major"
 category: "ux"
 source: "user-observation"
 found_during: "surge planning interview, 24 November"
@@ -17,5 +17,7 @@ resolved_by:
 ---
 
 abcd's asking rules chose whom to ask from a question's header chip and took no account of the repository's facilitator mode. A session on auto could therefore put a technical question to the person, and nothing kept technical words from the product thinker. On 24 November 2026 three questions, about a dependency bump, the removal of a worktree and the text of an advisory, reached the person in a repository set to auto, against dcn-2611241109230165.
+
+This record was raised from minor to major on 25 December 2026, at the same time as iss-2611251828588773. The ground was that a repository set to auto still passed the person technical questions, and steps that a session was able to take by itself. What is built here answers that ground only in part: the check judges what reaches the question tool, so a question written as prose, the case the other record describes, goes by it unseen.
 
 A plain summary for the facilitator while the mode is not auto was once part of this record. It is now iss-2612251805140988 (dcn-2612251805223933).

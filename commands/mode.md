@@ -171,23 +171,24 @@ Rulesets and GitHub settings are yours too, with one opening. It takes your
 written grant, which counts where origin's default branch has it among the
 repository's own rules, and auto as the mode. Given both, tightening those
 settings is open to an agent, and no other change to them is. The agent reads
-the grant's own steps in full first. It touches the repository's own settings only, never an organisation's
-or an account's, and a change whose direction is unclear stays with you, as
-does any change, however strict, that could hinder you in anything, hold up a
-landing or a security repair, stop a scan or a vulnerability report, or take
-access from someone. Only you write that grant or make it wider. An agent may
-make it narrower or delete it, and when it cannot tell which way an edit goes,
-it treats the edit as loosening.
+the grant's own steps in full first. It touches the repository's own settings
+only, never an organisation's or an account's, and a change whose direction is
+unclear stays with you, as does any change, however strict, that could hinder
+you in anything, hold up a landing or a security repair, stop a scan or a
+vulnerability report, or take access from someone. Only you write that grant or
+make it wider. An agent may make it narrower or delete it, and when it cannot
+tell which way an edit goes, it treats the edit as loosening.
 
 Under auto, two acts on a private advisory are an agent's, also while you are
 away (dcn-2612111025096591, dcn-2612161202217130, dcn-2612251306097571):
 publishing one whose fix a published release holds, and closing one whose
 triage verdict is `not-a-vulnerability`. The agent passes the digest itself,
-once it has made the checks [`/abcd:embargo`](embargo.md) names. No fix commit goes on record until the
-released code has been compared with everything the report describes.
-Restoring a record to the public ledger, editing a published advisory, asking
-for a CVE, a close on any other verdict, any other outward post and a
-repository's visibility stay yours, and off auto so does every approval.
+once it has made the checks [`/abcd:embargo`](embargo.md) names. No fix commit
+goes on record until the released code has been compared with everything the
+report describes. Restoring a record to the public ledger, editing a published
+advisory, asking for a CVE, a close on any other verdict, any other outward
+post and a repository's visibility stay yours, and off auto so does every
+approval.
 
 ## The away mode — `autonomous`, `queue`, `back`
 
