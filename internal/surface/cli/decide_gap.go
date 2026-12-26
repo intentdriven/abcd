@@ -215,9 +215,12 @@ func ruleTextsRefusal(err error, held bool) error {
 	case errors.Is(err, decisions.ErrRuleTextFolder):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes one file, not a folder: "+named+
 			"; give the flag once for each text in it (nothing recorded)")
+	case errors.Is(err, decisions.ErrRuleTextRemovedLink):
+		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text takes a file, not a link this branch removes: "+named+
+			"; name the file it led to (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleTextAbsent):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-text names no file of this tree or of the branch point: "+
-			named+"; check the spelling (nothing recorded)")
+			named+"; check the spelling, and where a link leads (nothing recorded)")
 	case errors.Is(err, decisions.ErrRuleIssueNotOpen):
 		return refused(2, refusal.UsageInvalidFlagValue, "decide: --rule-issue: "+termsafe.Sanitize(scrubPaths(err))+" (nothing recorded)")
 	case errors.Is(err, decisions.ErrInvalidField):

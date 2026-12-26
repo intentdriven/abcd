@@ -8,7 +8,9 @@ package decisions
 // full. A decision held for the facilitator is not acted on, so it edits none:
 // it names the issue, and is refused while a named text is changed.
 // Which repository asks for the declaration is record-lint's ruling_texts rule
-// to say (lint.RulingTextsAsked); this file judges what was declared.
+// to say (lint.RulingTextsAsked); this file judges what was declared. A named
+// path that is a link is judged by where it leads: its text is the file there,
+// and is edited when that file is.
 
 import (
 	"errors"
@@ -39,10 +41,14 @@ var (
 	ErrRuleIssueSilent = errors.New("the issue does not list a text that is not edited")
 	// ErrRuleTextPattern, ErrRuleTextFolder and ErrRuleTextAbsent: a named
 	// path is not one file, being a pattern, a folder, or a path that neither
-	// the working tree nor the branch point holds.
+	// the working tree nor the branch point holds, or a link that ends at no
+	// file.
 	ErrRuleTextPattern = errors.New("a rule text is a pattern, not one file")
 	ErrRuleTextFolder  = errors.New("a rule text is a folder, not one file")
 	ErrRuleTextAbsent  = errors.New("a rule text is not a file of the tree or of the branch point")
+	// ErrRuleTextRemovedLink: a named path is a link the change under way
+	// removes.
+	ErrRuleTextRemovedLink = errors.New("a rule text is a link that is removed, not a file")
 	// ErrRuleTextOutside: a named text is reached through a link out of the
 	// checkout, or lies in git's own folder.
 	ErrRuleTextOutside = errors.New("a rule text is not among the repository's own files")
@@ -93,7 +99,8 @@ func DeclareRuleTexts(dir string, m Meta, asked bool) (Meta, error) {
 	if err != nil {
 		return Meta{}, err
 	}
-	if err := oneFileEach(root, texts); err != nil {
+	ways, err := oneFileEach(root, texts)
+	if err != nil {
 		return Meta{}, err
 	}
 	var issue []byte
@@ -102,13 +109,22 @@ func DeclareRuleTexts(dir string, m Meta, asked bool) (Meta, error) {
 			return Meta{}, err
 		}
 	}
-	edited := editedPaths(root, texts)
+	var read []string
+	for _, t := range texts {
+		read = append(read, ways[t]...)
+	}
+	edited := editedPaths(root, read)
 	var unedited, changed []string
 	for _, t := range texts {
-		if edited[t] {
-			changed = append(changed, t)
-		} else {
+		way := ways[t]
+		// The words are in the file the way ends at, so only a change there
+		// rewords them. A link changed on the way still changes what is read
+		// at the name, which a held decision may not do.
+		if !edited[way[len(way)-1]] {
 			unedited = append(unedited, t)
+		}
+		if slices.ContainsFunc(way, func(n string) bool { return edited[n] }) {
+			changed = append(changed, t)
 		}
 	}
 	if m.HeldFor != "" && len(changed) > 0 {
@@ -136,32 +152,50 @@ func DeclareRuleTexts(dir string, m Meta, asked bool) (Meta, error) {
 }
 
 // oneFileEach refuses a path that is not one file, in the working tree or, for
-// a text the change under way removes, at the branch point.
-func oneFileEach(root string, paths []string) error {
+// a text the change under way removes, at the branch point. For each path it
+// takes, it answers the names reading it passes (route), the file last.
+func oneFileEach(root string, paths []string) (map[string][]string, error) {
 	point := branchPoint(root)
-	var outside, patterns, folders, absent []string
+	ways := make(map[string][]string, len(paths))
+	var outside, patterns, folders, absent, removedLinks []string
 	for _, p := range paths {
 		if inGitFolder(p) {
 			outside = append(outside, p)
 			continue
 		}
-		fi, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p)))
+		abs := filepath.Join(root, filepath.FromSlash(p))
+		_, err := os.Lstat(abs)
 		switch {
-		case err == nil && !fi.IsDir():
-			if !insideTree(root, p) {
-				outside = append(outside, p)
-			}
-			continue
 		case err == nil:
-			folders = append(folders, p)
+			// Stat follows a link at the name, and fails on one that leads
+			// nowhere or round in a circle.
+			end, err := os.Stat(abs)
+			if err != nil {
+				absent = append(absent, p)
+				continue
+			}
+			way, own := route(root, p)
+			switch {
+			case !own:
+				outside = append(outside, p)
+			case end.IsDir():
+				folders = append(folders, p)
+			default:
+				ways[p] = way
+			}
 			continue
 		case strings.ContainsAny(p, "*?"):
 			patterns = append(patterns, p)
 			continue
 		}
-		switch kind, _ := gitutil.Run(root, "cat-file", "-t", point+":"+p); kind {
-		case "blob":
-		case "tree":
+		// The entry's mode tells a stored link from a file: both are blobs.
+		entry, _ := gitutil.Run(root, "ls-tree", point, "--", ":(top,literal)"+p)
+		switch mode, _, _ := strings.Cut(entry, " "); mode {
+		case "100644", "100755":
+			ways[p] = []string{p}
+		case "120000":
+			removedLinks = append(removedLinks, p)
+		case "040000":
 			folders = append(folders, p)
 		default:
 			absent = append(absent, p)
@@ -169,15 +203,17 @@ func oneFileEach(root string, paths []string) error {
 	}
 	switch {
 	case len(outside) > 0:
-		return &TextRefusal{Why: ErrRuleTextOutside, Paths: outside}
+		return nil, &TextRefusal{Why: ErrRuleTextOutside, Paths: outside}
 	case len(patterns) > 0:
-		return &TextRefusal{Why: ErrRuleTextPattern, Paths: patterns}
+		return nil, &TextRefusal{Why: ErrRuleTextPattern, Paths: patterns}
 	case len(folders) > 0:
-		return &TextRefusal{Why: ErrRuleTextFolder, Paths: folders}
+		return nil, &TextRefusal{Why: ErrRuleTextFolder, Paths: folders}
+	case len(removedLinks) > 0:
+		return nil, &TextRefusal{Why: ErrRuleTextRemovedLink, Paths: removedLinks}
 	case len(absent) > 0:
-		return &TextRefusal{Why: ErrRuleTextAbsent, Paths: absent}
+		return nil, &TextRefusal{Why: ErrRuleTextAbsent, Paths: absent}
 	}
-	return nil
+	return ways, nil
 }
 
 // inGitFolder reports whether p passes through a folder git keeps for itself,
@@ -186,20 +222,44 @@ func inGitFolder(p string) bool {
 	return slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return strings.EqualFold(seg, ".git") })
 }
 
-// insideTree reports whether the file at p is reached inside the checkout and
-// outside git's folder once the links among its folders are followed.
-func insideTree(root, p string) bool {
-	abs := filepath.Join(root, filepath.FromSlash(p))
+// maxLinkHops ends a walk along links that change while it reads them; a chain
+// the file system has followed is shorter.
+const maxLinkHops = 255
+
+// route is the names reading the file at p passes, relative to the checkout:
+// p's own once the links among its folders are followed, then what each link at
+// the name leads on to, the file last. own is false where any of them is out of
+// the checkout or in git's folder, a chain that comes back included.
+func route(root, p string) (way []string, own bool) {
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return false
+		return nil, false
 	}
-	parent, err := filepath.EvalSymlinks(filepath.Dir(abs))
-	if err != nil {
-		return false
+	next := filepath.Join(root, filepath.FromSlash(p))
+	for range maxLinkHops {
+		// Split, not Dir: Dir would cancel a ".." against a folder that is a
+		// link before the link is followed.
+		dir, base := filepath.Split(next)
+		dir, err = filepath.EvalSymlinks(dir)
+		if err != nil {
+			return nil, false
+		}
+		at := filepath.Join(dir, base)
+		rel, err := filepath.Rel(realRoot, at)
+		if err != nil || !filepath.IsLocal(rel) || inGitFolder(filepath.ToSlash(rel)) {
+			return nil, false
+		}
+		way = append(way, filepath.ToSlash(rel))
+		target, err := os.Readlink(at)
+		if err != nil {
+			return way, true
+		}
+		if !filepath.IsAbs(target) {
+			target = dir + string(filepath.Separator) + target
+		}
+		next = target
 	}
-	rel, err := filepath.Rel(realRoot, filepath.Join(parent, filepath.Base(abs)))
-	return err == nil && filepath.IsLocal(rel) && !inGitFolder(filepath.ToSlash(rel))
+	return nil, false
 }
 
 // branchPoint is the commit this branch left the default branch at, or HEAD

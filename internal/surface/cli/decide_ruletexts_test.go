@@ -256,6 +256,14 @@ func TestDecideRefusesARuleTextThatIsNoFile(t *testing.T) {
 		refusedNothing(t, root, "usage/invalid-flag-value", []string{"the repository's own files", path},
 			"decide", "The facilitator may approve the act", "--rule-text", path, "--rule-issue", openRuleIss)
 	}
+	if err := os.Symlink("who-may.md", filepath.Join(root, "docs", "alias.md")); err != nil {
+		t.Fatal(err)
+	}
+	gitCmd(t, root, "add", "docs/alias.md")
+	gitCommit(t, root, "commit", "-q", "-m", "a link")
+	gitCmd(t, root, "rm", "-q", "docs/alias.md")
+	refusedNothing(t, root, "usage/invalid-flag-value", []string{"not a link this branch removes", "name the file it led to"},
+		"decide", "The facilitator may approve the act", "--rule-text", "docs/alias.md", "--rule-issue", openRuleIss)
 	gitCmd(t, root, "rm", "-q", "docs/other.md")
 	d := decideJSON(t, "The page goes with the act", "--rule-text", "docs/other.md")
 	if body := recordedFile(t, root, d.Path); !strings.Contains(body, "\nrule_texts_edited: true\n") {

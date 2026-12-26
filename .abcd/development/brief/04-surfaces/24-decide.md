@@ -112,17 +112,29 @@ neither is refused at exit 2, naming both flags, with nothing recorded.
   are.
 - When every named text is edited on the branch since it left the default
   branch, or in the working tree, the record carries `rule_texts_edited: true`.
+  A name that is a link, or stands under a linked folder, is edited when the
+  file it leads to is: the words are there, so a change to the link alone does
+  not count.
   Otherwise the rule-issue flag is required, and the refusal names the texts
   left as they were: it names an issue in `.abcd/work/issues/open/`, one filed
   for this or already there, and writes `rule_issue`. An issue that is not open,
   or does not name each unedited path in full, is refused.
 - A named text is one of the repository's own files. A path inside git's own
   folder, in any letter case, is refused, and so is one whose folders lead
-  through a link out of the checkout or into that folder.
+  through a link out of the checkout or into that folder, and a name that is a
+  link whose chain passes outside the checkout or through that folder, even
+  where a later link leads back.
+- A name that is itself a link is judged by where it leads: a file of the
+  repository is taken, a folder is refused as a folder, and a link that ends
+  nowhere or goes in a circle is refused as a path that is not there. A link the
+  change under way removes, read at the branch point, is refused whatever it led
+  to, and the refusal asks for the file instead.
 - A held decision (a one-way door on auto) is not acted on, so the hold is
   worked out before the declaration is judged: no refusal tells it to edit a
   text, it names the issue, and it is refused while a named text is changed, so
-  a new rule text is never recorded beside a decision nobody has confirmed.
+  a new rule text is never recorded beside a decision nobody has confirmed. Here
+  a change to any link at the name, or along the chain from it, counts as one to
+  the text.
   record-lint reports one that carries the edited mark all the same, and says of
   an overdue issue that the decision waits and the texts stay.
 - A keep answer names the decision's rule texts, and its issue, to be put back.

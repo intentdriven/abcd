@@ -88,8 +88,11 @@ declaration (below), and each lands in the record's frontmatter:
   changes, repeatable, a path under the same checks as `--file`. Each names one
   file of the working tree or, for a file the branch removes, of the branch
   point. A folder, a pattern, a path found in neither, one inside `.git` and one
-  reached through a linked folder that leads out of the repository are refused,
-  and nothing is recorded.
+  that a link takes out of the repository or into `.git` are refused, and
+  nothing is recorded. A path that is itself a link is judged by where it leads:
+  a file of the repository is taken, a folder is refused as a folder, and a link
+  that ends nowhere or goes in a circle is refused. A link the branch removes is
+  refused too: name the file it led to.
 - `--no-rule-text`: the decision changes no such text.
 - `--rule-issue`: the open issue that will reword a named text this branch
   leaves as it was. The issue names each such path in full, or the recording
@@ -99,7 +102,9 @@ declaration (below), and each lands in the record's frontmatter:
 rule's `since` date on, give `--rule-text` for each text the decision changes,
 or `--no-rule-text`: a recording with neither is refused (exit 2), naming both.
 A named text that differs on the branch from the default branch, or in the
-working tree, needs no `--rule-issue`. For one that does not, edit it first, or
+working tree, needs no `--rule-issue`. Where the name is a link, or stands under
+a linked folder, the file it leads to is what must differ: changing the link
+alone does not count. For a text that does not differ, edit it first, or
 file the issue with `abcd capture`, listing the path, and name it. An
 `.abcd/record-lint.json` that cannot be loaded asks for nothing: the decision is
 recorded, and standard error says so.
@@ -107,6 +112,7 @@ recorded, and standard error says so.
 **A held decision changes no text.** For a one-way door on auto, do not edit a
 named text: give `--rule-issue`. While the branch changes a named text the
 recording is refused: put the text back, or record from a branch that leaves it.
+For a name that is a link, changing the link is changing the text here too.
 Until the facilitator answers, record-lint says that the decision waits and the
 texts stay as they are.
 
