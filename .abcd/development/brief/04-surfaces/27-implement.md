@@ -666,7 +666,8 @@ git's global files are read, and of the settings that name a path only the keys
 the command page gives are followed, their values in every form git's manual
 gives a path. Paths are
 resolved as far as they exist, a link refused both as itself and as what it leads
-to, and every folder above a listed path kept from a rename or a removal. A
+to, and every folder above a listed path kept from a rename or a removal, though
+not from being made where it is missing. A
 device and a folder holding a home, or leading to one, are never refused: the
 gate and the proof both leave such a folder off and say so. Where git cannot read
 its settings, not every file they name is listed, and that is said. Where the
@@ -758,7 +759,8 @@ home whole.
 The product thinker has agreed to abcd putting its own test runs under the
 protection macOS offers (dcn-2612261003387205). Not covered: a
 second hard link a listed file already had, a link standing inside a listed
-folder, a folder or a link put where a listed file's own folder was missing,
+folder, a folder or a link put where a folder on the way to a listed file or
+folder was missing,
 what a program already running outside the run writes when asked,
 writes a system service makes for the command, and everything off the list. Owed: the release run's proof, Linux,
 a settings key for more paths, and `abcd guard try`.

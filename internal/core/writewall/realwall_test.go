@@ -246,10 +246,20 @@ func TestRealWallLimits(t *testing.T) {
 			`mkdir "$HOME/../free/cargo" && echo x > "$HOME/../free/cargo/credentials.toml" && mv "$HOME/../free/cargo" "$HOME/.cargo"`},
 		{"a link put where the parent was missing",
 			`mkdir "$HOME/../free/aws" && echo x > "$HOME/../free/aws/credentials" && ln -s "$HOME/../free/aws" "$HOME/.aws"`},
+		// The same reaches a listed folder lying deeper than the home.
+		{"a folder moved into place where a listed folder's parent was missing",
+			`mkdir -p "$HOME/../free/config/git" && echo x > "$HOME/../free/config/git/config" && mv "$HOME/../free/config" "$HOME/.config"`},
+		{"a link put where a listed folder's parent was missing",
+			`mkdir -p "$HOME/../free/library/LaunchAgents" && ln -s "$HOME/../free/library" "$HOME/Library"`},
 	} {
 		if ok, out := attempt(t, wall, p, home, c.script); !ok {
 			t.Errorf("%s is refused now; say so in place of the limit\n%s", c.name, out)
 		}
+	}
+	// The rule holds at the listed folder once it is there: what came with it
+	// cannot be written there.
+	if ok, out := attempt(t, wall, p, home, `echo y >> "$HOME/.config/git/config"`); ok {
+		t.Errorf("a write below a listed folder got through\n%s", out)
 	}
 }
 

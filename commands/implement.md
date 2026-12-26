@@ -2917,8 +2917,9 @@ not covered.
 
 A checkout and its git folder lying inside a personal folder are let through. A
 link is refused both as itself and as what it leads to, a folder above a listed
-path cannot be renamed, letter case makes no difference, and a listed file that
-is not there cannot be made.
+path cannot be renamed, letter case makes no difference, and a listed file or
+folder that is not there cannot be made where it would lie. One can still arrive
+there inside a folder from elsewhere, as said under Not covered below.
 
 abcd's own folder is never refused whole. What abcd writes as it works stays
 writable there, and it reads some of that back to decide what to do next: the
@@ -2962,8 +2963,9 @@ needs one fails under it. The one exception is `/bin/ps`: the gate reads with
 it, so the protection lets it out.
 
 Not covered: a second hard link a listed file already had; what a link standing
-inside a listed folder leads to; a folder, or a link to one, put where a listed
-file's own folder was missing; what a system service writes for the command
+inside a listed folder leads to; a folder, or a link to one, put where a folder
+on the way to a listed file or folder was missing, with what it already holds;
+what a system service writes for the command
 (keychain, preferences); what a program already running outside the run, a
 server or a helper of yours, writes when the run asks it to; and a delete or a
 write anywhere off the list, the rest of the home included.
