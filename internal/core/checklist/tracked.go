@@ -28,6 +28,10 @@ import (
 // record of what is still to be told, and the drop tips.
 var askedPaths = []string{OldFileRelPath, FileRelPath, LastGoodRelPath, UntoldRelPath, DroppedHeadsRelPath}
 
+// errCutShort is the caller's time ending while index entries were still being
+// compared, git having answered.
+var errCutShort = errors.New("comparing the index entries was cut short")
+
 // trackedFiles is which of askedPaths git's index holds, staged or
 // committed, as paths relative to repoRoot. A file git tracks came with the
 // clone, written by whoever committed it, and Read injects nothing a
@@ -62,7 +66,7 @@ func trackedFiles(ctx context.Context, repoRoot string) (map[string][]string, er
 			// the caller's time is looked at as it goes. What is found by
 			// then is not an answer: the rest may hold one of the files.
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, fmt.Errorf("%w: %w", errCutShort, err)
 			}
 			if v.holds(entry, want) {
 				tracked[rel] = append(tracked[rel], entry)

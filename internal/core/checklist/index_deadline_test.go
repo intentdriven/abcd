@@ -39,8 +39,12 @@ func TestTheIndexComparisonEndsWithinTheDeadline(t *testing.T) {
 	const bound = 5 * time.Second
 	for name, run := range map[string]func(ctx context.Context, t *testing.T, root string){
 		"a read": func(ctx context.Context, t *testing.T, root string) {
-			if res := checklist.ReadContext(ctx, root); res.Source != checklist.FromNothing {
+			res := checklist.ReadContext(ctx, root)
+			if res.Source != checklist.FromNothing {
 				t.Errorf("an unfinished answer was taken for untracked: read from %q (%s)", res.Source, res.Reason)
+			}
+			if !strings.Contains(res.Reason, "time given ran out") {
+				t.Errorf("the reason is %q", res.Reason)
 			}
 		},
 		"a move": func(ctx context.Context, t *testing.T, root string) {
