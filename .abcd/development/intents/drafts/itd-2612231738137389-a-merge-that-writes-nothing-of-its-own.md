@@ -63,9 +63,9 @@ We expect most merged heads made of reviewed parts to need no further pair, beca
 - The facilitator is on auto and the landing is made by `abcd land`.
 - The default branch is landed through a merge queue that tests the merged result. abcd reads the queue from the ruleset mirror and takes the testing as given.
 - One account on one computer: the receipts, the stored refusals and the records of reviewers' runs are read where they were written.
-- Failed reviews that abcd still holds, as a stored refusal, an entry in a receipt or a run's record inside its retention. A verdict by a reviewer abcd does not track is not seen.
-- The refused commit, or what it was made from, is still here. After git drops it, a verdict kept in a receipt or a run's record holds nothing back; a stored refusal keeps working through the parents it noted, until those go too.
-- Commit names that survive. Rebasing every unlanded commit of a branch leaves nothing in common with what a reviewer turned down.
+- Failed reviews that abcd still holds, as a stored refusal, an entry in a receipt or a run's record inside its retention. A verdict by a reviewer abcd does not track is not seen, and a reviewer still at work has given none (open question 3).
+- The refused commit, or what it was made from, is still here. After git drops it, a verdict kept in a receipt or a run's record holds nothing back; a stored refusal is placed by the parents it noted while all of them are here, stops every carry in a repository holding only some of them, and has no effect where none is.
+- Commit names that survive. Rewriting every unlanded commit of a branch, by rebase or amendment, leaves nothing in common with what a reviewer turned down.
 - A checkout that holds its history whole.
 - adr-2612231300046742 is in force, and the installed plugin is not one it sets aside.
 - Mistakes and shortcuts, not a program on the same account that writes receipts of its own (iss-2612170911461216).
@@ -73,6 +73,8 @@ We expect most merged heads made of reviewed parts to need no further pair, beca
 ## Acceptance Criteria
 
 _Criteria proposed by the technical facilitator on auto on 26 December 2026. The person accepted the rule they serve and has not confirmed them one by one._
+
+Where a criterion below withholds a carry, a head with reviews of its own is still judged on them, as it would be without this intent.
 
 **Heads that carry**
 
@@ -97,14 +99,14 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 - **Given** a branch in the merge with no counting pair at its reviewed head, **when** the head is landed, **then** nothing is pushed or armed, and the output names the branch, that commit and the models that wrote it, and both ways on: record the pair there and run `abcd land` again, or have the new head itself reviewed.
 - **Given** adr-2612231300046742 in force and a review under one of the parts that is not traced or whose reviewer was altered, **when** the head is landed, **then** it does not carry; **and given** an installed plugin that record sets aside, **then** nothing carries and the output says why.
-- **Given** a failed review that reaches the head being landed under the fifth condition of adr-2612261029461163, the two still sharing unlanded work, with nothing to lift it, **when** `abcd land` judges the head, whether a receipt, the refusal store or the record of runs holds the verdict and whoever had the reviewer started, **then** it arms nothing and reports who refused what: the review, the verdict it gave and the commit it gave it on.
-- **Given** a merged head that `abcd:security-reviewer`, dispatched by a session, failed, so that only the record of runs holds the verdict, **when** `abcd land` judges it, **then** nothing is armed; **and given** that the same run later passed that commit, **then** the earlier verdict stops nothing, whereas a pass by another run leaves it standing.
-- **Given** a refused commit, merge or not, repaired by a commit on top of it that has a full pair, **when** that branch catches up and is landed, **then** it carries. **Given** a repair that does not build on the refused commit, such as going back to the commit that passed and leaving a refused fix out, or mending a refused catch-up from the commit beneath it, **when** that branch is merged with anything and landed, **then** nothing carries, the first time or any time after while it waits, whatever pairs it has gathered that do not descend from the refused commit.
-- **Given** a catch-up that was refused on a branch that had passed, **when** someone amends that merge, piles merges on it, or redoes it from the passing commit against an earlier or later default tip (one merge standing in for two counts as well), and lands what results with no full pair on any commit descending from the refused one, **then** nothing is armed.
-- **Given** reviewed branches A and B whose join was refused, **when** A reaches the default branch by squash or rebase and B catches up, **then** the refusal still reaches B, no pair of B's descends from the refused join to lift it, and B is reviewed in full at every merged head until it has landed.
+- **Given** a failed review that reaches the head being landed under the fifth condition of adr-2612261029461163, the two still sharing unlanded work, with nothing to lift it, **when** `abcd land` judges the head, whether a receipt, the refusal store or the record of runs holds the verdict and whoever had the reviewer started, **then** it does not carry, and reports who refused what: the review, the verdict it gave and the commit it gave it on.
+- **Given** a merged head that `abcd:security-reviewer`, dispatched by a session, failed, so that only the record of runs holds the verdict, **when** `abcd land` judges it, **then** it does not carry; **and given** that the same run later passed that commit, **then** the earlier verdict stops nothing, whereas a pass by another run leaves it standing.
+- **Given** a refused commit, merge or not, repaired by a commit on top of it that has a full pair, **when** that branch catches up and is landed, **then** it carries. **Given** a repair that does not build on the refused commit yet still shares unlanded work with it, such as going back to the commit that passed and leaving a refused fix out, or mending a refused catch-up from the commit beneath it, **when** that branch is merged with anything and landed, **then** nothing carries, the first time or any time after while it waits, whatever pairs it has gathered that do not descend from the refused commit; **and given** a repair that shares none, as when an amended commit was the branch's only unlanded one, **then** the old failure does not reach it.
+- **Given** a catch-up that was refused on a branch that had passed, **when** someone amends that merge, piles merges on it, or redoes it from the passing commit against an earlier or later default tip (one merge standing in for two counts as well), and lands what results with no review pair of its own and no full pair on any commit descending from the refused one, **then** nothing carries.
+- **Given** reviewed branches A and B whose join was refused, **when** A reaches the default branch by squash or rebase and B catches up, **then** the refusal still reaches B, no pair of B's descends from the refused join to lift it, and until B has landed each of its merged heads needs reviewers, for a full pair or a delta pair the delta rule takes.
 - **Given** a branch's first commit a0, passed by two reviewer runs and failed by a third, **when** it is caught up and landed, as it stands or with a wording repair a1 reviewed as a delta on top, **then** nothing carries, whatever pairs landed work holds; the same goes for any head resting a delta on a base whose failure nothing has lifted.
-- **Given** a receipt, a stored refusal, a run's record or an answer from git that cannot be read, a store that cannot be listed, or a refusal with unknown parents about a commit this repository does not hold, **when** the head is judged, **then** nothing is armed; the offending file is identified on the terminal and nowhere else, while anything written or posted states no more than that a stored review could not be placed.
-- **Given** a failed review with no unlanded work in common with the head, such as another repository's, or one whose work had landed before the branch was started, **when** the head is judged, **then** it stops nothing and no output mentions it.
+- **Given** a receipt, a stored refusal, a run's record or an answer from git that cannot be read, a store that cannot be listed, or a refusal about a commit this repository does not hold that cannot be placed, its parents unknown or only some of them here, **when** the head is judged, **then** nothing is armed; the offending file is identified on the terminal and nowhere else, while anything written or posted states no more than that a stored review could not be placed.
+- **Given** a failed review that abcd can place and that has no unlanded work in common with the head, such as another repository's, or one whose work had landed before the branch was started, **when** the head is judged, **then** it stops nothing and no output mentions it.
 - **Given** the facilitator on human, or a default branch with no merge queue, **when** a merged head is landed, **then** nothing carries and `abcd land` answers as it does today.
 - **Given** a pull request body or a commit message that says a review carries, **when** the head is judged, **then** the words change nothing.
 
@@ -138,10 +140,11 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 ## Open Questions
 
-For the technical facilitator, to settle at planning. Neither waits for the person.
+For the technical facilitator, to settle at planning. None waits for the person.
 
-1. **Should anything lift a refusal with unknown parents about a commit that is not here?** It is taken to reach every head, in any repository on the account, and, as with any commit that is gone, no pair can descend from it.
+1. **Should anything lift a refusal that cannot be placed, about a commit that is not here?** With its parents unknown it is taken to reach every head in any repository on the account; with only some of them present, every head in each repository that holds one. As with any commit that is gone, no pair can descend from it.
 2. **May `abcd land` put the line into an open pull request itself?** As the criteria stand, a person edits the body after every catch-up of a branch whose pull request is already open. The project would rather abcd closed such a gap than leave a step to a person, and here it could be confined to a pull request opened by the same account that is running the landing. Against it, `abcd land` changes no pull request's body today.
+3. **Should a review still under way hold a carry back?** The plan's record of a run is written when the reviewer stops, the launch ledger's entry names no commit, and a reviewer a session starts for itself gets no entry there. So `abcd land`, run before reviewers sent to a merged head have finished, can carry it. Holding it back needs something written when a reviewer starts that names the commit.
 
 ## Audit Notes
 
