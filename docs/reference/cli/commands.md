@@ -6581,15 +6581,17 @@ printed again. Excerpted files, a moved one among them, are listed in the input 
 The checks still read each from end to end, and a secret on a line left out ends the review, exit 1.
 A file that changed while the diff shows none of its lines goes whole.
 Before anything leaves the machine the secret scanner abcd capture uses reads both versions of each
-touched file, the commit messages, the diff and the request, then masks in the request what it finds
-there, where it stands. Where the repository arms gitleaks, it honours no gitleaks:allow comment
-here, and one that cannot run so ends the run. A reported value (8 characters or more) or
-private-key line (16 or more) still standing after that ends the run, exit 1, as do a private
-key's opening line with no END to its block
-and a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json, ignored copies
-included) that is not what the base commit holds, and a folder above one that is a symbolic link,
-on disk or in that commit. The count of redacted spans is reported, and the model and the return
-are told where the findings stand.
+touched file, the commit messages, the diff and the request. A private key is never masked and sent:
+where the scanner finds one anywhere in those, the command exits 1 without calling the provider, and
+an opening marker written on its own in prose or code counts as one. The message says where to look
+and quotes nothing found there; such a branch needs a reviewer that runs locally. With no
+key found, what the scanner reports in the request is masked where it stands.
+Where the repository arms gitleaks, it honours no gitleaks:allow comment here, and one that cannot
+run so ends the run. A reported value (8 characters or more) still standing after masking ends the
+run, exit 1, as do a scan setting on disk (.abcd/config/pii.json or .abcd/config/gitleaks.json,
+ignored copies included) that is not what the base commit holds, and a folder above one that is a
+symbolic link, on disk or in that commit. The count of redacted spans is reported, and the model
+and the return are told where the findings stand.
 
 The call goes through the oracle seam: the key is resolved by name from your credential
 store and sent only to the provider block's own address, and only a block declared in the

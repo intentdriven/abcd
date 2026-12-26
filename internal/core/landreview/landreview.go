@@ -200,9 +200,9 @@ func Run(ctx context.Context, o Options) (Result, error) {
 		if err != nil {
 			return s, unclear(err)
 		}
-		if s.Open > 0 {
-			return s, refuse(1, "a private key's block that begins at line %d of %s is not read through to its END line, "+
-				"so what in it is key cannot be told; nothing was sent; the matched text is not shown", s.Open, name())
+		if s.Key > 0 {
+			return s, refuse(1, "the scanner finds a private key at line %d of %s, and a branch holding one goes to no provider; "+
+				"nothing was sent, and the line is not quoted here; have the branch read by a reviewer that runs locally", s.Key, name())
 		}
 		if err := found.note(s, name); err != nil {
 			return s, refuse(1, "%s; nothing was sent", err)
@@ -233,12 +233,7 @@ func Run(ctx context.Context, o Options) (Result, error) {
 			continue
 		}
 		// A secret on a line that is left out cannot be masked, being absent
-		// from the request, so the run stops. A private key stops it wherever
-		// it sits in such a file.
-		if here.KeyBlock > 0 {
-			return res, refuse(1, "the scanner finds a secret, a private key, at line %d of %s, a file sent in part; "+
-				"nothing was sent; the matched text is not shown", here.KeyBlock, named(root, p.path))
-		}
+		// from the request, so the run stops.
 		if i := slices.IndexFunc(here.At, func(n int) bool { return !p.sends(n) }); i >= 0 {
 			return res, refuse(1, "the scanner finds a secret at line %d of %s, a file sent in part, in a part that is not sent; "+
 				"nothing was sent; the matched text is not shown", here.At[i], named(root, p.path))
@@ -651,8 +646,8 @@ func instructions(head, tok string) string {
 		"at its ends, a bracketed word beginning redacted-, or a ~ in place of a home folder's path then stands where the " +
 		"file holds something else. Only the places named in a last section headed MASKED BY ABCD were masked. The number " +
 		"beside each is how many findings the scanner had there, the diff and the file's own section counted together. It is " +
-		"not a count of marks: one finding can leave two, as a private key's block does, and overlapping findings can leave " +
-		"one. Do not judge those marks as code, and where one sits somewhere that has no reason to hold a credential or an " +
+		"not a count of marks: overlapping findings can leave one. " +
+		"Do not judge those marks as code, and where one sits somewhere that has no reason to hold a credential or an " +
 		"identity, raise that as a finding. In a place that is not named those shapes are what the file really says, so " +
 		"judge them as any other line.\n\n" +
 		"Judge, in this order: correctness; error handling (every failure path, what is swallowed, what is left half done); " +

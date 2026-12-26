@@ -22,11 +22,11 @@ func init() {
 				"text, or is named like one that holds a secret; the material is over the cap or\n" +
 				"holds the run's section marker; a scan setting on disk is not what the branch's\n" +
 				"base commit holds, or a folder above one is a symbolic link; the secret scanner\n" +
-				"cannot run, or finds what masking cannot clear or a secret in a part that is not\n" +
-				"sent; a private key's block does not run to its END line; the private names list\n" +
-				"or the embargo check refuses the change or cannot run; the record of the call\n" +
-				"cannot be written; or the run was stopped. Nothing was sent and no return was\n" +
-				"written. Fix what it names and run it again.",
+				"cannot run; it finds a private key, so only a local reviewer can take the branch;\n" +
+				"it finds what masking cannot clear, or a secret in a part that is not sent; the\n" +
+				"private names list or the embargo check refuses the change or cannot run; the\n" +
+				"record of the call cannot be written; or the run was stopped. Nothing was sent\n" +
+				"and no return was written. Fix what it names and run it again.",
 			Next:     NoNext,
 			RaisedBy: []string{"abcd land review"},
 		},

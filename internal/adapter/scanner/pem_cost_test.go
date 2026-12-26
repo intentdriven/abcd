@@ -59,7 +59,7 @@ func TestPEMBlockWorkIsLinear(t *testing.T) {
 		shapes["short lines, then "+name] = long(tail, "\n")
 		shapes["one line of short pieces, then "+name] = long(tail, `\n`)
 	}
-	// work is what reading every block of text is charged, by each caller.
+	// work is what reading every block of text is charged.
 	work := func(text string) int {
 		total := 0
 		scanMeter.tally = func(stage string, n int) {
@@ -70,7 +70,6 @@ func TestPEMBlockWorkIsLinear(t *testing.T) {
 		defer func() { scanMeter.tally = nil }()
 		findings := ScanText(text, Identity{}, pemPatterns(), DefaultIdentitySeverities(), "t")
 		Redact(text, findings)
-		KeyBlockBytes(text, findings)
 		return total
 	}
 	for name, build := range shapes {

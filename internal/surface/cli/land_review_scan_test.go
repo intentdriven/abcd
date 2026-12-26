@@ -18,27 +18,6 @@ import (
 // What the request holds after every text has been read, and which answers
 // count as a review.
 
-// Two keys that open with the same line, one in a touched file and one in a
-// commit message: every line of both is cleared.
-func TestLandReviewClearsBothKeysThatOpenAlike(t *testing.T) {
-	inFile := keyBody(2612262000, 8)
-	inMessage := keyBody(2612262100, 8)
-	inMessage[0] = inFile[0]
-	dir, _ := landWorld(t)
-	writeRel(t, dir, "notes/setup.txt", keyFile(inFile))
-	gitCmd(t, dir, "add", "-A")
-	gitCommit(t, dir, "commit", "-q", "-m", "a fixture\n\n"+keyFile(inMessage))
-	f, code, _, stderr := reviewParts(t, dir)
-	if code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, stderr)
-	}
-	for i, line := range append(append([]string(nil), inFile...), inMessage...) {
-		if strings.Contains(f.received(), line) {
-			t.Errorf("key line %d reached the provider", i)
-		}
-	}
-}
-
 // What is masked is what the scanner found, and the rest of its line reaches
 // the reviewer. The return says where the request was masked, and the request
 // says what a mask is.
@@ -66,27 +45,6 @@ func TestLandReviewMasksOnlyWhatTheScannerFound(t *testing.T) {
 	// Once in the diff and once in the file's own section.
 	if _, text, _ := returnAt(t, stdout); !strings.Contains(text, "\nMasked before sending, by place: \"tool.go\" 2\n") {
 		t.Errorf("the return does not say where it was masked:\n%s", text)
-	}
-}
-
-// Short lines inside a key block are words of the code elsewhere, and are
-// neither masked nor refused there.
-func TestLandReviewMasksNoWordOfAShortKeyLine(t *testing.T) {
-	mark := "PRIVATE" + " KEY-----"
-	dir, _ := landWorld(t)
-	onBranch(t, dir, map[string]string{
-		"notes/setup.txt": "-----BEGIN " + mark + "\nexec\nFILE\n-----END " + mark + "\n",
-		"tool.go":         "// FILE is read\nexec(everything)\n",
-	})
-	f, code, _, stderr := reviewParts(t, dir)
-	if code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, stderr)
-	}
-	sent := sentText(t, f)
-	for _, want := range []string{"+exec(everything)", "// FILE is read", " FILE tool.go ==="} {
-		if !strings.Contains(sent, want) {
-			t.Errorf("the request lacks %q", want)
-		}
 	}
 }
 
@@ -147,29 +105,6 @@ func TestLandReviewReviewsABranchThatLeavesTheScanSettings(t *testing.T) {
 	}
 }
 
-// The number told for a place counts what the scanner found: a private key's
-// block is one finding in each section and leaves two marks in each.
-func TestLandReviewCountsFindingsAndNotMarks(t *testing.T) {
-	mark := "PRIVATE" + " KEY-----"
-	dir, _ := landWorld(t)
-	onBranch(t, dir, map[string]string{"notes/setup.txt": "-----BEGIN " + mark + "\nexec\nFILE\n-----END " + mark + "\n"})
-	f, code, _, stderr := reviewParts(t, dir)
-	if code != 0 {
-		t.Fatalf("exit %d, stderr %q", code, stderr)
-	}
-	sent := sentText(t, f)
-	if !strings.Contains(sent, " MASKED BY ABCD ===\n\"notes/setup.txt\" 2\n") {
-		t.Errorf("the two findings are not listed:\n%s", sent)
-	}
-	section := fileSection(t, sent, "FILE notes/setup.txt")
-	if !strings.Contains(section, "*****") || !strings.Contains(section, "[redacted-pem-body:") {
-		t.Errorf("the one finding did not leave two marks:\n%s", section)
-	}
-	if !strings.Contains(f.received(), "not a count of marks") {
-		t.Errorf("the request does not say what the number is")
-	}
-}
-
 // Each mask is counted under its own file, whatever git makes of the name on
 // the line that opens its diff, and the request names the files as the return
 // does.
@@ -190,26 +125,6 @@ func TestLandReviewCountsAMaskUnderItsOwnFile(t *testing.T) {
 	}
 	if sent := sentText(t, f); !strings.Contains(sent, " MASKED BY ABCD ===\n"+want+"\n") {
 		t.Errorf("the request does not list the masked files:\n%s", sent)
-	}
-}
-
-// A key block with no end, or with a stray line inside it, is not one the
-// scanner can clear, so nothing is sent.
-func TestLandReviewRefusesAKeyBlockItReadsOnlyInPart(t *testing.T) {
-	mark := "PRIVATE" + " KEY-----"
-	body := keyBody(2612262300, 6)
-	for name, text := range map[string]string{
-		"no end":       "notes\n-----BEGIN " + mark + "\n" + joined(body) + "and then other words follow\n",
-		"a stray line": "notes\n-----BEGIN " + mark + "\n" + joined(body[:2]) + "cut here by a tool\n" + joined(body[2:]) + "-----END " + mark + "\n",
-	} {
-		t.Run(name, func(t *testing.T) {
-			dir, _ := landWorld(t)
-			onBranch(t, dir, map[string]string{"notes/setup.txt": text})
-			f, code, _, stderr := reviewParts(t, dir)
-			if code != 1 || f.calls.Load() != 0 || !strings.Contains(stderr, "private key") || !strings.Contains(stderr, "notes/setup.txt") {
-				t.Fatalf("exit %d, %d call(s), stderr %q", code, f.calls.Load(), stderr)
-			}
-		})
 	}
 }
 

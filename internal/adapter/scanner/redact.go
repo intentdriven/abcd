@@ -276,9 +276,11 @@ func IsIdentityKind(kind string) bool {
 	return false
 }
 
-// IsKeyBlockKind reports whether a finding kind marks a PEM private-key block,
-// the one secret whose bytes stand on lines the finding does not name.
-func IsKeyBlockKind(kind string) bool { return kind == kindPEMPrivateKey }
+// IsPrivateKeyKind reports whether a finding kind is a private key: the bundled
+// rule's, or an augmenter's, whose kind is its name, a colon and its rule.
+func IsPrivateKeyKind(kind string) bool {
+	return kind == kindPEMPrivateKey || strings.HasSuffix(kind, ":private-key")
+}
 
 // IsTokenKind reports whether a finding kind is a credential: a key, a token or
 // private-key material, the class every bundled secret rule names under the
