@@ -115,10 +115,12 @@ for research are outside it and keep their own rules.
   states that limit. What a store already holds when this is built stays covered
   as it is. Fixed wording the person approved is not refused for
   sharing words with a title, whenever they approved it. Both narrow that
-  decision, and the brief's invariant 22 says so once this record is accepted.
+  decision. The brief's invariant 22 does not say so yet: step 2 of
+  spc-2612241812552429 writes that.
 - A model route that cannot be started with no tools cannot serve as the reader.
-- The brief gains an invariant stating the rule when this record is accepted;
-  until then this record states it alone.
+- The brief has no invariant for this rule yet. Accepting the record wrote none:
+  step 2 of spc-2612241812552429 adds it, and until that step has landed this
+  record states the rule alone.
 - A real hole an outsider reports privately waits for a person to judge it, even
   with the technical facilitator on auto. Whether a test of abcd's own may change
   that is for the amendment itd-2612241302336614 needs.
