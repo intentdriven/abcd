@@ -29,7 +29,7 @@
         },
         {
           "command": "abcd embargo publish",
-          "when": "to see the publication plan for those ready"
+          "when": "to see the publication plan for those ready, and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer"
         }
       ]
     },
@@ -94,7 +94,7 @@
       "next": [
         {
           "command": "abcd embargo publish",
-          "when": "to see the publication plan the fix makes ready"
+          "when": "to see the publication plan the fix makes ready, and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer"
         }
       ]
     },
@@ -131,7 +131,7 @@
       "next": [
         {
           "command": "abcd embargo close <GHSA-id>",
-          "when": "to close an advisory once it is published"
+          "when": "to close an advisory whose verdict ends its private track, its text shown first"
         }
       ]
     },
@@ -180,7 +180,7 @@
       "next": [
         {
           "command": "abcd embargo fixed <GHSA-id> <commit>",
-          "when": "once the commits that fix the advisory exist"
+          "when": "once the commits that fix the advisory exist; the person records them for a report from outside or of an unknown writer"
         }
       ]
     }

@@ -137,6 +137,7 @@ type PublicationPlan struct {
 	Restores    []Restore `json:"restores"`
 	Digest      string    `json:"digest"`
 	ApproveWith string    `json:"approve_with"`
+	ApproveRule string    `json:"approve_rule,omitempty"`
 }
 
 // planPublication builds the publication plan and changes nothing on GitHub:
@@ -360,11 +361,11 @@ func planEntry(s Store, rt *releaseTags, release string, resolved []string, a Ad
 			return PlanEntry{}, "", err
 		}
 		if f != nil {
-			return PlanEntry{}, fmt.Sprintf("its %s on GitHub carries a %s on line %d; correct it there, then run it again", part.name, f.kind, f.line), nil
+			return PlanEntry{}, fmt.Sprintf("its %s on GitHub carries a %s on line %d; the person corrects it there, then it is planned again"+planRule, part.name, f.kind, f.line), nil
 		}
 		if m := others.matches(part.text); len(m) > 0 {
 			return PlanEntry{}, fmt.Sprintf("its %s on GitHub names another advisory still under embargo (%s on line %d), which publishing it would disclose; "+
-				"correct it there, or publish the other first, then run it again", part.name, m[0].kind, strings.Count(part.text[:m[0].start], "\n")+1), nil
+				"the person corrects it there, or publishes the other first, then it is planned again"+planRule, part.name, m[0].kind, strings.Count(part.text[:m[0].start], "\n")+1), nil
 		}
 	}
 	return PlanEntry{GHSAID: a.GHSAID, IssueID: a.IssueID, FixCommit: fix, FirstTag: first, PatchedVersion: patched,

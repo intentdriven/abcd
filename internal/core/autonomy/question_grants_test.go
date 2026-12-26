@@ -23,7 +23,7 @@ var routeGrantsAndException = []struct {
 		"carry the person's grant, a session may make changes that only tighten them",
 	}},
 	{"the outsider's report", []string{
-		"never on a report from outside the project, the person's on auto too (adr-2612241302351648)",
+		"never on a report from outside the project (or one whose writer you cannot name), the person's on auto too (adr-2612241302351648)",
 		"leave it unopened",
 		"give no digest where a step needs it read",
 	}},

@@ -154,7 +154,8 @@ func scopeAnswers(checkout, repo string) error {
 	}
 	return refuse("GitHub reports no such advisory to this account for every advisory the store holds, and the listing that tells "+
 		"a token without the advisory scope from advisories GitHub no longer shows could not be read; nothing was recorded",
-		"run it again; if it persists, settle what `gh api` reports for the repository's security advisories")
+		"run it again; if it persists, the person settles what `gh api` reports for the repository's security advisories, "+
+			"a listing that prints what reporters wrote")
 }
 
 // advisoryNotShown is the reason a held advisory is left unread when
@@ -190,9 +191,9 @@ func endsPrivateTrack(verdict *string) bool {
 // embargo and read again by every intake and plan, so a reopen on GitHub is
 // seen; a person settles it.
 func closedUnjudged(verdict *string) string {
-	holds, settle := "untriaged", "record its verdict with `abcd embargo triage`; a closing or public-track verdict records the close"
+	holds, settle := "untriaged", "the person records its verdict with `abcd embargo triage`; a closing or public-track verdict records the close"
 	if verdict != nil && *verdict == VerdictVulnerability {
-		holds, settle = "as a vulnerability", "reopen it on GitHub to publish it, or record a closing verdict with `abcd embargo triage`"
+		holds, settle = "as a vulnerability", "the person reopens it on GitHub to publish it, or records a closing verdict with `abcd embargo triage`"
 	}
 	return "it is closed on GitHub while the store holds it " + holds + ", so its close is not recorded and it stays under embargo; " +
 		"a person settles it: " + settle

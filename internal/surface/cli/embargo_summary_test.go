@@ -45,6 +45,7 @@ func TestEmbargoSummaryIsTheStyle(t *testing.T) {
 		"     └─ No fix recorded           1",
 		"",
 		"  Run abcd embargo publish --release v0.19.0",
+		"      When: commands/embargo.md, Publish",
 	}
 	plain := summary.Render(m, summary.Frame{Width: 52, Mode: term.Mono})
 	sameLines(t, "embargo at 52", plain, want)
@@ -105,6 +106,7 @@ func TestEmbargoRowsSummary(t *testing.T) {
 		"  Ready to publish",
 		"  iss-2612010000000001 · GHSA-aaaa-bbbb-cccc",
 		"  abcd embargo publish --release v0.19.0",
+		"  When: commands/embargo.md, Publish",
 		"",
 		"  Waiting on a release",
 		"  iss-2612010000000002 · GHSA-dddd-eeee-ffff",

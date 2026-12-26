@@ -93,7 +93,8 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   from within the last 30 minutes and what it read is unchanged. The dry run
   only shows what recording it would do. The verdict is the person's while the
   technical facilitator is not on auto. A report from outside the project
-  stays theirs on auto too (adr-2612241302351648, rules 1 and 5); only the
+  stays theirs on auto too (adr-2612241302351648, rules 1 and 5), one of an
+  unknown writer counted with it; only the
   command page holds that until step 3 of spc-2612241812552429 builds the
   refusal. Under auto the verdict on a report of the project's own is the
   technical facilitator's, an agent recording it under the technical
@@ -109,7 +110,9 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   its full id once git resolves it to a single commit of this repository; a
   ref name or anything shaped like an option is refused before git sees it.
   A commit already recorded is not recorded twice, and a replace switch swaps
-  the list. Nothing else links a cut release to the advisories it fixes, so
+  the list. Finding the commits can mean reading the report, so a session
+  records none where it is from outside the project or its writer is not
+  known. Nothing else links a cut release to the advisories it fixes, so
   without it publishing each one after a release is a match a person makes by
   hand.
 - **bare** `abcd embargo` counts each advisory judged a vulnerability and
@@ -158,7 +161,10 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   matched with its NUL bytes dropped and quoted only when it is UTF-8 and holds
   none. A paraphrase or a count
   is beyond it and stays the author's to avoid.
-- **publish** shows the plan with each patched version taken from the first
+- **publish** shows the plan, which prints what reporters wrote: while any
+  advisory still open may be from outside the project, a session makes one only
+  when no away record holds and the person has asked for that publication
+  there. The plan has each patched version taken from the first
   published release containing the fix, leaving out, with the reason, an
   advisory not resolved or released, one with no package, and one whose text would disclose
   a secret, a private name or another advisory under embargo; with the approval
@@ -193,7 +199,8 @@ account's alone. `abcd peers` skips the store, counting it without its path.
 
 ## What stays the person's
 
-Every verdict on a report from outside the project, in either mode, and every
+Every verdict on a report from outside the project (an unknown writer's
+included), in either mode, and every
 verdict while the technical facilitator is not on auto (under auto an agent
 records the triage verdict on the project's own report under the technical
 facilitator's name, which the verb refuses off auto), every approval while it

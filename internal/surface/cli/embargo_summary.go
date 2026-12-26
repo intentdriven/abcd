@@ -39,6 +39,9 @@ func embargoPublishCommand(ready []embargo.ReadyAdvisory) string {
 	return cmd
 }
 
+// embargoPlanWhen points a printed publish command at its rule.
+const embargoPlanWhen = "When: commands/embargo.md, Publish"
+
 // embargoSummary is bare `abcd embargo`.
 func embargoSummary(out embargo.StatusResult) summary.Model {
 	if out.NoStore {
@@ -62,7 +65,7 @@ func embargoSummary(out embargo.StatusResult) summary.Model {
 	}
 	switch {
 	case len(out.Ready) > 0:
-		m.Run.Command = out.Ready[0].PublishWith
+		m.Run.Command, m.Run.Sub = out.Ready[0].PublishWith, embargoPlanWhen
 	case held > 0:
 		m.Run.Command = "abcd embargo --list"
 	}
@@ -95,6 +98,9 @@ func embargoRowsSummary(out embargo.StatusResult) summary.Model {
 	}
 	for _, r := range out.NoFix {
 		nofix = append(nofix, summary.Line{Lead: r.IssueID, Text: r.GHSAID})
+	}
+	if len(ready) > 0 {
+		ready = append(ready, summary.Line{Lead: embargoPlanWhen})
 	}
 	section("Ready to publish", ready)
 	section("Waiting on a release", waiting)

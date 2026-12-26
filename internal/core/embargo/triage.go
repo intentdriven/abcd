@@ -309,7 +309,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		if draft != "" {
 			if rerr := s.restoreDraft(a.GHSAID, prevDraft, hadDraft); rerr != nil {
 				return TriageResult{}, fmt.Errorf("embargo: the verdict could not be saved (%w), and the closing draft could not be put back as it was: "+
-					"record the verdict again with `abcd embargo triage` once the store is writable", err)
+					"record the verdict again with `abcd embargo triage` once the store is writable"+byPerson, err)
 			}
 		}
 		return TriageResult{}, err
@@ -366,6 +366,15 @@ func plannedTriage(s Store, a Advisory, req TriageRequest, p *dryrun.Plan, reaso
 	}
 	return res
 }
+
+// byPerson ends a remedy that names a verdict step: on an outsider's report it
+// is the person's (adr-2612241302351648), and a writer nobody can name counts as
+// outside. planRule ends one that leads to another publication plan, which
+// prints what reporters wrote.
+const (
+	byPerson = " (on a report from outside the project, or whose writer you cannot name, this step is the person's: commands/embargo.md, Triage)"
+	planRule = " (when a plan may be made: commands/embargo.md, Publish)"
+)
 
 // publicCaptureCommand is the capture the person runs in the public checkout
 // for an advisory moved to the public track. It carries the severity and

@@ -637,7 +637,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
   - An example call is `abcd embargo`.
   - What usually follows:
     - `abcd embargo intake`, to take new private advisories into the embargo store.
-    - `abcd embargo publish`, to see the publication plan for those ready.
+    - `abcd embargo publish`, to see the publication plan for those ready, and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer.
 - `abcd embargo check [flags]`
   - An example call is `abcd embargo check --range v0.11.0..HEAD`.
   - What usually follows:
@@ -649,7 +649,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd embargo fixed <iss-N|GHSA-id> <commit>... [flags]`
   - An example call is `abcd embargo fixed GHSA-xxxx-xxxx-xxxx 0123abc`.
   - What usually follows:
-    - `abcd embargo publish`, to see the publication plan the fix makes ready.
+    - `abcd embargo publish`, to see the publication plan the fix makes ready, and only with no away record and the person's own request in this session while an open report may be from outside the project or of an unknown writer.
 - `abcd embargo intake [flags]`
   - An example call is `abcd embargo intake`.
   - What usually follows:
@@ -657,7 +657,7 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd embargo publish [flags]`
   - An example call is `abcd embargo publish`.
   - What usually follows:
-    - `abcd embargo close <GHSA-id>`, to close an advisory once it is published.
+    - `abcd embargo close <GHSA-id>`, to close an advisory whose verdict ends its private track, its text shown first.
 - `abcd embargo queue [flags]`
   - An example call is `abcd embargo queue`.
   - What usually follows:
@@ -665,5 +665,5 @@ binary on `PATH`, run `ahoy install` through whichever rung just resolved:
 - `abcd embargo triage <iss-N|GHSA-id> <verdict> [--dry-run] [flags]`
   - An example call is `abcd embargo triage GHSA-xxxx-xxxx-xxxx not-a-vulnerability --by "<who decided>" --reason "the behaviour is the documented one" --dry-run`.
   - What usually follows:
-    - `abcd embargo fixed <GHSA-id> <commit>`, once the commits that fix the advisory exist.
+    - `abcd embargo fixed <GHSA-id> <commit>`, once the commits that fix the advisory exist; the person records them for a report from outside or of an unknown writer.
 <!-- /generated -->

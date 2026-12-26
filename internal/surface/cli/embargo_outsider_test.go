@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -61,7 +62,6 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown := regexp.MustCompile(`(?i)unknown author|author is not known|writer you cannot name|writer nobody has named|author GitHub gives no answer|until its author is known`)
 	for name, text := range map[string]string{
 		"the away route on auto":  autonomy.QuestionRoute(true),
 		"the triage account":      said("explain", "embargo", "triage"),
@@ -72,13 +72,91 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 		"the hint after intake":   hint.String(),
 		"the step after intake":   string(steps),
 	} {
-		if !unknown.MatchString(strings.Join(strings.Fields(text), " ")) {
+		if !unknownWriter.MatchString(strings.Join(strings.Fields(text), " ")) {
 			t.Errorf("%s does not say where a report of unknown author falls", name)
 		}
 	}
 	// The embargo page tells no session to open such a report.
 	if folded := strings.Join(strings.Fields(page("embargo.md")), " "); !strings.Contains(folded, "Open neither the advisory nor its private record") {
 		t.Error("the embargo page does not keep a session from opening an outsider's report")
+	}
+}
+
+// unknownWriter marks a text that places a report whose writer is not known.
+var unknownWriter = regexp.MustCompile(`(?i)unknown writer|unknown author|author is not known|writer is not known|writer you cannot name|writer nobody has named|author GitHub gives no answer|until its author is known`)
+
+// TestEveryWayOnFromAReportSaysWhatHoldsForAnOutsiders
+// (adr-2612241302351648): what sends a reader on to a publication plan, to
+// record a fix or to a verdict step says what holds for a report from outside
+// the project. It looks over the next steps, the accounts of the embargo's
+// commands, the results that carry a command, and the remedies that name a
+// verdict step, so a new one of those kinds is caught.
+func TestEveryWayOnFromAReportSaysWhatHoldsForAnOutsiders(t *testing.T) {
+	steps := 0
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		next, _ := surface.NextFor(c.CommandPath())
+		for _, s := range next.Steps {
+			if !strings.Contains(s.Command, "embargo publish") && !strings.Contains(s.Command, "embargo fixed") {
+				continue
+			}
+			steps++
+			if !strings.Contains(s.When, "outside") {
+				t.Errorf("after %s, the step %q says nothing of an outsider's report: %q", c.CommandPath(), s.Command, s.When)
+			}
+		}
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+	}
+	walk(NewRootCommand())
+	if steps == 0 {
+		t.Error("no next step was looked at")
+	}
+
+	for _, sub := range []string{"", "fixed", "intake", "triage", "close", "publish"} {
+		so, se, err := runSplit(t, "", strings.Fields("explain embargo "+sub)...)
+		if err != nil {
+			t.Fatalf("explain embargo %s: %v\n%s", sub, err, se)
+		}
+		folded := strings.Join(strings.Fields(so), " ")
+		if !strings.Contains(folded, "from outside the project") || !unknownWriter.MatchString(folded) {
+			t.Errorf("the account of abcd embargo %s does not say what holds for an outsider's report", sub)
+		}
+	}
+
+	for _, v := range []any{embargo.ReadyAdvisory{}, embargo.CloseResult{}, embargo.PublicationPlan{}} {
+		typ := reflect.TypeOf(v)
+		tags := map[string]bool{}
+		for i := range typ.NumField() {
+			name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+			tags[name] = true
+		}
+		for name := range tags {
+			if stem, ok := strings.CutSuffix(name, "_with"); ok && !tags[stem+"_rule"] {
+				t.Errorf("%s carries the command %s and no %s_rule", typ.Name(), name, stem)
+			}
+		}
+	}
+
+	sources, err := filepath.Glob(filepath.Join(repoRootFromTest(t), "internal", "core", "embargo", "*.go"))
+	if err != nil || len(sources) == 0 {
+		t.Fatalf("no embargo sources: %v", err)
+	}
+	for _, p := range sources {
+		if strings.HasSuffix(p, "_test.go") {
+			continue
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for n, line := range strings.Split(string(raw), "\n") {
+			if strings.Contains(line, "with `abcd embargo triage`") && !strings.HasPrefix(strings.TrimSpace(line), "//") &&
+				!strings.Contains(line, "byPerson") && !strings.Contains(line, "the person") {
+				t.Errorf("%s:%d names a verdict step and not whose it is on an outsider's report", filepath.Base(p), n+1)
+			}
+		}
 	}
 }
 
@@ -156,6 +234,16 @@ func TestEveryTextThatSaysWhoseAVerdictIsSaysForWhichReports(t *testing.T) {
 	}
 	for name, d := range rules.Defaults().Domains {
 		texts["the "+name+" rules"] = d.Rules
+	}
+	// This repository's own rules, its principle and the command's brief page
+	// say it too.
+	for _, p := range []string{".abcd/rules.json", ".abcd/development/brief/04-surfaces/37-embargo.md",
+		".abcd/development/principles/abcd-fixes-what-it-adds.md"} {
+		raw, err := os.ReadFile(filepath.Join(repoRootFromTest(t), p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[p] = pageBlocks(string(raw))
 	}
 	texts["the away route on auto"] = strings.Split(autonomy.QuestionRoute(true), "\n")
 	// The route off auto is left out: every verdict is the person's there,
