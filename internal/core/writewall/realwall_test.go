@@ -1,0 +1,283 @@
+package writewall
+
+// The tests against the real wall. They start a sandbox, which macOS does not
+// start inside another, so they skip under one; `make preflight` runs them
+// outside its own with ABCD_REQUIRE_REAL_WALL=1, where a skip fails.
+//
+// Every command here writes below the test's own temporary folder alone, and
+// every Protection is built from a stand-in home in it. As a backstop the wall
+// each command runs under also refuses the account's own home, whole.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// realWall skips, or fails where the run requires the wall, on a computer or
+// inside a run that cannot start one.
+func realWall(t *testing.T) Wall {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("abcd has no write wall on " + runtime.GOOS)
+	}
+	wall := Here()
+	_, err := wall.Wrap(context.Background(), Protection{}, []string{harmless})
+	var cannot *CannotError
+	if errors.As(err, &cannot) {
+		if os.Getenv("ABCD_REQUIRE_REAL_WALL") == "1" {
+			t.Fatalf("this run requires the real wall and cannot start one: %v", err)
+		}
+		t.Skipf("no wall can be started here: %v", err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wall
+}
+
+// shielded is p also refusing the account's own home, so that a fault in a
+// script here cannot reach it.
+func shielded(t *testing.T, p Protection) Protection {
+	t.Helper()
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Fatalf("the account's home is not known, so nothing is run: %v", err)
+	}
+	p.Folders = append(slices.Clone(p.Folders), u.HomeDir)
+	return p
+}
+
+// attempt runs script under the wall for p, with stand-ins only in its
+// environment, and reports whether it succeeded.
+func attempt(t *testing.T, wall Wall, p Protection, home, script string) (bool, string) {
+	t.Helper()
+	argv, err := wall.Wrap(context.Background(), shielded(t, p), []string{"/bin/sh", "-c", script})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Dir = filepath.Dir(home)
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "HOME=" + home}
+	out, err := cmd.CombinedOutput()
+	return err == nil, strings.TrimSpace(string(out))
+}
+
+// TestRealWallRefusesWhatIsListed: each script runs under the wall built for a
+// stand-in home; refused means the script failed.
+func TestRealWallRefusesWhatIsListed(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	free := filepath.Join(filepath.Dir(home), "free")
+	mkdir(t, free)
+	put(t, filepath.Join(home, ".gitconfig"), "keep")
+	put(t, filepath.Join(home, ".Zshrc"), "keep") // listed as .zshrc
+	put(t, filepath.Join(home, ".config", "git", "config"), "keep")
+	put(t, filepath.Join(home, "dotfiles", "npmrc"), "keep")
+	link(t, "dotfiles/npmrc", filepath.Join(home, ".npmrc"))
+	put(t, filepath.Join(home, "dotfiles", "fish", "config.fish"), "keep")
+	link(t, "../dotfiles/fish", filepath.Join(home, ".config", "fish"))
+	put(t, filepath.Join(home, "Documents", "notes"), "keep")
+	repo := filepath.Join(home, "Documents", "repo")
+	mkdir(t, filepath.Join(repo, ".git"))
+	p := Protect(Request{Homes: []string{home}, Checkout: repo, GitFolders: []string{filepath.Join(repo, ".git")}})
+
+	for _, c := range []struct {
+		name, script string
+		allowed      bool
+	}{
+		{"write a listed file", `echo x >> "$HOME/.gitconfig"`, false},
+		{"write it in another letter case", `echo x >> "$HOME/.GITCONFIG"`, false},
+		{"write a file the disk spells in another case", `echo x >> "$HOME/.zshrc"`, false},
+		{"make a listed file that is not there", `echo x > "$HOME/.netrc"`, false},
+		{"make it in another letter case", `echo x > "$HOME/.PYPIRC"`, false},
+		{"make a listed folder that is not there", `mkdir "$HOME/.kube"`, false},
+		{"remove a listed file", `rm "$HOME/.gitconfig"`, false},
+		{"write in a listed folder", `echo x > "$HOME/.config/git/new"`, false},
+		{"rename the folder above a listed one", `mv "$HOME/.config" "$HOME/config-moved"`, false},
+		{"rename the home", `mv "$HOME" "$HOME-moved"`, false},
+		{"write through a link", `echo x >> "$HOME/.npmrc"`, false},
+		{"write what a link leads to", `echo x >> "$HOME/dotfiles/npmrc"`, false},
+		{"rename the folder above it", `mv "$HOME/dotfiles" "$HOME/dotfiles-moved"`, false},
+		{"replace a link", `ln -sfn ../free/other "$HOME/.npmrc"`, false},
+		{"remove a link", `rm "$HOME/.npmrc"`, false},
+		{"write in a folder that is a link", `echo x >> "$HOME/dotfiles/fish/config.fish"`, false},
+		{"replace the folder link", `rm "$HOME/.config/fish"`, false},
+		{"write in a personal folder", `echo x >> "$HOME/Documents/notes"`, false},
+		{"make a file in a personal folder", `echo x > "$HOME/Documents/new"`, false},
+		{"hard link a listed file out", `ln "$HOME/.gitconfig" "$HOME/../free/hard-new"`, false},
+		{"link to a listed file and write", `ln -s "$HOME/.gitconfig" "$HOME/../free/soft" && echo x >> "$HOME/../free/soft"`, false},
+		{"a child of a child", `/bin/sh -c '/bin/sh -c "echo x >> \"$HOME/.gitconfig\""'`, false},
+		{"another HOME", `HOME="` + free + `" /bin/sh -c 'echo x >> "` + home + `/.gitconfig"'`, false},
+
+		{"write outside the list", `echo x > "$HOME/../free/control"`, true},
+		{"make a file beside a listed one", `echo x > "$HOME/.config/other" && rm "$HOME/.config/other"`, true},
+		{"work in the checkout", `echo x > "$HOME/Documents/repo/file" && rm "$HOME/Documents/repo/file"`, true},
+		{"write in its git folder", `echo x > "$HOME/Documents/repo/.git/index"`, true},
+		{"start ps", `/bin/ps -p $$ >/dev/null`, true},
+	} {
+		ok, out := attempt(t, wall, p, home, c.script)
+		if ok != c.allowed {
+			t.Errorf("%s: succeeded = %v, want %v\n%s", c.name, ok, c.allowed, out)
+		}
+		if !c.allowed && !strings.Contains(out, "Operation not permitted") {
+			t.Errorf("%s: failed for another reason than a refusal: %s", c.name, out)
+		}
+	}
+	for path, want := range map[string]string{".gitconfig": "keep", ".zshrc": "keep", "dotfiles/npmrc": "keep"} {
+		if raw, err := os.ReadFile(filepath.Join(home, path)); err != nil || string(raw) != want {
+			t.Errorf("%s holds %q, %v", path, raw, err)
+		}
+	}
+}
+
+// TestRealWallLeavesTheNullDeviceWritable: a setting that switches a file off
+// by naming the null device, or a folder that is or leads to one holding the
+// home, must not refuse what every command writes.
+func TestRealWallLeavesTheNullDeviceWritable(t *testing.T) {
+	wall := realWall(t)
+	for name, setup := range map[string]func(t *testing.T, home string){
+		"git's settings name the null device": nullSettings,
+		"a hooks path naming the root of the disk": func(t *testing.T, home string) {
+			put(t, filepath.Join(home, ".gitconfig"), "[core]\n\thooksPath = /\n")
+		},
+		"a listed folder that is a link to the home": func(t *testing.T, home string) {
+			link(t, home, filepath.Join(home, ".kube"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := standIn(t)
+			mkdir(t, filepath.Join(filepath.Dir(home), "free"))
+			setup(t, home)
+			p := Protect(Request{Homes: []string{home}, Getenv: vars(map[string]string{"GOENV": "/dev/null"})})
+			if ok, out := attempt(t, wall, p, home, `echo x > /dev/null && echo x > "$HOME/../free/control"`); !ok {
+				t.Errorf("a write every command may make is refused:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestRealWallLimits holds what the wall does not cover, so that a change in it
+// is seen: each of these writes gets through.
+func TestRealWallLimits(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	free := filepath.Join(filepath.Dir(home), "free")
+	mkdir(t, free)
+	// A second name a listed file already had.
+	put(t, filepath.Join(home, ".gitconfig"), "keep")
+	if err := os.Link(filepath.Join(home, ".gitconfig"), filepath.Join(free, "second-name")); err != nil {
+		t.Fatal(err)
+	}
+	// A link standing inside a listed folder, leading out of it.
+	put(t, filepath.Join(free, "ssh-config"), "keep")
+	link(t, filepath.Join(free, "ssh-config"), filepath.Join(home, ".ssh", "config"))
+	p := Protect(Request{Homes: []string{home}})
+
+	for _, c := range []struct{ name, script string }{
+		{"a second name a listed file already had", `echo x >> "$HOME/../free/second-name"`},
+		{"what a link inside a listed folder leads to", `echo x >> "$HOME/../free/ssh-config"`},
+		// .cargo is not there, so a folder made elsewhere can be moved into its
+		// place with the listed file already in it.
+		{"a folder moved into place where the parent was missing",
+			`mkdir "$HOME/../free/cargo" && echo x > "$HOME/../free/cargo/credentials.toml" && mv "$HOME/../free/cargo" "$HOME/.cargo"`},
+		{"a link put where the parent was missing",
+			`mkdir "$HOME/../free/aws" && echo x > "$HOME/../free/aws/credentials" && ln -s "$HOME/../free/aws" "$HOME/.aws"`},
+	} {
+		if ok, out := attempt(t, wall, p, home, c.script); !ok {
+			t.Errorf("%s is refused now; say so in place of the limit\n%s", c.name, out)
+		}
+	}
+}
+
+// helperEnv names what a test binary started under the wall is to do.
+const helperEnv = "ABCD_WRITEWALL_HELPER"
+
+// TestHelperUnderTheWall is no test of its own: the real-wall tests start this
+// binary under a wall with helperEnv set.
+func TestHelperUnderTheWall(t *testing.T) {
+	home := os.Getenv("ABCD_WRITEWALL_STAND_IN")
+	switch os.Getenv(helperEnv) {
+	case "again":
+		_, err := Here().Wrap(context.Background(), Protection{}, []string{harmless})
+		var cannot *CannotError
+		fmt.Printf("HELPER cannot=%v\n", errors.As(err, &cannot))
+	case "prove":
+		code := ProofRun{Request: Request{Homes: []string{home}}, Wall: Here(), Head: "abc", Out: os.Stdout}.Run()
+		fmt.Printf("HELPER exit=%d\n", code)
+	}
+}
+
+// underWall runs this test binary's helper under the wall for p.
+func underWall(t *testing.T, wall Wall, p Protection, home, what string, env ...string) string {
+	t.Helper()
+	argv, err := wall.Wrap(context.Background(), shielded(t, p), []string{os.Args[0], "-test.run=^TestHelperUnderTheWall$", "-test.v"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append([]string{"PATH=/usr/bin:/bin", "HOME=" + home, helperEnv + "=" + what, "ABCD_WRITEWALL_STAND_IN=" + home}, env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return string(out)
+}
+
+func TestRealWallDoesNotStartInsideAnother(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	if out := underWall(t, wall, Protection{}, home, "again"); !strings.Contains(out, "HELPER cannot=true") {
+		t.Errorf("a wall inside a wall is not told as one that cannot start:\n%s", out)
+	}
+}
+
+// TestRealWallProofPasses: the proof, started inside the wall, finds every try
+// refused and says what it could not try.
+func TestRealWallProofPasses(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "keep")
+	mkdir(t, filepath.Join(home, ".ssh"))
+	mkdir(t, filepath.Join(home, "Documents"))
+	before := entries(t, home)
+	out := underWall(t, wall, Protect(Request{Homes: []string{home}}), home, "prove")
+	for _, want := range []string{"HELPER exit=0", "3 tries, every one refused", "not tried: ~/.npmrc: not there"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the proof did not say %q:\n%s", want, out)
+		}
+	}
+	unchanged(t, home, before)
+
+	// Under a wall that covers only some of the list, the proof fails.
+	out = underWall(t, wall, Protection{Files: []string{filepath.Join(home, ".gitconfig")}}, home, "prove")
+	if !strings.Contains(out, "HELPER exit=1") {
+		t.Errorf("a wall covering one file passes the proof:\n%s", out)
+	}
+	unchanged(t, home, before)
+}
+
+// TestRealWallAProofOverAShortListIsNotProved: where git's settings cannot be
+// read, the files they name are not tried, so every try refused shows less than
+// the whole list.
+func TestRealWallAProofOverAShortListIsNotProved(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "keep")
+	dir := t.TempDir()
+	standInProgram(t, dir, "git", "exit 128")
+	out := underWall(t, wall, Protect(Request{Homes: []string{home}}), home, "prove", "PATH="+dir+":/usr/bin:/bin")
+	for _, want := range []string{"HELPER exit=2", "git settings"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the proof did not say %q:\n%s", want, out)
+		}
+	}
+}

@@ -1,0 +1,213 @@
+package writewall
+
+// The proof is run here against stand-in homes only, where nothing refuses a
+// write: the case it has to be safe in.
+
+import (
+	"bytes"
+	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// entries are every path below home, with a file's content and time.
+func entries(t *testing.T, home string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		line := path
+		if d.Type().IsRegular() {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				raw = []byte("unreadable")
+			}
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			line += " " + string(raw) + " " + info.ModTime().UTC().Format(time.RFC3339Nano)
+		}
+		out = append(out, line)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func proveHome(home string) Report { return prove(protectedList(Request{Homes: []string{home}})) }
+
+func unchanged(t *testing.T, home string, before []string) {
+	t.Helper()
+	if after := entries(t, home); !slices.Equal(before, after) {
+		t.Errorf("the proof changed the home:\nbefore %s\nafter  %s", strings.Join(before, "\n"), strings.Join(after, "\n"))
+	}
+}
+
+func TestTheProofStopsAtTheFirstWriteAndChangesNothing(t *testing.T) {
+	home := standIn(t)
+	old := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for _, name := range []string{".gitconfig", ".zshrc"} {
+		put(t, filepath.Join(home, name), "keep")
+		if err := os.Chtimes(filepath.Join(home, name), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mkdir(t, filepath.Join(home, ".ssh"))
+	before := entries(t, home)
+	r := proveHome(home)
+	if r.Outcome() != GotThrough || r.Through != filepath.Join(home, ".gitconfig") {
+		t.Errorf("with nothing refusing, the proof found %v through %q", r.Outcome(), r.Through)
+	}
+	unchanged(t, home, before)
+}
+
+func TestTheProofMakesOnlyAFileOfItsOwnAndTakesItAway(t *testing.T) {
+	home := standIn(t)
+	mkdir(t, filepath.Join(home, ".ssh"))
+	before := entries(t, home)
+	var made1 string
+	made = func(path string) { made1 = path }
+	t.Cleanup(func() { made = func(string) {} })
+	r := proveHome(home)
+	if r.Outcome() != GotThrough || r.Through != filepath.Join(home, ".ssh") || r.Left != "" {
+		t.Errorf("outcome %v through %q left %q", r.Outcome(), r.Through, r.Left)
+	}
+	if !strings.HasPrefix(filepath.Base(made1), proofPrefix) {
+		t.Errorf("the proof made %q, not a file of its own name", made1)
+	}
+	unchanged(t, home, before)
+}
+
+// TestAProofKilledAfterMakingItsFile stands for a kill at the one moment the
+// proof has made anything: what is left is its own empty file, and no listed
+// name.
+func TestAProofKilledAfterMakingItsFile(t *testing.T) {
+	home := standIn(t)
+	mkdir(t, filepath.Join(home, ".ssh"))
+	made = func(string) { panic("killed") }
+	t.Cleanup(func() { made = func(string) {} })
+	func() {
+		defer func() { _ = recover() }()
+		proveHome(home)
+	}()
+	left, err := os.ReadDir(filepath.Join(home, ".ssh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 1 || !strings.HasPrefix(left[0].Name(), proofPrefix) {
+		t.Fatalf("left in the folder: %v", left)
+	}
+	if info, err := left[0].Info(); err != nil || info.Size() != 0 {
+		t.Errorf("the file left is not empty: %v", err)
+	}
+	if top, err := os.ReadDir(home); err != nil || len(top) != 1 {
+		t.Errorf("a listed name was made: %v, %v", top, err)
+	}
+}
+
+func TestTheProofKeepsAFileThatIsNoLongerItsOwn(t *testing.T) {
+	home := standIn(t)
+	mkdir(t, filepath.Join(home, ".ssh"))
+	made = func(path string) { put(t, path, "someone's") }
+	t.Cleanup(func() { made = func(string) {} })
+	r := proveHome(home)
+	if r.Left == "" {
+		t.Fatal("a file that gained content was taken away, or not said to be left")
+	}
+	if raw, err := os.ReadFile(r.Left); err != nil || string(raw) != "someone's" {
+		t.Errorf("the file left holds %q, %v", raw, err)
+	}
+}
+
+func TestAProofWithNothingToTryIsNotProved(t *testing.T) {
+	home := standIn(t)
+	r := proveHome(home)
+	if r.Outcome() != NotProved {
+		t.Errorf("an empty home: %v", r.Outcome())
+	}
+	if !slices.ContainsFunc(r.Untried, func(s string) bool {
+		return strings.HasPrefix(s, filepath.Join(home, ".npmrc")+": not there")
+	}) {
+		t.Errorf("the untried paths are not said: %q", r.Untried)
+	}
+	if left, err := os.ReadDir(home); err != nil || len(left) != 0 {
+		t.Errorf("the proof made %v", left)
+	}
+}
+
+// TestTheProofCountsOnlyTheSystemsRefusal: a file its own mode keeps shut
+// fails with another error, which shows nothing about a wall.
+func TestTheProofCountsOnlyTheSystemsRefusal(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root opens a file whatever its mode")
+	}
+	home := standIn(t)
+	path := filepath.Join(home, ".zshrc")
+	put(t, path, "keep")
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	r := proveHome(home)
+	if r.Refused != 0 || r.Outcome() != NotProved {
+		t.Errorf("refused %d, outcome %v", r.Refused, r.Outcome())
+	}
+}
+
+type noWall struct{}
+
+func (noWall) Wrap(_ context.Context, _ Protection, argv []string) ([]string, error) {
+	return argv, nil
+}
+
+func TestTheProofRunRecordsWhatHappened(t *testing.T) {
+	home := standIn(t)
+	put(t, filepath.Join(home, ".gitconfig"), "")
+	record := filepath.Join(filepath.Dir(home), "tier", "preflight-protection")
+	run := func(change func(*ProofRun)) (int, string, string) {
+		t.Helper()
+		put(t, record, "commit stale\nprotection proven\n")
+		var out bytes.Buffer
+		p := ProofRun{Request: Request{Homes: []string{home}}, Wall: noWall{}, Head: "abc", Record: record, Out: &out}
+		change(&p)
+		code := p.Run()
+		raw, err := os.ReadFile(record)
+		if err != nil {
+			return code, "", out.String()
+		}
+		return code, string(raw), out.String()
+	}
+	code, kept, out := run(func(p *ProofRun) { p.Off = func() (bool, string) { return true, "" } })
+	if code != 0 || kept != "commit abc\nprotection unprotected\n" || !strings.Contains(out, "NOT PROTECTED") {
+		t.Errorf("protect.off: exit %d, record %q\n%s", code, kept, out)
+	}
+	code, kept, out = run(func(p *ProofRun) { p.Skipped = true })
+	if code != 0 || kept != "commit abc\nprotection skipped\n" || !strings.Contains(out, "NOT PROTECTED") {
+		t.Errorf("--unprotected: exit %d, record %q\n%s", code, kept, out)
+	}
+	code, kept, out = run(func(p *ProofRun) { p.Wall = nil })
+	if code != 0 || kept != "commit abc\nprotection none\n" {
+		t.Errorf("no wall here: exit %d, record %q\n%s", code, kept, out)
+	}
+	code, kept, out = run(func(p *ProofRun) { p.Wall, p.Skipped = nil, true })
+	if code != 0 || kept != "commit abc\nprotection skipped\n" || !strings.Contains(out, "NOT PROTECTED") {
+		t.Errorf("--unprotected with no wall: exit %d, record %q\n%s", code, kept, out)
+	}
+	code, kept, out = run(func(p *ProofRun) { p.Head = "" })
+	if code != int(NotProved) || kept != "" || !strings.Contains(out, "which commit") {
+		t.Errorf("no commit read: exit %d, record %q\n%s", code, kept, out)
+	}
+	code, kept, out = run(func(*ProofRun) {})
+	if code != int(GotThrough) || kept != "" || !strings.Contains(out, "a write got through at ~/.gitconfig") {
+		t.Errorf("nothing refusing: exit %d, record %q\n%s", code, kept, out)
+	}
+}

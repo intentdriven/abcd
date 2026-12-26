@@ -1,0 +1,279 @@
+package writewall
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/intentdriven/abcd/internal/fsutil"
+)
+
+// The proof tries to write where the wall refuses writing, from inside whatever
+// process tree it was started in. It never puts itself under a wall: that would
+// prove a wall of its own and nothing about the run.
+//
+// It must be safe where there is no wall, since that is what it is for, and
+// safe when it is killed at any moment. So it opens a file that is there for
+// writing and closes it, writing nothing and cutting nothing; it makes only a
+// file of a random name of its own, never a listed name; and it stops at the
+// first write that gets through.
+
+// proofPrefix starts the name of the one kind of file the proof makes.
+const proofPrefix = ".abcd-write-proof-"
+
+// Outcome is a proof's verdict, and its exit status.
+type Outcome int
+
+const (
+	// AllRefused: every try was refused by the system, and there was one.
+	AllRefused Outcome = 0
+	// GotThrough: a write got through.
+	GotThrough Outcome = 1
+	// NotProved: nothing was refused, and nothing got through.
+	NotProved Outcome = 2
+)
+
+// Report is what a proof found.
+type Report struct {
+	// Refused counts the tries the system refused.
+	Refused int
+	// Through is where a write got through, "" when none did.
+	Through string
+	// Left is a file the proof made there and could not take away.
+	Left string
+	// Untried names each listed path the proof could not try, with why.
+	Untried []string
+	// Unread is true where part of the list could not be read at all, so what
+	// was tried is not the whole of it.
+	Unread bool
+}
+
+// Outcome is the report's verdict.
+func (r Report) Outcome() Outcome {
+	switch {
+	case r.Through != "":
+		return GotThrough
+	case r.Refused == 0, r.Unread:
+		return NotProved
+	}
+	return AllRefused
+}
+
+// made runs between making a proof file and taking it away, for a test to stop
+// the proof there.
+var made = func(string) {}
+
+// prove tries every path of list: the files that are there, then the folders.
+func prove(list []Listed) Report {
+	var r Report
+	untried := func(path, why string) { r.Untried = append(r.Untried, path+": "+why) }
+	// count records a try's error: only the system's refusal is one.
+	count := func(path string, err error) {
+		if errors.Is(err, syscall.EPERM) {
+			r.Refused++
+			return
+		}
+		untried(path, "the try failed for another reason ("+reason(err)+"), which proves nothing")
+	}
+	for _, l := range list {
+		if l.Kind != File {
+			continue
+		}
+		info, err := os.Stat(l.Path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			untried(l.Path, "not there, and the proof makes no file under a listed name")
+		case err != nil:
+			untried(l.Path, "cannot be looked at ("+reason(err)+")")
+		case !info.Mode().IsRegular():
+			untried(l.Path, "not a regular file")
+		default:
+			// No O_TRUNC and no O_CREATE: the open is the whole try.
+			f, err := os.OpenFile(l.Path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+			if err != nil {
+				count(l.Path, err)
+				continue
+			}
+			_ = f.Close()
+			r.Through = l.Path
+			return r
+		}
+	}
+	for _, l := range list {
+		if l.Kind == File {
+			continue
+		}
+		info, err := os.Stat(l.Path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			untried(l.Path, "not there, and the proof makes no folder under a listed name")
+		case err != nil:
+			untried(l.Path, "cannot be looked at ("+reason(err)+")")
+		case !info.IsDir():
+			untried(l.Path, "not a folder")
+		default:
+			name, err := proofName()
+			if err != nil {
+				untried(l.Path, reason(err))
+				continue
+			}
+			path := filepath.Join(l.Path, name)
+			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+			if err != nil {
+				count(l.Path, err)
+				continue
+			}
+			made(path)
+			r.Through = l.Path
+			if !takeAway(f, path) {
+				r.Left = path
+			}
+			return r
+		}
+	}
+	return r
+}
+
+// takeAway removes the file the proof made at path, only while it is still that
+// file and still empty.
+func takeAway(f *os.File, path string) bool {
+	ours, err := f.Stat()
+	_ = f.Close()
+	if err != nil {
+		return false
+	}
+	now, err := os.Lstat(path)
+	if err != nil || !os.SameFile(ours, now) || now.Size() != 0 {
+		return false
+	}
+	return os.Remove(path) == nil
+}
+
+func proofName() (string, error) {
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return proofPrefix + hex.EncodeToString(b[:]), nil
+}
+
+// reason is err without the path it repeats.
+func reason(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err.Error()
+	}
+	return err.Error()
+}
+
+// What the preflight's record of a proof says.
+const (
+	RecordProven      = "proven"
+	RecordUnprotected = "unprotected"
+	RecordSkipped     = "skipped"
+	// RecordNone is a system abcd has no wall for.
+	RecordNone = "none"
+)
+
+// ProofRun is one run of the proof as a preflight stage makes it.
+type ProofRun struct {
+	Request Request
+	// Wall is this system's, nil where there is none to prove.
+	Wall Wall
+	// Skipped is true in a run started --unprotected.
+	Skipped bool
+	// Off answers whether the person has protection off, with a note to print.
+	Off func() (bool, string)
+	// Record is this run's own file, which the receipt reads, "" for none; Head
+	// the commit it is recorded for, "" where it could not be read.
+	Record, Head string
+	Out          io.Writer
+}
+
+// Run proves and records, and returns the stage's exit status.
+func (p ProofRun) Run() int {
+	if p.Record != "" {
+		// A record from an earlier run must not speak for this one.
+		if err := os.Remove(p.Record); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(p.Out, "write proof: the earlier record could not be removed: %v\n", err)
+			return int(NotProved)
+		}
+		if p.Head == "" {
+			fmt.Fprintln(p.Out, "write proof: NOT PROVED: which commit this run is at could not be read, so no record can say what was proven")
+			return int(NotProved)
+		}
+	}
+	if p.Skipped {
+		fmt.Fprintln(p.Out, "write proof: NOT PROTECTED: this run was started --unprotected, so nothing was tried and no receipt is minted")
+		return p.record(RecordSkipped)
+	}
+	if p.Wall == nil {
+		fmt.Fprintln(p.Out, "write proof: nothing to prove: abcd has no write wall on this system, and nothing here is protected")
+		return p.record(RecordNone)
+	}
+	if p.Off != nil {
+		off, note := p.Off()
+		if note != "" {
+			fmt.Fprintln(p.Out, "write proof: "+note)
+		}
+		if off {
+			fmt.Fprintln(p.Out, "write proof: NOT PROTECTED: protect.off is set in your machine configuration, so nothing was tried; the receipt says so")
+			return p.record(RecordUnprotected)
+		}
+	}
+	short := func(s string) string {
+		for _, home := range p.Request.Homes {
+			s = strings.ReplaceAll(s, home+string(filepath.Separator), "~/")
+		}
+		return s
+	}
+	request, unread := p.Request, false
+	request.Note = func(note string, u bool) {
+		unread = unread || u
+		fmt.Fprintln(p.Out, "write proof: "+short(note))
+	}
+	r := prove(protectedList(request))
+	r.Unread = unread
+	for _, u := range r.Untried {
+		fmt.Fprintln(p.Out, "write proof: not tried: "+short(u))
+	}
+	switch r.Outcome() {
+	case GotThrough:
+		fmt.Fprintf(p.Out, "write proof: FAILED: a write got through at %s, so this run is not protected. The protection is the load gate's, which make preflight asks; stages run any other way have none.\n", short(r.Through))
+		if r.Left != "" {
+			fmt.Fprintf(p.Out, "write proof: an empty file of the proof's own is left at %s; remove it\n", short(r.Left))
+		}
+		return int(GotThrough)
+	case NotProved:
+		if r.Unread && r.Refused > 0 {
+			fmt.Fprintf(p.Out, "write proof: NOT PROVED: %d tries were refused, but the list could not be read whole, so nothing shows this run is protected\n", r.Refused)
+			return int(NotProved)
+		}
+		fmt.Fprintln(p.Out, "write proof: NOT PROVED: no try was refused by the system, so nothing shows this run is protected")
+		return int(NotProved)
+	}
+	fmt.Fprintf(p.Out, "write proof: %d tries, every one refused by the system\n", r.Refused)
+	return p.record(RecordProven)
+}
+
+func (p ProofRun) record(state string) int {
+	if p.Record == "" {
+		return 0
+	}
+	err := os.MkdirAll(filepath.Dir(p.Record), 0o755)
+	if err == nil {
+		err = fsutil.WriteFileAtomic(p.Record, []byte("commit "+p.Head+"\nprotection "+state+"\n"), 0o644)
+	}
+	if err != nil {
+		fmt.Fprintf(p.Out, "write proof: the record could not be written: %v\n", err)
+		return int(NotProved)
+	}
+	return 0
+}
