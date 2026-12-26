@@ -43,7 +43,9 @@ func TestAnErrorFromTheAugmenterOverTheTipsLeavesTheListReadable(t *testing.T) {
 // TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit: one item's
 // commit is recorded inside the list and nowhere else. The scanner errors on
 // the tips' file a single time, so the first read of the change does without
-// that file and any later look would find it sound.
+// that file and any later look would find it sound. Two things each keep the
+// commit, the write's refusal and its taking of commits from the list files on
+// disk, so this fails only where both are gone.
 func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
 	root := newRepo(t)
 	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
@@ -68,5 +70,59 @@ func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
 	}
 	if got := tipRead(t, root); got != tipA {
 		t.Errorf("after the write (%v) the list's commit reads %q, want %s", err, got, tipA)
+	}
+}
+
+// TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit: the last good
+// copy holds a commit that neither the list nor the tips' file holds. The
+// scanner errors a single time, on that copy, and then vouches for no later
+// text, so the read does without the copy and the tips' file both. A write
+// holds each file to what its read found: it would set the copy aside and take
+// no commit from it, though the copy reads by then. The refusal of a write
+// whose read passed the tips' file over is all that keeps the commit in force.
+func TestAFailedScanOfTheCopyDoesNotLetAWriteDropTheCopysCommit(t *testing.T) {
+	for name, lay := range map[string]func(t *testing.T) string{
+		"a write that moves the list": func(t *testing.T) string {
+			root := newRepo(t)
+			plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, "")))
+			return root
+		},
+		"a list already moved": func(t *testing.T) string {
+			root := newRepo(t)
+			if err := checklist.WriteForTest(root, droppedList(checklist.Dropped, "")); err != nil {
+				t.Fatal(err)
+			}
+			return root
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := lay(t)
+			plant(t, abs(root, checklist.LastGoodRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))
+			plant(t, abs(root, headsRel), []byte(`{"schema":"abcd/checklist-dropped-heads/v1","items":{"elsewhere":{"feat/only-in-the-tips":"`+tipB+`"}}}`+"\n"))
+			if got := tipRead(t, root); got != tipA {
+				t.Fatalf("before the write the copy's commit reads %q, want %s", got, tipA)
+			}
+			failed := false
+			t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter {
+				return &augmenttest.Func{F: func(text, _ string) ([]scanner.Finding, error) {
+					if !failed && strings.Contains(text, tipA) {
+						failed = true
+						return nil, errors.New("the run timed out")
+					}
+					return nil, nil
+				}}
+			}))
+			err := checklist.Update(root, keepAsItIs)
+			if !failed {
+				t.Fatal("the scan of the last good copy never failed")
+			}
+			var tips *checklist.DroppedHeadsError
+			if err != nil && (!errors.As(err, &tips) || checklist.Wrote(err)) {
+				t.Errorf("the write = %v, want it through or a refusal over the tips file with nothing written", err)
+			}
+			if got := tipRead(t, root); got != tipA {
+				t.Errorf("after the write (%v) the copy's commit reads %q, want %s", err, got, tipA)
+			}
+		})
 	}
 }

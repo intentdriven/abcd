@@ -899,10 +899,14 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside 
 			}
 		}
 		res := Read(repoRoot)
-		// A read that left the tips' file out gave every item no commit, so saving
-		// its items would drop for good whatever was recorded in the list alone.
-		// Refuse on that read's own finding: a check made afterwards may find the
-		// file sound and let the save through.
+		// A read that left the tips' file out gave every item no commit. The
+		// write takes commits from the list files on disk again (merged.commits),
+		// but none from a file this read could not use, which it sets aside on
+		// the read's finding. The files share one scanner, so one failed scan of
+		// the last good copy leaves out both that copy and the tips' file, and a
+		// save would set aside a commit that only the copy holds, leaving its
+		// branch owed. Refuse on the read's own finding: a check made afterwards
+		// may find every file sound and let the save through.
 		if res.TipsPassedOver {
 			return &DroppedHeadsError{Why: res.tipsWhy}
 		}
