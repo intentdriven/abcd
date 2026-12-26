@@ -333,14 +333,18 @@ func countedWork(t *testing.T, reg Registry, line string) int {
 // 60 KB, counts at most 4.5 times as much (linear is 4, a square 16). The
 // clock is kept only for a cost nobody counts: the two depths are timed in
 // turn, three to seven rounds, each at its fastest (fastestInTurn), and the
-// deeper may take at most fourteen times as long plus 10ms, so only a cost in
-// the square of the depth that is nearly all of the reading reaches it.
+// deeper may take at most fourteen times as long plus 10ms, so an uncounted
+// cost in the square of the depth reaches it only where it is over five times
+// the linear one at the shallow depth.
 //
 // Measured 2026-12-26 without the race detector, on 16 cores at load 19: all
-// five shapes counted 4.00 times as much (150,140 to 3,240,088 units), and
+// five shapes counted 4.00 times as much (150,140 to 810,088 units shallow), and
 // took 3.9 to 4.1 times as long (25 to 162ms at the shallow depth, 98 to
 // 665ms at the deep one). The count does not move with the machine, so 4.5
-// sits just over linear. The clock does: a sound guard has been seen at 9.7
+// sits just over linear: it fails a square term over a twenty-third of the
+// linear one at the shallow depth. A line read again from each `$(` counted 15.75 times as much,
+// and a nested value's close read again at every level 15.96 times. The clock
+// does move with the machine: a sound guard has been seen at 9.7
 // times on a hosted macOS runner, so its factor is fourteen, over that and
 // still under the sixteen of a square.
 func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
@@ -403,7 +407,8 @@ func TestReadingANestedValueCostsWhatItsLengthDoes(t *testing.T) {
 // `pwd` the lines counted 701,497 and 1,151,497 units against 695,992 and
 // 1,137,992 without, 1.01 times, and took 117ms and 271ms against 112ms and
 // 240ms. A count of twice leaves the line with `pwd` room for as much work
-// again, and a reading per cd adds several times that. The clock's limit is
+// again, and the line's values read once per cd counted 12.6 times as much on
+// the smaller pair. The clock's limit is
 // wide, seven times over the measured times and a second more, because it
 // only watches for a cost the count does not see.
 func TestManyCdsOverOneWideValueReadItOnce(t *testing.T) {
@@ -511,8 +516,9 @@ func TestAnUnquotedNameCdIsReadAsItsValueOrTheHomeDirectory(t *testing.T) {
 // Measured 2026-12-26 without the race detector, on 16 cores at load 19: the
 // unquoted line counted 1,125,663 units against 931,663 quoted, 1.21 times,
 // and took 357ms against 286ms. A count of twice is well over the 1.21 that
-// its 2,000 more cds cost, and far under what a reading per cd adds. The
-// clock's limit is wide, over six times the measured ratio, because it only
+// its 2,000 more cds cost, and far under the 175 times counted with the
+// splitting read once per cd. The clock's limit is wide, over six times the
+// measured ratio, because it only
 // watches for a cost the count does not see.
 func TestManyUnquotedNameCdsReadTheLineOnce(t *testing.T) {
 	reg, _, _ := labWithState(t)
