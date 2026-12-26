@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // pem.go — the block consumer for a PEM private key (GHSA-gmp7-9rvm-qcr3,
@@ -42,6 +43,11 @@ import (
 // into one placeholder that says how many lines went; the header span itself
 // is masked whole (maskedWhole), since a head/tail fingerprint of a span that
 // ends in body bytes would keep two bytes of key.
+//
+// A closed block may carry other lines among its body, a note say. Where its
+// END marker leads its own line and key material stands somewhere above it,
+// everything up to that line goes too (pemReaches), on top of what the rule
+// above takes.
 //
 // Residuals, stated rather than hidden. A body line the shape rule declines —
 // a frame this list does not know — ends the block early and survives, and
@@ -183,6 +189,10 @@ var (
 	// pemArmourRe is an armour header at the head of a line, behind the same
 	// frame pemBodyLineRe allows.
 	pemArmourRe = regexp.MustCompile(pemFrameHead + pemArmourTags)
+	// pemOpeningRe finds where any armour block starts; pemClosingRe matches a
+	// line whose content leads with a private key's END marker.
+	pemOpeningRe = regexp.MustCompile(`(?i:-----BEGIN |---- BEGIN )`)
+	pemClosingRe = regexp.MustCompile(pemFrameHead + pemEnd)
 )
 
 // pemEvidenceWindow is how far past the header the consumer looks for evidence
@@ -328,6 +338,70 @@ func pemBodyPlaceholder(n int) string {
 	return fmt.Sprintf("[redacted-pem-body: %d lines]", n)
 }
 
+// pemKeyRunEnd returns the offset just past the first stretch of text that
+// reads as key material, or -1. Such a stretch is 40 base64 bytes or longer,
+// mixes both letter cases and has at least one digit, '+' or '='.
+func pemKeyRunEnd(text string) int {
+	for _, m := range pemOpenerRunRe.FindAllStringIndex(text, -1) {
+		run := text[m[0]:m[1]]
+		if strings.ContainsFunc(run, unicode.IsUpper) && strings.ContainsFunc(run, unicode.IsLower) && strings.ContainsAny(run, "0123456789+=") {
+			return m[1]
+		}
+	}
+	return -1
+}
+
+// pemKeyBetween reports whether lines, those between a header and an END line,
+// show key material on a line of body shape. A whole record of a line-delimited
+// transcript among them settles it the other way: no block runs through one,
+// since core/history splits a transcript between records.
+func pemKeyBetween(lines []string) bool {
+	found := false
+	for _, l := range lines {
+		scanMeter.charge(stagePEM, len(l))
+		if strings.HasPrefix(l, "{") && strings.HasSuffix(strings.TrimRight(l, "\r"), "}") {
+			return false
+		}
+		found = found || pemKeyRunEnd(l) >= 0 && pemBodyLineRe.MatchString(l)
+	}
+	return found
+}
+
+// pemReaches gives, for each of headers (ascending), the exclusive end of its
+// block. That is pemBlockEnd's, unless the next marker line after the header is
+// close enough (maxPEMBodyLines), leads with an END marker, starts nothing new
+// and has key material above it (pemKeyBetween): then the END line is inside
+// too. Marker lines are collected in one pass and headers are among them, so
+// the stretches examined for different headers are disjoint.
+func pemReaches(lines []string, headers []int) []int {
+	ends := make([]int, len(headers))
+	if len(headers) == 0 {
+		return ends
+	}
+	var marks []int
+	next := 0
+	for j, line := range lines {
+		scanMeter.charge(stagePEM, len(line))
+		if next < len(headers) && headers[next] == j {
+			next++
+		} else if !pemOpeningRe.MatchString(line) && !pemEndRe.MatchString(line) {
+			continue
+		}
+		marks = append(marks, j)
+	}
+	for i, h := range headers {
+		ends[i] = pemBlockEnd(lines, h)
+		k := sort.SearchInts(marks, h+1)
+		if k == len(marks) || marks[k]-h > maxPEMBodyLines {
+			continue
+		}
+		if e := marks[k]; pemClosingRe.MatchString(lines[e]) && !pemOpeningRe.MatchString(lines[e]) && pemKeyBetween(lines[h+1:e]) {
+			ends[i] = max(ends[i], e+1)
+		}
+	}
+	return ends
+}
+
 // pemBlock is the lines one block takes below its header: lines[head+1:end].
 type pemBlock struct{ head, end int }
 
@@ -350,9 +424,10 @@ func pemBlocks(lines []string, findings []Finding) []pemBlock {
 		headers = append(headers, idx)
 	}
 	sort.Ints(headers)
+	ends := pemReaches(lines, headers)
 	var blocks []pemBlock
-	for _, h := range headers {
-		end := pemBlockEnd(lines, h)
+	for i, h := range headers {
+		end := ends[i]
 		if n := len(blocks); n > 0 && h+1 < blocks[n-1].end {
 			blocks[n-1].end = max(blocks[n-1].end, end)
 		} else if end > h+1 {
@@ -465,6 +540,20 @@ func pemBlockEnd(lines []string, h int) int {
 // none.
 func KeyBlockBytes(text string, findings []Finding) (inline, body []string, open int) {
 	lines := strings.Split(text, "\n")
+	// under is, for each line of a block, its header's included, where that
+	// block ends.
+	under := map[int]int{}
+	for _, b := range pemBlocks(lines, findings) {
+		for j := b.head; j < b.end; j++ {
+			under[j] = b.end
+		}
+		for _, l := range lines[b.head+1 : b.end] {
+			if pemEndRe.MatchString(l) || pemArmourRe.MatchString(l) || !strings.ContainsFunc(l, isBase64Alnum) {
+				continue
+			}
+			body = append(body, strings.TrimSpace(l))
+		}
+	}
 	for _, f := range findings {
 		idx := f.Line - 1
 		if f.Kind != kindPEMPrivateKey || idx < 0 || idx >= len(lines) {
@@ -476,15 +565,9 @@ func KeyBlockBytes(text string, findings []Finding) (inline, body []string, open
 		if pemEndRe.MatchString(f.Matched) {
 			continue
 		}
-		end := max(idx+1, pemBlockEnd(lines, idx))
+		end := max(idx+1, under[idx])
 		if (end == idx+1 || !pemEndRe.MatchString(lines[end-1])) && (open == 0 || f.Line < open) {
 			open = f.Line
-		}
-		for _, l := range lines[idx+1 : end] {
-			if pemEndRe.MatchString(l) || pemArmourRe.MatchString(l) || !strings.ContainsFunc(l, isBase64Alnum) {
-				continue
-			}
-			body = append(body, strings.TrimSpace(l))
 		}
 	}
 	return inline, body, open

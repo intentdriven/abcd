@@ -89,11 +89,12 @@ package history
 // is read, written or removed.
 //
 // WHERE A PART MAY END. The scanner's detection is line-local, and redaction is
-// too with one exception: a PEM private-key header consumes the body-shaped
-// lines after it (scanner/pem.go). A part therefore ends only between two
+// too with one exception: a PEM private-key header consumes the lines of its
+// block after it (scanner/pem.go). A part therefore ends only between two
 // transcript records, before a line B where B and the two lines before it, A-1
 // and A, each start with '{' and end with '}'. A '{' line is never body-shaped
-// and never continues an armour header, so no block opened above A runs past A.
+// and never continues an armour header, and a block closed over other lines
+// does not reach through a record, so no block opened above A runs past A.
 // A header ON line A could still close on an END marker on B, so before a part
 // is redacted its last line is scanned on its own (detection being
 // line-local), and a part whose last line carries a PEM header runs on to the

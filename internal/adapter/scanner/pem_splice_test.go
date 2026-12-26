@@ -87,7 +87,7 @@ func TestPEMMadeUpTextsKeepEveryLineOutsideABlock(t *testing.T) {
 		for _, f := range findings {
 			found[f.Line-1] = true
 			if !pemEndRe.MatchString(f.Matched) {
-				for j := f.Line; j < pemBlockEnd(lines, f.Line-1); j++ {
+				for j := f.Line; j < pemReaches(lines, []int{f.Line - 1})[0]; j++ {
 					taken[j] = true
 				}
 			}
