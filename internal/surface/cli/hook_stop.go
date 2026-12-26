@@ -127,7 +127,10 @@ them. A block over a set whose whole text an earlier block gave has only the
 count, the next item with what to do about it, and at most one closing
 sentence, two once a wait on one preflight has passed 18 hours. A set no block
 has given whole is held with that text, a wake held or not; a compaction or a
-new away record forgets that it was given. A stop is allowed with a session
+new away record forgets that it was given. One exception: where a hold earlier
+in the same chain of held stops already gave the set's text and a wake is
+held, the stop is let go without it, and the next chain's first hold gives it
+whole. A stop is allowed with a session
 cron whose latest fire time, the host's lateness included, falls before the
 deadline: within half an hour while work is owed (an hour when none is) and
 before the session's reservations need renewing. While such a wake is held, the
@@ -416,15 +419,13 @@ nothing.`,
 			// counts toward the same cap; no other hold changes.
 			v = autonomy.JudgeFindings(v, judged, in, prev, awayNow)
 			// The hand-backs are recorded before the state is saved, since one
-			// that fails turns a block into an allow, and a block not made
-			// leaves no mark that it was shown (iss-2612242131384760).
+			// that fails replaces the answer with allow's, which holds the
+			// stop only for the findings list: what v's block said leaves no
+			// mark that it was shown (iss-2612242131384760).
 			for _, h := range v.HandBacks {
 				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
 					if v.Save {
-						kept := v.State
-						if v.Block {
-							kept = autonomy.Unmade(kept, prev, p.StopHookActive)
-						}
+						kept := v.Replaced(prev, p.StopHookActive, judged.Hold)
 						if serr := autonomy.SaveSession(copyRoot, p.SessionID, kept); serr != nil {
 							diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the session's state could not be saved (%s)", fsutil.RedactHome(serr.Error()))
 						}

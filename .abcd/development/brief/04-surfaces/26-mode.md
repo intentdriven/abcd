@@ -166,7 +166,9 @@ questions go to the person and are checked as when they are present, and its
 turn ends are allowed as a present session's when nothing is owed or the
 session holds a scheduled wake that fires soon enough. With work owed and no
 wake, the turn's end is held, naming the window, so a session the person spoke
-to is still read again once the window ends (dcn-2611262057069959). The prompt
+to is still read again once the window ends (dcn-2611262057069959). While
+pushes are held, a branch that a queued step hands back is not owed inside the
+window either, and a stop there records the hand-back. The prompt
 hook tells the session so in one line. A prompt is the person's unless it is
 one of the session's wakes, as every stop the check reads, present or away,
 has kept them (one the host lists cut short at 1000 characters is known by the

@@ -57,6 +57,70 @@ func TestHookStopFailedHandBackMarksNothing(t *testing.T) {
 	}
 }
 
+// TestHookStopFailedHandBackKeepsTheWake: where a wake would release the stop
+// and the hand-back cannot be recorded, the saved wake count follows the answer
+// the host gets: one for a stop let go, none for a stop held, whether the
+// checklist, the findings list, both or neither asked for a hold.
+func TestHookStopFailedHandBackKeepsTheWake(t *testing.T) {
+	for _, c := range []struct {
+		name                    string
+		behind, finding, capped bool
+		held                    bool
+		wakes                   int
+	}{
+		{name: "the checklist's hold", behind: true, wakes: 1},
+		{name: "the findings list's hold", finding: true, held: true},
+		{name: "both holds", behind: true, finding: true, held: true},
+		{name: "no hold", wakes: 1},
+		// The verdict cannot be turned into a block at the host's cap; the
+		// answer that replaces it still holds for the findings list.
+		{name: "the findings list's hold at the cap", finding: true, capped: true, held: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := findingsCheckout(t)
+			setAwayAt(t, root, stopTestNow, true)
+			ready := autonomy.OwedItem{Kind: autonomy.OwedUnpushed, Capped: true, Branch: "feat/ready", Head: strings.Repeat("c", 40)}
+			owed := &autonomy.Owed{Items: []autonomy.OwedItem{behindItem}, HandedBack: []autonomy.OwedItem{ready}}
+			if c.behind {
+				owed.Owned = []autonomy.OwnedRef{{Ref: "branch:feat/behind"}}
+			}
+			fakeOwed(t, owed)
+			// The set's whole text was given under this record, so a wake
+			// releases it.
+			set := autonomy.Owed{Items: []autonomy.OwedItem{behindItem}}
+			given := autonomy.SessionState{SchemaVersion: autonomy.SchemaVersion, Under: readAway(t, root).Start,
+				Fingerprint: set.Fingerprint(), WholeSaid: set.Fingerprint(), WakeFingerprint: set.CappedFingerprint()}
+			t.Setenv(stopBlockCapEnv, "")
+			if c.capped {
+				t.Setenv(stopBlockCapEnv, "1")
+				given.Blocks = 1
+			}
+			if err := autonomy.SaveSession(root, "hb-wake", given); err != nil {
+				t.Fatal(err)
+			}
+			last := "Done."
+			if c.finding {
+				last += findingsBlock
+			}
+			st := awayStore(t, root)
+			var out stopOut
+			var so, se string
+			if err := st.WithLock(func() error {
+				out, so, se = runStop(t, stopHookPayload(t, "hb-wake", root, c.capped, last, "*/10 * * * *"))
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if (out.Decision == "block") != c.held || !strings.Contains(se, "hand-back") {
+				t.Fatalf("want held %v and a failed hand-back: stdout %q stderr %q", c.held, so, se)
+			}
+			if s := stopState(t, root, "hb-wake"); s.Wakes != c.wakes || s.ChecklistBlocked != "" {
+				t.Errorf("state %+v: want %d wakes and the checklist set unmarked", s, c.wakes)
+			}
+		})
+	}
+}
+
 // TestHookStopInTheWindowRecordsAHandBack: a stop let go inside the
 // conversation window records the hand-back it judged by, since the session may
 // not stop again.

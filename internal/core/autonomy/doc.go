@@ -185,7 +185,10 @@
 // then only the count, the next item with its act and the row's tail, until
 // another set is given whole, the session is compacted (ForgetWhole) or the
 // away record is another (SessionState.Under). A set no made block gave whole
-// is held, a look scheduled or not. While
+// is held, a look scheduled or not, save where a hold earlier in the chain
+// gave the set's text (OwedSaid), which a compaction in mid-chain leaves
+// standing: with a qualifying wake that stop is let go, and the next chain's
+// first hold gives the whole text. While
 // a qualifying wake stands, that text is given once in a chain
 // of held stops (SessionState.OwedSaid, forgotten by NewChain when
 // stop_hook_active is false): the chain's next stops are let go and count as no

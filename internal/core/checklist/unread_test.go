@@ -3,10 +3,33 @@ package checklist_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/checklist"
 )
+
+// TestReadMarksACheckoutOrGitThatGaveNothing: where the checkout cannot be
+// opened, or git cannot say whether the files are tracked, the list is unread.
+func TestReadMarksACheckoutOrGitThatGaveNothing(t *testing.T) {
+	// A .git folder holding nothing: repository-shaped, and git answers no
+	// question about it.
+	broken := t.TempDir()
+	for _, dir := range []string{".git", checklist.TierRelPath} {
+		if err := os.MkdirAll(filepath.Join(broken, filepath.FromSlash(dir)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct{ root, why string }{
+		"the checkout not opened": {filepath.Join(t.TempDir(), "gone"), "could not be opened"},
+		"git not answering":       {broken, "git could not say"},
+	} {
+		got := checklist.Read(c.root)
+		if got.Source != checklist.FromNothing || !got.Unread || !strings.Contains(got.Reason, c.why) {
+			t.Errorf("%s: %+v; want unread, saying %q", name, got, c.why)
+		}
+	}
+}
 
 // TestReadSaysWhetherAListWasNotRead: a list never written is not an unread one;
 // a list that may exist and was not read says so.

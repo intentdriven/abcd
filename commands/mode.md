@@ -343,7 +343,9 @@ checked as when they are present, and its turn ends are allowed as a present
 session's when nothing is owed or the session holds a scheduled wake that fires
 soon enough. While work is owed and no wake is held, the turn's end is held,
 naming the window: the session may wait for the person's reply only holding a
-wake, so the checks read it again once the window ends. The prompt hook says
+wake, so the checks read it again once the window ends. With `--hold-pushes`, a
+branch that a queued step hands back is not owed inside the window either, and a
+stop there records the hand-back. The prompt hook says
 so in one line beside the away block or the line naming it. A prompt that one of the session's own
 wakes fires opens nothing. Neither does one the hook's `source` names as a
 scheduled firing (`loop_wakeup` or `schedule_wakeup`), nor one read as the

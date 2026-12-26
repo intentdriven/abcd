@@ -100,9 +100,29 @@ type Verdict struct {
 	// (owedShort): the person's line past the cap is made from it, since the
 	// person, unlike the agent, has not been given it turn after turn.
 	whole string
-	// wokeCounted is that this check added a wake to State.Wakes for the stop
-	// it let go (row 3), which a later hold takes back (heldAfterAll).
-	wokeCounted bool
+	// wokeCounted is that State.Wakes holds a wake this check added for a
+	// stop it let go (row 3); wakeTaken is that a later hold took that wake
+	// back out (heldAfterAll).
+	wokeCounted, wakeTaken bool
+}
+
+// Replaced is the state to save where the host is given another answer in v's
+// place, prev being the session's state before this check and held whether that
+// answer holds the stop. The marks of what a block of v said are put back
+// (Unmade). A wake v released the stop on is counted if the stop is let go and
+// not if it is held.
+func (v Verdict) Replaced(prev SessionState, stopHookActive, held bool) SessionState {
+	next := v.State
+	if v.Block {
+		next = Unmade(next, prev, stopHookActive)
+	}
+	switch {
+	case held && v.wokeCounted:
+		next.Wakes--
+	case !held && v.wakeTaken:
+		next.Wakes++
+	}
+	return next
 }
 
 // Judge is the stop verdict, pure over the away record, the owed set, the
@@ -155,7 +175,8 @@ type Verdict struct {
 // cap, with the owed reason as the person's line (iss-2611291415429473). The
 // one exception is a question past the cap with nothing owed and a qualifying
 // wake: it is allowed as row 6 allows a stop, waiting on that look, with no
-// line and no stop recorded.
+// stop recorded and a line only where the reading has something to say of
+// itself (readingWords).
 func Judge(rec *Record, owed Owed, in StopInput, st SessionState, now time.Time) Verdict {
 	away := rec.Holds(now)
 	// Every check that reads the payload keeps the session's wakes, present or
@@ -459,7 +480,7 @@ func heldAfterAll(v Verdict, in StopInput, st SessionState) (Verdict, bool) {
 	v.State.State, v.State.NextLook, v.State.Blocks = StateWorking, time.Time{}, blocks
 	if v.wokeCounted {
 		v.State.Wakes--
-		v.wokeCounted = false
+		v.wokeCounted, v.wakeTaken = false, true
 	}
 	v.Block, v.Stop = true, nil
 	return v, true
