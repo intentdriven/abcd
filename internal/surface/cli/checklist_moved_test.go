@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -281,6 +282,46 @@ func TestChecklistAddOverAFolderAtTheCopyWritesNothing(t *testing.T) {
 	}
 	if out := mustChecklist(t, "--json"); strings.Contains(out, "Another") {
 		t.Errorf("a refused add is listed:\n%s", out)
+	}
+}
+
+// TestChecklistWriteNoticeSaysTheModeRemedyOfTheRenamedFile: the reader's
+// remedy names a file as the read found it, and the write has renamed it by the
+// time the command speaks, so the command says the remedy of the new name.
+func TestChecklistWriteNoticeSaysTheModeRemedyOfTheRenamedFile(t *testing.T) {
+	setAsideAs := regexp.MustCompile(`set aside, unchanged, as \.abcd/\.work\.local/(checklist\.unreadable-[0-9A-Za-z-]+\.json)`)
+	for name, tc := range map[string]struct {
+		rel   string
+		mode  os.FileMode
+		chmod string
+	}{
+		"a list this account may not read": {releasedListRel, 0, "chmod u+r "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := checklistCheckout(t)
+			plantReleased(t, root, releasedList("00", checklist.Working))
+			p := checklistPath(root, tc.rel)
+			if err := os.Chmod(p, tc.mode); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.ReadFile(p); tc.mode == 0 && err == nil {
+				t.Skip("this account reads a mode-000 file (root)")
+			}
+			_, errOut, code := runChecklist(t, "add", "Another")
+			if code != 0 {
+				t.Fatalf("add: exit %d\n%s", code, errOut)
+			}
+			kept := setAsideAs.FindStringSubmatch(errOut)
+			if kept == nil {
+				t.Fatalf("the notice names no file set aside:\n%s", errOut)
+			}
+			if want := tc.chmod + kept[1]; !strings.Contains(errOut, want) {
+				t.Errorf("the notice does not say %q:\n%s", want, errOut)
+			}
+			if stale := tc.chmod + filepath.Base(tc.rel); strings.Contains(errOut, stale) {
+				t.Errorf("the notice says %q of a file it renamed:\n%s", stale, errOut)
+			}
+		})
 	}
 }
 
