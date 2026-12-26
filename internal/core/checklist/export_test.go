@@ -29,6 +29,14 @@ func SwapOwnerForTest(fn func(os.FileInfo) (uint32, error)) (restore func()) {
 	return func() { ownerOf = was }
 }
 
+// SwapOpenForTest substitutes the open of a tier file, so a test can make one
+// fail, or write over the file first, and returns the restore.
+func SwapOpenForTest(fn func(*os.Root, string, int, os.FileMode) (*os.File, error)) (restore func()) {
+	was := openKept
+	openKept = fn
+	return func() { openKept = was }
+}
+
 // SwapGitForTest substitutes the git runner the tracked check uses, so a git
 // that fails inside a checkout can be provoked, and returns the restore.
 func SwapGitForTest(fn func(string, ...string) (string, error)) (restore func()) {

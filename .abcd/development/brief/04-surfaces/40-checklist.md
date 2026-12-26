@@ -254,9 +254,10 @@ it is copied beside and named in the same way before it is written over. A
 copy that reads is only ever overwritten by a list that has all of its ids,
 since a change that drops any id the read held is refused. A copy that fails
 the reader's checks while a list reads is named by the read with what puts it
-right. Where the copy was checked and found bad, a change sets it aside,
-unchanged, under the same kind of name as a list it could not use, before it
-writes a new one; where the check gave no answer, the change is refused
+right. Where the copy was checked and found bad, or this account is not
+permitted to read it, a change sets it aside, unchanged, under the same kind of
+name as a list it could not use, before it writes a new one; where the reader got
+no answer from it for a cause that may pass, the change is refused
 ([the write and the read](#the-write-and-the-read)).
 
 No list abcd writes holds a commit inside an item, so what the copy holds
@@ -306,21 +307,33 @@ Just before a change touches any file, each is judged again and held against
 the read the change was built on. The change is refused with exit 2, and every
 file left as it is, where a list or the copy is no longer as that read found
 it, or where one the read could not use now reads and holds an entry the change
-lacks; running it again reads the files as they are. One that reads again and
-holds no such entry is still set aside, as the read judged it.
+lacks; running it again reads the files as they are. One found bad that reads
+again and holds no such entry is still set aside, as the read judged it.
 
-A secret scanner that is unavailable gives no verdict on a file. A change whose
-read could not check a list or the copy for that reason is refused with exit 2
-and leaves every file where it is, whatever a later look finds, so no file is
-set aside or written over, and no commit that only one of them holds is lost, on
-a check that gave no answer. That holds with a drop tips file or without one,
-and whether or not the change would move the list. Where a list still reads, the
-refusal names the drop tips file if the same fault kept the read from using it,
-and otherwise the first list file it did not check; where none reads, it is the
-`checklist/unreadable` refusal with the reader's reason. A fault that passes is
-cleared by running the command again. One that stays is cleared by repairing
-what `abcd lint` names, or by the person moving the named file out of the way,
-after which what only that file holds no longer counts.
+A change acts on no list or copy whose content its read never saw, or never
+checked, where the cause may pass: the file could not be read for a reason other
+than permission, it was replaced each time it was read, or the secret scanner was
+unavailable. Such a change is refused with exit 2 and leaves every file where it
+is, whatever a later look finds, so no file is set aside or written over, and no
+entry or commit that only one of them holds goes out of view. That holds with a
+drop tips file or without one, and whether or not the change would move the list.
+Where a list still reads, the refusal names the first file concerned, or, for the
+scanner, the drop tips file if the same fault kept the read from using it; where
+none reads, it is the `checklist/unreadable` refusal with the reader's reason. A
+fault that passes is cleared by running the command again. One that stays is
+cleared by stopping what writes the file, by repairing what `abcd lint` names for
+the scanner, or by the person moving the named file out of the way, after which
+what only that file holds no longer counts.
+
+A permission does not pass by itself, so no change is refused over it for good. A
+list or copy this account is not permitted to read is set aside, unchanged, its
+mode as it was, and the change builds on the files that read. An entry only it
+holds is then not in the list, and a later state only it holds does not count: an
+entry the other files show as `done` or `dropped` counts so, and a dropped branch
+still at its recorded commit is retired. A read answers from those files before
+any change does, and abcd cannot know what the unread file holds. The reason the
+reader gives, which the change's notice repeats, says to chmod 600 the file and
+to check against it what the list shows as done or dropped.
 
 The reader takes only a file this working copy's own write could have made:
 it refuses a file git tracks, staged or committed, since that came with the
@@ -354,8 +367,8 @@ the owner-only mode or the owner, which a write shows. That refusal names
 which of the three failed and its own remedy (chmod 600 as the owner; the
 owning account's chown; a fresh copy renamed over the file, or the other
 name removed), says when the files were already written, and never says to
-delete the list. A write builds on the last good copy when the list
-fails, first setting the file it replaces aside, unchanged, as
+delete the list. A write builds on the last good copy when the list is found bad
+or may not be read, first setting the file it replaces aside, unchanged, as
 `checklist.unreadable-<UTC stamp>.json`: the name is moved by a hard link and
 an unlink, not the bytes copied (at the old name, where a program without the
 lock may be saving, the link only shows the new name is free, and the file is

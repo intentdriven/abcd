@@ -157,7 +157,8 @@ func (e *SecretError) Error() string {
 
 // ErrChanged is a write's refusal when a list file is not what the change was
 // built on: it was altered since the read, or the read could not use it and it
-// now holds an entry the change lacks. The next run reads it as it is.
+// now holds an entry the change lacks, or the read got nothing from it for a
+// cause that may pass. The next run reads it as it is.
 var ErrChanged = errors.New("checklist: a list file is not as the change read it")
 
 // ErrFolder is a write's refusal while a folder stands where the list or its
@@ -551,6 +552,19 @@ func linkCount(fi os.FileInfo) (uint64, bool) {
 // refused.
 const readAttempts = 8
 
+// readKept's clauses for a file it got nothing from. The first two can pass by
+// themselves, so a write refuses over them (confirm). A permission does not
+// pass, so a write sets that file aside, as it does one found bad.
+const (
+	clauseUnread  = "could not be read"
+	clauseSwapped = "was replaced each time it was read"
+	clauseDenied  = "is one this account is not permitted to read"
+)
+
+// openKept opens a tier file, held as a var so a test can stand in an open
+// that fails, or one another program's write comes ahead of.
+var openKept = (*os.Root).OpenFile
+
 // readKept reads rel when it is a file this working copy's own write could
 // have made, or answers why not as a clause that follows the file's name. The
 // path is judged by its Lstat, and the opened handle is judged again and must
@@ -564,7 +578,7 @@ func readKept(root *os.Root, rel string) ([]byte, string) {
 			return data, why
 		}
 		if attempt == readAttempts {
-			return nil, "was replaced each time it was read"
+			return nil, clauseSwapped
 		}
 	}
 }
@@ -577,24 +591,26 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, absent, false
 	case err != nil:
-		return nil, "could not be read", false
+		return nil, clauseUnread, false
 	case fi.IsDir():
 		return nil, clauseFolder, false
 	}
 	if why := fileVerdict(fi); why != "" {
 		return nil, why, false
 	}
-	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := openKept(root, rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, "", true
+	case errors.Is(err, fs.ErrPermission):
+		return nil, clauseDenied, false
 	case err != nil:
-		return nil, "could not be read", false
+		return nil, clauseUnread, false
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return nil, "could not be read", false
+		return nil, clauseUnread, false
 	}
 	if !os.SameFile(fi, st) {
 		return nil, "", true
@@ -609,7 +625,7 @@ func readKeptOnce(root *os.Root, rel string) (data []byte, why string, replaced 
 	data, err = io.ReadAll(io.LimitReader(f, maxReadBytes+1))
 	switch {
 	case err != nil:
-		return nil, "could not be read", false
+		return nil, clauseUnread, false
 	case int64(len(data)) > maxReadBytes:
 		return nil, tooBig, false
 	}
@@ -859,8 +875,9 @@ var ErrLockHeld = errors.New("checklist: another writer holds the checklist's lo
 // with no trace (iss-2612210147010741). So before the replacing rename the file
 // is set aside, unchanged, as checklist.unreadable-<UTC stamp>.json beside it
 // (asideTo), never over a name already there; a file that cannot be set
-// aside refuses the write. A file the read could not check for secrets has not
-// failed in this sense: the write is refused and it stays where it is (confirm).
+// aside refuses the write. A file the read never saw, or could not check for
+// secrets, for a cause that may pass has not failed in this sense: the write is
+// refused and it stays where it is (confirm).
 func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside ...*Beside) (string, error) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {

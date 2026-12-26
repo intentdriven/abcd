@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
@@ -234,6 +235,131 @@ func TestASessionStartMovesNothingOverAFileItCouldNotCheck(t *testing.T) {
 	}
 	if got := tipRead(t, root); got != tipA {
 		t.Errorf("the commit reads %q, want %s", got, tipA)
+	}
+}
+
+// TestAWriteActsOnNoFileItsReadNeverSaw: the read of the copy gets nothing
+// for a cause that passes. The write is refused with every file where it was,
+// and run again it goes through with the copy's commit kept.
+func TestAWriteActsOnNoFileItsReadNeverSaw(t *testing.T) {
+	causes := map[string]struct {
+		says string
+		lay  func(t *testing.T, root string)
+	}{
+		"an open that fails for the moment": {"could not be read", func(t *testing.T, root string) {
+			failed := false
+			t.Cleanup(checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm os.FileMode) (*os.File, error) {
+				if rel == mirrorRel && !failed {
+					failed = true
+					return nil, &os.PathError{Op: "open", Path: rel, Err: syscall.EMFILE}
+				}
+				return r.OpenFile(rel, flag, perm)
+			}))
+		}},
+		"a file replaced at each look": {"was replaced each time it was read", func(t *testing.T, root string) {
+			data := readFile(t, abs(root, mirrorRel))
+			// As many replacements as one read makes attempts.
+			left := 8
+			t.Cleanup(checklist.SwapOpenForTest(func(r *os.Root, rel string, flag int, perm os.FileMode) (*os.File, error) {
+				if rel == mirrorRel && left > 0 {
+					left--
+					plant(t, abs(root, rel+".next"), data)
+					if err := os.Rename(abs(root, rel+".next"), abs(root, rel)); err != nil {
+						return nil, err
+					}
+				}
+				return r.OpenFile(rel, flag, perm)
+			}))
+		}},
+	}
+	for cause, tc := range causes {
+		for write, moved := range map[string]bool{"a write that moves the list": false, "a write to a moved list": true} {
+			t.Run(cause+", "+write, func(t *testing.T) {
+				root := onlyTheCopyRecords(t, moved)
+				before := tierFiles(t, root)
+				tc.lay(t, root)
+				err := rewrite(root)
+				if !errors.Is(err, checklist.ErrChanged) || checklist.Wrote(err) ||
+					!strings.Contains(err.Error(), "checklist.last-good.json "+tc.says) {
+					t.Errorf("the write = %v, want a refusal naming the copy, with nothing written", err)
+				}
+				if after := tierFiles(t, root); !maps.Equal(before, after) {
+					t.Errorf("files changed\nbefore: %q\nafter:  %q", before, after)
+				}
+				if err := rewrite(root); err != nil {
+					t.Fatalf("the same change again: %v", err)
+				}
+				if got := tipRead(t, root); got != tipA {
+					t.Errorf("the commit reads %q, want %s", got, tipA)
+				}
+			})
+		}
+	}
+}
+
+// TestAWriteOverAFileThisAccountMayNotReadSaysWhatItLeavesOut: the newer list
+// is at mode 000, which no second try clears, so the write builds on the older
+// copy and sets the list aside. The reader's reason, which the write's notice
+// repeats, says the entry only that file holds is missing and how to reach it.
+func TestAWriteOverAFileThisAccountMayNotReadSaysWhatItLeavesOut(t *testing.T) {
+	first := entry("first", "First", checklist.Working)
+	older := listAt("10", first)
+	newer := listAt("30", first, entry("only-here", "Only here", checklist.Working))
+	for name, tc := range map[string]struct {
+		denied string
+		lay    func(t *testing.T) string
+	}{
+		"a write that moves the list": {oldRel, func(t *testing.T) string {
+			root := unmoved(t, older)
+			plant(t, abs(root, oldRel), marshal(t, newer))
+			return root
+		}},
+		"a write to a moved list": {liveRel, func(t *testing.T) string {
+			root := newRepo(t)
+			if err := checklist.WriteForTest(root, older); err != nil {
+				t.Fatal(err)
+			}
+			plant(t, abs(root, liveRel), marshal(t, newer))
+			return root
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := tc.lay(t)
+			p := abs(root, tc.denied)
+			if err := os.Chmod(p, 0); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(p, 0o600) })
+			if _, err := os.ReadFile(p); err == nil {
+				t.Skip("this account reads a mode-000 file (root)")
+			}
+			reason := ""
+			kept, err := checklist.UpdateKept(root, func(res checklist.Result) (checklist.Checklist, error) {
+				reason = res.Reason
+				return res.Checklist, nil
+			})
+			if err != nil {
+				t.Fatalf("the write: %v", err)
+			}
+			keptName(t, kept)
+			for _, want := range []string{"is one this account is not permitted to read", "chmod 600 that file",
+				"a later state only it holds is then not in the list", "done or dropped"} {
+				if !strings.Contains(reason, want) {
+					t.Errorf("the reason does not say %q: %s", want, reason)
+				}
+			}
+			if ids := idsOf(checklist.Read(root).Checklist); len(ids) != 1 {
+				t.Errorf("the list holds %v, want the older copy's one entry", ids)
+			}
+			if err := os.Chmod(abs(root, kept), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			held, err := checklist.Decode(readFile(t, abs(root, kept)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantIDs(t, "the file set aside", held, "first", "only-here")
+		})
 	}
 }
 

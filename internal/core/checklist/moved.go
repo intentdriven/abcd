@@ -196,7 +196,8 @@ var protectWait = time.Second
 // not use keeps that verdict, so it is set aside whatever it reads as now, and
 // refuses the write where it now holds an entry c lacks; where this look finds
 // a secret in it, that finding is the verdict, so it is said. One the read
-// could not check for secrets (scannerDown) has no verdict to keep, so it
+// could not check for secrets (scannerDown), or got nothing from for a cause
+// that may pass (clauseUnread, clauseSwapped), has no verdict to keep, so it
 // refuses the write, whatever it reads as now. With no seen, the files are
 // judged and nothing is compared.
 func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (lists, error) {
@@ -211,10 +212,13 @@ func confirm(root *os.Root, sc *scanner.Scanner, seen *lists, c Checklist) (list
 		// The files come in the order the read took them, and its scanner
 		// checked nothing after its first error, so the first one unchecked
 		// is where the check failed and the one to name.
-		if f.was.why == scannerDown {
+		switch f.was.why {
+		case scannerDown:
 			return now, fmt.Errorf("%w: %s could not be checked, so no file was set aside and nothing was written. "+
 				"Run the command again; if it is refused again, repair what `abcd lint` names, or move that one file aside "+
 				"yourself, and what only it holds is then no longer in the list", ErrScannerUnavailable, path.Base(f.was.rel))
+		case clauseUnread, clauseSwapped:
+			return now, &unreadError{file: path.Base(f.was.rel), why: f.was.why}
 		}
 		var differs bool
 		if f.was.failed() {
@@ -650,6 +654,18 @@ func (e *changedError) Error() string {
 
 // Is matches ErrChanged, so a caller tests for that.
 func (e *changedError) Is(target error) bool { return target == ErrChanged }
+
+// unreadError is ErrChanged for a list file the read got nothing from, for a
+// cause that may pass: what it holds is not known, so it stays where it is.
+type unreadError struct{ file, why string }
+
+func (e *unreadError) Error() string {
+	return fmt.Sprintf("checklist: %s %s, so no file was set aside and nothing was written. Run the command again; "+
+		"if it is refused again, stop whatever is writing that file, or move it aside yourself, and what only it holds "+
+		"is then no longer in the list", e.file, e.why)
+}
+
+func (e *unreadError) Is(target error) bool { return target == ErrChanged }
 
 // Protect blocks the old name where a released abcd could still write over the
 // list: a list not yet moved, or a block taken away. A session start calls it.

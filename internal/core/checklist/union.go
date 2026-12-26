@@ -534,6 +534,15 @@ func repair(s source) string {
 		return "remove the secret from it"
 	case s.why == scannerDown:
 		return "repair what `abcd lint` names"
+	case s.why == clauseDenied:
+		how := "as its owner, chmod 600 " + name
+		// No write sets the drop tips' file aside.
+		if s.rel == DroppedHeadsRelPath {
+			return how
+		}
+		return how + " so that it is read. A write made before that sets it aside, unchanged, as a " +
+			"checklist.unreadable- file, and an entry or a later state only it holds is then not in the list: " +
+			"chmod 600 that file to read it, and check against it what the list shows as done or dropped"
 	case strings.HasPrefix(s.why, trackedRespelt):
 		return respeltRepair
 	case strings.HasPrefix(s.why, "is tracked"):
