@@ -20,9 +20,9 @@ production_mode: hand-written
 
 ## Press Release
 
-> abcd no longer asks for a second review just because a reviewed branch caught up. With the facilitator on auto, a person whose branch passed both reviews can take in the default branch, or join a reviewed branch of records to it, and run `abcd land` once more. abcd checks each path to see that the merging wrote nothing: every file in the new head is one side's version or the one both started from, only one of the joined branches carries code, and no review has failed. It then arms the merge on the reviews already given, and says in the pull request that no reviewer read this exact head and which commits they did read. Where it cannot show all of that, it says what stopped it and what to do.
+> abcd no longer asks for a second review just because a reviewed branch caught up. With the facilitator on auto, a person whose branch passed both reviews can take in the default branch, or join a reviewed branch of records to it, and run `abcd land` once more. abcd checks each path to see that the merging wrote nothing: every file in the new head is one side's version or the one both started from, only one of the joined branches carries code, and no failed review stands against it. It then arms the merge on the reviews already given, once the pull request says in one line that no reviewer read this exact head and which commits they did read. abcd writes that line into the body it composes for a pull request not yet opened; where one is already open, it prints the line and arms on the next run after the person has added it. Where it cannot show all of that, it says what stopped it and what to do.
 >
-> "Somebody else landed ten minutes before I did, and nothing of mine changed," said Alice, a solo founder. "abcd showed that, told me what it was relying on, and queued it. When the two of us had touched the same file, it named the file and asked for the pair."
+> "Somebody else landed ten minutes before I did, and nothing of mine changed," said Alice, a solo founder. "abcd showed that, told me what it was relying on, and queued it once the pull request said so too. When the two of us had touched the same file, it named the file and asked for the pair."
 
 ## Why This Matters
 
@@ -46,7 +46,7 @@ Verdict: SPLIT. Typed links: refines itd-2610150602547271, the merge gate, and i
 - The delta review (`internal/core/landing/delta.go`) already lets a later head stand on reviews given to an earlier one. It passes over a clean merge of the default branch, and it still asks two reviewers to read the delta.
 - iss-2611220942424500 (resolved) added that merge to the delta rule.
 - itd-2610150602547271 gives the merge gate and the receipt that arms it.
-- itd-2612231258056955 (planned) traces each review to its reviewer and keeps the loop's failing reviews. This intent reads both and adds neither. It builds the one thing that plan leaves to it, the listing of stored failing reviews (dcn-2612231925286143). <!-- record-lint: forward-looking -->
+- itd-2612231258056955 (planned) traces each review to its reviewer and keeps the loop's failing reviews. This intent reads both, and the record of reviewers' runs, and adds none of the three. It builds the one thing that plan leaves to it, the listing of stored failing reviews (dcn-2612231925286143). <!-- record-lint: forward-looking -->
 
 ## SOTA
 
@@ -62,7 +62,8 @@ We expect most merged heads made of reviewed parts to need no further pair, beca
 
 - The facilitator is on auto and the landing is made by `abcd land`.
 - The default branch is landed through a merge queue that tests the merged result. abcd reads the queue from the ruleset mirror and takes the testing as given.
-- One account on one computer: the receipts and the stored refusals are read where they were written.
+- One account on one computer: the receipts, the stored refusals and the records of reviewers' runs are read where they were written.
+- Failed reviews that abcd still holds, as a stored refusal, an entry in a receipt or a run's record inside its retention. A verdict by a reviewer abcd does not track is not seen.
 - A checkout that holds its history whole.
 - adr-2612231300046742 is in force, and the installed plugin is not one it sets aside.
 - Mistakes and shortcuts, not a program on the same account that writes receipts of its own (iss-2612170911461216).
@@ -73,9 +74,10 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 **Heads that carry**
 
-- **Given** a branch with a full pair on its reviewed head that has since caught up with the default branch, no path having changed on both sides, **when** `abcd land` runs with the queue and auto, **then** it writes a carried receipt before the push and arms the merge.
+- **Given** a branch with a full pair on its reviewed head that has since caught up with the default branch, no path having changed on both sides, **when** `abcd land` runs with the queue and auto, **then** it writes a carried receipt before the push, and arms the merge once the pull request's body holds the line for that head.
 - **Given** a branch whose full pair was followed by a wording fix with its delta pair, and which then caught up with the default branch, **when** `abcd land` judges the head, **then** it carries, resting on the delta and the pair under it.
 - **Given** a reviewed code branch and a reviewed branch of record pages, **when** either is merged into the other and the result is landed, **then** it carries, and the carried receipt names both reviewed heads.
+- **Given** a reviewed branch of record pages that has since taken in the default branch by a merge that passes, **when** that caught-up tip is merged into a reviewed code branch and the result is landed, **then** it carries.
 - **Given** several merges one above another since the reviewed head, each of them passing, **when** the head is landed, **then** it carries and each merge is named; **and given** that any one of them fails, **then** nothing is armed and the output names that merge.
 - **Given** a file that one side removed or moved and the other side did not touch, **when** the head is landed, **then** it carries, the merged tree holding the removal or the move as that side made it.
 
@@ -83,21 +85,23 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 - **Given** `merge.directoryRenames` set to `true` and a merge in which git placed one side's new file in a folder the other side renamed, **when** the head is landed, **then** nothing is armed and the output names the merge and the path.
 - **Given** that each side of a merge altered one and the same file, even in the same way, **when** `abcd land` reaches that head, **then** it declines to carry, prints which file the two sides share, and tells the person that this commit has to be reviewed in its own right.
-- **Given** an ordinary commit on top of the reviewed one, or a merge abcd cannot account for (its tree differs from the one abcd builds, it has three or more parents, it has several bases or none, or what it merged in is neither a reviewed tip nor part of origin's default branch as this landing fetched it), **when** `abcd land` comes to it, **then** the merge stays unarmed and the refusal points at that commit and at which of those faults it has.
+- **Given** an ordinary commit on top of the reviewed one, or a merge abcd cannot account for (its tree differs from the one abcd builds, it has three or more parents, it has several bases or none, or what it merged in is neither part of origin's default branch as this landing fetched it, nor a branch's reviewed tip, nor such a tip followed only by passing catch-up merges), **when** `abcd land` comes to it, **then** the merge stays unarmed and the refusal points at that commit and at which of those faults it has.
 - **Given** two sides that use one name differently, as a file in one and as a directory in the other, **when** their merge is judged, **then** the person is shown both paths and nothing is armed.
 - **Given** a replace ref or a graft that would give git another tree or other parents, **when** the head is judged, **then** the stored objects decide; **and given** a shallow checkout, **then** nothing is armed and the output gives the command that completes the history.
-- **Given** a branch meant as records that changes anything off the list, a file with the wrong prefix or a mode other than 100644, one in a subfolder, or one whose folder is spelt with other capitals among them, **when** it is joined to a code branch, **then** nothing is armed and the output names the path that made it code.
+- **Given** a branch meant as records that adds, alters, removes or moves anything off the list (a wrong prefix, a mode other than 100644, a subfolder or a folder spelt with other capitals each puts a file off it), **when** it is joined to a code branch, **then** nothing is armed and the output names the path that made it code.
 - **Given** two branches that hold code, among them a branch meant for records but started from the code branch, **when** their merge is landed, **then** nothing is armed and the output names both.
 
 **The reviews**
 
 - **Given** a branch in the merge with no counting pair at its reviewed head, **when** the head is landed, **then** nothing is pushed or armed, and the output names the branch, that commit and the models that wrote it, and both ways on: record the pair there and run `abcd land` again, or have the new head itself reviewed.
 - **Given** adr-2612231300046742 in force and a review under one of the parts that is not traced or whose reviewer was altered, **when** the head is landed, **then** it does not carry; **and given** an installed plugin that record sets aside, **then** nothing carries and the output says why.
-- **Given** that a reviewer refused any commit from a reviewed tip up to the one being landed, whether a receipt or the refusal store holds that answer, **when** `abcd land` judges the head, **then** it arms nothing and reports who refused what: the review, the verdict it gave and the commit it gave it on.
-- **Given** a merge that a review failed, **when** it is made again, amended, made against a later tip of the default branch or buried under further merges, **then** it is still refused.
-- **Given** a refused merge and, elsewhere in the history, a different commit descending from all of that merge's parents, **when** that commit holds a standing full pair, **then** `abcd land` may carry again; **and given** no pair but one filed under the refused merge, **then** it may not.
-- **Given** a receipt, a stored refusal or an answer from git that cannot be read, a store that cannot be listed, or a refusal that records no parents, **when** the head is judged, **then** nothing is armed; the offending file is identified on the terminal and nowhere else, while anything written or posted states no more than that a stored refusal went unmatched.
-- **Given** a stored refusal that names its parents and does not match this merge, another repository's among them, **when** the head is judged, **then** nothing in any output mentions it.
+- **Given** that a reviewer refused any commit from a reviewed tip up to the one being landed, whether a receipt, the refusal store or the record of runs holds that answer and whoever had the reviewer started, **when** `abcd land` judges the head, **then** it arms nothing and reports who refused what: the review, the verdict it gave and the commit it gave it on.
+- **Given** a merged head that `abcd:security-reviewer`, dispatched by a session, failed, so that only the record of runs holds the verdict, **when** `abcd land` judges it, **then** nothing is armed; **and given** that the same run later passed that commit, **then** the earlier verdict stops nothing, whereas a pass by another run leaves it standing.
+- **Given** a merge of a reviewed branch with the default branch that a review failed, **when** it is amended, made again on an older or a newer tip of the default branch, or buried under further merges, **then** it is still refused.
+- **Given** a failed merge that joined reviewed branches A and B, **when** A lands alone and B then takes in the default branch, **then** B is still refused; **and given** that the default branch holds every parent of the failed merge, **then** its parents refuse no later head.
+- **Given** a refused merge and, elsewhere in the history, a different commit descending from all of that merge's parents, **when** that commit holds a standing full pair, **then** `abcd land` may carry again; **and given** no pair but one filed under the refused merge, or a failed review of a commit that is no merge and is still looked up, **then** it may not.
+- **Given** a receipt, a stored refusal, a run's record or an answer from git that cannot be read, a store that cannot be listed, or a refusal that records no parents, **when** the head is judged, **then** nothing is armed; the offending file is identified on the terminal and nowhere else, while anything written or posted states no more than that a stored review could not be placed.
+- **Given** a stored refusal that names its parents, or a run's failing verdict, that does not match this head, another repository's among them, **when** the head is judged, **then** nothing in any output mentions it.
 - **Given** the facilitator on human, or a default branch with no merge queue, **when** a merged head is landed, **then** nothing carries and `abcd land` answers as it does today.
 - **Given** a pull request body or a commit message that says a review carries, **when** the head is judged, **then** the words change nothing.
 
@@ -108,9 +112,9 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 **Said and kept**
 
-- **Given** an arming that would rest on a carry, **when** abcd writes the body of the pull request, **then** one of its lines records which commit is being armed, which commits reviewers actually read, and that this one was read by none; **and given** a request already open whose body has no such line for the current commit, **then** arming waits, and `abcd land` prints the line to be added.
+- **Given** a carry and no pull request yet, **when** `abcd land` composes the body that its `gh pr create` command names, **then** one of its lines records which commit is being armed, which commits reviewers actually read, and that this one was read by none; **and given** a request already open whose body has no such line for the current commit, as after any further catch-up, **then** arming waits, and `abcd land` prints the line to be added.
 - **Given** a carried receipt, **when** the gate reads it again, **then** it is honoured only if every step of the proof still succeeds with the very receipts whose digests it lists; where the loop has since added its reviews to one of them, abcd works the proof out again.
-- **Given** a carried receipt, **then** no delta and no further carry rests on it, writing it overwrites no recorded review result, a later pair replaces it, and a head that already has a pair gets none.
+- **Given** a carried receipt, **then** every reader knows it for a carry before it looks at a rule number or counts reviews, no delta and no further carry rests on it, writing it overwrites no recorded review result, a later pair replaces it, and a head that already has a pair gets none.
 - **Given** an arming made by a carry, **when** the gate's record and the printed reason are read, **then** both say it was carried and on which commits' reviews.
 - **Given** that `abcd land` has judged a head made of several branches, **when** it reports, **then** each branch is shown with who wrote it according to its commit trailers (`None` meaning a person, `abcd:` meaning abcd, a missing trailer meaning unknown) and with the models that reviewed it, under a sentence saying that neither was checked against the other.
 - **Given** the check `abcd land` makes before it pushes, **when** it asks whether a head would carry, **then** it writes nothing beyond what its fetch brings, no receipt, gate record or announcement among them; the carried receipt is written only once that check has passed.
@@ -126,15 +130,15 @@ _Criteria proposed by the technical facilitator on auto on 26 December 2026. The
 
 - The person, 23 December 2026: accepted the rule from a short summary. On 26 December, asked again with what the summary had left out, they confirmed it and chose to rely on the tests. One thing said to them about the guard was wrong and was corrected afterwards (dcn-2612261032232007); adr-2612261029461163 sets out the sequence.
 - The technical facilitator on auto, 26 December 2026: only `abcd land` uses a carry, it is built after itd-2612231258056955 ships, and this intent builds the listing of stored failing reviews (dcn-2612261032232883).
-- The technical facilitator on auto, 26 December 2026: abcd builds each merge's tree itself, and a failing review is not shaken off by making the merge again (dcn-2612261032258758).
+- The technical facilitator on auto, 26 December 2026: abcd builds each merge's tree itself; a failing review counts from the record of runs as well as from the stores, and is not shaken off by making the merge again while any of its parents has yet to land (dcn-2612261032258758).
 - The technical facilitator on auto, 26 December 2026: where itd-2612100550191217's self-review rule is on, whoever wrote a portion of a joined head reviews none of it; `abcd land` shows the writers and reviewers and checks neither (dcn-2612261032264373).
 
 ## Open Questions
 
 For the technical facilitator, to settle at planning. Neither waits for the person.
 
-1. **How far back does a stored refusal reach?** It is lifted by a pair on a commit holding every parent of the refused merge. Read without a limit, a refusal also matches every later merged head that holds those parents, which after one of them has landed is every branch cut since. A limit is needed, for instance that the refusal matches only while at least one of its parents is not yet on the default branch.
-2. **What lifts a refusal that records no parents?** It is taken to be about whatever merge is being judged, in any repository on the account, and no pair can be shown to hold parents nobody knows.
+1. **What lifts a refusal that records no parents?** It is taken to be about whatever merge is being judged, in any repository on the account, and no pair can be shown to hold parents nobody knows.
+2. **May `abcd land` put the line into an open pull request itself?** As the criteria stand, a person edits the body after every catch-up of a branch whose pull request is already open. The project would rather abcd closed such a gap than leave a step to a person, and here it could be confined to a pull request opened by the same account that is running the landing. Against it, `abcd land` changes no pull request's body today.
 
 ## Audit Notes
 
