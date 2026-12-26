@@ -639,6 +639,71 @@ names a value lowered for the run with the command that resets it
 (dcn-2612112016475223). The sub-verb is open in every facilitator mode, since
 it moves a limit only the safer way.
 
+## The write protection
+
+The gate sees every test run a repository sends through it, so it is where a
+command is kept from the person's own files (iss-2612240110361325). Where the
+repository's own scripts set `ABCD_PROTECT_RUNS=1`, the load gate's waiting form
+puts the command it starts, and nothing of its own, under a write refusal held
+by the operating system (`internal/core/writewall`). The mechanism is behind one
+seam, so the list and the gate do not depend on it: macOS's is a Seatbelt
+profile run by `/usr/bin/sandbox-exec`, which replaces itself with the command,
+so the process id, the arguments the gate and every other run read, the signals
+and the exit status are the command's. Linux has none yet. The list is fixed and
+abcd's own: settings files and folders, abcd's declarations by name, and the
+person's own folders, the run's checkout and git folder let through inside them.
+`XDG_CONFIG_HOME` and `ZDOTDIR`, where the run has them, move the files they
+move. Paths are resolved as far as they exist, a link refused both as itself and
+as what it leads to, and every folder above a listed path kept from a rename or
+a removal. A device and a folder holding a home are never refused. Where git
+cannot read its settings, what they name is left off and said. `/bin/ps` runs
+outside the sandbox, since its setuid bit keeps it from starting inside one and
+the gate reads with it.
+
+Every run tries whether a sandbox can be started before it starts one, so no
+mark in an environment can claim one is there. Only the sandbox program's own
+refusal to start inside another is read as one already around the gate; any
+other failure of the trial, and rules that do not load, stop the run. A gate
+inside a sandbox, a command that starts its own, and a `make` target whose
+recipe asks a gate of its own to run another target before the wall run as they
+are and say so. A flag of the gate's switches the protection off for one run.
+The person's `protect.off`, read from the machine layer under the account's own
+home alone, switches it off on their computer. The release cut then refuses
+only where the environment it is started in asks for the protection, as a
+repository's own script sets it; an installed abcd started by hand does not.
+
+The preflight proves the protection from inside the tree it runs in, straight
+after its load check and before any step that runs a test (`cmd/write-proof`,
+iss-2612241040255608). The proof never wraps itself: it opens each listed file
+that is there for writing without writing, makes only a file of a random name of
+its own in each listed folder, counts only the system's own refusal, and stops
+at the first write that gets through, so it is safe where nothing refuses it. A
+proof killed between making its file and taking it away leaves that empty file.
+It says which paths it could not try, a missing file among them, and does not
+pass over a list it could not read whole. Each run has a record of its own,
+named as its clock is, and a full receipt needs it: `protection proven` or
+`protection unprotected`, nothing on a system with no wall, and none is minted
+for a preflight left unprotected for that run. The tests that use the true
+sandbox have to start one, and macOS starts none inside another, so in the
+stages, which run under the wall, they can only skip. `make preflight`
+therefore hands its gate a make target of their own, `preflight-wall-tests`, to
+run first with nothing around it, and the stages start only if it passes. It
+runs inside the turn the gate has already given, so a preflight waits at the
+load gate no more often for it. The time limit `land` counts with is still the
+load gate's wait, the race gate's wait and one run's bound, and these tests
+fall inside the run. In a run meant to be protected, a test there that cannot
+start the sandbox fails instead of skipping. So a full preflight inside a
+sandbox the gate did not start fails there, unless the person left the run
+unprotected, when those tests need start none.
+
+Whether abcd may use macOS's protection for test runs at all is the product
+thinker's question, and it is still open. All of the above waits on the answer:
+it does not land before a yes, and after a no it does not land. Not covered: a
+second hard link a listed file already had, a link standing inside a listed
+folder, a folder or a link put where a listed file's own folder was missing,
+writes a system service makes for the command, and everything off the list. Owed: the release run's proof, Linux,
+a settings key for more paths, and `abcd guard try`.
+
 ## The implement loop
 
 Six sub-verbs drive the loop a build starts, the status, step, receipt, widen,
@@ -1250,12 +1315,14 @@ Sub-verbs: `abcd implement load limit`.
 
 | Flag | Type |
 |---|---|
+| `--before-the-wall` | string |
 | `--narrow` | bool |
 | `--narrow-sequence` | string |
 | `--preflight-state` | string |
 | `--race-gate` | bool |
 | `--site` | string |
 | `--timeout` | duration |
+| `--unprotected` | bool |
 | `--wait` | bool |
 
 ### `abcd implement load limit`

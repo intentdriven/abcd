@@ -705,7 +705,7 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 	// read the second rule, which the lint package pins.
 	lines := dryRun("preflight", "PREFLIGHT_RECORDS_ONLY=")
 	last := lines[len(lines)-1]
-	mint := regexp.MustCompile(`^scripts/preflight-receipt\.sh mint "[0-9a-f]{40} (clean|dirty|hidden)"$`)
+	mint := regexp.MustCompile(`^scripts/preflight-receipt\.sh mint "[0-9a-f]{40} (clean|dirty|hidden)" proof "\$\{ABCD_PREFLIGHT_CLOCK##\*/\}"$`)
 	if !mint.MatchString(last) {
 		t.Fatalf("the preflight recipe's last step is %q; want the receipt minted from the state recorded "+
 			"before the first gate ran\n%s", last, strings.Join(lines, "\n"))
@@ -714,7 +714,7 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 	// (cmd/precheck-audits), so the gate's words end the line they start. The
 	// waiter is handed the state recorded as the run began, so it gives up
 	// once the checkout moves (--preflight-state).
-	gate := regexp.MustCompile(`^go run \./cmd/precheck-audits .* -- go run \./cmd/abcd implement load --wait --timeout \S+ --preflight-state='(?:[0-9a-f]{40}|[0-9a-f]{64}|none) (?:clean|dirty|hidden)' -- \S*make --no-print-directory preflight-stages$`)
+	gate := regexp.MustCompile(`^go run \./cmd/precheck-audits .* -- go run \./cmd/abcd implement load --wait --timeout \S+ --preflight-state='(?:[0-9a-f]{40}|[0-9a-f]{64}|none) (?:clean|dirty|hidden)' --before-the-wall=preflight-wall-tests -- \S*make --no-print-directory preflight-stages$`)
 	if len(lines) < 2 || !gate.MatchString(lines[len(lines)-2]) {
 		t.Errorf("the receipt is not minted straight after the whole run the load gate admits\n%s", strings.Join(lines, "\n"))
 	}

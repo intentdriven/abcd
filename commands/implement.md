@@ -2247,7 +2247,7 @@ refuses the read.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --site preflight|eval-harness [--json]
-"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--timeout <duration>] [--json] [-- <command>...]
+"${CLAUDE_PLUGIN_ROOT}/abcd" implement load --wait [--narrow] [--unprotected] [--before-the-wall <target>] [--timeout <duration>] [--json] [-- <command>...]
 "${CLAUDE_PLUGIN_ROOT}/abcd" implement load --race-gate [--timeout <duration>] [--json]
 ```
 
@@ -2859,6 +2859,96 @@ reservation. Since the
 renewal runs through git and gh, no
 waiter counts another's git or gh child as its command, so gate make or go,
 never git or gh itself.
+
+### The write protection around a gated command
+
+A repository whose own scripts set `ABCD_PROTECT_RUNS=1` has the gate start its
+command under a write refusal held by macOS (`/usr/bin/sandbox-exec`), so it
+binds every process the command starts, and the gate itself is not under it.
+Nothing is protected on Linux yet, and a repository that does not ask is run as
+before. abcd's own `Makefile` and `scripts/abcd.sh` ask, so a test run through
+the gate needs no hand-made `sandbox-exec` around it.
+
+Refused, under `HOME` and under the account's own home: the git, shell, login
+and agent settings (`~/.gitconfig` and what git's settings include or name, the
+shell start files, `~/.ssh`, `~/.config/gh`, `~/.claude/settings.json` and the
+like), abcd's own settings files under `~/.abcd.noindex/` (by name, never the
+folder), and the person's own folders (Desktop, Documents, Downloads, Music,
+Pictures, Movies, Mail, Messages, Calendars, iCloud and other cloud folders).
+A checkout and its git folder lying inside one of those are let through. A link
+is refused both as itself and as what it leads to, a folder above a listed path
+cannot be renamed, letter case makes no difference, and a listed file that is
+not there cannot be made. The list is abcd's and fixed.
+
+Where the run's environment sets `XDG_CONFIG_HOME`, the listed folders under
+`.config` are refused there too, and where it sets `ZDOTDIR`, zsh's start files
+there; a `ZDOTDIR` set inside a start file and not exported to the run is not
+seen. Never refused: a device, so that a setting naming `/dev/null` stays
+writable, and a folder that holds a home, which the gate says it leaves off.
+Where git cannot read its settings, the files they name are not protected: the
+gate says so, and the preflight's proof does not pass.
+
+Not covered: a second hard link a listed file already had; what a link standing
+inside a listed folder leads to; a folder, or a link to one, put where a listed
+file's own folder was missing; what a system service writes for the command
+(keychain, preferences); and a delete or a write anywhere off the list, the rest
+of the home included.
+
+The gate cannot see a refused write happen, so a protected command that fails
+ends with one line saying it was protected. These run without the gate's
+protection, and each says so:
+
+- a gate already inside a sandbox, since macOS starts none inside another and
+  only that one's rules apply. It is told by the sandbox program refusing to
+  start there, and by nothing else: a program that is missing or does not start,
+  and a trial not ended in 30 seconds, as on a heavily loaded computer, stop the
+  run with nothing run;
+- a command that is `sandbox-exec`, `env` running it, or a `go test` whose
+  `-exec` runs it (a script that starts one further inside fails with
+  `Operation not permitted`);
+- `make <target>` whose recipe hands a gate `--before-the-wall`, as abcd's own
+  `make preflight` does, so that `implement load --wait -- make preflight`
+  leaves it to the preflight's own gate. Only a `make` naming that one target,
+  in the folder make reads it from, is read so: through a shell or another
+  program it is protected from outside, and the preflight's tests of the
+  protection then cannot start;
+- `--unprotected`, for one run. It goes with `--wait` and a command, and is
+  refused without one and for a target with a gate of its own;
+- `protect.off: true` in the person's own `~/.abcd.noindex/config.json`. It is
+  their setting: no agent writes it, no repository file is read for it, and it
+  is read under the home the account database names, whatever `HOME` says. With
+  it, `abcd launch ship` refuses where its own environment holds
+  `ABCD_PROTECT_RUNS=1`, which a repository's own script sets, as abcd's
+  `scripts/abcd.sh` does. It reads no repository for the request, so an
+  installed `abcd` started by hand, without that variable, does not refuse.
+
+`make preflight` proves the protection straight after its load check, before any
+step that runs a test (`go run ./cmd/write-proof`): it tries to open for writing
+each listed file that is there, writing nothing, then to make a file of its own
+random name in each listed folder, and passes only when the system refuses every
+try. It makes nothing under a listed name and says which paths it could not try.
+A proof makes a file only where nothing refuses it, and one killed between
+making the file and taking it away leaves it there, empty, its name starting
+`.abcd-write-proof-`; it is safe to remove.
+
+Each run's proof leaves a record of its own, and a full preflight mints its
+receipt only with that record: `protection proven`, or `protection unprotected`
+under `protect.off`. `make preflight UNPROTECTED=1` mints none. A records-only
+preflight runs no proof, and its receipt says nothing of the protection. A full
+preflight started inside a sandbox the gate did not start fails at
+`make preflight-wall-tests`, whatever that sandbox refuses; with
+`UNPROTECTED=1` or `protect.off` those tests need start no sandbox there, and it
+goes on.
+
+`--before-the-wall <target>` has the gate run `make <target>` first, with no
+protection around it, in the place the run already holds; the command is run
+only if that passes, and the gate says what it runs. It takes a bare target
+name, and goes with `--wait` and a command, not with `--narrow`. It is for the
+tests of the protection itself, which start a sandbox that cannot start inside
+another: abcd's own preflight runs them this way, so they add no wait at the
+gate. Its go tests find the stand-in home `ABCD_TEST_HOME` names, as every go
+test the gate starts does, and it is given `ABCD_PROTECT_SKIPPED=1` where the
+person left the run unprotected.
 
 ### Move a limit at run time, only the safer way
 

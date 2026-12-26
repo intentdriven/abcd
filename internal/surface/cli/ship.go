@@ -514,6 +514,11 @@ func newLaunchShipCommand(asJSON *bool) *cobra.Command {
 			"no line of its own; a pre-flight that ran before it keeps its line.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A release is not cut from a computer whose test runs are not
+			// protected (iss-2612241040255608).
+			if why := releaseUnprotected(); why != "" {
+				return &exitError{Code: 2, Msg: "abcd launch ship: " + why}
+			}
 			cwd, err := os.Getwd()
 			if err != nil {
 				return err

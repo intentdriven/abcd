@@ -335,7 +335,7 @@ func preflightPrereqs(t *testing.T, root string) []string {
 		for _, f := range strings.Fields(rest) {
 			// Only the lint-style prerequisites are restated in prose; a future
 			// non-gate prerequisite should not force itself into a sentence.
-			if regexp.MustCompile(`^[a-z][a-z-]*$`).MatchString(f) {
+			if regexp.MustCompile(`^[a-z][a-z-]*$`).MatchString(f) && f != writeProofTarget {
 				out = append(out, f)
 			}
 		}

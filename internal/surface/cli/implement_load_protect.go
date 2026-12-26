@@ -1,0 +1,318 @@
+package cli
+
+// The write protection of the gate's command (iss-2612240110361325): where the
+// repository's own scripts ask for it, the gate puts the command it starts, and
+// nothing of its own, under writewall's wall.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/core/writewall"
+	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gitutil"
+)
+
+// loadWall is this system's wall and loadHomes the homes it protects; a test
+// stands in its own of each.
+var (
+	loadWall  = writewall.Here
+	loadHomes = writewall.Homes
+)
+
+// unprotectedFlag turns the protection off for one run.
+const unprotectedFlag = "unprotected"
+
+// beforeWallFlag names a make target the gate runs outside the protection,
+// before its command and in the same place at the gate.
+const beforeWallFlag = "before-the-wall"
+
+// makeTarget is a bare target name: no variable setting, option or path.
+var makeTarget = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+
+// protectionAsked reports whether the repository asks for its runs to be
+// protected on a system that can.
+func protectionAsked() bool {
+	return loadWall() != nil && os.Getenv(writewall.ProtectEnv) == "1"
+}
+
+// leftUnprotected reports whether the person left this run without the
+// protection: --unprotected for one run, or their protect.off.
+func leftUnprotected(cmd *cobra.Command) bool {
+	if skip, _ := cmd.Flags().GetBool(unprotectedFlag); skip {
+		return true
+	}
+	if !protectionAsked() {
+		return false
+	}
+	off, _ := writewall.Off()
+	return off
+}
+
+// runBeforeTheWall runs `make target` with nothing around it. It is for the
+// tests of the protection itself: they start a sandbox, and macOS starts none
+// inside another. Its exit status is the run's when it is not 0, and the gate's
+// command is then not started.
+//
+// Its go tests find the stand-in home the repository names, as every go test
+// the gate starts does, and it is told (SkippedEnv) whether the person left the
+// run unprotected, so that tests of the protection need no sandbox then.
+func runBeforeTheWall(cmd *cobra.Command, target string, env []string, stderr io.Writer) (int, error) {
+	bin, err := gatedProgram("make")
+	if err != nil {
+		return 0, err
+	}
+	if env == nil {
+		env = os.Environ()
+	}
+	if implement.TestHome(env) != "" {
+		goBin, err := gatedProgram("go")
+		if err != nil {
+			return 0, err
+		}
+		if env, err = implement.TestEnv(env, goBin); err != nil {
+			return 0, err
+		}
+	}
+	skipped := ""
+	if leftUnprotected(cmd) {
+		skipped = "1"
+	}
+	env = setVar(env, writewall.SkippedEnv, skipped)
+	if protectionAsked() {
+		fmt.Fprintf(stderr, "abcd implement load --wait: make %s runs first, outside the write protection\n", target)
+	}
+	code, err := startGated(cmd, []string{bin, target}, env, false, stderr, func() {})
+	if err == nil && code != 0 {
+		fmt.Fprintf(stderr, "abcd implement load --wait: make %s failed, so the command was not run\n", target)
+	}
+	return code, err
+}
+
+// protectGated is argv as the gate is to start it and env as the command is to
+// get it (nil inherits), with whether the wall is around it. It says on stderr
+// why a run that was asked to be protected is not. An error is a wall that is
+// broken, and nothing is to run.
+//
+// Nothing in the environment turns the protection off: whether a wall can be
+// started is tried on every run, and SkippedEnv is taken from a protected one.
+func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]string, []string, bool, error) {
+	say := func(format string, a ...any) {
+		fmt.Fprintf(stderr, "abcd implement load --wait: "+format+"\n", a...)
+	}
+	if skip, _ := cmd.Flags().GetBool(unprotectedFlag); skip {
+		say("NOT PROTECTED: --%s was given, so this command may write your settings and folders, and no preflight receipt is minted for this run", unprotectedFlag)
+		return argv, setVar(env, writewall.SkippedEnv, "1"), false, nil
+	}
+	if !protectionAsked() {
+		return argv, env, false, nil
+	}
+	wall := loadWall()
+	off, note := writewall.Off()
+	if note != "" {
+		say("%s", note)
+	}
+	if off {
+		say("not protected by the gate: %s is set in your machine configuration", writewall.OffKey)
+		return argv, env, false, nil
+	}
+	// A command that starts a sandbox of its own would fail inside this one, so
+	// the hand-made form of a protected run keeps working.
+	if startsASandbox(argv) {
+		say("not protected by the gate: the command starts a sandbox of its own, and macOS starts none inside another; only its rules apply")
+		return argv, env, false, nil
+	}
+	// A make target that asks a gate of its own for the protection is left to
+	// it: under this one, the tests that gate runs first could start no sandbox.
+	if target := selfGatedTarget(argv); target != "" {
+		say("not protected by this gate: make %s asks a gate of its own for the protection, which it could not start inside one from here", target)
+		return argv, env, false, nil
+	}
+	req := writewall.Request{Homes: loadHomes(), Getenv: os.Getenv, Note: func(note string, _ bool) {
+		say("%s", fsutil.RedactHome(note))
+	}}
+	if cwd, err := os.Getwd(); err == nil {
+		if root, err := gitutil.CheckoutRoot(cwd, "the write protection"); err == nil {
+			req.Checkout, req.GitFolders = root, gitFolders(root)
+		}
+	}
+	ctx := cmd.Context()
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	wrapped, err := wall.Wrap(ctx, writewall.Protect(req), argv)
+	var cannot *writewall.CannotError
+	switch {
+	case errors.As(err, &cannot):
+		say("not protected by the gate: %s", cannot.Reason)
+		return argv, env, false, nil
+	case err != nil:
+		return nil, nil, false, fmt.Errorf("%w (nothing ran; --%s runs it without the protection)", err, unprotectedFlag)
+	}
+	return wrapped, setVar(env, writewall.SkippedEnv, ""), true, nil
+}
+
+// selfGatedTarget is the one make target argv runs whose recipe hands a gate
+// --before-the-wall, and so asks that gate for the protection; "" for every
+// other command. It reads the Makefile make would read here, as text, and only
+// for a make with no option that reads another.
+func selfGatedTarget(argv []string) string {
+	if base := filepath.Base(argv[0]); base != "make" && base != "gmake" {
+		return ""
+	}
+	target := ""
+	for _, word := range argv[1:] {
+		switch {
+		case word == "--no-print-directory", word == "-s", word == "-k", strings.HasPrefix(word, "-j"):
+		case strings.HasPrefix(word, "-"):
+			return ""
+		case strings.Contains(word, "="):
+		case target != "":
+			return ""
+		default:
+			target = word
+		}
+	}
+	for _, name := range []string{"GNUmakefile", "makefile", "Makefile"} {
+		raw, err := os.ReadFile(name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil || target == "" || !handsTheGate(string(raw), target) {
+			return ""
+		}
+		return target
+	}
+	return ""
+}
+
+// handsTheGate reports whether a recipe line of target in makefile holds
+// --before-the-wall.
+func handsTheGate(makefile, target string) bool {
+	in := false
+	for _, line := range strings.Split(makefile, "\n") {
+		if !strings.HasPrefix(line, "\t") {
+			in = strings.HasPrefix(line, target+":")
+			continue
+		}
+		if in && !strings.HasPrefix(strings.TrimSpace(line), "#") && strings.Contains(line, " --"+beforeWallFlag+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+// startsASandbox reports whether argv is sandbox-exec, env running it, or a go
+// command whose -exec runs its binaries under it. It reads these three shapes
+// and no other: a script that starts one inside is not seen.
+func startsASandbox(argv []string) bool {
+	if len(argv) == 0 {
+		return false
+	}
+	switch filepath.Base(argv[0]) {
+	case "sandbox-exec":
+		return true
+	case "env":
+		return startsASandbox(envCommand(argv[1:]))
+	case "go":
+		for i, word := range argv[1:] {
+			if word == "-args" || word == "--args" {
+				break
+			}
+			flag, value, joined := strings.Cut(word, "=")
+			if flag != "-exec" && flag != "--exec" {
+				continue
+			}
+			if !joined && i+2 < len(argv) {
+				value = argv[i+2]
+			}
+			return startsASandbox(strings.Fields(value))
+		}
+	}
+	return false
+}
+
+// envCommand is the command env runs, among the words given to it: what
+// follows its options and its settings.
+func envCommand(words []string) []string {
+	for i := 0; i < len(words); i++ {
+		switch w := words[i]; {
+		case w == "-u" || w == "-C" || w == "-P" || w == "--unset" || w == "--chdir":
+			i++
+		case (w == "-S" || w == "--split-string") && i+1 < len(words):
+			return envCommand(append(strings.Fields(words[i+1]), words[i+2:]...))
+		case strings.HasPrefix(w, "-") || strings.Contains(w, "="):
+		default:
+			return words[i:]
+		}
+	}
+	return nil
+}
+
+// gitFolders are root's git folders: its own and the one its worktrees share.
+func gitFolders(root string) []string {
+	var out []string
+	if dir, err := gitutil.Run(root, "rev-parse", "--absolute-git-dir"); err == nil && dir != "" {
+		out = append(out, dir)
+	}
+	if dir, err := gitutil.CommonDir(root); err == nil && dir != "" {
+		if !filepath.IsAbs(dir) {
+			dir = filepath.Join(root, dir)
+		}
+		out = append(out, dir)
+	}
+	return out
+}
+
+// setVar is env (nil for this process's own) with name set to value, or without
+// it for "". An env that already says so is returned as it is.
+func setVar(env []string, name, value string) []string {
+	if value == "" {
+		if env == nil {
+			if _, held := os.LookupEnv(name); !held {
+				return nil
+			}
+		}
+	}
+	if env == nil {
+		env = os.Environ()
+	}
+	out := make([]string, 0, len(env)+1)
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); k != name {
+			out = append(out, kv)
+		}
+	}
+	if value != "" {
+		out = append(out, name+"="+value)
+	}
+	return out
+}
+
+// protectedFailureNote is the one line a protected run that failed ends with:
+// the gate cannot see a refused write happen.
+const protectedFailureNote = "abcd implement load --wait: the command ran under write protection for your settings and personal folders; a write it refused, and a sandbox it tried to start inside, read as \"Operation not permitted\" (--" + unprotectedFlag + " runs it without)"
+
+// releaseUnprotected is why a release cut is refused: this run's environment
+// asks for protection, this system has a wall, and the person has it off. ""
+// otherwise. The environment is all that is read for the request, so an abcd no
+// repository script started refuses nothing here.
+func releaseUnprotected() string {
+	if !protectionAsked() {
+		return ""
+	}
+	if off, _ := writewall.Off(); !off {
+		return ""
+	}
+	return writewall.OffKey + " is set in your machine configuration, so test runs on this computer are not protected, and a release is not cut that way; take it out and run it again (nothing was written)"
+}

@@ -37,7 +37,11 @@ each read from the machine layer alone, a repository's key named as ignored
 (`internal/core/implement/load_memory.go`), the Go build cache's
 `load.go_cache_limit_gib`, read from the machine layer alone, 1 to 1048576 and 100
 by default, never from a repository, with no environment variable
-(`internal/core/ahoy/worktree/cachetrim.go`), the quiet window of `ahoy worktree
+(`internal/core/ahoy/worktree/cachetrim.go`), `protect.off`, read from the
+machine layer under the account's own home alone, false by default, which
+switches off the load gate's write protection on the person's computer
+(`internal/core/writewall`; see [`27-implement.md`](../04-surfaces/27-implement.md)),
+the quiet window of `ahoy worktree
 prune`, `worktrees.quiet_days` (how many days without activity make an
 unmerged worktree with no open pull request quiet: 1 to 36500 and 14 by
 default; `internal/core/ahoy/worktree/quiet.go`), the record slug cap
@@ -1957,7 +1961,12 @@ machine figure lowers the reservation cap, which is the repository's
 `reservation.max_live` at origin's default branch, else ten, and one stderr
 line from `abcd reserve` and `abcd peers` says why; the load gate refuses such
 a home outright, before it creates anything under it, since a hold kept there
-would queue apart from the machine's. Its only
+would queue apart from the machine's. `protect.off` is honoured from the machine
+layer too, but under the home the account database names and never under `HOME`
+(`writewall.AccountHome`), so a drive's stage home and a `HOME` pointed elsewhere
+neither hide the person's setting nor stand in for it; a file it cannot read, a
+key under `protect` that nothing reads or a value that is not true or false
+leaves the protection on, with a note. Its only
 writer is `ahoy connect` (the provider block, its uses' routes and its weekly
 limit), and every other config read
 resolves the repo-scope `.abcd/config.json` alone), the machine layer of the

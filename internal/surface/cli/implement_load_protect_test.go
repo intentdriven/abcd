@@ -1,0 +1,702 @@
+package cli
+
+// The tests of the load gate's write protection: when the gate puts its command
+// under the wall and when it does not, the make target it runs before the wall,
+// what the preflight receipt says of a run, when a release cut is refused, and,
+// on macOS, the gate against the true sandbox.
+//
+// The person these tests protect is never the real one. protectedGate gives
+// each test a temporary HOME, names it as the only home to protect and as the
+// account's home, where protect.off is read, and most tests put a fake wall in
+// place of the system's. A test that has the true sandbox around a shell
+// command also has it refuse the account's own home whole
+// (realWallShielded), so a fault in the command cannot reach it. The test that
+// runs a go test under the true sandbox does not: it keeps Go's own folders
+// where they really are, so that it compiles nothing afresh.
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/spf13/pflag"
+
+	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/core/machineload"
+	"github.com/intentdriven/abcd/internal/core/writewall"
+	"github.com/intentdriven/abcd/internal/gittest"
+)
+
+// fakeWall marks a command it wraps with WALLED=1, through env, which starts
+// the command in its own place.
+type fakeWall struct {
+	err  error
+	argv [][]string
+	got  []writewall.Protection
+}
+
+func (f *fakeWall) Wrap(_ context.Context, p writewall.Protection, argv []string) ([]string, error) {
+	f.argv, f.got = append(f.argv, argv), append(f.got, p)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return append([]string{"/usr/bin/env", "WALLED=1"}, argv...), nil
+}
+
+// protectedGate opens the gate on a fake machine for a repository that asks for
+// protection, with wall as this system's and the fixture's home as the only one.
+func protectedGate(t *testing.T, wall writewall.Wall, snap ...machineload.Snapshot) string {
+	t.Helper()
+	if len(snap) == 0 {
+		snap = []machineload.Snapshot{machine(3, 3, 3)}
+	}
+	waitFixture(t, snap...)
+	reexecFixture(t)
+	home, err := filepath.EvalSymlinks(os.Getenv("HOME"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	prevWall, prevHomes := loadWall, loadHomes
+	loadWall = func() writewall.Wall { return wall }
+	loadHomes = func() []string { return []string{home} }
+	t.Cleanup(func() { loadWall, loadHomes = prevWall, prevHomes })
+	t.Setenv(writewall.ProtectEnv, "1")
+	t.Setenv(writewall.SkippedEnv, "")
+	t.Setenv("WALLED", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("GOENV", "")
+	t.Setenv("GIT_CONFIG_GLOBAL", "")
+	t.Setenv("ZDOTDIR", "")
+	accountHomeIs(t, home)
+	return home
+}
+
+// accountHomeIs names home as the one the account database names, where the
+// person's protect.off is read.
+func accountHomeIs(t *testing.T, home string) {
+	t.Helper()
+	prev := writewall.AccountHome
+	writewall.AccountHome = func() (string, error) { return home, nil }
+	t.Cleanup(func() { writewall.AccountHome = prev })
+}
+
+// shieldedWall is the real wall also refusing the account's own home whole, so
+// that a fault in a test's command cannot reach it.
+type shieldedWall struct {
+	wall    writewall.Wall
+	account string
+}
+
+func (s shieldedWall) Wrap(ctx context.Context, p writewall.Protection, argv []string) ([]string, error) {
+	p.Folders = append(slices.Clone(p.Folders), s.account)
+	return s.wall.Wrap(ctx, p, argv)
+}
+
+// gate runs command through the first gate with flags.
+func gate(t *testing.T, flags []string, command ...string) (int, string, string) {
+	t.Helper()
+	args := append([]string{"implement", "load", "--wait", "--timeout", "1m"}, flags...)
+	return implementCLI(t, append(append(args, "--"), command...)...)
+}
+
+const sayMarks = `echo walled=$WALLED skipped=$ABCD_PROTECT_SKIPPED`
+
+func TestTheGateProtectsItsCommandWhereTheRepositoryAsks(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, home string, wall *fakeWall)
+		flags []string
+		out   string
+		said  string
+		calls int
+	}{
+		{"not asked", func(t *testing.T, _ string, _ *fakeWall) { t.Setenv(writewall.ProtectEnv, "") }, nil, "walled= skipped=\n", "", 0},
+		{"asked", nil, nil, "walled=1 skipped=\n", "", 1},
+		{"a mark in the environment", func(t *testing.T, _ string, _ *fakeWall) { t.Setenv(writewall.SkippedEnv, "1") }, nil, "walled=1 skipped=\n", "", 1},
+		{"no wall can be started", func(_ *testing.T, _ string, w *fakeWall) {
+			w.err = &writewall.CannotError{Reason: "already inside one"}
+		}, nil, "walled= skipped=\n", "not protected by the gate: already inside one", 1},
+		{"the person turned it off", func(t *testing.T, home string, _ *fakeWall) {
+			protectOff(t, home)
+		}, nil, "walled= skipped=\n", "not protected by the gate: protect.off", 0},
+		{"off for this run", nil, []string{"--unprotected"}, "walled= skipped=1\n", "NOT PROTECTED: --unprotected", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wall := &fakeWall{}
+			home := protectedGate(t, wall)
+			if c.setup != nil {
+				c.setup(t, home, wall)
+			}
+			code, out, errOut := gate(t, c.flags, "/bin/sh", "-c", sayMarks)
+			if code != 0 || !strings.Contains(out, c.out) {
+				t.Fatalf("exit %d, want %q:\n%s%s", code, c.out, out, errOut)
+			}
+			if len(wall.got) != c.calls {
+				t.Errorf("the wall was asked %d times, want %d", len(wall.got), c.calls)
+			}
+			if c.said == "" {
+				if strings.Contains(errOut, "protect") {
+					t.Errorf("stderr speaks of protection:\n%s", errOut)
+				}
+			} else if !strings.Contains(errOut, c.said) {
+				t.Errorf("stderr lacks %q:\n%s", c.said, errOut)
+			}
+			if c.name == "asked" && !slices.Contains(wall.got[0].Files, filepath.Join(home, ".gitconfig")) {
+				t.Errorf("the protection does not cover the home's .gitconfig: %q", wall.got[0].Files)
+			}
+		})
+	}
+}
+
+// protectOff writes the person's own protect.off into the fixture's home.
+func protectOff(t *testing.T, home string) {
+	t.Helper()
+	dir := filepath.Join(home, ".abcd.noindex")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"protect":{"off":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheGateRunsNothingUnderABrokenWall(t *testing.T) {
+	home := protectedGate(t, &fakeWall{err: errors.New("the write protection's rules do not load")})
+	made := filepath.Join(home, "ran")
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", `: > "$1"`, "sh", made)
+	if code != 127 || !strings.Contains(errOut, "nothing ran") {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+	if _, err := os.Lstat(made); err == nil {
+		t.Error("the command ran")
+	}
+}
+
+func TestAProtectedCommandThatFailsSaysItWasProtected(t *testing.T) {
+	protectedGate(t, &fakeWall{})
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", "exit 3")
+	if code != 3 || !strings.Contains(errOut, protectedFailureNote) {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+}
+
+// TestAProtectedGoTestStaysInTheNarrowQueue: the gate judges the command as it
+// was given and puts the wall around it only as it starts, so a go test a
+// repository asks to protect opens past a live race run, which holds a whole
+// run shut.
+func TestAProtectedGoTestStaysInTheNarrowQueue(t *testing.T) {
+	t.Setenv(implement.TestHomeEnv, standInPath)
+	wall := &fakeWall{}
+	protectedGate(t, wall, machine(3, 3, 3, liveRace))
+	t.Setenv(implement.TestHomeEnv, "")
+	fakeGo(t, "", 0)
+	code, out, errOut := implementCLI(t, narrowArgs("go", "test", "-count=1", "./internal/core/spec")...)
+	if code != 0 || !strings.Contains(out, "narrow gate open") || strings.Contains(out, "waiting for capacity") {
+		t.Fatalf("exit %d, want the narrow gate:\n%s%s", code, out, errOut)
+	}
+	if len(wall.argv) != 1 || !slices.Equal(wall.argv[0][1:], []string{"test", "-count=1", "./internal/core/spec"}) {
+		t.Errorf("the wall was given %q", wall.argv)
+	}
+}
+
+// TestTheGateLeavesACommandThatStartsItsOwnSandbox: macOS starts no sandbox
+// inside another, so the hand-made forms of a protected run keep working.
+func TestTheGateLeavesACommandThatStartsItsOwnSandbox(t *testing.T) {
+	for _, c := range []struct {
+		argv []string
+		own  bool
+	}{
+		{[]string{"/usr/bin/sandbox-exec", "-f", "p.sb", "sh", "runs"}, true},
+		{[]string{"env", "HOME=/x", "sandbox-exec", "-f", "p.sb", "true"}, true},
+		{[]string{"go", "test", "-exec", "sandbox-exec -f p.sb", "./a"}, true},
+		{[]string{"go", "test", "-exec=env HOME=/x /usr/bin/sandbox-exec -f p.sb", "./a"}, true},
+		{[]string{"go", "test", "-exec", "env HOME=/x", "./a"}, false},
+		{[]string{"go", "test", "-run", "sandbox-exec", "./a"}, false},
+		{[]string{"sh", "-c", "sandbox-exec -f p.sb true"}, false},
+		{[]string{"echo", "sandbox-exec"}, false},
+		{[]string{"env", "-i", "-u", "X", "/usr/bin/sandbox-exec", "true"}, true},
+		{[]string{"env", "A=1", "go", "test", "-exec", "sandbox-exec -f p.sb", "./a"}, true},
+		{[]string{"env", "go", "test", "-run", "sandbox-exec", "./a"}, false},
+		{[]string{"env", "echo", "sandbox-exec"}, false},
+		{[]string{"env", "A=sandbox-exec", "true"}, false},
+		{[]string{"env", "-u", "sandbox-exec", "true"}, false},
+	} {
+		if got := startsASandbox(c.argv); got != c.own {
+			t.Errorf("startsASandbox(%q) = %v, want %v", c.argv, got, c.own)
+		}
+	}
+	wall := &fakeWall{}
+	protectedGate(t, wall)
+	fakeGo(t, "", 0)
+	code, out, errOut := gate(t, nil, "go", "test", "-exec", "sandbox-exec -f p.sb", "./a")
+	if code != 0 || len(wall.got) != 0 || !strings.Contains(errOut, "a sandbox of its own") {
+		t.Errorf("exit %d, wall asked %d times:\n%s%s", code, len(wall.got), out, errOut)
+	}
+}
+
+func TestLaunchShipRefusesWhileTheProtectionIsOff(t *testing.T) {
+	home := protectedGate(t, &fakeWall{})
+	protectOff(t, home)
+	t.Chdir(t.TempDir())
+	code, out, errOut := implementCLI(t, "launch", "ship")
+	if code != 2 || !strings.Contains(errOut, "protect.off") {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+	t.Setenv(writewall.ProtectEnv, "")
+	if _, _, errOut := implementCLI(t, "launch", "ship"); strings.Contains(errOut, "protect.off") {
+		t.Errorf("a repository that asks for nothing is refused for it:\n%s", errOut)
+	}
+}
+
+// TestAGoTestIsNotToldToProtect: the variables are the gate's and the proof's,
+// and a test sees the same environment with them as without.
+func TestAGoTestIsNotToldToProtect(t *testing.T) {
+	goBin, err := gatedProgram("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", t.TempDir())
+	env, err := implement.TestEnv(append(os.Environ(), implement.TestHomeEnv+"="+standInPath,
+		writewall.ProtectEnv+"=1", writewall.SkippedEnv+"=1", "ABCD_REQUIRE_REAL_WALL=1"), goBin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kv := range env {
+		if name, _, _ := strings.Cut(kv, "="); name == writewall.ProtectEnv || name == writewall.SkippedEnv {
+			t.Errorf("a go test is given %s", kv)
+		}
+	}
+	if !slices.Contains(env, "ABCD_REQUIRE_REAL_WALL=1") {
+		t.Error("a go test lost a variable that is not the gate's")
+	}
+}
+
+func TestTheReceiptSaysHowTheRunWasProtected(t *testing.T) {
+	script, err := filepath.Abs(filepath.Join(implementPkgDir, "..", "..", "..", "scripts", "preflight-receipt.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Two runs at one commit in one worktree, each with a record of its own.
+	const run, other = "1700000000-11", "1700000000-22"
+	skipped := "commit HEAD\nprotection skipped\n"
+	proven := "commit HEAD\nprotection proven\n"
+	for _, c := range []struct {
+		name    string
+		records map[string]string
+		args    []string
+		line    string
+		refused string
+	}{
+		{"proven, beside another run's", map[string]string{run: proven, other: skipped}, []string{"proof", run}, "\nprotection proven\n", ""},
+		{"off by the person", map[string]string{run: "commit HEAD\nprotection unprotected\n"}, []string{"proof", run}, "\nprotection unprotected\n", ""},
+		{"no wall on this system", map[string]string{run: "commit HEAD\nprotection none\n"}, []string{"proof", run}, "", ""},
+		{"off for this run, beside another's", map[string]string{run: skipped, other: proven}, []string{"proof", run}, "", "switched off for it"},
+		{"a record of another commit", map[string]string{run: "commit 0123\nprotection proven\n"}, []string{"proof", run}, "", "no record"},
+		{"only another run's record", map[string]string{other: proven}, []string{"proof", run}, "", "no record"},
+		{"a run with no name", map[string]string{run: proven}, []string{"proof", ""}, "", "no record"},
+		{"a name that is a path", map[string]string{run: proven}, []string{"proof", "../preflight-protection/" + run}, "", "no record"},
+		{"minted by hand", map[string]string{run: skipped}, nil, "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			// A preflight around this test names its own clock.
+			t.Setenv("ABCD_PREFLIGHT_CLOCK", "")
+			repo := newRepo(t)
+			repo.Write(".gitignore", ".abcd/.work.local/\n")
+			repo.Write("a.txt", "one\n")
+			repo.Commit("one")
+			head, tree := repo.Git("rev-parse", "HEAD"), repo.Git("rev-parse", "HEAD^{tree}")
+			tier := filepath.Join(repo.Root(), ".abcd", ".work.local")
+			write := func(path, body string) {
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, stage := range []string{"unit", "race"} {
+				write(filepath.Join(tier, "preflight-reuse", head, stage+"-aaaaaaaaaaaa"),
+					"commit "+head+"\ntree "+tree+"\nstage "+stage+"\nmode reuse\nreused 1\npackages 1\nresult pass\n")
+			}
+			for name, record := range c.records {
+				write(filepath.Join(tier, "preflight-protection", name), strings.ReplaceAll(record, "HEAD", head))
+			}
+			sh := func(args ...string) string {
+				cmd := exec.Command("bash", append([]string{script}, args...)...)
+				cmd.Dir, cmd.Env = repo.Root(), gittest.Env(t)
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%v: %v\n%s", args, err, out)
+				}
+				return strings.TrimSpace(string(out))
+			}
+			out := sh(append([]string{"mint", sh("state")}, c.args...)...)
+			receipt, err := os.ReadFile(filepath.Join(tier, "preflight-receipts", head))
+			if minted := err == nil; minted != (c.refused == "") {
+				t.Fatalf("minted = %v:\n%s", minted, out)
+			}
+			if c.refused != "" && !strings.Contains(out, c.refused) {
+				t.Errorf("the reason %q is not given:\n%s", c.refused, out)
+			}
+			if c.line != "" && !strings.Contains(string(receipt), c.line) {
+				t.Errorf("the receipt lacks %q:\n%s", c.line, receipt)
+			}
+			if c.line == "" && strings.Contains(string(receipt), "\nprotection ") {
+				t.Errorf("the receipt speaks of protection:\n%s", receipt)
+			}
+			// Another run's record is left for that run to read.
+			if _, has := c.records[other]; has {
+				if _, err := os.Lstat(filepath.Join(tier, "preflight-protection", other)); err != nil {
+					t.Errorf("another run's record is gone: %v", err)
+				}
+			}
+		})
+	}
+}
+
+// realWallShielded is realWallHere with the account's own home refused too.
+func realWallShielded(t *testing.T) writewall.Wall {
+	t.Helper()
+	wall := realWallHere(t)
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		t.Fatalf("the account's home is not known, so nothing is run: %v", err)
+	}
+	return shieldedWall{wall: wall, account: u.HomeDir}
+}
+
+// realWallHere skips, or fails where the run requires it, where no sandbox can
+// be started.
+func realWallHere(t *testing.T) writewall.Wall {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		t.Skip("abcd has no write wall on " + runtime.GOOS)
+	}
+	wall := writewall.Here()
+	if _, err := wall.Wrap(context.Background(), writewall.Protection{}, []string{"/usr/bin/true"}); err != nil {
+		if os.Getenv("ABCD_REQUIRE_REAL_WALL") == "1" {
+			t.Fatalf("this run requires the real wall and cannot start one: %v", err)
+		}
+		t.Skipf("no wall can be started here: %v", err)
+	}
+	return wall
+}
+
+// TestRealWallTheGateRefusesAWriteBelowTheHome: a command the gate starts
+// writes below a stand-in home and is refused.
+func TestRealWallTheGateRefusesAWriteBelowTheHome(t *testing.T) {
+	home := protectedGate(t, realWallShielded(t))
+	config := filepath.Join(home, ".gitconfig")
+	if err := os.WriteFile(config, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The path is given whole, from the fixture's home, never read from HOME.
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", `echo changed >> "$1"`, "sh", config)
+	if code == 0 || !strings.Contains(errOut, "Operation not permitted") || !strings.Contains(errOut, protectedFailureNote) {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+	if raw, err := os.ReadFile(config); err != nil || string(raw) != "keep" {
+		t.Errorf(".gitconfig holds %q, %v", raw, err)
+	}
+}
+
+// TestRealWallAGatedCommandKeepsItsPlaceInTheProcessTable: the sandbox program
+// replaces itself with the command, so the gate and every other run read the
+// command's own name and parent, as without a wall.
+func TestRealWallAGatedCommandKeepsItsPlaceInTheProcessTable(t *testing.T) {
+	protectedGate(t, realWallShielded(t))
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", `echo parent=$PPID; /bin/ps -o comm= -p $$; :`)
+	if code != 0 || !strings.Contains(out, "parent="+itoa(os.Getpid())+"\n") || !strings.Contains(out, "/bin/sh\n") {
+		t.Errorf("exit %d, want the command a child of this process by its own name:\n%s%s", code, out, errOut)
+	}
+}
+
+// TestRealWallAGatedGoTestRuns: an ordinary go test passes under the wall.
+func TestRealWallAGatedGoTestRuns(t *testing.T) {
+	wall := realWallHere(t)
+	person, probe := standInFixture(t, standInPath)
+	prevWall, prevHomes := loadWall, loadHomes
+	loadWall = func() writewall.Wall { return wall }
+	loadHomes = func() []string { return []string{person} }
+	t.Cleanup(func() { loadWall, loadHomes = prevWall, prevHomes })
+	t.Setenv(writewall.ProtectEnv, "1")
+	code, out, errOut := gatedProbe(t, probe, "print", "-count=1")
+	if code != 0 || strings.Contains(errOut, "not protected") {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+}
+
+const insideHelperEnv = "ABCD_CLI_TEST_INSIDE_A_SANDBOX"
+
+// TestHelperTheGateInsideASandbox is no test of its own: the test below starts
+// this binary under a sandbox of the hand-made kind.
+func TestHelperTheGateInsideASandbox(t *testing.T) {
+	if os.Getenv(insideHelperEnv) != "1" {
+		t.Skip("started by TestRealWallAGateInsideASandboxStillRuns")
+	}
+	protectedGate(t, writewall.Here())
+	code, out, errOut := gate(t, nil, "/bin/echo", "the command ran")
+	_, _ = io.WriteString(os.Stdout, "HELPER exit="+itoa(code)+"\n"+out+errOut)
+}
+
+// TestRealWallAGateInsideASandboxStillRuns: a gate already inside a sandbox, as
+// a run wrapped by hand is, runs its command and says it is not protected.
+func TestRealWallAGateInsideASandboxStillRuns(t *testing.T) {
+	realWallHere(t)
+	cmd := exec.Command("/usr/bin/sandbox-exec", "-p",
+		`(version 1)(allow default)(allow process-exec* (with no-sandbox) (literal "/bin/ps"))(deny file-write* (literal "/nonexistent/x"))`,
+		os.Args[0], "-test.run=^TestHelperTheGateInsideASandbox$", "-test.v")
+	cmd.Env = append(os.Environ(), insideHelperEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	for _, want := range []string{"HELPER exit=0", "the command ran\n", "not protected by the gate"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("lacks %q (%v):\n%s", want, err, out)
+		}
+	}
+}
+
+// TestBeforeTheWallRunsFirstInTheSamePlace: --before-the-wall runs its make
+// target with no wall around it, then the command under it; a target that fails
+// stops the run.
+func TestBeforeTheWallRunsFirstInTheSamePlace(t *testing.T) {
+	wall := &fakeWall{}
+	protectedGate(t, wall)
+	dir := t.TempDir()
+	makefile := "first:\n\t@echo first walled=$$WALLED\nbroken:\n\t@exit 3\n"
+	if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte(makefile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+
+	code, out, errOut := gate(t, []string{"--before-the-wall=first"}, "/bin/sh", "-c", sayMarks)
+	first, then := strings.Index(out, "first walled=\n"), strings.Index(out, "walled=1 ")
+	if code != 0 || first < 0 || then < first {
+		t.Fatalf("exit %d, want the target outside the wall and then the command inside it:\n%s%s", code, out, errOut)
+	}
+	if len(wall.argv) != 1 || filepath.Base(wall.argv[0][0]) != "sh" {
+		t.Errorf("the wall was put around %q, want the command alone", wall.argv)
+	}
+	if said := "make first runs first, outside the write protection"; !strings.Contains(errOut, said) {
+		t.Errorf("stderr lacks %q:\n%s", said, errOut)
+	}
+
+	code, out, errOut = gate(t, []string{"--before-the-wall=broken"}, "/bin/sh", "-c", sayMarks)
+	if code == 0 || strings.Contains(out, "walled=1") {
+		t.Errorf("exit %d after a target that failed, want the command not run:\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "so the command was not run") {
+		t.Errorf("stderr does not say the command was not run:\n%s", errOut)
+	}
+}
+
+// TestBeforeTheWallRefusesWhatItCannotRun: it goes with a gated command alone,
+// and takes a target's name and nothing make would read as more.
+func TestBeforeTheWallRefusesWhatItCannotRun(t *testing.T) {
+	protectedGate(t, &fakeWall{})
+	const goes, takes = "--before-the-wall goes with", "--before-the-wall takes a bare make target name"
+	for _, c := range []struct {
+		args []string
+		said string
+	}{
+		{[]string{"--wait", "--before-the-wall=first"}, goes},
+		{[]string{"--before-the-wall=first"}, goes},
+		{[]string{"--wait", "--narrow", "--before-the-wall=first", "--", "go", "test", "./x"}, goes},
+		{[]string{"--wait", "--before-the-wall=A=1", "--", "/usr/bin/true"}, takes},
+		{[]string{"--wait", "--before-the-wall=-f", "--", "/usr/bin/true"}, takes},
+		{[]string{"--wait", "--before-the-wall=", "--", "/usr/bin/true"}, takes},
+	} {
+		code, _, errOut := implementCLI(t, append([]string{"implement", "load"}, c.args...)...)
+		if code != 2 || !strings.Contains(errOut, c.said) {
+			t.Errorf("%q: exit %d, want 2 saying %q:\n%s", c.args, code, c.said, errOut)
+		}
+	}
+}
+
+// makefileHere makes body the Makefile of a folder of its own and moves there.
+func makefileHere(t *testing.T, body string) {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+}
+
+// gatesItselfMakefile has a target whose recipe asks a gate of its own for the
+// protection (--before-the-wall), and one that does not.
+const gatesItselfMakefile = "preflight:\n\t@echo walled=$$WALLED\n\t@: --before-the-wall=x\nother:\n\t@echo walled=$$WALLED\n"
+
+// TestTheGatePutsNothingAroundAPreflightThatGatesItself: its recipe asks its
+// own gate for the protection, and the tests that gate runs first start a
+// sandbox, which macOS starts in no other. So `--wait -- make preflight` leaves
+// it to that gate.
+func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
+	for _, c := range []struct {
+		command []string
+		walled  bool
+	}{
+		{[]string{"make", "preflight"}, false},
+		{[]string{"make", "--no-print-directory", "preflight", "UNPROTECTED=1"}, false},
+		{[]string{"make", "other"}, true},
+		{[]string{"make", "preflight", "other"}, true},
+		{[]string{"make", "-C", ".", "preflight"}, true},
+	} {
+		t.Run(strings.Join(c.command, " "), func(t *testing.T) {
+			wall := &fakeWall{}
+			protectedGate(t, wall)
+			makefileHere(t, gatesItselfMakefile)
+			code, out, errOut := gate(t, nil, c.command...)
+			if code != 0 || strings.Contains(out, "walled=1") != c.walled {
+				t.Errorf("exit %d, want walled %v:\n%s%s", code, c.walled, out, errOut)
+			}
+			if said := strings.Contains(errOut, "a gate of its own"); said == c.walled {
+				t.Errorf("stderr says so %v, want %v:\n%s", said, !c.walled, errOut)
+			}
+		})
+	}
+}
+
+// TestUnprotectedIsRefusedWhereItWouldReachNothing: it turns the protection off
+// for the command of this gate, so it is refused where there is none, and for a
+// target whose own gate decides.
+func TestUnprotectedIsRefusedWhereItWouldReachNothing(t *testing.T) {
+	protectedGate(t, &fakeWall{})
+	makefileHere(t, gatesItselfMakefile)
+	const goes, own = "--unprotected goes with", "a gate of its own"
+	for _, c := range []struct {
+		args []string
+		said string
+	}{
+		{[]string{"--wait", "--unprotected"}, goes},
+		{[]string{"--unprotected"}, goes},
+		{[]string{"--race-gate", "--unprotected"}, goes},
+		{[]string{"--site", "preflight", "--unprotected"}, goes},
+		{[]string{"--wait", "--unprotected", "--", "make", "preflight"}, own},
+	} {
+		code, out, errOut := implementCLI(t, append([]string{"implement", "load"}, c.args...)...)
+		if code != 2 || !strings.Contains(errOut, c.said) {
+			t.Errorf("%q: exit %d, want 2 saying %q:\n%s%s", c.args, code, c.said, out, errOut)
+		}
+	}
+}
+
+// TestRealWallAGateLeavesAPreflightThatGatesItself: under the real wall the
+// recipe's own sandbox would not start.
+func TestRealWallAGateLeavesAPreflightThatGatesItself(t *testing.T) {
+	protectedGate(t, realWallShielded(t))
+	makefileHere(t, "preflight:\n\t/usr/bin/sandbox-exec -p '(version 1)(allow default)' /usr/bin/true\n\t@: --before-the-wall=x\n")
+	code, out, errOut := gate(t, nil, "make", "preflight")
+	if code != 0 {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
+	}
+}
+
+// TestTheHelpShowsNoValueTheFlagRefuses: the value a flag's help shows is the
+// backquoted word of its usage, and a target's name is one word.
+func TestTheHelpShowsNoValueTheFlagRefuses(t *testing.T) {
+	asJSON := false
+	flag := newImplementLoadCommand(&asJSON).Flags().Lookup(beforeWallFlag)
+	if name, _ := pflag.UnquoteUsage(flag); !makeTarget.MatchString(name) {
+		t.Errorf("the help shows the value %q, which --%s refuses", name, beforeWallFlag)
+	}
+}
+
+// TestTheTargetBeforeTheWall: its go tests find the stand-in home the
+// repository names, as every go test the gate starts does, and it is told
+// whether the person left this run unprotected.
+func TestTheTargetBeforeTheWall(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		off   bool
+		flags []string
+		want  string
+	}{
+		{"protected, a mark inherited", false, nil, "skipped=\n"},
+		{"off for this run", false, []string{"--unprotected"}, "skipped=1\n"},
+		{"off by the person", true, nil, "skipped=1\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			home := protectedGate(t, &fakeWall{})
+			t.Setenv(implement.TestHomeEnv, standInPath)
+			t.Setenv(writewall.SkippedEnv, "1")
+			if c.off {
+				protectOff(t, home)
+			}
+			makefileHere(t, "first:\n\t@echo home=$$HOME\n\t@echo skipped=$$ABCD_PROTECT_SKIPPED\n")
+			code, out, errOut := gate(t, append(c.flags, "--before-the-wall=first"), "/usr/bin/true")
+			if code != 0 || !strings.Contains(out, "home="+standInPath+"\n") || !strings.Contains(out, c.want) {
+				t.Errorf("exit %d, want the stand-in home and %q:\n%s%s", code, c.want, out, errOut)
+			}
+		})
+	}
+}
+
+// TestTheOffSettingIsReadUnderTheAccountsHomeAlone: under a HOME that is not
+// the account's, a drive's stage home among them, the person's setting still
+// counts, and a file under that HOME does not.
+func TestTheOffSettingIsReadUnderTheAccountsHomeAlone(t *testing.T) {
+	for _, c := range []struct {
+		name            string
+		atHome, account bool
+		asked           int
+	}{
+		{"a file under another HOME", true, false, 1},
+		{"the person's own, under another HOME", false, true, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wall := &fakeWall{}
+			home := protectedGate(t, wall)
+			account := t.TempDir()
+			accountHomeIs(t, account)
+			if c.atHome {
+				protectOff(t, home)
+			}
+			if c.account {
+				protectOff(t, account)
+			}
+			code, out, errOut := gate(t, nil, "/bin/sh", "-c", sayMarks)
+			if code != 0 || len(wall.got) != c.asked {
+				t.Errorf("exit %d, the wall asked %d times, want %d:\n%s%s", code, len(wall.got), c.asked, out, errOut)
+			}
+			if refused := releaseUnprotected() != ""; refused != c.account {
+				t.Errorf("a release refused %v, want %v", refused, c.account)
+			}
+		})
+	}
+}
+
+// TestTheGateSaysWhatItCouldNotList: a protected run whose list is shorter than
+// the pages say is told so.
+func TestTheGateSaysWhatItCouldNotList(t *testing.T) {
+	home := protectedGate(t, &fakeWall{})
+	if err := os.WriteFile(filepath.Join(home, ".gitconfig"), []byte("[core\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", sayMarks)
+	if code != 0 || !strings.Contains(errOut, "git settings") {
+		t.Errorf("exit %d, want the list's gap said:\n%s%s", code, out, errOut)
+	}
+}
+
+// TestThisRepositorysPreflightIsReadAsGatingItself holds the recognizer to the
+// Makefile it is for. It reads the file and runs nothing.
+func TestThisRepositorysPreflightIsReadAsGatingItself(t *testing.T) {
+	t.Chdir(filepath.Join("..", "..", ".."))
+	for target, want := range map[string]string{
+		"preflight": "preflight", "preflight-stages": "", "preflight-records": "",
+		"precheck": "", "test": "",
+	} {
+		if got := selfGatedTarget([]string{"make", target}); got != want {
+			t.Errorf("make %s: recognized %q, want %q", target, got, want)
+		}
+	}
+}

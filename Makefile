@@ -36,7 +36,38 @@ export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 # (internal/core/implement, TestEnv). scripts/abcd.sh sets the same.
 export ABCD_TEST_HOME := /a-test-must-set-its-own-HOME
 
-.PHONY: build test vet clean preflight preflight-stages preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
+# This repository asks the load gate to start its commands, the whole preflight
+# among them, under a write refusal for the person's own settings files and
+# folders (internal/core/writewall; macOS only, nothing is protected elsewhere).
+# scripts/abcd.sh asks the same. The preflight proves it from inside
+# (cmd/write-proof). The person's protect.off turns it off, with a receipt that
+# says so; `make preflight UNPROTECTED=1` turns it off for one run, which mints
+# no receipt. A full preflight started inside a sandbox the gate did not start,
+# whatever that sandbox refuses, fails at the real-wall tests below, since none
+# starts inside it; UNPROTECTED=1 and protect.off do not require those tests to
+# start one, so such a run goes on. So start `make preflight` outside one.
+# `implement load --wait -- make preflight` is outside one: that gate puts
+# nothing around a target that hands a gate --before-the-wall. A shell or
+# another program named in its place is wrapped, the preflight inside it too.
+export ABCD_PROTECT_RUNS := 1
+# Where the proof leaves its record for the receipt: one file per run, named
+# after the run's clock, so two runs never speak for each other.
+PROTECTION_RECORDS := .abcd/.work.local/preflight-protection
+# The tests against the real wall have a target of their own,
+# preflight-wall-tests, which the load gate runs before it puts the stages under
+# the wall. Each starts a sandbox, and macOS starts none inside another, so in
+# the stages they can only skip. Keep them ahead of the wall and in the turn the
+# run already holds, not behind a second wait. ABCD_REQUIRE_REAL_WALL=1 makes a
+# test that cannot start the wall fail instead of skipping, so that a run meant
+# to be protected does not pass with the wall untried. It is left unset where
+# ABCD_PROTECT_SKIPPED says the person left the run unprotected.
+ifeq ($(shell uname -s),Darwin)
+REAL_WALL_TESTS = ABCD_REQUIRE_REAL_WALL=$$(test -n "$$ABCD_PROTECT_SKIPPED" || echo 1) go test -count=1 -timeout 5m -run '^TestRealWall' ./internal/core/writewall ./internal/surface/cli
+else
+REAL_WALL_TESTS = @:
+endif
+
+.PHONY: build test vet clean preflight preflight-stages preflight-write-proof preflight-wall-tests preflight-records precheck precheck-gates load-check lint-reviews lint-issues record-lint issue-drift docs-lint site-render smoke \
 	evals-cold-reading check-attribution secrets-check vulncheck scaffold-sync scaffold-sync-check asking-sync asking-sync-check command-facts-sync command-facts-sync-check refusal-codes-sync refusal-codes-sync-check fmt fmt-check
 
 # Cross-compile every supported target to bin/abcd-<goos>-<arch>.
@@ -449,7 +480,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # It gives up after twelve hours, failing the preflight and naming what it
 # still waited on, and on a CI runner it opens at once. Wrapping `make
 # preflight` in the command form as well is harmless: the inner waiter is part
-# of the outer one's turn and opens at once. How many preflights may run at
+# of the outer one's turn and opens at once, and the outer one puts no write
+# protection around it (above). How many preflights may run at
 # once is the person's own machine setting, never the checkout's:
 # load.preflights in ~/.abcd.noindex/config.json, or ABCD_LOAD_PREFLIGHTS in
 # the environment for a trial, one by default and four at most
@@ -521,8 +553,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # long, runs no merge check; abcd land checks every branch before its push.
 preflight:
 	@go run ./cmd/merge-check
-	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)' -- $(PREFLIGHT_STAGES_MAKE)
-	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)"
+	go run ./cmd/precheck-audits -whole '$(PRECHECK_AUDIT_PACKAGES)' -named '$(PRECHECK_NAMED_PACKAGES)' -run '$(PRECHECK_AUDIT_TESTS)' -- go run ./cmd/abcd implement load --wait --timeout 12h --preflight-state='$(PREFLIGHT_BEGAN)'$(if $(UNPROTECTED), --unprotected) --before-the-wall=preflight-wall-tests -- $(PREFLIGHT_STAGES_MAKE)
+	@scripts/preflight-receipt.sh mint "$(PREFLIGHT_BEGAN)" proof "$${ABCD_PREFLIGHT_CLOCK##*/}"
 
 # Both test stages run through cmd/check-tests (internal/testreuse,
 # itd-2611011325421304), which replays what Go's test cache holds for unchanged
@@ -578,6 +610,17 @@ PLAIN_ONLY_GUARDS = $(or $(shell sed -n "s/^ *run: go test -count=1 \(-run '^(.*
 # bounds a preflight by (TestGateTimeoutOutlastsTheWholeRunWait).
 PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 
+# The gate starts this one itself, outside the wall (--before-the-wall).
+preflight-wall-tests:
+	$(REAL_WALL_TESTS)
+
+# The proof that the run cannot write the listed files (cmd/write-proof). It is
+# preflight's first step after the load check, before any prerequisite that runs
+# a test. Run without a clock, as `make preflight-stages` alone is, it keeps no
+# record.
+preflight-write-proof:
+	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
+
 # preflight's stages: its gates as prerequisites, then build, vet and the two
 # test stages. It is `preflight`'s command, run inside the turn the load gate
 # gave the whole run, so it waits at no first gate of its own: a second waiter
@@ -599,7 +642,7 @@ PREFLIGHT_STAGES_MAKE = $(MAKE) --no-print-directory preflight-stages
 # recorded, the stages check nothing. The race stage takes its -p from
 # `test-parallelism -race`, which above one race run at a time
 # (load.race_runs) divides the cores among the live race runs.
-preflight-stages: load-check fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
+preflight-stages: load-check preflight-write-proof fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	go build ./...
 	go vet ./...
