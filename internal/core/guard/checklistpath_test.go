@@ -43,3 +43,21 @@ func TestChecklistStoreRefusalNamesTheVerbs(t *testing.T) {
 		}
 	}
 }
+
+// TestChecklistStorePathNamesTheDropTipsFile: the file of drop tips beside the
+// list is the verbs' to write as well, and its refusal says so
+// (iss-2612241552008275).
+func TestChecklistStorePathNamesTheDropTipsFile(t *testing.T) {
+	for p, want := range map[string]bool{
+		"/home/x/repo/.abcd/.work.local/checklist.dropped-heads.json": true,
+		"/home/x/REPO/.abcd/.Work.Local/Checklist.Dropped-Heads.JSON": true,
+		"/home/x/repo/.abcd/work/checklist.dropped-heads.json":        false,
+	} {
+		if got := ChecklistStorePath(p); got != want {
+			t.Errorf("ChecklistStorePath(%q) = %v, want %v", p, got, want)
+		}
+	}
+	if r := ChecklistStoreRefusal(); !strings.Contains(r, "checklist.dropped-heads.json") {
+		t.Errorf("the refusal does not name the drop tips' file: %q", r)
+	}
+}
