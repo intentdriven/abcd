@@ -89,6 +89,11 @@
           "type": "list"
         },
         {
+          "name": "first-byte-wait",
+          "type": "duration",
+          "default": "10m0s"
+        },
+        {
           "name": "model",
           "type": "string"
         },
