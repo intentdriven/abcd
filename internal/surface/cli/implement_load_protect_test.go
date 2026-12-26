@@ -636,6 +636,9 @@ func TestTheGatePutsNothingAroundAPreflightThatGatesItself(t *testing.T) {
 		{[]string{"make", "-j", "4", "preflight"}, false},
 		{[]string{"make", "-j4", "preflight"}, false},
 		{[]string{"make", "--jobs=4", "preflight"}, false},
+		{[]string{"make", "--jobs", "4", "preflight"}, false},
+		{[]string{"make", "--jobs", "preflight"}, false},
+		{[]string{"make", "--jobs", "4", "other"}, true},
 		{[]string{"make", "-C", ".", "other"}, true},
 		{[]string{"make", "-j", "4", "other"}, true},
 	} {
@@ -689,6 +692,8 @@ func TestAMakeMovedByItsOptionsIsReadWhereItRuns(t *testing.T) {
 		{[]string{"make", "preflight"}, ""},
 		{[]string{"make", "-C", root, "preflight"}, ""},
 		{[]string{"make", "-C", repo, "-j", "4"}, ""},
+		{[]string{"make", "-C", repo, "--jobs", "4", "preflight"}, "preflight"},
+		{[]string{"make", "-C", repo, "preflight", "--jobs", "4"}, "preflight"},
 		{[]string{"make", "-C"}, ""},
 		{[]string{"make", "-C", repo, "-f", "other.mk", "preflight"}, ""},
 		{[]string{"make", "-C", repo, "-n", "preflight"}, ""},
@@ -739,6 +744,7 @@ func TestUnprotectedIsRefusedWhereItWouldReachNothing(t *testing.T) {
 		{[]string{"--site", "preflight", "--unprotected"}, goes},
 		{[]string{"--wait", "--unprotected", "--", "make", "preflight"}, own},
 		{[]string{"--wait", "--unprotected", "--", "make", "-C", ".", "preflight"}, own},
+		{[]string{"--wait", "--unprotected", "--", "make", "--jobs", "4", "preflight"}, own},
 	} {
 		code, out, errOut := implementCLI(t, append([]string{"implement", "load"}, c.args...)...)
 		if code != 2 || !strings.Contains(errOut, c.said) {

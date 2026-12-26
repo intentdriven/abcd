@@ -210,9 +210,10 @@ func makeAsked(words []string) (target, dir string) {
 		word := words[i]
 		to, moves := "", false
 		switch {
-		case word == "--no-print-directory", word == "-s", word == "-k", word == "--jobs", strings.HasPrefix(word, "--jobs="):
-		case word == "-j":
-			// The number of jobs may stand as the next word.
+		case word == "--no-print-directory", word == "-s", word == "-k", strings.HasPrefix(word, "--jobs="):
+		case word == "-j", word == "--jobs":
+			// The number of jobs may stand as the next word: make takes a
+			// whole number there for the count, and any other word for a goal.
 			if i+1 < len(words) && isNumber(words[i+1]) {
 				i++
 			}
