@@ -237,9 +237,9 @@ type ledger struct {
 	why  string
 }
 
-// openLedger reads the record for a write. A name with no file, and a file that
-// came with the checkout, is left behind; where git cannot say which came with
-// it, the write is not to go on, since it would rewrite the record without them.
+// openLedger reads the record for a write. It leaves behind a name with no file
+// and a file git tracks; where git cannot say which files those are, the write
+// is not to go on, since it would rewrite the record without them.
 func openLedger(ctx context.Context, root *os.Root) (ledger, error) {
 	r, prev, why := loadUntold(root)
 	l := ledger{prev: prev, why: why}

@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// kept_record_test.go — how the tests lay the record of what is still to be
-// told.
+// kept_record_test.go — how the tests write out checklist.untold.json.
 
 // keptEntry is one file the record names, what it is, and the entries it is
 // about. A name with a folder in it that is not the tier's is written whole.
