@@ -348,7 +348,7 @@ func setVar(env []string, name, value string) []string {
 
 // protectedFailureNote is the one line a protected run that failed ends with:
 // the gate cannot see a refused write happen.
-const protectedFailureNote = "abcd implement load --wait: the command ran under write protection for your settings and personal folders; a write it refused, a sandbox it tried to start inside, and a program with the setuid bit it tried to start read as \"Operation not permitted\" (--" + unprotectedFlag + " runs it without)"
+const protectedFailureNote = "abcd implement load --wait: the command ran under write protection for your settings and personal folders; a write it refused, a sandbox it tried to start inside, and any setuid program it tried to run read as \"Operation not permitted\" (--" + unprotectedFlag + " runs it without)"
 
 // releaseUnprotected is why a release cut is refused: this run's environment
 // asks for protection, this system has a wall, and the person has it off. ""

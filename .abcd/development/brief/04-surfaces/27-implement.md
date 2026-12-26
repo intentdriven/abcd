@@ -664,9 +664,9 @@ resolved as far as they exist, a link refused both as itself and as what it lead
 to, and every folder above a listed path kept from a rename or a removal. A
 device and a folder holding a home, or leading to one, are never refused: the
 gate and the proof both leave such a folder off and say so. Where git cannot read
-its settings, not every file they name is listed, and that is said. A program
-with the setuid bit does not start under the profile; `/bin/ps` is run outside
-it, since the gate reads with it.
+its settings, not every file they name is listed, and that is said. The profile
+leaves setuid programs unable to run, all but `/bin/ps`, which it lets out
+because the gate reads processes with it.
 
 Every run tries whether a sandbox can be started before it starts one, so no
 mark in an environment can claim one is there. Only the sandbox program's own

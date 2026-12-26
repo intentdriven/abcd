@@ -2907,8 +2907,9 @@ that whole folder unprotected. Where git cannot read its settings, not every
 file they name is protected: the gate says so, and the preflight's proof does
 not pass.
 
-Programs with the setuid bit do not start under the protection, `/bin/ps` apart,
-which is run outside it.
+The protection also stops any setuid program from running, so a command that
+needs one fails under it. The one exception is `/bin/ps`: the gate reads with
+it, so the protection lets it out.
 
 Not covered: a second hard link a listed file already had; what a link standing
 inside a listed folder leads to; a folder, or a link to one, put where a listed
