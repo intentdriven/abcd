@@ -61,10 +61,11 @@ made by saying nothing.
 - `wontfix` satisfies the rule completely. A recorded decision not to act, with
   its reason, is the conscious non-action asked for here; it is the opposite of
   ignoring a finding, not a way around the requirement.
-- The standing backlog is out of scope. A finding already in the record when
-  the cycle began is not what this cycle found, and a rule that held every
-  release hostage to the whole ledger would be switched off rather than
-  satisfied.
+- The standing backlog is out of scope: what was already open, under a grade that
+  holds a release, when the cycle began. A rule that held every release hostage
+  to the whole ledger would be switched off rather than satisfied. A finding the
+  cycle raised to such a grade, or reopened, is the cycle's to answer however old
+  its record is.
 - Composes with [workaround-records-the-defect](workaround-records-the-defect.md),
   which governs the moment before this one: that rule gets the defect into the
   record, this one decides what the release does about it.
@@ -87,12 +88,12 @@ made by saying nothing.
   satisfied the release, not the review.
 
 **Live instance.** `internal/core/changelog.GuardFindings` is the armed rung. At
-a release cut it takes the set-difference of issue-ledger membership between the
-anchor tag's tree and HEAD, keyed on record id, and refuses the cut when any
-record that difference names is still in `open/` and graded `major` or
-`critical`. The refusal names every blocking record and all three ways out, and it
-reaches the cut `abcd launch --dry-run` previews and `abcd launch ship` through
-the same `refusals` channel as the surface guardrail. Membership is read from git rather than from
+a release cut it reads from the anchor tag's tree which records stood open under
+a blocking grade, keyed on record id, and refuses the cut when any other record
+is in `open/` at HEAD and graded `major` or `critical`. The refusal names every
+blocking record and all three ways out, and it reaches the cut
+`abcd launch --dry-run` previews and `abcd launch ship` through the same
+`refusals` channel as the surface guardrail. Membership is read from git rather than from
 the timestamp inside a record id, so the gate's verdict is not decided by a
 field the record it is judging can edit.
 

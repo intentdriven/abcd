@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/ahoy"
 	"github.com/intentdriven/abcd/internal/core/autonomy"
+	"github.com/intentdriven/abcd/internal/core/landing"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/mode"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
@@ -155,20 +157,43 @@ type questionReads struct {
 	// session is the asking session's id, which the marker's session file
 	// names for the session-start reset (spc-2611281205023617 decision 36).
 	session string
+	// cwd is where the question was asked from, tabs how many tabs it holds
+	// and facilitator what the call's reading of facilitator.mode found
+	// (readFacilitator).
+	cwd         string
+	tabs        int
+	facilitator facilitatorReading
+}
+
+// facilitatorReading is what the gate keeps of facilitator.mode beside whether
+// it is auto: whose setting an auto mode is, the ref the default branch was
+// read at, and why no mode could be looked up at all.
+type facilitatorReading struct {
+	says, ref, note string
+}
+
+// waitsOnFacilitator is whether the waiting-on mode, read, names the technical
+// facilitator where the badge shows.
+func (r questionReads) waitsOnFacilitator() bool {
+	return r.state.Badge && r.state.ModeErr == nil && r.mode == mode.Facilitator
 }
 
 // questionState makes every store read the question gate's decision takes
 // (spc-2610301917245442, "One store reader"): the away record, the
 // repository root, whether the badge shows, the mode where it does, the
-// binary's verbs, and the question limits in force (questionLimitsAt,
+// binary's verbs, the classes of act reserved to the person with their gloss,
+// and the question limits in force (questionLimitsAt,
 // spc-2610301950037469 step 2). The hook and `abcd guard question` both call
 // it and then question.Decide, so the two read the same state the same way.
+// facilitator.mode is read after it, for the call's own tabs
+// (readFacilitator).
 // It writes nothing; a store it cannot read is named in the state, never
 // fatal.
 func questionState(cmd *cobra.Command, cwd, sessionID string) questionReads {
-	r := questionReads{mode: mode.Managed, session: sessionID}
+	r := questionReads{mode: mode.Managed, session: sessionID, cwd: cwd}
 	r.state.Away, r.state.AwayErr = awayAtQuestion(cwd, sessionID)
 	r.state.Verbs = verbsOf(cmd.Root())
+	r.state.Acts, r.state.ActsGloss = autonomy.Acts, questionActsGloss()
 	questionLimitsAt(cwd, &r.state)
 	root, rerr := mode.Root(cwd)
 	if rerr != nil {
@@ -196,6 +221,99 @@ func questionState(cmd *cobra.Command, cwd, sessionID string) questionReads {
 	r.mode = st
 	r.state.Mode = addresseeOf(st)
 	return r
+}
+
+// questionFacilitatorBudget bounds the facilitator mode's read at a question,
+// as long as the away refusal allows it. A variable so a test on a loaded
+// runner can widen it.
+var questionFacilitatorBudget = questionConversationBudget
+
+// readFacilitator reads facilitator.mode into r for the call f, and notes how
+// many tabs it holds. The mode is read only where f holds a tab the
+// auto-facilitator rule could judge, and not while the person is away, since
+// every question is then refused before any rule.
+func (r *questionReads) readFacilitator(f question.Fields) {
+	r.tabs = len(f.Tabs)
+	modeUnread := r.state.Badge && r.state.ModeErr != nil || r.state.RootErr != nil
+	if r.state.Away || !question.FacilitatorCouldJudge(f, r.state.Limits, r.state.Mode, modeUnread) {
+		return
+	}
+	switch {
+	case r.state.RootErr != nil:
+		// In a tree that looks managed the mode was not read either.
+		if looksManaged(r.cwd) {
+			r.state.AutoErr = r.state.RootErr
+		}
+	case r.root != "":
+		r.state.Auto, r.facilitator, r.state.AutoErr = facilitatorAtQuestion(r.root)
+	}
+}
+
+// facilitatorAtQuestion reads whether facilitator.mode is auto for the
+// checkout at root, as facilitatorAuto does: only where abcd manages it, never
+// on a drive's stage, from the default branch's committed file and the
+// computer's. It keeps no reading, since `abcd guard question` writes nothing.
+// A mode that cannot be read reads as human and is returned, for the gate to
+// say so. A repository with no default branch has none to read, which is not a
+// failure: the reading's note says it.
+func facilitatorAtQuestion(root string) (auto bool, read facilitatorReading, unread error) {
+	if stageActive() {
+		return false, read, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), questionFacilitatorBudget)
+	defer cancel()
+	if managed, err := questionManaged(ctx, root); !managed {
+		return false, read, err
+	}
+	f, ref, err := landing.ReadForSessions(ctx, root)
+	switch {
+	case errors.Is(err, landing.ErrNoDefaultBranch):
+		read.note = err.Error()
+		return false, read, nil
+	case err != nil:
+		return false, read, err
+	}
+	read.ref = ref
+	if f.Mode != landing.ModeAuto {
+		return false, read, nil
+	}
+	read.says = f.Says()
+	return true, read, nil
+}
+
+// questionManaged is autonomy.ManagedContext with its failure: a linked
+// worktree whose main worktree git would not name is not a checkout abcd does
+// not manage.
+func questionManaged(ctx context.Context, root string) (bool, error) {
+	if autonomy.ManagedContext(ctx, root) {
+		return true, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if fi, err := os.Lstat(filepath.Join(root, ".git")); err != nil || !fi.Mode().IsRegular() {
+		return false, nil
+	}
+	_, err := gitutil.RevParseAbsPathContext(ctx, root, "--git-common-dir")
+	return false, err
+}
+
+// questionActsGloss is the classes of act reserved to the person, glossed as
+// the away route's own list glosses them (autonomy.QuestionRoute), with the
+// destructive act spelled out, so no second copy of those words is held here.
+// Where that text is not the shape read, it is the classes' names.
+func questionActsGloss() string {
+	route := autonomy.QuestionRoute(true)
+	_, list, found := strings.Cut(route, "The --act classes, in the list's order: ")
+	list, _, ended := strings.Cut(list, ". While ")
+	if !found || !ended {
+		return strings.Join(autonomy.Acts, ", ")
+	}
+	if _, destructive, ok := strings.Cut(route, "- a destructive act: "); ok {
+		destructive, _, _ = strings.Cut(destructive, ";")
+		list = strings.Replace(list, "delete (a destructive act)", "delete (a destructive act: "+destructive+")", 1)
+	}
+	return list
 }
 
 // awayAtQuestion reads whether the person is away for the repository holding
@@ -298,6 +416,7 @@ func presentQuestionGate(cmd *cobra.Command, reads questionReads, raw json.RawMe
 		// input before the hook runs, so no question reaches the person.
 		return questionFailOpen(stderr, "the question tool's input could not be read (%s)", err)
 	}
+	reads.readFacilitator(fields)
 	v := question.Decide(fields, reads.state, reads.state.Limits)
 	lead := unreadLead(reads, v)
 	if lead == "" {
@@ -337,6 +456,8 @@ func unreadLead(reads questionReads, v question.Verdict) string {
 		switch u.Store {
 		case question.StoreMode:
 			b.WriteString(modeUnreadLine(reads.state, u))
+		case question.StoreFacilitator:
+			b.WriteString(facilitatorUnreadLine(u))
 		case question.StoreLimits:
 			b.WriteString(limitsUnreadLine(reads.state.LimitsErr))
 		}
@@ -355,9 +476,20 @@ func modeUnreadLine(st question.State, u question.Unread) string {
 		head = "abcd guard: the repository root could not be found, so the mode store was not read (" + termsafe.Sanitize(scrubPaths(u.Err)) + ")"
 	}
 	if len(u.Rules) > 0 {
-		return head + ", so the register rule, which follows the mode for a question headed with abcd's number, was not applied, no mode is set and the question is not marked open; every other rule was.\n"
+		skipped := "the register rule, which follows the mode for a question headed with abcd's number, was"
+		if slices.Contains(u.Rules, question.RuleAutoFacilitator) {
+			skipped = "the register rule and the auto-facilitator rule, which follow the mode for a question headed with abcd's number, were"
+		}
+		return head + ", so " + skipped + " not applied, no mode is set and the question is not marked open; every other rule was.\n"
 	}
 	return head + ", so the mode is not set from this question's chip and the question is not marked open; its chip names whom it is for, so it is judged without the mode.\n"
+}
+
+// facilitatorUnreadLine is the gate's loud line while facilitator.mode could
+// not be read: it reads as human, so the auto-facilitator rule is not applied.
+func facilitatorUnreadLine(u question.Unread) string {
+	return "abcd guard: " + landing.KeyFacilitatorMode + " could not be read (" + termsafe.SanitizeLine(scrubPaths(u.Err)) +
+		"), so it reads as " + landing.ModeHuman + " and the auto-facilitator rule was not applied to this question.\n"
 }
 
 // actOnQuestionVerdict does what the hook does with a decision: a deny for a
@@ -379,7 +511,7 @@ func actOnQuestionVerdict(cmd *cobra.Command, reads questionReads, v question.Ve
 		if v.Refused != nil {
 			reason.WriteString(limitsRefusedReason(v.Refused.Reason))
 		} else {
-			writeLimitsRefusal(&reason, v.Findings)
+			writeLimitsRefusal(&reason, v.Findings, reads.refusalContext())
 		}
 		reason.WriteString(markRefusedOpen(reads))
 		return denyCall(reason.String())
@@ -755,6 +887,10 @@ func verbsOf(root *cobra.Command) []string {
 // (questionPointerLine). Every line passes termsafe.Sanitize, so no value the
 // agent wrote reaches the terminal raw.
 //
+// Where the auto-facilitator rule is among them, the head line carries its
+// route (autoRoute), and a refusal that leaves nothing to ask ends with no
+// pointer at the next draft. call is what the route needs of the call.
+//
 // The refusal names every rule on every tab it hits: there is no cut. Its
 // size follows the limits, not the payload, because the check reads at most
 // QuestionsPerCall[1] tabs and OptionsPerQ[1] options, and a rule that breaks
@@ -769,15 +905,99 @@ func verbsOf(root *cobra.Command) []string {
 // cut a question the gate would have shown. It follows the refusing parts
 // instead, after rowsNotRefusingLine. It is called only with at least one
 // refusing finding.
-func writeLimitsRefusal(w io.Writer, findings []question.Finding) {
+func writeLimitsRefusal(w io.Writer, findings []question.Finding, call autoCall) {
 	refusing, rows := splitRefusing(findings)
-	fmt.Fprintf(w, "Blocked by the abcd guard (question tool): %d part(s) of this question break abcd's asking rules; fix each and ask again.\n", len(refusing))
+	route, askAgain := autoRoute(refusing, call)
+	if route == "" {
+		fmt.Fprintf(w, "Blocked by the abcd guard (question tool): %d part(s) of this question break abcd's asking rules; fix each and ask again.\n", len(refusing))
+	} else {
+		fmt.Fprintf(w, "Blocked by the abcd guard (question tool): %d part(s) of this question break abcd's asking rules. %s\n", len(refusing), route)
+		if slices.ContainsFunc(refusing, func(f question.Finding) bool { return f.Rule != question.RuleAutoFacilitator }) {
+			fmt.Fprintln(w, "The other part(s) need fixing only where their tab is still to be asked.")
+		}
+	}
 	question.RenderGroups(w, question.GroupFindings(refusing))
 	if len(rows) > 0 {
 		fmt.Fprintln(w, rowsNotRefusingLine)
 		question.RenderGroups(w, question.GroupFindings(rows))
 	}
-	fmt.Fprint(w, questionPointerLine)
+	if askAgain {
+		fmt.Fprint(w, questionPointerLine)
+	}
+}
+
+// autoCall is what the auto-facilitator route needs of one call: how many tabs
+// it holds, whose setting auto is, the ref it was read at, and whether the
+// waiting-on mode names the facilitator.
+type autoCall struct {
+	tabs      int
+	says, ref string
+	waiting   bool
+}
+
+// refusalContext is the call r read, as the route takes it.
+func (r questionReads) refusalContext() autoCall {
+	return autoCall{tabs: r.tabs, says: r.facilitator.says, ref: r.facilitator.ref, waiting: r.waitsOnFacilitator()}
+}
+
+// readAt names the ref the default branch was read at. A remote branch is only
+// as new as the last fetch.
+func readAt(ref string) string {
+	if strings.HasPrefix(ref, "origin/") {
+		return "read at " + termsafe.SanitizeLine(ref) + ", as last fetched"
+	}
+	return "read at " + termsafe.SanitizeLine(ref)
+}
+
+// autoRoute is what the hook's refusal and `abcd guard question` say of the
+// tabs the auto-facilitator rule refused among findings, in call: whose setting
+// auto is and where it was read, which tabs to decide, by number, which lines
+// to correct, and to ask the other tabs again without the decided ones. Where
+// every tab is to be decided and the waiting-on mode names the facilitator, it
+// says to set the mode back, since no question will reach them and reset it.
+// text is "" where the rule refused nothing. askAgain is whether anything is
+// left to ask, so whether the pointer to the check still applies: one refused
+// tab withholds no other.
+func autoRoute(findings []question.Finding, call autoCall) (text string, askAgain bool) {
+	decide, correct := question.AutoTabs(findings)
+	if len(decide)+len(correct) == 0 {
+		return "", true
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "The technical facilitator is on auto (%s: %s; %s).", landing.KeyFacilitatorMode, call.says, readAt(call.ref))
+	if len(decide) > 0 {
+		asked, each := "it", "it and record it"
+		if len(decide) > 1 {
+			asked, each = "them", "each and record it"
+		}
+		fmt.Fprintf(&b, " Do not redraft %s to get %s asked: decide %s with `abcd decide`. Only where one asks about an act only the person may approve, or they asked to be asked, or the matter is critical, add the line the rule names, with its class.", tabList(decide), asked, each)
+	}
+	if len(correct) > 0 {
+		fmt.Fprintf(&b, " Correct the `%s` line on %s, as its finding says.", question.OnlyYouPrefix, tabList(correct))
+	}
+	if len(decide) > 0 && len(decide) < call.tabs {
+		fmt.Fprintf(&b, " Then ask the remaining tabs again without %s.", tabList(decide))
+	}
+	askAgain = len(decide) < call.tabs
+	if !askAgain && call.waiting {
+		b.WriteString(" Nothing is left to ask, so set the waiting-on mode back with `abcd mode managed`.")
+	}
+	return b.String(), askAgain
+}
+
+// tabList names tabs by number: "tab 1", "tabs 1 and 2", "tabs 1, 2, and 3".
+func tabList(tabs []int) string {
+	n := make([]string, len(tabs))
+	for i, t := range tabs {
+		n[i] = strconv.Itoa(t)
+	}
+	switch len(n) {
+	case 1:
+		return "tab " + n[0]
+	case 2:
+		return "tabs " + n[0] + " and " + n[1]
+	}
+	return "tabs " + strings.Join(n[:len(n)-1], ", ") + ", and " + n[len(n)-1]
 }
 
 // splitRefusing parts findings into those that refuse the call and those that

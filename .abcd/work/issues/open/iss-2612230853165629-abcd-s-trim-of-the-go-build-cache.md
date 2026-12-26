@@ -17,3 +17,7 @@ abcd's trim of the Go build cache neither counts nor removes cached executables,
 ## Figures 2026-12-24, seventh round
 
 At 01:50 GMT on 24 December the build cache held 23 GB of finished programs in 497 folders named `<hex>-d`, which the trim does not count (measured).
+
+## Note, 25 December 2026, twenty-fourth round
+
+By creation date, about 4 GB of the 22.3 GB that one build cache gained in an hour were programs that `go run` in the repository's own gates left behind, a new set for each state of the tree. Those gates could build into the tree's ignored folder for built programs, as `scripts/abcd.sh` does.

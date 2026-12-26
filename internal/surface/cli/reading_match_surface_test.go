@@ -133,6 +133,7 @@ func TestCapturePromoteReadingItemReportsTheMatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	commitReadingRun(t, repo, res.Run)
 	for _, r := range res.Records {
 		if _, err := capture.Disposition(capture.DispositionRequest{
 			RepoRoot: repo, Item: r.ID, State: issueschema.DispositionAccepted,

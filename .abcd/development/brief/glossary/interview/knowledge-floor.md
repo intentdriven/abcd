@@ -24,8 +24,9 @@ like, and the ordinary vocabulary of using software: a file, a folder, a name, a
 account, a link, a permission someone grants. They are not assumed to know version control (a
 checkout, a branch, a merge, a commit, a worktree, a repository, a pull request, a rebase, git,
 a push, the origin, a diff), a shell, file ownership and permission bits, continuous integration
-or a merge queue, a hook, an environment variable, a checksum, a symbolic link, or the record
-ids.
+or a merge queue, a hook, an environment variable, a checksum, a symbolic link, a security
+advisory, a draft advisory, a private advisory, an advisory text, a quality gate, a release gate,
+a merge gate, a build gate, a build queue, a job queue, a test queue, or the record ids.
 
 The [technical facilitator](../core/technical-facilitator.md) knows all of that as well, so
 explaining it to them is padding, and leaving the ids out of their answer withholds the handle
@@ -49,6 +50,15 @@ question to the product thinker, joined to another word by a hyphen ("auto-merge
 "pre-commit") included, unless the question introduces it in one sentence before its first use.
 The check holds the same list (`internal/core/question/floor.go`), and a test holds the two
 equal: a word is added to or taken from both, and from the paragraph, in one change.
+
+A gate, a queue and an advisory are on the list only in their two-word forms: each word alone is
+ordinary English. The check also refuses a code name in a question to the product thinker: a
+snake_case word, a camelCase word with at least two inner capitals, a name written as a call, or
+a source path. A product's name (iPhone, macOS, GitHub), a file name a common camera or
+phone writes, without its ending (IMG_4032), a web address, a file that is not source
+(report.pdf) and words in quotation marks pass. A bracket run straight on after a word that
+opens small and has a capital inside makes a call of it, unless the word opens on i or e and
+then a capital (iPad, eBay).
 
 | Word | Also written | Short form | Plain words |
 |---|---|---|---|
@@ -74,6 +84,17 @@ equal: a word is added to or taken from both, and from the paragraph, in one cha
 | environment variable | none | none | a setting a program reads when it starts |
 | checksum | none | none | a fingerprint saying two copies are identical |
 | symbolic link | none | symlink | a file that stands for another file |
+| security advisory | none | none | a notice of a safety fault, private or published |
+| draft advisory | none | none | a safety notice not yet published |
+| private advisory | none | none | a safety notice only its readers see |
+| advisory text | none | none | the wording of a safety notice |
+| quality gate | none | none | a check that must pass before work moves on |
+| release gate | none | none | a check that must pass before a release |
+| merge gate | none | none | a check that must pass before work is added |
+| build gate | none | none | a check that must pass while the program is built |
+| build queue | none | none | the line builds wait in |
+| job queue | none | none | the line tasks wait in |
+| test queue | none | none | the line test runs wait in |
 | record id | none | none | the record's title |
 
 ## When to use

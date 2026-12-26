@@ -779,6 +779,7 @@ func writeReadingFixture(t *testing.T, repo, run, item string) {
 	if err := os.WriteFile(filepath.Join(dir, item+".md"), []byte(record), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	commitReadingRun(t, repo, run)
 }
 
 // The disposition verb is the front door of every refusal spc-58 specifies, so

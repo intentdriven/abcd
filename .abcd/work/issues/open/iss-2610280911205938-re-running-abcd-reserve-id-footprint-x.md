@@ -23,3 +23,7 @@ A related cost on 23 or 24 December: a finished one-line edit held a whole page 
 ## Note, 25 December 2026
 
 The remedy changed on this day. Its first form had a repeated `--footprint` add to the footprint, with narrowing moved to a flag of its own, which would have taken away the way of narrowing described under 24 December. A new option for adding, with replacement left as it is, serves both. The need to add came up again: to add one file, the whole footprint has to be typed, or the paths not typed are no longer held.
+
+## Note, 25 December 2026, twenty-fourth round
+
+With the ceiling on reservations reached, one reservation covered three issues, and adding one file meant passing all of about two dozen paths again; a script read them back from the peer listing, about 10 minutes over several renewals (estimate).

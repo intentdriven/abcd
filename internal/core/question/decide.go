@@ -1,6 +1,9 @@
 package question
 
-import "slices"
+import (
+	"errors"
+	"slices"
+)
 
 // The one decision the question gate makes (spc-2610301917245442, step 1;
 // itd-2610230756259215 decisions 2 and 3). The guard hook and the read-only
@@ -70,6 +73,10 @@ const (
 	// defaults, so the rules it decides are applied, at the wrong figures
 	// for a repository that set its own.
 	StoreLimits Store = "limits"
+	// StoreFacilitator is facilitator.mode, read in a managed repository:
+	// while it is auto a question to the technical facilitator is refused
+	// (RuleAutoFacilitator). Where it goes unread the rule judges nothing.
+	StoreFacilitator Store = "facilitator"
 )
 
 // LimitsRefusal is a question limit the resolver read and refused: a value
@@ -122,6 +129,16 @@ type State struct {
 	RootErr error
 	// Verbs is the binary's verb list, for the register rule.
 	Verbs []string
+	// Auto is true where a managed repository's facilitator.mode is auto.
+	Auto bool
+	// AutoErr is why facilitator.mode could not be read; it then reads as
+	// human.
+	AutoErr error
+	// Acts is the classes of act reserved to the person, which the surface
+	// passes in as it does Verbs, so the core holds no copy of them.
+	Acts []string
+	// ActsGloss is Acts with each class glossed, for the rule's remedy.
+	ActsGloss string
 	// Limits is the question limits in force, as the resolver returned them
 	// (itd-2610301914350541): the defaults with what the repository's file
 	// set and the person's own file tightened. Where a layer was unread, and
@@ -168,6 +185,8 @@ type Verdict struct {
 	// Addressees is the person each checked tab is for: the chip's role for
 	// an older-form tab, the mode's person otherwise.
 	Addressees []Person
+	// AutoApplied is true when rule 15 had a tab of the facilitator's to judge.
+	AutoApplied bool
 	// ModeAfter is the mode an admitted question leaves where the badge
 	// shows: for a call with an older-form chip, the product thinker when any
 	// checked tab's addressee is, else the facilitator (callPerson); the
@@ -196,7 +215,7 @@ type Verdict struct {
 func allRules() []Rule {
 	return []Rule{RuleHeader, RuleQuestionsPerCall, RuleOptions, RuleLabelWords, RuleMeaningSentences,
 		RuleDecideLater, RuleNoBold, RuleNeverRecommended, RuleRegister, RuleNowAndChangeLater,
-		RuleThingFirst, RuleEmDashListItem, RuleRows, RuleNoPreview}
+		RuleThingFirst, RuleEmDashListItem, RuleRows, RuleNoPreview, RuleAutoFacilitator}
 }
 
 // RefusingFinding reports whether a finding refuses the call on its own:
@@ -323,6 +342,9 @@ func Decide(f Fields, s State, l Limits) Verdict {
 		u := Unread{Store: StoreMode, Err: modeErr}
 		if numbered {
 			u.Rules = []Rule{RuleRegister}
+			if s.Auto || s.AutoErr != nil {
+				u.Rules = append(u.Rules, RuleAutoFacilitator)
+			}
 		}
 		v.Unread = append(v.Unread, u)
 	}
@@ -335,6 +357,15 @@ func Decide(f Fields, s State, l Limits) Verdict {
 		who = s.Mode
 	}
 	v.Addressees = addressees(f, l, who)
+	// An unread facilitator mode reads as human, and is named where the rule
+	// could have judged a tab: a Tech chip, a number header for the
+	// facilitator, or a number header whose person the unread mode store
+	// hides. A root git would not name is one fault, which the mode store's
+	// line already names for a number header.
+	if s.AutoErr != nil && (facilitatorTab(f, l, who) || numbered && modeErr != nil && !errors.Is(s.AutoErr, modeErr)) {
+		v.Partial = true
+		v.Unread = append(v.Unread, Unread{Store: StoreFacilitator, Err: s.AutoErr, Rules: []Rule{RuleAutoFacilitator}})
+	}
 	if v.Chipped {
 		v.ModeAfter = callPerson(v.Addressees)
 		v.ModeChanges = s.Badge && v.ModeAfter != s.Mode
@@ -349,7 +380,8 @@ func Decide(f Fields, s State, l Limits) Verdict {
 		return v
 	}
 	v = limitsUnread(v, s)
-	v.Findings = CheckLimits(f, l, Addressee{Person: who, Verbs: s.Verbs})
+	v.Findings = CheckLimits(f, l, Addressee{Person: who, Verbs: s.Verbs, Auto: s.Auto, Acts: s.Acts, ActsGloss: s.ActsGloss})
+	v.AutoApplied = s.Auto && facilitatorTab(f, l, who)
 	refusing := false
 	for _, fd := range v.Findings {
 		if RefusingFinding(fd) {

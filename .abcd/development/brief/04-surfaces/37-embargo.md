@@ -1,7 +1,9 @@
 # `/abcd:embargo` — Private Security Advisories, Kept Private Until Published
 
 `/abcd:embargo` keeps a privately reported security advisory private until its
-fix ships, then closes or publishes it with the person
+fix ships, then closes or publishes it: with the person, or, under
+`facilitator.mode` auto, by the session itself for the two acts
+[What stays the person's](#what-stays-the-persons) names
 (itd-2610112239022766, spc-2610120557432880). Its trust rule is
 [adr-2610120558328615](../../decisions/adrs/2610120558328615-a-private-advisory-s-record-never-enters.md)
 and brief invariant 22
@@ -119,13 +121,14 @@ account's alone. `abcd peers` skips the store, counting it without its path.
   with the reason. The listing writes nothing and publishes nothing, while the
   person is away as while they are present: a bare verb renders, and the act
   that changes state has its own sub-verb.
-- **queue** is that act. While the person is away it queues one step for
-  their return for each ready advisory not queued already, naming the private
-  record and the release and never the advisory, so the publish waits for
-  them rather than for someone to remember it. The check for a step already
-  queued and the append are one write under the away store's lock
-  (`autonomy.QueueStepOnceAct`), so two runs at once queue it once; while the
-  person is present it refuses and queues nothing.
+- **queue** is that act. While the person is away it queues one step for their
+  return for each ready advisory not queued already, naming the private record
+  and the release and never the advisory, so the publish waits for them rather
+  than for someone to remember it (under auto the session publishes instead,
+  and queues for the person only a report whose publication has to wait). The
+  check for a step already queued and the append are one write under the away
+  store's lock (`autonomy.QueueStepOnceAct`), so two runs at once queue it
+  once; while the person is present it refuses and queues nothing.
 - **close** takes an advisory whose verdict ends its private track (not abcd's,
   not a vulnerability, or the public track, whose text says the work moved to
   the public track and why, drafted at close time from the stored reason when
@@ -189,13 +192,48 @@ account's alone. `abcd peers` skips the store, counting it without its path.
 
 Every verdict while the technical facilitator is not on auto (under auto an
 agent records the triage verdict under the technical facilitator's name,
-which the verb refuses off auto), every approval, fixing and landing the fixes, recording each
-fix or resolving each private record in the store with it, publishing an
-advisory the bare listing names ready, requesting a CVE, restoring each
-record into the public ledger after publication, and putting back any record
-details redacted to land a fix, once the advisory is published. The command
-page, [`commands/embargo.md`](../../../../commands/embargo.md), says so to the
-host and to the person.
+which the verb refuses off auto), every approval while it is not on auto and,
+under auto, the approval to close an advisory judged not abcd's or public
+track, fixing and landing the fixes, recording each fix or resolving each
+private record in the store with it while it is not on auto, publishing an
+advisory the bare listing names ready while it is not on auto, requesting a
+CVE, editing an advisory already public, restoring each record into the public
+ledger after publication, and putting back any record details redacted to land
+a fix, once the advisory is published.
+
+Under auto the session gives the approval itself for two acts and no other,
+whether the person is there or away (dcn-2612111025096591,
+dcn-2612161202217130, dcn-2612251306097571): publishing an advisory once a
+release carrying its fix has been published, and closing one judged not a
+vulnerability. Neither is granted apart from the steps the command page,
+[`commands/embargo.md`](../../../../commands/embargo.md), lays down for it,
+under Publish or Close there. Before publishing, intake has left nothing unread; the released
+code is checked for a fix of each thing the report describes, and where no fix
+commit is on record yet, the entry is made after that check and never ahead of
+it; the text is also set against every other advisory still open, so that it
+describes and points at none; once published, it is read back. Anything unfixed
+or unclear waits for the person.
+
+A close carries duties too, added by the technical facilitator: they bind the
+session more tightly than the person's ruling and grant it nothing further.
+Intake has again left nothing unread, and the closing text, which the reporter
+reads, is compared with each other advisory still open so that it neither
+describes nor points at one. A doubt means no approval, and the matter goes to
+the person, queued for them if they are away. Who hears of a close turns on the
+away record first. While one holds, the notice is queued ahead of the approval
+and asks the absent person to check that the close happened; a notice the queue
+does not take leaves the advisory open, and where an announced close then fails,
+a second notice corrects the first if the queue allows. With no record and a
+turn that answers a message the person typed in the session, they are told
+there. With no record and anything else, the session does not close, and the
+advisory waits. Anyone present is also told once a close is done, naming the private record
+and why. None of this is public.
+
+A person's verdict is not replaced without them, and no report is relabelled so
+that it can be closed. Neither the close nor the publish verb reads the mode, so
+this is the host's rule to keep. The command page,
+[`commands/embargo.md`](../../../../commands/embargo.md), says so to the host
+and to the person.
 
 <!-- surface-appendix:begin — generated from the command tree by `go generate ./internal/surface/cli`; never edit by hand -->
 

@@ -783,7 +783,7 @@ still sets the value in a scripted run, and the question returns on its own once
 a second answer has an adapter.
 
 That is a channel for passing on an answer the technical facilitator has GIVEN
-— ask the technical facilitator first, under a `Tech` chip, then pipe;
+— ask the technical facilitator first, under a `Tech` chip (while the facilitator is on auto, with the line `Only you: own-settings, these answers set up your repository` in the question), then pipe;
 it is never a licence to answer on their behalf. Note that `yes |` approves
 EVERY question, so only reach for it once they have agreed to all of them.
 
@@ -808,7 +808,7 @@ where it was answered, in `.abcd/.work.local/interviews/setup-<stamp>.json`,
 and the answers that change the machine (the status line, the machine's
 routing table) in `~/.abcd.noindex/interviews/`; a run that ends aborted or
 refused changed nothing and records nothing. Through this page, put each
-question to the user with the host's question tool, quoting the question
+question to the user with the host's question tool, under a `Setup` chip, quoting the question
 exactly as the install writes it, then pass their answers in an answers file
 and say where they were given. The plan screen is the first: relay its
 sentence of counts as its material, exactly as the install writes it, and its
@@ -848,7 +848,7 @@ the question does not offer, or a missing answer to the plan screen or a
 setting value the run would ask (the visibility, the docs
 target, deep scanning), stops the run with exit 2 before anything is
 written, naming the question's id, the flag that answers it, if any, and the
-line to add; nothing is recorded. Put that question to the user, add their
+line to add; nothing is recorded. Put that question to the user, under a `Setup` chip, add their
 answer, and run again. The questions the run itself decides to ask (the
 status line's elements, the offers, the re-founding lineage question
 `history.lineage`, the artefact kind) are checked when
@@ -966,6 +966,7 @@ and every pass a person starts (bare `abcd ahoy`, its `--dry-run`,
 judge it. At a terminal the install shows the explanation and asks
 `Install <tool> now: download <tool> <version> into <bin folder>, <checks>? [y/N]`.
 Through this page, ask the technical facilitator with the host's question tool
+(while the facilitator is on auto, with the line `Only you: own-settings, it installs a tool on your computer` in the question)
 instead: present the gap's `tool` explanation (what it is, whether this
 capability needs it, what works without it, the download and how far it is
 checked, any copy already installed and which copy will run, what the install
@@ -1016,7 +1017,7 @@ never changed.
 it asks `docs_lint.em_dash_in_list_item (blocking/warning) [warning]`: whether an
 em dash inside a list item, abcd's own house style rather than a currency rule,
 blocks the docs lint or only warns. Relay the question to the technical
-facilitator and pass on their answer; never answer it for them. The answer is
+facilitator, under a `Setup` chip, and pass on their answer; never answer it for them. The answer is
 written into the seeded config as that token's severity (`blocker` or `warn`),
 where the technical facilitator can change it later. `--yes` does not ask and
 seeds a warning, and the result's `notes` says so. End of input or a bare Enter takes the warning. An answer that is
@@ -1126,7 +1127,7 @@ an `artefact.missing` gap: the launch verbs choose what to preview, check and
 scaffold by the kind declared there, and refuse to guess it. Once config changes
 are approved, a repository carrying `.claude-plugin/plugin.json` is declared
 `kind: plugin` without a question. Any other is asked
-`artefact_kind (plugin/binary/application) [application]`: relay it and pass on
+`artefact_kind (plugin/binary/application) [application]`: relay it, under a `Setup` chip, and pass on
 the user's answer, never answering for them. End of input or a bare Enter takes
 `application` — gate plumbing with an empty build job, assuming nothing about the
 build. `--yes` does not ask and declares `application`, and the result's `notes`
@@ -1149,7 +1150,7 @@ one on/off prompt per part the bundled row shows after the badge (`reviews`,
 `agents`, `context`, `usage` and `spend`; default on, which `proceed` takes
 without asking). The question shows the one change: the file, and the
 `statusLine` entry's value now and after. Present the reason and the change to
-the user and relay their answer; never answer it for them.
+the user, under a `Setup` chip, and relay their answer; never answer it for them.
 
 `statusLine` is the only entry abcd writes in the harness's user settings, and
 only after a yes. Consent writes exactly two files: the user-level setting
@@ -1218,7 +1219,7 @@ be read and edited. A second, separate question offers the same
 table for the repository at `.abcd/config/oracle-routing.json`, which is
 committed, applies to everyone working in the repository, and wins over each
 machine's table. Present that text and relay the user's answer to each
-question; never answer them for the user. Each routing question, like every question
+question; never answer them for the user. Each routing question, asked under a `Setup` chip and like every question
 this page asks through your question tool, follows the asking rules in
 `commands/intent.md` (the block marked `generated: asking-rules`): the text
 being decided first, quoted in full, and the question last. Declining writes nothing and records nothing, so
@@ -1643,19 +1644,22 @@ each refuses rather than guesses:
 - the repo's `github` block must read cleanly;
 - the caller must CONFIRM the specific settings named.
 
-The confirmation is the fourth gate, not a formality: an unanswered run declines
-and changes nothing, so present the question and the repository it names to
-the technical facilitator, under a `Tech` chip, before answering it.
-`--yes` says yes in advance, and it is the technical facilitator's word to give —
-never pass it on their behalf. That holds under `facilitator.mode` auto too:
-the person ruled that auto lets an agent make a committed setting or ruleset
-change in the stricter direction only (dcn-2612111730178396), but abcd cannot
-yet tell a ruleset change's direction, so the apply stays the person's in
-every mode. A change to the committed `.abcd/config.json` is judged by `abcd
-guard settings` instead. A run that changed nothing exits NON-ZERO
-(`refused` exits 2, as a refused install does; `aborted` exits 1), so a failed
-invocation is never mistaken for a write that landed. A run with nothing to
-change exits clean.
+The confirmation is the fourth gate, not a formality: an unanswered run
+declines and changes nothing, so present the question and the repository it
+names to the technical facilitator, under a `Tech` chip (while the facilitator
+is on auto, with the line `Only you: ruleset, it changes this repository's
+forge settings` in the question), before answering it. `--yes` says yes in
+advance, and it is the technical facilitator's word to give — never pass it on
+their behalf. That holds under `facilitator.mode` auto too: abcd cannot yet
+tell which way a ruleset change goes, so the apply stays the person's in every
+mode. Nothing on this page grants an agent any change to GitHub's settings.
+Only a grant the person has made in a repository's rules, as origin's default
+branch holds them, can do that, under auto and for changes that only tighten
+them (dcn-2612251508296335). A change to the committed `.abcd/config.json` is
+judged by `abcd guard settings` instead. A run that changed nothing exits
+NON-ZERO (`refused` exits 2, as a refused install does; `aborted` exits 1), so
+a failed invocation is never mistaken for a write that landed. A run with
+nothing to change exits clean.
 
 The API host is pinned to github.com on every request. `gh` would otherwise take
 it from `GH_HOST` or from whichever host the caller is authenticated to, which
@@ -1825,7 +1829,7 @@ Gemini on Vertex AI, `--api vertex --project <project>` in place of `--base-url`
 (below). **This writes, under
 `~/.abcd.noindex/` and, for the keychain home, into the platform keychain.** Ask the
 technical facilitator which home through your question tool, under a `Tech`
-chip, after relaying `key_homes`, and offer the three without
+chip (while the facilitator is on auto, with the line `Only you: secret, it chooses where your key is kept` in the question), after relaying `key_homes`, and offer the three without
 marking one: `external` takes `--env <VARIABLE>` or
 `--file ~/<file>.json --field <dotted.field>` (abcd keeps only where the key
 is); `abcd` and `keychain` take the key piped in on stdin from a file or a
@@ -2163,7 +2167,7 @@ three homes as `connect`: `external` with `--env`, or `--file` and `--field`;
 chosen home only after the reading adapter's own verification call succeeds**
 (the provider's one short exchange, the hosting provider's account read). Ask the
 technical facilitator for the home through your question tool, under a `Tech`
-chip; never ask for the value, and never pass it yourself: give
+chip (while the facilitator is on auto, with the line `Only you: secret, it chooses where your key is kept` in the question); never ask for the value, and never pass it yourself: give
 the person the command to run in their own shell and relay `name`, `home`,
 `verified` and each `wrote` entry. A name another home already holds, or a
 different value for a name already kept, is refused: abcd never replaces a
@@ -2345,7 +2349,9 @@ A repository with `core.ignoreStat` set has git mark the files it writes
 assume-unchanged, so every new worktree there is kept. Whether to turn the
 setting off is for the repository's owner to decide, because one value in the
 repository's own config governs all its checkouts at once: an agent puts the
-question to them and changes nothing. With it off, those flags clear together
+question to them, under a `Tech` chip (while the facilitator is on auto, with
+the line `Only you: own-settings, it changes how git treats your repository` in
+the question), and changes nothing. With it off, those flags clear together
 with `git ls-files -z | git update-index -z --no-assume-unchanged --stdin`.
 
 For a submodule, the reason names each working tree (the first five, and counts
@@ -2388,7 +2394,9 @@ delete, the branch's commits not on the default branch, the diff summary, the
 record ids they cite, the last activity and a next step. A quiet worktree stays
 unless it is named with `--yes <name>` (repeatable), and a named one goes
 through the same archive and refusals as a merged one, so a dirty one still
-stays. Relay each dossier and pass `--yes` only for a worktree the person names.
+stays. Relay each dossier and pass `--yes` only for a worktree the person names
+(a question to the technical facilitator on auto carries the line
+`Only you: delete, it removes a worktree of yours`).
 Every `--yes` name is checked before anything is removed: a name the lane does
 not hold refuses the whole run, and a name that is not quiet this run is kept
 with the reason.
