@@ -52,9 +52,8 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 			t.Errorf("%s does not leave out a report from outside the project", name)
 		}
 	}
-	// The usual case is that nobody has said who wrote a report, so each text
-	// also says on which side that falls; so do the hint after an intake and
-	// the next step named for it.
+	// Most reports arrive with no writer named, so these texts place those too,
+	// the hint after an intake and its next step among them.
 	var hint strings.Builder
 	renderEmbargoIntake(&hint, embargo.IntakeResult{Minted: []embargo.MintedRecord{{}}})
 	next, _ := surface.NextFor("abcd embargo intake")
@@ -62,7 +61,7 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	unknown := regexp.MustCompile(`(?i)unknown author|author is not known|author you do not know|author GitHub gives no answer|until its author is known`)
+	unknown := regexp.MustCompile(`(?i)unknown author|author is not known|writer you cannot name|writer nobody has named|author GitHub gives no answer|until its author is known`)
 	for name, text := range map[string]string{
 		"the away route on auto":  autonomy.QuestionRoute(true),
 		"the triage account":      said("explain", "embargo", "triage"),
@@ -84,9 +83,8 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 }
 
 // verdictTold marks a text that says whose a triage verdict is: it names the
-// embargo triage's verdict, or says the technical facilitator records or owns
-// one.
-var verdictTold = regexp.MustCompile(`(?i)(embargo|advisory) triage verdict|technical-facilitator|technical facilitator's`)
+// embargo triage's verdict, or how an agent records one.
+var verdictTold = regexp.MustCompile(`(?i)(embargo|advisory) triage verdict|--by technical-facilitator`)
 
 // verdictScoped marks a text that says which reports it means.
 var verdictScoped = regexp.MustCompile(`(?i)outside the project|project's own`)
@@ -136,10 +134,11 @@ func pageBlocks(page string) []string {
 }
 
 // TestEveryTextThatSaysWhoseAVerdictIsSaysForWhichReports
-// (adr-2612241302351648, rule 5) finds the texts itself: every command and
-// agent page, every bundled rule, the away route, every refusal's account and
-// every command's help. One that says whose a triage verdict is, and not
-// whether that covers an outsider's report, hands an agent all of them.
+// (adr-2612241302351648, rule 5) gathers the texts instead of naming them:
+// the command and agent pages, the bundled rules, the away route on auto, the
+// refusal accounts and the help of each command. A passage that assigns a triage
+// verdict and is silent on which reports it reaches would send an agent to
+// outsiders' reports as well.
 func TestEveryTextThatSaysWhoseAVerdictIsSaysForWhichReports(t *testing.T) {
 	texts := map[string][]string{}
 	for _, dir := range []string{"commands", "agents"} {
@@ -159,7 +158,8 @@ func TestEveryTextThatSaysWhoseAVerdictIsSaysForWhichReports(t *testing.T) {
 		texts["the "+name+" rules"] = d.Rules
 	}
 	texts["the away route on auto"] = strings.Split(autonomy.QuestionRoute(true), "\n")
-	texts["the away route off auto"] = strings.Split(autonomy.QuestionRoute(false), "\n")
+	// The route off auto is left out: every verdict is the person's there,
+	// whoever wrote the report.
 	for _, e := range refusal.Entries() {
 		texts["the account of "+string(e.Code)] = []string{e.Summary + "\n" + e.Explanation}
 	}

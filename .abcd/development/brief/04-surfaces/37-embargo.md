@@ -247,9 +247,10 @@ verdict, once nothing else stands in the way, since the closing text comes from
 the reason on record. What is held back from the session alone stays open to
 the person: while no away record holds, a message they type asking for the act
 gets them the plan or the closing text, approved as while the mode is not auto.
-Unattended, in either mode, no such plan is made. The person's verdict on an
-outsider's report is recorded in either mode too, from a message they type in the
-session while no away record holds, and from nothing else.
+With nobody attending, the plan is not made, whichever mode holds. Recording
+what the person decides about an outsider's report waits on no mode either: the
+session takes it from what they themselves write there while no away record
+holds, and from no other source.
 
 A person's verdict is not replaced without them, and no report is relabelled so
 that it can be closed. Neither the close nor the publish verb reads the mode, so

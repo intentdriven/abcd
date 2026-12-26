@@ -13,13 +13,12 @@ import (
 // said_truly_test.go — a refusal tells of nothing that cannot happen, and tells
 // nothing twice (iss-2612241040232726).
 
-// ofAWrite is the words by which a remedy tells what a later write does with
-// the file.
+// ofAWrite opens the part of a remedy that concerns the next write.
 const ofAWrite = "A write made before that renames it"
 
-// TestNoRemedyTellsOfAWriteThatIsRefused: with neither the list nor its last
-// good copy readable every write is refused, so no remedy tells of one. With
-// one of them readable a write goes ahead, and the remedy still tells of it.
+// TestNoRemedyTellsOfAWriteThatIsRefused: where no copy of the list opens,
+// nothing gets written, so a remedy must not describe what writing would do.
+// While one copy still opens, writing carries on and the remedy describes it.
 func TestNoRemedyTellsOfAWriteThatIsRefused(t *testing.T) {
 	held := listAt("10", entry("first", "First", checklist.Working))
 	for cause, mode := range map[string]os.FileMode{"may not be read": 0, "others may read it": 0o044} {
@@ -51,7 +50,7 @@ func TestNoRemedyTellsOfAWriteThatIsRefused(t *testing.T) {
 				t.Fatalf("source %q, unread %v: want a list that could not be read", read.Source, read.Unread)
 			}
 			if strings.Contains(read.Reason, ofAWrite) {
-				t.Errorf("every write is refused, and the reason tells of one: %s", read.Reason)
+				t.Errorf("nothing can be written here, yet the reason speaks of a write: %s", read.Reason)
 			}
 			if !strings.Contains(read.Reason, "chmod u+r") {
 				t.Errorf("the remedy is gone: %s", read.Reason)
@@ -66,7 +65,7 @@ func TestNoRemedyTellsOfAWriteThatIsRefused(t *testing.T) {
 				t.Fatalf("Protect = %v, want the list left where it is", err)
 			}
 			if strings.Contains(open.Sentence(), ofAWrite) {
-				t.Errorf("every write is refused, and the session start tells of one: %s", open.Sentence())
+				t.Errorf("nothing can be written here, yet the session start speaks of a write: %s", open.Sentence())
 			}
 		})
 	}
