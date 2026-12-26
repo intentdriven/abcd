@@ -476,6 +476,50 @@ func TestDecideAdviceForNoDefaultBranchWorksInASingleBranchClone(t *testing.T) {
 	refusedNothing(t, clone, "usage/missing-required-flag", []string{"not edited on this branch: " + ruleTextPath}, args...)
 }
 
+// Where the checkout's remotes are all named other than origin, every command
+// advised still runs, and following it gets git's answer on the text.
+func TestDecideAdviceForNoDefaultBranchWorksWhereNoRemoteIsOrigin(t *testing.T) {
+	cases := map[string]struct{ remote, other, shown string }{
+		"one remote":                {remote: "upstream", shown: "git fetch upstream "},
+		"two remotes":               {remote: "upstream", other: "fork", shown: "git fetch <remote> "},
+		"a name not typed as it is": {remote: "up;stream", shown: "git fetch <remote> "},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			up := ruleRepo(t, ruleArmed)
+			gitCmd(t, up, "branch", "-m", "dev")
+			gitCmd(t, up, "checkout", "-q", "-b", "feature")
+			gitCommit(t, up, "commit", "-q", "--allow-empty", "-m", "work")
+			gitCmd(t, up, "checkout", "-q", "dev")
+			clone := filepath.Join(t.TempDir(), "clone")
+			gitCmd(t, up, "clone", "-q", "--single-branch", "--branch", "feature", "file://"+up, clone)
+			gitCmd(t, clone, "remote", "rename", "origin", c.remote)
+			if c.other != "" {
+				gitCmd(t, clone, "remote", "add", c.other, "file://"+up)
+			}
+			t.Chdir(clone)
+			args := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath}
+			msg := refusedNothing(t, clone, "usage/missing-required-flag",
+				[]string{"cannot be told", "no default branch", c.shown}, args...)
+			if strings.Contains(msg, "origin") {
+				t.Errorf("a remote the checkout does not have is named: %s", msg)
+			}
+			advice := regexp.MustCompile("`(git [^`]+)`").FindAllStringSubmatch(msg, -1)
+			if len(advice) == 0 {
+				t.Fatalf("no command advised: %s", msg)
+			}
+			for _, m := range advice {
+				words := strings.Fields(m[1])[1:]
+				for i := range words {
+					words[i] = strings.ReplaceAll(strings.Trim(words[i], "'"), "<remote>", c.remote)
+				}
+				gitCmd(t, clone, words...)
+			}
+			refusedNothing(t, clone, "usage/missing-required-flag", []string{"not edited on this branch: " + ruleTextPath}, args...)
+		})
+	}
+}
+
 // A text git is told not to look at is not called unchanged, and the advice
 // lets git answer.
 func TestDecideSaysHowToLetGitLook(t *testing.T) {

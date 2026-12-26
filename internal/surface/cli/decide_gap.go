@@ -155,7 +155,7 @@ func decideMeta(cmd *cobra.Command, root string, f decideFlags) (decisions.Meta,
 	}
 	m, err := decisions.DeclareRuleTexts(root, given, ruleTextsAsked(cmd, root))
 	if err != nil {
-		return decisions.Meta{}, ruleTextsRefusal(err, given.HeldFor != "")
+		return decisions.Meta{}, ruleTextsRefusal(root, err, given.HeldFor != "")
 	}
 	ctx, cancel := context.WithTimeout(owedContext(cmd), decideReadTimeout)
 	defer cancel()
@@ -177,9 +177,9 @@ func ruleTextsAsked(cmd *cobra.Command, root string) bool {
 	return asked
 }
 
-// ruleTextsRefusal is the refusal of a declaration, naming the flag to add. A
-// held decision is never told to edit a text.
-func ruleTextsRefusal(err error, held bool) error {
+// ruleTextsRefusal is the refusal of a declaration made in the checkout at
+// root, naming the flag to add. A held decision is never told to edit a text.
+func ruleTextsRefusal(root string, err error, held bool) error {
 	// The texts a refusal is about have passed the path checks and the secret
 	// scanner, so they are named. The pass at the error boundary still says a
 	// path that is not in the working directory by its argument's position.
@@ -197,7 +197,7 @@ func ruleTextsRefusal(err error, held bool) error {
 			}
 		}
 		if about.Cause != nil {
-			cannot = untoldWhy(about.Cause)
+			cannot = untoldWhy(root, about.Cause)
 		}
 	}
 	switch {
@@ -263,14 +263,22 @@ func ruleTextsRefusal(err error, held bool) error {
 	return exitWith(1, refusal.None, "decide: "+termsafe.Sanitize(scrubPaths(err)))
 }
 
-// untoldWhy says why git cannot say whether a named text is changed, and what
-// to do about it.
-func untoldWhy(cause error) string {
+// untoldWhy says why git cannot say whether a named text of the checkout at
+// root is changed, and what to do about it.
+func untoldWhy(root string, cause error) string {
 	switch {
 	case errors.Is(cause, decisions.ErrNoDefaultBranch):
-		return "git can name no default branch to compare this one with: run `git remote set-branches --add origin '*'`, " +
+		const why = "git can name no default branch to compare this one with: "
+		const local = "keep the default branch as a local main, master, trunk or develop"
+		// The default branch is looked for at origin and here, so a remote of
+		// another name is fetched into a local branch.
+		if remote := remoteInsteadOfOrigin(root); remote != "" {
+			return why + "run `git fetch " + remote + " HEAD:refs/heads/main`, which keeps that remote's default branch here as a local main, " +
+				"or, where it cannot be fetched, " + local
+		}
+		return why + "run `git remote set-branches --add origin '*'`, " +
 			"`git fetch origin` and `git remote set-head origin --auto` (the first lets a clone of one branch fetch the others), " +
-			"or, with no remote, keep the default branch as a local main, master, trunk or develop"
+			"or, with no remote, " + local
 	case errors.Is(cause, decisions.ErrNoCommonCommit):
 		return "this branch shows no commit in common with the default branch: fetch the history the two share " +
 			"(`git fetch --unshallow` in a shallow clone), or record from a branch cut from it"
@@ -282,6 +290,29 @@ func untoldWhy(cause error) string {
 		return "git ignores it and keeps no history of it: have git track it on the default branch first"
 	}
 	return "git did not answer what is changed (" + termsafe.Sanitize(scrubPaths(cause)) + "): put that right first"
+}
+
+// plainRemoteRe is a remote's name that can be typed into a command as it
+// stands.
+var plainRemoteRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]*$`)
+
+// remoteInsteadOfOrigin is what advice names where the checkout at root has
+// remotes and none is origin: the only one's name where it can be typed as it
+// stands, else <remote>. It is "" where origin is one, where there is none, and
+// where git does not list them.
+func remoteInsteadOfOrigin(root string) string {
+	out, err := gitutil.RunCapped(root, 64<<10, "remote")
+	if err != nil || out == "" {
+		return ""
+	}
+	names := strings.Split(out, "\n")
+	switch {
+	case slices.Contains(names, "origin"):
+		return ""
+	case len(names) == 1 && plainRemoteRe.MatchString(names[0]):
+		return names[0]
+	}
+	return "<remote>"
 }
 
 func containsString(set []string, v string) bool {
