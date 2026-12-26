@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ruletexts_test.go: a rule text named by a path that is a symbolic link is
@@ -603,5 +604,46 @@ func TestRuleTextAnswerInOtherShapesOfCheckout(t *testing.T) {
 				t.Error("not marked edited")
 			}
 		})
+	}
+}
+
+// The mark Review writes is the one MarkedVerdict answers; a mark of another
+// form answers nothing.
+func TestMarkedVerdictIsTheVerbsMarkAlone(t *testing.T) {
+	root := sharedTierRepo(t)
+	at := time.Date(2026, 12, 20, 10, 0, 0, 0, time.FixedZone("elsewhere", 3600))
+	for _, verdict := range verdicts() {
+		d, err := RecordWith(root, "The facilitator may do the act, "+verdict, Meta{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		made, err := Review(root, d.ID, d.Text, verdict, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := made.MarkedVerdict(); got != verdict {
+			t.Errorf("Review's mark: got %q, want %q", got, verdict)
+		}
+	}
+	const by, when = "reviewed_by: \"the person\"\n", "reviewed_at: 2026-12-20T10:00:00Z\n"
+	for fields, want := range map[string]string{
+		by + when:                       VerdictAccepted,
+		by + when + "verdict: kept\n":   VerdictKept,
+		by:                              "",
+		when + "verdict: kept\n":        "",
+		"reviewed_by: someone\n" + when: "",
+		by + "reviewed_at: 2026-02-30T10:00:00Z\n":      "",
+		by + "reviewed_at: 2026-12-20T10:00:00+01:00\n": "",
+		by + "reviewed_at: yesterday\n":                 "",
+		by + when + "verdict: perhaps\n":                "",
+	} {
+		rel := RelDir + "/dcn-2612161202217130-a-ruling.md"
+		d, err := Parse(rel, []byte("---\nid: dcn-2612161202217130\nslug: a-ruling\ndate: 2026-12-16\n"+fields+"---\n2026-12-16 — A ruling.\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := d.MarkedVerdict(); got != want {
+			t.Errorf("%q: got %q, want %q", fields, got, want)
+		}
 	}
 }

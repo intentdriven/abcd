@@ -418,6 +418,30 @@ func readFields(d *Decision, fields map[string]frontmatter.Field) {
 			d.Verdict = VerdictKept
 		}
 	}
+	// Review writes both fields, the fixed words and its own form of instant,
+	// with a verdict of the closed set; a mark made before the verdict existed
+	// has none.
+	_, answered := fields["verdict"]
+	d.verbMark = d.ReviewedBy == ReviewedByWords && reviewStamp(d.ReviewedAt) &&
+		(!answered || slices.Contains(verdicts(), scalar("verdict")))
+}
+
+// MarkedVerdict is the answer of a review mark in the form Review writes, and
+// "" for any other record. Verdict reads any mark, for a reader that shows the
+// record or must not write over it; record-lint's ruling_texts rule acts on
+// this one.
+func (d Decision) MarkedVerdict() string {
+	if !d.verbMark {
+		return ""
+	}
+	return d.Verdict
+}
+
+// reviewStamp reports whether v is an instant as Review writes one: a real date
+// and time, in UTC.
+func reviewStamp(v string) bool {
+	at, err := time.Parse(time.RFC3339, v)
+	return err == nil && at.UTC().Format(time.RFC3339) == v
 }
 
 // citedRe is a decision id as another record's text cites it.

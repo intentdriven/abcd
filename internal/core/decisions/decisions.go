@@ -108,6 +108,8 @@ type Decision struct {
 	// only on a reviewed record; a mark written before the keep answer
 	// existed reads as accepted.
 	Verdict string `json:"verdict,omitempty"`
+	// verbMark is whether the mark has the form Review writes (MarkedVerdict).
+	verbMark bool
 }
 
 // Skipped is a file in the folder that List could not read as a record, and

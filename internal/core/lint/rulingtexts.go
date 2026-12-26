@@ -87,9 +87,12 @@ func checkRulingTexts(repoRoot string, cfg RuleConfig, now time.Time) ([]Finding
 	}
 	today := now.UTC().Format(time.DateOnly)
 	for _, d := range records {
-		// A withdrawn decision is not chased. Where its texts were changed
-		// already, the keep answer names what goes back, and nothing checks it.
-		if d.Date < cfg.Since || d.Verdict == decisions.VerdictKept {
+		// Only a mark in the form `abcd decide --reviewed` writes answers a
+		// decision here. A withdrawn one is not chased: where its texts were
+		// changed already, the keep answer names what goes back, and nothing
+		// checks it.
+		verdict := d.MarkedVerdict()
+		if d.Date < cfg.Since || verdict == decisions.VerdictKept {
 			continue
 		}
 		if d.Date > today {
@@ -108,7 +111,7 @@ func checkRulingTexts(repoRoot string, cfg RuleConfig, now time.Time) ([]Finding
 			continue
 		}
 		// A held decision is not acted on until the facilitator answers it.
-		held := d.HeldFor != "" && d.Verdict == ""
+		held := d.HeldFor != "" && verdict == ""
 		if held && d.RuleTextsEdited {
 			add(d.Path, cfg.Severity, "the decision waits for the facilitator, so its texts stay as they are: put back what "+
 				"was made of them, and name in `rule_issue` the open issue that lists them, in place of `rule_texts_edited`")

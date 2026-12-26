@@ -323,3 +323,34 @@ func TestRulingTextsReportsAHeldDecisionWithChangedTexts(t *testing.T) {
 		t.Fatalf("an accepted decision: want no finding, got %+v", got)
 	}
 }
+
+// Only the mark `abcd decide --reviewed` writes withdraws a decision or answers
+// a held one.
+func TestRulingTextsCountsOnlyTheVerbsMark(t *testing.T) {
+	const by, when = "reviewed_by: \"the person\"\n", "reviewed_at: 2026-12-17T10:00:00Z\n"
+	for name, mark := range map[string]string{
+		"no instant":              by,
+		"no name":                 when,
+		"another name":            "reviewed_by: someone\n" + when,
+		"no such day":             by + "reviewed_at: 2026-02-30T10:00:00Z\n",
+		"no instant of that form": by + "reviewed_at: soon\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Said to be kept, it is still judged.
+			rel, body := decisionFile(silentDecision, silentDecisionDate, mark+"verdict: kept\n")
+			root := rulingTextsRepo(t, map[string]string{rel: body})
+			if got := rulingTextsFindings(t, rulingTextsRuleArmed, root, silentDecisionDate); len(got) != 1 ||
+				!strings.Contains(got[0].Message, "declares no rule texts") {
+				t.Errorf("kept: want the missing declaration reported, got %+v", got)
+			}
+			// Held, it is still waiting.
+			rel, body = decisionFile(silentDecision, silentDecisionDate,
+				"rule_texts: [\"commands/act.md\"]\nrule_texts_edited: true\nheld_for: facilitator\n"+mark)
+			root = rulingTextsRepo(t, map[string]string{rel: body})
+			if got := rulingTextsFindings(t, rulingTextsRuleArmed, root, silentDecisionDate); len(got) != 1 ||
+				!strings.Contains(got[0].Message, "waits for the facilitator") {
+				t.Errorf("held: want it reported as waiting, got %+v", got)
+			}
+		})
+	}
+}
