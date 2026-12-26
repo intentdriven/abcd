@@ -72,25 +72,30 @@ func TestHookStopSentinelAlarm(t *testing.T) {
 		t.Fatalf("sentinel in place: stdout %q stderr %q; want silence", so, se)
 	}
 
-	// The sentinel gone: the allowed stop tells the person, on stderr too.
+	// The sentinel gone: the stop is held once, and the next one goes, the
+	// person told, on stderr too.
 	if err := os.Remove(sentinel); err != nil {
 		t.Fatal(err)
 	}
 	out, so, se := runStop(t, stopHookPayload(t, "s1", root, false, "Done.", "*/30 * * * *"))
+	if out.Decision != "block" || !strings.Contains(out.Reason, "home folder may have been deleted") {
+		t.Errorf("sentinel gone, the first stop: stdout %q; want it held with the alarm", so)
+	}
+	out, so, se = runStop(t, stopHookPayload(t, "s1", root, true, "Done.", "*/30 * * * *"))
 	if out.Decision != "" || !strings.Contains(out.SystemMessage, "home folder may have been deleted") {
-		t.Errorf("sentinel gone, stop allowed: stdout %q; want a systemMessage naming the home folder", so)
+		t.Errorf("sentinel gone, the next stop: stdout %q; want a systemMessage naming the home folder", so)
 	}
 	if !strings.Contains(se, "home folder may have been deleted") {
 		t.Errorf("sentinel gone: stderr %q; want the alarm there too", se)
 	}
 
-	// The sentinel gone and work owed: the held stop tells the agent, ahead
-	// of the owed work.
+	// The sentinel gone and work owed: the held stop gives the agent the alarm
+	// alone, not the owed work.
 	owed = autonomy.Owed{Items: []autonomy.OwedItem{behindItem}}
 	out, so, _ = runStop(t, stopHookPayload(t, "s2", root, false, "Done.", "*/10 * * * *"))
 	if out.Decision != "block" || !strings.HasPrefix(out.Reason, "abcd: ") ||
-		!strings.Contains(out.Reason, "home folder may have been deleted") || !strings.Contains(out.Reason, "feat/behind") {
-		t.Errorf("sentinel gone, stop held: %s; want the alarm first, then the owed work", so)
+		!strings.Contains(out.Reason, "home folder may have been deleted") || strings.Contains(out.Reason, "feat/behind") {
+		t.Errorf("sentinel gone, stop held: %s; want the alarm alone", so)
 	}
 
 	// The sentinel gone and the check leaving early: an unreadable session

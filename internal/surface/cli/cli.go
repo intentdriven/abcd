@@ -2663,6 +2663,7 @@ outside the dedup ledger.`,
 				awayGiven = repo
 				fmt.Fprint(out, block)
 			}
+			sessionStartForgetWhole(ctx, cmd.ErrOrStderr(), in, cwd)
 			// The findings an earlier session left in this checkout, by
 			// handle and kind alone (spc-2611252115253843 step 2).
 			if n := sessionStartFindings(ctx, cmd.ErrOrStderr(), in.SessionID, cwd); n != "" {

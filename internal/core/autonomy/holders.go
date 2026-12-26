@@ -456,6 +456,7 @@ func (r *owedReader) holdNotes() {
 			named, more = named[:maxHeldNamed], fmt.Sprintf(" and %d more", len(r.unclaimed)-maxHeldNamed)
 		}
 		r.note("Possibly another session's, so not owed: %s%s (leave it unless this session made it).", strings.Join(named, ", "), more)
+		r.notOwed = append(r.notOwed, r.notes[len(r.notes)-1])
 	}
 	if n := len(r.driveHeld); n > 0 {
 		r.note("%s that is not owed here.", count(n, "live drive holds work", "live drives hold work"))
@@ -507,6 +508,11 @@ func (r *owedReader) breachNote() {
 	}
 	if s != "" {
 		r.notes = slices.Insert(r.notes, 0, s+".")
+		// Where the reflog was not read as proof, work of this session's
+		// own may be missing from the owed set.
+		if sharing > 0 && r.reflogShared {
+			r.unread = slices.Insert(r.unread, 0, s+".")
+		}
 	}
 }
 

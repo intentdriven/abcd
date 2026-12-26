@@ -216,7 +216,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		}
 		r.list = listOpen(ctx, forge, root, r.person, deadline)
 		if !r.list.read {
-			r.note("the pull requests were not read (%s), so the check judged from disk alone", r.list.unread)
+			r.unreadNote("the pull requests were not read (%s), so the check judged from disk alone", r.list.unread)
 			// The check's own budget, not the forge's, ended the listing:
 			// what it leaves unjudged is a reading cut short.
 			if r.expired() {
@@ -224,7 +224,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 			}
 		}
 		if r.list.truncated {
-			r.note("the forge listed %d open pull requests, its limit, so the listing may be truncated: a reservation no listed pull request carries is not counted as uncarried", len(r.list.prs))
+			r.unreadNote("the forge listed %d open pull requests, its limit, so the listing may be truncated: a reservation no listed pull request carries is not counted as uncarried", len(r.list.prs))
 		}
 	}
 	r.readReceiptsMinted()
@@ -255,7 +255,7 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 		return a.Record < b.Record
 	})
 	liveUnread := r.liveTried && !r.liveOK && ValidSessionID(r.me)
-	return Owed{Items: r.items, Notes: r.notes, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped, LiveUnread: liveUnread}, nil
+	return Owed{Items: r.items, Notes: r.notes, Unread: r.unread, NotOwed: r.notOwed, NextRenewal: r.nextRenewal, WakeBy: r.wakeBy, HandedBack: r.handed, Incomplete: r.incomplete, Owned: owned, Checklist: r.checklist, Dropped: r.dropped, LiveUnread: liveUnread}, nil
 }
 
 // dropChecklisted takes out of the own branches each one this copy's
@@ -283,6 +283,9 @@ func (r *owedReader) dropChecklisted() {
 		return
 	}
 	r.checklist = &res
+	if res.Unread {
+		r.note("the checklist could not be read, so any branch it dropped counts as owed again")
+	}
 	dropped, kept := map[string]bool{}, map[string]bool{}
 	for _, it := range res.Checklist.Items {
 		for _, ref := range it.OwnerRefs {
@@ -480,6 +483,8 @@ type owedReader struct {
 	nextRenewal time.Time  // the earliest renewal due among r.mine
 	wakeBy      time.Time  // the latest a wake may fire for r.mine (Owed.WakeBy)
 	notes       []string
+	unread      []string // the notes that say a source was not read (Owed.Unread)
+	notOwed     []string // the notes on work read and judged not owed (Owed.NotOwed)
 }
 
 type localBranch struct {
@@ -508,6 +513,13 @@ type laneReview struct {
 
 func (r *owedReader) note(format string, a ...any) {
 	r.notes = append(r.notes, fmt.Sprintf(format, a...))
+}
+
+// unreadNote is note for a source whose missing reading could hide owed work,
+// which the texts that find nothing owed then name (Owed.Unread).
+func (r *owedReader) unreadNote(format string, a ...any) {
+	r.note(format, a...)
+	r.unread = append(r.unread, r.notes[len(r.notes)-1])
 }
 
 // git runs one git command bound to the check's context: past its deadline
@@ -638,7 +650,7 @@ func (r *owedReader) readRefs() {
 			r.ranOut("the local branches")
 			return
 		}
-		r.note("the local branches could not be listed")
+		r.unreadNote("the local branches could not be listed")
 		return
 	}
 	for _, line := range strings.Split(out, "\n") {
@@ -666,11 +678,11 @@ func (r *owedReader) readReservations(o ReadOptions) {
 	}
 	snap, err := view(r.ctx, r.root, r.now)
 	if r.cutShort(err != nil) {
-		r.note("the reservations as last fetched were not read before the check's deadline, so none is counted as this copy's")
+		r.unreadNote("the reservations as last fetched were not read before the check's deadline, so none is counted as this copy's")
 		return
 	}
 	if err != nil {
-		r.note("the reservations as last fetched could not be read")
+		r.unreadNote("the reservations as last fetched could not be read")
 		return
 	}
 	for _, res := range snap.Reservations {
@@ -776,7 +788,7 @@ func (r *owedReader) readLanes() {
 	}
 	if err := localtier.UntrackedEach(r.ctx, r.root, runs...); err != nil {
 		r.cutShort(true)
-		r.note("the runs' lanes were not read: %v", err)
+		r.unreadNote("the runs' lanes were not read: %v", err)
 		return
 	}
 	for _, e := range entries {
@@ -910,7 +922,7 @@ func (r *owedReader) recordedBranches() []string {
 	r.rootSHA = st.RootSHA()
 	list, err := st.CreatedBranches(key)
 	if err != nil {
-		r.note("this copy's created-branch list could not be read (%s)", err)
+		r.unreadNote("this copy's created-branch list could not be read (%s)", err)
 		return nil
 	}
 	var out []string
@@ -1499,7 +1511,7 @@ func (r *owedReader) forgeItems(name string, b *localBranch, head string, p pull
 			r.add(OwedItem{Kind: OwedBehind, Capped: true, Branch: name, PR: p.Number, Head: head,
 				Reason: fmt.Sprintf("pull request #%d (%s) conflicts with its base: merge it in and resolve the conflicts", p.Number, shownName(name))})
 		case "UNKNOWN", "":
-			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
+			r.unreadNote("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
 		}
 		return
 	}
@@ -1784,7 +1796,7 @@ func (r *owedReader) stacked(name, head, base, baseTip string, p pullRequest, ha
 		case "BEHIND", "DIRTY":
 			need("the merge from its base", false)
 		case "UNKNOWN", "":
-			r.note("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
+			r.unreadNote("the merge state of pull request #%d (%s) was not read (the forge has not computed it)", p.Number, shownName(name))
 		}
 		if checks == checksFailing {
 			need("the fixes for its failing checks", false)
@@ -1881,7 +1893,7 @@ func (r *owedReader) unpushedBy(b *localBranch, count bool) int {
 			r.ranOut("whether " + shownName(b.name) + " has landed")
 			return 0
 		}
-		r.note("%s is not counted as unpushed: it could not be told whether it has landed in %s.",
+		r.unreadNote("%s is not counted as unpushed: it could not be told whether it has landed in %s.",
 			shownName(b.name), r.defLabel())
 		return 0
 	}

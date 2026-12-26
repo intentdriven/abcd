@@ -183,8 +183,10 @@
 // whole text for a set, held to maxOwedReason bytes, until a block that was
 // made has given it (SessionState.WholeSaid, kept across chains), and from
 // then only the count, the next item with its act and the row's tail, until
-// another set is given whole. A set no made block gave whole is held, a look
-// scheduled or not. While a qualifying wake stands, that text is given once in a chain
+// another set is given whole, the session is compacted (ForgetWhole) or the
+// away record is another (SessionState.Under). A set no made block gave whole
+// is held, a look scheduled or not. While
+// a qualifying wake stands, that text is given once in a chain
 // of held stops (SessionState.OwedSaid, forgotten by NewChain when
 // stop_hook_active is false): the chain's next stops are let go and count as no
 // wake. A set whose every capped item
@@ -195,7 +197,18 @@
 // does not hold against a set that keeps changing, as the wake count does
 // not); past it the two-wake rule holds again, and its block says the wait on
 // the named branch is past the bound. Without a wake, the block names the
-// branch, the live work and since when. A block for owed work hands on the
+// branch, the live work and since when. A hold that comes after the verdict (the
+// checklist's, the findings list's) on a stop Judge let go counts one block,
+// records no stop and takes back the wake that release counted (heldAfterAll).
+// While the record holds, where nothing is found to be owed, or rows 3 and 6
+// let a stop go, the text names the sources of owed work that were not read
+// (Owed.Unread), then the notes on work read and judged not owed
+// (Owed.NotOwed). A question's own block names neither, a reading cut short
+// names only what its time left unread, and where a later hold turns such a
+// release into a block the person's line that named them is not written. While
+// the home-folder alarm stands on a record that holds, the stop is judged by
+// JudgeAlarm alone:
+// held once for the alarm, then let go and recorded. A block for owed work hands on the
 // first item that can move, one this session is known to own before one it may
 // not, the first of all when none can, and its whole text ends by naming the
 // others by the

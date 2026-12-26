@@ -125,17 +125,18 @@ owed text is kept within 2000 bytes, saying how many parts were left out; what
 a block carries besides it (the checklist, the findings list) is not counted in
 them. A block over a set whose whole text an earlier block gave has only the
 count, the next item with what to do about it, and at most one closing
-sentence. A set no block has given whole is held with that text, a wake held or
-not. A stop is allowed with a session cron whose latest fire time, the
-host's lateness included, falls before the deadline: within half an hour while
-work is owed (an hour when none is) and before the session's reservations need
-renewing. While such a wake is held, the owed text is given once in a chain of
-held stops: the chain's next stops over the same set are allowed, print nothing
-about the owed work, and count as no wake. A new chain starts when
-stop_hook_active is false. A wake releases an unchanged set of work the
-session can do itself at most twice in a row, unless each item of it has the
-preflight's whole test run of this
-account (a full preflight, at the load gate or running; a records-only one
+sentence, two once a wait on one preflight has passed 18 hours. A set no block
+has given whole is held with that text, a wake held or not; a compaction or a
+new away record forgets that it was given. A stop is allowed with a session
+cron whose latest fire time, the host's lateness included, falls before the
+deadline: within half an hour while work is owed (an hour when none is) and
+before the session's reservations need renewing. While such a wake is held, the
+owed text is given once in a chain of held stops: the chain's next stops over
+the same set are allowed, print nothing about the owed work, and count as no
+wake. A new chain starts when stop_hook_active is false. A wake releases an
+unchanged set of work the session can do itself at most twice in a row, unless
+each item of it has the preflight's whole test run of this account (a full
+preflight, at the load gate or running; a records-only one
 writes no marker) live in the worktree its branch is checked out in, its
 waiter's marker naming the preflight's stages and the item's head as the
 commit it was queued or started at (the commit the stages test is not
@@ -159,11 +160,19 @@ itself, rather than leave the release to the host, with a systemMessage
 giving the person the owed reason, and records it in the away record as a
 stop possibly forced by the cap. The one exception is a question past the
 cap with nothing owed and a qualifying look scheduled: it waits on that look
-as an ordinary waiting stop does, with no line and no record. The count
+as an ordinary waiting stop does, with no record, and the away check gives a
+line there only where a source of owed work was not read or a branch was left
+out as possibly another session's. The count
 starts again at one once
 stop_hook_active is false, or, after a stop the cap let go, once the owed
 set moves. While the person is present the check reads disk
 only and, with work owed, allows the stop with a systemMessage naming it.
+With the away record holding, a missing sentinel or watched directory (part of
+the home folder may have been deleted) takes over the check. It blocks a
+session's turn end one time for it, giving the alarm as the only reason. Stops
+after that, and any it cannot block, go through and are recorded, the person's
+line carrying the alarm. Findings in the closing text still go on the list and
+block nothing.
 Work another live session holds (the lanes of a run it drives, a branch it
 created, a branch checked out in the worktree it started in) is not owed to
 this one: the holders are counted in one sentence, with no session id or branch
@@ -232,7 +241,14 @@ nothing.`,
 			// every exit after it carries it, the early allows included, so a
 			// stop let go on abcd's own fault still tells the person.
 			var sentinelAlarm string
+			// recordAlarm records the stop as let go under the alarm, set
+			// while the alarm stands on a record that holds: every way out
+			// that does not hold the stop records it (iss-2612222340007263).
+			var recordAlarm func()
 			allow := func(format string, a ...any) error {
+				if recordAlarm != nil {
+					recordAlarm()
+				}
 				if fh == nil {
 					if sentinelAlarm == "" {
 						return stopAllow(cmd, format, a...)
@@ -285,11 +301,21 @@ nothing.`,
 			// (iss-2612201912320408): one Lstat each while the record holds,
 			// or shows the person an agent's close they have not acknowledged
 			// (Record.Watched), named on stderr at once, and put first in the
-			// answer every exit below gives, allow's included.
+			// answer every exit below gives, allow's included. On a record
+			// that holds it is judged alone (autonomy.JudgeAlarm).
 			if awayErr == nil {
 				if sentinelAlarm = st.AwayAlarm(rec, now); sentinelAlarm != "" {
 					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: %s", sentinelAlarm)
 				}
+			}
+			underAlarm := away && sentinelAlarm != ""
+			record := func(stop autonomy.Stop) {
+				if _, err := st.RecordStop(stop, now); err != nil {
+					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the stop was not recorded (%s)", stopStoreWords(err))
+				}
+			}
+			if underAlarm {
+				recordAlarm = func() { record(autonomy.Stop{Kind: autonomy.StopAlarm}) }
 			}
 			in = autonomy.StopInput{
 				SessionID: p.SessionID, StopHookActive: p.StopHookActive, LastAssistantMessage: p.LastAssistantMessage,
@@ -334,7 +360,7 @@ nothing.`,
 			// that overruns its budget never takes the hook past the host's
 			// timeout.
 			judging := time.Now()
-			judged := stopFindingsJudge(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: awayNow})
+			judged := stopFindingsJudge(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: awayNow, putOnly: underAlarm})
 			fh = &judged
 			if dl, ok := ctx.Deadline(); ok {
 				var later context.CancelFunc
@@ -348,6 +374,29 @@ nothing.`,
 			}
 			if away && !autonomy.ValidSessionID(p.SessionID) {
 				return allow("the session id %q is not [A-Za-z0-9_-]{1,128}", termsafe.CleanProseLine(p.SessionID, 64))
+			}
+			if underAlarm {
+				// The alarm is the only instruction: no owed work is read, and
+				// nothing but the alarm is held for or marked as shown.
+				if stateErr != nil {
+					return allow("the session's state could not be read (%s)", fsutil.RedactHome(stateErr.Error()))
+				}
+				v := autonomy.JudgeAlarm(sentinelAlarm, rec, in, prev, now)
+				if err := autonomy.SaveSession(copyRoot, p.SessionID, v.State); err != nil {
+					if v.Block {
+						return allow("the session's state could not be saved (%s)", fsutil.RedactHome(err.Error()))
+					}
+					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the session's state could not be saved (%s)", fsutil.RedactHome(err.Error()))
+				}
+				if v.Stop != nil {
+					record(*v.Stop)
+				}
+				if v.Block {
+					v.Beside = judged.Line
+				} else {
+					v = autonomy.JudgeFindings(v, judged, in, prev, false)
+				}
+				return emitStop(cmd, v)
 			}
 			home, _ := os.UserHomeDir()
 			owed, err := stopOwedReader(ctx, autonomy.ReadOptions{Root: copyRoot, Record: rec, Home: home, Now: func() time.Time { return now }, SessionID: p.SessionID})
@@ -366,6 +415,23 @@ nothing.`,
 			// The list's hold joins the away check's answer as one, and
 			// counts toward the same cap; no other hold changes.
 			v = autonomy.JudgeFindings(v, judged, in, prev, awayNow)
+			// The hand-backs are recorded before the state is saved, since one
+			// that fails turns a block into an allow, and a block not made
+			// leaves no mark that it was shown (iss-2612242131384760).
+			for _, h := range v.HandBacks {
+				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
+					if v.Save {
+						kept := v.State
+						if v.Block {
+							kept = autonomy.Unmade(kept, prev, p.StopHookActive)
+						}
+						if serr := autonomy.SaveSession(copyRoot, p.SessionID, kept); serr != nil {
+							diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the session's state could not be saved (%s)", fsutil.RedactHome(serr.Error()))
+						}
+					}
+					return allow("the hand-back of %s was not recorded (%s)", autonomy.BranchWord(h.Branch, 128), stopStoreWords(err))
+				}
+			}
 			if v.Save {
 				if err := autonomy.SaveSession(copyRoot, p.SessionID, v.State); err != nil {
 					if v.Block {
@@ -375,18 +441,6 @@ nothing.`,
 					// stop recorded: only the state it would have kept, the
 					// wakes among it, is lost, and that is named.
 					diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the session's state could not be saved (%s)", fsutil.RedactHome(err.Error()))
-				}
-			}
-			for _, h := range v.HandBacks {
-				if _, err := st.RecordHandBack(h.Branch, h.Head, handBackNote(h), now); err != nil {
-					// The block is not made after all, so its text was
-					// never given.
-					if v.Save {
-						if serr := autonomy.SaveSession(copyRoot, p.SessionID, autonomy.Unmade(v.State, prev, p.StopHookActive)); serr != nil {
-							diagnosticLine(cmd.ErrOrStderr(), "abcd stop: the session's state could not be saved (%s)", fsutil.RedactHome(serr.Error()))
-						}
-					}
-					return allow("the hand-back of %s was not recorded (%s)", autonomy.BranchWord(h.Branch, 128), stopStoreWords(err))
 				}
 			}
 			if v.Stop != nil {
@@ -425,6 +479,29 @@ func stopStageFindings(cmd *cobra.Command) (ret error) {
 	h := stopFindings(cmd, stopFindingsInput{payload: p, root: root, copyRoot: copyRoot, rootSHA: st.RootSHA(), all: true})
 	in := autonomy.StopInput{SessionID: p.SessionID, StopHookActive: p.StopHookActive, Cap: stopBlockCap(cmd.ErrOrStderr())}
 	return emitStop(cmd, autonomy.JudgeFindings(autonomy.Verdict{}, h, in, autonomy.SessionState{}, false))
+}
+
+// sessionStartForgetWhole forgets, after a compaction, that the session was
+// given an owed set's whole text: the compaction dropped it, so the stop
+// check's next hold gives it whole again (autonomy.ForgetWhole). The state is
+// the one in the session's start copy, as the stop reads it.
+func sessionStartForgetWhole(ctx context.Context, stderr io.Writer, in hookInput, cwd string) {
+	if in.Source != "compact" || in.AgentID != "" || stageActive() || !autonomy.ValidSessionID(in.SessionID) {
+		return
+	}
+	root, ok := managedRootContext(ctx, cwd)
+	if !ok {
+		return
+	}
+	copyRoot, _, err := autonomy.ResolveCopyContext(ctx, root, in.SessionID, autonomy.Options{})
+	if err != nil {
+		return
+	}
+	sctx, cancel := context.WithTimeout(ctx, stopStateBudget)
+	defer cancel()
+	if err := autonomy.ForgetWhole(sctx, copyRoot, in.SessionID); err != nil {
+		diagnosticLine(stderr, "abcd stop: the session's state was not updated after the compaction (%s), so a later hold may give the short text", fsutil.RedactHome(err.Error()))
+	}
 }
 
 // stopKeepWakes keeps the payload's wakes in the session's state on a stop
@@ -549,6 +626,9 @@ func stopBlockCap(stderr io.Writer) int {
 // designed (code.claude.com/docs/en/hooks, "Stop decision control").
 type stopBlockOutput struct {
 	HookSpecificOutput stopBlockFields `json:"hookSpecificOutput"`
+	// SystemMessage is the person's line beside the block (Verdict.Beside),
+	// which the host shows on a Stop as on any event.
+	SystemMessage string `json:"systemMessage,omitempty"`
 }
 
 type stopBlockFields struct {
@@ -566,7 +646,8 @@ func emitStop(cmd *cobra.Command, v autonomy.Verdict) error {
 	var obj any
 	switch {
 	case v.Block:
-		obj = stopBlockOutput{HookSpecificOutput: stopBlockFields{HookEventName: "Stop", AdditionalContext: v.Reason}}
+		obj = stopBlockOutput{HookSpecificOutput: stopBlockFields{HookEventName: "Stop", AdditionalContext: v.Reason},
+			SystemMessage: termsafe.CleanProseLine(v.Beside, 1024)}
 	case v.SystemMessage != "":
 		obj = stopMessageOutput{SystemMessage: termsafe.CleanProseLine(v.SystemMessage, 1024)}
 	default:

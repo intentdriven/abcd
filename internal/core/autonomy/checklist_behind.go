@@ -40,6 +40,20 @@ const (
 	noteTail     = ". Bring it up to date now, naming each as written here with `--owner-ref` on `abcd checklist add \"<title>\"` or `abcd checklist set <id>`, so it is current before a compaction can come."
 )
 
+// The words Note puts around the reader's reason and the owned work where the
+// checklist was not read (iss-2612230853262038).
+const (
+	unreadLead = "it could not be read. "
+	unreadTail = " Write nothing to it until it is mended. Work this session owns: "
+)
+
+// maxUnreadReason is what the note keeps of the reader's reason.
+const maxUnreadReason = 1024
+
+// A note of an unread list has room for one reference named whole and the
+// count of the rest; a budget that had not would not compile.
+const _ = uint(maxNoteBytes - len(notePrefix) - len(unreadLead) - maxUnreadReason - len(unreadTail) - len(".") - maxNamedBytes - maxMoreBytes)
+
 // maxNamedBytes is the longest name namedRefs gives one reference: a ref the
 // schema accepts, named whole, or clean's 2*echoCap bytes of one it refuses.
 const maxNamedBytes = max(checklist.MaxBranchRefBytes, 2*echoCap)
@@ -68,23 +82,32 @@ type Behind struct {
 	// Moved are the listed references whose work moved after the checklist
 	// was last written.
 	Moved []string
+	// Unread is the reader's reason where the list could not be read:
+	// every owned reference is then Unlisted, though the list may name it.
+	Unread string
 }
 
 // Empty reports whether the checklist keeps up with the owned work.
 func (b Behind) Empty() bool { return len(b.Unlisted) == 0 && len(b.Moved) == 0 }
 
 // Fingerprint identifies the set by its references, so a branch that moves
-// again is not a new set until the checklist has caught up once.
+// again is not a new set until the checklist has caught up once. A list that
+// could not be read is a set of its own, so the references are named again
+// once it can be read.
 func (b Behind) Fingerprint() string {
 	if b.Empty() {
 		return ""
 	}
-	return hashText("unlisted\x00" + strings.Join(b.Unlisted, "\x00") + "\x00moved\x00" + strings.Join(b.Moved, "\x00"))
+	set := "unlisted\x00" + strings.Join(b.Unlisted, "\x00") + "\x00moved\x00" + strings.Join(b.Moved, "\x00")
+	if b.Unread != "" {
+		set = "unread\x00" + set
+	}
+	return hashText(set)
 }
 
 // CheckBehind compares the owned work with the checklist a Read returned. A
 // read that found no checklist lists nothing, so every owned reference is
-// unlisted.
+// unlisted; where one may exist and could not be read, Behind.Unread says why.
 func CheckBehind(owned []OwnedRef, res checklist.Result) Behind {
 	listed := map[string]bool{}
 	var updated time.Time
@@ -113,17 +136,26 @@ func CheckBehind(owned []OwnedRef, res checklist.Result) Behind {
 	}
 	sort.Strings(b.Unlisted)
 	sort.Strings(b.Moved)
+	if res.Unread && len(b.Unlisted) > 0 {
+		b.Unread = res.Reason
+	}
 	return b
 }
 
 // Note is the behind set in plain words, for the agent: what the checklist
-// does not list, what moved since it was written, and how to catch up. It is
+// does not list, what moved since it was written, and how to catch up; or,
+// where the list could not be read, why, to write nothing to it, and the owned
+// work, never that the list does not name it. It is
 // at most maxNoteBytes: when both lists are long, a list that fits in half the
 // budget keeps its whole length and the other takes the rest, and otherwise
 // each takes half.
 func (b Behind) Note() string {
 	if b.Empty() {
 		return ""
+	}
+	if b.Unread != "" {
+		head := notePrefix + unreadLead + termsafe.CleanProseLine(b.Unread, maxUnreadReason) + unreadTail
+		return head + namedRefs(b.Unlisted, maxNoteBytes-len(head)-len(".")) + "."
 	}
 	unlisted := namedRefs(b.Unlisted, noteListBytes)
 	moved := namedRefs(b.Moved, noteListBytes)
@@ -230,23 +262,13 @@ func JudgeChecklist(v Verdict, b Behind, in StopInput, st SessionState, away boo
 		v.State.ChecklistBlocked = fp
 		return v, st, false
 	}
-	// Counted from the state before this check, as Judge counts: an allowed
-	// stop has already reset the verdict's own count.
-	blocks := 1
-	if in.StopHookActive {
-		blocks = st.Blocks + 1
-	}
-	limit := in.Cap
-	if limit <= 0 {
-		limit = DefaultBlockCap
-	}
-	if blocks > limit {
+	held, ok := heldAfterAll(v, in, st)
+	if !ok {
 		return v, st, false
 	}
-	v.Block, v.Reason = true, b.Note()
-	v.State.State, v.State.NextLook, v.State.Blocks = StateWorking, time.Time{}, blocks
-	v.State.ChecklistBlocked = fp
-	return v, st, false
+	held.Reason = b.Note()
+	held.State.ChecklistBlocked = fp
+	return held, st, false
 }
 
 // ErrChecklistNoteForeign is TakeChecklistNote's word for a note in the

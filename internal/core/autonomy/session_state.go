@@ -46,6 +46,14 @@ type SessionState struct {
 	// know the field ignores it and drops it on its next save, so the set is
 	// held with the whole text once more.
 	WholeSaid string `json:"whole_said,omitempty"`
+	// Under is the Start of the away record the state was last judged under
+	// while away: a whole text given under another record is given again
+	// (Judge).
+	Under time.Time `json:"under,omitzero"`
+	// AlarmHeldFor is the home-folder alarm, under the away record it was
+	// raised on, that a stop of this session was held for (JudgeAlarm); ""
+	// before one.
+	AlarmHeldFor string `json:"alarm_held_for,omitempty"`
 	// Blocks is the count of consecutive blocks, which stop_hook_active
 	// drives (dcn-2610181003484631), but for a restart at one once the owed
 	// set moves after a stop the cap let go (iss-2611291415429473).
@@ -111,10 +119,16 @@ func NewChain(st SessionState, stopHookActive bool) (next SessionState, changed 
 }
 
 // Unmade is next with the marks of a block that was not made after all put
-// back as prev had them in this stop's chain: its text reached no session.
+// back as prev had them in this stop's chain, since what it said reached no
+// session: the owed text, the question and the checklist set. A checklist set
+// next cleared, the list having caught up, stays cleared.
 func Unmade(next, prev SessionState, stopHookActive bool) SessionState {
 	before, _ := NewChain(prev, stopHookActive)
-	next.OwedSaid, next.WholeSaid = before.OwedSaid, before.WholeSaid
+	next.OwedSaid, next.WholeSaid, next.Under = before.OwedSaid, before.WholeSaid, before.Under
+	next.QuestionHash = before.QuestionHash
+	if next.ChecklistBlocked != "" {
+		next.ChecklistBlocked = before.ChecklistBlocked
+	}
 	return next
 }
 
@@ -125,6 +139,19 @@ func sessionStatePath(copyRoot, sessionID string) (string, error) {
 		return "", ErrSessionID
 	}
 	return filepath.Join(copyRoot, filepath.FromSlash(SessionsDir), sessionID+".json"), nil
+}
+
+// ForgetWhole forgets that a session was given an owed set's whole text
+// (SessionState.WholeSaid), as after a compaction, which drops that text from
+// the session's context (iss-2612242131400579). A state with no such mark is
+// left as it is.
+func ForgetWhole(ctx context.Context, copyRoot, sessionID string) error {
+	st, err := LoadSession(ctx, copyRoot, sessionID)
+	if err != nil || st.WholeSaid == "" {
+		return err
+	}
+	st.WholeSaid = ""
+	return SaveSession(copyRoot, sessionID, st)
 }
 
 // LoadSession reads the session's state below copyRoot, through an os.Root at

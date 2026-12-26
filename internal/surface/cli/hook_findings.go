@@ -56,6 +56,9 @@ type stopFindingsInput struct {
 	// all counts every open entry of the session, those the words alone made
 	// among them: the person away, or an implementer's stage.
 	all bool
+	// putOnly puts the closing text's findings and neither holds nor marks:
+	// the home-folder alarm holds the stop alone (autonomy.JudgeAlarm).
+	putOnly bool
 }
 
 // findingsAbcd is the abcd a hold and a notice name: the hook's own
@@ -91,7 +94,8 @@ func findingsStore(rootSHA string) (findings.Store, error) {
 // stopFindings reads the closing text, puts what it finds, and judges the
 // list's hold: once for each entry of the session the mark does not yet name,
 // at most findings.MaxHoldChain times in one chain of held stops. The mark is
-// written before the hold is returned.
+// written before the hold is returned. With in.putOnly the closing text is
+// put and nothing else is done: the line says only a put that failed.
 func stopFindings(cmd *cobra.Command, in stopFindingsInput) (h autonomy.FindingsHold) {
 	p := in.payload
 	if !autonomy.ValidSessionID(p.SessionID) || in.rootSHA == "" {
@@ -117,6 +121,12 @@ func stopFindings(cmd *cobra.Command, in stopFindingsInput) (h autonomy.Findings
 		if note := stopPutReading(ctx, s, in); note != "" {
 			notes = append(notes, note)
 		}
+	}
+	if in.putOnly {
+		if len(notes) > 0 {
+			return say("%s", notes[0])
+		}
+		return h
 	}
 	v, err := s.Read()
 	if err != nil {
