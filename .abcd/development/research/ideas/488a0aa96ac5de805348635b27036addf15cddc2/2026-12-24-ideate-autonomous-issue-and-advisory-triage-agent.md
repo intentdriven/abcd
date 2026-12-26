@@ -132,7 +132,7 @@ Sources consulted: https://arxiv.org/html/2506.08837, https://ai.meta.com/blog/p
 
 ### Reviewer reviewer-b (claude-sonnet-5-6) — reframed
 
-The coordinating session put this reviewer's points into other words on 25 December 2026. Their number, outcomes and sources are as the reviewer gave them.
+The coordinating session put this reviewer's points into other words on 25 December 2026, and the first two were corrected on 26 December 2026. Their number, outcomes and sources are as the reviewer gave them.
 
 - **fatal** — The idea joins three things in an agent nobody watches: a stranger's text, private advisories beside the code, and a way to post publicly. No known filter against injected instructions makes that safe.
 - **fatal** — The danger would be of abcd's own making, and abcd has to fix what it brings: every repository that takes the offer would gain the route. This rules out each design whose installed model holds a credential of any kind or writes sentences of its own.
