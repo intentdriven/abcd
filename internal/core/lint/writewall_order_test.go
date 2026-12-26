@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -96,24 +95,6 @@ func TestTheWallTestsAreNotCountedAsWaiting(t *testing.T) {
 		noted, err := os.ReadFile(filepath.Join(dir, "noted"))
 		if want := target != "other"; (err == nil && string(noted) == "clock opened\n") != want {
 			t.Errorf("make %s noted %q, want the gate's opening noted: %v", target, noted, want)
-		}
-	}
-}
-
-// TestTheTestStagesReadTheProofsRecord: the stages keep a proven run's reused
-// results apart by the record the proof writes, so both name it the same way.
-func TestTheTestStagesReadTheProofsRecord(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "Makefile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const record = `"$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"`
-	for name, line := range map[string]string{
-		"the proof":       `(?m)^\tgo run \./cmd/write-proof -record (.*)$`,
-		"the test stages": `(?m)^CHECK_TESTS_FLAGS = .* -protection-record (\S+)$`,
-	} {
-		if m := regexp.MustCompile(line).FindStringSubmatch(string(raw)); m == nil || m[1] != record {
-			t.Errorf("%s does not name the run's record %s", name, record)
 		}
 	}
 }

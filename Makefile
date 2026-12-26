@@ -597,7 +597,10 @@ preflight:
 # The results to be reused run under one fixed -timeout, the larger of the two the
 # budget below takes, because go test's cache key holds the timeout and a result must
 # not stop being reusable when the load crosses the line.
-CHECK_TESTS_FLAGS = -cached-timeout 1h20m -budget 40m$(if $(PREFLIGHT_FRESH), -fresh,) -protection-record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
+#
+# make ends a variable's value at a `#`, so the clock's name is taken here with
+# basename, not with the shell's `##` that a recipe line may hold.
+CHECK_TESTS_FLAGS = -cached-timeout 1h20m -budget 40m$(if $(PREFLIGHT_FRESH), -fresh,) -protection-record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$$(basename "$$ABCD_PREFLIGHT_CLOCK")}"
 
 # The flags of CI's "Test (plain-only guards)" step: the -run naming the tests
 # that assert only without the race detector, and the packages that hold them.
@@ -641,7 +644,7 @@ preflight-wall-tests:
 # recipe of preflight-stages, its unit and race runs included, does not start,
 # and the run fails with no receipt.
 preflight-write-proof:
-	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
+	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$$(basename "$$ABCD_PREFLIGHT_CLOCK")}"
 
 # preflight's stages: its gates as prerequisites, then build, vet and the two
 # test stages. It is `preflight`'s command, run inside the turn the load gate

@@ -44,7 +44,7 @@ func TestThisRepositoryAsksForTheWriteWall(t *testing.T) {
 		t.Errorf("the receipt script does not read the proof's records in %s", records)
 	}
 	recipe, ok := makeRecipe(makefile, writeProofTarget)
-	const proof = `go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"`
+	const proof = `go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$$(basename "$$ABCD_PREFLIGHT_CLOCK")}"`
 	if !ok || strings.TrimSpace(recipe) != proof {
 		t.Errorf("%s does not run the proof with a record of this run's own: %q", writeProofTarget, recipe)
 	}
