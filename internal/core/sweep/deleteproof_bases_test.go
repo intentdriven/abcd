@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // TestADeleteIsRefusedWithSeveralCommonAncestors: a branch that removed what
@@ -21,7 +23,7 @@ func TestADeleteIsRefusedWithSeveralCommonAncestors(t *testing.T) {
 				// committer's date.
 				cmd := exec.Command("git", "-C", repo.Root(), "-c", "user.email=fixture@example.invalid",
 					"-c", "user.name=Fixture", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "change "+rel)
-				cmd.Env = append(repo.Env(), "GIT_COMMITTER_DATE="+date)
+				cmd.Env = append(gittest.Env(t), "GIT_COMMITTER_DATE="+date)
 				if out, err := cmd.CombinedOutput(); err != nil {
 					t.Fatalf("git commit: %v\n%s", err, out)
 				}
