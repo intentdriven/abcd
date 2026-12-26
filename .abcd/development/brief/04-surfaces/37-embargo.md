@@ -235,7 +235,8 @@ advisory waits. Anyone present is also told once a close is done, naming the pri
 and why. None of this is public.
 
 The duties above meet the rule on outsiders' text
-(adr-2612241302351648), which wins where both cannot be kept. A step that
+(adr-2612241302351648), which wins where both cannot be kept, as ruled in
+[dcn-2612261914214273](../../../work/decisions/dcn-2612261914214273-ruling-of-the-technical-facilitator-made.md). A step that
 would mean opening a report from outside the project is not taken, and an
 author the forge does not place counts as outside. So while any advisory still
 open may be an outsider's, the session publishes nothing on its own, and it
