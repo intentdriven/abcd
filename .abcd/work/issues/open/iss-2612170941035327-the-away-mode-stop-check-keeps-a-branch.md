@@ -17,3 +17,7 @@ The away-mode stop check keeps a branch the session created on its owed list unt
 ## Figures 2026-12-25
 
 Further cases, reported on 25 December. The check named a branch that a newer one had already superseded, while the live run used the same worktree, and from 02:40 UTC it was answered by hand about every ten minutes. It named a retired branch after nearly every turn until the default branch held that branch's content. It also names a branch that is kept on purpose, or that waits for other branches. A superseded branch can be marked: setting its checklist item to `dropped` retires it (`commands/checklist.md`, from iss-2612162309243963), and whether these sessions used that was not checked. No mark says that a branch is kept or waiting, and one was asked for. Counting a running full run as work under way is iss-2612022354372361.
+
+## Note, 26 December 2026
+
+One more case of this shape. Six attempts in succession to end a turn were answered with a superseded branch as the thing to act on next, though nobody meant to send it anywhere. Its checklist item stood at `waiting`, and that state alone keeps a branch owed: `dropChecklisted` (`internal/core/autonomy/owedread.go`) retires no branch that a working or waiting item names.

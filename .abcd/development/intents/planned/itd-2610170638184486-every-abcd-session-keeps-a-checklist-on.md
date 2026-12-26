@@ -469,6 +469,10 @@ _All resolved at the product thinker's walk and sign-off of 2026-10-23 (dcn-2610
 
 - **Delivery in two specs: settled.** The checklist on disk, its crash-safe write and its re-injection come first, resolving iss-2610222026223032; the waits, trigger promises, timed wakes, the blocker sweep, the return lists, the facilitator's mode and the design-done answer follow. abcd mints one spec per plan, so the second half is carried as the first spec's remainder and split off with `spec close --remainder` when the first lands.
 
+## Amendments
+
+Amended on 2026-12-26 by the product thinker's ruling ([dcn-2612260957088294](../../../work/decisions/dcn-2612260957088294-the-product-thinker-ruled-on-26-december.md), on iss-2612241257577277): the second and fifth acceptance criteria and the scope condition cond-2610230805426039 keep their signed wording and are read with this change. For the second criterion, what the session-start hook adds is no longer every item of the last checklist in full. The session's own items come first and in full. The items of other running sessions, waiting or at work, come only as a number, next to the command for listing them. Items of ended sessions, items whose writer is unknown, and items where it cannot be told whether the writer still runs are still shown whole. For the fifth criterion, one case differs. Where a crash takes one session and spares another, whoever starts next in that working copy sees the survivor's entries as a count, not one by one. A reboot leaves no earlier session alive, so the newcomer after it still gets every entry. The criterion's guard against damage stands as signed: no session is handed a file that the crash cut short or left blank, and when the file cannot be read, the previous good copy serves in its place, with a line saying that it does. For the condition, a checklist past the host's limit no longer keeps open items by age alone: the session's own come ahead of that order, and those of other running sessions stay as the number.
+
 ## Audit Notes
 
 _Empty. Populated by intent-auditor when intent moves to shipped/._
