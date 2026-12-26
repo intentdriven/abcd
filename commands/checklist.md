@@ -48,8 +48,9 @@ said them. What a move had taken from `checklist.json` that the list does not
 hold, and a `checklist.untold.json` that cannot be read, are each kept under a
 name of its own and said in the same way. Two titles under one id are two entries: where
 `checklist.live.json` is one of the two, its entry keeps the id, and the other
-goes under the id with `-2`, or the next number that none of the files uses. A
-title only the last good copy holds under an id the list uses for another is
+goes under the id with `-2`, or the next number that none of the files uses;
+where an earlier release has changed that second entry since, it is listed once
+more rather than left out. A title only the last good copy holds under an id the list uses for another is
 not merged in; the copy is kept beside and named.
 
 The tips a drop records are kept beside the list, in

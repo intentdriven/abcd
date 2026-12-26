@@ -211,7 +211,13 @@ an unreadable list gets, and says so, and no telling removes it. One id
 under two titles is two entries: where the list is one of the two files, its
 entry keeps the id, whichever was written later, since the tips' file is keyed
 by id and holds what was recorded for that list's work. The other goes under
-the id with a number that none of the three files uses. The copy gives only
+the id with a number that none of the three files uses. A file may itself
+hold several entries of one title, and each stays an entry of its own: one
+already listed under such an id counts as that one only where the two differ
+in nothing but the id and the commits, and each listed entry counts for one
+entry of a file. So an entry changed since it was listed is listed again under
+a further number, and reading unchanged files again adds nothing. The copy
+gives only
 the entries neither file holds, so a copy a stopped write left behind brings
 no finished entry back. Where the copy holds a title under an id that the list
 has for another, and no list file holds that title, the copy is not merged in:
