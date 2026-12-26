@@ -28,14 +28,16 @@ import (
 // included, and a write refuses it rather than replace it. A write checks what
 // it encoded as a read would before it writes a byte.
 //
-// No write takes an entry out. A read honours one only on a dropped item that
-// names the branch, so an entry that has stopped applying retires nothing, and a
-// list that returns, put back by hand or written from an older copy, finds its
-// commits. An item dropped again has each commit read anew; where a branch
-// cannot be found then, the earlier commit stands. One entry does give way:
-// when a drop knows the branch only by a new spelling, that spelling's commit
-// takes the old entry's place, since one JSON object cannot carry both, and if
-// the writer dies before saving the list, the old spelling is left owed.
+// No write removes an entry, an entry being one item id's commit for one branch
+// name, capitals aside. A read honours one only on a dropped item that names the
+// branch, so an entry that has stopped applying retires nothing, and a list that
+// returns, put back by hand or written from an older copy, is read against what
+// the file holds by then. A commit abcd reads from git replaces the earlier one:
+// at a drop, and when a change gives a dropped item a branch it lacked, one
+// taken off and put back among them. Where the branch cannot be found then, the
+// earlier commit stands. A commit read under a new spelling takes the old
+// entry's place, since one JSON object cannot carry both; if the writer dies
+// before saving the list, a list that still has the old spelling is left owed.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another
@@ -193,7 +195,7 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, carried m
 		return Checklist{}, nil, refuse("dropped_heads", "would make a drop-tips file the reader refuses, because it "+why)
 	}
 	// The tips go to disk before the list, so a writer killed between the two
-	// never takes a tip out of the list before the file holds it.
+	// does not take a commit in force out of the list before the file holds it.
 	undo := func() error {
 		if was == nil {
 			return root.Remove(DroppedHeadsRelPath)

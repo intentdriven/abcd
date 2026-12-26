@@ -53,7 +53,7 @@ A second file next to the list,
 `.abcd/.work.local/checklist.dropped-heads.json` (schema
 `abcd/checklist-dropped-heads/v1`), holds the commit each branch of a dropped
 item pointed at when the item was dropped, or when the branch joined that
-item. The list itself holds none of these commits (iss-2612241552008275,
+item. A write puts none of these commits in the list (iss-2612241552008275,
 dcn-2612241604318788). The list's readers are strict, and a release that does
 not know a key refuses the whole list, so a tip inside an item hid the list
 from every session on such a release. The tips' file passes the list's checks:
@@ -65,55 +65,64 @@ branch, and the reader skips every other one. A list that still holds a tip
 inside an item is read, and the next write moves the tip to the file; where
 the file and the list both have a tip for one branch, the file's stays. A
 write puts the tips on disk before the list, so a writer killed between the
-two never takes a tip out of the list before the file holds it. Should the
-list's write then fail with an error, the write puts the tips' file back as it
-found it, or says that it could not. No write takes an entry out of the tips'
-file. A write adds the commits that items of the list still held and the file
-lacked, and a new drop's commit goes where the branch's earlier one stood. An
-entry that has stopped applying, because its item left `dropped`, stopped
-naming the branch or is no longer in the list, retires nothing, and a list
-that returns finds its commits, whether a person put it back or a release
-wrote it from an older copy. An item can take an id again, as a new list does
-with the same title, and it meets what that id recorded before. A drop that
-reads a commit replaces it. Where the branch is not found at the drop, or the
-drop is made by a release that does not write this file, the recorded commit
-stands, one at which an item of that id was dropped. v0.19.2 records its drop
-inside the item, so where the file already has a commit for that id and
-branch, the item's is passed over, and the branch stays owed unless it stands
-at the recorded commit or the item is dropped again by a release that writes
-the file. The file gains one entry for each item id and branch name that have
-had a commit recorded; another capitalisation shares that entry. Its only
-limit is the 64 MiB read cap, which several hundred thousand entries reach.
-From there a write that would add to it is refused and changes nothing, and a
-write that adds nothing goes through. Where the file and the list disagree the
-file's commit stays, so a newer one in the list does not take over. abcd asks
-git for a branch's commit in two cases: the change drops the item, or it gives
-the item a branch it lacked until then. No other change fills in a missing
-tip, so such a branch remains owed work until someone drops the item once
-more. The strict decoder treats two keys as a duplicate when only their
-capitals differ. So when the item still lists a branch with a recorded tip,
-another capitalisation of its name is given none, and the first keeps its tip.
-If neither spelling had a tip recorded, neither gets one, and both stay owed.
-A drop that names a branch only by a new spelling records its tip in the old
-entry's place, so a writer killed there leaves the branch owed, and a read
-passes over a list's tip for a branch the file holds under another spelling.
-Renaming a recorded branch to another spelling, by a change other than a drop,
-keeps the old entry. Restore the recorded spelling and the commit from the
-drop applies once more, for as long as the branch points at it. Before writing
-anything, a write checks its own encoded tips the way a read would: size
-limit, strict decoding and schema. A tips' file that fails its checks leaves
-the list readable with no tip at all, one the list itself still holds
-included. That one can be the later of the two, since v0.19.2 writes a tip
-into the list without a drop, so where the file holds the tip of the real
-drop, using the list's would retire the commits made since. The reader's
-reason says the file was passed over, a terminal listing, an item shown and a
-session start say it in one line, and a write refuses with
-`checklist/unreadable` and changes nothing. Where git tracks the tips' file
-and neither list file, a write's refusal is the tracked one instead: exit 2,
-naming the tips' file and saying to untrack it with `git rm --cached`.
-Releases that store the tip inside the item ignore this file. For them a
-branch you dropped is owed work once more, and they may store a tip in the
-item again.
+two does not take a commit in force out of the list before the file holds it.
+Should the list's write then fail with an error, the write puts the tips' file
+back as it found it, or says that it could not. A write does not remove an
+entry from the tips' file, an entry being one item id's commit for one branch
+name, capitals aside. A write adds the commits that items of the list still
+held and the file lacked. A commit abcd reads from git goes where the branch's
+earlier one stood: at a drop, and when a change gives a dropped item a branch
+it lacked, a reference taken off and put back included. An entry that has
+stopped applying, because its item left `dropped`, stopped naming the branch
+or is no longer in the list, retires nothing, and a list that returns, whether
+a person put it back or a release wrote it from an older copy, is read against
+what the file holds by then: the later commit, where one was read in between.
+An item can take an id again, as a new list does with the same title, and it
+meets what that id recorded before. A drop that reads a commit replaces it.
+Where the branch is not found at the drop, or the drop is made by a release
+that does not write this file, the recorded commit stands, one at which an
+item of that id was dropped. v0.19.2 records its drop inside the item, so
+where the file already has a commit for that id and branch, the item's is
+passed over, and the branch stays owed unless it stands at the recorded commit
+or a release that writes the file reads the branch again. That meets an item
+dropped here, reopened and dropped again with v0.19.2 as much as an id used
+again. The file gains one entry for each item id and branch name that have had
+a commit recorded; another capitalisation shares that entry. Its only limit is
+the 64 MiB read cap, which several hundred thousand entries reach. From there
+a write that would add to it is refused and changes nothing, and a write that
+adds nothing goes through. Where the file and the list disagree the file's
+commit stays, so a newer one in the list does not take over. abcd asks git for
+a branch's commit in two cases: the change drops the item, or it gives the
+item a branch it lacked until then. No other change fills in a missing tip, so
+such a branch remains owed work until abcd reads it in one of those two ways.
+The strict decoder treats two keys as a duplicate when only their capitals
+differ. So when the item still lists a branch with a recorded tip, another
+capitalisation of its name is given none, and the first keeps its tip. If
+neither spelling had a tip recorded, neither gets one, and both stay owed. A
+commit read under a new spelling takes the old entry's place before the list
+is saved. A writer killed there leaves the branch owed where the saved list
+still has the old spelling; where an earlier change had already respelt it and
+left the item dropped, the commit just read counts. A read passes over a
+list's tip for a branch the file holds under another spelling. Respelling a
+recorded branch in one change other than a drop keeps the old entry. Put the
+recorded spelling back in the same way and the commit from the drop applies
+once more, for as long as the branch points at it. Before writing anything, a
+write checks its own encoded tips the way a read would: size limit, strict
+decoding and schema. A tips' file that fails its checks leaves the list
+readable with no tip at all, one the list itself still holds included. That
+one can be the later of the two, since v0.19.2 writes a tip into the list
+without a drop, so where the file holds the tip of the real drop, using the
+list's would retire the commits made since. The tips are taken from disk
+before the list and scanned for secrets after it, so a scanner run that fails
+on them does not hide the list. Where there is a list, the reader's reason
+says the file was passed over, and a terminal listing, an item shown and a
+session start say it in one line; with no list yet they say nothing of it. A
+write refuses with `checklist/unreadable`, its refusal carrying the reason,
+and changes nothing. Where git tracks the tips' file and neither list file, a
+write's refusal is the tracked one instead: exit 2, naming the tips' file and
+saying to untrack it with `git rm --cached`. Releases that store the tip
+inside the item ignore this file. For them a branch you dropped is owed work
+once more, and they may store a tip in the item again.
 
 The references are written by the verbs that add and change an item, once
 per reference: a branch as `branch:<name>`, a pull request as `pr:<number>`,
@@ -261,18 +270,18 @@ drop tips' file. On leaving that state, or when a reference is taken off, the
 tip counts no longer, though the file keeps it; changing a dropped item's
 references leaves the tip of a branch it still names as it is, records one
 only for a branch newly named, and reads none for a name that had none. So a
-commit made on the branch after the drop makes it owed again, and a dropped
-item with no tip recorded retires nothing. The stop names the retired branches
-that still hold commits not pushed, once, at most three by name with how many
-(`vertex4-1210 (3 commits not on any remote)`, or `not on its upstream` for a
-branch that has one) and the rest as a count, whether or not anything else is
-owed: in the reason it gives the agent, except where it holds the stop for a
-question or gives the short text of a set given before; in the person's line
-on a stop it allows; and, where nothing is owed, in the recorded stop when the
-cap lets one go; never as the next item. The list is read through its own
-reader, within the stop check's deadline and only while an own branch remains;
-a read the deadline ends retires nothing, and the behind check uses the same
-read rather than reading the list again.
+commit made on the branch after the recorded one makes it owed again, and a
+dropped item with no tip recorded retires nothing. The stop names the retired
+branches that still hold commits not pushed, once, at most three by name with
+how many (`vertex4-1210 (3 commits not on any remote)`, or `not on its
+upstream` for a branch that has one) and the rest as a count, whether or not
+anything else is owed: in the reason it gives the agent, except where it holds
+the stop for a question or gives the short text of a set given before; in the
+person's line on a stop it allows; and, where nothing is owed, in the recorded
+stop when the cap lets one go; never as the next item. The list is read
+through its own reader, within the stop check's deadline and only while an own
+branch remains; a read the deadline ends retires nothing, and the behind check
+uses the same read rather than reading the list again.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already

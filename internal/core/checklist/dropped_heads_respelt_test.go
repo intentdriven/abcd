@@ -94,6 +94,28 @@ func TestAKilledWriteOverAnotherReleasesRespellingLeavesTheBranchOwed(t *testing
 	owed("after the kill")
 }
 
+// TestAKilledDropAfterARespellingCountsTheCommitItRead: the saved list already
+// has the new spelling and holds the item as dropped, so the commit the cut-off
+// drop read applies to it.
+func TestAKilledDropAfterARespellingCountsTheCommitItRead(t *testing.T) {
+	root := newRepo(t)
+	c := droppedList(checklist.Dropped, "")
+	c.Items[0].OwnerRefs = []string{"branch:feat/Held"}
+	plant(t, abs(root, checklist.FileRelPath), marshal(t, c))
+	plantHeads(t, root, tipA)
+	next := c
+	next.Items = []checklist.Item{c.Items[0]}
+	next.Items[0].DroppedHeads = map[string]string{"feat/Held": tipB}
+	killedWriting(t, root, next)
+	want := map[string]string{"feat/Held": tipB}
+	if got := checklist.Read(root).Checklist.Items[0].DroppedHeads; !reflect.DeepEqual(got, want) {
+		t.Errorf("after the kill the item reads commits %v, want %v", got, want)
+	}
+	if got := headsOnDisk(t, root)["superseded"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("after the kill the tips file holds %v, want %v", got, want)
+	}
+}
+
 // TestARespeltBranchKeepsItsEntry: the entry counts for nothing under the
 // other spelling, counts again once the recorded name is put back, and stays
 // when the list names neither.

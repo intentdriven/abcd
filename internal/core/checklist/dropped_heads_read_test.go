@@ -9,8 +9,8 @@ import (
 
 // dropped_heads_read_test.go — the changes that make abcd ask git for a
 // branch's commit: dropping the item, and giving it a branch it lacked. Any
-// other change leaves a missing tip missing, so the branch stays owed up to the
-// item's next drop.
+// other change leaves a missing tip missing, so the branch stays owed until
+// one of those two reads it.
 
 func TestABranchAlreadyNamedWithNoTipCountsAsOwedUntilDroppedAgain(t *testing.T) {
 	twins := []string{"branch:feat/held", "branch:feat/Held"}
@@ -74,5 +74,25 @@ func TestABranchNewlyNamedOnADroppedItemGetsItsPresentTip(t *testing.T) {
 	got := checklist.Read(root).Checklist.Items[0].DroppedHeads
 	if len(got) != 1 || got["feat/new"] != tipB {
 		t.Errorf("tips = %v, want feat/new at %s alone", got, tipB)
+	}
+}
+
+// TestAReferenceTakenOffAndPutBackIsReadAfresh: no drop is asked for, and the
+// commit read then replaces the drop's, for a list saved before as well.
+func TestAReferenceTakenOffAndPutBackIsReadAfresh(t *testing.T) {
+	root := droppedRepo(t)
+	before := readFile(t, abs(root, checklist.FileRelPath))
+	presentTip(t, tipB)
+	for _, change := range []func(checklist.Result) (checklist.Checklist, error){asSet(false), asSet(false, "branch:feat/held")} {
+		if err := checklist.Update(root, change); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := tipRead(t, root); got != tipB {
+		t.Errorf("the reference put back reads commit %q, want %s", got, tipB)
+	}
+	plant(t, abs(root, checklist.FileRelPath), before)
+	if got := tipRead(t, root); got != tipB {
+		t.Errorf("the list saved before reads commit %q, want the later %s", got, tipB)
 	}
 }

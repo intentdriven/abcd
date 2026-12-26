@@ -14,9 +14,9 @@ import (
 	"github.com/intentdriven/abcd/internal/core/guard"
 )
 
-// dropped_heads_kept_test.go — no write takes a commit out of the tips' file
-// (iss-2612241552008275). An entry that no longer applies retires nothing, and
-// it is there again for a list that returns.
+// dropped_heads_kept_test.go — no write removes an entry from the tips' file
+// (iss-2612241552008275). An entry that has stopped applying stays, for a list
+// that returns.
 
 // moveListsAway puts both list files out of the reader's sight.
 func moveListsAway(t *testing.T, root string) {
@@ -165,8 +165,8 @@ func TestASecondDropOfAVanishedBranchKeepsTheItemsStoredCommit(t *testing.T) {
 	}
 }
 
-// TestAFailedWriteLeavesNoSecondFileOfCommits: whatever stops a write part way,
-// the commits are in the tips' file and nowhere beside it.
+// TestAFailedWriteLeavesNoSecondFileOfCommits: a write stopped at any of these
+// places leaves the commits in the tips' file, with no other file of them.
 func TestAFailedWriteLeavesNoSecondFileOfCommits(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -247,7 +247,7 @@ func heldAt(t *testing.T, root, tip string) {
 
 // TestAnItemThatTakesAnOldIDIsRetiredOnlyWhereThatIDWasDropped: an earlier item
 // of the same id was dropped at tipA. The new one is retired at the commit its
-// own drop reads, and otherwise at that earlier drop's, never anywhere else.
+// own drop reads, and otherwise at that earlier drop's.
 func TestAnItemThatTakesAnOldIDIsRetiredOnlyWhereThatIDWasDropped(t *testing.T) {
 	newList := func(t *testing.T) string {
 		t.Helper()
@@ -292,8 +292,8 @@ func TestAnItemThatTakesAnOldIDIsRetiredOnlyWhereThatIDWasDropped(t *testing.T) 
 	}
 }
 
-// TestAFullTipsFileRefusesOnlyAWriteThatWouldAddToIt: entries are never taken
-// out, so a file at the read cap still has to let every other write through.
+// TestAFullTipsFileRefusesOnlyAWriteThatWouldAddToIt: no write removes
+// entries, so a file at the read cap still has to let other writes through.
 func TestAFullTipsFileRefusesOnlyAWriteThatWouldAddToIt(t *testing.T) {
 	root := droppedRepo(t)
 	items := map[string]map[string]string{"superseded": {"feat/held": tipA}}

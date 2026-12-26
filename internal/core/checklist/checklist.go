@@ -292,14 +292,14 @@ func droppedHeadNames(heads map[string]string) []string {
 // of the branches it names as `branch:<name>`, read from the checkout at
 // repoRoot under ctx, a branch the checkout does not hold left out.
 //
-// Git is asked for a commit in two cases. When drop is true, meaning the change
-// asks for state dropped, each of the item's branches is looked up anew. When
-// it is false, only a branch that refsBefore (the references the item held
-// going in) lacked, however capitalised, is looked up. Every other recorded tip
-// stays and no missing one is filled in, so such a branch remains owed up to
-// the item's next drop (iss-2612242127518998). A second spelling of a branch
-// the item still lists with a tip is given none, and the first spelling's tip
-// stays. Two spellings with none recorded get none.
+// Git is asked for a commit in two cases. When drop is true, meaning the
+// change asks for state dropped, each of the item's branches is looked up
+// anew. When it is false, only a branch that refsBefore (the references the
+// item held going in) lacked, however capitalised, is looked up. Every other
+// recorded tip stays and no missing one is filled in, so such a branch remains
+// owed until one of those two reads it (iss-2612242127518998). A second
+// spelling of a branch the item still lists with a tip is given none, and the
+// first spelling's tip stays. Two spellings with none recorded get none.
 func RecordDroppedHeads(ctx context.Context, repoRoot string, it *Item, refsBefore []string, drop bool) {
 	if it.State != Dropped {
 		it.DroppedHeads = nil
