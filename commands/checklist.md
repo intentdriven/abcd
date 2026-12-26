@@ -44,7 +44,9 @@ stderr where the context has no room for it beside the open items. A write
 that fails or is stopped part way loses none of this: the entries and the copy
 are recorded in `.abcd/.work.local/checklist.untold.json`, and each read's
 `reason` ends by naming them until a write's notice or a session start has
-said them. Two titles under one id are two entries: where
+said them. What a move had taken from `checklist.json` that the list does not
+hold, and a `checklist.untold.json` that cannot be read, are each kept under a
+name of its own and said in the same way. Two titles under one id are two entries: where
 `checklist.live.json` is one of the two, its entry keeps the id, and the other
 goes under the id with `-2`, or the next number that none of the files uses. A
 title only the last good copy holds under an id the list uses for another is
@@ -164,8 +166,9 @@ item; where it was read but a file was passed over, they say that the file may
 hold the item, with the reason. Relay the refusal to the user as it is.
 
 Write the checklist only through these verbs. The host's own file tools are
-refused `checklist.live.json`, `checklist.last-good.json`, `checklist.json` and
-`checklist.untold.json`, and the refusal names
+refused `checklist.live.json`, `checklist.last-good.json`, `checklist.json`,
+`checklist.untold.json` and `checklist.dropped-heads.json`, and the refusal
+names
 the verb to run instead; a path beginning with `~/` is judged with the home
 directory in its place too. They are also refused a path the guard cannot finish
 reading, since it cannot tell whether the write reaches the checklist: a path,

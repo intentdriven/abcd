@@ -1842,7 +1842,9 @@ Four properties are load-bearing:
   reader unchecked, so the reader takes only a file a checked write in this
   working copy could have made, validates and scans it, and answers every entry
   the files that pass hold, the last good copy ranking last, then nothing; it
-  never writes, so a read never promotes a file to last good.
+  writes none of these files, so a read never promotes a file to last good,
+  though to ask the volume about two spellings of a name it may make a file in
+  the local tier and remove it.
 - **Every write is checked whole and lands atomically.** A write validates and
   scans every field before any byte reaches the disk, writes the file 0600
   through an atomic replace, and writes the same bytes as the last good copy; a

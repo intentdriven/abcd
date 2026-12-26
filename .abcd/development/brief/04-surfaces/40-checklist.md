@@ -326,12 +326,13 @@ refusal says to read the reason first, to update abcd if a newer one wrote
 the files, and only last, as the deliberate way to start a new list, to move
 the files the reason names aside; the folder stays.
 
-The guard refuses the host's own file tools any path ending in one of four
-names in a local tier: the list, its last good copy, the old name and the
-record of entries still to be told of, wherever it is, in a working copy or
-not, whatever case the path is spelled in, and names the verbs to use instead.
-Git is asked about the same four: while it tracks the record, the record is not
-read and a change is refused. A path
+The guard refuses the host's own file tools any path ending in one of five
+names in a local tier: the list, its last good copy, the old name, the record
+of entries still to be told of and the drop tips' file,
+`checklist.dropped-heads.json`, wherever it is, in a working copy or not,
+whatever case the path is spelled in, and names the verbs to use instead. Git
+is asked about the same five: while it tracks the record of entries, the record
+is not read and a change is refused. A path
 beginning with `~` or `~/` is judged both as written and with the home
 directory in place of the tilde, as a shell expands it. It reads each
 path as written, cleaned and then through the links of the folders on it that
@@ -347,9 +348,7 @@ readings take longer than twenty seconds, which only a slow or busy machine
 reaches, and that refusal says to try the call again.
 That refusal only catches a mistake: a shell line still reaches the file, and the
 reader is what holds, since a file written past the verbs is judged like any
-other and a failing one gives way to the last good copy. The drop tips' file,
-`checklist.dropped-heads.json` in the same tier, is refused to those tools in
-the same way.
+other and a failing one gives way to the last good copy.
 
 ## At every session start
 

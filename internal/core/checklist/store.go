@@ -382,9 +382,11 @@ const secretClause = "carries a secret in "
 // each file it reads, and answers every entry that FileRelPath, OldFileRelPath
 // where it is still a file, and LastGoodRelPath hold (union.go); with none
 // that passes, FromNothing. A list that read is then joined with the drop tips
-// (heads.go), from DroppedHeadsRelPath judged the same way. It never writes, so
-// a read never promotes a file to last-good. A temp file a killed writer left
-// is never read: only the named paths are.
+// (heads.go), from DroppedHeadsRelPath judged the same way. It writes none of
+// these files, so a read never promotes a file to last-good; to ask the volume
+// whether two spellings are one name it may make a file in the tier and remove
+// it (tracked.go). A temp file a killed writer left is never read: only the
+// named paths are.
 func Read(repoRoot string) Result { return ReadContext(context.Background(), repoRoot) }
 
 // ReadContext is Read with its git calls bound to ctx, the tracked check and
