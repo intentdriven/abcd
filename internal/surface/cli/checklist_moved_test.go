@@ -205,9 +205,11 @@ func TestChecklistSessionStartSaysItLeftTheListOpenOverAFailedCopy(t *testing.T)
 	if isBlocked(root) {
 		t.Error("the list was moved past a failed copy")
 	}
-	// With no room in the context, stderr has said it already and says it once.
+	// With no room in the context, stderr has said it already and says it once,
+	// beside the line that no item fits.
 	_, errs := startPart(root, 20)
-	if strings.Count(errs, "\n") != 1 || !strings.Contains(errs, "checklist.last-good.json") {
+	if strings.Count(errs, "chmod 600") != 1 || strings.Count(errs, "\n") != 2 ||
+		!strings.Contains(errs, "none of the 1 items fits") {
 		t.Errorf("stderr: %q", errs)
 	}
 }
