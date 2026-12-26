@@ -12,6 +12,7 @@
         "Commit as the human: an agent or autonomous run sets its git identity to the person responsible, never the tool's name or a bot address.",
         "Outward text (a pull-request body, an issue, a comment) carries no agent-session URL and no tool 'generated with' footer: after creating one, re-read what was posted and strip either shape the harness appended.",
         "Substantive work goes on a branch + PR; never force-push, never --no-verify.",
+        "After arming auto-merge on a merge queue, do not push to that branch: the queue merges the head it took, so a later push can be dropped while the pull request still reads merged. To push, disarm first (auto-merge off, out of the queue), push and re-arm, taking off only an arming you or your person made: ask before touching anyone else's. Where `abcd land` handles the branch, run it again instead: it withdraws the arming itself before it moves the head, another account's too where a receipt or approval held locally covers the head being replaced, so ask that account first. Before deleting the branch, confirm the merged commit contains your last local commit; after a squash or rebase your sha is gone, so compare the changes.",
         "Name the tree in every command, by absolute path or `git -C <path>`: a shell may have dropped back into the main checkout with nothing said, and a relative command then reads or writes the wrong tree.",
         "Never commit or push unless asked."
       ]
