@@ -112,7 +112,8 @@ recorded, and standard error says so.
 **A held decision changes no text.** For a one-way door on auto, do not edit a
 named text: give `--rule-issue`. While the branch changes a named text the
 recording is refused: put the text back, or record from a branch that leaves it.
-For a name that is a link, changing the link is changing the text here too.
+For a name that is a link, or stands under a linked folder, changing a link on
+the way is changing the text here too.
 Until the facilitator answers, record-lint says that the decision waits and the
 texts stay as they are.
 

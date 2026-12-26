@@ -222,44 +222,82 @@ func inGitFolder(p string) bool {
 	return slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return strings.EqualFold(seg, ".git") })
 }
 
-// maxLinkHops ends a walk along links that change while it reads them; a chain
-// the file system has followed is shorter.
+// maxLinkHops ends a walk along links that change while it reads them; a path
+// the file system has followed meets fewer.
 const maxLinkHops = 255
 
 // route is the names reading the file at p passes, relative to the checkout:
-// p's own once the links among its folders are followed, then what each link at
-// the name leads on to, the file last. own is false where any of them is out of
-// the checkout or in git's folder, a chain that comes back included.
+// each link met on the way, at a folder or at the name, then the file read. It
+// takes one part of the path at a time, so no link is resolved unseen. own is
+// false where the way enters git's folder, ends out of the checkout, or meets a
+// link out of it, one that leads back included. A link out of it that only
+// spells the checkout's own place (leadsAbove) is no part of the way.
 func route(root, p string) (way []string, own bool) {
 	realRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return nil, false
 	}
-	next := filepath.Join(root, filepath.FromSlash(p))
-	for range maxLinkHops {
-		// Split, not Dir: Dir would cancel a ".." against a folder that is a
-		// link before the link is followed.
-		dir, base := filepath.Split(next)
-		dir, err = filepath.EvalSymlinks(dir)
+	// at holds no link, so Join takes a ".." from where the links led.
+	at, left, met := realRoot, strings.Split(p, "/"), 0
+	for len(left) > 0 {
+		next := filepath.Join(at, left[0])
+		left = left[1:]
+		rel, inside := within(realRoot, next)
+		if inside && inGitFolder(rel) {
+			return nil, false
+		}
+		fi, err := os.Lstat(next)
 		if err != nil {
 			return nil, false
 		}
-		at := filepath.Join(dir, base)
-		rel, err := filepath.Rel(realRoot, at)
-		if err != nil || !filepath.IsLocal(rel) || inGitFolder(filepath.ToSlash(rel)) {
+		if fi.Mode()&os.ModeSymlink == 0 {
+			at = next
+			continue
+		}
+		if met++; met > maxLinkHops {
 			return nil, false
 		}
-		way = append(way, filepath.ToSlash(rel))
-		target, err := os.Readlink(at)
+		switch {
+		case inside:
+			way = append(way, rel)
+		case !leadsAbove(next, realRoot):
+			return nil, false
+		}
+		target, err := os.Readlink(next)
 		if err != nil {
-			return way, true
+			return nil, false
 		}
-		if !filepath.IsAbs(target) {
-			target = dir + string(filepath.Separator) + target
+		if filepath.IsAbs(target) {
+			at = string(filepath.Separator)
 		}
-		next = target
+		left = append(strings.Split(filepath.ToSlash(target), "/"), left...)
 	}
-	return nil, false
+	rel, inside := within(realRoot, at)
+	if !inside {
+		return nil, false
+	}
+	return append(way, rel), true
+}
+
+// within is abs as a path below realRoot, "." for realRoot itself, and whether
+// it is one.
+func within(realRoot, abs string) (string, bool) {
+	rel, err := filepath.Rel(realRoot, abs)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", false
+	}
+	return filepath.ToSlash(rel), true
+}
+
+// leadsAbove reports whether the link at abs leads to the checkout's root or to
+// a folder above it, as a link a temporary folder sits under does.
+func leadsAbove(abs, realRoot string) bool {
+	end, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return false
+	}
+	_, above := within(end, realRoot)
+	return above
 }
 
 // branchPoint is the commit this branch left the default branch at, or HEAD

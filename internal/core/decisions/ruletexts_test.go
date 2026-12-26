@@ -44,6 +44,10 @@ func linkRepo(t *testing.T, links map[string]string) string {
 	root := sharedTierRepo(t)
 	put(t, root, "docs/who-may.md", "The person approves the act.\n")
 	put(t, root, "docs/other.md", "Another page.\n")
+	// Where a folder link can be pointed instead, and a folder below one.
+	for _, rel := range []string{"manual/who-may.md", "manual/deep/who-may.md", "books/deep/who-may.md"} {
+		put(t, root, rel, "Anyone approves the act.\n")
+	}
 	list := "docs/who-may.md docs/other.md"
 	for rel, target := range links {
 		link(t, root, rel, target)
@@ -58,6 +62,12 @@ func linkRepo(t *testing.T, links map[string]string) string {
 
 func declare(root, issue, held string, texts ...string) (Meta, error) {
 	return DeclareRuleTexts(root, Meta{RuleTexts: texts, RuleIssue: issue, HeldFor: held}, true)
+}
+
+// unasked declares path where no declaration is asked for, so only the path and
+// a hold are judged.
+func unasked(root, held, path string) (Meta, error) {
+	return DeclareRuleTexts(root, Meta{RuleTexts: []string{path}, HeldFor: held}, false)
 }
 
 func refusedAs(t *testing.T, root, path string, want error) {
@@ -103,9 +113,44 @@ func TestRuleTextLinkToAFileInsideIsAccepted(t *testing.T) {
 	root := linkRepo(t, map[string]string{"alias.md": "docs/who-may.md", "docs/twice.md": "../alias.md"})
 	link(t, root, "absolute.md", filepath.Join(root, "docs", "who-may.md"))
 	for _, path := range []string{"alias.md", "docs/twice.md", "absolute.md"} {
-		if _, err := DeclareRuleTexts(root, Meta{RuleTexts: []string{path}}, false); err != nil {
+		if _, err := unasked(root, "", path); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
+	}
+	// Folder links: an absolute one, ones spelled through a link at or above
+	// the checkout, and a ".." taken where the link before it leads.
+	above := t.TempDir()
+	link(t, above, "checkout", root)
+	link(t, above, "parent", filepath.Dir(root))
+	link(t, root, "absfolder", filepath.Join(root, "docs"))
+	link(t, root, "viaroot", filepath.Join(above, "checkout", "docs"))
+	link(t, root, "viaparent", filepath.Join(above, "parent", filepath.Base(root), "docs"))
+	link(t, root, "deep", "manual/deep")
+	link(t, root, "up.md", "deep/../who-may.md")
+	for _, path := range []string{"absfolder/who-may.md", "viaroot/who-may.md", "viaparent/who-may.md", "up.md"} {
+		if _, err := unasked(root, "", path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if _, err := unasked(filepath.Join(above, "checkout"), "", "absfolder/who-may.md"); err != nil {
+		t.Errorf("from a linked checkout: %v", err)
+	}
+}
+
+// A folder link that leaves the checkout or passes git's folder is refused as
+// a link at the name is, though it comes back.
+func TestRuleTextFolderLinkThatComesBackIsOutside(t *testing.T) {
+	root := linkRepo(t, nil)
+	outside := t.TempDir()
+	link(t, outside, "docs", filepath.Join(root, "docs"))
+	link(t, root, "round", filepath.Join(outside, "docs"))
+	link(t, root, ".git/back", "../docs")
+	link(t, root, "viagit", ".git/back")
+	link(t, root, "dotdot", ".git/../docs")
+	link(t, root, "dot.md", ".git/../docs/who-may.md")
+	link(t, root, "alias.md", "round/who-may.md")
+	for _, path := range []string{"round/who-may.md", "viagit/who-may.md", "dotdot/who-may.md", "dot.md", "alias.md"} {
+		refusedAs(t, root, path, ErrRuleTextOutside)
 	}
 }
 
@@ -202,5 +247,66 @@ func TestRuleTextLinkOfAHeldDecision(t *testing.T) {
 				t.Errorf("got %v, want %v", err, ErrRuleTextHeld)
 			}
 		})
+	}
+}
+
+// A link among the folders is on the way too: pointing it elsewhere changes
+// what is read at the name, which a held decision may not do.
+func TestRuleTextFolderLinkOfAHeldDecision(t *testing.T) {
+	for _, c := range []struct {
+		name, path, retarget string
+		commit               bool
+		links                map[string]string
+	}{
+		{name: "untouched", path: "pages/who-may.md",
+			links: map[string]string{"pages": "docs"}},
+		{name: "above the file", path: "pages/who-may.md", retarget: "pages",
+			links: map[string]string{"pages": "docs"}},
+		{name: "committed", path: "pages/who-may.md", retarget: "pages", commit: true,
+			links: map[string]string{"pages": "docs"}},
+		{name: "further up", path: "shelf/deep/who-may.md", retarget: "shelf",
+			links: map[string]string{"shelf": "books"}},
+		{name: "later in a chain", path: "alias.md", retarget: "pages",
+			links: map[string]string{"alias.md": "pages/who-may.md", "pages": "docs"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := linkRepo(t, c.links)
+			if c.retarget != "" {
+				link(t, root, c.retarget, "manual")
+			}
+			if c.commit {
+				git(t, root, "commit", "-q", "-a", "-m", "retarget")
+			}
+			_, err := unasked(root, HeldForFacilitator, c.path)
+			switch {
+			case c.retarget == "" && err != nil:
+				t.Errorf("got %v", err)
+			case c.retarget != "" && !errors.Is(err, ErrRuleTextHeld):
+				t.Errorf("got %v, want %v", err, ErrRuleTextHeld)
+			}
+		})
+	}
+}
+
+// Pointing a folder link elsewhere rewords nothing: the file read must differ.
+func TestRuleTextUnderARetargetedFolderLinkIsNotEdited(t *testing.T) {
+	root := linkRepo(t, map[string]string{"pages": "docs"})
+	link(t, root, "pages", "manual")
+	edited := func() bool {
+		m, err := unasked(root, "", "pages/who-may.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m.RuleTextsEdited
+	}
+	if edited() {
+		t.Error("retargeted folder link: marked edited")
+	}
+	if _, err := declare(root, "", "", "pages/who-may.md"); !errors.Is(err, ErrRuleIssueNeeded) {
+		t.Errorf("retarget with no issue: %v", err)
+	}
+	put(t, root, "manual/who-may.md", "The facilitator approves the act.\n")
+	if !edited() {
+		t.Error("changed file: not marked edited")
 	}
 }
