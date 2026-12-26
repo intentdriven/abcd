@@ -18,3 +18,7 @@ A records-only `make preflight` queues at the narrow gate once for every one of 
 ## Note, 24 December 2026, sixteenth round
 
 The short check of a branch with no Go change waits at the gate once for each of its 28 or 29 small steps: 10 of them had run after 80 minutes beside one full run and eight small runs. One such check took 100 minutes, and a second of the same tree 22 minutes, where the results of unchanged tests were reused and the rest was waiting. `make precheck` waits the same way. The repair above serves both.
+
+## Note, 25 December 2026, twenty-fourth round
+
+Another account measured one records-only run that waited 1 hour 38 minutes for its smoke test and then stood behind 41 others for the next.

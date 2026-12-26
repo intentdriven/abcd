@@ -42,3 +42,7 @@ On 24 December the narrow queue was 7 to 24 long from 13:57 to 14:37. One builde
 ## Note, 25 December 2026
 
 Asked for as well: one command takes a list of small runs, each with its own environment or sandbox, and prints for each its exit, the head it ran on and its failures. Test, failing first: a list of two runs, one of them failing, takes one place and reports both, with the failure's name.
+
+## Note, 25 December 2026, twenty-fourth round
+
+Measured on one evening: two runs stood 98 and 110 minutes for 11 and 2.7 seconds of testing, a third 106 minutes for a package that takes about 3 seconds, and one more was still not through after three and a half hours. Two runs of about four minutes waited as long (100 and 104 minutes). Two costs beyond the waiting were new. A change that limited a list broke an older test that used a longer one; its package run had not opened when two reviewers were given the head, one of them found it by reading, and a repair and a second pair followed, about 20 minutes. Elsewhere two new tests failed only for a missing remote in their own fixture, which was learned when the run at last opened, so another wait followed. Five readings of the process list between 17:46 and 17:50 GMT showed 34 to 37 small runs queued and at most one running, at loads of 42 to 59 against a limit of 32: in those minutes the load limit held the row, not the number of places.

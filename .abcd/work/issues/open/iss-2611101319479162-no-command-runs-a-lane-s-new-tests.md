@@ -36,3 +36,7 @@ On 24 December the claim that every new test had been seen failing first was pro
 ## Note, 24 December 2026, eleventh round
 
 Four builders made the copy of the old code with the new tests by hand on 24 December, one for each branch under way.
+
+## Note, 25 December 2026, twenty-fourth round
+
+Every report of this day's round that built or changed code made these copies by hand, among them six builders under one coordinating session: 5 to 20 minutes a copy or a branch (estimates), up to eight copies on a branch, and a further turn in the queue of up to two hours. Two needs are new. Where the new tests name things the old code lacks, stubs are written by hand so that the copy compiles, so the command should report a test that does not build apart from one that fails. And one hand-written test filter left out four new tests, which cost another queued run: the command should find the tests a branch adds or changes itself, and run them with writes to the home folder refused.

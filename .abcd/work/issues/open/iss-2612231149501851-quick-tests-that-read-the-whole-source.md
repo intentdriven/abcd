@@ -61,3 +61,7 @@ On 24 December a change of two comment lines cost 6 minutes of package tests. As
 ## Note, 25 December 2026, eighteenth round
 
 A real audit that precheck does not run: `TestEveryReadOfHomeInTheTestsIsKnown` (internal/core/implement/loop) reads its own package's test files, which the audit search does not see as reaching the tree, and the package is a long one. Two more cases of 24 December: `TestOnlySingleQuotesForTheShell`, 0.4 seconds, stopped a full run after 59 minutes (reported), so ./internal/shellquote belongs among the whole-tree tests; and `TestNoNewWallClockBound` stopped one after 12 minutes (reported), with `make precheck-gates` leaving out internal/core/lint.
+
+## Note, 25 December 2026, twenty-fourth round
+
+More cases of one day. A change to a line of the Makefile's recipe broke tests in three packages; `make precheck-gates` passed, and the failures were seen after a wait of 1 hour 51 minutes. On three other branches a check that only reads files would have failed almost at once, yet the fault surfaced only from a queued run or a reviewer: waits of 1 hour 42 and 1 hour 46 minutes, one blocking finding, and in one branch three review rounds before it was seen. AGENTS.md went 13 bytes over its size cap and two pairs of reviewers passed it, because the size test is a unit test and `make precheck-gates` does not run it. The page is 75 bytes under the cap at this note's commit, so the next sentence added can do the same. Asked for again: the tests that only read files run among the quick gates, without a place in the queue.

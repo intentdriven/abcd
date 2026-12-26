@@ -17,3 +17,7 @@ A load-gate waiter is told neither its place in the queue nor when it may start,
 ## Figures 2026-12-23, fourth round
 
 On 23 December a waiting run was stopped and queued again after each of four changes to its code, and whether that lost its place could not be seen, since the waiting line does not name the run's position.
+
+## Note, 25 December 2026, twenty-fourth round
+
+A second account saw the narrow gate admit one run at a time for hours and read it as the load limit. With the whole machine shared among two places for full runs, two full runs leave one place for small runs once the load nears the core count, and the waiting line prints that lowered figure as the limit without saying why it is lower (read in internal/core/implement/load_narrow.go and internal/surface/cli/implement_load.go). The same report held that a full run which only waits for the race stage still counts. By the code it does not where the person admits more than one full run; it does where they admit one. The lines also list every process ahead by number: one builder's two logs held 92 such lines, and a count would have been enough (measured).

@@ -17,3 +17,7 @@ A reviewer's answer reaches the session as a message from the host, while land -
 ## Figures 2026-12-23, second round
 
 The same need outside reviews: to keep three sub-agent reports as lab evidence, one session pulled each out of its transcript with a script written by hand (three scripts in one lab, measured). A command that saves any finished sub-agent's final message to a named file would serve both.
+
+## Note, 25 December 2026, twenty-fourth round
+
+One coordinating session wrote 20 such scripts in a day, 398 lines together (measured), about 2 minutes each (estimate).
