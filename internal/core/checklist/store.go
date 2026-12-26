@@ -450,15 +450,20 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 				joinRead(nil, replacedClause, &res)
 			}
 			res.read = &l
-			// A record git tracks is the repository's, so it is not read.
-			if len(tracked[UntoldRelPath]) == 0 {
-				res.tell(pendingFor(ctx, root, res.Checklist))
-			}
 			return res, nil
 		}
 	})
 	if err != nil {
 		return Result{Source: FromNothing, Reason: "No checklist to show: the time given ran out before it was read."}
+	}
+	// What is on record is asked about on its own, so that an answer that does
+	// not come in time costs the sentence and not the list. A record git tracks
+	// is the repository's, so it is not read.
+	if len(tracked[UntoldRelPath]) == 0 {
+		pending, err := within(ctx, func() (Beside, error) { return pendingFor(ctx, root, res.Checklist), nil })
+		if err == nil {
+			res.tell(pending)
+		}
 	}
 	return res
 }
