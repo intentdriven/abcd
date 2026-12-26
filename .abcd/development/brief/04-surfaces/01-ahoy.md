@@ -911,9 +911,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  uninstall removes its PATH line; the newest 10
                                  of each are kept
   config.json                    the machine layer of the layered configuration,
-                                 read-only except for the provider blocks
-                                 (oracle.api.<provider>) the provider setup writes,
-                                 and the only file a provider block may sit in;
+                                 read-only except for what the provider setup
+                                 writes (the provider blocks,
+                                 oracle.api.<provider>, their uses' routes and their
+                                 limits), and the only file a provider block may sit in;
                                  that write holds .config.json.lock beside it
   memory.json                    the machine layer of the memory notes: the person's
                                  own notes, which agents write through the memory
@@ -983,6 +984,9 @@ earlier version wrote wider is narrowed when abcd next writes it
   tools.json                     the installed-tools record: the path and sha256 of
                                  each program abcd installed, which it runs or
                                  removes only while the bytes still match
+  needs.json                     where the needed tools live on this computer, and
+                                 which the person waived for a repository; the
+                                 person's to write (44-needs.md)
   identity.json                  the person's own commit identity on this machine,
                                  {"name", "email"}, written by ahoy and read by the
                                  committed pre-commit guard (itd-2610240918547728)
