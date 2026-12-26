@@ -20,7 +20,7 @@ func TestASaveLandingAsTheOldFileIsSetAsideStays(t *testing.T) {
 		err := r.Link(from, to)
 		if from == oldRel && err == nil && !landed {
 			landed = true
-			// A save by a program without the lock: a new file renamed over.
+			// An earlier abcd saves now, renaming a new file over the old.
 			plant(t, abs(root, oldRel+".new"), saved)
 			if err := os.Rename(abs(root, oldRel+".new"), abs(root, oldRel)); err != nil {
 				t.Fatal(err)
