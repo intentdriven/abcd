@@ -107,9 +107,8 @@ done`)
 // time ran out; where it runs out during the judgement it also says which
 // merge could not be told. Both offer the same way out.
 //
-// The rows ask the proof's steps directly. ProveDelete answers its own deadline
-// with the time's words alone, so a person reads which merge could not be told
-// only where the judgement's own shorter time ends first.
+// The rows ask the proof's steps directly, so that each step is reached with
+// the time it is to have.
 func TestADeleteProofsTimeEndsTheJudgement(t *testing.T) {
 	repo, _ := proofRepo(t)
 	branchWith(repo, "ff", "ff.txt")

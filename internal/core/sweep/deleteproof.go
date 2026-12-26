@@ -201,15 +201,9 @@ func unproven(failed, settle string) guard.DeleteProof {
 // commits as stored, and ends judgementTidy before the prover's deadline. why
 // is the store's reason where tip is not shown kept.
 func (p deleteProver) keptBy(root, def, ref, tip string, prs []byte) (kept bool, why store.Unshown) {
-	judgeBy := p.deadline.Add(-judgementTidy)
-	ctx, cancel := context.WithDeadline(context.Background(), judgeBy)
+	ctx, cancel := context.WithDeadline(context.Background(), p.deadline.Add(-judgementTidy))
 	defer cancel()
 	kept, _, why = store.Merged(ctx, root, def, ref, tip, prs, store.AncestryKeeps)
-	// A judgement the prover's time cut is answered as any other proof that
-	// time cut: at the deadline, in the prover's words.
-	if why == store.OutOfTime && !time.Now().Before(judgeBy) {
-		time.Sleep(time.Until(p.deadline))
-	}
 	return kept, why
 }
 

@@ -107,7 +107,8 @@ func TestTheProofChecksItsDeadlineBeforeItAnswersSafe(t *testing.T) {
 
 // The hook exits soon after it answers, and nothing of the proof runs after
 // that. So a judgement the prover's time cuts has removed its replay folder by
-// the time the answer is given, and the answer is still the prover's.
+// the time the answer is given, and the answer says which merge could not be
+// told.
 func TestADeleteProofOutOfTimeLeavesNoReplayFolder(t *testing.T) {
 	repo, _ := proofRepo(t)
 	branchWith(repo, "squashed", "s.txt")
@@ -127,7 +128,7 @@ func TestADeleteProofOutOfTimeLeavesNoReplayFolder(t *testing.T) {
 		})
 	}, stalled)
 
-	refusedAs(t, got, errOutOfTime.Error(), settleOutOfTime)
+	refusedAs(t, got, "time ran out before abcd could tell whether its tip", settleOutOfTime)
 	if len(left) != 0 {
 		t.Errorf("the proof answered with its replay folder still there: %v", left)
 	}
