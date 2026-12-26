@@ -534,8 +534,10 @@ func TestADrainUnderAStopLeavesAnotherDriversRunAtItsVersion(t *testing.T) {
 
 // TestADrainsStopSaysWhyItLeftARunLast: where the process table cannot be read, a drain's
 // move under a stop leaves each run at another version, and says of each who takes the
-// stop and how, then why it was left, the read's own words last. So what the read failed
-// with never reads as why the driver takes the stop, nor runs into the next run's line.
+// stop and how, then that the drain left it unhalted because of what follows, the read's
+// own words last. So the reason, what the read failed with included, is said of the
+// leaving and never reads as why the driver takes the stop, nor runs into the next run's
+// line.
 func TestADrainsStopSaysWhyItLeftARunLast(t *testing.T) {
 	repo, runID, _, _ := awaitingLane(t)
 	home, _ := stopWorld(t, false)
@@ -568,7 +570,8 @@ func TestADrainsStopSaysWhyItLeftARunLast(t *testing.T) {
 	r := wantStopRefusal(t, err)
 
 	line := func(id string) string {
-		return "run " + id + ", whose own driver's next check takes the stop with `abcd implement step --run " + id + "` from that driver's abcd, since " +
+		return "run " + id + ", whose own driver's next check takes the stop with `abcd implement step --run " + id + "` from that driver's abcd, " +
+			"and which the drain left unhalted because " +
 			leftLine(id, schemaVersionPrevious) + ", and the process table cannot be read, so whether this session drives it cannot be told, " +
 			"so the run is left as its file stands and nothing of it is written; the read of the process table failed with: no table"
 	}
