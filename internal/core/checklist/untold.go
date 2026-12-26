@@ -185,7 +185,7 @@ func besideOf(files []keptFile, c Checklist, older bool) Beside {
 		rel := []string{f.rel()}
 		switch f.Kind {
 		case kindDiffered:
-			b.Files, b.IDs, b.MoreIDs = union(b.Files, rel), union(b.IDs, ids), max(b.MoreIDs, f.More)
+			b.Files, b.IDs, b.MoreIDs = union(b.Files, rel), union(b.IDs, ids), max(b.MoreIDs, moreOf(f, files))
 		case kindTips:
 			b.TipCopies, b.Taken = union(b.TipCopies, rel), union(b.Taken, ids)
 		case kindSaved:
@@ -199,6 +199,20 @@ func besideOf(files []keptFile, c Checklist, older bool) Beside {
 		}
 	}
 	return b
+}
+
+// moreOf is how many of the entries f had no room for are named under no other
+// file. The record's room runs out part way through a later file of one write,
+// whose ids are then some of an earlier file's: what that one names beyond them
+// is not counted again.
+func moreOf(f keptFile, files []keptFile) int {
+	named := 0
+	for _, g := range files {
+		if g.Kind == kindDiffered && !slices.ContainsFunc(f.IDs, func(id string) bool { return !slices.Contains(g.IDs, id) }) {
+			named = max(named, len(g.IDs)-len(f.IDs))
+		}
+	}
+	return max(f.More-named, 0)
 }
 
 // pendingFor is what of the record a read of c can say, a record the reader will
