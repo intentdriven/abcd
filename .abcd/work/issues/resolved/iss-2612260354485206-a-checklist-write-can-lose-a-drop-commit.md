@@ -9,9 +9,9 @@ found_during: "joining the checklist move with the drop tips file"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/store.go"
-remedy: "Have the write keep the verdict of its own read on the tips file: where that read passed the file over, refuse the write with nothing written."
-resolution: "A write whose own read passed the drop tips file over is refused, with the reason that read found, and writes nothing, however the file reads at a second look. Run again, it reads the file afresh."
+remedy: "Let the first read of a change decide: when it went without the drop tips file, refuse before anything is saved."
+resolution: "abcd now goes by what the first read of a change found. If that read had to do without the drop tips file, the change stops there: nothing is saved, and the refusal gives the cause. Running the command once more starts from a new read."
 impact: fix
 ---
 
-A checklist write can lose a drop commit that only the list held, and say nothing. The write's own read passes checklist.dropped-heads.json over, after a read or a secret scan of it that fails, which takes every commit off the items it hands on. A second look at the file during the same write succeeds, so the write saves a list and a tips file that both lack the commit. The branch then counts as owed again.
+Recording a change could silently lose the commit noted for a dropped branch. abcd begins a change by reading the checklist. If checklist.dropped-heads.json could not be read or secret-checked at that moment, the items came back bare. When the same file then checked out fine later in the change, abcd saved the list and the tips file from those bare items, and a commit noted nowhere but inside the list was gone from both. The branch was reported as owed work once more.

@@ -140,15 +140,17 @@ remainder spec's item kinds and blocker sweep give it a writer
 
 ## The old name
 
-Every release before the list moved knows it as
-`.abcd/.work.local/checklist.json`, and one that could not read it (a field a
-later abcd wrote) wrote a new list over it and then over the last good copy
-(iss-2612241040232726). Such a release replaces that file by a rename and
-writes the copy only once the rename succeeded, and a file cannot be renamed
-onto a folder. So the old name is a folder, made 0700 and holding one note, and
-the earlier release reads the last good copy while its writes fail and leave
-every file as it was. No message, refusal or note leads the reader to take the
-folder away.
+A release older than the move looks for the list at
+`.abcd/.work.local/checklist.json`. Meeting a list it could not parse, one
+with a field from a newer abcd for instance, it began a fresh list there and
+then copied that over the last good one (iss-2612241040232726). Its save has
+two steps: it renames a new file to that name and, when the rename works, goes
+on to the copy. abcd therefore keeps a directory at the name, mode 0700, with
+one note inside. The operating system refuses to rename a file onto a
+directory, so the older release stops at the first step. It can still show the
+copy, while anything it tries to add or change fails and alters nothing. No
+output of abcd, a refusal and the note included, tells the reader to remove
+the directory.
 
 The folder is made before any change to the list is written. The first write
 that finds `checklist.json` still a file writes every entry it and the copy

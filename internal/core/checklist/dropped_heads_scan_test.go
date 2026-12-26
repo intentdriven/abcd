@@ -40,9 +40,10 @@ func TestAnErrorFromTheAugmenterOverTheTipsLeavesTheListReadable(t *testing.T) {
 	}
 }
 
-// TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit: the list alone
-// holds one item's commit, and the scan of the tips' file fails once, so the
-// write's read passes that file over and the next scan of it would succeed.
+// TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit: one item's
+// commit is recorded inside the list and nowhere else. The scanner errors on
+// the tips' file a single time, so the first read of the change does without
+// that file and any later look would find it sound.
 func TestAWriteOverATipsFileItsReadPassedOverKeepsTheListsCommit(t *testing.T) {
 	root := newRepo(t)
 	plant(t, abs(root, checklist.OldFileRelPath), marshal(t, droppedList(checklist.Dropped, tipA)))

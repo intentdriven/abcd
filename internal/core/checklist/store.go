@@ -341,8 +341,8 @@ type Result struct {
 	// so no tip holds. Reason says why; a terminal and a session start say it
 	// happened in TipsPassedOverLine.
 	TipsPassedOver bool
-	// tipsWhy is the reader's clause for a tips' file it passed over, the
-	// verdict a write built on this answer keeps.
+	// tipsWhy is why a read left the tips' file out, kept for the refusal of a
+	// change made from this Result.
 	tipsWhy string
 	// otherWork is the ids whose entries in the tips' file are not applied
 	// (merged.other).
@@ -856,9 +856,10 @@ func UpdateKept(repoRoot string, change func(Result) (Checklist, error), beside 
 			}
 		}
 		res := Read(repoRoot)
-		// The items of this answer hold no commit, the ones only the list
-		// held included, so a write built on it would leave them out, however
-		// the file reads at a second look.
+		// A read that left the tips' file out gave every item no commit, so saving
+		// its items would drop for good whatever was recorded in the list alone.
+		// Refuse on that read's own finding: a check made afterwards may find the
+		// file sound and let the save through.
 		if res.TipsPassedOver {
 			return &DroppedHeadsError{Why: res.tipsWhy}
 		}

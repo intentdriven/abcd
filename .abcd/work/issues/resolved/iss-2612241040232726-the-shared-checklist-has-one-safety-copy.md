@@ -10,7 +10,7 @@ origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/checklist/store.go"
 remedy: "Move the list to a file name that older programs do not know, leave at the old name a note that says so, and keep with each write the version before it outside the checkout: the newest twenty, and one a day for a week. One command lists them and brings one back, and the rule that keeps file tools off the list follows the new name. Tests, failing first: a stand-in of the old program cannot reach the new list; after a write that leaves fewer than half the entries, the version before it is still there and one command brings it back."
-resolution: "An earlier abcd can no longer replace the list or its last good copy: the list is checklist.live.json and the old name checklist.json is a folder, which that program's rename cannot replace. Earlier versions of the list and a command that brings one back are not part of this fix, so the list still has one copy; iss-2612251942334128 holds that work, and iss-2612251942351684 the copies a merge leaves and an entry removed by hand."
+resolution: "The list moved to checklist.live.json, and a folder now stands at checklist.json: the save of an earlier abcd cannot put its file there, so it stops before it reaches the last good copy. Earlier versions of the list and a command that brings one back are not part of this fix, so the list still has one copy; iss-2612251942334128 holds that work, and iss-2612251942351684 the copies a merge leaves and an entry removed by hand."
 impact: fix
 resolved_by:
   commit: "d5fb9b99b9"

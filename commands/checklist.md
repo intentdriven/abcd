@@ -22,11 +22,12 @@ it is read, and a hand edit the reader cannot vouch for is passed over.
 
 ## An earlier abcd beside this one
 
-An earlier abcd knows the list as `.abcd/.work.local/checklist.json`, and one
-that could not read it wrote a new list over it and over its copy. That name is
-therefore a folder, holding one note: an earlier abcd reads the last good copy
-and its `add` and `set` fail, leaving every file as it was. Leave the folder
-where it is, and update the earlier copy of abcd (`abcd update`).
+Releases from before the move look for the list at
+`.abcd/.work.local/checklist.json`. Any of them that met a list it did not
+understand started afresh there and in the last good copy. abcd keeps a folder
+with one note in it at that name. An older abcd can therefore still show the
+copy, while anything it tries to add or change fails and alters nothing. Do
+not remove the folder; update that install instead (`abcd update`).
 
 The first write moves a list still at `checklist.json` to the new name and
 makes the folder (a link or other non-file found there is set aside and

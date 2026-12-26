@@ -1829,12 +1829,14 @@ document or a field the schema does not name refuses the file. Each line of
 
 Four properties are load-bearing:
 
-- **An earlier abcd cannot write over the list.** Every released abcd with the
-  verbs replaces `checklist.json` by a rename and writes the last good copy only
-  once that succeeded, so a list it could not read it replaced, copy and all.
-  A rename of a file onto a folder fails, so `checklist.json` is a folder and
-  the list is `checklist.live.json`; the earlier release reads the last good
-  copy and its writes change nothing
+- **Earlier releases are kept off the list.** A release from before the move
+  saves twice, onto `checklist.json` and then, if that worked, onto the last
+  good copy, each time by renaming a new file into place. It did so even after
+  failing to make sense of the list already there (iss-2612241040232726). So
+  the list is now `checklist.live.json`, and a directory sits at
+  `checklist.json`. The operating system will not rename a file onto a
+  directory: such a release errors at its first step, leaves the copy alone,
+  and can still show what the copy holds
   ([the old name](../04-surfaces/40-checklist.md#the-old-name)).
 - **The reader is the enforcement.** A file written past the verbs reaches the
   reader unchecked, so the reader takes only a file a checked write in this

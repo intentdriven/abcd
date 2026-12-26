@@ -15,18 +15,20 @@ import (
 	"github.com/intentdriven/abcd/internal/fsutil"
 )
 
-// moved.go — where the list lives, and what stops an older abcd writing over
-// it (iss-2612241040232726). A release from before the move saves in two steps:
-// a rename puts the new list on checklist.json, and after that the last good
-// copy is overwritten. Both happen even where the list already there had failed
-// that release's reader, and entries only that list had are then gone from both
-// names. The newest of those releases may set the unreadable file aside first,
-// but none keeps the copy it writes over. So the list now goes by FileRelPath.
-// OldFileRelPath, where such a release looks for it, is made a folder. No file
-// can be renamed over a folder: the old save fails at step one and never gets
-// to the copy, which that release can still read. The folder appears when this
-// abcd first moves the list, at a write or a session start; until then the old
-// name is open.
+// moved.go — the name the list goes by now, and how releases from before it
+// are kept off it (iss-2612241040232726). Their saves have two steps: a new
+// list is renamed onto checklist.json, then the last good copy is overwritten.
+// Both ran even after the release failed to read the list it found, so what
+// only that list held was lost from both names. The latest of them
+// can move an unreadable list out of the way beforehand, yet none preserves
+// the copy it overwrites.
+//
+// Hence FileRelPath for the list, and a directory at OldFileRelPath, where
+// those releases still look. The operating system refuses to rename a file
+// onto a directory, so their save ends there and the copy they can read stays
+// as it was. This release creates the directory the first time it moves the
+// list, during a write or a session start; before that, the old name is
+// unguarded.
 
 // OldFileRelPath is the name a released abcd knows the list by.
 const OldFileRelPath = TierRelPath + "/checklist.json"

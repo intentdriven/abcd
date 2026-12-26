@@ -54,9 +54,9 @@ func stateOf(c checklist.Checklist, id string) checklist.State {
 	return ""
 }
 
-// releasedWrite is the write every released abcd with the verb makes: the
-// bytes onto checklist.json by an atomic rename, and onto the last good copy
-// only once that succeeded.
+// releasedWrite saves as released versions of the verbs do: an atomic rename
+// puts the bytes at checklist.json and, provided that worked, the copy gets
+// them next.
 func releasedWrite(t *testing.T, root string, c checklist.Checklist) error {
 	t.Helper()
 	r, err := os.OpenRoot(root)
