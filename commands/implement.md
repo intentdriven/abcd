@@ -2872,21 +2872,43 @@ the gate needs no hand-made `sandbox-exec` around it.
 Refused, under `HOME` and under the account's own home: the git, shell, login
 and agent settings (`~/.gitconfig` and what git's settings include or name, the
 shell start files, `~/.ssh`, `~/.config/gh`, `~/.claude/settings.json` and the
-like), abcd's own settings files under `~/.abcd.noindex/` (by name, never the
-folder), and the person's own folders (Desktop, Documents, Downloads, Music,
-Pictures, Movies, Mail, Messages, Calendars, iCloud and other cloud folders).
-A checkout and its git folder lying inside one of those are let through. A link
-is refused both as itself and as what it leads to, a folder above a listed path
-cannot be renamed, letter case makes no difference, and a listed file that is
-not there cannot be made. The list is abcd's and fixed.
+like), and the person's own folders (Desktop, Documents, Downloads, Music,
+Pictures, Movies, Mail, Messages, Calendars, iCloud and other cloud folders). A
+file git includes only under a condition is read all the same, and what it names
+is refused too. A checkout and its git folder lying inside a personal folder are
+let through. A link is refused both as itself and as what it leads to, a folder
+above a listed path cannot be renamed, letter case makes no difference, and a
+listed file that is not there cannot be made. The list is abcd's and fixed.
 
-Where the run's environment sets `XDG_CONFIG_HOME`, the listed folders under
-`.config` are refused there too, and where it sets `ZDOTDIR`, zsh's start files
-there; a `ZDOTDIR` set inside a start file and not exported to the run is not
-seen. Never refused: a device, so that a setting naming `/dev/null` stays
-writable, and a folder that holds a home, which the gate says it leaves off.
-Where git cannot read its settings, the files they name are not protected: the
-gate says so, and the preflight's proof does not pass.
+In abcd's own folder, `~/.abcd.noindex/`, what the person chose and what abcd
+reads to decide what it trusts or runs is refused, by name and never the folder:
+its configuration, rules, routing and status-line settings and memory notes; the
+files naming what it trusts and whose it is, the credential store among them;
+the copy of abcd hooks run and the records that vouch for it and for installed
+tools; the session and dogfood copies; the run stop, the away mode, the one-shot
+guard allows and the backups. What abcd writes as it works stays writable there,
+so a test can still damage it: the load gate's holds and state, a run's state,
+worktrees, logs, caches, session state, and abcd's records of its own work
+(findings, review sheets, ideas, worktree notes, labs, inbox, history).
+
+A variable in the run's environment that moves a listed path is followed, where
+it names an absolute path: `XDG_CONFIG_HOME` (the listed folders under
+`.config`), `ZDOTDIR` (zsh's start files), `XDG_DATA_HOME`, `CLAUDE_CONFIG_DIR`,
+`CODEX_HOME`, `CARGO_HOME`, `DOCKER_CONFIG`, `GH_CONFIG_DIR`, `GNUPGHOME`,
+`CLOUDSDK_CONFIG`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `NETRC`,
+`NPM_CONFIG_USERCONFIG`, `KUBECONFIG`, `GIT_CONFIG_GLOBAL` and `GOENV`. A file
+moved any other way is not covered: by another variable, by a tool's flag or its
+own settings, or by a variable a start file sets without exporting it to the run.
+
+Never refused: a device, so that a setting naming `/dev/null` stays writable,
+and a folder that holds a home, or a link that leads to one, which the gate says
+it leaves off. A run whose `HOME` lies inside a personal folder therefore leaves
+that whole folder unprotected. Where git cannot read its settings, not every
+file they name is protected: the gate says so, and the preflight's proof does
+not pass.
+
+Programs with the setuid bit do not start under the protection, `/bin/ps` apart,
+which is run outside it.
 
 Not covered: a second hard link a listed file already had; what a link standing
 inside a listed folder leads to; a folder, or a link to one, put where a listed
@@ -2908,12 +2930,15 @@ protection, and each says so:
   `Operation not permitted`);
 - `make <target>` whose recipe hands a gate `--before-the-wall`, as abcd's own
   `make preflight` does, so that `implement load --wait -- make preflight`
-  leaves it to the preflight's own gate. Only a `make` naming that one target,
-  in the folder make reads it from, is read so: through a shell or another
-  program it is protected from outside, and the preflight's tests of the
-  protection then cannot start;
+  leaves it to the preflight's own gate. Only a `make` naming that one target is
+  read so, in the folder make is started in or the one `-C` or `--directory`
+  names, and with no option but those, `-j`, `--jobs`, `-s`, `-k` and
+  `--no-print-directory`: through a shell or another program it is protected
+  from outside, and the preflight's tests of the protection then cannot start;
 - `--unprotected`, for one run. It goes with `--wait` and a command, and is
-  refused without one and for a target with a gate of its own;
+  refused without one and for a target with a gate of its own. It speaks for
+  this gate alone: a gate the command starts itself, as a shell running
+  `make preflight` does, protects its own run and may mint a receipt;
 - `protect.off: true` in the person's own `~/.abcd.noindex/config.json`. It is
   their setting: no agent writes it, no repository file is read for it, and it
   is read under the home the account database names, whatever `HOME` says. With
@@ -2922,21 +2947,30 @@ protection, and each says so:
   `scripts/abcd.sh` does. It reads no repository for the request, so an
   installed `abcd` started by hand, without that variable, does not refuse.
 
-`make preflight` proves the protection straight after its load check, before any
-step that runs a test (`go run ./cmd/write-proof`): it tries to open for writing
-each listed file that is there, writing nothing, then to make a file of its own
-random name in each listed folder, and passes only when the system refuses every
-try. It makes nothing under a listed name and says which paths it could not try.
-A proof makes a file only where nothing refuses it, and one killed between
-making the file and taking it away leaves it there, empty, its name starting
-`.abcd-write-proof-`; it is safe to remove.
+One case says nothing. A gate started where `ABCD_PROTECT_RUNS=1` is not set
+protects nothing and prints nothing about it, even in a repository whose own
+scripts set it: an installed `abcd`, or the plugin's binary, run by hand. The
+gate reads no repository for the request.
+
+`make preflight` proves the protection first among its stages, after their load
+check (`go run ./cmd/write-proof`). Two sets of tests run before the proof: the
+audit runs beside the wait at the gate, each under its own gate's protection,
+and `make preflight-wall-tests`, with no protection around it. The proof tries
+to open for writing each listed file that is there, writing nothing, then to
+make a file of its own random name in each listed folder, and passes only when
+the system refuses every try. It makes nothing under a listed name and says
+which paths it could not try. A proof makes a file only where nothing refuses
+it, and one killed between making the file and taking it away leaves it there,
+empty, its name starting `.abcd-write-proof-`; it is safe to remove.
 
 Each run's proof leaves a record of its own, and a full preflight mints its
-receipt only with that record: `protection proven`, or `protection unprotected`
-under `protect.off`. `make preflight UNPROTECTED=1` mints none. A records-only
-preflight runs no proof, and its receipt says nothing of the protection. A full
-preflight started inside a sandbox the gate did not start fails at
-`make preflight-wall-tests`, whatever that sandbox refuses; with
+receipt only with that record: `protection proven`, `protection partial` where a
+listed folder was left off for holding a home, or `protection unprotected` under
+`protect.off`. `make preflight UNPROTECTED=1` mints none; it reaches the stages
+and the tests of the protection, not the audit runs beside the wait, which stay
+protected. A records-only preflight runs no proof, and its receipt says nothing
+of the protection. A full preflight started inside a sandbox the gate did not
+start fails at `make preflight-wall-tests`, whatever that sandbox refuses; with
 `UNPROTECTED=1` or `protect.off` those tests need start no sandbox there, and it
 goes on.
 

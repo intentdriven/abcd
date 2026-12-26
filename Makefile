@@ -39,10 +39,11 @@ export ABCD_TEST_HOME := /a-test-must-set-its-own-HOME
 # This repository asks the load gate to start its commands, the whole preflight
 # among them, under a write refusal for the person's own settings files and
 # folders (internal/core/writewall; macOS only, nothing is protected elsewhere).
-# scripts/abcd.sh asks the same. The preflight proves it from inside
+# scripts/abcd.sh asks the same. The preflight proves it from inside its stages
 # (cmd/write-proof). The person's protect.off turns it off, with a receipt that
-# says so; `make preflight UNPROTECTED=1` turns it off for one run, which mints
-# no receipt. A full preflight started inside a sandbox the gate did not start,
+# says so; `make preflight UNPROTECTED=1` turns it off for one run's stages and
+# wall tests, not for the audit runs beside its wait, and mints no receipt. A
+# full preflight started inside a sandbox the gate did not start,
 # whatever that sandbox refuses, fails at the real-wall tests below, since none
 # starts inside it; UNPROTECTED=1 and protect.off do not require those tests to
 # start one, so such a run goes on. So start `make preflight` outside one.
@@ -154,7 +155,8 @@ evals-cold-reading:
 # runs. `fmt` applies the same binary, so the remedy and the diagnosis can never
 # disagree, and `preflight` exports the same GOTOOLCHAIN to every Go step it
 # makes (see below), the load gate's `go run` first on the full rule, and runs
-# this gate first among its stages, straight after the load check.
+# this gate first of the gates among its stages, after the load check and the
+# write proof (preflight-write-proof).
 #
 # It REFUSES rather than falling back when the toolchain cannot be resolved
 # (offline, or the fetch declined). A fallback would print a filename judged by
@@ -427,7 +429,8 @@ ifneq ($(PREFLIGHT_RECORDS_ONLY),yes)
 # receipt the last step mints, below). It runs precheck's audit tests through
 # the narrow gate beside its wait (below), waits at the load gate as one whole
 # run, then runs its stages (preflight-stages): the load check first (a
-# warning, never a failure: load-check), then the format gate (fmt-check), the
+# warning, never a failure: load-check), then the write proof
+# (preflight-write-proof), then the format gate (fmt-check), the
 # six lint gates
 # (lint-reviews, lint-issues, record-lint, issue-drift,
 # docs-lint, and check-attribution over the branch's commits), the two scans
@@ -615,8 +618,10 @@ preflight-wall-tests:
 	$(REAL_WALL_TESTS)
 
 # The proof that the run cannot write the listed files (cmd/write-proof). It is
-# preflight's first step after the load check, before any prerequisite that runs
-# a test. Run without a clock, as `make preflight-stages` alone is, it keeps no
+# the stages' first step after the load check, before any other prerequisite of
+# theirs. Two sets of tests run before it: the audit runs beside the wait, each
+# under its own gate's protection, and preflight-wall-tests, outside any. Run
+# without a clock, as `make preflight-stages` alone is, it keeps no
 # record.
 preflight-write-proof:
 	go run ./cmd/write-proof -record "$${ABCD_PREFLIGHT_CLOCK:+$(PROTECTION_RECORDS)/$${ABCD_PREFLIGHT_CLOCK##*/}}"
@@ -860,7 +865,8 @@ preflight precheck: export ABCD_TEST_PART :=
 # gate (its tests wait at the narrow gate, after its gates): its first Go step
 # is the load check's, whose failure is ignored, so offline its
 # `fmt-check` refuses first. Once the release is cached, `fmt-check` runs first
-# among the stages, straight after the load check, and its resolver
+# of the gates among the stages, after the load check and the write proof, and its
+# resolver
 # (scripts/pinned-toolchain.sh) refuses, naming the skew, whenever the release
 # cannot be resolved, before any other gate runs on it.
 preflight: export GOTOOLCHAIN := go$(GO_TOOLCHAIN_VERSION)

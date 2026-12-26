@@ -650,15 +650,23 @@ seam, so the list and the gate do not depend on it: macOS's is a Seatbelt
 profile run by `/usr/bin/sandbox-exec`, which replaces itself with the command,
 so the process id, the arguments the gate and every other run read, the signals
 and the exit status are the command's. Linux has none yet. The list is fixed and
-abcd's own: settings files and folders, abcd's declarations by name, and the
-person's own folders, the run's checkout and git folder let through inside them.
-`XDG_CONFIG_HOME` and `ZDOTDIR`, where the run has them, move the files they
-move. Paths are resolved as far as they exist, a link refused both as itself and
-as what it leads to, and every folder above a listed path kept from a rename or
-a removal. A device and a folder holding a home are never refused. Where git
-cannot read its settings, what they name is left off and said. `/bin/ps` runs
-outside the sandbox, since its setuid bit keeps it from starting inside one and
-the gate reads with it.
+abcd's own. It holds the settings files and folders of the tools a developer's
+computer carries, the person's own folders (the run's checkout and git folder let
+through inside them), and, in abcd's own folder, by name, what the person chose
+and what abcd reads to decide what it trusts or runs. What abcd writes as it
+works there is left writable, its records of its own work included, and a test
+holds every name the record gives that folder to one side or the other. The
+variables that move a listed path are followed where the run has them, the XDG
+settings and data folders, zsh's, git's, Go's and each listed tool's own among
+them; a file moved any other way is not covered. A file git includes only under
+a condition is read on its own, so that what it names is listed too. Paths are
+resolved as far as they exist, a link refused both as itself and as what it leads
+to, and every folder above a listed path kept from a rename or a removal. A
+device and a folder holding a home, or leading to one, are never refused: the
+gate and the proof both leave such a folder off and say so. Where git cannot read
+its settings, not every file they name is listed, and that is said. A program
+with the setuid bit does not start under the profile; `/bin/ps` is run outside
+it, since the gate reads with it.
 
 Every run tries whether a sandbox can be started before it starts one, so no
 mark in an environment can claim one is there. Only the sandbox program's own
@@ -666,35 +674,44 @@ refusal to start inside another is read as one already around the gate; any
 other failure of the trial, and rules that do not load, stop the run. A gate
 inside a sandbox, a command that starts its own, and a `make` target whose
 recipe asks a gate of its own to run another target before the wall run as they
-are and say so. A flag of the gate's switches the protection off for one run.
-The person's `protect.off`, read from the machine layer under the account's own
-home alone, switches it off on their computer. The release cut then refuses
-only where the environment it is started in asks for the protection, as a
+are and say so. A gate started where the environment does not ask protects
+nothing and says nothing, since it reads no repository for the request. A flag of
+the gate's switches the protection off for one run, around that gate's own
+command alone. The person's `protect.off`, read from the machine layer under the
+account's own home alone, switches it off on their computer. The release cut then
+refuses only where the environment it is started in asks for the protection, as a
 repository's own script sets it; an installed abcd started by hand does not.
 
-The preflight proves the protection from inside the tree it runs in, straight
-after its load check and before any step that runs a test (`cmd/write-proof`,
-iss-2612241040255608). The proof never wraps itself: it opens each listed file
+The preflight proves the protection from inside the tree it runs in, first among
+its stages after their load check (`cmd/write-proof`, iss-2612241040255608). Two
+sets of tests run before it: the audit runs beside the wait, each under its own
+gate's protection, and the tests of the protection itself, outside any. The
+stages' make runs its prerequisites one at a time, whatever jobs it was asked
+for, so that order holds. The proof never wraps itself: it opens each listed file
 that is there for writing without writing, makes only a file of a random name of
-its own in each listed folder, counts only the system's own refusal, and stops
-at the first write that gets through, so it is safe where nothing refuses it. A
+its own in each listed folder, counts only the system's own refusal, and stops at
+the first write that gets through, so it is safe where nothing refuses it. A
 proof killed between making its file and taking it away leaves that empty file.
 It says which paths it could not try, a missing file among them, and does not
-pass over a list it could not read whole. Each run has a record of its own,
-named as its clock is, and a full receipt needs it: `protection proven` or
+pass over a list it could not read whole. Each run has a record of its own, named
+as its clock is, and a full receipt needs it: `protection proven`, `protection
+partial` where a listed folder was left off for holding a home,
 `protection unprotected`, nothing on a system with no wall, and none is minted
-for a preflight left unprotected for that run. The tests that use the true
-sandbox have to start one, and macOS starts none inside another, so in the
-stages, which run under the wall, they can only skip. `make preflight`
-therefore hands its gate a make target of their own, `preflight-wall-tests`, to
-run first with nothing around it, and the stages start only if it passes. It
-runs inside the turn the gate has already given, so a preflight waits at the
-load gate no more often for it. The time limit `land` counts with is still the
-load gate's wait, the race gate's wait and one run's bound, and these tests
-fall inside the run. In a run meant to be protected, a test there that cannot
-start the sandbox fails instead of skipping. So a full preflight inside a
-sandbox the gate did not start fails there, unless the person left the run
-unprotected, when those tests need start none.
+for a preflight left unprotected for that run. The proof removes an earlier
+record at the path it is given and no other file.
+
+The tests that use the true sandbox have to start one, and macOS starts none
+inside another, so in the stages, which run under the wall, they can only skip.
+`make preflight` therefore hands its gate a make target of their own,
+`preflight-wall-tests`, to run first with nothing around it, and the stages start
+only if it passes. It runs inside the turn the gate has already given, so a
+preflight waits at the load gate no more often for it, and its time counts as
+checked, not as waited. The time limit `land` counts with is still the load
+gate's wait, the race gate's wait and one run's bound, and these tests fall
+inside the run. In a run meant to be protected, a test there that cannot start
+the sandbox fails instead of skipping. So a full preflight inside a sandbox the
+gate did not start fails there, unless the person left the run unprotected, when
+those tests need start none.
 
 Whether abcd may use macOS's protection for test runs at all is the product
 thinker's question, and it is still open. All of the above waits on the answer:
