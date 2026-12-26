@@ -859,11 +859,24 @@ func AddRelatedIssue(repoRoot, intentID, source string, reports ...string) (Inte
 		}
 		// The reader accepts a key with blanks before its colon and the writer
 		// does not find it: it would add a second line for the key, and a
-		// `reported_in` standing twice is refused on every later load.
+		// `reported_in` standing twice is refused on every later load. The reader
+		// also takes a value from the key's own line alone, so a list written one
+		// item per line reads as empty: rewriting that line would drop the items
+		// and leave their lines behind.
+		lines := strings.Split(string(data), "\n")
 		for _, key := range []string{RelatedIssuesKey, issueschema.ReportedInKey} {
-			if _, write := updates[key]; write && fields[key].SpacedKey {
+			f, held := fields[key]
+			if _, write := updates[key]; !write || !held {
+				continue
+			}
+			if f.SpacedKey {
 				return fmt.Errorf("intent: %s carries `%s` with blanks before its colon (line %d), a spelling no verb writes; repair it by hand to `%s: [...]` and re-run %s (nothing written)",
-					it.ID, key, fields[key].Line, key, promoting)
+					it.ID, key, f.Line, key, promoting)
+			}
+			// f.Line counts from 1, so it is the index of the line below the key.
+			if end, _ := blockEnd(lines, f.Line-1, frontmatter.Close(lines)); end > f.Line {
+				return fmt.Errorf("intent: %s carries `%s` over more than one line (from line %d), which is not read as one list; put it on the key's line as `%s: [...]` and re-run %s (nothing written)",
+					it.ID, key, f.Line, key, promoting)
 			}
 		}
 		updated, err := setFrontmatterFields(string(data), updates)

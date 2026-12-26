@@ -149,6 +149,47 @@ func TestPromoteOntoAHandSpelledKeyWritesNothingOrKeepsOneKey(t *testing.T) {
 	})
 }
 
+// The reader takes a key's value from its own line, so a list that goes on below
+// it reads as empty or short: a promotion that would rewrite that line writes
+// nothing at all. A key that holds nothing and is followed by none is written.
+func TestPromoteOntoAListOverSeveralLinesWritesNothing(t *testing.T) {
+	const issuePath = ".abcd/work/issues/open/iss-1-s.md"
+	for name, lines := range map[string]string{
+		"indented items":        "related_issues:\n  - iss-9\n  - iss-8\n",
+		"items at the margin":   "related_issues:\n- iss-9\n",
+		"a wrapped inline list": "related_issues: [iss-9,\n  iss-8]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, ir := reportedLedger(t)
+			writeReported(t, ir, "iss-1", "", "one\n")
+			rel := writeHandIntent(t, repo, lines)
+			intentBefore := readReportedRecord(t, repo, rel)
+			issueBefore := readReportedRecord(t, repo, issuePath)
+			_, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"})
+			if err == nil || !strings.Contains(err.Error(), "over more than one line") || !strings.Contains(err.Error(), "`related_issues`") {
+				t.Errorf("err = %v, want the refusal naming the key's shape", err)
+			}
+			if got := readReportedRecord(t, repo, rel); got != intentBefore {
+				t.Errorf("the intent changed:\n%s", got)
+			}
+			if got := readReportedRecord(t, repo, issuePath); got != issueBefore {
+				t.Errorf("the issue changed:\n%s", got)
+			}
+		})
+	}
+	t.Run("an empty key", func(t *testing.T) {
+		repo, ir := reportedLedger(t)
+		writeReported(t, ir, "iss-1", "", "one\n")
+		rel := writeHandIntent(t, repo, "related_issues:\nseverity: minor\n")
+		if _, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := readReportedRecord(t, repo, rel); !strings.Contains(got, "\nrelated_issues: [iss-1]\nseverity: minor\n") {
+			t.Errorf("the intent holds:\n%s", got)
+		}
+	})
+}
+
 // An origin whose host is a name from the ssh config cannot be compared with an address: a
 // write says so, and never that the address lies in another repository.
 func TestAnSSHAliasOriginIsItsOwnRefusal(t *testing.T) {

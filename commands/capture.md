@@ -1072,7 +1072,8 @@ an ssh alias) and where the intent would hold more than ten. Report
 fails the address rule refuses the promotion: relay the rule it names and have
 the line repaired by hand. The same holds where the promotion would have to
 write `reported_in` or `related_issues` and the intent has blanks between that
-key and its colon.
+key and its colon, or its value goes on below the key's line, as a list written
+one item per line does.
 
 ## Migrate the retired back-links
 
