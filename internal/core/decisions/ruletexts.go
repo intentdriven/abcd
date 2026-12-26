@@ -10,7 +10,8 @@ package decisions
 // Which repository asks for the declaration is record-lint's ruling_texts rule
 // to say (lint.RulingTextsAsked); this file judges what was declared. A named
 // path that is a link is judged by where it leads: its text is the file there,
-// and is edited when that file is.
+// and is edited when that file is. Every name on the way is git's own, so that
+// what git reports as changed is found under it.
 
 import (
 	"errors"
@@ -41,8 +42,8 @@ var (
 	ErrRuleIssueSilent = errors.New("the issue does not list a text that is not edited")
 	// ErrRuleTextPattern, ErrRuleTextFolder and ErrRuleTextAbsent: a named
 	// path is not one file, being a pattern, a folder, or a path that neither
-	// the working tree nor the branch point holds, or a link that ends at no
-	// file.
+	// the working tree nor the branch point holds under that spelling, or a link
+	// that ends at no file.
 	ErrRuleTextPattern = errors.New("a rule text is a pattern, not one file")
 	ErrRuleTextFolder  = errors.New("a rule text is a folder, not one file")
 	ErrRuleTextAbsent  = errors.New("a rule text is not a file of the tree or of the branch point")
@@ -180,6 +181,8 @@ func oneFileEach(root string, paths []string) (map[string][]string, error) {
 				outside = append(outside, p)
 			case end.IsDir():
 				folders = append(folders, p)
+			case slices.ContainsFunc(way, func(n string) bool { return !asGitSpells(root, n) }):
+				absent = append(absent, p)
 			default:
 				ways[p] = way
 			}
@@ -189,8 +192,14 @@ func oneFileEach(root string, paths []string) (map[string][]string, error) {
 			continue
 		}
 		// The entry's mode tells a stored link from a file: both are blobs.
-		entry, _ := gitutil.Run(root, "ls-tree", point, "--", ":(top,literal)"+p)
-		switch mode, _, _ := strings.Cut(entry, " "); mode {
+		// git answers a name asked in another Unicode form with its own.
+		entry, _ := gitutil.Run(root, "ls-tree", "-z", point, "--", ":(top,literal)"+p)
+		head, name, _ := strings.Cut(strings.TrimSuffix(entry, "\x00"), "\t")
+		if name != p {
+			absent = append(absent, p)
+			continue
+		}
+		switch mode, _, _ := strings.Cut(head, " "); mode {
 		case "100644", "100755":
 			ways[p] = []string{p}
 		case "120000":
@@ -214,6 +223,58 @@ func oneFileEach(root string, paths []string) (map[string][]string, error) {
 		return nil, &TextRefusal{Why: ErrRuleTextAbsent, Paths: absent}
 	}
 	return ways, nil
+}
+
+// asGitSpells reports whether name, a file or link of the working tree, is
+// written as git names it. A file system that folds letter case or Unicode form
+// finds it under other spellings too, under which git reports no change.
+func asGitSpells(root, name string) bool {
+	exact := ":(top,literal)" + name
+	if slices.Contains(listed(root, exact, "--cached"), name) {
+		return true
+	}
+	// The index may hold this very file spelled otherwise.
+	at := func(n string) os.FileInfo {
+		fi, _ := os.Lstat(filepath.Join(root, filepath.FromSlash(n)))
+		return fi
+	}
+	for _, held := range listed(root, ":(top,icase,literal)"+name, "--cached") {
+		if os.SameFile(at(held), at(name)) {
+			return false
+		}
+	}
+	// git answers for a file the index lacks, but may repeat a folder's
+	// spelling as it was asked, so the folders' own listings are read too.
+	return slices.Contains(listed(root, exact, "--cached", "--others"), name) && !otherCase(root, name)
+}
+
+// listed is the names `git ls-files` answers for spec, none where git cannot
+// answer.
+func listed(root, spec string, which ...string) []string {
+	args := append(append([]string{"ls-files", "-z"}, which...), "--", spec)
+	out, err := gitutil.RunCappedAsStored(root, maxStatusBytes, args...)
+	if err != nil {
+		return nil
+	}
+	return strings.Split(out, "\x00")
+}
+
+// otherCase reports whether a folder on the way to name lists that part of it
+// in another letter case only.
+func otherCase(root, name string) bool {
+	dir := root
+	for _, part := range strings.Split(name, "/") {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return true
+		}
+		if !slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == part }) &&
+			slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.EqualFold(e.Name(), part) }) {
+			return true
+		}
+		dir = filepath.Join(dir, part)
+	}
+	return false
 }
 
 // inGitFolder reports whether p passes through a folder git keeps for itself,

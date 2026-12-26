@@ -86,13 +86,13 @@ declaration (below), and each lands in the record's frontmatter:
   control character are refused, and nothing is recorded.
 - `--rule-text`: a text on who approves or does an act that the decision
   changes, repeatable, a path under the same checks as `--file`. Each names one
-  file of the working tree or, for a file the branch removes, of the branch
-  point. A folder, a pattern, a path found in neither, one inside `.git` and one
-  that a link takes out of the repository or into `.git` are refused, and
-  nothing is recorded. A path that is itself a link is judged by where it leads:
-  a file of the repository is taken, a folder is refused as a folder, and a link
-  that ends nowhere or goes in a circle is refused. A link the branch removes is
-  refused too: name the file it led to.
+  file, spelled as git spells it, of the working tree or, for a file the branch
+  removes, of the branch point. A folder, a pattern, a path found in neither,
+  one inside `.git` and one that a link takes out of the repository or into
+  `.git` are refused, and nothing is recorded. A path that is itself a link is
+  judged by where it leads: a file of the repository is taken, a folder is
+  refused as a folder, and a link that ends nowhere or goes in a circle is
+  refused. A link the branch removes is refused too: name the file it led to.
 - `--no-rule-text`: the decision changes no such text.
 - `--rule-issue`: the open issue that will reword a named text this branch
   leaves as it was. The issue names each such path in full, or the recording

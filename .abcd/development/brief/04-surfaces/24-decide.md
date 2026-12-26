@@ -109,7 +109,9 @@ neither is refused at exit 2, naming both flags, with nothing recorded.
   `rule_texts: none`. The two together are refused. Each path names one file,
   in the working tree or at the branch point, so a removed text may be named;
   a folder, a pattern and a path that is neither are each refused as what they
-  are.
+  are. The path, and each link on its way, is written as git names the file,
+  letter case and Unicode form included; another spelling is refused on every
+  file system as a path that is not there.
 - When every named text is edited on the branch since it left the default
   branch, or in the working tree, the record carries `rule_texts_edited: true`.
   A name that is a link, or stands under a linked folder, is edited when the

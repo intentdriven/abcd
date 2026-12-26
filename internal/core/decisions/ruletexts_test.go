@@ -310,3 +310,128 @@ func TestRuleTextUnderARetargetedFolderLinkIsNotEdited(t *testing.T) {
 		t.Error("changed file: not marked edited")
 	}
 }
+
+// takes skips the test unless the file system finds what is at held under asked
+// too, as one that folds letter case or Unicode form does.
+func takes(t *testing.T, root, held, asked string) {
+	t.Helper()
+	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(asked))); err != nil {
+		t.Skipf("the file system tells %+q from %+q", asked, held)
+	}
+}
+
+// absentHeldOrNot wants each path refused as naming no file, on a held decision
+// and on another.
+func absentHeldOrNot(t *testing.T, root string, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		for _, held := range []string{"", HeldForFacilitator} {
+			if _, err := unasked(root, held, path); !errors.Is(err, ErrRuleTextAbsent) {
+				t.Errorf("%+q (held %q): got %v, want %v", path, held, err, ErrRuleTextAbsent)
+			}
+		}
+	}
+}
+
+// Needs a file system that folds letter case. git compares names byte for byte,
+// so a path or a link's target spelled otherwise would show no change.
+func TestRuleTextNameInAnotherLetterCaseIsAbsent(t *testing.T) {
+	root := linkRepo(t, map[string]string{
+		"alias.md": "docs/who-may.md",
+		"pages":    "docs",
+		"shout.md": "docs/WHO-MAY.md",
+		"loud.md":  "Docs/who-may.md",
+		"over.md":  "PAGES/who-may.md",
+	})
+	takes(t, root, "docs/who-may.md", "docs/WHO-MAY.md")
+	put(t, root, "docs/who-may.md", "The facilitator approves the act.\n")
+	put(t, root, "notes/fresh.md", "A new text.\n")
+	absentHeldOrNot(t, root, "docs/WHO-MAY.md", "Docs/who-may.md", "ALIAS.md", "PAGES/who-may.md",
+		"pages/WHO-MAY.md", "shout.md", "loud.md", "over.md", "Notes/fresh.md", "notes/Fresh.md")
+}
+
+// Needs a file system that folds letter case. A rename in case alone, made
+// outside git, leaves git's name the one the index holds.
+func TestRuleTextNameIsTheIndexsAfterACaseRenameOnDisk(t *testing.T) {
+	for _, c := range []struct{ name, from, to, asked string }{
+		{"file", "docs/who-may.md", "docs/Who-May.md", "docs/Who-May.md"},
+		{"folder", "docs", "Docs", "Docs/who-may.md"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			root := linkRepo(t, nil)
+			takes(t, root, "docs/who-may.md", "docs/WHO-MAY.md")
+			if err := os.Rename(filepath.Join(root, c.from), filepath.Join(root, c.to)); err != nil {
+				t.Fatal(err)
+			}
+			absentHeldOrNot(t, root, c.asked)
+			if _, err := unasked(root, "", "docs/who-may.md"); err != nil {
+				t.Errorf("git's own spelling: %v", err)
+			}
+			put(t, root, "docs/who-may.md", "The facilitator approves the act.\n")
+			if _, err := unasked(root, HeldForFacilitator, "docs/who-may.md"); !errors.Is(err, ErrRuleTextHeld) {
+				t.Errorf("held over a changed text: %v", err)
+			}
+		})
+	}
+}
+
+// Needs a file system that takes either Unicode form of an accented name, and
+// git's composed names (core.precomposeunicode).
+func TestRuleTextNameInAnotherUnicodeFormIsAbsent(t *testing.T) {
+	const composed, decomposed = "docs/\u00e9.md", "docs/e\u0301.md"
+	root := linkRepo(t, nil)
+	put(t, root, composed, "The person approves the act.\n")
+	takes(t, root, composed, decomposed)
+	git(t, root, "add", "-A")
+	git(t, root, "commit", "-q", "-m", "accented")
+	absentHeldOrNot(t, root, decomposed)
+	if _, err := unasked(root, HeldForFacilitator, composed); !errors.Is(err, ErrRuleTextHeld) {
+		t.Errorf("composed: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "docs", "\u00c9.md")); err == nil {
+		absentHeldOrNot(t, root, "docs/\u00c9.md")
+	}
+
+	// A new file written decomposed is named as git names it.
+	put(t, root, "notes/e\u0301.md", "A new text.\n")
+	if _, err := unasked(root, "", "notes/\u00e9.md"); err != nil {
+		t.Errorf("a new file, composed: %v", err)
+	}
+	absentHeldOrNot(t, root, "notes/e\u0301.md")
+
+	git(t, root, "rm", "-q", composed)
+	absentHeldOrNot(t, root, decomposed)
+}
+
+// A file git does not track is named as any other; one inside another
+// repository is none of this one's.
+func TestRuleTextThatGitDoesNotTrack(t *testing.T) {
+	root := linkRepo(t, nil)
+	put(t, root, ".gitignore", "ign/\n")
+	put(t, root, "notes/deep/fresh.md", "A new text.\n")
+	put(t, root, "ign/x.md", "An ignored text.\n")
+	put(t, root, "nest/inner.md", "Another repository's.\n")
+	git(t, filepath.Join(root, "nest"), "init", "-q")
+	for _, path := range []string{"notes/deep/fresh.md", "ign/x.md"} {
+		if _, err := unasked(root, "", path); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if _, err := unasked(root, HeldForFacilitator, "notes/deep/fresh.md"); !errors.Is(err, ErrRuleTextHeld) {
+		t.Errorf("held over a new text: %v", err)
+	}
+	refusedAs(t, root, "nest/inner.md", ErrRuleTextAbsent)
+}
+
+// Needs a file system that tells letter case apart: two names that differ in it
+// are two files there.
+func TestRuleTextNamesThatDifferInCaseAreTwoFiles(t *testing.T) {
+	root := linkRepo(t, nil)
+	if _, err := os.Lstat(filepath.Join(root, "docs", "WHO-MAY.md")); err == nil {
+		t.Skip("the file system folds letter case")
+	}
+	put(t, root, "docs/Who-May.md", "A new text.\n")
+	if _, err := unasked(root, "", "docs/Who-May.md"); err != nil {
+		t.Error(err)
+	}
+}
