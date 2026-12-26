@@ -282,6 +282,11 @@ func newBuildCommand(asJSON *bool) *cobra.Command {
 			if release {
 				return buildRelease(cmd.OutOrStdout(), *asJSON, root, args[0])
 			}
+			// Before any reservation, run folder or lane: records git ignores
+			// would be lost (iss-2612232149566399).
+			if err := refuseIgnoredBuild(root, args[0], autoPlan); err != nil {
+				return err
+			}
 			roots, notes := layered.RootsFor(root)
 			for _, n := range notes {
 				fmt.Fprintln(cmd.ErrOrStderr(), noteLine(n))
@@ -429,6 +434,10 @@ func newBuildNextCommand(asJSON *bool) *cobra.Command {
 			root, err := loopRoot()
 			if err != nil {
 				return loopFail(cmd.OutOrStdout(), *asJSON, prefix, err)
+			}
+			// Before the pick, and before a series makes its run folder.
+			if err := refuseIgnoredStart(prefix, root, intentRun); err != nil {
+				return err
 			}
 			roots, notes := layered.RootsFor(root)
 			for _, n := range notes {

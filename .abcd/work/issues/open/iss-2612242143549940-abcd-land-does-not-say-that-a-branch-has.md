@@ -17,3 +17,7 @@ remedy: "Before it pushes, have `abcd land` count the merge bases of the head an
 ## Note, 25 December 2026
 
 A second way the forge reports a conflict where git's own merge is clean, seen on pull request #2232: the default branch had edited an issue in open/ which the branch moves to resolved/, and the forge does not pair a moved file with an edit. `git merge-tree -X no-renames` shows it. It cost a full run of 34 minutes, a join and two readings (reported). Any project whose records move between folders has it.
+
+## Note, 25 December 2026, twenty-third round
+
+On 25 December one account checked 15 branches by hand for a single merge base (reported).

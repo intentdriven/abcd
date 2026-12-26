@@ -40,6 +40,8 @@ func newDriveWorld(t *testing.T) *driveWorld {
 	t.Helper()
 	w := &driveWorld{repo: drainRuleRepo(t, drainrule.ProposalFrontmatter()), home: driveHome(t)}
 	t.Setenv("HOME", w.home)
+	// The drive asks go where its caches are under this home.
+	gittest.GoTelemetryOff(t, os.Environ())
 	for _, k := range driveSessionMarkers {
 		t.Setenv(k, "")
 	}

@@ -68,6 +68,10 @@
           "type": "string"
         },
         {
+          "name": "reported-in",
+          "type": "list"
+        },
+        {
           "name": "severity",
           "type": "string",
           "allowed": [
@@ -117,6 +121,7 @@
         "promote",
         "reframe",
         "remedy",
+        "reported",
         "resolve",
         "surprise",
         "wontfix"
@@ -472,6 +477,20 @@
       "flags": [],
       "inputs": [],
       "example": "abcd capture remedy iss-2609010000000001 \"make the map before the first write\"",
+      "next": [
+        {
+          "command": "abcd reserve <iss-N> --footprint <path>",
+          "when": "before starting the fix"
+        }
+      ]
+    },
+    {
+      "path": "abcd capture reported",
+      "sentence": "Add an outside report's address to an open issue: Writes the issue's reported_in; refuses an address outside origin's repository or an issue that is not open.",
+      "usage": "abcd capture reported <iss-N> <address> [flags]",
+      "flags": [],
+      "inputs": [],
+      "example": "abcd capture reported iss-2609010000000001 https://github.com/owner/repo/issues/12",
       "next": [
         {
           "command": "abcd reserve <iss-N> --footprint <path>",
