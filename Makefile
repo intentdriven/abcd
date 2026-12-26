@@ -37,7 +37,7 @@ export GOFLAGS := $(strip $(filter-out -trimpath,$(GOFLAGS)) -trimpath)
 export ABCD_TEST_HOME := /a-test-must-set-its-own-HOME
 
 # This repository asks the load gate to start its commands, the whole preflight
-# among them, under a write refusal for the person's own settings files and
+# among them, under a write refusal for the person's listed settings files and
 # folders (internal/core/writewall; macOS only, nothing is protected elsewhere).
 # scripts/abcd.sh asks the same. The preflight proves it from inside its stages
 # (cmd/write-proof). The person's protect.off turns it off, with a receipt that

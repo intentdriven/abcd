@@ -1,5 +1,5 @@
 // Command write-proof is the preflight's proof that the run it is part of cannot
-// write the person's own settings and folders (iss-2612241040255608). It is
+// write the person's listed settings and folders (iss-2612241040255608). It is
 // started inside the preflight's stages, so it judges the protection the load
 // gate put around them, and never protects itself. writewall holds what it
 // tries and why that is safe where nothing refuses it.
