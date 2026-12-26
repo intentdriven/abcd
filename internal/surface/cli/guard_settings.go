@@ -94,8 +94,19 @@ func newGuardSettingsCommand(asJSON *bool) *cobra.Command {
 			"graft, and a file past " + strconv.Itoa(maxSettingsBytes>>10) + " KiB or naming a key twice is the person's, as\n" +
 			"is any change in a shallow checkout, whose cut history moves the base.\n\n" +
 			"It advises an agent that asks; nothing at land runs it, so it does not\n" +
-			"enforce. Rulesets and GitHub's own settings are not judged here: they stay\n" +
-			"the person's.",
+			"enforce.\n\n" +
+			"A ruleset or a GitHub setting is outside what this command judges. Those,\n" +
+			"and `abcd ahoy remote apply`, are the person's. One case differs. It takes a\n" +
+			"grant from the person, written among the repository's own rules where\n" +
+			"origin's default branch has them, and facilitator.mode at auto. A session may\n" +
+			"then tighten those settings by hand; loosening them stays shut to it. It\n" +
+			"reads the grant's own steps in full first. That covers the repository's own settings only, never an\n" +
+			"organisation's or an account's, and a change whose direction is unclear, or\n" +
+			"one that could hinder the owner in anything, hold up a landing or a security\n" +
+			"repair, stop a scan or a vulnerability report, or that takes access from\n" +
+			"someone, stays the person's. Writing or widening that grant is for the\n" +
+			"person alone. A session may take from it or delete it, and an edit whose\n" +
+			"direction it cannot tell counts as loosening.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			const verb = "abcd guard settings"
