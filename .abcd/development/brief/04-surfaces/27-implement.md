@@ -739,11 +739,15 @@ does not pass over a list it could not read whole. A path that is not there does
 not count against the verdict. One that is there and is not shown refused does,
 whether it cannot be looked at, is of another kind than listed or its try fails
 for a reason other than a refusal, so the run is not recorded as proven. Each
-run has a record of its own, named as its clock is, and a full receipt needs it:
+run has a record of its own, named as its clock is, and the receipt `make
+preflight` mints needs it:
 `protection proven`, `protection partial` where a listed folder was left off for
 holding a home or a listed path that is there was not shown refused,
 `protection unprotected`, nothing on a system with no wall, and none is minted
-for a preflight left unprotected for that run. The proof removes an earlier
+for a preflight left unprotected for that run. `scripts/preflight-receipt.sh`,
+run by itself, asks for no record, and its receipt says nothing of the
+protection, like that of a system with no wall: a receipt is no boundary
+against whoever writes it. The proof removes an earlier
 record at the path it is given and no other file. The test stages read the
 record too: Go's test cache keys nothing on whether a test ran under the
 protection, so a run recorded as proven, or partly so, puts a timeout of its own
