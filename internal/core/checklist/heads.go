@@ -36,9 +36,9 @@ import (
 // at a drop, and when a change gives a dropped item a branch it lacked, which
 // includes one removed earlier and now named again. Where the branch cannot be
 // found then, the earlier commit stands. A commit read under a new spelling
-// takes the old entry's place, since one JSON object cannot carry both; if the
-// writer dies before saving the list, a list that still has the old spelling is
-// left owed.
+// takes the old entry's place, since one JSON object cannot carry both; a
+// process that dies with the new entry on disk and the list not yet written
+// leaves the branch owed in a list that keeps the earlier spelling.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another

@@ -1896,10 +1896,10 @@ Three properties are load-bearing:
 item's `id` to its branch names, each to the full object name of one commit:
 where the branch pointed at the drop, or, for a branch that joined a dropped
 item afterwards, at the moment it joined. No write takes an entry out, so one
-can outlast the item's time as dropped, and it counts only while the item is
-dropped and names that branch. It is decoded, validated and scanned as the
-list is. It is a file of its own because a release that does not know a key
-refuses the whole list (iss-2612241552008275); a list that still holds
+can outlast the item's time as dropped, and it is heeded only where its item
+has the state dropped and lists the entry's branch. It is decoded, validated
+and scanned as the list is. It is a file of its own because a release that
+does not know a key refuses the whole list (iss-2612241552008275); a list that still holds
 `dropped_heads` in an item is read, and the next write moves them here.
 
 ## The two `.abcd/` scopes
