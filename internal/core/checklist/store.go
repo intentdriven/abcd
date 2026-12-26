@@ -301,6 +301,9 @@ type Result struct {
 	// secret, so a write that sets it aside keeps that secret on disk and
 	// must say so.
 	FileSecret bool
+	// Unread says, of a FromNothing, that a list may exist and could not be
+	// read: false only where none has been written.
+	Unread bool
 }
 
 // TipsPassedOverLine is the sentence for the terminal and the session-start
@@ -330,14 +333,14 @@ func Read(repoRoot string) Result { return ReadContext(context.Background(), rep
 func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 	root, err := os.OpenRoot(repoRoot)
 	if err != nil {
-		return Result{Source: FromNothing, Reason: "No checklist to show: the checkout could not be opened."}
+		return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: the checkout could not be opened."}
 	}
 	defer root.Close()
 	switch tierState(root) {
 	case tierAbsent:
 		return Result{Source: FromNothing, Reason: "No checklist has been written in this working copy yet."}
 	case tierNotDir:
-		return Result{Source: FromNothing, Reason: "No checklist to show: .abcd/.work.local is not a plain directory in this checkout."}
+		return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: .abcd/.work.local is not a plain directory in this checkout."}
 	}
 	tracked, trackedErr := trackedFiles(ctx, repoRoot)
 	if trackedErr != nil {
@@ -348,7 +351,7 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 		case errors.Is(trackedErr, gitutil.ErrGitFileUnread):
 			why = "this working copy's .git file cannot be read, so abcd cannot tell whether a fenced launch holds it."
 		}
-		return Result{Source: FromNothing, Reason: "No checklist to show: " + why}
+		return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: " + why}
 	}
 	sc, scanErr := newScannerContext(ctx, repoRoot)
 	// Every answer that holds a list is joined with its drop tips, which are read
@@ -374,7 +377,7 @@ func ReadContext(ctx context.Context, repoRoot string) (answered Result) {
 	case why == absent && lgWhy == absent:
 		return Result{Source: FromNothing, Reason: "No checklist has been written in this working copy yet."}
 	}
-	return Result{Source: FromNothing, Reason: "No checklist to show: checklist.json " + why +
+	return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: checklist.json " + why +
 		", and checklist.last-good.json " + lgWhy + "."}
 }
 
