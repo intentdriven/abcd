@@ -276,8 +276,9 @@ func writeKeeping(repoRoot string, c Checklist, beside *Beside, seen *lists, car
 		// A copy kept or a version replaced is named in the failure too, whether
 		// or not the list reached the disk.
 		copied := len(now.Files) > 0 || len(now.TipCopies) > 0
-		if d := now.Differed(); (wrote || copied) && d != "" {
-			err = fmt.Errorf("%w. %s", err, strings.TrimSuffix(d, "."))
+		// An undo that stopped half way has told it already.
+		if d := strings.TrimSuffix(now.Differed(), "."); (wrote || copied) && d != "" && !strings.Contains(err.Error(), d) {
+			err = fmt.Errorf("%w. %s", err, d)
 		}
 		if wrote || changed {
 			return &writtenError{err: err}

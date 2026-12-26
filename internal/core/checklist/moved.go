@@ -373,7 +373,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 		}
 		ok, err := settable(root, s.rel)
 		if err != nil {
-			return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", err, path.Base(s.rel), repair(s))
+			return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", err, path.Base(s.rel), repair(s, goesAhead(l)))
 		}
 		if !ok {
 			continue
@@ -454,7 +454,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 	case err != nil && len(asides) > 0:
 		// Nothing has been touched: what cannot be done is setting aside.
 		s := asides[0].from
-		return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", asideError(s.rel, err), path.Base(s.rel), repair(s))
+		return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", asideError(s.rel, err), path.Base(s.rel), repair(s, goesAhead(l)))
 	case err != nil:
 		return kept, m, nil, changed, fmt.Errorf("checklist: what this write keeps beside the list could not be recorded, "+
 			"so nothing was written: %w; this account must be able to add a name in %s/ (chmod u+w on it)", err, TierRelPath)
@@ -488,7 +488,7 @@ func settle(ctx context.Context, root *os.Root, l lists, beside *Beside, tips ti
 			err = asideTo(root, a.from.rel, a.to)
 		}
 		if err != nil {
-			return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", err, path.Base(a.from.rel), repair(a.from))
+			return kept, m, nil, changed, fmt.Errorf("%w; for %s: %s", err, path.Base(a.from.rel), repair(a.from, goesAhead(l)))
 		}
 		changed = true
 		if m != nil {
@@ -774,7 +774,7 @@ func judgeForMove(ctx context.Context, root *os.Root, repoRoot string) (judgemen
 	l := readLists(root, func(rel string) (Checklist, string) { return load(root, sc, nil, rel) })
 	for _, s := range []source{l.old, l.live, l.mirror} {
 		if s.failed() {
-			return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s)}
+			return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s, goesAhead(l))}
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -796,7 +796,7 @@ func judgeForMove(ctx context.Context, root *os.Root, repoRoot string) (judgemen
 	var bad *DroppedHeadsError
 	if errors.As(err, &bad) {
 		s := source{rel: DroppedHeadsRelPath, why: bad.Why}
-		return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s)}
+		return none, &OpenError{File: path.Base(s.rel), Why: s.why + "; " + repair(s, true)}
 	}
 	return judgement{lists: judged, tips: tips}, err
 }

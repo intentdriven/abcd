@@ -462,7 +462,7 @@ func answer(l lists) Result {
 		if len(faults) > 0 {
 			res.Warn, res.PassedOver = true, true
 			res.Reason = "Passed over, because " + strings.Join(faults, ", and ") + ". " + res.Reason +
-				repairs(l.blocked, l.live, l.old, l.mirror)
+				repairs(l.blocked, goesAhead(l), l.live, l.old, l.mirror)
 		}
 		if len(readNames) > 1 {
 			res.Warn = true
@@ -479,7 +479,7 @@ func answer(l lists) Result {
 		}
 		res.Reason = "Showing the last good copy, because " + strings.Join(faults, ", and ") +
 			"; the copy was written by a checked write and validated and scanned clean again." +
-			repairs(l.blocked, primaries...)
+			repairs(l.blocked, goesAhead(l), primaries...)
 	case len(faults) == 0 && !l.mirror.failed():
 		// The folder is made only on the way to writing a list, so beside it
 		// "never written" would claim more than the read knows.
@@ -495,20 +495,20 @@ func answer(l lists) Result {
 		}
 		return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: " + strings.Join(faults, ", ") +
 			", and " + path.Base(LastGoodRelPath) + " " + l.mirror.why + "." +
-			repairs(l.blocked, l.live, l.old, l.mirror)}
+			repairs(l.blocked, goesAhead(l), l.live, l.old, l.mirror)}
 	}
 	return res
 }
 
 // repairs says what puts each failed file right, and, where the old name is the
 // folder, that it stays: no repair goes through taking the block away.
-func repairs(blocked bool, sources ...source) string {
+func repairs(blocked, ahead bool, sources ...source) string {
 	var b strings.Builder
 	for _, s := range sources {
 		if !s.failed() {
 			continue
 		}
-		if how := repair(s); how != "" {
+		if how := repair(s, ahead); how != "" {
 			b.WriteString(" For " + path.Base(s.rel) + ": " + how + ".")
 		}
 	}
@@ -533,7 +533,7 @@ func (r Result) ReasonAfter(b Beside) string {
 			continue
 		}
 		name, now := path.Base(s.rel), path.Base(to)
-		reason = strings.Replace(reason, " For "+name+": "+repair(s)+".",
+		reason = strings.Replace(reason, " For "+name+": "+repair(s, true)+".",
 			" For "+name+": it is now "+now+", unchanged, and an entry or a later state only it holds is not "+
 				"in the list: as its owner, "+modeRemedy(s.why)+now+", and check against it what the list "+
 				"shows as done or dropped.", 1)
@@ -556,8 +556,22 @@ func modeRemedy(why string) string {
 	return ""
 }
 
-// repair is what puts one failed file right, by the clause load gave.
-func repair(s source) string {
+// goesAhead reports whether a write over the files l holds is made: one of them
+// read, and neither list is one the write refuses over (fileGate).
+func goesAhead(l lists) bool {
+	for _, s := range []source{l.live, l.old} {
+		switch s.why {
+		case clauseShared, clauseOwner, clauseLinked:
+			return false
+		}
+	}
+	return l.live.read() || l.old.read() || l.mirror.read()
+}
+
+// repair is what puts one failed file right, by the clause load gave. ahead is
+// goesAhead: a remedy tells what a write does with the file only where one is
+// made.
+func repair(s source, ahead bool) string {
 	name := path.Base(s.rel)
 	switch {
 	case s.why == clauseFolder:
@@ -566,7 +580,7 @@ func repair(s source) string {
 		how := "as its owner, " + modeRemedy(s.why) + name
 		// A write refuses over a list or a tips' file with this cause, and
 		// sets only a last good copy aside.
-		if s.rel != LastGoodRelPath {
+		if s.rel != LastGoodRelPath || !ahead {
 			return how
 		}
 		return how + ". A write made before that renames it, unchanged, to a checklist.unreadable- file " +
@@ -586,7 +600,11 @@ func repair(s source) string {
 		if s.rel == DroppedHeadsRelPath {
 			return how
 		}
-		return how + " so that it is read. A write made before that renames it, unchanged, to a " +
+		how += " so that it is read"
+		if !ahead {
+			return how
+		}
+		return how + ". A write made before that renames it, unchanged, to a " +
 			"checklist.unreadable- file beside it, and says which; an entry or a later state only it holds " +
 			"is then not in the list: " + modeRemedy(s.why) + "that file instead, and check against it what " +
 			"the list shows as done or dropped"
