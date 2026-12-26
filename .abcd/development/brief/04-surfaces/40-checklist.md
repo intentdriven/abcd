@@ -221,8 +221,10 @@ that file within the same deadline as the lists.
 
 Where files are read as one, the commits any of them holds inside an item go
 with the work that file holds them on, under whatever id the join gives it,
-and two files that differ only in such a commit do not differ. Where both hold
-a commit for one branch of one work, the file that ranks higher supplies it.
+and a commit that one file holds and the other lacks is no difference between
+them. Where the list and the old name hold different commits for one branch of
+one work, the file that ranks higher supplies it, and the other is copied
+beside and named as for any entry the two hold differently.
 The tips' file knows an id by the work the list has under it, or else the
 copy, or else the old name. Where the join gives an id to another work, or
 makes an id up, no entry the file holds under it applies; the next write takes

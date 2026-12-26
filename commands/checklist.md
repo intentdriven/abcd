@@ -55,7 +55,9 @@ The tips a drop records are kept beside the list, in
 copy: v0.19.0 and v0.19.1, which still read the copy, would then refuse it
 whole. A tip that an earlier release recorded inside an item goes to that file
 when the list is moved, and where several files are read as one, each file's
-tips go with the work that file holds them on. A tip recorded under an id that
+tips go with the work that file holds them on. Where the list and the old name
+hold different tips for one branch of one item, the higher-ranked file's
+stands, and the other file is kept beside and named. A tip recorded under an id that
 now stands for another piece of work applies to neither, and the next write
 takes it out after keeping a copy of the tips file beside the list, named with
 the other copies.

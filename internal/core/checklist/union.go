@@ -252,7 +252,11 @@ func merge(l lists) merged {
 				}
 				id = to
 			}
-			m.record(id, it.DroppedHeads)
+			// Of two lists' commits for one branch only the higher ranked
+			// stands, so the other file is kept and the entry named.
+			if m.record(id, it.DroppedHeads) && s.rel != LastGoodRelPath {
+				differ(id, s.rel)
+			}
 		}
 	}
 	// The drop tips' file knows an id by the work the new name has under it,
@@ -276,20 +280,24 @@ func merge(l lists) merged {
 }
 
 // record adds heads to the commits of id. A branch already there, under this
-// spelling or another, keeps the commit of the file that ranks above.
-func (m *merged) record(id string, heads map[string]string) {
+// spelling or another, keeps the commit of the file that ranks above, and the
+// answer says whether that left out a different commit.
+func (m *merged) record(id string, heads map[string]string) (outranked bool) {
 	if m.commits == nil {
 		m.commits = map[string]map[string]string{}
 	}
 	if m.commits[id] == nil {
 		m.commits[id] = maps.Clone(heads)
-		return
+		return false
 	}
 	for name, sha := range heads {
-		if _, held := commitFor(m.commits[id], name); !held {
+		if was, held := commitFor(m.commits[id], name); !held {
 			m.commits[id][name] = sha
+		} else if was != sha {
+			outranked = true
 		}
 	}
+	return outranked
 }
 
 // commitFor is the commit heads holds for the branch name, under its own
