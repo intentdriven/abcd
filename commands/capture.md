@@ -1070,7 +1070,9 @@ compared with `origin` (git does not say where it is, or its host looks like
 an ssh alias) and where the intent would hold more than ten. Report
 `reported_in` when the result carries it. An intent whose own `reported_in`
 fails the address rule refuses the promotion: relay the rule it names and have
-the line repaired by hand.
+the line repaired by hand. The same holds where the promotion would have to
+write `reported_in` or `related_issues` and the intent has blanks between that
+key and its colon.
 
 ## Migrate the retired back-links
 
