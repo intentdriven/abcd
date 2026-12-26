@@ -24,4 +24,4 @@ Two cases on 25 December in one branch of records: a remedy that a reader propos
 
 ## Note, 26 December 2026
 
-The ruling iss-344 waited on is given: the match at filing reads the issues on branches that have not landed (dcn-2612260936408283). That part of the ask of 24 December is now the draft itd-2612260936345078. The search command and the match by named file stay here.
+dcn-2612260936408283 settles iss-344's question in favour, so one part of what was asked here on 24 December now has a draft to itself, itd-2612260936345078: comparing a new finding with issues not yet landed. This record keeps the rest, which is a command for searching, and the naming of open records that cite the same file.

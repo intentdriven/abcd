@@ -16,7 +16,7 @@ related_issues: [iss-344]
 
 ## Press Release
 
-> **When you file a finding, abcd also tells you whether another session already holds it on a branch that has not landed.** The check for a likely double reads those issues beside the ones in your own checkout, and names the branch where a likely one sits. Your finding is still written, and you decide whether the link stays.
+> **When you file a finding, abcd also tells you whether another session already holds it on a branch that has not landed.** When abcd looks for a twin of what you are writing, it goes through those issues along with your own, and says which branch holds a likely one. Your finding is still written, and you decide whether the link stays.
 >
 > "I run several sessions at once, and two of them filed the same fault because neither could see the other's record," said Maya, an autonomous-development practitioner. "Now the second one is told which branch already has it."
 
@@ -27,18 +27,21 @@ intents of the checkout that files. An issue another session wrote and has not
 landed is not among them, so one fault is filed twice, and can be fixed twice.
 iss-344 records two hunts doing this on two branches, and a later case on 24
 December 2026, where `abcd peers --list` did name the first record, three times
-in a list of about 3,500 lines. `abcd peers` already reads the records of the
-other worktrees and of the local branches no worktree has checked out
+in a list of about 3,500 lines. `abcd peers` can already open what sits in the
+other worktrees, and in local branches that no worktree has checked out
 (itd-2609091416295622), so the check needs a further input and no new shared
 store.
 
-The product thinker ruled for it on 26 December 2026
-(dcn-2612260936408283), having been shown the cost: a small build, filing that
-may be slower, and at times a match to a record that never lands.
+The question reached the product thinker on 26
+December (dcn-2612260936408283), and they ruled for it knowing the price.
+Something has to be built, though it is not large. Filing can take longer than
+it does today. And now and then abcd will point a filer at an issue that no
+landing ever brings to the default branch.
 
-**Beside iss-2612231150006766.** That issue asks for a search, `capture find`,
-that a person or an agent runs before writing anything, over open, resolved and
-wontfix issues, intents, reserved ids and local branches not yet landed. This
+**Beside iss-2612231150006766.** What that issue wants is a verb, `capture find`,
+for searching ahead of any writing, by a person or an agent: it covers open,
+resolved and wontfix issues, intents, reserved ids and local branches not yet
+landed. This
 intent is the check that runs unasked while a finding is being filed. Neither
 covers the other: the search spares the writing, and the check catches what
 nobody searched for. Both need the records on branches not yet landed, so one

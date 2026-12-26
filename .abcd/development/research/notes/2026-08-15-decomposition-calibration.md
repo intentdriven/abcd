@@ -3409,9 +3409,9 @@ Verdict: SPLIT. Typed links: the ADR amends adr-2612162248157957, item 6; the in
 
 Grade: the first routing expected a replacement declaration; the check of what a managed repository gets removed it. No person has confirmed the table beyond the ruling itself.
 
-## 2026-12-26: the match at filing reads branches not yet landed (the product thinker's ruling, routed by an agent on auto)
+## 2026-12-26: filing compares with unlanded issues too (the product thinker's ruling, routed by an agent on auto)
 
-The proposal: the check for a likely double made at filing also reads the issues that other sessions hold on branches that have not landed.
+The proposal: before abcd writes a new issue, let it compare that issue also with the ones other sessions have written and the default branch does not yet hold.
 
 | Part | Type | Home |
 | --- | --- | --- |
@@ -3421,4 +3421,4 @@ The proposal: the check for a likely double made at filing also reads the issues
 
 Verdict: FILE-AS-IS. Typed links: refines itd-2609212137116617; takes its reader from itd-2609091416295622; answers iss-344.
 
-Grade: not yet graded. The ruling confirms that the first part is an intent of its own; no person has confirmed the rest of the table.
+Grade: not yet graded. The ruling bears out that the first part gets a separate intent; no person has confirmed the rest of the table.

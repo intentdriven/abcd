@@ -6,7 +6,7 @@ severity: "minor"
 category: "architectural-insight"
 source: "user-observation"
 found_during: "hunt-A round-1 reconciliation"
-remedy: "Build the draft itd-2612260936345078: the match at filing also reads the issues that other sessions hold on branches that have not landed, proven by a test in which a near-duplicate minted in a sibling worktree fixture is named by the match"
+remedy: "Build the draft itd-2612260936345078, so that a finding being filed is compared with other sessions' unlanded issues too; the proof is a test in which the match names a near-duplicate that a fixture's sibling worktree minted"
 related_intents: [itd-2612260936345078]
 ---
 
@@ -22,4 +22,4 @@ One fault, a checklist field that older releases refuse, was filed twice within 
 
 ## Note, 26 December 2026
 
-The product thinker ruled that the match at filing also reads the issues that other sessions hold on branches that have not landed (dcn-2612260936408283), so this record no longer waits on a ruling. The work is the draft itd-2612260936345078, not yet planned. The deferral this record carried past v0.11.1, whose stated reason was the ruling owed, is taken off with it.
+Settled (dcn-2612260936408283): the product thinker wants a new finding compared with what other sessions have filed and not yet landed, as well as with this checkout's own. Nothing here waits for a decision now. What is left is the building, which the draft itd-2612260936345078 holds and nobody has planned. This record had been put off past v0.11.1 for want of that answer, so the deferral and its reason are removed.
