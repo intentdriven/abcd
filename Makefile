@@ -642,6 +642,13 @@ preflight-write-proof:
 # recorded, the stages check nothing. The race stage takes its -p from
 # `test-parallelism -race`, which above one race run at a time
 # (load.race_runs) divides the cores among the live race runs.
+#
+# The prerequisites run in the order written, the proof ahead of every one that
+# runs a test. A make told to run jobs at once (-j, MAKEFLAGS) would start them
+# together, so the stages' make is held to one at a time.
+ifneq ($(filter preflight-stages,$(MAKECMDGOALS)),)
+.NOTPARALLEL:
+endif
 preflight-stages: load-check preflight-write-proof fmt-check lint-reviews lint-issues record-lint issue-drift docs-lint check-attribution secrets-check vulncheck site-render smoke evals-cold-reading
 	@scripts/preflight-receipt.sh still "$$ABCD_PREFLIGHT_BEGAN"
 	go build ./...

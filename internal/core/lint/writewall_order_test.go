@@ -1,6 +1,7 @@
 package lint_test
 
-// The run's clock, tried with this repository's own lines in a stand-in Makefile of a temporary folder,
+// The order of make preflight's stages and the run's clock, each tried with
+// this repository's own lines in a stand-in Makefile of a temporary folder,
 // whose recipes only print. No target of this repository is run.
 
 import (
@@ -53,6 +54,28 @@ func standInMake(t *testing.T, makefile, target string, files map[string]string)
 		t.Fatalf("make %s: %v\n%s", target, err, out)
 	}
 	return dir, string(out)
+}
+
+// TestParallelMakeKeepsTheProofFirst: what puts the proof ahead of the stages
+// that run tests is their order in one line, which a make running jobs at once
+// does not keep.
+func TestParallelMakeKeepsTheProofFirst(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	prereqs := targetPrereqs(t, root, preflightStages)
+	body := conditionalHolding(t, readRepoFile(t, root, "Makefile"), ".NOTPARALLEL:")
+	body += preflightStages + ": " + strings.Join(prereqs, " ") + "\n"
+	for _, p := range prereqs {
+		// The proof takes a moment, so that whatever starts beside it ends first.
+		wait := ""
+		if p == writeProofTarget {
+			wait = "sleep 1; "
+		}
+		body += p + ":\n\t@" + wait + "echo " + p + "\n"
+	}
+	_, out := standInMake(t, body, preflightStages, map[string]string{})
+	if got := strings.Fields(out); !slices.Equal(got, prereqs) {
+		t.Errorf("the stages' prerequisites ran as %q, want %q", got, prereqs)
+	}
 }
 
 // TestTheWallTestsAreNotCountedAsWaiting: the load gate's wait ends where its
