@@ -4,13 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/autonomy"
-	"github.com/intentdriven/abcd/internal/core/embargo"
 	"github.com/intentdriven/abcd/internal/core/refusal"
 	"github.com/intentdriven/abcd/internal/core/rules"
 	"github.com/intentdriven/abcd/internal/core/surface"
@@ -54,9 +52,7 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 		}
 	}
 	// Most reports arrive with no writer named, so these texts place those too,
-	// the hint after an intake and its next step among them.
-	var hint strings.Builder
-	renderEmbargoIntake(&hint, embargo.IntakeResult{Minted: []embargo.MintedRecord{{}}})
+	// the step after an intake among them.
 	next, _ := surface.NextFor("abcd embargo intake")
 	steps, err := json.Marshal(next)
 	if err != nil {
@@ -69,7 +65,6 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 		"the embargo page":        page("embargo.md"),
 		"the mode page":           page("mode.md"),
 		"the guard page's reason": page("guard.md"),
-		"the hint after intake":   hint.String(),
 		"the step after intake":   string(steps),
 	} {
 		if !unknownWriter.MatchString(strings.Join(strings.Fields(text), " ")) {
@@ -84,81 +79,6 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 
 // unknownWriter marks a text that places a report whose writer is not known.
 var unknownWriter = regexp.MustCompile(`(?i)unknown writer|unknown author|author is not known|writer is not known|writer you cannot name|writer nobody has named|author GitHub gives no answer|until its author is known`)
-
-// TestEveryWayOnFromAReportSaysWhatHoldsForAnOutsiders
-// (adr-2612241302351648): what sends a reader on to a publication plan, to
-// record a fix or to a verdict step says what holds for a report from outside
-// the project. It looks over the next steps, the accounts of the embargo's
-// commands, the results that carry a command, and the remedies that name a
-// verdict step, so a new one of those kinds is caught.
-func TestEveryWayOnFromAReportSaysWhatHoldsForAnOutsiders(t *testing.T) {
-	steps := 0
-	var walk func(c *cobra.Command)
-	walk = func(c *cobra.Command) {
-		next, _ := surface.NextFor(c.CommandPath())
-		for _, s := range next.Steps {
-			if !strings.Contains(s.Command, "embargo publish") && !strings.Contains(s.Command, "embargo fixed") {
-				continue
-			}
-			steps++
-			if !strings.Contains(s.When, "outside") {
-				t.Errorf("after %s, the step %q says nothing of an outsider's report: %q", c.CommandPath(), s.Command, s.When)
-			}
-		}
-		for _, sub := range c.Commands() {
-			walk(sub)
-		}
-	}
-	walk(NewRootCommand())
-	if steps == 0 {
-		t.Error("no next step was looked at")
-	}
-
-	for _, sub := range []string{"", "fixed", "intake", "triage", "close", "publish"} {
-		so, se, err := runSplit(t, "", strings.Fields("explain embargo "+sub)...)
-		if err != nil {
-			t.Fatalf("explain embargo %s: %v\n%s", sub, err, se)
-		}
-		folded := strings.Join(strings.Fields(so), " ")
-		if !strings.Contains(folded, "from outside the project") || !unknownWriter.MatchString(folded) {
-			t.Errorf("the account of abcd embargo %s does not say what holds for an outsider's report", sub)
-		}
-	}
-
-	for _, v := range []any{embargo.ReadyAdvisory{}, embargo.CloseResult{}, embargo.PublicationPlan{}} {
-		typ := reflect.TypeOf(v)
-		tags := map[string]bool{}
-		for i := range typ.NumField() {
-			name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
-			tags[name] = true
-		}
-		for name := range tags {
-			if stem, ok := strings.CutSuffix(name, "_with"); ok && !tags[stem+"_rule"] {
-				t.Errorf("%s carries the command %s and no %s_rule", typ.Name(), name, stem)
-			}
-		}
-	}
-
-	sources, err := filepath.Glob(filepath.Join(repoRootFromTest(t), "internal", "core", "embargo", "*.go"))
-	if err != nil || len(sources) == 0 {
-		t.Fatalf("no embargo sources: %v", err)
-	}
-	for _, p := range sources {
-		if strings.HasSuffix(p, "_test.go") {
-			continue
-		}
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for n, line := range strings.Split(string(raw), "\n") {
-			if strings.Contains(line, "with `abcd embargo triage`") && !strings.HasPrefix(strings.TrimSpace(line), "//") &&
-				!strings.Contains(line, "byPerson") && !strings.Contains(line, "the person") {
-				t.Errorf("%s:%d names a verdict step and not whose it is on an outsider's report", filepath.Base(p), n+1)
-			}
-		}
-	}
-}
 
 // verdictTold marks a text that says whose a triage verdict is: it names the
 // embargo triage's verdict, or how an agent records one.

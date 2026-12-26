@@ -220,7 +220,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	a := st.Advisories[i]
 	if a.ClosedAt != nil || a.PublishedAt != nil {
 		return TriageResult{}, refuse("this advisory is already closed or published on GitHub, so it takes no new verdict; nothing was written",
-			"handle what follows on GitHub")
+			"what follows on GitHub is the person's")
 	}
 	status := s.recordStatus(a.IssueID)
 	switch {
@@ -269,7 +269,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		// record widened before the move is not left open after it.
 		if err := os.Chmod(filepath.Join(s.Root, filepath.FromSlash(moved.Path)), recordMode); err != nil {
 			return TriageResult{}, refuse("the private record was moved to wontfix/ in the store, but could not be closed to other accounts",
-				"run `chmod -R go-rwx` on the store, then run triage again")
+				"run `chmod -R go-rwx` on the store; then whoever gave the verdict records it again")
 		}
 		status = string(capture.StateWontfix)
 	}
@@ -309,7 +309,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 		if draft != "" {
 			if rerr := s.restoreDraft(a.GHSAID, prevDraft, hadDraft); rerr != nil {
 				return TriageResult{}, fmt.Errorf("embargo: the verdict could not be saved (%w), and the closing draft could not be put back as it was: "+
-					"record the verdict again with `abcd embargo triage` once the store is writable"+byPerson, err)
+					"record the verdict again with `abcd embargo triage` once the store is writable", err)
 			}
 		}
 		return TriageResult{}, err
@@ -320,7 +320,7 @@ func triage(req TriageRequest, p *dryrun.Plan) (TriageResult, error) {
 	if draft == "" {
 		if err := s.removeDraft(a.GHSAID); err != nil {
 			return TriageResult{}, refuse("the verdict was recorded, but the earlier verdict's closing draft could not be removed from the store",
-				"check the store's permissions, then record the verdict again")
+				"check the store's permissions; then whoever gave the verdict records it again")
 		}
 	}
 
@@ -366,15 +366,6 @@ func plannedTriage(s Store, a Advisory, req TriageRequest, p *dryrun.Plan, reaso
 	}
 	return res
 }
-
-// byPerson ends a remedy that names a verdict step: on an outsider's report it
-// is the person's (adr-2612241302351648), and a writer nobody can name counts as
-// outside. planRule ends one that leads to another publication plan, which
-// prints what reporters wrote.
-const (
-	byPerson = " (on a report from outside the project, or whose writer you cannot name, this step is the person's: commands/embargo.md, Triage)"
-	planRule = " (when a plan may be made: commands/embargo.md, Publish)"
-)
 
 // publicCaptureCommand is the capture the person runs in the public checkout
 // for an advisory moved to the public track. It carries the severity and

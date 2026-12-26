@@ -233,7 +233,7 @@ in the queue.
 | `vulnerability` | `--by` | the record stays open in the store, to be fixed |
 | `not-abcds` | `--by`, `--exists-without "<why>"`, `--cannot-help "<why>"` | the record is won't-fixed in the store and the closing text is drafted |
 | `not-a-vulnerability` | `--by`, `--reason "<why>"` | the record is won't-fixed in the store and the closing text is drafted |
-| `public-track` | `--by`, `--reason "<why>"` | the record is won't-fixed in the store and the closing text is drafted; `capture_command` is the `abcd capture` command to run in the public checkout |
+| `public-track` | `--by`, `--reason "<why>"` | the record is won't-fixed in the store and the closing text is drafted; `capture_command` is the `abcd capture` command the person runs in the public checkout, in their own words |
 
 The two halves of `not-abcds` are the two halves of the rule that abcd fixes
 what it adds: why the problem would exist without abcd, and why abcd cannot
@@ -611,6 +611,11 @@ see. The person then lands the record in a change of its own.
   facilitator is not on auto, and, under auto, the yes to close one on
   `not-abcds` or `public-track`, or to close or publish where Close or Publish
   holds the digest back.
+
+Whatever these sub-verbs print ends in one line on who acts for a report from
+outside the project or of an unknown writer: the person. It is there on success
+and when a run refuses or fails, last on the terminal and as `outsider_rule`
+in the `--json` document.
 
 While the technical facilitator is not on auto, abcd closes or publishes an
 advisory only on the person's own approval of what it showed them. Under auto

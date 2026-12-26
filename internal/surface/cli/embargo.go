@@ -180,7 +180,7 @@ func queuedSoFar(ids []string) string {
 // never the advisory's id or title, and leaves the publication to the person.
 func embargoPublishStep(r embargo.ReadyAdvisory) string {
 	return "Publish the advisory held under embargo as " + r.IssueID + ": its fix is in the published release " + r.Release +
-		". For the person, not an agent: run `" + r.PublishWith + "`, read the plan, and approve it if it is right."
+		". For the person: run `" + r.PublishWith + "`, read the plan, and approve it if it is right."
 }
 
 func newEmbargoFixedCommand(asJSON *bool) *cobra.Command {
@@ -333,7 +333,6 @@ func renderEmbargoIntake(w io.Writer, res embargo.IntakeResult) {
 	fmt.Fprintf(w, "store: %s%s\n", termsafe.Sanitize(res.Store), created)
 	if len(res.Minted) > 0 {
 		fmt.Fprintln(w, "next: for a report you know the project's own people wrote, abcd embargo triage <iss-N|GHSA-id> <verdict> --by \"<who decided>\" --dry-run, then the same call without --dry-run")
-		fmt.Fprintln(w, "any other, one whose writer you cannot name included, is from outside the project: the person reads it and gives the verdict, and no agent opens it (nothing here names a writer)")
 	}
 }
 
@@ -436,8 +435,7 @@ func renderEmbargoTriage(w io.Writer, res embargo.TriageResult) {
 		fmt.Fprintf(w, "next: abcd embargo close %s (shows the text and its digest; nothing is sent)\n", res.GHSAID)
 	}
 	if res.CaptureCommand != "" {
-		fmt.Fprintf(w, "run in the public checkout:\n  %s\n", termsafe.Sanitize(res.CaptureCommand))
-		fmt.Fprintln(w, "its words are the person's to write where the report is from outside the project or you cannot name its writer")
+		fmt.Fprintf(w, "the person runs this in the public checkout, in their own words:\n  %s\n", termsafe.Sanitize(res.CaptureCommand))
 	}
 }
 
@@ -511,7 +509,7 @@ func renderEmbargoClose(w io.Writer, res embargo.CloseResult) {
 		fmt.Fprintf(w, "  | %s\n", termsafe.Sanitize(line))
 	}
 	fmt.Fprintf(w, "digest: %s\n", res.Digest)
-	fmt.Fprintf(w, "approve with: %s\nwho may pass it, and when: abcd explain embargo close\n", res.ApproveWith)
+	fmt.Fprintf(w, "approve with: %s\n", res.ApproveWith)
 }
 
 func newEmbargoCheckCommand(asJSON *bool) *cobra.Command {
@@ -737,7 +735,7 @@ func renderEmbargoPublish(w io.Writer, res embargo.PublishResult) {
 	}
 	renderRestores(w, p.Restores)
 	if p.ApproveWith != "" {
-		fmt.Fprintf(w, "digest: %s\napprove with: %s\nwho may pass it, and when: abcd explain embargo publish\n", p.Digest, p.ApproveWith)
+		fmt.Fprintf(w, "digest: %s\napprove with: %s\n", p.Digest, p.ApproveWith)
 	}
 }
 
@@ -758,7 +756,7 @@ func renderForgeEnds(w io.Writer, ended []embargo.ForgeEnd, unread []embargo.Unr
 func renderRestores(w io.Writer, restores []embargo.Restore) {
 	for _, r := range restores {
 		if r.RestoreWith != "" {
-			fmt.Fprintf(w, "  %s (%s) is published; restore its record as resolved, from the checkout's root:\n    %s\n", r.GHSAID, r.IssueID, termsafe.Sanitize(r.RestoreWith))
+			fmt.Fprintf(w, "  %s (%s) is published; the person restores its record as resolved, from the checkout's root:\n    %s\n", r.GHSAID, r.IssueID, termsafe.Sanitize(r.RestoreWith))
 			continue
 		}
 		fmt.Fprintf(w, "  %s (%s) is published, and its record is not restored: %s\n", r.GHSAID, r.IssueID, termsafe.Sanitize(r.Reason))

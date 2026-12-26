@@ -46,7 +46,6 @@ type CloseResult struct {
 	Text        string     `json:"text"`
 	Digest      string     `json:"digest"`
 	ApproveWith string     `json:"approve_with"`
-	ApproveRule string     `json:"approve_rule"`
 	Closed      bool       `json:"closed"`
 	ClosedAt    *time.Time `json:"closed_at,omitempty"`
 	Reconciled  bool       `json:"reconciled,omitempty"`
@@ -170,7 +169,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 		return CloseResult{}, refuse("this advisory is already closed or published; nothing was sent", "there is nothing left to close")
 	case !endsPrivateTrack(a.Verdict):
 		return CloseResult{}, refuse("only an advisory whose verdict is not-abcds, not-a-vulnerability or public-track is closed, and this one's verdict is not; nothing was sent",
-			"record one of those verdicts with `abcd embargo triage` first"+byPerson)
+			"record one of those verdicts with `abcd embargo triage` first")
 	case st.Repo == "":
 		return CloseResult{}, refusal.Wrap(refusal.EmbargoMissingStore,
 			refuse("the embargo store does not name its repository; nothing was sent", "run `abcd embargo intake` once, then run it again"))
@@ -230,7 +229,7 @@ func Close(req CloseRequest) (CloseResult, error) {
 	}
 	digest := closeDigest(a.GHSAID, text, remote.description())
 	res := CloseResult{GHSAID: a.GHSAID, IssueID: a.IssueID, Verdict: *a.Verdict, ForgeState: remote.State,
-		Text: text, Digest: digest, ApproveWith: "abcd embargo close " + a.GHSAID + " --approve " + digest, ApproveRule: closeRule}
+		Text: text, Digest: digest, ApproveWith: "abcd embargo close " + a.GHSAID + " --approve " + digest}
 	if req.Approve == "" {
 		return res, nil
 	}
@@ -287,7 +286,7 @@ func scanClosingText(checkout, text string, deny denySet) error {
 	if err != nil {
 		return err
 	}
-	remedy := "record the verdict again with `abcd embargo triage`, with a reason that does not carry it" + byPerson
+	remedy := "record the verdict again with `abcd embargo triage`, with a reason that does not carry it"
 	if f == nil {
 		if m := deny.matches(text); len(m) > 0 {
 			what := "another advisory still under embargo"

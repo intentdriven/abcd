@@ -137,7 +137,6 @@ type PublicationPlan struct {
 	Restores    []Restore `json:"restores"`
 	Digest      string    `json:"digest"`
 	ApproveWith string    `json:"approve_with"`
-	ApproveRule string    `json:"approve_rule,omitempty"`
 }
 
 // planPublication builds the publication plan and changes nothing on GitHub:
@@ -322,7 +321,7 @@ func planEntry(s Store, rt *releaseTags, release string, resolved []string, a Ad
 	default:
 		return PlanEntry{}, "GitHub reports it in a state this abcd does not know", nil
 	}
-	const noPackage = "GitHub carries no package for it; set the package on GitHub, then run it again"
+	const noPackage = "GitHub carries no package for it; the person sets the package on GitHub, then it is planned again"
 	if len(remote.Vulnerabilities) == 0 {
 		return PlanEntry{}, noPackage, nil
 	}
@@ -361,11 +360,11 @@ func planEntry(s Store, rt *releaseTags, release string, resolved []string, a Ad
 			return PlanEntry{}, "", err
 		}
 		if f != nil {
-			return PlanEntry{}, fmt.Sprintf("its %s on GitHub carries a %s on line %d; the person corrects it there, then it is planned again"+planRule, part.name, f.kind, f.line), nil
+			return PlanEntry{}, fmt.Sprintf("its %s on GitHub carries a %s on line %d; the person corrects it there, then it is planned again", part.name, f.kind, f.line), nil
 		}
 		if m := others.matches(part.text); len(m) > 0 {
 			return PlanEntry{}, fmt.Sprintf("its %s on GitHub names another advisory still under embargo (%s on line %d), which publishing it would disclose; "+
-				"the person corrects it there, or publishes the other first, then it is planned again"+planRule, part.name, m[0].kind, strings.Count(part.text[:m[0].start], "\n")+1), nil
+				"the person corrects it there, or publishes the other first, then it is planned again", part.name, m[0].kind, strings.Count(part.text[:m[0].start], "\n")+1), nil
 		}
 	}
 	return PlanEntry{GHSAID: a.GHSAID, IssueID: a.IssueID, FixCommit: fix, FirstTag: first, PatchedVersion: patched,
@@ -496,7 +495,7 @@ func restoreCommand(home string, s Store, rel string) (cmd, why string) {
 	cmd = "cp -- " + shown + " " + resolvedRel + "/"
 	if termsafe.Sanitize(cmd) != cmd {
 		return "", "the path of its private record in the store holds a character the terminal does not show as written, so no command is named; " +
-			"copy the record from the store's resolved/ folder into the public ledger's by hand"
+			"the person copies the record from the store's resolved/ folder into the public ledger's by hand"
 	}
 	return cmd, ""
 }

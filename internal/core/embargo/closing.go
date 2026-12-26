@@ -70,7 +70,7 @@ func (s Store) closingText(a Advisory) (string, error) {
 			}
 			if why == "" {
 				return "", refuse("there is no closing draft for this advisory, and the store keeps no reason to draft one from",
-					"record its verdict again with `abcd embargo triage` to draft one"+byPerson)
+					"record its verdict again with `abcd embargo triage` to draft one")
 			}
 			return closingDraft(VerdictPublicTrack, why, "", ""), nil
 		}
@@ -133,20 +133,20 @@ func (s Store) readDraft(ghsa string) (string, error) {
 	p := s.draftPath(ghsa)
 	fi, err := os.Lstat(p)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", refuse("there is no closing draft for this advisory", "record its verdict again with `abcd embargo triage` to draft one"+byPerson)
+		return "", refuse("there is no closing draft for this advisory", "record its verdict again with `abcd embargo triage` to draft one")
 	}
 	if err != nil || !fi.Mode().IsRegular() || fsutil.CallersAlone(p, fi) != nil {
-		return "", refuse("the closing draft is not a regular file this account alone can write", "record its verdict again with `abcd embargo triage` to redraft it"+byPerson)
+		return "", refuse("the closing draft is not a regular file this account alone can write", "record its verdict again with `abcd embargo triage` to redraft it")
 	}
 	if err := untracked(s.Root, DraftDirRel+"/"+ghsa+".md", "the closing draft"); err != nil {
 		return "", err
 	}
 	data, err := fsutil.ReadGuarded(p, maxDraftBytes)
 	if err != nil {
-		return "", refuse("the closing draft could not be read within its size limit", "record its verdict again with `abcd embargo triage` to redraft it"+byPerson)
+		return "", refuse("the closing draft could not be read within its size limit", "record its verdict again with `abcd embargo triage` to redraft it")
 	}
 	if strings.TrimSpace(string(data)) == "" {
-		return "", refuse("the closing draft is empty", "record its verdict again with `abcd embargo triage` to redraft it"+byPerson)
+		return "", refuse("the closing draft is empty", "record its verdict again with `abcd embargo triage` to redraft it")
 	}
 	return string(data), nil
 }

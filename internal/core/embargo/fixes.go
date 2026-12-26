@@ -61,10 +61,10 @@ func RecordFix(req FixRequest) (FixResult, error) {
 	switch {
 	case a.ClosedAt != nil || a.PublishedAt != nil:
 		return FixResult{}, refuse("this advisory is already closed or published on GitHub, so it takes no fix commit; nothing was written",
-			"handle what follows on GitHub")
+			"what follows on GitHub is the person's")
 	case a.Verdict == nil || *a.Verdict != VerdictVulnerability:
 		return FixResult{}, refuse("only an advisory judged a vulnerability takes a fix commit; nothing was written",
-			"record the vulnerability verdict with `abcd embargo triage` first"+byPerson)
+			"record the vulnerability verdict with `abcd embargo triage` first")
 	}
 	var named []string
 	for _, c := range req.Commits {

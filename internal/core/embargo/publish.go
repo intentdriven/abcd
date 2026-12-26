@@ -66,10 +66,10 @@ func (e *PublishFailedError) Error() string {
 	if len(e.Unpublished) > 0 {
 		b.WriteString("; not published: " + strings.Join(e.Unpublished, ", "))
 	}
-	b.WriteString(" (the person looks at the advisories on GitHub; another `abcd embargo publish` plans only what is still unpublished)" + planRule)
+	b.WriteString(" (the person looks at the advisories on GitHub; another `abcd embargo publish` plans only what is still unpublished)")
 	for _, r := range e.restores {
 		if r.RestoreWith != "" {
-			b.WriteString("; restore the record of " + r.GHSAID + " (" + r.IssueID + "), from the checkout's root: " + r.RestoreWith)
+			b.WriteString("; the person restores the record of " + r.GHSAID + " (" + r.IssueID + "), from the checkout's root: " + r.RestoreWith)
 		} else {
 			b.WriteString("; the record of " + r.GHSAID + " (" + r.IssueID + ") is not restored: " + r.Reason)
 		}
@@ -102,10 +102,10 @@ func Publish(req PublishRequest) (PublishResult, error) {
 	}
 	if req.Approve != plan.Digest {
 		return PublishResult{}, refuse("the approval is not for the plan that would be published now (a record, a tag or an advisory on GitHub changed since, or it was given for another plan); nothing was sent",
-			"run it again without --approve to see the current plan and its digest"+planRule)
+			"run it again without --approve to see the current plan and its digest")
 	}
 	if len(plan.Entries) == 0 {
-		return PublishResult{}, refuse("the plan publishes nothing; nothing was sent", "resolve and release the fixes first, then run it again without --approve"+planRule)
+		return PublishResult{}, refuse("the plan publishes nothing; nothing was sent", "resolve and release the fixes first, then run it again without --approve")
 	}
 	res.Approved = true
 

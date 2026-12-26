@@ -35,8 +35,6 @@ type ReadyAdvisory struct {
 	FixCommits  []string `json:"fix_commits"`
 	Release     string   `json:"release"`
 	PublishWith string   `json:"publish_with"`
-	// PublishRule is where who may run it, and when, stands.
-	PublishRule string `json:"publish_rule"`
 }
 
 // WaitingAdvisory is an advisory whose fix is recorded and not yet ready to
@@ -128,17 +126,11 @@ func Status(req StatusRequest) (StatusResult, error) {
 			wait(why)
 		default:
 			res.Ready = append(res.Ready, ReadyAdvisory{GHSAID: a.GHSAID, IssueID: a.IssueID, FixCommits: fixes, Release: tag,
-				PublishWith: "abcd embargo publish --release " + tag, PublishRule: publishRule})
+				PublishWith: "abcd embargo publish --release " + tag})
 		}
 	}
 	return res, nil
 }
-
-// publishRule and closeRule go beside a command a result carries.
-const (
-	publishRule = "who may run this, and when: commands/embargo.md, Publish"
-	closeRule   = "who may run this, and when: commands/embargo.md, Close"
-)
 
 // statusFixes is the fix commits of a for the status: those recorded, or,
 // with none, the one its private record resolved in the store names. why is
