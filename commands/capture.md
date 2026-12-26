@@ -1,7 +1,7 @@
 ---
 name: capture
 description: "File an issue from quoted text, or render the ledger's status bare: Writes one record, open or resolved; refuses a missing --remedy, a lone word or no checkout."
-argument-hint: "[<text> --remedy <fix> [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all [--critical] [--major] [--minor] [--nitpick] | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] [--code | --record] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
+argument-hint: "[<text> --remedy <fix> [--reported-in <address>] [--fixed <what fixed it> --impact <impact>]] | list --open|--resolved|--wontfix|--all [--critical] [--major] [--minor] [--nitpick] | link <iss-N> [--blocked-by <iss-M,...>] [--unblock <iss-M,...>] | promote <iss-N> [--grounds \"<token>: <text>\"] [--intent <itd-N>] | promote <rdi-N> [--intent <itd-N>] | resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds \"<token>: <text>\"] [--intent <itd-N>] [--spec <spc-N>] [--commit <sha>] [--dry-run] | wontfix <iss-N> <reason> [--duplicates <iss-N|itd-N,...>] [--dry-run] | defer <iss-N> --after <vX.Y.Z> --reason <text> | remedy <iss-N> <text> | reported <iss-N> <address> | disposition <rdi-N> --state <accepted|rejected|declined|held> | admit <rdi-N> --grounds \"<why>\" | surprise --occasioned-by <rdi-N|adm-N|dsp-N> \"<what>\" | reframe --occasioned-by <rdi-N|dsp-N|srp-N> --grounds \"<why>\" [--open] | reframe --complete <rfm-N> | mentions [--ref <branch>] [--code | --record] | migrate [--apply] | owed [--settled] | owed --untested|--doubt|--handed-up|--private - | owed <handle>... --captured <iss-N>|--settled <record>|--refuted <test>|--own <run>|--not-a-finding <reason>|--private"
 block: people
 ---
 
@@ -184,6 +184,22 @@ When `holds_cut` is true the record is open and major or critical: the verb
 says (on stderr in the plain render) that once committed it holds the next
 release cut until it is fixed, wontfixed or deferred with `abcd capture defer`.
 Relay that too.
+
+`--reported-in <address>` names the outside report the issue came from; give
+it once for each address; one record holds ten at most. An address has to use
+`https`, lie in the same repository as the `origin` remote, and point by
+number at one issue, pull request or discussion; a user, port, query or
+fragment in it is refused. The record gets `reported_in` and the sentence "Please credit whoever reported this in the same change that fixes it." That sentence is the body's
+last paragraph, except where the body has a `## Grounds` section, which it
+then precedes. A refused address writes nothing and is not repeated in the
+refusal; relay the rule it names. Where git does not say where `origin` is, in
+time or at all, the refusal says that instead, the address is left unchecked,
+and the same command is the thing to run again. Where an ssh `origin` names
+the same path under an ssh alias, on a port or on a host under the forge's,
+the two cannot be compared and the refusal says that; an `origin` on the
+forge's own host ends it, as does a `url.<base>.insteadOf` rule in the
+repository's own git configuration (abcd reads no rule from the person's
+global one). Never put the reporter's name or mail address in the record.
 
 `--category lapse` takes `--lapsed-at`, which has no default: a lapse capture
 that omits it records no instant, never the write-up time. The refusal on an
@@ -760,6 +776,19 @@ When a person comes to write the real fix for a record filed with `none (filed
 automatically)`, offer to run a state-of-the-art research pass first (principle
 `prefer-sota`) before they write it, and let them decline.
 
+## Add the address of an outside report
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/abcd" capture reported <iss-N> <address> --json
+```
+
+`reported` adds an address to the `reported_in` of an open issue, with the
+sentence where the body lacks it. The same rules apply, the limit of ten among
+them. An address the record already holds writes nothing (`already_there`); a
+record that is not open is refused. An issue that was promoted earlier does
+not pass the address on to its intent (iss-2612251756368086). Report the `id`,
+`reported_in` and `path`.
+
 ## Answer a reading item
 
 A reading record is what an instrument returned; the researcher's answer to one
@@ -1030,6 +1059,18 @@ the linked record is appended beside it, stamped forward, and the result reports
 `back_edge_kept` (`back_edge: kept <id>` in the plain rendering). Report that
 line when it is present.
 
+Promotion carries those of the issue's `reported_in` addresses that lie in the
+repository `origin` names into the draft it mints, or adds them, none twice,
+to the intent `--intent` names, with the sentence, which stands at the end of
+`## Why This Matters`, or else before `## Audit Notes`, or else at the end. An
+address of another repository stays on the issue and is not reported. The
+promotion is refused, with nothing written, where the addresses cannot be
+compared with `origin` (git does not say where it is, or its host looks like
+an ssh alias) and where the intent would hold more than ten. Report
+`reported_in` when the result carries it. An intent whose own `reported_in`
+fails the address rule refuses the promotion: relay the rule it names and have
+the line repaired by hand.
+
 ## Migrate the retired back-links
 
 `promoted_to: itd-M` on a ledger record and `promoted_from: <id>` on an intent
@@ -1135,6 +1176,10 @@ plugin-root binary, and the plugin-root binary while it prints nothing.
     - `abcd capture reframe --complete <rfm-N>`, once the reframe has been worked through.
 - `abcd capture remedy <iss-N> <text> [flags]`
   - An example call is `abcd capture remedy iss-2609010000000001 "make the map before the first write"`.
+  - What usually follows:
+    - `abcd reserve <iss-N> --footprint <path>`, before starting the fix.
+- `abcd capture reported <iss-N> <address> [flags]`
+  - An example call is `abcd capture reported iss-2609010000000001 https://github.com/owner/repo/issues/12`.
   - What usually follows:
     - `abcd reserve <iss-N> --footprint <path>`, before starting the fix.
 - `abcd capture resolve <iss-N> <note> --impact <additive|breaking|fix|internal> [--grounds "<token>: <text>"] [--intent itd-N] [--spec spc-N] [--commit sha] [--shipped-in vX.Y.Z] [--dry-run] [flags]`

@@ -23,6 +23,17 @@ import (
 // was silently disarmed by a stray space (GitHub #357).
 var keyRe = regexp.MustCompile(`^([A-Za-z0-9_]+)[ \t]*:(.*)$`)
 
+// keyLineRe is the shape of a line that opens a top-level key: a name, a colon,
+// then a space or the end of the line.
+var keyLineRe = regexp.MustCompile(`^[A-Za-z0-9_]+[ \t]*:([ \t]|$)`)
+
+// IsKeyLine reports whether line has the shape of a top-level key of its own. A
+// reader that must know where a value ends asks this: an address, or a mail
+// address followed by a colon, is not a key.
+func IsKeyLine(line string) bool {
+	return keyLineRe.MatchString(strings.TrimRight(line, "\r\n"))
+}
+
 // Field is a frontmatter key's value and its 1-based source line.
 type Field struct {
 	Value string

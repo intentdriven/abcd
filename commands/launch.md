@@ -942,6 +942,15 @@ cut moves it to next`. A target past the cut keeps its line unmarked, and a
 refused cut derives no version and lists no move. The ingest moves exactly
 this list, so relay it as what the write will change.
 
+Relay `reports_not_read` too (one `reports:` line each in the render): a
+cited record whose report address was not read, so its line acknowledges
+nobody. Its `reason` says why: the field fails the address rule, which a
+hand repair of the record ends, git did not say where `origin` is, which
+running the cut again may, or an ssh `origin` uses an alias, a port or a
+host under the forge's, which an `origin` on the forge's own host ends, as
+does a `url.<base>.insteadOf` rule in the repository's own git
+configuration (abcd reads none from the global one).
+
 The emit render ends with the **receipts protocol**, a numbered checklist the
 binary composes from the committed `release.yml`: run each semantic gate the
 release job requires before the roll, the changelog review reading the composed
@@ -1378,6 +1387,15 @@ On success it writes, in this order, only after every check has passed:
    (a derived cut never folds hand-written prose into a generated section). It is
    written last, so the file the tagging workflow reads lands only after the page
    did.
+
+**The reporter's acknowledgement is the binary's, not the composer's.** Where a
+record a changelog line cites holds `reported_in` with an address in `origin`'s
+repository, the ingest appends `The reporter is acknowledged: <address>.` to that
+line before the citation, one link for each address among the cited records, and
+the digest keeps the same line. Do not write it in the payload, and do not name
+the reporter. A line the sentence would take past the line cap is refused
+(`text-oversize`): shorten its text, or, where the refusal says the addresses
+alone leave no room, the `reported_in` lists of the records it names.
 
 If a later write fails, the earlier ones are rolled back, and the report says so
 — or says `THE ROLLBACK FAILED — recover by hand` and names each file. On the

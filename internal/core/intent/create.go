@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/provenance"
 	"github.com/intentdriven/abcd/internal/core/record/match"
@@ -203,6 +204,8 @@ type DraftOptions struct {
 	SeedBody     string
 	Impact       string
 	RelatedIssue string
+	// ReportedIn is the addresses of the outside reports the draft carries.
+	ReportedIn []string
 	// Origin is the draft's arrival path (itd-178), PARSED rather than named: a
 	// caller declaring the reading kind hands over the run and the item in the
 	// same field, so the pointer cannot be forgotten at a call site. It is DERIVED
@@ -265,6 +268,9 @@ func createDraftMatched(repoRoot string, opts DraftOptions) (Intent, *match.Outc
 	opts.Slug = recordid.CapSlug(opts.Slug, slugCap)
 	if strings.TrimSpace(opts.Title) == "" {
 		return Intent{}, nil, fmt.Errorf("intent: refusing to create a draft with an empty title")
+	}
+	if err := checkReports(opts.ReportedIn); err != nil {
+		return Intent{}, nil, err
 	}
 	if strings.TrimSpace(opts.SeedBody) == "" && strings.TrimSpace(opts.PressRelease) == "" {
 		return Intent{}, nil, fmt.Errorf("intent: refusing to create a draft with neither a press release nor a seed body")
@@ -368,6 +374,7 @@ func createDraftMatched(repoRoot string, opts DraftOptions) (Intent, *match.Outc
 		if opts.RelatedIssue != "" {
 			created.RelatedIssues = []string{opts.RelatedIssue}
 		}
+		created.ReportedIn = opts.ReportedIn
 		return nil
 	})
 	if err != nil {
@@ -492,6 +499,11 @@ func seedDraft(id string, opts DraftOptions, stamp provenance.Stamp, links map[m
 	if opts.RelatedIssue != "" {
 		b.WriteString(RelatedIssuesKey + ": [" + opts.RelatedIssue + "]\n")
 	}
+	// The outside reports the draft carries from the record it graduates
+	// (itd-2612251109551385).
+	if len(opts.ReportedIn) > 0 {
+		b.WriteString(issueschema.ReportedInKey + ": " + reportList(opts.ReportedIn) + "\n")
+	}
 	// The filing-time match's typed links (itd-2609212137116617), an inline id
 	// list each, written only when a candidate cleared the threshold.
 	for _, rel := range []match.Relation{match.Duplicates, match.Refines} {
@@ -527,6 +539,9 @@ func seedDraft(id string, opts DraftOptions, stamp provenance.Stamp, links map[m
 		b.WriteString(opts.SeedBody + "\n\n")
 	} else {
 		b.WriteString(WhyThisMattersPrompt + "\n\n")
+	}
+	if len(opts.ReportedIn) > 0 && !issueschema.HasReporterSentence(opts.SeedBody) {
+		b.WriteString(issueschema.ReporterSentence + "\n\n")
 	}
 	// The two claim sections the claim-recording gradient prompts for, each with
 	// its one-line contract. They sit above the criteria, matching the record

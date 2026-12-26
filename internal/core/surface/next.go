@@ -192,6 +192,9 @@ var nextSteps = map[string]Next{
 	"abcd capture remedy": steps(
 		step("abcd reserve <iss-N> --footprint <path>", "before starting the fix"),
 	),
+	"abcd capture reported": steps(
+		step("abcd reserve <iss-N> --footprint <path>", "before starting the fix"),
+	),
 	"abcd capture resolve": steps(
 		step("abcd reserve <iss-N> --release", "to release the issue's reservation"),
 		step("abcd land", "to push the branch carrying the fix and queue its pull request"),

@@ -90,6 +90,11 @@ type Entry struct {
 	// page quote is verified against. Unexported, so it never enters the cut
 	// JSON: the composer reads the record at its path, as it always has.
 	pressRelease string
+	// reports is the addresses of the outside reports the record came from that
+	// lie in the repository origin names; a line citing the record acknowledges
+	// each (itd-2612251109551385). Unexported, so the composer's cut JSON is
+	// unchanged.
+	reports []string
 }
 
 // RefusalKind classifies why a cut cannot proceed. The string values are the
@@ -160,6 +165,25 @@ type Refusal struct {
 	Records []string `json:"records,omitempty"`
 }
 
+// UnreadReport is a record of the cut whose report address was not read: its
+// id and the reason, never the value.
+type UnreadReport struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+// unreadReports lists each record the changelog cites whose reported_in was
+// not read.
+func unreadReports(records []changelog.Record) []UnreadReport {
+	var out []UnreadReport
+	for _, r := range records {
+		if r.ReportsUnread != "" && r.InChangelog() {
+			out = append(out, UnreadReport{ID: r.ID, Reason: r.ReportsUnread})
+		}
+	}
+	return out
+}
+
 // Cut is the emit step's result: the deterministic release cut.
 //
 // It is the input to the changelog composer and, after it, to the ingest step
@@ -218,6 +242,10 @@ type Cut struct {
 	// empty when it was. It is reported rather than raised: a report that
 	// failed the cut would make the one field ruled never to refuse a refusal.
 	TargetsError string `json:"targets_error,omitempty"`
+	// ReportsNotRead is each cited record whose report address was not read,
+	// its field failing the address rule or git not saying where origin is, so
+	// its line acknowledges nobody. A report, never a refusal.
+	ReportsNotRead []UnreadReport `json:"reports_not_read,omitempty"`
 	// Moves is every target in Targets this cut passes without shipping it —
 	// launch.MissedTargets over Targets and NextTag — each of which the ingest
 	// rewrites to `next` and names in the dated section. The dry run carries
@@ -269,6 +297,7 @@ func Emit(root string, current surface.Snapshot) (Cut, error) {
 		Added:     entriesOf(derivation.Records.Added, derivation.Records.PressReleaseRequired()),
 		Removed:   entriesOf(derivation.Records.Removed, nil),
 	}
+	cut.ReportsNotRead = unreadReports(derivation.Records.All())
 	// Read before any refusal returns, so a refused cut still says what was
 	// due: the operator fixing it is the one who needs to know.
 	if targets, err := intent.Targets(root); err != nil {
@@ -649,6 +678,7 @@ func entriesOf(records []changelog.Record, pageSet []changelog.Record) []Entry {
 			InPressRelease: onPage[rec.Path],
 			FoundAtNew:     rec.FoundAtNew,
 			pressRelease:   rec.PressRelease,
+			reports:        rec.ReportedIn,
 		})
 	}
 	return out

@@ -123,6 +123,8 @@ No run is created until every check passes, and each is a read (criteria 1 and 2
   ask what the record meant.
 - **hold** — the record carries no `held:`, well formed or not
   (iss-2609200830076665).
+- **reported_in** — the record's `reported_in:` is not one the address rule
+  refuses; the row is listed only where it fails (dcn-2612251330480581).
 - **blocked** — nothing the record, or its open spec, names in `blocked_by`
   is unsettled (an edge the spec names is reported with the spec's id): an
   intent in `shipped/` or `disciplines/` is settled (ruling CF2 of 2026-09-30:

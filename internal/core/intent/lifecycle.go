@@ -5,13 +5,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
 	"github.com/intentdriven/abcd/internal/core/dryrun"
+	"github.com/intentdriven/abcd/internal/core/forgerepo"
 	"github.com/intentdriven/abcd/internal/core/frontmatter"
+	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/launch"
 	"github.com/intentdriven/abcd/internal/core/layered"
 	"github.com/intentdriven/abcd/internal/core/recordid"
@@ -137,6 +140,10 @@ func parseIntent(relPath, content, bucket string) (Intent, error) {
 	if f, ok := fields[RelatedIssuesKey]; ok && !frontmatter.IsNull(f.Value) {
 		it.RelatedIssues = frontmatter.StringList(f.Value)
 	}
+	// The addresses are read leniently as the hold below is, and for its
+	// reason: a shape the address rule refuses marks this record rather than
+	// failing the corpus (dcn-2612251330480581).
+	readReports(&it, content)
 	// The hold is read leniently: a `held:` key in a shape the verb never
 	// writes marks the record MALFORMED rather than failing the corpus, because
 	// one hand edit fail-closing every intent verb for everyone who pulls it is
@@ -219,6 +226,9 @@ func Plan(repoRoot, intentID string, opts PlanOptions) (PlanResult, error) {
 	// (iss-2609200830076665). The refusal names the reason and the verb that
 	// lifts it, so the way past is a deliberate act and not a re-run.
 	if err := refuseIfHeld(it, "plan"); err != nil {
+		return PlanResult{}, err
+	}
+	if err := refuseMalformedReports(it, "plan"); err != nil {
 		return PlanResult{}, err
 	}
 	// A caller that judged a draft's bytes plans that draft or nothing: a record
@@ -538,6 +548,11 @@ func stampPlanned(repoRoot string, it Intent, impact string) (PlanResult, error)
 			return err
 		}
 		content := string(data)
+		fresh := Intent{ID: it.ID}
+		readReports(&fresh, content)
+		if err := refuseMalformedReports(fresh, "plan"); err != nil {
+			return err
+		}
 		// The judgement is settled before the identity mint, so a refused value
 		// leaves the record byte-identical: no bullet is marked on a run that
 		// then reports a refusal.
@@ -774,12 +789,15 @@ var ErrRetiredField = fmt.Errorf("intent: the record carries a retired back-link
 // A list naming OTHER records keeps them, in order, and appends source: an intent
 // occasioned by several items is promoted from the first and joined to the rest
 // (itd-2609020625400169, first scope condition), so nothing is overwritten.
-func AddRelatedIssue(repoRoot, intentID, source string) (Intent, error) {
+func AddRelatedIssue(repoRoot, intentID, source string, reports ...string) (Intent, error) {
 	if !recordid.ValidIntentID(intentID) {
 		return Intent{}, fmt.Errorf("intent: id %q must match ^itd-[0-9]+$", intentID)
 	}
 	if !relatedIssueRe.MatchString(source) {
 		return Intent{}, fmt.Errorf("intent: related issue %q must match ^(iss|rdi)-[0-9]+$", source)
+	}
+	if err := checkReports(reports); err != nil {
+		return Intent{}, err
 	}
 	corpus, err := Load(repoRoot)
 	if err != nil {
@@ -788,6 +806,10 @@ func AddRelatedIssue(repoRoot, intentID, source string) (Intent, error) {
 	it, ok := corpus.Lookup(intentID)
 	if !ok {
 		return Intent{}, unknownIntent("intent: %s not found in any bucket", intentID)
+	}
+	const promoting = "capture promote --intent"
+	if err := refuseMalformedReports(it, promoting); err != nil {
+		return Intent{}, err
 	}
 	rel := it.Path
 	abs := filepath.Join(repoRoot, rel)
@@ -810,20 +832,42 @@ func AddRelatedIssue(repoRoot, intentID, source string) (Intent, error) {
 			have = frontmatter.StringList(f.Value)
 		}
 		it.RelatedIssues = have
-		for _, h := range have {
-			if h == source {
-				return nil // already joined; the write would change no byte
-			}
+		updates := map[string]string{}
+		list := have
+		if !slices.Contains(have, source) {
+			list = append(append([]string{}, have...), source)
+			updates[RelatedIssuesKey] = "[" + strings.Join(list, ", ") + "]"
 		}
-		list := append(append([]string{}, have...), source)
-		updated, err := setFrontmatterFields(string(data), map[string]string{RelatedIssuesKey: "[" + strings.Join(list, ", ") + "]"})
+		// The addresses the source record holds join the intent's, none twice,
+		// with the sentence where the body lacks it (itd-2612251109551385).
+		fresh := Intent{ID: it.ID}
+		readReports(&fresh, string(data))
+		if err := refuseMalformedReports(fresh, promoting); err != nil {
+			return err
+		}
+		held := fresh.ReportedIn
+		merged := forgerepo.JoinReports(held, reports...)
+		if len(merged) > forgerepo.MaxReports {
+			return fmt.Errorf("intent: %s: %w; nothing written", it.ID, forgerepo.ErrReportTooMany)
+		}
+		if len(merged) > len(held) {
+			updates[issueschema.ReportedInKey] = reportList(merged)
+		}
+		sentence := len(reports) > 0 && !issueschema.HasReporterSentence(string(data))
+		if len(updates) == 0 && !sentence {
+			return nil // already joined; the write would change no byte
+		}
+		updated, err := setFrontmatterFields(string(data), updates)
 		if err != nil {
 			return err
+		}
+		if sentence {
+			updated = withReporterSentence(updated)
 		}
 		if err := writeIntentFile(abs, rel, updated); err != nil {
 			return err
 		}
-		it.RelatedIssues = list
+		it.RelatedIssues, it.ReportedIn = list, merged
 		return nil
 	}); err != nil {
 		return Intent{}, err
@@ -1137,6 +1181,9 @@ func reconcile(repoRoot, specID, impact string, remainder RemainderRequest, p *d
 	// record-lint refuses (iss-126).
 	stamp := ""
 	if it.Bucket == BucketPlanned && len(held) == 0 {
+		if err := refuseMalformedReports(it, "spec close"); err != nil {
+			return ReconcileResult{}, &CloseFactError{err}
+		}
 		if stamp, err = resolveShipImpact(repoRoot, it, impact); err != nil {
 			return ReconcileResult{}, err
 		}

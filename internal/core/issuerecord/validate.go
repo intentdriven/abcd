@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/intentdriven/abcd/internal/core/changelog"
+	"github.com/intentdriven/abcd/internal/core/forgerepo"
 	"github.com/intentdriven/abcd/internal/core/issueschema"
 	"github.com/intentdriven/abcd/internal/core/record/findingkey"
 	"github.com/intentdriven/abcd/internal/core/recordid"
@@ -187,6 +188,26 @@ func validateStrict(fm map[string]any) error {
 	if lapsedAt != "" && !issueschema.ValidLapsedAt(lapsedAt) {
 		return fmt.Errorf("%w: lapsed_at %q is not an RFC 3339 instant (want 2026-08-28T00:00:00Z)",
 			ErrMalformedFrontmatter, lapsedAt)
+	}
+
+	// reported_in: the addresses of the outside reports the record came from
+	// (itd-2612251109551385), held to their shape alone — this reader never asks
+	// about origin. The refusal names the rule and never the value, which may be
+	// a name or a mail address. A bare null is absent.
+	if v, present := fm[issueschema.ReportedInKey]; present && v != "" {
+		items, isList := v.([]string)
+		if !isList {
+			return fmt.Errorf("%w: %q: %w", ErrMalformedFrontmatter, issueschema.ReportedInKey, forgerepo.ErrReportNotList)
+		}
+		// A map a writer built never passed the reader of the value.
+		if len(items) > forgerepo.MaxReports {
+			return fmt.Errorf("%w: %q: %w", ErrMalformedFrontmatter, issueschema.ReportedInKey, forgerepo.ErrReportTooMany)
+		}
+		for _, it := range items {
+			if _, err := forgerepo.Report(it); err != nil {
+				return fmt.Errorf("%w: %q: %w", ErrMalformedFrontmatter, issueschema.ReportedInKey, err)
+			}
+		}
 	}
 
 	// Optional id-list fields.
