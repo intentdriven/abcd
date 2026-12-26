@@ -147,6 +147,10 @@ type Request struct {
 	// Homes are the homes whose files are protected: HOME as given, and the
 	// one the account database names.
 	Homes []string
+	// HomesErr is why the account database named no home, nil where it did.
+	// Homes then lack the account's own wherever HOME is another folder, so the
+	// list is told as one that could not be read whole.
+	HomesErr error
 	// Checkout is the checkout the run belongs to, "" for none; GitFolders are
 	// its git folders. Only these are let through inside a personal folder.
 	Checkout   string
@@ -167,13 +171,14 @@ func (r Request) getenv(name string) string {
 	return r.Getenv(name)
 }
 
-// Homes are HOME and the account database's home, each once.
-func Homes() []string {
-	var account string
-	if u, err := user.Current(); err == nil {
-		account = u.HomeDir
+// Homes are HOME and the account database's home (AccountHome), each once. An
+// error says the database names none, and HOME is then all there is.
+func Homes() ([]string, error) {
+	account, err := AccountHome()
+	if err == nil && !filepath.IsAbs(account) {
+		err = errors.New("what it gives is no absolute path")
 	}
-	return distinct(os.Getenv("HOME"), account)
+	return distinct(os.Getenv("HOME"), account), err
 }
 
 func distinct(paths ...string) []string {
@@ -220,6 +225,9 @@ func protectedList(r Request) []Listed {
 	var out []Listed
 	seen := map[Listed]bool{}
 	homes := distinct(r.Homes...)
+	if r.HomesErr != nil {
+		r.note(true, "the account database names no home for this account, so only the home HOME names is protected, not your own where that is another folder (%v)", r.HomesErr)
+	}
 	add := func(path string, kind Kind) {
 		if path == "" || !filepath.IsAbs(path) {
 			return

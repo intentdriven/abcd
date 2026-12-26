@@ -2946,7 +2946,10 @@ and a folder that holds a home, or a link that leads to one, which the gate says
 it leaves off. A run whose `HOME` lies inside a personal folder therefore leaves
 that whole folder unprotected. Where git cannot read its settings, not every
 file they name is protected, and the gate says so. A preflight's proof that
-cannot read them either does not pass. One that can, after a gate that could
+cannot read them either does not pass. Where the account database names no home
+for the account, only what lies under `HOME` and what the variables below name is
+listed, your own home is missed if it is another folder, the gate says so, and
+the proof does not pass. One that can, after a gate that could
 not, fails where it finds a path that only those settings name and can write
 it, and passes where there is none.
 

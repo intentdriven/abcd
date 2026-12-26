@@ -69,7 +69,7 @@ func protectedGate(t *testing.T, wall writewall.Wall, snap ...machineload.Snapsh
 	t.Setenv("HOME", home)
 	prevWall, prevHomes := loadWall, loadHomes
 	loadWall = func() writewall.Wall { return wall }
-	loadHomes = func() []string { return []string{home} }
+	loadHomes = func() ([]string, error) { return []string{home}, nil }
 	t.Cleanup(func() { loadWall, loadHomes = prevWall, prevHomes })
 	t.Setenv(writewall.ProtectEnv, "1")
 	t.Setenv(writewall.SkippedEnv, "")
@@ -169,6 +169,20 @@ func TestTheGateProtectsItsCommandWhereTheRepositoryAsks(t *testing.T) {
 				t.Errorf("the protection does not cover the home's .gitconfig: %q", wall.got[0].Files)
 			}
 		})
+	}
+}
+
+// TestTheGateSaysWhenTheAccountHasNoKnownHome: the list then lacks the
+// account's own home wherever HOME is another, which the gate's reader is told.
+func TestTheGateSaysWhenTheAccountHasNoKnownHome(t *testing.T) {
+	home := protectedGate(t, &fakeWall{})
+	loadHomes = func() ([]string, error) { return []string{home}, errors.New("no entry") }
+	code, out, errOut := gate(t, nil, "/bin/sh", "-c", sayMarks)
+	if code != 0 || !strings.Contains(out, "walled=1") {
+		t.Fatalf("exit %d:\n%s%s", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "the account database names no home") {
+		t.Errorf("stderr does not say that the account's home is not known:\n%s", errOut)
 	}
 }
 
@@ -518,7 +532,7 @@ func TestRealWallAGatedGoTestRuns(t *testing.T) {
 	person, probe := standInFixture(t, standInPath)
 	prevWall, prevHomes := loadWall, loadHomes
 	loadWall = func() writewall.Wall { return wall }
-	loadHomes = func() []string { return []string{person} }
+	loadHomes = func() ([]string, error) { return []string{person}, nil }
 	t.Cleanup(func() { loadWall, loadHomes = prevWall, prevHomes })
 	t.Setenv(writewall.ProtectEnv, "1")
 	code, out, errOut := gatedProbe(t, probe, "print", "-count=1")

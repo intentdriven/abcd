@@ -24,8 +24,9 @@ func main() {
 	if err != nil {
 		head = ""
 	}
+	homes, homesErr := writewall.Homes()
 	os.Exit(writewall.ProofRun{
-		Request: writewall.Request{Homes: writewall.Homes(), Getenv: os.Getenv},
+		Request: writewall.Request{Homes: homes, HomesErr: homesErr, Getenv: os.Getenv},
 		Wall:    writewall.Here(),
 		Skipped: os.Getenv(writewall.SkippedEnv) != "",
 		Off:     writewall.Off,

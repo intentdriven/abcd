@@ -146,7 +146,8 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 			"the gates its recipe starts decide for themselves, and a step outside them runs unprotected", target)
 		return argv, env, false, nil
 	}
-	req := writewall.Request{Homes: loadHomes(), Getenv: os.Getenv, Note: func(note string, _ bool) {
+	homes, homesErr := loadHomes()
+	req := writewall.Request{Homes: homes, HomesErr: homesErr, Getenv: os.Getenv, Note: func(note string, _ bool) {
 		say("%s", fsutil.RedactHome(note))
 	}}
 	if cwd, err := os.Getwd(); err == nil {

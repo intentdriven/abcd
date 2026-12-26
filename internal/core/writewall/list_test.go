@@ -5,6 +5,8 @@ package writewall
 // folder; nothing is written but below it.
 
 import (
+	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -138,6 +140,42 @@ func TestEveryNameTheRecordGivesAbcdsHomeIsListedOrLeftOut(t *testing.T) {
 
 func listedName(name string) bool {
 	return slices.Contains(abcdFiles, name) || slices.Contains(abcdFolders, name)
+}
+
+// TestAnAccountWithNoKnownHomeIsNotRecordedAsProven: HOME may be another
+// folder than the account's own, as on a drive's stage, and nothing then says
+// which settings are the person's. So it is told, and no proof records the run.
+func TestAnAccountWithNoKnownHomeIsNotRecordedAsProven(t *testing.T) {
+	home := standIn(t)
+	t.Setenv("HOME", home)
+	put(t, filepath.Join(home, ".gitconfig"), "keep")
+	other := standIn(t)
+	accountIs(t, other, nil)
+	if homes, err := Homes(); err != nil || !slices.Equal(homes, []string{home, other}) {
+		t.Errorf("homes %q, %v, want both", homes, err)
+	}
+	refuseEveryTry(t)
+	for name, answer := range map[string]error{
+		"the database cannot be read": errors.New("no entry"),
+		"it names no home":            nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			accountIs(t, "", answer)
+			homes, err := Homes()
+			if err == nil || !slices.Equal(homes, []string{home}) {
+				t.Errorf("homes %q, %v, want HOME alone and why", homes, err)
+			}
+			record := filepath.Join(filepath.Dir(home), "record")
+			var out bytes.Buffer
+			code := ProofRun{Request: Request{Homes: homes, HomesErr: err}, Wall: seatbelt{}, Record: record, Head: "abc", Out: &out}.Run()
+			if code != int(NotProved) || Recorded(record, "abc") != "" {
+				t.Errorf("exit %d, recorded %q:\n%s", code, Recorded(record, "abc"), out.String())
+			}
+			if !strings.Contains(out.String(), "the account database names no home for this account, so only") {
+				t.Errorf("the run does not say why:\n%s", out.String())
+			}
+		})
+	}
 }
 
 // listedByKind is the list of r as the paths of each kind.
