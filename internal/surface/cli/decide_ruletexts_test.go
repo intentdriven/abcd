@@ -446,3 +446,19 @@ func TestDecideReviewLeavesAMarkNothingReports(t *testing.T) {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
 	}
 }
+
+// A text git is told not to look at is not called unchanged, and the advice
+// lets git answer.
+func TestDecideSaysHowToLetGitLook(t *testing.T) {
+	root := ruleRepo(t, ruleArmed)
+	gitCmd(t, root, "update-index", "--assume-unchanged", ruleTextPath)
+	editText(t, root)
+	refusedNothing(t, root, "usage/missing-required-flag",
+		[]string{"cannot be told", "git is told not to look", "git update-index --no-assume-unchanged"},
+		"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath)
+	gitCmd(t, root, "update-index", "--no-assume-unchanged", ruleTextPath)
+	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath)
+	if !d.RuleTextsEdited {
+		t.Errorf("with the flag off: %+v", d)
+	}
+}

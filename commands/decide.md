@@ -113,7 +113,7 @@ recorded, and standard error says so.
 
 Git cannot always say whether a text differs: it may name no default branch,
 the branch may show no commit in common with it, a read may fail, or git may
-ignore the file. Such a text needs `--rule-issue` as an unchanged one does, and
+ignore the file or be told not to look at it. Such a text needs `--rule-issue` as an unchanged one does, and
 the refusal says that it cannot be told, why, and what to do.
 
 **A held decision changes no text.** For a one-way door on auto, do not edit a

@@ -126,7 +126,7 @@ neither is refused at exit 2, naming both flags, with nothing recorded.
 - The answer on each text is one of three: this branch edits it, leaves it as
   it was, or it cannot be told, because git names no default branch, the branch
   shows no commit in common with it, a read of git fails, or git ignores the
-  file. What the working tree shows as changed is edited all the same. A text
+  file or is told not to look at it. What the working tree shows as changed is edited all the same. A text
   that cannot be told is not marked edited and asks for the rule-issue flag, and
   the refusal says which answer each text got, why, and what to do. A removed
   file is looked for at the branch point, so where that is not known the refusal

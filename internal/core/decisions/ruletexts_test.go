@@ -647,3 +647,30 @@ func TestMarkedVerdictIsTheVerbsMarkAlone(t *testing.T) {
 		}
 	}
 }
+
+// A file git is told not to look at is never called left as it was, edited or
+// not; with the flag off it answers as any other.
+func TestRuleTextGitIsToldNotToLookAt(t *testing.T) {
+	for _, flag := range []string{"assume-unchanged", "skip-worktree"} {
+		t.Run(flag, func(t *testing.T) {
+			root := linkRepo(t, nil)
+			git(t, root, "update-index", "--"+flag, whoMay)
+			for _, edited := range []bool{false, true} {
+				if edited {
+					put(t, root, whoMay, "Anyone approves the act.\n")
+				}
+				_, err := declare(root, linkIssue, HeldForFacilitator, whoMay)
+				r := refusal(t, err, ErrRuleTextHeldUntold)
+				if !slices.Equal(r.Untold, []string{whoMay}) || !strings.Contains(r.Cause.Error(), "not to look") {
+					t.Errorf("edited %v: %q %v", edited, r.Untold, r.Cause)
+				}
+				_, err = declare(root, "", "", whoMay)
+				refusal(t, err, ErrRuleIssueNeeded)
+			}
+			git(t, root, "update-index", "--no-"+flag, whoMay)
+			if !marked(t, root, whoMay) {
+				t.Error("with the flag off: not marked edited")
+			}
+		})
+	}
+}

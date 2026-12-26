@@ -273,6 +273,10 @@ func untoldWhy(cause error) string {
 	case errors.Is(cause, decisions.ErrNoCommonCommit):
 		return "this branch shows no commit in common with the default branch: fetch the history the two share " +
 			"(`git fetch --unshallow` in a shallow clone), or record from a branch cut from it"
+	case errors.Is(cause, decisions.ErrTextUnlooked):
+		return "git is told not to look at it (assume-unchanged or skip-worktree): take the flag off with " +
+			"`git update-index --no-assume-unchanged <path>` or `git update-index --no-skip-worktree <path>` " +
+			"(`git sparse-checkout disable` where a sparse checkout left it out)"
 	case errors.Is(cause, decisions.ErrTextIgnored):
 		return "git ignores it and keeps no history of it: have git track it on the default branch first"
 	}

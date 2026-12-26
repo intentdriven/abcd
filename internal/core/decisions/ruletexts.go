@@ -73,6 +73,7 @@ var (
 	ErrNoCommonCommit  = errors.New("no commit in common with the default branch")
 	ErrChangeUnread    = errors.New("git did not answer what is changed")
 	ErrTextIgnored     = errors.New("git ignores the file and keeps no history of it")
+	ErrTextUnlooked    = errors.New("git is told not to look at the file's changes")
 )
 
 // TextRefusal is a refusal about some of the named texts: Why is one of the
@@ -521,6 +522,9 @@ type changes struct {
 	edited map[string]bool
 	// ignored are the paths git ignores, a folder's ending in "/".
 	ignored []string
+	// unlooked are the files flagged skip-worktree or assume-unchanged, whose
+	// changes status does not list.
+	unlooked map[string]bool
 	// unknown is why a name not shown as edited cannot be called left.
 	unknown error
 }
@@ -532,7 +536,7 @@ func readChanges(root string, paths []string) changes {
 	for i, p := range paths {
 		specs[i] = ":(top,literal)" + p
 	}
-	c := changes{edited: map[string]bool{}}
+	c := changes{edited: map[string]bool{}, unlooked: map[string]bool{}}
 	base, unknown := branchPoint(root)
 	if unknown == nil {
 		args := append([]string{"diff", "--name-only", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, "HEAD", "--"}, specs...)
@@ -556,6 +560,16 @@ func readChanges(root string, paths []string) changes {
 		c.edited[e.Path] = true
 		c.edited[e.Orig] = true
 	}
+	// A tag of S is skip-worktree, and one in lower case assume-unchanged.
+	listed, err := gitutil.RunCappedAsStored(root, maxStatusBytes, append([]string{"ls-files", "-z", "-v", "--"}, specs...)...)
+	if err != nil && unknown == nil {
+		unknown = fmt.Errorf("%w: %w", ErrChangeUnread, err)
+	}
+	for _, rec := range strings.Split(listed, "\x00") {
+		if len(rec) > 2 && (rec[0] == 'S' || rec[0] >= 'a' && rec[0] <= 'z') {
+			c.unlooked[rec[2:]] = true
+		}
+	}
 	c.unknown = unknown
 	return c
 }
@@ -568,6 +582,8 @@ func (c changes) of(name string) (edited bool, unknown error) {
 		return true, nil
 	case c.unknown != nil:
 		return false, c.unknown
+	case c.unlooked[name]:
+		return false, ErrTextUnlooked
 	case slices.ContainsFunc(c.ignored, func(i string) bool {
 		return i == name || strings.HasSuffix(i, "/") && strings.HasPrefix(name, i)
 	}):
