@@ -212,7 +212,12 @@ and every other dropped branch counts as owed until its item is set to
 branch, counts for nothing, and a write removes it once the list on disk has
 let the branch go under every spelling: the very write that moves an item's
 state away from `dropped`, or removes a branch from it, leaves the entry in
-place; should that write die before saving the list, the drop is unharmed. A
+place; should that write die before saving the list, the drop is unharmed. A write
+that starts from anything but `checklist.json`, or from a list that lacks an
+item the tips file holds commits for, first keeps that file as it was, as
+`checklist.dropped-heads.replaced-<UTC stamp>.json`, when it would take a
+commit out. The notice names the copy: relay that line, and if the person puts
+the earlier list back, rename the copy over the tips file. A
 drop under a new spelling of a branch records its tip in the old entry's place.
 Two branches of one item that differ only in case, named at once with no tip
 recorded, get none, so both count as owed. Releases that store the tip inside

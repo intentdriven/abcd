@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/intentdriven/abcd/internal/adapter/scanner"
 	"github.com/intentdriven/abcd/internal/core/jsonstrict"
@@ -39,6 +40,11 @@ import (
 // the branch only by a new spelling, that spelling's tip replaces the old
 // entry, since one JSON object cannot carry both; if the writer dies before
 // saving the list, the old spelling is left owed.
+//
+// Removing an entry is ordinary only where the write starts from checklist.json
+// and that list holds the item. A list set or moved aside can come back, so a
+// write that would take a commit away on any other footing first keeps the file
+// as it was beside it (keepTips), and the caller is told its name.
 //
 // Two spellings of one branch are one branch where case does not count, so a
 // read passes over the list's tip for a name the file holds under another
@@ -137,10 +143,10 @@ func withDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked
 // planDroppedHeads is the write's side of the tips' file, run before any byte
 // is written: it answers c with no tip in it, as the list is saved, and a save
 // for the tips. The save answers how to take itself back (unsaveTips), nil when
-// it wrote nothing. onDisk is the branches the
-// list on disk names on its dropped items, whose tips stay (keepNamed). It
-// refuses over a file the reader cannot use, and a file the reader would refuse.
-func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk map[string][]string) (Checklist, func() (func() error, error), error) {
+// it wrote nothing. from is the list the write starts from, whose dropped items'
+// tips stay (keepNamed). It refuses over a file the reader cannot use, and a
+// file the reader would refuse.
+func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, from savedList) (Checklist, func() (func() error, error), error) {
 	// A tips' file the reader cannot use is never replaced: what it holds, a
 	// newer abcd's fields among it, would go with no trace.
 	present := headsPresent(root)
@@ -156,7 +162,7 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk ma
 		}
 	}
 	list, tips := partHeads(c)
-	keepNamed(tips, old, onDisk)
+	keepNamed(tips, old, from.dropped)
 	data, err := encodeJSON(tips)
 	if err != nil {
 		return Checklist{}, nil, fmt.Errorf("checklist: encoding the drop tips: %w", err)
@@ -170,13 +176,29 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk ma
 	}
 	// The tips go to disk before the list, so a writer killed between the two
 	// never takes a tip out of the list before the file holds it.
+	kept := ""
 	undo := func() error {
 		if was == nil {
 			return root.Remove(DroppedHeadsRelPath)
 		}
-		return fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, was, storePerm)
+		if err := fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, was, storePerm); err != nil {
+			return err
+		}
+		// The file is as it was, so its copy has nothing more to hold.
+		if kept != "" && root.Remove(kept) == nil {
+			from.tellKept("")
+		}
+		return nil
 	}
 	save := func() (func() error, error) {
+		if was != nil && forgets(old, tips, from) {
+			name, err := keepTips(root, was, time.Now())
+			if err != nil {
+				return nil, err
+			}
+			kept = name
+			from.tellKept(kept)
+		}
 		if err := fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, data, storePerm); err != nil {
 			return nil, fmt.Errorf("checklist: writing %s: %w", DroppedHeadsRelPath, err)
 		}
@@ -184,6 +206,102 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk ma
 		return undo, nil
 	}
 	return list, save, nil
+}
+
+// TipsKept is the copy of the tips' file that the write starting from r made,
+// as a path relative to the checkout, or "". UpdateKept's caller asks it of the
+// result its change was handed, once UpdateKept has returned.
+func (r Result) TipsKept() string {
+	if r.tipsKept == nil {
+		return ""
+	}
+	return *r.tipsKept
+}
+
+// savedList is what a write knows of the list it starts from, for the tips'
+// file.
+type savedList struct {
+	// dropped is the branches each dropped item names, by item id.
+	dropped map[string][]string
+	// ids is the items the list holds.
+	ids map[string]bool
+	// fromList says the write starts from checklist.json itself.
+	fromList bool
+	// kept receives the name of the copy of the tips' file the write made.
+	kept *string
+}
+
+// savedFrom is res as a write starts from it, taken before the items change.
+func savedFrom(res Result) savedList {
+	ids := map[string]bool{}
+	for _, it := range res.Checklist.Items {
+		ids[it.ID] = true
+	}
+	return savedList{dropped: droppedNames(res.Checklist), ids: ids,
+		fromList: res.Source == FromFile, kept: new(string)}
+}
+
+// tellKept records name as the copy of the tips' file.
+func (s savedList) tellKept(name string) {
+	if s.kept != nil {
+		*s.kept = name
+	}
+}
+
+// forgets says tips lacks a commit old holds, other than by an ordinary
+// removal: one from an item of the list the write starts from, that list being
+// checklist.json.
+func forgets(old map[string]map[string]string, tips droppedHeadsFile, from savedList) bool {
+	for id, heads := range old {
+		if from.fromList && from.ids[id] {
+			continue
+		}
+		for name, sha := range heads {
+			held := false
+			for other, now := range tips.Items[id] {
+				held = held || now == sha && strings.EqualFold(other, name)
+			}
+			if !held {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// keepTips writes data, the tips' file as it stands, beside it under a name no
+// file holds, and answers that name. A write it cannot do this for writes
+// nothing.
+func keepTips(root *os.Root, data []byte, now time.Time) (string, error) {
+	stem := TierRelPath + "/checklist.dropped-heads.replaced-" + now.UTC().Format("20060102T150405Z")
+	var err error
+	for n := 1; n <= 100; n++ {
+		name := stem + ".json"
+		if n > 1 {
+			name = fmt.Sprintf("%s-%d.json", stem, n)
+		}
+		var f *os.File
+		f, err = root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, storePerm)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			break
+		}
+		_, err = f.Write(data)
+		if err == nil {
+			err = fsutil.Flush(f)
+		}
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			return name, nil
+		}
+		_ = root.Remove(name)
+		break
+	}
+	return "", fmt.Errorf("checklist: %s could not be copied before the write, so nothing was written: %w", DroppedHeadsRelPath, err)
 }
 
 // unsaveTips takes a saved tips' file back after the list's write failed with

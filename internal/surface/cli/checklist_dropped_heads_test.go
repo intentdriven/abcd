@@ -124,3 +124,23 @@ func TestChecklistWriteNamesTheTipsFileGitTracks(t *testing.T) {
 		t.Errorf("the refusal does not say %q:\n%s", want, errOut)
 	}
 }
+
+// TestChecklistAddSaysTheTipsFileItReplacedWasKept: a list started while the
+// tips of an earlier one stand says where those were put.
+func TestChecklistAddSaysTheTipsFileItReplacedWasKept(t *testing.T) {
+	root := checklistCheckout(t)
+	gitAt(t, root, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "seed")
+	gitAt(t, root, "branch", "feat/superseded")
+	mustChecklist(t, "add", "Superseded", "--owner-ref", "branch:feat/superseded")
+	mustChecklist(t, "set", "superseded", "--state", "dropped")
+	for _, rel := range []string{checklist.FileRelPath, checklist.LastGoodRelPath} {
+		at := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.Rename(at, at+".aside"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "A new list", "--json"))
+	if want := checklist.TierRelPath + "/checklist.dropped-heads.replaced-"; !strings.Contains(got.Notice, want) {
+		t.Errorf("the notice does not name the copy that was kept: %q", got.Notice)
+	}
+}

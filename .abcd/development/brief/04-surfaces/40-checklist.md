@@ -68,7 +68,14 @@ before the file holds it. Should the list's write then fail with an error, the w
 file back as it found it, or says that it could not. A write removes an entry only when the saved list it
 starts from no longer has that branch, however it is capitalised, on that item
 as a dropped one. So the write that changes the item's state, or removes the
-reference, leaves the entry in place and a following write deletes it. If that
+reference, leaves the entry in place and a following write deletes it. Such a removal is ordinary only where the write starts from
+`checklist.json` and that list holds the item. A write on another footing, one
+that builds on the last good copy or starts a new list after both files were
+moved aside among them, first keeps the tips' file as it was, as
+`checklist.dropped-heads.replaced-<UTC stamp>.json` beside it, when it would
+take a commit out, and its notice names that copy; a write that cannot make
+the copy writes nothing. With the earlier list put back, renaming the copy
+over the tips' file brings its drops back. If that
 first write is killed, the drop still rests on the commit the file records, and
 a newer tip in the list does not take over. abcd asks git for a branch's commit
 in two cases: the change drops the item, or it gives the item a branch it lacked
