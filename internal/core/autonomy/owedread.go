@@ -259,23 +259,24 @@ func ReadOwed(ctx context.Context, o ReadOptions) (Owed, error) {
 }
 
 // dropChecklisted takes out of the own branches each one this copy's
-// checklist has dropped (iss-2612162309243963): an item in state dropped names
-// it as `branch:<name>` among its owner refs, with the tip it had when it was
-// dropped (Item.DroppedHeads) still its tip, and no working or waiting item
-// names it (iss-2612210144375158: a dropped item at an older or
-// unrecorded tip neither retires the branch nor keeps it). A session that recorded a branch as superseded cannot clear it by
-// itself, since deleting it is the person's act, so a branch it dropped is not
-// owed, nor counted as owned work; droppedBranches then counts what each
-// still holds unpushed, for the stop to name. An item in work keeps a branch
-// however it capitalises the name: two such spellings may be one branch, and
-// a doubt counts as owed. Each branch so judged, another's
-// too, is kept in r.checklistDropped, for no run of it to carry a branch
-// (livework.go). A dropped item that recorded no tip, or a branch committed to
-// since, retires nothing by itself. The checklist is read
+// checklist has dropped (iss-2612162309243963): an item in state dropped
+// names it as `branch:<name>` among its owner refs, with the tip it had when
+// it was dropped (Item.DroppedHeads) still its tip, and no working or waiting
+// item names it (iss-2612210144375158: a dropped item at an older or
+// unrecorded tip neither retires the branch nor keeps it). A session that
+// recorded a branch as superseded cannot clear it by itself, since deleting
+// it is the person's act, so a branch it dropped is not owed, nor counted as
+// owned work; droppedBranches then counts what each still holds unpushed, for
+// the stop to name. Letter case is ignored when a working or waiting item is
+// matched to a branch: spellings that differ only in case can name a single
+// ref, and where abcd cannot tell, it leaves the branch owed. Each branch so
+// judged, another's too, is kept in r.checklistDropped, for no run of it to
+// carry a branch (livework.go). A dropped item that recorded no tip, or a
+// branch committed to since, retires nothing by itself. The checklist is read
 // through its package (checklist.ReadContext), under the check's ctx, and
-// only when an own branch remains; a read the deadline ended takes nothing out
-// and marks the reading cut short. What was read is kept in Owed.Checklist,
-// so the stop hook's behind check does not read it again.
+// only when an own branch remains; a read the deadline ended takes nothing
+// out and marks the reading cut short. What was read is kept in
+// Owed.Checklist, so the stop hook's behind check does not read it again.
 func (r *owedReader) dropChecklisted() {
 	if len(r.own) == 0 {
 		return

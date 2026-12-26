@@ -118,9 +118,10 @@ for research are outside it and keep their own rules.
   decision. The brief's invariant 22 does not say so yet: step 2 of
   spc-2612241812552429 writes that.
 - A model route that cannot be started with no tools cannot serve as the reader.
-- The brief has no invariant for this rule yet. Accepting the record wrote none:
-  step 2 of spc-2612241812552429 adds it, and until that step has landed this
-  record states the rule alone.
+- Nothing among the brief's invariants covers the rule at present, since
+  acceptance put none there. Adding one falls to the second step of
+  spc-2612241812552429; while that is outstanding, the present record carries
+  the rule with no invariant behind it.
 - A real hole an outsider reports privately waits for a person to judge it, even
   with the technical facilitator on auto. Whether a test of abcd's own may change
   that is for the amendment itd-2612241302336614 needs.

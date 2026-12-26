@@ -233,7 +233,7 @@ func (e *TrackedError) Error() string {
 		more += fmt.Sprintf(" and %d more", n)
 	}
 	return fmt.Sprintf("checklist: git tracks the checklist in this checkout, as the index entry %+q%s; "+
-		"untrack it with `git rm --cached` from the top of the working tree first", entry, more)
+		"first run `git rm --cached` on it, standing at the top level of the working tree", entry, more)
 }
 
 // trackedError is the refusal over what trackedFiles found.

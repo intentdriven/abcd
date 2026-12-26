@@ -12,4 +12,4 @@ found_at: "internal/core/autonomy/checklist_behind.go"
 remedy: "Decide whether a session may start a new list there, and word the stop note for that case to match"
 ---
 
-Where the folder at the old checklist name stands and the list and its copy are gone, the stop check tells the session to write nothing to the list until it is mended, while add starts a new list there and says so, so the two give a session opposite directions
+A checkout can hold the checklist.json/ folder with neither checklist.live.json nor checklist.last-good.json next to it. In that state the stop note asks the session for no writes until the list has been mended, yet add goes ahead, creates a fresh list and reports having done so. The session is left holding two instructions that pull against each other

@@ -231,39 +231,38 @@ message saying what was not read, and leaves no note. A stop that runs out of
 time at the list's own read says so in one line on stderr, adds no block for
 the list and leaves no note. Run the bare verb to see the list then.
 
-A write starts from what the reader returns: when the list fails its
-checks it builds on the last good copy, first setting the file it replaces
-aside, unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same file
-under a new name, never over a name already there), and says both (on stderr,
-or as `notice` with `--json`); relay that line too. Where the list reads
-but the last good copy does not pass, the copy is set aside in the same way
-before a new one is written, and until then the read names it. When the reader passed a
+A write starts from what the reader returns: when the list fails its checks it
+builds on the last good copy, first setting the file it replaces aside,
+unchanged, as `checklist.unreadable-<UTC stamp>.json` (the same file under a
+new name, never over a name already there), and says both (on stderr, or as
+`notice` with `--json`); relay that line too. Where the list reads but the
+last good copy does not pass, the copy is set aside in the same way before a
+new one is written, and until then the read names it. When the reader passed a
 file over because it carries a secret, the file set aside still holds it, and
-the notice names that file and says reading and removing it are the person's to
-do. The files are
-judged once more just before the change touches them: where one was altered
-since the read, or could not be read then and now holds an entry the change
-lacks, the change is refused at exit 2 with every file left as it is, so run it
-again. A folder where the
-list or its last good copy goes refuses the change before anything is written,
-and the refusal says to move that folder away. When a file
-cannot be set aside, or the folder at `checklist.json` cannot be made, the
-change is not written and the refusal says what this account needs. A change
-refused while the list is still being moved off its old name leaves every file
-as it was; where putting the files back fails too, the refusal names what is at
-each name and what to do, so relay it whole. A refusal for
+the notice names that file and says reading and removing it are the person's
+to do. The files are judged once more just before the change touches them:
+where one was altered since the read, or could not be read then and now holds
+an entry the change lacks, the change is refused at exit 2 with every file
+left as it is, so run it again. If a directory occupies the path of
+`checklist.live.json` or of `checklist.last-good.json`, not a byte is written:
+abcd turns the change down and asks for the directory to be moved elsewhere.
+When a file cannot be set aside, or the folder at `checklist.json` cannot be
+made, the change is not written and the refusal says what this account needs.
+A change refused while the list is still being moved off its old name leaves
+every file as it was; where putting the files back fails too, the refusal
+names what is at each name and what to do, so relay it whole. A refusal for
 the file's mode, owner or a second name names which, with its own remedy
 (chmod 600, the owning account's chown, or a fresh copy renamed over it), and
 never says to delete the list. A new list starts only where no checklist file
 exists, the folder aside. When a checklist file exists and no list, nor the
-last good copy, can be read, `add` and `set` refuse at exit 2 (`checklist/unreadable`), change
-nothing, and carry the reader's reason. A field a newer abcd wrote is one cause;
-a secret scanner that cannot run, a matched secret, a hard link and a git that
-did not answer are others. Relay the reason, which `abcd checklist --json` also
-shows, and help fix what it names; suggest updating abcd if a newer one wrote
-the files. Moving the files the reason names aside comes last, and only as the
-person's deliberate choice to start a new list; the folder at `checklist.json`
-stays.
+last good copy, can be read, `add` and `set` refuse at exit 2
+(`checklist/unreadable`), change nothing, and carry the reader's reason. A
+field a newer abcd wrote is one cause; a secret scanner that cannot run, a
+matched secret, a hard link and a git that did not answer are others. Relay
+the reason, which `abcd checklist --json` also shows, and help fix what it
+names; suggest updating abcd if a newer one wrote the files. Moving the files
+the reason names aside comes last, and only as the person's deliberate choice
+to start a new list; the folder at `checklist.json` stays.
 
 The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries

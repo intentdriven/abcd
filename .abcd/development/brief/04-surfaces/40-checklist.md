@@ -164,35 +164,37 @@ The folder is made before any change to the list is written. The first write
 that finds `checklist.json` still a file writes every entry it and the copy
 hold to the new name and to the copy, renames the old file to
 `checklist.taken-<UTC stamp>.json` and makes the folder. A symlink or a FIFO
-sitting at `checklist.json` is renamed to a `checklist.unreadable-` name, which
-the notice gives, rather than deleted to make room. A move that cannot be
-finished, or whose change cannot then be written, is taken back, so a refused
-write leaves every file as it was: a file set aside returns, a copy made beside
-goes, the list and the last good copy hold what they held, and
-`checklist.json` is a file again. Each file the move replaces is copied under a
-temporary name first, with its permissions, so taking it back renames that copy
-and needs no room, and a file that no longer reads as it was judged refuses the
-move instead. The one file written anew is a record of what is still to be told
-that was there before the move: that needs room on the disk, and without it the
-move is left part way, as below. Taking it back removes and replaces at `checklist.json` only what the
-move itself placed there. The old file is read once more after it is taken,
-so a save that landed since the last look refuses the move and is put back, and
-a file saved at the old name after that is left as it is, save one landing in
-the instant between the last look there and the rename that puts the old file
-back, which that rename writes over. Where taking it
-back fails too, the refusal names what is at each name and says to give this
-account write access, on a disk with room, and to run the command again, which
-finishes the move. A process killed part way takes nothing back. Each entry is
-then in a file the reader takes, save one in a late save the move had already
-taken, which the reader does not look at. So the taken file is removed only
-where the list holds every entry and commit of it. Otherwise it stays under its
-name and is said, as is one written through a handle opened before the file was
-taken and found changed once the change is written. A write through such a
-handle after that last read is lost. A session start does the same where an earlier release could still write (a list
-not yet moved, or a folder taken away), and only where every file passes the
-reader's checks: a fault, passing or not, moves nothing. The lists it moves are
-the ones that check judged: each is read again just before the move, and where
-one no longer reads the same the start changes nothing. Where there is no
+sitting at `checklist.json` is renamed to a `checklist.unreadable-` name,
+which the notice gives, rather than deleted to make room. If abcd cannot
+complete the move, or cannot afterwards save the requested change, it reverses
+the move. Such a refusal therefore alters no file: whatever was set aside
+comes back under its own name, the extra copies are deleted, the list and its
+last good copy keep their contents, and `checklist.json` turns back into a
+file. Each file the move replaces is copied under a temporary name first, with
+its permissions, so taking it back renames that copy and needs no room, and a
+file that no longer reads as it was judged refuses the move instead. Reversing
+writes just one file from scratch: `checklist.untold.json`, where the move
+found it already present. That write needs free space; on a full disk the move
+stays half done, a case covered further on. Taking it back removes and
+replaces at `checklist.json` only what the move itself placed there. The old
+file is read once more after it is taken, so a save that landed since the last
+look refuses the move and is put back, and a file saved at the old name after
+that is left as it is, save one landing in the instant between the last look
+there and the rename that puts the old file back, which that rename writes
+over. Where taking it back fails too, the refusal names what is at each name
+and says to give this account write access, on a disk with room, and to run
+the command again, which finishes the move. A process killed part way takes
+nothing back. Each entry is then in a file the reader takes, save one in a
+late save the move had already taken, which the reader does not look at. So
+the taken file is removed only where the list holds every entry and commit of
+it. Otherwise it stays under its name and is said, as is one written through a
+handle opened before the file was taken and found changed once the change is
+written. A write through such a handle after that last read is lost. A session
+start does the same where an earlier release could still write (a list not yet
+moved, or a folder taken away), and only where every file passes the reader's
+checks: a fault, passing or not, moves nothing. The lists it moves are the
+ones that check judged: each is read again just before the move, and where one
+no longer reads the same the start changes nothing. Where there is no
 checklist, nothing is made. A start that leaves the old name open over a file
 it could not take says so, in the session's context and on stderr, and names
 the file.
@@ -214,33 +216,35 @@ fails or is stopped part way still has it said: a failure names it itself,
 every read ends its reason with it, and the next write or session start says
 it. A copy already beside the list that holds the same bytes is used again, so
 a write tried again over unchanged files adds none. What a move has taken and
-not yet judged is the one thing on record that no read says. A file leaves the record once a write's notice or a session start's
-context has carried it, and a line that reached stderr alone leaves it there.
-The record is read through the same gate as the list, and git is asked about
-the files it names: only a whole name abcd gives, of a file that is there and
-that git does not track, and only ids the list holds, are said or acted on. It
-holds 64 files and 128 KiB at most: past 64 the oldest leave it, a sentence
-says that more is kept than is on record, and a larger file is not read. A
-record that fails the gate or does not decode is said by every read, and the
-next write gives it a set-aside name before writing a new one, and says so; no
-telling removes it. While there is such a record, a write judges the files under
-a `checklist.taken-` name, the latest 64 of them, held to what a recorded file
-must meet. A folder at that name cannot be kept that way: reads say to
-move it away, and a write that has something to record refuses and says the
-same. A filesystem that keeps no hard links can set nothing aside, and the
-refusal says to move the file away. One id
-under two titles is two entries: where the list is one of the two files, its
-entry keeps the id, whichever was written later, since the tips' file is keyed
-by id and holds what was recorded for that list's work. The other goes under
-the id with a number that none of the three files uses. A file may itself
-hold several entries of one title, and each stays an entry of its own: one
-already listed under such an id counts as that one only where the two differ
-in nothing but the id and the commits, and each listed entry counts for one
-entry of a file. So an entry changed since it was listed is listed again under
-a further number, while unchanged files join to the same list every time. The copy
-gives only
-the entries neither file holds, so a copy a stopped write left behind brings
-no finished entry back. Where the copy holds a title under an id that the list
+not yet judged is the one thing on record that no read says. A file leaves the
+record once a write's notice or a session start's context has carried it, and
+a line that reached stderr alone leaves it there. The record is read through
+the same gate as the list, and git is asked about the files it names: only a
+whole name abcd gives, of a file that is there and that git does not track,
+and only ids the list holds, are said or acted on. It holds 64 files and 128
+KiB at most: past 64 the oldest leave it, a sentence says that more is kept
+than is on record, and a larger file is not read. A record that fails the gate
+or does not decode is said by every read, and the next write gives it a
+set-aside name before writing a new one, and says so; no telling removes it.
+While there is such a record, a write judges the files under a
+`checklist.taken-` name, the latest 64 of them, held to what a recorded file
+must meet. Setting aside does not work for a directory sitting where the
+record belongs. Every read asks for that directory to be moved elsewhere, and
+any write with an item to put on record is refused with the same request. A
+filesystem that keeps no hard links can set nothing aside, and the refusal
+says to move the file away. Two different titles carrying the same id count as
+separate entries. If one of the two files is the list, the list's entry
+retains that id even when the other file is newer:
+`checklist.dropped-heads.json` looks tips up by id, and what it stores belongs
+to the work the list names. The other goes under the id with a number that
+none of the three files uses. A file may itself hold several entries of one
+title, and each stays an entry of its own: one already listed under such an id
+counts as that one only where the two differ in nothing but the id and the
+commits, and each listed entry counts for one entry of a file. So an entry
+changed since it was listed is listed again under a further number, while
+unchanged files join to the same list every time. The copy gives only the
+entries neither file holds, so a copy a stopped write left behind brings no
+finished entry back. Where the copy holds a title under an id that the list
 has for another, and no list file holds that title, the copy is not merged in:
 it is copied beside and named in the same way before it is written over. A
 copy that reads is only ever overwritten by a list that has all of its ids,
@@ -262,13 +266,14 @@ with the work that file holds them on, under whatever id the join gives it,
 and a commit that one file holds and the other lacks is no difference between
 them. Where the list and the old name hold different commits for one branch of
 one work, the file that ranks higher supplies it, and the other is copied
-beside and named as for any entry the two hold differently.
-The tips' file knows an id by the work the list has under it, or else the
-copy, or else the old name. Where the join gives an id to another work, or
-makes an id up, no entry the file holds under it applies; the next write takes
-those entries out, after keeping the tips' file beside as `checklist.kept-<UTC
-stamp>.json` and naming it with the other copies. The branch then counts as
-owed unless a list file held a commit for it.
+beside and named as for any entry the two hold differently. The tips' file
+knows an id by the work the list has under it, or else the copy, or else the
+old name. If joining hands an id to different work, or invents a fresh one,
+whatever `checklist.dropped-heads.json` stores for that id is ignored. Before
+a write deletes those records it saves the old file next to it, called
+`checklist.kept-<UTC stamp>.json`, and lists that copy along with the rest.
+From then on the branch is treated as owed, the one exception being a branch
+whose commit a list file also recorded.
 
 ## The write and the read
 

@@ -9,11 +9,11 @@ found_during: "settling what the reviews of the drop tips change left"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/surface/cli/checklist.go"
-remedy: "Refuse a missed look-up with the reader's reason where the list was not read"
-resolution: "show and set refuse a missed look-up with the reader's reason where the list was not read, and say that a file was passed over where one was. The repair came onto this branch with the move off the old name; every answer without a list now also carries the reader's unread mark"
+remedy: "When the id is not found and the list went unread, have the refusal carry what the reader said"
+resolution: "For an unfound id, show and set now quote the reader if it could not get at the list, and tell the caller about any file the reading skipped. This branch got the fix together with its change of file name; the reader's unread field is now filled in on all readings that return no list"
 impact: fix
 resolved_by:
   commit: "d5fb9b99b9"
 ---
 
-abcd checklist show answers that no item has the id when the checklist could not be read at all, so an unread list looks like a missing item; the bare verb tells the two apart
+With a checklist that the reader gets nothing from, abcd checklist show reports an unknown id. Whoever asked cannot then tell whether the item is absent or the list was never looked into, though abcd checklist alone does make that difference visible

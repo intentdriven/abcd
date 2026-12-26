@@ -46,7 +46,7 @@ func TestWhatWasTakenFromTheTipsFileIsToldAsThat(t *testing.T) {
 			t.Fatalf("the copy is not named: %v", err)
 		}
 		if strings.Contains(err.Error(), "copy of a list") || strings.Contains(err.Error(), "checklist files differed") {
-			t.Errorf("the copy of the tips' file is told as a list's: %v", err)
+			t.Errorf("the kept drop-tips file is reported with the wording for a list copy: %v", err)
 		}
 	})
 }

@@ -14,4 +14,4 @@ resolution: "An item in work or waiting now keeps a branch owed however its name
 impact: fix
 ---
 
-The stop check does not keep a branch owed where a working or waiting checklist item names it in other capitals than a dropped item does, although two such spellings count as one branch elsewhere and a doubt counts as owed
+Suppose a dropped checklist item spells a branch one way and a working or waiting item spells it in a different letter case. The stop check then lets the branch go from what is owed. Other parts of abcd treat both spellings as the same branch, and an uncertain case is meant to stay on the owed side

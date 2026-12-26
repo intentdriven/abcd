@@ -170,8 +170,8 @@ func (m *moving) done() {
 	} else {
 		m.beside.Held = append(m.beside.Held, m.takenAs)
 	}
-	// Where the record cannot be written now it stays as it is, and the next
-	// write judges the file.
+	// If updating the record fails at this point, nothing in it changes, and
+	// whichever write follows examines the file again.
 	r, _, why := loadUntold(m.root)
 	if why != "" {
 		return
