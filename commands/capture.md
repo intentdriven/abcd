@@ -804,6 +804,17 @@ of its own. The machine's proposal of a repeat is the `duplicates:` or
 `refines:` link `reading ingest` writes onto the item; a recurrence the
 researcher confirms is cited here.
 
+`disposition` and `admit` exit 2, writing nothing, on an item whose reading run
+has no `run.json`, and so does a `--recurs` citation of such an item; `--recurs`
+also refuses an id the ledger does not hold. Relay the refusal. An interrupted
+ingest (bare `abcd reading` lists it) is run again in the checkout that ran it,
+and the new ids are used. A finished one is never ingested again, which would
+write its items twice: its folder is brought from that checkout or a commit.
+Someone else may be working in that checkout, and any ingest run in it also
+undoes the other ingests left half done there, so ask before touching it.
+With neither way open the item cannot be answered: capture what it found as a
+new issue.
+
 `--hold-frame-location` and `--hold-moscow` are **reserved and dormant**: the
 grammars are stated and a populated value is refused until activation is ruled.
 No state means "already covered": an item nobody has answered is reported as
@@ -840,8 +851,9 @@ floor as every other grounds argument. Everything the verb refuses writes
 nothing: an item at another position (answer it with `disposition` instead), an
 item already admitted, a standing disposition in any other state (the refusal
 names it and its state), more than one standing answer, a blank or degenerate
-ground, a ground that differs from a standing acceptance's, and any admission
-before the comparative run. Declining is not this verb: it is `disposition
+ground, a ground that differs from a standing acceptance's, any admission
+before the comparative run, and an item whose run has no `run.json`, as under
+disposition above. Declining is not this verb: it is `disposition
 <rdi-N> --state declined --grounds "<why>"`.
 
 ## Record a surprise

@@ -250,6 +250,19 @@ recognition. The machine's proposal of the same thing is the `duplicates:` or
 ([adr-2609300821558671](../../decisions/adrs/2609300821558671-a-reading-finding-is-matched-against-the.md)). Two hold-shaping flags are reserved and dormant, and a
 populated value is refused until activation is ruled.
 
+**An answer names only an item that will stay** (iss-2609012043443066). A
+reading run's items reach the ledger before its run record, which is the commit
+marker, and an ingest that validates rolls back a run that has none. So the
+disposition writer, and the admission written beside a standing acceptance,
+refuse an item whose run has no commit marker, and a recurrence naming such an
+item or an id the ledger does not hold. Nothing is written. Only an interrupted
+ingest is run again, in the checkout that ran it, and the item answered under
+its new id. A finished run is not ingested again, which would write its items
+twice; its folder is brought from that checkout or a commit. Another
+session's work may sit there, and any ingest in that checkout also undoes its
+other half-done ingests. With neither way open the item cannot be answered, and what it
+found is captured as an issue.
+
 **At the widening position the order is fixed: characterise first, admit
 second** (itd-2609020625400194, spc-2609020626040342). No disposition in any
 state, and no admission, is written for a widening item until a committed
