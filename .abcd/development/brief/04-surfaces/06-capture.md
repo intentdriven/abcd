@@ -353,8 +353,9 @@ since agents and drains do all record writing in a linked worktree
 (iss-2612111035265445, dcn-2612111200395493). A person typing at a terminal,
 with no such marker set, is held only to the count. That covers the
 capture itself, resolving, marking wontfix, promoting, deferring, linking, a
-remedy, a migration's applied run and each reading-ledger write. A session count
-that cannot be made refuses nothing and says so on stderr.
+remedy, adding a report address, a migration's applied run and each
+reading-ledger write. A session count that cannot be made refuses nothing and
+says so on stderr.
 
 **A record git would ignore is not written** (iss-2612232149566399). A
 repository can keep its records out of git, as setup with public visibility does
