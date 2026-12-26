@@ -611,6 +611,29 @@ func TestAMakeMovedByItsOptionsIsReadWhereItRuns(t *testing.T) {
 	}
 }
 
+// TestUnprotectedSaysOnlyWhatThisGateDoes: a command may start a gate of its
+// own, which protects its run and mints its receipt, so this gate speaks for
+// the protection it puts around the command and no further.
+func TestUnprotectedSaysOnlyWhatThisGateDoes(t *testing.T) {
+	protectedGate(t, &fakeWall{})
+	code, out, errOut := gate(t, []string{"--unprotected"}, "/bin/sh", "-c", sayMarks)
+	for _, want := range []string{"this gate puts no write protection around the command", "a gate the command starts itself decides for itself"} {
+		if code != 0 || !strings.Contains(errOut, want) {
+			t.Errorf("exit %d, stderr lacks %q:\n%s%s", code, want, out, errOut)
+		}
+	}
+	for _, claim := range []string{"may write your settings", "no preflight receipt is minted for this run"} {
+		if strings.Contains(errOut, claim) {
+			t.Errorf("stderr claims %q:\n%s", claim, errOut)
+		}
+	}
+	asJSON := false
+	usage := newImplementLoadCommand(&asJSON).Flags().Lookup(unprotectedFlag).Usage
+	if !strings.Contains(usage, "a gate the command starts itself") {
+		t.Errorf("the help does not say a gate the command starts decides for itself: %s", usage)
+	}
+}
+
 // TestUnprotectedIsRefusedWhereItWouldReachNothing: it turns the protection off
 // for the command of this gate, so it is refused where there is none, and for a
 // target whose own gate decides.

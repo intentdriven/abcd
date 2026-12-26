@@ -111,7 +111,7 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 		fmt.Fprintf(stderr, "abcd implement load --wait: "+format+"\n", a...)
 	}
 	if skip, _ := cmd.Flags().GetBool(unprotectedFlag); skip {
-		say("NOT PROTECTED: --%s was given, so this command may write your settings and folders, and no preflight receipt is minted for this run", unprotectedFlag)
+		say("NOT PROTECTED: --%s was given, so this gate puts no write protection around the command. A preflight's stages run as that command mint no receipt; a gate the command starts itself decides for itself", unprotectedFlag)
 		return argv, setVar(env, writewall.SkippedEnv, "1"), false, nil
 	}
 	if !protectionAsked() {

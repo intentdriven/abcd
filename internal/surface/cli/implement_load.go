@@ -591,7 +591,7 @@ func newImplementLoadCommand(asJSON *bool) *cobra.Command {
 	cmd.Flags().BoolVar(&narrowMark, "narrow", false, "with --wait and a go test naming at most three packages, wait at the narrow gate instead of behind whole runs")
 	cmd.Flags().StringVar(&narrowSequence, "narrow-sequence", "", "with --narrow, and refused without it, one caller's token of 16 to 64 lowercase hex characters for a sequence of runs taken one at a time: the hold the run before took under the same token does not shut this one, and the runs stand aside for overdue whole runs for "+implement.WaitNarrowYieldCap.String()+" in all; the load, memory and the narrow limit still decide each")
 	cmd.Flags().DurationVar(&timeout, "timeout", implement.WaitDefaultTimeout, "with --wait or --race-gate, give up after this long and exit 1; at the race gate only time the race queue ahead is not progressing counts, up to "+strconv.Itoa(implement.WaitRaceCeilingFactor)+" times this in all")
-	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, run it without the write protection this repository asks for; the gate says so, and no preflight receipt is minted for the run")
+	cmd.Flags().Bool(unprotectedFlag, false, "with --wait and a command, put no write protection of this gate's around it, and say so; a preflight's stages run as the command mint no receipt, while a gate the command starts itself protects and mints by its own flags")
 	cmd.Flags().String(beforeWallFlag, "", "with --wait and a command, first run make on this `target` outside the write protection, in the same place at the gate; the command runs only if it passes")
 	cmd.AddCommand(newImplementLoadLimitCommand(asJSON))
 	return cmd
