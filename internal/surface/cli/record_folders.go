@@ -194,6 +194,7 @@ var recordFolders = func() map[string]recordRow {
 		"abcd capture link":            edits(statusIssues),
 		"abcd capture defer":           edits([]recordFile{openIssue}),
 		"abcd capture remedy":          edits([]recordFile{openIssue}),
+		"abcd capture reported":        edits([]recordFile{openIssue}),
 		"abcd capture promote":         promoteRow(false, false),
 		"abcd capture migrate --apply": edits(append(slices.Clone(statusIssues), readingItem), everyIntent),
 		"abcd capture disposition":     writes(disposition),

@@ -742,6 +742,7 @@ func checkRecordSchema(repoRoot string, cfg RuleConfig) ([]Finding, error) {
 		out = append(out, checkRecordFilename(r, cfg.Severity, judged)...)
 		out = append(out, checkRecordFilenameSlug(r, cfg.Severity, judged)...)
 		out = append(out, checkIssueRecordShape(r, cfg.Severity, judged)...)
+		out = append(out, checkReportedIn(r, cfg.Severity, judged)...)
 		out = append(out, checkReframeRecordShape(r, cfg.Severity, judged)...)
 		out = append(out, checkDecisionRecordShape(r, cfg.Severity, judged)...)
 		out = append(out, checkRecordRequiredFields(r, cfg.Severity, judged)...)

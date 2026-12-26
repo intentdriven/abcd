@@ -460,6 +460,9 @@ func planIngest(root string, current surface.Snapshot, raw []byte, at time.Time)
 	// The list is the one the emitted cut carries, so the write moves exactly
 	// what the dry run named.
 	moves := cut.Moves
+	// The reporter's acknowledgement joins the line here, so the section and
+	// the digest carry the same words.
+	entries = acknowledge(cut, entries, &rs)
 	section := renderSection(heading, noticeFor(root), entries, changelog.TargetMoveNote(moves))
 	content, before, err := insertSection(root, section)
 	if err != nil {

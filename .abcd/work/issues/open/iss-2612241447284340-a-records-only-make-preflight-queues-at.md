@@ -18,3 +18,11 @@ A records-only `make preflight` queues at the narrow gate once for every one of 
 ## Note, 24 December 2026, sixteenth round
 
 The short check of a branch with no Go change waits at the gate once for each of its 28 or 29 small steps: 10 of them had run after 80 minutes beside one full run and eight small runs. One such check took 100 minutes, and a second of the same tree 22 minutes, where the results of unchanged tests were reused and the rest was waiting. `make precheck` waits the same way. The repair above serves both.
+
+## Figures 2026-12-25, twentieth round
+
+The records-only run before pull request #2236 took 4 h 06 min, nearly all of it waiting. Another, of one issue file, had passed 17 of its 28 groups after 3 h 50 min, with 19 waits at the gate of 172 minutes in all, the longest 26. A third, of 20 changed lines, had waited 12 times, 1 h 39 min in all, and was in a 13th wait 2 h 43 min after its start. One such run was put at 8 to 14 hours (all reported; the last an estimate). One account now runs the full form of preflight for a records-only branch it cannot put in a bundle.
+
+## Note, 25 December 2026, twenty-third round
+
+Further figures from another account: the 28 groups of one records-only run went through the narrow gate one after another, with waits of 17 to 30 minutes each, so that one change of records alone was put at 7 to 13 hours (waits reported, total estimated).

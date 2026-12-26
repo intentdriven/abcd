@@ -6319,6 +6319,7 @@ func indefiniteArticle(noun string) string {
 func newCaptureCommand(asJSON *bool) *cobra.Command {
 	var severity, category, source, slug, foundDuring, foundAt, lapsedAt, remedy, blockedBy, captureProductionMode string
 	var fixed, fixedImpact, captureShow string
+	var reportedIn []string
 
 	captureCmd := &cobra.Command{
 		Use: "capture [text]",
@@ -6455,6 +6456,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				LapsedAt:    lapsedAt,
 				Remedy:      remedy,
 				BlockedBy:   splitIDList(blockedBy),
+				ReportedIn:  reportedIn,
 				Fixed:       fixed,
 				FixedImpact: fixedImpact,
 			}
@@ -6486,6 +6488,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 			}
 			return renderLedger(cmd.OutOrStdout(), *asJSON, repoRoot, res, func(w io.Writer) {
 				fmt.Fprintf(w, "captured %s (%s) — %s\n", res.ID, res.Status, termsafe.Sanitize(res.Path))
+				writeReportedIn(w, res.ReportedIn)
 				renderMatch(w, res.Match)
 				// Folder membership is a status only once the file is committed
 				// (iss-2609100508570527): say so at the write, where it is cheap.
@@ -6535,6 +6538,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 	// session behind iss-2609200951237670 found the key's shape by running
 	// strings on the binary, with two documents already carrying it.
 	captureCmd.Flags().StringVar(&blockedBy, "blocked-by", "", capture.BlockedByFlagHelp)
+	captureCmd.Flags().StringArrayVar(&reportedIn, reportedInFlag, nil, reportedInFlagHelp)
 	// A closed choice, refused outright outside the vocabulary — the same shape
 	// as --severity. There is no flag for `origin`: a capture is
 	// researcher-authored by construction (itd-178).
@@ -6840,6 +6844,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 				if res.BackEdgeKept != "" {
 					fmt.Fprintf(w, "back_edge: kept %s\n", termsafe.Sanitize(res.BackEdgeKept))
 				}
+				writeReportedIn(w, res.ReportedIn)
 				renderMatch(w, res.Match)
 				emitRedactionNote(w, res.Redacted, res.Degraded)
 			})
@@ -7272,6 +7277,7 @@ func newCaptureCommand(asJSON *bool) *cobra.Command {
 		},
 	}
 	captureCmd.AddCommand(remedyCmd)
+	captureCmd.AddCommand(newCaptureReportedCommand(asJSON))
 
 	return captureCmd
 }
