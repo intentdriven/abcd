@@ -813,6 +813,10 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  back as an instruction
   handbacks/<root-sha>/          a drive's hand-back notes, one <issue>.json each,
                                  which a later drain a person runs takes in
+  fence/                         the folders of fenced launches, their git
+                                 directories among them, which abcd looks for
+                                 before it starts git in a lane; no command
+                                 makes such a launch yet (spc-2610161751056096)
   agents/                        the launch ledger: one file per agent abcd starts,
                                  written before the harness starts and completed
                                  when it ends (itd-2611031342011261)
