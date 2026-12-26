@@ -77,6 +77,8 @@ what you do not name stays as it was. `--state dropped` records the tip of
 each `branch:<name>` the item names, which the payload shows as
 `dropped_heads`; leaving `dropped` takes it off the item, and changing a
 dropped item's references leaves the tip of a branch it still names as it is.
+The item in the answer is as stored: a branch deleted here since its drop
+keeps the commit recorded then, also when you set `dropped` again.
 abcd looks a branch's tip up when you pass `--state dropped`, and when a change
 gives the item a branch it lacked. A branch that already stood on the item with
 no tip is left that way and stays owed work until you set `dropped` on the item

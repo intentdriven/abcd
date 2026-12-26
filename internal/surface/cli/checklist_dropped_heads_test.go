@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -142,5 +143,22 @@ func TestChecklistAddSaysTheTipsFileItReplacedWasKept(t *testing.T) {
 	got := decodeJSON[checklistItemOutput](t, mustChecklist(t, "add", "A new list", "--json"))
 	if want := checklist.TierRelPath + "/checklist.dropped-heads.replaced-"; !strings.Contains(got.Notice, want) {
 		t.Errorf("the notice does not name the copy that was kept: %q", got.Notice)
+	}
+}
+
+// TestChecklistSetAnswersTheCommitsTheFileHolds: a drop repeated after the
+// branch was deleted reads no commit anew, and the file keeps the one it had.
+// The answer of `set` is the item as stored, the same as `show` gives.
+func TestChecklistSetAnswersTheCommitsTheFileHolds(t *testing.T) {
+	root := checklistCheckout(t)
+	gitAt(t, root, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "seed")
+	gitAt(t, root, "branch", "feat/superseded")
+	mustChecklist(t, "add", "Superseded", "--owner-ref", "branch:feat/superseded")
+	mustChecklist(t, "set", "superseded", "--state", "dropped")
+	gitAt(t, root, "branch", "-q", "-D", "feat/superseded")
+	set := decodeJSON[checklistItemOutput](t, mustChecklist(t, "set", "superseded", "--state", "dropped", "--json")).Item.DroppedHeads
+	show := decodeJSON[checklistItemOutput](t, mustChecklist(t, "show", "superseded", "--json")).Item.DroppedHeads
+	if len(show) != 1 || !maps.Equal(set, show) {
+		t.Errorf("set answered %v and show gives %v", set, show)
 	}
 }

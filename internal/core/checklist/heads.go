@@ -163,6 +163,12 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, from save
 	}
 	list, tips := partHeads(c)
 	keepNamed(tips, old, from.dropped)
+	// The items the caller holds are left as the two files will read back, so
+	// what it answers is what is stored. list has its own items.
+	for i := range c.Items {
+		c.Items[i].DroppedHeads = nil
+	}
+	joinHeads(&c, tips.Items)
 	data, err := encodeJSON(tips)
 	if err != nil {
 		return Checklist{}, nil, fmt.Errorf("checklist: encoding the drop tips: %w", err)
