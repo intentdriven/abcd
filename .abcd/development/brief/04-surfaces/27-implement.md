@@ -695,7 +695,9 @@ read without its conditions. The gate's own trial, when it runs out of time,
 ends the gate with the line a drive reads as a gate giving up, not as a failing
 check. A trial that runs out in the tests of the protection, or git outlasting
 its limit in the proof, fails the preflight with no such line, as a failing check
-does. So can git outlasting its limit in the gate alone: the gate says so and
+does. An audit run beside the preflight's wait that its gate did not run is
+printed line by line under the audit program's name, so the gate's line in it is
+not read as the preflight's. So can git outlasting its limit in the gate alone: the gate says so and
 starts the run with a shorter list, and a proof that git answers in time can
 then get through at a path only git's settings name. The person's
 `protect.off`, read from the machine layer under the

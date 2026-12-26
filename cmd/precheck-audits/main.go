@@ -696,8 +696,10 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 		}
 		if e.code != 0 {
 			// The gate's refusal is no verdict on the tree, so the whole run,
-			// already admitted, is not stopped for it.
-			_, _ = stdout.Write(e.out)
+			// already admitted, is not stopped for it. Its words are quoted:
+			// a drive reads a gate's closing line at the start of a line as
+			// the preflight's own gate giving up, and this run is not that.
+			quote(stdout, e.out)
 			fmt.Fprintf(stdout, "precheck-audits: could not run %s: it ended (exit %d) without go test's verdict, for the reason above; the remaining audit runs stop and the whole run decides\n", strings.Join(r.packages, " "), e.code)
 			next = len(plan)
 			continue
@@ -717,6 +719,13 @@ func beside(ctx context.Context, plan []auditRun, command []string, stdout, stde
 			fmt.Fprintln(stdout, "precheck-audits: every audit run passed; the preflight goes on")
 		}
 		launch()
+	}
+}
+
+// quote writes a run's output with each line under this program's name.
+func quote(w io.Writer, out []byte) {
+	for line := range strings.Lines(string(out)) {
+		fmt.Fprintf(w, "precheck-audits:   %s\n", strings.TrimSuffix(line, "\n"))
 	}
 }
 

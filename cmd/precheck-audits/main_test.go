@@ -1170,3 +1170,29 @@ func TestAGoFlagsNoNarrowRunCarriesFailsPrecheck(t *testing.T) {
 		t.Fatalf("exit %d, want a named failure:\n%s", code, out.String())
 	}
 }
+
+// TestAQuotedAuditRunOpensNoLineWithAGatesWords: an audit run the gate did not
+// run stops no preflight, so no line of it may read, to a drive, as the
+// preflight's own gate giving up.
+func TestAQuotedAuditRunOpensNoLineWithAGatesWords(t *testing.T) {
+	counted := filepath.Join(t.TempDir(), "counted")
+	gate := func(auditRun) []string {
+		return sh("echo 'LOAD GATE: GAVE UP: a stand-in trial'; echo 'LOAD GATE TIMED OUT after 12h'; exit 1", "")
+	}
+	whole := sh("i=0; while [ ! -e '"+counted+"' ] && [ $i -lt 1200 ]; do sleep 0.05; i=$((i+1)); done; exit 2", "")
+	out := &markOnLine{line: "could not run", mark: counted}
+	code := beside(context.Background(), []auditRun{{packages: []string{"./a"}}}, whole, out, out, besideOptions{gate: gate, goFlags: noGoFlags})
+	if code != 2 {
+		t.Fatalf("exit %d, want the command's 2:\n%s", code, out.String())
+	}
+	for line := range strings.SplitSeq(out.String(), "\n") {
+		if strings.HasPrefix(line, "LOAD GATE") {
+			t.Errorf("a line opens with a gate's words: %q", line)
+		}
+	}
+	for _, words := range []string{"LOAD GATE: GAVE UP: a stand-in trial", "LOAD GATE TIMED OUT after 12h"} {
+		if !strings.Contains(out.String(), words) {
+			t.Errorf("the run's line %q is not shown:\n%s", words, out.String())
+		}
+	}
+}

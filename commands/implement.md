@@ -2311,7 +2311,8 @@ tests one at a time, as narrow runs of at most three packages, each through
 `--wait --narrow`: the first whose tests fail stops the whole run, its gate
 and stages included (interrupted first, killed five seconds later), and no
 receipt is minted; an audit run the gate refuses or times out names the
-gate's reason, the rest stop, and the whole run decides; when the whole run
+gate's reason, each line of it under `precheck-audits:` so that a drive takes
+none for the preflight's own, the rest stop, and the whole run decides; when the whole run
 ends first, its verdict stands and the audit runs still going stop, since its
 stages run every one of their tests. While it waits and runs, that waiter records
 itself in a marker under abcd's home, naming its checkout, the commit that
