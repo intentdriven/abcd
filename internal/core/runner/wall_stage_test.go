@@ -675,11 +675,7 @@ func TestReadsATrackedFileAndTheHome(t *testing.T) {
 		}
 		// The Go there starts its telemetry under that home, which would race the next
 		// reset and this test's cleanup.
-		off := exec.Command("go", "telemetry", "off")
-		off.Dir, off.Env = dir, env
-		if out, err := off.CombinedOutput(); err != nil {
-			t.Fatalf("go telemetry off: %v\n%s", err, out)
-		}
+		gittest.GoTelemetryOff(t, env)
 		cmd := exec.Command(bin, "-cached-timeout", "1h20m", "unit", "go", "test", "-timeout", "40m", "./...")
 		cmd.Dir, cmd.Env = dir, env
 		out, err := cmd.CombinedOutput()

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/core/implement"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // standInPath is the stand-in this repository's scripts/abcd.sh and Makefile name.
@@ -245,6 +246,8 @@ func TestTheStandInEnvKeepsWhatWasThere(t *testing.T) {
 	env := []string{"HOME=" + home, "XDG_CACHE_HOME=" + cache, "PATH=" + os.Getenv("PATH"),
 		"GOCACHE=" + filepath.Join(home, "build"), "GOPATH=" + filepath.Join(home, "gopath"),
 		"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=core.abbrev", "GIT_CONFIG_VALUE_0=12"}
+	// TestEnv asks this go under env's fresh HOME where its folders are.
+	gittest.GoTelemetryOff(t, env)
 	got, err := implement.TestEnv(append(env, implement.TestHomeEnv+"="+standInPath), goBin)
 	if err != nil {
 		t.Fatal(err)
