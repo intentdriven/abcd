@@ -16,8 +16,8 @@ account's sessions, runs and receipts.
   project agent file of the same name present, `ruthless-reviewer` ran the
   project's text and `abcd:ruthless-reviewer` ran abcd's. One session per form,
   on host version 2.1.357.
-- **A review nobody made is accepted.** Two files typed by hand, each saying that
-  no reviewer ran, were recorded as a passing pair.
+- **A review nobody made is accepted.** Two returns written by hand, each stating
+  that no reviewer had run, went on record as a passing pair.
 - **The evidence to trace a review already exists for most loop reviews.** Of 114
   reviews the loop recorded, 112 match a session of the right role that wrote the
   same verdict on the same commit. Of 186 recorded by hand, 81 match a shipped
