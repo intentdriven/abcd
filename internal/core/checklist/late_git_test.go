@@ -95,9 +95,15 @@ func TestNoMoveFollowsADeadlineThatEndsAsATakenFileIsRead(t *testing.T) {
 	before := tierFiles(t, root)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	// The file's owner is asked twice in one read, of its name and then of
+	// the opened handle. Ending at the second leaves no later use of this
+	// stand-in in what Protect has stopped waiting for.
+	asked := 0
 	defer checklist.SwapOwnerForTest(func(fi os.FileInfo) (uint32, error) {
 		if fi.Name() == name {
-			cancel()
+			if asked++; asked == 2 {
+				cancel()
+			}
 		}
 		return fsutil.InfoOwnerUID(fi)
 	})()
