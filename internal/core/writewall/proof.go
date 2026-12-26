@@ -137,7 +137,7 @@ func prove(list []Listed) Report {
 		}
 	}
 	for _, l := range list {
-		if l.Kind == File {
+		if l.Kind == File || l.Kind == Lab {
 			continue
 		}
 		info, err := os.Stat(l.Path)

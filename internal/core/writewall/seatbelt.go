@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // sandboxExec is macOS's own program, run by its full path so that no PATH and
@@ -117,5 +119,38 @@ func profile(p Protection) (string, []string) {
 	rule("allow file-write*", filters("subpath", p.Open))
 	rule("deny file-write*", append(filters("subpath", p.Folders), filters("literal", p.Files)...))
 	rule("deny file-write-unlink", filters("literal", p.Anchors))
+	for _, lab := range p.Labs {
+		records, ways := labPatterns(lab)
+		f := filters("regex", []string{records, ways})
+		// On the way to a record no folder or link is made, moved in, renamed
+		// or removed: either would bring records with it. A plain file there,
+		// as a repository's index of its labs is, is still written.
+		fmt.Fprintf(&b, "(deny file-write* %s)\n(deny file-write* (require-all (require-not (vnode-type REGULAR-FILE)) %s))\n", f[0], f[1])
+	}
 	return b.String(), params
+}
+
+// labPatterns are the two expressions for the lab store at store: the records
+// of approved runs with all below them, and the folders on the way to a record.
+// Every letter is matched in either case, since a path not there yet is matched
+// as the run spells it.
+func labPatterns(store string) (records, ways string) {
+	either := func(path string) string {
+		var b strings.Builder
+		for _, r := range path {
+			lower, upper := unicode.ToLower(r), unicode.ToUpper(r)
+			if lower != upper {
+				b.WriteString("[" + string(lower) + string(upper) + "]")
+				continue
+			}
+			b.WriteString(regexp.QuoteMeta(string(r)))
+		}
+		return b.String()
+	}
+	state, matrix, _ := strings.Cut(labRecordsDir, "/")
+	// Two names below the store are a lab: its repository's, then its own.
+	lab := "^" + either(store) + "/[^/]+/[^/]+"
+	records = lab + "/" + either(state) + "/" + either(matrix) + "(/|$)"
+	ways = "^" + either(store) + "(/[^/]+(/[^/]+(/" + either(state) + ")?)?)?$"
+	return records, ways
 }

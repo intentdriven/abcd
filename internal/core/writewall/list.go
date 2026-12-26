@@ -10,6 +10,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/intentdriven/abcd/internal/core/copies"
 	"github.com/intentdriven/abcd/internal/core/credential"
 	"github.com/intentdriven/abcd/internal/core/embargo/storepath"
+	"github.com/intentdriven/abcd/internal/core/runstop"
 )
 
 // Kind is what a listed path is, and so how far its refusal reaches.
@@ -30,6 +32,10 @@ const (
 	// Personal is a folder of the person's own things, refused like Folder but
 	// for a checkout and its git folder lying inside it.
 	Personal
+	// Lab is a lab store. Labs are worked in, so below it only the records of
+	// approved matrix runs are refused, with the making and moving of the
+	// folders on the way to them, in a lab that is there and in one made later.
+	Lab
 )
 
 // Listed is one protected path, as spelt under its home. It is put together
@@ -60,9 +66,10 @@ func folderOf(path string) string {
 	return path[:strings.LastIndex(path, string(filepath.Separator))+1]
 }
 
-// hostDir is where the host keeps its settings. It works in that folder while
-// a run is on, so the folder is never listed whole: only what the host is told
-// by, or runs.
+// hostDir is where the host keeps its settings. The folder is refused whole
+// (unlessWorkedIn): the host is not under the wall, only the gate's command is.
+// The names below it are listed as well, and stay refused where a run works in
+// the folder.
 const hostDir = ".claude/"
 
 // The list, relative to a home. Each is here only where a test run has no need
@@ -86,15 +93,40 @@ var listedFiles = []string{
 	strings.TrimSuffix(abcdhome.Rel(), ".noindex"),
 	".codex/config.toml", ".codex/auth.json",
 	"Library/Application Support/go/env",
+	// The other files the shell guard protects by name (internal/core/guard),
+	// which a test holds these to.
+	".envrc", ".gitmodules", ".mcp.json", ".ripgreprc", "pyrightconfig.json", ".devcontainer.json",
+	".yarnrc", ".yarnrc.yml", ".pnp.cjs", ".pnp.loader.mjs", ".pnpmfile.cjs", "bunfig.toml", ".bunfig.toml",
+	".bazelrc", ".bazelversion", ".bazeliskrc", "gradle-wrapper.properties", "maven-wrapper.properties",
+	".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml", ".lefthook.yml", ".lefthook.yaml",
+	// Cargo's settings, whose folder is its cache too.
+	".cargo/config.toml", ".cargo/config",
+	// Instructions a tool reads from a folder above the one it works in.
+	"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md",
 }
 
 var listedFolders = []string{
 	".config/git", ".config/gh", ".config/fish", ".config/opencode", ".config/gcloud",
 	".ssh", ".gnupg", ".kube",
-	"Library/LaunchAgents",
+	"Library/LaunchAgents", "Library/Keychains",
 	hostDir + "agents", hostDir + "commands", hostDir + "skills", hostDir + "hooks",
 	hostDir + "output-styles", hostDir + "rules",
 }
+
+// unlessWorkedIn are folders below a home that are refused whole, but for one
+// the run works in, or that holds what it works in: the host's and codex's own,
+// with what each keeps, remembers and installs; the git folder of a home kept
+// in git; and the folders of editors and build tools whose names the shell
+// guard protects.
+var unlessWorkedIn = []string{".claude", ".codex", ".git", ".vscode", ".idea", ".husky", ".devcontainer", ".mvn"}
+
+// labStore is the lab store's name below abcd's home, and labRecordsDir where a
+// lab, two folders down, records the matrix runs the person approved
+// (guard.LabMatrixStorePath, which a test holds these to).
+const (
+	labStore      = "lab"
+	labRecordsDir = "state/matrix"
+)
 
 var listedPersonal = []string{
 	"Desktop", "Documents", "Downloads", "Music", "Pictures", "Movies",
@@ -102,11 +134,11 @@ var listedPersonal = []string{
 	"Library/Mobile Documents", "Library/CloudStorage",
 }
 
-// abcd's own files and folders, by name: what the person chose or wrote, and
-// what abcd reads to decide what it trusts or runs. The folder itself holds the
+// The listed part of abcd's own folder, by name. The folder itself holds the
 // holds, the logs and the worktrees a run writes, so it is never listed whole,
-// and what abcd writes as it works is left off. The embargo stores among the
-// worktrees are listed one by one (embargoStores).
+// and what is not named here stays writable, but for the embargo stores among
+// the worktrees (embargoStores) and each lab's records of approved runs
+// (labRecords).
 // TestEveryNameTheBriefGivesAbcdsHomeIsListedOrLeftOut holds to one side or
 // the other each name the brief spells below the folder, and each name in its
 // two lists of what the folder holds.
@@ -168,7 +200,7 @@ var movedBy = []struct {
 	// The rest of the host's folder moves with it (hostDir).
 	{variable: "CLAUDE_CONFIG_DIR", kind: File, below: []string{".claude.json"}},
 	{variable: "CODEX_HOME", kind: File, below: []string{"config.toml", "auth.json"}},
-	{variable: "CARGO_HOME", kind: File, below: []string{"credentials.toml"}},
+	{variable: "CARGO_HOME", kind: File, below: []string{"credentials.toml", "config.toml", "config"}},
 	{variable: "DOCKER_CONFIG", kind: File, below: []string{"config.json"}},
 	{variable: "GH_CONFIG_DIR", kind: Folder},
 	{variable: "GNUPGHOME", kind: Folder},
@@ -258,6 +290,64 @@ func holdsAHome(folder string, homes []string) bool {
 	return slices.ContainsFunc(homes, func(h string) bool { return within(h, folder) })
 }
 
+// labRecords are the folders of approved matrix runs that are there now. The
+// rule on the lab store refuses them and any made later; they are listed one by
+// one so that the proof tries them. An error comes with the ones that were
+// found.
+func labRecords(home string) ([]string, error) {
+	labs := []string{join(home, abcdhome.Rel(labStore))}
+	var failed error
+	// A lab is two folders down: its repository's, then its own.
+	for range 2 {
+		var below []string
+		for _, dir := range labs {
+			entries, err := os.ReadDir(dir)
+			if err != nil && !notThere(err) {
+				failed = err
+			}
+			for _, e := range entries {
+				if e.IsDir() {
+					below = append(below, join(dir, e.Name()))
+				}
+			}
+		}
+		labs = below
+	}
+	var out []string
+	for _, lab := range labs {
+		records := join(lab, labRecordsDir)
+		if _, err := os.Lstat(records); !notThere(err) {
+			out = append(out, records)
+		}
+	}
+	return out, failed
+}
+
+// stopFolders are the folders outside abcd's own that a run stop is read from
+// (runstop.ReadPinned): the person's and this account's in the shared folder
+// the setting under home names, and in the platform's. A name there that is no
+// folder holds no stop and is left out. An error is a setting that could not be
+// read, and comes with the platform's.
+func stopFolders(home string) ([]string, error) {
+	uids := []int{os.Getuid()}
+	shared := []string{runstop.WellKnownFolder()}
+	setting, chosen, err := runstop.ReadSetting(home)
+	if chosen {
+		uids = append(uids, setting.PersonUID)
+		shared = append(shared, setting.Folder)
+	}
+	var out []string
+	for _, folder := range distinct(shared...) {
+		for _, uid := range uids {
+			dir := join(folder, runstop.StopDirName+"-"+strconv.Itoa(uid))
+			if info, look := os.Lstat(dir); look != nil || info.IsDir() {
+				out = append(out, dir)
+			}
+		}
+	}
+	return out, err
+}
+
 // leftOff is what a folder holding a home, or leading to one that does, is told
 // as.
 const leftOff = "%s is, or leads to, a folder holding your home folder, so it is not protected"
@@ -313,6 +403,21 @@ func protectedList(r Request) []Listed {
 		for _, store := range stores {
 			add(store, Folder)
 		}
+		add(join(home, abcdhome.Rel(labStore)), Lab)
+		records, err := labRecords(home)
+		if err != nil {
+			r.note(true, "the lab store under %s could not be listed whole (%s), so the write proof does not try every record of an approved run", home, reason(err))
+		}
+		for _, dir := range records {
+			add(dir, Folder)
+		}
+		stops, err := stopFolders(home)
+		if err != nil {
+			r.note(true, "the shared-folder setting under %s could not be read (%v), so a run stop in the folder it names is not protected", home, err)
+		}
+		for _, dir := range stops {
+			add(dir, Folder)
+		}
 		for _, rel := range listedPersonal {
 			add(join(home, rel), Personal)
 		}
@@ -324,9 +429,10 @@ func protectedList(r Request) []Listed {
 			add(l.Path, l.Kind)
 		}
 	}
-	// What a record names is listed unless it meets a checkout the run works
-	// in: refusing that would refuse what the run writes.
-	checkouts := append([]string{r.Checkout}, r.Also...)
+	// What a record names, and each of unlessWorkedIn, is listed unless it meets
+	// a checkout the run works in, or its git folder: refusing that would refuse
+	// what the run writes.
+	checkouts := slices.Concat([]string{r.Checkout}, r.GitFolders, r.Also)
 	looked := func(path string, kind Kind) {
 		if meets(path, checkouts) {
 			r.note(false, "%s lies inside, or holds, the checkout this run works in, so it is not protected", path)
@@ -344,6 +450,19 @@ func protectedList(r Request) []Listed {
 			looked(p, File)
 		}
 		hostDirs = append(hostDirs, join(home, hostDir))
+		for _, name := range unlessWorkedIn {
+			// One that is not there, in a home the run works in, is nothing
+			// to tell of.
+			dir := join(home, name)
+			if _, err := os.Lstat(dir); notThere(err) && meets(dir, checkouts) {
+				continue
+			}
+			looked(dir, Folder)
+		}
+	}
+	// Codex's folder moved by its variable is refused whole as well.
+	if c := r.getenv("CODEX_HOME"); filepath.IsAbs(c) {
+		looked(c, Folder)
 	}
 	// The host's folder moved by its variable holds what the one under a home
 	// does.
@@ -359,6 +478,7 @@ func protectedList(r Request) []Listed {
 			}
 		}
 		hostDirs = append(hostDirs, tidy(c))
+		looked(c, Folder)
 	}
 	for _, dir := range hostDirs {
 		folders, err := pluginFolders(dir)

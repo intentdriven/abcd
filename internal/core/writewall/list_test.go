@@ -63,9 +63,11 @@ var leftOutOfTheList = map[string]string{
 	"facilitator-mode": "a kept reading of a repository's own setting",
 	"after-update":     "what this computer was shown after an update",
 	// abcd's records of its own work. A test can damage these.
-	"history":       "the registry of repositories",
-	"voyage":        "disembark's log",
-	"lab":           "lab evidence",
+	"history": "the registry of repositories",
+	"voyage":  "disembark's log",
+	// The records of approved matrix runs below it are refused by their own
+	// rule (Lab).
+	"lab":           "lab evidence and the work of a lab",
 	"notes":         "the notes of reclaimed worktrees",
 	"ideas":         "private ideate verdicts",
 	"findings":      "the findings lists",
@@ -439,9 +441,10 @@ func TestTheCommandPageGivesTheListNameByName(t *testing.T) {
 	for start, want := range map[string][]string{
 		"\n- Files: ": listedFiles,
 		"\n- Folders, with everything below them: ":                   listedFolders,
+		"\n- Folders refused whole but for one the run works in: ":    unlessWorkedIn,
 		"\n- Your own folders, with everything below them: ":          listedPersonal,
 		"\n- Files in abcd's own folder, `" + abcdhome.Rel() + "/`: ": abcdFiles,
-		"\n- Folders in it: ":                                         abcdFolders,
+		"\n- Folders in it: ": abcdFolders,
 	} {
 		_, rest, found := strings.Cut(string(raw), start)
 		if !found {

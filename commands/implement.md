@@ -2877,10 +2877,10 @@ Nothing is protected on Linux yet, and a repository that does not ask is run as
 before. abcd's own `Makefile` and `scripts/abcd.sh` ask, so a test run through
 the gate needs no hand-made `sandbox-exec` around it.
 
-Refused, under `HOME` and under the account's own home, are the names below and
-what git's settings name. The list is abcd's and fixed: it holds these names and
-no others, so the settings or sign-in file of a tool or provider not here stays
-writable.
+Refused, under `HOME` and under the account's own home, are the names below,
+what git's settings name and the places this section says are looked up. The
+list is abcd's and fixed: what this section does not give stays writable, the
+settings or sign-in file of a tool or provider not here among it.
 
 - Files: `.gitconfig`, `.gitconfig.lock`, `.zshenv`, `.zprofile`, `.zshrc`,
   `.zlogin`, `.zlogout`, `.bashrc`, `.bash_profile`, `.bash_login`,
@@ -2894,11 +2894,21 @@ writable.
   `.claude/plugins/known_marketplaces.json`, `.abcd` (the name abcd's own
   folder had before, which stops every abcd hook where it exists),
   `.codex/config.toml`, `.codex/auth.json`,
-  `Library/Application Support/go/env`.
+  `Library/Application Support/go/env`, `.envrc`, `.gitmodules`, `.mcp.json`,
+  `.ripgreprc`, `pyrightconfig.json`, `.devcontainer.json`, `.yarnrc`,
+  `.yarnrc.yml`, `.pnp.cjs`, `.pnp.loader.mjs`, `.pnpmfile.cjs`, `bunfig.toml`,
+  `.bunfig.toml`, `.bazelrc`, `.bazelversion`, `.bazeliskrc`,
+  `gradle-wrapper.properties`, `maven-wrapper.properties`,
+  `.pre-commit-config.yaml`, `lefthook.yml`, `lefthook.yaml`, `.lefthook.yml`,
+  `.lefthook.yaml`, `.cargo/config.toml`, `.cargo/config`, `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`.
 - Folders, with everything below them: `.config/git`, `.config/gh`,
   `.config/fish`, `.config/opencode`, `.config/gcloud`, `.ssh`, `.gnupg`,
-  `.kube`, `Library/LaunchAgents`, `.claude/agents`, `.claude/commands`,
-  `.claude/skills`, `.claude/hooks`, `.claude/output-styles`, `.claude/rules`.
+  `.kube`, `Library/LaunchAgents`, `Library/Keychains`, `.claude/agents`,
+  `.claude/commands`, `.claude/skills`, `.claude/hooks`,
+  `.claude/output-styles`, `.claude/rules`.
+- Folders refused whole but for one the run works in: `.claude`, `.codex`,
+  `.git`, `.vscode`, `.idea`, `.husky`, `.devcontainer`, `.mvn`.
 - Your own folders, with everything below them: `Desktop`, `Documents`,
   `Downloads`, `Music`, `Pictures`, `Movies`, `Library/Mail`,
   `Library/Messages`, `Library/Calendars`, `Library/Mobile Documents`,
@@ -2914,12 +2924,23 @@ writable.
   `backups`, `away`, `away-sentinels`, `guard-allow`, `dogfood`, `session-bin`,
   `session-conventions`, `run`, `drive-stops`, `spend`.
 
+The host's folder and codex's are refused whole because neither tool is under
+the protection, only the gate's command is. So what the host remembers for a
+project, what it installs or updates while the run goes on, its copies of
+marketplaces and what plugins keep for themselves, abcd's downloaded program
+among it, are refused with the rest. A folder of that line that holds the
+checkout the run works in or its git folder, or lies inside one, is left
+writable and the gate says so; the names listed below `.claude` and `.codex`
+stay refused there. Of opencode, its settings folder and sign-in file are listed,
+and its data and caches stay writable. In your home, the files the shell guard
+protects by name in a checkout are refused too, and so are its folders, but for
+`.cargo` and `.yarn`, which builds fill: their settings files are listed.
+
 Git's settings add to it. Both global files git uses are read (`~/.gitconfig`,
 and `git/config` in the XDG settings folder), or the one `GIT_CONFIG_GLOBAL`
 names. So are the system settings file of the git on `PATH`, which git is asked
-for, and the one `GIT_CONFIG_SYSTEM` names; of these two, and of what they name,
-only what this account can write or put there is refused, so a system file that
-belongs to root adds nothing. Refused are those files, every file they include, one included only under
+for, and the one `GIT_CONFIG_SYSTEM` names. Refused are those files, whoever
+owns them, every file they include, one included only under
 a condition among them, and what these keys name: `core.hooksPath` and
 `init.templateDir` (folders), `core.excludesFile`, `core.attributesFile`,
 `commit.template`, `gpg.ssh.allowedSignersFile` and `gpg.ssh.revocationFile`. A
@@ -2932,16 +2953,31 @@ other key is followed: a file named inside a command a setting runs, a
 credential helper's store file among them, and the programs settings name are
 not covered.
 
-Two other places depend on the computer and are looked up as well: the program
-each `path=` line of `.abcd.noindex/path-entry` names, and the folder of each
-installed plugin, as `plugins/installed_plugins.json` records it under a home's
-`.claude` and under the folder `CLAUDE_CONFIG_DIR` names. One that lies inside a
-checkout the run works in, or holds one, is left writable, and the gate says so.
-Where a record cannot be read, or git does not say where its system file is, the
-gate says so and a preflight's proof does not pass. `.claude` is not refused
-whole, since the host works in it while a run is on: what is in it and is named
-neither above nor by that record stays writable, the session records and the
-host's own copies of plugins and marketplaces among them.
+Other places depend on the computer and are looked up as well. One is the
+program each `path=` line of `.abcd.noindex/path-entry` names. Another is the
+folder of each installed plugin, as `plugins/installed_plugins.json` records it
+under a home's `.claude` and under the folder `CLAUDE_CONFIG_DIR` names. One of
+these that lies inside a checkout the run works in, or holds one, is left
+writable, and the gate says so. The run stop is looked up too: the folders
+`abcd-stop-<uid>` of your account and of the person `shared-folder.json` names,
+in the folder it names and in the platform's shared folder. Where a record or
+that setting cannot be read, or git does not say where its system file is, the
+gate says so and a preflight's proof does not pass.
+
+In the lab store, `.abcd.noindex/lab/`, labs are worked in, so two things alone
+are refused: a write to the records of the matrix runs you approved, under each
+lab's `state/matrix/`, and making, moving or removing a folder or a link on the
+way to them, so a run makes no lab. That holds for a lab made while the run goes
+on. The rest of a lab, its snapshot and its built program among it, stays
+writable, and later commands run from there.
+
+A working copy is not a setting. The one the gate works in, and any other
+outside your own folders, stays writable: its git folder with that folder's
+settings and hooks, its `.abcd/` files and checklist, its records and the files
+its checks are run by, though the shell guard keeps an agent's hands off several
+of these. So do the programs on your `PATH`, but for the abcd your `path-entry`
+record names, a program a tool's settings name outside the folders above, and
+whatever a start-up file reads in from elsewhere.
 
 A checkout and its git folder lying inside a personal folder are let through:
 the checkout the gate is started in, and the one `make -C`, `--directory` or
@@ -2957,10 +2993,12 @@ there inside a folder from elsewhere, as said under Not covered below.
 abcd's own folder is never refused whole. What abcd writes as it works stays
 writable there, and it reads some of that back to decide what to do next: the
 load gate's holds and state, a run's state and claims, a drive's hand-back
-notes, session markers, worktrees, the folders of fenced launches, logs, caches,
-and abcd's records of its own
-work (findings, review sheets, ideas, worktree notes, labs, inbox, history). A
-test can still damage these. Two other folders stay writable: `gate-tools/`,
+notes, session markers, worktrees, the folders of fenced launches, the homes of
+walled stages with the shell file abcd writes into one at each launch, the
+clones and hand-offs of matrix runs, the checkouts a drive's preflight runs in,
+logs, caches, and abcd's records of its own
+work (findings, review sheets, ideas, worktree notes, lab evidence, inbox,
+history). A test can still damage these. Two other folders stay writable: `gate-tools/`,
 where the secrets check downloads its scanner and checks it against a pinned sum
 before each use, and `landing-reports/`, copies that nothing reads back as an
 instruction.
@@ -2977,7 +3015,8 @@ it names an absolute path: `XDG_CONFIG_HOME` (the listed folders under
 `CODEX_HOME`, `CARGO_HOME`, `DOCKER_CONFIG`, `GH_CONFIG_DIR`, `GNUPGHOME`,
 `CLOUDSDK_CONFIG`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE`, `NETRC`,
 `NPM_CONFIG_USERCONFIG`, `KUBECONFIG`, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`
-and `GOENV`. A file
+and `GOENV`. The folder `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names is refused
+whole, as the one in a home is. A file
 moved any other way is not covered: by another variable, by a tool's flag or its
 own settings, or by a variable a start file sets without exporting it to the run.
 
@@ -3002,10 +3041,12 @@ it, so the protection lets it out.
 Not covered: a second hard link a listed file already had; what a link standing
 inside a listed folder leads to; a folder, or a link to one, put where a folder
 on the way to a listed file or folder was missing, with what it already holds;
-what a system service writes for the command
-(keychain, preferences); what a program already running outside the run, a
-server or a helper of yours, writes when the run asks it to; and a delete or a
-write anywhere off the list, the rest of the home included.
+what is made or named outside the listed folders once the list is built, as an
+embargo store, a plugin installed there or a file a setting names only now;
+what a system service writes for the command (a keychain item, preferences);
+what a program already running outside the run, a server or a helper of yours,
+writes when the run asks it to; and a delete or a write anywhere off the list,
+the rest of the home and the folders directly in it included.
 
 The gate cannot see a refused write happen, so a protected command that fails
 ends with one line saying it was protected. These run without the gate's

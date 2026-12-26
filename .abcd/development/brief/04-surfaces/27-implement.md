@@ -650,26 +650,29 @@ seam, so the list and the gate do not depend on it: macOS's is a Seatbelt
 profile run by `/usr/bin/sandbox-exec`, which replaces itself with the command,
 so the process id, the arguments the gate and every other run read, the signals
 and the exit status are the command's. Linux has none yet. The list is fixed and
-abcd's own. It holds the settings files and folders of the tools a developer's
-computer carries, the person's own folders (the run's checkout and git folder let
-through inside them, and those of the folder the command is told to move to), what
-the host is told by or runs, the programs and plugin folders the computer's own
-records name, and, in abcd's own folder, by name, what the person chose
-and what abcd trusts or runs. What abcd writes as it works there is left
-writable, some of which it reads back to decide what to do next, and its records
-of its own work included. A test holds to one side or the other every name this
-brief spells below that folder, and every name in its two lists of what the
-folder holds. The command page gives the list name by name, held to
-the code's by a test. The
-variables that move a listed path are followed where the run has them, the XDG
-settings and data folders, zsh's, git's, Go's and each listed tool's own among
-them; a file moved any other way is not covered. git's system settings file is asked of
-git, and it and what it names are listed only where this account can write them.
-The host works in its own folder while a run is on, so that folder is listed in
-pieces and never whole. A place looked up that lies inside a checkout the run
-works in, or holds one, is left writable and said, and a lookup that fails is
-said and keeps the proof from passing. A test holds the list's shell start files
-and the shell guard's to each other. A file git includes only under
+abcd's own, and the command page gives it name by name, held to the code's by a
+test, with the places looked up on the computer and what stays writable. It
+holds settings, sign-in and start-up files of the tools it names; the host's
+folder and codex's whole, since neither tool is under the wall, only the gate's
+command; the person's own folders (the run's checkout and git folder let through
+inside them, and those of the folder the command is told to move to); the
+program and the plugin folders that records on the computer give; the run
+stop's folders in the shared folders; and, in abcd's own folder, the names the
+command page gives, with the embargo stores and each lab's records of approved
+matrix runs. Everything else stays writable, working copies with their git
+folders, the programs on `PATH` and what abcd writes as it works among it, some
+of which abcd reads back to decide what to do next. A test holds to one side or
+the other every name this brief spells below abcd's folder, and every name in
+its two lists of what the folder holds. Other tests hold the list to the shell
+guard: each file and folder it protects by name, and each store it keeps from an
+agent, is refused in a home or named there with why. The variables that move a
+listed path are followed where the run has them, the XDG settings and data
+folders, zsh's, git's, Go's and each listed tool's own among them; a file moved
+any other way is not covered. git's system settings file is asked of git, and it
+and what it names are listed whoever owns them. A folder listed whole, or a
+place looked up, that lies inside a checkout the run works in, or holds one, is
+left writable and said, and a lookup that fails is said and keeps the proof from
+passing. A file git includes only under
 a condition is read on its own, so that what it names is listed too. Both of
 git's global files are read, and of the settings that name a path only the keys
 the command page gives are followed, their values in every form git's manual
@@ -684,7 +687,12 @@ account database names no home for the account, only what `HOME` and the
 variables give is listed, that is said too, and the proof does not pass. The worktree
 store stays writable, since a run works in it, but each embargo store in it that
 is there when the list is built is refused whole
-([`37-embargo.md`](37-embargo.md)); one first made after that is not. The profile
+([`37-embargo.md`](37-embargo.md)); one first made after that is not. The lab
+store stays writable too, since labs are worked in: under each lab's
+`state/matrix/`, where the runs the person approved are recorded
+([`31-lab.md`](31-lab.md)), a rule refuses every write, in a lab made later as
+well, and no folder or link on the way there can be made, moved or removed, so a
+run under the wall makes no lab. The profile
 leaves setuid programs unable to run, all but `/bin/ps`, which it lets out
 because the gate reads processes with it.
 
@@ -703,11 +711,12 @@ read without its conditions. The gate's own trial, when it runs out of time,
 ends the gate with the line a drive reads as a gate giving up, not as a failing
 check. A trial that runs out in the tests of the protection, or git outlasting
 its limit in the proof, fails the preflight with no such line, as a failing check
-does. An audit run beside the preflight's wait that its gate did not run is
-printed line by line under the audit program's name, so the gate's line in it is
-not read as the preflight's. So can git outlasting its limit in the gate alone: the gate says so and
+does. So can git outlasting its limit in the gate alone: the gate says so and
 starts the run with a shorter list, and a proof that git answers in time can
-then get through at a path only git's settings name. The person's
+then get through at a path only git's settings name. An audit run beside the
+preflight's wait that its gate did not run is printed line by line under the
+audit program's name, so the gate's line in it is not read as the preflight's.
+The person's
 `protect.off`, read from the machine layer under the
 account's own home alone, switches it off on their computer. The release cut then
 refuses only where the environment it is started in asks for the protection, as a

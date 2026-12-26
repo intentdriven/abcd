@@ -16,6 +16,9 @@ type Protection struct {
 	// Folders are refused whole and Files one file each, also inside Open.
 	Folders []string
 	Files   []string
+	// Labs are lab stores, of which only the records of approved runs and the
+	// folders on the way to them are refused (labPatterns).
+	Labs []string
 	// Anchors are the folders and links above a protected path: none may be
 	// removed or renamed, which would move the path out from under its rule.
 	Anchors []string
@@ -43,6 +46,8 @@ func Protect(r Request) Protection {
 			dest = &p.Files
 		case Folder:
 			dest = &p.Folders
+		case Lab:
+			dest = &p.Labs
 		default:
 			dest = &p.Personal
 		}
@@ -56,9 +61,12 @@ func Protect(r Request) Protection {
 			above(end)
 		}
 		for _, k := range links {
-			if k.last {
+			switch {
+			case k.last && l.Kind == Lab:
+				p.Files = append(p.Files, k.path)
+			case k.last:
 				*dest = append(*dest, k.path)
-			} else {
+			default:
 				anchors[k.path] = true
 			}
 			above(k.path)
@@ -79,7 +87,7 @@ func Protect(r Request) Protection {
 	for d := range anchors {
 		p.Anchors = append(p.Anchors, d)
 	}
-	for _, s := range []*[]string{&p.Personal, &p.Open, &p.Folders, &p.Files, &p.Anchors} {
+	for _, s := range []*[]string{&p.Personal, &p.Open, &p.Folders, &p.Files, &p.Labs, &p.Anchors} {
 		slices.Sort(*s)
 		*s = slices.Compact(*s)
 	}

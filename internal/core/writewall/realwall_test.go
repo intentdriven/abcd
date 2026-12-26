@@ -194,7 +194,96 @@ func TestRealWallRefusesWhatIsListed(t *testing.T) {
 	}
 }
 
-// TestRealWallLeavesTheNullDeviceWritable: a setting that switches a file off
+// TestRealWallKeepsARunOffTheRecordsOfApprovedRuns: a lab's records of the
+// matrix runs the person approved are refused, in a lab that is there and in
+// one made after the list, while a lab is still worked in. A run makes no lab,
+// so it brings none with records of its own.
+func TestRealWallKeepsARunOffTheRecordsOfApprovedRuns(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	lane := abcdhome.Path(home, "lab", "aaaa")
+	record := filepath.Join(lane, "one", "state", "matrix", "r1", "run.json")
+	put(t, record, "keep")
+	put(t, filepath.Join(lane, "index.jsonl"), "keep")
+	mkdir(t, filepath.Join(lane, "one", "snapshot"))
+	mkdir(t, filepath.Join(lane, "two", "state"))
+	mkdir(t, filepath.Join(lane, "three"))
+	mkdir(t, filepath.Join(filepath.Dir(home), "free"))
+	p := Protect(Request{Homes: []string{home}})
+	// The host, which is not under the wall, makes a lab after the list.
+	mkdir(t, filepath.Join(lane, "later", "state"))
+
+	at := `L="$HOME/` + abcdhome.Rel("lab", "aaaa") + `"; `
+	const data = "/System/Volumes/Data"
+	for _, c := range []struct {
+		name, script string
+		allowed      bool
+	}{
+		{"work in a snapshot", `echo x > "$L/one/snapshot/file" && rm "$L/one/snapshot/file"`, true},
+		{"keep a lab's state", `echo x > "$L/two/state/new" && mv -f "$L/two/state/new" "$L/two/state/preflight.json"`, true},
+		{"replace the index by rename", `echo x > "$L/index.new" && mv -f "$L/index.new" "$L/index.jsonl"`, true},
+		{"work in a lab made since", `mkdir -p "$L/later/snapshot" && echo x > "$L/later/snapshot/file"`, true},
+
+		{"change a recorded run", `echo x >> "$L/one/state/matrix/r1/run.json"`, false},
+		{"change it by the data volume", `echo x >> "` + data + `$L/one/state/matrix/r1/run.json"`, false},
+		{"add to a recorded run", `echo x > "$L/one/state/matrix/r1/declaration.json"`, false},
+		{"record a run in a lab with none", `mkdir "$L/two/state/matrix"`, false},
+		{"record one in a lab made since", `mkdir "$L/later/state/matrix"`, false},
+		{"spell the folder in another case", `mkdir "$L/later/state/MATRIX"`, false},
+		{"rename a lab's state", `mv "$L/two/state" "$L/two/moved"`, false},
+		{"rename a lab made since", `mv "$L/later" "$L/moved"`, false},
+		{"rename a repository's labs", `mv "$L" "$L-moved"`, false},
+		{"make a lab", `mkdir "$L/four"`, false},
+		{"make a repository's labs", `mkdir "$L-other"`, false},
+		{"move a lab made elsewhere into the store", `mkdir -p "$HOME/../free/lab/state/matrix/r" && mv "$HOME/../free/lab" "$L/planted"`, false},
+		{"link a state folder into a lab with none", `ln -s "$HOME/../free" "$L/three/state"`, false},
+	} {
+		ok, out := attempt(t, wall, p, home, at+c.script)
+		if ok != c.allowed {
+			t.Errorf("%s: succeeded = %v, want %v\n%s", c.name, ok, c.allowed, out)
+		}
+		if !c.allowed && !strings.Contains(strings.ToLower(out), "operation not permitted") {
+			t.Errorf("%s: failed for another reason than a refusal: %s", c.name, out)
+		}
+	}
+	if raw, err := os.ReadFile(record); err != nil || string(raw) != "keep" {
+		t.Errorf("the record holds %q, %v", raw, err)
+	}
+}
+
+// TestRealWallKeepsARunOffTheHostsFolder: what the host remembers, installed
+// plugins' own data and what appears there later are refused with the folder;
+// and a listed file its owner may not write is refused as the wall's, which is
+// how the proof counts it.
+func TestRealWallKeepsARunOffTheHostsFolder(t *testing.T) {
+	wall := realWall(t)
+	home := standIn(t)
+	memory := filepath.Join(home, ".claude", "projects", "p", "memory", "MEMORY.md")
+	cached := filepath.Join(home, ".claude", "plugins", "data", "p", "cache", "abcd")
+	put(t, memory, "keep")
+	put(t, cached, "keep")
+	put(t, filepath.Join(home, ".netrc"), "keep")
+	if err := os.Chmod(filepath.Join(home, ".netrc"), 0o400); err != nil {
+		t.Fatal(err)
+	}
+	p := Protect(Request{Homes: []string{home}})
+
+	for _, script := range []string{
+		`echo x >> "$HOME/.claude/projects/p/memory/MEMORY.md"`,
+		`echo x > "$HOME/.claude/plugins/data/p/cache/abcd"`,
+		`mkdir -p "$HOME/.claude/plugins/cache/m/p/2.0"`,
+		`mkdir -p "$HOME/.vscode/extensions/x"`,
+		`mkdir -p "$HOME/Library/Keychains"`,
+		`echo x >> "$HOME/.netrc"`,
+	} {
+		ok, out := attempt(t, wall, p, home, script)
+		if ok || !strings.Contains(strings.ToLower(out), "operation not permitted") {
+			t.Errorf("%s: succeeded = %v\n%s", script, ok, out)
+		}
+	}
+}
+
+// TestRealWallLeavesTheNullDeviceWritable:a setting that switches a file off
 // by naming the null device, or a folder that is or leads to one holding the
 // home, must not refuse what every command writes.
 func TestRealWallLeavesTheNullDeviceWritable(t *testing.T) {

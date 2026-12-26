@@ -159,16 +159,22 @@ func TestProtectOpensOnlyACheckoutInsideAPersonalFolder(t *testing.T) {
 func TestTheProfileNamesEveryPathByItsParameterAlone(t *testing.T) {
 	odd := `/h/a "b" (c)`
 	text, params := profile(Protection{Personal: []string{odd}, Open: []string{odd + "/repo"},
-		Folders: []string{"/h/.ssh"}, Files: []string{"/h/.zshrc"}, Anchors: []string{"/h"}})
+		Folders: []string{"/h/.ssh"}, Files: []string{"/h/.zshrc"}, Anchors: []string{"/h"}, Labs: []string{"/h/a.b"}})
 	if strings.Contains(text, "/h") {
 		t.Errorf("a path is written into the profile:\n%s", text)
 	}
-	wantAll(t, "parameters", params, "P0="+odd, "P1="+odd+"/repo", "P2=/h/.ssh", "P3=/h/.zshrc", "P4=/h")
+	// The lab store's two expressions are parameters too, each letter in
+	// either case and the store's own marks taken as they are.
+	wantAll(t, "parameters", params, "P0="+odd, "P1="+odd+"/repo", "P2=/h/.ssh", "P3=/h/.zshrc", "P4=/h",
+		`P5=^/[hH]/[aA]\.[bB]/[^/]+/[^/]+/[sS][tT][aA][tT][eE]/[mM][aA][tT][rR][iI][xX](/|$)`,
+		`P6=^/[hH]/[aA]\.[bB](/[^/]+(/[^/]+(/[sS][tT][aA][tT][eE])?)?)?$`)
 	rules := []string{
 		`(deny file-write* (subpath (param "P0")))`,
 		`(allow file-write* (subpath (param "P1")))`,
 		`(deny file-write* (subpath (param "P2")) (literal (param "P3")))`,
 		`(deny file-write-unlink (literal (param "P4")))`,
+		`(deny file-write* (regex (param "P5")))`,
+		`(deny file-write* (require-all (require-not (vnode-type REGULAR-FILE)) (regex (param "P6"))))`,
 	}
 	at := 0
 	for _, rule := range rules {
