@@ -117,17 +117,22 @@ func withDroppedHeads(root *os.Root, sc *scanner.Scanner, scanErr error, tracked
 
 // planDroppedHeads is the write's side of the tips' file, run before any byte
 // is written: it answers c with no tip in it, as the list is saved, and a save
-// for the tips that answers whether it wrote a file. onDisk is the branches the
+// for the tips. The save answers how to take itself back (unsaveTips), nil when
+// it wrote nothing. onDisk is the branches the
 // list on disk names on its dropped items, whose tips stay (keepNamed). It
 // refuses over a file the reader cannot use, and a file the reader would refuse.
-func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk map[string][]string) (Checklist, func() (bool, error), error) {
+func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk map[string][]string) (Checklist, func() (func() error, error), error) {
 	// A tips' file the reader cannot use is never replaced: what it holds, a
 	// newer abcd's fields among it, would go with no trace.
 	present := headsPresent(root)
 	var old map[string]map[string]string
+	var was []byte
 	if present {
 		var why string
 		if old, why = loadHeads(root, sc, nil); why != "" && why != absent {
+			return Checklist{}, nil, &DroppedHeadsError{Why: why}
+		}
+		if was, why = readKept(root, DroppedHeadsRelPath); why != "" && why != absent {
 			return Checklist{}, nil, &DroppedHeadsError{Why: why}
 		}
 	}
@@ -139,21 +144,41 @@ func planDroppedHeads(root *os.Root, sc *scanner.Scanner, c Checklist, onDisk ma
 	}
 	// No file is made where there is nothing to hold and none is there.
 	if !present && len(tips.Items) == 0 {
-		return list, func() (bool, error) { return false, nil }, nil
+		return list, func() (func() error, error) { return nil, nil }, nil
 	}
 	if _, _, why := decodeHeads(data); why != "" {
 		return Checklist{}, nil, refuse("dropped_heads", "would make a drop-tips file the reader refuses, because it "+why)
 	}
 	// The tips go to disk before the list, so a writer killed between the two
 	// never takes a tip out of the list before the file holds it.
-	save := func() (bool, error) {
+	undo := func() error {
+		if was == nil {
+			return root.Remove(DroppedHeadsRelPath)
+		}
+		return fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, was, storePerm)
+	}
+	save := func() (func() error, error) {
 		if err := fsutil.WriteFileAtomicInRoot(root, DroppedHeadsRelPath, data, storePerm); err != nil {
-			return false, fmt.Errorf("checklist: writing %s: %w", DroppedHeadsRelPath, err)
+			return nil, fmt.Errorf("checklist: writing %s: %w", DroppedHeadsRelPath, err)
 		}
 		afterDroppedHeads()
-		return true, nil
+		return undo, nil
 	}
 	return list, save, nil
+}
+
+// unsaveTips takes a saved tips' file back after the list's write failed with
+// cause, so the commits recorded before it stay in force. Where it cannot, the
+// error says what the file now holds, and changed is true.
+func unsaveTips(undo func() error, cause error) (changed bool, err error) {
+	if undo == nil {
+		return false, cause
+	}
+	if uerr := undo(); uerr != nil {
+		return true, fmt.Errorf("%w; checklist.dropped-heads.json already holds the commits of this change, "+
+			"although the list does not, and could not be put back: %w", cause, uerr)
+	}
+	return false, cause
 }
 
 // loadHeads reads the tips' file as load reads the list: the same file gate,

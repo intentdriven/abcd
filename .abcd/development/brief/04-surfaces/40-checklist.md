@@ -64,7 +64,8 @@ skips every other one. A list that still holds a tip inside an item is read, and
 the next write moves the tip to the file; where the file and the list both have
 a tip for one branch, the file's stays. A write puts the tips on disk before the
 list, so a writer killed between the two never takes a tip out of the list
-before the file holds it. A write removes an entry only when the saved list it
+before the file holds it. Should the list's write then fail with an error, the write puts the tips'
+file back as it found it, or says that it could not. A write removes an entry only when the saved list it
 starts from no longer has that branch, however it is capitalised, on that item
 as a dropped one. So the write that changes the item's state, or removes the
 reference, leaves the entry in place and a following write deletes it. If that

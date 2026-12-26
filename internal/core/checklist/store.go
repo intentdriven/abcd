@@ -234,12 +234,13 @@ func writeKeeping(repoRoot string, c Checklist, keep bool, onDisk map[string][]s
 		}
 		return err
 	}
-	wroteTips, err := saveTips()
+	undoTips, err := saveTips()
 	if err != nil {
 		return "", fail(err, false)
 	}
 	if err := fsutil.WriteFileAtomicInRoot(root, FileRelPath, data, storePerm); err != nil {
-		return "", fail(fmt.Errorf("checklist: writing %s: %w", FileRelPath, err), wroteTips)
+		changed, err := unsaveTips(undoTips, fmt.Errorf("checklist: writing %s: %w", FileRelPath, err))
+		return "", fail(err, changed)
 	}
 	if err := fsutil.WriteFileAtomicInRoot(root, LastGoodRelPath, data, storePerm); err != nil {
 		return "", fail(fmt.Errorf("checklist: %s was written, but %s was not updated: %w", FileRelPath, LastGoodRelPath, err), true)
