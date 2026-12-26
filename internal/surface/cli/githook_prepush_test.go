@@ -79,6 +79,20 @@ func withoutPreflightEnv(env []string) []string {
 	})
 }
 
+// withoutMakeAbove is env less what a make above this test hands down: its
+// flags, and the words given on its line, which a make the test starts would
+// read as words on its own. `make preflight UNPROTECTED=1`, or one given
+// PREFLIGHT_FRESH=1, reaches the test stages this way.
+func withoutMakeAbove(env []string) []string {
+	return slices.DeleteFunc(slices.Clone(env), func(kv string) bool {
+		switch k, _, _ := strings.Cut(kv, "="); k {
+		case "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "UNPROTECTED", "PREFLIGHT_FRESH", "PREFLIGHT_RECORDS_ONLY":
+			return true
+		}
+		return false
+	})
+}
+
 // prePushCaseFromTemplate is a case under a new temporary directory, laid out
 // by seed: with git the first time key is asked for, and from then on copied
 // from that one (fixture_template_test.go), its clone's origin set to its own
@@ -690,11 +704,15 @@ func TestMakePreflightMintsTheReceiptAfterItsLastGate(t *testing.T) {
 	if err != nil {
 		t.Skip("not in a git checkout")
 	}
+	// A make above that was run unprotected hands that word down, and the
+	// recipe read here is the one a plain `make preflight` runs.
+	t.Setenv("UNPROTECTED", "1")
+	t.Setenv("MAKEFLAGS", " -- UNPROTECTED=1")
 	dryRun := func(args ...string) []string {
 		t.Helper()
 		cmd := exec.Command("make", append([]string{"-n"}, args...)...)
 		cmd.Dir = strings.TrimSpace(string(out))
-		cmd.Env = gittest.Env(t)
+		cmd.Env = withoutMakeAbove(gittest.Env(t))
 		dry, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("make -n %s: %v\n%s", strings.Join(args, " "), err, dry)
@@ -816,7 +834,12 @@ func TestMakePreflightTakesTheRecordsRuleOnlyForARecordsChange(t *testing.T) {
 	// commit the clone lacks; the Makefile's classifier must not read it here
 	// (iss-2612100549034514).
 	t.Setenv("ABCD_RECORDS_ONLY_BASE", strings.Repeat("deadbeef", 5))
+	// Nor a word a make above was given: this one takes the full rule whatever
+	// the change.
+	t.Setenv("PREFLIGHT_FRESH", "1")
+	t.Setenv("MAKEFLAGS", " -- PREFLIGHT_FRESH=1")
 	c := newPrePushCase(t)
+	c.env = withoutMakeAbove(c.env)
 	root := prePushSourceRoot(t)
 	// go.mod too: the Makefile reads the toolchain it declares as it parses.
 	for _, rel := range []string{"Makefile", "go.mod", "scripts/pinned-toolchain.sh"} {
