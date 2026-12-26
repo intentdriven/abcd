@@ -51,13 +51,13 @@ func TestAFolderAtATemporaryNameBlocksNoMove(t *testing.T) {
 	}
 }
 
-func TestAFolderAtTheRecordIsRefusedSayingWhatClearsIt(t *testing.T) {
+func TestAFolderAtTheRecordStopsTheWriteAndNamesTheRemedy(t *testing.T) {
 	root := stopFixtures()["a list and a copy that differ beside the folder"](t)
 	filledFolderAt(t, root, checklist.UntoldRelPath)
 	for range 2 {
 		err := addEntry(root, "added")
 		if err == nil || !strings.Contains(err.Error(), "move that folder away") {
-			t.Fatalf("the refusal does not say what clears it: %v", err)
+			t.Fatalf("folder at the record: the write's error does not ask for the folder to be moved: %v", err)
 		}
 		if got := keptNames(t, root); len(got) != 0 {
 			t.Fatalf("a refused write left copies: %q", got)
@@ -70,7 +70,7 @@ func noHardLinks(t *testing.T) {
 	t.Cleanup(checklist.SwapLinkForTest(func(*os.Root, string, string) error { return syscall.ENOTSUP }))
 }
 
-func TestWithoutHardLinksALeftoverIsKeptAndAnAsideRefusalSaysWhatClearsIt(t *testing.T) {
+func TestWhereNoSecondNameCanBeGiven(t *testing.T) {
 	t.Run("what a stopped move took", func(t *testing.T) {
 		root := savedAsTheMoveTakesIt(t)
 		noHardLinks(t)
@@ -86,7 +86,7 @@ func TestWithoutHardLinksALeftoverIsKeptAndAnAsideRefusalSaysWhatClearsIt(t *tes
 		noHardLinks(t)
 		err := addEntry(root, "next")
 		if err == nil || !strings.Contains(err.Error(), "move it away") {
-			t.Fatalf("the refusal does not say what clears it: %v", err)
+			t.Fatalf("no second names on this volume: the write's error does not ask for the list to be moved: %v", err)
 		}
 		if got := keptNames(t, root); len(got) != 0 {
 			t.Errorf("a refused write left copies: %q", got)

@@ -13,7 +13,7 @@ import (
 // kept_checkout_test.go — a file git tracks in the tier is the repository's, so
 // it is left where it is and is not said (iss-2612241040232726).
 
-func TestAFileThatCameWithTheCheckoutIsLeftAloneAndUnsaid(t *testing.T) {
+func TestAGitTrackedFileIsNeitherSaidNorMoved(t *testing.T) {
 	theirs := marshal(t, listAt("00", entry("from-the-clone", "From the clone", checklist.Working)))
 	for name, tc := range map[string]struct {
 		rel    string
