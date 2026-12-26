@@ -756,6 +756,18 @@ earlier version wrote wider is narrowed when abcd next writes it
                                  other than its own
   drive-stops/                   one file per run a drive stopped on, which holds
                                  that run until a person lifts it
+  run/                           drive-bin/, the copies of abcd a drive runs
+                                 from; drives/, one record a running drive; and
+                                 limits.json, the load limits an agent moved for
+                                 the run
+  spend/                         the ledger of what each provider account has
+                                 spent this week
+  gate-tools/<tool>/<version>/   a release a gate downloads where the computer
+                                 lacks the pinned one, checked against its pinned
+                                 sum before each use
+  landing-reports/<root-sha>/    a copy of the receipt each landed head was
+                                 counted on, one file a head; nothing reads it
+                                 back as an instruction
   handbacks/<root-sha>/          a drive's hand-back notes, one <issue>.json each,
                                  which a later drain a person runs takes in
   agents/                        the launch ledger: one file per agent abcd starts,

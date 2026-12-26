@@ -83,7 +83,10 @@ var (
 		"stop.json", "stop-log.jsonl",
 	}
 	abcdFolders = []string{"identity", "profiles", "sources", "transcripts", "memory", "backups",
-		"away", "away-sentinels", "guard-allow", "dogfood", "session-bin", "session-conventions"}
+		"away", "away-sentinels", "guard-allow", "dogfood", "session-bin", "session-conventions",
+		// The copies of abcd a drive runs from with the record of running drives,
+		// the runs a drive stopped on, and the ledger of what was spent.
+		"run", "drive-stops", "spend"}
 )
 
 // movedBy is a variable that moves a listed path. What it names is protected as

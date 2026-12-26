@@ -35,7 +35,6 @@ var leftOutOfTheList = map[string]string{
 	// The state of an autonomous run.
 	"runs":           "a run's log and claims",
 	"run-checkouts":  "where a run's driver worked",
-	"drive-stops":    "the runs a drive stopped on",
 	"handbacks":      "a drive's hand-back notes",
 	"agents":         "the ledger of agents abcd starts",
 	"matrix":         "a matrix run's clones",
@@ -61,6 +60,12 @@ var leftOutOfTheList = map[string]string{
 	"interviews":    "the answers of a setup run",
 	"spotcheck":     "the spot-check mark",
 	"dry-runs":      "dry-run receipts",
+	// A copy of a landed change's receipt, which nothing reads back as an
+	// instruction.
+	"landing-reports": "the copies of landed receipts",
+	// The secrets check fetches into it from inside a preflight, and checks what
+	// it holds against its pinned sum before each use.
+	"gate-tools": "the scanner a gated run downloads",
 	// abcd lays these itself, from any command, on a home that lacks them.
 	".gitignore":     "abcd's own ignore file",
 	"gitignore-laid": "the marker of that lay",
@@ -157,7 +162,7 @@ func TestTheListHoldsWhatThePersonChoseAndWhatAbcdRuns(t *testing.T) {
 		wantAll(t, "files", files, own(name))
 	}
 	for _, name := range []string{"memory", "backups", "away", "away-sentinels", "guard-allow", "dogfood",
-		"session-bin", "session-conventions"} {
+		"session-bin", "session-conventions", "run", "drive-stops", "spend"} {
 		wantAll(t, "folders", folders, own(name))
 	}
 }
