@@ -210,10 +210,20 @@ code is checked for a fix of each thing the report describes, and where no fix
 commit is on record yet, the entry is made after that check and never ahead of
 it; the text is also set against every other advisory still open, so that it
 describes and points at none; once published, it is read back. Anything unfixed
-or unclear waits for the person. A person's
-verdict is not replaced without them, and no report is relabelled so that it
-can be closed. Neither the close nor the publish verb reads the mode, so this
-is the host's rule to keep. The command page,
+or unclear waits for the person.
+
+A close carries duties too, added by the technical facilitator: they bind the
+session more tightly than the person's ruling and grant it nothing further.
+Intake has again left nothing unread, and the closing text, which the reporter
+reads, is compared with each other advisory still open so that it neither
+describes nor points at one. A doubt means no approval, and the matter goes to
+the person, queued for them if they are away. Every close is reported to them,
+by private record and reason, in the session or through that queue, and never in
+public.
+
+A person's verdict is not replaced without them, and no report is relabelled so
+that it can be closed. Neither the close nor the publish verb reads the mode, so
+this is the host's rule to keep. The command page,
 [`commands/embargo.md`](../../../../commands/embargo.md), says so to the host
 and to the person.
 

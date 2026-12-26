@@ -256,6 +256,18 @@ not auto. The close verb does not check the mode, so this rule is yours to keep.
   verdict rules under Triage: what a person decided stands unless they agree to a
   change, and `not-a-vulnerability` is never picked for a report that fits a
   different verdict, just to get it closed.
+
+  The reporter gets `text`, so reading it includes looking for the other reports
+  in it. Run `abcd embargo intake` and give no digest for the close while
+  anything is `unread`. Then hold `text` against each other advisory that is
+  still open, the same set as under Publish: it passes only when it neither
+  describes nor points at any of them. Where it does, or you are in doubt, keep
+  the digest back. A person who is there hears it from you; for one who is away,
+  queue it with `abcd mode queue "<why>" --act embargo-approve`. Once an
+  advisory is closed, the person learns which private record it was and why it
+  was closed, told in the session or, in their absence, queued the same way. A
+  queued `<why>` names the private record and never the advisory's id or title,
+  and none of this goes anywhere public.
 - A close on `not-abcds` or `public-track` is not granted by auto: it takes the
   person's yes, as above. Where the question goes to the technical facilitator
   under auto, it carries this line:
