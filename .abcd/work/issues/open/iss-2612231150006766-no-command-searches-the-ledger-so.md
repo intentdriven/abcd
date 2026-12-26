@@ -21,3 +21,7 @@ Filing nine records from the round's reports needed the same again: three trees 
 ## Note, 25 December 2026
 
 Two cases on 25 December in one branch of records: a remedy that a reader proposed went against a recorded decision, and an issue filed on request doubled an open one. Each was found a round later, about 15 minutes in all (estimate). The search asked for reads the decisions as well.
+
+## Note, 26 December 2026
+
+The ruling iss-344 waited on is given: the match at filing reads the issues on branches that have not landed (dcn-2612260936408283). That part of the ask of 24 December is now the draft itd-2612260936345078. The search command and the match by named file stay here.
