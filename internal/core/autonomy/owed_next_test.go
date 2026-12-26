@@ -129,7 +129,7 @@ func TestNextLiveSentenceNotAddedPastTheBound(t *testing.T) {
 	rec := awayRec(now, false)
 	wake := StopInput{SessionCrons: crons("*/10 * * * *")}
 	young := owedOf(running(unpushedBr, now.Add(-time.Minute)))
-	st := SessionState{Fingerprint: young.Fingerprint(), WholeSaid: young.Fingerprint(), WakeFingerprint: young.CappedFingerprint(), Wakes: MaxWakesUnchanged}
+	st := SessionState{Fingerprint: young.Fingerprint(), Under: rec.Start, WholeSaid: young.Fingerprint(), WakeFingerprint: young.CappedFingerprint(), Wakes: MaxWakesUnchanged}
 	st.WaitingSince = now.Add(-LiveWorkBound - time.Minute)
 	v := judgeAt(t, rec, young, wake, st, now)
 	if !v.Block || v.Row != 4 || !strings.Contains(v.Reason, "longer than the bound") {

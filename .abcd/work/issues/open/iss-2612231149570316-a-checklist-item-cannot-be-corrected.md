@@ -17,3 +17,7 @@ A checklist item cannot be corrected: checklist set changes its state and owner 
 ## Figures 2026-12-23, fifth round
 
 Another session on 23 December closed an item and added a new one about 15 times, once for each review round, because the title cannot be set.
+
+## Figures 2026-12-25
+
+Three sessions met it again on 25 December (reported). One closed an item and added another three times for a single branch. One added a new item at each new head. One had no way to record that a branch waits for another, and ran nine-minute watches instead. For that last case `--waits-on` needs to take a branch: it takes `pr:<number>` already, but not `branch:<name>`.

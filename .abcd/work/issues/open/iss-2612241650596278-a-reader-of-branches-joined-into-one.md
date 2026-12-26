@@ -21,3 +21,7 @@ Asked for again in one evening by six more readers of joined branches: each side
 ## Note, 25 December 2026
 
 Asked for as well: the list is the branch's own files, without what the default branch already holds. On 24 December a diff taken from an older base showed both readers 280 record files beside the branch's own 63 (reported). Test, failing first: a branch with two merge bases lists its own files alone.
+
+## Note, 25 December 2026
+
+The session that joins the default branch into its own branch wants such facts too, before any reading is asked for, to know whether a short second reading will do: the files both sides changed, its own changed lines lost in the join, records that are open again after it, whether there is one merge base, and the merge tried both with and without rename pairing (iss-2612242143549940). On 25 December 2026 three sessions reported judging this by hand, and one account does it by scripts, 5 to 15 minutes at each join (reported). Asked for: one command that lists these for a join with the default branch, without a reading being asked for. The command that puts a branch on named commits (iss-2612240244537209) could print the same list. Test, failing first: after a join in which a record that one side resolved is open again, the command lists it.

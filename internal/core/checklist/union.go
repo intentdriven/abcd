@@ -484,7 +484,7 @@ func answer(l lists) Result {
 		// The folder is made only on the way to writing a list, so beside it
 		// "never written" would claim more than the read knows.
 		if l.blocked {
-			return Result{Source: FromNothing, Reason: "No checklist to show: " + path.Base(FileRelPath) + " and " +
+			return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: " + path.Base(FileRelPath) + " and " +
 				path.Base(LastGoodRelPath) + " are absent, though the folder checklist.json/ is there, so a list may have been kept here. " +
 				"Leave the folder where it is."}
 		}
@@ -493,7 +493,7 @@ func answer(l lists) Result {
 		if len(faults) == 0 {
 			faults = []string{path.Base(FileRelPath) + " " + absent}
 		}
-		return Result{Source: FromNothing, Reason: "No checklist to show: " + strings.Join(faults, ", ") +
+		return Result{Source: FromNothing, Unread: true, Reason: "No checklist to show: " + strings.Join(faults, ", ") +
 			", and " + path.Base(LastGoodRelPath) + " " + l.mirror.why + "." +
 			repairs(l.blocked, l.live, l.old, l.mirror)}
 	}

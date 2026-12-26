@@ -12,7 +12,8 @@ import (
 const neverWritten = "No checklist has been written in this working copy yet."
 
 // TestAnEmptyReadingSaysWhetherAListMayBeThere: every read that ends with no
-// list says "never written" only where no file and no folder speaks of one.
+// list says "never written" only where no file and no folder speaks of one, and
+// marks every other such answer unread, which a front door decides by.
 func TestAnEmptyReadingSaysWhetherAListMayBeThere(t *testing.T) {
 	broken := func(rel string) func(*testing.T) string {
 		return func(t *testing.T) string {
@@ -67,6 +68,9 @@ func TestAnEmptyReadingSaysWhetherAListMayBeThere(t *testing.T) {
 			}
 			if (res.Reason == neverWritten) != tc.never {
 				t.Errorf("Read says %q; never written is %v here", res.Reason, tc.never)
+			}
+			if res.Unread == tc.never {
+				t.Errorf("Unread = %v over %q; never written is %v here", res.Unread, res.Reason, tc.never)
 			}
 		})
 	}

@@ -1,7 +1,9 @@
 ---
 id: adr-2612241302351648
 slug: a-model-that-has-read-an-outsider-s-text
-status: proposed
+status: accepted
+accepted_by: "the person"
+accepted_at: 2026-12-26T09:35:30Z
 date: 2026-12-24
 supersedes: null
 superseded_by: null

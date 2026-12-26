@@ -9,7 +9,7 @@ found_during: "autonomous-run-2026-10-28"
 origin: researcher-authored
 production_mode: hand-written
 found_at: "internal/core/claim"
-remedy: "Make a repeated --footprint on a held id add to the footprint (union) and print the resulting list; narrowing becomes an explicit flag."
+remedy: "Give `reserve` a new option that appends one path to the footprint already held, and have it print the list that results. Leave a repeated `--footprint` replacing the footprint, warning included. Have the help of `reserve`, and the refusal that another person is shown, say that replacing is how a footprint is made smaller. Test, seen failing first: after the option, the printed footprint holds every earlier path and the new one; a repeated `--footprint` still replaces."
 ---
 
 Re-running abcd reserve <id> --footprint X on an id already held replaces the held footprint with X instead of adding X to it, so extending a reservation path by path silently drops the earlier paths and leaves them open to peers. Two sessions met it on 27-28 Oct and had to re-reserve with the full list in one call.
@@ -19,3 +19,7 @@ Re-running abcd reserve <id> --footprint X on an id already held replaces the he
 ## Figures 2026-12-24, sixth round
 
 A related cost on 23 or 24 December: a finished one-line edit held a whole page of 2,100 lines (counted) and stopped another account's build; a few minutes, because somebody wrote, and about 20 hours otherwise (estimate). The same `reserve` command run again with the footprint without the page freed it, which is the replacing that this record describes, used on purpose; if a repeated `--footprint` comes to add, that way out goes, so narrowing needs its own flag, as the remedy says. Neither the help of `reserve` nor the refusal that the other person meets says that a footprint can be made smaller (read in the help and `internal/core/claim/crowd.go`). Asked for: both say so, and the refusal says how many lines of the page the holder's branch changes.
+
+## Note, 25 December 2026
+
+The remedy changed on this day. Its first form had a repeated `--footprint` add to the footprint, with narrowing moved to a flag of its own, which would have taken away the way of narrowing described under 24 December. A new option for adding, with replacement left as it is, serves both. The need to add came up again: to add one file, the whole footprint has to be typed, or the paths not typed are no longer held.

@@ -148,7 +148,7 @@ func sessionStartChecklist(ctx context.Context, stderr io.Writer, cwd string, bu
 	// render is the line, not a crash of the hook.
 	defer func() {
 		if recover() != nil {
-			text, told = checklist.Render(checklist.Result{Source: checklist.FromNothing,
+			text, told = checklist.Render(checklist.Result{Source: checklist.FromNothing, Unread: true,
 				Reason: "No checklist to show: it could not be read at this start; `abcd checklist` says why."}, budget), func() {}
 		}
 	}()

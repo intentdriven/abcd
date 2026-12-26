@@ -1,0 +1,9 @@
+---
+id: dcn-2612250643249254
+slug: an-unreadable-checklist-is-said-to-be
+date: 2026-12-25
+reverse: "Drop the field that marks a reading as unread and the second wording of the behind note."
+files: ["internal/core/autonomy/checklist_behind.go", "internal/core/checklist/store.go"]
+on_auto: true
+---
+2026-12-25 — Decided by the technical facilitator on auto: where abcd fails to read a checklist, it reports that failure and no longer treats the list as having no items. Two things called for it. The earlier note claimed more than abcd knew: with both checklist files unreadable, it reported owned branches as missing from a list whose contents nobody had seen, and sent the session to record them with checklist add or checklist set (iss-2612230853262038). Acting on that could also destroy the list: an abcd release that does not yet refuse such a write takes files it cannot decode as leave to start afresh, saves over the two of them and keeps no copy, so each item recorded before is gone (iss-2612210147010741). The decision changes a single point of dcn-2611100040359138, where a checklist that cannot be read counts as one with no entries. Kept from it: all the owned work counts as unlisted, and in an away session a set that stays the same from stop to stop blocks only the first time, never past the host's cap. Changed: where a list may exist and was not read, the reader's result says so, and the note gives the reader's reason and the owned work and asks for no write, never saying that the list does not name that work. The set records that the list was unread, so a later reading of the list that still leaves the work out makes a new set, and the work is named anew. A list never written is not unread, and its note is unchanged. The cost taken: a session in a copy whose list cannot be read, for instance because a newer abcd wrote it, is told to leave its checklist unwritten until somebody mends it.

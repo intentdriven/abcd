@@ -123,7 +123,9 @@ commit joined onto it; a file written again at every attempt is passed over.
 Where there is a list, the reader's reason says the file was passed over, and
 a terminal listing, an item shown and a session start say it in one line; with
 no list yet they say nothing of it. Where a session start's output has no room
-for that line or the reason, the line goes to stderr. A write refuses with
+for that line or the reason, the line goes to stderr. A stop check that reads
+the list notes it too, since no branch is then retired: the note goes with the
+reading's other notes into the text for owed work. A write refuses with
 `checklist/unreadable`, its refusal carrying the reason, and changes nothing.
 Where git tracks the tips' file and no other checklist file, a write's refusal
 is the tracked one instead: exit 2, naming the tips' file and saying to
@@ -428,7 +430,9 @@ on a drive's walled stage, nothing is recorded.
 ## When the list is behind
 
 The list is behind when the work the session owns holds something no item
-names, or moved after the list was last written. The stop check reads that
+names, or moved after the list was last written; a list that could not be read
+counts every owned reference as behind, and its note says that it could not be
+read and why, and asks for no write to it (iss-2612230853262038). The stop check reads that
 work as it reads owed work: each branch of the session's own, each live
 reservation under this working copy's key that no other live session's run
 holds, and, while the person is away and the forge is read, each own
@@ -457,10 +461,12 @@ upstream` for a branch that has one) and the rest as a count, whether or not
 anything else is owed: in the reason it gives the agent, except where it holds
 the stop for a question or gives the short text of a set given before; in the
 person's line on a stop it allows; and, where nothing is owed, in the recorded
-stop when the cap lets one go; never as the next item. The list is read
-through its own reader, within the stop check's deadline and only while an own
-branch remains; a read the deadline ends retires nothing, and the behind check
-uses the same read rather than reading the list again.
+stop when the cap lets one go; never as the next item. A stop made under an
+away record with the home-folder alarm up reads no owed work, so it names no
+retired branch and gives the alarm instead ([26-mode](26-mode.md)). The list is
+read through its own reader, within the stop check's deadline and only while an
+own branch remains; a read the deadline ends retires nothing, and the behind
+check uses the same read rather than reading the list again.
 
 While the person is away, a turn's end with the list behind is blocked once
 per consecutive set of references, naming them: on a stop the away check already

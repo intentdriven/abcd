@@ -13,6 +13,7 @@ import (
 
 	"github.com/intentdriven/abcd/internal/abcdhome"
 	"github.com/intentdriven/abcd/internal/core/occupancy"
+	"github.com/intentdriven/abcd/internal/gittest"
 	"github.com/intentdriven/abcd/internal/term/ptytest"
 )
 
@@ -213,6 +214,8 @@ func TestAnAgentsStartIsRefusedUnderAnyProgramName(t *testing.T) {
 		}
 	}
 	base = append(base, "HOME="+home)
+	// The programs started under it run go: go run, and whatever abcd starts.
+	gittest.GoTelemetryOff(t, base)
 	start := func(t *testing.T, argv []string, asked string, env ...string) (int, string) {
 		t.Helper()
 		p := ptytest.Open(t, 80, 24)

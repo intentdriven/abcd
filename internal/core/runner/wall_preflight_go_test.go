@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/intentdriven/abcd/internal/fsutil"
+	"github.com/intentdriven/abcd/internal/gittest"
 )
 
 // preflightGo makes a preflight's Go folder for p, removed when the test ends.
@@ -233,7 +234,7 @@ func TestAPreflightBuildsFromThePersonsModuleCacheWithNoNetwork(t *testing.T) {
 	}
 	// The Go there starts its telemetry under the stage's home, which would race
 	// this test's cleanup.
-	goIn(t, module, env, "telemetry", "off")
+	gittest.GoTelemetryOff(t, env)
 
 	if _, err := VerifyModules(context.Background(), module, env); err != nil {
 		t.Fatalf("the person's module cache, unchanged, does not verify: %v", err)

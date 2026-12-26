@@ -356,3 +356,28 @@ func TestAnInterruptedStartIsNotRefusedForItsMakeFile(t *testing.T) {
 		t.Fatalf("a start whose context ended is refused: %v", err)
 	}
 }
+
+// TestADriveIsRefusedAtTheStartWhereGitIgnoresItsRecords: its lanes' records
+// would reach no commit, so nothing is started (iss-2612232149566399).
+func TestADriveIsRefusedAtTheStartWhereGitIgnoresItsRecords(t *testing.T) {
+	w := newDriveWorld(t)
+	w.passWalls(t)
+	w.commit(t, map[string]string{"Makefile": "preflight:\n\t@true\n", ".gitignore": publicIgnore})
+	text := refusedDrive(t, "drain", "--drive", "--yes")
+	for _, want := range []string{"git ignores", ".gitignore line 1",
+		"no build or drain can run in this repository until git stops ignoring its records", "--release", "nothing started, nothing reserved"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the refusal does not say %q:\n%s", want, text)
+		}
+	}
+	noDrainBegun(t, w.repo)
+	if w.terminalCalls != 0 {
+		t.Errorf("the refused drive ran its loop %d times", w.terminalCalls)
+	}
+	// An interrupted start says so itself, here as for the make file.
+	ended, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := driveLandGate(ended, w.repo); err != nil {
+		t.Fatalf("a start whose context ended is refused: %v", err)
+	}
+}

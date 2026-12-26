@@ -191,13 +191,16 @@ not record goes ahead, with one line on stderr saying so.
 
 Name the work an item is about in its owner_refs, with `--owner-ref` on
 `add` or `set`: a branch as `branch:<name>`, a pull request as
-`pr:<number>`, a reservation by its record id. When a turn ends with a branch or reservation of this session's that no
+`pr:<number>`, a reservation by its record id. A list that could not be read
+(no file that may hold it passes the reader) is not an empty one: the note then says so and
+why, names the work the session owns, and asks for no write to it until it is
+mended. When a turn ends with a branch or reservation of this session's that no
 item names, or one that moved after the list was last written, the list is
 behind: while the person is away the stop is blocked once per consecutive
 set naming them, and
-while they are present the next prompt carries the same note. Bring the list
-up to date when it does, naming each reference the note lists with
-`--owner-ref` on `add` or `set`.
+while they are present the next prompt carries the same note. Where the list
+can be read, bring it up to date when it is behind, naming each reference the
+note lists with `--owner-ref` on `add` or `set`.
 
 A branch of this session's that is superseded, which only the person may
 delete, is retired by setting the item that names it as `branch:<name>` to
@@ -214,8 +217,9 @@ many (for example `vertex4-1210 (3 commits not on any remote)`, or `not on its
 upstream` where the branch has one), and the rest as a count. Some stops name
 none: one blocked because the last message ends on a question, one let go past
 the limit on blocks after such a question with nothing owed and a look
-scheduled, one where the check cannot finish its reading, and a hold that gives
-the short text of a set given before.
+scheduled, one where the check cannot finish its reading, a hold that gives
+the short text of a set given before, and any stop under an away record while
+the home-folder alarm stands, which gives the alarm in place of the owed work.
 
 The hooks read the list within their own deadlines: finding the checkout, the
 read's check that git does not track the list, and the secret scanner's
@@ -265,7 +269,9 @@ The drop tips' file passes the list's checks. One that fails them is passed
 over: the list still reads, no tip holds, one the list itself still carries
 included, and where there is a list the `reason` says why, so tell the user
 that `reason`. The bare verb and `--list` warn that the drop tips were passed
-over, and `show`, `render` and the session-start text say it in one line. With
+over, and `show`, `render` and the session-start text say it in one line. A
+stop that holds for owed work notes it as well, among its other notes and where
+they fit, since a branch dropped on the list counts as owed again. With
 no list yet none of them says anything of it, and only the refusal of `add` or
 `set` names the fault. `add` and `set` then refuse at exit 2
 (`checklist/unreadable`) and change nothing, rather than replace a file they

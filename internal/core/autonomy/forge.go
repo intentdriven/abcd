@@ -407,7 +407,7 @@ func readArmedInto(ctx context.Context, forge Forge, dir, base string, deadline 
 		Errors []json.RawMessage `json:"errors"`
 	}
 	if json.Unmarshal([]byte(out), &page) != nil || len(page.Errors) > 0 || page.Data.Repository == nil {
-		return armedSet{unread: "the forge's answer does not read as the pull requests into " + base}
+		return armedSet{unread: "the forge's answer does not read as the pull requests into " + shownName(base)}
 	}
 	s := armedSet{armed: map[int]bool{}, heads: map[int]string{}, names: map[int]string{}, inQueue: map[int]bool{},
 		complete: !page.Data.Repository.PullRequests.PageInfo.HasNextPage}
