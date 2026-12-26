@@ -175,9 +175,13 @@ type Request struct {
 	// list is told as one that could not be read whole.
 	HomesErr error
 	// Checkout is the checkout the run belongs to, "" for none; GitFolders are
-	// its git folders. Only these are let through inside a personal folder.
+	// its git folders. These and Also are what is let through inside a personal
+	// folder.
 	Checkout   string
 	GitFolders []string
+	// Also are further folders let through the same way: the checkout the
+	// command is told to work in, where that is another, and its git folders.
+	Also []string
 	// Getenv reads the variables that move a listed path: XDG_CONFIG_HOME (the
 	// folders under .config), ZDOTDIR (zsh's start files) and those of movedBy.
 	// nil reads none.

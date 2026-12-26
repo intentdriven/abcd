@@ -64,7 +64,7 @@ func Protect(r Request) Protection {
 			above(k.path)
 		}
 	}
-	for _, c := range append([]string{r.Checkout}, r.GitFolders...) {
+	for _, c := range slices.Concat([]string{r.Checkout}, r.GitFolders, r.Also) {
 		if c == "" || !filepath.IsAbs(c) {
 			continue
 		}

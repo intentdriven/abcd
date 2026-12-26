@@ -2923,7 +2923,12 @@ other key is followed: a file named inside a command a setting runs, a
 credential helper's store file among them, and the programs settings name are
 not covered.
 
-A checkout and its git folder lying inside a personal folder are let through. A
+A checkout and its git folder lying inside a personal folder are let through:
+the checkout the gate is started in, and the one `make -C`, `--directory` or
+`go -C` moves the command to, through `env` or not. A command that reaches a
+checkout any other way, as a script that changes folder does, finds it refused.
+The gate says so where the folder it is started in, or the one the command is
+moved to, stays refused, and where its checkout cannot be looked up. A
 link is refused both as itself and as what it leads to, a folder above a listed
 path cannot be renamed, letter case makes no difference, and a listed file or
 folder that is not there cannot be made where it would lie. One can still arrive

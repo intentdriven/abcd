@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -150,16 +151,24 @@ func protectGated(cmd *cobra.Command, argv, env []string, stderr io.Writer) ([]s
 	req := writewall.Request{Homes: homes, HomesErr: homesErr, Getenv: os.Getenv, Note: func(note string, _ bool) {
 		say("%s", fsutil.RedactHome(note))
 	}}
-	if cwd, err := os.Getwd(); err == nil {
-		if root, err := gitutil.CheckoutRoot(cwd, "the write protection"); err == nil {
-			req.Checkout, req.GitFolders = root, gitFolders(root)
-		}
-	}
+	works := letThrough(&req, argv)
 	ctx := cmd.Context()
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	wrapped, err := wall.Wrap(ctx, writewall.Protect(req), argv)
+	protection := writewall.Protect(req)
+	for _, w := range works {
+		refused, dir := refusedIn(protection, w.dir), fsutil.RedactHome(w.dir)
+		switch {
+		case w.lost != nil:
+			say("the checkout at %s could not be looked up, so what of it lies inside your own folders may stay refused: %s",
+				dir, fsutil.RedactHome(w.lost.Error()))
+		case refused:
+			say("writes in %s are refused: it is inside one of your own folders, and no checkout let through holds it. "+
+				"Start the gate inside the checkout, or name it with make -C or go -C", dir)
+		}
+	}
+	wrapped, err := wall.Wrap(ctx, protection, argv)
 	var cannot *writewall.CannotError
 	switch {
 	case errors.As(err, &cannot):
@@ -377,19 +386,153 @@ func envCommand(words []string) []string {
 	return nil
 }
 
-// gitFolders are root's git folders: its own and the one its worktrees share.
-func gitFolders(root string) []string {
-	var out []string
-	if dir, err := gitutil.Run(root, "rev-parse", "--absolute-git-dir"); err == nil && dir != "" {
-		out = append(out, dir)
+// workFolder is a folder the command works in, with why its checkout was not
+// looked up whole, nil where it was or where there is none.
+type workFolder struct {
+	dir  string
+	lost error
+}
+
+// letThrough gives req the checkout, with its git folders, of each folder the
+// command is known to work in: the one the gate is started in, and the one
+// make -C or go -C moves the command to.
+func letThrough(req *writewall.Request, argv []string) []workFolder {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return []workFolder{{dir: ".", lost: err}}
 	}
-	if dir, err := gitutil.CommonDir(root); err == nil && dir != "" {
-		if !filepath.IsAbs(dir) {
-			dir = filepath.Join(root, dir)
+	dirs := []string{cwd}
+	if to := commandDir(argv); to != "" {
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(cwd, to)
 		}
-		out = append(out, dir)
+		dirs = append(dirs, to)
+	}
+	var out []workFolder
+	for i, dir := range dirs {
+		root, err := gitutil.CheckoutRoot(dir, "the write protection")
+		if err == nil {
+			var folders []string
+			folders, err = gitFolders(root)
+			if i == 0 {
+				req.Checkout, req.GitFolders = root, folders
+			} else {
+				req.Also = append(append(req.Also, root), folders...)
+			}
+		} else if gitutil.RepoShapedRoot(dir) == "" {
+			err = nil // no checkout there is no failed lookup
+		}
+		out = append(out, workFolder{dir: dir, lost: err})
 	}
 	return out
+}
+
+// refusedIn reports whether p refuses writing in dir for its being inside one
+// of the person's own folders.
+func refusedIn(p writewall.Protection, dir string) bool {
+	at := fsutil.RealExistingPath(dir)
+	within := func(folders []string) bool {
+		return slices.ContainsFunc(folders, func(f string) bool { return fsutil.PathWithin(at, f, true) })
+	}
+	return within(p.Personal) && !within(p.Open)
+}
+
+// commandDir is the folder -C moves argv's make or go to, "" for none. It is
+// read through env and no other program.
+func commandDir(argv []string) string {
+	if len(argv) < 2 {
+		return ""
+	}
+	switch filepath.Base(argv[0]) {
+	case "env":
+		return commandDir(envCommand(argv[1:]))
+	case "make", "gmake":
+		return makeDir(argv[1:])
+	case "go":
+		return goDir(argv[1:])
+	}
+	return ""
+}
+
+// goDir is the folder go's words move it to: go takes -C before its verb, or
+// as the verb's first flag.
+func goDir(words []string) string {
+	asks := func(word string) bool {
+		flag, _, _ := strings.Cut(word, "=")
+		return flag == "-C" || flag == "--C"
+	}
+	if !asks(words[0]) {
+		words = words[1:]
+	}
+	if len(words) == 0 || !asks(words[0]) {
+		return ""
+	}
+	if _, value, joined := strings.Cut(words[0], "="); joined {
+		return value
+	}
+	if len(words) > 1 {
+		return words[1]
+	}
+	return ""
+}
+
+// makeDir is the folder make's words move it to, "" for none. Unlike makeAsked
+// it reads past every other option, since only the folder is asked.
+func makeDir(words []string) (dir string) {
+	for i := 0; i < len(words); i++ {
+		word, to := words[i], ""
+		switch {
+		case word == "--":
+			return dir
+		case word == "--directory" && i+1 < len(words):
+			i++
+			to = words[i]
+		case strings.HasPrefix(word, "--directory="):
+			to = strings.TrimPrefix(word, "--directory=")
+		case strings.HasPrefix(word, "--") || !strings.HasPrefix(word, "-"):
+		default:
+			// Of options run together, the first that takes a word takes the
+			// rest, or else the next.
+			at := strings.IndexAny(word, "CfIoW")
+			if at < 0 {
+				continue
+			}
+			value := word[at+1:]
+			if value == "" && i+1 < len(words) {
+				i++
+				value = words[i]
+			}
+			if word[at] == 'C' {
+				to = value
+			}
+		}
+		switch {
+		case to == "":
+		case filepath.IsAbs(to):
+			dir = to
+		default:
+			dir = filepath.Join(dir, to)
+		}
+	}
+	return dir
+}
+
+// gitFolders are root's git folders: its own and the one its worktrees share.
+// An error comes with those that were found.
+func gitFolders(root string) ([]string, error) {
+	var out []string
+	own, err := gitutil.Run(root, "rev-parse", "--absolute-git-dir")
+	if err == nil && own != "" {
+		out = append(out, own)
+	}
+	common, lost := gitutil.CommonDir(root)
+	if lost == nil && common != "" {
+		if !filepath.IsAbs(common) {
+			common = filepath.Join(root, common)
+		}
+		out = append(out, common)
+	}
+	return out, errors.Join(err, lost)
 }
 
 // setVar is env (nil for this process's own) with name set to value, or without

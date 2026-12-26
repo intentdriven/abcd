@@ -652,7 +652,7 @@ so the process id, the arguments the gate and every other run read, the signals
 and the exit status are the command's. Linux has none yet. The list is fixed and
 abcd's own. It holds the settings files and folders of the tools a developer's
 computer carries, the person's own folders (the run's checkout and git folder let
-through inside them), and, in abcd's own folder, by name, what the person chose
+through inside them, and those of the folder the command is told to move to), and, in abcd's own folder, by name, what the person chose
 and what abcd trusts or runs. What abcd writes as it works there is left
 writable, some of which it reads back to decide what to do next, and its records
 of its own work included. A test holds to one side or the other every name this

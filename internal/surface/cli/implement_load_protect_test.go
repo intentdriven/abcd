@@ -925,3 +925,146 @@ func TestThisRepositorysPreflightIsReadAsGatingItself(t *testing.T) {
 		}
 	}
 }
+
+// checkoutAt makes a repository at dir with a stand-in Makefile.
+func checkoutAt(t *testing.T, dir string) {
+	t.Helper()
+	folderWithMakefile(t, dir)
+	cmd := exec.Command("git", "-C", dir, "init", "--quiet")
+	cmd.Env = gittest.Env(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, out)
+	}
+}
+
+func folderWithMakefile(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Makefile"), []byte("test:\n\t@echo walled=$$WALLED\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTheGateLetsThroughTheCheckoutTheCommandNames: started elsewhere, a
+// command moved into a checkout inside a personal folder may write it.
+func TestTheGateLetsThroughTheCheckoutTheCommandNames(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		command  func(repo string) []string
+		fromHome bool
+	}{
+		{"make -C", func(repo string) []string { return []string{"make", "-C", repo, "test"} }, false},
+		{"make --directory, relative", func(string) []string { return []string{"make", "--directory=Documents/repo", "test"} }, true},
+		{"go -C", func(repo string) []string { return []string{"go", "-C", repo, "version"} }, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wall := &fakeWall{}
+			home := protectedGate(t, wall)
+			repo := filepath.Join(home, "Documents", "repo")
+			checkoutAt(t, repo)
+			fakeGo(t, "", 0)
+			from := t.TempDir()
+			if c.fromHome {
+				from = home
+			}
+			t.Chdir(from)
+			code, out, errOut := gate(t, nil, c.command(repo)...)
+			if code != 0 || len(wall.got) != 1 {
+				t.Fatalf("exit %d, the wall asked %d times:\n%s%s", code, len(wall.got), out, errOut)
+			}
+			for _, want := range []string{repo, filepath.Join(repo, ".git")} {
+				if !slices.Contains(wall.got[0].Open, want) {
+					t.Errorf("%s is not let through: %q\n%s", want, wall.got[0].Open, errOut)
+				}
+			}
+			if strings.Contains(errOut, "are refused") || strings.Contains(errOut, "could not be looked up") {
+				t.Errorf("stderr:\n%s", errOut)
+			}
+		})
+	}
+}
+
+// TestTheGateSaysWhereTheCommandsFolderStaysRefused: a folder inside the
+// person's own that no looked-up checkout holds, or whose checkout cannot be
+// looked up, is said; elsewhere there is nothing to say.
+func TestTheGateSaysWhereTheCommandsFolderStaysRefused(t *testing.T) {
+	const refused, lost = "are refused: it is inside one of your own folders", "could not be looked up"
+	for _, c := range []struct {
+		name  string
+		setup func(t *testing.T, home string) (from string, command []string)
+		said  string
+	}{
+		{"make -C to a plain folder", func(t *testing.T, home string) (string, []string) {
+			dir := filepath.Join(home, "Documents", "plain")
+			folderWithMakefile(t, dir)
+			return t.TempDir(), []string{"make", "-C", dir, "test"}
+		}, refused},
+		{"started in a plain folder", func(t *testing.T, home string) (string, []string) {
+			dir := filepath.Join(home, "Documents", "plain")
+			folderWithMakefile(t, dir)
+			return dir, []string{"make", "test"}
+		}, refused},
+		{"a checkout git cannot read", func(t *testing.T, home string) (string, []string) {
+			dir := filepath.Join(home, "Documents", "broken")
+			folderWithMakefile(t, dir)
+			if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /nonexistent\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return t.TempDir(), []string{"make", "-C", dir, "test"}
+		}, lost},
+		{"outside every personal folder", func(t *testing.T, _ string) (string, []string) {
+			dir := t.TempDir()
+			folderWithMakefile(t, dir)
+			return dir, []string{"make", "test"}
+		}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			wall := &fakeWall{}
+			home := protectedGate(t, wall)
+			from, command := c.setup(t, home)
+			t.Chdir(from)
+			code, out, errOut := gate(t, nil, command...)
+			if code != 0 {
+				t.Fatalf("exit %d:\n%s%s", code, out, errOut)
+			}
+			for _, line := range []string{refused, lost} {
+				if want := line == c.said; strings.Contains(errOut, line) != want {
+					t.Errorf("stderr says %q: %v, want %v\n%s", line, !want, want, errOut)
+				}
+			}
+		})
+	}
+}
+
+func TestTheFolderMakeAndGoAreMovedTo(t *testing.T) {
+	for _, c := range []struct {
+		argv []string
+		want string
+	}{
+		{[]string{"make", "-C", "a", "test"}, "a"},
+		{[]string{"gmake", "-Ca", "-C", "b"}, "a/b"},
+		{[]string{"make", "-C", "a", "-C", "/b", "-n", "x", "y"}, "/b"},
+		{[]string{"make", "-f", "-C", "test"}, ""},
+		{[]string{"make", "-knC", "a"}, "a"},
+		{[]string{"make", "--directory", "a"}, "a"},
+		{[]string{"make", "--directory=a", "-j4"}, "a"},
+		{[]string{"make", "--", "-C", "a"}, ""},
+		{[]string{"make", "test"}, ""},
+		{[]string{"make", "-C"}, ""},
+		{[]string{"go", "-C", "a", "test", "./..."}, "a"},
+		{[]string{"go", "test", "-C", "a", "./..."}, "a"},
+		{[]string{"go", "test", "-C=a", "./..."}, "a"},
+		{[]string{"go", "test", "./...", "-C", "a"}, ""},
+		{[]string{"go", "test"}, ""},
+		{[]string{"go", "-C"}, ""},
+		{[]string{"env", "A=1", "make", "-C", "a"}, "a"},
+		{[]string{"env", "A=1"}, ""},
+		{[]string{"sh", "-C", "a"}, ""},
+	} {
+		if got := commandDir(c.argv); got != c.want {
+			t.Errorf("commandDir(%q) = %q, want %q", c.argv, got, c.want)
+		}
+	}
+}
