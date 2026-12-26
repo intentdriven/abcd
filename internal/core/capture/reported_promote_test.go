@@ -184,6 +184,8 @@ func TestPromoteOntoAListOverSeveralLinesWritesNothing(t *testing.T) {
 		"a list closed on an indented line":      {lines: "related_issues: [iss-9,\n  iss-8]\n"},
 		"a list closed at the margin":            {lines: "related_issues: [iss-9,\niss-8]\n"},
 		"items in a CRLF record":                 {lines: "related_issues:\n- iss-9\n", crlf: true},
+		"a continuation that holds a colon":      {lines: "related_issues: [iss-9,\niss-8: old]\n"},
+		"a continuation shaped like a key":       {lines: "related_issues: [iss-9,\nnote: iss-8]\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, rel, intentBefore, issueBefore, err := promote(t, c.lines, c.crlf)
@@ -209,6 +211,8 @@ func TestPromoteOntoAListOverSeveralLinesWritesNothing(t *testing.T) {
 		"a blank line below the key":          {lines: "related_issues: []\n\nseverity: minor\n"},
 		"a list of its own under a later key": {lines: "related_issues: []\nrelated_adrs:\n  - adr-1\n"},
 		"a CRLF record":                       {lines: "related_issues: []\n\n# a note\nseverity: minor\n", crlf: true},
+		"a later key with a hyphen":           {lines: "related_issues: []\nx-note: a\n"},
+		"a later key with a dot":              {lines: "related_issues:\nx.note: a\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, rel, _, _, err := promote(t, c.lines, c.crlf)
@@ -220,6 +224,18 @@ func TestPromoteOntoAListOverSeveralLinesWritesNothing(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a later key with a hyphen below reported_in", func(t *testing.T) {
+		repo, ir := reportedLedger(t)
+		writeReported(t, ir, "iss-1", "reported_in: [\""+report7+"\"]\n", "one\n")
+		rel := writeHandIntent(t, repo, "reported_in: [\""+addresses(1)[0]+"\"]\nx-note: a\n")
+		if _, err := Promote(PromoteRequest{RepoRoot: repo, IssuesRoot: ir, ID: "iss-1", LinkIntent: "itd-3"}); err != nil {
+			t.Fatal(err)
+		}
+		want := "\nreported_in: [\"" + addresses(1)[0] + "\", \"" + report7 + "\"]\nx-note: a\n"
+		if got := readReportedRecord(t, repo, rel); !strings.Contains(got, want) {
+			t.Errorf("the intent holds:\n%s", got)
+		}
+	})
 }
 
 // An origin whose host is a name from the ssh config cannot be compared with an address: a

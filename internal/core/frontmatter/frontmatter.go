@@ -35,18 +35,41 @@ func IsKeyLine(line string) bool {
 }
 
 // AloneOnItsLine reports whether nothing below line at of the block continues
-// its value: the next line that is neither blank nor a comment has the shape of
-// a key of its own. at is a Field's Line, which is the index of the line below
-// the key; block ends before the closing delimiter.
+// its value: there is no line but blank ones and comments before the block
+// ends, or the value is closed on the key's own line and the next such line
+// opens a key. at is a Field's Line, which is the index of the line below the
+// key; block ends before the closing delimiter.
+//
+// The key it takes below may hold a hyphen or a dot, which IsKeyLine does not
+// take. That is safe only behind a closed value: inside an open one a line
+// such as `iss-8: old]` continues it.
 func AloneOnItsLine(block []string, at int) bool {
 	for _, l := range block[min(at, len(block)):] {
 		t := strings.TrimSpace(l)
 		if t == "" || strings.HasPrefix(t, "#") {
 			continue
 		}
-		return IsKeyLine(l)
+		return closedOnItsLine(block, at) && nextKeyRe.MatchString(strings.TrimRight(l, "\r\n"))
 	}
 	return true
+}
+
+// nextKeyRe is keyLineRe with the hyphen and the dot a name may also hold.
+var nextKeyRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*[ \t]*:([ \t]|$)`)
+
+// closedOnItsLine reports whether the value of the key on the line above at
+// leaves no flow collection or quoted scalar open.
+func closedOnItsLine(block []string, at int) bool {
+	if at < 1 || at > len(block) {
+		return true
+	}
+	_, v, _ := strings.Cut(block[at-1], ":")
+	v = strings.TrimSpace(StripComment(v))
+	if v == "" {
+		return true
+	}
+	end, opens := map[byte]string{'[': "]", '{': "}", '"': `"`, '\'': "'"}[v[0]]
+	return !opens || (len(v) > 1 && strings.HasSuffix(v, end))
 }
 
 // Field is a frontmatter key's value and its 1-based source line.
