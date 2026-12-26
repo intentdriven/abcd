@@ -54,7 +54,8 @@ type Beside struct {
 	// Files is the copies of the files whose version of an entry the write did
 	// not take.
 	Files []string
-	// IDs is the entries the list and checklist.json held differently.
+	// IDs is the entries two files held differently, and those under which the
+	// write took a recorded commit out of the drop tips' file.
 	IDs []string
 	// Secrets is the names, of those set aside, whose file the reader passed
 	// over for a secret it carries.

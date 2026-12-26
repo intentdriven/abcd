@@ -474,8 +474,8 @@ func checklistRefusal(verb string, err error) error {
 			"A newer abcd that wrote a field this one does not know is one possible cause, not the only one. "+
 			"First fix what the reason names, or update abcd if a newer one wrote the file. "+
 			"Moving the file aside comes last: the list stays; a tip the list itself still carries, "+
-			"as an older release writes one, then counts, and every other dropped branch counts as owed "+
-			"until its item is set to dropped again.")
+			"as v0.19.2 wrote one into a list not yet moved, then counts, and every other dropped branch "+
+			"counts as owed until its item is set to dropped again.")
 	}
 	var fe *checklist.FieldError
 	var se *checklist.SecretError

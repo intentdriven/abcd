@@ -29,28 +29,35 @@ and its `add` and `set` fail, leaving every file as it was. Leave the folder
 where it is, and update the earlier copy of abcd (`abcd update`).
 
 The first write moves a list still at `checklist.json` to the new name and
-makes the folder (a link or other non-file found there is set aside and named), and so does a session start where every file passes the
-reader's checks. Where the folder was taken away and an earlier abcd wrote
-there, the next read shows the entries of both files. The next write, or a
-session start where every file passes, puts the folder back (a start that
-leaves the old name open over a file it could not take says so, naming the
-file); where the two held
-one entry differently, the version written later is kept in the list, the other
-file is copied beside it as `checklist.kept-<UTC stamp>.json`, and the notice
-or a line at the session start names the entries (five by id, the rest as a
-count), or that line is on stderr where the context has no room for it beside
-the open items. A write that fails or is stopped part way loses none of this:
-the entries and the copy are recorded in
-`.abcd/.work.local/checklist.untold.json`, and each read's `reason` ends by
-naming them until a write's notice or a session start has said them. Two titles
-under one id are
-two entries, the second under the id with `-2`, or the next number that none
-of the files uses. A title only the last good copy holds under an id the list
-uses for another is not merged in; the copy is kept beside and named.
+makes the folder (a link or other non-file found there is set aside and
+named), and so does a session start where every file passes the reader's
+checks, the tips file among them. Where the folder was taken away and an
+earlier abcd wrote there, the next read shows the entries of both files. The
+next write, or a session start where every file passes, puts the folder back
+(a start that leaves the old name open over a file it could not take says so,
+naming the file); where the two held one entry differently, the version
+written later is kept in the list, the other file is copied beside it as
+`checklist.kept-<UTC stamp>.json`, and the notice or a line at the session
+start names the entries (five by id, the rest as a count), or that line is on
+stderr where the context has no room for it beside the open items. A write
+that fails or is stopped part way loses none of this: the entries and the copy
+are recorded in `.abcd/.work.local/checklist.untold.json`, and each read's
+`reason` ends by naming them until a write's notice or a session start has
+said them. Two titles under one id are two entries: where
+`checklist.live.json` is one of the two, its entry keeps the id, and the other
+goes under the id with `-2`, or the next number that none of the files uses. A
+title only the last good copy holds under an id the list uses for another is
+not merged in; the copy is kept beside and named.
 
 The tips a drop records are kept beside the list, in
-`.abcd/.work.local/checklist.dropped-heads.json`, and never in the list, which an
-older release would then refuse whole.
+`.abcd/.work.local/checklist.dropped-heads.json`, and never in the list or its
+copy: v0.19.0 and v0.19.1, which still read the copy, would then refuse it
+whole. A tip that an earlier release recorded inside an item goes to that file
+when the list is moved, and where several files are read as one, each file's
+tips go with the work that file holds them on. A tip recorded under an id that
+now stands for another piece of work applies to neither, and the next write
+takes it out after keeping a copy of the tips file beside the list, named with
+the other copies.
 
 ## List it
 
@@ -253,31 +260,32 @@ over, and `show`, `render` and the session-start text say it in one line. With
 no list yet none of them says anything of it, and only the refusal of `add` or
 `set` names the fault. `add` and `set` then refuse at exit 2
 (`checklist/unreadable`) and change nothing, rather than replace a file they
-cannot read. One that git tracks is refused differently while neither list
-file is tracked: exit 2 names the tips file and says to untrack it with `git
-rm --cached`. Fix what the reason names, or update abcd if a newer one wrote
-it, and leave the two list files where they are. Moving the tips file aside
-comes last: the list stays; a tip the list itself still carries, as an older
-release writes one, then counts, and every other dropped branch counts as owed
-until its item is set to `dropped` again. A tip whose item is no longer
-dropped, or no longer names the branch, counts for nothing and stays in the
-file: a write does not remove it, so a list that is put back finds what the
-file holds for its items by then, a later commit where abcd has read one
-since. A new item that takes the id of an earlier one, the same title in a new
-list for one, can find that item's tip there. Dropping it reads the branch
-afresh. Where the branch is gone, or an older release made the drop, the
-earlier tip stands, so the branch counts as dropped only while it is at that
-commit; drop the item again with this release to record where it is now. The
-same meets an item dropped with this release, reopened and later dropped with
-v0.19.2: the first drop's tip wins over the one that release wrote into the
-item, so the branch counts as owed unless it is still at that first commit.
-Setting the item to `dropped` again with this release records where it is now.
-A tip read under a new spelling of a branch takes the old entry's place. Two
-branches of one item that differ only in case, named at once with no tip
-recorded, get none, so both count as owed. Releases that store the tip inside
-the item ignore this file. To them your dropped branch is owed work once more,
-and they may store a tip in the item again. The next write by this release
-carries it over to the file, unless the file already has one for that branch.
+cannot read. One that git tracks is refused differently while no other
+checklist file is tracked: exit 2 names the tips file and says to untrack it
+with `git rm --cached`. Fix what the reason names, or update abcd if a newer
+one wrote it, and leave the list and its copy where they are. Moving the tips
+file aside comes last: the list stays; a tip the list itself still carries, as
+v0.19.2 wrote one into a list not yet moved, then counts, and every other
+dropped branch counts as owed until its item is set to `dropped` again. A tip
+whose item is no longer dropped, or no longer names the branch, counts for
+nothing and stays in the file: a write keeps it, so a list that is put back
+finds what the file holds for its items by then, a later commit where abcd has
+read one since. A new item that takes the id of an earlier one, the same title
+in a new list for one, can find that item's tip there. Dropping it reads the
+branch afresh. Where the branch is gone, or an older release made the drop,
+the earlier tip stands, so the branch counts as dropped only while it is at
+that commit; drop the item again with this release to record where it is now.
+The same meets an item dropped with this release, reopened and later dropped
+with v0.19.2: the first drop's tip wins over the one that release wrote into
+the item, so the branch counts as owed unless it is still at that first
+commit. Setting the item to `dropped` again with this release records where it
+is now. A tip read under a new spelling of a branch takes the old entry's
+place. Two branches of one item that differ only in case, named at once with
+no tip recorded, get none, so both count as owed. Releases that store the tip
+inside the item ignore this file. To them your dropped branch is owed work
+once more, and until the list is moved they may store a tip in the item again.
+The move, or the next write by this release, carries it over to the file,
+unless the file already has one for that branch.
 
 `updated_by` records the host's session id where the host exports one, and
 otherwise the name the away record would give the writer. No verb makes a

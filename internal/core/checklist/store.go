@@ -170,11 +170,13 @@ var ErrFolder = errors.New("checklist: a folder is in the way")
 // to FileRelPath, and the same bytes to LastGoodRelPath (spc-2610230805429429
 // step 1, "The write").
 //
-// Every refusal comes before any byte is written: a schema violation (a
-// *FieldError), an absent tier (ErrNoLocalTier), a scanner that cannot vouch
-// for the text (ErrScannerUnavailable), a secret (a *SecretError), and a tips'
-// file that is there and fails the reader's checks (a *DroppedHeadsError). A
-// refused write leaves every file as it was.
+// These refusals come before any byte is written: a schema violation (a
+// *FieldError), an absent tier (ErrNoLocalTier), a folder in the way
+// (ErrFolder), a tracked file (ErrTracked), a scanner that cannot vouch for the
+// text (ErrScannerUnavailable), a secret (a *SecretError), a list that is not as
+// the change read it (ErrChanged), and a tips' file that is there and fails the
+// reader's checks (a *DroppedHeadsError). Between them and the list, settle
+// keeps what the write would replace and, the first time, moves the list.
 //
 // write takes no lock: a read-change-write goes through UpdateKept, which holds
 // the checklist's lock across the read, the change and this write. A caller that
@@ -783,8 +785,9 @@ func removeTorn(root *os.Root, now time.Time) {
 // LockRelPath is the lock every read-change-write of the checklist holds.
 const LockRelPath = TierRelPath + "/checklist.lock"
 
-// lockTimeout bounds the wait for another writer's cycle, which is one read,
-// one scan and two atomic writes. A var only so a test can shorten it.
+// lockTimeout bounds the wait for another writer's cycle: a read of the
+// checklist's files, their scans and the writes, and once the move of the list.
+// A var only so a test can shorten it.
 var lockTimeout = 10 * time.Second
 
 // ErrLockHeld is UpdateKept's refusal when another writer held the checklist's
