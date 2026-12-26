@@ -170,6 +170,9 @@ var driveGitCommands = []driveGitCommand{
 	{"gitutil.ListWorktreesContext", isolatedEnv, false},
 	{"gitutil.MergeDriverOverrides", isolatedEnv, false},
 	{"gitutil.MergeDriverOverridesContext", isolatedEnv, false},
+	// Where origin is, asked only where an outside report's address has to be
+	// compared with it; a drive's deferral capture can reach the question.
+	{"gitutil.OriginURL", isolatedEnv, false},
 	{"gitutil.RepoConfig", isolatedEnv, false},
 	{"gitutil.RevParseAbsPath", isolatedEnv, false},
 	{"gitutil.RootCommit", isolatedEnv, false},
