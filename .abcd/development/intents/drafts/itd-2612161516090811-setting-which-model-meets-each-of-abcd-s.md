@@ -17,11 +17,11 @@ production_mode: hand-written
 
 ## Press Release
 
-> Setting which model meets each of abcd's classes is easy. During abcd ahoy, abcd finds out which model services and subscriptions the person can already reach, shows abcd's suggested model for each class beside what is available, asks the person what they want each class to mean, and offers to help put the answer in their own settings, showing every file it would change before anything is written. For now the command line gives the basic picture: each class, the model it resolves to on this machine, where that came from, and the routes found. A fuller guided setup, with comparisons and walkthroughs, comes later in abcd's web interface or a native app. abcd's classes stay suggestions; the map is the person's.
+> Setting which model meets each of abcd's classes is easy. During abcd ahoy, abcd finds out which model services and subscriptions the person can already reach, shows abcd's suggested model for each class beside what is available, asks the person what they want each class to mean, and offers to help put the answer in their own settings, showing every file it would change before anything is written. For now the command line gives the basic picture: each class, the model it resolves to on this machine, where that came from, and the routes found. A fuller guided setup, with comparisons and walkthroughs, comes later in abcd's web interface. abcd's classes stay suggestions; the map is the person's.
 
 ## Why This Matters
 
-> The product thinker ruled on 16 December that abcd's classes are only suggestions and that each person sets which model meets each class in their own settings; they added that this must be easy, with abcd finding the person's options during setup, asking what they want and offering to help, the full guidance most likely in a later web interface or native app and only basic information on the command line for now (dcn-2612161515497836).
+> The product thinker ruled on 16 December that abcd's classes are only suggestions and that each person sets which model meets each class in their own settings; they added that this must be easy, with abcd finding the person's options during setup, asking what they want and offering to help, the full guidance most likely in a later web interface or native app and only basic information on the command line for now (dcn-2612161515497836). Their ruling of 25 December (dcn-2612251401449816) drops a native app from what abcd aims for. The web is built first, and an app comes up again only if the web turns out to fall short.
 >
 > Today the map is `models.classes` and `models.effort` in `~/.abcd.noindex/config.json`, read over a bundled map of one vendor's models (the brief's configuration chapter, The model classes and their effort). A person learns of it from that chapter, and nothing in setup says which class resolves to which model on their machine, where that came from, or which other routes they could point a class at. `abcd ahoy connect` already verifies a provider and offers its models (itd-2610030821294016), and the planned itd-2612092118041024 lets a person name their vendor once; neither shows the whole map or asks the person what they want it to be.
 
@@ -33,7 +33,7 @@ production_mode: hand-written
 
 - The map is `models.classes` and `models.effort` in the person's own file, read under adr-2612100728170293 point 2; a repository's value is skipped as it is today.
 - The routes found are those abcd can see without a network call the person did not agree to: the person's file, the providers already connected and the profiles registered. Asking a vendor which models it serves stays the person's explicit act, as it is in `ahoy connect`.
-- This intent covers the command line's basic information and the setup questions. The full guided setup belongs to abcd's web interface or a native app, neither of which has a record for this yet.
+- This intent covers the command line's basic information and the setup questions. The full guided setup belongs to abcd's web interface, and no record carries it yet.
 
 ## Acceptance Criteria
 
@@ -48,7 +48,7 @@ production_mode: hand-written
 
 ## What's Out of Scope
 
-- The full guided setup with comparisons and walkthroughs: the later web interface (the dashboard of itd-2610032150577708) or a native app, which no record yet owns.
+- The full guided setup with comparisons and walkthroughs: the later web interface (the dashboard of itd-2610032150577708), which no record yet owns for this.
 - A list of tested models abcd ships as authoritative: the ruling keeps abcd's classes as suggestions (dcn-2612161515497836).
 - Assigning a role to a route or a class per context: itd-2612100728152309.
 - Fetching a class map between releases, taking classes from a public model registry or leaderboard, and an agent that tests models to assign classes: each was weighed and rejected in the public ideate verdict of 18 Dec (model-class-mapping). A registry may supply facts (ids, prices, lifecycle) on the person's request, never the classes.
@@ -56,7 +56,7 @@ production_mode: hand-written
 ## Open Questions
 
 - **The suggestion's force.** Whether a run with no class map in the person's file runs on abcd's suggested map after one line saying so, as today, or waits until the person has set or accepted it.
-- **The native app.** No record carries a native app for abcd; whether one is filed, or the web interface is the only later home, is for the product thinker.
+- **The native app.** No record carries a native app for abcd; whether one is filed, or the web interface is the only later home, is for the product thinker. **Resolved 2026-12-25:** none is filed, and the web interface is the later home (dcn-2612251401449816).
 
 ## Typed Links
 

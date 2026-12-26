@@ -1,0 +1,10 @@
+---
+id: dcn-2612261013016253
+slug: terminal-colours-tell-fault-from-wait
+date: 2026-12-26
+door: two-way
+risk: low
+reverse: "In the terminal only, go back to a single colour for both states on each command and settings screen that has taken up the split. A command that never took it up needs nothing undone. The dashboard's colours under dcn-2612050859470628 are no part of this reversal."
+on_auto: true
+---
+2026-12-26 — In the terminal, a fault and a wait get different colours, by a choice of the product thinker. This holds for abcd's terminal commands, for its settings screens in the terminal, and for states added to either later. The starting point put to them was one state label, blocked, standing for both, painted yellow in command output and red elsewhere. Their question covered commands, the new settings screens and the meaning of red, and they were told that the answer they chose alters no screen and no command by itself. From now on a terminal tells the two apart. Something broken that has to be repaired, an absent tool for example, is shown in red with a cross. Something that is only queueing, such as an idea that cannot be built for now, is shown in yellow. Holding on to a single colour for the two was weighed and turned down. The dashboard was not put to them, so dcn-2612050859470628 stands there unaltered and in full, the red blocked pill and red card border, the grey of queued, idea and draft, and the amber of a person's turn included. One tension stays open. Under that earlier ruling a card held up by nothing but other unfinished work is red, though nothing is broken. This record does not settle it: the product thinker is to be asked about it on its own, and whatever decision answers it has to name both records. No command changes yet: command output in this tree still draws the cross of its blocked mark in yellow (MarkNegative in internal/surface/cli/summary/summary.go, through the negative role of internal/term/palette.go) and keeps the red cross for what a gate refuses (MarkDanger).
