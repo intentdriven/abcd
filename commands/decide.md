@@ -62,10 +62,11 @@ with a did-you-mean. The text passes the secret scanner
 before anything is written.
 
 Report the `id` and the `path` from the JSON. A record is never edited, short
-of the person's review mark below, a declaration of rule texts that
-record-lint reports as missing or wrong, and taking out `reviewed_by`,
-`reviewed_at` or `verdict` lines that record-lint reports as not that mark: a
-correction is a new decision that says what it corrects.
+of the person's review mark below and what record-lint's `ruling_texts` rule
+asks of its frontmatter (a declaration of rule texts added or corrected, or the
+id and date of one dated after today): a correction is a new decision that says
+what it corrects. Lines that rule reports as not the review mark stay, for the
+person's mark to replace.
 
 ### What a decision keeps beside its line
 
@@ -253,7 +254,8 @@ exit 2 with `decide/person-only`, naming the check, and nothing is written.
 There is no `--yes`, and no flag answers for the person. The mark stamps
 `reviewed_by` (the fixed words `the person`, never a name or login), `reviewed_at` (the instant,
 UTC) and `verdict: accepted`; a decision already marked is refused
-(`decide/already-reviewed`), and an id naming no decision is refused
+(`decide/already-reviewed`), save that lines record-lint reports as not the mark
+are no mark and the mark is written in their place, and an id naming no decision is refused
 (`decide/unknown-decision`). A mark made before the verdict existed reads as
 accepted.
 

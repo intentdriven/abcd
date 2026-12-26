@@ -395,41 +395,54 @@ func TestDecideSaysWhichAnswerEachTextGot(t *testing.T) {
 		append(both, "--rule-issue", openRuleIss)...)
 }
 
-// What the finding asks for over lines that are no mark is what lets
-// `--reviewed` write the mark.
-func TestDecideReviewsOnceTheFindingIsActedOn(t *testing.T) {
-	root := heldRepo(t)
-	// Beside --json a held door is also said on stderr, so the two are read apart.
-	var stdout, stderr strings.Builder
-	if code := run(heldRecording(ruleTextPath, "--rule-issue", openRuleIss, "--json"), strings.NewReader(""), &stdout, &stderr); code != 0 {
-		t.Fatalf("exit %d:\n%s%s", code, stdout.String(), stderr.String())
-	}
-	var d decisions.Decision
-	if err := json.Unmarshal([]byte(stdout.String()), &d); err != nil {
-		t.Fatalf("not a record: %v\n%s", err, stdout.String())
-	}
-	abs := filepath.Join(root, filepath.FromSlash(d.Path))
-	written := recordedFile(t, root, d.Path)
-	const stray = "reviewed_by: someone\n"
-	if err := os.WriteFile(abs, []byte(strings.Replace(written, "held_for:", stray+"held_for:", 1)), 0o644); err != nil {
+// writeStray adds lines before the record's frontmatter closes.
+func writeStray(t *testing.T, root, rel, lines string) {
+	t.Helper()
+	body := strings.Replace(recordedFile(t, root, rel), "\n---\n", "\n"+lines+"---\n", 1)
+	if err := os.WriteFile(filepath.Join(root, filepath.FromSlash(rel)), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+const olderMark = "reviewed_by: \"Ada Example\"\nreviewed_at: 2026-12-17T10:00:00Z\nverdict: kept\n"
+
+// Acting on the finding is the person's mark alone: `--reviewed` writes it in
+// place of the lines, and nothing is taken out before.
+func TestDecideReviewWritesTheMarkOverLinesThatAreNone(t *testing.T) {
+	root := ruleRepo(t, ruleArmed)
+	d := decideJSON(t, "The facilitator may approve the act", "--rule-text", ruleTextPath, "--rule-issue", openRuleIss)
+	writeStray(t, root, d.Path, olderMark)
+	got := lintRuling(t, root)
+	if len(got) != 1 || !strings.Contains(got[0].Message, "leave the lines") || !strings.Contains(got[0].Message, "abcd decide --reviewed "+d.ID) {
+		t.Fatalf("want the mark asked for, got %+v", got)
 	}
 	atPersonsTerminal(t, true, true)
-	review := func() (int, string, string) { return reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID) }
-	if code, out, errOut := review(); code != 2 {
-		t.Fatalf("over lines of a mark: exit %d:\n%s%s", code, out, errOut)
+	code, out, errOut := reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID, "--keep")
+	if code != 0 || !strings.Contains(out, "read as kept") {
+		t.Fatalf("exit %d:\n%s%s", code, out, errOut)
 	}
-	got := lintRuling(t, root)
-	if len(got) != 1 || !strings.Contains(got[0].Message, "take those lines out") || !strings.Contains(got[0].Message, "abcd decide --reviewed "+d.ID) {
-		t.Fatalf("want the lines asked for, got %+v", got)
-	}
-	if err := os.WriteFile(abs, []byte(strings.Replace(recordedFile(t, root, d.Path), stray, "", 1)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if code, out, errOut := review(); code != 0 {
-		t.Fatalf("with the lines out: exit %d:\n%s%s", code, out, errOut)
+	body := recordedFile(t, root, d.Path)
+	if strings.Count(body, "reviewed_by:") != 1 || strings.Count(body, "reviewed_at:") != 1 || strings.Count(body, "verdict:") != 1 ||
+		!strings.Contains(body, "\nreviewed_by: \"the person\"\n") || !strings.Contains(body, "\nverdict: kept\n") ||
+		!strings.Contains(body, "\nrule_issue: "+openRuleIss+"\n") {
+		t.Errorf("want one mark in place of the lines:\n%s", body)
 	}
 	if got := lintRuling(t, root); len(got) != 0 {
 		t.Errorf("once marked: %+v", got)
+	}
+	if code, out, errOut := reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID); code != 2 {
+		t.Errorf("over the mark: exit %d:\n%s%s", code, out, errOut)
+	}
+}
+
+// Where nothing reports the lines, they are not written over.
+func TestDecideReviewLeavesAMarkNothingReports(t *testing.T) {
+	root := ruleRepo(t, "")
+	d := decideJSON(t, "The facilitator may approve the act")
+	writeStray(t, root, d.Path, olderMark)
+	before := recordedFile(t, root, d.Path)
+	atPersonsTerminal(t, true, true)
+	if code, out, errOut := reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID); code != 2 || recordedFile(t, root, d.Path) != before {
+		t.Errorf("exit %d:\n%s%s", code, out, errOut)
 	}
 }

@@ -369,7 +369,20 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 		}
 		return exitWith(1, refusal.None, verb+": "+termsafe.Sanitize(scrubPaths(err)))
 	}
-	if d.ReviewedBy != "" || d.ReviewedAt != "" {
+	// Lines record-lint reports as no mark are written over: its finding asks
+	// for the person's mark, and nothing is taken out before it.
+	over := false
+	if d.StrayMark() {
+		dated, err := time.Parse(time.DateOnly, d.Date)
+		if err == nil {
+			over, err = lint.RulingTextsAsked(root, dated)
+		}
+		if err != nil {
+			return exitWith(1, refusal.None, verb+": whether record-lint reports this record's review lines cannot be told ("+
+				termsafe.Sanitize(scrubPaths(err))+") (nothing written)")
+		}
+	}
+	if !over && (d.ReviewedBy != "" || d.ReviewedAt != "") {
 		return refused(2, refusal.DecideAlreadyReviewed, fmt.Sprintf("%s: %s is already marked reviewed, by %s at %s, and a mark is never overwritten (nothing written)",
 			verb, d.ID, termsafe.Sanitize(d.ReviewedBy), termsafe.Sanitize(d.ReviewedAt)))
 	}
@@ -381,8 +394,15 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 	if keep {
 		question, answer, verdict = "Keep the earlier rule and withdraw this decision?", "To keep the earlier rule, type its id and press Enter: ", decisions.VerdictKept
 	}
-	typed, err := ask.NewLines(cmd.InOrStdin()).Ask(w, fmt.Sprintf("%s\n  %s\n  %s\n%s",
-		question, d.ID, wholeField(summaryFrame(w, false), d.Text), answer))
+	mark, note := decisions.Review, ""
+	if over {
+		mark, note = decisions.ReviewOverStray, "It carries lines that are not the mark; the mark takes their place.\n"
+		if d.Verdict == decisions.VerdictKept {
+			note = "It carries lines that are not the mark, which read as kept; the mark takes their place.\n"
+		}
+	}
+	typed, err := ask.NewLines(cmd.InOrStdin()).Ask(w, fmt.Sprintf("%s\n  %s\n  %s\n%s%s",
+		question, d.ID, wholeField(summaryFrame(w, false), d.Text), note, answer))
 	fmt.Fprintln(w)
 	switch {
 	case errors.Is(err, io.EOF):
@@ -392,7 +412,7 @@ func reviewDecision(cmd *cobra.Command, asJSON bool, id string, keep bool) error
 	case typed != d.ID:
 		return person("what was typed is not the decision's id")
 	}
-	marked, err := decisions.Review(root, d.ID, d.Text, verdict, time.Now().UTC())
+	marked, err := mark(root, d.ID, d.Text, verdict, time.Now().UTC())
 	if err != nil {
 		switch {
 		case errors.Is(err, decisions.ErrAlreadyReviewed):

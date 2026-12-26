@@ -390,22 +390,22 @@ func reports(findings []Finding, says string) bool {
 	return slices.ContainsFunc(findings, func(f Finding) bool { return strings.Contains(f.Message, says) })
 }
 
-// `abcd decide --reviewed` writes no mark over lines of one, so a record whose
-// lines are no mark is told to take them out, though nothing else is owed.
-func TestRulingTextsAsksForLinesThatAreNoMarkToBeTakenOut(t *testing.T) {
+// Lines that are no mark stay where they are and are reported until the person
+// marks the decision: taking them out could change what it counts as.
+func TestRulingTextsKeepsAskingUntilThePersonMarks(t *testing.T) {
 	const by, when = "reviewed_by: \"the person\"\n", "reviewed_at: 2026-12-17T10:00:00Z\n"
 	issRel, issBody := issueAt("open")
 	for name, tc := range map[string]struct {
 		lines string
 		want  int
 	}{
-		"no lines":      {"", 0},
-		"the mark":      {by + when + "verdict: accepted\n", 0},
-		"no instant":    {by, 1},
-		"no name":       {when, 1},
-		"a blank name":  {"reviewed_by:\n", 1},
-		"verdict alone": {"verdict: accepted\n", 1},
-		"another name":  {"reviewed_by: someone\n" + when, 1},
+		"no lines":                {"", 0},
+		"the mark":                {by + when + "verdict: accepted\n", 0},
+		"no instant":              {by, 1},
+		"no name":                 {when, 1},
+		"a blank name":            {"reviewed_by:\n", 1},
+		"verdict alone":           {"verdict: kept\n", 1},
+		"an older release's mark": {"reviewed_by: \"Ada Example\"\n" + when, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for _, fields := range []string{promisedFields + "held_for: facilitator\n", "rule_texts: none\n"} {
@@ -415,8 +415,15 @@ func TestRulingTextsAsksForLinesThatAreNoMarkToBeTakenOut(t *testing.T) {
 				if len(got) != tc.want {
 					t.Fatalf("%q: want %d findings, got %+v", fields, tc.want, got)
 				}
-				if tc.want == 1 && (got[0].Severity != "blocker" || !reports(got, "take those lines out") ||
-					!reports(got, "`abcd decide --reviewed "+promisedDecision+"`") || reports(got, "someone")) {
+				if tc.want == 0 {
+					continue
+				}
+				for _, says := range []string{"leave the lines", "`abcd decide --reviewed " + promisedDecision + "`", "`--keep`", "after v0.19.2", "`abcd update`"} {
+					if !reports(got, says) {
+						t.Errorf("%q: the finding does not say %q: %+v", fields, says, got)
+					}
+				}
+				if got[0].Severity != "blocker" || reports(got, "take those lines out") || reports(got, "Ada Example") {
 					t.Errorf("%q: got %+v", fields, got)
 				}
 			}

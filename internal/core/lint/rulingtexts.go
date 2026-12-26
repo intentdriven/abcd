@@ -111,9 +111,12 @@ func checkRulingTexts(repoRoot string, cfg RuleConfig, now time.Time) ([]Finding
 				", which is left out and not repeated here; correct it")
 		}
 		if d.StrayMark() {
-			add(d.Path, cfg.Severity, "the decision's `reviewed_by`, `reviewed_at` or `verdict` lines are not the review mark "+
-				"`abcd decide --reviewed` writes: take those lines out, then the person marks it at a terminal with "+
-				"`abcd decide --reviewed "+d.ID+"`, adding `--keep` to keep the earlier rule")
+			// The lines stay until then: taking them out could change what
+			// the decision counts as with nobody asked.
+			add(d.Path, cfg.Severity, "the decision's `reviewed_by`, `reviewed_at` or `verdict` lines are not the review mark: "+
+				"leave the lines as they are, and the person marks the decision at a terminal with `abcd decide --reviewed "+
+				d.ID+"`, adding `--keep` where the earlier rule stands, which writes the mark in their place. An abcd released "+
+				"after v0.19.2 does this; an older one refuses, so update it first (`abcd update`)")
 		}
 		if d.NoRuleText {
 			continue

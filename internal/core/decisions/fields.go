@@ -29,10 +29,10 @@ package decisions
 //	reviewed_at: <RFC 3339 instant, UTC>
 //	verdict: accepted | kept
 //
-// A record takes two edits after it is written, each frontmatter lines added
-// before the block closes and nothing else moved: a declaration of rule texts
-// that record-lint reports as missing, and the review mark, three lines. Lines
-// of a mark that record-lint reports as not the mark are taken out. The
+// A record takes two edits after it is written, both in its frontmatter: the
+// review mark, three lines added before the block closes, in place of any lines
+// of a mark record-lint reports as not one; and what record-lint asks of a
+// declaration of rule texts, or of the id and date of one dated after today. The
 // verdict is the person's answer (iss-2612162232239900): accepted puts the
 // decision in force; kept withdraws it, so the earlier rule it would have
 // changed stands, and a plan that cites it owes rework (the kept_decisions row,
@@ -442,9 +442,32 @@ func (d Decision) MarkedVerdict() string {
 }
 
 // StrayMark reports whether the record carries lines of a review mark that are
-// not the mark: MarkedVerdict answers nothing for them, and Review writes over
-// none of them, so they are taken out before it writes one.
+// not the mark: MarkedVerdict answers nothing for them, and only
+// ReviewOverStray writes the mark in their place.
 func (d Decision) StrayMark() bool { return d.strayMark }
+
+// markKeys are the frontmatter keys of the review mark.
+var markKeys = []string{"reviewed_by", "reviewed_at", "verdict"}
+
+// dropMarkLines is a record's lines without the frontmatter's lines of a review
+// mark, each taken with the indented lines that continue it. lines open with a
+// frontmatter block that closes.
+func dropMarkLines(lines []string) []string {
+	closeAt := frontmatter.Close(lines)
+	out := []string{lines[0]}
+	dropping := false
+	for _, line := range lines[1:closeAt] {
+		if dropping && (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) {
+			continue
+		}
+		fields := frontmatter.Fields([]string{"---", line, "---"})
+		dropping = slices.ContainsFunc(markKeys, func(k string) bool { _, ok := fields[k]; return ok })
+		if !dropping {
+			out = append(out, line)
+		}
+	}
+	return append(out, lines[closeAt:]...)
+}
 
 // reviewStamp reports whether v is an instant as Review writes one: a real date
 // and time, in UTC.
@@ -565,7 +588,7 @@ const ReviewedByWords = "the person"
 // earlier rule stands; the verdict is written as the mark's third line,
 // `verdict: <answer>`. shown is the line the person was shown: the mark is
 // bound to it, and a record whose line is no longer shown is refused
-// (ErrUnknownDecision). It refuses a record already marked
+// (ErrUnknownDecision). It refuses a record that carries any line of a mark
 // (ErrAlreadyReviewed), so a mark is never overwritten, an unknown id
 // (ErrUnknownDecision) and a verdict outside the closed set (ErrInvalidField);
 // nothing is written on any refusal.
@@ -573,6 +596,17 @@ const ReviewedByWords = "the person"
 // The core makes no judgement of who is acting: the front door runs D39's
 // checks before it calls this.
 func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
+	return review(dir, id, shown, verdict, at, false)
+}
+
+// ReviewOverStray is Review for a record record-lint reports as carrying lines
+// that are not the mark (StrayMark): the mark is written in their place. A
+// record that carries the mark is refused as Review refuses it.
+func ReviewOverStray(dir, id, shown, verdict string, at time.Time) (Decision, error) {
+	return review(dir, id, shown, verdict, at, true)
+}
+
+func review(dir, id, shown, verdict string, at time.Time, overStray bool) (Decision, error) {
 	if !slices.Contains(verdicts(), verdict) {
 		return Decision{}, fmt.Errorf("%w: a review's verdict is one of %s", ErrInvalidField, strings.Join(verdicts(), ", "))
 	}
@@ -605,6 +639,9 @@ func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
 			return fmt.Errorf("%w: %s changed after its line was shown, so the mark is not written; run it again to see the line it holds now", ErrUnknownDecision, id)
 		}
 		lines := strings.Split(string(raw), "\n")
+		if overStray && cur.StrayMark() {
+			lines = dropMarkLines(lines)
+		}
 		fields := frontmatter.Fields(lines)
 		if _, by := fields["reviewed_by"]; by {
 			return fmt.Errorf("%w: %s carries a review mark already", ErrAlreadyReviewed, id)
@@ -624,7 +661,7 @@ func Review(dir, id, shown, verdict string, at time.Time) (Decision, error) {
 		out := slices.Concat(lines[:closeAt], add, lines[closeAt:])
 		next := []byte(strings.Join(out, "\n"))
 		back, err := Parse(d.Path, next)
-		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp || back.Verdict != verdict {
+		if err != nil || back.ReviewedBy != who || back.ReviewedAt != stamp || back.MarkedVerdict() != verdict {
 			return fmt.Errorf("decisions: the mark on %s would not read back, so it is not written", id)
 		}
 		if err := fsutil.WriteFileAtomicPreserveModeInRoot(r, d.Path, next); err != nil {

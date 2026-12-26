@@ -72,10 +72,11 @@ filename. The file is created exclusively under a lock on the folder itself, so
 it is the only path a recording touches: nothing is appended anywhere, and two
 branches that each record a decision merge with nothing to reconcile and no
 merge attribute or driver. A record's line is never edited; a correction is a
-new record. A record takes two edits after it is written, each frontmatter lines
-added before the block closes and nothing else moved: the review mark (below),
-and a declaration of rule texts that record-lint reports as missing or wrong.
-Lines of a review mark that record-lint reports as not the mark are taken out.
+new record. A record takes two edits after it is written, both in its
+frontmatter: the review mark (below), added before the block closes in place of
+any lines of a mark that record-lint reports as not one; and what record-lint
+asks of a declaration of rule texts, or of the id and date of one dated after
+today.
 
 **What a record keeps beside its line** (spc-2610040741034208, step 6). Every
 field is optional and sits in the frontmatter after the three required keys, in
@@ -165,8 +166,9 @@ UTC. It is a person's act: it refuses, exit 2 with nothing written, while the
 away record holds, inside a run or under an agent host's session marker, and
 unless standard input and standard output are both a terminal. It prints the
 decision's line and writes the mark only when the person types the id back. A
-mark is never overwritten, and a record whose line changed after it was shown is
-refused.
+mark is never overwritten; lines record-lint reports as not one are no mark, and
+the mark is written in their place. A record whose line changed after it was
+shown is refused.
 
 **The keep answer** (iss-2612162232239900). The mark carries a third line,
 `verdict`, the person's answer: `accepted` puts the decision in force, and a
