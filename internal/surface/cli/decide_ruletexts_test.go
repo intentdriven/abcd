@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -445,6 +446,32 @@ func TestDecideReviewLeavesAMarkNothingReports(t *testing.T) {
 	if code, out, errOut := reviewRun(t, d.ID+"\n", "decide", "--reviewed", d.ID); code != 2 || recordedFile(t, root, d.Path) != before {
 		t.Errorf("exit %d:\n%s%s", code, out, errOut)
 	}
+}
+
+// The advice for a checkout with no default branch is run as it is written in
+// a clone that fetched one branch only.
+func TestDecideAdviceForNoDefaultBranchWorksInASingleBranchClone(t *testing.T) {
+	up := ruleRepo(t, ruleArmed)
+	gitCmd(t, up, "checkout", "-q", "-b", "feature")
+	gitCommit(t, up, "commit", "-q", "--allow-empty", "-m", "work")
+	gitCmd(t, up, "checkout", "-q", "-")
+	clone := filepath.Join(t.TempDir(), "clone")
+	gitCmd(t, up, "clone", "-q", "--single-branch", "--branch", "feature", "file://"+up, clone)
+	t.Chdir(clone)
+	args := []string{"decide", "The facilitator may approve the act", "--rule-text", ruleTextPath}
+	msg := refusedNothing(t, clone, "usage/missing-required-flag", []string{"cannot be told", "no default branch"}, args...)
+	advice := regexp.MustCompile("`(git [^`]+)`").FindAllStringSubmatch(msg, -1)
+	if len(advice) == 0 {
+		t.Fatalf("no command advised: %s", msg)
+	}
+	for _, m := range advice {
+		words := strings.Fields(m[1])[1:]
+		for i := range words {
+			words[i] = strings.Trim(words[i], "'")
+		}
+		gitCmd(t, clone, words...)
+	}
+	refusedNothing(t, clone, "usage/missing-required-flag", []string{"not edited on this branch: " + ruleTextPath}, args...)
 }
 
 // A text git is told not to look at is not called unchanged, and the advice

@@ -268,7 +268,8 @@ func ruleTextsRefusal(err error, held bool) error {
 func untoldWhy(cause error) string {
 	switch {
 	case errors.Is(cause, decisions.ErrNoDefaultBranch):
-		return "git can name no default branch to compare this one with: fetch origin and run `git remote set-head origin --auto`, " +
+		return "git can name no default branch to compare this one with: run `git remote set-branches --add origin '*'`, " +
+			"`git fetch origin` and `git remote set-head origin --auto` (the first lets a clone of one branch fetch the others), " +
 			"or, with no remote, keep the default branch as a local main, master, trunk or develop"
 	case errors.Is(cause, decisions.ErrNoCommonCommit):
 		return "this branch shows no commit in common with the default branch: fetch the history the two share " +
