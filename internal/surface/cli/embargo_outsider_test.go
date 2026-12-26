@@ -31,8 +31,10 @@ func TestTheAutoTriageGrantLeavesOutAReportFromOutside(t *testing.T) {
 		return string(raw)
 	}
 	for name, text := range map[string]string{
-		"the away route on auto":  autonomy.QuestionRoute(true),
-		"the triage help":         said("embargo", "triage", "--help"),
+		"the away route on auto": autonomy.QuestionRoute(true),
+		// The command's own --help is flag phrases and says nothing of auto;
+		// its full account is where the grant is told.
+		"the triage account":      said("explain", "embargo", "triage"),
 		"the refusal's account":   said("explain", "embargo/not-on-auto"),
 		"the embargo page":        page("embargo.md"),
 		"the mode page":           page("mode.md"),
