@@ -62,7 +62,7 @@ func TestLandReviewMasksOnlyWhatTheScannerFound(t *testing.T) {
 		t.Errorf("the request does not say what a mask is")
 	}
 	// Once in the diff and once in the file's own section.
-	if _, text, _ := returnAt(t, stdout); !strings.Contains(text, `\nMasked before sending, by place: "tool.go" 2\n`) {
+	if _, text, _ := returnAt(t, stdout); !strings.Contains(text, "\nMasked before sending, by place: \"tool.go\" 2\n") {
 		t.Errorf("the return does not say where it was masked:\n%s", text)
 	}
 }
@@ -93,7 +93,10 @@ func TestLandReviewMasksNoWordOfAShortKeyLine(t *testing.T) {
 func TestLandReviewIsNotRefusedByAWordOfAPlaceholder(t *testing.T) {
 	t.Cleanup(scanner.SetDefaultAugmenter(func(string) scanner.Augmenter { return pairAugmenter{"redacted"} }))
 	dir, _ := landWorld(t)
-	onBranch(t, dir, map[string]string{"notes.txt": "run begin-login\nwith redacted\nwrite to someone" + "@" + "corp.example.org\n"})
+	// The scanner masks an address by name when it is the repository's own.
+	address := "placeholder-owner" + "@" + "corp.invalid"
+	gitCmd(t, dir, "config", "user.email", address)
+	onBranch(t, dir, map[string]string{"notes.txt": "run begin-login\nwith redacted\nwrite to " + address + "\n"})
 	f, code, _, stderr := reviewParts(t, dir)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr)
