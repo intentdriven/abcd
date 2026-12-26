@@ -152,33 +152,37 @@ two steps: it renames a new file to that name and, when the rename works, goes
 on to the copy. abcd therefore keeps a directory at the name, mode 0700, with
 one note inside. The operating system refuses to rename a file onto a
 directory, so the older release stops at the first step. It can still show the
-copy, while anything it tries to add or change fails and alters nothing. No
-output of abcd, a refusal and the note included, tells the reader to remove
-the directory.
+copy, while anything it tries to add or change fails and leaves the list, the
+copy and every file kept beside them as they were. Before that step it does
+clear temporary files more than a minute old, so abcd keeps nothing in one
+that is not somewhere else as well. No output of abcd, a refusal and the note
+included, tells the reader to remove the directory.
 
 The folder is made before any change to the list is written. The first write
 that finds `checklist.json` still a file writes every entry it and the copy
-hold to the new name and to the copy, moves the old file out of the way and
-makes the folder. A symlink or a FIFO sitting at `checklist.json` is renamed to
-a `checklist.unreadable-` name, which the notice gives, rather than deleted to
-make room. A move that cannot be finished, or whose change cannot then
-be written, is taken back, so a refused write leaves every file as it was: a
-file set aside returns, a copy made beside goes, the list and the last good
-copy hold what they held, and `checklist.json` is a file again. Taking it back
-writes no bytes, since each file the move replaces is copied under a temporary
-name first, with its permissions. The old file is read once more after it is
-taken, so a save that landed since the last look refuses the move and is put
-back, and a file saved at the old name after that is never written over. Where
-taking it back fails too, the refusal names what is at each name and says to
-give this account write access, on a disk with room, and to run the command
-again, which finishes the move. A process killed part way takes nothing back.
-Each entry is then in a file the reader takes, save one in a late save the move
-had already taken in hand, which the reader does not look at. So that file is
-removed only where the list holds every entry and commit of it. Otherwise the
-next write keeps it under the name of a kept copy and says so, as it does for
-one written through a handle opened before the file was taken and found changed
-once the change is written. A write through such a handle after that last read
-is lost. A session start does the same where an earlier release could still write (a list
+hold to the new name and to the copy, renames the old file to
+`checklist.taken-<UTC stamp>.json` and makes the folder. A symlink or a FIFO
+sitting at `checklist.json` is renamed to a `checklist.unreadable-` name, which
+the notice gives, rather than deleted to make room. A move that cannot be
+finished, or whose change cannot then be written, is taken back, so a refused
+write leaves every file as it was: a file set aside returns, a copy made beside
+goes, the list and the last good copy hold what they held, and
+`checklist.json` is a file again. Taking it back writes no bytes, since each
+file the move replaces is copied under a temporary name first, with its
+permissions, and a file that no longer reads as it was judged refuses the move
+instead. Taking it back removes and replaces nothing at `checklist.json` that
+the move did not put there. The old file is read once more after it is taken,
+so a save that landed since the last look refuses the move and is put back, and
+a file saved at the old name after that is never written over. Where taking it
+back fails too, the refusal names what is at each name and says to give this
+account write access, on a disk with room, and to run the command again, which
+finishes the move. A process killed part way takes nothing back. Each entry is
+then in a file the reader takes, save one in a late save the move had already
+taken, which the reader does not look at. So the taken file is removed only
+where the list holds every entry and commit of it. Otherwise it stays under its
+name and is said, as is one written through a handle opened before the file was
+taken and found changed once the change is written. A write through such a
+handle after that last read is lost. A session start does the same where an earlier release could still write (a list
 not yet moved, or a folder taken away), and only where every file passes the
 reader's checks: a fault, passing or not, moves nothing. The lists it moves are
 the ones that check judged: each is read again just before the move, and where
@@ -197,17 +201,25 @@ newest five, and a count of any older ones). At a
 session start that line gives way to the open items and the reason, and where
 the context cannot carry it, it goes to stderr.
 
-Those entries and the copy are recorded in
-`.abcd/.work.local/checklist.untold.json` before any version is replaced, so a
-write that fails or is stopped part way still has them said: a failure after
-the list was written names them itself; every read ends its reason with them;
-and the next write or session start says them. The record is removed once a
-write's notice or a session start's context has carried it, and a line that
-reached stderr alone leaves it. It is read through the same gate as the list,
-and only ids the list holds and copies that are there are said from it. A
-record that fails that gate, or does not decode, is not written over: the next
-write with something to record sets it aside, unchanged, under the kind of name
-an unreadable list gets, and says so, and no telling removes it. One id
+Every file a write keeps beside the list (a copy of a list or of the tips'
+file, the file a move takes, a file set aside) is named and recorded in
+`.abcd/.work.local/checklist.untold.json` before it is made, so a write that
+fails or is stopped part way still has it said: a failure names it itself,
+every read ends its reason with it, and the next write or session start says
+it. What a move has taken and not yet judged is the one thing on record that no
+read says. A file leaves the record once a write's notice or a session start's
+context has carried it, and a line that reached stderr alone leaves it there.
+The record is read through the same gate as the list, and git is asked about
+the files it names: only a whole name abcd gives, of a file that is there and
+that git does not track, and only ids the list holds, are said or acted on. It
+holds 64 files and 128 KiB at most: past 64 the oldest leave it, a sentence
+says that more is kept than is on record, and a larger file is not read. A
+record that fails the gate or does not decode is said by every read, and the
+next write gives it a set-aside name before writing a new one, and says so; no
+telling removes it. A folder at that name cannot be kept that way: reads say to
+move it away, and a write that has something to record refuses and says the
+same. A filesystem that keeps no hard links can set nothing aside, and the
+refusal says to move the file away. One id
 under two titles is two entries: where the list is one of the two files, its
 entry keeps the id, whichever was written later, since the tips' file is keyed
 by id and holds what was recorded for that list's work. The other goes under

@@ -1810,7 +1810,10 @@ worktree keeps its own, and it is **never committed**:
                              the tip each dropped item's branch had at the drop,
                              or when it was added to the dropped item
   checklist.events.jsonl     one line per compaction, appended by the hook
-  checklist.untold.json      entries a write took one version of, until said
+  checklist.untold.json      the files kept beside the list that nobody has
+                             been told of yet
+  checklist.taken-*.json     what a move took from checklist.json, while the
+                             list does not hold all of it
 ```
 
 `checklist.live.json` is one JSON document under the schema `abcd/checklist/v1`:

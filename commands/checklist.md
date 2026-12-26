@@ -26,8 +26,9 @@ Releases from before the move look for the list at
 `.abcd/.work.local/checklist.json`. Any of them that met a list it did not
 understand started afresh there and in the last good copy. abcd keeps a folder
 with one note in it at that name. An older abcd can therefore still show the
-copy, while anything it tries to add or change fails and alters nothing. Do
-not remove the folder; update that install instead (`abcd update`).
+copy, while anything it tries to add or change fails and leaves the list, the
+copy and what is kept beside them as they were. Do not remove the folder;
+update that install instead (`abcd update`).
 
 The first write moves a list still at `checklist.json` to the new name and
 makes the folder (a link or other non-file found there is set aside and
@@ -41,12 +42,13 @@ written later is kept in the list, the other file is copied beside it as
 `checklist.kept-<UTC stamp>.json`, and the notice or a line at the session
 start names the entries (five by id, the rest as a count), or that line is on
 stderr where the context has no room for it beside the open items. A write
-that fails or is stopped part way loses none of this: the entries and the copy
-are recorded in `.abcd/.work.local/checklist.untold.json`, and each read's
-`reason` ends by naming them until a write's notice or a session start has
-said them. What a move had taken from `checklist.json` that the list does not
-hold, and a `checklist.untold.json` that cannot be read, are each kept under a
-name of its own and said in the same way. Two titles under one id are two entries: where
+that fails or is stopped part way loses none of this: every file kept beside
+the list is recorded in `.abcd/.work.local/checklist.untold.json` before it is
+made, and each read's `reason` ends by naming it until a write's notice or a
+session start has said it. What a move had taken from `checklist.json` that the
+list does not hold stays as `checklist.taken-<UTC stamp>.json` and is said the
+same way, as is a `checklist.untold.json` that cannot be read; a folder at that
+name is one to move away. Two titles under one id are two entries: where
 `checklist.live.json` is one of the two, its entry keeps the id, and the other
 goes under the id with `-2`, or the next number that none of the files uses;
 where an earlier release has changed that second entry since, it is listed once
