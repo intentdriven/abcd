@@ -127,6 +127,60 @@ func TestPEMNothingLessThanTheRunOfBodyLines(t *testing.T) {
 	}
 }
 
+// Layouts that mix keys written into one line, comments and further headers
+// into one another. Each run listed has to be masked.
+func TestPEMNothingLessOnOverlappingForms(t *testing.T) {
+	begin, end, wide, other, short := pemKeyFixture()
+	mark := "PRIVATE" + " KEY ----"
+	ssh2Begin, ssh2End := "---- BEGIN SSH2 ENCRYPTED "+mark, "---- END SSH2 ENCRYPTED "+mark
+	written := func(br string, lines ...string) string {
+		return `"key": "` + ssh2Begin + br + `Comment: "a fixture key"` + br + strings.Join(lines, br) + br + ssh2End + `"`
+	}
+	log := "2026-01-02T10:00:00Z INFO "
+	cases := map[string]struct{ lines, gone []string }{
+		"a comment naming the opening inside a cut key": {
+			lines: []string{"    " + begin, "    " + wide, "    # see " + begin + " above", "    " + other},
+			gone:  []string{wide, other},
+		},
+		"a key in one line under a cut one, written backslashes": {
+			lines: []string{"> " + begin, "> " + wide, "", written(`\\n`, other, "// done")},
+			gone:  []string{wide, other},
+		},
+		"a key in one line under a cut one, entities": {
+			lines: []string{begin, wide, "", written("&#10;", other)},
+			gone:  []string{wide, other},
+		},
+		"a key in one line under a numbered one, HTML breaks": {
+			lines: []string{"     1\t" + begin, "     2\t" + wide, "", "the key is " + written("<br>", other)},
+			gone:  []string{wide, other},
+		},
+		"a body joined to the next text's line": {
+			lines: []string{" " + begin, " " + wide + written("&#10;", other)},
+			gone:  []string{wide, other},
+		},
+		"a last line under a note naming the opening": {
+			lines: []string{begin, wide, "the format is " + begin, short,
+				"the key is " + begin + `\n` + other + `\n` + end + `",`},
+			gone: []string{wide, short, other},
+		},
+		// Listed: the runs that belong to the first marker's block.
+		"a body running into a header with key text before its marker": {
+			lines: []string{log + begin, log + wide, log + "a note in plain words",
+				log + other + "     1\t" + begin, "     2\t" + wide, "     3\t" + end},
+			gone: []string{wide},
+		},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			out := redactKeys("before the key\n" + strings.Join(c.lines, "\n"))
+			assertGone(t, out, c.gone...)
+			if !strings.HasPrefix(out, "before the key\n") {
+				t.Errorf("the text above the block was disturbed:\n%s", out)
+			}
+		})
+	}
+}
+
 // Ordinary text around a marker that is only named stays as it was.
 func TestPEMOrdinaryTextStays(t *testing.T) {
 	_, _, wide, other, _ := pemKeyFixture()
