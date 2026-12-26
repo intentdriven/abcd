@@ -198,7 +198,7 @@ The GitHub setting that makes the merge commit's message from the pull request's
 
 ## Recording a fix round
 
-`reviewsheet.Store.WriteRound` returns a typed error for a hand round declared `fix` where the sheet holds no other round with a failing verdict or a finding. `abcd land --record-round` and `--record-review` turn it into exit 2 and write nothing, not even the receipt, which the check precedes. The message says to record the missing round first with `abcd land --record-round <return>`, or, where that return is lost, to leave `--cause` out, which shows `unknown`. Loop rounds are not checked, and a store that cannot be read is not a refusal.
+`reviewsheet.Store.WriteRound` returns a typed error for a hand round declared `fix` where no round of the sheet earlier than the one being recorded has a failing verdict or a finding. Earlier is by the order in which rounds were first recorded: for a return that makes a new round, that is every round the sheet holds; for one added to a round already on the sheet, neither that round nor any recorded after it counts. `abcd land --record-round` and `--record-review` turn it into exit 2 and write nothing, not even the receipt, which the check precedes. The message says to record the missing round first with `abcd land --record-round <return>`, or, where that return is lost, to leave `--cause` out, which shows `unknown`. Loop rounds are not checked, and a store that cannot be read is not a refusal.
 
 ## The version label
 
@@ -236,7 +236,7 @@ In the intent's order:
    - `TestARunsTextTakesAHandRoundFromTheSheet`: a hand round on a run's branch is in the text written before the re-arm, and a failing one turns `Passed` into `Parked`.
 3. Fix limit and parked. `TestACappedOrParkedLaneNeverSaysPassed`: human mode reads `Parked`, and no longer after the rewrite before an arming; an unread answer keeps the word; parked and capped reads `Parked`.
 4. Hand landing. `TestLandPutsTheBlockUnderTheDescription`, for a body `createStop` composes and one opened by hand with `Depends-On:` and `Resolves:`: description, block, trailers, `recorded`; a run's text rendered afresh from its state; a foreign neutral line kept.
-5. Nothing to fix. `TestAHandFixRoundNeedsAnEarlierFailure`, at writer and command: exit 2, nothing written, both ways named; accepted after a failing round or a finding, and without a cause.
+5. Nothing to fix. `TestAHandFixRoundNeedsAnEarlierFailure`, at writer and command: exit 2, nothing written, both ways named; accepted where an earlier round failed or has a finding, and without a cause; refused where only a later round did.
 6. No sheet. `TestNoSheetOrAnUnreadableOneShowsTheNeutralLine`, a sheet with no round among its cases, with the landing going on; a hand reviewer with no declared role and a result with no finding count among them.
 7. The switch. `TestTheSwitchIsReadFromTheRemotesDefaultBranch`: on only on the branch, in the working tree or in the machine layer gives no block, and a run's body holds no round, verdict or count; a fork's pull request or another repository gets no block. abcd's own switch is the person's act, as under The switch, and no test stands for it.
 8. Withholding.
